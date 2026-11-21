@@ -1,0 +1,15 @@
+# Décisions d'architecture (ADR)
+
+Une fiche par décision : contexte, décision, conséquences. Une décision
+acceptée n'est pas réécrite : on la remplace par une nouvelle fiche qui la
+déclare « remplacée ».
+
+| N° | Décision | Statut |
+| --- | --- | --- |
+| [0001](0001-architecture-hexagonale.md) | Architecture hexagonale | Acceptée |
+| [0002](0002-wails-v3.md) | Wails v3 pour l'application de bureau | Acceptée |
+| [0003](0003-plugins-wasm.md) | WebAssembly comme format par défaut des plugins | Acceptée |
+| [0004](0004-mcp-plutot-que-grpc.md) | MCP plutôt que gRPC pour le protocole des plugins | Acceptée |
+| [0005](0005-modele-command.md) | Modèle Command pour l'exécution des outils | Acceptée |
+
+Pour ajouter une décision, copier une fiche existante avec le numéro suivant.
