@@ -48,3 +48,22 @@ Feature: Application shell
       | locale | new                   | settings |
       | en     | New conversation      | Settings |
       | fr     | Nouvelle conversation | Réglages |
+
+  @E7-11
+  Scenario: the sidebar shows the cost of the current month
+    Given the backend says the current month is November 2026 and cost 12.40 EUR
+    When the application has started in "en"
+    Then the sidebar item "Costs" shows "€12.40 · Nov"
+
+  @E7-11
+  Scenario: the month cost of the sidebar follows the locale
+    Given the backend says the current month is November 2026 and cost 12.40 EUR
+    When the application has started in "fr"
+    Then the sidebar item "Coûts" shows "12,40 € · nov."
+
+  @E7-11
+  Scenario: the costs open in the side panel
+    Given the backend says the current month is November 2026 and cost 12.40 EUR
+    And the application has started
+    When I open "Costs" from the sidebar
+    Then the side panel "Costs" shows "November 2026"

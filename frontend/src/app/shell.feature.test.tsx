@@ -1,5 +1,5 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { expect, vi } from 'vitest'
 import { isLocale, type Locale } from '@/shared/i18n'
@@ -10,6 +10,13 @@ import { Sidebar } from './shell/Sidebar'
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/preferencesservice', () => ({
   Language: () => new Promise(() => undefined),
   SetLanguage: vi.fn(),
+}))
+
+// Costs of the current month (E7-11): the binding never answers unless a
+// scenario sets them.
+const costs = vi.hoisted((): { summary: unknown } => ({ summary: undefined }))
+vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/costservice', () => ({
+  Summary: () => (costs.summary === undefined ? new Promise(() => undefined) : Promise.resolve(costs.summary)),
 }))
 
 const feature = await loadFeature('./shell.feature')
@@ -31,6 +38,7 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
     user = userEvent.setup()
   })
   AfterEachScenario(() => {
+    costs.summary = undefined
     vi.restoreAllMocks()
     document.documentElement.classList.remove('dark')
   })
@@ -159,6 +167,57 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
       const nav = screen.getByRole('navigation', { name: /Sidebar|Barre latérale/ })
       expect(within(nav).getByRole('button', { name: String(variables['new']) })).toBeVisible()
       expect(within(nav).getByRole('button', { name: String(variables['settings']) })).toBeVisible()
+    })
+  })
+
+  const monthCost = (_ctx: unknown, cost: number) => {
+    costs.summary = {
+      month: '2026-11',
+      today: '2026-11-21',
+      currency: 'EUR',
+      tokens: 1200,
+      cost,
+      unpriced: 0,
+      days: [],
+      providers: [],
+      conversations: [],
+    }
+  }
+  const sidebarItemShows = async (_ctx: unknown, name: string, amount: string) => {
+    const nav = screen.getByRole('navigation', { name: /Sidebar|Barre latérale/ })
+    await waitFor(() => {
+      const item = within(nav).getByRole('button', { name: new RegExp(`^${name}`) })
+      expect(item.textContent.replace(/\s+/g, ' ')).toContain(amount)
+    })
+  }
+
+  Scenario('the sidebar shows the cost of the current month', ({ Given, When, Then }) => {
+    Given('the backend says the current month is November 2026 and cost {number} EUR', monthCost)
+    When('the application has started in {string}', (_ctx, lng: string) => {
+      renderInLocale(<App />, locale(lng))
+    })
+    Then('the sidebar item {string} shows {string}', sidebarItemShows)
+  })
+
+  Scenario('the month cost of the sidebar follows the locale', ({ Given, When, Then }) => {
+    Given('the backend says the current month is November 2026 and cost {number} EUR', monthCost)
+    When('the application has started in {string}', (_ctx, lng: string) => {
+      renderInLocale(<App />, locale(lng))
+    })
+    Then('the sidebar item {string} shows {string}', sidebarItemShows)
+  })
+
+  Scenario('the costs open in the side panel', ({ Given, And, When, Then }) => {
+    Given('the backend says the current month is November 2026 and cost {number} EUR', monthCost)
+    And('the application has started', () => {
+      renderInLocale(<App />, 'en')
+    })
+    When('I open {string} from the sidebar', async (_ctx, name: string) => {
+      await user.click(within(sidebar()).getByRole('button', { name: new RegExp(`^${name}`) }))
+    })
+    Then('the side panel {string} shows {string}', async (_ctx, title: string, heading: string) => {
+      const panel = screen.getByRole('complementary', { name: title })
+      expect(await within(panel).findByText(heading)).toBeVisible()
     })
   })
 })
