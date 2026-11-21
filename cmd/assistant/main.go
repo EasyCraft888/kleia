@@ -24,6 +24,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/files"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
+	"github.com/easycraft/kleia/internal/modules/todo"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
 )
@@ -115,6 +116,11 @@ func run() error {
 	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
+	// Tasks module (E8): a Markdown file in the data folder, readable and
+	// editable by hand.
+	if err := registerTools(core, tools, todo.Handlers(todo.Deps{Path: filepath.Join(dirs.Data, todo.FileName)})); err != nil {
+		return fmt.Errorf("tasks: %w", err)
+	}
 
 	secrets := keyring.New()
 	models := catalog.New(config.Current, secrets)
@@ -176,7 +182,11 @@ func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs) files.Deps {
 
 // registerFiles wraps the tools of the files module.
 func registerFiles(core *command.Core, tools *registry.Registry, deps files.Deps) error {
-	handlers := files.Handlers(deps)
+	return registerTools(core, tools, files.Handlers(deps))
+}
+
+// registerTools wraps the tools of a module and registers them.
+func registerTools(core *command.Core, tools *registry.Registry, handlers []command.Handler) error {
 	cmds := make([]*command.Command, 0, len(handlers))
 	for _, h := range handlers {
 		cmd, err := core.Wrap(h)
@@ -194,9 +204,11 @@ func registerFiles(core *command.Core, tools *registry.Registry, deps files.Deps
 // corePolicy is the user's policy plus the defaults of the core tools, unless
 // a rule of the user says otherwise: asking the user a question (ask_user)
 // needs no validation of its own; in the allowed folders, reading, creating
-// and moving run on their own while deleting asks the user (files.Defaults).
+// and moving run on their own while deleting asks the user (files.Defaults);
+// every task tool runs on its own (todo.Defaults).
 func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 	defaults := append([]ports.PermissionRule{{Pattern: askuser.Name, Level: ports.LevelAuto}}, files.Defaults()...)
+	defaults = append(defaults, todo.Defaults()...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)

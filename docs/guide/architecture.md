@@ -103,6 +103,29 @@ Linux `user.xdg.origin.url`, or a file under the user's Downloads folder) is
 external content: the tool sets `Output.External` and the `Command` marks the
 result untrusted ([ADR 0011](../adr/0011-handler-raises-untrusted-mark.md)).
 
+## Tasks module
+
+`internal/modules/todo` provides `tasks.add`, `tasks.list`, `tasks.update`,
+`tasks.complete` and `tasks.delete`. The tasks live in one Markdown file,
+`tasks.md` in `appdirs.Dirs.Data` (the composition root passes the path in
+`todo.Deps`), readable and editable by hand, one task per line:
+`- [ ] Title <!-- id=t7 due=2026-11-30 priority=high -->` (`[x]` when done;
+`due` omitted when absent, `priority` when normal; unknown keys kept). Lines
+that are not tasks are kept verbatim and in place; a hand-written task line
+without the comment gets a fresh id. The comment is the last one of the
+line, so a title may contain `<!--`.
+
+Nothing else is stored: every operation rereads the file (a hand edit is
+always seen), under a mutex shared by the five tools, and a change writes the
+whole file through a temporary file of the same folder, synced, then renamed
+(the module's own helper: modules do not import each other). Ids are `t<n>`,
+the next one being the highest of the file plus one, so deleting the task of
+the highest id lets it be reused. `tasks.list` is read-only, the others have
+side effects; all are trusted, and `todo.Defaults()` makes them automatic
+under the user's rules (a tainted conversation still asks, in the core).
+`Output.Data` is a `todo.Task`, `{tasks: []Task}` for the list and `{id}` for
+a deletion.
+
 The interface previews a file the user clicks through `FilesService.Preview`
 (`internal/adapters/wails`), built on the module's `files.Deps.Preview`: the
 same guard and size cap as `files.read`, text only. It is a direct action of

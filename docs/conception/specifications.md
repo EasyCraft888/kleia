@@ -642,6 +642,8 @@ Bouton « Soumettre » : export de l'archive et ouverture d'une proposition sur 
 
 To-do list stockée dans un fichier local (Markdown ou JSON). Ajouter, lister, modifier, terminer, supprimer.
 
+E8-4 delivers `tasks.add`, `tasks.list`, `tasks.update`, `tasks.complete` and `tasks.delete`, on a Markdown checklist `tasks.md` in the data folder, readable and editable by hand (one task per line, its id, due date and priority in a trailing comment). Every operation rereads the file; writes are atomic. The five tools are automatic by default; a tainted conversation asks for every change.
+
 ### 2. Notes
 
 Prise de notes stockées localement, recherche dans les notes.
