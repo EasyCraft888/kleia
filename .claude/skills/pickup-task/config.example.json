@@ -1,0 +1,111 @@
+{
+  "_comment": "Modèle. La config réelle est .claude/board.json. Le tableau EST le dépôt GitHub : une issue par tâche, les statuts en labels, le fil de la tâche en commentaires, les dépendances dans un marqueur du corps. C'est la SEULE source de vérité — il n'y a pas de backlog markdown, pas de fichier d'état, rien à synchroniser. Le corps de l'issue est du contenu authored : les skills y ajoutent des commentaires et le marqueur de dépendances, jamais autre chose.",
+  "board": "github-issues",
+  "repo": "owner/repo",
+  "product": {
+    "_comment": "Ce que les agents (senior-pm, tech-lead, qa-analyst, coder, pr-reviewer) et les skills doivent savoir du dépôt pour ne rien deviner. 'summary' : le produit en une phrase. 'context' : les documents qui font foi, à relire avant de trancher. 'decisions' : où consigner une nouvelle décision d'architecture. 'acceptance' : où vivent les scénarios Gherkin.",
+    "name": "MonProduit",
+    "summary": "Le produit en une phrase : pour qui, quoi, sur quelle pile.",
+    "context": [
+      "README.md",
+      "docs/"
+    ],
+    "decisions": "docs/adr/",
+    "acceptance": {
+      "main": "features/"
+    }
+  },
+  "commands": {
+    "_comment": "Les commandes du dépôt, à lancer depuis la racine du worktree (`cd \"$WT\" && <cmd>`). 'check' est le portail avant commit/PR — le même que la CI. 'acceptance' accepte un chemin ou un filtre en argument.",
+    "install": "<installation des dépendances>",
+    "check": "<portail complet, comme la CI>",
+    "test": "<tous les tests>",
+    "acceptance": "<scénarios Gherkin, accepte un chemin>",
+    "lint": "<lint>",
+    "format": "<format>",
+    "dev": "<lancer l'app>",
+    "build": "<build>"
+  },
+  "labels": {
+    "_comment": "Préfixes des labels qui portent l'état, créés par `board.sh bootstrap`. 'awaitingHuman' est lu par le calcul de la file (verdict attente-humain) : posé par un commentaire 'cadrage-attente', retiré par un commentaire 'human'. 'marker' préfixe le commentaire HTML qui porte les dépendances dans le corps de l'issue.",
+    "status": "status:",
+    "epic": "epic:",
+    "size": "size:",
+    "priority": "priority:",
+    "awaitingHuman": "attente-humain",
+    "marker": "backlog",
+    "exclude": [
+      "epic",
+      "documentation"
+    ]
+  },
+  "project": {
+    "_comment": "Le tableau Projects v2 est une PROJECTION du dépôt, jamais une source de vérité : les labels des issues font foi, la colonne suit — exactement comme le statut d'un nœud se dérive au lieu de se stocker. board.sh replace la carte à chaque écriture ; `project.sh sync` répare la dérive en une lecture. 'terminal' liste les colonnes qui appartiennent à l'humain : le skill n'y écrit jamais et n'en sort jamais une carte. 'order' est la disposition des colonnes, créée/complétée par `project.sh bootstrap`.",
+    "enabled": true,
+    "owner": "mon-login-github",
+    "number": 1,
+    "fields": {
+      "status": "Status",
+      "priority": "Rank",
+      "epic": "Epic"
+    },
+    "columns": {
+      "ready": "Ready",
+      "inProgress": "In progress",
+      "inReview": "In review",
+      "blocked": "Blocked",
+      "done": "Done",
+      "awaitingHuman": "Blocked"
+    },
+    "order": [
+      "Backlog",
+      "Ready",
+      "In progress",
+      "In review",
+      "Done",
+      "Blocked"
+    ],
+    "terminal": []
+  },
+  "assignee": {
+    "login": "mon-login-github",
+    "name": "Moi",
+    "email": "moi@exemple.dev"
+  },
+  "branch": {
+    "default": "feat",
+    "prefix": {
+      "feature": "feat",
+      "bug": "fix",
+      "chore": "chore",
+      "docs": "docs"
+    }
+  },
+  "worktree": {
+    "_comment": "Isolation par git worktree : la tâche prise est implémentée dans son propre checkout sous 'dir', jamais dans le checkout principal. Deux agents sur la même machine ne se disputent alors ni l'index, ni le HEAD, ni node_modules. 'copy' ne doit lister que des fichiers IGNORÉS par git (un fichier suivi copié rendrait le worktree sale). 'postCreate' tourne dans le worktree, à la création seulement. 'removeAfterPr' : le worktree est supprimé une fois la PR poussée — jamais s'il reste du travail non poussé.",
+    "enabled": true,
+    "dir": ".claude/worktrees",
+    "copy": [
+      ".env",
+      ".env.local"
+    ],
+    "postCreate": [
+      "<installation des dépendances, cf. .commands.install>"
+    ],
+    "removeAfterPr": true
+  },
+  "pr": {
+    "base": "main",
+    "draft": false,
+    "stacked": true,
+    "_comment": "closesKeyword: le mot-clé qui ferme l'issue au merge. GitHub ne l'applique que sur une PR mergée dans la branche par défaut — une PR empilée ne ferme rien tant que sa base n'est pas redescendue sur main. La réconciliation reste le filet.",
+    "closesKeyword": "Closes"
+  },
+  "drain": {
+    "maxTasksPerSession": 3
+  },
+  "cache": {
+    "_comment": "Le tableau tient en un seul 'gh issue list'. Cache court pour ne pas le relire dix fois dans la même étape ; toute écriture l'invalide.",
+    "ttlSeconds": 45
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "_comment": "Le tableau EST le dépôt GitHub : une issue par tâche, les statuts en labels, le fil de la tâche en commentaires, les dépendances dans un marqueur du corps. C'est la SEULE source de vérité — il n'y a pas de backlog markdown, pas de fichier d'état, rien à synchroniser. Le corps de l'issue est du contenu authored : les skills y ajoutent des commentaires et le marqueur de dépendances, jamais autre chose.",
+  "board": "github-issues",
+  "repo": "EasyCraft888/kleia",
+  "product": {
+    "_comment": "Ce que les agents (senior-pm, tech-lead, qa-analyst, coder, pr-reviewer) et les skills doivent savoir du dépôt pour ne rien deviner. 'summary' : le produit en une phrase. 'context' : les documents qui font foi, à relire avant de trancher. 'decisions' : où consigner une nouvelle décision d'architecture. 'acceptance' : où vivent les scénarios Gherkin. Les valeurs de 'acceptance' sont des chemins ou des globs purs (un .feature front vit à côté de son composant).",
+    "name": "Kleia",
+    "summary": "Assistant de bureau jouant le rôle d'assistante de direction (notes, tâches, emails, fichiers, recherche web, interfaces générées), multi-modèles (Claude, OpenRouter, LM Studio), outils exécutés localement. Backend Go en architecture hexagonale, interface Wails v3 + React + TypeScript strict.",
+    "context": [
+      "README.md",
+      "docs/guide/architecture.md",
+      "docs/guide/contribuer.md",
+      "docs/adr/",
+      "docs/conception/specifications.md",
+      "docs/conception/design-brief.md",
+      "features/README.md"
+    ],
+    "decisions": "docs/adr/",
+    "acceptance": {
+      "go": "features/",
+      "frontend": "frontend/src/**/*.feature"
+    }
+  },
+  "commands": {
+    "_comment": "Les commandes du dépôt, à lancer depuis la racine du worktree (`cd \"$WT\" && <cmd>`). 'check' est le portail avant commit/PR — le même que la CI. 'acceptance' accepte un chemin ou un filtre en argument.",
+    "install": "pnpm --dir frontend install --frozen-lockfile",
+    "check": "task check",
+    "test": "task test",
+    "acceptance": "task test:acceptance --",
+    "lint": "task lint",
+    "format": "task fmt",
+    "dev": "task dev",
+    "build": "task build"
+  },
+  "labels": {
+    "_comment": "Préfixes des labels qui portent l'état, créés par `board.sh bootstrap`. 'awaitingHuman' est lu par le calcul de la file (verdict attente-humain) : posé par un commentaire 'cadrage-attente', retiré par un commentaire 'human'. 'marker' préfixe le commentaire HTML qui porte les dépendances dans le corps de l'issue.",
+    "status": "status:",
+    "epic": "epic:",
+    "size": "size:",
+    "priority": "priority:",
+    "awaitingHuman": "attente-humain",
+    "marker": "backlog",
+    "exclude": [
+      "epic",
+      "documentation",
+      "qa:test",
+      "qa:sync"
+    ]
+  },
+  "project": {
+    "_comment": "Le tableau Projects v2 est une PROJECTION du dépôt, jamais une source de vérité : les labels des issues font foi, la colonne suit — exactement comme le statut d'un nœud se dérive au lieu de se stocker. C'est le projet d'organisation « Kleia – Backlog V0 » (EasyCraft888 #2). board.sh replace la carte à chaque écriture ; `project.sh sync` répare la dérive en une lecture. 'terminal' liste les colonnes qui appartiennent à l'humain (aucune aujourd'hui) : le skill n'y écrit jamais et n'en sort jamais une carte. 'order' est la disposition des colonnes, complétée par `project.sh bootstrap`. 'priority' projette le rang dans le champ nombre Rank : le champ Priority de l'organisation est une liste, laissée à l'humain.",
+    "enabled": true,
+    "owner": "EasyCraft888",
+    "number": 2,
+    "fields": {
+      "status": "Status",
+      "priority": "Rank",
+      "epic": "Épic"
+    },
+    "columns": {
+      "ready": "Todo",
+      "inProgress": "In Progress",
+      "inReview": "In review",
+      "blocked": "Blocked",
+      "done": "Done",
+      "awaitingHuman": "Blocked"
+    },
+    "qaColumns": {
+      "_comment": "La colonne d'un ticket de test QA (`qa:test`), hors du tableau des tâches : dérivée de son label de résultat, ou de sa fermeture. `running` : la colonne pendant qu'un qa-run joue le ticket (`qa-board.sh start`), sans label ; `result`, `release` ou `project-sync` la rendent à celle du résultat. Écrite par qa-board.sh à chaque écriture, réparée par `qa-board.sh project-sync` — `project.sh sync` ne voit pas ces tickets.",
+      "qa:todo": "Todo",
+      "running": "In Progress",
+      "qa:failed": "Blocked",
+      "qa:passed": "Done",
+      "closed": "Done"
+    },
+    "order": [
+      "Backlog",
+      "Todo",
+      "In Progress",
+      "In review",
+      "Done",
+      "Blocked"
+    ],
+    "terminal": []
+  },
+  "assignee": {
+    "login": "greg-easycraft",
+    "name": "Grégoire",
+    "email": "gregoire@easycraft.dev"
+  },
+  "branch": {
+    "default": "feat",
+    "prefix": {
+      "feature": "feat",
+      "bug": "fix",
+      "chore": "chore",
+      "docs": "docs"
+    }
+  },
+  "worktree": {
+    "_comment": "Isolation par git worktree : la tâche prise est implémentée dans son propre checkout sous 'dir', jamais dans le checkout principal. Deux agents sur la même machine ne se disputent alors ni l'index, ni le HEAD, ni node_modules. 'copy' ne doit lister que des fichiers IGNORÉS par git (un fichier suivi copié rendrait le worktree sale). 'postCreate' tourne dans le worktree, à la création seulement. 'removeAfterPr' : le worktree est supprimé une fois la PR poussée — jamais s'il reste du travail non poussé.",
+    "enabled": true,
+    "dir": ".claude/worktrees",
+    "copy": [],
+    "postCreate": [
+      "pnpm --dir frontend install --frozen-lockfile"
+    ],
+    "removeAfterPr": true
+  },
+  "pr": {
+    "base": "main",
+    "draft": false,
+    "stacked": true,
+    "_comment": "closesKeyword: le mot-clé qui ferme l'issue au merge. GitHub ne l'applique que sur une PR mergée dans la branche par défaut — une PR empilée ne ferme rien tant que sa base n'est pas redescendue sur main. La réconciliation (§2) reste le filet.",
+    "closesKeyword": "Closes"
+  },
+  "drain": {
+    "maxTasksPerSession": 3
+  },
+  "cache": {
+    "_comment": "Le tableau tient en un seul 'gh issue list'. On le met en cache quelques secondes pour ne pas le relire dix fois dans la même étape ; toute écriture l'invalide.",
+    "ttlSeconds": 45
+  }
+}

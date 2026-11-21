@@ -1,0 +1,42 @@
+# Services locaux de développement (T0-3).
+# Les healthchecks ne sont pas décoratifs : `pnpm dev` lance
+# `docker compose up -d --wait`, qui attend qu'ils passent au vert avant de
+# démarrer les apps. Sans eux, l'échec typique ne serait pas « Docker n'est pas
+# lancé » mais un ECONNREFUSED tardif dans un log entrelacé de quatre process.
+
+name: qualicontrol
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: qualicontrol
+      POSTGRES_PASSWORD: qualicontrol
+      POSTGRES_DB: qualicontrol
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qualicontrol -d qualicontrol"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
+  redis-data:

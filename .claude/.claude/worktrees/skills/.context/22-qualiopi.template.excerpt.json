@@ -1,0 +1,522 @@
+{
+  "meta": {
+    "key": "qualiopi",
+    "name": "Qualiopi — Référentiel National Qualité",
+    "authority": "Ministère du Travail — audit par organismes accrédités COFRAC",
+    "version": "0.3.0",
+    "referentialVersion": "Guide de lecture v9 — À FAIRE VALIDER PAR ROMAIN",
+    "description": "Extrait de démonstration : critère 1 (ind. 1, 2, 3) + indicateur 11, avec dataTypes. Textes d'exigence à vérifier mot à mot contre le guide de lecture officiel avant toute utilisation.",
+    "cycleMonths": 36,
+    "nonConformitySeverities": [
+      { "key": "majeure", "label": "Non-conformité majeure", "blocking": true },
+      { "key": "mineure", "label": "Non-conformité mineure", "blocking": false }
+    ]
+  },
+  "scoping": [
+    {
+      "key": "categories",
+      "label": "Catégories d'actions concernées par la certification",
+      "help": "Détermine les indicateurs applicables et le périmètre d'audit.",
+      "type": "multi_choice",
+      "required": true,
+      "options": [
+        {
+          "value": "af",
+          "label": "Actions de formation (AF)"
+        },
+        {
+          "value": "bc",
+          "label": "Bilans de compétences (BC)"
+        },
+        {
+          "value": "vae",
+          "label": "Validation des acquis de l'expérience (VAE)"
+        },
+        {
+          "value": "cfa",
+          "label": "Actions de formation par apprentissage (CFA)"
+        }
+      ]
+    },
+    {
+      "key": "isNewEntrant",
+      "label": "Nouvel entrant (aucune prestation encore réalisée) ?",
+      "help": "Un nouvel entrant est audité sur ses engagements et process ; un organisme en activité l'est sur des preuves d'exécution.",
+      "type": "boolean",
+      "required": true
+    },
+    {
+      "key": "hasCertifyingActions",
+      "label": "Proposez-vous des prestations conduisant à une certification professionnelle (RNCP/RS) ?",
+      "type": "boolean",
+      "required": true,
+      "visibleIf": {
+        "var": "scoping.categories",
+        "op": "intersects",
+        "value": [
+          "af",
+          "vae"
+        ]
+      }
+    },
+    {
+      "key": "isMultiSite",
+      "label": "Plusieurs sites délivrant des prestations ?",
+      "type": "boolean",
+      "required": true
+    }
+  ],
+  "documentTypes": [
+    {
+      "key": "site-web-capture",
+      "label": "Capture / export du site web ou de la page programme",
+      "qualificationHints": [
+        "URL",
+        "programme de formation",
+        "tarif",
+        "prérequis",
+        "objectifs"
+      ]
+    },
+    {
+      "key": "plaquette-catalogue",
+      "label": "Plaquette commerciale ou catalogue",
+      "qualificationHints": [
+        "catalogue",
+        "plaquette",
+        "offre de formation"
+      ]
+    },
+    {
+      "key": "programme-formation",
+      "label": "Programme détaillé d'une prestation",
+      "qualificationHints": [
+        "objectifs pédagogiques",
+        "prérequis",
+        "durée",
+        "modalités d'évaluation",
+        "public visé"
+      ]
+    },
+    {
+      "key": "page-indicateurs-resultats",
+      "label": "Support diffusant les indicateurs de résultats",
+      "qualificationHints": [
+        "taux de satisfaction",
+        "taux de réussite",
+        "indicateurs de résultats",
+        "nombre de stagiaires"
+      ]
+    },
+    {
+      "key": "grille-evaluation",
+      "label": "Grille ou support d'évaluation des acquis",
+      "qualificationHints": [
+        "évaluation",
+        "acquis",
+        "QCM",
+        "grille",
+        "positionnement final"
+      ]
+    },
+    {
+      "key": "evaluation-remplie",
+      "label": "Évaluation des acquis réalisée (anonymisable)",
+      "qualificationHints": [
+        "note",
+        "résultat",
+        "validé",
+        "acquis",
+        "stagiaire"
+      ]
+    },
+    {
+      "key": "procedure-interne",
+      "label": "Procédure ou process interne documenté",
+      "qualificationHints": [
+        "procédure",
+        "process",
+        "modalités",
+        "étapes"
+      ]
+    }
+  ],
+  "evidenceTypes": [
+    {
+      "key": "info-publique-prestations",
+      "label": "Information publique détaillée sur les prestations",
+      "description": "Diffusion publique et vérifiable : prérequis, objectifs, durée, modalités et délais d'accès, tarifs, contacts, méthodes mobilisées, modalités d'évaluation, accessibilité aux personnes en situation de handicap.",
+      "kind": "document",
+      "acceptedDocumentTypes": [
+        "site-web-capture",
+        "plaquette-catalogue",
+        "programme-formation"
+      ],
+      "validators": [
+        {
+          "key": "llm.evidence-analysis",
+          "config": {
+            "promptKey": "qualiopi/ind-01/info-publique",
+            "checklist": [
+              "prérequis",
+              "objectifs",
+              "durée",
+              "modalités d'accès",
+              "délais d'accès",
+              "tarifs",
+              "contacts",
+              "méthodes mobilisées",
+              "modalités d'évaluation",
+              "accessibilité PSH"
+            ]
+          }
+        }
+      ],
+      "humanReview": "onAnomaly",
+      "dataBindings": [
+        {
+          "dataType": "entity-identity",
+          "role": "context"
+        }
+      ]
+    },
+    {
+      "key": "indicateurs-resultats-diffuses",
+      "label": "Indicateurs de résultats diffusés",
+      "description": "Indicateurs adaptés à la nature des prestations et des publics (ex. taux de satisfaction, taux de réussite), diffusés publiquement.",
+      "kind": "document",
+      "acceptedDocumentTypes": [
+        "page-indicateurs-resultats",
+        "site-web-capture"
+      ],
+      "validators": [
+        {
+          "key": "llm.evidence-analysis",
+          "config": {
+            "promptKey": "qualiopi/ind-02/indicateurs-resultats"
+          }
+        }
+      ],
+      "humanReview": "onAnomaly",
+      "temporal": {
+        "activeFrom": "firstDelivery",
+        "offsetDays": 90,
+        "recurrence": "annual"
+      },
+      "dataBindings": [
+        {
+          "dataType": "entity-identity",
+          "role": "context"
+        },
+        {
+          "dataType": "delivery",
+          "role": "context"
+        }
+      ]
+    },
+    {
+      "key": "engagement-indicateurs-resultats",
+      "label": "Engagement de diffusion des indicateurs (nouvel entrant)",
+      "description": "Description du dispositif prévu de mesure et de diffusion des indicateurs de résultats, en l'absence de données d'exécution.",
+      "kind": "document",
+      "acceptedDocumentTypes": [
+        "procedure-interne"
+      ],
+      "validators": [
+        {
+          "key": "llm.evidence-analysis",
+          "config": {
+            "promptKey": "qualiopi/ind-02/engagement-nouvel-entrant"
+          }
+        }
+      ],
+      "humanReview": "always"
+    },
+    {
+      "key": "info-taux-obtention-certifications",
+      "label": "Information sur les taux d'obtention et suites de parcours",
+      "description": "Pour les prestations certifiantes : taux d'obtention, validation par blocs de compétences, équivalences, passerelles, suites de parcours, débouchés.",
+      "kind": "document",
+      "acceptedDocumentTypes": [
+        "site-web-capture",
+        "programme-formation",
+        "page-indicateurs-resultats"
+      ],
+      "validators": [
+        {
+          "key": "llm.evidence-analysis",
+          "config": {
+            "promptKey": "qualiopi/ind-03/taux-obtention",
+            "checklist": [
+              "taux d'obtention",
+              "blocs de compétences",
+              "équivalences et passerelles",
+              "suites de parcours",
+              "débouchés"
+            ]
+          }
+        }
+      ],
+      "humanReview": "onAnomaly",
+      "dataBindings": [
+        {
+          "dataType": "entity-identity",
+          "role": "context"
+        }
+      ]
+    },
+    {
+      "key": "dispositif-evaluation-acquis",
+      "label": "Dispositif d'évaluation de l'atteinte des objectifs",
+      "description": "Process et outils d'évaluation des acquis en cours et/ou en fin de prestation (grilles, QCM, mises en situation...).",
+      "kind": "document",
+      "acceptedDocumentTypes": [
+        "procedure-interne",
+        "grille-evaluation"
+      ],
+      "validators": [
+        {
+          "key": "llm.evidence-analysis",
+          "config": {
+            "promptKey": "qualiopi/ind-11/dispositif-evaluation"
+          }
+        }
+      ],
+      "humanReview": "onAnomaly"
+    },
+    {
+      "key": "evaluations-acquis-realisees",
+      "label": "Évaluations des acquis réalisées",
+      "description": "Exemples d'évaluations effectivement menées sur des prestations livrées. Données personnelles : anonymisation avant analyse LLM.",
+      "kind": "document",
+      "acceptedDocumentTypes": [
+        "evaluation-remplie"
+      ],
+      "validators": [
+        {
+          "key": "llm.evidence-analysis",
+          "config": {
+            "promptKey": "qualiopi/ind-11/evaluations-realisees",
+            "anonymize": true
+          }
+        }
+      ],
+      "humanReview": "onAnomaly",
+      "temporal": {
+        "activeFrom": "firstDelivery",
+        "offsetDays": 30,
+        "recurrence": "perDelivery"
+      },
+      "dataBindings": [
+        {
+          "dataType": "delivery",
+          "role": "context"
+        }
+      ]
+    }
+  ],
+  "requirementGroups": [
+    {
+      "key": "crit-1",
+      "ref": "Critère 1",
+      "label": "Conditions d'information du public sur les prestations, délais et résultats",
+      "requirements": [
+        {
+          "key": "ind-01",
+          "ref": "Indicateur 1",
+          "label": "Information accessible, détaillée et vérifiable sur les prestations",
+          "text": "Le prestataire diffuse une information accessible au public, détaillée et vérifiable sur les prestations proposées : prérequis, objectifs, durée, modalités et délais d'accès, tarifs, contacts, méthodes mobilisées et modalités d'évaluation, accessibilité aux personnes handicapées. [À VÉRIFIER MOT À MOT — guide de lecture officiel]",
+          "auditNotes": "L'auditeur vérifie tout support de communication (site, catalogue, programmes). Chaque élément de la liste doit être retrouvable.",
+          "applicability": true,
+          "sufficiency": {
+            "default": {
+              "evidence": "info-publique-prestations"
+            },
+            "overrides": []
+          }
+        },
+        {
+          "key": "ind-02",
+          "ref": "Indicateur 2",
+          "label": "Diffusion d'indicateurs de résultats adaptés",
+          "text": "Le prestataire diffuse des indicateurs de résultats adaptés à la nature des prestations mises en œuvre et des publics accueillis. [À VÉRIFIER]",
+          "applicability": true,
+          "sufficiency": {
+            "default": {
+              "evidence": "indicateurs-resultats-diffuses"
+            },
+            "overrides": [
+              {
+                "when": {
+                  "var": "scoping.isNewEntrant",
+                  "op": "eq",
+                  "value": true
+                },
+                "expr": {
+                  "evidence": "engagement-indicateurs-resultats"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "ind-03",
+          "ref": "Indicateur 3",
+          "label": "Taux d'obtention des certifications et suites de parcours",
+          "text": "Lorsque le prestataire met en œuvre des prestations conduisant à une certification professionnelle, il informe sur les taux d'obtention, la validation par blocs de compétences, les équivalences, passerelles, suites de parcours et débouchés. [À VÉRIFIER]",
+          "nonConformityNotes": "Non applicable si aucune prestation certifiante — l'indicateur sort du périmètre d'audit.",
+          "applicability": {
+            "any": [
+              {
+                "var": "scoping.hasCertifyingActions",
+                "op": "eq",
+                "value": true
+              },
+              {
+                "var": "scoping.categories",
+                "op": "includes",
+                "value": "cfa"
+              }
+            ]
+          },
+          "sufficiency": {
+            "default": {
+              "evidence": "info-taux-obtention-certifications"
+            },
+            "overrides": []
+          }
+        }
+      ]
+    },
+    {
+      "key": "crit-3",
+      "ref": "Critère 3",
+      "label": "Adéquation des prestations aux publics — mise en œuvre",
+      "requirements": [
+        {
+          "key": "ind-11",
+          "ref": "Indicateur 11",
+          "label": "Évaluation de l'atteinte des objectifs par les bénéficiaires",
+          "text": "Le prestataire évalue l'atteinte par les publics bénéficiaires des objectifs de la prestation. [À VÉRIFIER]",
+          "applicability": true,
+          "sufficiency": {
+            "default": {
+              "all": [
+                {
+                  "evidence": "dispositif-evaluation-acquis"
+                },
+                {
+                  "evidence": "evaluations-acquis-realisees"
+                }
+              ]
+            },
+            "overrides": [
+              {
+                "when": {
+                  "var": "scoping.isNewEntrant",
+                  "op": "eq",
+                  "value": true
+                },
+                "expr": {
+                  "evidence": "dispositif-evaluation-acquis"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "invalidationRules": [
+    {
+      "key": "legal-name-change",
+      "description": "Changement de raison sociale de l'entité : toutes les preuves documentaires mentionnent potentiellement l'ancien nom.",
+      "on": {
+        "source": "data",
+        "dataType": "entity-identity",
+        "field": "legalName"
+      },
+      "invalidate": {
+        "scope": "all"
+      }
+    },
+    {
+      "key": "scoping-categories-change",
+      "description": "Changement des catégories d'actions : re-calcul de l'applicabilité de tous les indicateurs (diff de checklist).",
+      "on": {
+        "source": "scoping",
+        "questionKey": "categories"
+      },
+      "invalidate": {
+        "scope": "all"
+      }
+    },
+    {
+      "key": "new-entrant-flip",
+      "description": "Passage nouvel entrant → en activité : bascule des variantes de suffisance (engagements → preuves d'exécution).",
+      "on": {
+        "source": "scoping",
+        "questionKey": "isNewEntrant"
+      },
+      "invalidate": {
+        "scope": "requirements",
+        "keys": [
+          "ind-02",
+          "ind-11"
+        ]
+      }
+    },
+    {
+      "key": "public-info-doc-change",
+      "description": "Redondant avec l'invalidation dérivée (acceptedDocumentTypes) — conservé comme exemple de règle explicite ; à retirer en pratique.",
+      "on": {
+        "source": "documentType",
+        "documentType": "site-web-capture"
+      },
+      "invalidate": {
+        "scope": "evidenceTypes",
+        "keys": [
+          "info-publique-prestations",
+          "indicateurs-resultats-diffuses",
+          "info-taux-obtention-certifications"
+        ]
+      }
+    }
+  ],
+  "dataTypes": [
+    {
+      "use": "core.entity-identity",
+      "extraFields": [
+        {
+          "key": "ndaNumber",
+          "label": "N° de déclaration d'activité",
+          "type": "string",
+          "required": false
+        }
+      ]
+    },
+    {
+      "use": "core.delivery",
+      "extraFields": [
+        {
+          "key": "category",
+          "label": "Catégorie",
+          "type": "enum",
+          "required": true,
+          "enumValues": [
+            "af",
+            "bc",
+            "vae",
+            "cfa"
+          ]
+        },
+        {
+          "key": "traineeCount",
+          "label": "Nombre de bénéficiaires",
+          "type": "number",
+          "required": false
+        }
+      ]
+    }
+  ]
+}
