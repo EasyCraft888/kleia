@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync/atomic"
 
 	"github.com/easycraft/kleia/internal/modules/providers/toolname"
 	"github.com/easycraft/kleia/internal/ports"
@@ -45,9 +46,10 @@ type Config struct {
 
 // Adapter est l'adaptateur compatible OpenAI.
 type Adapter struct {
-	secrets ports.Secrets
-	cfg     Config
-	client  *http.Client
+	secrets    ports.Secrets
+	cfg        Config
+	client     *http.Client
+	discovered atomic.Pointer[ports.Capabilities]
 }
 
 // New crée l'adaptateur.
@@ -68,6 +70,9 @@ func New(secrets ports.Secrets, cfg Config) (*Adapter, error) {
 
 // Capabilities implémente ports.LLM.
 func (a *Adapter) Capabilities() ports.Capabilities {
+	if c := a.discovered.Load(); c != nil {
+		return *c
+	}
 	if a.cfg.Capabilities != nil {
 		return *a.cfg.Capabilities
 	}

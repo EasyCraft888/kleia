@@ -63,9 +63,24 @@ func New(secrets ports.Secrets, cfg Config) (*Adapter, error) {
 	return &Adapter{secrets: secrets, cfg: cfg}, nil
 }
 
-// Capabilities implémente ports.LLM.
+// Capabilities implémente ports.LLM, pour le modèle configuré.
 func (a *Adapter) Capabilities() ports.Capabilities {
-	return ports.Capabilities{Tools: true, Images: true, ContextWindow: DefaultContextWindow}
+	return ModelCapabilities(a.cfg.Model)
+}
+
+// contextWindows des modèles dont la fenêtre diffère de DefaultContextWindow.
+var contextWindows = map[string]int{
+	"claude-haiku-4-5": 200_000,
+}
+
+// ModelCapabilities renvoie les capacités d'un modèle Claude : tous les
+// modèles actuels gèrent les outils et les images.
+func ModelCapabilities(model string) ports.Capabilities {
+	window := DefaultContextWindow
+	if w, ok := contextWindows[model]; ok {
+		window = w
+	}
+	return ports.Capabilities{Tools: true, Images: true, ContextWindow: window}
 }
 
 // Complete implémente ports.LLM.

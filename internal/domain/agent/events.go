@@ -44,6 +44,10 @@ type ToolCallFinished struct {
 	Duration  time.Duration
 }
 
+// ToolsUnavailable signale que le modèle ne gère pas les appels d'outils :
+// la requête part sans outils.
+type ToolsUnavailable struct{}
+
 // Contaminated signale que la conversation vient d'être contaminée.
 type Contaminated struct{}
 
@@ -59,6 +63,7 @@ func (ApprovalRequested) isAgentEvent() {}
 func (ApprovalResolved) isAgentEvent()  {}
 func (ToolCallFinished) isAgentEvent()  {}
 func (Contaminated) isAgentEvent()      {}
+func (ToolsUnavailable) isAgentEvent()  {}
 func (Finished) isAgentEvent()          {}
 
 // Sink reçoit les événements d'une conversation. Il est appelé depuis la

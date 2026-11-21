@@ -154,9 +154,18 @@ func TestUnknownAndForbiddenToolsDoNotStopLoop(t *testing.T) {
 func TestModelWithoutToolsReceivesNoTools(t *testing.T) {
 	env := newToolEnv(t, command.Deps{}, []string{"*", "auto"}, handler("files.read", command.ReadOnly, command.Trusted, "x"))
 	llm := llmtest.New(llmtest.Text("ok")).WithCapabilities(ports.Capabilities{Tools: false})
-	a, _ := agent.New(llm, env.registry, agent.Config{})
+	var signaled bool
+	hub := agent.NewHub(func(_ ports.ConversationID, e agent.Event) {
+		if _, ok := e.(agent.ToolsUnavailable); ok {
+			signaled = true
+		}
+	})
+	a, _ := agent.New(llm, env.registry, agent.Config{}, agent.WithHub(hub))
 	if err := a.Send(context.Background(), &ports.Conversation{}, "?"); err != nil {
 		t.Fatal(err)
+	}
+	if !signaled {
+		t.Error("l'interface n'est pas prévenue que le modèle ne gère pas les outils")
 	}
 	if req, _ := llm.LastRequest(); req.Tools != nil {
 		t.Errorf("outils envoyés à un modèle sans outils : %+v", req.Tools)

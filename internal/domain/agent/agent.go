@@ -108,6 +108,9 @@ func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string)
 
 func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, text string, usage *ports.Usage) error {
 	conversation.Append(conv, conversation.UserMessage(text), a.now())
+	if a.tools != nil && !a.llm.Capabilities().Tools {
+		a.hub.emit(conv.ID, ToolsUnavailable{})
+	}
 	for turn := 0; ; turn++ {
 		if turn == a.cfg.MaxTurns {
 			return &TurnLimitError{Max: a.cfg.MaxTurns}

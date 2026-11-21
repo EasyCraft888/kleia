@@ -28,6 +28,7 @@ func TestNewAgentEvent(t *testing.T) {
 		{agent.ToolCallFinished{CallID: "1", Name: "files.read", Status: command.StatusSuccess, Decision: ports.DecisionAuto, Duration: 1500 * time.Millisecond},
 			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"1","name":"files.read","status":"success","decision":"auto","durationMs":1500}}`},
 		{agent.Contaminated{}, `{"conversation":"c","kind":"contaminated"}`},
+		{agent.ToolsUnavailable{}, `{"conversation":"c","kind":"tools_unavailable"}`},
 		{agent.Finished{Usage: ports.Usage{InputTokens: 3, OutputTokens: 4}, Err: errors.New("réseau")},
 			`{"conversation":"c","kind":"finished","usage":{"inputTokens":3,"outputTokens":4},"error":"réseau"}`},
 	}

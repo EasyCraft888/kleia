@@ -21,7 +21,7 @@ func init() {
 // AgentEvent est la forme sérialisée d'un événement de la boucle.
 type AgentEvent struct {
 	Conversation string         `json:"conversation"`
-	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_resolved, tool_call_finished, contaminated, finished
+	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_resolved, tool_call_finished, contaminated, tools_unavailable, finished
 	Text         string         `json:"text,omitempty"`
 	ToolCall     *ToolCallEvent `json:"toolCall,omitempty"`
 	Approval     *ApprovalEvent `json:"approval,omitempty"`
@@ -89,6 +89,8 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 		}
 	case agent.Contaminated:
 		out.Kind = "contaminated"
+	case agent.ToolsUnavailable:
+		out.Kind = "tools_unavailable"
 	case agent.Finished:
 		out.Kind = "finished"
 		out.Usage = &UsageEvent{InputTokens: e.Usage.InputTokens, OutputTokens: e.Usage.OutputTokens}
