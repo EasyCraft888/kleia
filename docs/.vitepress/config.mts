@@ -3,7 +3,7 @@ import { defineConfig, type DefaultTheme } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
 import sommaire from '../utilisateur/sommaire.json' with { type: 'json' }
 
-// Guide utilisateur : même ordre et mêmes titres que l'aide de l'application.
+// User guide: same order and same titles as the in-app help.
 function guideUtilisateur(): DefaultTheme.SidebarItem[] {
   return sommaire.pages.map((slug) => {
     const source = readFileSync(new URL(`../utilisateur/${slug}.md`, import.meta.url), 'utf8')
@@ -12,54 +12,53 @@ function guideUtilisateur(): DefaultTheme.SidebarItem[] {
   })
 }
 
-// docs/ est à la fois la racine du site et un dossier lisible sur GitHub :
-// les liens entre pages restent des liens Markdown relatifs vers des .md.
+// docs/ is both the site root and a folder readable on GitHub: links between
+// pages stay relative Markdown links to .md files.
 export default withMermaid(
   defineConfig({
-    lang: 'fr-FR',
+    lang: 'en-US',
     title: 'Kleia',
-    description:
-      "Assistant de bureau : architecture, conception et décisions d'architecture.",
+    description: 'Desktop assistant: architecture, design and architecture decisions.',
     cleanUrls: true,
     lastUpdated: true,
 
-    // Maquettes exportées (HTML autonome) et copies de travail : hors du site.
+    // Exported mock-ups (standalone HTML) and working copies: kept out of the site.
     srcExclude: ['UI mockups for priority screens/**', 'node_modules/**'],
 
-    // README.md s'affiche sur GitHub ; VitePress attend index.md.
+    // README.md is what GitHub displays; VitePress expects index.md.
     rewrites: {
       'adr/README.md': 'adr/index.md',
     },
 
     themeConfig: {
       nav: [
-        { text: 'Utilisation', link: '/utilisateur/', activeMatch: '/utilisateur/' },
-        { text: 'Développement', link: '/guide/demarrage', activeMatch: '/guide/' },
-        { text: 'Conception', link: '/conception/specifications', activeMatch: '/conception/' },
+        { text: 'User guide', link: '/utilisateur/', activeMatch: '/utilisateur/' },
+        { text: 'Development', link: '/guide/getting-started', activeMatch: '/guide/' },
+        { text: 'Design', link: '/design/specifications', activeMatch: '/design/' },
         { text: 'ADR', link: '/adr/', activeMatch: '/adr/' },
         { text: 'Audits', link: '/audit/', activeMatch: '/audit/' },
       ],
 
       sidebar: {
-        '/utilisateur/': [{ text: 'Guide utilisateur', items: guideUtilisateur() }],
+        '/utilisateur/': [{ text: 'User guide', items: guideUtilisateur() }],
         '/guide/': [
           {
-            text: 'Guide du développeur',
+            text: 'Developer guide',
             items: [
-              { text: 'Démarrage', link: '/guide/demarrage' },
+              { text: 'Getting started', link: '/guide/getting-started' },
               { text: 'Architecture', link: '/guide/architecture' },
-              { text: 'Contributing', link: '/guide/contribuer' },
+              { text: 'Contributing', link: '/guide/contributing' },
               { text: 'Writing a plugin', link: '/guide/writing-a-plugin' },
             ],
           },
         ],
-        '/conception/': [
+        '/design/': [
           {
-            text: 'Conception',
+            text: 'Design',
             items: [
-              { text: 'Spécifications fonctionnelles', link: '/conception/specifications' },
-              { text: 'Design brief', link: '/conception/design-brief' },
-              { text: 'Schedules', link: '/conception/schedules' },
+              { text: 'Functional specifications', link: '/design/specifications' },
+              { text: 'Design brief', link: '/design/design-brief' },
+              { text: 'Schedules', link: '/design/schedules' },
             ],
           },
         ],
@@ -75,16 +74,16 @@ export default withMermaid(
         ],
         '/adr/': [
           {
-            text: "Décisions d'architecture",
+            text: 'Architecture decisions',
             items: [
               { text: 'Index', link: '/adr/' },
-              { text: '0001 – Architecture hexagonale', link: '/adr/0001-architecture-hexagonale' },
+              { text: '0001 – Hexagonal architecture', link: '/adr/0001-hexagonal-architecture' },
               { text: '0002 – Wails v3', link: '/adr/0002-wails-v3' },
-              { text: '0003 – Plugins Wasm', link: '/adr/0003-plugins-wasm' },
-              { text: '0004 – MCP plutôt que gRPC', link: '/adr/0004-mcp-plutot-que-grpc' },
-              { text: '0005 – Modèle Command', link: '/adr/0005-modele-command' },
-              { text: '0006 – Doc utilisateur embarquée', link: '/adr/0006-documentation-utilisateur-embarquee' },
-              { text: '0007 – Stratégie de tests', link: '/adr/0007-strategie-de-tests' },
+              { text: '0003 – Wasm plugins', link: '/adr/0003-wasm-plugins' },
+              { text: '0004 – MCP rather than gRPC', link: '/adr/0004-mcp-rather-than-grpc' },
+              { text: '0005 – Command model', link: '/adr/0005-command-model' },
+              { text: '0006 – Embedded user docs', link: '/adr/0006-embedded-user-documentation' },
+              { text: '0007 – Test strategy', link: '/adr/0007-test-strategy' },
               { text: '0008 – English as the repository language', link: '/adr/0008-english-repository-language' },
               { text: '0009 – Generated forms from JSON Schema', link: '/adr/0009-generated-forms-json-schema' },
               { text: '0010 – i18next for translations', link: '/adr/0010-i18n-library' },
@@ -120,45 +119,14 @@ export default withMermaid(
         ],
       },
 
-      outline: { level: [2, 3], label: 'Sur cette page' },
-      docFooter: { prev: 'Page précédente', next: 'Page suivante' },
-      lastUpdated: { text: 'Mis à jour le' },
-      darkModeSwitchLabel: 'Apparence',
-      lightModeSwitchTitle: 'Passer au thème clair',
-      darkModeSwitchTitle: 'Passer au thème sombre',
-      sidebarMenuLabel: 'Menu',
-      returnToTopLabel: 'Retour en haut',
-      langMenuLabel: 'Langue',
-      notFound: {
-        title: 'Page introuvable',
-        quote: "Cette page n'existe pas ou a été déplacée.",
-        linkText: "Retour à l'accueil",
-      },
+      outline: { level: [2, 3] },
 
-      search: {
-        provider: 'local',
-        options: {
-          translations: {
-            button: { buttonText: 'Rechercher', buttonAriaLabel: 'Rechercher' },
-            modal: {
-              displayDetails: 'Afficher la liste détaillée',
-              resetButtonTitle: 'Effacer la recherche',
-              backButtonTitle: 'Fermer la recherche',
-              noResultsText: 'Aucun résultat pour',
-              footer: {
-                selectText: 'pour sélectionner',
-                navigateText: 'pour naviguer',
-                closeText: 'pour fermer',
-              },
-            },
-          },
-        },
-      },
+      search: { provider: 'local' },
     },
 
     mermaid: {},
 
-    // Mermaid pèse plus de 500 ko : l'avertissement de Rollup n'apporte rien.
+    // Mermaid weighs more than 500 kB: Rollup's warning adds nothing.
     vite: { build: { chunkSizeWarningLimit: 4000 } },
 
   }),

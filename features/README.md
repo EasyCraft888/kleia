@@ -2,8 +2,8 @@
 
 Gherkin scenarios describing the tickets' acceptance criteria. They are run
 by `internal/acceptance` with godog: see
-[ADR 0007](../docs/adr/0007-strategie-de-tests.md) and the
-[contributing guide](../docs/guide/contribuer.md#writing-tests).
+[ADR 0007](../docs/adr/0007-test-strategy.md) and the
+[contributing guide](../docs/guide/contributing.md#writing-tests).
 
 New scenarios are written in English (`# language: en`, see
 [ADR 0008](../docs/adr/0008-english-repository-language.md)); existing ones

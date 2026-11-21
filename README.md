@@ -1,80 +1,79 @@
 # Kleia
 
-Assistant de bureau jouant le rôle d'assistante de direction : notes, tâches,
-emails, fichiers, recherche web et interfaces générées à la volée. Kleia se
-connecte à plusieurs modèles (Claude, OpenAI, OpenRouter, LM Studio et Ollama en local) et
-exécute les outils localement.
+A desktop assistant acting as an executive assistant: notes, tasks, emails,
+files, web search and interfaces generated on the fly. Kleia connects to
+several models (Claude, OpenAI, OpenRouter, and LM Studio or Ollama locally)
+and runs the tools locally.
 
-- Backend : Go, architecture hexagonale (ports et adaptateurs).
-- Interface : Wails v3, React et TypeScript strict.
+- Backend: Go, hexagonal architecture (ports and adapters).
+- Interface: Wails v3, React and strict TypeScript.
 
-## Prérequis
+## Prerequisites
 
-- Go 1.26 ou plus récent
+- Go 1.26 or later
 - [Task](https://taskfile.dev) (`brew install go-task`)
 - [golangci-lint](https://golangci-lint.run) v2 (`brew install golangci-lint`)
-- CLI Wails v3 : `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`
-- Node.js 24 et pnpm 10
-- Linux : `libgtk-4-dev` et `libwebkitgtk-6.0-dev` (voir `wails3 doctor`)
+- Wails v3 CLI: `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`
+- Node.js 24 and pnpm 10
+- Linux: `libgtk-4-dev` and `libwebkitgtk-6.0-dev` (see `wails3 doctor`)
 
-## Tâches
+## Tasks
 
 ```sh
-task --list   # liste des tâches
-task dev      # lance l'application avec rechargement à chaud
-task build    # compile dans bin/
-task test     # tests (unitaires et scénarios Gherkin)
-task test:acceptance  # scénarios Gherkin Go seuls (features/)
-task lint     # analyse statique
-task check    # lint + tests + build, comme la CI
+task --list   # list of tasks
+task dev      # runs the application with hot reload
+task build    # compiles into bin/
+task test     # tests (unit tests and Gherkin scenarios)
+task test:acceptance  # Go Gherkin scenarios only (features/)
+task lint     # static analysis
+task check    # lint + tests + build, like CI
 ```
 
-## Intégration continue
+## Continuous integration
 
-`.github/workflows/ci.yml` lance `task lint`, `task test` et `task build` sur
-Linux, macOS et Windows pour chaque pull request. Le statut `ci-ok` agrège les
-trois systèmes : `.github/setup-branch-protection.sh <propriétaire/dépôt>` le
-rend obligatoire sur `main`, si bien qu'une PR en échec ne peut pas être
-fusionnée.
+`.github/workflows/ci.yml` runs `task lint`, `task test` and `task build` on
+Linux, macOS and Windows for each pull request. The `ci-ok` status aggregates
+the three systems: `.github/setup-branch-protection.sh <owner/repo>` makes it
+required on `main`, so that a failing PR cannot be merged.
 
-## Organisation
+## Layout
 
-| Dossier | Rôle |
+| Folder | Role |
 | --- | --- |
-| `cmd/assistant` | racine de composition, seul endroit qui assemble les pièces |
-| `internal/domain` | boucle de l'agent, conversations, politique, résumés |
-| `internal/command`, `internal/registry` | noyau de sécurité : Command et registre des outils |
-| `internal/ports` | interfaces des ports |
+| `cmd/assistant` | composition root, the only place that assembles the pieces |
+| `internal/domain` | agent loop, conversations, policy, summaries |
+| `internal/command`, `internal/registry` | security core: Command and tool registry |
+| `internal/ports` | port interfaces |
 | `internal/adapters` | Wails, SQLite, keyring, YAML, Wasm, MCP… |
-| `internal/modules` | modules (tâches, notes, fichiers, emails…) et fournisseurs LLM |
-| `internal/plugins` | catalogue, installation, signature, cycle de vie |
-| `pkg/sdk`, `sdk-ts` | SDK publics des auteurs de plugins |
-| `frontend` | interface React |
+| `internal/modules` | modules (tasks, notes, files, emails…) and LLM providers |
+| `internal/plugins` | catalogue, installation, signing, lifecycle |
+| `pkg/sdk`, `sdk-ts` | public SDKs for plugin authors |
+| `frontend` | React interface |
 | `landing` | static product landing page, no build step (open `landing/index.html`) |
-| `docs` | site VitePress : guide, spécifications, design brief et ADR (`docs/adr`) |
+| `docs` | VitePress site: guide, specifications, design brief and ADRs (`docs/adr`) |
 
-Règle centrale : le domaine n'importe que les ports, jamais les adaptateurs.
-Elle est vérifiée par depguard (`.golangci.yml`) : `internal/domain` ne peut
-importer ni adaptateurs, ni modules, ni plugins, ni Wails ; `internal/ports`,
-`internal/command` et `internal/registry` n'importent aucune implémentation.
+Central rule: the domain imports only the ports, never the adapters. It is
+checked by depguard (`.golangci.yml`): `internal/domain` can import neither
+adapters, nor modules, nor plugins, nor Wails; `internal/ports`,
+`internal/command` and `internal/registry` import no implementation.
 
 ### Frontend
 
-`frontend/src` est organisé par features : `app/` (shell et composition),
-`features/<nom>/` (`components/`, `hooks/`, `api/`, `model/`, `index.ts`),
-`shared/` (`ui/`, `lib/`, `types/`) et `bindings/` (généré par Wails).
-La règle ESLint `kleia/feature-boundaries` (`frontend/eslint-rules`) fait
-échouer le lint sur :
+`frontend/src` is organised by features: `app/` (shell and composition),
+`features/<name>/` (`components/`, `hooks/`, `api/`, `model/`, `index.ts`),
+`shared/` (`ui/`, `lib/`, `types/`) and `bindings/` (generated by Wails).
+The ESLint rule `kleia/feature-boundaries` (`frontend/eslint-rules`) fails
+the lint on:
 
-- un import entre deux features ;
-- un import profond dans une feature au lieu de son `index.ts` ;
-- un import de `features` ou `app` depuis `shared` ;
-- un accès aux bindings ou au runtime Wails hors d'un dossier `api/`.
+- an import between two features;
+- a deep import into a feature instead of its `index.ts`;
+- an import of `features` or `app` from `shared`;
+- an access to the Wails bindings or runtime outside an `api/` folder.
 
-La conception détaillée est dans
-[docs/conception/specifications.md](docs/conception/specifications.md).
+The detailed design is in
+[docs/design/specifications.md](docs/design/specifications.md).
 
 ## Documentation
 
-`docs/` est un site [VitePress](https://vitepress.dev) : `task docs:dev` le
-sert en local, `task docs:build` le construit (et échoue sur un lien mort).
+`docs/` is a [VitePress](https://vitepress.dev) site: `task docs:dev` serves
+it locally, `task docs:build` builds it (and fails on a dead link).

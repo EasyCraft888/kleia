@@ -76,7 +76,7 @@ and can be made required on `main` with
 ## Writing tests
 
 Two levels of tests, described in
-[ADR 0007](../adr/0007-strategie-de-tests.md):
+[ADR 0007](../adr/0007-test-strategy.md):
 
 - **unit tests**, next to the code (`_test.go`, `*.test.ts(x)`), cover edge
   cases;
@@ -168,7 +168,7 @@ record declares it "superseded".
 
 The user guide (`docs/utilisateur/`) is published on this site **and**
 embedded in the application, which renders it with its own components (see
-[ADR 0006](../adr/0006-documentation-utilisateur-embarquee.md)). Hence
+[ADR 0006](../adr/0006-embedded-user-documentation.md)). Hence
 stricter rules than for the rest of the site:
 
 - a page starts with its `#` title, with no front matter and no Vue

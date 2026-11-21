@@ -3,30 +3,30 @@ layout: home
 
 hero:
   name: Kleia
-  text: Une assistante de direction sur votre bureau
-  tagline: Notes, tâches, emails, fichiers et recherche web. Les outils s'exécutent en local, le modèle ne fait que proposer.
+  text: An executive assistant on your desktop
+  tagline: Notes, tasks, emails, files and web search. The tools run locally, the model only proposes.
   actions:
     - theme: brand
-      text: Guide utilisateur
+      text: User guide
       link: /utilisateur/
     - theme: alt
-      text: Développer
-      link: /guide/demarrage
+      text: Develop
+      link: /guide/getting-started
     - theme: alt
       text: Architecture
       link: /guide/architecture
 
 features:
-  - title: Outils locaux, modèle distant
-    details: Le modèle reçoit la liste des outils et demande un appel. Le backend Go l'exécute sur la machine et ne renvoie que le résultat.
-    link: /conception/specifications#principe-des-outils-locaux-avec-un-modele-distant
-  - title: Architecture hexagonale
-    details: Le domaine n'importe que les ports. depguard et une règle ESLint font échouer la CI sur tout import interdit.
-    link: /adr/0001-architecture-hexagonale
-  - title: Noyau de sécurité
-    details: Chaque appel d'outil passe par une Command validée contre son schéma, la politique de validation et la règle de contamination.
-    link: /adr/0005-modele-command
-  - title: Plusieurs fournisseurs
-    details: Anthropic, OpenRouter et LM Studio en local derrière un même port LLM, avec capacités, reprises et réponses rejouées en test.
-    link: /conception/specifications#contrat-du-port-llm
+  - title: Local tools, remote model
+    details: The model receives the list of tools and requests a call. The Go backend executes it on the machine and returns only the result.
+    link: /design/specifications#principle-of-local-tools-with-a-remote-model
+  - title: Hexagonal architecture
+    details: The domain imports only the ports. depguard and an ESLint rule fail CI on any forbidden import.
+    link: /adr/0001-hexagonal-architecture
+  - title: Security core
+    details: Every tool call goes through a Command validated against its schema, the validation policy and the taint rule.
+    link: /adr/0005-command-model
+  - title: Several providers
+    details: Anthropic, OpenRouter and LM Studio locally behind a single LLM port, with capabilities, retries and responses replayed in tests.
+    link: /design/specifications#llm-port-contract
 ---
