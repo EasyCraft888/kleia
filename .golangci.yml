@@ -45,6 +45,8 @@ linters:
             - "**/internal/ports/**"
             - "**/internal/command/**"
             - "**/internal/registry/**"
+            - "**/internal/fsguard/**"
+            - "**/internal/appdirs/**"
           deny:
             - pkg: github.com/easycraft/kleia/internal/adapters
               desc: "aucun import d'adaptateur dans les ports et le noyau de sécurité"
