@@ -1,6 +1,7 @@
 import type { ModelEntry } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import type {
   BudgetView,
+  ModuleView,
   NotificationsView,
   PermissionView,
   ProviderView,
@@ -9,7 +10,7 @@ import type {
 import * as ModelService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice'
 import * as SettingsService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/settingsservice'
 
-export type { BudgetView, ModelEntry, NotificationsView, PermissionView, ProviderView, SettingsView }
+export type { BudgetView, ModelEntry, ModuleView, NotificationsView, PermissionView, ProviderView, SettingsView }
 
 export async function loadSettings(): Promise<SettingsView> {
   return SettingsService.Get()
@@ -27,4 +28,12 @@ export const saveSettings = {
   defaultModel: (name: string) => SettingsService.SaveDefaultModel(name),
   providerModels: (id: string, models: string[]) => SettingsService.SaveProviderModels(id, models),
   providerKey: (id: string, key: string) => SettingsService.SaveProviderKey(id, key),
+}
+
+export async function listModules(): Promise<ModuleView[]> {
+  return (await SettingsService.Modules()) ?? []
+}
+
+export async function saveModuleConfig(id: string, config: unknown, enabled: boolean): Promise<void> {
+  await SettingsService.SaveModuleConfig(id, config, enabled)
 }

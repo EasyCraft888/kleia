@@ -28,7 +28,9 @@
       "invalid_budget": "The budget must be a positive amount.",
       "invalid_folder": "A folder path is empty.",
       "unknown_provider": "The provider “{{id}}” is not configured.",
-      "keychain_unavailable": "The system keychain refused the key."
+      "keychain_unavailable": "The system keychain refused the key.",
+      "invalid_config": "The configuration is invalid: check the highlighted fields.",
+      "unknown_module": "The module “{{id}}” does not exist."
     },
     "command": {
       "invalid_arguments": "The tool arguments are invalid."
@@ -40,6 +42,9 @@
       "failed": "The tool failed.",
       "timeout": "The tool did not answer in time.",
       "unknown": "This tool does not exist."
+    },
+    "form": {
+      "unsupported_schema": "This form uses “{{keyword}}” at {{path}}, which generated forms do not support."
     }
   },
   "shell": {
@@ -315,7 +320,49 @@
       "save": "Save the budget"
     },
     "modules": {
-      "empty": "No module or plugin to configure yet."
+      "empty": "No module or plugin to configure yet.",
+      "generated": "Fields generated from the module's configuration schema",
+      "enabled": "Enabled",
+      "save": "Save",
+      "cancel": "Cancel",
+      "version": "Version {{version}}"
     }
+  },
+  "form": {
+    "error": {
+      "required": "Required.",
+      "type": "Must be of type {{type}}.",
+      "minimum": "Must be at least {{limit}}.",
+      "maximum": "Must be at most {{limit}}.",
+      "exclusiveMinimum": "Must be more than {{limit}}.",
+      "exclusiveMaximum": "Must be less than {{limit}}.",
+      "minLength": "At least {{limit}} characters.",
+      "maxLength": "At most {{limit}} characters.",
+      "pattern": "Does not match the expected format.",
+      "format": "Not a valid {{format}}.",
+      "enum": "Choose one of: {{allowedValues}}.",
+      "minItems": "At least {{limit}} items.",
+      "maxItems": "At most {{limit}} items.",
+      "uniqueItems": "Items must be unique.",
+      "additionalProperties": "Unknown field {{additionalProperty}}.",
+      "unknown": "Invalid value."
+    },
+    "type": {
+      "text": "text",
+      "number": "number",
+      "integer": "number",
+      "boolean": "boolean",
+      "choice": "choice",
+      "list": "pattern list",
+      "secret": "secret · keychain",
+      "required": "{{type}} · required",
+      "unit": "{{type}} · {{unit}}"
+    },
+    "add": "Add…",
+    "addItem": "Add {{value}}",
+    "removeItem": "Remove {{value}}",
+    "replace": "Replace",
+    "secretStored": "Stored in the keychain",
+    "secretLabel": "New value of {{label}}"
   }
 }

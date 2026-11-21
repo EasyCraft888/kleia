@@ -9,11 +9,12 @@ import {
 } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
 import { saveLanguagePreference } from '../api/language'
-import { saveSettings } from '../api/settings'
+import { saveModuleConfig, saveSettings } from '../api/settings'
 import { useSettings } from '../model/useSettings'
 import { BudgetSection } from './BudgetSection'
 import { FoldersSection } from './FoldersSection'
 import { GeneralSection } from './GeneralSection'
+import { ModulePage } from './ModulePage'
 import { NotificationsSection } from './NotificationsSection'
 import { PermissionsSection } from './PermissionsSection'
 import { ProvidersSection } from './ProvidersSection'
@@ -31,15 +32,19 @@ export type Section = (typeof SECTIONS)[number]
 
 export interface SettingsViewProps {
   initialSection?: Section
-  /** Pages of the modules and plugins (E7-10). */
-  modules?: ReactNode
 }
 
 /** Settings screen: secondary navigation and the current section. */
-export function SettingsView({ initialSection = 'general', modules }: SettingsViewProps) {
-  const { t } = useTranslation()
+export function SettingsView({ initialSection = 'general' }: SettingsViewProps) {
+  const { t, i18n } = useTranslation()
   const [section, setSection] = useState<Section>(initialSection)
-  const { settings, models, failure, run } = useSettings()
+  const [moduleId, setModuleId] = useState<string | undefined>(undefined)
+  const { settings, models, modules, failure, run, reload } = useSettings()
+  const current = modules.find((m) => m.id === moduleId) ?? modules[0]
+  const moduleName = (id: string) => {
+    const key = `modules.${id}.name`
+    return i18n.exists(key) ? (t as unknown as (k: string) => string)(key) : id
+  }
 
   const onLanguage = (language: LanguagePreference) => {
     void run(async () => {
@@ -96,7 +101,24 @@ export function SettingsView({ initialSection = 'general', modules }: SettingsVi
         content = <BudgetSection budget={settings.budget} onSave={(b) => run(() => saveSettings.budget(b))} />
         break
       case 'modules':
-        content = modules ?? <p className="text-muted-foreground">{t('settings.modules.empty')}</p>
+        content =
+          current === undefined ? (
+            <p className="text-muted-foreground">{t('settings.modules.empty')}</p>
+          ) : (
+            <ModulePage
+              key={current.id}
+              module={current}
+              onSave={async (config, enabled) => {
+                try {
+                  await saveModuleConfig(current.id, config, enabled)
+                  reload()
+                  return undefined
+                } catch (error: unknown) {
+                  return error
+                }
+              }}
+            />
+          )
         break
     }
   }
@@ -126,12 +148,33 @@ export function SettingsView({ initialSection = 'general', modules }: SettingsVi
         <div className="px-2 pt-3 pb-1 text-[12px] font-medium text-muted-foreground">
           {t('settings.section.modules')}
         </div>
-        <ul className="flex flex-col gap-px">{link('modules')}</ul>
+        <ul className="flex flex-col gap-px">
+          {modules.length === 0
+            ? link('modules')
+            : modules.map((m) => (
+                <li key={m.id}>
+                  <button
+                    type="button"
+                    aria-current={section === 'modules' && current?.id === m.id ? 'page' : undefined}
+                    className={cn(
+                      'flex h-[30px] w-full cursor-pointer items-center rounded-sm px-2 text-left hover:bg-accent',
+                      section === 'modules' && current?.id === m.id && 'bg-selected font-semibold hover:bg-selected',
+                    )}
+                    onClick={() => {
+                      setSection('modules')
+                      setModuleId(m.id)
+                    }}
+                  >
+                    {moduleName(m.id)}
+                  </button>
+                </li>
+              ))}
+        </ul>
       </nav>
       <section aria-labelledby="settings-section-title" className="min-w-0 flex-1 overflow-y-auto px-7 py-6">
         <div className="flex max-w-3xl flex-col gap-4">
           <h2 id="settings-section-title" className="text-[21px] font-semibold">
-            {t(`settings.section.${section}`)}
+            {section === 'modules' && current !== undefined ? moduleName(current.id) : t(`settings.section.${section}`)}
           </h2>
           {settings?.safeMode === true && (
             <p role="alert" className="rounded-md bg-brand-100 px-3 py-2 text-brand-800">

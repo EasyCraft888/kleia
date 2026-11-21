@@ -28,7 +28,9 @@
       "invalid_budget": "Le budget doit être un montant positif.",
       "invalid_folder": "Un chemin de dossier est vide.",
       "unknown_provider": "Le fournisseur « {{id}} » n'est pas configuré.",
-      "keychain_unavailable": "Le trousseau du système a refusé la clé."
+      "keychain_unavailable": "Le trousseau du système a refusé la clé.",
+      "invalid_config": "La configuration est invalide : vérifiez les champs signalés.",
+      "unknown_module": "Le module « {{id}} » n'existe pas."
     },
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides."
@@ -40,6 +42,9 @@
       "failed": "L'outil a échoué.",
       "timeout": "L'outil n'a pas répondu à temps.",
       "unknown": "Cet outil n'existe pas."
+    },
+    "form": {
+      "unsupported_schema": "Ce formulaire utilise « {{keyword}} » en {{path}}, que les formulaires générés ne gèrent pas."
     }
   },
   "shell": {
@@ -315,7 +320,49 @@
       "save": "Enregistrer le budget"
     },
     "modules": {
-      "empty": "Aucun module ni plugin à régler pour l'instant."
+      "empty": "Aucun module ni plugin à régler pour l'instant.",
+      "generated": "Champs générés depuis le schéma de configuration du module",
+      "enabled": "Activé",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "version": "Version {{version}}"
     }
+  },
+  "form": {
+    "error": {
+      "required": "Obligatoire.",
+      "type": "Doit être de type {{type}}.",
+      "minimum": "Doit valoir au moins {{limit}}.",
+      "maximum": "Doit valoir au plus {{limit}}.",
+      "exclusiveMinimum": "Doit être supérieur à {{limit}}.",
+      "exclusiveMaximum": "Doit être inférieur à {{limit}}.",
+      "minLength": "Au moins {{limit}} caractères.",
+      "maxLength": "Au plus {{limit}} caractères.",
+      "pattern": "Ne respecte pas le format attendu.",
+      "format": "{{format}} invalide.",
+      "enum": "Choisissez parmi : {{allowedValues}}.",
+      "minItems": "Au moins {{limit}} éléments.",
+      "maxItems": "Au plus {{limit}} éléments.",
+      "uniqueItems": "Les éléments doivent être uniques.",
+      "additionalProperties": "Champ inconnu {{additionalProperty}}.",
+      "unknown": "Valeur invalide."
+    },
+    "type": {
+      "text": "texte",
+      "number": "nombre",
+      "integer": "nombre",
+      "boolean": "booléen",
+      "choice": "choix",
+      "list": "liste de motifs",
+      "secret": "secret · trousseau",
+      "required": "{{type}} · requis",
+      "unit": "{{type}} · {{unit}}"
+    },
+    "add": "Ajouter…",
+    "addItem": "Ajouter {{value}}",
+    "removeItem": "Retirer {{value}}",
+    "replace": "Remplacer",
+    "secretStored": "Stocké dans le trousseau",
+    "secretLabel": "Nouvelle valeur de {{label}}"
   }
 }

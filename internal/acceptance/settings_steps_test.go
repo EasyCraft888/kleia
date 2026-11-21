@@ -83,7 +83,7 @@ func initSettings(sc *godog.ScenarioContext) {
 			if p, err := policy.New(s.Permissions); err == nil {
 				core.SetPolicy(p)
 			}
-		})
+		}, nil)
 		return nil
 	})
 	sc.Step(`^the user sets "([^"]+)" to "([^"]+)" in the settings$`, func(pattern, level string) error {

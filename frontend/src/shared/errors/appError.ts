@@ -5,6 +5,15 @@
 export interface AppError {
   code: string
   params: Record<string, string>
+  /** Per-field errors of a form (ADR 0009). */
+  fields?: FieldError[]
+}
+
+/** A per-field error, as the backend reports it. */
+export interface FieldError {
+  instancePath: string
+  keyword: string
+  params?: Record<string, string>
 }
 
 export const INTERNAL: AppError = { code: 'internal', params: {} }
@@ -24,7 +33,21 @@ function asPayload(value: unknown): AppError | undefined {
       params[key] = String(param)
     }
   }
-  return { code: value['code'], params }
+  const out: AppError = { code: value['code'], params }
+  const fields = value['fields']
+  if (Array.isArray(fields)) {
+    out.fields = fields.filter(isRecord).map((f) => {
+      const field: FieldError = {
+        instancePath: typeof f['instancePath'] === 'string' ? f['instancePath'] : '',
+        keyword: typeof f['keyword'] === 'string' ? f['keyword'] : '',
+      }
+      if (isRecord(f['params'])) {
+        field.params = Object.fromEntries(Object.entries(f['params']).map(([k, v]) => [k, String(v)]))
+      }
+      return field
+    })
+  }
+  return out
 }
 
 /**

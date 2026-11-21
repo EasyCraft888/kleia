@@ -71,7 +71,7 @@ func (w *validationWorld) answer(r wails.ApprovalResponse) error {
 func initValidation(sc *godog.ScenarioContext) {
 	var w *validationWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
-		w = &validationWorld{approvals: wails.NewApprovalService()}
+		w = &validationWorld{approvals: wails.NewApprovalService(nil)}
 		return ctx, nil
 	})
 	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {

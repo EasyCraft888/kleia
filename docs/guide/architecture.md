@@ -124,6 +124,25 @@ Notifications follow the same rule: `ports.Notification` carries a code
 under `notifications.code.<code>`. The native notification is written by the
 frontend in the user's language and handed to `NotificationCenter.ShowNative`.
 
+## Generated forms
+
+Module and plugin settings, and the arguments of a tool without a dedicated
+view, are forms generated from JSON Schema
+([ADR 0009](../adr/0009-generated-forms-json-schema.md)).
+
+- `internal/schemaform` checks the supported subset (refused at module load
+  and tool registration with `form.unsupported_schema`), compiles the schema
+  (Draft 2020-12, formats asserted) and turns validation errors into
+  per-field errors `{ instancePath, keyword, params }`, carried by an error
+  code (`command.invalid_arguments`, `settings.invalid_config`).
+- The frontend renders them with `SchemaForm` (`shared/ui/form`): RJSF with
+  ajv (`Ajv2020`), the `@rjsf/shadcn` theme with our `shared/ui` widgets.
+  ajv and backend errors share the locale keys `form.error.<keyword>`.
+- A secret field (`"format": "password"`) is saved to the keychain under
+  `module/<id>/<field>` and never written to `config.yaml`.
+- Built-in module labels are locale keys `modules.<id>.fields.<field>`;
+  plugin labels are shown as their manifest gives them.
+
 ## Organisation du dépôt
 
 | Dossier | Rôle |

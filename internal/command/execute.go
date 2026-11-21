@@ -114,6 +114,7 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		Reason:       resolution.Reason,
 		Scopes:       resolution.Scopes,
 		Conversation: e.inv.Conversation,
+		Schema:       c.spec.InputSchema,
 	})
 	if ctx.Err() != nil {
 		e.decision = ports.DecisionRejected

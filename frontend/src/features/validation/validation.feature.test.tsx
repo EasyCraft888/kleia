@@ -109,7 +109,9 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
 
   Scenario('in a tainted conversation, "For this session" is unavailable', ({ Given, Then, And }) => {
     Given('a pending validation of {string} in a tainted conversation', (_ctx, tool: string) => {
-      show([approval({ tool, args: { path: '/tmp/a' }, reason: 'contaminated', scopes: ['once'], chain: ['agent:agent'] })])
+      show([
+        approval({ tool, args: { path: '/tmp/a' }, reason: 'contaminated', scopes: ['once'], chain: ['agent:agent'] }),
+      ])
     })
     Then('the reason says the conversation contains external content', () => {
       expect(screen.getByRole('dialog')).toHaveAccessibleDescription(/contains external content/)
@@ -126,7 +128,12 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
         show([
           approval({
             tool: 'files.delete',
-            args: { files: [{ path: a, size: sizeA }, { path: b, size: sizeB }] },
+            args: {
+              files: [
+                { path: a, size: sizeA },
+                { path: b, size: sizeB },
+              ],
+            },
             chain: ['agent:agent'],
           }),
         ])
@@ -142,11 +149,14 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     When('I click {string}', async (_ctx, name: string) => {
       await userEvent.click(screen.getByRole('button', { name }))
     })
-    Then('the validation is answered {string} with only {string} left to delete', (_ctx, verdict: string, path: string) => {
-      expect(answers).toEqual([
-        { id: 'a1', answer: { verdict, scope: 'once', editedArgs: { files: [{ path, size: 1000000 }] } } },
-      ])
-    })
+    Then(
+      'the validation is answered {string} with only {string} left to delete',
+      (_ctx, verdict: string, path: string) => {
+        expect(answers).toEqual([
+          { id: 'a1', answer: { verdict, scope: 'once', editedArgs: { files: [{ path, size: 1000000 }] } } },
+        ])
+      },
+    )
   })
 
   Scenario('two pending validations are counted', ({ Given, Then }) => {
@@ -172,5 +182,36 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       expect(screen.getByRole('button', { name: a })).toBeVisible()
       expect(screen.getByRole('button', { name: b })).toBeVisible()
     })
+  })
+
+  Scenario('a tool without a dedicated view has its arguments in a generated form', ({ Given, When, Then }) => {
+    Given(
+      'a pending validation of {string} whose schema has a {string} text field, with the title {string}',
+      (_ctx, tool: string, field: string, title: string) => {
+        show([
+          approval({
+            tool,
+            args: { [field]: title },
+            chain: ['agent:agent'],
+            schema: { type: 'object', required: [field], properties: { [field]: { type: 'string', title: 'Title' } } },
+          }),
+        ])
+      },
+    )
+    When(
+      'I change the field {string} to {string} and click {string}',
+      async (_ctx, _field: string, value: string, button: string) => {
+        const input = screen.getByLabelText('Title')
+        await userEvent.clear(input)
+        await userEvent.type(input, value)
+        await userEvent.click(screen.getByRole('button', { name: button }))
+      },
+    )
+    Then(
+      'the validation is answered {string} with the edited title {string}',
+      (_ctx, verdict: string, title: string) => {
+        expect(answers).toEqual([{ id: 'a1', answer: { verdict, scope: 'once', editedArgs: { title } } }])
+      },
+    )
   })
 })

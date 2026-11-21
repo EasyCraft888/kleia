@@ -47,8 +47,7 @@ func (w *notifyWorld) setup(native bool) {
 		Pricing:       []ports.PriceRule{{Provider: "*", Model: "*", InputPerM: 1e6, OutputPerM: 1e6}},
 	}
 	w.center = wails.NewNotificationCenter(w.emit, w, func() ports.Settings { return w.settings })
-	w.approvals = wails.NewApprovalService()
-	w.approvals.Observe(w.center)
+	w.approvals = wails.NewApprovalService(w.center)
 }
 
 func (w *notifyWorld) waitList(n int) ([]wails.NotificationEntry, error) {

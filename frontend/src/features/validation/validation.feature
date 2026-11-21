@@ -47,3 +47,9 @@ Feature: Validation dialog
     Given a pending validation of "email.send" to "Julien Morel", shown in "fr"
     Then the dialog is titled "Envoyer un email à Julien Morel"
     And the buttons read "Refuser" and "Approuver et envoyer"
+
+  @E7-10
+  Scenario: a tool without a dedicated view has its arguments in a generated form
+    Given a pending validation of "tasks.create" whose schema has a "title" text field, with the title "Send the agenda"
+    When I change the field "title" to "Send the agenda to Claire" and click "Approve"
+    Then the validation is answered "approved" with the edited title "Send the agenda to Claire"

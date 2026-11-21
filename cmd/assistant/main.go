@@ -84,8 +84,7 @@ func run() error {
 
 	// Security core: every tool call goes through policy → Command → journal
 	// (ADR 0005). Validations are relayed to the interface by the hub.
-	approvals := wails.NewApprovalService()
-	approvals.Observe(center)
+	approvals := wails.NewApprovalService(center)
 	rules, err := policy.New(config.Current().Permissions)
 	if err != nil {
 		rules = nil // invalid rules: everything asks for validation
@@ -131,7 +130,7 @@ func run() error {
 			if p, err := policy.New(s.Permissions); err == nil {
 				core.SetPolicy(p)
 			}
-		}),
+		}, nil), // no built-in module exposes a configuration yet (E8)
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

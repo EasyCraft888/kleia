@@ -1,0 +1,232 @@
+import type { WidgetProps } from '@rjsf/utils'
+import { X } from 'lucide-react'
+import { useState, type KeyboardEvent } from 'react'
+import { useTranslation } from '@/shared/i18n'
+import { Badge } from '../badge'
+import { Button } from '../button'
+import { Input } from '../input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../select'
+import { Switch } from '../switch'
+import type { SchemaFormContext } from './context'
+
+function invalid(props: WidgetProps): boolean {
+  return (props.rawErrors ?? []).length > 0
+}
+
+function described(props: WidgetProps): string {
+  return `${props.id}__error`
+}
+
+/** Text, email, URL and date fields. */
+export function TextWidget(props: WidgetProps) {
+  const schema = props.schema
+  const type =
+    schema.format === 'email'
+      ? 'email'
+      : schema.format === 'uri'
+        ? 'url'
+        : schema.format === 'date'
+          ? 'date'
+          : schema.format === 'date-time'
+            ? 'datetime-local'
+            : 'text'
+  const value = typeof props.value === 'string' ? props.value : ''
+  const placeholder = typeof props.placeholder === 'string' ? props.placeholder : ''
+  return (
+    <Input
+      id={props.id}
+      type={type}
+      value={value}
+      placeholder={placeholder}
+      disabled={props.disabled === true || props.readonly === true}
+      aria-invalid={invalid(props)}
+      aria-describedby={described(props)}
+      onChange={(e) => {
+        props.onChange(e.target.value === '' ? undefined : e.target.value)
+      }}
+      onBlur={() => {
+        props.onBlur(props.id, value)
+      }}
+    />
+  )
+}
+
+/** Number with an optional unit (uiSchema option "unit"). */
+export function NumberWidget(props: WidgetProps) {
+  const unit = typeof props.options['unit'] === 'string' ? props.options['unit'] : undefined
+  const value = typeof props.value === 'number' ? String(props.value) : ''
+  return (
+    <div className="flex items-center gap-2">
+      <Input
+        id={props.id}
+        type="number"
+        className="w-32"
+        value={value}
+        step={props.schema.type === 'integer' ? 1 : 'any'}
+        disabled={props.disabled === true || props.readonly === true}
+        aria-invalid={invalid(props)}
+        aria-describedby={described(props)}
+        onChange={(e) => {
+          props.onChange(e.target.value === '' ? undefined : Number(e.target.value))
+        }}
+      />
+      {unit !== undefined && <span className="text-muted-foreground">{unit}</span>}
+    </div>
+  )
+}
+
+/** Boolean: a switch with the field description next to it. */
+export function SwitchWidget(props: WidgetProps) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <Switch
+        id={props.id}
+        checked={props.value === true}
+        disabled={props.disabled === true || props.readonly === true}
+        aria-describedby={described(props)}
+        onCheckedChange={(checked) => {
+          props.onChange(checked)
+        }}
+      />
+      {typeof props.schema.description === 'string' && (
+        <span className="text-[12px] text-muted-foreground">{props.schema.description}</span>
+      )}
+    </div>
+  )
+}
+
+/** Choice among the enum values. */
+export function SelectWidget(props: WidgetProps) {
+  const options = (props.options.enumOptions ?? []) as { label: string; value: unknown }[]
+  const index = options.findIndex((o) => o.value === props.value)
+  return (
+    <Select
+      value={index < 0 ? '' : String(index)}
+      disabled={props.disabled === true || props.readonly === true}
+      onValueChange={(i) => {
+        props.onChange(options[Number(i)]?.value)
+      }}
+    >
+      <SelectTrigger id={props.id} className="w-56" aria-invalid={invalid(props)} aria-describedby={described(props)}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o, i) => (
+          <SelectItem key={i} value={String(i)}>
+            {o.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** Secret ("format": "password"): masked, stored in the keychain. */
+export function SecretWidget(props: WidgetProps) {
+  const { t } = useTranslation()
+  const context = props.registry.formContext as SchemaFormContext | undefined
+  const path = `/${props.id
+    .replace(/^root_/, '')
+    .split('_')
+    .join('/')}`
+  const stored = context?.secrets[path] === true
+  const [replacing, setReplacing] = useState(false)
+  if (stored && !replacing) {
+    return (
+      <div className="flex items-center gap-2">
+        <code className="font-mono text-[12px]">••••••••</code>
+        <span className="text-[12px] text-muted-foreground">{t('form.secretStored')}</span>
+        <Button
+          size="sm"
+          onClick={() => {
+            setReplacing(true)
+          }}
+        >
+          {t('form.replace')}
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <Input
+      id={props.id}
+      type="password"
+      autoComplete="off"
+      value={typeof props.value === 'string' ? props.value : ''}
+      disabled={props.disabled === true || props.readonly === true}
+      aria-invalid={invalid(props)}
+      aria-describedby={described(props)}
+      onChange={(e) => {
+        props.onChange(e.target.value === '' ? undefined : e.target.value)
+      }}
+    />
+  )
+}
+
+/** Array of primitives: tags with "Add…". */
+export function TagsWidget(props: WidgetProps) {
+  const { t } = useTranslation()
+  const [draft, setDraft] = useState('')
+  const values = Array.isArray(props.value) ? (props.value as unknown[]).map(String) : []
+  const itemType =
+    typeof props.schema.items === 'object' && !Array.isArray(props.schema.items) ? props.schema.items.type : 'string'
+  const add = () => {
+    const v = draft.trim()
+    if (v === '') {
+      return
+    }
+    props.onChange([...values, itemType === 'number' || itemType === 'integer' ? Number(v) : v])
+    setDraft('')
+  }
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      add()
+    }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {values.map((v, i) => (
+        <Badge key={`${v}-${String(i)}`} variant="outline" className="gap-1 font-mono">
+          {v}
+          <button
+            type="button"
+            aria-label={t('form.removeItem', { value: v })}
+            className="cursor-pointer"
+            onClick={() => {
+              props.onChange(values.filter((_, j) => j !== i))
+            }}
+          >
+            <X aria-hidden className="size-3" />
+          </button>
+        </Badge>
+      ))}
+      <Input
+        id={props.id}
+        className="h-7 w-40"
+        placeholder={t('form.add')}
+        value={draft}
+        aria-describedby={described(props)}
+        onChange={(e) => {
+          setDraft(e.target.value)
+        }}
+        onKeyDown={onKeyDown}
+        onBlur={add}
+      />
+    </div>
+  )
+}
+
+export const widgets = {
+  TextWidget,
+  EmailWidget: TextWidget,
+  URLWidget: TextWidget,
+  DateWidget: TextWidget,
+  DateTimeWidget: TextWidget,
+  UpDownWidget: NumberWidget,
+  NumberWidget,
+  CheckboxWidget: SwitchWidget,
+  SelectWidget,
+  PasswordWidget: SecretWidget,
+  TagsWidget,
+}

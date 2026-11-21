@@ -24,7 +24,7 @@ func waitPending(t *testing.T, s *wails.ApprovalService, n int) []wails.PendingA
 }
 
 func TestApprovalAnswered(t *testing.T) {
-	s := wails.NewApprovalService()
+	s := wails.NewApprovalService(nil)
 	type result struct {
 		d   ports.Decision
 		err error
@@ -57,7 +57,7 @@ func TestApprovalAnswered(t *testing.T) {
 }
 
 func TestSessionScopeOnlyWhenOffered(t *testing.T) {
-	s := wails.NewApprovalService()
+	s := wails.NewApprovalService(nil)
 	got := make(chan ports.Decision, 1)
 	go func() {
 		d, _ := s.Approve(context.Background(), ports.ApprovalRequest{ID: "a", Scopes: []ports.Scope{ports.ScopeOnce}, Reason: ports.ReasonContaminated})
@@ -71,7 +71,7 @@ func TestSessionScopeOnlyWhenOffered(t *testing.T) {
 }
 
 func TestRefusalCarriesTheNote(t *testing.T) {
-	s := wails.NewApprovalService()
+	s := wails.NewApprovalService(nil)
 	got := make(chan ports.Decision, 1)
 	go func() {
 		d, _ := s.Approve(context.Background(), ports.ApprovalRequest{ID: "a"})
@@ -85,7 +85,7 @@ func TestRefusalCarriesTheNote(t *testing.T) {
 }
 
 func TestNoAnswerNoExecution(t *testing.T) {
-	s := wails.NewApprovalService()
+	s := wails.NewApprovalService(nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	got := make(chan error, 1)
 	go func() {

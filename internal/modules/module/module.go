@@ -16,7 +16,9 @@ import (
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
+	"github.com/easycraft/kleia/internal/schemaform"
 )
 
 var moduleID = regexp.MustCompile(`^[a-z0-9_]+$`)
@@ -26,8 +28,11 @@ type Manifest struct {
 	ID            string          // préfixe de ses outils (files → files.read)
 	Version       string          // version du module
 	Description   string          // affichée dans les réglages
-	ConfigSchema  json.RawMessage // schéma JSON de la configuration (objet)
+	ConfigSchema  json.RawMessage // schéma JSON de la configuration (objet, sous-ensemble de l'ADR 0009)
 	DefaultConfig json.RawMessage // configuration par défaut, conforme au schéma
+	// UISchema holds optional presentation hints of the generated form
+	// (order, widget, placeholder, help), ADR 0009.
+	UISchema json.RawMessage
 	// EnabledByDefault active le module quand la configuration ne le cite pas.
 	EnabledByDefault bool
 }
@@ -42,7 +47,10 @@ type Status struct {
 	ID      string
 	Enabled bool
 	Config  json.RawMessage // configuration retenue (validée)
-	Problem string          // raison de la désactivation forcée, en clair
+	Problem string          // raison de la désactivation forcée, en clair (journal)
+	// Error is the same reason as a code, with per-field errors for the
+	// settings form (E7-10).
+	Error *errcode.Error
 }
 
 // Resolve détermine l'état de chaque module à partir de la configuration de
@@ -64,6 +72,11 @@ func resolve(man Manifest, settings ports.Settings) Status {
 	schema, err := compile(man)
 	if err != nil {
 		st.Problem = fmt.Sprintf("module %s désactivé : schéma de configuration invalide (%v)", man.ID, err)
+		if coded, ok := errcode.As(err); ok {
+			st.Error = coded
+		} else {
+			st.Error = errcode.Wrap(errcode.SettingsInvalidConfig, err)
+		}
 		return st
 	}
 	user, configured := settings.Modules[man.ID]
@@ -80,6 +93,8 @@ func resolve(man Manifest, settings ports.Settings) Status {
 	}
 	if err := validate(schema, cfg); err != nil {
 		st.Problem = fmt.Sprintf("module %s désactivé : configuration non conforme dans modules.%s.config : %s", man.ID, man.ID, err)
+		fields, _ := schemaform.Validate(schema, cfg)
+		st.Error = errcode.Wrap(errcode.SettingsInvalidConfig, err).WithFields(fields)
 		return st
 	}
 	st.Enabled, st.Config = enabled, cfg
@@ -89,6 +104,10 @@ func resolve(man Manifest, settings ports.Settings) Status {
 func compile(man Manifest) (*jsonschema.Schema, error) {
 	if len(man.ConfigSchema) == 0 {
 		return nil, errors.New("schéma absent")
+	}
+	// Generated forms only support a subset of JSON Schema (ADR 0009).
+	if err := schemaform.CheckSubset(man.ConfigSchema); err != nil {
+		return nil, fmt.Errorf("hors du sous-ensemble des formulaires : %w", err)
 	}
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(man.ConfigSchema))
 	if err != nil {
@@ -139,4 +158,18 @@ func describe(verr *jsonschema.ValidationError) string {
 	}
 	walk(verr)
 	return strings.Join(msgs, " ; ")
+}
+
+// Validate checks a configuration against the module's schema (the settings
+// form, before saving). It returns the per-field errors, nil when valid.
+func Validate(man Manifest, cfg json.RawMessage) ([]errcode.FieldError, error) {
+	schema, err := compile(man)
+	if err != nil {
+		return nil, err
+	}
+	fields, err := schemaform.Validate(schema, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("module %s : %w", man.ID, err)
+	}
+	return fields, nil
 }

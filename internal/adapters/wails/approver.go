@@ -55,18 +55,12 @@ type ApprovalObserver interface {
 	ValidationResolved(id string)
 }
 
-// Observe registers the observer of pending validations.
-func (s *ApprovalService) Observe(o ApprovalObserver) {
-	s.mu.Lock()
-	s.observer = o
-	s.mu.Unlock()
-}
-
 var _ ports.Approver = (*ApprovalService)(nil)
 
-// NewApprovalService creates the service.
-func NewApprovalService() *ApprovalService {
-	return &ApprovalService{pending: map[ports.ApprovalID]*pending{}, now: time.Now}
+// NewApprovalService creates the service. observer follows the pending
+// validations (notification centre); it may be nil.
+func NewApprovalService(observer ApprovalObserver) *ApprovalService {
+	return &ApprovalService{pending: map[ports.ApprovalID]*pending{}, now: time.Now, observer: observer}
 }
 
 // Approve implements ports.Approver: it blocks until Respond or ctx ends.

@@ -32,6 +32,10 @@ func (m memSecrets) Delete(_ context.Context, ref ports.SecretRef) error {
 }
 
 func newSettings(t *testing.T) (*wails.SettingsService, *yamlconfig.Store, memSecrets, *[]ports.Settings) {
+	return newSettingsWith(t, nil)
+}
+
+func newSettingsWith(t *testing.T, modules wails.ModuleCatalog) (*wails.SettingsService, *yamlconfig.Store, memSecrets, *[]ports.Settings) {
 	t.Helper()
 	store := yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml"))
 	if _, err := store.Load(context.Background()); err != nil {
@@ -39,7 +43,7 @@ func newSettings(t *testing.T) (*wails.SettingsService, *yamlconfig.Store, memSe
 	}
 	secrets := memSecrets{}
 	var applied []ports.Settings
-	return wails.NewSettingsService(store, secrets, func(s ports.Settings) { applied = append(applied, s) }), store, secrets, &applied
+	return wails.NewSettingsService(store, secrets, func(s ports.Settings) { applied = append(applied, s) }, modules), store, secrets, &applied
 }
 
 func code(err error) errcode.Code {

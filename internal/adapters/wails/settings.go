@@ -77,15 +77,17 @@ type SettingsService struct {
 	store   SettingsStore
 	secrets SecretStore
 	applied func(ports.Settings)
+	modules ModuleCatalog
 }
 
 // NewSettingsService creates the service. applied is called with the saved
-// settings (security core policy…).
-func NewSettingsService(store SettingsStore, secrets SecretStore, applied func(ports.Settings)) *SettingsService {
+// settings (security core policy…); modules lists the built-in modules whose
+// settings pages are generated (nil: none).
+func NewSettingsService(store SettingsStore, secrets SecretStore, applied func(ports.Settings), modules ModuleCatalog) *SettingsService {
 	if applied == nil {
 		applied = func(ports.Settings) {}
 	}
-	return &SettingsService{store: store, secrets: secrets, applied: applied}
+	return &SettingsService{store: store, secrets: secrets, applied: applied, modules: modules}
 }
 
 // Mask hides a secret: its prefix ("sk-ant-") and its last 4 characters.

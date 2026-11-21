@@ -17,6 +17,8 @@ import (
 type ErrorPayload struct {
 	Code   errcode.Code      `json:"code"`
 	Params map[string]string `json:"params,omitempty"`
+	// Fields are the per-field errors of a form (ADR 0009).
+	Fields []errcode.FieldError `json:"fields,omitempty"`
 }
 
 // Classify gives an error its code. An error without a known code becomes
@@ -50,7 +52,7 @@ func payload(err error) *ErrorPayload {
 	if coded == nil {
 		return nil
 	}
-	return &ErrorPayload{Code: coded.Code, Params: coded.Params}
+	return &ErrorPayload{Code: coded.Code, Params: coded.Params, Fields: coded.Fields}
 }
 
 // fail is what every bound method returns instead of a raw error: the

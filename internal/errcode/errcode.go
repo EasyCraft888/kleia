@@ -47,8 +47,16 @@ const (
 	SettingsInvalidFolder Code = "settings.invalid_folder"
 	// SettingsUnknownProvider: the provider {id} is not configured.
 	SettingsUnknownProvider Code = "settings.unknown_provider"
+	// SettingsUnknownModule: the module {id} does not exist.
+	SettingsUnknownModule Code = "settings.unknown_module"
 	// SettingsKeychainUnavailable: the system keychain refused the secret.
 	SettingsKeychainUnavailable Code = "settings.keychain_unavailable"
+	// SettingsInvalidConfig: a module or plugin configuration does not match
+	// its schema; the errors are per field.
+	SettingsInvalidConfig Code = "settings.invalid_config"
+	// FormUnsupportedSchema: the schema {path} uses {keyword}, outside the
+	// supported subset of generated forms (ADR 0009).
+	FormUnsupportedSchema Code = "form.unsupported_schema"
 	// ToolFailed: the tool failed while running.
 	ToolFailed Code = "tool.failed"
 	// ToolTimeout: the tool did not answer in time.
@@ -64,7 +72,7 @@ func Catalogue() []Code {
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsUnknownProvider,
-		SettingsKeychainUnavailable,
+		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes
@@ -76,7 +84,27 @@ func Catalogue() []Code {
 type Error struct {
 	Code   Code
 	Params map[string]string
+	// Fields are the per-field errors of a form (JSON Schema validation).
+	Fields []FieldError
 	cause  error
+}
+
+// FieldError is the error of one field, as ajv reports it: the frontend
+// shows it under the field from the locale key form.error.<keyword>.
+type FieldError struct {
+	// InstancePath is a JSON pointer to the field ("/retention"; "" for the
+	// object itself).
+	InstancePath string `json:"instancePath"`
+	// Keyword is the JSON Schema keyword that failed (required, minimum…).
+	Keyword string `json:"keyword"`
+	// Params are the keyword's parameters (limit, missingProperty…).
+	Params map[string]string `json:"params,omitempty"`
+}
+
+// WithFields attaches per-field errors.
+func (e *Error) WithFields(fields []FieldError) *Error {
+	e.Fields = fields
+	return e
 }
 
 // New creates an error with a code and its parameters (key, value pairs).
@@ -101,7 +129,7 @@ func pairs(kv []string) map[string]string {
 }
 
 func (e *Error) Error() string {
-	if len(e.Params) == 0 {
+	if len(e.Params) == 0 && len(e.Fields) == 0 {
 		return string(e.Code)
 	}
 	keys := make([]string, 0, len(e.Params))
@@ -113,6 +141,18 @@ func (e *Error) Error() string {
 	b.WriteString(string(e.Code))
 	for _, k := range keys {
 		b.WriteString(" " + k + "=" + e.Params[k])
+	}
+	for _, f := range e.Fields {
+		b.WriteString(" [" + f.InstancePath + " " + f.Keyword)
+		fk := make([]string, 0, len(f.Params))
+		for k := range f.Params {
+			fk = append(fk, k)
+		}
+		sort.Strings(fk)
+		for _, k := range fk {
+			b.WriteString(" " + k + "=" + f.Params[k])
+		}
+		b.WriteString("]")
 	}
 	return b.String()
 }
