@@ -56,10 +56,7 @@ export function MemoryList() {
           ))}
         </ul>
       )}
-      {/* Not modal: the list stays readable (and reachable by assistive
-          technologies) behind the confirmation. */}
       <Dialog
-        modal={false}
         open={pending !== undefined}
         onOpenChange={(open) => {
           if (!open) {

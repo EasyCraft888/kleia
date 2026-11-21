@@ -12,14 +12,14 @@ import (
 // SaveMemory implements ports.MemoryStore. The id is the decimal rowid; an
 // identical text keeps its first row, whose id is returned.
 func (s *Store) SaveMemory(ctx context.Context, m ports.Memory) (ports.MemoryID, error) {
-	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO memories (text, created_at) VALUES (?, ?) ON CONFLICT (text) DO NOTHING`,
-		m.Text, nanos(m.CreatedAt)); err != nil {
-		return "", fmt.Errorf("sqlite: save memory: %w", err)
-	}
+	// One statement: a concurrent delete cannot slip between the insert and
+	// the read of the id. The no-op update keeps the first row (and its date).
 	var id int64
-	if err := s.db.QueryRowContext(ctx, `SELECT id FROM memories WHERE text = ?`, m.Text).Scan(&id); err != nil {
-		return "", fmt.Errorf("sqlite: saved memory: %w", err)
+	if err := s.db.QueryRowContext(ctx,
+		`INSERT INTO memories (text, created_at) VALUES (?, ?)
+ON CONFLICT (text) DO UPDATE SET text = excluded.text RETURNING id`,
+		m.Text, nanos(m.CreatedAt)).Scan(&id); err != nil {
+		return "", fmt.Errorf("sqlite: save memory: %w", err)
 	}
 	return ports.MemoryID(strconv.FormatInt(id, 10)), nil
 }

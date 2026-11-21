@@ -432,7 +432,7 @@
   },
   "memory": {
     "title": "Souvenirs enregistrés",
-    "hint": "Faits que Kleia a enregistrés pour s'en souvenir dans les conversations suivantes. Ils restent sur cet ordinateur.",
+    "hint": "Faits que Kleia a enregistrés pour s'en souvenir dans les conversations suivantes. Ils sont conservés sur cet ordinateur, mais un souvenir retrouvé par l'assistante est envoyé au modèle avec la conversation.",
     "empty": "Aucun souvenir enregistré pour le moment.",
     "savedOn": "Enregistré le {{date}}",
     "delete": "Supprimer",

@@ -81,7 +81,7 @@ async function open() {
 /** The row of the list showing this memory. */
 async function row(text: string): Promise<HTMLElement> {
   await screen.findByText(text)
-  const found = screen.getAllByRole('listitem').find((item) => within(item).queryByText(text) !== null)
+  const found = screen.getAllByRole('listitem', { hidden: true }).find((item) => within(item).queryByText(text) !== null)
   if (found === undefined) {
     throw new Error(`no row of the list shows ${text}`)
   }
@@ -113,7 +113,7 @@ describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
   // The list is still there, without this memory.
   const gone = async (_ctx: unknown, text: string) => {
     await waitFor(() => {
-      expect(screen.getAllByRole('listitem').length).toBeGreaterThan(0)
+      expect(screen.getAllByRole('listitem', { hidden: true }).length).toBeGreaterThan(0)
       expect(screen.queryByText(text)).toBeNull()
     })
   }
@@ -126,7 +126,7 @@ describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
         const shown = within(await row(cell(r, 'text')))
         expect(shown.getByText(cell(r, 'saved on'), { exact: false })).toBeVisible()
       }
-      expect(screen.getAllByRole('listitem')).toHaveLength(rows.length)
+      expect(screen.getAllByRole('listitem', { hidden: true })).toHaveLength(rows.length)
     })
   })
 
@@ -143,7 +143,7 @@ describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
     })
     And('no memory is deleted yet', () => {
       expect(backend.state.deleted).toEqual([])
-      expect(screen.getAllByRole('listitem')).toHaveLength(backend.state.memories.length)
+      expect(screen.getAllByRole('listitem', { hidden: true })).toHaveLength(backend.state.memories.length)
     })
   })
 

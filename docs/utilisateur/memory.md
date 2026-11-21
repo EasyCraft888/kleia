@@ -13,8 +13,8 @@ your preferences, your contacts and their roles, your habits. Facts about
 other people are saved like facts about you. The model is told never to
 save a secret (a password, an API key, a card or account number).
 
-Each save is a tool block in the conversation: expand it to read exactly
-what was remembered. Saving the same text twice keeps a single memory.
+Each save is a tool block in the conversation: expand it to read what was
+remembered (line breaks and repeated spaces are kept as a single space). Saving the same text twice keeps a single memory.
 
 The model searches its memory with a few keywords, whatever their case and
 accents: “comite” finds “Comité”. It receives the matching memories as a

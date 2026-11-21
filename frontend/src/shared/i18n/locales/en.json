@@ -432,7 +432,7 @@
   },
   "memory": {
     "title": "Saved memories",
-    "hint": "Facts Kleia saved to remember them in later conversations. They stay on this computer.",
+    "hint": "Facts Kleia saved to remember them in later conversations. They are kept on this computer, but a memory the assistant finds is sent to the model with the conversation.",
     "empty": "No memory saved yet.",
     "savedOn": "Saved on {{date}}",
     "delete": "Delete",
