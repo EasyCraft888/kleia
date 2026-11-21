@@ -2,15 +2,27 @@ package ports
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
 // ConversationStore est le port de persistance des conversations.
 type ConversationStore interface {
 	Save(ctx context.Context, c Conversation) error
+	// Load renvoie ErrConversationNotFound si la conversation n'existe pas.
 	Load(ctx context.Context, id ConversationID) (Conversation, error)
+	// List renvoie les conversations, épinglées d'abord, puis les plus
+	// récentes.
+	List(ctx context.Context) ([]ConversationSummary, error)
+	// Search cherche dans les titres et les messages ; les résultats sont
+	// triés par pertinence.
 	Search(ctx context.Context, query string) ([]ConversationSummary, error)
+	// SetPinned épingle ou désépingle une conversation.
+	SetPinned(ctx context.Context, id ConversationID, pinned bool) error
 }
+
+// ErrConversationNotFound signale une conversation inconnue.
+var ErrConversationNotFound = errors.New("conversation introuvable")
 
 // ConversationID identifie une conversation.
 type ConversationID string
@@ -38,9 +50,10 @@ type Summary struct {
 
 // ConversationSummary est une entrée de liste ou de résultat de recherche.
 type ConversationSummary struct {
-	ID        ConversationID
-	Title     string
-	Snippet   string
-	Pinned    bool
-	UpdatedAt time.Time
+	ID           ConversationID
+	Title        string
+	Snippet      string
+	Pinned       bool
+	Contaminated bool
+	UpdatedAt    time.Time
 }

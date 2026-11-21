@@ -26,6 +26,7 @@ func init() {
 // réinitialise son état avant chaque scénario.
 func initScenario(sc *godog.ScenarioContext) {
 	initCore(sc)
+	initPersistence(sc)
 }
 
 func TestFeatures(t *testing.T) {

@@ -1,0 +1,107 @@
+package sqlite
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// storedPart est la forme enregistrée d'une partie de message : une union
+// étiquetée par Type.
+type storedPart struct {
+	Type      string          `json:"type"`
+	Text      string          `json:"text,omitempty"`
+	ID        string          `json:"id,omitempty"`
+	Name      string          `json:"name,omitempty"`
+	Args      json.RawMessage `json:"args,omitempty"`
+	CallID    string          `json:"callId,omitempty"`
+	Content   string          `json:"content,omitempty"`
+	IsError   bool            `json:"isError,omitempty"`
+	Untrusted bool            `json:"untrusted,omitempty"`
+	MediaType string          `json:"mediaType,omitempty"`
+	Data      []byte          `json:"data,omitempty"`
+	Provider  string          `json:"provider,omitempty"`
+	Raw       json.RawMessage `json:"raw,omitempty"`
+}
+
+const (
+	partText       = "text"
+	partToolCall   = "tool_call"
+	partToolResult = "tool_result"
+	partImage      = "image"
+	partProvider   = "provider"
+)
+
+func encodeParts(parts []ports.Part) ([]byte, error) {
+	out := make([]storedPart, 0, len(parts))
+	for _, p := range parts {
+		switch p := p.(type) {
+		case ports.TextPart:
+			out = append(out, storedPart{Type: partText, Text: p.Text})
+		case ports.ToolCallPart:
+			out = append(out, storedPart{Type: partToolCall, ID: p.ID, Name: p.Name, Args: p.Args})
+		case ports.ToolResultPart:
+			out = append(out, storedPart{Type: partToolResult, CallID: p.CallID, Content: p.Content, IsError: p.IsError, Untrusted: p.Untrusted})
+		case ports.ImagePart:
+			out = append(out, storedPart{Type: partImage, MediaType: p.MediaType, Data: p.Data})
+		case ports.ProviderPart:
+			out = append(out, storedPart{Type: partProvider, Provider: p.Provider, Raw: p.Data})
+		default:
+			return nil, fmt.Errorf("partie de message inconnue : %T", p)
+		}
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return nil, fmt.Errorf("parties : %w", err)
+	}
+	return b, nil
+}
+
+func decodeParts(data []byte) ([]ports.Part, error) {
+	var stored []storedPart
+	if err := json.Unmarshal(data, &stored); err != nil {
+		return nil, fmt.Errorf("parties : %w", err)
+	}
+	parts := make([]ports.Part, 0, len(stored))
+	for _, p := range stored {
+		switch p.Type {
+		case partText:
+			parts = append(parts, ports.TextPart{Text: p.Text})
+		case partToolCall:
+			parts = append(parts, ports.ToolCallPart{ID: p.ID, Name: p.Name, Args: p.Args})
+		case partToolResult:
+			parts = append(parts, ports.ToolResultPart{CallID: p.CallID, Content: p.Content, IsError: p.IsError, Untrusted: p.Untrusted})
+		case partImage:
+			parts = append(parts, ports.ImagePart{MediaType: p.MediaType, Data: p.Data})
+		case partProvider:
+			parts = append(parts, ports.ProviderPart{Provider: p.Provider, Data: p.Raw})
+		default:
+			return nil, fmt.Errorf("partie de message inconnue : %q", p.Type)
+		}
+	}
+	return parts, nil
+}
+
+// searchableText renvoie le texte d'un message indexé par la recherche : les
+// textes et les résultats d'outils.
+func searchableText(m ports.Message) string {
+	var b strings.Builder
+	for _, p := range m.Parts {
+		var s string
+		switch p := p.(type) {
+		case ports.TextPart:
+			s = p.Text
+		case ports.ToolResultPart:
+			s = p.Content
+		default:
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(s)
+	}
+	return b.String()
+}
