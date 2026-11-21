@@ -9,6 +9,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/conversation"
+	"github.com/easycraft/kleia/internal/domain/summary"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -55,11 +56,18 @@ type Agent struct {
 	tools Tools
 	cfg   Config
 	hub   *Hub
+	sum   *summary.Summarizer
 	now   func() time.Time
 }
 
 // Option règle un Agent à sa création.
 type Option func(*Agent)
+
+// WithSummarizer résume les anciens messages des longues conversations avant
+// chaque appel au modèle.
+func WithSummarizer(s *summary.Summarizer) Option {
+	return func(a *Agent) { a.sum = s }
+}
 
 // WithHub diffuse les événements de la boucle par le Hub.
 func WithHub(h *Hub) Option {
@@ -103,6 +111,9 @@ func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, text string,
 	for turn := 0; ; turn++ {
 		if turn == a.cfg.MaxTurns {
 			return &TurnLimitError{Max: a.cfg.MaxTurns}
+		}
+		if err := a.summarize(ctx, conv); err != nil {
+			return err
 		}
 		reply, err := a.complete(ctx, conv.ID, a.request(conv))
 		if err != nil {
@@ -184,10 +195,22 @@ func (a *Agent) request(conv *ports.Conversation) ports.Request {
 		Tools:       tools,
 		Model:       a.cfg.Model,
 		System:      a.cfg.System,
-		Messages:    conv.Messages,
+		Messages:    summary.Context(conv),
 		MaxTokens:   a.cfg.MaxTokens,
 		Temperature: a.cfg.Temperature,
 	}
+}
+
+// summarize résume la conversation si nécessaire. Un échec du résumé n'arrête
+// pas la boucle (le contexte complet est envoyé), sauf annulation.
+func (a *Agent) summarize(ctx context.Context, conv *ports.Conversation) error {
+	if a.sum == nil {
+		return nil
+	}
+	if _, err := a.sum.Maybe(ctx, conv, a.cfg.System); err != nil && ctx.Err() != nil {
+		return fmt.Errorf("agent : %w", ctx.Err())
+	}
+	return nil
 }
 
 // reply est la réponse complète du modèle à une requête.
