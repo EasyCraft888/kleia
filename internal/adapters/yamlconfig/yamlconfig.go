@@ -31,8 +31,6 @@ import (
 const Version = 1
 
 var (
-	// secretRef : une référence vers le coffre-fort, jamais une clé.
-	secretRef = regexp.MustCompile(`^[a-z0-9_.-]+(/[a-z0-9_.-]+)*$`)
 	// plainKey repère une clé d'API écrite en clair dans le fichier.
 	plainKey = regexp.MustCompile(`\b(sk-[A-Za-z0-9_-]{16,}|sk_[A-Za-z0-9]{16,}|AIza[A-Za-z0-9_-]{30,})`)
 )
@@ -207,7 +205,7 @@ func (f *file) validate() (ports.Settings, []string) {
 		default:
 			add("%s (%s) : kind %q inconnu (anthropic ou openai)", where, p.ID, p.Kind)
 		}
-		if p.APIKey != "" && !secretRef.MatchString(p.APIKey) {
+		if p.APIKey != "" && !ports.SecretRef(p.APIKey).Valid() {
 			add("%s (%s) : api_key doit être une référence vers le coffre-fort (ex. provider/%s), jamais la clé elle-même", where, p.ID, p.ID)
 		}
 		out.Providers = append(out.Providers, ports.ProviderConfig{
