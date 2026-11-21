@@ -2,6 +2,7 @@ package wails
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -290,7 +291,7 @@ func normalizeBaseURL(raw string) (string, error) {
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
-		return "", errcode.New(errcode.SettingsInvalidURL)
+		return "", fmt.Errorf("settings: %w", errcode.New(errcode.SettingsInvalidURL))
 	}
 	u.Fragment = ""
 	u.Path = strings.TrimRight(u.Path, "/")
