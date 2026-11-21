@@ -1,0 +1,39 @@
+version: '3'
+
+vars:
+  APP_NAME: "kleia"
+  BIN_DIR: "bin"
+  MAIN_PKG: "./cmd/assistant"
+
+tasks:
+  build:
+    desc: Compile l'application
+    cmds:
+      - go build -o "{{.BIN_DIR}}/{{.APP_NAME}}{{exeExt}}" {{.MAIN_PKG}}
+
+  test:
+    desc: Lance tous les tests
+    cmds:
+      - task: test:go
+
+  test:go:
+    desc: Lance les tests Go
+    cmds:
+      - go test ./...
+
+  lint:
+    desc: Lance tous les linters
+    cmds:
+      - task: lint:go
+
+  lint:go:
+    desc: Analyse statique du code Go
+    cmds:
+      - go vet ./...
+
+  check:
+    desc: Lint, tests et build (ce que lance la CI)
+    cmds:
+      - task: lint
+      - task: test
+      - task: build
