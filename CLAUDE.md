@@ -2,7 +2,7 @@
 
 Kleia is a desktop assistant that acts as an executive assistant (notes,
 tasks, emails, files, web search, generated UIs). It talks to several models
-(Claude, OpenRouter, LM Studio) and runs every tool locally behind a security
+(Claude, OpenAI, OpenRouter, LM Studio) and runs every tool locally behind a security
 core. Go backend in hexagonal architecture; Wails v3 + React + strict
 TypeScript interface.
 

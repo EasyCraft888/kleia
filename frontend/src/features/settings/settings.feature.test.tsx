@@ -87,6 +87,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
               keyRequired: true,
               keyMasked: masked,
             },
+            { id: 'openai', kind: 'openai', baseUrl: 'https://api.openai.com/v1', local: false, models: [], configured: false, keyRequired: true },
             { id: 'openrouter', kind: 'openai', local: false, models: [], configured: false, keyRequired: true },
             {
               id: 'lmstudio',

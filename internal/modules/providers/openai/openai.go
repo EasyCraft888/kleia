@@ -1,6 +1,7 @@
 // Package openai implémente le port LLM pour les API compatibles OpenAI
-// (Chat Completions en streaming) : OpenRouter, LM Studio en local, ou tout
-// serveur qui expose /chat/completions. Seule l'URL de base change.
+// (Chat Completions en streaming) : l'API OpenAI, OpenRouter, LM Studio en
+// local, ou tout serveur qui expose /chat/completions. Seule l'URL de base
+// change.
 package openai
 
 import (
@@ -33,6 +34,7 @@ const (
 
 // URL de base des fournisseurs connus.
 const (
+	APIURL        = "https://api.openai.com/v1"
 	OpenRouterURL = "https://openrouter.ai/api/v1"
 	LMStudioURL   = "http://localhost:1234/v1"
 )

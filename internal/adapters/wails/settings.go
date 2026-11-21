@@ -8,6 +8,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/modules/providers/openai"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -66,8 +67,9 @@ type SettingsView struct {
 // knownProviders are offered even before they are configured.
 var knownProviders = []ports.ProviderConfig{
 	{ID: "anthropic", Kind: "anthropic", APIKey: "provider/anthropic"}, //nolint:gosec // G101: a keychain reference, never the key
-	{ID: "openrouter", Kind: "openai", BaseURL: "https://openrouter.ai/api/v1", APIKey: "provider/openrouter"},
-	{ID: "lmstudio", Kind: "openai", BaseURL: "http://localhost:1234/v1", Local: true},
+	{ID: "openai", Kind: "openai", BaseURL: openai.APIURL, APIKey: "provider/openai"},
+	{ID: "openrouter", Kind: "openai", BaseURL: openai.OpenRouterURL, APIKey: "provider/openrouter"},
+	{ID: "lmstudio", Kind: "openai", BaseURL: openai.LMStudioURL, Local: true},
 }
 
 // SettingsService is the only way to change the settings from the

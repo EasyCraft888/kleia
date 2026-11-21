@@ -71,7 +71,9 @@ func TestProvidersAndKeys(t *testing.T) {
 	ctx := context.Background()
 	svc, store, secrets, _ := newSettings(t)
 	v := svc.Get(ctx)
-	if len(v.Providers) != 3 || v.Providers[0].Configured || !v.Providers[2].Local || v.Providers[2].KeyRequired {
+	openai := v.Providers[1]
+	lmstudio := v.Providers[3]
+	if len(v.Providers) != 4 || v.Providers[0].Configured || openai.ID != "openai" || openai.BaseURL != "https://api.openai.com/v1" || !openai.KeyRequired || openai.Local || !lmstudio.Local || lmstudio.KeyRequired {
 		t.Fatalf("providers %+v", v.Providers)
 	}
 	if err := svc.SaveProviderKey(ctx, "anthropic", "sk-ant-api03-abcdefgh7f3a"); err != nil {
@@ -99,6 +101,24 @@ func TestProvidersAndKeys(t *testing.T) {
 	cur := store.Current()
 	if cur.DefaultModel != "lmstudio/qwen3-32b" || len(cur.Providers) != 2 || len(cur.Providers[1].Models) != 1 {
 		t.Errorf("settings %+v", cur)
+	}
+}
+
+func TestOpenAIKeyEnablesTheProvider(t *testing.T) {
+	ctx := context.Background()
+	svc, store, secrets, _ := newSettings(t)
+	if err := svc.SaveProviderKey(ctx, "openai", "sk-proj-abcdefghij7f3a"); err != nil {
+		t.Fatal(err)
+	}
+	if secrets["provider/openai"] != "sk-proj-abcdefghij7f3a" {
+		t.Errorf("secret %v", secrets)
+	}
+	p := store.Current().Providers
+	if len(p) != 1 || p[0].ID != "openai" || p[0].Kind != "openai" || p[0].BaseURL != "https://api.openai.com/v1" || p[0].APIKey != "provider/openai" {
+		t.Errorf("config %+v", p)
+	}
+	if got := svc.Get(ctx).Providers[0]; !got.Configured || got.KeyMasked != "sk-proj-••••7f3a" {
+		t.Errorf("view %+v", got)
 	}
 }
 

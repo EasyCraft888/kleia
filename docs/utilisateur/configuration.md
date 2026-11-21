@@ -23,13 +23,18 @@ providers:
     kind: anthropic
     api_key: provider/anthropic
     models: [claude-opus-5-5]
+  - id: openai
+    kind: openai
+    base_url: https://api.openai.com/v1
+    api_key: provider/openai
+    models: [gpt-4o]
   - id: lmstudio
     kind: openai
     base_url: http://localhost:1234/v1
 ```
 
-- `kind: anthropic` pour Claude, `kind: openai` pour OpenRouter et LM Studio
-  (avec `base_url`).
+- `kind: anthropic` pour Claude, `kind: openai` pour OpenAI, OpenRouter et
+  LM Studio (avec `base_url`).
 - `api_key` n'est **pas** la clé : c'est une référence vers le coffre-fort de
   votre système (Trousseau sur macOS, Gestionnaire d'identifiants sur Windows,
   Secret Service sur Linux). Kleia refuse une clé écrite en clair.
@@ -99,7 +104,7 @@ permissions change; every change is saved to the file and applies at once.
 
 - **General**: the interface language (system, English, French).
 - **Providers and models**: the default model, and one card per provider
-  (Anthropic, OpenRouter, LM Studio). An API key is saved to the system
+  (Anthropic, OpenAI, OpenRouter, LM Studio). An API key is saved to the system
   keychain; only its end is shown afterwards (`sk-ant-••••7f3a`). List the
   models you want to use, one per line.
 - **Permissions**: for each tool or pattern, Automatic, Ask or Forbidden.

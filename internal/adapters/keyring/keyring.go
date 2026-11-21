@@ -31,6 +31,7 @@ var nonAlnum = regexp.MustCompile(`[^A-Z0-9]+`)
 // Aliases associe des références à des variables d'environnement usuelles.
 var Aliases = map[ports.SecretRef]string{
 	"provider/anthropic":  "ANTHROPIC_API_KEY",
+	"provider/openai":     "OPENAI_API_KEY",
 	"provider/openrouter": "OPENROUTER_API_KEY",
 }
 
