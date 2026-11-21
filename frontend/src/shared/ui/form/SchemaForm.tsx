@@ -1,0 +1,142 @@
+import Form from '@rjsf/core'
+import { generateTemplates } from '@rjsf/shadcn'
+import type { RJSFSchema, UiSchema } from '@rjsf/utils'
+import { customizeValidator } from '@rjsf/validator-ajv8'
+import Ajv2020 from 'ajv/dist/2020'
+import { useMemo, type ReactNode } from 'react'
+import { useTranslation } from '@/shared/i18n'
+import { pointer, type SchemaFormContext } from './context'
+import { keywordMessage, toErrorSchema, translateErrors, type FieldError } from './errors'
+import { ErrorListTemplate, FieldErrorTemplate, FieldTemplate, ObjectFieldTemplate } from './templates'
+import { widgets } from './widgets'
+
+/** ajv for JSON Schema Draft 2020-12 (ADR 0009). */
+const validator = customizeValidator({ AjvClass: Ajv2020 })
+
+const templates = {
+  ...generateTemplates(),
+  FieldTemplate,
+  FieldErrorTemplate,
+  ObjectFieldTemplate,
+  ErrorListTemplate,
+  ButtonTemplates: { ...generateTemplates().ButtonTemplates, SubmitButton: () => null },
+}
+
+export interface SchemaFormProps {
+  /** JSON Schema (object, supported subset of ADR 0009). */
+  schema: unknown
+  uiSchema?: unknown
+  value: unknown
+  onChange: (value: unknown) => void
+  /** Per-field errors returned by the backend on save. */
+  errors?: readonly FieldError[]
+  /** Secret fields (JSON pointers) and whether a value is stored. */
+  secrets?: Record<string, boolean>
+  /**
+   * Locale key prefix of a built-in module's labels ("modules.notes.fields"):
+   * <prefix>.<field> when it exists, else the schema title. Plugin labels
+   * are shown as provided.
+   */
+  labelKey?: string
+  disabled?: boolean
+  /** Footer (Save, Cancel…). */
+  children?: ReactNode
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Default presentation from the schema: tags for arrays, secrets masked. */
+function defaultUi(schema: unknown, ui: unknown): UiSchema {
+  const out: Record<string, unknown> = isRecord(ui) ? { ...ui } : {}
+  const props = isRecord(schema) && isRecord(schema['properties']) ? schema['properties'] : {}
+  for (const [name, field] of Object.entries(props)) {
+    if (!isRecord(field)) {
+      continue
+    }
+    const own: Record<string, unknown> = isRecord(out[name]) ? { ...out[name] } : {}
+    if (field['type'] === 'array' && own['ui:widget'] === undefined) {
+      own['ui:widget'] = 'TagsWidget'
+    }
+    if (
+      (field['type'] === 'number' || field['type'] === 'integer') &&
+      field['enum'] === undefined &&
+      own['ui:widget'] === undefined
+    ) {
+      own['ui:widget'] = 'NumberWidget'
+    }
+    if (field['format'] === 'password') {
+      own['ui:widget'] = 'PasswordWidget'
+    }
+    if (field['type'] === 'object') {
+      Object.assign(own, defaultUi(field, own))
+    }
+    out[name] = own
+  }
+  return out as UiSchema
+}
+
+/**
+ * The one renderer of generated forms (ADR 0009): module and plugin
+ * settings, tool arguments, agent questions. ajv validates each field as the
+ * user types; the backend validates again and its errors show under the
+ * fields.
+ */
+export function SchemaForm({
+  schema,
+  uiSchema,
+  value,
+  onChange,
+  errors = [],
+  secrets = {},
+  labelKey,
+  disabled = false,
+  children,
+}: SchemaFormProps) {
+  const { t, i18n } = useTranslation()
+  const tr = t as unknown as (key: string, params?: Record<string, string>) => string
+  const exists = (key: string) => i18n.exists(key)
+  const context: SchemaFormContext = {
+    secrets,
+    label: (name, fallback) => {
+      const key = labelKey === undefined ? undefined : `${labelKey}.${name}`
+      if (key !== undefined && i18n.exists(key)) {
+        return tr(key)
+      }
+      return fallback === '' ? name : fallback
+    },
+  }
+  const ui = useMemo(() => defaultUi(schema, uiSchema), [schema, uiSchema])
+  const extraErrors = useMemo(
+    () =>
+      errors.length === 0 ? undefined : toErrorSchema(errors, (e) => keywordMessage(tr, exists, e.keyword, e.params)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [errors, i18n.language],
+  )
+
+  return (
+    <Form
+      schema={schema as RJSFSchema}
+      uiSchema={ui}
+      formData={value}
+      validator={validator}
+      widgets={widgets}
+      templates={templates}
+      formContext={context}
+      disabled={disabled}
+      liveValidate="onChange"
+      showErrorList={false}
+      noHtml5Validate
+      {...(extraErrors === undefined ? {} : { extraErrors })}
+      transformErrors={(list) => translateErrors(list, tr, exists)}
+      onChange={(event) => {
+        onChange(event.formData)
+      }}
+    >
+      {children ?? <></>}
+    </Form>
+  )
+}
+
+export { pointer }

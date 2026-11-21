@@ -93,3 +93,23 @@ func (p *Policy) Level(tool string) Match {
 func (p *Policy) Forbidden(tool string) bool {
 	return p.Level(tool).Level == ports.LevelForbidden
 }
+
+// WithDefaults builds the policy of the user's rules, plus default rules for
+// the tools no rule of the user matches (core tools that need no validation
+// of their own). A rule of the user always wins, wildcards included.
+func WithDefaults(rules []ports.PermissionRule, defaults ...ports.PermissionRule) (*Policy, error) {
+	user, err := New(rules)
+	if err != nil {
+		return nil, err
+	}
+	var extra []ports.PermissionRule
+	for _, d := range defaults {
+		if user.Level(d.Pattern).Pattern == "" {
+			extra = append(extra, d)
+		}
+	}
+	if len(extra) == 0 {
+		return user, nil
+	}
+	return New(append(extra, rules...))
+}

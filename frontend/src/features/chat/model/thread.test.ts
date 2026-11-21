@@ -55,6 +55,7 @@ describe('thread', () => {
       title: 'x',
       tainted: true,
       running: false,
+      currency: 'EUR',
       messages: [
         { role: 'user', text: 'hi', at: '2026-11-21T09:18:00Z' },
         { role: 'assistant', text: 'ok', toolCalls: [{ id: '1', name: 'tasks.list', status: 'success', result: '4' }] },

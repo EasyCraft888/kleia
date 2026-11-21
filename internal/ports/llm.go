@@ -53,6 +53,24 @@ type Message struct {
 	// At is when the message was added to the conversation (zero: unknown).
 	// It is never sent to the model.
 	At time.Time
+	// Usage is the consumption of the model call that produced an assistant
+	// message (nil: unknown, e.g. recorded before E7-14). Its cost is the
+	// one computed at the time of the exchange.
+	Usage *MessageUsage
+}
+
+// MessageUsage is the token usage and cost of one model call.
+type MessageUsage struct {
+	Provider     string
+	Model        string
+	InputTokens  int
+	OutputTokens int
+	Cost         float64
+	// Priced: the model was in the price grid (a remote model missing from it
+	// has an unknown cost).
+	Priced bool
+	// Local: the model runs locally (cost zero).
+	Local bool
 }
 
 // Part est une partie de message. L'interface est fermée : seules les

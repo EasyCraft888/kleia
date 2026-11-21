@@ -57,6 +57,10 @@ func (m models) Default() (session.Model, bool) {
 
 type usage struct{ recorded []ports.Usage }
 
+func (u *usage) Price(_, _ string, x ports.Usage) (float64, bool, bool) {
+	return float64(x.InputTokens+x.OutputTokens) / 100, true, false
+}
+
 func (u *usage) Record(_ context.Context, _ ports.ConversationID, _, _ string, x ports.Usage) error {
 	u.recorded = append(u.recorded, x)
 	return nil
@@ -201,5 +205,35 @@ func TestSelectionAndSetModel(t *testing.T) {
 	}
 	if sel, ok, _ := m.Selection(ctx, ""); !ok || sel.Provider != "anthropic" {
 		t.Errorf("no conversation: %+v", sel)
+	}
+}
+
+func TestEachModelCallIsPricedAndRecorded(t *testing.T) {
+	llm := llmtest.New(
+		llmtest.Calls("Looking.", llmtest.Call("1", "tasks.list", `{}`)),
+		llmtest.Text("Four tasks."),
+	)
+	m, store, u, _ := setup(t, llm)
+	done, err := m.Start(context.Background(), "c", "List my tasks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if len(u.recorded) != 2 {
+		t.Fatalf("ledger rows %+v, want one per model call", u.recorded)
+	}
+	var priced int
+	for _, msg := range store.convs["c"].Messages {
+		if msg.Usage != nil {
+			priced++
+			if msg.Usage.Provider != "anthropic" || msg.Usage.Model != "claude-sonnet-5-5" || msg.Usage.Cost != 0.15 || !msg.Usage.Priced {
+				t.Errorf("usage %+v", msg.Usage)
+			}
+		}
+	}
+	if priced != 2 {
+		t.Errorf("%d priced messages", priced)
 	}
 }

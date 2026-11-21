@@ -1,0 +1,201 @@
+package acceptance_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/cucumber/godog"
+
+	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/command/commandtest"
+	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/domain/policy"
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/modules/askuser"
+	"github.com/easycraft/kleia/internal/ports"
+	"github.com/easycraft/kleia/internal/ports/llmtest"
+	"github.com/easycraft/kleia/internal/registry"
+)
+
+type askWorld struct {
+	questions *wails.QuestionService
+	llm       *llmtest.LLM
+	conv      ports.Conversation
+	cancel    context.CancelFunc
+	done      chan error
+	finished  []agent.ToolCallFinished
+	refused   error
+	outcome   error // result of the agent run
+}
+
+func (w *askWorld) start(text string) error {
+	core, err := command.NewCore(command.Deps{
+		Policy:   mustPolicy(nil),
+		Approver: &commandtest.Approver{Log: &commandtest.Log{}},
+		Journal:  &commandtest.Journal{Log: &commandtest.Log{}},
+	})
+	if err != nil {
+		return err
+	}
+	p, err := policy.WithDefaults(nil, ports.PermissionRule{Pattern: askuser.Name, Level: ports.LevelAuto})
+	if err != nil {
+		return err
+	}
+	core.SetPolicy(p)
+	cmd, err := core.Wrap(askuser.New(w.questions))
+	if err != nil {
+		return err
+	}
+	tools := registry.New()
+	if err := tools.Register(cmd); err != nil {
+		return err
+	}
+	hub := agent.NewHub(func(_ ports.ConversationID, e agent.Event) {
+		if f, ok := e.(agent.ToolCallFinished); ok {
+			w.finished = append(w.finished, f)
+		}
+	})
+	a, err := agent.New(w.llm, tools, agent.Config{}, agent.WithHub(hub))
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	w.cancel, w.done, w.conv = cancel, make(chan error, 1), ports.Conversation{ID: "c1"}
+	go func() { w.done <- a.Send(ctx, &w.conv, text) }()
+	return nil
+}
+
+func (w *askWorld) wait() error {
+	select {
+	case w.outcome = <-w.done:
+		return nil
+	case <-time.After(2 * time.Second):
+		return errors.New("the agent did not finish")
+	}
+}
+
+func (w *askWorld) pending() ([]wails.QuestionView, error) {
+	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if p := w.questions.Pending("c1"); len(p) > 0 {
+			return p, nil
+		}
+	}
+	return nil, errors.New("no pending question")
+}
+
+func initAskUser(sc *godog.ScenarioContext) {
+	var w *askWorld
+	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
+		w = &askWorld{questions: wails.NewQuestionService(nil)}
+		return ctx, nil
+	})
+	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+		if w.cancel != nil {
+			w.cancel()
+		}
+		return ctx, err
+	})
+	ask := func(message, schema string) {
+		args, _ := json.Marshal(map[string]any{"message": message, "schema": json.RawMessage(schema)})
+		w.llm = llmtest.New(llmtest.Calls("", llmtest.Call("t1", askuser.Name, string(args))), llmtest.Text("Done."))
+	}
+	sc.Step(`^the model asks the user "([^"]+)" with a required choice "([^"]+)" among "([^"]+)" and "([^"]+)"$`,
+		func(message, field, a, b string) {
+			ask(message, fmt.Sprintf(`{"type":"object","required":[%q],"properties":{%q:{"type":"string","enum":[%q,%q]}}}`, field, field, a, b))
+		})
+	sc.Step(`^the model asks the user "([^"]+)" with a secret field "([^"]+)"$`, func(message, field string) {
+		ask(message, fmt.Sprintf(`{"type":"object","properties":{%q:{"type":"string","format":"password"}}}`, field))
+	})
+	sc.Step(`^the user asks the assistant "([^"]+)"$`, func(text string) error { return w.start(text) })
+	sc.Step(`^the question is pending in the interface$`, func() error {
+		_, err := w.pending()
+		return err
+	})
+	sc.Step(`^the user answers (\{.*\})$`, func(content string) error {
+		p, err := w.pending()
+		if err != nil {
+			return err
+		}
+		if err := w.questions.Answer(p[0].ID, "accept", json.RawMessage(content)); err != nil {
+			return err
+		}
+		return w.wait()
+	})
+	sc.Step(`^the user declines the question$`, func() error {
+		p, err := w.pending()
+		if err != nil {
+			return err
+		}
+		if err := w.questions.Answer(p[0].ID, "decline", nil); err != nil {
+			return err
+		}
+		return w.wait()
+	})
+	sc.Step(`^the model receives the tool result (\{.*\})$`, func(want string) error {
+		reqs := w.llm.Requests()
+		if len(reqs) < 2 {
+			return fmt.Errorf("%d requests", len(reqs))
+		}
+		last := reqs[len(reqs)-1].Messages
+		for _, m := range last {
+			for _, part := range m.Parts {
+				if r, ok := part.(ports.ToolResultPart); ok && r.CallID == "t1" {
+					if r.Content != want || r.IsError {
+						return fmt.Errorf("result %+v", r)
+					}
+					return nil
+				}
+			}
+		}
+		return errors.New("no tool result")
+	})
+	sc.Step(`^the conversation is not tainted$`, func() error {
+		if w.conv.Contaminated {
+			return errors.New("tainted")
+		}
+		return nil
+	})
+	sc.Step(`^the answer (\{.*\}) is refused with the error code "([^"]+)"$`, func(content, code string) error {
+		p, err := w.pending()
+		if err != nil {
+			return err
+		}
+		w.refused = w.questions.Answer(p[0].ID, "accept", json.RawMessage(content))
+		if c, ok := errcode.As(w.refused); !ok || string(c.Code) != code || len(c.Fields) == 0 {
+			return fmt.Errorf("refusal %w", w.refused)
+		}
+		return nil
+	})
+	sc.Step(`^the question is still pending$`, func() error {
+		_, err := w.pending()
+		return err
+	})
+	sc.Step(`^the user stops the agent$`, func() error {
+		w.cancel()
+		return w.wait()
+	})
+	sc.Step(`^no question is pending any more$`, func() error {
+		if p := w.questions.Pending("c1"); len(p) != 0 {
+			return fmt.Errorf("pending %+v", p)
+		}
+		return nil
+	})
+	sc.Step(`^the call to "([^"]+)" ends "([^"]+)" without any question shown$`, func(name, status string) error {
+		if err := w.wait(); err != nil {
+			return err
+		}
+		for _, f := range w.finished {
+			if f.Name == name {
+				if string(f.Status) != status {
+					return fmt.Errorf("status %s", f.Status)
+				}
+				return nil
+			}
+		}
+		return errors.New("tool not called")
+	})
+}

@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -72,11 +73,12 @@ ON CONFLICT (id) DO UPDATE SET
 	}
 
 	stmt, err := tx.PrepareContext(ctx, `
-INSERT INTO messages (conversation_id, seq, role, origin, parts, body, at) VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO messages (conversation_id, seq, role, origin, parts, body, at, usage) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (conversation_id, seq) DO UPDATE SET
-	role = excluded.role, origin = excluded.origin, parts = excluded.parts, body = excluded.body, at = excluded.at
+	role = excluded.role, origin = excluded.origin, parts = excluded.parts, body = excluded.body, at = excluded.at,
+	usage = excluded.usage
 WHERE messages.parts <> excluded.parts OR messages.role <> excluded.role OR messages.origin <> excluded.origin
-	OR messages.at <> excluded.at`)
+	OR messages.at <> excluded.at OR messages.usage IS NOT excluded.usage`)
 	if err != nil {
 		return fmt.Errorf("sqlite : messages : %w", err)
 	}
@@ -86,7 +88,11 @@ WHERE messages.parts <> excluded.parts OR messages.role <> excluded.role OR mess
 		if err != nil {
 			return fmt.Errorf("sqlite : message %d : %w", i, err)
 		}
-		if _, err := stmt.ExecContext(ctx, string(c.ID), i, string(m.Role), string(m.Origin), string(parts), searchableText(m), nanos(m.At)); err != nil {
+		usage, err := encodeUsage(m.Usage)
+		if err != nil {
+			return fmt.Errorf("sqlite : message %d : %w", i, err)
+		}
+		if _, err := stmt.ExecContext(ctx, string(c.ID), i, string(m.Role), string(m.Origin), string(parts), searchableText(m), nanos(m.At), usage); err != nil {
 			return fmt.Errorf("sqlite : message %d : %w", i, err)
 		}
 	}
@@ -120,7 +126,7 @@ FROM conversations WHERE id = ?`, string(id)).Scan(
 		c.Summary = &ports.Summary{Text: sumText.String, Covers: int(sumCovers.Int64), CreatedAt: fromNanos(sumAt.Int64)}
 	}
 
-	rows, err := s.db.QueryContext(ctx, `SELECT role, origin, parts, at FROM messages WHERE conversation_id = ? ORDER BY seq`, string(id))
+	rows, err := s.db.QueryContext(ctx, `SELECT role, origin, parts, at, usage FROM messages WHERE conversation_id = ? ORDER BY seq`, string(id))
 	if err != nil {
 		return ports.Conversation{}, fmt.Errorf("sqlite : messages de %s : %w", id, err)
 	}
@@ -128,14 +134,19 @@ FROM conversations WHERE id = ?`, string(id)).Scan(
 	for rows.Next() {
 		var role, origin, raw string
 		var at int64
-		if err := rows.Scan(&role, &origin, &raw, &at); err != nil {
+		var usage sql.NullString
+		if err := rows.Scan(&role, &origin, &raw, &at, &usage); err != nil {
 			return ports.Conversation{}, fmt.Errorf("sqlite : messages de %s : %w", id, err)
 		}
 		parts, err := decodeParts([]byte(raw))
 		if err != nil {
 			return ports.Conversation{}, fmt.Errorf("sqlite : messages de %s : %w", id, err)
 		}
-		c.Messages = append(c.Messages, ports.Message{Role: ports.Role(role), Origin: ports.Origin(origin), Parts: parts, At: fromNanos(at)})
+		m := ports.Message{Role: ports.Role(role), Origin: ports.Origin(origin), Parts: parts, At: fromNanos(at)}
+		if m.Usage, err = decodeUsage(usage); err != nil {
+			return ports.Conversation{}, fmt.Errorf("sqlite : messages de %s : %w", id, err)
+		}
+		c.Messages = append(c.Messages, m)
 	}
 	if err := rows.Err(); err != nil {
 		return ports.Conversation{}, fmt.Errorf("sqlite : messages de %s : %w", id, err)
@@ -187,4 +198,37 @@ func (s *Store) SetPinned(ctx context.Context, id ports.ConversationID, pinned b
 		return fmt.Errorf("sqlite : %s : %w", id, ports.ErrConversationNotFound)
 	}
 	return nil
+}
+
+type storedUsage struct {
+	Provider     string  `json:"provider,omitempty"`
+	Model        string  `json:"model,omitempty"`
+	InputTokens  int     `json:"in"`
+	OutputTokens int     `json:"out"`
+	Cost         float64 `json:"cost"`
+	Priced       bool    `json:"priced,omitempty"`
+	Local        bool    `json:"local,omitempty"`
+}
+
+func encodeUsage(u *ports.MessageUsage) (sql.NullString, error) {
+	if u == nil {
+		return sql.NullString{}, nil
+	}
+	b, err := json.Marshal(storedUsage(*u))
+	if err != nil {
+		return sql.NullString{}, fmt.Errorf("usage : %w", err)
+	}
+	return sql.NullString{String: string(b), Valid: true}, nil
+}
+
+func decodeUsage(s sql.NullString) (*ports.MessageUsage, error) {
+	if !s.Valid || s.String == "" {
+		return nil, nil
+	}
+	var u storedUsage
+	if err := json.Unmarshal([]byte(s.String), &u); err != nil {
+		return nil, fmt.Errorf("usage : %w", err)
+	}
+	m := ports.MessageUsage(u)
+	return &m, nil
 }

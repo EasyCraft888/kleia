@@ -51,3 +51,13 @@ Feature: Settings
   Scenario: the settings are translated
     When the settings are shown in "fr"
     Then the navigation lists "Fournisseurs et modèles", "Dossiers autorisés" and "Modules et plugins"
+
+  @E7-10
+  Scenario: a module page is generated from its configuration schema
+    Given the module "docker" whose schema has a required "host" and a secret "token" stored in the keychain
+    When I open its settings page
+    Then the field "Host" is typed "text · required"
+    And the field "Token" shows "Stored in the keychain"
+    When the backend refuses the save with "minLength" on "/host" with the limit 3
+    And I click "Save"
+    Then the error "At least 3 characters." is shown under "Host"

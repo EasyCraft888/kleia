@@ -3,37 +3,21 @@ package command
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/schemaform"
 )
 
-// compileSchema compile le schéma des arguments d'un outil. Les références
-// externes sont refusées : aucun schéma n'est chargé depuis le disque ou le
-// réseau.
+// compileSchema compile le schéma des arguments d'un outil : un objet, dans
+// le sous-ensemble des formulaires générés (ADR 0009), pour que l'utilisateur
+// puisse toujours modifier les arguments avant de les approuver. Les
+// références externes sont refusées : aucun schéma n'est chargé depuis le
+// disque ou le réseau.
 func compileSchema(name string, raw json.RawMessage) (*jsonschema.Schema, error) {
-	var top struct {
-		Type string `json:"type"`
-	}
-	if err := json.Unmarshal(raw, &top); err != nil {
-		return nil, fmt.Errorf("schéma illisible : %w", err)
-	}
-	if top.Type != "object" {
-		return nil, errors.New(`le schéma doit décrire un objet ("type": "object")`)
-	}
-	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
-	if err != nil {
-		return nil, fmt.Errorf("schéma illisible : %w", err)
-	}
-	compiler := jsonschema.NewCompiler()
-	compiler.UseLoader(jsonschema.SchemeURLLoader{})
-	compiler.DefaultDraft(jsonschema.Draft2020)
-	url := "mem://tools/" + name + ".json"
-	if err := compiler.AddResource(url, doc); err != nil {
-		return nil, fmt.Errorf("schéma invalide : %w", err)
-	}
-	schema, err := compiler.Compile(url)
+	schema, err := schemaform.Compile("tools/"+name, raw)
 	if err != nil {
 		return nil, fmt.Errorf("schéma invalide : %w", err)
 	}
@@ -48,17 +32,16 @@ func normalizeArgs(args json.RawMessage) json.RawMessage {
 	return args
 }
 
-// validateArgs vérifie des arguments contre le schéma de l'outil.
+// validateArgs vérifie des arguments contre le schéma de l'outil. Les
+// erreurs sont structurées par champ (errcode.CommandInvalidArguments) ; leur
+// texte, renvoyé au modèle, les énumère.
 func validateArgs(schema *jsonschema.Schema, args json.RawMessage) error {
-	if !json.Valid(args) {
-		return errors.New("arguments : JSON invalide")
-	}
-	value, err := jsonschema.UnmarshalJSON(bytes.NewReader(args))
+	fields, err := schemaform.Validate(schema, args)
 	if err != nil {
-		return fmt.Errorf("arguments : %w", err)
+		return fmt.Errorf("arguments : %w", errcode.Wrap(errcode.CommandInvalidArguments, err))
 	}
-	if err := schema.Validate(value); err != nil {
-		return fmt.Errorf("arguments non conformes au schéma : %w", err)
+	if fields != nil {
+		return fmt.Errorf("arguments : %w", errcode.New(errcode.CommandInvalidArguments).WithFields(fields))
 	}
 	return nil
 }

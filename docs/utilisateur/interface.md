@@ -73,6 +73,13 @@ On the right, the conversation's usage: tokens and cost, in the currency of
 your budget (euros by default). A local model costs nothing; a model missing
 from the price grid shows "cost unknown".
 
+Under each answer, a discreet line shows what it cost: input → output
+tokens and the amount, for example "1,240 → 380 tokens · €0.02". When the
+assistant called the model several times for one answer (to use tools),
+the line shows the sum; click "2 model calls" to see each call. The cost is
+the one computed when the answer was written: changing the price grid later
+does not change it. Answers written before this version show no cost line.
+
 ## Costs
 
 **Costs**, at the bottom of the sidebar, shows the amount spent this month
@@ -91,13 +98,26 @@ For the month, the panel shows:
 - **one row per conversation**, the most expensive first: its title, the
   model that cost the most and its provider, "+2" when it used two other
   models, its tokens and its cost. A conversation that no longer exists is
-  shown as "Deleted conversation".
+  shown as "Deleted conversation". The costs shown under its answers add up
+  to its row.
 
 Amounts are in the currency of your budget (euros by default). An exchange
 with a model missing from the price grid counts its tokens but shows "cost
 unknown"; the total then reads "excludes usage with unknown cost (1)", with
 the number of such exchanges. A month without any usage reads "No usage this
 month".
+
+## Questions from the assistant
+
+When the assistant needs information only you have, it asks in the
+conversation with a small form, under its answer, and waits. The form says
+who asks: the assistant, or a plugin it called. Fill it in and click
+**Send**, or **Decline**; mistakes are shown under the field. Stopping the
+assistant (Stop, Esc) cancels the question. A question never asks for a
+password or a key.
+
+In a conversation with external content, a warning reminds you the question
+may come from that content: do not enter anything you would not share.
 
 ## Tool calls
 

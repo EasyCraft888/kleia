@@ -11,11 +11,15 @@ const backend = vi.hoisted(() => {
     view: {} as Record<string, unknown>,
     saved: [] as [string, unknown][],
     refusePattern: '',
+    modules: [] as unknown[],
+    moduleError: undefined as unknown,
   }
-  const record = (name: string) => (...args: unknown[]) => {
-    state.saved.push([name, args.length === 1 ? args[0] : args])
-    return Promise.resolve()
-  }
+  const record =
+    (name: string) =>
+    (...args: unknown[]) => {
+      state.saved.push([name, args.length === 1 ? args[0] : args])
+      return Promise.resolve()
+    }
   return {
     state,
     settings: {
@@ -36,6 +40,11 @@ const backend = vi.hoisted(() => {
       SaveDefaultModel: record('defaultModel'),
       SaveProviderModels: record('providerModels'),
       SaveProviderKey: record('providerKey'),
+      Modules: () => Promise.resolve(state.modules),
+      SaveModuleConfig: () =>
+        state.moduleError === undefined
+          ? Promise.resolve()
+          : Promise.reject(new Error('settings.invalid_config', { cause: state.moduleError })),
     },
     models: { List: () => Promise.resolve([]) },
     preferences: { Language: () => new Promise(() => undefined), SetLanguage: record('language') },
@@ -50,7 +59,11 @@ const feature = await loadFeature('./settings.feature')
 
 const saved = (name: string) => backend.state.saved.filter(([n]) => n === name).map(([, v]) => v)
 
-describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
+describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachScenario }) => {
+  // Choosing a language switches the application asynchronously.
+  BeforeEachScenario(async () => {
+    await changeLanguage('en')
+  })
   AfterEachScenario(async () => {
     await changeLanguage(resolveLanguage('', systemLanguages()))
   })
@@ -61,11 +74,29 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       (_ctx, masked: string, pattern: string, level: string) => {
         backend.state.saved = []
         backend.state.refusePattern = ''
+        backend.state.modules = []
+        backend.state.moduleError = undefined
         backend.state.view = {
           providers: [
-            { id: 'anthropic', kind: 'anthropic', local: false, models: [], configured: true, keyRequired: true, keyMasked: masked },
+            {
+              id: 'anthropic',
+              kind: 'anthropic',
+              local: false,
+              models: [],
+              configured: true,
+              keyRequired: true,
+              keyMasked: masked,
+            },
             { id: 'openrouter', kind: 'openai', local: false, models: [], configured: false, keyRequired: true },
-            { id: 'lmstudio', kind: 'openai', baseUrl: 'http://localhost:1234/v1', local: true, models: [], configured: false, keyRequired: false },
+            {
+              id: 'lmstudio',
+              kind: 'openai',
+              baseUrl: 'http://localhost:1234/v1',
+              local: true,
+              models: [],
+              configured: false,
+              keyRequired: false,
+            },
           ],
           defaultModel: '',
           permissions: [{ pattern, level }],
@@ -89,11 +120,14 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
 
   Scenario('a stored key is masked, a missing one can be saved to the keychain', ({ When, Then, And }) => {
     When('I open the section {string}', openSection)
-    Then('the provider {string} shows {string} and {string}', async (_ctx, name: string, key: string, place: string) => {
-      const c = await waitFor(() => card(name))
-      expect(within(c).getByText(key)).toBeVisible()
-      expect(within(c).getByText(place)).toBeVisible()
-    })
+    Then(
+      'the provider {string} shows {string} and {string}',
+      async (_ctx, name: string, key: string, place: string) => {
+        const c = await waitFor(() => card(name))
+        expect(within(c).getByText(key)).toBeVisible()
+        expect(within(c).getByText(place)).toBeVisible()
+      },
+    )
     And('the provider {string} is {string}', (_ctx, name: string, state: string) => {
       expect(within(card(name)).getByText(state)).toBeVisible()
     })
@@ -204,6 +238,64 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       for (const name of [a, b, c]) {
         expect(within(nav).getByRole('button', { name })).toBeVisible()
       }
+    })
+  })
+
+  Scenario('a module page is generated from its configuration schema', ({ Given, When, Then, And }) => {
+    const row = (label: string) => {
+      const el = screen.getByText(label, { selector: 'label' }).closest('.grid')
+      if (!(el instanceof HTMLElement)) {
+        throw new Error(label)
+      }
+      return el
+    }
+    Given(
+      'the module {string} whose schema has a required "host" and a secret "token" stored in the keychain',
+      (_ctx, id: string) => {
+        backend.state.modules = [
+          {
+            id,
+            schema: {
+              type: 'object',
+              required: ['host'],
+              properties: {
+                host: { type: 'string', title: 'Host' },
+                token: { type: 'string', title: 'Token', format: 'password' },
+              },
+            },
+            config: { host: 'x' },
+            enabled: true,
+            secrets: { '/token': true },
+          },
+        ]
+      },
+    )
+    When('I open its settings page', async () => {
+      render(<SettingsView initialSection="modules" />)
+      await screen.findByText('Host', { selector: 'label' })
+    })
+    Then('the field {string} is typed {string}', (_ctx, label: string, hint: string) => {
+      expect(row(label)).toHaveTextContent(hint)
+    })
+    And('the field {string} shows {string}', (_ctx, label: string, text: string) => {
+      expect(row(label)).toHaveTextContent(text)
+    })
+    When(
+      'the backend refuses the save with {string} on {string} with the limit {int}',
+      (_ctx, keyword: string, path: string, limit: number) => {
+        backend.state.moduleError = {
+          code: 'settings.invalid_config',
+          fields: [{ instancePath: path, keyword, params: { limit: String(limit) } }],
+        }
+      },
+    )
+    And('I click {string}', async (_ctx, name: string) => {
+      await userEvent.click(screen.getByRole('button', { name }))
+    })
+    Then('the error {string} is shown under {string}', async (_ctx, text: string, label: string) => {
+      await waitFor(() => {
+        expect(row(label)).toHaveTextContent(text)
+      })
     })
   })
 })

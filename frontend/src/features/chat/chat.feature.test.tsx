@@ -19,7 +19,7 @@ const backend = vi.hoisted(() => {
       })
     },
     service: {
-      Open: vi.fn(() => Promise.resolve({ id: 'c1', title: '', tainted: false, running: false, messages: [] })),
+      Open: vi.fn(() => Promise.resolve({ id: 'c1', title: '', tainted: false, running: false, messages: [], currency: 'EUR' })),
       Send: vi.fn(() => Promise.resolve()),
       Cancel: vi.fn((id: string) => {
         cancelled.push(id)

@@ -114,6 +114,7 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		Reason:       resolution.Reason,
 		Scopes:       resolution.Scopes,
 		Conversation: e.inv.Conversation,
+		Schema:       c.spec.InputSchema,
 	})
 	if ctx.Err() != nil {
 		e.decision = ports.DecisionRejected
@@ -157,7 +158,11 @@ type runResult struct {
 // l'annulation ou l'expiration du délai, même si le handler ne respecte pas
 // son contexte.
 func (e *execution) run(ctx context.Context) (Result, error) {
-	runCtx, cancel := context.WithTimeout(ctx, e.cmd.core.timeout)
+	limit := e.cmd.core.timeout
+	if e.cmd.spec.Timeout > 0 {
+		limit = e.cmd.spec.Timeout
+	}
+	runCtx, cancel := context.WithTimeout(context.WithValue(ctx, invocationKey{}, e.inv), limit)
 	defer cancel()
 
 	done := make(chan runResult, 1)
@@ -181,6 +186,9 @@ func (e *execution) run(ctx context.Context) (Result, error) {
 			if errors.Is(r.err, context.DeadlineExceeded) && runCtx.Err() != nil {
 				return e.timeout()
 			}
+			if errors.Is(r.err, ErrInvalidArgs) {
+				return issue(StatusInvalidArgs, r.err)
+			}
 			return issue(StatusFailed, r.err)
 		}
 		return Result{Status: StatusSuccess, Output: r.out}, nil
@@ -193,7 +201,11 @@ func (e *execution) run(ctx context.Context) (Result, error) {
 }
 
 func (e *execution) timeout() (Result, error) {
-	return Result{Status: StatusTimeout, Note: fmt.Sprintf("délai maximum dépassé (%s)", e.cmd.core.timeout)}, nil
+	limit := e.cmd.core.timeout
+	if e.cmd.spec.Timeout > 0 {
+		limit = e.cmd.spec.Timeout
+	}
+	return Result{Status: StatusTimeout, Note: fmt.Sprintf("délai maximum dépassé (%s)", limit)}, nil
 }
 
 // record écrit l'entrée du journal. Le contexte de l'appel peut être annulé :

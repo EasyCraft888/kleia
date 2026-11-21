@@ -31,7 +31,9 @@
       "invalid_budget": "Le budget doit être un montant positif.",
       "invalid_folder": "Un chemin de dossier est vide.",
       "unknown_provider": "Le fournisseur « {{id}} » n'est pas configuré.",
-      "keychain_unavailable": "Le trousseau du système a refusé la clé."
+      "keychain_unavailable": "Le trousseau du système a refusé la clé.",
+      "invalid_config": "La configuration est invalide : vérifiez les champs signalés.",
+      "unknown_module": "Le module « {{id}} » n'existe pas."
     },
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides."
@@ -43,6 +45,13 @@
       "failed": "L'outil a échoué.",
       "timeout": "L'outil n'a pas répondu à temps.",
       "unknown": "Cet outil n'existe pas."
+    },
+    "form": {
+      "unsupported_schema": "Ce formulaire utilise « {{keyword}} » en {{path}}, que les formulaires générés ne gèrent pas."
+    },
+    "question": {
+      "not_found": "Cette question n'est plus en attente.",
+      "invalid_answer": "La réponse est invalide : vérifiez les champs signalés."
     }
   },
   "shell": {
@@ -113,6 +122,21 @@
     "taint": {
       "text": "Cette conversation contient du contenu extérieur : toutes les actions demanderont une validation humaine.",
       "sources": "Sources"
+    },
+    "question": {
+      "agent": "L'assistant demande",
+      "plugin": "Le plugin {{name}} demande",
+      "send": "Envoyer",
+      "decline": "Refuser",
+      "label": "Question de l'assistant",
+      "tainted": "Cette conversation contient du contenu extérieur : cette question peut en venir. N'indiquez rien que vous ne partageriez pas."
+    },
+    "usage": {
+      "line": "{{input}} → {{output}} tokens · {{cost}}",
+      "usage": "Consommation de cette réponse",
+      "calls_one": "{{count}} appel au modèle",
+      "calls_other": "{{count}} appels au modèle",
+      "call": "Appel {{n}} : {{line}}"
     }
   },
   "tool": {
@@ -318,8 +342,50 @@
       "save": "Enregistrer le budget"
     },
     "modules": {
-      "empty": "Aucun module ni plugin à régler pour l'instant."
+      "empty": "Aucun module ni plugin à régler pour l'instant.",
+      "generated": "Champs générés depuis le schéma de configuration du module",
+      "enabled": "Activé",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "version": "Version {{version}}"
     }
+  },
+  "form": {
+    "error": {
+      "required": "Obligatoire.",
+      "type": "Doit être de type {{type}}.",
+      "minimum": "Doit valoir au moins {{limit}}.",
+      "maximum": "Doit valoir au plus {{limit}}.",
+      "exclusiveMinimum": "Doit être supérieur à {{limit}}.",
+      "exclusiveMaximum": "Doit être inférieur à {{limit}}.",
+      "minLength": "Au moins {{limit}} caractères.",
+      "maxLength": "Au plus {{limit}} caractères.",
+      "pattern": "Ne respecte pas le format attendu.",
+      "format": "{{format}} invalide.",
+      "enum": "Choisissez parmi : {{allowedValues}}.",
+      "minItems": "Au moins {{limit}} éléments.",
+      "maxItems": "Au plus {{limit}} éléments.",
+      "uniqueItems": "Les éléments doivent être uniques.",
+      "additionalProperties": "Champ inconnu {{additionalProperty}}.",
+      "unknown": "Valeur invalide."
+    },
+    "type": {
+      "text": "texte",
+      "number": "nombre",
+      "integer": "nombre",
+      "boolean": "booléen",
+      "choice": "choix",
+      "list": "liste de motifs",
+      "secret": "secret · trousseau",
+      "required": "{{type}} · requis",
+      "unit": "{{type}} · {{unit}}"
+    },
+    "add": "Ajouter…",
+    "addItem": "Ajouter {{value}}",
+    "removeItem": "Retirer {{value}}",
+    "replace": "Remplacer",
+    "secretStored": "Stocké dans le trousseau",
+    "secretLabel": "Nouvelle valeur de {{label}}"
   },
   "costs": {
     "title": "Coûts de {{month}}",

@@ -248,7 +248,11 @@ func (r *reply) message() ports.Message {
 	for _, p := range r.provider {
 		parts = append(parts, p)
 	}
-	return ports.Message{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: parts}
+	m := ports.Message{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: parts}
+	if r.done.Usage.InputTokens > 0 || r.done.Usage.OutputTokens > 0 {
+		m.Usage = &ports.MessageUsage{InputTokens: r.done.Usage.InputTokens, OutputTokens: r.done.Usage.OutputTokens}
+	}
+	return m
 }
 
 // complete appelle le modèle et lit le flux jusqu'à sa fin.

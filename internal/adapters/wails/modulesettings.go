@@ -1,0 +1,209 @@
+package wails
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/modules/module"
+	"github.com/easycraft/kleia/internal/ports"
+	"github.com/easycraft/kleia/internal/schemaform"
+)
+
+// ModuleView is a module page of the settings, rendered by SchemaForm.
+type ModuleView struct {
+	ID          string          `json:"id"`
+	Version     string          `json:"version,omitempty"`
+	Description string          `json:"description,omitempty"`
+	Schema      json.RawMessage `json:"schema"`
+	UISchema    json.RawMessage `json:"uiSchema,omitempty"`
+	// Config is the current configuration, secret fields removed.
+	Config  json.RawMessage `json:"config"`
+	Enabled bool            `json:"enabled"`
+	// Secrets lists the secret fields (JSON pointers) and whether a value is
+	// stored in the keychain.
+	Secrets map[string]bool `json:"secrets,omitempty"`
+	// Error tells why the module is disabled (schema or configuration).
+	Error *ErrorPayload `json:"error,omitempty"`
+}
+
+// ModuleCatalog lists the built-in modules.
+type ModuleCatalog interface {
+	Manifests() []module.Manifest
+}
+
+func (s *SettingsService) manifests() []module.Manifest {
+	if s.modules == nil {
+		return nil
+	}
+	return s.modules.Manifests()
+}
+
+// secretRef is the keychain reference of a module's secret field.
+func secretRef(id, pointer string) ports.SecretRef {
+	return ports.SecretRef("module/" + id + "/" + strings.ReplaceAll(strings.Trim(pointer, "/"), "/", "."))
+}
+
+type mod struct{ m module.Manifest }
+
+func (x mod) Manifest() module.Manifest { return x.m }
+
+// Modules returns the settings pages of the built-in modules.
+func (s *SettingsService) Modules(ctx context.Context) []ModuleView {
+	settings := s.store.Current()
+	var out []ModuleView
+	for _, man := range s.manifests() {
+		st := module.Resolve([]module.Module{mod{man}}, settings)[0]
+		cfg := settings.Modules[man.ID].Config
+		if len(bytes.TrimSpace(cfg)) == 0 {
+			cfg = man.DefaultConfig
+		}
+		if len(bytes.TrimSpace(cfg)) == 0 {
+			cfg = json.RawMessage(`{}`)
+		}
+		v := ModuleView{
+			ID: man.ID, Version: man.Version, Description: man.Description, Schema: man.ConfigSchema,
+			UISchema: man.UISchema, Config: cfg, Enabled: st.Enabled,
+		}
+		if user, set := settings.Modules[man.ID]; set {
+			v.Enabled = user.Enabled
+		} else {
+			v.Enabled = man.EnabledByDefault
+		}
+		if st.Error != nil {
+			v.Error = payload(st.Error)
+		}
+		for _, p := range schemaform.Secrets(man.ConfigSchema) {
+			if v.Secrets == nil {
+				v.Secrets = map[string]bool{}
+			}
+			stored := false
+			if s.secrets != nil {
+				if val, err := s.secrets.Get(ctx, secretRef(man.ID, p)); err == nil && val != "" {
+					stored = true
+				}
+			}
+			v.Secrets[p] = stored
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// pointerGet / pointerSet / pointerDelete work on one or two levels.
+func split(pointer string) []string { return strings.Split(strings.Trim(pointer, "/"), "/") }
+
+func pointerGet(m map[string]any, pointer string) (any, bool) {
+	var node any = m
+	for _, part := range split(pointer) {
+		obj, ok := node.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		if node, ok = obj[part]; !ok {
+			return nil, false
+		}
+	}
+	return node, true
+}
+
+func pointerSet(m map[string]any, pointer string, value any) {
+	parts := split(pointer)
+	node := m
+	for _, part := range parts[:len(parts)-1] {
+		next, ok := node[part].(map[string]any)
+		if !ok {
+			next = map[string]any{}
+			node[part] = next
+		}
+		node = next
+	}
+	node[parts[len(parts)-1]] = value
+}
+
+func pointerDelete(m map[string]any, pointer string) {
+	parts := split(pointer)
+	node := m
+	for _, part := range parts[:len(parts)-1] {
+		next, ok := node[part].(map[string]any)
+		if !ok {
+			return
+		}
+		node = next
+	}
+	delete(node, parts[len(parts)-1])
+}
+
+// SaveModuleConfig validates and saves a module's configuration. Secret
+// fields go to the system keychain and never to the configuration file; an
+// empty secret keeps the stored one. Errors are per field
+// (settings.invalid_config).
+func (s *SettingsService) SaveModuleConfig(ctx context.Context, id string, config json.RawMessage, enabled bool) error {
+	var man *module.Manifest
+	for _, m := range s.manifests() {
+		if m.ID == id {
+			man = &m
+		}
+	}
+	if man == nil {
+		return fail(errcode.New(errcode.SettingsUnknownModule, "id", id))
+	}
+	values := map[string]any{}
+	if len(bytes.TrimSpace(config)) > 0 {
+		if err := json.Unmarshal(config, &values); err != nil {
+			return fail(errcode.Wrap(errcode.SettingsInvalidConfig, err))
+		}
+	}
+	secrets := schemaform.Secrets(man.ConfigSchema)
+	// Validation sees the secrets: the new ones, or the stored ones.
+	toWrite := map[string]string{}
+	for _, p := range secrets {
+		if v, ok := pointerGet(values, p); ok {
+			if str, _ := v.(string); str != "" {
+				toWrite[p] = str
+				continue
+			}
+		}
+		if s.secrets != nil {
+			if stored, err := s.secrets.Get(ctx, secretRef(id, p)); err == nil && stored != "" {
+				pointerSet(values, p, stored)
+				continue
+			}
+		}
+		pointerDelete(values, p)
+	}
+	full, err := json.Marshal(values)
+	if err != nil {
+		return fail(errcode.Wrap(errcode.SettingsInvalidConfig, err))
+	}
+	fields, err := module.Validate(*man, full)
+	if err != nil {
+		return fail(err)
+	}
+	if fields != nil {
+		return fail(errcode.New(errcode.SettingsInvalidConfig).WithFields(fields))
+	}
+	for p, v := range toWrite {
+		if s.secrets == nil {
+			return fail(errcode.New(errcode.SettingsKeychainUnavailable))
+		}
+		if err := s.secrets.Set(ctx, secretRef(id, p), v); err != nil {
+			return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
+		}
+	}
+	for _, p := range secrets {
+		pointerDelete(values, p)
+	}
+	clean, err := json.Marshal(values)
+	if err != nil {
+		return fail(errcode.Wrap(errcode.SettingsInvalidConfig, err))
+	}
+	settings := s.store.Current()
+	if settings.Modules == nil {
+		settings.Modules = map[string]ports.ModuleConfig{}
+	}
+	settings.Modules[id] = ports.ModuleConfig{Enabled: enabled, Config: clean}
+	return s.save(settings)
+}

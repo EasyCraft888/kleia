@@ -3,6 +3,8 @@ package command
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"time"
 
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -22,6 +24,9 @@ type Spec struct {
 	Description string          // description présentée au modèle
 	InputSchema json.RawMessage // schéma JSON des arguments
 	View        ports.ViewType  // vue dédiée dans la fenêtre de validation
+	// Timeout overrides the core's maximum duration of a call (zero: the
+	// core's). A tool that waits for the user (ask_user) needs more.
+	Timeout time.Duration
 }
 
 // ToolSpec renvoie la description de l'outil telle que présentée au modèle.
@@ -67,4 +72,17 @@ func (e Effects) valid() bool {
 type Output struct {
 	Text string          // contenu renvoyé au modèle
 	Data json.RawMessage // données structurées pour la vue, facultatives
+}
+
+// ErrInvalidArgs lets a handler refuse arguments the schema cannot describe
+// (wrap it): the call ends with StatusInvalidArgs.
+var ErrInvalidArgs = errors.New("arguments invalides")
+
+type invocationKey struct{}
+
+// InvocationFrom returns the invocation of the running call: conversation,
+// call chain, taint. A handler reads it from its context.
+func InvocationFrom(ctx context.Context) (Invocation, bool) {
+	inv, ok := ctx.Value(invocationKey{}).(Invocation)
+	return inv, ok
 }

@@ -31,6 +31,7 @@ type Services struct {
 	Approvals     *ApprovalService
 	Notifications *NotificationCenter
 	Settings      *SettingsService
+	Questions     *QuestionService
 	Costs         *CostService
 }
 
@@ -56,6 +57,9 @@ func (d *Desktop) Bind(s Services) {
 	}
 	if s.Settings != nil {
 		d.app.RegisterService(application.NewService(s.Settings))
+	}
+	if s.Questions != nil {
+		d.app.RegisterService(application.NewService(s.Questions))
 	}
 	if s.Costs != nil {
 		d.app.RegisterService(application.NewService(s.Costs))

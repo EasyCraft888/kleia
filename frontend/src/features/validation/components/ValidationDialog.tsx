@@ -1,8 +1,9 @@
 import { ShieldAlert } from 'lucide-react'
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import { Trans, useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/ui/dialog'
+import { SchemaForm } from '@/shared/ui/form'
 import { Input } from '@/shared/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip'
@@ -14,8 +15,6 @@ import { FilesView } from './FilesView'
 export interface ValidationDialogProps {
   queue: readonly PendingApproval[]
   onAnswer: (id: string, answer: Answer) => void
-  /** Editable form of the arguments for a tool without a dedicated view (E7-10). */
-  renderArgumentsForm?: ((approval: PendingApproval, onChange: (args: unknown) => void) => ReactNode) | undefined
 }
 
 type View = 'email' | 'files' | 'generic'
@@ -30,12 +29,11 @@ function viewOf(approval: PendingApproval): View {
   return 'generic'
 }
 
-function Request({ approval, position, total, onAnswer, renderArgumentsForm }: {
+function Request({ approval, position, total, onAnswer }: {
   approval: PendingApproval
   position: number
   total: number
   onAnswer: (answer: Answer) => void
-  renderArgumentsForm: ValidationDialogProps['renderArgumentsForm']
 }) {
   const { t, i18n } = useTranslation()
   const exists = (key: string) => i18n.exists(key)
@@ -65,7 +63,8 @@ function Request({ approval, position, total, onAnswer, renderArgumentsForm }: {
     if (view === 'email' && (draft.subject !== args['subject'] || draft.body !== args['body'])) {
       return { ...args, subject: draft.subject, body: draft.body }
     }
-    return formArgs
+    // Arguments edited in the generated form: validated again by the backend.
+    return formArgs !== undefined && JSON.stringify(formArgs) !== JSON.stringify(args) ? formArgs : undefined
   }
   const approve = () => {
     const answer: Answer = { verdict: 'approved', scope: sessionOffered ? scope : 'once' }
@@ -158,7 +157,11 @@ function Request({ approval, position, total, onAnswer, renderArgumentsForm }: {
           />
         )}
         {view === 'generic' &&
-          (renderArgumentsForm?.(approval, setFormArgs) ?? (
+          (approval.schema !== undefined && approval.schema !== null ? (
+            <div className="max-h-72 overflow-y-auto rounded-md border bg-background px-3">
+              <SchemaForm schema={approval.schema as unknown} value={formArgs ?? args} onChange={setFormArgs} />
+            </div>
+          ) : (
             <pre className="m-0 max-h-48 overflow-auto rounded-md border bg-background p-3 font-mono text-[12px]">
               {JSON.stringify(args, null, 2)}
             </pre>
@@ -223,7 +226,7 @@ function Request({ approval, position, total, onAnswer, renderArgumentsForm }: {
  * Focus is trapped; Esc and the close button refuse; no answer, no
  * execution.
  */
-export function ValidationDialog({ queue, onAnswer, renderArgumentsForm }: ValidationDialogProps) {
+export function ValidationDialog({ queue, onAnswer }: ValidationDialogProps) {
   const current = queue[0]
   return (
     <Dialog open={current !== undefined}>
@@ -233,7 +236,6 @@ export function ValidationDialog({ queue, onAnswer, renderArgumentsForm }: Valid
           approval={current}
           position={1}
           total={queue.length}
-          renderArgumentsForm={renderArgumentsForm}
           onAnswer={(answer) => {
             onAnswer(current.id, answer)
           }}

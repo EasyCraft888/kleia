@@ -84,4 +84,9 @@ CREATE INDEX usage_conversation ON usage (conversation);
 	{name: "message time", sql: `
 ALTER TABLE messages ADD COLUMN at INTEGER NOT NULL DEFAULT 0;
 `},
+	{name: "message usage", sql: `
+-- Usage and cost of the model call that produced the message (JSON), computed
+-- at the time of the exchange; NULL for older messages.
+ALTER TABLE messages ADD COLUMN usage TEXT;
+`},
 }

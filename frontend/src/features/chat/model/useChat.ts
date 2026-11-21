@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toAppError, type AppError } from '@/shared/errors'
-import { cancelChat, onAgentEvent, openChat, sendMessage } from '../api/chat'
+import { cancelChat, onAgentEvent, onConversationSaved, openChat, sendMessage } from '../api/chat'
 import { apply, EMPTY, fromState, sent, type Thread } from './thread'
 
 export interface Chat {
@@ -17,6 +17,10 @@ export interface Chat {
  * message when none is open; `onCreated` lets the parent open it, and the
  * thread being streamed is kept.
  */
+function keepError(thread: Thread): Pick<Thread, 'error'> {
+  return thread.error === undefined ? {} : { error: thread.error }
+}
+
 export function useChat(
   conversationId: string | undefined,
   create: () => Promise<string>,
@@ -64,6 +68,26 @@ export function useChat(
       active = false
     }
   }, [conversationId, created])
+
+  // Once a request is saved, reload the conversation: the cost of each
+  // answer is computed at save time (E7-14).
+  useEffect(
+    () =>
+      onConversationSaved(() => {
+        const id = currentRef.current
+        if (id === undefined) {
+          return
+        }
+        openChat(id)
+          .then((state) => {
+            if (currentRef.current === id && !state.running) {
+              setThread((previous) => (previous.running ? previous : { ...fromState(state), ...keepError(previous) }))
+            }
+          })
+          .catch(() => undefined)
+      }),
+    [],
+  )
 
   useEffect(
     () =>

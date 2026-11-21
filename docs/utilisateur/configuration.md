@@ -107,7 +107,11 @@ permissions change; every change is saved to the file and applies at once.
   everything asks for validation whatever the rule.
 - **Allowed folders**, **Notifications**, **Budget**: the same settings as
   in the file below.
-- **Modules and plugins**: one page per module or plugin.
+- **Modules and plugins**: one page per module or plugin, generated from
+  what the module declares: a row per setting with its type ("number ·
+  days", "secret · keychain"…). Mistakes are shown under the field as you
+  type, and again if the save is refused. A secret is saved to the system
+  keychain, never to the file; **Replace** changes it.
 
 ## Interface language
 

@@ -40,6 +40,9 @@ type ApprovalRequest struct {
 	Reason       ApprovalReason
 	Scopes       []Scope // portées proposées ; « une fois » seulement si contaminée
 	Conversation ConversationID
+	// Schema is the tool's InputSchema: without a dedicated view, the user
+	// edits the arguments in a form generated from it (ADR 0009).
+	Schema json.RawMessage
 }
 
 // Verdict est la réponse de l'utilisateur.
