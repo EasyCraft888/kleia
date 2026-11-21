@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><link rel="stylesheet" href="_ds/modernist-917292e4-fe7f-478e-85e6-b4dce59590ec/styles.css"><script src="_ds/modernist-917292e4-fe7f-478e-85e6-b4dce59590ec/_ds_bundle.js"></script></helmet>
+<div style="width:248px;height:100%;display:flex;flex-direction:column;background:var(--color-surface);border-right:1px solid var(--color-divider);font-family:var(--font-body);font-size:13px;line-height:1.4;color:var(--color-text)">
+  <div style="height:52px;flex:none;display:flex;align-items:center;gap:2px;padding:0 8px 0 16px;border-bottom:1px solid var(--color-divider)">
+    <div style="font-family:var(--font-heading);font-weight:600;font-size:17px;letter-spacing:-0.02em;margin-right:auto">Bureau</div>
+    <button class="btn btn-icon" aria-label="Notifications, 2 validations en attente" style="width:32px;height:32px;position:relative"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg><span style="position:absolute;top:2px;right:1px;min-width:15px;height:15px;padding:0 3px;background:var(--color-accent);color:var(--color-bg);font-size:10px;font-weight:600;line-height:15px;text-align:center;border-radius:8px">2</span></button>
+    <button class="btn btn-icon" aria-label="Nouvelle conversation" style="width:32px;height:32px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg></button>
+  </div>
+  <div style="padding:12px 12px 6px">
+    <div style="display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;background:var(--color-bg);border:1px solid var(--color-divider);border-radius:8px;color:color-mix(in srgb,var(--color-text) 62%,transparent)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg><span>Rechercher</span><span style="margin-left:auto;font-size:11px;font-family:ui-monospace,Menlo,monospace">⌘K</span></div>
+  </div>
+  <div style="flex:1;min-height:0;overflow:hidden;padding:4px 8px;display:flex;flex-direction:column;gap:1px">
+    <div style="font-size:12px;font-weight:500;padding:8px 8px 4px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">Épinglées</div>
+    <sc-for list="{{ pinned }}" as="c" hint-placeholder-count="2">
+      <sc-if value="{{ c.on }}"><div style="display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border-radius:6px;background:color-mix(in srgb,var(--color-text) 11%,transparent);font-weight:600"><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.t }}</span><sc-if value="{{ c.cont }}"><svg aria-label="Contenu extérieur" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg></sc-if><span style="font-size:11px;font-weight:400;color:color-mix(in srgb,var(--color-text) 62%,transparent)">{{ c.time }}</span></div></sc-if>
+      <sc-if value="{{ c.off }}"><div style="display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border-radius:6px;cursor:pointer" style-hover="background:color-mix(in srgb,var(--color-text) 6%,transparent)"><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.t }}</span><sc-if value="{{ c.cont }}"><svg aria-label="Contenu extérieur" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg></sc-if><span style="font-size:11px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">{{ c.time }}</span></div></sc-if>
+    </sc-for>
+    <div style="font-size:12px;font-weight:500;padding:10px 8px 4px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">Récentes</div>
+    <sc-for list="{{ recent }}" as="c" hint-placeholder-count="4">
+      <sc-if value="{{ c.on }}"><div style="display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border-radius:6px;background:color-mix(in srgb,var(--color-text) 11%,transparent);font-weight:600"><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.t }}</span><span style="font-size:11px;font-weight:400;color:color-mix(in srgb,var(--color-text) 62%,transparent)">{{ c.time }}</span></div></sc-if>
+      <sc-if value="{{ c.off }}"><div style="display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border-radius:6px;cursor:pointer" style-hover="background:color-mix(in srgb,var(--color-text) 6%,transparent)"><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.t }}</span><span style="font-size:11px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">{{ c.time }}</span></div></sc-if>
+    </sc-for>
+    <div style="height:1px;background:var(--color-divider);margin:10px 0 2px"></div>
+    <div style="font-size:12px;font-weight:500;padding:8px 8px 4px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">Modules</div>
+    <sc-for list="{{ modules }}" as="m" hint-placeholder-count="5">
+      <sc-if value="{{ m.on }}"><div style="display:flex;align-items:center;gap:10px;height:30px;padding:0 8px;border-radius:6px;background:color-mix(in srgb,var(--color-text) 11%,transparent);font-weight:600"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ m.d }}"></path></svg><span style="flex:1">{{ m.t }}</span><span style="font-size:11px">{{ m.n }}</span></div></sc-if>
+      <sc-if value="{{ m.off }}"><div style="display:flex;align-items:center;gap:10px;height:30px;padding:0 8px;border-radius:6px;cursor:pointer" style-hover="background:color-mix(in srgb,var(--color-text) 6%,transparent)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ m.d }}"></path></svg><span style="flex:1">{{ m.t }}</span><span style="font-size:11px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">{{ m.n }}</span></div></sc-if>
+    </sc-for>
+    <div style="font-size:12px;font-weight:500;padding:10px 8px 4px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">Plugins</div>
+    <div style="display:flex;align-items:center;gap:10px;height:30px;padding:0 8px;border-radius:6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15 M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z m3.3 7 8.7 5 8.7-5 M12 22V12"></path></svg><span style="flex:1">Docker</span><span class="tag tag-outline" style="padding:0 5px;font-size:10px">non relu</span></div>
+    <div style="display:flex;align-items:center;gap:10px;height:30px;padding:0 8px;border-radius:6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v18H3z M16 2v4 M8 2v4 M3 10h18"></path></svg><span style="flex:1">Calendrier</span></div>
+  </div>
+  <div style="flex:none;border-top:1px solid var(--color-divider);padding:6px 8px;display:flex;flex-direction:column;gap:1px">
+    <div style="display:flex;align-items:center;gap:10px;height:30px;padding:0 8px;border-radius:6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18 M18 17V9 M13 17V5 M8 17v-3"></path></svg><span style="flex:1">Coûts</span><span style="font-size:11px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">12,40 € · nov.</span></div>
+    <div style="display:flex;align-items:center;gap:10px;height:30px;padding:0 8px;border-radius:6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 4h-7 M10 4H3 M21 12h-9 M8 12H3 M21 20h-5 M12 20H3 M14 2v4 M8 10v4 M16 18v4"></path></svg><span style="flex:1">Réglages</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:248,&quot;height&quot;:800},&quot;active&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;chat&quot;,&quot;tasks&quot;,&quot;notes&quot;,&quot;emails&quot;,&quot;files&quot;,&quot;web&quot;],&quot;default&quot;:&quot;chat&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;conv&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;0&quot;,&quot;tsType&quot;:&quot;string&quot;}}">
+class Component extends DCLogic {
+  renderVals() {
+    const a = this.props.active ?? 'chat', c = String(this.props.conv ?? '');
+    const mk = (arr, k) => arr.map(x => ({ ...x, on: x.id === k, off: x.id !== k }));
+    return {
+      pinned: mk([{ id: '0', t: 'Préparation comité 12/12', time: '09:20' }, { id: '1', t: 'Relances fournisseurs', time: '10:44', cont: true }], c),
+      recent: mk([{ id: '2', t: 'Point budget Q1', time: 'hier' }, { id: '3', t: 'Docker — nettoyage des images', time: 'hier' }, { id: '4', t: 'Revue contrat Altis', time: 'lun.' }, { id: '5', t: 'Itinéraire Lyon', time: 'lun.' }], c),
+      modules: mk([
+        { id: 'tasks', t: 'Tâches', n: '7', d: 'M3 3h18v18H3z M9 12l2 2 4-4' },
+        { id: 'notes', t: 'Notes', n: '', d: 'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z M14 2v4a2 2 0 0 0 2 2h4 M10 9H8 M16 13H8 M16 17H8' },
+        { id: 'emails', t: 'Emails', n: '3', d: 'M2 4h20v16H2z M22 7l-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7' },
+        { id: 'files', t: 'Fichiers', n: '', d: 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z' },
+        { id: 'web', t: 'Recherche web', n: '', d: 'M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0 M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20 M2 12h20' }
+      ], a)
+    };
+  }
+}
+</script>
+</body>
+</html>

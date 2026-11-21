@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><meta name="design_doc_mode" content="canvas"><link rel="stylesheet" href="_ds/modernist-917292e4-fe7f-478e-85e6-b4dce59590ec/styles.css"><script src="_ds/modernist-917292e4-fe7f-478e-85e6-b4dce59590ec/_ds_bundle.js"></script><style>
+body:not([data-theme=light]){--color-bg:#1c1a19;--color-surface:#262423;--color-text:#ecebea;--color-divider:color-mix(in srgb,#ecebea 28%,transparent);--color-accent:#ff563c;--color-neutral-100:#2d2b2b;--color-neutral-200:#444141;--color-neutral-300:#605d5d;--color-neutral-700:#d7d3d3;--color-neutral-800:#eae7e7;--color-neutral-900:#f8f4f4;--color-accent-100:#3a1610;--color-accent-200:#5c1a0e;--color-accent-300:#8a2412;--color-accent-600:#ff9783;--color-accent-700:#ffc4b8;--color-accent-800:#ffe0d9;--shadow-lg:0 0 0 1px color-mix(in srgb,#ecebea 14%,transparent),0 18px 48px rgba(0,0,0,.55)}
+body{margin:0;background:#d9d6d4}body:not([data-theme=light]){background:#0e0d0d}
+a{color:var(--color-accent)}a:hover{color:var(--color-accent-600)}
+.dv-turn{padding:40px 44px 32px;font-family:var(--font-body);color:var(--color-text)}.dv-thd{display:flex;align-items:baseline;gap:10px;margin:0 0 8px}.dv-tid{font:600 10px ui-monospace,Menlo,monospace;padding:3px 7px;background:var(--color-accent);color:#fff;text-decoration:none}.dv-tname{font-weight:800;font-size:15px}.dv-intro{max-width:880px;font-size:13px;line-height:1.55;margin:0 0 28px;opacity:.8}.dv-opts{display:flex;flex-wrap:wrap;gap:40px;align-items:flex-start}.dv-opt{flex:none;display:flex;flex-direction:column;gap:10px}.dv-oid{font:600 10.5px ui-monospace,Menlo,monospace;padding:3px 7px;background:color-mix(in srgb,var(--color-text) 14%,transparent);color:var(--color-text);text-decoration:none}.dv-olabel{display:flex;align-items:baseline;gap:8px;font-size:12px;opacity:.75}.dv-card{background:var(--color-bg);box-shadow:0 0 0 1px color-mix(in srgb,var(--color-text) 18%,transparent);overflow:hidden}.dv-next{margin:28px 0 0;font-size:12px;opacity:.6}
+</style></helmet>
+<section class="dv-turn" id="t1">
+<div class="dv-thd"><a class="dv-tid" href="#t1">1</a><span class="dv-tname">Assistant de bureau — écrans prioritaires</span></div>
+<p class="dv-intro">Chat, fenêtre de validation, Tâches et Emails, dans le système Modernist (Archivo, rouge unique, angles vifs, filets de 2px). Hypothèses : le système attaché remplace la direction stone/ambre/Inter du brief ; le rouge porte à la fois l'action principale et l'attention (validation, contamination) — chaque état est doublé d'une icône et d'un libellé. Thème sombre par défaut ; bascule clair/sombre dans Tweaks.</p>
+<div class="dv-opts">
+
+<div class="dv-opt" id="1a"><div class="dv-olabel"><a class="dv-oid" href="#1a">1a</a>Chat — l'agent travaille, panneau Tâches ouvert</div>
+<div class="dv-card" data-screen-label="1a Chat" style="width:1280px;height:800px;display:flex;font-size:14px;line-height:1.5">
+  <dc-import name="Sidebar" active="chat" conv="0" hint-size="248px,800px"></dc-import>
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+    <div style="height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 12px 0 20px;border-bottom:2px solid var(--color-divider)">
+      <div style="font-family:var(--font-heading);font-weight:800;font-size:16px;letter-spacing:-0.01em;white-space:nowrap">Préparation comité 12/12</div>
+      <button class="btn btn-secondary" style="padding:4px 8px;font-size:13px;font-weight:600;gap:7px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path></svg>Claude Sonnet 4.5<span class="tag tag-neutral" style="padding:0 6px;font-size:10px">Distant</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"></path></svg></button>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:14px;font-size:12px;color:color-mix(in srgb,var(--color-text) 62%,transparent);font-family:ui-monospace,Menlo,monospace"><span>18,4 k tokens</span><span>0,21 €</span></div>
+      <button class="btn btn-icon" aria-label="Panneau latéral" style="width:32px;height:32px;color:var(--color-accent)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3z M15 3v18"></path></svg></button>
+    </div>
+    <div style="flex:1;min-height:0;overflow:hidden;padding:24px 28px;display:flex;flex-direction:column;gap:22px">
+      <div style="max-width:640px;display:flex;flex-direction:column;gap:4px">
+        <div style="font-size:10.5px;letter-spacing:0.09em;text-transform:uppercase;font-weight:600;color:color-mix(in srgb,var(--color-text) 62%,transparent)">Vous · 09:18</div>
+        <div style="background:var(--color-surface);padding:10px 14px;text-wrap:pretty">Prépare-moi le comité de vendredi : liste ce qui reste à faire et retrouve le dernier compte-rendu.</div>
+      </div>
+      <div style="max-width:640px;display:flex;flex-direction:column;gap:8px">
+        <div style="font-size:10.5px;letter-spacing:0.09em;text-transform:uppercase;font-weight:600;color:var(--color-accent)">Assistant</div>
+        <div style="border:1px solid var(--color-divider);display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;font-size:12px;font-family:ui-monospace,Menlo,monospace">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6 9 17l-5-5"></path></svg><span style="font-weight:600">tasks.list</span><span style="color:color-mix(in srgb,var(--color-text) 62%,transparent)">projet="comité", échéance≤12/12</span>
+          <span style="margin-left:auto;font-family:var(--font-body)">Réussi</span><span style="color:color-mix(in srgb,var(--color-text) 62%,transparent)">0,4 s</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 18 6-6-6-6"></path></svg>
+        </div>
+        <div style="border:1px solid var(--color-divider)">
+          <div style="display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;font-size:12px;font-family:ui-monospace,Menlo,monospace;border-bottom:1px solid var(--color-divider)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6 9 17l-5-5"></path></svg><span style="font-weight:600">notes.search</span><span style="color:color-mix(in srgb,var(--color-text) 62%,transparent)">"compte-rendu comité"</span>
+            <span style="margin-left:auto;font-family:var(--font-body)">Réussi</span><span style="color:color-mix(in srgb,var(--color-text) 62%,transparent)">0,9 s</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"></path></svg>
+          </div>
+          <div style="padding:12px;display:flex;gap:12px;align-items:flex-start">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;margin-top:2px"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z M14 2v4a2 2 0 0 0 2 2h4 M10 9H8 M16 13H8 M16 17H8"></path></svg>
+            <div style="flex:1;min-width:0"><div style="font-weight:600">CR comité de direction — 14/11</div><div style="font-size:13px;color:color-mix(in srgb,var(--color-text) 70%,transparent)">Budget Q1 à présenter en version consolidée · décision sur le prestataire logistique reportée · Marc absent le 12/12…</div></div>
+            <button class="btn btn-ghost" style="font-size:12px;flex:none">Ouvrir</button>
+          </div>
+        </div>
+        <div style="text-wrap:pretty">Il reste <strong>4 tâches</strong> avant vendredi, dont 2 prioritaires — je les ai ouvertes à droite. Points du dernier compte-rendu à reprendre :</div>
+        <div style="display:flex;flex-direction:column;gap:2px;padding-left:2px"><div>— budget Q1 en version consolidée ;</div><div>— décision sur le prestataire logistique (reportée le 14/11).</div></div>
+      </div>
+      <div style="max-width:640px;display:flex;flex-direction:column;gap:4px">
+        <div style="font-size:10.5px;letter-spacing:0.09em;text-transform:uppercase;font-weight:600;color:color-mix(in srgb,var(--color-text) 62%,transparent)">Vous · 09:20</div>
+        <div style="background:var(--color-surface);padding:10px 14px">Ajoute une tâche : envoyer l'ordre du jour à Claire avant jeudi, et prépare-lui l'email.</div>
+      </div>
+      <div style="max-width:640px;display:flex;flex-direction:column;gap:8px">
+        <div style="font-size:10.5px;letter-spacing:0.09em;text-transform:uppercase;font-weight:600;color:var(--color-accent)">Assistant</div>
+        <div style="border:1px solid var(--color-divider);display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;font-size:12px;font-family:ui-monospace,Menlo,monospace">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6 9 17l-5-5"></path></svg><span style="font-weight:600">tasks.create</span><span style="color:color-mix(in srgb,var(--color-text) 62%,transparent)">"Envoyer l'ordre du jour à Claire"</span>
+          <span style="margin-left:auto;font-family:var(--font-body)">Réussi</span><span style="color:color-mix(in srgb,var(--color-text) 62%,transparent)">0,3 s</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 18 6-6-6-6"></path></svg>
+        </div>
+        <div style="border:1px solid var(--color-accent);display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;font-size:12px;font-family:ui-monospace,Menlo,monospace">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg><span style="font-weight:600">email.draft</span><span style="color:color-mix(in srgb,var(--color-text) 62%,transparent)">à="claire.dubois@…"</span>
+          <span style="margin-left:auto;font-family:var(--font-body);color:var(--color-accent)">En cours</span><span style="color:color-mix(in srgb,var(--color-text) 62%,transparent)">1,2 s</span>
+        </div>
+        <div>Tâche créée pour jeudi 11 déc. Je rédige le brouillon pour Claire<span style="display:inline-block;width:8px;height:16px;background:var(--color-accent);vertical-align:-3px;margin-left:2px"></span></div>
+      </div>
+    </div>
+    <div style="flex:none;padding:0 28px 18px">
+      <div style="max-width:640px;border:2px solid var(--color-divider);background:var(--color-surface)">
+        <div style="padding:10px 12px;min-height:44px;color:color-mix(in srgb,var(--color-text) 55%,transparent)">Écrire à l'assistant…</div>
+        <div style="display:flex;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-top:1px solid var(--color-divider);font-size:12px">
+          <span style="color:color-mix(in srgb,var(--color-text) 62%,transparent)">@ module · / commande</span>
+          <span style="margin-left:auto;display:flex;align-items:center;gap:6px;color:color-mix(in srgb,var(--color-text) 70%,transparent)"><span style="width:6px;height:6px;background:var(--color-accent)"></span>Étape 4 · rédaction</span>
+          <button class="btn btn-secondary" style="padding:5px 10px;font-size:12px;gap:8px"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14"></rect></svg>Arrêter<span style="font-family:ui-monospace,Menlo,monospace;font-weight:400;opacity:.7">Échap</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <sc-if value="{{ showPanel }}" hint-placeholder-val="{{ true }}">
+  <div style="width:360px;flex:none;display:flex;flex-direction:column;border-left:2px solid var(--color-divider);background:var(--color-bg)">
+    <div style="height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 8px 0 16px;border-bottom:2px solid var(--color-divider)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3z M9 12l2 2 4-4"></path></svg>
+      <div style="font-family:var(--font-heading);font-weight:800;font-size:15px">Tâches</div><span class="tag tag-neutral" style="padding:1px 7px">#comité</span>
+      <button class="btn btn-icon" aria-label="Fermer le panneau" style="width:32px;height:32px;margin-left:auto"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18 M6 6l12 12"></path></svg></button>
+    </div>
+    <div style="padding:12px 16px;border-bottom:1px solid var(--color-divider)"><div style="display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;background:var(--color-surface);border:1px solid var(--color-divider);font-size:13px;color:color-mix(in srgb,var(--color-text) 55%,transparent)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14 M12 5v14"></path></svg>Ajouter une tâche<span style="margin-left:auto;font-family:ui-monospace,Menlo,monospace;font-size:11px">↵</span></div></div>
+    <div style="padding:14px 16px 6px;font-size:10.5px;letter-spacing:0.09em;text-transform:uppercase;font-weight:600;color:color-mix(in srgb,var(--color-text) 62%,transparent);border-bottom:2px solid var(--color-divider)">Jeudi 11 déc.</div>
+    <div style="display:flex;gap:10px;padding:10px 16px;border-bottom:1px solid var(--color-divider);background:var(--color-accent-100)"><span style="width:16px;height:16px;flex:none;margin-top:2px;border:1.5px solid var(--color-divider)"></span><div style="flex:1;min-width:0"><div style="font-weight:600">Envoyer l'ordre du jour à Claire</div><div style="display:flex;gap:8px;align-items:center;font-size:11.5px;margin-top:3px;color:color-mix(in srgb,var(--color-text) 70%,transparent)"><span class="tag tag-accent" style="padding:0 6px;font-size:10px;font-weight:600">P1</span>jeu. 11 déc.<span>· créée par l'assistant</span></div></div></div>
+    <div style="display:flex;gap:10px;padding:10px 16px;border-bottom:1px solid var(--color-divider)"><span style="width:16px;height:16px;flex:none;margin-top:2px;border:1.5px solid var(--color-divider)"></span><div style="flex:1;min-width:0"><div>Réserver la salle Turing</div><div style="display:flex;gap:8px;align-items:center;font-size:11.5px;margin-top:3px;color:color-mix(in srgb,var(--color-text) 70%,transparent)"><span class="tag tag-neutral" style="padding:0 6px;font-size:10px">P3</span>jeu. 11 déc.</div></div></div>
+    <div style="padding:14px 16px 6px;font-size:10.5px;letter-spacing:0.09em;text-transform:uppercase;font-weight:600;color:color-mix(in srgb,var(--color-text) 62%,transparent);border-bottom:2px solid var(--color-divider)">Vendredi 12 déc.</div>
+    <div style="display:flex;gap:10px;padding:10px 16px;border-bottom:1px solid var(--color-divider)"><span style="width:16px;height:16px;flex:none;margin-top:2px;border:1.5px solid var(--color-divider)"></span><div style="flex:1;min-width:0"><div>Préparer les slides budget Q1</div><div style="display:flex;gap:8px;align-items:center;font-size:11.5px;margin-top:3px;color:color-mix(in srgb,var(--color-text) 70%,transparent)"><span class="tag tag-accent" style="padding:0 6px;font-size:10px;font-weight:600">P1</span>ven. 12 déc. · 09:00</div></div></div>
+    <div style="display:flex;gap:10px;padding:10px 16px;border-bottom:1px solid var(--color-divider)"><span style="width:16px;height:16px;flex:none;margin-top:2px;border:1.5px solid var(--color-divider)"></span><div style="flex:1;min-width:0"><div>Relire le CR du 14/11</div><div style="display:flex;gap:8px;align-items:center;font-size:11.5px;margin-top:3px;color:color-mix(in srgb,var(--color-text) 70%,transparent)"><span class="tag tag-neutral" style="padding:0 6px;font-size:10px">P2</span>ven. 12 déc.</div></div></div>
+    <div style="display:flex;gap:10px;padding:10px 16px;border-bottom:1px solid var(--color-divider);color:color-mix(in srgb,var(--color-text) 55%,transparent)"><span style="width:16px;height:16px;flex:none;margin-top:2px;background:var(--color-text);display:grid;place-items:center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--color-bg)" stroke-width="3.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"></path></svg></span><div style="flex:1;min-width:0;text-decoration:line-through">Confirmer la présence de Marc</div></div>
+    <div style="margin-top:auto;padding:12px 16px;border-top:2px solid var(--color-divider);font-size:12px;display:flex;justify-content:space-between;color:color-mix(in srgb,var(--color-text) 62%,transparent)"><span>4 à faire · 1 terminée</span><a href="#1e" style="font-weight:600;text-decoration:none">Tout voir</a></div>
+  </div>
+  </sc-if>
+</div></div>
+
+<div class="dv-opt" id="1b"><div class="dv-olabel"><a class="dv-oid" href="#1b">1b</a>Validation — conversation contaminée, plugin non relu</div>
+<div class="dv-card" data-screen-label="1b Validation contaminée" style="width:1280px;height:800px;display:flex;font-size:14px;line-height:1.5;position:relative">
+  <dc-import name="Sidebar" active="chat" conv="1" hint-size="248px,800px"></dc-import>
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+    <div style="height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:2px solid var(--color-divider)">
+      <div style="font-family:var(--font-heading);font-weight:800;font-size:16px">Relances fournisseurs</div>
+      <button class="btn btn-secondary" style="padding:4px 8px;font-size:13px;font-weight:600;gap:7px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 3h20v14H2z M8 21h8 M12 17v4"></path></svg>Qwen 3 32B<span class="tag tag-neutral" style="padding:0 6px;font-size:10px">Local · LM Studio</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"></path></svg></button>
+      <div style="margin-left:auto;font-size:12px;font-family:ui-monospace,Menlo,monospace;color:color-mix(in srgb,var(--color-text) 62%,transparent)">42,1 k tokens · 0,00 €</div>
+    </div>
+    <div style="flex:none;display:flex;align-items:center;gap:10px;padding:8px 20px;background:var(--color-accent-100);color:var(--color-accent-800);border-bottom:1px solid var(--color-accent-300);font-size:13px">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z M12 8v4 M12 16h.01"></path></svg>
+      <span>Cette conversation contient du contenu extérieur : toutes les actions demanderont une validation humaine.</span><span style="margin-left:auto;font-weight:600;text-decoration:underline;text-underline-offset:3px">Sources</span>
+    </div>
+    <div style="flex:1;padding:24px 28px;display:flex;flex-direction:column;gap:20px">
+      <div style="max-width:640px;display:flex;flex-direction:column;gap:4px"><div style="font-size:10.5px;letter-spacing:0.09em;text-transform:uppercase;font-weight:600;color:color-mix(in srgb,var(--color-text) 62%,transparent)">Vous · 10:40</div><div style="background:var(--color-surface);padding:10px 14px">Lis la réponse d'Altis sur la facture F-2291 et relance-les si besoin.</div></div>
+      <div style="max-width:640px;display:flex;flex-direction:column;gap:8px"><div style="font-size:10.5px;letter-spacing:0.09em;text-transform:uppercase;font-weight:600;color:var(--color-accent)">Assistant</div>
+        <div style="border:1px solid var(--color-divider);display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;font-size:12px;font-family:ui-monospace,Menlo,monospace"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6 9 17l-5-5"></path></svg><span style="font-weight:600">email.read</span><span style="color:color-mix(in srgb,var(--color-text) 62%,transparent)">de="j.morel@altis-logistique.fr"</span><span style="margin-left:auto;font-family:var(--font-body)">Réussi</span><span>0,6 s</span></div>
+        <div style="border:1px solid var(--color-accent);display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;font-size:12px;font-family:ui-monospace,Menlo,monospace"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round"><path d="M12 6v6l4 2 M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0"></path></svg><span style="font-weight:600">docker → email.send</span><span style="margin-left:auto;font-family:var(--font-body);color:var(--color-accent)">En attente de validation</span></div>
+      </div>
+    </div>
+  </div>
+  <div style="position:absolute;inset:0;background:color-mix(in srgb,#141211 62%,transparent);display:flex;align-items:center;justify-content:center;padding-left:248px">
+    <div class="dialog" role="dialog" aria-labelledby="v1-title" style="width:620px;gap:0;padding:0">
+      <div style="display:flex;align-items:center;gap:10px;padding:14px 18px 0">
+        <span style="font-size:10.5px;letter-spacing:0.1em;text-transform:uppercase;font-weight:800;color:var(--color-accent)">Validation requise</span><span style="font-size:12px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">1 sur 2 en attente</span>
+        <button class="btn btn-icon" aria-label="Fermer — équivaut à refuser" style="width:30px;height:30px;margin-left:auto"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18 M6 6l12 12"></path></svg></button>
+      </div>
+      <div id="v1-title" style="padding:2px 18px 12px;font-family:var(--font-heading);font-weight:800;font-size:21px;line-height:1.2;letter-spacing:-0.015em">Envoyer un email à Julien Morel</div>
+      <div style="margin:0 18px;border:1px solid var(--color-divider);background:var(--color-bg)">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;font-size:13px;border-bottom:1px solid var(--color-divider)">
+          <span style="font-weight:600">Assistant</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14 M13 6l6 6-6 6"></path></svg>
+          <span style="font-weight:600">Plugin Docker</span><span class="tag tag-outline" style="padding:0 6px;font-size:10.5px;font-weight:600">Local, non relu</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14 M13 6l6 6-6 6"></path></svg>
+          <span style="font-family:ui-monospace,Menlo,monospace;font-size:12px;font-weight:600;background:var(--color-surface);padding:1px 6px">email.send</span>
+        </div>
+        <div style="padding:10px 12px;font-size:13.5px;display:flex;flex-direction:column;gap:6px">
+          <div><strong>Le plugin Docker veut envoyer cet email en votre nom.</strong> Un plugin de conteneurs n'a d'ordinaire pas besoin d'envoyer d'emails.</div>
+          <div style="display:flex;gap:8px;color:var(--color-accent-800)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;margin-top:3px"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path></svg><span>Demandé car la conversation est contaminée — email reçu d'altis-logistique.fr à 10:42.</span></div>
+        </div>
+      </div>
+      <div style="padding:14px 18px 0;display:flex;flex-direction:column;gap:0">
+        <div style="font-size:10.5px;letter-spacing:0.09em;text-transform:uppercase;font-weight:600;padding-bottom:6px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">Brouillon — modifiable</div>
+        <div style="border:1px solid var(--color-divider);background:var(--color-bg);font-size:13.5px">
+          <div style="display:flex;align-items:center;gap:10px;padding:7px 10px;border-bottom:1px solid var(--color-divider)"><span style="width:44px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">À</span><span class="tag tag-neutral" style="padding:1px 8px;font-size:12px">j.morel@altis-logistique.fr</span><span class="tag tag-accent" style="padding:1px 8px;font-size:12px">compta@altis-logistique.fr<span style="margin-left:6px;font-size:10.5px;font-weight:600">ajouté par le plugin</span></span></div>
+          <div style="display:flex;align-items:center;gap:10px;padding:7px 10px;border-bottom:1px solid var(--color-divider)"><span style="width:44px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">Objet</span><span>Re: Relance facture F-2291</span></div>
+          <div style="padding:10px 10px 12px;line-height:1.55" contenteditable="true">Bonjour Julien,<br>Merci pour votre retour. Pouvez-vous nous confirmer la date de règlement de la facture F-2291 (4 380 € HT), échue le 15 novembre ?<br>Bien cordialement,</div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start;padding:14px 18px">
+        <div class="field"><label>Portée</label><div class="seg"><label class="seg-opt"><input type="radio" name="v1s" defaultChecked="{{ true }}">Une fois</label><label class="seg-opt" style="opacity:.45;cursor:not-allowed" title="Indisponible : conversation contaminée"><input type="radio" name="v1s" disabled="{{ true }}">Pour cette session</label></div></div>
+        <div class="field"><label>Note pour le modèle si vous refusez (facultatif)</label><input class="input" placeholder="Ex. ne jamais ajouter de destinataire" style="min-height:34px;font-size:13px;background:var(--color-bg)"></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:2px solid var(--color-divider)">
+        <span style="font-size:11.5px;font-family:ui-monospace,Menlo,monospace;color:color-mix(in srgb,var(--color-text) 62%,transparent)">⌘↵ approuver · Échap refuser</span>
+        <button class="btn btn-secondary" style="margin-left:auto;min-width:110px;justify-content:flex-start">Refuser</button>
+        <button class="btn btn-primary" style="min-width:190px;justify-content:space-between">Approuver et envoyer<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z M21.854 2.147l-10.94 10.939"></path></svg></button>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<div class="dv-opt" id="1c"><div class="dv-olabel"><a class="dv-oid" href="#1c">1c</a>Validation — suppression de fichiers, règle de configuration</div>
+<div class="dv-card" data-screen-label="1c Validation fichiers" style="width:620px;font-size:14px;line-height:1.5;background:var(--color-surface)">
+  <div style="display:flex;align-items:center;gap:10px;padding:14px 18px 0"><span style="font-size:10.5px;letter-spacing:0.1em;text-transform:uppercase;font-weight:800;color:var(--color-accent)">Validation requise</span><span style="font-size:12px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">Docker — nettoyage des images</span></div>
+  <div style="padding:2px 18px 12px;font-family:var(--font-heading);font-weight:800;font-size:21px;line-height:1.2">Supprimer 5 fichiers (1,8 Go)</div>
+  <div style="margin:0 18px;border:1px solid var(--color-divider);background:var(--color-bg);font-size:13.5px">
+    <div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--color-divider)"><span style="font-weight:600">Assistant</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14 M13 6l6 6-6 6"></path></svg><span style="font-family:ui-monospace,Menlo,monospace;font-size:12px;font-weight:600;background:var(--color-surface);padding:1px 6px">files.delete</span></div>
+    <div style="padding:10px 12px">Demandé par votre configuration : <span style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px">files.delete</span> est réglé sur <strong>À confirmer</strong>. Les fichiers partent dans la corbeille du système.</div>
+  </div>
+  <div style="padding:14px 18px 0">
+    <div style="display:flex;font-size:10.5px;letter-spacing:0.09em;text-transform:uppercase;font-weight:600;padding-bottom:6px;color:color-mix(in srgb,var(--color-text) 62%,transparent)"><span style="flex:1">Fichiers — décochez pour conserver</span><span>Taille</span></div>
+    <div style="border-top:2px solid var(--color-divider);font-size:13px">
+      <sc-for list="{{ files }}" as="f" hint-placeholder-count="6">
+        <div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--color-divider)">
+          <sc-if value="{{ f.on }}"><span style="width:16px;height:16px;flex:none;background:var(--color-accent);display:grid;place-items:center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--color-bg)" stroke-width="3.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"></path></svg></span></sc-if>
+          <sc-if value="{{ f.off }}"><span style="width:16px;height:16px;flex:none;border:1.5px solid var(--color-divider)"></span></sc-if>
+          <span style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px">{{ f.n }}</span><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:color-mix(in srgb,var(--color-text) 62%,transparent)">{{ f.p }}</span><span style="font-family:ui-monospace,Menlo,monospace;font-size:12px">{{ f.s }}</span>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start;padding:14px 18px">
+    <div class="field"><label>Portée</label><div class="seg"><label class="seg-opt"><input type="radio" name="v2s" defaultChecked="{{ true }}">Une fois</label><label class="seg-opt"><input type="radio" name="v2s">Pour cette session</label></div></div>
+    <div class="field"><label>Note pour le modèle si vous refusez (facultatif)</label><input class="input" placeholder="Ex. garder les images taguées « prod »" style="min-height:34px;font-size:13px;background:var(--color-bg)"></div>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:2px solid var(--color-divider)">
+    <span style="font-size:11.5px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">1 fichier conservé</span>
+    <button class="btn btn-secondary" style="margin-left:auto;min-width:110px;justify-content:flex-start">Refuser</button>
+    <button class="btn btn-primary" style="min-width:190px;justify-content:space-between">Supprimer 5 fichiers<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 6h18 M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6 M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg></button>
+  </div>
+</div></div>
+
+<div class="dv-opt" id="1d"><div class="dv-olabel"><a class="dv-oid" href="#1d">1d</a>Emails — réception, lecture, brouillon de l'assistant</div>
+<div class="dv-card" data-screen-label="1d Emails" style="width:1280px;height:800px;display:flex;font-size:14px;line-height:1.5">
+  <dc-import name="Sidebar" active="emails" conv="" hint-size="248px,800px"></dc-import>
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+    <div style="height:52px;flex:none;display:flex;align-items:center;gap:14px;padding:0 20px;border-bottom:2px solid var(--color-divider)">
+      <div style="font-family:var(--font-heading);font-weight:800;font-size:16px">Emails</div>
+      <div class="seg"><label class="seg-opt" style="padding:4px 10px;font-size:12.5px"><input type="radio" name="mb" defaultChecked="{{ true }}">Réception · 3</label><label class="seg-opt" style="padding:4px 10px;font-size:12.5px"><input type="radio" name="mb">Envoyés</label><label class="seg-opt" style="padding:4px 10px;font-size:12.5px"><input type="radio" name="mb">Brouillons · 1</label></div>
+      <div style="margin-left:auto;width:240px;display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;background:var(--color-surface);border:1px solid var(--color-divider);font-size:13px;color:color-mix(in srgb,var(--color-text) 55%,transparent)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>Rechercher dans les emails</div>
+    </div>
+    <div style="flex:1;min-height:0;display:flex">
+      <div style="width:350px;flex:none;border-right:2px solid var(--color-divider);overflow:hidden">
+        <sc-for list="{{ mails }}" as="m" hint-placeholder-count="6">
+          <div style="padding:11px 16px 12px;border-bottom:1px solid var(--color-divider);display:flex;flex-direction:column;gap:1px;background:{{ m.bg }}">
+            <div style="display:flex;align-items:center;gap:8px"><sc-if value="{{ m.unread }}"><span style="width:7px;height:7px;flex:none;background:var(--color-accent)"></span></sc-if><span style="font-weight:{{ m.w }};flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ m.from }}</span><span style="font-size:11.5px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">{{ m.time }}</span></div>
+            <div style="font-size:13px;font-weight:{{ m.w }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ m.subj }}</div>
+            <div style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:color-mix(in srgb,var(--color-text) 62%,transparent)">{{ m.prev }}</div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="flex:1;min-width:0;overflow:hidden;display:flex;flex-direction:column">
+        <div style="padding:20px 28px 0;display:flex;flex-direction:column;gap:6px">
+          <div style="font-family:var(--font-heading);font-weight:800;font-size:22px;letter-spacing:-0.015em;line-height:1.2">Ordre du jour comité 12/12</div>
+          <div style="display:flex;align-items:center;gap:10px;font-size:13px"><strong>Claire Dubois</strong><span style="color:color-mix(in srgb,var(--color-text) 62%,transparent)">claire.dubois@groupe-arven.fr · à moi · aujourd'hui 09:14</span>
+            <div style="margin-left:auto;display:flex;gap:4px"><button class="btn btn-secondary" style="padding:4px 10px;font-size:12.5px;gap:6px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17l-5-5 5-5 M20 18v-2a4 4 0 0 0-4-4H4"></path></svg>Répondre</button><button class="btn btn-secondary" style="padding:4px 10px;font-size:12.5px">Envoyer à l'assistant</button></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:color-mix(in srgb,var(--color-text) 62%,transparent);padding:6px 0 12px;border-bottom:1px solid var(--color-divider)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path></svg>Contenu extérieur : l'envoyer à l'assistant marquera la conversation comme contaminée.</div>
+        </div>
+        <div style="padding:14px 28px 18px;max-width:640px;display:flex;flex-direction:column;gap:10px;text-wrap:pretty"><div>Bonjour,</div><div>Peux-tu m'envoyer l'ordre du jour du comité avant jeudi ? J'aimerais caler les horaires des intervenants et vérifier que le point prestataire logistique y figure bien cette fois.</div><div>Merci, Claire</div></div>
+        <div style="margin:0 28px 20px;border:2px solid var(--color-divider);background:var(--color-surface);max-width:680px">
+          <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--color-divider)"><span style="font-size:10.5px;letter-spacing:0.1em;text-transform:uppercase;font-weight:800;color:var(--color-accent)">Brouillon</span><span style="font-size:12px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">préparé par l'assistant · Claude Sonnet 4.5 · modifiable</span></div>
+          <div style="display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--color-divider);font-size:13.5px"><span style="width:48px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">À</span><span class="tag tag-neutral" style="padding:1px 8px;font-size:12px">Claire Dubois</span><span style="margin-left:auto;font-size:12px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">Cc  Cci</span></div>
+          <div style="display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--color-divider);font-size:13.5px"><span style="width:48px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">Objet</span><span>Re: Ordre du jour comité 12/12</span></div>
+          <div contenteditable="true" style="padding:10px 12px;font-size:13.5px;line-height:1.55;display:flex;flex-direction:column;gap:6px"><div>Bonjour Claire,</div><div>Voici l'ordre du jour : 1. Budget Q1 consolidé (Marc, 20 min) · 2. Prestataire logistique — décision (30 min) · 3. Points divers.</div><div>Bonne journée,</div></div>
+          <div style="display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border-top:1px solid var(--color-divider)">
+            <span style="font-size:11.5px;font-family:ui-monospace,Menlo,monospace;color:color-mix(in srgb,var(--color-text) 62%,transparent)">⌘↵ envoyer</span>
+            <button class="btn btn-ghost" style="margin-left:auto;font-size:13px">Supprimer le brouillon</button>
+            <button class="btn btn-primary" style="min-width:130px;justify-content:space-between">Envoyer<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z M21.854 2.147l-10.94 10.939"></path></svg></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<div class="dv-opt" id="1e"><div class="dv-olabel"><a class="dv-oid" href="#1e">1e</a>Tâches — vue module complète, ajout rapide</div>
+<div class="dv-card" data-screen-label="1e Tâches" style="width:1280px;height:800px;display:flex;font-size:14px;line-height:1.5">
+  <dc-import name="Sidebar" active="tasks" conv="" hint-size="248px,800px"></dc-import>
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+    <div style="height:52px;flex:none;display:flex;align-items:center;gap:14px;padding:0 20px;border-bottom:2px solid var(--color-divider)">
+      <div style="font-family:var(--font-heading);font-weight:800;font-size:16px">Tâches</div>
+      <div class="seg"><label class="seg-opt" style="padding:4px 10px;font-size:12.5px"><input type="radio" name="tk">Aujourd'hui</label><label class="seg-opt" style="padding:4px 10px;font-size:12.5px"><input type="radio" name="tk" defaultChecked="{{ true }}">À venir</label><label class="seg-opt" style="padding:4px 10px;font-size:12.5px"><input type="radio" name="tk">Toutes</label><label class="seg-opt" style="padding:4px 10px;font-size:12.5px"><input type="radio" name="tk">Terminées</label></div>
+      <span style="margin-left:auto;font-size:12.5px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">Trier par : échéance</span>
+    </div>
+    <div style="padding:16px 28px;border-bottom:2px solid var(--color-divider)">
+      <div style="display:flex;align-items:center;gap:10px;min-height:42px;padding:4px 4px 4px 12px;background:var(--color-surface);border:1px solid var(--color-accent)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14 M12 5v14"></path></svg>
+        <span>Appeler l'assurance flotte</span><span class="tag tag-neutral" style="padding:1px 7px;font-size:11.5px">lun. 15 déc.</span><span class="tag tag-accent" style="padding:1px 7px;font-size:11.5px;font-weight:600">P1</span><span class="tag tag-neutral" style="padding:1px 7px;font-size:11.5px">#admin</span><span style="width:2px;height:18px;background:var(--color-accent)"></span>
+        <span style="margin-left:auto;font-size:11.5px;font-family:ui-monospace,Menlo,monospace;color:color-mix(in srgb,var(--color-text) 62%,transparent)">lundi !p1 #admin</span>
+        <button class="btn btn-primary" style="padding:6px 12px;font-size:13px;min-width:96px;justify-content:space-between">Ajouter<span style="font-weight:400">↵</span></button>
+      </div>
+    </div>
+    <div style="flex:1;min-height:0;overflow:hidden;padding:0 28px">
+      <div style="display:grid;grid-template-columns:28px minmax(0,1fr) 120px 120px 64px 110px;align-items:center;font-size:10.5px;letter-spacing:0.09em;text-transform:uppercase;font-weight:600;padding:14px 0 6px;border-bottom:2px solid var(--color-divider);color:color-mix(in srgb,var(--color-text) 62%,transparent)"><span></span><span>Tâche</span><span>Projet</span><span>Échéance</span><span>Priorité</span><span>Source</span></div>
+      <sc-for list="{{ taskGroups }}" as="g" hint-placeholder-count="4">
+        <div style="display:flex;gap:8px;align-items:baseline;padding:16px 0 6px;border-bottom:1px solid var(--color-divider)"><span style="font-family:var(--font-heading);font-weight:800;font-size:14px">{{ g.t }}</span><span style="font-size:12px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">{{ g.n }}</span></div>
+        <sc-for list="{{ g.items }}" as="t" hint-placeholder-count="2">
+          <div style="display:grid;grid-template-columns:28px minmax(0,1fr) 120px 120px 64px 110px;align-items:center;min-height:40px;border-bottom:1px solid var(--color-divider);font-size:13.5px">
+            <sc-if value="{{ t.done }}"><span style="width:16px;height:16px;background:var(--color-text);display:grid;place-items:center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--color-bg)" stroke-width="3.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"></path></svg></span></sc-if>
+            <sc-if value="{{ t.todo }}"><span style="width:16px;height:16px;border:1.5px solid var(--color-divider)"></span></sc-if>
+            <span style="text-decoration:{{ t.deco }};opacity:{{ t.op }}">{{ t.t }}</span>
+            <span style="color:color-mix(in srgb,var(--color-text) 70%,transparent)">{{ t.p }}</span>
+            <span style="color:{{ t.dc }};font-weight:{{ t.dw }}">{{ t.d }}</span>
+            <span><sc-if value="{{ t.p1 }}"><span class="tag tag-accent" style="padding:0 7px;font-size:11px;font-weight:600">P1</span></sc-if><sc-if value="{{ t.pn }}"><span class="tag tag-neutral" style="padding:0 7px;font-size:11px">{{ t.pr }}</span></sc-if></span>
+            <span style="font-size:12.5px;color:color-mix(in srgb,var(--color-text) 62%,transparent)">{{ t.s }}</span>
+          </div>
+        </sc-for>
+      </sc-for>
+    </div>
+  </div>
+</div></div>
+
+</div>
+<p class="dv-next">Suite possible : « décline <a class="dv-oid" href="#1a">1a</a> en thème clair » · « ajoute le centre de notifications et les réglages de permissions » · « une variante de <a class="dv-oid" href="#1b">1b</a> en panneau latéral (Sheet) plutôt qu'en modale »</p>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;dark&quot;,&quot;light&quot;],&quot;default&quot;:&quot;dark&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;showPanel&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;}}">
+class Component extends DCLogic {
+  componentDidMount() { this.applyTheme(); }
+  componentDidUpdate() { this.applyTheme(); }
+  applyTheme() { document.body.dataset.theme = this.props.theme ?? 'dark'; }
+  renderVals() {
+    const sel = 'color-mix(in srgb,var(--color-text) 9%,transparent)';
+    const mails = [
+      { from: 'Claire Dubois', subj: 'Ordre du jour comité 12/12', prev: "Bonjour, peux-tu m'envoyer l'ordre du jour avant jeudi ?", time: '09:14', unread: true, sel: true },
+      { from: 'Julien Morel · Altis Logistique', subj: 'Re: Relance facture F-2291', prev: 'Nous avons bien reçu votre relance et revenons vers vous…', time: '10:42', unread: true },
+      { from: 'Marc Leroy', subj: 'Budget Q1 — version 3', prev: 'Ci-joint la v3 avec les ajustements RH demandés.', time: '08:51', unread: true },
+      { from: 'Banque Delorme', subj: 'Votre relevé de novembre est disponible', prev: 'Votre relevé de compte professionnel est en ligne.', time: 'hier' },
+      { from: 'Sophie Martin', subj: 'Déplacement Lyon — billets', prev: 'Les billets du 16/12 sont réservés, départ 07:04.', time: 'hier' },
+      { from: 'Agence Novaterre', subj: 'Proposition de partenariat', prev: 'Suite à notre échange au salon, voici notre proposition…', time: 'lun.' },
+      { from: 'Service RH', subj: 'Entretiens annuels — calendrier', prev: 'Merci de proposer vos créneaux avant le 20 décembre.', time: 'lun.' }
+    ].map(m => ({ ...m, bg: m.sel ? sel : 'transparent', w: m.unread ? 600 : 400 }));
+    const T = (t, p, d, pr, s, o = {}) => ({ t, p, d, pr, s, done: !!o.done, todo: !o.done, p1: pr === 'P1', pn: pr !== 'P1', deco: o.done ? 'line-through' : 'none', op: o.done ? 0.55 : 1, dc: o.late ? 'var(--color-accent-700)' : 'inherit', dw: o.late ? 600 : 400 });
+    const taskGroups = [
+      { t: 'En retard', n: '1', items: [T('Valider la note de frais d\'octobre', 'Finances', '18 nov.', 'P2', 'Vous', { late: true })] },
+      { t: 'Jeudi 11 déc.', n: '2', items: [T("Envoyer l'ordre du jour à Claire", 'Comité', 'jeu. 11 déc.', 'P1', 'Assistant'), T('Réserver la salle Turing', 'Comité', 'jeu. 11 déc.', 'P3', 'Vous')] },
+      { t: 'Vendredi 12 déc.', n: '3', items: [T('Préparer les slides budget Q1', 'Comité', 'ven. 09:00', 'P1', 'Vous'), T('Relire le CR du 14/11', 'Comité', 'ven. 12 déc.', 'P2', 'Assistant'), T('Confirmer la présence de Marc', 'Comité', 'ven. 12 déc.', 'P3', 'Vous', { done: true })] },
+      { t: 'La semaine prochaine', n: '2', items: [T('Relancer Altis — facture F-2291', 'Fournisseurs', 'lun. 15 déc.', 'P1', 'Assistant'), T("Renouveler l'assurance flotte", 'Admin', 'mer. 17 déc.', 'P2', 'Vous')] }
+    ];
+    const files = [
+      { n: 'node-18-alpine.tar', p: '~/Docker/exports/', s: '412 Mo', on: true },
+      { n: 'postgres-14.tar', p: '~/Docker/exports/', s: '386 Mo', on: true },
+      { n: 'api-build-0412.tar', p: '~/Docker/exports/', s: '524 Mo', on: true },
+      { n: 'api-build-0329.tar', p: '~/Docker/exports/', s: '498 Mo', on: true },
+      { n: 'redis-6.tar', p: '~/Docker/exports/', s: '41 Mo', on: true },
+      { n: 'prod-backup-1102.tar', p: '~/Docker/exports/', s: '1,2 Go', on: false }
+    ].map(f => ({ ...f, off: !f.on }));
+    return { showPanel: this.props.showPanel ?? true, mails, taskGroups, files };
+  }
+}
+</script>
+</body>
+</html>
