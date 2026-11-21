@@ -1,6 +1,7 @@
 package acceptance_test
 
 import (
+	"flag"
 	"io"
 	"testing"
 
@@ -19,8 +20,16 @@ var opts = godog.Options{
 	Format:  "progress", // -v : pretty, sauf format choisi par -godog.format
 }
 
+// Les options se règlent depuis go test. godog.BindCommandLineFlags les
+// déclare auprès de pflag, que go test n'analyse pas : elles sont donc
+// déclarées ici auprès du package flag standard.
 func init() {
-	godog.BindCommandLineFlags("godog.", &opts)
+	flag.StringVar(&opts.Tags, "godog.tags", opts.Tags,
+		`scénarios à jouer, par tag (ex. "@E2-5", "@wip", "@E2-4 && ~@wip")`)
+	flag.StringVar(&opts.Format, "godog.format", opts.Format,
+		"format du rapport : progress, pretty, cucumber, junit…")
+	flag.Int64Var(&opts.Randomize, "godog.random", opts.Randomize,
+		"joue les scénarios dans un ordre aléatoire, avec cette graine (-1 : graine tirée au hasard)")
 }
 
 // initScenario enregistre les étapes de tous les domaines. Chaque domaine
