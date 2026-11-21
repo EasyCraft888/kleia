@@ -417,14 +417,20 @@ func (w *emailWorld) appendRaw(raw []byte, seen bool, received time.Time) error 
 	if w.user == nil {
 		return errors.New("the IMAP account must be declared before its messages")
 	}
+	if !seen {
+		w.unseen++
+	}
+	return appendTo(w.user, raw, seen, received)
+}
+
+// appendTo stores a message in a user's inbox on the fake server.
+func appendTo(user *imapmemserver.User, raw []byte, seen bool, received time.Time) error {
 	raw = bytes.ReplaceAll(bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\n")), []byte("\n"), []byte("\r\n"))
 	opts := &imap.AppendOptions{Time: received}
 	if seen {
 		opts.Flags = []imap.Flag{imap.FlagSeen}
-	} else {
-		w.unseen++
 	}
-	if _, err := w.user.Append(emailInbox, bytes.NewReader(raw), opts); err != nil {
+	if _, err := user.Append(emailInbox, bytes.NewReader(raw), opts); err != nil {
 		return fmt.Errorf("append: %w", err)
 	}
 	return nil

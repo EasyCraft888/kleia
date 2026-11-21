@@ -100,6 +100,34 @@ pricing:
   l'est automatiquement ; pour un serveur de votre réseau, ajoutez
   `local: true` au fournisseur. Leurs tokens restent comptés.
 
+## Email accounts
+
+The email module reads several accounts at once. Each account has an id of
+your choice (lowercase letters, digits and `_`, at most 32 characters), which
+never changes: it appears in your conversations.
+
+```yaml
+modules:
+  email:
+    enabled: true
+    accounts:
+      work:
+        kind: imap_smtp
+        config:
+          username: alice@example.com
+          imap:
+            host: imap.example.com
+            port: 993
+            security: tls   # or starttls
+```
+
+- The password is never in the file (an account that has one there is
+  ignored): it is in the system keychain under
+  `module/email/accounts/work/password`. Failing that, it can come from the
+  environment variable `KLEIA_SECRET_MODULE_EMAIL_ACCOUNTS_WORK_PASSWORD`.
+- An account whose settings are invalid is ignored on its own; the other
+  accounts keep working.
+
 ## The settings screen
 
 **Settings**, at the bottom of the sidebar, opens the settings in the centre
@@ -115,7 +143,8 @@ permissions change; every change is saved to the file and applies at once.
   want to use, one per line.
 - **Permissions**: for each tool or pattern, Automatic, Ask or Forbidden.
   The most specific rule wins; in a conversation with external content,
-  everything asks for validation whatever the rule.
+  any action that changes something or leaves your machine asks for
+  validation, whatever the rule (see [External content](contenu-externe.md)).
 - **Allowed folders**, **Notifications**, **Budget**: the same settings as
   in the file below.
 - **Modules and plugins**: one page per module or plugin, generated from

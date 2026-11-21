@@ -13,7 +13,10 @@ import (
 type Mailbox interface {
 	// List returns the summaries of one mailbox, newest first.
 	List(ctx context.Context, q Query) ([]Summary, error)
-	// Get reads one message, by the ID a List returned.
+	// Search returns the summaries of the messages of one mailbox that match
+	// every criterion of q, newest first.
+	Search(ctx context.Context, q SearchQuery) ([]Summary, error)
+	// Get reads one message, by the ID a List or a Search returned.
 	Get(ctx context.Context, id MessageID) (Message, error)
 }
 
@@ -44,6 +47,27 @@ type Query struct {
 	// Limit is the maximum number of summaries: 0 means DefaultLimit, it
 	// must not exceed MaxLimit.
 	Limit int
+}
+
+// SearchQuery selects the messages Search returns: those matching every
+// criterion set. At least one criterion is required (ErrInvalidQuery).
+type SearchQuery struct {
+	// Query is the mailbox and the limit, with the bounds of List.
+	Query
+	// Text is searched in the headers and the body.
+	Text string
+	// From is searched in the sender.
+	From string
+	// Since and Before bound the message's date, by day only: Since is
+	// inclusive, Before exclusive.
+	Since, Before time.Time
+	// UnseenOnly keeps the unread messages only.
+	UnseenOnly bool
+}
+
+// Empty tells whether no criterion is set.
+func (q SearchQuery) Empty() bool {
+	return q.Text == "" && q.From == "" && q.Since.IsZero() && q.Before.IsZero() && !q.UnseenOnly
 }
 
 // Bounds of Query.Limit.

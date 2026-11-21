@@ -411,5 +411,10 @@
     "deleted": "Deleted conversation",
     "empty": "No usage this month",
     "monthCost": "{{amount}} · {{month}}"
+  },
+  "modules": {
+    "email": {
+      "name": "Emails"
+    }
   }
 }

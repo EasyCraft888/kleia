@@ -67,6 +67,12 @@ func list(ctx context.Context, c *imapclient.Client, name string, limit uint32) 
 	}
 	var set imap.SeqSet
 	set.AddRange(first, n)
+	return summaries(ctx, c, set, name, sel.UIDValidity)
+}
+
+// summaries fetches the summaries of a set of messages, highest UID first.
+func summaries(ctx context.Context, c *imapclient.Client, set imap.NumSet, name string, uidValidity uint32) ([]email.Summary, error) {
+	out := []email.Summary{}
 	bufs, err := c.Fetch(set, &imap.FetchOptions{
 		UID: true, Flags: true, Envelope: true, InternalDate: true,
 		BodyStructure: &imap.FetchItemBodyStructure{Extended: true},
@@ -78,7 +84,7 @@ func list(ctx context.Context, c *imapclient.Client, name string, limit uint32) 
 		return cmp.Compare(b.UID, a.UID)
 	})
 	for _, b := range bufs {
-		ref := messageRef{mailbox: name, uidValidity: sel.UIDValidity, uid: b.UID}
+		ref := messageRef{mailbox: name, uidValidity: uidValidity, uid: b.UID}
 		out = append(out, email.Summary{
 			ID:             ref.id(),
 			From:           firstAddress(b.Envelope),

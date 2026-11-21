@@ -361,8 +361,16 @@ type providerFile struct {
 }
 
 type moduleFile struct {
-	Enabled *bool          `yaml:"enabled"`
-	Config  map[string]any `yaml:"config,omitempty"`
+	Enabled  *bool                  `yaml:"enabled"`
+	Config   map[string]any         `yaml:"config,omitempty"`
+	Accounts map[string]accountFile `yaml:"accounts,omitempty"`
+}
+
+// accountFile is one account of a module (ADR 0012), validated against its
+// kind by the module, not here.
+type accountFile struct {
+	Kind   string         `yaml:"kind"`
+	Config map[string]any `yaml:"config,omitempty"`
 }
 
 type pluginFile struct {
@@ -470,7 +478,7 @@ func (f *file) validate() (ports.Settings, []string) {
 			add("modules.%s.config : %v", id, err)
 		}
 		enabled := m.Enabled == nil || *m.Enabled
-		out.Modules[id] = ports.ModuleConfig{Enabled: enabled, Config: raw}
+		out.Modules[id] = ports.ModuleConfig{Enabled: enabled, Config: raw, Accounts: accounts(id, m.Accounts, add)}
 	}
 	for id, p := range f.Plugins {
 		raw, err := toJSON(p.Config)
@@ -512,6 +520,21 @@ func (f *file) validate() (ports.Settings, []string) {
 		add("language : %q non gérée (en ou fr ; absente : langue du système)", f.Language)
 	}
 	return out, problems
+}
+
+func accounts(moduleID string, in map[string]accountFile, add func(string, ...any)) map[string]ports.AccountConfig {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]ports.AccountConfig, len(in))
+	for id, a := range in {
+		raw, err := toJSON(a.Config)
+		if err != nil {
+			add("modules.%s.accounts.%s.config : %v", moduleID, id, err)
+		}
+		out[id] = ports.AccountConfig{Kind: a.Kind, Config: raw}
+	}
+	return out
 }
 
 func toJSON(v map[string]any) (json.RawMessage, error) {

@@ -1,0 +1,255 @@
+package email
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/easycraft/kleia/internal/modules/module"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// Deps are what the email use cases need. Openers are injected by the
+// composition root: this package imports no adapter.
+type Deps struct {
+	// Settings returns the current settings; they are reread on every call.
+	Settings func() ports.Settings
+	// Open opens the mailbox of an account, by account kind (imap_smtp).
+	Open map[string]func(Account) (Mailbox, error)
+}
+
+// Errors of the use cases.
+var (
+	// ErrNoAccount: no enabled email account is configured.
+	ErrNoAccount = errors.New("email: no email account is configured")
+	// ErrUnknownAccount: the account named is not an enabled account.
+	ErrUnknownAccount = errors.New("email: unknown account")
+	// ErrInvalidRef: a message reference is not "<account>:<message id>".
+	ErrInvalidRef = errors.New("email: invalid message reference")
+)
+
+// Ref is the reference of a message across accounts: "<account>:<id>"
+// (ADR 0012).
+func Ref(account string, id MessageID) string {
+	return account + ":" + string(id)
+}
+
+// ParseRef splits a reference on its first ":". The message id is the
+// provider's, opaque: it is never parsed here.
+func ParseRef(ref string) (string, MessageID, error) {
+	account, id, ok := strings.Cut(ref, ":")
+	if !ok || account == "" || id == "" {
+		return "", "", ErrInvalidRef
+	}
+	return account, MessageID(id), nil
+}
+
+// InboxQuery selects the messages Inbox.List returns.
+type InboxQuery struct {
+	// Account narrows the listing to one account; empty means all of them.
+	Account string
+	// Mailbox is the folder; empty means the inbox.
+	Mailbox string
+	// Limit bounds the whole page, with the bounds of Query.Limit.
+	Limit int
+}
+
+// Listed is a message as listed across accounts.
+type Listed struct {
+	Account string
+	Summary
+}
+
+// AccountError is the failure of one account during a listing.
+type AccountError struct {
+	Account string
+	Err     error
+}
+
+// Page is a listing across accounts: the messages, newest first, and the
+// accounts that failed.
+type Page struct {
+	Messages []Listed
+	Errors   []AccountError
+	asked    int // number of accounts asked
+}
+
+// AllFailed tells whether no account asked answered.
+func (p Page) AllFailed() bool {
+	return p.asked > 0 && len(p.Errors) == p.asked
+}
+
+// Inbox reads the mail of every enabled account.
+type Inbox struct {
+	deps Deps
+}
+
+// NewInbox creates the use case.
+func NewInbox(d Deps) *Inbox {
+	return &Inbox{deps: d}
+}
+
+// account is an enabled account, ready to open.
+type account struct {
+	id   string
+	kind string
+	acc  Account
+}
+
+// accounts resolves the enabled accounts from the current settings, sorted
+// by id, through module.Resolve: an invalid account is left out.
+func (in *Inbox) accounts() ([]account, error) {
+	var settings ports.Settings
+	if in.deps.Settings != nil {
+		settings = in.deps.Settings()
+	}
+	st := module.Resolve([]module.Module{Module{}}, settings)[0]
+	if !st.Enabled {
+		return nil, ErrNoAccount
+	}
+	var out []account
+	for _, a := range st.Accounts {
+		if !a.Enabled() || a.Kind != KindIMAPSMTP {
+			continue
+		}
+		acc, err := decodeAccount(a.ID, a.Config)
+		if err != nil {
+			continue
+		}
+		out = append(out, account{id: a.ID, kind: a.Kind, acc: acc})
+	}
+	if len(out) == 0 {
+		return nil, ErrNoAccount
+	}
+	return out, nil
+}
+
+// pick narrows the accounts to the one named, if any.
+func pick(all []account, name string) ([]account, error) {
+	if name == "" {
+		return all, nil
+	}
+	ids := make([]string, 0, len(all))
+	for _, a := range all {
+		if a.id == name {
+			return []account{a}, nil
+		}
+		ids = append(ids, a.id)
+	}
+	return nil, fmt.Errorf("%w %q; the accounts are: %s", ErrUnknownAccount, name, strings.Join(ids, ", "))
+}
+
+func (in *Inbox) open(a account) (Mailbox, error) {
+	open := in.deps.Open[a.kind]
+	if open == nil {
+		return nil, fmt.Errorf("%w: no opener for the kind %s", ErrInvalidAccount, a.kind)
+	}
+	return open(a.acc)
+}
+
+// List lists the newest messages of the accounts: each is asked for at most
+// the limit, the answers are merged newest first and cut to the limit. An
+// account that fails is reported in the page, beside the others' messages.
+func (in *Inbox) List(ctx context.Context, q InboxQuery) (Page, error) {
+	return in.collect(q.Account, q.Limit, func(mb Mailbox, limit int) ([]Summary, error) {
+		return mb.List(ctx, Query{Mailbox: q.Mailbox, Limit: limit})
+	})
+}
+
+// Search searches the accounts, merged like List. At least one criterion is
+// required.
+func (in *Inbox) Search(ctx context.Context, accountID string, q SearchQuery) (Page, error) {
+	if q.Empty() {
+		return Page{}, fmt.Errorf("%w: no criterion", ErrInvalidQuery)
+	}
+	return in.collect(accountID, q.Limit, func(mb Mailbox, limit int) ([]Summary, error) {
+		own := q // one copy per account: the accounts are asked in parallel
+		own.Limit = limit
+		return mb.Search(ctx, own)
+	})
+}
+
+// Get reads one message by its reference.
+func (in *Inbox) Get(ctx context.Context, ref string) (Message, error) {
+	name, id, err := ParseRef(ref)
+	if err != nil {
+		return Message{}, err
+	}
+	all, err := in.accounts()
+	if err != nil {
+		return Message{}, err
+	}
+	picked, err := pick(all, name)
+	if err != nil {
+		return Message{}, err
+	}
+	mb, err := in.open(picked[0])
+	if err != nil {
+		return Message{}, err
+	}
+	return mb.Get(ctx, id) //nolint:wrapcheck // the port's errors, wrapped by the adapter
+}
+
+type answer struct {
+	account string
+	found   []Summary
+	err     error
+}
+
+func (in *Inbox) collect(name string, limit int, query func(Mailbox, int) ([]Summary, error)) (Page, error) {
+	switch {
+	case limit == 0:
+		limit = DefaultLimit
+	case limit < 0 || limit > MaxLimit:
+		return Page{}, fmt.Errorf("%w: limit %d not in 1..%d", ErrInvalidQuery, limit, MaxLimit)
+	}
+	all, err := in.accounts()
+	if err != nil {
+		return Page{}, err
+	}
+	picked, err := pick(all, name)
+	if err != nil {
+		return Page{}, err
+	}
+	answers := make([]answer, len(picked))
+	var wg sync.WaitGroup
+	for i, a := range picked {
+		wg.Go(func() {
+			answers[i].account = a.id
+			mb, err := in.open(a)
+			if err != nil {
+				answers[i].err = err
+				return
+			}
+			answers[i].found, answers[i].err = query(mb, limit)
+		})
+	}
+	wg.Wait()
+	return merge(answers, limit), nil
+}
+
+// merge puts the answers newest first, cut to the limit. Answers come in
+// account order, so equal dates keep that order.
+func merge(answers []answer, limit int) Page {
+	page := Page{Messages: []Listed{}, asked: len(answers)}
+	for _, a := range answers {
+		if a.err != nil {
+			page.Errors = append(page.Errors, AccountError{Account: a.account, Err: a.err})
+			continue
+		}
+		for _, s := range a.found {
+			page.Messages = append(page.Messages, Listed{Account: a.account, Summary: s})
+		}
+	}
+	slices.SortStableFunc(page.Messages, func(x, y Listed) int {
+		return cmp.Compare(y.Date.UnixNano(), x.Date.UnixNano())
+	})
+	if len(page.Messages) > limit {
+		page.Messages = page.Messages[:limit]
+	}
+	return page
+}

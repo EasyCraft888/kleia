@@ -22,6 +22,9 @@ import (
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
+	"github.com/easycraft/kleia/internal/modules/email"
+	"github.com/easycraft/kleia/internal/modules/email/imap"
+	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
@@ -98,6 +101,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("security core: %w", err)
 	}
+	secrets := keyring.New()
 	tools := registry.New()
 	// Core tools; the modules (E8) register theirs here the same way.
 	questions := wails.NewQuestionService(desktop.Emit)
@@ -108,8 +112,27 @@ func run() error {
 	if err := tools.Register(askUser); err != nil {
 		return fmt.Errorf("tools: %w", err)
 	}
+	// Built-in modules: their tools are registered when the module resolves
+	// enabled at startup; their accounts are reread on every call.
+	modules := []module.Module{email.Module{}}
+	mail := email.Deps{
+		Settings: config.Current,
+		Open: map[string]func(email.Account) (email.Mailbox, error){
+			email.KindIMAPSMTP: func(acc email.Account) (email.Mailbox, error) {
+				mb, err := imap.New(acc, secrets)
+				if err != nil {
+					return nil, fmt.Errorf("imap: %w", err)
+				}
+				return mb, nil
+			},
+		},
+	}
+	if enabled(modules, config.Current(), email.ID) {
+		if err := register(core, tools, email.Tools(mail)); err != nil {
+			return err
+		}
+	}
 
-	secrets := keyring.New()
 	models := catalog.New(config.Current, secrets)
 	sessions, err := session.New(session.Deps{
 		Store:  store,
@@ -141,7 +164,7 @@ func run() error {
 			if p, err := corePolicy(s.Permissions); err == nil {
 				core.SetPolicy(p)
 			}
-		}, nil), // no built-in module exposes a configuration yet (E8)
+		}, catalogue(modules)),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)
@@ -149,13 +172,52 @@ func run() error {
 	return nil
 }
 
-// corePolicy is the user's policy plus the defaults of the core tools:
-// asking the user a question (ask_user) needs no validation of its own,
-// unless a rule of the user says otherwise.
+// corePolicy is the user's policy plus the defaults of the core tools and
+// of the modules: asking the user a question (ask_user) and reading mail
+// need no validation of their own, unless a rule of the user says otherwise.
 func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
-	p, err := policy.WithDefaults(rules, ports.PermissionRule{Pattern: askuser.Name, Level: ports.LevelAuto})
+	defaults := append([]ports.PermissionRule{{Pattern: askuser.Name, Level: ports.LevelAuto}}, email.DefaultRules...)
+	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)
 	}
 	return p, nil
+}
+
+// catalogue lists the built-in modules for the settings.
+type catalogue []module.Module
+
+func (c catalogue) Manifests() []module.Manifest {
+	out := make([]module.Manifest, 0, len(c))
+	for _, m := range c {
+		out = append(out, m.Manifest())
+	}
+	return out
+}
+
+// enabled tells whether the module id resolves enabled.
+func enabled(modules []module.Module, settings ports.Settings, id string) bool {
+	for _, st := range module.Resolve(modules, settings) {
+		if st.ID == id {
+			if st.Problem != "" {
+				log.Printf("%s", st.Problem)
+			}
+			return st.Enabled
+		}
+	}
+	return false
+}
+
+// register wraps the handlers by the security core and registers them.
+func register(core *command.Core, tools *registry.Registry, handlers []command.Handler) error {
+	for _, h := range handlers {
+		cmd, err := core.Wrap(h)
+		if err != nil {
+			return fmt.Errorf("tool %s: %w", h.Spec().Name, err)
+		}
+		if err := tools.Register(cmd); err != nil {
+			return fmt.Errorf("tools: %w", err)
+		}
+	}
+	return nil
 }

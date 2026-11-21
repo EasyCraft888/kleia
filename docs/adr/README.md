@@ -17,5 +17,6 @@ déclare « remplacée ».
 | [0009](0009-generated-forms-json-schema.md) | Generated forms from JSON Schema | Accepted |
 | [0010](0010-i18n-library.md) | i18next for the interface translations | Accepted |
 | [0011](0011-imap-library.md) | go-imap v2 for the IMAP adapter | Accepted |
+| [0012](0012-module-accounts.md) | Module accounts | Accepted |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.
