@@ -14,7 +14,7 @@ import (
 type Amount struct {
 	Tokens   int
 	Cost     float64
-	Unpriced int
+	Unpriced int // model calls whose cost is unknown, not in Cost
 }
 
 func (a *Amount) add(t ports.UsageTotal) {

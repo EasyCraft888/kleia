@@ -105,7 +105,7 @@ type Budget struct {
 	Spent    float64
 	Currency string
 	Month    string // AAAA-MM
-	Unpriced int    // exchanges whose cost is unknown, not in Spent
+	Unpriced int    // model calls whose cost is unknown, not in Spent
 }
 
 // Tracker enregistre la consommation et alerte au dépassement du budget.

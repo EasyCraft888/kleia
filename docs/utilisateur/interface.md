@@ -89,7 +89,7 @@ the previous or the next month; you cannot go past the current month.
 
 For the month, the panel shows:
 
-- **the total**: cost and tokens of every exchange with a model;
+- **the total**: cost and tokens of every model call;
 - **the budget**, on the current month only, when it is nearly reached
   (80% or more) or exceeded, for example "80% of the monthly budget
   reached — €16.00 of €20.00". A past month shows no budget line;
@@ -101,10 +101,10 @@ For the month, the panel shows:
   shown as "Deleted conversation". The costs shown under its answers add up
   to its row.
 
-Amounts are in the currency of your budget (euros by default). An exchange
+Amounts are in the currency of your budget (euros by default). A model call
 with a model missing from the price grid counts its tokens but shows "cost
 unknown"; the total then reads "excludes usage with unknown cost (1)", with
-the number of such exchanges. A month without any usage reads "No usage this
+the number of such model calls (an answer that used tools can make several). A month without any usage reads "No usage this
 month".
 
 ## Questions from the assistant
