@@ -40,6 +40,19 @@ While the assistant works, the bar under the field shows its current step
 (for example "Step 2 · drafting") and a **Stop** button: click it or press
 Esc to stop at once. What was already written is kept.
 
+## Model and usage
+
+The conversation header shows the model the conversation uses, always with
+where it runs: **Remote** (the request leaves your computer) or **Local ·
+LM Studio** (it stays on your machine or local network). Click it to choose
+another model, grouped by provider; the next message uses it. A new
+conversation starts with the default model of the
+[configuration](configuration.md).
+
+On the right, the conversation's usage: tokens and cost, in the currency of
+your budget (euros by default). A local model costs nothing; a model missing
+from the price grid shows "cost unknown".
+
 ## Tool calls
 
 Each action of the assistant appears in its answer as a block: the tool

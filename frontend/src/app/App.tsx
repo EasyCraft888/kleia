@@ -10,6 +10,7 @@ import {
 } from '@/features/conversations'
 import { ChatView } from '@/features/chat'
 import { HelpPanel } from '@/features/help'
+import { ModelHeader } from '@/features/models'
 import { useLanguagePreference } from '@/features/settings'
 import { useTranslation } from '@/shared/i18n'
 import { useSystemTheme } from '@/shared/ui/theme'
@@ -37,6 +38,15 @@ export function App() {
   }
 
   const createConversationId = useCallback(() => createConversation().then((c) => c.id), [])
+  // Choosing a model before the first message creates and opens the conversation.
+  const createConversationWithId = useCallback(
+    () =>
+      createConversation().then((c) => {
+        setActiveId(c.id)
+        return c.id
+      }),
+    [],
+  )
 
   const newConversation = () => {
     createConversation()
@@ -115,9 +125,12 @@ export function App() {
           />
         }
         header={
-          <h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">
-            {active === undefined || active.title === '' ? t('conversations.untitled') : active.title}
-          </h1>
+          <>
+            <h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">
+              {active === undefined || active.title === '' ? t('conversations.untitled') : active.title}
+            </h1>
+            <ModelHeader conversationId={activeId} createConversation={createConversationWithId} />
+          </>
         }
         panel={panel}
         onOpenPanel={() => {

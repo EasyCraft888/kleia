@@ -64,9 +64,10 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("costs: %w", err)
 	}
+	models := catalog.New(config.Current, keyring.New())
 	sessions, err := session.New(session.Deps{
 		Store:  store,
-		Models: catalog.New(config.Current, keyring.New()),
+		Models: models,
 		Usage:  tracker,
 		Sink:   desktop.AgentSink(),
 		System: systemPrompt,
@@ -82,6 +83,7 @@ func run() error {
 		Preferences:   wails.NewPreferencesService(config),
 		Conversations: wails.NewConversationService(store, desktop.Emit),
 		Chat:          wails.NewChatService(sessions, store),
+		Models:        wails.NewModelService(sessions, models, tracker, config.Current),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

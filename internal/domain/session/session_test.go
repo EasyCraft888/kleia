@@ -42,6 +42,12 @@ type models struct {
 }
 
 func (m models) LLM(string, string) (ports.LLM, error) { return m.llm, nil }
+func (m models) Available() []session.ModelInfo {
+	return []session.ModelInfo{
+		{Model: session.Model{Provider: "anthropic", Model: "claude-sonnet-5-5"}},
+		{Model: session.Model{Provider: "lmstudio", Model: "qwen3-32b"}, Local: true},
+	}
+}
 func (m models) Default() (session.Model, bool) {
 	if m.def == nil {
 		return session.Model{}, false
@@ -144,4 +150,30 @@ func TestTitle(t *testing.T) {
 func isCode(err error, code errcode.Code) bool {
 	c, ok := errcode.As(err)
 	return ok && c.Code == code
+}
+
+func TestSelectionAndSetModel(t *testing.T) {
+	m, store, _, _ := setup(t, llmtest.New())
+	ctx := context.Background()
+	sel, ok, err := m.Selection(ctx, "c")
+	if err != nil || !ok || sel.Provider != "anthropic" || sel.Local {
+		t.Fatalf("default selection %+v %v %v", sel, ok, err)
+	}
+	local := session.Model{Provider: "lmstudio", Model: "qwen3-32b"}
+	if err := m.SetModel(ctx, "c", local); err != nil {
+		t.Fatal(err)
+	}
+	if c := store.convs["c"]; c.Provider != "lmstudio" || c.Model != "qwen3-32b" {
+		t.Errorf("saved %+v", c)
+	}
+	sel, _, _ = m.Selection(ctx, "c")
+	if !sel.Local || sel.Model != local {
+		t.Errorf("selection %+v", sel)
+	}
+	if err := m.SetModel(ctx, "c", session.Model{Provider: "x", Model: "y"}); !isCode(err, errcode.ModelNotConfigured) {
+		t.Errorf("unknown model: %v", err)
+	}
+	if sel, ok, _ := m.Selection(ctx, ""); !ok || sel.Provider != "anthropic" {
+		t.Errorf("no conversation: %+v", sel)
+	}
 }

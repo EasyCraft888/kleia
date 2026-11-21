@@ -117,5 +117,17 @@
     "details": "Details of {{name}}",
     "open": "Open",
     "chain": "Called by {{chain}}"
+  },
+  "models": {
+    "selector": "Model: {{model}} ({{location}})",
+    "choose": "Choose a model",
+    "filter": "Filter models…",
+    "none": "No model found.",
+    "notConfigured": "No model",
+    "remote": "Remote",
+    "local": "Local · {{provider}}",
+    "tokens": "{{tokens}} tokens",
+    "costUnknown": "cost unknown",
+    "usage": "Usage of this conversation"
   }
 }

@@ -56,7 +56,7 @@ func TestDefaultAndLLM(t *testing.T) {
 	if _, err := c.LLM("nope", "x"); !errors.Is(err, catalog.ErrUnknownProvider) {
 		t.Errorf("%v", err)
 	}
-	models := c.Models()
+	models := c.Available()
 	if len(models) != 3 || !models[2].Local || models[0].Local {
 		t.Errorf("%+v", models)
 	}

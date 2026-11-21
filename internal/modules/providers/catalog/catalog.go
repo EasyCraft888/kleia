@@ -140,23 +140,17 @@ func Resolve(s ports.Settings, name string) (session.Model, bool) {
 	return session.Model{}, false
 }
 
-// Entry is a model offered to the user.
-type Entry struct {
-	Provider string
-	Model    string
-	Local    bool
-}
-
-// Models lists the models of every provider, in the order of the settings.
-func (c *Catalog) Models() []Entry {
-	var out []Entry
+// Available implements session.Models: the models of every provider, in
+// the order of the settings.
+func (c *Catalog) Available() []session.ModelInfo {
+	var out []session.ModelInfo
 	for _, p := range c.settings().Providers {
 		models := p.Models
 		if len(models) == 0 && p.Kind == "anthropic" {
 			models = []string{anthropic.DefaultModel}
 		}
 		for _, m := range models {
-			out = append(out, Entry{Provider: p.ID, Model: m, Local: cost.IsLocal(p)})
+			out = append(out, session.ModelInfo{Model: session.Model{Provider: p.ID, Model: m}, Local: cost.IsLocal(p)})
 		}
 	}
 	return out

@@ -21,6 +21,12 @@ import (
 type fixedModels struct{ llm ports.LLM }
 
 func (m fixedModels) LLM(string, string) (ports.LLM, error) { return m.llm, nil }
+func (fixedModels) Available() []session.ModelInfo {
+	return []session.ModelInfo{
+		{Model: session.Model{Provider: "anthropic", Model: "claude-sonnet-5-5"}},
+		{Model: session.Model{Provider: "anthropic", Model: "claude-opus-5-5"}},
+	}
+}
 func (fixedModels) Default() (session.Model, bool) {
 	return session.Model{Provider: "anthropic", Model: "claude-sonnet-5-5"}, true
 }
@@ -131,6 +137,29 @@ func initChat(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^I send "([^"]*)" while the agent works$`, func(text string) {
 		_, w.refused = w.manager.Start(context.Background(), chatID, text)
+	})
+	sc.Step(`^I switch the conversation to the model "([^"]*)" of "([^"]*)"$`, func(model, provider string) error {
+		if err := w.start(); err != nil {
+			return err
+		}
+		return w.manager.SetModel(context.Background(), chatID, session.Model{Provider: provider, Model: model})
+	})
+	sc.Step(`^the model received a request for "([^"]*)"$`, func(model string) error {
+		reqs := w.llm.Requests()
+		if len(reqs) == 0 || reqs[0].Model != model {
+			return fmt.Errorf("requests %+v", reqs)
+		}
+		return nil
+	})
+	sc.Step(`^the conversation is saved with the model "([^"]*)"$`, func(model string) error {
+		c, err := w.saved()
+		if err != nil {
+			return err
+		}
+		if c.Model != model {
+			return fmt.Errorf("model %q", c.Model)
+		}
+		return nil
 	})
 	sc.Step(`^the conversation is titled "([^"]*)"$`, func(title string) error {
 		c, err := w.saved()

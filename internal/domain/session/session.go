@@ -24,8 +24,17 @@ type Model struct {
 	Model    string
 }
 
+// ModelInfo is a model offered to the user.
+type ModelInfo struct {
+	Model
+	// Local: the model runs on this machine or the local network (no cost).
+	Local bool
+}
+
 // Models gives access to the configured models.
 type Models interface {
+	// Available lists the models of every provider, in the settings order.
+	Available() []ModelInfo
 	// LLM returns the port of a provider, ready to serve the given model.
 	LLM(provider, model string) (ports.LLM, error)
 	// Default returns the default model, false if none is configured.
@@ -196,4 +205,55 @@ func (m *Manager) Running(id ports.ConversationID) bool {
 	defer m.mu.Unlock()
 	_, ok := m.running[id]
 	return ok
+}
+
+// Selection returns the model of a conversation: its own, or the default
+// one for a conversation that has none yet. ok is false without any model.
+func (m *Manager) Selection(ctx context.Context, id ports.ConversationID) (ModelInfo, bool, error) {
+	model := Model{}
+	if id != "" {
+		conv, err := m.d.Store.Load(ctx, id)
+		if err != nil {
+			return ModelInfo{}, false, fmt.Errorf("session : %w", err)
+		}
+		model = Model{Provider: conv.Provider, Model: conv.Model}
+	}
+	if model.Provider == "" || model.Model == "" {
+		def, ok := m.d.Models.Default()
+		if !ok {
+			return ModelInfo{}, false, nil
+		}
+		model = def
+	}
+	return m.info(model), true, nil
+}
+
+func (m *Manager) info(model Model) ModelInfo {
+	for _, a := range m.d.Models.Available() {
+		if a.Model == model {
+			return a
+		}
+	}
+	return ModelInfo{Model: model}
+}
+
+// SetModel changes the model of a conversation; the next message uses it.
+func (m *Manager) SetModel(ctx context.Context, id ports.ConversationID, model Model) error {
+	known := false
+	for _, a := range m.d.Models.Available() {
+		known = known || a.Model == model
+	}
+	if !known {
+		return fmt.Errorf("session : %w", errcode.New(errcode.ModelNotConfigured))
+	}
+	conv, err := m.d.Store.Load(ctx, id)
+	if err != nil {
+		return fmt.Errorf("session : %w", err)
+	}
+	conv.Provider, conv.Model = model.Provider, model.Model
+	if err := m.d.Store.Save(ctx, conv); err != nil {
+		return fmt.Errorf("session : %w", err)
+	}
+	m.d.Changed(id)
+	return nil
 }

@@ -35,7 +35,7 @@ export function Shell({ sidebar, header, children, panel, onOpenPanel }: ShellPr
                   variant="ghost"
                   size="icon"
                   aria-label={t('shell.sidePanel')}
-                  className="ml-auto text-primary"
+                  className="text-primary"
                   onClick={onOpenPanel}
                 >
                   <PanelRight aria-hidden className="size-4" />
