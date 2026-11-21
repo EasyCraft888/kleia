@@ -13,7 +13,7 @@ import (
 
 func TestUserMessageProducesTextReply(t *testing.T) {
 	llm := llmtest.New(llmtest.Text("Bonjour", ", que puis-je faire ?"))
-	a, err := agent.New(llm, agent.Config{Model: "m", System: "Tu es une assistante."})
+	a, err := agent.New(llm, nil, agent.Config{Model: "m", System: "Tu es une assistante."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestUserMessageProducesTextReply(t *testing.T) {
 
 func TestHistoryIsSentOnNextMessage(t *testing.T) {
 	llm := llmtest.New(llmtest.Text("Un"), llmtest.Text("Deux"))
-	a, _ := agent.New(llm, agent.Config{})
+	a, _ := agent.New(llm, nil, agent.Config{})
 	conv := &ports.Conversation{}
 	_ = a.Send(context.Background(), conv, "1")
 	_ = a.Send(context.Background(), conv, "2")
@@ -58,7 +58,7 @@ func TestModelFailureIsReported(t *testing.T) {
 	boom := errors.New("réseau")
 	for name, turn := range map[string]llmtest.Turn{"flux": llmtest.Fail(boom, true), "appel": llmtest.Refuse(boom)} {
 		t.Run(name, func(t *testing.T) {
-			a, _ := agent.New(llmtest.New(turn), agent.Config{})
+			a, _ := agent.New(llmtest.New(turn), nil, agent.Config{})
 			conv := &ports.Conversation{}
 			if err := a.Send(context.Background(), conv, "?"); !errors.Is(err, boom) {
 				t.Fatalf("erreur = %v", err)

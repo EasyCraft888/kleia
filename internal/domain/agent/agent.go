@@ -7,9 +7,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/conversation"
 	"github.com/easycraft/kleia/internal/ports"
 )
+
+// Tools est l'accès aux outils : le registre du cœur, dont chaque exécution
+// passe par une Command.
+type Tools interface {
+	Tools() []ports.ToolSpec
+	Execute(ctx context.Context, inv command.Invocation, call ports.ToolCall) (command.Result, error)
+}
 
 // Config règle la boucle de l'agent.
 type Config struct {
@@ -22,17 +30,19 @@ type Config struct {
 // Agent exécute la boucle de l'agent. Un même Agent sert plusieurs
 // conversations ; une conversation ne doit recevoir qu'un Send à la fois.
 type Agent struct {
-	llm ports.LLM
-	cfg Config
-	now func() time.Time
+	llm   ports.LLM
+	tools Tools
+	cfg   Config
+	now   func() time.Time
 }
 
-// New crée un agent.
-func New(llm ports.LLM, cfg Config) (*Agent, error) {
+// New crée un agent. tools peut être nil : le modèle ne reçoit alors aucun
+// outil.
+func New(llm ports.LLM, tools Tools, cfg Config) (*Agent, error) {
 	if llm == nil {
 		return nil, errors.New("agent : LLM absent")
 	}
-	return &Agent{llm: llm, cfg: cfg, now: time.Now}, nil
+	return &Agent{llm: llm, tools: tools, cfg: cfg, now: time.Now}, nil
 }
 
 // Send ajoute le message de l'utilisateur à la conversation et fait tourner la
@@ -43,16 +53,72 @@ func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string)
 	}
 	conversation.Append(conv, conversation.UserMessage(text), a.now())
 
-	reply, err := a.complete(ctx, a.request(conv))
-	if err != nil {
-		return err
+	for {
+		reply, err := a.complete(ctx, a.request(conv))
+		if err != nil {
+			return err
+		}
+		conversation.Append(conv, reply.message(), a.now())
+		if len(reply.calls) == 0 {
+			return nil
+		}
+		if err := a.runTools(ctx, conv, reply.calls); err != nil {
+			return err
+		}
 	}
-	conversation.Append(conv, reply.message(), a.now())
-	return nil
+}
+
+// runTools exécute les appels d'outils d'un tour, dans l'ordre, et ajoute
+// leurs résultats à l'historique en un seul message. Un refus ou un échec est
+// un résultat comme un autre, renvoyé au modèle. En cas d'erreur (annulation,
+// journal indisponible), les appels restants sont marqués non exécutés pour
+// que l'historique reste valide, puis la boucle s'arrête.
+func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []ports.ToolCall) error {
+	parts := make([]ports.Part, 0, len(calls))
+	var stop error
+	for _, call := range calls {
+		if stop != nil {
+			parts = append(parts, ports.ToolResultPart{CallID: call.ID, Content: "non exécuté : tour interrompu", IsError: true})
+			continue
+		}
+		res, err := a.execute(ctx, conv, call)
+		parts = append(parts, ports.ToolResultPart{
+			CallID:    call.ID,
+			Content:   res.Text(),
+			IsError:   res.Status != command.StatusSuccess,
+			Untrusted: res.Untrusted,
+		})
+		if err != nil {
+			stop = fmt.Errorf("agent : outil %s : %w", call.Name, err)
+		}
+	}
+	conversation.Append(conv, ports.Message{Role: ports.RoleTool, Origin: ports.OriginTool, Parts: parts}, a.now())
+	return stop
+}
+
+func (a *Agent) execute(ctx context.Context, conv *ports.Conversation, call ports.ToolCall) (command.Result, error) {
+	if a.tools == nil {
+		return command.Result{Status: command.StatusUnknownTool, Note: "aucun outil disponible"}, nil
+	}
+	inv := command.Invocation{
+		Conversation: conv.ID,
+		Chain:        []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}},
+		Contaminated: conv.Contaminated,
+	}
+	res, err := a.tools.Execute(ctx, inv, call)
+	if err != nil {
+		return res, fmt.Errorf("exécution : %w", err)
+	}
+	return res, nil
 }
 
 func (a *Agent) request(conv *ports.Conversation) ports.Request {
+	var tools []ports.ToolSpec
+	if a.tools != nil && a.llm.Capabilities().Tools {
+		tools = a.tools.Tools()
+	}
 	return ports.Request{
+		Tools:       tools,
 		Model:       a.cfg.Model,
 		System:      a.cfg.System,
 		Messages:    conv.Messages,

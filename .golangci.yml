@@ -84,6 +84,7 @@ linters:
         linters:
           - wrapcheck
           - gosec
+          - unparam
 
 formatters:
   enable:
