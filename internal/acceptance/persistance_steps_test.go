@@ -28,6 +28,10 @@ type persistWorld struct {
 	versions []int
 	results  []ports.ConversationSummary
 	elapsed  time.Duration
+
+	journal     *sqlite.Journal
+	journalOpts sqlite.JournalOptions
+	now         time.Time
 }
 
 var persist *persistWorld
@@ -56,7 +60,52 @@ func (w *persistWorld) restart(ctx context.Context) error {
 	return w.open(ctx)
 }
 
+func (w *persistWorld) openJournal(ctx context.Context) error {
+	if w.journal != nil {
+		return nil
+	}
+	w.journalOpts.Now = func() time.Time { return w.now }
+	j, err := sqlite.OpenJournal(ctx, filepath.Join(w.dir, "journal", "journal.db"), w.journalOpts)
+	if err != nil {
+		return fmt.Errorf("journal : %w", err)
+	}
+	w.journal = j
+	return nil
+}
+
+func (w *persistWorld) record(ctx context.Context, at time.Time, detail string) error {
+	if err := w.openJournal(ctx); err != nil {
+		return err
+	}
+	e := ports.JournalEntry{
+		At: at, Conversation: "conversation", Tool: "email.send", ArgsDigest: `{"to":"claire@exemple.fr"}`,
+		Chain:    []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}},
+		Decision: ports.DecisionApproved, Outcome: ports.OutcomeSuccess, Duration: time.Second,
+	}
+	if detail != "" {
+		e.Detail = json.RawMessage(detail)
+	}
+	if err := w.journal.Record(ctx, e); err != nil {
+		return fmt.Errorf("journalisation : %w", err)
+	}
+	return nil
+}
+
+func (w *persistWorld) entries(ctx context.Context) ([]ports.JournalEntry, error) {
+	if err := w.openJournal(ctx); err != nil {
+		return nil, err
+	}
+	e, err := w.journal.Entries(ctx, "", 0)
+	if err != nil {
+		return nil, fmt.Errorf("lecture du journal : %w", err)
+	}
+	return e, nil
+}
+
 func (w *persistWorld) close() {
+	if w.journal != nil {
+		_ = w.journal.Close()
+	}
 	if w.store != nil {
 		_ = w.store.Close()
 	}
@@ -112,7 +161,7 @@ func initPersistence(sc *godog.ScenarioContext) {
 		if err != nil {
 			return ctx, fmt.Errorf("dossier temporaire : %w", err)
 		}
-		persist = &persistWorld{dir: dir}
+		persist = &persistWorld{dir: dir, now: time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)}
 		return ctx, nil
 	})
 	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
@@ -262,6 +311,56 @@ func initPersistence(sc *godog.ScenarioContext) {
 		}
 		if persist.elapsed > time.Duration(ms)*time.Millisecond {
 			return fmt.Errorf("recherche en %v, attendu moins de %d ms", persist.elapsed, ms)
+		}
+		return nil
+	})
+
+	sc.Step(`^un journal (hors mode|en mode) débogage$`, func(mode string) {
+		persist.journalOpts.Debug = mode == "en mode"
+	})
+	sc.Step(`^un journal conservé (\d+) jours$`, func(days int) {
+		persist.journalOpts.Retention = time.Duration(days) * 24 * time.Hour
+	})
+	sc.Step(`^l'envoi d'un email à "([^"]+)" est journalisé avec son contenu complet$`, func(ctx context.Context, to string) error {
+		return persist.record(ctx, persist.now, fmt.Sprintf(`{"to":%q,"body":"Bonjour Claire"}`, to))
+	})
+	sc.Step(`^une action journalisée il y a (\d+) jours$`, func(ctx context.Context, days int) error {
+		return persist.record(ctx, persist.now.Add(-time.Duration(days)*24*time.Hour), "")
+	})
+	sc.Step(`^une nouvelle action est journalisée$`, func(ctx context.Context) error {
+		// Une heure plus tard : la purge périodique est due.
+		persist.now = persist.now.Add(time.Hour)
+		return persist.record(ctx, persist.now, "")
+	})
+	sc.Step(`^le journal contient l'outil, la décision, l'issue et la chaîne d'appel$`, func(ctx context.Context) error {
+		e, err := persist.entries(ctx)
+		if err != nil {
+			return err
+		}
+		if len(e) != 1 || e[0].Tool != "email.send" || e[0].Decision != ports.DecisionApproved ||
+			e[0].Outcome != ports.OutcomeSuccess || len(e[0].Chain) != 1 || e[0].ArgsDigest == "" {
+			return fmt.Errorf("entrées : %+v", e)
+		}
+		return nil
+	})
+	sc.Step(`^le journal (ne contient pas|contient) le contenu complet$`, func(ctx context.Context, has string) error {
+		e, err := persist.entries(ctx)
+		if err != nil {
+			return err
+		}
+		want := has == "contient"
+		if len(e) != 1 || (len(e[0].Detail) > 0) != want {
+			return fmt.Errorf("contenu complet présent = %v, attendu %v", len(e) == 1 && len(e[0].Detail) > 0, want)
+		}
+		return nil
+	})
+	sc.Step(`^le journal contient (\d+) entrées$`, func(ctx context.Context, n int) error {
+		e, err := persist.entries(ctx)
+		if err != nil {
+			return err
+		}
+		if len(e) != n {
+			return fmt.Errorf("%d entrées, attendu %d", len(e), n)
 		}
 		return nil
 	})
