@@ -1,0 +1,275 @@
+package wails
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/easycraft/kleia/internal/domain/cost"
+	"github.com/easycraft/kleia/internal/domain/policy"
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// SecretStore reads and writes the system keychain (keyring.Store).
+type SecretStore interface {
+	Get(ctx context.Context, ref ports.SecretRef) (string, error)
+	Set(ctx context.Context, ref ports.SecretRef, value string) error
+	Delete(ctx context.Context, ref ports.SecretRef) error
+}
+
+// ProviderView is a provider card of the settings.
+type ProviderView struct {
+	ID         string   `json:"id"`
+	Kind       string   `json:"kind"`
+	BaseURL    string   `json:"baseUrl,omitempty"`
+	Local      bool     `json:"local"`
+	Models     []string `json:"models"`
+	Configured bool     `json:"configured"`
+	// KeyRequired: the provider authenticates with an API key.
+	KeyRequired bool `json:"keyRequired"`
+	// KeyMasked shows the stored key, e.g. "sk-ant-••••7f3a"; never the key.
+	KeyMasked string `json:"keyMasked,omitempty"`
+}
+
+// PermissionView is a rule of the permissions table.
+type PermissionView struct {
+	Pattern string `json:"pattern"`
+	Level   string `json:"level"` // auto, confirm, forbidden
+}
+
+// NotificationsView are the notification settings.
+type NotificationsView struct {
+	Native  bool            `json:"native"`
+	Sources map[string]bool `json:"sources"`
+}
+
+// BudgetView is the monthly budget; a zero limit means no budget.
+type BudgetView struct {
+	MonthlyLimit float64 `json:"monthlyLimit"`
+	Currency     string  `json:"currency"`
+}
+
+// SettingsView is everything the settings screen shows.
+type SettingsView struct {
+	Providers      []ProviderView    `json:"providers"`
+	DefaultModel   string            `json:"defaultModel"`
+	Permissions    []PermissionView  `json:"permissions"`
+	AllowedFolders []string          `json:"allowedFolders"`
+	Notifications  NotificationsView `json:"notifications"`
+	Budget         BudgetView        `json:"budget"`
+	Language       string            `json:"language"`
+	// SafeMode: the configuration file is invalid; nothing is enabled.
+	SafeMode bool `json:"safeMode"`
+}
+
+// knownProviders are offered even before they are configured.
+var knownProviders = []ports.ProviderConfig{
+	{ID: "anthropic", Kind: "anthropic", APIKey: "provider/anthropic"}, //nolint:gosec // G101: a keychain reference, never the key
+	{ID: "openrouter", Kind: "openai", BaseURL: "https://openrouter.ai/api/v1", APIKey: "provider/openrouter"},
+	{ID: "lmstudio", Kind: "openai", BaseURL: "http://localhost:1234/v1", Local: true},
+}
+
+// SettingsService is the only way to change the settings from the
+// interface, permissions included. Every change is validated, saved to the
+// configuration file and applied at once.
+type SettingsService struct {
+	store   SettingsStore
+	secrets SecretStore
+	applied func(ports.Settings)
+}
+
+// NewSettingsService creates the service. applied is called with the saved
+// settings (security core policy…).
+func NewSettingsService(store SettingsStore, secrets SecretStore, applied func(ports.Settings)) *SettingsService {
+	if applied == nil {
+		applied = func(ports.Settings) {}
+	}
+	return &SettingsService{store: store, secrets: secrets, applied: applied}
+}
+
+// Mask hides a secret: its prefix ("sk-ant-") and its last 4 characters.
+func Mask(secret string) string {
+	if len(secret) < 12 {
+		return "••••"
+	}
+	prefix := ""
+	if i := strings.LastIndex(secret[:min(len(secret)-4, 10)], "-"); i > 0 {
+		prefix = secret[:i+1]
+	}
+	return prefix + "••••" + secret[len(secret)-4:]
+}
+
+// Get returns the settings, keys masked.
+func (s *SettingsService) Get(ctx context.Context) SettingsView {
+	cur := s.store.Current()
+	v := SettingsView{
+		DefaultModel:   cur.DefaultModel,
+		AllowedFolders: append([]string{}, cur.AllowedFolders...),
+		Notifications:  NotificationsView{Native: cur.Notifications.Native, Sources: map[string]bool{}},
+		Language:       cur.Language,
+		SafeMode:       cur.SafeMode,
+		Permissions:    []PermissionView{},
+	}
+	for k, on := range cur.Notifications.Sources {
+		v.Notifications.Sources[k] = on
+	}
+	if b := cur.Budget; b != nil {
+		v.Budget = BudgetView{MonthlyLimit: b.MonthlyLimit, Currency: b.Currency}
+	}
+	if v.Budget.Currency == "" {
+		v.Budget.Currency = DefaultCurrency
+	}
+	for _, r := range cur.Permissions {
+		v.Permissions = append(v.Permissions, PermissionView{Pattern: r.Pattern, Level: string(r.Level)})
+	}
+	seen := map[string]bool{}
+	for _, p := range cur.Providers {
+		seen[p.ID] = true
+		v.Providers = append(v.Providers, s.providerView(ctx, p, true))
+	}
+	for _, p := range knownProviders {
+		if !seen[p.ID] {
+			v.Providers = append(v.Providers, s.providerView(ctx, p, false))
+		}
+	}
+	return v
+}
+
+func (s *SettingsService) providerView(ctx context.Context, p ports.ProviderConfig, configured bool) ProviderView {
+	v := ProviderView{
+		ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, Local: cost.IsLocal(p), Models: append([]string{}, p.Models...),
+		Configured: configured, KeyRequired: p.APIKey != "",
+	}
+	if configured && p.APIKey != "" && s.secrets != nil {
+		if key, err := s.secrets.Get(ctx, p.APIKey); err == nil && key != "" {
+			v.KeyMasked = Mask(key)
+		}
+	}
+	return v
+}
+
+func (s *SettingsService) save(settings ports.Settings) error {
+	if err := s.store.Save(settings); err != nil {
+		return fail(errcode.Wrap(errcode.SettingsInvalid, err))
+	}
+	s.applied(settings)
+	return nil
+}
+
+// SavePermissions replaces the permission rules. The most specific rule
+// wins; an invalid pattern is refused with its code.
+func (s *SettingsService) SavePermissions(rules []PermissionView) error {
+	out := make([]ports.PermissionRule, 0, len(rules))
+	for _, r := range rules {
+		rule := ports.PermissionRule{Pattern: strings.TrimSpace(r.Pattern), Level: ports.PermissionLevel(r.Level)}
+		if _, err := policy.New([]ports.PermissionRule{rule}); err != nil {
+			return fail(errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", r.Pattern))
+		}
+		out = append(out, rule)
+	}
+	if _, err := policy.New(out); err != nil {
+		return fail(errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", ""))
+	}
+	settings := s.store.Current()
+	settings.Permissions = out
+	return s.save(settings)
+}
+
+// SaveFolders replaces the folders the files module may access.
+func (s *SettingsService) SaveFolders(folders []string) error {
+	clean := make([]string, 0, len(folders))
+	for _, f := range folders {
+		if strings.TrimSpace(f) == "" {
+			return fail(errcode.New(errcode.SettingsInvalidFolder))
+		}
+		if !slices.Contains(clean, strings.TrimSpace(f)) {
+			clean = append(clean, strings.TrimSpace(f))
+		}
+	}
+	settings := s.store.Current()
+	settings.AllowedFolders = clean
+	return s.save(settings)
+}
+
+// SaveNotifications saves the notification settings.
+func (s *SettingsService) SaveNotifications(n NotificationsView) error {
+	settings := s.store.Current()
+	settings.Notifications = ports.NotificationSettings{Native: n.Native, Sources: map[string]bool{}}
+	for k, on := range n.Sources {
+		settings.Notifications.Sources[k] = on
+	}
+	return s.save(settings)
+}
+
+// SaveBudget saves the monthly budget; a zero limit removes it.
+func (s *SettingsService) SaveBudget(b BudgetView) error {
+	if b.MonthlyLimit < 0 {
+		return fail(errcode.New(errcode.SettingsInvalidBudget))
+	}
+	settings := s.store.Current()
+	settings.Budget = nil
+	if b.MonthlyLimit > 0 {
+		settings.Budget = &ports.BudgetConfig{MonthlyLimit: b.MonthlyLimit, Currency: b.Currency}
+	}
+	return s.save(settings)
+}
+
+// SaveDefaultModel sets the default model ("provider/model" or a model).
+func (s *SettingsService) SaveDefaultModel(name string) error {
+	settings := s.store.Current()
+	settings.DefaultModel = strings.TrimSpace(name)
+	return s.save(settings)
+}
+
+func (s *SettingsService) provider(settings *ports.Settings, id string) (*ports.ProviderConfig, error) {
+	for i := range settings.Providers {
+		if settings.Providers[i].ID == id {
+			return &settings.Providers[i], nil
+		}
+	}
+	for _, p := range knownProviders {
+		if p.ID == id {
+			settings.Providers = append(settings.Providers, p)
+			return &settings.Providers[len(settings.Providers)-1], nil
+		}
+	}
+	return nil, fail(errcode.New(errcode.SettingsUnknownProvider, "id", id))
+}
+
+// SaveProviderModels enables a provider with the given models (a local
+// provider needs no key).
+func (s *SettingsService) SaveProviderModels(id string, models []string) error {
+	settings := s.store.Current()
+	p, err := s.provider(&settings, id)
+	if err != nil {
+		return err
+	}
+	p.Models = nil
+	for _, m := range models {
+		if m = strings.TrimSpace(m); m != "" && !slices.Contains(p.Models, m) {
+			p.Models = append(p.Models, m)
+		}
+	}
+	return s.save(settings)
+}
+
+// SaveProviderKey writes a provider's API key to the system keychain; the
+// configuration only keeps its reference. The provider is enabled.
+func (s *SettingsService) SaveProviderKey(ctx context.Context, id, key string) error {
+	settings := s.store.Current()
+	p, err := s.provider(&settings, id)
+	if err != nil {
+		return err
+	}
+	if p.APIKey == "" {
+		p.APIKey = ports.SecretRef("provider/" + id)
+	}
+	if s.secrets == nil || strings.TrimSpace(key) == "" {
+		return fail(errcode.New(errcode.SettingsKeychainUnavailable))
+	}
+	if err := s.secrets.Set(ctx, p.APIKey, strings.TrimSpace(key)); err != nil {
+		return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
+	}
+	return s.save(settings)
+}

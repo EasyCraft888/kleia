@@ -1,4 +1,4 @@
-import { CircleDollarSign, LifeBuoy, Settings } from 'lucide-react'
+import { CircleDollarSign, LifeBuoy } from 'lucide-react'
 import { useCallback, useState, type ReactNode } from 'react'
 import {
   ConversationList,
@@ -12,7 +12,7 @@ import { ChatView } from '@/features/chat'
 import { HelpPanel, parseHelpTarget } from '@/features/help'
 import { ModelHeader } from '@/features/models'
 import { Notifications, type NotificationEntry } from '@/features/notifications'
-import { useLanguagePreference } from '@/features/settings'
+import { SettingsView, useLanguagePreference } from '@/features/settings'
 import { Validations } from '@/features/validation'
 import { useTranslation } from '@/shared/i18n'
 import { useSystemTheme } from '@/shared/ui/theme'
@@ -34,21 +34,32 @@ export function App() {
   const [view, setView] = useState<SidebarView | undefined>({ kind: 'help' })
   const [lastView, setLastView] = useState<SidebarView>({ kind: 'help' })
   const { conversations } = useConversations()
-  const [activeId, setActiveId] = useState<string | undefined>(undefined)
+  const [activeId, setActive] = useState<string | undefined>(undefined)
+  // The central area shows the chat, or the settings.
+  const [screen, setScreen] = useState<'chat' | 'settings'>('chat')
+  const setActiveId = useCallback((id: string | undefined) => {
+    setActive(id)
+    setScreen('chat')
+  }, [])
   const active = conversations.find((c) => c.id === activeId)
   const report = (error: unknown) => {
     console.error('conversations:', error)
   }
 
-  const openNotification = useCallback((entry: NotificationEntry) => {
-    if (entry.conversation !== undefined && entry.conversation !== '') {
-      setActiveId(entry.conversation)
-    } else if (entry.view === 'costs' || entry.view === 'settings') {
-      const view: SidebarView = { kind: entry.view }
-      setView(view)
-      setLastView(view)
-    }
-  }, [])
+  const openNotification = useCallback(
+    (entry: NotificationEntry) => {
+      if (entry.conversation !== undefined && entry.conversation !== '') {
+        setActiveId(entry.conversation)
+      } else if (entry.view === 'settings') {
+        setScreen('settings')
+      } else if (entry.view === 'costs') {
+        const view: SidebarView = { kind: 'costs' }
+        setView(view)
+        setLastView(view)
+      }
+    },
+    [setActiveId],
+  )
 
   const createConversationId = useCallback(() => createConversation().then((c) => c.id), [])
   // Choosing a model before the first message creates and opens the conversation.
@@ -58,7 +69,7 @@ export function App() {
         setActiveId(c.id)
         return c.id
       }),
-    [],
+    [setActiveId],
   )
 
   const newConversation = () => {
@@ -70,6 +81,10 @@ export function App() {
   }
 
   const open = (next: SidebarView) => {
+    if (next.kind === 'settings') {
+      setScreen('settings')
+      return
+    }
     setView(next)
     setLastView(next)
   }
@@ -83,7 +98,10 @@ export function App() {
       case 'help':
         panel = (
           <SidePanel icon={<LifeBuoy aria-hidden />} title={t('shell.help')} onClose={close}>
-            <HelpPanel key={view.target} {...(view.target === undefined ? {} : { initialTarget: parseHelpTarget(view.target) })} />
+            <HelpPanel
+              key={view.target}
+              {...(view.target === undefined ? {} : { initialTarget: parseHelpTarget(view.target) })}
+            />
           </SidePanel>
         )
         break
@@ -102,11 +120,6 @@ export function App() {
         )
         break
       case 'settings':
-        panel = (
-          <SidePanel icon={<Settings aria-hidden />} title={t('shell.settings')} onClose={close}>
-            <Empty />
-          </SidePanel>
-        )
         break
     }
   }
@@ -117,7 +130,7 @@ export function App() {
         sidebar={
           <Sidebar
             pendingValidations={0}
-            active={view}
+            active={screen === 'settings' ? { kind: 'settings' } : view}
             onNewConversation={newConversation}
             search={<ConversationSearch onOpen={setActiveId} />}
             bell={
@@ -146,26 +159,34 @@ export function App() {
           />
         }
         header={
-          <>
-            <h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">
-              {active === undefined || active.title === '' ? t('conversations.untitled') : active.title}
-            </h1>
-            <ModelHeader conversationId={activeId} createConversation={createConversationWithId} />
-          </>
+          screen === 'settings' ? (
+            <h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">{t('settings.title')}</h1>
+          ) : (
+            <>
+              <h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">
+                {active === undefined || active.title === '' ? t('conversations.untitled') : active.title}
+              </h1>
+              <ModelHeader conversationId={activeId} createConversation={createConversationWithId} />
+            </>
+          )
         }
         panel={panel}
         onOpenPanel={() => {
           setView(lastView)
         }}
       >
-        <ChatView
-          conversationId={activeId}
-          createConversation={createConversationId}
-          onConversationCreated={setActiveId}
-          onShowSources={() => {
-            open({ kind: 'help', target: 'contenu-externe' })
-          }}
-        />
+        {screen === 'settings' ? (
+          <SettingsView />
+        ) : (
+          <ChatView
+            conversationId={activeId}
+            createConversation={createConversationId}
+            onConversationCreated={setActiveId}
+            onShowSources={() => {
+              open({ kind: 'help', target: 'contenu-externe' })
+            }}
+          />
+        )}
       </Shell>
       <Validations />
       <Toaster />

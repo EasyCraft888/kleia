@@ -91,6 +91,24 @@ pricing:
   l'est automatiquement ; pour un serveur de votre réseau, ajoutez
   `local: true` au fournisseur. Leurs tokens restent comptés.
 
+## The settings screen
+
+**Settings**, at the bottom of the sidebar, opens the settings in the centre
+of the window. It is the only place, besides this file, where the
+permissions change; every change is saved to the file and applies at once.
+
+- **General**: the interface language (system, English, French).
+- **Providers and models**: the default model, and one card per provider
+  (Anthropic, OpenRouter, LM Studio). An API key is saved to the system
+  keychain; only its end is shown afterwards (`sk-ant-••••7f3a`). List the
+  models you want to use, one per line.
+- **Permissions**: for each tool or pattern, Automatic, Ask or Forbidden.
+  The most specific rule wins; in a conversation with external content,
+  everything asks for validation whatever the rule.
+- **Allowed folders**, **Notifications**, **Budget**: the same settings as
+  in the file below.
+- **Modules and plugins**: one page per module or plugin.
+
 ## Interface language
 
 Kleia is available in English and French. It follows the language of your

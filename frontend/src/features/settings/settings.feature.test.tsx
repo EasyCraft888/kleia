@@ -1,0 +1,209 @@
+import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { expect, vi } from 'vitest'
+import { changeLanguage, resolveLanguage, systemLanguages } from '@/shared/i18n'
+import { renderInLocale } from '@/shared/i18n/testing'
+import { SettingsView } from './components/SettingsView'
+
+const backend = vi.hoisted(() => {
+  const state = {
+    view: {} as Record<string, unknown>,
+    saved: [] as [string, unknown][],
+    refusePattern: '',
+  }
+  const record = (name: string) => (...args: unknown[]) => {
+    state.saved.push([name, args.length === 1 ? args[0] : args])
+    return Promise.resolve()
+  }
+  return {
+    state,
+    settings: {
+      Get: () => Promise.resolve(state.view),
+      SavePermissions: (rules: { pattern: string }[]) => {
+        if (state.refusePattern !== '' && rules.some((r) => r.pattern === state.refusePattern)) {
+          return Promise.reject(
+            new Error('settings.invalid_pattern', {
+              cause: { code: 'settings.invalid_pattern', params: { pattern: state.refusePattern } },
+            }),
+          )
+        }
+        return record('permissions')(rules)
+      },
+      SaveFolders: record('folders'),
+      SaveNotifications: record('notifications'),
+      SaveBudget: record('budget'),
+      SaveDefaultModel: record('defaultModel'),
+      SaveProviderModels: record('providerModels'),
+      SaveProviderKey: record('providerKey'),
+    },
+    models: { List: () => Promise.resolve([]) },
+    preferences: { Language: () => new Promise(() => undefined), SetLanguage: record('language') },
+  }
+})
+
+vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/settingsservice', () => backend.settings)
+vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice', () => backend.models)
+vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/preferencesservice', () => backend.preferences)
+
+const feature = await loadFeature('./settings.feature')
+
+const saved = (name: string) => backend.state.saved.filter(([n]) => n === name).map(([, v]) => v)
+
+describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
+  AfterEachScenario(async () => {
+    await changeLanguage(resolveLanguage('', systemLanguages()))
+  })
+
+  Background(({ Given }) => {
+    Given(
+      'the settings with the Anthropic key {string} and the rule {string} set to {string}',
+      (_ctx, masked: string, pattern: string, level: string) => {
+        backend.state.saved = []
+        backend.state.refusePattern = ''
+        backend.state.view = {
+          providers: [
+            { id: 'anthropic', kind: 'anthropic', local: false, models: [], configured: true, keyRequired: true, keyMasked: masked },
+            { id: 'openrouter', kind: 'openai', local: false, models: [], configured: false, keyRequired: true },
+            { id: 'lmstudio', kind: 'openai', baseUrl: 'http://localhost:1234/v1', local: true, models: [], configured: false, keyRequired: false },
+          ],
+          defaultModel: '',
+          permissions: [{ pattern, level }],
+          allowedFolders: [],
+          notifications: { native: true, sources: {} },
+          budget: { monthlyLimit: 0, currency: 'EUR' },
+          language: '',
+          safeMode: false,
+        }
+      },
+    )
+  })
+
+  const openSection = async (_ctx: unknown, name: string) => {
+    render(<SettingsView />)
+    const nav = await screen.findByRole('navigation', { name: 'Settings sections' })
+    await userEvent.click(within(nav).getByRole('button', { name }))
+    await screen.findByRole('heading', { level: 2, name })
+  }
+  const card = (name: string) => screen.getByRole('region', { name })
+
+  Scenario('a stored key is masked, a missing one can be saved to the keychain', ({ When, Then, And }) => {
+    When('I open the section {string}', openSection)
+    Then('the provider {string} shows {string} and {string}', async (_ctx, name: string, key: string, place: string) => {
+      const c = await waitFor(() => card(name))
+      expect(within(c).getByText(key)).toBeVisible()
+      expect(within(c).getByText(place)).toBeVisible()
+    })
+    And('the provider {string} is {string}', (_ctx, name: string, state: string) => {
+      expect(within(card(name)).getByText(state)).toBeVisible()
+    })
+    When('I save the key {string} for {string}', async (_ctx, key: string, name: string) => {
+      await userEvent.type(within(card(name)).getByLabelText(`API key of ${name}`), key)
+      await userEvent.click(within(card(name)).getByRole('button', { name: 'Save to keychain' }))
+    })
+    Then('the key of {string} is sent to the keychain', async (_ctx, id: string) => {
+      await waitFor(() => {
+        expect(saved('providerKey')).toEqual([[id, 'sk-or-v1-secret']])
+      })
+    })
+  })
+
+  Scenario('change the rule of a permission', ({ When, Then, And }) => {
+    When('I open the section {string}', openSection)
+    Then('the reminder {string} is shown', (_ctx, text: string) => {
+      expect(screen.getByText(text)).toBeVisible()
+    })
+    And('the rule {string} is listed under {string}', async (_ctx, pattern: string, group: string) => {
+      const groupHeader = await screen.findByRole('columnheader', { name: group })
+      const body = groupHeader.closest('tbody') as HTMLElement
+      expect(within(body).getByText(pattern)).toBeVisible()
+    })
+    When('I set {string} to {string}', async (_ctx, pattern: string, level: string) => {
+      const group = screen.getByRole('radiogroup', { name: `Rule ${pattern}` })
+      await userEvent.click(within(group).getByRole('radio', { name: level }))
+    })
+    Then('the permissions are saved with {string} set to {string}', async (_ctx, pattern: string, level: string) => {
+      await waitFor(() => {
+        expect(saved('permissions')).toEqual([[{ pattern, level }]])
+      })
+    })
+  })
+
+  Scenario('an invalid pattern is refused with its code', ({ Given, When, And, Then }) => {
+    Given('the backend refuses the pattern {string}', (_ctx, pattern: string) => {
+      backend.state.refusePattern = pattern
+    })
+    When('I open the section {string}', openSection)
+    And('I add the pattern {string}', async (_ctx, pattern: string) => {
+      await userEvent.click(screen.getByRole('button', { name: 'Add a pattern' }))
+      await userEvent.type(screen.getByRole('textbox', { name: /New pattern/ }), `${pattern}{Enter}`)
+    })
+    Then('the error {string} is shown', async (_ctx, text: string) => {
+      expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    })
+  })
+
+  Scenario('allow a folder', ({ When, And, Then }) => {
+    When('I open the section {string}', openSection)
+    And('I add the folder {string}', async (_ctx, path: string) => {
+      await userEvent.type(screen.getByRole('textbox', { name: 'Folder path' }), `${path}{Enter}`)
+    })
+    Then('the folders are saved with {string}', async (_ctx, path: string) => {
+      await waitFor(() => {
+        expect(saved('folders')).toEqual([[path]])
+      })
+    })
+  })
+
+  Scenario('set the monthly budget', ({ When, And, Then }) => {
+    When('I open the section {string}', openSection)
+    And('I set the monthly budget to {int}', async (_ctx, n: number) => {
+      await userEvent.type(screen.getByRole('spinbutton', { name: 'Monthly budget' }), String(n))
+      await userEvent.click(screen.getByRole('button', { name: 'Save the budget' }))
+    })
+    Then('the budget is saved at {int} {string}', async (_ctx, n: number, currency: string) => {
+      await waitFor(() => {
+        expect(saved('budget')).toEqual([{ monthlyLimit: n, currency }])
+      })
+    })
+  })
+
+  Scenario('turn off system notifications', ({ When, And, Then }) => {
+    When('I open the section {string}', openSection)
+    And('I turn off {string}', async (_ctx, name: string) => {
+      await userEvent.click(screen.getByRole('switch', { name }))
+    })
+    Then('the notifications are saved with system notifications off', async () => {
+      await waitFor(() => {
+        expect(saved('notifications')).toEqual([{ native: false, sources: {} }])
+      })
+    })
+  })
+
+  Scenario('choose the interface language', ({ When, And, Then }) => {
+    When('I open the section {string}', openSection)
+    And('I choose the language {string}', async (_ctx, name: string) => {
+      const trigger = screen.getByRole('combobox', { name: 'Interface language' })
+      trigger.focus()
+      await userEvent.keyboard('{Enter}')
+      await userEvent.click(await screen.findByRole('option', { name }))
+    })
+    Then('the language {string} is stored in the settings', async (_ctx, lang: string) => {
+      await waitFor(() => {
+        expect(saved('language')).toEqual([lang])
+      })
+    })
+  })
+
+  Scenario('the settings are translated', ({ When, Then }) => {
+    When('the settings are shown in {string}', () => {
+      renderInLocale(<SettingsView />, 'fr')
+    })
+    Then('the navigation lists {string}, {string} and {string}', async (_ctx, a: string, b: string, c: string) => {
+      const nav = await screen.findByRole('navigation', { name: 'Sections des réglages' })
+      for (const name of [a, b, c]) {
+        expect(within(nav).getByRole('button', { name })).toBeVisible()
+      }
+    })
+  })
+})

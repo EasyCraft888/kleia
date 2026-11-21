@@ -39,6 +39,16 @@ const (
 	CommandInvalidArguments Code = "command.invalid_arguments"
 	// ApprovalNotFound: the validation {id} is no longer pending.
 	ApprovalNotFound Code = "approval.not_found"
+	// SettingsInvalidPattern: the permission pattern {pattern} is invalid.
+	SettingsInvalidPattern Code = "settings.invalid_pattern"
+	// SettingsInvalidBudget: the budget must be a positive amount.
+	SettingsInvalidBudget Code = "settings.invalid_budget"
+	// SettingsInvalidFolder: an allowed folder is empty.
+	SettingsInvalidFolder Code = "settings.invalid_folder"
+	// SettingsUnknownProvider: the provider {id} is not configured.
+	SettingsUnknownProvider Code = "settings.unknown_provider"
+	// SettingsKeychainUnavailable: the system keychain refused the secret.
+	SettingsKeychainUnavailable Code = "settings.keychain_unavailable"
 	// ToolFailed: the tool failed while running.
 	ToolFailed Code = "tool.failed"
 	// ToolTimeout: the tool did not answer in time.
@@ -53,6 +63,8 @@ func Catalogue() []Code {
 		Internal, Cancelled, AgentTurnLimit, AgentBusy, ModelFailed, ModelNotConfigured,
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
+		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsUnknownProvider,
+		SettingsKeychainUnavailable,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes
