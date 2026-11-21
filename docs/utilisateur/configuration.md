@@ -122,7 +122,8 @@ permissions change; every change is saved to the file and applies at once.
   what the module declares: a row per setting with its type ("number ·
   days", "secret · keychain"…). Mistakes are shown under the field as you
   type, and again if the save is refused. A secret is saved to the system
-  keychain, never to the file; **Replace** changes it.
+  keychain, never to the file; **Replace** changes it. The **Memory** page
+  also lists the memories Kleia saved, to delete them (see [Memory](memory.md)).
 
 ## Interface language
 

@@ -42,6 +42,7 @@ func TestPorts(t *testing.T) {
 		"Questioner":        reflect.TypeFor[ports.Questioner](),
 		"UsageLedger":       reflect.TypeFor[ports.UsageLedger](),
 		"WebSearch":         reflect.TypeFor[ports.WebSearch](),
+		"MemoryStore":       reflect.TypeFor[ports.MemoryStore](),
 	}
 	for name, typ := range want {
 		if typ.Kind() != reflect.Interface || typ.NumMethod() == 0 {

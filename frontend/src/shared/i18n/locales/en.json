@@ -53,6 +53,9 @@
     "question": {
       "not_found": "This question is no longer pending.",
       "invalid_answer": "The answer is invalid: check the highlighted fields."
+    },
+    "memory": {
+      "not_found": "This memory no longer exists."
     }
   },
   "shell": {
@@ -358,6 +361,9 @@
       "fields": {
         "api_key": "API key"
       }
+    },
+    "memory": {
+      "name": "Memory"
     }
   },
   "form": {
@@ -423,5 +429,18 @@
   "webSearch": {
     "results": "Web search results",
     "noResults": "No results for “{{query}}”"
+  },
+  "memory": {
+    "title": "Saved memories",
+    "hint": "Facts Kleia saved to remember them in later conversations. They stay on this computer.",
+    "empty": "No memory saved yet.",
+    "savedOn": "Saved on {{date}}",
+    "delete": "Delete",
+    "deleteOne": "Delete the memory: {{text}}",
+    "confirm": {
+      "title": "Delete this memory?",
+      "permanent": "Deleting is permanent. Past conversations keep their text.",
+      "cancel": "Cancel"
+    }
   }
 }

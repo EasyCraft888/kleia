@@ -20,7 +20,7 @@ flowchart LR
 
   subgraph coeur["Cœur"]
     domain["internal/domain<br/>agent · conversation · policy · summary"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory"]
     noyau["internal/command · internal/registry<br/>noyau de sécurité"]
   end
 
@@ -112,6 +112,7 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | agent turn limit (`agent.TurnLimitError`) | `agent.turn_limit` | `max` |
 | model provider failure (`agent.ErrModel`) | `model.failed` | |
 | unknown conversation (`ports.ErrConversationNotFound`) | `conversation.not_found` | `id` |
+| unknown memory (`ports.ErrMemoryNotFound`) | `memory.not_found` | `id` |
 | unsupported interface language | `settings.unsupported_language` | `language` |
 | settings rejected on save (`yamlconfig.InvalidError`) | `settings.invalid` | |
 | malformed month (costs screen) | `costs.invalid_month` | `month` |

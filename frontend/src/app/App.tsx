@@ -22,6 +22,7 @@ import { TooltipProvider } from '@/shared/ui/tooltip'
 import { Shell } from './shell/Shell'
 import { SidePanel } from './shell/SidePanel'
 import { MODULE_ICONS, Sidebar, type SidebarView } from './shell/Sidebar'
+import { renderModuleExtra } from './moduleExtras'
 import { renderToolResult } from './toolResults'
 
 function Empty() {
@@ -180,7 +181,7 @@ export function App() {
         }}
       >
         {screen === 'settings' ? (
-          <SettingsView />
+          <SettingsView renderModuleExtra={renderModuleExtra} />
         ) : (
           <ChatView
             conversationId={activeId}

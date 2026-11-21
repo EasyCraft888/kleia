@@ -1,0 +1,12 @@
+import type { ReactNode } from 'react'
+import { MemoryList } from '@/features/memory'
+
+/** What a module adds below its generated settings form, keyed by module id. */
+const EXTRAS: Record<string, () => ReactNode> = {
+  memory: () => <MemoryList />,
+}
+
+/** The extra content of a module's settings page, or null. */
+export function renderModuleExtra(moduleId: string): ReactNode {
+  return EXTRAS[moduleId]?.() ?? null
+}

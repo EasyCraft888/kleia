@@ -41,6 +41,8 @@ func Classify(err error) *errcode.Error {
 		return errcode.Wrap(errcode.ModelFailed, err)
 	case errors.Is(err, ports.ErrConversationNotFound):
 		return errcode.Wrap(errcode.ConversationNotFound, err)
+	case errors.Is(err, ports.ErrMemoryNotFound):
+		return errcode.Wrap(errcode.MemoryNotFound, err)
 	}
 	slog.Error("unclassified error at the Wails boundary", "err", err)
 	return errcode.Wrap(errcode.Internal, err)
