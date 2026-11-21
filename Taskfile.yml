@@ -4,12 +4,37 @@ vars:
   APP_NAME: "kleia"
   BIN_DIR: "bin"
   MAIN_PKG: "./cmd/assistant"
+  PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "pnpm"}}'
+  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
+  # Système cible ; surchargé par GOOS pour la compilation croisée.
+  GOOS: '{{.GOOS | default OS}}'
+
+includes:
+  common: ./build/Taskfile.yml
+  windows: ./build/windows/Taskfile.yml
+  darwin: ./build/darwin/Taskfile.yml
+  linux: ./build/linux/Taskfile.yml
 
 tasks:
-  build:
-    desc: Compile l'application
+  dev:
+    desc: Lance l'application en mode développement (rechargement à chaud)
     cmds:
-      - go build -o "{{.BIN_DIR}}/{{.APP_NAME}}{{exeExt}}" {{.MAIN_PKG}}
+      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
+
+  build:
+    desc: Compile l'application pour le système courant
+    cmds:
+      - task: "{{.GOOS}}:build"
+
+  package:
+    desc: Produit le paquet de distribution du système courant
+    cmds:
+      - task: "{{.GOOS}}:package"
+
+  run:
+    desc: Lance l'application compilée
+    cmds:
+      - task: "{{.GOOS}}:run"
 
   test:
     desc: Lance tous les tests
@@ -18,6 +43,7 @@ tasks:
 
   test:go:
     desc: Lance les tests Go
+    deps: [frontend:dist]
     cmds:
       - go test ./...
 
@@ -28,6 +54,7 @@ tasks:
 
   lint:go:
     desc: Analyse statique du code Go
+    deps: [frontend:dist]
     cmds:
       - go vet ./...
 
@@ -37,3 +64,12 @@ tasks:
       - task: lint
       - task: test
       - task: build
+
+  frontend:dist:
+    # go:embed exige que frontend/dist existe, même avant le build du frontend.
+    internal: true
+    status:
+      - test -d frontend/dist
+    cmds:
+      - mkdir -p frontend/dist
+      - touch frontend/dist/.gitkeep

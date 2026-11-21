@@ -1,0 +1,94 @@
+package wails
+
+import (
+	"fmt"
+	"io/fs"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/icons"
+)
+
+// AppName est le nom affiché de l'application.
+const AppName = "Kleia"
+
+// Desktop regroupe l'application Wails, sa fenêtre principale et son icône
+// dans la barre système.
+type Desktop struct {
+	app    *application.App
+	window *application.WebviewWindow
+	tray   *application.SystemTray
+}
+
+// NewDesktop crée l'application, la fenêtre principale et l'icône de la barre
+// système. frontend doit contenir le build du frontend (index.html à la racine).
+func NewDesktop(frontend fs.FS) (*Desktop, error) {
+	dist, err := fs.Sub(frontend, "frontend/dist")
+	if err != nil {
+		return nil, fmt.Errorf("ressources du frontend : %w", err)
+	}
+
+	app := application.New(application.Options{
+		Name:        AppName,
+		Description: "Assistant de bureau",
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(dist),
+		},
+		Mac: application.MacOptions{
+			// L'application reste active dans la barre système quand la fenêtre est masquée.
+			ApplicationShouldTerminateAfterLastWindowClosed: false,
+		},
+	})
+
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:             "main",
+		Title:            AppName,
+		Width:            1200,
+		Height:           780,
+		MinWidth:         720,
+		MinHeight:        480,
+		BackgroundColour: application.NewRGB(250, 250, 249),
+		URL:              "/",
+	})
+
+	// Fermer la fenêtre la masque : l'application reste dans la barre système.
+	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		window.Hide()
+		e.Cancel()
+	})
+
+	d := &Desktop{app: app, window: window}
+	d.tray = d.newTray()
+	return d, nil
+}
+
+func (d *Desktop) newTray() *application.SystemTray {
+	tray := d.app.SystemTray.New()
+	tray.SetTooltip(AppName)
+	tray.SetTemplateIcon(icons.SystrayMacTemplate)
+	tray.SetIcon(icons.SystrayLight)
+	tray.SetDarkModeIcon(icons.SystrayDark)
+
+	menu := d.app.NewMenu()
+	menu.Add("Afficher / masquer " + AppName).OnClick(func(*application.Context) { d.ToggleWindow() })
+	menu.AddSeparator()
+	menu.Add("Quitter").OnClick(func(*application.Context) { d.app.Quit() })
+	tray.SetMenu(menu)
+
+	tray.OnClick(d.ToggleWindow)
+	return tray
+}
+
+// ToggleWindow affiche la fenêtre principale si elle est masquée, et la masque sinon.
+func (d *Desktop) ToggleWindow() {
+	if d.window.IsVisible() {
+		d.window.Hide()
+		return
+	}
+	d.window.Show().Focus()
+}
+
+// Run lance la boucle d'événements et bloque jusqu'à la fermeture de l'application.
+func (d *Desktop) Run() error {
+	return d.app.Run()
+}

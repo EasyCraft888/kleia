@@ -2,4 +2,19 @@
 // les adaptateurs et les modules. C'est le seul package autorisé à le faire.
 package main
 
-func main() {}
+import (
+	"log"
+
+	"github.com/easycraft/kleia"
+	"github.com/easycraft/kleia/internal/adapters/wails"
+)
+
+func main() {
+	desktop, err := wails.NewDesktop(kleia.Frontend)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := desktop.Run(); err != nil {
+		log.Fatal(err)
+	}
+}

@@ -12,11 +12,15 @@ exécute les outils localement.
 
 - Go 1.26 ou plus récent
 - [Task](https://taskfile.dev) (`brew install go-task`)
+- CLI Wails v3 : `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`
+- Node.js 24 et pnpm 10
+- Linux : `libgtk-4-dev` et `libwebkitgtk-6.0-dev` (voir `wails3 doctor`)
 
 ## Tâches
 
 ```sh
 task --list   # liste des tâches
+task dev      # lance l'application avec rechargement à chaud
 task build    # compile dans bin/
 task test     # tests
 task lint     # analyse statique
