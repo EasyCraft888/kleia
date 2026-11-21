@@ -26,8 +26,10 @@ renders for one account.
 - A secret field of an account lives in the keychain under
   `module/<id>/accounts/<accountId>/<field>` and never in `config.yaml`.
 - A secret field (`"format": "password"`) of an account kind is a
-  **top-level property** of the kind's schema, named with letters and digits
-  only. `keyring.EnvName` folds `/`, `.`, `-` and `_` into `_` for the
+  **top-level property** of the kind's schema, named with lowercase letters
+  and digits only (`^[a-z0-9]+$`). A keychain reference is lowercase
+  (`ports.SecretRef`), so a capital would build an invalid reference, and
+  `keyring.EnvName` uppercases it anyway. `keyring.EnvName` folds `/`, `.`, `-` and `_` into `_` for the
   environment fallback: a nested secret (`x` with `/smtp/password`) or a
   name with a separator (`x` with `smtp_password`) would share
   `KLEIA_SECRET_MODULE_EMAIL_ACCOUNTS_X_SMTP_PASSWORD` with the `password` of
@@ -47,6 +49,6 @@ renders for one account.
 - Renaming an account means delete + create: ids appear in conversation
   history.
 - A kind with no password (OAuth) declares its own secret fields under the
-  same rule: top-level, letters and digits only. A kind that needs a second
-  secret (an SMTP password distinct from the IMAP one) names it
-  `smtpPassword`, not `smtp.password` or `smtp_password`.
+  same rule: top-level, lowercase letters and digits only. A kind that needs
+  a second secret (an SMTP password distinct from the IMAP one) names it
+  `smtppassword`, not `smtpPassword`, `smtp.password` or `smtp_password`.

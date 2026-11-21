@@ -20,8 +20,10 @@ import (
 var accountName = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 
 // secretField is the pointer of an account's secret field: a top-level
-// property, letters and digits only.
-var secretField = regexp.MustCompile(`^/[A-Za-z0-9]+$`)
+// property, lowercase letters and digits only: its keychain reference must be
+// a valid ports.SecretRef (lowercase), and its environment variable must not
+// collide with another field's.
+var secretField = regexp.MustCompile(`^/[a-z0-9]+$`)
 
 // AccountStatus is the state of one account after reading the settings. An
 // account with an Error is disabled on its own; the module stays enabled.
@@ -37,7 +39,8 @@ func (a AccountStatus) Enabled() bool { return a.Error == nil }
 
 // AccountSecretRef is the keychain reference of a secret field of an
 // account: module/<id>/accounts/<accountId>/<field> (ADR 0012). Secret fields
-// are top-level properties of their kind, named with letters and digits.
+// are top-level properties of their kind, named with lowercase letters and
+// digits.
 func AccountSecretRef(moduleID, accountID, field string) ports.SecretRef {
 	return ports.SecretRef("module/" + moduleID + "/accounts/" + accountID + "/" + field)
 }
@@ -65,7 +68,7 @@ func compileKinds(man Manifest) (map[string]kind, error) {
 			// separator, could share its variable with a secret of another
 			// account (x + /smtp/password and x_smtp + /password, ADR 0012).
 			if !secretField.MatchString(p) {
-				return nil, fmt.Errorf("kind %s: the secret field %s is not a top-level property named with letters and digits", name, p)
+				return nil, fmt.Errorf("kind %s: the secret field %s is not a top-level property named with lowercase letters and digits", name, p)
 			}
 		}
 		out[name] = kind{schema: schema, secrets: secrets}

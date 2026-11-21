@@ -79,6 +79,7 @@ func TestAccountKindsAreChecked(t *testing.T) {
 		"json":   {"imap_smtp": json.RawMessage(`{`)},
 		// A nested secret could share its environment variable with another
 		// account's top-level one: x + /smtp/password vs x_smtp + /password.
+		"capital in a secret name":   {"imap_smtp": json.RawMessage(`{"type":"object","properties":{"smtpPassword":{"type":"string","format":"password"}}}`)},
 		"separator in a secret name": {"imap_smtp": json.RawMessage(`{"type":"object","properties":{"smtp_password":{"type":"string","format":"password"}}}`)},
 		"nested secret":              {"imap_smtp": json.RawMessage(`{"type":"object","properties":{"smtp":{"type":"object","properties":{"password":{"type":"string","format":"password"}}}}}`)},
 	}
@@ -97,5 +98,30 @@ func TestAccountKindsAreChecked(t *testing.T) {
 func TestAccountSecretRef(t *testing.T) {
 	if got := module.AccountSecretRef("email", "work", "password"); got != "module/email/accounts/work/password" || !got.Valid() {
 		t.Errorf("ref = %q", got)
+	}
+}
+
+// TestAcceptedSecretFieldsBuildValidRefs: every secret field name a kind may
+// declare gives a valid keychain reference, for any valid account id.
+func TestAcceptedSecretFieldsBuildValidRefs(t *testing.T) {
+	names := []string{"password", "smtppassword", "token2", "0"}
+	props := map[string]any{}
+	for _, n := range names {
+		props[n] = map[string]any{"type": "string", "format": "password"}
+	}
+	schema, _ := json.Marshal(map[string]any{"type": "object", "properties": props})
+	m := fake{module.Manifest{
+		ID: "email", ConfigSchema: json.RawMessage(`{"type":"object"}`),
+		AccountKinds: map[string]json.RawMessage{"imap_smtp": schema},
+	}}
+	if st := module.Resolve([]module.Module{m}, withAccounts(nil))[0]; !st.Enabled {
+		t.Fatalf("accepted secret names refused: %+v", st)
+	}
+	for _, id := range []string{"w", "work_2", "a_b_c_d_e_f_g_h_i_j_k_l_m_n_o_p_"} {
+		for _, n := range names {
+			if ref := module.AccountSecretRef("email", id, n); !ref.Valid() {
+				t.Errorf("invalid ref %q", ref)
+			}
+		}
 	}
 }

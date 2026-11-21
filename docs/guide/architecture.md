@@ -144,7 +144,7 @@ view, are forms generated from JSON Schema
 - A module may declare account kinds
   ([ADR 0012](../adr/0012-module-accounts.md)): each account of
   `modules.<id>.accounts.<accountId>` is validated against the schema of its
-  kind, and its secret field, a top-level property named with letters and
+  kind, and its secret field, a top-level property named with lowercase letters and
   digits, lives under `module/<id>/accounts/<accountId>/<field>`. An invalid
   account disables only itself.
 - Built-in module labels are locale keys `modules.<id>.fields.<field>`;
