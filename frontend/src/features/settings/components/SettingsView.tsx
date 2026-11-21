@@ -14,6 +14,7 @@ import { useSettings } from '../model/useSettings'
 import { BudgetSection } from './BudgetSection'
 import { FoldersSection } from './FoldersSection'
 import { GeneralSection } from './GeneralSection'
+import { McpSection } from './McpSection'
 import { ModulePage } from './ModulePage'
 import { NotificationsSection } from './NotificationsSection'
 import { PermissionsSection } from './PermissionsSection'
@@ -26,6 +27,7 @@ export const SECTIONS = [
   'folders',
   'notifications',
   'budget',
+  'mcp',
   'modules',
 ] as const
 export type Section = (typeof SECTIONS)[number]
@@ -100,6 +102,9 @@ export function SettingsView({ initialSection = 'general' }: SettingsViewProps) 
         break
       case 'budget':
         content = <BudgetSection budget={settings.budget} onSave={(b) => run(() => saveSettings.budget(b))} />
+        break
+      case 'mcp':
+        content = <McpSection />
         break
       case 'modules':
         content =

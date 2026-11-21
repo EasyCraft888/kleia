@@ -12,6 +12,7 @@ import (
 
 	"github.com/easycraft/kleia"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
+	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
@@ -128,6 +129,15 @@ func run() error {
 	}
 
 	secrets := keyring.New()
+	// MCP servers (E8-8): their tools join the registry as "<server>.<tool>",
+	// through the same security core; each server is supervised on its own.
+	mcpServers := mcpclient.New(mcpclient.Deps{
+		Core: core, Registry: tools, Secrets: secrets,
+		Changed: func() { desktop.Emit(wails.MCPChangedEvent) },
+	})
+	mcpServers.Start(ctx, config.Current().MCPServers)
+	defer mcpServers.Stop()
+
 	models := catalog.New(config.Current, secrets)
 	sessions, err := session.New(session.Deps{
 		Store:  store,
@@ -154,7 +164,9 @@ func run() error {
 		// module, outside the agent loop.
 		Files: wails.NewFilesService(filesDeps),
 		// The tasks view: direct actions of the user on the task file.
-		Tasks:         wails.NewTasksService(tasks),
+		Tasks: wails.NewTasksService(tasks),
+		// The MCP servers section: a change starts or stops the server at once.
+		MCP:           wails.NewMCPService(config, secrets, mcpServers),
 		Approvals:     approvals,
 		Notifications: center,
 		// The settings are the only way to change the permissions; a change

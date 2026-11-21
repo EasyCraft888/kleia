@@ -17,5 +17,6 @@ déclare « remplacée ».
 | [0009](0009-generated-forms-json-schema.md) | Generated forms from JSON Schema | Accepted |
 | [0010](0010-i18n-library.md) | i18next for the interface translations | Accepted |
 | [0011](0011-handler-raises-untrusted-mark.md) | A handler can raise the untrusted mark, never lower it | Accepted (supplements 0005) |
+| [0012](0012-mcp-client.md) | MCP client: the official Go SDK, and MCP tools are never trusted | Accepted (supplements 0004) |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.

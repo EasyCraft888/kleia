@@ -64,6 +64,18 @@
     "tasks": {
       "not_found": "This task no longer exists.",
       "invalid": "This task is invalid: check its title, due date and priority."
+    },
+    "mcp": {
+      "start_failed": "The server “{{id}}” could not be started: check its command and its secrets.",
+      "handshake_failed": "The server “{{id}}” did not answer as an MCP server: check its address or command.",
+      "crashed": "The server “{{id}}” stopped. Kleia restarts it shortly.",
+      "invalid_schema": "The tool “{{tool}}” describes its arguments in a way Kleia does not support: it is not offered to the assistant.",
+      "name_collision": "The name “{{tool}}” is already taken: this tool is not offered to the assistant.",
+      "invalid_tool_name": "The server offers a tool without a name.",
+      "invalid_server": "The server is invalid: check its {{field}}.",
+      "duplicate_server": "A server already has the identifier “{{id}}”.",
+      "unknown_server": "The server “{{id}}” no longer exists.",
+      "missing_secret": "The secret “{{name}}” has no value."
     }
   },
   "shell": {
@@ -276,7 +288,8 @@
       "folders": "Allowed folders",
       "notifications": "Notifications",
       "budget": "Budget",
-      "modules": "Modules and plugins"
+      "modules": "Modules and plugins",
+      "mcp": "MCP servers"
     },
     "general": {
       "language": "Interface language",
@@ -365,6 +378,50 @@
       "save": "Save",
       "cancel": "Cancel",
       "version": "Version {{version}}"
+    },
+    "mcp": {
+      "description": "MCP servers give the assistant more tools. Their tools ask you before every call until you change their rule in Permissions, and what they return taints the conversation.",
+      "empty": "No MCP server yet.",
+      "add": "Add a server",
+      "addTitle": "Add an MCP server",
+      "id": "Identifier",
+      "idHint": "Lowercase letters, digits and “_”: the prefix of its tools (github.search_issues).",
+      "name": "Name",
+      "transport": "Kind",
+      "stdio": "Local program",
+      "http": "Remote server",
+      "command": "Command",
+      "args": "Arguments",
+      "argsHint": "One argument per line",
+      "url": "Address",
+      "env": "Environment variables",
+      "headers": "Headers",
+      "variableName": "Name",
+      "variableValue": "Value",
+      "secret": "Secret",
+      "secretHint": "Secret values are stored in the system keychain, never in the configuration.",
+      "storedSecret": "Stored in the keychain",
+      "addVariable": "Add a variable",
+      "addHeader": "Add a header",
+      "removeVariable": "Remove {{name}}",
+      "save": "Add the server",
+      "cancel": "Cancel",
+      "enabled": "Enabled",
+      "enable": "Enable {{name}}",
+      "remove": "Remove {{name}}",
+      "removeTitle": "Remove the server {{name}}?",
+      "removeDescription": "Its tools are no longer offered to the assistant and its secrets are deleted from the keychain.",
+      "confirmRemove": "Remove",
+      "remote": "Remote server: the arguments of every call and the data they contain leave your computer.",
+      "tools": "Tools",
+      "noTools": "No tool",
+      "state": {
+        "disabled": "Disabled",
+        "starting": "Starting",
+        "running": "Running",
+        "failed": "Failed",
+        "crashed": "Stopped"
+      }
     }
   },
   "form": {

@@ -141,6 +141,8 @@ permissions change; every change is saved to the file and applies at once.
   everything asks for validation whatever the rule.
 - **Allowed folders**, **Notifications**, **Budget**: the same settings as
   in the file below.
+- **MCP servers**: the MCP servers that give the assistant more tools,
+  their status and their tools; see [MCP servers](mcp.md).
 - **Modules and plugins**: one page per module or plugin, generated from
   what the module declares: a row per setting with its type ("number ·
   days", "secret · keychain"…). Mistakes are shown under the field as you

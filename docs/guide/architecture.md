@@ -145,6 +145,48 @@ journaled. Its refusals are error codes (`files.no_folder`,
 `files.outside_folders`, `files.protected_zone`, `files.not_found`,
 `files.not_text`).
 
+## MCP client
+
+`internal/adapters/mcpclient` connects the MCP servers of the settings
+(`mcp.servers`) with the official Go SDK
+([ADR 0012](../adr/0012-mcp-client.md)): a local program over stdio (a
+privileged plugin, ADR 0003) or a remote server over Streamable HTTP. The
+composition root starts its `Manager` after the registry and stops it on
+shutdown.
+
+- Each server is a supervised connection: handshake, `tools/list`, then it
+  waits for the end of the connection or `tools/list_changed`. A failure to
+  start (`mcp.start_failed`), to answer (`mcp.handshake_failed`) or a lost
+  connection (`mcp.crashed`) removes its tools and retries after 1 s,
+  doubled up to 60 s (`mcpclient.Backoff`, clock injectable). The other
+  servers are not touched.
+- Each tool is a `command.Handler` named `<server>.<tool>` (tool name
+  lowercased, other characters than `a-z0-9_` replaced by `_`), whose schema
+  is the server's `inputSchema`. A tool the core cannot wrap is skipped
+  with `mcp.invalid_schema`, a duplicate name with `mcp.name_collision`;
+  a server whose id is a module's prefix is refused and never touches it.
+  A list change replaces the server's tools (`UnregisterPrefix` then
+  `Register`); a call in flight keeps its Command.
+- Every MCP tool is `SideEffect` + `Untrusted`, with no default rule: it
+  asks the user until a rule says otherwise, and its result taints the
+  conversation. The handler's context carries the Command's time limit and
+  the user's stop; the SDK cancels the request on the server.
+- Output: the text contents joined, other contents summarised (`[image]`),
+  the structured content as `Output.Data`; `isError` fails with the
+  server's text.
+- A local program gets its own variables and a short list of Kleia's
+  (`PATH`, `HOME`, locale…), never the rest of the environment.
+- Secret variables and headers are `secret: true` in the YAML, their values
+  in the keychain under `mcp/<server>/<env|header>/<name in lowercase>`.
+
+`MCPService` (`internal/adapters/wails`: `List()`, `Add(draft)`,
+`SetEnabled(id, enabled)`, `Remove(id)`) is the "MCP servers" section of
+the settings: each change is saved and applied at once (`Manager.Apply`
+restarts the changed servers only), and every status change emits
+`mcp:changed`. Its refusals are codes (`mcp.invalid_server` with the
+`field`, `mcp.duplicate_server`, `mcp.unknown_server`,
+`mcp.missing_secret`, `settings.keychain_unavailable`).
+
 ## Tool result views
 
 A tool's structured result (`command.Output.Data`) travels with the
@@ -211,6 +253,9 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | file preview: missing file, not a text file | `files.not_found`, `files.not_text` | |
 | tasks view: unknown id (`todo.ErrUnknown`) | `tasks.not_found` | `id` |
 | tasks view: invalid task or status (`command.ErrInvalidArgs`) | `tasks.invalid` | |
+| MCP server down (status of the settings) | `mcp.start_failed`, `mcp.handshake_failed`, `mcp.crashed` | `id` |
+| MCP tool skipped (status of the settings) | `mcp.invalid_schema`, `mcp.name_collision`, `mcp.invalid_tool_name` | `tool` |
+| MCP servers section: invalid field, duplicate or unknown id, secret without value | `mcp.invalid_server`, `mcp.duplicate_server`, `mcp.unknown_server`, `mcp.missing_secret` | `field`, `id`, `name` |
 | anything else | `internal` | |
 
 A new code is added to `internal/errcode`, to `Catalogue()` and to both

@@ -87,6 +87,33 @@ const (
 	// TasksInvalid: the task is invalid (empty title, title on several
 	// lines, due date not YYYY-MM-DD, unknown priority or status).
 	TasksInvalid Code = "tasks.invalid"
+	// MCPStartFailed: the MCP server {id} could not be started (program not
+	// found, secret missing from the keychain…).
+	MCPStartFailed Code = "mcp.start_failed"
+	// MCPHandshakeFailed: the MCP server {id} did not answer the MCP
+	// handshake or the listing of its tools (address unreachable, not an MCP
+	// server…).
+	MCPHandshakeFailed Code = "mcp.handshake_failed"
+	// MCPCrashed: the MCP server {id} stopped or the connection was lost; it
+	// is restarted after a delay.
+	MCPCrashed Code = "mcp.crashed"
+	// MCPInvalidSchema: the tool {tool} of an MCP server has an input schema
+	// the core cannot take (outside the supported subset); it is skipped.
+	MCPInvalidSchema Code = "mcp.invalid_schema"
+	// MCPNameCollision: the tool {tool} has the same name as another tool
+	// once normalised (or the server's id is already the prefix of other
+	// tools); it is skipped.
+	MCPNameCollision Code = "mcp.name_collision"
+	// MCPInvalidToolName: an MCP server offers a tool without a name.
+	MCPInvalidToolName Code = "mcp.invalid_tool_name"
+	// MCPInvalidServer: the field {field} of the MCP server is invalid.
+	MCPInvalidServer Code = "mcp.invalid_server"
+	// MCPDuplicateServer: an MCP server already has the id {id}.
+	MCPDuplicateServer Code = "mcp.duplicate_server"
+	// MCPUnknownServer: no MCP server has the id {id}.
+	MCPUnknownServer Code = "mcp.unknown_server"
+	// MCPMissingSecret: the secret variable {name} has no value.
+	MCPMissingSecret Code = "mcp.missing_secret" //nolint:gosec // G101: an error code, not a credential
 )
 
 // Catalogue returns every code, sorted.
@@ -100,6 +127,8 @@ func Catalogue() []Code {
 		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth,
 		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
 		TasksNotFound, TasksInvalid,
+		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
+		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

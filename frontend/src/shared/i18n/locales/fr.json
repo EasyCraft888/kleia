@@ -64,6 +64,18 @@
     "tasks": {
       "not_found": "Cette tâche n’existe plus.",
       "invalid": "Cette tâche est invalide : vérifiez son titre, son échéance et sa priorité."
+    },
+    "mcp": {
+      "start_failed": "Le serveur « {{id}} » n’a pas pu démarrer : vérifiez sa commande et ses secrets.",
+      "handshake_failed": "Le serveur « {{id}} » n’a pas répondu comme un serveur MCP : vérifiez son adresse ou sa commande.",
+      "crashed": "Le serveur « {{id}} » s’est arrêté. Kleia le redémarre sous peu.",
+      "invalid_schema": "L’outil « {{tool}} » décrit ses arguments d’une manière que Kleia ne gère pas : il n’est pas proposé à l’assistant.",
+      "name_collision": "Le nom « {{tool}} » est déjà pris : cet outil n’est pas proposé à l’assistant.",
+      "invalid_tool_name": "Le serveur propose un outil sans nom.",
+      "invalid_server": "Le serveur est invalide : vérifiez le champ {{field}}.",
+      "duplicate_server": "Un serveur a déjà l’identifiant « {{id}} ».",
+      "unknown_server": "Le serveur « {{id}} » n’existe plus.",
+      "missing_secret": "Le secret « {{name}} » n’a pas de valeur."
     }
   },
   "shell": {
@@ -276,7 +288,8 @@
       "folders": "Dossiers autorisés",
       "notifications": "Notifications",
       "budget": "Budget",
-      "modules": "Modules et plugins"
+      "modules": "Modules et plugins",
+      "mcp": "Serveurs MCP"
     },
     "general": {
       "language": "Langue de l'interface",
@@ -365,6 +378,50 @@
       "save": "Enregistrer",
       "cancel": "Annuler",
       "version": "Version {{version}}"
+    },
+    "mcp": {
+      "description": "Les serveurs MCP donnent plus d’outils à l’assistant. Leurs outils vous demandent votre accord à chaque appel tant que vous ne changez pas leur règle dans Permissions, et ce qu’ils renvoient contamine la conversation.",
+      "empty": "Aucun serveur MCP pour l’instant.",
+      "add": "Ajouter un serveur",
+      "addTitle": "Ajouter un serveur MCP",
+      "id": "Identifiant",
+      "idHint": "Lettres minuscules, chiffres et « _ » : le préfixe de ses outils (github.search_issues).",
+      "name": "Nom",
+      "transport": "Type",
+      "stdio": "Programme local",
+      "http": "Serveur distant",
+      "command": "Commande",
+      "args": "Arguments",
+      "argsHint": "Un argument par ligne",
+      "url": "Adresse",
+      "env": "Variables d’environnement",
+      "headers": "En-têtes",
+      "variableName": "Nom",
+      "variableValue": "Valeur",
+      "secret": "Secret",
+      "secretHint": "Les valeurs secrètes sont enregistrées dans le trousseau du système, jamais dans la configuration.",
+      "storedSecret": "Enregistré dans le trousseau",
+      "addVariable": "Ajouter une variable",
+      "addHeader": "Ajouter un en-tête",
+      "removeVariable": "Retirer {{name}}",
+      "save": "Ajouter le serveur",
+      "cancel": "Annuler",
+      "enabled": "Activé",
+      "enable": "Activer {{name}}",
+      "remove": "Supprimer {{name}}",
+      "removeTitle": "Supprimer le serveur {{name}} ?",
+      "removeDescription": "Ses outils ne sont plus proposés à l’assistant et ses secrets sont effacés du trousseau.",
+      "confirmRemove": "Supprimer",
+      "remote": "Serveur distant : les arguments de chaque appel et les données qu’ils contiennent quittent votre ordinateur.",
+      "tools": "Outils",
+      "noTools": "Aucun outil",
+      "state": {
+        "disabled": "Désactivé",
+        "starting": "Démarrage",
+        "running": "En marche",
+        "failed": "En échec",
+        "crashed": "Arrêté"
+      }
     }
   },
   "form": {

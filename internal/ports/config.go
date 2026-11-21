@@ -29,6 +29,8 @@ type Settings struct {
 	// Language is the interface language override: "" follows the system
 	// language, otherwise a supported locale ("en", "fr").
 	Language string
+	// MCPServers are the MCP servers the user declared, in their order.
+	MCPServers []MCPServerConfig
 	// SafeMode indique une configuration de secours : le fichier était
 	// invalide, rien n'est activé et tout est à confirmer.
 	SafeMode bool
@@ -65,6 +67,10 @@ func (s Settings) Clone() Settings {
 		out.Budget = &b
 	}
 	out.Pricing = append([]PriceRule(nil), s.Pricing...)
+	out.MCPServers = nil
+	for _, m := range s.MCPServers {
+		out.MCPServers = append(out.MCPServers, m.Clone())
+	}
 	return out
 }
 

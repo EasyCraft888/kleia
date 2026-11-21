@@ -86,6 +86,7 @@ export default withMermaid(
               { text: '0009 – Generated forms from JSON Schema', link: '/adr/0009-generated-forms-json-schema' },
               { text: '0010 – i18next for translations', link: '/adr/0010-i18n-library' },
               { text: '0011 – Handler raises the untrusted mark', link: '/adr/0011-handler-raises-untrusted-mark' },
+              { text: '0012 – MCP client', link: '/adr/0012-mcp-client' },
             ],
           },
         ],
