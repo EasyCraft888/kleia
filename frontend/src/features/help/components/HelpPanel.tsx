@@ -52,29 +52,31 @@ export function HelpPanel({ initialTarget = { page: HOME } }: HelpPanelProps) {
   }
 
   return (
-    <div className="help">
-      <nav className="help-nav" aria-label={t('help.toc')}>
-        <ul>
-          {pages.map((entry) => (
-            <li key={entry.slug}>
-              <button
-                type="button"
-                aria-current={entry.slug === page.slug ? 'page' : undefined}
-                onClick={() => {
-                  setTarget({ page: entry.slug })
-                }}
-              >
-                {entry.title}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <article className="help-content" ref={contentRef}>
-        <Markdown headingIds onOpenLink={openLink}>
-          {page.content}
-        </Markdown>
-      </article>
+    <div className="help-container">
+      <div className="help">
+        <nav className="help-nav" aria-label={t('help.toc')}>
+          <ul>
+            {pages.map((entry) => (
+              <li key={entry.slug}>
+                <button
+                  type="button"
+                  aria-current={entry.slug === page.slug ? 'page' : undefined}
+                  onClick={() => {
+                    setTarget({ page: entry.slug })
+                  }}
+                >
+                  {entry.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <article className="help-content" ref={contentRef}>
+          <Markdown headingIds onOpenLink={openLink}>
+            {page.content}
+          </Markdown>
+        </article>
+      </div>
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import wails from '@wailsio/runtime/plugins/vite'
 import { defineConfig, searchForWorkspaceRoot } from 'vite'
@@ -14,5 +15,5 @@ export default defineConfig({
     // Le guide utilisateur est lu dans docs/utilisateur, hors du frontend (ADR 0006).
     fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../docs/utilisateur'] },
   },
-  plugins: [react(), wails('./src/bindings')],
+  plugins: [react(), tailwindcss(), wails('./src/bindings')],
 })

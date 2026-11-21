@@ -1,4 +1,10 @@
 {
   "$comment": "Ordre des pages du guide utilisateur, partagé par le site VitePress et l'aide intégrée à l'application. Le titre de chaque page est son titre de niveau 1.",
-  "pages": ["index", "validation", "contenu-externe", "configuration"]
+  "pages": [
+    "index",
+    "interface",
+    "validation",
+    "contenu-externe",
+    "configuration"
+  ]
 }

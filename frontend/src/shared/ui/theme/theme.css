@@ -1,0 +1,161 @@
+/*
+ * Design tokens (E7-1). The mockup tokens (light v2, docs/UI mockups for
+ * priority screens) provide the values; the shadcn/ui variables consume them
+ * and are exposed to Tailwind. A theme only changes variables: light on
+ * :root, dark on .dark.
+ */
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/archivo';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* Mockup tokens — light theme. */
+  --color-bg: #f3f2f2;
+  --color-surface: #eae9e9;
+  --color-text: #201e1d;
+  --color-divider: color-mix(in srgb, #201e1d 13%, transparent);
+  --color-accent: #ec3013;
+  --color-accent-100: #fff2ef;
+  --color-accent-200: #ffe0d9;
+  --color-accent-300: #ffc4b8;
+  --color-accent-400: #ff9783;
+  --color-accent-500: #ff563c;
+  --color-accent-600: #dd2b0f;
+  --color-accent-700: #ae1800;
+  --color-accent-800: #7c1405;
+  --color-accent-900: #4d170e;
+  --color-neutral-100: #f8f4f4;
+  --color-neutral-200: #eae7e7;
+  --color-neutral-300: #d7d3d3;
+  --color-neutral-400: #bab6b6;
+  --color-neutral-500: #9b9797;
+  --color-neutral-600: #7d7979;
+  --color-neutral-700: #605d5d;
+  --color-neutral-800: #444141;
+  --color-neutral-900: #2d2b2b;
+  --radius-md: 8px;
+  --radius-lg: 14px;
+  --shadow-lg: 0 12px 32px color-mix(in srgb, #2d2b2b 22%, transparent);
+  --overlay: color-mix(in srgb, #141211 40%, transparent);
+
+  /* shadcn/ui variables, mapped onto the mockup tokens. */
+  --background: var(--color-bg);
+  --foreground: var(--color-text);
+  --card: var(--color-surface);
+  --card-foreground: var(--color-text);
+  --popover: var(--color-surface);
+  --popover-foreground: var(--color-text);
+  --muted: var(--color-surface);
+  --muted-foreground: color-mix(in srgb, var(--color-text) 62%, transparent);
+  /* Interactive states: hover = text at 6 %, selection = text at 11 %. */
+  --accent: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --accent-foreground: var(--color-text);
+  --selected: color-mix(in srgb, var(--color-text) 11%, transparent);
+  --primary: var(--color-accent);
+  --primary-foreground: var(--color-bg);
+  --primary-hover: var(--color-accent-600);
+  --secondary: transparent;
+  --secondary-foreground: var(--color-text);
+  --destructive: var(--color-accent-700);
+  --destructive-foreground: var(--color-bg);
+  --border: var(--color-divider);
+  --input: var(--color-divider);
+  --ring: var(--color-accent);
+  --radius: var(--radius-md);
+}
+
+.dark {
+  /* Mockup tokens — dark theme (v2 overrides). */
+  --color-bg: #1c1a19;
+  --color-surface: #262423;
+  --color-text: #ecebea;
+  --color-divider: color-mix(in srgb, #ecebea 13%, transparent);
+  --color-accent: #ff563c;
+  --color-accent-100: #3a1610;
+  --color-accent-200: #5c1a0e;
+  --color-accent-300: #8a2412;
+  --color-accent-600: #ff9783;
+  --color-accent-700: #ffc4b8;
+  --color-accent-800: #ffe0d9;
+  --color-neutral-100: #2d2b2b;
+  --color-neutral-200: #444141;
+  --color-neutral-300: #605d5d;
+  --color-neutral-700: #d7d3d3;
+  --color-neutral-800: #eae7e7;
+  --color-neutral-900: #f8f4f4;
+  --shadow-lg: 0 0 0 1px color-mix(in srgb, #ecebea 14%, transparent), 0 18px 48px rgba(0, 0, 0, 0.55);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-selected: var(--selected);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-overlay: var(--overlay);
+  /* Accent ramps (taint banner, validation): brand-100 … brand-900. */
+  --color-brand-100: var(--color-accent-100);
+  --color-brand-200: var(--color-accent-200);
+  --color-brand-300: var(--color-accent-300);
+  --color-brand-400: var(--color-accent-400);
+  --color-brand-500: var(--color-accent-500);
+  --color-brand-600: var(--color-accent-600);
+  --color-brand-700: var(--color-accent-700);
+  --color-brand-800: var(--color-accent-800);
+  --color-brand-900: var(--color-accent-900);
+  --radius-sm: 6px;
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --shadow-lg: var(--shadow-lg);
+  --font-sans: 'Archivo Variable', 'Archivo', system-ui, sans-serif;
+  --font-mono: ui-monospace, Menlo, monospace;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: 600;
+  }
+  /* Keyboard focus: 2px accent outline, offset by 2px. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  }
+}

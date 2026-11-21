@@ -28,3 +28,30 @@ afterEach(({ task }) => {
   }
   cleanup()
 })
+
+// jsdom has neither ResizeObserver (resizable panels, Radix) nor matchMedia
+// (system theme). Tests that depend on the theme stub matchMedia themselves.
+if (typeof globalThis.ResizeObserver !== 'function') {
+  globalThis.ResizeObserver = class {
+    observe(): void {
+      // jsdom does no layout: nothing to observe.
+    }
+    unobserve(): void {
+      // idem
+    }
+    disconnect(): void {
+      // idem
+    }
+  }
+}
+if (typeof window.matchMedia !== 'function') {
+  window.matchMedia = (query: string): MediaQueryList =>
+    ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    }) as unknown as MediaQueryList
+}

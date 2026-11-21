@@ -31,5 +31,35 @@
     "approval": {
       "not_found": "Cette validation n'est plus en attente."
     }
+  },
+  "shell": {
+    "desk": "Bureau",
+    "sidebar": "Barre latérale",
+    "notifications": "Notifications",
+    "notificationsPending_one": "Notifications, {{count}} validation en attente",
+    "notificationsPending_other": "Notifications, {{count}} validations en attente",
+    "newConversation": "Nouvelle conversation",
+    "search": "Rechercher",
+    "searchShortcut": "⌘K",
+    "conversations": "Conversations",
+    "modules": "Modules",
+    "plugins": "Plugins",
+    "unreviewed": "non relu",
+    "costs": "Coûts",
+    "settings": "Réglages",
+    "help": "Aide",
+    "sidePanel": "Panneau latéral",
+    "closePanel": "Fermer le panneau",
+    "resizePanel": "Redimensionner le panneau latéral",
+    "conversation": "Conversation",
+    "emptyConversation": "Commencez une conversation : écrivez à l'assistant.",
+    "emptyPanel": "Rien à afficher pour l'instant.",
+    "module": {
+      "tasks": "Tâches",
+      "notes": "Notes",
+      "emails": "Emails",
+      "files": "Fichiers",
+      "web": "Recherche web"
+    }
   }
 }

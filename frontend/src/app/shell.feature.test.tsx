@@ -1,0 +1,164 @@
+import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber'
+import { render, screen, within } from '@testing-library/react'
+import userEvent, { type UserEvent } from '@testing-library/user-event'
+import { expect, vi } from 'vitest'
+import { isLocale, type Locale } from '@/shared/i18n'
+import { renderInLocale } from '@/shared/i18n/testing'
+import { App } from './App'
+import { Sidebar } from './shell/Sidebar'
+
+vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/preferencesservice', () => ({
+  Language: () => new Promise(() => undefined),
+  SetLanguage: vi.fn(),
+}))
+
+const feature = await loadFeature('./shell.feature')
+
+const sidebar = () => screen.getByRole('navigation', { name: 'Sidebar' })
+const sidePanel = () => screen.queryByRole('complementary')
+
+function locale(value: unknown): Locale {
+  const text = String(value)
+  if (!isLocale(text)) {
+    throw new Error(`unknown locale ${text}`)
+  }
+  return text
+}
+
+describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, AfterEachScenario }) => {
+  let user: UserEvent
+  BeforeEachScenario(() => {
+    user = userEvent.setup()
+  })
+  AfterEachScenario(() => {
+    vi.restoreAllMocks()
+    document.documentElement.classList.remove('dark')
+  })
+
+  Scenario('the shell shows the sidebar, the conversation and the side panel', ({ Given, Then, And }) => {
+    Given('the application has started', () => {
+      render(<App />)
+    })
+    Then('the sidebar is shown', () => {
+      expect(sidebar()).toBeVisible()
+    })
+    And('the conversation area is shown', () => {
+      expect(screen.getByRole('main')).toBeVisible()
+    })
+    And('the side panel shows the help', () => {
+      const panel = screen.getByRole('complementary', { name: 'Help' })
+      expect(within(panel).getByRole('navigation', { name: 'Help contents' })).toBeVisible()
+    })
+  })
+
+  Scenario('the side panel closes and reopens from the conversation header', ({ Given, When, Then }) => {
+    Given('the application has started', () => {
+      render(<App />)
+    })
+    When('I close the side panel', async () => {
+      await user.click(screen.getByRole('button', { name: 'Close panel' }))
+    })
+    Then('no side panel is shown', () => {
+      expect(sidePanel()).toBeNull()
+    })
+    When('I reopen it with the "Side panel" button', async () => {
+      await user.click(screen.getByRole('button', { name: 'Side panel' }))
+    })
+    Then('the side panel shows the help', () => {
+      expect(screen.getByRole('complementary', { name: 'Help' })).toBeVisible()
+    })
+  })
+
+  Scenario('a module opens in the side panel', ({ Given, When, Then, And }) => {
+    Given('the application has started', () => {
+      render(<App />)
+    })
+    When('I open the module {string} from the sidebar', async (_ctx, name: string) => {
+      await user.click(within(sidebar()).getByRole('button', { name }))
+    })
+    Then('the side panel is titled {string}', (_ctx, title: string) => {
+      expect(screen.getByRole('complementary', { name: title })).toBeVisible()
+    })
+    And('{string} is the current item of the sidebar', (_ctx, name: string) => {
+      expect(within(sidebar()).getByRole('button', { name })).toHaveAttribute('aria-current', 'page')
+    })
+  })
+
+  Scenario('the whole shell is usable from the keyboard', ({ Given, When, And, Then }) => {
+    Given('the application has started', () => {
+      render(<App />)
+    })
+    When('I move the focus with Tab until {string}', async (_ctx, name: string) => {
+      const target = screen.getByRole('button', { name })
+      for (let i = 0; i < 60 && document.activeElement !== target; i++) {
+        await user.tab()
+      }
+      expect(target).toHaveFocus()
+    })
+    And('I press Enter', async () => {
+      await user.keyboard('{Enter}')
+    })
+    Then('no side panel is shown', () => {
+      expect(sidePanel()).toBeNull()
+    })
+    And('the "Side panel" button can be reached with Tab', async () => {
+      const target = screen.getByRole('button', { name: 'Side panel' })
+      for (let i = 0; i < 60 && document.activeElement !== target; i++) {
+        await user.tab()
+      }
+      expect(target).toHaveFocus()
+    })
+  })
+
+  Scenario('the theme follows the system', ({ Given, When, Then }) => {
+    Given('the system uses the dark theme', () => {
+      vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query) =>
+          ({
+            matches: query === '(prefers-color-scheme: dark)',
+            media: query,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+          }) as unknown as MediaQueryList,
+      )
+    })
+    When('the application has started', () => {
+      render(<App />)
+    })
+    Then('the dark theme is applied', () => {
+      expect(document.documentElement).toHaveClass('dark')
+    })
+  })
+
+  Scenario('the bell announces the pending validations', ({ Given, When, Then }) => {
+    let pending = 0
+    Given('{int} validations are pending', (_ctx, n: number) => {
+      pending = n
+    })
+    When('the sidebar is shown in {string}', (_ctx, lng: string) => {
+      renderInLocale(
+        <Sidebar
+          pendingValidations={pending}
+          onNewConversation={vi.fn()}
+          onOpenNotifications={vi.fn()}
+          onOpen={vi.fn()}
+        />,
+        locale(lng),
+      )
+    })
+    Then('the bell is labelled {string}', (_ctx, label: string) => {
+      expect(screen.getByRole('button', { name: label })).toBeVisible()
+    })
+  })
+
+  ScenarioOutline('the shell text comes from the locales', ({ Given, Then }, variables) => {
+    Given('the application has started in "<locale>"', () => {
+      renderInLocale(<App />, locale(variables['locale']))
+    })
+    Then('the sidebar shows "<new>" and "<settings>"', () => {
+      const nav = screen.getByRole('navigation', { name: /Sidebar|Barre latérale/ })
+      expect(within(nav).getByRole('button', { name: String(variables['new']) })).toBeVisible()
+      expect(within(nav).getByRole('button', { name: String(variables['settings']) })).toBeVisible()
+    })
+  })
+})

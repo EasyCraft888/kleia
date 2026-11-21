@@ -1,8 +1,32 @@
+.help-container {
+  container-type: inline-size;
+  height: 100%;
+}
+
 .help {
   display: grid;
   grid-template-columns: minmax(10rem, 14rem) 1fr;
   height: 100%;
   min-height: 0;
+}
+
+/* Narrow (side panel): contents above the page. */
+@container (max-width: 560px) {
+  .help {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .help-nav {
+    border-bottom: 1px solid var(--color-divider, rgb(127 127 127 / 0.2));
+  }
+  .help-nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .help-nav button {
+    width: auto;
+  }
 }
 
 .help-nav ul {
@@ -14,7 +38,7 @@
 .help-nav button {
   background: none;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   color: inherit;
   cursor: pointer;
   font: inherit;
@@ -24,7 +48,7 @@
 }
 
 .help-nav button[aria-current='page'] {
-  background: rgb(127 127 127 / 0.15);
+  background: color-mix(in srgb, currentColor 11%, transparent);
   font-weight: 600;
 }
 

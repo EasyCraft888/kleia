@@ -31,5 +31,35 @@
     "approval": {
       "not_found": "This validation is no longer pending."
     }
+  },
+  "shell": {
+    "desk": "Desk",
+    "sidebar": "Sidebar",
+    "notifications": "Notifications",
+    "notificationsPending_one": "Notifications, {{count}} validation pending",
+    "notificationsPending_other": "Notifications, {{count}} validations pending",
+    "newConversation": "New conversation",
+    "search": "Search",
+    "searchShortcut": "⌘K",
+    "conversations": "Conversations",
+    "modules": "Modules",
+    "plugins": "Plugins",
+    "unreviewed": "unreviewed",
+    "costs": "Costs",
+    "settings": "Settings",
+    "help": "Help",
+    "sidePanel": "Side panel",
+    "closePanel": "Close panel",
+    "resizePanel": "Resize the side panel",
+    "conversation": "Conversation",
+    "emptyConversation": "Start a conversation: write to the assistant.",
+    "emptyPanel": "Nothing to show yet.",
+    "module": {
+      "tasks": "Tasks",
+      "notes": "Notes",
+      "emails": "Emails",
+      "files": "Files",
+      "web": "Web search"
+    }
   }
 }
