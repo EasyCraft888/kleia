@@ -27,6 +27,7 @@ type Services struct {
 	Conversations *ConversationService
 	Chat          *ChatService
 	Models        *ModelService
+	Approvals     *ApprovalService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -42,6 +43,9 @@ func (d *Desktop) Bind(s Services) {
 	}
 	if s.Models != nil {
 		d.app.RegisterService(application.NewService(s.Models))
+	}
+	if s.Approvals != nil {
+		d.app.RegisterService(application.NewService(s.Approvals))
 	}
 }
 

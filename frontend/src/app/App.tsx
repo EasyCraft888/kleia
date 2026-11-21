@@ -12,6 +12,7 @@ import { ChatView } from '@/features/chat'
 import { HelpPanel } from '@/features/help'
 import { ModelHeader } from '@/features/models'
 import { useLanguagePreference } from '@/features/settings'
+import { Validations } from '@/features/validation'
 import { useTranslation } from '@/shared/i18n'
 import { useSystemTheme } from '@/shared/ui/theme'
 import { TooltipProvider } from '@/shared/ui/tooltip'
@@ -143,6 +144,7 @@ export function App() {
           onConversationCreated={setActiveId}
         />
       </Shell>
+      <Validations />
     </TooltipProvider>
   )
 }

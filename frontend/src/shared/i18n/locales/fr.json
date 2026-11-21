@@ -129,5 +129,54 @@
     "tokens": "{{tokens}} tokens",
     "costUnknown": "coût inconnu",
     "usage": "Consommation de cette conversation"
+  },
+  "validation": {
+    "required": "Validation requise",
+    "counter": "{{n}} sur {{total}} en attente",
+    "closeRefuses": "Fermer : cela refuse l'action",
+    "action": {
+      "generic": "Exécuter {{tool}}",
+      "email": {
+        "send": "Envoyer un email à {{to}}",
+        "draft": "Rédiger un email à {{to}}"
+      },
+      "files": {
+        "delete_one": "Supprimer {{count}} fichier ({{size}})",
+        "delete_other": "Supprimer {{count}} fichiers ({{size}})",
+        "write": "Écrire le fichier {{path}}"
+      }
+    },
+    "agent": "Assistant",
+    "plugin": "Plugin {{name}}",
+    "explanation": "L'assistant demande votre accord avant cette action.",
+    "reason": {
+      "policy": "<code>{{tool}}</code> est réglé sur <strong>À confirmer</strong>.",
+      "contaminated": "Cette conversation contient du contenu extérieur : toutes les actions demandent votre validation."
+    },
+    "arguments": "Arguments",
+    "to": "À",
+    "subject": "Objet",
+    "body": "Message",
+    "files": "Fichiers",
+    "uncheckToKeep": "décochez pour conserver",
+    "scope": "Portée",
+    "once": "Une fois",
+    "session": "Pour cette session",
+    "sessionUnavailable": "Indisponible : conversation contaminée",
+    "note": "Note pour le modèle si vous refusez (facultatif)",
+    "shortcuts": "⌘↵ approuver · Échap refuser",
+    "refuse": "Refuser",
+    "approve": "Approuver",
+    "approveLabel": {
+      "email": {
+        "send": "Approuver et envoyer"
+      },
+      "files": {
+        "delete_one": "Supprimer {{count}} fichier",
+        "delete_other": "Supprimer {{count}} fichiers"
+      }
+    },
+    "kept_one": "{{count}} fichier conservé",
+    "kept_other": "{{count}} fichiers conservés"
   }
 }

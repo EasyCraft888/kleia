@@ -34,3 +34,24 @@ Vous pouvez arrêter Kleia à tout moment, même au milieu d'une suite d'actions
 
 Les niveaux se règlent outil par outil (`files.delete`) ou par famille
 (`files.*`, `email.*`). Voir [Configuration](configuration.md#regles-de-validation).
+
+## The validation dialog
+
+When an action waits for you, a dialog opens over the window:
+
+- **the action in plain words** ("Send an email to Julien Morel", "Delete 5
+  files (1.8 GB)"), then who asks for it: the assistant, or a plugin it
+  called;
+- **why you are asked**: the tool is set to "Ask" in your settings, or the
+  conversation contains external content;
+- **what will be done**: an email draft whose subject and message you can
+  edit, or the list of files, where you uncheck those to keep;
+- **the scope**: "Once", or "For this session" to stop asking for this tool
+  in this conversation. In a conversation with external content, only "Once"
+  is available.
+
+Click the precise action button (for example "Approve and send") or press
+⌘↵ to approve. "Refuse", the cross or Esc refuse; the optional note tells the
+model why. If several actions wait, the dialog shows them one after the
+other ("1 of 2 pending"). As long as you do not answer, nothing runs; if you
+stop the assistant, the action is refused.
