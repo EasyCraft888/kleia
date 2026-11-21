@@ -19,12 +19,33 @@ type Tools interface {
 	Execute(ctx context.Context, inv command.Invocation, call ports.ToolCall) (command.Result, error)
 }
 
+// DefaultMaxTurns est le nombre maximum d'appels au modèle par message de
+// l'utilisateur, si Config n'en fixe pas.
+const DefaultMaxTurns = 20
+
+// ErrTurnLimit est renvoyée quand la boucle atteint la limite de tours sans
+// réponse finale du modèle.
+var ErrTurnLimit = errors.New("limite de tours atteinte")
+
+// TurnLimitError précise la limite atteinte.
+type TurnLimitError struct {
+	Max int
+}
+
+func (e *TurnLimitError) Error() string {
+	return fmt.Sprintf("agent : %d tours sans réponse finale du modèle, la demande a été interrompue pour éviter une boucle infinie", e.Max)
+}
+
+// Is rattache l'erreur à ErrTurnLimit.
+func (e *TurnLimitError) Is(target error) bool { return target == ErrTurnLimit }
+
 // Config règle la boucle de l'agent.
 type Config struct {
 	Model       string
 	System      string
 	MaxTokens   int
 	Temperature *float64
+	MaxTurns    int // appels au modèle par message ; zéro : DefaultMaxTurns
 }
 
 // Agent exécute la boucle de l'agent. Un même Agent sert plusieurs
@@ -42,18 +63,28 @@ func New(llm ports.LLM, tools Tools, cfg Config) (*Agent, error) {
 	if llm == nil {
 		return nil, errors.New("agent : LLM absent")
 	}
+	if cfg.MaxTurns <= 0 {
+		cfg.MaxTurns = DefaultMaxTurns
+	}
 	return &Agent{llm: llm, tools: tools, cfg: cfg, now: time.Now}, nil
 }
 
 // Send ajoute le message de l'utilisateur à la conversation et fait tourner la
 // boucle jusqu'à la réponse du modèle, ajoutée elle aussi à l'historique.
+//
+// L'annulation de ctx interrompt l'appel au modèle ou l'outil en cours ; Send
+// renvoie alors une erreur rattachée à context.Canceled. Au-delà de
+// Config.MaxTurns appels au modèle, Send renvoie une TurnLimitError.
 func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string) error {
 	if conv == nil {
 		return errors.New("agent : conversation absente")
 	}
 	conversation.Append(conv, conversation.UserMessage(text), a.now())
 
-	for {
+	for turn := 0; ; turn++ {
+		if turn == a.cfg.MaxTurns {
+			return &TurnLimitError{Max: a.cfg.MaxTurns}
+		}
 		reply, err := a.complete(ctx, a.request(conv))
 		if err != nil {
 			return err
