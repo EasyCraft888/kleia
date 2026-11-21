@@ -114,6 +114,7 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | unknown conversation (`ports.ErrConversationNotFound`) | `conversation.not_found` | `id` |
 | unsupported interface language | `settings.unsupported_language` | `language` |
 | settings rejected on save (`yamlconfig.InvalidError`) | `settings.invalid` | |
+| malformed month (costs screen) | `costs.invalid_month` | `month` |
 | anything else | `internal` | |
 
 A new code is added to `internal/errcode`, to `Catalogue()` and to both

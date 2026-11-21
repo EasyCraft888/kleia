@@ -1,6 +1,7 @@
 import { KeyRound } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from '@/shared/i18n'
+import { providerName } from '@/shared/lib/providers'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card'
@@ -9,9 +10,6 @@ import { Label } from '@/shared/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import { Textarea } from '@/shared/ui/textarea'
 import type { ModelEntry, ProviderView } from '../api/settings'
-
-const NAMES: Record<string, string> = { anthropic: 'Anthropic', openrouter: 'OpenRouter', lmstudio: 'LM Studio' }
-const providerName = (id: string) => NAMES[id] ?? id
 
 export interface ProvidersSectionProps {
   providers: readonly ProviderView[]

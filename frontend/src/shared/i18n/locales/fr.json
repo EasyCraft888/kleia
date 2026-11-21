@@ -18,6 +18,9 @@
       "failed": "Le fournisseur du modèle a renvoyé une erreur.",
       "not_configured": "Aucun modèle n'est configuré. Ajoutez un fournisseur dans les réglages."
     },
+    "costs": {
+      "invalid_month": "Le mois « {{month}} » n’est pas valide."
+    },
     "conversation": {
       "not_found": "Cette conversation n'existe plus."
     },
@@ -383,5 +386,28 @@
     "replace": "Remplacer",
     "secretStored": "Stocké dans le trousseau",
     "secretLabel": "Nouvelle valeur de {{label}}"
+  },
+  "costs": {
+    "previousMonth": "Mois précédent",
+    "nextMonth": "Mois suivant",
+    "total": "Total du mois",
+    "tokens": "{{tokens}} tokens",
+    "excludesUnpriced": "hors consommation au coût inconnu ({{n}})",
+    "budgetWarning": "{{percent}} du budget mensuel atteint — {{spent}} sur {{limit}}",
+    "budgetExceeded": "Budget mensuel dépassé — {{spent}} sur {{limit}}",
+    "daily": "Coûts par jour",
+    "day": "{{day}} : {{cost}}",
+    "providers": "Par fournisseur",
+    "conversations": "Par conversation",
+    "conversation": "Conversation",
+    "tokensColumn": "Tokens",
+    "cost": "Coût",
+    "topModel": "{{model}} · {{provider}}",
+    "otherModels": "+{{n}}",
+    "otherModelsLabel_one": "et {{count}} autre modèle",
+    "otherModelsLabel_other": "et {{count}} autres modèles",
+    "deleted": "Conversation supprimée",
+    "empty": "Aucune consommation ce mois-ci",
+    "monthCost": "{{amount}} · {{month}}"
   }
 }

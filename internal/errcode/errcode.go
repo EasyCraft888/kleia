@@ -68,6 +68,8 @@ const (
 	ToolTimeout Code = "tool.timeout"
 	// ToolUnknown: the model asked for a tool that does not exist.
 	ToolUnknown Code = "tool.unknown"
+	// CostsInvalidMonth: the month {month} is not written YYYY-MM.
+	CostsInvalidMonth Code = "costs.invalid_month"
 )
 
 // Catalogue returns every code, sorted.
@@ -78,7 +80,7 @@ func Catalogue() []Code {
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsUnknownProvider,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
-		QuestionNotFound, QuestionInvalidAnswer,
+		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

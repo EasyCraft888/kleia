@@ -6,7 +6,7 @@ import { Button } from '@/shared/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/shared/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
 import type { ModelEntry } from '../api/models'
-import { providerName } from '../model/providers'
+import { providerName } from '@/shared/lib/providers'
 
 export interface ModelSelectorProps {
   models: readonly ModelEntry[]

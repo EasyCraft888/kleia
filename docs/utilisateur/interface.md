@@ -80,6 +80,33 @@ the line shows the sum; click "2 model calls" to see each call. The cost is
 the one computed when the answer was written: changing the price grid later
 does not change it. Answers written before this version show no cost line.
 
+## Costs
+
+**Costs**, at the bottom of the sidebar, shows the amount spent this month
+next to it. Click it (or **View costs** on a budget alert) to open the costs
+in the side panel, on the current month. The arrows next to the month go to
+the previous or the next month; you cannot go past the current month.
+
+For the month, the panel shows:
+
+- **the total**: cost and tokens of every model call;
+- **the budget**, on the current month only, when it is nearly reached
+  (80% or more) or exceeded, for example "80% of the monthly budget
+  reached — €16.00 of €20.00". A past month shows no budget line;
+- **one bar per day**, today's in the accent colour;
+- **the total of each provider**;
+- **one row per conversation**, the most expensive first: its title, the
+  model that cost the most and its provider, "+2" when it used two other
+  models, its tokens and its cost. A conversation that no longer exists is
+  shown as "Deleted conversation". The costs shown under its answers add up
+  to its row.
+
+Amounts are in the currency of your budget (euros by default). A model call
+with a model missing from the price grid counts its tokens but shows "cost
+unknown"; the total then reads "excludes usage with unknown cost (1)", with
+the number of such model calls (an answer that used tools can make several). A month without any usage reads "No usage this
+month".
+
 ## Questions from the assistant
 
 When the assistant needs information only you have, it asks in the

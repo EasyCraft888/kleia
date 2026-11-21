@@ -50,6 +50,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initForms(sc)
 	initAskUser(sc)
 	initUsage(sc)
+	initCosts(sc)
 }
 
 func TestFeatures(t *testing.T) {

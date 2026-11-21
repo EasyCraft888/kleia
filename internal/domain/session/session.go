@@ -57,7 +57,8 @@ type Deps struct {
 	Tools  agent.Tools // optional
 	Sink   agent.Sink  // events to the interface; optional
 	System string
-	// Changed is called after a conversation has been saved (list refresh).
+	// Changed is called once a conversation and its usage have been saved
+	// (list and costs refresh).
 	Changed func(ports.ConversationID)
 	Now     func() time.Time
 }
@@ -176,19 +177,23 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	if err := m.d.Store.Save(saveCtx, *conv); err != nil {
 		return errors.Join(sendErr, fmt.Errorf("session : %w", err))
 	}
-	m.d.Changed(conv.ID)
 	if sendErr != nil {
 		sendErr = fmt.Errorf("session : %w", sendErr)
 	}
 	// One ledger row per model call: the costs of the messages add up to the
-	// conversation's total.
+	// conversation's total. Usage is recorded before Changed: a listener
+	// refreshing on Changed (the costs screen) then sees the conversation and
+	// its usage. A failed record stops the loop but the conversation is saved,
+	// so Changed is still called.
 	if m.d.Usage != nil {
 		for _, u := range calls {
 			if err := m.d.Usage.Record(saveCtx, conv.ID, model.Provider, model.Model, u); err != nil {
-				return errors.Join(sendErr, fmt.Errorf("session : %w", err))
+				sendErr = errors.Join(sendErr, fmt.Errorf("session : %w", err))
+				break
 			}
 		}
 	}
+	m.d.Changed(conv.ID)
 	return sendErr
 }
 

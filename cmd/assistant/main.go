@@ -131,6 +131,7 @@ func run() error {
 		Conversations: wails.NewConversationService(store, desktop.Emit),
 		Chat:          wails.NewChatService(sessions, store, config.Current),
 		Models:        wails.NewModelService(sessions, models, tracker, config.Current),
+		Costs:         wails.NewCostService(tracker, store, config.Current),
 		Approvals:     approvals,
 		Notifications: center,
 		// The settings are the only way to change the permissions; a change

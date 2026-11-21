@@ -32,6 +32,7 @@ type Services struct {
 	Notifications *NotificationCenter
 	Settings      *SettingsService
 	Questions     *QuestionService
+	Costs         *CostService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -59,6 +60,9 @@ func (d *Desktop) Bind(s Services) {
 	}
 	if s.Questions != nil {
 		d.app.RegisterService(application.NewService(s.Questions))
+	}
+	if s.Costs != nil {
+		d.app.RegisterService(application.NewService(s.Costs))
 	}
 }
 

@@ -23,18 +23,26 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	return nil
 }
 
-var groupColumns = map[ports.UsageGroup]string{
-	ports.GroupConversation: "conversation",
-	ports.GroupDay:          "day",
-	ports.GroupMonth:        "substr(day, 1, 7)",
-	ports.GroupProvider:     "provider",
-	ports.GroupModel:        "provider || '/' || model",
+// groupSpec is how a group is selected: the key expression, and the
+// provider and model columns when the group carries them.
+type groupSpec struct {
+	key      string
+	detailed bool // also groups by provider and model
+}
+
+var groups = map[ports.UsageGroup]groupSpec{
+	ports.GroupConversation:      {key: "conversation"},
+	ports.GroupDay:               {key: "day"},
+	ports.GroupMonth:             {key: "substr(day, 1, 7)"},
+	ports.GroupProvider:          {key: "provider"},
+	ports.GroupModel:             {key: "provider || '/' || model"},
+	ports.GroupConversationModel: {key: "conversation", detailed: true},
 }
 
 // UsageTotals renvoie la consommation regroupée sur [From, To), par clé
 // croissante.
 func (s *Store) UsageTotals(ctx context.Context, q ports.UsageQuery) ([]ports.UsageTotal, error) {
-	col, ok := groupColumns[q.Group]
+	g, ok := groups[q.Group]
 	if !ok {
 		return nil, fmt.Errorf("sqlite : regroupement inconnu : %q", q.Group)
 	}
@@ -45,10 +53,14 @@ func (s *Store) UsageTotals(ctx context.Context, q ports.UsageQuery) ([]ports.Us
 	if !q.To.IsZero() {
 		to = q.To.UnixNano()
 	}
-	//nolint:gosec // col vient de groupColumns, jamais de l'appelant.
+	detail, by := "'', ''", "k"
+	if g.detailed {
+		detail, by = "provider, model", "k, provider, model"
+	}
+	//nolint:gosec // the expressions come from groups, never from the caller.
 	rows, err := s.db.QueryContext(ctx, `
-SELECT `+col+` AS k, SUM(input_tokens), SUM(output_tokens), SUM(cost), SUM(1 - priced)
-FROM usage WHERE at >= ? AND at < ? GROUP BY k ORDER BY k`, from, to)
+SELECT `+g.key+` AS k, `+detail+`, SUM(input_tokens), SUM(output_tokens), SUM(cost), SUM(1 - priced)
+FROM usage WHERE at >= ? AND at < ? GROUP BY `+by+` ORDER BY `+by, from, to)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite : totaux : %w", err)
 	}
@@ -56,7 +68,7 @@ FROM usage WHERE at >= ? AND at < ? GROUP BY k ORDER BY k`, from, to)
 	var out []ports.UsageTotal
 	for rows.Next() {
 		var t ports.UsageTotal
-		if err := rows.Scan(&t.Key, &t.InputTokens, &t.OutputTokens, &t.Cost, &t.Unpriced); err != nil {
+		if err := rows.Scan(&t.Key, &t.Provider, &t.Model, &t.InputTokens, &t.OutputTokens, &t.Cost, &t.Unpriced); err != nil {
 			return nil, fmt.Errorf("sqlite : totaux : %w", err)
 		}
 		out = append(out, t)

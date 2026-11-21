@@ -18,6 +18,9 @@
       "failed": "The model provider returned an error.",
       "not_configured": "No model is configured. Add a provider in the settings."
     },
+    "costs": {
+      "invalid_month": "The month “{{month}}” is not valid."
+    },
     "conversation": {
       "not_found": "This conversation no longer exists."
     },
@@ -383,5 +386,28 @@
     "replace": "Replace",
     "secretStored": "Stored in the keychain",
     "secretLabel": "New value of {{label}}"
+  },
+  "costs": {
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "total": "Month total",
+    "tokens": "{{tokens}} tokens",
+    "excludesUnpriced": "excludes usage with unknown cost ({{n}})",
+    "budgetWarning": "{{percent}} of the monthly budget reached — {{spent}} of {{limit}}",
+    "budgetExceeded": "Monthly budget exceeded — {{spent}} of {{limit}}",
+    "daily": "Daily costs",
+    "day": "{{day}}: {{cost}}",
+    "providers": "By provider",
+    "conversations": "By conversation",
+    "conversation": "Conversation",
+    "tokensColumn": "Tokens",
+    "cost": "Cost",
+    "topModel": "{{model}} · {{provider}}",
+    "otherModels": "+{{n}}",
+    "otherModelsLabel_one": "and {{count}} other model",
+    "otherModelsLabel_other": "and {{count}} other models",
+    "deleted": "Deleted conversation",
+    "empty": "No usage this month",
+    "monthCost": "{{amount}} · {{month}}"
   }
 }
