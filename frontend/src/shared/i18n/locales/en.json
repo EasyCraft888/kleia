@@ -388,7 +388,6 @@
     "secretLabel": "New value of {{label}}"
   },
   "costs": {
-    "title": "Costs of {{month}}",
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
     "total": "Month total",
@@ -401,7 +400,6 @@
     "providers": "By provider",
     "conversations": "By conversation",
     "conversation": "Conversation",
-    "model": "Model",
     "tokensColumn": "Tokens",
     "cost": "Cost",
     "topModel": "{{model}} · {{provider}}",
