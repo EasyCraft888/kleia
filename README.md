@@ -28,6 +28,14 @@ task lint     # analyse statique
 task check    # lint + tests + build, comme la CI
 ```
 
+## Intégration continue
+
+`.github/workflows/ci.yml` lance `task lint`, `task test` et `task build` sur
+Linux, macOS et Windows pour chaque pull request. Le statut `ci-ok` agrège les
+trois systèmes : `.github/setup-branch-protection.sh <propriétaire/dépôt>` le
+rend obligatoire sur `main`, si bien qu'une PR en échec ne peut pas être
+fusionnée.
+
 ## Organisation
 
 | Dossier | Rôle |

@@ -46,7 +46,8 @@ tasks:
     desc: Lance les tests Go (avec le détecteur de concurrence)
     deps: [frontend:dist]
     cmds:
-      - go test -race ./...
+      # -race exige cgo, absent par défaut sous Windows.
+      - go test {{if ne OS "windows"}}-race {{end}}./...
 
   lint:
     desc: Lance tous les linters
