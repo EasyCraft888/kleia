@@ -23,6 +23,42 @@ type Settings struct {
 	AllowedFolders []string
 	Notifications  NotificationSettings
 	Budget         *BudgetConfig
+	// SafeMode indique une configuration de secours : le fichier était
+	// invalide, rien n'est activé et tout est à confirmer.
+	SafeMode bool
+}
+
+// Clone renvoie une copie profonde : la configuration chargée est figée, une
+// modification de la copie ne la touche pas.
+func (s Settings) Clone() Settings {
+	out := s
+	out.Providers = make([]ProviderConfig, len(s.Providers))
+	for i, p := range s.Providers {
+		p.Models = append([]string(nil), p.Models...)
+		out.Providers[i] = p
+	}
+	out.Modules = make(map[string]ModuleConfig, len(s.Modules))
+	for k, m := range s.Modules {
+		m.Config = append(json.RawMessage(nil), m.Config...)
+		out.Modules[k] = m
+	}
+	out.Plugins = make(map[string]PluginConfig, len(s.Plugins))
+	for k, p := range s.Plugins {
+		p.Config = append(json.RawMessage(nil), p.Config...)
+		p.Capabilities = append([]string(nil), p.Capabilities...)
+		out.Plugins[k] = p
+	}
+	out.Permissions = append([]PermissionRule(nil), s.Permissions...)
+	out.AllowedFolders = append([]string(nil), s.AllowedFolders...)
+	out.Notifications.Sources = make(map[string]bool, len(s.Notifications.Sources))
+	for k, v := range s.Notifications.Sources {
+		out.Notifications.Sources[k] = v
+	}
+	if s.Budget != nil {
+		b := *s.Budget
+		out.Budget = &b
+	}
+	return out
 }
 
 // ProviderConfig décrit un fournisseur de modèles. La clé n'y figure jamais :

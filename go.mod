@@ -6,6 +6,7 @@ require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.13.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/wailsapp/wails/v3 v3.1.0
+	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/tools v0.53.0
 )
 
