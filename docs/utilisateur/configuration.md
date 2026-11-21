@@ -109,8 +109,10 @@ permissions change; every change is saved to the file and applies at once.
 - **General**: the interface language (system, English, French).
 - **Providers and models**: the default model, and one card per provider
   (Anthropic, OpenAI, OpenRouter, LM Studio, Ollama). An API key is saved to the
-  system keychain; only its end is shown afterwards (`sk-ant-••••7f3a`). List
-  the models you want to use, one per line.
+  system keychain; only its end is shown afterwards (`sk-ant-••••7f3a`). The
+  address starts from the provider's usual one (`http://localhost:11434/v1`
+  for Ollama); change it when the server is elsewhere. List the models you
+  want to use, one per line.
 - **Permissions**: for each tool or pattern, Automatic, Ask or Forbidden.
   The most specific rule wins; in a conversation with external content,
   everything asks for validation whatever the rule.

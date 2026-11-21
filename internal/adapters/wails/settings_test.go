@@ -105,6 +105,29 @@ func TestProvidersAndKeys(t *testing.T) {
 	}
 }
 
+func TestSaveProviderURL(t *testing.T) {
+	svc, store, _, _ := newSettings(t)
+	if err := svc.SaveProviderURL("ollama", "http://192.168.1.8:11434/v1/"); err != nil {
+		t.Fatal(err)
+	}
+	p := store.Current().Providers
+	if len(p) != 1 || p[0].ID != "ollama" || p[0].BaseURL != "http://192.168.1.8:11434/v1" || !p[0].Local {
+		t.Fatalf("config %+v", p)
+	}
+	if code(svc.SaveProviderURL("ollama", "nas:11434")) != errcode.SettingsInvalidURL {
+		t.Error("invalid address accepted")
+	}
+	if store.Current().Providers[0].BaseURL != "http://192.168.1.8:11434/v1" {
+		t.Error("invalid address was saved")
+	}
+	if code(svc.SaveProviderURL("ollama", "")) != errcode.SettingsInvalidURL {
+		t.Error("empty address accepted for an OpenAI-compatible provider")
+	}
+	if code(svc.SaveProviderURL("mystery", "http://localhost:1")) != errcode.SettingsUnknownProvider {
+		t.Error("unknown provider accepted")
+	}
+}
+
 func TestOpenAIKeyEnablesTheProvider(t *testing.T) {
 	ctx := context.Background()
 	svc, store, secrets, _ := newSettings(t)

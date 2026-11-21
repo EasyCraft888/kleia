@@ -28,6 +28,7 @@ export const saveSettings = {
   defaultModel: (name: string) => SettingsService.SaveDefaultModel(name),
   providerModels: (id: string, models: string[]) => SettingsService.SaveProviderModels(id, models),
   providerKey: (id: string, key: string) => SettingsService.SaveProviderKey(id, key),
+  providerURL: (id: string, url: string) => SettingsService.SaveProviderURL(id, url),
 }
 
 export async function listModules(): Promise<ModuleView[]> {

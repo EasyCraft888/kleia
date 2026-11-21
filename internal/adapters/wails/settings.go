@@ -2,6 +2,7 @@ package wails
 
 import (
 	"context"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -257,6 +258,43 @@ func (s *SettingsService) SaveProviderModels(id string, models []string) error {
 		}
 	}
 	return s.save(settings)
+}
+
+// SaveProviderURL replaces a provider's address. An OpenAI-compatible
+// provider needs one; an empty address clears an Anthropic override.
+// The provider is enabled.
+func (s *SettingsService) SaveProviderURL(id, raw string) error {
+	settings := s.store.Current()
+	p, err := s.provider(&settings, id)
+	if err != nil {
+		return err
+	}
+	base, err := normalizeBaseURL(raw)
+	if err != nil {
+		return fail(err)
+	}
+	if p.Kind == "openai" && base == "" {
+		return fail(errcode.New(errcode.SettingsInvalidURL))
+	}
+	p.BaseURL = base
+	return s.save(settings)
+}
+
+// normalizeBaseURL accepts an absolute http or https URL, or an empty
+// string. A trailing slash and a fragment are dropped. Credentials in the
+// URL are refused: they would be written into the configuration file.
+func normalizeBaseURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
+		return "", errcode.New(errcode.SettingsInvalidURL)
+	}
+	u.Fragment = ""
+	u.Path = strings.TrimRight(u.Path, "/")
+	return u.String(), nil
 }
 
 // SaveProviderKey writes a provider's API key to the system keychain; the

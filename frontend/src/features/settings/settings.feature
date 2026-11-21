@@ -15,6 +15,11 @@ Feature: Settings
     When I save the key "sk-or-v1-secret" for "OpenRouter"
     Then the key of "openrouter" is sent to the keychain
 
+  Scenario: override a provider address
+    When I open the section "Providers and models"
+    And I set the address of "Ollama" to "http://nas.local:11434/v1"
+    Then the address of "ollama" is saved as "http://nas.local:11434/v1"
+
   Scenario: change the rule of a permission
     When I open the section "Permissions"
     Then the reminder "In a tainted conversation, everything goes through validation, whatever the rule." is shown
