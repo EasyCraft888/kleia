@@ -105,6 +105,7 @@ type Budget struct {
 	Spent    float64
 	Currency string
 	Month    string // AAAA-MM
+	Unpriced int    // exchanges whose cost is unknown, not in Spent
 }
 
 // Tracker enregistre la consommation et alerte au dépassement du budget.
@@ -192,31 +193,43 @@ func (t *Tracker) checkBudget(ctx context.Context) error {
 func (t *Tracker) Budget(ctx context.Context) (Budget, error) {
 	now := t.now()
 	month := now.Format("2006-01")
-	s := t.settings()
-	b := Budget{State: BudgetNone, Month: month}
-	if s.Budget != nil {
-		b.Limit, b.Currency = s.Budget.MonthlyLimit, s.Budget.Currency
-	}
 	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 	totals, err := t.ledger.UsageTotals(ctx, ports.UsageQuery{Group: ports.GroupMonth, From: start, To: start.AddDate(0, 1, 0)})
 	if err != nil {
-		return b, fmt.Errorf("cost : %w", err)
+		return Budget{State: BudgetNone, Month: month}, fmt.Errorf("cost : %w", err)
 	}
+	var spent float64
+	var unpriced int
 	for _, tot := range totals {
-		b.Spent += tot.Cost
+		spent += tot.Cost
+		unpriced += tot.Unpriced
 	}
-	if b.Limit <= 0 {
-		return b, nil
+	return t.budget(month, spent, unpriced), nil
+}
+
+// budget is the budget of a month given what was spent.
+func (t *Tracker) budget(month string, spent float64, unpriced int) Budget {
+	b := Budget{Month: month, Spent: spent, Unpriced: unpriced}
+	if s := t.settings(); s.Budget != nil {
+		b.Limit, b.Currency = s.Budget.MonthlyLimit, s.Budget.Currency
 	}
+	b.State = state(b.Limit, b.Spent)
+	return b
+}
+
+// state is the budget state of an amount spent against a limit (none when
+// no positive limit is set).
+func state(limit, spent float64) BudgetState {
 	switch {
-	case b.Spent >= b.Limit:
-		b.State = BudgetExceeded
-	case b.Spent >= b.Limit*WarningRatio:
-		b.State = BudgetWarning
+	case limit <= 0:
+		return BudgetNone
+	case spent >= limit:
+		return BudgetExceeded
+	case spent >= limit*WarningRatio:
+		return BudgetWarning
 	default:
-		b.State = BudgetOK
+		return BudgetOK
 	}
-	return b, nil
 }
 
 // Totals renvoie la consommation regroupée.

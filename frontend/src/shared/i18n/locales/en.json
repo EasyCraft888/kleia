@@ -18,6 +18,9 @@
       "failed": "The model provider returned an error.",
       "not_configured": "No model is configured. Add a provider in the settings."
     },
+    "costs": {
+      "invalid_month": "The month “{{month}}” is not valid."
+    },
     "conversation": {
       "not_found": "This conversation no longer exists."
     },

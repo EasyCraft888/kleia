@@ -85,10 +85,7 @@ func (s *ModelService) SetModel(ctx context.Context, id, provider, model string)
 
 // Usage returns the tokens and cost of a conversation.
 func (s *ModelService) Usage(ctx context.Context, id string) (ConversationUsage, error) {
-	out := ConversationUsage{Currency: DefaultCurrency}
-	if b := s.settings().Budget; b != nil && b.Currency != "" {
-		out.Currency = b.Currency
-	}
+	out := ConversationUsage{Currency: currency(s.settings())}
 	totals, err := s.usage.Totals(ctx, ports.UsageQuery{Group: ports.GroupConversation})
 	if err != nil {
 		return out, fail(err)

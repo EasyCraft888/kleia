@@ -3,7 +3,6 @@ package acceptance_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -73,23 +72,14 @@ type costsWorld struct {
 	refusal  error
 }
 
-// errCostScreenMissing marks the binding E7-11 has not delivered yet:
-// wails.NewCostService(tracker *cost.Tracker, conversations
-// ports.ConversationStore, settings func() ports.Settings) and its
-// Summary(ctx context.Context, month string) (wails.CostSummary, error).
-var errCostScreenMissing = errors.New("wails.CostService not delivered (E7-11)")
-
-// call is the only place the steps reach the costs screen's binding. Once
-// wails.NewCostService exists, its body becomes:
-//
-//	svc := wails.NewCostService(w.tracker, w.store, w.current)
-//	out, err := svc.Summary(context.Background(), month)
-//	if err != nil {
-//		return nil, err
-//	}
-//	return json.Marshal(out)
+// call is the only place the steps reach the costs screen's binding.
 func (w *costsWorld) call(month string) ([]byte, error) {
-	return nil, fmt.Errorf("%q: %w", month, errCostScreenMissing)
+	svc := wails.NewCostService(w.tracker, w.store, w.current)
+	out, err := svc.Summary(context.Background(), month)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(out)
 }
 
 func (w *costsWorld) current() ports.Settings { return w.settings }

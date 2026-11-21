@@ -35,6 +35,9 @@ const (
 	GroupMonth        UsageGroup = "month" // AAAA-MM
 	GroupProvider     UsageGroup = "provider"
 	GroupModel        UsageGroup = "model"
+	// GroupConversationModel groups by conversation, provider and model: Key
+	// is the conversation ID, Provider and Model are set.
+	GroupConversationModel UsageGroup = "conversation_model"
 )
 
 // UsageQuery sélectionne une période et un regroupement. Des bornes nulles ne
@@ -47,7 +50,10 @@ type UsageQuery struct {
 
 // UsageTotal est la consommation d'un groupe.
 type UsageTotal struct {
-	Key          string
+	Key string
+	// Provider and Model are set only for GroupConversationModel.
+	Provider     string
+	Model        string
 	InputTokens  int
 	OutputTokens int
 	Cost         float64

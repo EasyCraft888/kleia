@@ -18,6 +18,9 @@
       "failed": "Le fournisseur du modèle a renvoyé une erreur.",
       "not_configured": "Aucun modèle n'est configuré. Ajoutez un fournisseur dans les réglages."
     },
+    "costs": {
+      "invalid_month": "Le mois « {{month}} » n’est pas valide."
+    },
     "conversation": {
       "not_found": "Cette conversation n'existe plus."
     },
