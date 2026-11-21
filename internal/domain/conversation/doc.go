@@ -1,2 +1,3 @@
-// Package conversation définit Conversation, Message, Part et l'état de contamination.
+// Package conversation manipule l'historique d'une conversation : messages en
+// parties, provenance et état contaminé.
 package conversation
