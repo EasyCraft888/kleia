@@ -15,6 +15,7 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "useDefineForClassFields": true,
+    "paths": { "@/*": ["./src/*"] },
 
     "strict": true,
     "noImplicitAny": true,
@@ -30,5 +31,5 @@
     "allowUnusedLabels": false,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src", "bindings"]
+  "include": ["src"]
 }

@@ -44,5 +44,18 @@ task check    # lint + tests + build, comme la CI
 
 Règle centrale : le domaine n'importe que les ports, jamais les adaptateurs.
 
+### Frontend
+
+`frontend/src` est organisé par features : `app/` (shell et composition),
+`features/<nom>/` (`components/`, `hooks/`, `api/`, `model/`, `index.ts`),
+`shared/` (`ui/`, `lib/`, `types/`) et `bindings/` (généré par Wails).
+La règle ESLint `kleia/feature-boundaries` (`frontend/eslint-rules`) fait
+échouer le lint sur :
+
+- un import entre deux features ;
+- un import profond dans une feature au lieu de son `index.ts` ;
+- un import de `features` ou `app` depuis `shared` ;
+- un accès aux bindings ou au runtime Wails hors d'un dossier `api/`.
+
 La conception détaillée est dans
 [docs/Assistant de bureau – Spécifications fonctionnelles.md](docs/Assistant%20de%20bureau%20–%20Spécifications%20fonctionnelles.md).

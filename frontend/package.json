@@ -9,7 +9,8 @@
     "lint": "eslint --max-warnings 0 .",
     "build:dev": "pnpm run typecheck && pnpm run lint && vite build --minify false --mode development",
     "build": "pnpm run typecheck && pnpm run lint && vite build --mode production",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run"
   },
   "dependencies": {
     "@wailsio/runtime": "3.1.0",
@@ -28,6 +29,7 @@
     "jiti": "^2.7.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.2",
-    "vite": "^8.3.8"
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
   }
 }

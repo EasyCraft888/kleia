@@ -3,5 +3,5 @@
 .wails
 bin
 frontend/node_modules
-frontend/bindings
+frontend/src/bindings
 frontend/dist

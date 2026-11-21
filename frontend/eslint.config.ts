@@ -1,11 +1,15 @@
+import path from 'node:path'
 import js from '@eslint/js'
 import reactHooks from 'eslint-plugin-react-hooks'
 import { defineConfig } from 'eslint/config'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
+import featureBoundaries from './eslint-rules/feature-boundaries'
+
+const srcRoot = path.join(import.meta.dirname, 'src')
 
 export default defineConfig(
-  { ignores: ['dist', 'bindings', 'node_modules'] },
+  { ignores: ['dist', 'src/bindings', 'node_modules'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
@@ -33,5 +37,13 @@ export default defineConfig(
       '@typescript-eslint/ban-ts-comment': ['error', { 'ts-expect-error': 'allow-with-description' }],
     },
     linterOptions: { reportUnusedDisableDirectives: 'error' },
+  },
+  {
+    // Architecture par features : app → features → shared, bindings dans api/ uniquement.
+    files: ['src/**/*.{ts,tsx}'],
+    plugins: { kleia: { rules: { 'feature-boundaries': featureBoundaries } } },
+    rules: {
+      'kleia/feature-boundaries': ['error', { root: srcRoot }],
+    },
   },
 )

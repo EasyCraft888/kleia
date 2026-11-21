@@ -40,6 +40,7 @@ tasks:
     desc: Lance tous les tests
     cmds:
       - task: test:go
+      - task: test:frontend
 
   test:go:
     desc: Lance les tests Go
@@ -51,12 +52,28 @@ tasks:
     desc: Lance tous les linters
     cmds:
       - task: lint:go
+      - task: lint:frontend
 
   lint:go:
     desc: Analyse statique du code Go
     deps: [frontend:dist]
     cmds:
       - go vet ./...
+
+  test:frontend:
+    desc: Lance les tests du frontend
+    deps: [common:install:frontend:deps]
+    dir: frontend
+    cmds:
+      - pnpm test
+
+  lint:frontend:
+    desc: Vérifie les types et lance ESLint sur le frontend (frontières des features comprises)
+    deps: [common:install:frontend:deps, common:generate:bindings]
+    dir: frontend
+    cmds:
+      - pnpm run typecheck
+      - pnpm run lint
 
   check:
     desc: Lint, tests et build (ce que lance la CI)
