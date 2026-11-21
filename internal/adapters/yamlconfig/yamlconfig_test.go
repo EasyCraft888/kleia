@@ -43,6 +43,8 @@ notifications:
 budget:
   monthly_limit: 20
   currency: EUR
+pricing:
+  - {provider: anthropic, model: "claude-*", input: 3, output: 15}
 `
 
 func write(t *testing.T, content string) *yamlconfig.Store {
@@ -90,6 +92,9 @@ func TestLoadValidFile(t *testing.T) {
 	if s.Notifications.Native || !s.Notifications.Sources["email"] || s.Budget.MonthlyLimit != 20 {
 		t.Errorf("notifications %+v, budget %+v", s.Notifications, s.Budget)
 	}
+	if len(s.Pricing) != 1 || s.Pricing[0] != (ports.PriceRule{Provider: "anthropic", Model: "claude-*", InputPerM: 3, OutputPerM: 15}) {
+		t.Errorf("grille de prix = %+v", s.Pricing)
+	}
 }
 
 func TestMissingFileGivesDefaults(t *testing.T) {
@@ -110,6 +115,8 @@ func TestInvalidFileStartsInSafeMode(t *testing.T) {
 		"niveau invalide": {"permissions:\n  - {pattern: files.delete, level: toujours}\n", "niveau invalide"},
 		"version":         {"version: 9\n", "version 9"},
 		"budget négatif":  {"budget: {monthly_limit: -1}\n", "positif"},
+		"prix négatif":    {"providers:\n  - {id: a, kind: anthropic}\npricing:\n  - {provider: a, model: x, input: -1, output: 1}\n", "prix doivent être positifs"},
+		"prix orphelin":   {"pricing:\n  - {provider: b, model: x, input: 1, output: 1}\n", `fournisseur "b" inconnu`},
 		"référence clé":   {"providers:\n  - {id: a, kind: anthropic, api_key: 'ma clé'}\n", "référence vers le coffre-fort"},
 	}
 	for name, c := range cases {
@@ -148,9 +155,10 @@ func TestSettingsAreFrozen(t *testing.T) {
 	s.Modules["files"] = ports.ModuleConfig{}
 	s.AllowedFolders[0] = "/"
 	s.Budget.MonthlyLimit = 1e9
+	s.Pricing[0].InputPerM = 0
 	again := store.Current()
 	if again.Providers[0].ID != "anthropic" || again.Permissions[0].Level != ports.LevelAuto ||
-		!again.Modules["files"].Enabled || again.AllowedFolders[0] != "~/Documents" || again.Budget.MonthlyLimit != 20 {
+		!again.Modules["files"].Enabled || again.AllowedFolders[0] != "~/Documents" || again.Budget.MonthlyLimit != 20 || again.Pricing[0].InputPerM != 3 {
 		t.Errorf("la configuration chargée a été modifiée : %+v", again)
 	}
 }

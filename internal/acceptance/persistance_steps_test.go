@@ -15,6 +15,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
+	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -28,6 +29,10 @@ type persistWorld struct {
 	versions []int
 	results  []ports.ConversationSummary
 	elapsed  time.Duration
+
+	settings ports.Settings
+	tracker  *cost.Tracker
+	alerts   []ports.Notification
 
 	journal     *sqlite.Journal
 	journalOpts sqlite.JournalOptions
@@ -101,6 +106,47 @@ func (w *persistWorld) entries(ctx context.Context) ([]ports.JournalEntry, error
 	}
 	return e, nil
 }
+
+// Notify recueille les alertes : persistWorld sert de Notifier.
+func (w *persistWorld) Notify(_ context.Context, n ports.Notification) error {
+	w.alerts = append(w.alerts, n)
+	return nil
+}
+
+func (w *persistWorld) costs(ctx context.Context) (*cost.Tracker, error) {
+	if w.tracker != nil {
+		return w.tracker, nil
+	}
+	if err := w.open(ctx); err != nil {
+		return nil, err
+	}
+	t, err := cost.NewTracker(w.store, func() ports.Settings { return w.settings },
+		cost.WithNotifier(w), cost.WithClock(func() time.Time { return w.now }))
+	if err != nil {
+		return nil, fmt.Errorf("suivi des coûts : %w", err)
+	}
+	w.tracker = t
+	return t, nil
+}
+
+func (w *persistWorld) total(ctx context.Context, group ports.UsageGroup, key string) (ports.UsageTotal, error) {
+	t, err := w.costs(ctx)
+	if err != nil {
+		return ports.UsageTotal{}, err
+	}
+	totals, err := t.Totals(ctx, ports.UsageQuery{Group: group})
+	if err != nil {
+		return ports.UsageTotal{}, fmt.Errorf("totaux : %w", err)
+	}
+	for _, tot := range totals {
+		if tot.Key == key {
+			return tot, nil
+		}
+	}
+	return ports.UsageTotal{}, fmt.Errorf("aucune consommation pour %q : %+v", key, totals)
+}
+
+func euros(v float64) string { return strings.Replace(fmt.Sprintf("%.2f €", v), ".", ",", 1) }
 
 func (w *persistWorld) close() {
 	if w.journal != nil {
@@ -361,6 +407,76 @@ func initPersistence(sc *godog.ScenarioContext) {
 		}
 		if len(e) != n {
 			return fmt.Errorf("%d entrées, attendu %d", len(e), n)
+		}
+		return nil
+	})
+
+	sc.Step(`^la grille de prix suivante, en euros par million de tokens :$`, func(table *godog.Table) error {
+		for _, row := range table.Rows[1:] {
+			in, err1 := strconv.ParseFloat(row.Cells[2].Value, 64)
+			out, err2 := strconv.ParseFloat(row.Cells[3].Value, 64)
+			if err1 != nil || err2 != nil {
+				return fmt.Errorf("prix illisibles : %v", row.Cells)
+			}
+			p := row.Cells[0].Value
+			persist.settings.Providers = append(persist.settings.Providers, ports.ProviderConfig{ID: p, Kind: p})
+			persist.settings.Pricing = append(persist.settings.Pricing, ports.PriceRule{Provider: p, Model: row.Cells[1].Value, InputPerM: in, OutputPerM: out})
+		}
+		return nil
+	})
+	sc.Step(`^un fournisseur local "([^"]+)" à l'adresse "([^"]+)"$`, func(id, url string) {
+		persist.settings.Providers = append(persist.settings.Providers, ports.ProviderConfig{ID: id, Kind: "openai", BaseURL: url})
+	})
+	sc.Step(`^un budget mensuel de (\d+) €$`, func(limit int) {
+		persist.settings.Budget = &ports.BudgetConfig{MonthlyLimit: float64(limit), Currency: "EUR"}
+	})
+	sc.Step(`^la conversation "([^"]+)" consomme (\d+) tokens en entrée et (\d+) en sortie avec "([^"]+)" "([^"]+)"$`,
+		func(ctx context.Context, conv string, in, out int, provider, model string) error {
+			t, err := persist.costs(ctx)
+			if err != nil {
+				return err
+			}
+			if err := t.Record(ctx, ports.ConversationID(conv), provider, model, ports.Usage{InputTokens: in, OutputTokens: out}); err != nil {
+				return fmt.Errorf("enregistrement : %w", err)
+			}
+			return nil
+		})
+	sc.Step(`^la consommation de "([^"]+)" est de (\d+) tokens en entrée et (\d+) en sortie$`, func(ctx context.Context, provider string, in, out int) error {
+		tot, err := persist.total(ctx, ports.GroupProvider, provider)
+		if err != nil {
+			return err
+		}
+		if tot.InputTokens != in || tot.OutputTokens != out {
+			return fmt.Errorf("%d tokens en entrée et %d en sortie", tot.InputTokens, tot.OutputTokens)
+		}
+		return nil
+	})
+	sc.Step(`^la consommation du modèle "([^"]+)" coûte (.+)$`, func(ctx context.Context, model, want string) error {
+		tot, err := persist.total(ctx, ports.GroupModel, model)
+		if err != nil {
+			return err
+		}
+		if got := euros(tot.Cost); got != want || tot.Unpriced != 0 {
+			return fmt.Errorf("coût %s (%d échanges sans prix), attendu %s", got, tot.Unpriced, want)
+		}
+		return nil
+	})
+	sc.Step(`^aucune alerte de budget n'est envoyée$`, func() error {
+		if len(persist.alerts) != 0 {
+			return fmt.Errorf("alertes : %+v", persist.alerts)
+		}
+		return nil
+	})
+	sc.Step(`^une seule alerte de budget est envoyée$`, func() error {
+		if len(persist.alerts) != 1 || persist.alerts[0].Source != "budget" {
+			return fmt.Errorf("alertes : %+v", persist.alerts)
+		}
+		return nil
+	})
+	sc.Step(`^l'alerte ne mentionne que les montants$`, func() error {
+		a := persist.alerts[0]
+		if strings.Contains(a.Title+a.Body, "Relances") || strings.Contains(a.Body, "claude") || !strings.Contains(a.Body, "EUR") {
+			return fmt.Errorf("alerte : %q / %q", a.Title, a.Body)
 		}
 		return nil
 	})

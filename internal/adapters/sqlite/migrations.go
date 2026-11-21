@@ -64,4 +64,21 @@ END;
 INSERT INTO conversations_fts (conversations_fts) VALUES ('rebuild');
 INSERT INTO messages_fts (messages_fts) VALUES ('rebuild');
 `},
+	{name: "consommation", sql: `
+CREATE TABLE usage (
+	id            INTEGER PRIMARY KEY,
+	at            INTEGER NOT NULL,
+	day           TEXT    NOT NULL, -- AAAA-MM-JJ, heure locale de l'échange
+	conversation  TEXT    NOT NULL DEFAULT '',
+	provider      TEXT    NOT NULL,
+	model         TEXT    NOT NULL,
+	local         INTEGER NOT NULL DEFAULT 0,
+	input_tokens  INTEGER NOT NULL,
+	output_tokens INTEGER NOT NULL,
+	cost          REAL    NOT NULL,
+	priced        INTEGER NOT NULL
+);
+CREATE INDEX usage_at ON usage (at);
+CREATE INDEX usage_conversation ON usage (conversation);
+`},
 }

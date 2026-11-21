@@ -23,6 +23,9 @@ type Settings struct {
 	AllowedFolders []string
 	Notifications  NotificationSettings
 	Budget         *BudgetConfig
+	// Pricing est la grille de prix des modèles, modifiable par
+	// l'utilisateur : les tarifs changent.
+	Pricing []PriceRule
 	// SafeMode indique une configuration de secours : le fichier était
 	// invalide, rien n'est activé et tout est à confirmer.
 	SafeMode bool
@@ -58,6 +61,7 @@ func (s Settings) Clone() Settings {
 		b := *s.Budget
 		out.Budget = &b
 	}
+	out.Pricing = append([]PriceRule(nil), s.Pricing...)
 	return out
 }
 
@@ -69,6 +73,9 @@ type ProviderConfig struct {
 	BaseURL string
 	APIKey  SecretRef
 	Models  []string
+	// Local indique un modèle exécuté sur la machine ou le réseau local
+	// (LM Studio…) : coût nul. Une adresse de bouclage est toujours locale.
+	Local bool
 }
 
 // ModuleConfig est la configuration d'un module intégré.
@@ -112,6 +119,16 @@ type NotificationSettings struct {
 type BudgetConfig struct {
 	MonthlyLimit float64
 	Currency     string
+}
+
+// PriceRule donne le prix d'un modèle, en unités de la devise du budget par
+// million de tokens. Model vaut un nom exact, un préfixe suivi de « * »
+// (claude-*) ou « * ».
+type PriceRule struct {
+	Provider   string
+	Model      string
+	InputPerM  float64
+	OutputPerM float64
 }
 
 // ConfigChange signale une nouvelle version de la configuration. External
