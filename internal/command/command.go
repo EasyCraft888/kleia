@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"regexp"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -32,6 +34,7 @@ type Command struct {
 	handler Handler
 	spec    Spec
 	effects Effects
+	schema  *jsonschema.Schema
 }
 
 // Wrap vérifie la déclaration d'un handler et l'enveloppe dans une Command.
@@ -48,12 +51,16 @@ func (c *Core) Wrap(h Handler) (*Command, error) {
 	if !effects.valid() {
 		return nil, fmt.Errorf("command : %s : effets non déclarés", spec.Name)
 	}
-	return &Command{core: c, handler: h, spec: spec, effects: effects}, nil
+	schema, err := compileSchema(spec.Name, spec.InputSchema)
+	if err != nil {
+		return nil, fmt.Errorf("command : %s : %w", spec.Name, err)
+	}
+	return &Command{core: c, handler: h, spec: spec, effects: effects, schema: schema}, nil
 }
 
 // Valid indique si la Command a été construite par le cœur.
 func (c *Command) Valid() bool {
-	return c != nil && c.core != nil && c.handler != nil
+	return c != nil && c.core != nil && c.handler != nil && c.schema != nil
 }
 
 // Name renvoie le nom de l'outil.
@@ -117,10 +124,26 @@ func (c *Command) Execute(ctx context.Context, _ Invocation, args json.RawMessag
 	if !c.Valid() {
 		return Result{Status: StatusFailed, Note: ErrInvalidCommand.Error()}, ErrInvalidCommand
 	}
+	// 2. Validation des arguments, avant toute autre étape.
+	args = normalizeArgs(args)
+	if err := c.validate(args); err != nil {
+		return issue(StatusInvalidArgs, err)
+	}
 	out, err := c.handler.Run(ctx, args)
 	if err != nil {
-		// L'échec du handler est une issue renvoyée au modèle, pas une erreur d'exécution.
-		return Result{Status: StatusFailed, Note: err.Error()}, nil //nolint:nilerr // voir ci-dessus
+		return issue(StatusFailed, err)
 	}
 	return Result{Status: StatusSuccess, Output: out, Untrusted: c.effects.Output == Untrusted}, nil
+}
+
+// validate vérifie des arguments contre le schéma de l'outil. Elle sert aussi
+// à revalider les arguments modifiés par l'utilisateur.
+func (c *Command) validate(args json.RawMessage) error {
+	return validateArgs(c.schema, args)
+}
+
+// issue transforme une erreur de l'appel en résultat renvoyé au modèle : ce
+// n'est pas une erreur d'exécution de la Command.
+func issue(status Status, err error) (Result, error) {
+	return Result{Status: status, Note: err.Error()}, nil
 }
