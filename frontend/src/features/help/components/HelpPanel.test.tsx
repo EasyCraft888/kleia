@@ -1,6 +1,7 @@
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderInLocale } from '@/shared/i18n/testing'
 import { HelpPanel } from './HelpPanel'
 
 describe('HelpPanel', () => {
@@ -10,7 +11,7 @@ describe('HelpPanel', () => {
 
   it('ouvre la page choisie dans le sommaire et la marque comme courante', async () => {
     const user = userEvent.setup()
-    render(<HelpPanel />)
+    renderInLocale(<HelpPanel />, 'fr')
     const sommaire = screen.getByRole('navigation', { name: "Sommaire de l'aide" })
 
     await user.click(within(sommaire).getByRole('button', { name: 'Valider les actions' }))
@@ -28,7 +29,7 @@ describe('HelpPanel', () => {
   it("suit un lien vers la section d'une autre page sans quitter l'aide", async () => {
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
     const user = userEvent.setup()
-    render(<HelpPanel />)
+    renderInLocale(<HelpPanel />, 'fr')
 
     await user.click(screen.getByRole('link', { name: 'Configuration' }))
 

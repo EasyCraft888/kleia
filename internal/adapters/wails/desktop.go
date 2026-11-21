@@ -20,9 +20,23 @@ type Desktop struct {
 	tray   *application.SystemTray
 }
 
+// Services are the services bound to the frontend. A nil service is not
+// bound.
+type Services struct {
+	Preferences *PreferencesService
+}
+
+func (s Services) bind() []application.Service {
+	var out []application.Service
+	if s.Preferences != nil {
+		out = append(out, application.NewService(s.Preferences))
+	}
+	return out
+}
+
 // NewDesktop crée l'application, la fenêtre principale et l'icône de la barre
 // système. frontend doit contenir le build du frontend (index.html à la racine).
-func NewDesktop(frontend fs.FS) (*Desktop, error) {
+func NewDesktop(frontend fs.FS, services Services) (*Desktop, error) {
 	dist, err := fs.Sub(frontend, "frontend/dist")
 	if err != nil {
 		return nil, fmt.Errorf("ressources du frontend : %w", err)
@@ -31,6 +45,7 @@ func NewDesktop(frontend fs.FS) (*Desktop, error) {
 	app := application.New(application.Options{
 		Name:        AppName,
 		Description: "Assistant de bureau",
+		Services:    services.bind(),
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(dist),
 		},

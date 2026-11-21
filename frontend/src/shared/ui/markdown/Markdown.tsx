@@ -1,6 +1,7 @@
 import { memo, type MouseEvent } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { useTranslation } from '@/shared/i18n'
 import { rehypeHeadingIds } from './headingIds'
 import './markdown.css'
 
@@ -33,6 +34,7 @@ export const Markdown = memo(function Markdown({
   resolveImage,
   headingIds = false,
 }: MarkdownProps) {
+  const { t } = useTranslation()
   const components: Components = {
     a({ href, children: label }) {
       if (href === undefined || href === '') {
@@ -53,7 +55,7 @@ export const Markdown = memo(function Markdown({
       if (url === undefined) {
         return (
           <span className="md-image-blocked" title={typeof src === 'string' ? src : undefined}>
-            [image{alt ? ` : ${alt}` : ''}]
+            {alt ? t('markdown.imageBlockedWithAlt', { alt }) : t('markdown.imageBlocked')}
           </span>
         )
       }

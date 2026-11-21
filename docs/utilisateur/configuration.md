@@ -90,3 +90,12 @@ pricing:
 - Les modèles locaux ne coûtent rien : un fournisseur joint par `localhost`
   l'est automatiquement ; pour un serveur de votre réseau, ajoutez
   `local: true` au fournisseur. Leurs tokens restent comptés.
+
+## Interface language
+
+Kleia is available in English and French. It follows the language of your
+system; to choose another one, set it in the file:
+
+```yaml
+language: fr   # or en; remove the line to follow the system
+```

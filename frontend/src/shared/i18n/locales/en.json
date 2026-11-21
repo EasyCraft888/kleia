@@ -1,0 +1,9 @@
+{
+  "help": {
+    "toc": "Help contents"
+  },
+  "markdown": {
+    "imageBlocked": "[image]",
+    "imageBlockedWithAlt": "[image: {{alt}}]"
+  }
+}

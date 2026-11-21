@@ -8,7 +8,7 @@ describe('App', () => {
 
     const main = screen.getByRole('main')
     expect(main).toBeInTheDocument()
-    expect(screen.getByRole('navigation', { name: "Sommaire de l'aide" })).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Help contents' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Bienvenue dans Kleia' })).toBeVisible()
   })
 })

@@ -1,10 +1,11 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber'
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { expect, vi } from 'vitest'
+import { renderInLocale } from '@/shared/i18n/testing'
 import { HelpPanel } from './components/HelpPanel'
 
-const feature = await loadFeature('./aide.feature')
+const feature = await loadFeature('./aide.feature', { language: 'fr' })
 
 describeFeature(feature, ({ BeforeEachScenario, AfterEachScenario, Scenario }) => {
   let user: UserEvent
@@ -20,7 +21,7 @@ describeFeature(feature, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
 
   Scenario('ouvrir une page depuis le sommaire', ({ Given, When, Then, And }) => {
     Given("l'aide est ouverte sur la page d'accueil", () => {
-      render(<HelpPanel />)
+      renderInLocale(<HelpPanel />, 'fr')
       expect(screen.getByRole('heading', { level: 1, name: 'Bienvenue dans Kleia' })).toBeVisible()
     })
     When('je choisis « Valider les actions » dans le sommaire', async () => {
@@ -46,7 +47,7 @@ describeFeature(feature, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
         scrolled.push(this)
       })
-      render(<HelpPanel />)
+      renderInLocale(<HelpPanel />, 'fr')
       expect(screen.getByRole('heading', { level: 1, name: 'Bienvenue dans Kleia' })).toBeVisible()
     })
     When('je clique sur le lien « Configuration »', async () => {

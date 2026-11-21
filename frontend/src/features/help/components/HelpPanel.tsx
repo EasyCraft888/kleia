@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from '@/shared/i18n'
 import { Markdown } from '@/shared/ui/markdown'
 import { openExternal } from '../api/openExternal'
 import { findPage, HOME, pages, resolveHelpLink, type HelpTarget } from '../model/pages'
@@ -14,6 +15,7 @@ export interface HelpPanelProps {
 
 /** Guide utilisateur : sommaire et page courante. */
 export function HelpPanel({ initialTarget = { page: HOME } }: HelpPanelProps) {
+  const { t } = useTranslation()
   const [target, setTarget] = useState<HelpTarget>(initialTarget)
   const contentRef = useRef<HTMLElement>(null)
   const page = findPage(target.page) ?? findPage(HOME)
@@ -51,7 +53,7 @@ export function HelpPanel({ initialTarget = { page: HOME } }: HelpPanelProps) {
 
   return (
     <div className="help">
-      <nav className="help-nav" aria-label="Sommaire de l'aide">
+      <nav className="help-nav" aria-label={t('help.toc')}>
         <ul>
           {pages.map((entry) => (
             <li key={entry.slug}>

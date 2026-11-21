@@ -348,6 +348,7 @@ type file struct {
 	Notifications  *notificationsFile    `yaml:"notifications,omitempty"`
 	Budget         *budgetFile           `yaml:"budget,omitempty"`
 	Pricing        []priceFile           `yaml:"pricing,omitempty"`
+	Language       string                `yaml:"language,omitempty"`
 }
 
 type providerFile struct {
@@ -503,6 +504,12 @@ func (f *file) validate() (ports.Settings, []string) {
 			add("%s : les prix doivent être positifs", where)
 		}
 		out.Pricing = append(out.Pricing, ports.PriceRule{Provider: p.Provider, Model: p.Model, InputPerM: p.Input, OutputPerM: p.Output})
+	}
+	switch f.Language {
+	case "", "en", "fr":
+		out.Language = f.Language
+	default:
+		add("language : %q non gérée (en ou fr ; absente : langue du système)", f.Language)
 	}
 	return out, problems
 }

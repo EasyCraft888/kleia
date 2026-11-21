@@ -26,6 +26,9 @@ type Settings struct {
 	// Pricing est la grille de prix des modèles, modifiable par
 	// l'utilisateur : les tarifs changent.
 	Pricing []PriceRule
+	// Language is the interface language override: "" follows the system
+	// language, otherwise a supported locale ("en", "fr").
+	Language string
 	// SafeMode indique une configuration de secours : le fichier était
 	// invalide, rien n'est activé et tout est à confirmer.
 	SafeMode bool

@@ -6,11 +6,11 @@ import { setVitestCucumberConfiguration } from '@amiceli/vitest-cucumber'
 import { cleanup } from '@testing-library/react'
 import { afterEach } from 'vitest'
 
-// Les fichiers .feature sont écrits en français (Fonctionnalité, Scénario,
-// Étant donné, Quand, Alors). vitest-cucumber ignore l'en-tête
-// « # language: fr » (simple commentaire pour les éditeurs) : la langue se
-// fixe ici, une fois pour tous les tests.
-setVitestCucumberConfiguration({ language: 'fr', predefinedSteps: [], mappedExamples: {} })
+// .feature files are written in English (ADR 0008). vitest-cucumber ignores
+// the "# language:" header (a comment for editors): the language is set here
+// once for all tests. Features still in French (until E14) pass
+// `{ language: 'fr' }` to loadFeature.
+setVitestCucumberConfiguration({ language: 'en', predefinedSteps: [], mappedExamples: {} })
 
 // jsdom ne fait aucune mise en page : scrollIntoView n'existe pas. Les tests
 // qui en dépendent l'espionnent avec vi.spyOn.

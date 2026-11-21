@@ -73,6 +73,7 @@ export default withMermaid(
               { text: '0006 – Doc utilisateur embarquée', link: '/adr/0006-documentation-utilisateur-embarquee' },
               { text: '0007 – Stratégie de tests', link: '/adr/0007-strategie-de-tests' },
               { text: '0008 – English as the repository language', link: '/adr/0008-english-repository-language' },
+              { text: '0010 – i18next for translations', link: '/adr/0010-i18n-library' },
             ],
           },
         ],

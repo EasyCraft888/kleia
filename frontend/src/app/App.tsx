@@ -1,8 +1,10 @@
 import { HelpPanel } from '@/features/help'
+import { useLanguagePreference } from '@/features/settings'
 
-// En attendant le shell de l'interface (E7), l'aide occupe la fenêtre ; elle
-// rejoindra ensuite le panneau droit.
+// Until the interface shell (E7-1), the help fills the window; it will then
+// move to the right panel.
 export function App() {
+  useLanguagePreference()
   return (
     <main style={{ height: '100vh' }}>
       <HelpPanel />

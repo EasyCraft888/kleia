@@ -11,6 +11,44 @@ never text. See [ADR 0008](../adr/0008-english-repository-language.md).
 Some existing content is still in French; epic E14 translates it area by
 area. Don't translate it as a side effect of an unrelated change.
 
+## Adding a label
+
+Every user-facing string lives in the frontend locales
+(`frontend/src/shared/i18n/locales/`), never in a component
+([ADR 0010](../adr/0010-i18n-library.md)):
+
+1. add the key to `en.json` (source locale), grouped by feature
+   (`chat.composer.placeholder`);
+2. add the same key to `fr.json` with the French wording of the mockups;
+3. render it with `t()`:
+
+```tsx
+import { useTranslation } from '@/shared/i18n'
+
+const { t } = useTranslation()
+return <button aria-label={t('shell.newConversation')}>…</button>
+```
+
+Parameters are interpolated with double curly braces in the locale files
+and passed to `t()`:
+
+```json
+{ "validation": { "counter": "{{n}} of {{total}} pending" } }
+```
+
+```tsx
+t('validation.counter', { n: 1, total: 2 })
+```
+
+Numbers, amounts and dates are formatted with `Intl` in the active locale.
+
+`pnpm test` fails when `fr.json` lacks a key of `en.json`; `pnpm lint` fails
+on literal text in JSX or in `aria-*`, `title`, `placeholder`, `alt` and
+`label` (rule `kleia/no-literal-ui-text`). A test renders a component in a
+given locale with `renderInLocale(<Component />, 'fr')` from
+`@/shared/i18n/testing`. The interface follows the system language unless
+`language: en` or `language: fr` is set in `config.yaml`.
+
 ## Tickets and commits
 
 Work is split into tickets: a ticket `E<epic>-<ticket>` is a deliverable,
