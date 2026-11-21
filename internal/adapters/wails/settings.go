@@ -70,6 +70,7 @@ var knownProviders = []ports.ProviderConfig{
 	{ID: "openai", Kind: "openai", BaseURL: openai.APIURL, APIKey: "provider/openai"},
 	{ID: "openrouter", Kind: "openai", BaseURL: openai.OpenRouterURL, APIKey: "provider/openrouter"},
 	{ID: "lmstudio", Kind: "openai", BaseURL: openai.LMStudioURL, Local: true},
+	{ID: "ollama", Kind: "openai", BaseURL: openai.OllamaURL, Local: true},
 }
 
 // SettingsService is the only way to change the settings from the

@@ -31,10 +31,14 @@ providers:
   - id: lmstudio
     kind: openai
     base_url: http://localhost:1234/v1
+  - id: ollama
+    kind: openai
+    base_url: http://localhost:11434/v1
+    local: true
 ```
 
-- `kind: anthropic` pour Claude, `kind: openai` pour OpenAI, OpenRouter et
-  LM Studio (avec `base_url`).
+- `kind: anthropic` pour Claude, `kind: openai` pour OpenAI, OpenRouter,
+  LM Studio et Ollama (avec `base_url`).
 - `api_key` n'est **pas** la clé : c'est une référence vers le coffre-fort de
   votre système (Trousseau sur macOS, Gestionnaire d'identifiants sur Windows,
   Secret Service sur Linux). Kleia refuse une clé écrite en clair.
@@ -104,9 +108,9 @@ permissions change; every change is saved to the file and applies at once.
 
 - **General**: the interface language (system, English, French).
 - **Providers and models**: the default model, and one card per provider
-  (Anthropic, OpenAI, OpenRouter, LM Studio). An API key is saved to the system
-  keychain; only its end is shown afterwards (`sk-ant-••••7f3a`). List the
-  models you want to use, one per line.
+  (Anthropic, OpenAI, OpenRouter, LM Studio, Ollama). An API key is saved to the
+  system keychain; only its end is shown afterwards (`sk-ant-••••7f3a`). List
+  the models you want to use, one per line.
 - **Permissions**: for each tool or pattern, Automatic, Ask or Forbidden.
   The most specific rule wins; in a conversation with external content,
   everything asks for validation whatever the rule.

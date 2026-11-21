@@ -1,5 +1,5 @@
 // Package catalog builds the LLM ports of the providers configured in the
-// settings (Anthropic, OpenAI-compatible: OpenAI, OpenRouter, LM Studio), with
+// settings (Anthropic, OpenAI-compatible: OpenAI, OpenRouter, LM Studio, Ollama), with
 // retries, and resolves the default model.
 package catalog
 
