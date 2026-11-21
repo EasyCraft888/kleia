@@ -1,0 +1,113 @@
+package email
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// Mailbox reads one account's mail. It only looks: no implementation changes
+// the server's state (flags, folders, messages).
+type Mailbox interface {
+	// List returns the summaries of one mailbox, newest first.
+	List(ctx context.Context, q Query) ([]Summary, error)
+	// Get reads one message, by the ID a List returned.
+	Get(ctx context.Context, id MessageID) (Message, error)
+}
+
+// Security is how the connection to the mail server is encrypted. The empty
+// value means SecurityTLS.
+type Security string
+
+// Supported securities. There is no plaintext option.
+const (
+	SecurityTLS      Security = "tls"      // implicit TLS (port 993 style)
+	SecurityStartTLS Security = "starttls" // plaintext greeting, then STARTTLS
+)
+
+// Account is how to reach one mailbox. The password is a reference to the
+// secret store, never the password itself.
+type Account struct {
+	Host     string
+	Port     int
+	Security Security
+	Username string
+	Password ports.SecretRef
+}
+
+// Query selects the messages List returns.
+type Query struct {
+	// Mailbox is the folder to list; empty means the inbox.
+	Mailbox string
+	// Limit is the maximum number of summaries: 0 means DefaultLimit, it
+	// must not exceed MaxLimit.
+	Limit int
+}
+
+// Bounds of Query.Limit.
+const (
+	DefaultLimit = 20
+	MaxLimit     = 100
+)
+
+// MaxPartBytes is the size above which the text or the HTML of a message is
+// cut (Message.Truncated).
+const MaxPartBytes = 1 << 20
+
+// MessageID identifies a message within an account. It is opaque: only the
+// adapter that produced it can read it.
+type MessageID string
+
+// Address is a mail address with its optional display name.
+type Address struct {
+	Name  string
+	Email string
+}
+
+// Summary is a message as listed.
+type Summary struct {
+	ID             MessageID
+	From           Address
+	Subject        string
+	Date           time.Time
+	Seen           bool
+	HasAttachments bool
+}
+
+// Message is a message as read: headers decoded, text and HTML in UTF-8,
+// attachments described but never downloaded.
+type Message struct {
+	ID      MessageID
+	From    Address
+	To      []Address
+	Cc      []Address
+	Subject string
+	Date    time.Time
+	Text    string
+	// HTML is returned as sent, never sanitized here.
+	HTML string
+	// Truncated is set when Text or HTML was cut at MaxPartBytes.
+	Truncated   bool
+	Attachments []Attachment
+}
+
+// Attachment describes an attached file. Size is the size announced by the
+// server, which may be the encoded size.
+type Attachment struct {
+	Name        string
+	ContentType string
+	Size        int64
+}
+
+// Errors of the port. Implementations wrap them with %w.
+var (
+	ErrInvalidAccount   = errors.New("email: invalid account")
+	ErrAuthFailed       = errors.New("email: authentication failed")
+	ErrUnreachable      = errors.New("email: server unreachable")
+	ErrTLS              = errors.New("email: secure connection failed")
+	ErrMessageNotFound  = errors.New("email: message not found")
+	ErrInvalidMessageID = errors.New("email: invalid message ID")
+	ErrInvalidQuery     = errors.New("email: invalid query")
+)
