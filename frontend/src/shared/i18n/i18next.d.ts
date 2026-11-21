@@ -8,5 +8,8 @@ declare module 'i18next' {
     defaultNS: 'translation'
     resources: { translation: typeof en }
     returnNull: false
+    // Error codes use underscores (agent.turn_limit): "_" is not a context
+    // separator.
+    contextSeparator: '§'
   }
 }

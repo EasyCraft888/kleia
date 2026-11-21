@@ -23,6 +23,9 @@ export function createI18n(lng: Locale): I18n {
     // React already escapes rendered values.
     interpolation: { escapeValue: false },
     returnNull: false,
+    // Error codes use underscores (agent.turn_limit): "_" is not a context
+    // separator. Plurals keep the default suffixes (_one, _other).
+    contextSeparator: '§',
   })
   return instance
 }

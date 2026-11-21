@@ -46,6 +46,8 @@ func NewDesktop(frontend fs.FS, services Services) (*Desktop, error) {
 		Name:        AppName,
 		Description: "Assistant de bureau",
 		Services:    services.bind(),
+		// A failed call carries an error code, never Go error text (E7-12).
+		MarshalError: MarshalError,
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(dist),
 		},

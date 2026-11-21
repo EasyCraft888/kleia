@@ -5,5 +5,31 @@
   "markdown": {
     "imageBlocked": "[image]",
     "imageBlockedWithAlt": "[image : {{alt}}]"
+  },
+  "errors": {
+    "unknown": "Erreur inattendue ({{code}}).",
+    "internal": "Un problème est survenu. Les détails sont dans le journal.",
+    "cancelled": "Arrêté.",
+    "agent": {
+      "turn_limit": "L'assistant s'est arrêté après {{max}} étapes sans réponse finale.",
+      "busy": "L'assistant travaille déjà sur cette conversation."
+    },
+    "model": {
+      "failed": "Le fournisseur du modèle a renvoyé une erreur.",
+      "not_configured": "Aucun modèle n'est configuré. Ajoutez un fournisseur dans les réglages."
+    },
+    "conversation": {
+      "not_found": "Cette conversation n'existe plus."
+    },
+    "settings": {
+      "invalid": "Les réglages sont invalides et n'ont pas été enregistrés.",
+      "unsupported_language": "La langue « {{language}} » n'est pas disponible."
+    },
+    "command": {
+      "invalid_arguments": "Les arguments de l'outil sont invalides."
+    },
+    "approval": {
+      "not_found": "Cette validation n'est plus en attente."
+    }
   }
 }

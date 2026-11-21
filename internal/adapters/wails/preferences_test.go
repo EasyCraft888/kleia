@@ -6,6 +6,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
+	"github.com/easycraft/kleia/internal/errcode"
 )
 
 func TestLanguagePreference(t *testing.T) {
@@ -20,7 +21,8 @@ func TestLanguagePreference(t *testing.T) {
 	if got := prefs.Language(); got != "fr" {
 		t.Fatalf("language %q after override", got)
 	}
-	if err := prefs.SetLanguage("de"); err == nil {
-		t.Error("unsupported language saved")
+	err := prefs.SetLanguage("de")
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsUnsupportedLanguage || coded.Params["language"] != "de" {
+		t.Errorf("unsupported language: %v", err)
 	}
 }

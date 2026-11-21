@@ -88,6 +88,37 @@ et `shared/`. La règle ESLint `kleia/feature-boundaries`
 - un import de `features` ou `app` depuis `shared` ;
 - un accès aux bindings ou au runtime Wails hors d'un dossier `api/`.
 
+## Error codes at the Wails boundary
+
+The backend never sends human text to the interface. Every error that
+crosses the Wails boundary is a stable code of the catalogue
+`internal/errcode` with string parameters; the frontend maps it to the locale
+key `errors.<code>` (`frontend/src/shared/errors`).
+
+- A bound method returns its errors through `fail(err)`, and
+  `Options.MarshalError` sends `{ "code": …, "params": { … } }` as the cause
+  of the rejected call: the message itself is the code, never the Go text.
+- Events carry the same payload (`AgentEvent.error`).
+- `wails.Classify` gives known domain errors their code; any other error
+  becomes `internal` and is logged on the Go side.
+- The catalogue is exported to TypeScript as the `Code` enum of the
+  generated bindings. `TestCatalogueIsTranslated` fails when a code has no
+  `en` or `fr` translation; an unknown code shows a generic message with the
+  code and is logged.
+
+| Error reaching the interface | Code | Parameters |
+| --- | --- | --- |
+| user cancellation (`context.Canceled`) | `cancelled` | |
+| agent turn limit (`agent.TurnLimitError`) | `agent.turn_limit` | `max` |
+| model provider failure (`agent.ErrModel`) | `model.failed` | |
+| unknown conversation (`ports.ErrConversationNotFound`) | `conversation.not_found` | `id` |
+| unsupported interface language | `settings.unsupported_language` | `language` |
+| settings rejected on save (`yamlconfig.InvalidError`) | `settings.invalid` | |
+| anything else | `internal` | |
+
+A new code is added to `internal/errcode`, to `Catalogue()` and to both
+locale files.
+
 ## Organisation du dépôt
 
 | Dossier | Rôle |

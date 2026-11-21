@@ -5,5 +5,31 @@
   "markdown": {
     "imageBlocked": "[image]",
     "imageBlockedWithAlt": "[image: {{alt}}]"
+  },
+  "errors": {
+    "unknown": "Unexpected error ({{code}}).",
+    "internal": "Something went wrong. The details are in the logs.",
+    "cancelled": "Stopped.",
+    "agent": {
+      "turn_limit": "The assistant stopped after {{max}} steps without a final answer.",
+      "busy": "The assistant is already working on this conversation."
+    },
+    "model": {
+      "failed": "The model provider returned an error.",
+      "not_configured": "No model is configured. Add a provider in the settings."
+    },
+    "conversation": {
+      "not_found": "This conversation no longer exists."
+    },
+    "settings": {
+      "invalid": "The settings are invalid and were not saved.",
+      "unsupported_language": "The language “{{language}}” is not available."
+    },
+    "command": {
+      "invalid_arguments": "The tool arguments are invalid."
+    },
+    "approval": {
+      "not_found": "This validation is no longer pending."
+    }
   }
 }

@@ -1,8 +1,7 @@
 package wails
 
 import (
-	"fmt"
-
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -31,10 +30,15 @@ func (s *PreferencesService) Language() string {
 // SetLanguage stores the interface language override ("" for the system
 // language).
 func (s *PreferencesService) SetLanguage(language string) error {
+	switch language {
+	case "", "en", "fr":
+	default:
+		return fail(errcode.New(errcode.SettingsUnsupportedLanguage, "language", language))
+	}
 	settings := s.store.Current()
 	settings.Language = language
 	if err := s.store.Save(settings); err != nil {
-		return fmt.Errorf("preferences: %w", err)
+		return fail(errcode.Wrap(errcode.SettingsInvalid, err))
 	}
 	return nil
 }

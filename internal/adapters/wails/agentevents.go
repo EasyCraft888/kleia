@@ -26,7 +26,7 @@ type AgentEvent struct {
 	ToolCall     *ToolCallEvent `json:"toolCall,omitempty"`
 	Approval     *ApprovalEvent `json:"approval,omitempty"`
 	Usage        *UsageEvent    `json:"usage,omitempty"`
-	Error        string         `json:"error,omitempty"`
+	Error        *ErrorPayload  `json:"error,omitempty"`
 }
 
 // ToolCallEvent décrit un appel d'outil.
@@ -94,9 +94,7 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 	case agent.Finished:
 		out.Kind = "finished"
 		out.Usage = &UsageEvent{InputTokens: e.Usage.InputTokens, OutputTokens: e.Usage.OutputTokens}
-		if e.Err != nil {
-			out.Error = e.Err.Error()
-		}
+		out.Error = payload(e.Err)
 	}
 	return out
 }

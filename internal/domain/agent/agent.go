@@ -28,6 +28,19 @@ const DefaultMaxTurns = 20
 // réponse finale du modèle.
 var ErrTurnLimit = errors.New("limite de tours atteinte")
 
+// ErrModel is attached to the errors returned by the model provider (call or
+// stream failure), so the interface can tell them apart.
+var ErrModel = errors.New("agent : échec du modèle")
+
+// modelError wraps a provider error with ErrModel.
+type modelError struct {
+	op  string
+	err error
+}
+
+func (e *modelError) Error() string   { return "agent : " + e.op + " : " + e.err.Error() }
+func (e *modelError) Unwrap() []error { return []error{ErrModel, e.err} }
+
 // TurnLimitError précise la limite atteinte.
 type TurnLimitError struct {
 	Max int
@@ -242,7 +255,7 @@ func (r *reply) message() ports.Message {
 func (a *Agent) complete(ctx context.Context, conv ports.ConversationID, req ports.Request) (*reply, error) {
 	events, err := a.llm.Complete(ctx, req)
 	if err != nil {
-		return nil, fmt.Errorf("agent : appel du modèle : %w", err)
+		return nil, &modelError{op: "appel du modèle", err: err}
 	}
 	r := &reply{}
 	for e := range events {
@@ -257,7 +270,7 @@ func (a *Agent) complete(ctx context.Context, conv ports.ConversationID, req por
 		case ports.Done:
 			r.done = e
 		case ports.Failure:
-			return nil, fmt.Errorf("agent : réponse du modèle : %w", e.Err)
+			return nil, &modelError{op: "réponse du modèle", err: e.Err}
 		}
 	}
 	if err := ctx.Err(); err != nil {

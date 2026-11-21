@@ -30,7 +30,9 @@ func TestNewAgentEvent(t *testing.T) {
 		{agent.Contaminated{}, `{"conversation":"c","kind":"contaminated"}`},
 		{agent.ToolsUnavailable{}, `{"conversation":"c","kind":"tools_unavailable"}`},
 		{agent.Finished{Usage: ports.Usage{InputTokens: 3, OutputTokens: 4}, Err: errors.New("réseau")},
-			`{"conversation":"c","kind":"finished","usage":{"inputTokens":3,"outputTokens":4},"error":"réseau"}`},
+			`{"conversation":"c","kind":"finished","usage":{"inputTokens":3,"outputTokens":4},"error":{"code":"internal"}}`},
+		{agent.Finished{Err: &agent.TurnLimitError{Max: 20}},
+			`{"conversation":"c","kind":"finished","usage":{"inputTokens":0,"outputTokens":0},"error":{"code":"agent.turn_limit","params":{"max":"20"}}}`},
 	}
 	for _, c := range cases {
 		b, err := json.Marshal(wails.NewAgentEvent("c", c.event))
