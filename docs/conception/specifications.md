@@ -310,7 +310,7 @@ assistant/
 │       │   ├── plugin-catalog/
 │       │   ├── plugin-host/  hôte iframe des web components
 │       │   ├── plugin-editor/
-│       │   └── usage/        suivi des coûts
+│       │   └── costs/        suivi des coûts
 │       ├── shared/
 │       │   ├── ui/           bibliothèque de composants sans logique métier
 │       │   ├── lib/          utilitaires génériques
