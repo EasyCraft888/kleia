@@ -12,6 +12,22 @@ export default defineConfig({
     fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../docs/utilisateur'] },
   },
   test: {
+    // Enforced by `pnpm run test:coverage` (and so by `task test`). Raise the
+    // thresholds as coverage grows; never lower them without asking.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}', 'eslint-rules/**/*.ts'],
+      exclude: [
+        'src/bindings/**',
+        'src/main.tsx',
+        'src/**/*.d.ts',
+        'src/**/*.test.{ts,tsx}',
+        'eslint-rules/**/*.test.ts',
+      ],
+      reportsDirectory: '../coverage/frontend',
+      reporter: ['text-summary', 'text'],
+      thresholds: { lines: 70, statements: 70, functions: 70, branches: 70 },
+    },
     projects: [
       {
         // Règles ESLint maison : pur Node, pas de DOM.

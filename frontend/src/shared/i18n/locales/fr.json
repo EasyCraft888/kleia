@@ -61,5 +61,22 @@
       "files": "Fichiers",
       "web": "Recherche web"
     }
+  },
+  "conversations": {
+    "pinned": "Épinglées",
+    "recent": "Récentes",
+    "untitled": "Nouvelle conversation",
+    "tainted": "Contenu extérieur",
+    "actions": "Actions pour « {{title}} »",
+    "pin": "Épingler",
+    "unpin": "Désépingler",
+    "rename": "Renommer",
+    "titleLabel": "Titre de la conversation",
+    "searchTitle": "Rechercher dans les conversations",
+    "searchDescription": "Recherche dans les titres et les messages de vos conversations.",
+    "searchPlaceholder": "Rechercher une conversation…",
+    "noResults": "Aucune conversation trouvée.",
+    "empty": "Aucune conversation pour l'instant.",
+    "list": "Conversations"
   }
 }

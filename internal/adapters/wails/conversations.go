@@ -1,0 +1,125 @@
+package wails
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"strings"
+	"time"
+
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// ConversationsChangedEvent tells the frontend to reload the conversation
+// list (creation, pinning, renaming, new message).
+const ConversationsChangedEvent = "conversations:changed"
+
+// ConversationSummary is a row of the conversation list.
+type ConversationSummary struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Snippet string `json:"snippet,omitempty"`
+	Pinned  bool   `json:"pinned"`
+	// Tainted: the conversation contains external content.
+	Tainted bool `json:"tainted"`
+	// UpdatedAt is an RFC 3339 date, formatted by the frontend.
+	UpdatedAt string `json:"updatedAt"`
+}
+
+// ConversationService exposes the conversation list to the frontend.
+type ConversationService struct {
+	store  ports.ConversationStore
+	now    func() time.Time
+	notify func(event string)
+}
+
+// NewConversationService creates the service. notify emits a Wails event
+// (nil: none).
+func NewConversationService(store ports.ConversationStore, notify func(event string)) *ConversationService {
+	if notify == nil {
+		notify = func(string) {}
+	}
+	return &ConversationService{store: store, now: time.Now, notify: notify}
+}
+
+func summaries(in []ports.ConversationSummary) []ConversationSummary {
+	out := make([]ConversationSummary, 0, len(in))
+	for _, c := range in {
+		out = append(out, ConversationSummary{
+			ID: string(c.ID), Title: c.Title, Snippet: c.Snippet, Pinned: c.Pinned, Tainted: c.Contaminated,
+			UpdatedAt: c.UpdatedAt.Format(time.RFC3339),
+		})
+	}
+	return out
+}
+
+// List returns the conversations, pinned first, then the most recent.
+func (s *ConversationService) List(ctx context.Context) ([]ConversationSummary, error) {
+	list, err := s.store.List(ctx)
+	if err != nil {
+		return nil, fail(err)
+	}
+	return summaries(list), nil
+}
+
+// Search searches the titles and the messages, by relevance.
+func (s *ConversationService) Search(ctx context.Context, query string) ([]ConversationSummary, error) {
+	if strings.TrimSpace(query) == "" {
+		return s.List(ctx)
+	}
+	list, err := s.store.Search(ctx, query)
+	if err != nil {
+		return nil, fail(err)
+	}
+	return summaries(list), nil
+}
+
+// Create creates an empty conversation and returns it.
+func (s *ConversationService) Create(ctx context.Context) (ConversationSummary, error) {
+	now := s.now()
+	c := ports.Conversation{ID: NewConversationID(), CreatedAt: now, UpdatedAt: now}
+	if err := s.store.Save(ctx, c); err != nil {
+		return ConversationSummary{}, fail(err)
+	}
+	s.notify(ConversationsChangedEvent)
+	return summaries([]ports.ConversationSummary{{ID: c.ID, UpdatedAt: now}})[0], nil
+}
+
+// SetPinned pins or unpins a conversation.
+func (s *ConversationService) SetPinned(ctx context.Context, id string, pinned bool) error {
+	if err := s.store.SetPinned(ctx, ports.ConversationID(id), pinned); err != nil {
+		return fail(withID(err, id))
+	}
+	s.notify(ConversationsChangedEvent)
+	return nil
+}
+
+// Rename changes the title of a conversation.
+func (s *ConversationService) Rename(ctx context.Context, id, title string) error {
+	c, err := s.store.Load(ctx, ports.ConversationID(id))
+	if err != nil {
+		return fail(withID(err, id))
+	}
+	c.Title = strings.TrimSpace(title)
+	if err := s.store.Save(ctx, c); err != nil {
+		return fail(err)
+	}
+	s.notify(ConversationsChangedEvent)
+	return nil
+}
+
+// withID attaches the conversation id to a not-found error.
+func withID(err error, id string) error {
+	if coded := Classify(err); coded.Code == errcode.ConversationNotFound {
+		return errcode.Wrap(errcode.ConversationNotFound, err, "id", id)
+	}
+	return err
+}
+
+// NewConversationID returns a random conversation id.
+func NewConversationID() ports.ConversationID {
+	var b [12]byte
+	_, _ = rand.Read(b[:])
+	return ports.ConversationID(hex.EncodeToString(b[:]))
+}

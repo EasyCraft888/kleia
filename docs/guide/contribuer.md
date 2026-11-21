@@ -123,6 +123,28 @@ network nor the system keychain.
 `<behaviour>.feature.test.tsx`. Components are rendered with Testing Library
 in jsdom; `pnpm test` runs everything.
 
+### Coverage
+
+`task test` (and so CI) fails when coverage drops below a minimum:
+
+| Side | Minimum | Measured on | Set in |
+| --- | --- | --- | --- |
+| Go | 85% of statements | unit tests and Gherkin scenarios together (`-coverpkg=./...`) | `GO_COVERAGE_MIN` in `Taskfile.yml` |
+| Frontend | 70% of lines, statements, functions and branches | Vitest, `src/` and `eslint-rules/` | `coverage.thresholds` in `frontend/vitest.config.ts` |
+
+Code that isn't product logic is left out. On the Go side that means
+`cmd/`, `tools/`, the acceptance harness, the test doubles (`commandtest`,
+`llmtest`) and generated files; see `tools/covercheck`. On the frontend
+side it means the generated Wails bindings, `main.tsx` and the tests.
+
+```sh
+task test:go                              # Go tests + check, lists the 10 least covered packages
+pnpm --dir frontend run test:coverage     # frontend tests + per-file report
+```
+
+Raise a threshold when coverage grows. Never lower one to make a change
+pass: add the missing tests, or ask.
+
 ## Recording a decision
 
 An architecture decision is written as an ADR: copy a record from

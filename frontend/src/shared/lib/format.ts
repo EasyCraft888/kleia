@@ -1,0 +1,54 @@
+// Locale-aware formats (ADR 0010): numbers, amounts and dates always go
+// through Intl in the active locale.
+
+const DAY = 24 * 60 * 60 * 1000
+
+function startOfDay(d: Date): number {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+}
+
+/**
+ * Time or relative day of a list entry: "09:20" today, "yesterday" / "hier",
+ * a short weekday within the week ("Mon" / "lun."), otherwise a short date.
+ */
+export function formatListDate(date: Date, now: Date, locale: string): string {
+  const days = Math.round((startOfDay(now) - startOfDay(date)) / DAY)
+  if (days <= 0) {
+    return formatTime(date, locale)
+  }
+  if (days === 1) {
+    return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-1, 'day')
+  }
+  if (days < 7) {
+    return new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(date)
+  }
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(date)
+}
+
+/** "09:20", 24-hour clock. */
+export function formatTime(date: Date, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date)
+}
+
+/** "18.4k" / "18,4 k": compact count (tokens). */
+export function formatCompact(n: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+}
+
+/** "€0.21" / "0,21 €". */
+export function formatAmount(amount: number, currency: string, locale: string): string {
+  return new Intl.NumberFormat(locale, { style: 'currency', currency, minimumFractionDigits: 2 }).format(amount)
+}
+
+/** "0.4 s" / "0,4 s". */
+export function formatSeconds(ms: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    style: 'unit',
+    unit: 'second',
+    unitDisplay: 'narrow',
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
+    .format(ms / 1000)
+    .replace(/(\d)s$/, '$1 s')
+}

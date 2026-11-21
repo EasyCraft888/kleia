@@ -71,6 +71,10 @@ pnpm --dir frontend test   # frontend tests only
 - Drive the core through its ports and reuse the doubles: `commandtest`,
   `llmtest`, recorded provider responses in
   `internal/modules/providers/*/testdata/`.
+- Coverage minimums, enforced by `task test`: Go 85% of statements (unit +
+  acceptance, `GO_COVERAGE_MIN` in `Taskfile.yml`, checked by
+  `tools/covercheck`), frontend 70% on every metric
+  (`frontend/vitest.config.ts`). Never lower them without asking.
 - The suite is strict (an undefined step fails). `@wip`, `@reseau`,
   `@coffre-systeme` are excluded by default.
 

@@ -16,6 +16,19 @@ Kleia's window has three columns.
 The window follows the light or dark theme of your system, and its language
 (see [Configuration](configuration.md#interface-language)).
 
+## Conversations
+
+The sidebar lists your conversations: **Pinned** first, then **Recent**,
+with the time of the last message (or the day: yesterday, Mon…). The open
+conversation is highlighted.
+
+- **New conversation**: the **+** button at the top of the sidebar.
+- **Search**: click "Search" or press ⌘K (Ctrl+K) and type; titles and
+  messages are searched. Choose a result to open it.
+- **Pin, rename**: hover a conversation and open its **…** menu.
+- A shield icon next to a title means the conversation contains external
+  content (see [External content](contenu-externe.md)).
+
 ## Keyboard
 
 Every control can be reached with Tab and activated with Enter or Space. The

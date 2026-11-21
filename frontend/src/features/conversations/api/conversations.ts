@@ -1,0 +1,47 @@
+import { Events } from '@wailsio/runtime'
+import * as ConversationService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationservice'
+
+export interface Conversation {
+  id: string
+  title: string
+  pinned: boolean
+  tainted: boolean
+  updatedAt: Date
+}
+
+interface Row {
+  id: string
+  title: string
+  pinned: boolean
+  tainted: boolean
+  updatedAt: string
+}
+
+function fromRow(row: Row): Conversation {
+  return { id: row.id, title: row.title, pinned: row.pinned, tainted: row.tainted, updatedAt: new Date(row.updatedAt) }
+}
+
+export async function listConversations(): Promise<Conversation[]> {
+  return ((await ConversationService.List()) ?? []).map(fromRow)
+}
+
+export async function searchConversations(query: string): Promise<Conversation[]> {
+  return ((await ConversationService.Search(query)) ?? []).map(fromRow)
+}
+
+export async function createConversation(): Promise<Conversation> {
+  return fromRow(await ConversationService.Create())
+}
+
+export async function setPinned(id: string, pinned: boolean): Promise<void> {
+  await ConversationService.SetPinned(id, pinned)
+}
+
+export async function renameConversation(id: string, title: string): Promise<void> {
+  await ConversationService.Rename(id, title)
+}
+
+/** Calls `listener` whenever the backend changes the list. */
+export function onConversationsChanged(listener: () => void): () => void {
+  return Events.On('conversations:changed', listener)
+}

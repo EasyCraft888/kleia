@@ -4,7 +4,7 @@
 import '@testing-library/jest-dom/vitest'
 import { setVitestCucumberConfiguration } from '@amiceli/vitest-cucumber'
 import { cleanup } from '@testing-library/react'
-import { afterEach } from 'vitest'
+import { afterEach, vi } from 'vitest'
 
 // .feature files are written in English (ADR 0008). vitest-cucumber ignores
 // the "# language:" header (a comment for editors): the language is set here
@@ -55,3 +55,14 @@ if (typeof window.matchMedia !== 'function') {
       dispatchEvent: () => false,
     }) as unknown as MediaQueryList
 }
+
+// No Wails backend in tests: a binding call never settles and events never
+// fire, unless a test mocks the binding module or the runtime itself.
+vi.mock('@wailsio/runtime', async (importOriginal) => {
+  const runtime = await importOriginal<typeof import('@wailsio/runtime')>()
+  return {
+    ...runtime,
+    Call: { ...runtime.Call, ByID: () => new runtime.CancellablePromise(() => undefined) },
+    Events: { ...runtime.Events, On: () => () => undefined },
+  }
+})

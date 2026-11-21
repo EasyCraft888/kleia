@@ -61,5 +61,22 @@
       "files": "Files",
       "web": "Web search"
     }
+  },
+  "conversations": {
+    "pinned": "Pinned",
+    "recent": "Recent",
+    "untitled": "New conversation",
+    "tainted": "External content",
+    "actions": "Actions for “{{title}}”",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "rename": "Rename",
+    "titleLabel": "Conversation title",
+    "searchTitle": "Search conversations",
+    "searchDescription": "Search the titles and the messages of your conversations.",
+    "searchPlaceholder": "Search conversations…",
+    "noResults": "No conversation found.",
+    "empty": "No conversation yet.",
+    "list": "Conversations"
   }
 }

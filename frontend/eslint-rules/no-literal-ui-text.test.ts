@@ -23,6 +23,7 @@ tester.run('no-literal-ui-text', rule, {
     { name: 'translated aria-label', code: "<button aria-label={t('a.b')} />" },
     { name: 'id reference in aria', code: '<div aria-labelledby="title-id" />' },
     { name: 'token aria value', code: '<a aria-current="page" />' },
+    { name: 'keyboard shortcut', code: '<button aria-keyshortcuts="Meta+K" />' },
     { name: 'non-text attribute', code: '<div className="help-nav" data-state="open" />' },
     { name: 'variable child', code: '<p>{title}</p>' },
     { name: 'string outside JSX', code: "const x = 'Hello'" },

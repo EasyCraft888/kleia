@@ -8,6 +8,8 @@ vars:
   VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
   # Système cible ; surchargé par GOOS pour la compilation croisée.
   GOOS: '{{.GOOS | default OS}}'
+  # Minimum Go statement coverage (unit + acceptance). Raise it as coverage grows; never lower it without asking.
+  GO_COVERAGE_MIN: 85
 
 includes:
   common: ./build/Taskfile.yml
@@ -43,11 +45,14 @@ tasks:
       - task: test:frontend
 
   test:go:
-    desc: Lance les tests Go (avec le détecteur de concurrence)
+    desc: Runs the Go tests (race detector on) and enforces the minimum coverage
     deps: [frontend:dist]
     cmds:
+      - mkdir -p coverage
       # -race exige cgo, absent par défaut sous Windows.
-      - go test {{if ne OS "windows"}}-race {{end}}./...
+      # -coverpkg also counts code exercised by the Gherkin scenarios.
+      - go test {{if ne OS "windows"}}-race {{end}}-coverpkg=./... -coverprofile=coverage/go.out ./...
+      - go run ./tools/covercheck -profile coverage/go.out -min {{.GO_COVERAGE_MIN}}
 
   test:acceptance:
     desc: Lance les scénarios Gherkin de features/ (godog)
@@ -76,7 +81,8 @@ tasks:
     deps: [common:install:frontend:deps, common:generate:bindings]
     dir: frontend
     cmds:
-      - pnpm test
+      # Coverage thresholds live in vitest.config.ts.
+      - pnpm run test:coverage
 
   lint:frontend:
     desc: Vérifie les types et lance ESLint sur le frontend (frontières des features comprises)

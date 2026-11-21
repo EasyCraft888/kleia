@@ -23,20 +23,29 @@ type Desktop struct {
 // Services are the services bound to the frontend. A nil service is not
 // bound.
 type Services struct {
-	Preferences *PreferencesService
+	Preferences   *PreferencesService
+	Conversations *ConversationService
 }
 
-func (s Services) bind() []application.Service {
-	var out []application.Service
+// Bind binds the services to the frontend. It is called once, before Run.
+func (d *Desktop) Bind(s Services) {
 	if s.Preferences != nil {
-		out = append(out, application.NewService(s.Preferences))
+		d.app.RegisterService(application.NewService(s.Preferences))
 	}
-	return out
+	if s.Conversations != nil {
+		d.app.RegisterService(application.NewService(s.Conversations))
+	}
+}
+
+// Emit sends an event without data to the frontend.
+func (d *Desktop) Emit(name string) {
+	d.app.Event.Emit(name)
 }
 
 // NewDesktop crée l'application, la fenêtre principale et l'icône de la barre
 // système. frontend doit contenir le build du frontend (index.html à la racine).
-func NewDesktop(frontend fs.FS, services Services) (*Desktop, error) {
+// The services are bound afterwards with Bind.
+func NewDesktop(frontend fs.FS) (*Desktop, error) {
 	dist, err := fs.Sub(frontend, "frontend/dist")
 	if err != nil {
 		return nil, fmt.Errorf("ressources du frontend : %w", err)
@@ -45,7 +54,6 @@ func NewDesktop(frontend fs.FS, services Services) (*Desktop, error) {
 	app := application.New(application.Options{
 		Name:        AppName,
 		Description: "Assistant de bureau",
-		Services:    services.bind(),
 		// A failed call carries an error code, never Go error text (E7-12).
 		MarshalError: MarshalError,
 		Assets: application.AssetOptions{

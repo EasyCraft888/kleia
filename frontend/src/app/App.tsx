@@ -1,5 +1,13 @@
 import { CircleDollarSign, LifeBuoy, Settings } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import {
+  ConversationList,
+  ConversationSearch,
+  createConversation,
+  renameConversation,
+  setPinned,
+  useConversations,
+} from '@/features/conversations'
 import { HelpPanel } from '@/features/help'
 import { useLanguagePreference } from '@/features/settings'
 import { useTranslation } from '@/shared/i18n'
@@ -20,6 +28,20 @@ export function App() {
   const { t } = useTranslation()
   const [view, setView] = useState<SidebarView | undefined>({ kind: 'help' })
   const [lastView, setLastView] = useState<SidebarView>({ kind: 'help' })
+  const { conversations } = useConversations()
+  const [activeId, setActiveId] = useState<string | undefined>(undefined)
+  const active = conversations.find((c) => c.id === activeId)
+  const report = (error: unknown) => {
+    console.error('conversations:', error)
+  }
+
+  const newConversation = () => {
+    createConversation()
+      .then((c) => {
+        setActiveId(c.id)
+      })
+      .catch(report)
+  }
 
   const open = (next: SidebarView) => {
     setView(next)
@@ -70,12 +92,30 @@ export function App() {
           <Sidebar
             pendingValidations={0}
             active={view}
-            onNewConversation={() => undefined}
+            onNewConversation={newConversation}
+            search={<ConversationSearch onOpen={setActiveId} />}
+            conversations={
+              <ConversationList
+                conversations={conversations}
+                activeId={activeId}
+                onOpen={setActiveId}
+                onPin={(id, pinned) => {
+                  setPinned(id, pinned).catch(report)
+                }}
+                onRename={(id, title) => {
+                  renameConversation(id, title).catch(report)
+                }}
+              />
+            }
             onOpenNotifications={() => undefined}
             onOpen={open}
           />
         }
-        header={<h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">{t('shell.newConversation')}</h1>}
+        header={
+          <h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">
+            {active === undefined || active.title === '' ? t('conversations.untitled') : active.title}
+          </h1>
+        }
         panel={panel}
         onOpenPanel={() => {
           setView(lastView)

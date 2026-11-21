@@ -47,6 +47,7 @@ const NON_TEXT_ARIA = new Set([
   'aria-readonly',
   'aria-required',
   'aria-atomic',
+  'aria-keyshortcuts',
 ])
 
 const TEXT_ATTRIBUTES = new Set(['title', 'placeholder', 'alt', 'label'])

@@ -1,0 +1,51 @@
+# language: en
+@E7-2
+Feature: Conversation list
+  The sidebar lists the conversations, pinned first then recent. They can be
+  created, opened, searched, pinned and renamed.
+
+  Scenario: create a conversation
+    Given there is no conversation
+    When I start a new conversation
+    Then "New conversation" is listed under "Recent"
+    And "New conversation" is the active conversation
+
+  Scenario: open a conversation
+    Given the conversations "Budget Q1" and "Lyon trip"
+    When I open "Lyon trip"
+    Then "Lyon trip" is the active conversation
+    And the conversation header shows "Lyon trip"
+
+  Scenario: pin a conversation
+    Given the conversations "Budget Q1" and "Lyon trip"
+    When I pin "Lyon trip"
+    Then "Lyon trip" is listed under "Pinned"
+    And "Budget Q1" is listed under "Recent"
+
+  Scenario: rename a conversation
+    Given the conversations "Budget Q1" and "Lyon trip"
+    When I rename "Lyon trip" to "Trip to Lyon"
+    Then "Trip to Lyon" is listed under "Recent"
+
+  Scenario: search a conversation with ⌘K
+    Given the conversations "Budget Q1" and "Lyon trip"
+    When I press ⌘K and search "budget"
+    And I choose "Budget Q1" in the results
+    Then "Budget Q1" is the active conversation
+
+  Scenario: a tainted conversation is flagged
+    Given the tainted conversation "Supplier reminders"
+    Then "Supplier reminders" carries the "External content" icon
+
+  Scenario Outline: dates are relative and localized
+    Given a conversation updated <when>
+    When the list is shown in "<locale>"
+    Then its date reads "<label>"
+
+    Examples:
+      | when            | locale | label     |
+      | today at 09:20  | en     | 09:20     |
+      | yesterday       | en     | yesterday |
+      | yesterday       | fr     | hier      |
+      | last Monday     | en     | Mon       |
+      | last Monday     | fr     | lun.      |
