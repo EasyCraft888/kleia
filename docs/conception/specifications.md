@@ -648,6 +648,8 @@ E8-4 delivers `tasks.add`, `tasks.list`, `tasks.update`, `tasks.complete` and `t
 
 Prise de notes stockées localement, recherche dans les notes.
 
+E8-6 delivers `notes.create`, `notes.read`, `notes.update` (replace or append), `notes.search` and `notes.list`, behind a `NoteStore` port. The first adapter keeps one Markdown file per note in the `notes` folder of the data folder, with a YAML front matter (id, title, dates); hand-written Markdown files are notes too. Every call rereads the folder; writes are atomic. The five tools are automatic by default; a tainted conversation asks for every change.
+
 ### 3. Emails
 
 Lire, chercher et envoyer des emails. IMAP/SMTP au départ, Gmail et Outlook ensuite, derrière un port dédié.

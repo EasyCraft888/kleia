@@ -13,6 +13,7 @@ import (
 	"github.com/easycraft/kleia"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
+	"github.com/easycraft/kleia/internal/adapters/notesfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
@@ -24,6 +25,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/files"
+	"github.com/easycraft/kleia/internal/modules/notes"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
 	"github.com/easycraft/kleia/internal/modules/todo"
 	"github.com/easycraft/kleia/internal/ports"
@@ -127,6 +129,13 @@ func run() error {
 	if err := registerTools(core, tools, tasks.Handlers()); err != nil {
 		return fmt.Errorf("tasks: %w", err)
 	}
+	// Notes module (E8-6): Kleia's own Markdown notes, one file per note in
+	// the data folder. The tools only know the NoteStore port. No view
+	// listens to their changes yet (E8-7): Changed stays nil.
+	noteStore := notesfs.New(notesfs.Deps{Dir: filepath.Join(dirs.Data, notesfs.FolderName)})
+	if err := registerTools(core, tools, notes.Handlers(notes.Deps{Store: noteStore})); err != nil {
+		return fmt.Errorf("notes: %w", err)
+	}
 
 	secrets := keyring.New()
 	// MCP servers (E8-8): their tools join the registry as "<server>.<tool>",
@@ -224,10 +233,11 @@ func registerTools(core *command.Core, tools *registry.Registry, handlers []comm
 // a rule of the user says otherwise: asking the user a question (ask_user)
 // needs no validation of its own; in the allowed folders, reading, creating
 // and moving run on their own while deleting asks the user (files.Defaults);
-// every task tool runs on its own (todo.Defaults).
+// every task and note tool runs on its own (todo.Defaults, notes.Defaults).
 func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 	defaults := append([]ports.PermissionRule{{Pattern: askuser.Name, Level: ports.LevelAuto}}, files.Defaults()...)
 	defaults = append(defaults, todo.Defaults()...)
+	defaults = append(defaults, notes.Defaults()...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)

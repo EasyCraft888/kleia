@@ -54,6 +54,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initFiles(sc)
 	initTasks(sc)
 	initMCP(sc)
+	initNotes(sc)
 }
 
 func TestFeatures(t *testing.T) {

@@ -20,12 +20,12 @@ flowchart LR
 
   subgraph coeur["Cœur"]
     domain["internal/domain<br/>agent · conversation · policy · summary"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>NoteStore"]
     noyau["internal/command · internal/registry<br/>noyau de sécurité"]
   end
 
   subgraph impl["Implémentations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs"]
     modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
@@ -144,6 +144,41 @@ the user, outside the agent loop: nothing reaches the model and nothing is
 journaled. Its refusals are error codes (`files.no_folder`,
 `files.outside_folders`, `files.protected_zone`, `files.not_found`,
 `files.not_text`).
+
+## Notes module
+
+`internal/modules/notes` provides `notes.create` (`title`, `content`),
+`notes.read` (`id`), `notes.update` (`id`, `title?`, and `content` to
+replace the body or `append` to add a paragraph, not both), `notes.search`
+(`query`, `limit`) and `notes.list` (`limit`, most recently updated first).
+The tools depend on the `ports.NoteStore` port only (`Create`, `Get`,
+`Update`, `List`, `Search`; domain types `ports.Note` and `ports.NoteHit`;
+refusals `ports.ErrNoteNotFound` and `ports.ErrNoteInvalid`, the latter
+turned into `command.ErrInvalidArgs`): an encrypted store or a notes app of
+the system is another adapter, and no tool changes. Reads are `ReadOnly`,
+writes `SideEffect`, all `Trusted`; `notes.Defaults()` makes them automatic
+under the user's rules (a tainted conversation still asks, in the core).
+`Output.Data` is a `notes.Summary` (`id`, `title`, `created`, `updated`)
+for a write, a `notes.Note` (summary plus `body`) for a read,
+`{notes: []Summary}` for the list and `{hits: []Hit}` (summary plus
+`snippet`) for a search. `notes.Deps.Changed` is called after every
+successful write; the composition root leaves it nil until the notes view
+(E8-7) listens.
+
+The first adapter, `internal/adapters/notesfs`, keeps one Markdown file per
+note in `notes/` under `appdirs.Dirs.Data` (a protected zone of the files
+module). A file is a YAML front matter (`id`, `title`, `created`,
+`updated`, RFC 3339) then the body, byte for byte; other front matter keys
+are kept in place on a rewrite. The file is named after the title at
+creation (lowercase ASCII slug, `-2`, `-3`… on collision) and never renamed:
+the id is the identity. Ids are `n` and 8 base32 characters drawn at random,
+checked against the folder. A Markdown file without front matter (or with
+an unreadable one) is a note too: its title is its first `# ` heading or its
+file name, its id is derived from its file name, and it gets a front matter
+on its next write. Nothing else is stored: every call rereads the folder
+under the store's mutex, and a write goes through a temporary file of the
+same folder, synced, then renamed. The clock and the source of the ids are
+injectable (`notesfs.Deps`).
 
 ## MCP client
 
