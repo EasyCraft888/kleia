@@ -82,21 +82,23 @@ func (p bodyPart) decode(raw []byte) (string, bool) {
 	// An unknown charset or encoding still yields a readable entity.
 	entity, _ := message.New(h, bytes.NewReader(raw))
 	decoded, _ := io.ReadAll(io.LimitReader(entity.Body, email.MaxPartBytes+1))
-	if len(decoded) > email.MaxPartBytes {
-		decoded = trimRunes(decoded[:email.MaxPartBytes])
+	// Invalid bytes become U+FFFD (three bytes each) before the cut, so the
+	// cut text is never longer than MaxPartBytes.
+	text := strings.ToValidUTF8(string(decoded), "\uFFFD")
+	if len(text) > email.MaxPartBytes {
+		text = cutRunes(text, email.MaxPartBytes)
 		cut = true
 	}
-	return strings.ToValidUTF8(string(decoded), "�"), cut
+	return text, cut
 }
 
-// trimRunes drops an incomplete UTF-8 sequence left at the end of b.
-func trimRunes(b []byte) []byte {
-	for i := 0; i < utf8.UTFMax && len(b) > 0; i++ {
-		r, size := utf8.DecodeLastRune(b)
-		if r != utf8.RuneError || size > 1 {
-			return b
-		}
-		b = b[:len(b)-1]
+// cutRunes cuts valid UTF-8 text at n bytes at most, on a rune boundary.
+func cutRunes(s string, n int) string {
+	if len(s) <= n {
+		return s
 	}
-	return b
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }

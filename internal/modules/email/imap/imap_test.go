@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/emersion/go-imap/v2"
+
 	"github.com/easycraft/kleia/internal/modules/email"
 )
 
@@ -190,6 +192,42 @@ func TestPasswordIsReadOnEachCall(t *testing.T) {
 	s.err = errors.New("vault locked")
 	if _, err := m.List(context.Background(), email.Query{}); err == nil || errors.Is(err, email.ErrAuthFailed) {
 		t.Fatalf("secret store failure: err = %v", err)
+	}
+}
+
+func TestLoginFailures(t *testing.T) {
+	no := func(code imap.ResponseCode) *imap.Error {
+		return &imap.Error{Type: imap.StatusResponseTypeNo, Code: code, Text: "server says " + testPassword}
+	}
+	cases := []struct {
+		name  string
+		reply *imap.Error
+		want  error
+	}{
+		{"NO without code", no(""), email.ErrAuthFailed},
+		{"AUTHENTICATIONFAILED", no(imap.ResponseCodeAuthenticationFailed), email.ErrAuthFailed},
+		{"AUTHORIZATIONFAILED", no(imap.ResponseCodeAuthorizationFailed), email.ErrAuthFailed},
+		{"EXPIRED", no(imap.ResponseCodeExpired), email.ErrAuthFailed},
+		{"UNAVAILABLE", no(imap.ResponseCodeUnavailable), email.ErrUnreachable},
+		{"other code", no(imap.ResponseCodeLimit), email.ErrUnreachable},
+		{"BAD", &imap.Error{Type: imap.StatusResponseTypeBad, Text: "server says " + testPassword}, email.ErrUnreachable},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fs := newServer(t, modeTLS)
+			fs.loginErr.Store(c.reply)
+			m, _ := fs.mailbox(t)
+			_, err := m.List(context.Background(), email.Query{})
+			if !errors.Is(err, c.want) {
+				t.Fatalf("err = %v, want %v", err, c.want)
+			}
+			if errors.Is(c.want, email.ErrUnreachable) && errors.Is(err, email.ErrAuthFailed) {
+				t.Fatalf("err = %v: reported as bad credentials", err)
+			}
+			if strings.Contains(err.Error(), "server says") || strings.Contains(err.Error(), testPassword) {
+				t.Fatalf("the error carries the server's text: %v", err)
+			}
+		})
 	}
 }
 

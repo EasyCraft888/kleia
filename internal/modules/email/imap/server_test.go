@@ -79,6 +79,8 @@ type fakeServer struct {
 	mu      sync.Mutex
 	writes  []string
 	logins  atomic.Int32
+	// loginErr, when set, is what the server answers to LOGIN.
+	loginErr atomic.Pointer[imap.Error]
 }
 
 type serverMode int
@@ -173,6 +175,9 @@ type recordingSession struct {
 
 func (s *recordingSession) Login(username, password string) error {
 	s.fs.logins.Add(1)
+	if err := s.fs.loginErr.Load(); err != nil {
+		return err
+	}
 	return s.SessionIMAP4rev2.Login(username, password)
 }
 

@@ -124,11 +124,37 @@ func TestPartBeyondTheFetchLimitIsFlagged(t *testing.T) {
 	}
 }
 
-func TestTrimRunes(t *testing.T) {
-	cases := map[string]string{"abc": "abc", "ab\xc3": "ab", "\xe2\x82": "", "é": "é", "\xff\xff\xff\xff\xff": "\xff"}
-	for in, want := range cases {
-		if got := string(trimRunes([]byte(in))); got != want {
-			t.Errorf("trimRunes(%q) = %q, want %q", in, got, want)
+func TestInvalidBytesNeverExceedThePartLimit(t *testing.T) {
+	// Under the limit as decoded bytes, twice over it once each invalid byte
+	// becomes U+FFFD.
+	raw := []byte(strings.Repeat("a\xff", email.MaxPartBytes/2-10))
+	for _, cs := range []string{"utf-8", "x-unknown"} {
+		t.Run(cs, func(t *testing.T) {
+			p := bodyPart{path: []int{1}, info: singlePart("text", "plain", "8bit", uint32(len(raw)))}
+			p.info.Params["charset"] = cs
+			text, cut := p.decode(raw)
+			if len(text) > email.MaxPartBytes || !cut {
+				t.Fatalf("%d bytes, truncated %v", len(text), cut)
+			}
+			if !utf8.ValidString(text) || !strings.HasPrefix(text, "a\uFFFDa") {
+				t.Fatalf("text starts %q", text[:8])
+			}
+		})
+	}
+}
+
+func TestCutRunes(t *testing.T) {
+	cases := []struct {
+		in   string
+		n    int
+		want string
+	}{
+		{"abc", 5, "abc"}, {"abc", 3, "abc"}, {"abc", 2, "ab"},
+		{"a\u00e9", 2, "a"}, {"\u20ac\u20ac", 4, "\u20ac"}, {"\u20ac", 2, ""},
+	}
+	for _, c := range cases {
+		if got := cutRunes(c.in, c.n); got != c.want {
+			t.Errorf("cutRunes(%q, %d) = %q, want %q", c.in, c.n, got, c.want)
 		}
 	}
 }

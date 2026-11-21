@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"mime"
 	"net"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -99,11 +100,7 @@ func (m *Mailbox) session(ctx context.Context, fn func(*imapclient.Client) error
 	defer func() { _ = c.Close() }()
 
 	if err := c.Login(m.acc.Username, password).Wait(); err != nil {
-		if imapErr := (*imap.Error)(nil); errors.As(err, &imapErr) {
-			// The server's response is dropped: it may echo what was sent.
-			return email.ErrAuthFailed
-		}
-		return failure(ctx, email.ErrUnreachable, err)
+		return loginFailure(ctx, err)
 	}
 	if err := fn(c); err != nil {
 		return err
@@ -112,6 +109,32 @@ func (m *Mailbox) session(ctx context.Context, fn func(*imapclient.Client) error
 		return failure(ctx, email.ErrUnreachable, err)
 	}
 	return nil
+}
+
+// loginFailure maps a failed LOGIN. Only a NO that blames the credentials
+// (no response code, or AUTHENTICATIONFAILED, AUTHORIZATIONFAILED, EXPIRED)
+// is ErrAuthFailed: a server that is unavailable or rejects the command is
+// ErrUnreachable. The server's text is always dropped: it may echo what was
+// sent.
+// credentialCodes are the LOGIN response codes that blame the credentials;
+// a NO without a code does too.
+var credentialCodes = []imap.ResponseCode{
+	"", imap.ResponseCodeAuthenticationFailed, imap.ResponseCodeAuthorizationFailed, imap.ResponseCodeExpired,
+}
+
+func loginFailure(ctx context.Context, err error) error {
+	imapErr := (*imap.Error)(nil)
+	if !errors.As(err, &imapErr) {
+		return failure(ctx, email.ErrUnreachable, err)
+	}
+	if imapErr.Type == imap.StatusResponseTypeNo && slices.Contains(credentialCodes, imapErr.Code) {
+		return email.ErrAuthFailed
+	}
+	code := string(imapErr.Code)
+	if code == "" {
+		code = "none"
+	}
+	return fmt.Errorf("%w: login refused (%s, code %s)", email.ErrUnreachable, imapErr.Type, code)
 }
 
 // connect dials the server and secures the connection before anything else
