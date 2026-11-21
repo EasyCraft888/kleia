@@ -25,6 +25,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/builtin"
+	"github.com/easycraft/kleia/internal/modules/memory"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
 	"github.com/easycraft/kleia/internal/modules/websearch"
@@ -121,7 +122,7 @@ func run() error {
 	secrets := keyring.New()
 	// Built-in modules: their tools are wrapped once, and registered while
 	// the user's settings enable the module.
-	modules, err := builtinModules(core, tools, secrets)
+	modules, err := builtinModules(core, tools, secrets, store)
 	if err != nil {
 		return err
 	}
@@ -153,6 +154,9 @@ func run() error {
 		Approvals:     approvals,
 		Notifications: center,
 		Questions:     questions,
+		// The memory list is a user action, not a tool call: direct to the
+		// store, not journaled, available while the module is disabled.
+		Memory: wails.NewMemoryService(store),
 		// The settings are the only way to change the permissions and the
 		// modules; a change applies to the security core and the registry at
 		// once, from the next message.
@@ -173,7 +177,7 @@ func run() error {
 
 // builtinModules wraps the tools of the built-in modules with the security
 // core, in a catalog that registers them in tools.
-func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.Secrets) (*builtin.Catalog, error) {
+func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.Secrets, memories ports.MemoryStore) (*builtin.Catalog, error) {
 	provider, err := tavily.New(secrets, tavily.Config{
 		APIKey:     module.SecretRef(websearch.ID, websearch.APIKeyPointer),
 		HTTPClient: &http.Client{Timeout: webSearchTimeout},
@@ -185,14 +189,30 @@ func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", websearch.Name, err)
 	}
-	return builtin.New(tools, builtin.Module{Manifest: websearch.Manifest(), Commands: []*command.Command{search}}), nil
+	var remember []*command.Command
+	for _, h := range memory.New(memories, time.Now) {
+		cmd, err := core.Wrap(h)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", h.Spec().Name, err)
+		}
+		remember = append(remember, cmd)
+	}
+	return builtin.New(tools,
+		builtin.Module{Manifest: websearch.Manifest(), Commands: []*command.Command{search}},
+		builtin.Module{Manifest: memory.Manifest(), Commands: remember},
+	), nil
 }
 
 // corePolicy is the user's policy plus the defaults of the core tools:
-// asking the user a question (ask_user) needs no validation of its own,
-// unless a rule of the user says otherwise.
+// asking the user a question (ask_user), saving and searching a memory need
+// no validation of their own, unless a rule of the user says otherwise. In
+// a tainted conversation, a memory save still asks (ADR 0005).
 func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
-	p, err := policy.WithDefaults(rules, ports.PermissionRule{Pattern: askuser.Name, Level: ports.LevelAuto})
+	p, err := policy.WithDefaults(rules,
+		ports.PermissionRule{Pattern: askuser.Name, Level: ports.LevelAuto},
+		ports.PermissionRule{Pattern: memory.SaveName, Level: ports.LevelAuto},
+		ports.PermissionRule{Pattern: memory.SearchName, Level: ports.LevelAuto},
+	)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)
 	}

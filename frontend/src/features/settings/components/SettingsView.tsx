@@ -32,10 +32,15 @@ export type Section = (typeof SECTIONS)[number]
 
 export interface SettingsViewProps {
   initialSection?: Section
+  /**
+   * What a module adds below its generated form (composed by the app: the
+   * settings import no other feature); nothing by default.
+   */
+  renderModuleExtra?: (moduleId: string) => ReactNode
 }
 
 /** Settings screen: secondary navigation and the current section. */
-export function SettingsView({ initialSection = 'general' }: SettingsViewProps) {
+export function SettingsView({ initialSection = 'general', renderModuleExtra }: SettingsViewProps) {
   const { t, i18n } = useTranslation()
   const [section, setSection] = useState<Section>(initialSection)
   const [moduleId, setModuleId] = useState<string | undefined>(undefined)
@@ -118,7 +123,9 @@ export function SettingsView({ initialSection = 'general' }: SettingsViewProps) 
                   return error
                 }
               }}
-            />
+            >
+              {renderModuleExtra?.(current.id)}
+            </ModulePage>
           )
         break
     }

@@ -53,6 +53,9 @@
     "question": {
       "not_found": "Cette question n'est plus en attente.",
       "invalid_answer": "La réponse est invalide : vérifiez les champs signalés."
+    },
+    "memory": {
+      "not_found": "Ce souvenir n'existe plus."
     }
   },
   "shell": {
@@ -358,6 +361,9 @@
       "fields": {
         "api_key": "Clé d'API"
       }
+    },
+    "memory": {
+      "name": "Mémoire"
     }
   },
   "form": {
@@ -423,5 +429,18 @@
   "webSearch": {
     "results": "Résultats de la recherche web",
     "noResults": "Aucun résultat pour « {{query}} »"
+  },
+  "memory": {
+    "title": "Souvenirs enregistrés",
+    "hint": "Faits que Kleia a enregistrés pour s'en souvenir dans les conversations suivantes. Ils sont conservés sur cet ordinateur, mais un souvenir retrouvé par l'assistante est envoyé au modèle avec la conversation.",
+    "empty": "Aucun souvenir enregistré pour le moment.",
+    "savedOn": "Enregistré le {{date}}",
+    "delete": "Supprimer",
+    "deleteOne": "Supprimer le souvenir : {{text}}",
+    "confirm": {
+      "title": "Supprimer ce souvenir ?",
+      "permanent": "La suppression est définitive. Les conversations passées gardent leur texte.",
+      "cancel": "Annuler"
+    }
   }
 }

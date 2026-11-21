@@ -72,6 +72,8 @@ const (
 	ToolUnknown Code = "tool.unknown"
 	// CostsInvalidMonth: the month {month} is not written YYYY-MM.
 	CostsInvalidMonth Code = "costs.invalid_month"
+	// MemoryNotFound: the memory {id} does not exist.
+	MemoryNotFound Code = "memory.not_found"
 )
 
 // Catalogue returns every code, sorted.
@@ -82,7 +84,7 @@ func Catalogue() []Code {
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
-		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth,
+		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth, MemoryNotFound,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes
