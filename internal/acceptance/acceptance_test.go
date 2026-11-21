@@ -41,6 +41,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initAgent(sc)
 	initProviders(sc)
 	initConfig(sc)
+	initPersistence(sc)
 }
 
 func TestFeatures(t *testing.T) {

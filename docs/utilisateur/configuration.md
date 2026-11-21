@@ -66,5 +66,27 @@ budget:
   currency: EUR
 ```
 
-Kleia compte les tokens de chaque conversation et vous alerte quand le budget
-mensuel approche. Les modèles locaux ne coûtent rien.
+Kleia compte les tokens de chaque échange avec un modèle, par conversation,
+fournisseur et modèle. Le coût est calculé depuis la grille de prix
+ci-dessous. Une notification vous alerte la première fois que le budget du mois
+est dépassé ; elle ne contient que les montants.
+
+## Prix des modèles
+
+Les tarifs changent : la grille est à vous de la tenir à jour. Les prix sont
+exprimés dans la devise du budget, **par million de tokens**.
+
+```yaml
+pricing:
+  - {provider: anthropic, model: "claude-opus-*", input: 5, output: 25}
+  - {provider: anthropic, model: "claude-*", input: 3, output: 15}
+  - {provider: "*", model: "*", input: 1, output: 2}
+```
+
+- `model` est un nom exact, un début de nom suivi de `*`, ou `*` ; la règle la
+  plus précise l'emporte.
+- Un modèle absent de la grille est compté, mais son coût est signalé comme
+  inconnu.
+- Les modèles locaux ne coûtent rien : un fournisseur joint par `localhost`
+  l'est automatiquement ; pour un serveur de votre réseau, ajoutez
+  `local: true` au fournisseur. Leurs tokens restent comptés.

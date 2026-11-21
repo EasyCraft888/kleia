@@ -11,6 +11,7 @@ godog : voir l'[ADR 0007](../docs/adr/0007-strategie-de-tests.md) et le
 | `agent/` | boucle de l'agent, flux d'événements, résumé |
 | `fournisseurs/` | adaptateurs LLM, rejoués depuis `testdata/` |
 | `config/` | configuration, secrets, zones interdites |
+| `persistance/` | conversations, recherche, journal, consommation (SQLite) |
 
 Chaque scénario porte le tag du ticket qu'il vérifie (`@E2-5`). Tags exclus
 par défaut : `@wip`, `@coffre-systeme`, `@reseau`.

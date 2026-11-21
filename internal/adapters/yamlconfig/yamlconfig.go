@@ -347,6 +347,7 @@ type file struct {
 	AllowedFolders []string              `yaml:"allowed_folders,omitempty"`
 	Notifications  *notificationsFile    `yaml:"notifications,omitempty"`
 	Budget         *budgetFile           `yaml:"budget,omitempty"`
+	Pricing        []priceFile           `yaml:"pricing,omitempty"`
 }
 
 type providerFile struct {
@@ -355,6 +356,7 @@ type providerFile struct {
 	BaseURL string   `yaml:"base_url,omitempty"`
 	APIKey  string   `yaml:"api_key,omitempty"`
 	Models  []string `yaml:"models,omitempty"`
+	Local   bool     `yaml:"local,omitempty"`
 }
 
 type moduleFile struct {
@@ -376,6 +378,13 @@ type permissionFile struct {
 type notificationsFile struct {
 	Native  *bool           `yaml:"native,omitempty"`
 	Sources map[string]bool `yaml:"sources,omitempty"`
+}
+
+type priceFile struct {
+	Provider string  `yaml:"provider"`
+	Model    string  `yaml:"model"`
+	Input    float64 `yaml:"input"`
+	Output   float64 `yaml:"output"`
 }
 
 type budgetFile struct {
@@ -433,7 +442,7 @@ func (f *file) validate() (ports.Settings, []string) {
 			add("%s (%s) : api_key doit être une référence vers le coffre-fort (ex. provider/%s), jamais la clé elle-même", where, p.ID, p.ID)
 		}
 		out.Providers = append(out.Providers, ports.ProviderConfig{
-			ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, APIKey: ports.SecretRef(p.APIKey), Models: p.Models,
+			ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, APIKey: ports.SecretRef(p.APIKey), Models: p.Models, Local: p.Local,
 		})
 	}
 
@@ -482,6 +491,18 @@ func (f *file) validate() (ports.Settings, []string) {
 			add("budget.monthly_limit : doit être positif")
 		}
 		out.Budget = &ports.BudgetConfig{MonthlyLimit: b.MonthlyLimit, Currency: b.Currency}
+	}
+	for i, p := range f.Pricing {
+		where := fmt.Sprintf("pricing[%d]", i)
+		if p.Provider == "" || p.Model == "" {
+			add("%s : fournisseur (provider) et modèle (model) obligatoires", where)
+		} else if p.Provider != "*" && !ids[p.Provider] {
+			add("%s : fournisseur %q inconnu", where, p.Provider)
+		}
+		if p.Input < 0 || p.Output < 0 {
+			add("%s : les prix doivent être positifs", where)
+		}
+		out.Pricing = append(out.Pricing, ports.PriceRule{Provider: p.Provider, Model: p.Model, InputPerM: p.Input, OutputPerM: p.Output})
 	}
 	return out, problems
 }

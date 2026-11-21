@@ -1,0 +1,84 @@
+package sqlite
+
+// migrations de la base principale (conversations, coûts), dans l'ordre.
+var migrations = []migration{
+	{name: "conversations", sql: `
+CREATE TABLE conversations (
+	id                 TEXT    PRIMARY KEY,
+	title              TEXT    NOT NULL DEFAULT '',
+	contaminated       INTEGER NOT NULL DEFAULT 0,
+	pinned             INTEGER NOT NULL DEFAULT 0,
+	provider           TEXT    NOT NULL DEFAULT '',
+	model              TEXT    NOT NULL DEFAULT '',
+	summary_text       TEXT,
+	summary_covers     INTEGER,
+	summary_created_at INTEGER,
+	created_at         INTEGER NOT NULL,
+	updated_at         INTEGER NOT NULL
+);
+CREATE INDEX conversations_updated ON conversations (pinned DESC, updated_at DESC);
+
+CREATE TABLE messages (
+	conversation_id TEXT    NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+	seq             INTEGER NOT NULL,
+	role            TEXT    NOT NULL,
+	origin          TEXT    NOT NULL,
+	parts           TEXT    NOT NULL,
+	body            TEXT    NOT NULL DEFAULT '',
+	PRIMARY KEY (conversation_id, seq)
+);
+`},
+	{name: "recherche plein texte", sql: `
+-- Index plein texte des titres et des messages, sans accents ni casse :
+-- « comite » trouve « Comité ». Les tables d'index ne stockent pas le texte
+-- (contenu externe) et sont tenues à jour par des déclencheurs.
+CREATE VIRTUAL TABLE conversations_fts USING fts5(
+	title, content = 'conversations', content_rowid = 'rowid', tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE VIRTUAL TABLE messages_fts USING fts5(
+	body, content = 'messages', content_rowid = 'rowid', tokenize = 'unicode61 remove_diacritics 2'
+);
+
+CREATE TRIGGER conversations_fts_insert AFTER INSERT ON conversations BEGIN
+	INSERT INTO conversations_fts (rowid, title) VALUES (new.rowid, new.title);
+END;
+CREATE TRIGGER conversations_fts_delete AFTER DELETE ON conversations BEGIN
+	INSERT INTO conversations_fts (conversations_fts, rowid, title) VALUES ('delete', old.rowid, old.title);
+END;
+CREATE TRIGGER conversations_fts_update AFTER UPDATE OF title ON conversations BEGIN
+	INSERT INTO conversations_fts (conversations_fts, rowid, title) VALUES ('delete', old.rowid, old.title);
+	INSERT INTO conversations_fts (rowid, title) VALUES (new.rowid, new.title);
+END;
+
+CREATE TRIGGER messages_fts_insert AFTER INSERT ON messages BEGIN
+	INSERT INTO messages_fts (rowid, body) VALUES (new.rowid, new.body);
+END;
+CREATE TRIGGER messages_fts_delete AFTER DELETE ON messages BEGIN
+	INSERT INTO messages_fts (messages_fts, rowid, body) VALUES ('delete', old.rowid, old.body);
+END;
+CREATE TRIGGER messages_fts_update AFTER UPDATE OF body ON messages BEGIN
+	INSERT INTO messages_fts (messages_fts, rowid, body) VALUES ('delete', old.rowid, old.body);
+	INSERT INTO messages_fts (rowid, body) VALUES (new.rowid, new.body);
+END;
+
+INSERT INTO conversations_fts (conversations_fts) VALUES ('rebuild');
+INSERT INTO messages_fts (messages_fts) VALUES ('rebuild');
+`},
+	{name: "consommation", sql: `
+CREATE TABLE usage (
+	id            INTEGER PRIMARY KEY,
+	at            INTEGER NOT NULL,
+	day           TEXT    NOT NULL, -- AAAA-MM-JJ, heure locale de l'échange
+	conversation  TEXT    NOT NULL DEFAULT '',
+	provider      TEXT    NOT NULL,
+	model         TEXT    NOT NULL,
+	local         INTEGER NOT NULL DEFAULT 0,
+	input_tokens  INTEGER NOT NULL,
+	output_tokens INTEGER NOT NULL,
+	cost          REAL    NOT NULL,
+	priced        INTEGER NOT NULL
+);
+CREATE INDEX usage_at ON usage (at);
+CREATE INDEX usage_conversation ON usage (conversation);
+`},
+}
