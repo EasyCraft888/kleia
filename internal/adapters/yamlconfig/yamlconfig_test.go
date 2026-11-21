@@ -59,11 +59,25 @@ func write(t *testing.T, content string) *yamlconfig.Store {
 	return yamlconfig.New(dirs.ConfigFile())
 }
 
-func TestLoadValidFile(t *testing.T) {
-	s, err := write(t, valid).Load(context.Background())
+// loadApproved charge le fichier puis confirme la modification externe,
+// comme le ferait l'utilisateur au premier démarrage.
+func loadApproved(t *testing.T, store *yamlconfig.Store) ports.Settings {
+	t.Helper()
+	if _, err := store.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := store.Pending(); !ok {
+		return store.Current()
+	}
+	s, err := store.Approve()
 	if err != nil {
 		t.Fatal(err)
 	}
+	return s
+}
+
+func TestLoadValidFile(t *testing.T) {
+	s := loadApproved(t, write(t, valid))
 	if s.SafeMode || s.DefaultModel != "claude-opus-5-5" || len(s.Providers) != 2 || s.Providers[0].APIKey != "provider/anthropic" {
 		t.Errorf("configuration = %+v", s)
 	}
@@ -128,10 +142,7 @@ func TestPlainKeyIsRefusedWithoutBeingRepeated(t *testing.T) {
 
 func TestSettingsAreFrozen(t *testing.T) {
 	store := write(t, valid)
-	s, err := store.Load(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := loadApproved(t, store)
 	s.Providers[0].ID = "modifié"
 	s.Permissions[0].Level = ports.LevelForbidden
 	s.Modules["files"] = ports.ModuleConfig{}

@@ -17,9 +17,11 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -46,16 +48,43 @@ func (e *InvalidError) Error() string {
 	return fmt.Sprintf("configuration invalide (%s) :\n- %s", e.Path, strings.Join(e.Problems, "\n- "))
 }
 
-// Store lit la configuration depuis un fichier.
+// ErrNoPendingChange est renvoyée par Approve et Reject sans modification en
+// attente.
+var ErrNoPendingChange = errors.New("yamlconfig : aucune modification externe en attente")
+
+// DefaultPollInterval est l'intervalle de surveillance du fichier.
+const DefaultPollInterval = 2 * time.Second
+
+// Store lit et écrit la configuration.
+//
+// À côté du fichier, un instantané conserve la dernière version approuvée,
+// c'est-à-dire écrite par l'application (Save) ou confirmée par l'utilisateur
+// (Approve). Une modification faite hors de l'application n'est jamais
+// appliquée en silence : la version approuvée reste en vigueur, et la
+// modification attend une confirmation (Pending, Watch).
 type Store struct {
-	path string
-	mu   sync.Mutex
-	last ports.Settings
+	path     string
+	snapshot string
+	interval time.Duration
+
+	mu       sync.Mutex
+	last     ports.Settings
+	approved []byte // contenu approuvé ; nil : aucun
+	pending  *ports.ConfigChange
+	proposed []byte // contenu du fichier en attente
 }
 
 // New crée un Store pour le fichier donné (appdirs.Dirs.ConfigFile()).
+// L'instantané approuvé est rangé à côté, dans la zone protégée.
 func New(path string) *Store {
-	return &Store{path: path}
+	return &Store{path: path, snapshot: path + ".approved", interval: DefaultPollInterval}
+}
+
+// SetPollInterval règle l'intervalle de surveillance (avant Watch).
+func (s *Store) SetPollInterval(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.interval = d
 }
 
 // Path renvoie le chemin du fichier.
@@ -80,68 +109,263 @@ func SafeSettings() ports.Settings {
 	return s
 }
 
-// Load implémente ports.Config. Fichier absent : configuration par défaut.
-// Fichier invalide : configuration du mode sûr et *InvalidError.
+func readOptional(path string) ([]byte, error) {
+	data, err := os.ReadFile(path) //nolint:gosec // chemin fixé par le cœur (appdirs), jamais par l'agent
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("lecture de %s : %w", path, err)
+	}
+	return data, nil
+}
+
+// Load implémente ports.Config. Il renvoie la version approuvée ; une
+// modification externe est mise en attente (Pending) sans être appliquée.
+// Sans version approuvée valide et avec un fichier invalide, Load renvoie la
+// configuration du mode sûr et une *InvalidError.
 func (s *Store) Load(_ context.Context) (ports.Settings, error) {
-	data, err := os.ReadFile(s.path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return s.keep(Defaults()), nil
-	case err != nil:
-		return s.keep(SafeSettings()), &InvalidError{Path: s.path, Problems: []string{"lecture impossible : " + err.Error()}}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	approved, err := readOptional(s.snapshot)
+	if err != nil {
+		return s.keep(SafeSettings()), &InvalidError{Path: s.snapshot, Problems: []string{err.Error()}}
 	}
-	settings, problems := Parse(data)
-	if len(problems) > 0 {
-		return s.keep(SafeSettings()), &InvalidError{Path: s.path, Problems: problems}
+	current, err := readOptional(s.path)
+	if err != nil {
+		return s.keep(SafeSettings()), &InvalidError{Path: s.path, Problems: []string{err.Error()}}
 	}
-	return s.keep(settings), nil
+	s.approved = approved
+	base := Defaults()
+	if approved != nil {
+		parsed, problems := Parse(approved)
+		if len(problems) > 0 {
+			return s.keep(SafeSettings()), &InvalidError{Path: s.snapshot, Problems: problems}
+		}
+		base = parsed
+	}
+	s.keep(base)
+	s.pending, s.proposed = nil, nil
+	if bytes.Equal(current, approved) {
+		return base.Clone(), nil
+	}
+	change := s.change(current)
+	s.pending, s.proposed = &change, current
+	if approved == nil && len(change.Problems) > 0 {
+		// Premier démarrage avec un fichier invalide : mode sûr.
+		return s.keep(SafeSettings()), &InvalidError{Path: s.path, Problems: change.Problems}
+	}
+	return base.Clone(), nil
+}
+
+func (s *Store) change(current []byte) ports.ConfigChange {
+	change := ports.ConfigChange{
+		Previous: s.last.Clone(),
+		External: true,
+		Diff:     Diff(string(s.approved), string(current)),
+	}
+	if current == nil {
+		change.Current = Defaults()
+		return change
+	}
+	parsed, problems := Parse(current)
+	change.Current, change.Problems = parsed, problems
+	return change
 }
 
 func (s *Store) keep(settings ports.Settings) ports.Settings {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.last = settings.Clone()
 	return settings.Clone()
 }
 
-// Current renvoie une copie de la dernière configuration chargée.
+// Current renvoie une copie de la configuration en vigueur.
 func (s *Store) Current() ports.Settings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.last.Clone()
 }
 
+// Pending renvoie la modification externe en attente de confirmation.
+func (s *Store) Pending() (ports.ConfigChange, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pending == nil {
+		return ports.ConfigChange{}, false
+	}
+	c := *s.pending
+	c.Previous, c.Current = c.Previous.Clone(), c.Current.Clone()
+	return c, true
+}
+
+// Approve applique la modification externe en attente, après confirmation de
+// l'utilisateur. Une modification invalide ne peut pas être appliquée.
+func (s *Store) Approve() (ports.Settings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pending == nil {
+		return ports.Settings{}, ErrNoPendingChange
+	}
+	if len(s.pending.Problems) > 0 {
+		return ports.Settings{}, &InvalidError{Path: s.path, Problems: s.pending.Problems}
+	}
+	if s.proposed == nil {
+		if err := os.Remove(s.snapshot); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return ports.Settings{}, fmt.Errorf("yamlconfig : %w", err)
+		}
+	} else if err := writeAtomic(s.snapshot, s.proposed); err != nil {
+		return ports.Settings{}, err
+	}
+	s.approved = s.proposed
+	settings := s.keep(s.pending.Current)
+	s.pending, s.proposed = nil, nil
+	return settings, nil
+}
+
+// Reject écarte la modification externe : le fichier reprend la version
+// approuvée.
+func (s *Store) Reject() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pending == nil {
+		return ErrNoPendingChange
+	}
+	if s.approved == nil {
+		if err := os.Remove(s.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("yamlconfig : %w", err)
+		}
+	} else if err := writeAtomic(s.path, s.approved); err != nil {
+		return err
+	}
+	s.pending, s.proposed = nil, nil
+	return nil
+}
+
+// Save écrit une configuration modifiée depuis l'application (réglages) : le
+// fichier et la version approuvée sont mis à jour ensemble.
+func (s *Store) Save(settings ports.Settings) error {
+	data, err := Marshal(settings)
+	if err != nil {
+		return err
+	}
+	if _, problems := Parse(data); len(problems) > 0 {
+		return &InvalidError{Path: s.path, Problems: problems}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := writeAtomic(s.path, data); err != nil {
+		return err
+	}
+	if err := writeAtomic(s.snapshot, data); err != nil {
+		return err
+	}
+	s.approved, s.pending, s.proposed = data, nil, nil
+	s.keep(settings)
+	return nil
+}
+
+// Watch implémente ports.Config : il surveille le fichier et signale chaque
+// modification externe (non appliquée), y compris celle trouvée au démarrage.
+func (s *Store) Watch(ctx context.Context) (<-chan ports.ConfigChange, error) {
+	ch := make(chan ports.ConfigChange, 1)
+	s.mu.Lock()
+	seen, _ := readOptional(s.path)
+	if s.pending != nil {
+		ch <- *s.pending
+	}
+	interval := s.interval
+	s.mu.Unlock()
+	go func() {
+		defer close(ch)
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+			current, err := readOptional(s.path)
+			if err != nil || bytes.Equal(current, seen) {
+				continue
+			}
+			seen = current
+			s.mu.Lock()
+			if bytes.Equal(current, s.approved) {
+				s.pending, s.proposed = nil, nil
+				s.mu.Unlock()
+				continue
+			}
+			change := s.change(current)
+			s.pending, s.proposed = &change, current
+			s.mu.Unlock()
+			select {
+			case ch <- change:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return ch, nil
+}
+
+// writeAtomic écrit un fichier en le remplaçant d'un coup.
+func writeAtomic(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("yamlconfig : %w", err)
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*")
+	if err != nil {
+		return fmt.Errorf("yamlconfig : %w", err)
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("yamlconfig : %w", err)
+	}
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("yamlconfig : %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("yamlconfig : %w", err)
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return fmt.Errorf("yamlconfig : %w", err)
+	}
+	return nil
+}
+
 // Format du fichier.
 
 type file struct {
 	Version        int                   `yaml:"version"`
-	DefaultModel   string                `yaml:"default_model"`
-	Providers      []providerFile        `yaml:"providers"`
-	Modules        map[string]moduleFile `yaml:"modules"`
-	Plugins        map[string]pluginFile `yaml:"plugins"`
-	Permissions    []permissionFile      `yaml:"permissions"`
-	AllowedFolders []string              `yaml:"allowed_folders"`
-	Notifications  *notificationsFile    `yaml:"notifications"`
-	Budget         *budgetFile           `yaml:"budget"`
+	DefaultModel   string                `yaml:"default_model,omitempty"`
+	Providers      []providerFile        `yaml:"providers,omitempty"`
+	Modules        map[string]moduleFile `yaml:"modules,omitempty"`
+	Plugins        map[string]pluginFile `yaml:"plugins,omitempty"`
+	Permissions    []permissionFile      `yaml:"permissions,omitempty"`
+	AllowedFolders []string              `yaml:"allowed_folders,omitempty"`
+	Notifications  *notificationsFile    `yaml:"notifications,omitempty"`
+	Budget         *budgetFile           `yaml:"budget,omitempty"`
 }
 
 type providerFile struct {
 	ID      string   `yaml:"id"`
 	Kind    string   `yaml:"kind"`
-	BaseURL string   `yaml:"base_url"`
-	APIKey  string   `yaml:"api_key"`
-	Models  []string `yaml:"models"`
+	BaseURL string   `yaml:"base_url,omitempty"`
+	APIKey  string   `yaml:"api_key,omitempty"`
+	Models  []string `yaml:"models,omitempty"`
 }
 
 type moduleFile struct {
 	Enabled *bool          `yaml:"enabled"`
-	Config  map[string]any `yaml:"config"`
+	Config  map[string]any `yaml:"config,omitempty"`
 }
 
 type pluginFile struct {
 	Enabled      bool           `yaml:"enabled"`
-	Config       map[string]any `yaml:"config"`
-	Capabilities []string       `yaml:"capabilities"`
+	Config       map[string]any `yaml:"config,omitempty"`
+	Capabilities []string       `yaml:"capabilities,omitempty"`
 }
 
 type permissionFile struct {
@@ -150,13 +374,13 @@ type permissionFile struct {
 }
 
 type notificationsFile struct {
-	Native  *bool           `yaml:"native"`
-	Sources map[string]bool `yaml:"sources"`
+	Native  *bool           `yaml:"native,omitempty"`
+	Sources map[string]bool `yaml:"sources,omitempty"`
 }
 
 type budgetFile struct {
-	MonthlyLimit float64 `yaml:"monthly_limit"`
-	Currency     string  `yaml:"currency"`
+	MonthlyLimit float64 `yaml:"monthly_limit,omitempty"`
+	Currency     string  `yaml:"currency,omitempty"`
 }
 
 // Parse lit et valide un fichier de configuration. Les problèmes sont décrits
@@ -271,15 +495,4 @@ func toJSON(v map[string]any) (json.RawMessage, error) {
 		return nil, fmt.Errorf("valeur non convertible : %w", err)
 	}
 	return b, nil
-}
-
-// Watch implémente ports.Config. La détection des modifications externes est
-// assurée par CheckExternal ; Watch ne fait que se terminer avec le contexte.
-func (s *Store) Watch(ctx context.Context) (<-chan ports.ConfigChange, error) {
-	ch := make(chan ports.ConfigChange)
-	go func() {
-		<-ctx.Done()
-		close(ch)
-	}()
-	return ch, nil
 }

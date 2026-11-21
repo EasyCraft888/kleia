@@ -121,4 +121,6 @@ type ConfigChange struct {
 	Previous Settings
 	Current  Settings
 	External bool
+	Diff     string   // différences du fichier, à montrer à l'utilisateur
+	Problems []string // fichier modifié invalide : la modification ne peut pas être appliquée
 }

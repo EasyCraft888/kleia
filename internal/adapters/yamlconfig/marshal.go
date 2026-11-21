@@ -1,0 +1,75 @@
+package yamlconfig
+
+import (
+	"encoding/json"
+	"fmt"
+	"sort"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// Marshal écrit une configuration au format du fichier.
+func Marshal(s ports.Settings) ([]byte, error) {
+	f := file{Version: Version, DefaultModel: s.DefaultModel, AllowedFolders: s.AllowedFolders}
+	for _, p := range s.Providers {
+		f.Providers = append(f.Providers, providerFile{ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, APIKey: string(p.APIKey), Models: p.Models})
+	}
+	for _, r := range s.Permissions {
+		f.Permissions = append(f.Permissions, permissionFile{Pattern: r.Pattern, Level: string(r.Level)})
+	}
+	if len(s.Modules) > 0 {
+		f.Modules = map[string]moduleFile{}
+		for _, id := range sortedKeys(s.Modules) {
+			m := s.Modules[id]
+			cfg, err := fromJSON(m.Config)
+			if err != nil {
+				return nil, fmt.Errorf("yamlconfig : modules.%s : %w", id, err)
+			}
+			enabled := m.Enabled
+			f.Modules[id] = moduleFile{Enabled: &enabled, Config: cfg}
+		}
+	}
+	if len(s.Plugins) > 0 {
+		f.Plugins = map[string]pluginFile{}
+		for _, id := range sortedKeys(s.Plugins) {
+			p := s.Plugins[id]
+			cfg, err := fromJSON(p.Config)
+			if err != nil {
+				return nil, fmt.Errorf("yamlconfig : plugins.%s : %w", id, err)
+			}
+			f.Plugins[id] = pluginFile{Enabled: p.Enabled, Config: cfg, Capabilities: p.Capabilities}
+		}
+	}
+	native := s.Notifications.Native
+	f.Notifications = &notificationsFile{Native: &native, Sources: s.Notifications.Sources}
+	if b := s.Budget; b != nil {
+		f.Budget = &budgetFile{MonthlyLimit: b.MonthlyLimit, Currency: b.Currency}
+	}
+	data, err := yaml.Marshal(f)
+	if err != nil {
+		return nil, fmt.Errorf("yamlconfig : %w", err)
+	}
+	return data, nil
+}
+
+func fromJSON(raw json.RawMessage) (map[string]any, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, fmt.Errorf("configuration illisible : %w", err)
+	}
+	return m, nil
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
