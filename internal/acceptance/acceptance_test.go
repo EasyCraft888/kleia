@@ -30,6 +30,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initSecurity(sc)
 	initFlow(sc)
 	initAgent(sc)
+	initProviders(sc)
 }
 
 func TestFeatures(t *testing.T) {
