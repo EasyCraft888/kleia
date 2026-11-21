@@ -30,6 +30,11 @@
     },
     "approval": {
       "not_found": "This validation is no longer pending."
+    },
+    "tool": {
+      "failed": "The tool failed.",
+      "timeout": "The tool did not answer in time.",
+      "unknown": "This tool does not exist."
     }
   },
   "shell": {
@@ -97,5 +102,20 @@
     "stopped": "Stopped.",
     "thread": "Conversation",
     "generating": "The assistant is writing"
+  },
+  "tool": {
+    "status": {
+      "success": "Succeeded",
+      "running": "Running",
+      "awaiting": "Awaiting validation",
+      "refused": "Refused",
+      "error": "Error"
+    },
+    "arguments": "Arguments",
+    "result": "Result",
+    "noArguments": "No arguments",
+    "details": "Details of {{name}}",
+    "open": "Open",
+    "chain": "Called by {{chain}}"
   }
 }

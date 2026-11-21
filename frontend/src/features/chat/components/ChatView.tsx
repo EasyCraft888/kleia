@@ -5,6 +5,7 @@ import { useChat } from '../model/useChat'
 import { progress, type ToolCall } from '../model/thread'
 import { AssistantTurn } from './AssistantTurn'
 import { Composer } from './Composer'
+import { ToolCallBlock } from './ToolCallBlock'
 import { UserTurn } from './UserTurn'
 
 export interface ChatViewProps {
@@ -13,8 +14,8 @@ export interface ChatViewProps {
   createConversation: () => Promise<string>
   /** Called once that conversation exists, to open it. */
   onConversationCreated: (id: string) => void
-  /** Renders a tool call block; a plain line by default. */
-  renderToolCall?: (call: ToolCall) => ReactNode
+  /** Dedicated view of a module result in a tool block (e.g. a note card). */
+  renderToolResult?: (call: ToolCall) => ReactNode
   /** Above the thread (taint banner, E7-7). */
   banner?: (tainted: boolean) => ReactNode
 }
@@ -24,15 +25,11 @@ function isDialogOpen(): boolean {
 }
 
 /** Thread (640px max) and composer. Esc stops the agent. */
-function PlainToolCall({ call }: { call: ToolCall }) {
-  return <div className="font-mono text-[12px] text-muted-foreground">{call.name}</div>
-}
-
 export function ChatView({
   conversationId,
   createConversation,
   onConversationCreated,
-  renderToolCall = (call) => <PlainToolCall call={call} />,
+  renderToolResult,
   banner,
 }: ChatViewProps) {
   const { t } = useTranslation()
@@ -80,7 +77,7 @@ export function ChatView({
                 key={i}
                 turn={turn}
                 streaming={thread.running && turn === last}
-                renderToolCall={renderToolCall}
+                renderToolCall={(call) => <ToolCallBlock call={call} renderResult={renderToolResult} />}
               />
             ),
           )}

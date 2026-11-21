@@ -14,6 +14,8 @@ export interface ToolCall {
   durationMs?: number
   startedAt?: number
   chain?: string[]
+  /** Error code of a failed call (E7-12). */
+  error?: ThreadError
 }
 
 export interface Turn {
@@ -70,6 +72,9 @@ export function fromState(state: ChatState): Thread {
           }
           if (c.result !== undefined && c.result !== '') {
             call.result = c.result
+          }
+          if (c.error != null) {
+            call.error = { code: c.error.code, params: {} }
           }
           return call
         }),
@@ -172,6 +177,12 @@ export function apply(thread: Thread, event: AgentEvent, now: number = Date.now(
         }
         if (call.durationMs !== undefined) {
           next.durationMs = call.durationMs
+        }
+        if (call.result !== undefined && call.result !== '') {
+          next.result = call.result
+        }
+        if (call.error != null) {
+          next.error = { code: call.error.code, params: {} }
         }
         return next
       })

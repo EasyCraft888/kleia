@@ -19,6 +19,7 @@ type ChatToolCall struct {
 	Args   json.RawMessage `json:"args,omitempty"`
 	Status string          `json:"status,omitempty"` // command.Status; empty: no result
 	Result string          `json:"result,omitempty"`
+	Error  *ErrorPayload   `json:"error,omitempty"`
 }
 
 // ChatMessage is a turn of the conversation as the interface shows it.
@@ -109,7 +110,12 @@ func Transcript(msgs []ports.Message) []ChatMessage {
 			for _, p := range m.Parts {
 				if r, ok := p.(ports.ToolResultPart); ok {
 					if call := calls[r.CallID]; call != nil {
-						call.Status, call.Result = resultStatus(r), r.Content
+						call.Status = resultStatus(r)
+						if code, failed := ToolErrorCode(command.Status(call.Status)); failed {
+							call.Error = &ErrorPayload{Code: code}
+						} else {
+							call.Result = r.Content
+						}
 					}
 				}
 			}

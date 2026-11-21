@@ -25,3 +25,18 @@ Feature: Error codes at the Wails boundary
 
   Scenario: every code of the catalogue is translated
     Then every code of the catalogue has an "en" and a "fr" translation
+
+  @E7-4
+  Scenario: a failed tool reaches the interface as a code, not as its text
+    Given the tool "files.read" fails with "disk full at /Users/me"
+    And the model calls "files.read" then answers "Sorry."
+    When the user sends "read my file"
+    Then the tool block receives the error code "tool.failed"
+    And the event sent to the interface does not contain "disk full"
+
+  @E7-4
+  Scenario: a successful tool sends its result to the tool block
+    Given the tool "tasks.list" returns "4 tasks"
+    And the model calls "tasks.list" then answers "Done."
+    When the user sends "list"
+    Then the tool block receives the result "4 tasks" in 0 ms or more

@@ -39,6 +39,12 @@ const (
 	CommandInvalidArguments Code = "command.invalid_arguments"
 	// ApprovalNotFound: the validation {id} is no longer pending.
 	ApprovalNotFound Code = "approval.not_found"
+	// ToolFailed: the tool failed while running.
+	ToolFailed Code = "tool.failed"
+	// ToolTimeout: the tool did not answer in time.
+	ToolTimeout Code = "tool.timeout"
+	// ToolUnknown: the model asked for a tool that does not exist.
+	ToolUnknown Code = "tool.unknown"
 )
 
 // Catalogue returns every code, sorted.
@@ -46,7 +52,7 @@ func Catalogue() []Code {
 	codes := []Code{
 		Internal, Cancelled, AgentTurnLimit, AgentBusy, ModelFailed, ModelNotConfigured,
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
-		CommandInvalidArguments, ApprovalNotFound,
+		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

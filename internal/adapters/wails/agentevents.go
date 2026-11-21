@@ -5,7 +5,9 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -38,6 +40,10 @@ type ToolCallEvent struct {
 	Decision   string          `json:"decision,omitempty"`
 	Untrusted  bool            `json:"untrusted,omitempty"`
 	DurationMs int64           `json:"durationMs,omitempty"`
+	Result     string          `json:"result,omitempty"`
+	// Error is the code of a failed call (status other than success or a
+	// refusal), never the handler's text.
+	Error *ErrorPayload `json:"error,omitempty"`
 }
 
 // ApprovalEvent décrit une demande de validation ou sa réponse.
@@ -87,6 +93,11 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 			ID: e.CallID, Name: e.Name, Status: string(e.Status), Decision: string(e.Decision),
 			Untrusted: e.Untrusted, DurationMs: e.Duration.Milliseconds(),
 		}
+		if code, failed := ToolErrorCode(e.Status); failed {
+			out.ToolCall.Error = &ErrorPayload{Code: code}
+		} else {
+			out.ToolCall.Result = e.Result
+		}
 	case agent.Contaminated:
 		out.Kind = "contaminated"
 	case agent.ToolsUnavailable:
@@ -103,5 +114,24 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 func (d *Desktop) AgentSink() agent.Sink {
 	return func(conv ports.ConversationID, e agent.Event) {
 		d.app.Event.Emit(AgentEventName, NewAgentEvent(conv, e))
+	}
+}
+
+// ToolErrorCode gives the error code of a failed tool call. A success or a
+// refusal (rejected, forbidden) is not an error.
+func ToolErrorCode(s command.Status) (errcode.Code, bool) {
+	switch s {
+	case command.StatusSuccess, command.StatusRejected, command.StatusForbidden:
+		return "", false
+	case command.StatusInvalidArgs:
+		return errcode.CommandInvalidArguments, true
+	case command.StatusTimeout:
+		return errcode.ToolTimeout, true
+	case command.StatusCancelled:
+		return errcode.Cancelled, true
+	case command.StatusUnknownTool:
+		return errcode.ToolUnknown, true
+	default:
+		return errcode.ToolFailed, true
 	}
 }

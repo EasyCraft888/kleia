@@ -30,6 +30,11 @@
     },
     "approval": {
       "not_found": "Cette validation n'est plus en attente."
+    },
+    "tool": {
+      "failed": "L'outil a échoué.",
+      "timeout": "L'outil n'a pas répondu à temps.",
+      "unknown": "Cet outil n'existe pas."
     }
   },
   "shell": {
@@ -97,5 +102,20 @@
     "stopped": "Arrêté.",
     "thread": "Conversation",
     "generating": "L'assistant écrit"
+  },
+  "tool": {
+    "status": {
+      "success": "Réussi",
+      "running": "En cours",
+      "awaiting": "En attente de validation",
+      "refused": "Refusé",
+      "error": "Erreur"
+    },
+    "arguments": "Arguments",
+    "result": "Résultat",
+    "noArguments": "Aucun argument",
+    "details": "Détails de {{name}}",
+    "open": "Ouvrir",
+    "chain": "Appelé par {{chain}}"
   }
 }

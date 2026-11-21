@@ -42,6 +42,9 @@ type ToolCallFinished struct {
 	Decision  ports.DecisionKind
 	Untrusted bool
 	Duration  time.Duration
+	// Result is the text returned to the model (output, or the reason of a
+	// refusal or failure), shown in the expanded tool block.
+	Result string
 }
 
 // ToolsUnavailable signale que le modèle ne gère pas les appels d'outils :

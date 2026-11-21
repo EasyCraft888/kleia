@@ -40,6 +40,22 @@ While the assistant works, the bar under the field shows its current step
 (for example "Step 2 · drafting") and a **Stop** button: click it or press
 Esc to stop at once. What was already written is kept.
 
+## Tool calls
+
+Each action of the assistant appears in its answer as a block: the tool
+(`tasks.list`, or `docker → email.send` when a plugin calls it), a preview of
+its arguments, its status and how long it took.
+
+| Status | Meaning |
+| --- | --- |
+| Running | the tool is working (its time counts live) |
+| Awaiting validation | the action waits for your answer (see [Validating actions](validation.md)) |
+| Succeeded | the tool ran |
+| Refused | you refused the action, or your settings forbid it |
+| Error | the tool failed; open the block to see why |
+
+Click a finished block to see its arguments and its result.
+
 ## Keyboard
 
 Every control can be reached with Tab and activated with Enter or Space. The

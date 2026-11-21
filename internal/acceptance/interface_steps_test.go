@@ -12,15 +12,20 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/command/commandtest"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/llmtest"
+	"github.com/easycraft/kleia/internal/registry"
 )
 
 // interfaceWorld drives the agent and observes what crosses the Wails
 // boundary: the serialized events and the errors of failed calls.
 type interfaceWorld struct {
+	tools    *registry.Registry
 	turns    []llmtest.Turn
 	maxTurns int
 	events   []wails.AgentEvent
@@ -40,7 +45,11 @@ func (w *interfaceWorld) send(text string) error {
 		w.events = append(w.events, ev)
 		w.raw = append(w.raw, string(b))
 	})
-	a, err := agent.New(llm, nil, agent.Config{MaxTurns: w.maxTurns}, agent.WithHub(hub))
+	var tools agent.Tools
+	if w.tools != nil {
+		tools = w.tools
+	}
+	a, err := agent.New(llm, tools, agent.Config{MaxTurns: w.maxTurns}, agent.WithHub(hub))
 	if err != nil {
 		return err
 	}
@@ -60,6 +69,42 @@ func (w *interfaceWorld) finishedError() (*wails.ErrorPayload, error) {
 	return nil, errors.New("no finished event")
 }
 
+func (w *interfaceWorld) register(h *commandtest.Handler) error {
+	if w.tools == nil {
+		w.tools = registry.New()
+	}
+	core, err := command.NewCore(command.Deps{
+		Policy:   mustPolicy(commandtest.Rules("*", "auto")),
+		Approver: &commandtest.Approver{Log: &commandtest.Log{}},
+		Journal:  &commandtest.Journal{Log: &commandtest.Log{}},
+	})
+	if err != nil {
+		return err
+	}
+	cmd, err := core.Wrap(h)
+	if err != nil {
+		return err
+	}
+	return w.tools.Register(cmd)
+}
+
+func mustPolicy(rules []ports.PermissionRule) *policy.Policy {
+	p, err := policy.New(rules)
+	if err != nil {
+		panic(err)
+	}
+	return p
+}
+
+func (w *interfaceWorld) finishedCall() (*wails.ToolCallEvent, error) {
+	for _, e := range w.events {
+		if e.Kind == "tool_call_finished" && e.ToolCall != nil {
+			return e.ToolCall, nil
+		}
+	}
+	return nil, errors.New("no tool_call_finished event")
+}
+
 func initInterface(sc *godog.ScenarioContext) {
 	var w *interfaceWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
@@ -70,6 +115,41 @@ func initInterface(sc *godog.ScenarioContext) {
 		for i := range 50 {
 			w.turns = append(w.turns, llmtest.Calls("", llmtest.Call(fmt.Sprint(i), name, `{}`)))
 		}
+	})
+	sc.Step(`^the tool "([^"]+)" fails with "([^"]+)"$`, func(name, text string) error {
+		h := commandtest.NewHandler(name)
+		h.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+			return command.Output{}, errors.New(text)
+		}
+		return w.register(h)
+	})
+	sc.Step(`^the tool "([^"]+)" returns "([^"]+)"$`, func(name, text string) error {
+		h := commandtest.NewHandler(name)
+		h.Text = text
+		return w.register(h)
+	})
+	sc.Step(`^the model calls "([^"]+)" then answers "([^"]+)"$`, func(name, text string) {
+		w.turns = append(w.turns, llmtest.Calls("", llmtest.Call("t1", name, `{}`)), llmtest.Text(text))
+	})
+	sc.Step(`^the tool block receives the error code "([^"]+)"$`, func(code string) error {
+		call, err := w.finishedCall()
+		if err != nil {
+			return err
+		}
+		if call.Error == nil || string(call.Error.Code) != code || call.Result != "" {
+			return fmt.Errorf("tool call %+v", call)
+		}
+		return nil
+	})
+	sc.Step(`^the tool block receives the result "([^"]+)" in 0 ms or more$`, func(text string) error {
+		call, err := w.finishedCall()
+		if err != nil {
+			return err
+		}
+		if call.Result != text || call.Error != nil || call.Status != "success" || call.DurationMs < 0 {
+			return fmt.Errorf("tool call %+v", call)
+		}
+		return nil
 	})
 	sc.Step(`^the turn limit is (\d+)$`, func(n int) { w.maxTurns = n })
 	sc.Step(`^the model fails with "([^"]+)"$`, func(text string) {
