@@ -10,7 +10,7 @@ the procedure lives in the skill.
 | issue **body** | authored content: acceptance criterion, demo path, scope, out of scope | the **human**, from GitHub — the skill never rewrites it |
 | **labels** | status, epic, priority, awaiting-human | the skill, through `board.sh` |
 | **comments** | the thread: pickup, framing, branch, PR | the skill, through `board.sh` |
-| `deps=` marker in the body | the dependency graph | the human — or `board.sh dep`, on explicit request |
+| `blockedBy` relationships of the issue | the dependency graph | the human, from GitHub |
 
 The `status:blocked` label is a **projection** the skill writes in passing,
 never a source of truth it reads. The queue is a computation (SKILL §4).
@@ -26,9 +26,13 @@ never a source of truth it reads. The queue is a computation (SKILL §4).
 
 ## Dependencies
 
-`dependsOn` of T = the tasks that **block** T. They live in the issue body as
-task ids — `<!-- backlog: deps=E7-1,E7-3 -->` — because an id stays readable
-in a branch name and a commit message, where an issue number says nothing.
+`dependsOn` of T = the tasks that **block** T. On this repo
+(`"dependencies": "relations"` in `board.json`) they are the issue's GitHub
+`blockedBy` relationships, which `board.sh` reads and translates into task
+ids; an upstream that is not a task of the board shows as `#<number>` and
+blocks. `board.sh dep` only reads them. With `"dependencies": "marker"` they
+live in the issue body instead — `<!-- backlog: deps=E7-1,E7-3 -->` — and
+`board.sh dep` can write that marker.
 
 The graph is **backlog design**: it belongs to the human. `board.sh dep`
 exists to carry out an explicit request, not to "fix" what we believe is
@@ -120,8 +124,10 @@ We say it **three times**, because each channel has its own failure mode:
 | trailer of **every** commit | `Backlog: E7-1` | survives squash-merge |
 | PR title | `E7-1 · App shell: …` | second channel for `pr-state.sh` |
 
-The **issue** title carries the same id: `<ID> · <title>`. An issue without
-that prefix doesn't exist for `board.sh`.
+The **issue** title carries the same id: `[<ID>] <title>` (the backlog
+convention; `<ID> · <title>` is read too). An issue without that prefix
+doesn't exist for `board.sh`. The epic is the `epic:<x>` label or, failing
+that, the label matching `labels.epicPattern` (`E7`).
 
 **`Closes #N` only closes the issue if the PR is merged into the default
 branch.** A stacked PR closes nothing on merge: that is why reconciliation

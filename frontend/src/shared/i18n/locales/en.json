@@ -101,7 +101,11 @@
     },
     "stopped": "Stopped.",
     "thread": "Conversation",
-    "generating": "The assistant is writing"
+    "generating": "The assistant is writing",
+    "taint": {
+      "text": "This conversation contains external content: every action will ask for human validation.",
+      "sources": "Sources"
+    }
   },
   "tool": {
     "status": {
@@ -129,5 +133,87 @@
     "tokens": "{{tokens}} tokens",
     "costUnknown": "cost unknown",
     "usage": "Usage of this conversation"
+  },
+  "validation": {
+    "required": "Validation required",
+    "counter": "{{n}} of {{total}} pending",
+    "closeRefuses": "Close: this refuses the action",
+    "action": {
+      "generic": "Run {{tool}}",
+      "email": {
+        "send": "Send an email to {{to}}",
+        "draft": "Draft an email to {{to}}"
+      },
+      "files": {
+        "delete_one": "Delete {{count}} file ({{size}})",
+        "delete_other": "Delete {{count}} files ({{size}})",
+        "write": "Write the file {{path}}"
+      }
+    },
+    "agent": "Assistant",
+    "plugin": "{{name}} plugin",
+    "explanation": "The assistant asks for your approval before this action.",
+    "reason": {
+      "policy": "<code>{{tool}}</code> is set to <strong>Ask</strong>.",
+      "contaminated": "This conversation contains external content: every action asks for your validation."
+    },
+    "arguments": "Arguments",
+    "to": "To",
+    "subject": "Subject",
+    "body": "Message",
+    "files": "Files",
+    "uncheckToKeep": "uncheck to keep",
+    "scope": "Scope",
+    "once": "Once",
+    "session": "For this session",
+    "sessionUnavailable": "Unavailable: tainted conversation",
+    "note": "Note for the model if you refuse (optional)",
+    "shortcuts": "⌘↵ approve · Esc refuse",
+    "refuse": "Refuse",
+    "approve": "Approve",
+    "approveLabel": {
+      "email": {
+        "send": "Approve and send"
+      },
+      "files": {
+        "delete_one": "Delete {{count}} file",
+        "delete_other": "Delete {{count}} files"
+      }
+    },
+    "kept_one": "{{count}} file kept",
+    "kept_other": "{{count}} files kept"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "markAllRead": "Mark all as read",
+    "filter": "Filter",
+    "all": "All",
+    "validations": "Validations · {{count}}",
+    "empty": "No notification.",
+    "footer": "Older notifications in the history",
+    "settings": "Settings",
+    "unread": "Unread",
+    "action": {
+      "review": "Review",
+      "open": "Open",
+      "reconnect": "Reconnect",
+      "viewCosts": "View costs"
+    },
+    "code": {
+      "budget": {
+        "exceeded": {
+          "title": "Monthly budget exceeded",
+          "body": "{{spent}} of {{limit}}"
+        }
+      },
+      "validation": {
+        "pending": {
+          "title": "Validation required",
+          "body": "{{tool}} is waiting for your answer",
+          "native": "An action is waiting for your validation."
+        }
+      }
+    },
+    "unknown": "Notification ({{code}})"
   }
 }

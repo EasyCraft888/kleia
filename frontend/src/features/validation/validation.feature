@@ -1,0 +1,49 @@
+# language: en
+@E7-6
+Feature: Validation dialog
+  An action set to "Ask", or any action of a tainted conversation, waits for
+  the user's answer in a dialog: the action in plain language, its call
+  chain and the reason. No answer, no execution.
+
+  Scenario: an action set to Ask is described in plain language
+    Given a pending validation of "email.send" to "Julien Morel", called by the plugin "docker", set to Ask
+    Then the dialog is titled "Send an email to Julien Morel"
+    And the call chain reads "Assistant", "docker plugin" then "email.send"
+    And the reason says "email.send" is set to Ask
+
+  Scenario: approve for this session
+    Given a pending validation of "email.send" to "Julien Morel", called by the plugin "docker", set to Ask
+    When I choose "For this session" and click "Approve and send"
+    Then the validation is answered "approved" for the scope "session"
+
+  Scenario: refuse with a note for the model
+    Given a pending validation of "email.send" to "Julien Morel", called by the plugin "docker", set to Ask
+    When I write the note "Not to Julien" and click "Refuse"
+    Then the validation is answered "rejected" with the note "Not to Julien"
+
+  Scenario: Esc refuses
+    Given a pending validation of "email.send" to "Julien Morel", called by the plugin "docker", set to Ask
+    When I press Esc
+    Then the validation is answered "rejected"
+
+  Scenario: in a tainted conversation, "For this session" is unavailable
+    Given a pending validation of "files.write" in a tainted conversation
+    Then the reason says the conversation contains external content
+    And "For this session" is disabled
+
+  Scenario: uncheck files to keep them
+    Given a pending deletion of "a.txt" weighing 1000000 bytes and "b.txt" weighing 800000 bytes
+    Then the dialog is titled "Delete 2 files (1.8 MB)"
+    When I uncheck "b.txt"
+    Then the summary reads "1 file kept"
+    When I click "Delete 1 file"
+    Then the validation is answered "approved" with only "a.txt" left to delete
+
+  Scenario: two pending validations are counted
+    Given two pending validations
+    Then the dialog shows "1 of 2 pending"
+
+  Scenario: the dialog is translated
+    Given a pending validation of "email.send" to "Julien Morel", shown in "fr"
+    Then the dialog is titled "Envoyer un email à Julien Morel"
+    And the buttons read "Refuser" and "Approuver et envoyer"

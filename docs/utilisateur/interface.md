@@ -40,6 +40,26 @@ While the assistant works, the bar under the field shows its current step
 (for example "Step 2 · drafting") and a **Stop** button: click it or press
 Esc to stop at once. What was already written is kept.
 
+## Notifications
+
+The bell at the top of the sidebar shows how many actions wait for your
+validation. Click it to open the notification centre: pending validations
+(**Review** opens the conversation), budget alerts (**View costs**), and
+other news. Filter on **Validations**, or **Mark all as read**.
+
+When Kleia is in the background, a system notification tells you an action
+is waiting; it never shows the content of the action. Click it to go back to
+the conversation. System notifications can be turned off in the
+configuration (`notifications: { native: false }`).
+
+## External content banner
+
+When a tool brings external content into a conversation (an email, a web
+page), a banner appears under the conversation header: from then on, every
+action asks for your validation. The banner stays, even when you reopen the
+conversation. Its **Sources** link opens
+[External content](contenu-externe.md).
+
 ## Model and usage
 
 The conversation header shows the model the conversation uses, always with

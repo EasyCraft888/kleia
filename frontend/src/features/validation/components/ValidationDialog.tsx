@@ -1,0 +1,245 @@
+import { ShieldAlert } from 'lucide-react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Trans, useTranslation } from '@/shared/i18n'
+import { Button } from '@/shared/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/ui/dialog'
+import { Input } from '@/shared/ui/input'
+import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip'
+import type { Answer, PendingApproval } from '../api/approvals'
+import { approveLabel, chainLabels, describeAction, filesOf, parseArgs } from '../model/describe'
+import { EmailView, type EmailDraft } from './EmailView'
+import { FilesView } from './FilesView'
+
+export interface ValidationDialogProps {
+  queue: readonly PendingApproval[]
+  onAnswer: (id: string, answer: Answer) => void
+  /** Editable form of the arguments for a tool without a dedicated view (E7-10). */
+  renderArgumentsForm?: ((approval: PendingApproval, onChange: (args: unknown) => void) => ReactNode) | undefined
+}
+
+type View = 'email' | 'files' | 'generic'
+
+function viewOf(approval: PendingApproval): View {
+  if (approval.view === 'email' || approval.tool === 'email.send' || approval.tool === 'email.draft') {
+    return 'email'
+  }
+  if (approval.view === 'files' || approval.tool === 'files.delete') {
+    return 'files'
+  }
+  return 'generic'
+}
+
+function Request({ approval, position, total, onAnswer, renderArgumentsForm }: {
+  approval: PendingApproval
+  position: number
+  total: number
+  onAnswer: (answer: Answer) => void
+  renderArgumentsForm: ValidationDialogProps['renderArgumentsForm']
+}) {
+  const { t, i18n } = useTranslation()
+  const exists = (key: string) => i18n.exists(key)
+  const args = parseArgs(approval.args)
+  const tool = approval.tool ?? ''
+  const view = viewOf(approval)
+  const sessionOffered = (approval.scopes ?? []).includes('session')
+  const tainted = approval.reason === 'contaminated'
+
+  const files = filesOf(args)
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
+  const [draft, setDraft] = useState<EmailDraft>({
+    to: typeof args['to'] === 'string' ? args['to'] : '',
+    subject: typeof args['subject'] === 'string' ? args['subject'] : '',
+    body: typeof args['body'] === 'string' ? args['body'] : '',
+  })
+  const [formArgs, setFormArgs] = useState<unknown>(undefined)
+  const [scope, setScope] = useState<'once' | 'session'>('once')
+  const [note, setNote] = useState('')
+
+  const selected = new Set(files.map((f) => f.path).filter((p) => !kept.has(p)))
+  const editedArgs = (): unknown => {
+    if (view === 'files' && kept.size > 0) {
+      const remaining = files.filter((f) => selected.has(f.path))
+      return Array.isArray(args['files']) ? { ...args, files: remaining } : { ...args, paths: remaining.map((f) => f.path) }
+    }
+    if (view === 'email' && (draft.subject !== args['subject'] || draft.body !== args['body'])) {
+      return { ...args, subject: draft.subject, body: draft.body }
+    }
+    return formArgs
+  }
+  const approve = () => {
+    const answer: Answer = { verdict: 'approved', scope: sessionOffered ? scope : 'once' }
+    const edited = editedArgs()
+    if (edited !== undefined) {
+      answer.editedArgs = edited
+    }
+    onAnswer(answer)
+  }
+  const refuse = () => {
+    onAnswer(note.trim() === '' ? { verdict: 'rejected' } : { verdict: 'rejected', note: note.trim() })
+  }
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault()
+      approve()
+    }
+  }
+  const count = view === 'files' ? selected.size : files.length
+
+  return (
+    <DialogContent
+      closeLabel={t('validation.closeRefuses')}
+      className="w-[620px] max-w-[calc(100%-2rem)] gap-0 p-0 sm:max-w-[620px]"
+      onEscapeKeyDown={(event) => {
+        event.preventDefault()
+        refuse()
+      }}
+      onInteractOutside={(event) => {
+        event.preventDefault()
+      }}
+      onKeyDown={onKeyDown}
+    >
+      <div className="flex items-center gap-2.5 px-6 pt-5 pr-14">
+        <span className="font-semibold text-primary">{t('validation.required')}</span>
+        {total > 1 && (
+          <span className="text-[12px] text-muted-foreground">{t('validation.counter', { n: position, total })}</span>
+        )}
+      </div>
+      <div className="flex flex-col gap-4 px-6 pt-2 pb-5">
+        <DialogTitle className="text-[21px] leading-tight font-semibold">
+          {describeAction(t, exists, i18n.language, tool, args)}
+        </DialogTitle>
+        <div className="flex flex-wrap items-center gap-1.5 rounded-md border bg-background px-3 py-2 text-[13px]">
+          {chainLabels(t, approval.chain ?? []).map((label, i) => (
+            <span key={i} className="flex items-center gap-1.5">
+              {label}
+              <span aria-hidden className="text-muted-foreground">
+                ›
+              </span>
+            </span>
+          ))}
+          <code className="rounded-sm bg-card px-1.5 font-mono text-[12px]">{tool}</code>
+        </div>
+        <DialogDescription asChild>
+          <div className="flex flex-col gap-1">
+            <strong className="font-semibold text-foreground">{t('validation.explanation')}</strong>
+            {tainted ? (
+              <span className="flex items-center gap-1.5 text-brand-800">
+                <ShieldAlert aria-hidden className="size-4" />
+                {t('validation.reason.contaminated')}
+              </span>
+            ) : (
+              <span>
+                <Trans
+                  i18nKey="validation.reason.policy"
+                  values={{ tool }}
+                  components={{ code: <code className="font-mono" />, strong: <strong /> }}
+                />
+              </span>
+            )}
+          </div>
+        </DialogDescription>
+        {view === 'email' && <EmailView draft={draft} onChange={setDraft} />}
+        {view === 'files' && (
+          <FilesView
+            files={files}
+            selected={selected}
+            onToggle={(path, checked) => {
+              setKept((current) => {
+                const next = new Set(current)
+                if (checked) {
+                  next.delete(path)
+                } else {
+                  next.add(path)
+                }
+                return next
+              })
+            }}
+          />
+        )}
+        {view === 'generic' &&
+          (renderArgumentsForm?.(approval, setFormArgs) ?? (
+            <pre className="m-0 max-h-48 overflow-auto rounded-md border bg-background p-3 font-mono text-[12px]">
+              {JSON.stringify(args, null, 2)}
+            </pre>
+          ))}
+        <div className="flex flex-wrap items-center gap-3">
+          <ToggleGroup
+            type="single"
+            aria-label={t('validation.scope')}
+            value={scope}
+            onValueChange={(value) => {
+              if (value === 'once' || value === 'session') {
+                setScope(value)
+              }
+            }}
+          >
+            <ToggleGroupItem value="once">{t('validation.once')}</ToggleGroupItem>
+            {sessionOffered ? (
+              <ToggleGroupItem value="session">{t('validation.session')}</ToggleGroupItem>
+            ) : (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span tabIndex={0}>
+                    <ToggleGroupItem value="session" disabled>
+                      {t('validation.session')}
+                    </ToggleGroupItem>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{t('validation.sessionUnavailable')}</TooltipContent>
+              </Tooltip>
+            )}
+          </ToggleGroup>
+          <Input
+            aria-label={t('validation.note')}
+            placeholder={t('validation.note')}
+            className="min-w-48 flex-1"
+            value={note}
+            onChange={(e) => {
+              setNote(e.target.value)
+            }}
+          />
+        </div>
+      </div>
+      <div className="flex items-center gap-2 border-t px-6 py-3">
+        {view === 'files' && kept.size > 0 ? (
+          <span className="text-[12px] font-medium">{t('validation.kept', { count: kept.size })}</span>
+        ) : (
+          <span className="font-mono text-[11px] text-muted-foreground">{t('validation.shortcuts')}</span>
+        )}
+        <Button className="ml-auto" onClick={refuse}>
+          {t('validation.refuse')}
+        </Button>
+        <Button variant="primary" onClick={approve} disabled={view === 'files' && files.length > 0 && count === 0}>
+          {approveLabel(t, exists, tool, count)}
+        </Button>
+      </div>
+    </DialogContent>
+  )
+}
+
+/**
+ * Validation dialog (E7-6): the oldest pending request, in plain language.
+ * Focus is trapped; Esc and the close button refuse; no answer, no
+ * execution.
+ */
+export function ValidationDialog({ queue, onAnswer, renderArgumentsForm }: ValidationDialogProps) {
+  const current = queue[0]
+  return (
+    <Dialog open={current !== undefined}>
+      {current !== undefined && (
+        <Request
+          key={current.id}
+          approval={current}
+          position={1}
+          total={queue.length}
+          renderArgumentsForm={renderArgumentsForm}
+          onAnswer={(answer) => {
+            onAnswer(current.id, answer)
+          }}
+        />
+      )}
+    </Dialog>
+  )
+}
+

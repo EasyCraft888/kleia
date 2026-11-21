@@ -475,8 +475,13 @@ func initPersistence(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^l'alerte ne mentionne que les montants$`, func() error {
 		a := persist.alerts[0]
-		if strings.Contains(a.Title+a.Body, "Relances") || strings.Contains(a.Body, "claude") || !strings.Contains(a.Body, "EUR") {
-			return fmt.Errorf("alerte : %q / %q", a.Title, a.Body)
+		for key, value := range a.Params {
+			if key != "spent" && key != "limit" && key != "currency" || strings.Contains(value, "Relances") || strings.Contains(value, "claude") {
+				return fmt.Errorf("alerte : %+v", a.Params)
+			}
+		}
+		if a.Params["currency"] != "EUR" {
+			return fmt.Errorf("alerte : %+v", a.Params)
 		}
 		return nil
 	})

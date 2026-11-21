@@ -35,3 +35,10 @@ Feature: Chat sessions
     And I send "hi" and wait for the answer
     Then the model received a request for "claude-opus-5-5"
     And the conversation is saved with the model "claude-opus-5-5"
+
+  @E7-7
+  Scenario: a tainted conversation is reopened tainted
+    Given a new conversation
+    And the conversation was tainted by external content
+    When the interface reopens the conversation
+    Then the interface shows it as tainted

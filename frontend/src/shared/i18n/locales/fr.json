@@ -101,7 +101,11 @@
     },
     "stopped": "Arrêté.",
     "thread": "Conversation",
-    "generating": "L'assistant écrit"
+    "generating": "L'assistant écrit",
+    "taint": {
+      "text": "Cette conversation contient du contenu extérieur : toutes les actions demanderont une validation humaine.",
+      "sources": "Sources"
+    }
   },
   "tool": {
     "status": {
@@ -129,5 +133,87 @@
     "tokens": "{{tokens}} tokens",
     "costUnknown": "coût inconnu",
     "usage": "Consommation de cette conversation"
+  },
+  "validation": {
+    "required": "Validation requise",
+    "counter": "{{n}} sur {{total}} en attente",
+    "closeRefuses": "Fermer : cela refuse l'action",
+    "action": {
+      "generic": "Exécuter {{tool}}",
+      "email": {
+        "send": "Envoyer un email à {{to}}",
+        "draft": "Rédiger un email à {{to}}"
+      },
+      "files": {
+        "delete_one": "Supprimer {{count}} fichier ({{size}})",
+        "delete_other": "Supprimer {{count}} fichiers ({{size}})",
+        "write": "Écrire le fichier {{path}}"
+      }
+    },
+    "agent": "Assistant",
+    "plugin": "Plugin {{name}}",
+    "explanation": "L'assistant demande votre accord avant cette action.",
+    "reason": {
+      "policy": "<code>{{tool}}</code> est réglé sur <strong>À confirmer</strong>.",
+      "contaminated": "Cette conversation contient du contenu extérieur : toutes les actions demandent votre validation."
+    },
+    "arguments": "Arguments",
+    "to": "À",
+    "subject": "Objet",
+    "body": "Message",
+    "files": "Fichiers",
+    "uncheckToKeep": "décochez pour conserver",
+    "scope": "Portée",
+    "once": "Une fois",
+    "session": "Pour cette session",
+    "sessionUnavailable": "Indisponible : conversation contaminée",
+    "note": "Note pour le modèle si vous refusez (facultatif)",
+    "shortcuts": "⌘↵ approuver · Échap refuser",
+    "refuse": "Refuser",
+    "approve": "Approuver",
+    "approveLabel": {
+      "email": {
+        "send": "Approuver et envoyer"
+      },
+      "files": {
+        "delete_one": "Supprimer {{count}} fichier",
+        "delete_other": "Supprimer {{count}} fichiers"
+      }
+    },
+    "kept_one": "{{count}} fichier conservé",
+    "kept_other": "{{count}} fichiers conservés"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "markAllRead": "Tout marquer comme lu",
+    "filter": "Filtre",
+    "all": "Toutes",
+    "validations": "Validations · {{count}}",
+    "empty": "Aucune notification.",
+    "footer": "Notifications plus anciennes dans l'historique",
+    "settings": "Réglages",
+    "unread": "Non lue",
+    "action": {
+      "review": "Examiner",
+      "open": "Ouvrir",
+      "reconnect": "Reconnecter",
+      "viewCosts": "Voir les coûts"
+    },
+    "code": {
+      "budget": {
+        "exceeded": {
+          "title": "Budget mensuel dépassé",
+          "body": "{{spent}} sur {{limit}}"
+        }
+      },
+      "validation": {
+        "pending": {
+          "title": "Validation requise",
+          "body": "{{tool}} attend votre réponse",
+          "native": "Une action attend votre validation."
+        }
+      }
+    },
+    "unknown": "Notification ({{code}})"
   }
 }

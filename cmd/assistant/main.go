@@ -16,10 +16,14 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
 	"github.com/easycraft/kleia/internal/appdirs"
+	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/cost"
+	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
 	"github.com/easycraft/kleia/internal/ports"
+	"github.com/easycraft/kleia/internal/registry"
 )
 
 // systemPrompt frames the assistant. Tools come with their own descriptions.
@@ -60,15 +64,50 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("window: %w", err)
 	}
-	tracker, err := cost.NewTracker(store, config.Current)
+	// Notification centre: codes and parameters only; the frontend writes the
+	// native notifications in the user's language.
+	var center *wails.NotificationCenter
+	center = wails.NewNotificationCenter(desktop.EmitData, desktop.NativeNotifications(func(id string) { center.Opened(id) }), config.Current)
+
+	tracker, err := cost.NewTracker(store, config.Current, cost.WithNotifier(center))
 	if err != nil {
 		return fmt.Errorf("costs: %w", err)
 	}
+	if err := os.MkdirAll(dirs.Journal, 0o700); err != nil {
+		return fmt.Errorf("journal directory: %w", err)
+	}
+	journal, err := sqlite.OpenJournal(ctx, filepath.Join(dirs.Journal, "journal.db"), sqlite.JournalOptions{})
+	if err != nil {
+		return fmt.Errorf("journal: %w", err)
+	}
+	defer func() { _ = journal.Close() }()
+
+	// Security core: every tool call goes through policy → Command → journal
+	// (ADR 0005). Validations are relayed to the interface by the hub.
+	approvals := wails.NewApprovalService()
+	approvals.Observe(center)
+	rules, err := policy.New(config.Current().Permissions)
+	if err != nil {
+		rules = nil // invalid rules: everything asks for validation
+	}
+	core, err := command.NewCore(command.Deps{
+		Policy:   rules,
+		Approver: agent.NewHub(desktop.AgentSink()).Approver(approvals),
+		Journal:  journal,
+	})
+	if err != nil {
+		return fmt.Errorf("security core: %w", err)
+	}
+	tools := registry.New()
+	// The modules (E8) register their tools here: tools.Register(core.Wrap(h)).
+	_ = core
+
 	models := catalog.New(config.Current, keyring.New())
 	sessions, err := session.New(session.Deps{
 		Store:  store,
 		Models: models,
 		Usage:  tracker,
+		Tools:  tools,
 		Sink:   desktop.AgentSink(),
 		System: systemPrompt,
 		Changed: func(ports.ConversationID) {
@@ -84,6 +123,8 @@ func run() error {
 		Conversations: wails.NewConversationService(store, desktop.Emit),
 		Chat:          wails.NewChatService(sessions, store),
 		Models:        wails.NewModelService(sessions, models, tracker, config.Current),
+		Approvals:     approvals,
+		Notifications: center,
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

@@ -136,7 +136,8 @@ func TestBudgetAlertOncePerMonth(t *testing.T) {
 		t.Fatalf("15 € sur 10 : état %s, %d alertes (attendu une seule)", b.State, len(n.got))
 	}
 	alert := n.got[0]
-	if alert.Source != "budget" || alert.Target.View != "costs" || !strings.Contains(alert.Body, "10,00 EUR") {
+	if alert.Source != "budget" || alert.Target.View != "costs" || alert.Code != ports.NotifyBudgetExceeded ||
+		alert.Params["limit"] != "10.00" || alert.Params["currency"] != "EUR" || !strings.HasPrefix(alert.Params["spent"], "1") {
 		t.Errorf("alerte = %+v", alert)
 	}
 

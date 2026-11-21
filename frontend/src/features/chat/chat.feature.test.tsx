@@ -45,7 +45,7 @@ vi.mock('@wailsio/runtime', async (importOriginal) => ({
 
 const feature = await loadFeature('./chat.feature')
 
-const view = <ChatView conversationId="c1" createConversation={() => Promise.resolve('c1')} onConversationCreated={vi.fn()} />
+const view = <ChatView conversationId="c1" createConversation={() => Promise.resolve('c1')} onConversationCreated={vi.fn()} onShowSources={vi.fn()} />
 
 describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   let user: UserEvent

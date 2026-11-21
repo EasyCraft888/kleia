@@ -75,15 +75,8 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 		out.ToolCall = &ToolCallEvent{ID: e.Call.ID, Name: e.Call.Name, Args: e.Call.Args}
 	case agent.ApprovalRequested:
 		out.Kind = "approval_requested"
-		r := e.Request
-		a := &ApprovalEvent{ID: string(r.ID), Tool: r.Tool, Args: r.Args, View: string(r.View), Reason: string(r.Reason)}
-		for _, c := range r.Chain {
-			a.Chain = append(a.Chain, string(c.Kind)+":"+c.ID)
-		}
-		for _, s := range r.Scopes {
-			a.Scopes = append(a.Scopes, string(s))
-		}
-		out.Approval = a
+		a := approvalEvent(e.Request)
+		out.Approval = &a
 	case agent.ApprovalResolved:
 		out.Kind = "approval_resolved"
 		out.Approval = &ApprovalEvent{ID: string(e.ID), Verdict: string(e.Verdict)}
@@ -134,4 +127,17 @@ func ToolErrorCode(s command.Status) (errcode.Code, bool) {
 	default:
 		return errcode.ToolFailed, true
 	}
+}
+
+// approvalEvent describes a validation request for the interface: codes and
+// data only; the frontend builds the sentences.
+func approvalEvent(r ports.ApprovalRequest) ApprovalEvent {
+	a := ApprovalEvent{ID: string(r.ID), Tool: r.Tool, Args: r.Args, View: string(r.View), Reason: string(r.Reason)}
+	for _, c := range r.Chain {
+		a.Chain = append(a.Chain, string(c.Kind)+":"+c.ID)
+	}
+	for _, s := range r.Scopes {
+		a.Scopes = append(a.Scopes, string(s))
+	}
+	return a
 }

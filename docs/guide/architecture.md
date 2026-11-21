@@ -119,6 +119,11 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 A new code is added to `internal/errcode`, to `Catalogue()` and to both
 locale files.
 
+Notifications follow the same rule: `ports.Notification` carries a code
+(`ports.NotificationCodes()`) and parameters, translated by the frontend
+under `notifications.code.<code>`. The native notification is written by the
+frontend in the user's language and handed to `NotificationCenter.ShowNative`.
+
 ## Repository layout
 
 | Folder | Role |
