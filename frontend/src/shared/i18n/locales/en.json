@@ -428,7 +428,14 @@
   },
   "webSearch": {
     "results": "Web search results",
-    "noResults": "No results for “{{query}}”"
+    "noResults": "No results for “{{query}}”",
+    "history": {
+      "list": "Past web searches",
+      "off": "Web search is off: turn it on in {{path}}.",
+      "path": "Settings › Modules and plugins › Web search",
+      "openSettings": "Open Settings",
+      "empty": "No web searches yet."
+    }
   },
   "memory": {
     "title": "Saved memories",

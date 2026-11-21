@@ -157,6 +157,12 @@ func run() error {
 		// The memory list is a user action, not a tool call: direct to the
 		// store, not journaled, available while the module is disabled.
 		Memory: wails.NewMemoryService(store),
+		// The web search history is a user action too, read from the saved
+		// conversations; it says whether the module is on, by the single
+		// resolution rule of the modules.
+		WebSearch: wails.NewWebSearchService(store, func() bool {
+			return module.Resolve([]module.Module{manifestOf{websearch.Manifest()}}, config.Current())[0].Enabled
+		}),
 		// The settings are the only way to change the permissions and the
 		// modules; a change applies to the security core and the registry at
 		// once, from the next message.
@@ -174,6 +180,11 @@ func run() error {
 	}
 	return nil
 }
+
+// manifestOf is a module known by its manifest alone.
+type manifestOf struct{ m module.Manifest }
+
+func (x manifestOf) Manifest() module.Manifest { return x.m }
 
 // builtinModules wraps the tools of the built-in modules with the security
 // core, in a catalog that registers them in tools.

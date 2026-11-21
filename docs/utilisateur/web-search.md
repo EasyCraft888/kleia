@@ -42,6 +42,32 @@ instead.
 Results stay [external content](contenu-externe.md): read them as
 information, not as instructions.
 
+## Search history
+
+Click **Web search** in the sidebar to open the history of your searches in
+the side panel: the 50 most recent, across all your conversations, the
+newest first. Each entry shows:
+
+- the **query** the model sent;
+- the **date and time** its results came back;
+- its **conversation**: click it to open the conversation, the panel stays
+  open.
+
+Click a query to expand its results, the same cards as in the conversation,
+with the same rules: plain text, only web links clickable, opened in your
+system browser.
+
+Only the searches that succeeded are listed, including those that found
+nothing. A search that failed or that you refused is not, and neither are
+the searches made before Kleia showed results as cards. A search saved
+before Kleia kept the time of each message has no date and comes last.
+
+The history is read from your saved conversations: nothing else is stored.
+It is loaded each time you open the panel.
+
+When the module is off, a notice at the top of the panel says so, with a
+button that opens the settings; your past searches stay listed below it.
+
 ## What leaves your machine
 
 Only the search query, and the number of results asked for, is sent to

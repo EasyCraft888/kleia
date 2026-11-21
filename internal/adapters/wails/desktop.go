@@ -33,6 +33,7 @@ type Services struct {
 	Questions     *QuestionService
 	Costs         *CostService
 	Memory        *MemoryService
+	WebSearch     *WebSearchService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -66,6 +67,9 @@ func (d *Desktop) Bind(s Services) {
 	}
 	if s.Memory != nil {
 		d.app.RegisterService(application.NewService(s.Memory))
+	}
+	if s.WebSearch != nil {
+		d.app.RegisterService(application.NewService(s.WebSearch))
 	}
 }
 

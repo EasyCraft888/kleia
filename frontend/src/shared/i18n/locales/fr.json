@@ -428,7 +428,14 @@
   },
   "webSearch": {
     "results": "Résultats de la recherche web",
-    "noResults": "Aucun résultat pour « {{query}} »"
+    "noResults": "Aucun résultat pour « {{query}} »",
+    "history": {
+      "list": "Recherches web passées",
+      "off": "La recherche web est désactivée : activez-la dans {{path}}.",
+      "path": "Réglages › Modules et plugins › Recherche web",
+      "openSettings": "Ouvrir les réglages",
+      "empty": "Aucune recherche web pour l'instant."
+    }
   },
   "memory": {
     "title": "Souvenirs enregistrés",
