@@ -101,7 +101,11 @@
     },
     "stopped": "Arrêté.",
     "thread": "Conversation",
-    "generating": "L'assistant écrit"
+    "generating": "L'assistant écrit",
+    "taint": {
+      "text": "Cette conversation contient du contenu extérieur : toutes les actions demanderont une validation humaine.",
+      "sources": "Sources"
+    }
   },
   "tool": {
     "status": {

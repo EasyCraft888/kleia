@@ -161,6 +161,30 @@ func initChat(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	var opened wails.ChatState
+	sc.Step(`^the conversation was tainted by external content$`, func() error {
+		c, err := w.saved()
+		if err != nil {
+			return err
+		}
+		conversation.MarkContaminated(&c)
+		return w.store.Save(context.Background(), c)
+	})
+	sc.Step(`^the interface reopens the conversation$`, func() error {
+		w.llm = llmtest.New()
+		if err := w.start(); err != nil {
+			return err
+		}
+		var err error
+		opened, err = wails.NewChatService(w.manager, w.store).Open(context.Background(), string(chatID))
+		return err
+	})
+	sc.Step(`^the interface shows it as tainted$`, func() error {
+		if !opened.Tainted {
+			return fmt.Errorf("opened %+v", opened)
+		}
+		return nil
+	})
 	sc.Step(`^the conversation is titled "([^"]*)"$`, func(title string) error {
 		c, err := w.saved()
 		if err != nil {

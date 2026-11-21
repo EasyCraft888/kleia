@@ -9,7 +9,7 @@ import {
   useConversations,
 } from '@/features/conversations'
 import { ChatView } from '@/features/chat'
-import { HelpPanel } from '@/features/help'
+import { HelpPanel, parseHelpTarget } from '@/features/help'
 import { ModelHeader } from '@/features/models'
 import { useLanguagePreference } from '@/features/settings'
 import { Validations } from '@/features/validation'
@@ -71,7 +71,7 @@ export function App() {
       case 'help':
         panel = (
           <SidePanel icon={<LifeBuoy aria-hidden />} title={t('shell.help')} onClose={close}>
-            <HelpPanel />
+            <HelpPanel key={view.target} {...(view.target === undefined ? {} : { initialTarget: parseHelpTarget(view.target) })} />
           </SidePanel>
         )
         break
@@ -142,6 +142,9 @@ export function App() {
           conversationId={activeId}
           createConversation={createConversationId}
           onConversationCreated={setActiveId}
+          onShowSources={() => {
+            open({ kind: 'help', target: 'contenu-externe' })
+          }}
         />
       </Shell>
       <Validations />

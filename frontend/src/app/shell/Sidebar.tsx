@@ -25,7 +25,11 @@ export interface PluginEntry {
 }
 
 /** A view of the right panel or of the central area opened from the sidebar. */
-export type SidebarView = { kind: 'module'; id: ModuleId } | { kind: 'costs' } | { kind: 'settings' } | { kind: 'help' }
+export type SidebarView =
+  | { kind: 'module'; id: ModuleId }
+  | { kind: 'costs' }
+  | { kind: 'settings' }
+  | { kind: 'help'; target?: string }
 
 export interface SidebarProps {
   pendingValidations: number

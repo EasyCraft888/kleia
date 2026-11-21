@@ -40,6 +40,14 @@ While the assistant works, the bar under the field shows its current step
 (for example "Step 2 · drafting") and a **Stop** button: click it or press
 Esc to stop at once. What was already written is kept.
 
+## External content banner
+
+When a tool brings external content into a conversation (an email, a web
+page), a banner appears under the conversation header: from then on, every
+action asks for your validation. The banner stays, even when you reopen the
+conversation. Its **Sources** link opens
+[External content](contenu-externe.md).
+
 ## Model and usage
 
 The conversation header shows the model the conversation uses, always with

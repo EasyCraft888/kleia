@@ -5,6 +5,7 @@ import { useChat } from '../model/useChat'
 import { progress, type ToolCall } from '../model/thread'
 import { AssistantTurn } from './AssistantTurn'
 import { Composer } from './Composer'
+import { TaintBanner } from './TaintBanner'
 import { ToolCallBlock } from './ToolCallBlock'
 import { UserTurn } from './UserTurn'
 
@@ -16,8 +17,8 @@ export interface ChatViewProps {
   onConversationCreated: (id: string) => void
   /** Dedicated view of a module result in a tool block (e.g. a note card). */
   renderToolResult?: (call: ToolCall) => ReactNode
-  /** Above the thread (taint banner, E7-7). */
-  banner?: (tainted: boolean) => ReactNode
+  /** "Sources" of the taint banner: explains where external content comes from. */
+  onShowSources: () => void
 }
 
 function isDialogOpen(): boolean {
@@ -30,7 +31,7 @@ export function ChatView({
   createConversation,
   onConversationCreated,
   renderToolResult,
-  banner,
+  onShowSources,
 }: ChatViewProps) {
   const { t } = useTranslation()
   const { thread, failure, send, cancel } = useChat(conversationId, createConversation, onConversationCreated)
@@ -65,7 +66,7 @@ export function ChatView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {banner?.(thread.tainted)}
+      {thread.tainted && <TaintBanner onShowSources={onShowSources} />}
       <section aria-label={t('chat.thread')} className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
         <div className="flex flex-col gap-[22px]">
           {thread.turns.length === 0 && <p className="text-muted-foreground">{t('shell.emptyConversation')}</p>}

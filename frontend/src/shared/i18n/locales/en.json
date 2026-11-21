@@ -101,7 +101,11 @@
     },
     "stopped": "Stopped.",
     "thread": "Conversation",
-    "generating": "The assistant is writing"
+    "generating": "The assistant is writing",
+    "taint": {
+      "text": "This conversation contains external content: every action will ask for human validation.",
+      "sources": "Sources"
+    }
   },
   "tool": {
     "status": {
