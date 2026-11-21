@@ -8,6 +8,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 func TestZeroCommandRefusesToRun(t *testing.T) {
@@ -72,5 +73,29 @@ func TestWrapRejectsInvalidDeclarations(t *testing.T) {
 	var nilCore *command.Core
 	if _, err := nilCore.Wrap(commandtest.NewHandler("test.a")); err == nil {
 		t.Error("cœur nil accepté")
+	}
+}
+
+// Ni un module ni un plugin ne peut fixer de niveau de validation : le contrat
+// Handler ne contient que Spec, Effects et Run, et rien dans Spec ni Effects
+// ne porte de niveau.
+func TestHandlerCannotDeclareLevel(t *testing.T) {
+	handler := reflect.TypeFor[command.Handler]()
+	want := map[string]bool{"Spec": true, "Effects": true, "Run": true}
+	if handler.NumMethod() != len(want) {
+		t.Fatalf("Handler a %d méthodes, attendu %d", handler.NumMethod(), len(want))
+	}
+	for i := range handler.NumMethod() {
+		if m := handler.Method(i); !want[m.Name] {
+			t.Errorf("méthode inattendue dans Handler : %s", m.Name)
+		}
+	}
+	level := reflect.TypeFor[ports.PermissionLevel]()
+	for _, typ := range []reflect.Type{reflect.TypeFor[command.Spec](), reflect.TypeFor[command.Effects]()} {
+		for i := range typ.NumField() {
+			if f := typ.Field(i); f.Type == level {
+				t.Errorf("%s.%s porte un niveau de validation", typ.Name(), f.Name)
+			}
+		}
 	}
 }
