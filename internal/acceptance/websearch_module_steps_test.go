@@ -70,11 +70,13 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 		searchModule = nil
 		return ctx, nil
 	})
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	// The hook reports only its own failure: returning the step's error
+	// would have godog repeat it in the report.
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if searchModule != nil {
 			_ = os.RemoveAll(searchModule.dir)
 		}
-		return ctx, err
+		return ctx, nil
 	})
 
 	// The user's settings.

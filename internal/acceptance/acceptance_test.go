@@ -54,6 +54,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initWebSearch(sc)
 	initWebSearchModule(sc)
 	initWebSearchResults(sc)
+	initWebSearchHistory(sc)
 	initMemory(sc)
 }
 

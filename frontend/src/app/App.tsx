@@ -23,6 +23,7 @@ import { Shell } from './shell/Shell'
 import { SidePanel } from './shell/SidePanel'
 import { MODULE_ICONS, Sidebar, type SidebarView } from './shell/Sidebar'
 import { renderModuleExtra } from './moduleExtras'
+import { MODULE_PANELS } from './modulePanels'
 import { renderToolResult } from './toolResults'
 
 function Empty() {
@@ -112,7 +113,12 @@ export function App() {
       case 'module':
         panel = (
           <SidePanel icon={MODULE_ICONS[view.id]} title={t(`shell.module.${view.id}`)} onClose={close}>
-            <Empty />
+            {MODULE_PANELS[view.id]?.({
+              onOpenConversation: setActiveId,
+              onOpenSettings: () => {
+                open({ kind: 'settings' })
+              },
+            }) ?? <Empty />}
           </SidePanel>
         )
         break
