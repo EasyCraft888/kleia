@@ -95,6 +95,35 @@ tasks:
       - task: test
       - task: build
 
+  docs:deps:
+    internal: true
+    dir: docs
+    sources: [package.json, pnpm-lock.yaml]
+    generates: [node_modules/.modules.yaml]
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  docs:dev:
+    desc: Lance le site de documentation en local (rechargement à chaud)
+    deps: [docs:deps]
+    dir: docs
+    cmds:
+      - pnpm run dev
+
+  docs:build:
+    desc: Construit le site de documentation (échoue sur un lien mort)
+    deps: [docs:deps]
+    dir: docs
+    cmds:
+      - pnpm run build
+
+  docs:preview:
+    desc: Sert le site de documentation construit
+    deps: [docs:build]
+    dir: docs
+    cmds:
+      - pnpm run preview
+
   frontend:dist:
     # go:embed exige que frontend/dist existe, même avant le build du frontend.
     internal: true

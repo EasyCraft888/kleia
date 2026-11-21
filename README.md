@@ -49,7 +49,7 @@ fusionnée.
 | `internal/plugins` | catalogue, installation, signature, cycle de vie |
 | `pkg/sdk`, `sdk-ts` | SDK publics des auteurs de plugins |
 | `frontend` | interface React |
-| `docs` | spécifications, design brief, backlog et ADR (`docs/adr`) |
+| `docs` | site VitePress : guide, spécifications, design brief et ADR (`docs/adr`) |
 
 Règle centrale : le domaine n'importe que les ports, jamais les adaptateurs.
 Elle est vérifiée par depguard (`.golangci.yml`) : `internal/domain` ne peut
@@ -70,4 +70,9 @@ La règle ESLint `kleia/feature-boundaries` (`frontend/eslint-rules`) fait
 - un accès aux bindings ou au runtime Wails hors d'un dossier `api/`.
 
 La conception détaillée est dans
-[docs/Assistant de bureau – Spécifications fonctionnelles.md](docs/Assistant%20de%20bureau%20–%20Spécifications%20fonctionnelles.md).
+[docs/conception/specifications.md](docs/conception/specifications.md).
+
+## Documentation
+
+`docs/` est un site [VitePress](https://vitepress.dev) : `task docs:dev` le
+sert en local, `task docs:build` le construit (et échoue sur un lien mort).

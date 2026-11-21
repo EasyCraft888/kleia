@@ -71,12 +71,40 @@ jobs:
       - name: Build
         run: task build
 
+  docs:
+    name: docs
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # dates « Mis à jour le » tirées de git
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: docs/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: docs/pnpm-lock.yaml
+
+      - name: Dépendances
+        working-directory: docs
+        run: pnpm install --frozen-lockfile
+
+      - name: Build (échoue sur un lien mort)
+        working-directory: docs
+        run: pnpm run build
+
   # Statut unique à rendre obligatoire dans la protection de la branche main.
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [check]
+    needs: [check, docs]
     runs-on: ubuntu-24.04
     steps:
       - name: Toutes les vérifications ont réussi
-        run: test "${{ needs.check.result }}" = "success"
+        run: |
+          test "${{ needs.check.result }}" = "success"
+          test "${{ needs.docs.result }}" = "success"

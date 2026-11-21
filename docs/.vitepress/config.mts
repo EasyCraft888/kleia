@@ -1,0 +1,107 @@
+import { defineConfig } from 'vitepress'
+import { withMermaid } from 'vitepress-plugin-mermaid'
+
+// docs/ est à la fois la racine du site et un dossier lisible sur GitHub :
+// les liens entre pages restent des liens Markdown relatifs vers des .md.
+export default withMermaid(
+  defineConfig({
+    lang: 'fr-FR',
+    title: 'Kleia',
+    description:
+      "Assistant de bureau : architecture, conception et décisions d'architecture.",
+    cleanUrls: true,
+    lastUpdated: true,
+
+    // Maquettes exportées (HTML autonome) et copies de travail : hors du site.
+    srcExclude: ['UI mockups for priority screens/**', 'node_modules/**'],
+
+    // README.md s'affiche sur GitHub ; VitePress attend index.md.
+    rewrites: {
+      'adr/README.md': 'adr/index.md',
+    },
+
+    themeConfig: {
+      nav: [
+        { text: 'Guide', link: '/guide/demarrage', activeMatch: '/guide/' },
+        { text: 'Conception', link: '/conception/specifications', activeMatch: '/conception/' },
+        { text: 'ADR', link: '/adr/', activeMatch: '/adr/' },
+      ],
+
+      sidebar: {
+        '/guide/': [
+          {
+            text: 'Guide du développeur',
+            items: [
+              { text: 'Démarrage', link: '/guide/demarrage' },
+              { text: 'Architecture', link: '/guide/architecture' },
+              { text: 'Contribuer', link: '/guide/contribuer' },
+            ],
+          },
+        ],
+        '/conception/': [
+          {
+            text: 'Conception',
+            items: [
+              { text: 'Spécifications fonctionnelles', link: '/conception/specifications' },
+              { text: 'Design brief', link: '/conception/design-brief' },
+            ],
+          },
+        ],
+        '/adr/': [
+          {
+            text: "Décisions d'architecture",
+            items: [
+              { text: 'Index', link: '/adr/' },
+              { text: '0001 – Architecture hexagonale', link: '/adr/0001-architecture-hexagonale' },
+              { text: '0002 – Wails v3', link: '/adr/0002-wails-v3' },
+              { text: '0003 – Plugins Wasm', link: '/adr/0003-plugins-wasm' },
+              { text: '0004 – MCP plutôt que gRPC', link: '/adr/0004-mcp-plutot-que-grpc' },
+              { text: '0005 – Modèle Command', link: '/adr/0005-modele-command' },
+            ],
+          },
+        ],
+      },
+
+      outline: { level: [2, 3], label: 'Sur cette page' },
+      docFooter: { prev: 'Page précédente', next: 'Page suivante' },
+      lastUpdated: { text: 'Mis à jour le' },
+      darkModeSwitchLabel: 'Apparence',
+      lightModeSwitchTitle: 'Passer au thème clair',
+      darkModeSwitchTitle: 'Passer au thème sombre',
+      sidebarMenuLabel: 'Menu',
+      returnToTopLabel: 'Retour en haut',
+      langMenuLabel: 'Langue',
+      notFound: {
+        title: 'Page introuvable',
+        quote: "Cette page n'existe pas ou a été déplacée.",
+        linkText: "Retour à l'accueil",
+      },
+
+      search: {
+        provider: 'local',
+        options: {
+          translations: {
+            button: { buttonText: 'Rechercher', buttonAriaLabel: 'Rechercher' },
+            modal: {
+              displayDetails: 'Afficher la liste détaillée',
+              resetButtonTitle: 'Effacer la recherche',
+              backButtonTitle: 'Fermer la recherche',
+              noResultsText: 'Aucun résultat pour',
+              footer: {
+                selectText: 'pour sélectionner',
+                navigateText: 'pour naviguer',
+                closeText: 'pour fermer',
+              },
+            },
+          },
+        },
+      },
+    },
+
+    mermaid: {},
+
+    // Mermaid pèse plus de 500 ko : l'avertissement de Rollup n'apporte rien.
+    vite: { build: { chunkSizeWarningLimit: 4000 } },
+
+  }),
+)
