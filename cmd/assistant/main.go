@@ -117,8 +117,13 @@ func run() error {
 		return fmt.Errorf("files: %w", err)
 	}
 	// Tasks module (E8): a Markdown file in the data folder, readable and
-	// editable by hand.
-	if err := registerTools(core, tools, todo.Handlers(todo.Deps{Path: filepath.Join(dirs.Data, todo.FileName)})); err != nil {
+	// editable by hand. Its tools and the tasks view share one store; every
+	// change refreshes the views.
+	tasks := todo.NewStore(todo.Deps{
+		Path:    filepath.Join(dirs.Data, todo.FileName),
+		Changed: func() { desktop.Emit(wails.TasksChangedEvent) },
+	})
+	if err := registerTools(core, tools, tasks.Handlers()); err != nil {
 		return fmt.Errorf("tasks: %w", err)
 	}
 
@@ -147,7 +152,9 @@ func run() error {
 		Costs:         wails.NewCostService(tracker, store, config.Current),
 		// The preview of a file the user clicks: same folder rules as the
 		// module, outside the agent loop.
-		Files:         wails.NewFilesService(filesDeps),
+		Files: wails.NewFilesService(filesDeps),
+		// The tasks view: direct actions of the user on the task file.
+		Tasks:         wails.NewTasksService(tasks),
 		Approvals:     approvals,
 		Notifications: center,
 		// The settings are the only way to change the permissions; a change

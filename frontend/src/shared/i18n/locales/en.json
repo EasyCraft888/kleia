@@ -60,6 +60,10 @@
       "protected_zone": "This file is in Kleia's own folders and cannot be opened.",
       "not_found": "This file no longer exists.",
       "not_text": "Only text files can be previewed."
+    },
+    "tasks": {
+      "not_found": "This task no longer exists.",
+      "invalid": "This task is invalid: check its title, due date and priority."
     }
   },
   "shell": {
@@ -434,5 +438,27 @@
     "downloaded": "Downloaded · untrusted",
     "loading": "Loading the preview…",
     "empty": "This file is empty."
+  },
+  "tasks": {
+    "list": "Tasks",
+    "toggle": "Done: {{title}}",
+    "delete": "Delete “{{title}}”",
+    "overdue": "Overdue",
+    "today": "Today",
+    "priority": {
+      "low": "Low",
+      "normal": "Normal",
+      "high": "High"
+    },
+    "priorityLabel": "Priority",
+    "newTask": "New task",
+    "newTaskPlaceholder": "Add a task…",
+    "due": "Due date",
+    "add": "Add the task",
+    "showDone": "Show done tasks",
+    "none": "No tasks.",
+    "noneOpen": "No open tasks.",
+    "loading": "Loading the tasks…",
+    "deleted": "Task deleted"
   }
 }

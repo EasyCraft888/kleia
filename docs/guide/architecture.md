@@ -126,6 +126,17 @@ under the user's rules (a tainted conversation still asks, in the core).
 `Output.Data` is a `todo.Task`, `{tasks: []Task}` for the list and `{id}` for
 a deletion.
 
+The tools and the tasks view of the interface share one `todo.Store`
+(validation included), created by the composition root:
+`store.Handlers()` are the tools, `TasksService` (`internal/adapters/wails`:
+`List(status)`, `Add(Draft)`, `SetDone(id, done)`, `Update(id, Patch)`,
+`Delete(id)`) is the view. A click is a direct action of the user: no agent,
+no `Command`, no journal. Its refusals are error codes (`tasks.not_found`,
+`tasks.invalid`). After every successful write, by a tool or by the view,
+the store calls `todo.Deps.Changed`, which the composition root turns into
+the `tasks:changed` event: every mounted tasks view refetches, and also when
+the window gets the focus back (a hand edit of the file).
+
 The interface previews a file the user clicks through `FilesService.Preview`
 (`internal/adapters/wails`), built on the module's `files.Deps.Preview`: the
 same guard and size cap as `files.read`, text only. It is a direct action of
@@ -151,6 +162,10 @@ is sent to the model.
   callbacks, such as opening a preview in the side panel. A view checks
   its data and returns `null` when it is not what it expects: the tool
   block then shows the text result.
+- A view may show the live state rather than the state of the call: the
+  views of `features/tasks` (`taskResultViews()`) look the tasks of the call
+  up in one copy of the task list shared by every mounted tasks view (the
+  side panel too), fetched again on `tasks:changed`.
 - The data of an untrusted result is shown as data (React text), never as
   markup.
 
@@ -194,6 +209,8 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | malformed month (costs screen) | `costs.invalid_month` | `month` |
 | file preview refused: no allowed folder, outside them, protected zone (`fsguard`) | `files.no_folder`, `files.outside_folders`, `files.protected_zone` | |
 | file preview: missing file, not a text file | `files.not_found`, `files.not_text` | |
+| tasks view: unknown id (`todo.ErrUnknown`) | `tasks.not_found` | `id` |
+| tasks view: invalid task or status (`command.ErrInvalidArgs`) | `tasks.invalid` | |
 | anything else | `internal` | |
 
 A new code is added to `internal/errcode`, to `Catalogue()` and to both

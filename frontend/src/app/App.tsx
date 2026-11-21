@@ -15,6 +15,7 @@ import { HelpPanel, parseHelpTarget } from '@/features/help'
 import { ModelHeader } from '@/features/models'
 import { Notifications, type NotificationEntry } from '@/features/notifications'
 import { SettingsView, useLanguagePreference } from '@/features/settings'
+import { TasksPanel, taskResultViews } from '@/features/tasks'
 import { Validations } from '@/features/validation'
 import { useTranslation } from '@/shared/i18n'
 import { useSystemTheme } from '@/shared/ui/theme'
@@ -87,7 +88,8 @@ export function App() {
   }
 
   // Dedicated views of the tool results in the thread (E8-3); a file found
-  // opens its preview in the side panel.
+  // opens its preview in the side panel, the tasks show their live state
+  // (E8-5).
   const resultViews = useMemo(
     () => ({
       ...fileResultViews({
@@ -97,6 +99,7 @@ export function App() {
           setLastView(next)
         },
       }),
+      ...taskResultViews(),
     }),
     [],
   )
@@ -129,7 +132,7 @@ export function App() {
       case 'module':
         panel = (
           <SidePanel icon={MODULE_ICONS[view.id]} title={t(`shell.module.${view.id}`)} onClose={close}>
-            <Empty />
+            {view.id === 'tasks' ? <TasksPanel /> : <Empty />}
           </SidePanel>
         )
         break

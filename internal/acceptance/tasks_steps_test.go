@@ -32,6 +32,8 @@ type tasksWorld struct {
 	approver *commandtest.Approver
 	llm      *llmtest.LLM
 	finished []agent.ToolCallFinished
+	store    *todo.Store // shared by the tools and the tasks view
+	changes  int         // change notifications of the store
 }
 
 func newTasksWorld() (*tasksWorld, error) {
@@ -49,6 +51,15 @@ func newTasksWorld() (*tasksWorld, error) {
 // file is the task file, as the composition root places it.
 func (w *tasksWorld) file() string {
 	return filepath.Join(w.app.Data, todo.FileName)
+}
+
+// taskStore is the store of the task file, shared by the tools and the
+// service of the view, as the composition root shares it.
+func (w *tasksWorld) taskStore() *todo.Store {
+	if w.store == nil {
+		w.store = todo.NewStore(todo.Deps{Path: w.file(), Changed: func() { w.changes++ }})
+	}
+	return w.store
 }
 
 // call has the model call a tasks tool once, then answer.
@@ -77,7 +88,7 @@ func (w *tasksWorld) call(name string, args map[string]any) error {
 		return err
 	}
 	tools := registry.New()
-	for _, h := range todo.Handlers(todo.Deps{Path: w.file()}) {
+	for _, h := range w.taskStore().Handlers() {
 		cmd, err := core.Wrap(h)
 		if err != nil {
 			return err
@@ -172,6 +183,7 @@ func initTasks(sc *godog.ScenarioContext) {
 		return ctx, err
 	})
 
+	initTasksView(sc, func() *tasksWorld { return w })
 	sc.Step(`^the task file contains:$`, func(doc *godog.DocString) error {
 		return w.writeFile(doc.Content + "\n")
 	})

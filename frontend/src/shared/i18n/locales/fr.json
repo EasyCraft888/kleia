@@ -60,6 +60,10 @@
       "protected_zone": "Ce fichier est dans les dossiers de Kleia et ne peut pas être ouvert.",
       "not_found": "Ce fichier n’existe plus.",
       "not_text": "Seuls les fichiers texte peuvent être prévisualisés."
+    },
+    "tasks": {
+      "not_found": "Cette tâche n’existe plus.",
+      "invalid": "Cette tâche est invalide : vérifiez son titre, son échéance et sa priorité."
     }
   },
   "shell": {
@@ -434,5 +438,27 @@
     "downloaded": "Téléchargé · non fiable",
     "loading": "Chargement de l’aperçu…",
     "empty": "Ce fichier est vide."
+  },
+  "tasks": {
+    "list": "Tâches",
+    "toggle": "Faite : {{title}}",
+    "delete": "Supprimer « {{title}} »",
+    "overdue": "En retard",
+    "today": "Aujourd’hui",
+    "priority": {
+      "low": "Basse",
+      "normal": "Normale",
+      "high": "Haute"
+    },
+    "priorityLabel": "Priorité",
+    "newTask": "Nouvelle tâche",
+    "newTaskPlaceholder": "Ajouter une tâche…",
+    "due": "Échéance",
+    "add": "Ajouter la tâche",
+    "showDone": "Afficher les tâches faites",
+    "none": "Aucune tâche.",
+    "noneOpen": "Aucune tâche à faire.",
+    "loading": "Chargement des tâches…",
+    "deleted": "Tâche supprimée"
   }
 }

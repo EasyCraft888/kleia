@@ -82,6 +82,11 @@ const (
 	FilesNotFound Code = "files.not_found"
 	// FilesNotText: the path is not a text file (binary, folder…).
 	FilesNotText Code = "files.not_text"
+	// TasksNotFound: no task has the id {id} (any more).
+	TasksNotFound Code = "tasks.not_found"
+	// TasksInvalid: the task is invalid (empty title, title on several
+	// lines, due date not YYYY-MM-DD, unknown priority or status).
+	TasksInvalid Code = "tasks.invalid"
 )
 
 // Catalogue returns every code, sorted.
@@ -94,6 +99,7 @@ func Catalogue() []Code {
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth,
 		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
+		TasksNotFound, TasksInvalid,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

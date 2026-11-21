@@ -76,7 +76,7 @@ var (
 )
 
 // Add is the tasks.add tool.
-type Add struct{ store *store }
+type Add struct{ store *Store }
 
 // Spec implements command.Handler.
 func (a *Add) Spec() command.Spec {
@@ -97,21 +97,7 @@ func (a *Add) Run(ctx context.Context, args json.RawMessage) (command.Output, er
 	if err := decode(ctx, AddName, args, &in); err != nil {
 		return command.Output{}, err
 	}
-	t := Task{Due: in.Due, Priority: in.Priority}
-	if t.Priority == "" {
-		t.Priority = PriorityNormal
-	}
-	var err error
-	if t.Title, err = cleanTitle(in.Title); err != nil {
-		return command.Output{}, fmt.Errorf("%s: %w", AddName, err)
-	}
-	if t.Due != "" && !validDate(t.Due) {
-		return command.Output{}, fmt.Errorf("%s: the due date must be YYYY-MM-DD: %w", AddName, command.ErrInvalidArgs)
-	}
-	if !validPriority(t.Priority) {
-		return command.Output{}, fmt.Errorf("%s: unknown priority: %w", AddName, command.ErrInvalidArgs)
-	}
-	t, err = a.store.change(func(d *document) (Task, error) { return d.add(t), nil })
+	t, err := a.store.Add(Draft(in))
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", AddName, err)
 	}
@@ -119,7 +105,7 @@ func (a *Add) Run(ctx context.Context, args json.RawMessage) (command.Output, er
 }
 
 // List is the tasks.list tool.
-type List struct{ store *store }
+type List struct{ store *Store }
 
 // Spec implements command.Handler.
 func (l *List) Spec() command.Spec {
@@ -141,20 +127,13 @@ func (l *List) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	if in.Status == "" {
 		in.Status = StatusOpen
 	}
-	if in.Status != StatusOpen && in.Status != StatusDone && in.Status != StatusAll {
-		return command.Output{}, fmt.Errorf("%s: unknown status: %w", ListName, command.ErrInvalidArgs)
-	}
-	doc, err := l.store.view()
+	tasks, err := l.store.List(in.Status)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", ListName, err)
 	}
-	res := ListResult{Tasks: []Task{}}
-	lines := make([]string, 0, len(doc.lines))
-	for _, t := range doc.tasks() {
-		if in.Status == StatusAll || t.Done == (in.Status == StatusDone) {
-			res.Tasks = append(res.Tasks, t)
-			lines = append(lines, describe(t))
-		}
+	lines := make([]string, 0, len(tasks))
+	for _, t := range tasks {
+		lines = append(lines, describe(t))
 	}
 	text := strings.Join(lines, "\n")
 	if len(lines) == 0 {
@@ -163,11 +142,11 @@ func (l *List) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 			text = "No " + in.Status + " tasks."
 		}
 	}
-	return output(res, text)
+	return output(ListResult{Tasks: tasks}, text)
 }
 
 // Update is the tasks.update tool.
-type Update struct{ store *store }
+type Update struct{ store *Store }
 
 // Spec implements command.Handler.
 func (u *Update) Spec() command.Spec {
@@ -189,38 +168,7 @@ func (u *Update) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if err := decode(ctx, UpdateName, args, &in); err != nil {
 		return command.Output{}, err
 	}
-	if in.Title == nil && in.Due == nil && in.Priority == nil {
-		return command.Output{}, fmt.Errorf("%s: give at least one of title, due and priority: %w", UpdateName, command.ErrInvalidArgs)
-	}
-	var title string
-	if in.Title != nil {
-		var err error
-		if title, err = cleanTitle(*in.Title); err != nil {
-			return command.Output{}, fmt.Errorf("%s: %w", UpdateName, err)
-		}
-	}
-	if in.Due != nil && *in.Due != "" && !validDate(*in.Due) {
-		return command.Output{}, fmt.Errorf("%s: the due date must be YYYY-MM-DD: %w", UpdateName, command.ErrInvalidArgs)
-	}
-	if in.Priority != nil && !validPriority(*in.Priority) {
-		return command.Output{}, fmt.Errorf("%s: unknown priority: %w", UpdateName, command.ErrInvalidArgs)
-	}
-	t, err := u.store.change(func(d *document) (Task, error) {
-		t, ok := d.find(in.ID)
-		if !ok {
-			return Task{}, unknown(in.ID)
-		}
-		if in.Title != nil {
-			t.Title = title
-		}
-		if in.Due != nil {
-			t.Due = *in.Due
-		}
-		if in.Priority != nil {
-			t.Priority = *in.Priority
-		}
-		return *t, nil
-	})
+	t, err := u.store.Update(in.ID, Patch{Title: in.Title, Due: in.Due, Priority: in.Priority})
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", UpdateName, err)
 	}
@@ -228,7 +176,7 @@ func (u *Update) Run(ctx context.Context, args json.RawMessage) (command.Output,
 }
 
 // Complete is the tasks.complete tool.
-type Complete struct{ store *store }
+type Complete struct{ store *Store }
 
 // Spec implements command.Handler.
 func (c *Complete) Spec() command.Spec {
@@ -247,14 +195,7 @@ func (c *Complete) Run(ctx context.Context, args json.RawMessage) (command.Outpu
 	if err := decode(ctx, CompleteName, args, &in); err != nil {
 		return command.Output{}, err
 	}
-	t, err := c.store.change(func(d *document) (Task, error) {
-		t, ok := d.find(in.ID)
-		if !ok {
-			return Task{}, unknown(in.ID)
-		}
-		t.Done = in.Done
-		return *t, nil
-	})
+	t, err := c.store.SetDone(in.ID, in.Done)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", CompleteName, err)
 	}
@@ -266,7 +207,7 @@ func (c *Complete) Run(ctx context.Context, args json.RawMessage) (command.Outpu
 }
 
 // Delete is the tasks.delete tool.
-type Delete struct{ store *store }
+type Delete struct{ store *Store }
 
 // Spec implements command.Handler.
 func (d *Delete) Spec() command.Spec {
@@ -284,15 +225,7 @@ func (d *Delete) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if err := decode(ctx, DeleteName, args, &in); err != nil {
 		return command.Output{}, err
 	}
-	t, err := d.store.change(func(doc *document) (Task, error) {
-		t, ok := doc.find(in.ID)
-		if !ok {
-			return Task{}, unknown(in.ID)
-		}
-		deleted := *t
-		doc.remove(in.ID)
-		return deleted, nil
-	})
+	t, err := d.store.Delete(in.ID)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", DeleteName, err)
 	}

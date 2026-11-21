@@ -11,6 +11,33 @@ validation, unless you changed that rule in the
 content from outside (see [External content](contenu-externe.md)), every
 change asks for your validation first.
 
+## The tasks panel
+
+Click **Tasks** in the sidebar to open your tasks in the side panel:
+
+- the open tasks, in the order of the task file; turn on **Show done
+  tasks** to see the done ones too;
+- tick a box to mark a task done, untick it to reopen it;
+- a due date in the past is shown **Overdue**, today's as **Today**; a high
+  or low priority is shown as a tag (normal shows nothing);
+- hover a task and click the bin to delete it;
+- at the top, type a title and press Enter (or **+**) to add a task;
+  pick a due date and a priority first if you want.
+
+What you do in the panel applies at once, without the assistant and without
+validation.
+
+## In the conversation
+
+When the assistant adds, lists, edits or completes tasks, its answer shows
+the tasks concerned with their checkbox: you can tick them right there. They
+always show the current state: a task you tick in the panel, or that the
+assistant completes later, is ticked everywhere. A deleted task is shown as
+"Task deleted".
+
+The panel and the conversation follow every change, yours or the
+assistant's, and your edits of the task file when you come back to Kleia.
+
 ## The task file
 
 Your tasks are kept on your computer, in one text file you can open and edit

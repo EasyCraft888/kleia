@@ -16,7 +16,7 @@ are still in French (`# language: fr`) until epic E14 translates them.
 | `fournisseurs/` | LLM adapters, replayed from `testdata/` |
 | `config/` | configuration, secrets, forbidden zones |
 | `files/` | files module: search, read, create, move, delete, allowed folders, files view (result data, preview) |
-| `tasks/` | tasks module: add, list, edit, complete, delete, the hand-editable task file |
+| `tasks/` | tasks module: add, list, edit, complete, delete, the hand-editable task file, tasks view (direct actions, change notification) |
 
 Each scenario carries the tag of the ticket it checks (`@E2-5`). Tags
 excluded by default: `@wip`, `@coffre-systeme`, `@reseau`.
