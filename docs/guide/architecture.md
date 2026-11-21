@@ -1,92 +1,92 @@
 # Architecture
 
-Kleia est une application de bureau Wails v3 : un backend Go et une interface
-React en TypeScript strict, servie dans le WebView natif du système.
+Kleia is a Wails v3 desktop application: a Go backend and a React interface
+in strict TypeScript, served in the system's native WebView.
 
-Cette page donne la vue d'ensemble. Le détail est dans les
-[spécifications fonctionnelles](../design/specifications.md) et les
-raisons de chaque choix dans les [ADR](../adr/README.md).
+This page gives the overview. The details are in the
+[functional specifications](../design/specifications.md) and the reasons
+for each choice in the [ADRs](../adr/README.md).
 
-## Backend hexagonal
+## Hexagonal backend
 
-Le domaine (boucle de l'agent, conversations, politique de validation,
-résumés) ne connaît que les ports. Les adaptateurs et les modules implémentent
-ces ports ; seul `cmd/assistant` les assemble.
+The domain (agent loop, conversations, validation policy, summaries) knows
+only the ports. The adapters and the modules implement these ports; only
+`cmd/assistant` assembles them.
 
 ```mermaid
 flowchart LR
-  subgraph racine["cmd/assistant (composition)"]
+  subgraph root["cmd/assistant (composition)"]
   end
 
-  subgraph coeur["Cœur"]
+  subgraph core["Core"]
     domain["internal/domain<br/>agent · conversation · policy · summary"]
     ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier"]
-    noyau["internal/command · internal/registry<br/>noyau de sécurité"]
+    security["internal/command · internal/registry<br/>security core"]
   end
 
-  subgraph impl["Implémentations"]
+  subgraph impl["Implementations"]
     adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient"]
     modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
 
   domain --> ports
-  noyau --> ports
-  adapters -. implémentent .-> ports
-  modules -. implémentent .-> ports
-  racine --> domain
-  racine --> adapters
-  racine --> modules
-  racine --> plugins
+  security --> ports
+  adapters -. implement .-> ports
+  modules -. implement .-> ports
+  root --> domain
+  root --> adapters
+  root --> modules
+  root --> plugins
 ```
 
-Ces frontières sont imposées par depguard dans `.golangci.yml` :
+These boundaries are enforced by depguard in `.golangci.yml`:
 
-| Paquets | Ne peuvent pas importer |
+| Packages | Cannot import |
 | --- | --- |
-| `internal/domain` | adaptateurs, modules, plugins, Wails |
-| `internal/ports`, `internal/command`, `internal/registry`, `internal/fsguard`, `internal/appdirs` | adaptateurs, modules, plugins, Wails |
+| `internal/domain` | adapters, modules, plugins, Wails |
+| `internal/ports`, `internal/command`, `internal/registry`, `internal/fsguard`, `internal/appdirs` | adapters, modules, plugins, Wails |
 
-Un import interdit fait échouer `task lint`, donc la CI.
+A forbidden import fails `task lint`, and therefore CI.
 
-## Outils locaux, modèle distant
+## Local tools, remote model
 
-Le modèle n'exécute rien : il reçoit la liste des outils et répond par une
-demande d'appel. Chaque demande traverse le noyau de sécurité avant d'être
-exécutée localement.
+The model executes nothing: it receives the list of tools and answers with a
+call request. Each request goes through the security core before being
+executed locally.
 
 ```mermaid
 sequenceDiagram
-  participant U as Utilisateur
-  participant A as Boucle de l'agent
-  participant L as Port LLM
-  participant P as Politique
+  participant U as User
+  participant A as Agent loop
+  participant L as LLM port
+  participant P as Policy
   participant C as Command
   U->>A: message
-  loop jusqu'à une réponse texte ou la limite de tours
-    A->>L: historique + outils disponibles
-    L-->>A: demande d'appel d'outil
-    A->>P: automatique, à confirmer ou interdit ?
-    P-->>A: décision (Approver si à confirmer)
-    A->>C: exécution validée contre le schéma
-    C-->>A: résultat (journalisé)
+  loop until a text answer or the turn limit
+    A->>L: history + available tools
+    L-->>A: tool call request
+    A->>P: automatic, to confirm or forbidden?
+    P-->>A: decision (Approver if to confirm)
+    A->>C: execution validated against the schema
+    C-->>A: result (journaled)
   end
-  A-->>U: réponse
+  A-->>U: answer
 ```
 
-Voir [Boucle de l'agent](../design/specifications.md#agent-loop)
-et l'[ADR 0005 – Modèle Command](../adr/0005-command-model.md).
+See [Agent loop](../design/specifications.md#agent-loop)
+and [ADR 0005 – Command model](../adr/0005-command-model.md).
 
-## Frontend par features
+## Feature-based frontend
 
-`frontend/src` est découpé en `app/` (shell et composition), `features/<nom>/`
-et `shared/`. La règle ESLint `kleia/feature-boundaries`
-(`frontend/eslint-rules`) fait échouer le lint sur :
+`frontend/src` is split into `app/` (shell and composition), `features/<name>/`
+and `shared/`. The ESLint rule `kleia/feature-boundaries`
+(`frontend/eslint-rules`) fails the lint on:
 
-- un import entre deux features ;
-- un import profond dans une feature au lieu de son `index.ts` ;
-- un import de `features` ou `app` depuis `shared` ;
-- un accès aux bindings ou au runtime Wails hors d'un dossier `api/`.
+- an import between two features;
+- a deep import into a feature instead of its `index.ts`;
+- an import of `features` or `app` from `shared`;
+- an access to the Wails bindings or runtime outside an `api/` folder.
 
 ## Error codes at the Wails boundary
 
@@ -119,17 +119,17 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 A new code is added to `internal/errcode`, to `Catalogue()` and to both
 locale files.
 
-## Organisation du dépôt
+## Repository layout
 
-| Dossier | Rôle |
+| Folder | Role |
 | --- | --- |
-| `cmd/assistant` | racine de composition, seul endroit qui assemble les pièces |
-| `internal/domain` | boucle de l'agent, conversations, politique, résumés |
-| `internal/command`, `internal/registry` | noyau de sécurité : Command et registre des outils |
-| `internal/ports` | interfaces des ports |
+| `cmd/assistant` | composition root, the only place that assembles the pieces |
+| `internal/domain` | agent loop, conversations, policy, summaries |
+| `internal/command`, `internal/registry` | security core: Command and tool registry |
+| `internal/ports` | port interfaces |
 | `internal/adapters` | Wails, SQLite, keyring, YAML, Wasm, MCP… |
-| `internal/modules` | modules (tâches, notes, fichiers, emails…) et fournisseurs LLM |
-| `internal/plugins` | catalogue, installation, signature, cycle de vie |
-| `pkg/sdk`, `sdk-ts` | SDK publics des auteurs de plugins |
-| `frontend` | interface React |
-| `docs` | ce site : guide, conception et ADR |
+| `internal/modules` | modules (tasks, notes, files, emails…) and LLM providers |
+| `internal/plugins` | catalogue, installation, signing, lifecycle |
+| `pkg/sdk`, `sdk-ts` | public SDKs for plugin authors |
+| `frontend` | React interface |
+| `docs` | this site: guide, design and ADRs |
