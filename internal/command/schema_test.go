@@ -18,7 +18,7 @@ const pathSchema = `{
 func TestInvalidArgsRejectedBeforeRun(t *testing.T) {
 	h := commandtest.NewHandler("files.read")
 	h.Schema = pathSchema
-	cmd, err := command.NewCore().Wrap(h)
+	cmd, err := newCore(t).Wrap(h)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestWrapRejectsInvalidSchema(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := commandtest.NewHandler("test.a")
 			h.Schema = schema
-			if _, err := command.NewCore().Wrap(h); err == nil {
+			if _, err := newCore(t).Wrap(h); err == nil {
 				t.Error("schéma invalide accepté")
 			}
 		})

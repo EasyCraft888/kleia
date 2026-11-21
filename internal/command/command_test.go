@@ -39,7 +39,7 @@ func TestCommandFieldsAreUnexported(t *testing.T) {
 
 func TestWrapRunsHandler(t *testing.T) {
 	h := commandtest.NewHandler("test.echo")
-	cmd, err := command.NewCore().Wrap(h)
+	cmd, err := newCore(t).Wrap(h)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestWrapRunsHandler(t *testing.T) {
 }
 
 func TestWrapRejectsInvalidDeclarations(t *testing.T) {
-	core := command.NewCore()
+	core := newCore(t)
 	cases := map[string]*commandtest.Handler{
 		"nom sans préfixe":  commandtest.NewHandler("delete"),
 		"nom en majuscules": commandtest.NewHandler("Files.Delete"),
