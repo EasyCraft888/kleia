@@ -40,6 +40,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initFlow(sc)
 	initAgent(sc)
 	initProviders(sc)
+	initConfig(sc)
 }
 
 func TestFeatures(t *testing.T) {
