@@ -14,5 +14,6 @@ déclare « remplacée ».
 | [0006](0006-documentation-utilisateur-embarquee.md) | Documentation utilisateur embarquée et rendu Markdown | Acceptée |
 | [0007](0007-strategie-de-tests.md) | Stratégie de tests et scénarios Gherkin | Acceptée (langue remplacée par 0008) |
 | [0008](0008-english-repository-language.md) | English as the repository language | Accepted |
+| [0009](0009-generated-forms-json-schema.md) | Generated forms from JSON Schema | Accepted |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.
