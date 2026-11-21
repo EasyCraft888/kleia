@@ -196,7 +196,7 @@ func TestRequestTranslation(t *testing.T) {
 	}
 	tool := req["tools"].([]any)[0].(map[string]any)
 	schema := tool["input_schema"].(map[string]any)
-	if tool["name"] != "files.read" || tool["eager_input_streaming"] != true || schema["additionalProperties"] != false || schema["required"].([]any)[0] != "path" {
+	if tool["name"] != "files-read" || tool["eager_input_streaming"] != true || schema["additionalProperties"] != false || schema["required"].([]any)[0] != "path" {
 		t.Errorf("outil = %v", tool)
 	}
 	if req["output_config"].(map[string]any)["effort"] != "high" {

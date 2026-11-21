@@ -18,6 +18,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/anthropics/anthropic-sdk-go/v2/packages/param"
 
+	"github.com/easycraft/kleia/internal/modules/providers/toolname"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -137,7 +138,7 @@ func finalEvents(msg sdk.BetaMessage) []ports.Event {
 			if len(args) == 0 {
 				args = json.RawMessage(`{}`)
 			}
-			events = append(events, ports.ToolCall{ID: use.ID, Name: use.Name, Args: args})
+			events = append(events, ports.ToolCall{ID: use.ID, Name: toolname.Decode(use.Name), Args: args})
 		}
 	}
 	if raw, err := json.Marshal(msg.ToParam()); err == nil {
@@ -240,7 +241,7 @@ func convertTool(t ports.ToolSpec) (sdk.BetaToolParam, error) {
 		}
 	}
 	return sdk.BetaToolParam{
-		Name:        t.Name,
+		Name:        toolname.Encode(t.Name),
 		Description: param.NewOpt(t.Description),
 		InputSchema: in,
 		// Les arguments arrivent au fil de l'eau ; la Command les valide
@@ -296,7 +297,7 @@ func convertMessages(msgs []ports.Message) []sdk.BetaMessageParam {
 					MediaType: sdk.BetaBase64ImageSourceMediaType(p.MediaType),
 				}))
 			case ports.ToolCallPart:
-				blocks = append(blocks, sdk.NewBetaToolUseBlock(p.ID, p.Args, p.Name))
+				blocks = append(blocks, sdk.NewBetaToolUseBlock(p.ID, p.Args, toolname.Encode(p.Name)))
 			case ports.ToolResultPart:
 				blocks = append(blocks, sdk.NewBetaToolResultBlock(p.CallID, p.Content, p.IsError))
 			case ports.ProviderPart:
