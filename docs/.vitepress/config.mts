@@ -71,6 +71,7 @@ export default withMermaid(
               { text: '0004 – MCP plutôt que gRPC', link: '/adr/0004-mcp-plutot-que-grpc' },
               { text: '0005 – Modèle Command', link: '/adr/0005-modele-command' },
               { text: '0006 – Doc utilisateur embarquée', link: '/adr/0006-documentation-utilisateur-embarquee' },
+              { text: '0007 – Stratégie de tests', link: '/adr/0007-strategie-de-tests' },
             ],
           },
         ],

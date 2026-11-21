@@ -24,6 +24,56 @@ macOS et Windows, puis construit ce site. Le statut `ci-ok` agrège le tout et
 peut être rendu obligatoire sur `main` avec
 `.github/setup-branch-protection.sh <propriétaire/dépôt>`.
 
+## Écrire des tests
+
+Deux niveaux de tests, décrits dans
+l'[ADR 0007](../adr/0007-strategie-de-tests.md) :
+
+- les **tests unitaires**, à côté du code (`_test.go`, `*.test.ts(x)`),
+  couvrent les cas limites ;
+- les **scénarios d'acceptation**, en Gherkin et en français, décrivent les
+  critères d'acceptation des tickets.
+
+Un ticket n'est terminé que si ses critères d'acceptation sont décrits par
+des scénarios.
+
+### Scénarios côté Go
+
+Les fichiers `.feature` sont dans `features/`, un dossier par domaine
+(`securite/`, `agent/`, `fournisseurs/`, `config/`). Chaque scénario porte le
+tag de son ticket :
+
+```gherkin
+# language: fr
+Fonctionnalité: Règle de contamination
+
+  @E2-5
+  Scénario: un outil à effet de bord redevient « à confirmer »
+    Étant donné une règle "files.*" au niveau "auto"
+    ...
+```
+
+Les étapes sont dans `internal/acceptance`, avec un fichier par domaine. Elles
+pilotent le cœur par les ports et réutilisent les doublures existantes
+(`commandtest`, `llmtest`, réponses enregistrées).
+
+```sh
+task test:acceptance                                   # tous les scénarios
+go test ./internal/acceptance/ -godog.tags=@E2-5       # un ticket
+go test ./internal/acceptance/ -godog.tags=@wip        # scénarios en attente
+```
+
+Une étape non définie fait échouer la suite. Les tags `@wip` (ticket non
+livré), `@coffre-systeme` et `@reseau` sont exclus par défaut : la CI
+n'utilise ni le réseau ni le coffre-fort du système.
+
+### Scénarios côté frontend
+
+Les fichiers `.feature` sont rangés à côté du code qu'ils décrivent
+(`src/features/<feature>/<comportement>.feature`), avec leurs étapes dans
+`<comportement>.feature.test.tsx`. Les composants sont rendus avec Testing
+Library dans jsdom ; `pnpm test` lance l'ensemble.
+
 ## Documenter une décision
 
 Une décision d'architecture s'écrit dans un ADR : copier une fiche de
