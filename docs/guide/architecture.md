@@ -74,6 +74,14 @@ sequenceDiagram
   A-->>U: réponse
 ```
 
+Between the policy and the approval, a handler that implements
+`command.Preparer` completes its arguments (`email.send` fills in the only
+enabled account), so the approval window shows what will really run; the
+prepared arguments are revalidated against the schema. A forbidden tool is
+never prepared. A tool may also restrict its approvals to "once"
+(`Spec.OnceOnly`): no "for this session" grant ever covers it
+([ADR 0014](../adr/0014-tool-preparation.md)).
+
 Voir [Boucle de l'agent](../conception/specifications.md#boucle-de-l-agent)
 et l'[ADR 0005 – Modèle Command](../adr/0005-modele-command.md).
 

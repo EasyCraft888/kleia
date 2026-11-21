@@ -1,6 +1,7 @@
 package command
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -24,10 +25,12 @@ const digestLength = 200
 //  2. validation des arguments contre le schéma ;
 //  3. résolution de la permission (contamination comprise) ;
 //  4. interdit : refus immédiat ;
-//  5. à confirmer : appel de l'Approver, arguments modifiés revalidés ;
-//  6. exécution du handler, avec délai maximum et annulation transmise ;
-//  7. journal, quelle que soit l'issue ;
-//  8. marquage du résultat non fiable, par la Command.
+//  5. preparation: a handler that implements Preparer completes its
+//     arguments, which are revalidated (ADR 0014);
+//  6. à confirmer : appel de l'Approver, arguments modifiés revalidés ;
+//  7. exécution du handler, avec délai maximum et annulation transmise ;
+//  8. journal, quelle que soit l'issue ;
+//  9. marquage du résultat non fiable, par la Command.
 //
 // Le Result décrit toujours l'issue à renvoyer au modèle : un refus, un échec
 // ou un dépassement de délai ne sont pas des erreurs. L'erreur n'est non nulle
@@ -40,11 +43,11 @@ func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMess
 	}
 	run := &execution{cmd: c, inv: inv, args: normalizeArgs(args), start: time.Now(), decision: ports.DecisionNone}
 	res, err := run.steps(ctx)
-	// 7. Journal, quelle que soit l'issue.
+	// 8. Journal, quelle que soit l'issue.
 	if jerr := run.record(ctx, res); jerr != nil {
 		err = errors.Join(err, jerr)
 	}
-	// 8. Marquage du résultat non fiable.
+	// 9. Marquage du résultat non fiable.
 	res.Untrusted = run.ran && c.effects.Output == Untrusted
 	res.Decision = run.decision
 	return res, err
@@ -72,6 +75,7 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 		Tool:         c.spec.Name,
 		SideEffect:   c.effects.Impact == SideEffect,
 		Contaminated: e.inv.Contaminated,
+		OnceOnly:     c.spec.OnceOnly,
 	})
 
 	switch resolution.Level {
@@ -79,27 +83,66 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 		// 4. Interdit.
 		e.decision = ports.DecisionForbidden
 		return Result{Status: StatusForbidden, Note: "outil interdit par la configuration de l'utilisateur"}, nil
-	case ports.LevelConfirm:
-		// 5. À confirmer.
-		if res, err := e.confirm(ctx, resolution); res != nil {
-			return *res, err
-		}
-	case ports.LevelAuto:
-		e.decision = ports.DecisionAuto
+	case ports.LevelConfirm, ports.LevelAuto:
 	default:
 		e.decision = ports.DecisionForbidden
 		return Result{Status: StatusForbidden, Note: "niveau de validation inconnu"}, nil
 	}
 
-	// 6. Exécution.
+	// 5. Preparation, on both the confirm and the auto path.
+	if res := e.prepare(ctx); res != nil {
+		return *res, nil
+	}
+
+	if resolution.Level == ports.LevelConfirm {
+		// 6. À confirmer.
+		if res, err := e.confirm(ctx, resolution); res != nil {
+			return *res, err
+		}
+	} else {
+		e.decision = ports.DecisionAuto
+	}
+
+	// 7. Exécution.
 	return e.run(ctx)
+}
+
+// prepare lets a Preparer complete the arguments before the approval. A
+// non-nil result stops the call: the handler refused the arguments, failed,
+// or prepared arguments the schema refuses (a bug of the tool).
+func (e *execution) prepare(ctx context.Context) (res *Result) {
+	if e.cmd.prepare == nil {
+		return nil
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			res = &Result{Status: StatusFailed, Note: fmt.Sprintf("panic while preparing the call: %v", p)}
+		}
+	}()
+	prepared, err := e.cmd.prepare.Prepare(context.WithValue(ctx, invocationKey{}, e.inv), e.args)
+	if err != nil {
+		status := StatusFailed
+		if errors.Is(err, ErrInvalidArgs) {
+			status = StatusInvalidArgs
+		}
+		return &Result{Status: status, Note: err.Error()}
+	}
+	if len(bytes.TrimSpace(prepared.Args)) == 0 {
+		return nil
+	}
+	args := normalizeArgs(prepared.Args)
+	if err := e.cmd.validate(args); err != nil {
+		return &Result{Status: StatusFailed, Note: "prepared arguments: " + err.Error()}
+	}
+	e.args = args
+	return nil
 }
 
 // confirm demande la décision de l'utilisateur. Un résultat non nil arrête
 // l'appel (refus, arguments modifiés invalides, annulation).
 func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (*Result, error) {
 	c := e.cmd
-	grantable := !e.inv.Contaminated && resolution.Reason == ports.ReasonPolicy
+	grantable := !e.inv.Contaminated && !c.spec.OnceOnly && resolution.Reason == ports.ReasonPolicy
 	if grantable && c.core.grants.has(e.inv.Conversation, c.spec.Name) {
 		e.decision = ports.DecisionApproved
 		return nil, nil

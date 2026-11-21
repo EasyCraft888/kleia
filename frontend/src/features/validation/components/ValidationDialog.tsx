@@ -20,7 +20,7 @@ export interface ValidationDialogProps {
 type View = 'email' | 'files' | 'generic'
 
 function viewOf(approval: PendingApproval): View {
-  if (approval.view === 'email' || approval.tool === 'email.send' || approval.tool === 'email.draft') {
+  if (approval.view === 'email') {
     return 'email'
   }
   if (approval.view === 'files' || approval.tool === 'files.delete') {

@@ -20,6 +20,8 @@ type Deps struct {
 	Settings func() ports.Settings
 	// Open opens the mailbox of an account, by account kind (imap_smtp).
 	Open map[string]func(Account) (Mailbox, error)
+	// OpenSender opens the sending side of an account, by account kind.
+	OpenSender map[string]func(Account) (Sender, error)
 }
 
 // Errors of the use cases.
@@ -97,7 +99,8 @@ func NewInbox(d Deps) *Inbox {
 type account struct {
 	id   string
 	kind string
-	acc  Account
+	acc  Account // the mailbox
+	smtp Account // the sending side
 }
 
 // accounts resolves the enabled accounts from the current settings, sorted
@@ -116,11 +119,11 @@ func (in *Inbox) accounts() ([]account, error) {
 		if !a.Enabled() || a.Kind != KindIMAPSMTP {
 			continue
 		}
-		acc, err := decodeAccount(a.ID, a.Config)
+		ends, err := decodeAccount(a.ID, a.Config)
 		if err != nil {
 			continue
 		}
-		out = append(out, account{id: a.ID, kind: a.Kind, acc: acc})
+		out = append(out, account{id: a.ID, kind: a.Kind, acc: ends.imap, smtp: ends.smtp})
 	}
 	if len(out) == 0 {
 		return nil, ErrNoAccount

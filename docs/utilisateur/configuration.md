@@ -102,9 +102,9 @@ pricing:
 
 ## Email accounts
 
-The email module reads several accounts at once. Each account has an id of
-your choice (lowercase letters, digits and `_`, at most 32 characters), which
-never changes: it appears in your conversations.
+The email module reads and sends with several accounts at once. Each
+account has an id of your choice (lowercase letters, digits and `_`, at most
+32 characters), which never changes: it appears in your conversations.
 
 ```yaml
 modules:
@@ -115,11 +115,21 @@ modules:
         kind: imap_smtp
         config:
           username: alice@example.com
+          address: alice@example.com   # the sender of the emails you send
           imap:
             host: imap.example.com
             port: 993
             security: tls   # or starttls
+          smtp:
+            host: smtp.example.com
+            port: 465
+            security: tls   # or starttls (usually port 587)
 ```
+
+- `address` and the `smtp` section are required: the address is the sender
+  of every email sent from the account, and the SMTP server uses the same
+  username and password as the IMAP server. The connection is always
+  encrypted; there is no plaintext option.
 
 - The password is never in the file (an account that has one there is
   ignored): it is in the system keychain under

@@ -27,6 +27,10 @@ type Spec struct {
 	// Timeout overrides the core's maximum duration of a call (zero: the
 	// core's). A tool that waits for the user (ask_user) needs more.
 	Timeout time.Duration
+	// OnceOnly restricts the approvals of the tool to "once": the approval
+	// request never offers "for this session", and no session grant ever
+	// covers the tool. For actions that must be seen one by one (email.send).
+	OnceOnly bool
 }
 
 // ToolSpec renvoie la description de l'outil telle que présentée au modèle.
@@ -77,6 +81,23 @@ type Output struct {
 // ErrInvalidArgs lets a handler refuse arguments the schema cannot describe
 // (wrap it): the call ends with StatusInvalidArgs.
 var ErrInvalidArgs = errors.New("arguments invalides")
+
+// Preparer is implemented by a handler that completes its arguments before
+// they are shown for approval (ADR 0014): Prepare is called after the policy,
+// never for a forbidden tool, on both the confirm and the auto path. It is
+// read-only, local and fast: settings and secrets only, no network, no side
+// effect. An error wrapping ErrInvalidArgs ends the call with
+// StatusInvalidArgs, any other with StatusFailed, before any approval.
+type Preparer interface {
+	Prepare(ctx context.Context, args json.RawMessage) (Prepared, error)
+}
+
+// Prepared is what Prepare returns. Non-empty Args replace the model's
+// arguments: they are revalidated against the schema, then approved, run and
+// journaled. Empty Args keep the model's arguments.
+type Prepared struct {
+	Args json.RawMessage
+}
 
 type invocationKey struct{}
 

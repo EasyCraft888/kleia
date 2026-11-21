@@ -30,14 +30,18 @@ const (
 	SecurityStartTLS Security = "starttls" // plaintext greeting, then STARTTLS
 )
 
-// Account is how to reach one mailbox. The password is a reference to the
-// secret store, never the password itself.
+// Account is how to reach one mail server of an account: its mailbox (IMAP)
+// or its sending side (SMTP). The password is a reference to the secret
+// store, never the password itself.
 type Account struct {
 	Host     string
 	Port     int
 	Security Security
 	Username string
 	Password ports.SecretRef
+	// Address is the account's own mail address: the sender of what it
+	// sends, and the domain of its Message-IDs.
+	Address string
 }
 
 // Query selects the messages List returns.

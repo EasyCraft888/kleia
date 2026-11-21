@@ -21,17 +21,19 @@ const (
 
 // DefaultRules are the module's default permission levels: the read tools
 // only look and never mark a message as read, so they need no validation of
-// their own, unless a rule of the user says otherwise.
+// their own, unless a rule of the user says otherwise. email.send has no
+// rule: it is confirmed by default (policy.DefaultLevel).
 var DefaultRules = []ports.PermissionRule{
 	{Pattern: ToolList, Level: ports.LevelAuto},
 	{Pattern: ToolSearch, Level: ports.LevelAuto},
 	{Pattern: ToolRead, Level: ports.LevelAuto},
 }
 
-// Tools returns the read tools of the module, built on one Inbox.
+// Tools returns the tools of the module, built on one Inbox: the read tools
+// and email.send.
 func Tools(d Deps) []command.Handler {
 	in := NewInbox(d)
-	return []command.Handler{listTool{in}, searchTool{in}, readTool{in}}
+	return []command.Handler{listTool{in}, searchTool{in}, readTool{in}, sendTool{in}}
 }
 
 // readEffects: mail is external content, and reading changes nothing.
@@ -259,7 +261,7 @@ func readResult(ref string, msg Message) messageJSON {
 // Shared.
 
 // invalid are the errors due to the model's arguments.
-var invalid = []error{ErrUnknownAccount, ErrInvalidRef, ErrInvalidMessageID, ErrInvalidQuery}
+var invalid = []error{ErrUnknownAccount, ErrInvalidRef, ErrInvalidMessageID, ErrInvalidQuery, ErrAccountRequired, ErrInvalidDraft}
 
 // toolError wraps an error of the use case for the core: the model's
 // mistakes are invalid arguments, the rest a failure told by its sentinel.
@@ -277,6 +279,7 @@ func toolError(tool string, err error) error {
 var reasons = []error{
 	ErrNoAccount, ErrUnknownAccount, ErrInvalidAccount, ErrAuthFailed, ErrUnreachable, ErrTLS,
 	ErrMessageNotFound, ErrInvalidMessageID, ErrInvalidQuery, ErrInvalidRef,
+	ErrAccountRequired, ErrSendRefused, ErrInvalidDraft, ErrOutcomeUnknown,
 	context.DeadlineExceeded, context.Canceled,
 }
 

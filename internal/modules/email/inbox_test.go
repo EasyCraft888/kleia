@@ -70,7 +70,10 @@ func newWorld(boxes map[string]*fakeBox) *world { return &world{boxes: boxes} }
 func (w *world) settings() ports.Settings {
 	accounts := map[string]ports.AccountConfig{}
 	for id := range w.boxes {
-		cfg, _ := json.Marshal(map[string]any{"username": id + "@test", "imap": map[string]any{"host": id + ".test"}})
+		cfg, _ := json.Marshal(map[string]any{
+			"username": id + "@test", "address": id + "@mail.test",
+			"imap": map[string]any{"host": id + ".test"}, "smtp": map[string]any{"host": "smtp." + id + ".test"},
+		})
 		accounts[id] = ports.AccountConfig{Kind: email.KindIMAPSMTP, Config: cfg}
 	}
 	for _, id := range w.invalid {

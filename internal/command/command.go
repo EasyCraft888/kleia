@@ -18,6 +18,7 @@ var ErrInvalidCommand = errors.New("command : commande non construite par le cœ
 type Command struct {
 	core    *Core
 	handler Handler
+	prepare Preparer // nil: the handler does not prepare its arguments
 	spec    Spec
 	effects Effects
 	schema  *jsonschema.Schema

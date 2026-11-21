@@ -24,6 +24,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/imap"
+	"github.com/easycraft/kleia/internal/modules/email/smtp"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
 	"github.com/easycraft/kleia/internal/ports"
@@ -115,18 +116,7 @@ func run() error {
 	// Built-in modules: their tools are registered when the module resolves
 	// enabled at startup; their accounts are reread on every call.
 	modules := []module.Module{email.Module{}}
-	mail := email.Deps{
-		Settings: config.Current,
-		Open: map[string]func(email.Account) (email.Mailbox, error){
-			email.KindIMAPSMTP: func(acc email.Account) (email.Mailbox, error) {
-				mb, err := imap.New(acc, secrets)
-				if err != nil {
-					return nil, fmt.Errorf("imap: %w", err)
-				}
-				return mb, nil
-			},
-		},
-	}
+	mail := mailDeps(config.Current, secrets)
 	if enabled(modules, config.Current(), email.ID) {
 		if err := register(core, tools, email.Tools(mail)); err != nil {
 			return err
@@ -220,4 +210,30 @@ func register(core *command.Core, tools *registry.Registry, handlers []command.H
 		}
 	}
 	return nil
+}
+
+// mailDeps are the email module's openers, by account kind: the IMAP
+// adapter reads, the SMTP adapter sends.
+func mailDeps(settings func() ports.Settings, secrets ports.Secrets) email.Deps {
+	return email.Deps{
+		Settings: settings,
+		Open: map[string]func(email.Account) (email.Mailbox, error){
+			email.KindIMAPSMTP: func(acc email.Account) (email.Mailbox, error) {
+				mb, err := imap.New(acc, secrets)
+				if err != nil {
+					return nil, fmt.Errorf("imap: %w", err)
+				}
+				return mb, nil
+			},
+		},
+		OpenSender: map[string]func(email.Account) (email.Sender, error){
+			email.KindIMAPSMTP: func(acc email.Account) (email.Sender, error) {
+				s, err := smtp.New(acc, secrets)
+				if err != nil {
+					return nil, fmt.Errorf("smtp: %w", err)
+				}
+				return s, nil
+			},
+		},
+	}
 }

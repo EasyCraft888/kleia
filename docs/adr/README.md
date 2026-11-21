@@ -10,7 +10,7 @@ déclare « remplacée ».
 | [0002](0002-wails-v3.md) | Wails v3 pour l'application de bureau | Acceptée |
 | [0003](0003-plugins-wasm.md) | WebAssembly comme format par défaut des plugins | Acceptée |
 | [0004](0004-mcp-plutot-que-grpc.md) | MCP plutôt que gRPC pour le protocole des plugins | Acceptée |
-| [0005](0005-modele-command.md) | Modèle Command pour l'exécution des outils | Acceptée |
+| [0005](0005-modele-command.md) | Modèle Command pour l'exécution des outils | Acceptée (amended by 0014) |
 | [0006](0006-documentation-utilisateur-embarquee.md) | Documentation utilisateur embarquée et rendu Markdown | Acceptée |
 | [0007](0007-strategie-de-tests.md) | Stratégie de tests et scénarios Gherkin | Acceptée (langue remplacée par 0008) |
 | [0008](0008-english-repository-language.md) | English as the repository language | Accepted |
@@ -18,5 +18,7 @@ déclare « remplacée ».
 | [0010](0010-i18n-library.md) | i18next for the interface translations | Accepted |
 | [0011](0011-imap-library.md) | go-imap v2 for the IMAP adapter | Accepted |
 | [0012](0012-module-accounts.md) | Module accounts | Accepted |
+| [0013](0013-smtp-library.md) | go-smtp for the SMTP adapter | Accepted |
+| [0014](0014-tool-preparation.md) | Tool preparation before approval | Accepted |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.

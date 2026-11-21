@@ -87,6 +87,8 @@ export default withMermaid(
               { text: '0010 – i18next for translations', link: '/adr/0010-i18n-library' },
               { text: '0011 – go-imap v2 for IMAP', link: '/adr/0011-imap-library' },
               { text: '0012 – Module accounts', link: '/adr/0012-module-accounts' },
+              { text: '0013 – go-smtp for SMTP', link: '/adr/0013-smtp-library' },
+              { text: '0014 – Tool preparation', link: '/adr/0014-tool-preparation' },
             ],
           },
         ],

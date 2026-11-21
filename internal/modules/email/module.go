@@ -11,23 +11,36 @@ import (
 const ID = "email"
 
 // KindIMAPSMTP is the generic account kind: a mail server reached over IMAP
-// (and SMTP, E10-3), with one username and one password.
+// to read and over SMTP to send, with one username and one password.
 const KindIMAPSMTP = "imap_smtp"
 
-// imapSMTPSchema is the schema of one imap_smtp account (ADR 0009 subset).
-// The password is a secret: it lives in the keychain, never in the file.
+// imapSMTPSchema is the schema of one imap_smtp account (ADR 0009 subset):
+// one address, one username and one password shared by the IMAP and the
+// SMTP server. The password is a secret: it lives in the keychain, never in
+// the file.
 const imapSMTPSchema = `{
   "type": "object",
-  "required": ["username", "imap"],
+  "required": ["username", "address", "imap", "smtp"],
   "properties": {
     "username": {"type": "string", "minLength": 1},
     "password": {"type": "string", "format": "password"},
+    "address": {"type": "string", "format": "email"},
     "imap": {
       "type": "object",
       "required": ["host"],
       "properties": {
         "host": {"type": "string", "minLength": 1},
         "port": {"type": "integer", "minimum": 1, "maximum": 65535, "default": 993},
+        "security": {"type": "string", "enum": ["tls", "starttls"], "default": "tls"}
+      },
+      "additionalProperties": false
+    },
+    "smtp": {
+      "type": "object",
+      "required": ["host"],
+      "properties": {
+        "host": {"type": "string", "minLength": 1},
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535, "default": 465},
         "security": {"type": "string", "enum": ["tls", "starttls"], "default": "tls"}
       },
       "additionalProperties": false
@@ -53,33 +66,48 @@ func (Module) Manifest() module.Manifest {
 	}
 }
 
-// Default IMAP settings of an imap_smtp account.
+// Default ports of an imap_smtp account.
 const (
 	defaultIMAPPort = 993
+	defaultSMTPPort = 465
 )
 
-// decodeAccount turns a validated imap_smtp account into how to reach it.
-func decodeAccount(id string, cfg json.RawMessage) (Account, error) {
+// endpoint is one server of an imap_smtp account.
+type endpoint struct {
+	Host     string   `json:"host"`
+	Port     int      `json:"port"`
+	Security Security `json:"security"`
+}
+
+// endpoints are how to reach an account's mailbox and its sending side.
+type endpoints struct {
+	imap, smtp Account
+}
+
+// decodeAccount turns a validated imap_smtp account into how to reach its
+// two servers, which share the username, the password and the address.
+func decodeAccount(id string, cfg json.RawMessage) (endpoints, error) {
 	var c struct {
-		Username string `json:"username"`
-		IMAP     struct {
-			Host     string   `json:"host"`
-			Port     int      `json:"port"`
-			Security Security `json:"security"`
-		} `json:"imap"`
+		Username string   `json:"username"`
+		Address  string   `json:"address"`
+		IMAP     endpoint `json:"imap"`
+		SMTP     endpoint `json:"smtp"`
 	}
 	if err := json.Unmarshal(cfg, &c); err != nil {
-		return Account{}, fmt.Errorf("%w: %w", ErrInvalidAccount, err)
+		return endpoints{}, fmt.Errorf("%w: %w", ErrInvalidAccount, err)
 	}
-	acc := Account{
-		Host: c.IMAP.Host, Port: c.IMAP.Port, Security: c.IMAP.Security, Username: c.Username,
-		Password: module.AccountSecretRef(ID, id, "password"),
+	account := func(e endpoint, port int) Account {
+		acc := Account{
+			Host: e.Host, Port: e.Port, Security: e.Security, Username: c.Username, Address: c.Address,
+			Password: module.AccountSecretRef(ID, id, "password"),
+		}
+		if acc.Port == 0 {
+			acc.Port = port
+		}
+		if acc.Security == "" {
+			acc.Security = SecurityTLS
+		}
+		return acc
 	}
-	if acc.Port == 0 {
-		acc.Port = defaultIMAPPort
-	}
-	if acc.Security == "" {
-		acc.Security = SecurityTLS
-	}
-	return acc, nil
+	return endpoints{imap: account(c.IMAP, defaultIMAPPort), smtp: account(c.SMTP, defaultSMTPPort)}, nil
 }

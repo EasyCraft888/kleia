@@ -581,10 +581,11 @@ Déroulé de `Execute`, toujours dans cet ordre :
 2. **Validation des arguments** contre le schéma de l'outil.
 3. **Résolution de la permission** ; session contaminée et outil à effet de bord : « automatique » devient « à confirmer ».
 4. **Interdit** : refus immédiat, journalisé.
-5. **À confirmer** : appel de l'Approver ; refus renvoyé au modèle avec la note ; arguments modifiés revalidés.
-6. **Exécution** de `Run`, avec délai maximum et annulation transmise.
-7. **Journal**, quelle que soit l'issue.
-8. **Marquage du résultat** non fiable par la commande, jamais par le handler.
+5. **Preparation**: a handler that implements `Preparer` completes its arguments (read-only, local, fast); the prepared arguments are revalidated, then approved, run and journaled. A refusal is `invalid_args`, any other error `failed`, before any approval ([ADR 0014](../adr/0014-tool-preparation.md)).
+6. **À confirmer** : appel de l'Approver ; refus renvoyé au modèle avec la note ; arguments modifiés revalidés. A tool declared `OnceOnly` is offered the scope "once" only and never covered by a session grant.
+7. **Exécution** de `Run`, avec délai maximum et annulation transmise.
+8. **Journal**, quelle que soit l'issue.
+9. **Marquage du résultat** non fiable par la commande, jamais par le handler.
 
 Le registre n'accepte que des `*Command`, obtenues uniquement par le constructeur du cœur.
 

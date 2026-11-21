@@ -23,6 +23,15 @@ toujours « à confirmer » tant que vous n'avez rien changé.
   conversation is then treated as such.
 - A rule of yours always wins: `email.read` set to "Ask" asks before every
   read.
+- `email.send` sends an email: it asks you by default, and nothing leaves
+  before you approve. Each approval covers **one email only**: "For this
+  session" is never offered, and the next email asks again. In a conversation
+  with external content it asks even if you set it to "Automatic".
+- The window shows the account the email leaves from. With several accounts,
+  the assistant must name one; with a single account, it is filled in for
+  you.
+- Depending on your provider, a copy of the email sent may not appear in your
+  Sent folder.
 
 ## Accepter ou refuser
 
@@ -59,7 +68,7 @@ When an action waits for you, a dialog opens over the window:
   approving;
 - **the scope**: "Once", or "For this session" to stop asking for this tool
   in this conversation. In a conversation with external content, only "Once"
-  is available.
+  is available, and some actions (sending an email) are always "Once".
 
 Click the precise action button (for example "Approve and send") or press
 ⌘↵ to approve. "Refuse", the cross or Esc refuse; the optional note tells the

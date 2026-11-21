@@ -45,11 +45,17 @@ func run(t *testing.T, h command.Handler, args string) (map[string]any, error) {
 func TestToolSpecs(t *testing.T) {
 	handlers := email.Tools(email.Deps{})
 	names := map[string]bool{}
+	read := command.Effects{Impact: command.ReadOnly, Output: command.Untrusted}
+	send := command.Effects{Impact: command.SideEffect, Output: command.Trusted}
 	for _, h := range handlers {
 		s := h.Spec()
 		names[s.Name] = true
-		if h.Effects() != (command.Effects{Impact: command.ReadOnly, Output: command.Untrusted}) {
-			t.Errorf("%s: effects %+v", s.Name, h.Effects())
+		want, onceOnly := read, false
+		if s.Name == email.ToolSend {
+			want, onceOnly = send, true
+		}
+		if h.Effects() != want || s.OnceOnly != onceOnly {
+			t.Errorf("%s: effects %+v, once only %v", s.Name, h.Effects(), s.OnceOnly)
 		}
 		if _, err := schemaform.Compile(s.Name, s.InputSchema); err != nil {
 			t.Errorf("%s: schema: %v", s.Name, err)
@@ -58,11 +64,11 @@ func TestToolSpecs(t *testing.T) {
 			t.Errorf("%s: spec %+v", s.Name, s)
 		}
 	}
-	if len(names) != 3 || !names[email.ToolList] || !names[email.ToolSearch] || !names[email.ToolRead] {
+	if len(names) != 4 || !names[email.ToolList] || !names[email.ToolSearch] || !names[email.ToolRead] || !names[email.ToolSend] {
 		t.Errorf("tools = %v", names)
 	}
 	for _, r := range email.DefaultRules {
-		if !names[r.Pattern] || r.Level != ports.LevelAuto {
+		if !names[r.Pattern] || r.Level != ports.LevelAuto || r.Pattern == email.ToolSend {
 			t.Errorf("default rule %+v", r)
 		}
 	}

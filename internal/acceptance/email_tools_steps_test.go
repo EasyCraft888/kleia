@@ -47,6 +47,8 @@ type toolAccount struct {
 	user     *imapmemserver.User // nil: the account's server is unreachable
 	port     int
 	unseen   uint32
+	address  string // the sender address; the username when the scenario names none
+	smtpPort int    // the SMTP server; a closed port when the scenario sends nothing
 }
 
 // plannedCall is a tool call the model makes, one per turn. read, when set,
@@ -59,6 +61,8 @@ type plannedCall struct {
 
 type emailToolsWorld struct {
 	server   *emailWorld // the fake IMAP server, shared by the accounts
+	smtp     *smtpServer // the fake SMTP server, shared by the accounts (E10-3)
+	clock    time.Time   // what the email sender's clock reads
 	enabled  bool
 	accounts []*toolAccount
 	secrets  fakeSecrets
@@ -68,6 +72,9 @@ type emailToolsWorld struct {
 	plan     []plannedCall
 	model    *emailModel
 	approver *commandtest.Approver
+	decision ports.Decision // what the user answers to every approval
+	atAsk    []int          // messages the SMTP server held at each approval
+	journal  *commandtest.Journal
 	conv     ports.Conversation
 	finished []agent.ToolCallFinished
 	sendErr  error
@@ -76,12 +83,18 @@ type emailToolsWorld struct {
 func initEmailTools(sc *godog.ScenarioContext) {
 	var w *emailToolsWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
-		w = &emailToolsWorld{secrets: fakeSecrets{}, approver: &commandtest.Approver{Log: &commandtest.Log{}}}
+		w = &emailToolsWorld{
+			secrets:  fakeSecrets{},
+			decision: ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeOnce},
+			journal:  &commandtest.Journal{Log: &commandtest.Log{}},
+		}
+		w.approver = &commandtest.Approver{Log: &commandtest.Log{}, Decide: w.decide}
 		return ctx, nil
 	})
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
-		return ctx, w.server.close()
+		return ctx, errors.Join(w.server.close(), w.smtp.close())
 	})
+	initEmailSend(sc, func() *emailToolsWorld { return w })
 
 	// Settings and accounts.
 	sc.Step(`^the email module is enabled$`, func() { w.enabled = true })
@@ -348,9 +361,18 @@ func (a *toolAccount) appendTable(table *godog.Table) error {
 func (w *emailToolsWorld) settings() ports.Settings {
 	accounts := make(map[string]ports.AccountConfig, len(w.accounts))
 	for _, a := range w.accounts {
+		address, smtpPort := a.address, a.smtpPort
+		if address == "" {
+			address = a.username
+		}
+		if smtpPort == 0 {
+			smtpPort = unusedSMTPPort
+		}
 		cfg, _ := json.Marshal(map[string]any{
 			"username": a.username,
+			"address":  address,
 			"imap":     map[string]any{"host": "127.0.0.1", "port": a.port, "security": "tls"},
+			"smtp":     map[string]any{"host": "127.0.0.1", "port": smtpPort, "security": "tls"},
 		})
 		accounts[a.id] = ports.AccountConfig{Kind: emailAccountKind, Config: cfg}
 	}
@@ -391,15 +413,16 @@ func (w *emailToolsWorld) send(ctx context.Context, text string) error {
 		return fmt.Errorf("policy: %w", err)
 	}
 	core, err := command.NewCore(command.Deps{
-		Policy: p, Approver: w.approver, Journal: &commandtest.Journal{Log: &commandtest.Log{}}, Timeout: agentToolTimeout,
+		Policy: p, Approver: w.approver, Journal: w.journal, Timeout: agentToolTimeout,
 	})
 	if err != nil {
 		return fmt.Errorf("core: %w", err)
 	}
 	tools := registry.New()
 	handlers := email.Tools(email.Deps{
-		Settings: w.settings,
-		Open:     map[string]func(email.Account) (email.Mailbox, error){emailAccountKind: w.open},
+		Settings:   w.settings,
+		Open:       map[string]func(email.Account) (email.Mailbox, error){emailAccountKind: w.open},
+		OpenSender: map[string]func(email.Account) (email.Sender, error){emailAccountKind: w.openSender},
 	})
 	for _, h := range handlers {
 		cmd, err := core.Wrap(h)
