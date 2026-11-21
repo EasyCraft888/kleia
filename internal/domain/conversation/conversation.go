@@ -32,3 +32,23 @@ func Text(m ports.Message) string {
 	}
 	return b.String()
 }
+
+// MarkContaminated marque la conversation contaminée : elle contient du
+// contenu non fiable. Le marquage est définitif : aucune fonction ne le lève,
+// et il est persisté avec la conversation.
+func MarkContaminated(c *ports.Conversation) {
+	c.Contaminated = true
+}
+
+// ToolMessage regroupe les résultats d'un tour d'appels d'outils. Le message
+// est d'origine externe dès qu'un résultat est non fiable.
+func ToolMessage(results []ports.ToolResultPart) ports.Message {
+	m := ports.Message{Role: ports.RoleTool, Origin: ports.OriginTool, Parts: make([]ports.Part, 0, len(results))}
+	for _, r := range results {
+		if r.Untrusted {
+			m.Origin = ports.OriginExternal
+		}
+		m.Parts = append(m.Parts, r)
+	}
+	return m
+}

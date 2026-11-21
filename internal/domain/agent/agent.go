@@ -105,25 +105,29 @@ func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string)
 // journal indisponible), les appels restants sont marqués non exécutés pour
 // que l'historique reste valide, puis la boucle s'arrête.
 func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []ports.ToolCall) error {
-	parts := make([]ports.Part, 0, len(calls))
+	results := make([]ports.ToolResultPart, 0, len(calls))
 	var stop error
 	for _, call := range calls {
 		if stop != nil {
-			parts = append(parts, ports.ToolResultPart{CallID: call.ID, Content: "non exécuté : tour interrompu", IsError: true})
+			results = append(results, ports.ToolResultPart{CallID: call.ID, Content: "non exécuté : tour interrompu", IsError: true})
 			continue
 		}
 		res, err := a.execute(ctx, conv, call)
-		parts = append(parts, ports.ToolResultPart{
+		results = append(results, ports.ToolResultPart{
 			CallID:    call.ID,
 			Content:   res.Text(),
 			IsError:   res.Status != command.StatusSuccess,
 			Untrusted: res.Untrusted,
 		})
+		// Contamination immédiate : l'appel suivant du même tour la voit déjà.
+		if res.Untrusted {
+			conversation.MarkContaminated(conv)
+		}
 		if err != nil {
 			stop = fmt.Errorf("agent : outil %s : %w", call.Name, err)
 		}
 	}
-	conversation.Append(conv, ports.Message{Role: ports.RoleTool, Origin: ports.OriginTool, Parts: parts}, a.now())
+	conversation.Append(conv, conversation.ToolMessage(results), a.now())
 	return stop
 }
 
