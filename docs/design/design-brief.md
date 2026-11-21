@@ -1,103 +1,103 @@
-# Design Brief – Assistant de bureau
+# Design Brief – Desktop assistant
 
-Brief à fournir à Claude Design pour concevoir l'interface de l'assistant de bureau (application Wails, React en TypeScript strict).
+Brief to give to Claude Design to design the interface of the desktop assistant (Wails application, React in strict TypeScript).
 
-## Contexte
+## Context
 
-Application de bureau jouant le rôle d'assistante de direction : chat avec un agent IA qui gère tâches, notes, fichiers, emails et recherche web, extensible par plugins. Elle se connecte à des modèles distants (Claude, OpenRouter) ou locaux (LM Studio). Utilisateur cible : professionnel exigeant, usage quotidien et prolongé.
+A desktop application acting as an executive assistant: chat with an AI agent that handles tasks, notes, files, emails and web search, extensible through plugins. It connects to remote models (Claude, OpenRouter) or local ones (LM Studio). Target user: a demanding professional, daily and prolonged use.
 
-## Principes de design
+## Design principles
 
-- **Sobre et dense** : outil de travail, pas une vitrine. Lisible pendant des heures.
-- **Confiance visible** : l'utilisateur sait toujours ce que l'agent va faire, avec quel modèle, et si une action attend sa validation.
-- **Contrôle humain** : toute action sensible passe par une validation claire, jamais ambiguë.
-- **Cohérence** : modules et plugins partagent un même langage visuel.
-- Thèmes clair et sombre, accessibilité (contrastes, navigation clavier complète).
+- **Sober and dense**: a work tool, not a showcase. Readable for hours.
+- **Visible trust**: the user always knows what the agent is going to do, with which model, and whether an action is awaiting their validation.
+- **Human control**: every sensitive action goes through a clear validation, never ambiguous.
+- **Consistency**: modules and plugins share one visual language.
+- Light and dark themes, accessibility (contrasts, full keyboard navigation).
 
-## Stack visuelle
+## Visual stack
 
-- **Tailwind CSS** pour le style.
-- **shadcn/ui** pour les composants : basés sur Radix (accessibilité, navigation clavier), copiés dans `shared/ui` du dépôt, donc entièrement personnalisables.
-- **Design tokens** en variables CSS (couleurs, rayons, espacements), consommés par Tailwind : les thèmes clair et sombre ne changent que les variables.
-- **Icônes** : Lucide, cohérent avec shadcn/ui.
-- Les maquettes doivent rester réalisables avec ces composants : privilégier les composants shadcn/ui existants (Dialog, Sheet, Command, Tabs, Toast…) plutôt que des composants sur mesure.
+- **Tailwind CSS** for styling.
+- **shadcn/ui** for the components: based on Radix (accessibility, keyboard navigation), copied into the repository's `shared/ui`, hence fully customisable.
+- **Design tokens** as CSS variables (colours, radii, spacing), consumed by Tailwind: the light and dark themes change only the variables.
+- **Icons**: Lucide, consistent with shadcn/ui.
+- The mock-ups must remain achievable with these components: prefer the existing shadcn/ui components (Dialog, Sheet, Command, Tabs, Toast…) over custom components.
 
-## Direction visuelle
+## Visual direction
 
-Base neutre et sobre dans l'esprit de Linear ou Raycast, avec une touche de chaleur pour que l'assistante ne paraisse pas froide.
+A neutral and sober base in the spirit of Linear or Raycast, with a touch of warmth so that the assistant does not feel cold.
 
-- **Couleurs** : gris légèrement chauds (famille stone de Tailwind) ; une seule couleur d'accent, ambre ou orange doux, réservée aux actions principales.
-- **Couleurs sémantiques, jamais décoratives** : ambre pour la validation en attente et le bandeau de contamination ; rouge pour les actions destructrices ; vert pour les succès.
-- **Typographie** : Inter pour l'interface ; JetBrains Mono pour le code et les appels d'outils.
-- **Densité** : espacements compacts, coins légèrement arrondis, peu d'ombres, bordures fines ; le contenu prime sur le décor.
-- **Thème sombre soigné en priorité**, à égalité avec le clair, contrastes conformes WCAG AA.
+- **Colours**: slightly warm greys (Tailwind's stone family); a single accent colour, amber or soft orange, reserved for the main actions.
+- **Semantic colours, never decorative**: amber for pending validation and the taint banner; red for destructive actions; green for successes.
+- **Typography**: Inter for the interface; JetBrains Mono for code and tool calls.
+- **Density**: compact spacing, slightly rounded corners, few shadows, thin borders; content takes precedence over decoration.
+- **Polished dark theme as a priority**, on a par with the light one, WCAG AA compliant contrasts.
 
-## Structure générale
+## General structure
 
-- **Barre latérale gauche** : liste des conversations (recherche, épinglage), accès aux modules (Tâches, Notes, Emails, Fichiers), plugins installés, réglages.
-- **Zone centrale** : conversation en cours.
-- **Panneau droit repliable** : vue dédiée du module actif (ex. la to-do list ouverte à côté du chat).
-- **En-tête de conversation** : titre, sélecteur de modèle avec indicateur local / distant, consommation de tokens de la conversation.
-- Icône dans la barre système avec accès rapide et indicateur de validations en attente.
+- **Left sidebar**: list of conversations (search, pinning), access to the modules (Tasks, Notes, Emails, Files), installed plugins, settings.
+- **Central area**: current conversation.
+- **Collapsible right panel**: dedicated view of the active module (e.g. the to-do list open next to the chat).
+- **Conversation header**: title, model selector with a local / remote indicator, token consumption of the conversation.
+- Icon in the system tray with quick access and an indicator of pending validations.
 
-## Écrans et composants
+## Screens and components
 
 ### 1. Chat
 
-- Messages utilisateur et assistant, texte affiché au fil de l'eau.
-- Appels d'outils affichés en blocs compacts et dépliables : nom de l'outil, statut (en cours, réussi, refusé, erreur), durée.
-- Résultats des modules rendus avec leur vue dédiée directement dans le fil.
-- Bouton d'annulation visible pendant que l'agent travaille.
+- User and assistant messages, text displayed as it arrives.
+- Tool calls displayed as compact, expandable blocks: tool name, status (running, succeeded, refused, error), duration.
+- Module results rendered with their dedicated view directly in the thread.
+- Cancel button visible while the agent is working.
 
-### 2. Bandeau de contamination
+### 2. Taint banner
 
-Affiché en haut d'une conversation dès qu'elle contient du contenu externe : « Cette conversation contient du contenu extérieur : toutes les actions demanderont une validation humaine. » Visible mais non alarmiste, persistant.
+Displayed at the top of a conversation as soon as it contains external content: "This conversation contains external content: every action will require human validation." Visible but not alarming, persistent.
 
-### 3. Fenêtre de validation
+### 3. Validation window
 
-Composant central du produit.
+The central component of the product.
 
-- Ce qui va être fait, en langage clair, avec l'outil concerné.
-- Chaîne d'appel lisible (ex. « Le plugin Docker veut envoyer cet email »).
-- Raison de la demande : configuration ou conversation contaminée.
-- Vue dédiée éditable quand elle existe (brouillon d'email, liste de fichiers à supprimer).
-- Actions : Approuver, Refuser avec note optionnelle pour le modèle, portée « une fois » ou « pour cette session » (seulement « une fois » si contaminée).
-- Badge « local, non relu » ou « auteur inconnu » pour les plugins concernés.
+- What is going to be done, in plain language, with the tool concerned.
+- Readable call chain (e.g. "The Docker plugin wants to send this email").
+- Reason for the request: configuration or tainted conversation.
+- Editable dedicated view when there is one (email draft, list of files to delete).
+- Actions: Approve, Refuse with an optional note for the model, scope "once" or "for this session" (only "once" if tainted).
+- "local, unreviewed" or "unknown author" badge for the plugins concerned.
 
-### 4. Vues des modules
+### 4. Module views
 
-- **Tâches** : liste avec cases à cocher, échéances, priorité, ajout rapide.
-- **Notes** : liste et éditeur Markdown.
-- **Emails** : boîte de réception, lecture d'un email, brouillon éditable (destinataires, objet, corps) avec bouton Envoyer.
-- **Fichiers** : résultats de recherche, aperçu, confirmation de suppression listant les fichiers.
-- **Recherche web** : résultats avec sources.
+- **Tasks**: list with checkboxes, due dates, priority, quick add.
+- **Notes**: list and Markdown editor.
+- **Emails**: inbox, reading an email, editable draft (recipients, subject, body) with a Send button.
+- **Files**: search results, preview, deletion confirmation listing the files.
+- **Web search**: results with sources.
 
-### 5. Centre de notifications
+### 5. Notification centre
 
-Liste des notifications (validation en attente, tâche planifiée terminée, plugin en échec, alerte de budget), clic vers la conversation ou la vue concernée.
+List of notifications (pending validation, scheduled task completed, failed plugin, budget alert), click through to the relevant conversation or view.
 
-### 6. Réglages
+### 6. Settings
 
-- Fournisseurs et modèles, clés API (saisie masquée, stockage dans le coffre-fort du système).
-- Permissions par outil ou par motif : automatique, à confirmer, interdit. Écran clair, sans ambiguïté.
-- Dossiers autorisés, notifications, budget.
-- Écrans de réglages des modules et plugins générés depuis leur manifeste : prévoir un système de formulaires générique.
-- Écran de confirmation des modifications externes de la configuration (différences affichées).
+- Providers and models, API keys (masked input, stored in the system keychain).
+- Permissions per tool or per pattern: automatic, to confirm, forbidden. A clear screen, without ambiguity.
+- Allowed folders, notifications, budget.
+- Settings screens of the modules and plugins generated from their manifest: plan for a generic form system.
+- Confirmation screen for external changes to the configuration (differences displayed).
 
-### 7. Catalogue de plugins
+### 7. Plugin catalogue
 
-Recherche, fiche détaillée (description, auteur, version, permissions demandées), installation avec écran d'acceptation des permissions, mises à jour, gestion des auteurs de confiance.
+Search, detailed page (description, author, version, requested permissions), installation with a permission acceptance screen, updates, management of trusted authors.
 
-### 8. Éditeur de plugins
+### 8. Plugin editor
 
-Éditeur de code, formulaire du manifeste, console de test (appels d'outils, appels à l'hôte, permissions), statut de compilation, bouton Soumettre.
+Code editor, manifest form, test console (tool calls, calls to the host, permissions), compilation status, Submit button.
 
-### 9. Suivi des coûts
+### 9. Cost tracking
 
-Consommation et coûts par conversation, jour, mois et fournisseur.
+Consumption and costs per conversation, day, month and provider.
 
-## Livrables attendus
+## Expected deliverables
 
-- Maquettes des écrans 1 à 9, thèmes clair et sombre.
-- Bibliothèque de composants : messages, blocs d'outils, fenêtre de validation, badges de confiance, bandeau, formulaires.
-- Priorité : chat, fenêtre de validation et vues des modules Tâches et Emails.
+- Mock-ups of screens 1 to 9, light and dark themes.
+- Component library: messages, tool blocks, validation window, trust badges, banner, forms.
+- Priority: chat, validation window and the Tasks and Emails module views.

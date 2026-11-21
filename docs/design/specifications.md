@@ -1,404 +1,404 @@
-# Assistant de bureau – Spécifications fonctionnelles
+# Desktop assistant – Functional specifications
 
 ## Vision
 
-Application de bureau jouant le rôle d'assistante de direction : prise de notes, gestion des tâches, emails, fichiers, recherche web et interfaces générées à la volée. Elle doit pouvoir se connecter à plusieurs modèles d'IA : Claude (Anthropic), OpenRouter, LM Studio (local).
+A desktop application acting as an executive assistant: note taking, task management, emails, files, web search and interfaces generated on the fly. It must be able to connect to several AI models: Claude (Anthropic), OpenRouter, LM Studio (local).
 
-## Choix techniques
+## Technical choices
 
-- **Framework** : Wails v3 (Go + frontend web, WebView natif). Version 3.0.0 stable sortie le 26 octobre 2026, 3.1.0 le 1er novembre 2026. Multi-fenêtres, barre système, menus natifs, services.
-- **Backend** : Go.
-- **Frontend** : React en TypeScript, configuration la plus stricte possible (strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes, aucun any), types générés depuis les bindings Wails.
-- **Architecture** : hexagonale (ports et adaptateurs), obligatoire.
+- **Framework**: Wails v3 (Go + web frontend, native WebView). Stable version 3.0.0 released on 26 October 2026, 3.1.0 on 1 November 2026. Multiple windows, system tray, native menus, services.
+- **Backend**: Go.
+- **Frontend**: React in TypeScript, with the strictest possible configuration (strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes, no any), types generated from the Wails bindings.
+- **Architecture**: hexagonal (ports and adapters), mandatory.
 
-## Architecture hexagonale
+## Hexagonal architecture
 
-- **Domaine** : boucle de l'agent (envoi du contexte et des outils au modèle, réception des demandes d'appel d'outil, exécution, renvoi des résultats), politique de validation, journal.
-- **Port LLM** : un adaptateur Anthropic, un adaptateur compatible OpenAI (OpenRouter et LM Studio).
-- **Port Outils** : registre interne des outils (nom, description, schéma JSON, niveau de risque).
-- **Adaptateur client MCP** : pour brancher des serveurs MCP externes.
-- **Adaptateur UI** : Wails, un adaptateur parmi d'autres.
+- **Domain**: agent loop (sending the context and the tools to the model, receiving the tool call requests, execution, returning the results), validation policy, journal.
+- **LLM port**: an Anthropic adapter, an OpenAI-compatible adapter (OpenRouter and LM Studio).
+- **Tools port**: internal tool registry (name, description, JSON schema, risk level).
+- **MCP client adapter**: to plug in external MCP servers.
+- **UI adapter**: Wails, one adapter among others.
 
-### Principe des outils locaux avec un modèle distant
+### Principle of local tools with a remote model
 
-Le modèle distant n'exécute rien. Il reçoit la liste des outils et répond par une demande d'appel (nom + arguments). Le backend Go exécute localement et renvoie le résultat. Les fichiers ne quittent la machine que si leur contenu est explicitement renvoyé au modèle.
+The remote model executes nothing. It receives the list of tools and answers with a call request (name + arguments). The Go backend executes locally and returns the result. Files leave the machine only if their content is explicitly sent back to the model.
 
-## Boucle de l'agent
+## Agent loop
 
-La boucle vit dans le domaine et ne dépend d'aucun fournisseur ni de l'UI.
+The loop lives in the domain and depends on no provider and not on the UI.
 
-1. L'utilisateur envoie un message, ajouté à l'historique de la conversation.
-2. Le domaine appelle le port LLM avec l'historique, le prompt système et la liste des outils disponibles.
-3. Si le modèle répond par du texte seul : affichage, fin du tour.
-4. S'il demande un ou plusieurs appels d'outils, la politique de validation est consultée pour chacun :
-   - **Automatique** : exécution directe.
-   - **À confirmer** : suspension, attente de la décision de l'utilisateur.
-   - **Interdit** : normalement impossible puisque l'outil n'est pas proposé au modèle ; par sécurité, une erreur est quand même renvoyée si l'appel arrive.
-5. Les résultats sont ajoutés à l'historique et écrits dans le journal, puis retour à l'étape 2.
+1. The user sends a message, which is added to the conversation history.
+2. The domain calls the LLM port with the history, the system prompt and the list of available tools.
+3. If the model answers with text only: display, end of the turn.
+4. If it requests one or more tool calls, the validation policy is consulted for each of them:
+   - **Automatic**: direct execution.
+   - **To confirm**: suspension, waiting for the user's decision.
+   - **Forbidden**: normally impossible since the tool is not offered to the model; for safety, an error is still returned if the call arrives.
+5. The results are added to the history and written to the journal, then back to step 2.
 
-### Garde-fous
+### Safeguards
 
-- Nombre maximum de tours par requête, pour éviter les boucles infinies.
-- Annulation possible à tout moment par l'utilisateur (propagée via `context.Context`).
-- Un refus de l'utilisateur ne coupe pas la boucle : le modèle reçoit un résultat « refusé par l'utilisateur » et peut proposer une alternative.
+- Maximum number of turns per request, to avoid infinite loops.
+- The user can cancel at any time (propagated through `context.Context`).
+- A refusal by the user does not break the loop: the model receives a "refused by the user" result and can propose an alternative.
 
-### Port de validation (Approver)
+### Validation port (Approver)
 
-Port du domaine appelé avant toute action « à confirmer ». L'adaptateur Wails l'implémente par une boîte de dialogue ; les tests utilisent une fausse implémentation.
+Domain port called before any "to confirm" action. The Wails adapter implements it with a dialog box; the tests use a fake implementation.
 
-## Contrat du port LLM
+## LLM port contract
 
-Une méthode principale, `Complete`, qui reçoit une requête et renvoie un flux d'événements (streaming dès le départ).
+One main method, `Complete`, which receives a request and returns a stream of events (streaming from the start).
 
-### Requête
+### Request
 
-- Prompt système.
-- Historique des messages, dans un format neutre propre au domaine.
-- Liste des outils (nom, description, schéma JSON).
-- Paramètres : modèle, température, nombre maximum de tokens.
+- System prompt.
+- Message history, in a neutral format specific to the domain.
+- List of tools (name, description, JSON schema).
+- Parameters: model, temperature, maximum number of tokens.
 
-### Événements du flux
+### Stream events
 
-- **Texte** : un morceau de texte, affiché au fil de l'eau.
-- **Appel d'outil** : une demande complète (nom + arguments).
-- **Fin** : raison de l'arrêt et nombre de tokens consommés.
+- **Text**: a chunk of text, displayed as it arrives.
+- **Tool call**: a complete request (name + arguments).
+- **End**: stop reason and number of tokens consumed.
 
-### Capacités
+### Capabilities
 
-Une méthode indique ce que le modèle sait faire (appel d'outils, images…). Utile car certains modèles locaux sous LM Studio ne gèrent pas les outils.
+A method tells what the model can do (tool calling, images…). Useful because some local models under LM Studio do not handle tools.
 
-### Adaptateurs
+### Adapters
 
-Chaque adaptateur traduit le format neutre du domaine : un adaptateur Anthropic, un adaptateur compatible OpenAI pour OpenRouter et LM Studio.
+Each adapter translates the domain's neutral format: an Anthropic adapter, an OpenAI-compatible adapter for OpenRouter and LM Studio.
 
-## Modules et plugins
+## Modules and plugins
 
-Principe : tout est un plugin. Le cœur ne contient que la boucle de l'agent, le registre et la politique de validation. Deux catégories partagent le même contrat : les modules, inclus dans le cœur (tâches, notes, fichiers, emails, recherche web, fournisseurs LLM), et les plugins, ajoutés et installés ensuite par l'utilisateur. Le registre les traite de la même façon.
+Principle: everything is a plugin. The core contains only the agent loop, the registry and the validation policy. Two categories share the same contract: modules, included in the core (tasks, notes, files, emails, web search, LLM providers), and plugins, added and installed afterwards by the user. The registry treats them the same way.
 
-### Contrat commun aux modules et aux plugins
+### Contract shared by modules and plugins
 
-- **Manifeste** : identifiant, version, description, configuration attendue, permissions demandées.
-- **Init** : reçoit sa configuration et les services de l'hôte (journal, stockage, Approver).
-- **Tools** : renvoie la liste de ses outils.
-- **Shutdown** : libère ses ressources.
+- **Manifest**: identifier, version, description, expected configuration, requested permissions.
+- **Init**: receives its configuration and the host's services (journal, storage, Approver).
+- **Tools**: returns the list of its tools.
+- **Shutdown**: releases its resources.
 
-### Contrat d'un outil
+### Contract of a tool
 
-- Nom préfixé par le plugin (ex. `files.delete`, `docker.list_containers`).
-- Description et schéma JSON des arguments.
-- Aucun niveau de validation : seul l'utilisateur le fixe, dans sa configuration.
-- `Execute(ctx, args)` renvoie un résultat ou une erreur.
+- Name prefixed by the plugin (e.g. `files.delete`, `docker.list_containers`).
+- Description and JSON schema of the arguments.
+- No validation level: only the user sets it, in their configuration.
+- `Execute(ctx, args)` returns a result or an error.
 
-### Deux catégories
+### Two categories
 
-- **Modules** : écrits en Go, compilés dans l'application, enregistrés au démarrage.
-- **Plugins** : modules Wasm isolés par défaut, binaires natifs privilégiés en exception (ex. un futur plugin Docker), ou serveurs MCP distants.
+- **Modules**: written in Go, compiled into the application, registered at startup.
+- **Plugins**: Wasm modules isolated by default, privileged native binaries as an exception (e.g. a future Docker plugin), or remote MCP servers.
 
-Le package `plugin` natif de Go est écarté : fragile et non portable sous Windows.
+Go's native `plugin` package is ruled out: fragile and not portable to Windows.
 
-## Registre d'outils
+## Tool registry
 
-- Agrège les outils de tous les plugins actifs.
-- Active ou désactive un plugin sans redémarrage.
-- Garantit l'unicité des noms grâce au préfixe.
-- Fournit au port LLM la liste des outils autorisés, pré-filtrée selon la configuration de l'utilisateur : les outils interdits ne sont jamais envoyés au modèle, ce qui évite des appels inutiles et économise des tokens.
+- Aggregates the tools of all active plugins.
+- Enables or disables a plugin without a restart.
+- Guarantees that names are unique thanks to the prefix.
+- Provides the LLM port with the list of allowed tools, pre-filtered according to the user's configuration: forbidden tools are never sent to the model, which avoids useless calls and saves tokens.
 
-## Politique de validation
+## Validation policy
 
-- Seul l'utilisateur décide, dans sa configuration, qu'un outil est automatique ou interdit : règle non négociable et non contournable. Les modules sont livrés avec une configuration par défaut prudente, modifiable par l'utilisateur ; tout outil de plugin est « à confirmer » tant que l'utilisateur n'a rien changé.
-- Surcharge par outil (`files.delete`) ou par motif (`files.*`, `email.*`).
-- Règles conditionnelles possibles sur les arguments, par exemple automatique dans un dossier de travail, à confirmer ailleurs.
-- Un outil externe inconnu est à confirmer par défaut.
+- Only the user decides, in their configuration, that a tool is automatic or forbidden: a non-negotiable rule that cannot be bypassed. Modules ship with a cautious default configuration, which the user can change; every plugin tool is "to confirm" as long as the user has changed nothing.
+- Override per tool (`files.delete`) or per pattern (`files.*`, `email.*`).
+- Conditional rules on the arguments are possible, for example automatic in a working folder, to confirm elsewhere.
+- An unknown external tool is to confirm by default.
 
-### Contrôle des permissions dans les modules
+### Permission check in the modules
 
-- Chaque module vérifie lui-même ses permissions dans sa méthode d'appel, quel que soit l'appelant (agent ou plugin) : annulation si l'outil est interdit, demande de confirmation à l'utilisateur s'il est « à confirmer ».
-- Un plugin peut indiquer qu'il souhaite un appel automatique, mais seule la configuration de l'utilisateur pour ce module fait foi.
-- Pour éviter les oublis, ce contrôle passe par un composant commun et obligatoire du cœur (un garde de permissions injecté dans chaque module), couvert par des tests qui vérifient qu'aucun outil de module ne s'exécute sans lui.
+- Each module checks its permissions itself in its call method, whoever the caller is (agent or plugin): cancellation if the tool is forbidden, confirmation request to the user if it is "to confirm".
+- A plugin can state that it wishes an automatic call, but only the user's configuration for that module is authoritative.
+- To avoid omissions, this check goes through a common and mandatory component of the core (a permission guard injected into each module), covered by tests that verify that no module tool executes without it.
 
-### Modèle « Commande » (non modifiable)
+### "Command" model (not modifiable)
 
-Go n'ayant ni héritage ni classe abstraite, l'équivalent passe par la composition :
+Since Go has neither inheritance nor abstract classes, the equivalent is obtained through composition:
 
-- Un module n'écrit que la logique métier de son outil, via une petite interface (ex. `Handler` avec une méthode `Run`).
-- Le cœur enveloppe chaque handler dans un type `Command` dont les champs ne sont pas exportés : il retrouve la permission associée au nom de l'outil, annule si interdit, demande confirmation si nécessaire, journalise, puis appelle `Run`.
-- Le registre n'accepte que des `Command` construites par le cœur : aucun chemin d'exécution ne contourne la vérification.
-- Ce code appartient au cœur et n'est modifiable ni par les modules ni par les plugins.
+- A module writes only the business logic of its tool, through a small interface (e.g. `Handler` with a `Run` method).
+- The core wraps each handler in a `Command` type whose fields are not exported: it looks up the permission associated with the tool's name, cancels if forbidden, asks for confirmation if needed, journals, then calls `Run`.
+- The registry accepts only `Command` values built by the core: no execution path bypasses the check.
+- This code belongs to the core and can be modified neither by modules nor by plugins.
 
-### Application aux outils des plugins
+### Application to plugin tools
 
-- Même type `Command` : pour un outil de plugin, `Run` est un relais vers le module Wasm (ou le processus d'un plugin privilégié). La vérification a lieu dans le cœur, avant que le plugin ne reçoive l'appel.
-- **Double contrôle** : l'appel d'un outil de plugin par l'agent vérifie la permission de cet outil (nom préfixé, ex. `docker.list_containers`) ; un appel de module par ce plugin passe par la `Command` du module et sa propre permission. Les deux doivent être autorisées.
-- Une confirmation de l'outil du plugin ne vaut pas pour ses appels de modules : chaque appel « à confirmer » est redemandé, et la fenêtre affiche la chaîne complète (ex. « le plugin Docker veut envoyer cet email »).
-- Le journal enregistre toute la chaîne d'appel.
-- Garantie totale pour les plugins Wasm ; un plugin privilégié peut accéder directement au système, d'où son statut d'exception avec revue renforcée.
+- Same `Command` type: for a plugin tool, `Run` is a relay to the Wasm module (or the process of a privileged plugin). The check takes place in the core, before the plugin receives the call.
+- **Double check**: when the agent calls a plugin tool, the permission of that tool is checked (prefixed name, e.g. `docker.list_containers`); a module call made by that plugin goes through the module's `Command` and its own permission. Both must be allowed.
+- A confirmation of the plugin's tool does not cover its module calls: each "to confirm" call is asked again, and the window shows the complete chain (e.g. "the Docker plugin wants to send this email").
+- The journal records the whole call chain.
+- Full guarantee for Wasm plugins; a privileged plugin can access the system directly, hence its status as an exception with reinforced review.
 
-## Conversations et mémoire
+## Conversations and memory
 
-Deux besoins distincts : l'historique des conversations (domaine) et la mémoire à long terme (plugin).
+Two distinct needs: the conversation history (domain) and long-term memory (plugin).
 
-### Historique des conversations
+### Conversation history
 
-- Port `ConversationStore` : enregistre chaque conversation avec ses messages, appels d'outils et résultats.
-- Adaptateur SQLite : un seul fichier local, recherche plein texte.
+- `ConversationStore` port: records each conversation with its messages, tool calls and results.
+- SQLite adapter: a single local file, full-text search.
 
-### Mémoire à long terme
+### Long-term memory
 
-- Faits durables sur l'utilisateur : préférences, contacts fréquents, habitudes.
-- Implémentée comme module, avec les outils `memory.save` et `memory.search` : le modèle décide lui-même quoi retenir.
+- Durable facts about the user: preferences, frequent contacts, habits.
+- Implemented as a module, with the tools `memory.save` and `memory.search`: the model decides by itself what to remember.
 
-### Longues conversations
+### Long conversations
 
-- Quand l'historique approche de la limite de contexte du modèle, les anciens messages sont résumés et les récents gardés en entier.
-- La limite dépend du modèle (exposée par les capacités du port LLM) ; point crucial pour les modèles locaux à contexte court.
+- When the history approaches the model's context limit, the old messages are summarised and the recent ones kept in full.
+- The limit depends on the model (exposed by the capabilities of the LLM port); a crucial point for local models with a short context.
 
-## Configuration et secrets
+## Configuration and secrets
 
-Un fichier YAML pour les réglages, le coffre-fort du système pour les clés API.
+A YAML file for the settings, the system keychain for the API keys.
 
-### Fichier de configuration
+### Configuration file
 
-- Format YAML, dans le dossier de configuration standard (`os.UserConfigDir`).
-- Quatre parties : fournisseurs LLM et modèles, plugins activés et leurs réglages, règles de validation, dossiers autorisés.
+- YAML format, in the standard configuration folder (`os.UserConfigDir`).
+- Four parts: LLM providers and models, enabled plugins and their settings, validation rules, allowed folders.
 
-### Clés API
+### API keys
 
-- Jamais stockées dans le fichier : celui-ci ne contient qu'une référence.
-- Stockage dans le coffre-fort du système via go-keyring : Trousseau (macOS), Gestionnaire d'identifiants (Windows), Secret Service (Linux).
-- Variable d'environnement en solution de secours.
+- Never stored in the file: it contains only a reference.
+- Stored in the system keychain through go-keyring: Keychain (macOS), Credential Manager (Windows), Secret Service (Linux).
+- Environment variable as a fallback.
 
 ### Architecture
 
-- Port de configuration et port de secrets, chacun avec son adaptateur.
-- Chaque plugin décrit sa configuration dans son manifeste : validation au démarrage et génération automatique des écrans de réglages.
+- A configuration port and a secrets port, each with its adapter.
+- Each plugin describes its configuration in its manifest: validation at startup and automatic generation of the settings screens.
 
-## Interface utilisateur
+## User interface
 
-Une interface de chat classique, enrichie de vues dédiées fournies par les plugins.
+A classic chat interface, enriched with dedicated views provided by the plugins.
 
-### Vues des modules
+### Module views
 
-- Chaque outil renvoie des données structurées avec un type de vue (ex. « liste de tâches », « brouillon d'email »).
-- Le front associe chaque type de vue à un composant React soigné et dédié.
-- Tous les modules ont leurs vues : tâches, notes, emails, fichiers, recherche web.
-- La vue sert aussi d'écran de validation : le brouillon d'email s'affiche, l'utilisateur le modifie puis clique sur Envoyer. L'Approver et l'interface ne font qu'un.
+- Each tool returns structured data with a view type (e.g. "task list", "email draft").
+- The frontend maps each view type to a polished, dedicated React component.
+- All modules have their views: tasks, notes, emails, files, web search.
+- The view also serves as the validation screen: the email draft is displayed, the user edits it then clicks Send. The Approver and the interface are one and the same.
 
-### Vues des plugins
+### Plugin views
 
-- Un plugin peut fournir son MCP et son code front, sous forme de web components (HTML, JS).
-- Exécution dans un iframe isolé, communication uniquement par messages avec l'hôte, aucun accès aux bindings Go.
-- Piste à vérifier : s'aligner sur l'extension MCP Apps pour être compatible avec l'écosystème.
+- A plugin can provide its MCP and its frontend code, as web components (HTML, JS).
+- Execution in an isolated iframe, communication only through messages with the host, no access to the Go bindings.
+- Lead to check: aligning with the MCP Apps extension to be compatible with the ecosystem.
 
-## Registre distant de plugins
+## Remote plugin registry
 
-- Catalogue distant consultable depuis l'application : nouveautés, recherche, détails.
-- Installation à chaud, sans réinstaller ni redémarrer l'application.
-- À l'installation, les fichiers distants sont téléchargés, vérifiés (empreinte, signature) et copiés localement ; seule cette copie est exécutée.
-- Version figée ; les mises à jour sont proposées et appliquées avec l'accord de l'utilisateur.
-- Les permissions demandées par le plugin sont affichées et acceptées à l'installation.
+- Remote catalogue that can be browsed from the application: what's new, search, details.
+- Hot installation, without reinstalling or restarting the application.
+- At installation, the remote files are downloaded, verified (digest, signature) and copied locally; only this copy is executed.
+- Pinned version; updates are offered and applied with the user's agreement.
+- The permissions requested by the plugin are displayed and accepted at installation.
 
-### Plugins backend
+### Backend plugins
 
-- Go ne charge pas de package à chaud : un plugin backend est un module WebAssembly exécuté par wazero dans un espace isolé ; seuls les plugins privilégiés sont des binaires natifs lancés en sous-processus.
-- Un plugin expose ses outils selon le protocole MCP : via les fonctions de l'hôte pour un plugin Wasm, via stdio pour un plugin privilégié.
-- MCP plutôt que gRPC (go-plugin) : compatibilité avec tout l'écosystème MCP, plugins dans n'importe quel langage, aucun port réseau, protocole déjà bidirectionnel. Les performances de gRPC sont sans effet face à la latence des modèles, et le typage est apporté par les clients générés du SDK.
-- Le registre fournit un seul fichier Wasm pour tous les systèmes, accompagné de ses web components éventuels ; seuls les plugins privilégiés ont un binaire par système et architecture.
-- Stockage dans le répertoire de plugins de l'application.
+- Go does not hot-load packages: a backend plugin is a WebAssembly module executed by wazero in an isolated space; only privileged plugins are native binaries launched as subprocesses.
+- A plugin exposes its tools according to the MCP protocol: through host functions for a Wasm plugin, through stdio for a privileged plugin.
+- MCP rather than gRPC (go-plugin): compatibility with the whole MCP ecosystem, plugins in any language, no network port, a protocol that is already bidirectional. gRPC's performance has no effect given the latency of the models, and typing is provided by the SDK's generated clients.
+- The registry provides a single Wasm file for all systems, along with its web components if any; only privileged plugins have one binary per system and architecture.
+- Stored in the application's plugin directory.
 
-### Confiance et revue
+### Trust and review
 
-- Chaque plugin est obligatoirement revu par l'équipe, même sur le dépôt open source.
-- Après revue, le binaire est compilé par l'équipe à partir du code source revu, puis signé avec sa clé.
-- L'application refuse tout binaire ou fichier front dont la signature est invalide.
+- Every plugin is necessarily reviewed by the team, even on the open source repository.
+- After review, the binary is compiled by the team from the reviewed source code, then signed with its key.
+- The application refuses any binary or frontend file whose signature is invalid.
 
-### Format d'un plugin
+### Plugin format
 
-Un plugin est une archive à structure fixe :
+A plugin is an archive with a fixed structure:
 
-- **`plugin.yaml`** (obligatoire) : identifiant, version, auteur, description, version minimale de l'application, permissions demandées, schéma de configuration, types de vues fournis, type de plugin (Wasm ou privilégié), outils de modules utilisés, domaines réseau autorisés.
-- **`bin/`** (optionnel) : le module backend plugin.wasm, ou le binaire natif pour un plugin privilégié.
-- **`ui/`** (optionnel) : les web components.
-- Icône et README.
+- **`plugin.yaml`** (required): identifier, version, author, description, minimum version of the application, requested permissions, configuration schema, view types provided, plugin type (Wasm or privileged), module tools used, allowed network domains.
+- **`bin/`** (optional): the backend module plugin.wasm, or the native binary for a privileged plugin.
+- **`ui/`** (optional): the web components.
+- Icon and README.
 
-Combinaisons possibles : backend seul, interface seule, ou manifeste seul pointant vers un serveur MCP distant (URL).
+Possible combinations: backend only, interface only, or manifest only pointing to a remote MCP server (URL).
 
-Une seule archive pour tous les systèmes ; seuls les plugins privilégiés ont une archive par système et architecture.
+A single archive for all systems; only privileged plugins have one archive per system and architecture.
 
-### Index du registre
+### Registry index
 
-Le registre distant est un index : pour chaque plugin, ses versions ; pour chaque version, le lien de chaque archive avec son empreinte et sa signature.
+The remote registry is an index: for each plugin, its versions; for each version, the link to each archive with its digest and its signature.
 
-## Cycle de vie des plugins
+## Plugin lifecycle
 
-Cinq états : installé, activé, démarré, arrêté, en échec.
+Five states: installed, enabled, started, stopped, failed.
 
-### Démarrage
+### Startup
 
-- Au lancement de l'application, chaque plugin activé est démarré ; la poignée de main MCP récupère sa liste d'outils.
-- La liste est mise en cache, pour permettre plus tard un démarrage au premier appel.
+- When the application launches, each enabled plugin is started; the MCP handshake retrieves its list of tools.
+- The list is cached, to allow starting on the first call later on.
 
-### Surveillance
+### Monitoring
 
-- Le backend suit chaque processus. En cas de plantage : relance automatique avec délai croissant.
-- Après trois échecs : état « en échec », outils retirés de la liste envoyée au modèle, utilisateur prévenu.
-- Délai maximum par appel d'outil ; l'annulation de l'utilisateur est transmise au plugin.
+- The backend tracks each process. On a crash: automatic restart with an increasing delay.
+- After three failures: "failed" state, tools removed from the list sent to the model, user warned.
+- Maximum delay per tool call; the user's cancellation is passed on to the plugin.
 
-### Arrêt et mises à jour
+### Shutdown and updates
 
-- Demande d'arrêt, puis arrêt forcé après quelques secondes sans réponse.
-- Mise à jour : arrêt de l'ancienne version, remplacement des fichiers, démarrage de la nouvelle.
+- Shutdown request, then forced shutdown after a few seconds without an answer.
+- Update: the old version is stopped, the files are replaced, the new one is started.
 
-### Dépendances
+### Dependencies
 
-- Aucun plugin n'appelle directement un autre plugin : l'agent orchestre.
-- Un manifeste peut exiger une version minimale de l'application ou la présence d'un module.
+- No plugin calls another plugin directly: the agent orchestrates.
+- A manifest can require a minimum version of the application or the presence of a module.
 
-### Appel des modules par les plugins
+### Module calls by plugins
 
-- L'hôte expose les outils des modules aux plugins via une API locale (serveur MCP de l'hôte, sur un canal dédié protégé par un jeton).
-- Le manifeste déclare les outils de modules utilisés (ex. `files.read`, `email.send`) ; l'utilisateur les accepte à l'installation.
-- Ces appels passent par le même registre et la même politique de validation : un `email.send` demandé par un plugin reste à confirmer.
-- Le journal enregistre le plugin appelant.
+- The host exposes the module tools to the plugins through a local API (the host's MCP server, on a dedicated channel protected by a token).
+- The manifest declares the module tools used (e.g. `files.read`, `email.send`); the user accepts them at installation.
+- These calls go through the same registry and the same validation policy: an `email.send` requested by a plugin remains to confirm.
+- The journal records the calling plugin.
 
-## Organisation du dépôt
+## Repository layout
 
-Le domaine n'importe que les ports, jamais les adaptateurs ; seul `cmd/assistant` assemble les pièces.
+The domain imports only the ports, never the adapters; only `cmd/assistant` assembles the pieces.
 
 ```
 assistant/
 ├── go.mod
-├── Taskfile.yml              tâches de build (Wails v3 utilise Task)
-├── cmd/assistant/            main.go : composition root, branche tout
+├── Taskfile.yml              build tasks (Wails v3 uses Task)
+├── cmd/assistant/            main.go: composition root, wires everything
 ├── internal/
 │   ├── domain/
-│   │   ├── agent/            boucle de l'agent, limite de tours, annulation
-│   │   ├── conversation/     Conversation, Message, Part, contamination
-│   │   ├── policy/           résolution des permissions, règles par motif
-│   │   └── summary/          résumé des longues conversations
-│   ├── command/              Command, Handler, Effects, garde de permissions
-│   ├── registry/             agrégation des commandes, filtrage des interdits
+│   │   ├── agent/            agent loop, turn limit, cancellation
+│   │   ├── conversation/     Conversation, Message, Part, taint
+│   │   ├── policy/           permission resolution, pattern rules
+│   │   └── summary/          summary of long conversations
+│   ├── command/              Command, Handler, Effects, permission guard
+│   ├── registry/             aggregation of the commands, filtering of the forbidden ones
 │   ├── ports/                LLM, Approver, ConversationStore, Journal, Secrets, Config, Notifier
 │   ├── adapters/
-│   │   ├── wails/            services exposés au front, Approver, Notifier
-│   │   ├── sqlite/           conversations, journal, coûts
+│   │   ├── wails/            services exposed to the frontend, Approver, Notifier
+│   │   ├── sqlite/           conversations, journal, costs
 │   │   ├── keyring/
-│   │   ├── yamlconfig/       chargement, validation, détection des modifs externes
-│   │   ├── wasmhost/         wazero, fonctions de l'hôte, capacités
-│   │   ├── nativehost/       plugins privilégiés en sous-processus
-│   │   └── mcpclient/        serveurs MCP distants
+│   │   ├── yamlconfig/       loading, validation, detection of external changes
+│   │   ├── wasmhost/         wazero, host functions, capabilities
+│   │   ├── nativehost/       privileged plugins as subprocesses
+│   │   └── mcpclient/        remote MCP servers
 │   ├── modules/
 │   │   ├── todo/  notes/  files/  email/  websearch/  memory/
 │   │   └── providers/anthropic/  providers/openai/
 │   └── plugins/
-│       ├── catalog/          client du registre distant
-│       ├── installer/        téléchargement, vérification, copie locale
-│       ├── signing/          clés, signatures, auteurs de confiance
-│       ├── lifecycle/        démarrage, surveillance, relance, arrêt
-│       └── devkit/           éditeur local, compilation Go et TypeScript
-├── pkg/sdk/                  SDK Go public, clients typés générés
-├── sdk-ts/                   SDK TypeScript pour QuickJS
+│       ├── catalog/          client of the remote registry
+│       ├── installer/        download, verification, local copy
+│       ├── signing/          keys, signatures, trusted authors
+│       ├── lifecycle/        startup, monitoring, restart, shutdown
+│       └── devkit/           local editor, Go and TypeScript compilation
+├── pkg/sdk/                  public Go SDK, generated typed clients
+├── sdk-ts/                   TypeScript SDK for QuickJS
 ├── frontend/
 │   └── src/
-│       ├── app/              shell : mise en page, routes, providers, init
+│       ├── app/              shell: layout, routes, providers, init
 │       ├── features/
-│       │   ├── chat/         fil, blocs d'outils, bandeau de contamination
-│       │   ├── approval/     fenêtre de validation
-│       │   ├── conversations/ liste, recherche, épinglage
+│       │   ├── chat/         thread, tool blocks, taint banner
+│       │   ├── approval/     validation window
+│       │   ├── conversations/ list, search, pinning
 │       │   ├── todo/  notes/  email/  files/  websearch/
 │       │   ├── notifications/
-│       │   ├── settings/     formulaires générés depuis les manifestes
+│       │   ├── settings/     forms generated from the manifests
 │       │   ├── plugin-catalog/
-│       │   ├── plugin-host/  hôte iframe des web components
+│       │   ├── plugin-host/  iframe host of the web components
 │       │   ├── plugin-editor/
-│       │   └── usage/        suivi des coûts
+│       │   └── usage/        cost tracking
 │       ├── shared/
-│       │   ├── ui/           bibliothèque de composants sans logique métier
-│       │   ├── lib/          utilitaires génériques
+│       │   ├── ui/           component library without business logic
+│       │   ├── lib/          generic utilities
 │       │   └── types/
-│       └── bindings/         généré par Wails, jamais édité
-├── examples/plugins/         plugins d'exemple en Go et en TypeScript
-├── tools/codegen/            génération des clients typés du SDK
+│       └── bindings/         generated by Wails, never edited
+├── examples/plugins/         example plugins in Go and in TypeScript
+├── tools/codegen/            generation of the SDK's typed clients
 ├── docs/
-│   ├── conception.md
+│   ├── design.md
 │   ├── design-brief.md
-│   └── adr/                  décisions d'architecture, une par fichier
-├── testdata/                 réponses LLM enregistrées, faux serveurs
-└── .github/workflows/        CI, builds par système, signature
+│   └── adr/                  architecture decisions, one per file
+├── testdata/                 recorded LLM responses, fake servers
+└── .github/workflows/        CI, per-system builds, signing
 ```
 
-- `command` et `registry` sont des packages à part : noyau de sécurité isolé et facile à auditer.
-- `docs/adr` : une fiche par décision d'architecture (ex. Wasm plutôt que binaires natifs, MCP plutôt que gRPC).
-- SDK dans le même dépôt pour la V0, pour rester synchronisés.
+- `command` and `registry` are separate packages: an isolated security core that is easy to audit.
+- `docs/adr`: one record per architecture decision (e.g. Wasm rather than native binaries, MCP rather than gRPC).
+- SDKs in the same repository for V0, to stay in sync.
 
-### Frontend : architecture par features
+### Frontend: feature-based architecture
 
-- Chaque feature est autonome : `components/`, `hooks/`, `api/` (appels aux bindings Wails), `model/` (types et état), `index.ts`.
-- `index.ts` est l'API publique de la feature : aucun import profond depuis l'extérieur.
-- Une feature n'importe jamais une autre feature ; la composition se fait dans `app/`. Dépendances autorisées : `app` → `features` → `shared`.
-- Les seuls accès aux bindings Wails passent par le dossier `api/` de chaque feature.
-- Règles imposées par l'outillage (ESLint, frontières d'imports), pas seulement par convention.
+- Each feature is self-contained: `components/`, `hooks/`, `api/` (calls to the Wails bindings), `model/` (types and state), `index.ts`.
+- `index.ts` is the feature's public API: no deep import from the outside.
+- A feature never imports another feature; composition happens in `app/`. Allowed dependencies: `app` → `features` → `shared`.
+- The only accesses to the Wails bindings go through each feature's `api/` folder.
+- Rules enforced by tooling (ESLint, import boundaries), not only by convention.
 
-`pkg/sdk` : kit public pour les auteurs de plugins, permettant d'écrire un serveur MCP et un manifeste en quelques lignes. Il expose aussi des clients typés pour appeler les modules (ex. `sdk.Files.Read`, `sdk.Email.Send`), générés à partir des schémas des outils des modules : le plugin appelle une fonction Go, le SDK passe par le canal local de l'hôte.
+`pkg/sdk`: public kit for plugin authors, which lets them write an MCP server and a manifest in a few lines. It also exposes typed clients to call the modules (e.g. `sdk.Files.Read`, `sdk.Email.Send`), generated from the schemas of the module tools: the plugin calls a Go function, the SDK goes through the host's local channel.
 
-## Stratégie de tests
+## Test strategy
 
-1. **Domaine** : tests unitaires de la boucle avec un faux LLM scénarisé (appels d'outils, refus, limite de tours, annulation), sans réseau.
-2. **Adaptateurs** : tests d'intégration réels. SQLite sur base temporaire, fournisseurs LLM sur réponses enregistrées et rejouées, email sur faux serveur IMAP/SMTP local.
-3. **Plugins** : plugin de test minimal compilé pendant les tests (démarrage, plantage et relance, délai maximum, vérification de signature).
-4. **Interface** : tests de bout en bout des parcours clés (valider un brouillon d'email, refuser une suppression).
+1. **Domain**: unit tests of the loop with a scripted fake LLM (tool calls, refusals, turn limit, cancellation), without network.
+2. **Adapters**: real integration tests. SQLite on a temporary database, LLM providers on recorded and replayed responses, email on a local fake IMAP/SMTP server.
+3. **Plugins**: minimal test plugin compiled during the tests (startup, crash and restart, maximum delay, signature verification).
+4. **Interface**: end-to-end tests of the key journeys (validating an email draft, refusing a deletion).
 
-**Évaluations** : batterie lancée à la main avec de vrais modèles, pour vérifier le choix des bons outils et comparer les modèles, notamment locaux.
+**Evaluations**: a battery run by hand with real models, to check that the right tools are chosen and to compare models, local ones in particular.
 
-## Distribution de l'application
+## Application distribution
 
-- **macOS** : certificat Developer ID et notarisation Apple.
-- **Windows** : certificat de signature de code, pour éviter les avertissements SmartScreen.
-- **Linux** : AppImage ou paquet .deb.
-- Compilation par CI (ex. GitHub Actions), une machine par système.
-- **Mises à jour automatiques** : manifeste signé, téléchargement, vérification de la signature, remplacement de l'exécutable. Même principe que les plugins.
-- À vérifier : ce que Wails v3 propose déjà pour les mises à jour.
+- **macOS**: Developer ID certificate and Apple notarisation.
+- **Windows**: code signing certificate, to avoid SmartScreen warnings.
+- **Linux**: AppImage or .deb package.
+- Compiled by CI (e.g. GitHub Actions), one machine per system.
+- **Automatic updates**: signed manifest, download, signature verification, replacement of the executable. Same principle as for plugins.
+- To check: what Wails v3 already offers for updates.
 
-## Suivi des tokens et des coûts
+## Token and cost tracking
 
-- L'événement de fin du port LLM fournit la consommation, enregistrée dans SQLite avec le fournisseur et le modèle.
-- Grille de prix configurable (les tarifs changent) : coût par conversation, par jour, par mois.
-- Alerte de budget optionnelle.
-- Modèles locaux : coût nul, tokens toujours comptés.
+- The end event of the LLM port provides the consumption, recorded in SQLite with the provider and the model.
+- Configurable price grid (prices change): cost per conversation, per day, per month.
+- Optional budget alert.
+- Local models: zero cost, tokens still counted.
 
-## Sécurité : injection de prompt
+## Security: prompt injection
 
-Tout contenu externe est considéré comme non fiable. Toute action à effet de bord qui suit son entrée dans la conversation doit être validée par l'utilisateur.
+Any external content is considered untrusted. Any action with a side effect that follows its entry into the conversation must be validated by the user.
 
-- **Provenance** : chaque message porte son origine (utilisateur, outil, contenu externe). Le contenu externe est encapsulé et signalé comme tel au modèle.
-- **Marquage des outils** : chaque outil déclare si son résultat est non fiable (ex. `email.read`, `web.search`, lecture de fichiers téléchargés).
-- **Contamination de session** : dès qu'un résultat non fiable entre dans le contexte, la conversation est marquée contaminée. On ne peut pas savoir de façon fiable quelle action découle de quel texte : toute action sortante ou à effet de bord (envoi, écriture, suppression, requête web) devient « à confirmer », quelle que soit la configuration.
-- Le marquage du contenu n'est qu'une défense parmi d'autres : le modèle peut quand même être manipulé, c'est la validation qui fait foi.
+- **Provenance**: each message carries its origin (user, tool, external content). External content is wrapped and flagged as such to the model.
+- **Tool marking**: each tool declares whether its result is untrusted (e.g. `email.read`, `web.search`, reading downloaded files).
+- **Session taint**: as soon as an untrusted result enters the context, the conversation is marked as tainted. There is no reliable way to know which action stems from which text: any outgoing action or action with a side effect (sending, writing, deletion, web request) becomes "to confirm", whatever the configuration.
+- Marking the content is only one defence among others: the model can still be manipulated, validation is what is authoritative.
 
-**Bandeau d'information** : dès qu'une conversation est contaminée, un bandeau l'indique à l'utilisateur, par exemple « Cette conversation contient du contenu extérieur : toutes les actions demanderont une validation humaine ».
+**Information banner**: as soon as a conversation is tainted, a banner tells the user, for example "This conversation contains external content: every action will require human validation".
 
-## Sécurité : isolation des plugins
+## Security: plugin isolation
 
-Décision : WebAssembly est le format par défaut des plugins. Les permissions du manifeste sont ainsi réellement appliquées, et non plus seulement déclarées.
+Decision: WebAssembly is the default format of plugins. The manifest's permissions are thus actually enforced, and no longer merely declared.
 
-- **Plugins Wasm (par défaut)** : exécutés en Go avec wazero, sans dépendance. Aucun accès aux fichiers ni au réseau par défaut ; seules les fonctions de l'hôte autorisées par le manifeste sont disponibles. Chaque appel passe par la validation. Un seul fichier pour tous les systèmes.
-- **Plugins privilégiés (exception)** : binaires natifs pour les besoins système (ex. Docker). Revue renforcée, avertissement explicite à l'installation.
-- **Serveurs MCP distants** : traités comme contenu non fiable, avec avertissement indiquant que les données quittent la machine.
-- Contrepartie : langages limités à ceux qui compilent bien en Wasm (Go, Rust…).
-- Un plugin ne déclare aucun niveau de validation : seul l'utilisateur le fixe (voir « Politique de validation »).
+- **Wasm plugins (default)**: executed in Go with wazero, with no dependency. No access to files or to the network by default; only the host functions allowed by the manifest are available. Each call goes through validation. A single file for all systems.
+- **Privileged plugins (exception)**: native binaries for system needs (e.g. Docker). Reinforced review, explicit warning at installation.
+- **Remote MCP servers**: treated as untrusted content, with a warning stating that data leaves the machine.
+- Trade-off: languages limited to those that compile well to Wasm (Go, Rust…).
+- A plugin declares no validation level: only the user sets it (see "Validation policy").
 
-Les sections « Plugins backend » et « Format d'un plugin » sont alignées sur cette décision.
+The sections "Backend plugins" and "Plugin format" are aligned with this decision.
 
-## Sécurité : protection de la configuration
+## Security: protecting the configuration
 
-L'agent ne doit jamais pouvoir modifier ses propres permissions.
+The agent must never be able to change its own permissions.
 
-1. **Zones interdites en dur** : dossier de configuration, dossier des plugins, base SQLite et journal sont toujours inaccessibles au module fichiers, quels que soient les dossiers autorisés. Liste codée dans le cœur, non configurable.
-2. **Aucun outil de modification des permissions** : elles ne se changent que depuis l'interface, par une action directe de l'utilisateur, jamais via l'agent.
-3. **Détection des modifications externes** : une modification du fichier faite hors de l'application n'est jamais appliquée en silence ; au démarrage, les changements sont affichés et l'utilisateur doit les confirmer.
+1. **Hard-coded forbidden zones**: the configuration folder, the plugins folder, the SQLite database and the journal are always inaccessible to the files module, whatever the allowed folders. The list is coded in the core, not configurable.
+2. **No tool to change permissions**: they are changed only from the interface, by a direct action of the user, never through the agent.
+3. **Detection of external changes**: a change to the file made outside the application is never applied silently; at startup, the changes are displayed and the user must confirm them.
 
-## Interfaces Go des ports (première version)
+## Go interfaces of the ports (first version)
 
-Six ports, tous dans `internal/ports`. Les outils n'ont pas de port libre : côté domaine, ce sont des `Command` construites par le cœur à partir des `Handler` des modules et des plugins, pour qu'aucun chemin ne contourne la sécurité.
+Six ports, all in `internal/ports`. Tools have no free port: on the domain side, they are `Command` values built by the core from the `Handler`s of the modules and plugins, so that no path bypasses security.
 
 ```go
 type LLM interface {
@@ -430,14 +430,14 @@ type Config interface {
 }
 ```
 
-- **LLM** : flux d'événements (texte, appel d'outil, fin) et capacités du modèle.
-- **Approver** : décision de validation de l'utilisateur.
-- **ConversationStore** : sauvegarde, chargement, recherche.
-- **Journal** : enregistrement des actions (métadonnées par défaut).
-- **Secrets** : lecture par référence uniquement.
-- **Config** : chargement et surveillance, pour détecter les modifications externes.
+- **LLM**: stream of events (text, tool call, end) and capabilities of the model.
+- **Approver**: the user's validation decision.
+- **ConversationStore**: saving, loading, search.
+- **Journal**: recording of the actions (metadata by default).
+- **Secrets**: reading by reference only.
+- **Config**: loading and watching, to detect external changes.
 
-### Types du port LLM
+### Types of the LLM port
 
 ```go
 type Request struct {
@@ -471,46 +471,46 @@ type Done      struct{ Reason StopReason; Usage Usage }
 type Failure   struct{ Err error; Retryable bool }
 ```
 
-- **Messages en parties** : un message peut contenir du texte et plusieurs appels d'outils, comme chez les deux fournisseurs.
-- **Origine** : l'adaptateur encapsule le contenu externe avant l'envoi ; le domaine marque la session contaminée.
-- **Interfaces fermées** : `Part` et `Event` ont une méthode non exportée, seul le package définit les variantes ; le domaine les traite par `switch` sur le type.
-- **Failure** : indique si l'erreur permet de réessayer (réseau, limites de débit).
+- **Messages in parts**: a message can contain text and several tool calls, as with both providers.
+- **Origin**: the adapter wraps external content before sending; the domain marks the session as tainted.
+- **Closed interfaces**: `Part` and `Event` have an unexported method, only the package defines the variants; the domain handles them with a type `switch`.
+- **Failure**: tells whether the error allows a retry (network, rate limits).
 
-### Types du port Approver
+### Types of the Approver port
 
 ```go
 type ApprovalRequest struct {
     ID           ApprovalID
-    Tool         string            // ex. email.send
+    Tool         string            // e.g. email.send
     Args         json.RawMessage
-    View         ViewType          // vue dédiée : brouillon d'email, suppression de fichiers…
-    Chain        []Caller          // agent → plugin docker → email.send
-    Reason       ApprovalReason    // policy ou contaminated
+    View         ViewType          // dedicated view: email draft, file deletion…
+    Chain        []Caller          // agent → docker plugin → email.send
+    Reason       ApprovalReason    // policy or contaminated
     Conversation ConversationID
 }
 
 type Decision struct {
     Verdict      Verdict           // approved, rejected
-    EditedArgs   json.RawMessage   // arguments modifiés par l'utilisateur
-    Note         string            // message renvoyé au modèle en cas de refus
+    EditedArgs   json.RawMessage   // arguments edited by the user
+    Note         string            // message returned to the model on refusal
     Scope        Scope             // once, session
 }
 ```
 
-- **EditedArgs** : l'utilisateur modifie avant de valider (ex. brouillon d'email) ; les arguments modifiés sont revalidés contre le schéma de l'outil.
-- **Reason** : l'interface affiche la cause de la demande (configuration ou session contaminée).
-- **Note** : explication du refus transmise au modèle, qui ajuste sa proposition.
-- **Scope** : « une fois » ou « pour cette session », jamais « toujours » ; un changement permanent se fait uniquement dans les réglages. Session contaminée : seul « une fois » est proposé.
-- Sans réponse, la demande vaut refus ; jamais de validation automatique par expiration.
+- **EditedArgs**: the user edits before validating (e.g. email draft); the edited arguments are validated again against the tool's schema.
+- **Reason**: the interface displays the cause of the request (configuration or tainted session).
+- **Note**: explanation of the refusal passed on to the model, which adjusts its proposal.
+- **Scope**: "once" or "for this session", never "always"; a permanent change is made only in the settings. Tainted session: only "once" is offered.
+- Without an answer, the request counts as a refusal; never an automatic validation on expiry.
 
-### Types Conversation, JournalEntry et Settings
+### Conversation, JournalEntry and Settings types
 
 ```go
 type Conversation struct {
     ID           ConversationID
     Title        string
     Messages     []Message
-    Summary      *Summary          // résumé des anciens messages
+    Summary      *Summary          // summary of the old messages
     Contaminated bool
     Provider     string
     Model        string
@@ -523,11 +523,11 @@ type JournalEntry struct {
     Conversation ConversationID
     Chain        []Caller
     Tool         string
-    ArgsDigest   string            // arguments principaux, tronqués
+    ArgsDigest   string            // main arguments, truncated
     Decision     DecisionKind      // auto, approved, rejected, forbidden
     Outcome      Outcome           // success, error, cancelled
     Duration     time.Duration
-    Detail       json.RawMessage   // mode débogage uniquement
+    Detail       json.RawMessage   // debug mode only
 }
 
 type Settings struct {
@@ -535,24 +535,24 @@ type Settings struct {
     DefaultModel   string
     Modules        map[string]ModuleConfig
     Plugins        map[string]PluginConfig
-    Permissions    []PermissionRule // outil ou motif → auto, confirm, forbidden
+    Permissions    []PermissionRule // tool or pattern → auto, confirm, forbidden
     AllowedFolders []string
     Notifications  NotificationSettings
     Budget         *BudgetConfig
 }
 ```
 
-- **Conversation** : l'état contaminé est persisté ; une conversation rouverte reste contaminée.
-- **JournalEntry** : métadonnées seulement, arguments résumés et tronqués, détail en mode débogage ; décision et issue distinctes (un appel approuvé peut échouer).
-- **Settings** : lecture seule pour le domaine, chargé, validé puis figé ; seul l'adaptateur de configuration, déclenché par l'interface, produit une nouvelle version. Les fournisseurs portent une `SecretRef`, jamais la clé.
+- **Conversation**: the tainted state is persisted; a reopened conversation stays tainted.
+- **JournalEntry**: metadata only, arguments summarised and truncated, detail in debug mode; decision and outcome are distinct (an approved call can fail).
+- **Settings**: read-only for the domain, loaded, validated then frozen; only the configuration adapter, triggered by the interface, produces a new version. Providers carry a `SecretRef`, never the key.
 
-### Type Command
+### Command type
 
 ```go
-// package command — dans le cœur
+// package command — in the core
 type Handler interface {
     Spec() ToolSpec
-    Effects() Effects          // ReadOnly ou SideEffect, sortie Trusted ou Untrusted
+    Effects() Effects          // ReadOnly or SideEffect, Trusted or Untrusted output
     Run(ctx context.Context, args json.RawMessage) (Output, error)
 }
 
@@ -575,143 +575,143 @@ type Invocation struct {
 func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMessage) (Result, error)
 ```
 
-Déroulé de `Execute`, toujours dans cet ordre :
+Sequence of `Execute`, always in this order:
 
-1. **Intégrité** : une commande non construite par le cœur (valeur vide) refuse de s'exécuter.
-2. **Validation des arguments** contre le schéma de l'outil.
-3. **Résolution de la permission** ; session contaminée et outil à effet de bord : « automatique » devient « à confirmer ».
-4. **Interdit** : refus immédiat, journalisé.
-5. **À confirmer** : appel de l'Approver ; refus renvoyé au modèle avec la note ; arguments modifiés revalidés.
-6. **Exécution** de `Run`, avec délai maximum et annulation transmise.
-7. **Journal**, quelle que soit l'issue.
-8. **Marquage du résultat** non fiable par la commande, jamais par le handler.
+1. **Integrity**: a command not built by the core (empty value) refuses to execute.
+2. **Validation of the arguments** against the tool's schema.
+3. **Permission resolution**; tainted session and tool with a side effect: "automatic" becomes "to confirm".
+4. **Forbidden**: immediate refusal, journaled.
+5. **To confirm**: call to the Approver; refusal returned to the model with the note; edited arguments validated again.
+6. **Execution** of `Run`, with a maximum delay and cancellation passed on.
+7. **Journal**, whatever the outcome.
+8. **Marking of the result** as untrusted by the command, never by the handler.
 
-Le registre n'accepte que des `*Command`, obtenues uniquement par le constructeur du cœur.
+The registry accepts only `*Command` values, obtained solely through the core's constructor.
 
-### Niveaux de confiance des déclarations `Effects`
+### Trust levels of the `Effects` declarations
 
-| Source | Traitement de la déclaration |
+| Source | Handling of the declaration |
 | --- | --- |
-| Modules | Déclaration dans le code relu du cœur : fiable. |
-| Plugins Wasm relus et signés | Déclaration appliquée par les capacités : un plugin en lecture seule ne reçoit que des fonctions de l'hôte en lecture seule. Sortie non fiable déduite des capacités (réseau, lecture d'emails…). |
-| Plugins privilégiés relus | Confiance dans la revue ; la vérification de la déclaration est un point obligatoire de la grille de relecture. |
-| Serveurs MCP distants | Invérifiable : toujours effet de bord et sortie non fiable. |
+| Modules | Declaration in the reviewed code of the core: trusted. |
+| Reviewed and signed Wasm plugins | Declaration enforced by the capabilities: a read-only plugin receives only read-only host functions. Untrusted output deduced from the capabilities (network, reading emails…). |
+| Reviewed privileged plugins | Trust in the review; checking the declaration is a mandatory item of the review checklist. |
+| Remote MCP servers | Unverifiable: always side effect and untrusted output. |
 
-## Plugins locaux et éditeur intégré
+## Local plugins and built-in editor
 
-L'utilisateur peut créer ses propres plugins dans l'application, hors registre. Sur sa machine, il reste maître : le cadre informe et protège contre les erreurs, il ne bloque pas.
+The user can create their own plugins in the application, outside the registry. On their machine, they remain in charge: the framework informs and protects against mistakes, it does not block.
 
-### Niveau de confiance « local »
+### "Local" trust level
 
-- Badge « local, non relu » partout où le plugin apparaît, y compris dans les fenêtres de validation.
-- Préfixe `local.` sur tous ses outils : il ne peut jamais se faire passer pour un plugin du registre.
-- Wasm par défaut ; plugin privilégié (binaire natif) autorisé si l'utilisateur le choisit explicitement, avec un avertissement clair : l'isolation ne s'applique plus.
-- Signature avec une clé propre à la machine, rangée dans le coffre-fort du système.
+- "local, unreviewed" badge wherever the plugin appears, including in the validation windows.
+- `local.` prefix on all its tools: it can never pass itself off as a registry plugin.
+- Wasm by default; privileged plugin (native binary) allowed if the user chooses it explicitly, with a clear warning: isolation no longer applies.
+- Signed with a key specific to the machine, kept in the system keychain.
 
-### Partage entre utilisateurs
+### Sharing between users
 
-- Plugin signé avec la clé de la machine : reconnu comme créé par l'utilisateur, simple badge local.
-- Plugin signé avec une autre clé : avertissement « auteur inconnu, êtes-vous sûr ? ». L'utilisateur peut déclarer qu'il fait confiance à cet auteur (sa clé), comme la confiance dans les auteurs d'extensions de VS Code ; les plugins suivants de cet auteur ne redemandent plus.
-- La liste des auteurs de confiance se gère dans les réglages et peut être révoquée.
+- Plugin signed with the machine's key: recognised as created by the user, a simple local badge.
+- Plugin signed with another key: warning "unknown author, are you sure?". The user can declare that they trust this author (their key), like the trust in extension authors in VS Code; later plugins by this author no longer ask.
+- The list of trusted authors is managed in the settings and can be revoked.
 
-### Éditeur
+### Editor
 
-- Vue dédiée : éditeur de code (Monaco), modèles de départ fournis par le SDK, formulaire du manifeste.
-- Console de test : appel manuel des outils, détail des appels à l'hôte et des permissions.
-- Sources dans un dossier de travail dédié, recompilation automatique.
+- Dedicated view: code editor (Monaco), starter templates provided by the SDK, manifest form.
+- Test console: manual tool calls, detail of the calls to the host and of the permissions.
+- Sources in a dedicated working folder, automatic recompilation.
 
-### Langages
+### Languages
 
-- **Go** : compilation en Wasm via Go ou TinyGo, détectés sur la machine ou téléchargés à la demande.
-- **TypeScript** : exécuté par QuickJS compilé en Wasm, sans chaîne de compilation lourde (piste à vérifier). SDK TypeScript équivalent au SDK Go.
+- **Go**: compiled to Wasm through Go or TinyGo, detected on the machine or downloaded on demand.
+- **TypeScript**: executed by QuickJS compiled to Wasm, without a heavy build toolchain (lead to check). TypeScript SDK equivalent to the Go SDK.
 
-### Règles non négociables
+### Non-negotiable rules
 
-- L'assistant peut aider à écrire le plugin, mais compiler, activer, accorder des capacités ou passer en privilégié restent des gestes directs de l'utilisateur dans l'interface, jamais via l'agent.
-- Un nouveau build qui demande de nouvelles capacités redemande l'accord de l'utilisateur.
-- Les permissions de l'utilisateur sur les modules s'appliquent toujours aux appels du plugin.
+- The assistant can help write the plugin, but compiling, enabling, granting capabilities or switching to privileged remain direct actions of the user in the interface, never through the agent.
+- A new build that requests new capabilities asks for the user's agreement again.
+- The user's permissions on the modules always apply to the plugin's calls.
 
-### Soumission au registre
+### Submission to the registry
 
-Bouton « Soumettre » : export de l'archive et ouverture d'une proposition sur le dépôt. Circuit habituel ensuite : revue, recompilation par la CI, signature.
+"Submit" button: export of the archive and opening of a proposal on the repository. Then the usual circuit: review, recompilation by CI, signing.
 
-## Fonctionnalités
+## Features
 
-### 1. Tâches
+### 1. Tasks
 
-To-do list stockée dans un fichier local (Markdown ou JSON). Ajouter, lister, modifier, terminer, supprimer.
+To-do list stored in a local file (Markdown or JSON). Add, list, edit, complete, delete.
 
 ### 2. Notes
 
-Prise de notes stockées localement, recherche dans les notes.
+Note taking stored locally, search in the notes.
 
 ### 3. Emails
 
-Lire, chercher et envoyer des emails. IMAP/SMTP au départ, Gmail et Outlook ensuite, derrière un port dédié.
+Read, search and send emails. IMAP/SMTP at first, Gmail and Outlook later, behind a dedicated port.
 
-### 4. Fichiers
+### 4. Files
 
-Chercher par nom ou par contenu, lire, créer, déplacer, supprimer. Accès limité à des dossiers autorisés.
+Search by name or by content, read, create, move, delete. Access limited to allowed folders.
 
-### 5. Boucle de validation
+### 5. Validation loop
 
-Chaque outil a un niveau de risque configurable :
+Each tool has a configurable risk level:
 
-- **Automatique** : exécuté sans demander.
-- **À confirmer** : l'utilisateur doit valider avant exécution.
-- **Interdit** : jamais exécuté.
+- **Automatic**: executed without asking.
+- **To confirm**: the user must validate before execution.
+- **Forbidden**: never executed.
 
-Par défaut, la suppression de fichiers et l'envoi d'emails sont à confirmer. La configuration est modifiable par l'utilisateur.
+By default, deleting files and sending emails are to confirm. The configuration can be changed by the user.
 
-### 6. Recherche web
+### 6. Web search
 
-Via une API (Brave, Tavily…) derrière un port, pour changer de fournisseur facilement.
+Through an API (Brave, Tavily…) behind a port, to switch providers easily.
 
-### 7. Interface générative
+### 7. Generative interface
 
-Le modèle peut renvoyer du code front (React) affiché à la volée. Sécurité : exécution dans un iframe isolé (sandbox) sans accès aux bindings Go, ou alternative par assemblage de composants prédéfinis décrits en JSON.
+The model can return frontend code (React) displayed on the fly. Security: execution in an isolated iframe (sandbox) without access to the Go bindings, or as an alternative by assembling predefined components described in JSON.
 
-### 8. Journal des actions
+### 8. Action journal
 
-Trace de toutes les actions exécutées. Par défaut, seules les métadonnées sont enregistrées : outil appelé, arguments principaux, décision de validation, chaîne d'appel, horodatage. Les contenus complets (emails, fichiers, résultats) ne sont enregistrés qu'en mode débogage, avec une durée de conservation limitée (ex. 30 jours).
+Trace of all executed actions. By default, only the metadata is recorded: tool called, main arguments, validation decision, call chain, timestamp. Full contents (emails, files, results) are recorded only in debug mode, with a limited retention period (e.g. 30 days).
 
 ### 9. Notifications
 
-L'application gère des notifications, natives du système et dans un centre de notifications interne.
+The application handles notifications, native to the system and in an internal notification centre.
 
-- **Cas d'usage** : validation en attente pendant que l'application est en arrière-plan, tâche planifiée terminée, plugin en échec, alerte de budget, nouvel email important.
-- **Port `Notifier`** dans le domaine ; adaptateur Wails pour les notifications natives (support de Wails v3 à vérifier).
-- Un clic ouvre la conversation ou la vue concernée.
-- Modules et plugins peuvent notifier via une fonction de l'hôte, déclarée dans le manifeste ; l'utilisateur règle les notifications par source.
-- Contenu minimal dans la notification système (pas de contenu sensible visible sur l'écran verrouillé).
+- **Use cases**: validation pending while the application is in the background, scheduled task completed, failed plugin, budget alert, important new email.
+- **`Notifier` port** in the domain; Wails adapter for native notifications (Wails v3 support to be checked).
+- A click opens the relevant conversation or view.
+- Modules and plugins can notify through a host function, declared in the manifest; the user tunes notifications per source.
+- Minimal content in the system notification (no sensitive content visible on the lock screen).
 
-## Ordre de livraison des modules
+## Delivery order of the modules
 
-- **Dès le départ** : modules fournisseurs Anthropic et compatible OpenAI (OpenRouter, LM Studio).
+- **From the start**: Anthropic and OpenAI-compatible (OpenRouter, LM Studio) provider modules.
 
-1. **Vague 1 – Fichiers, tâches, notes** : aucune dépendance externe ; permet de tester la boucle, la validation (suppression de fichiers) et les premières vues dédiées.
-2. **Vague 2 – Recherche web, mémoire** : simples à réaliser, forte valeur.
-3. **Vague 3 – Emails** : le plus complexe (IMAP, SMTP, authentification, vue de brouillon), une fois le socle solide.
+1. **Wave 1 – Files, tasks, notes**: no external dependency; makes it possible to test the loop, validation (file deletion) and the first dedicated views.
+2. **Wave 2 – Web search, memory**: simple to build, high value.
+3. **Wave 3 – Emails**: the most complex (IMAP, SMTP, authentication, draft view), once the foundation is solid.
 
-## Plugins envisagés ensuite
+## Plugins considered next
 
-Par ordre d'utilité pour un rôle d'assistante de direction :
+In order of usefulness for an executive assistant role:
 
-1. **Agenda** : lire et créer des événements, trouver un créneau libre ; complémentaire des emails.
-2. **Contacts** : retrouver adresses et numéros (« écris à Marie »).
-3. **Lecture de documents** : extraire le texte de PDF, Word, Excel.
-4. **Tâches planifiées** : actions récurrentes (ex. résumé des emails chaque lundi) ; rend l'assistant proactif.
-5. **Presse-papiers et captures d'écran** : résumer le contenu copié, analyser l'écran.
-6. **Dictée vocale** : transcription, éventuellement locale avec Whisper.
+1. **Calendar**: read and create events, find a free slot; complementary to emails.
+2. **Contacts**: find addresses and numbers ("write to Marie").
+3. **Document reading**: extract text from PDF, Word, Excel.
+4. **Scheduled tasks**: recurring actions (e.g. summary of the emails every Monday); makes the assistant proactive.
+5. **Clipboard and screenshots**: summarise copied content, analyse the screen.
+6. **Voice dictation**: transcription, possibly local with Whisper.
 
-Plus tard, en plugins externes : connecteurs Notion, Google Drive, etc.
+Later, as external plugins: Notion, Google Drive connectors, etc.
 
-## Fonctionnalités prévues après la V0
+## Features planned after V0
 
-- **Contenu sensible réservé au local** : chaque fournisseur porte un niveau (local ou distant), toujours affiché dans l'interface. L'utilisateur peut marquer des dossiers ou des expéditeurs comme sensibles ; leur contenu n'est alors envoyé qu'aux modèles locaux.
+- **Sensitive content reserved for local**: each provider carries a level (local or remote), always displayed in the interface. The user can mark folders or senders as sensitive; their content is then sent only to local models.
 
-## Prochaines étapes
+## Next steps
 
-- Aucun point ouvert pour l'instant.
+- No open point for now.
 
-Les autres sujets sont traités dans les sections ci-dessus.
+The other topics are covered in the sections above.
