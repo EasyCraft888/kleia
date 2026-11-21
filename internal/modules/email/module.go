@@ -73,7 +73,7 @@ func decodeAccount(id string, cfg json.RawMessage) (Account, error) {
 	}
 	acc := Account{
 		Host: c.IMAP.Host, Port: c.IMAP.Port, Security: c.IMAP.Security, Username: c.Username,
-		Password: module.AccountSecretRef(ID, id, "/password"),
+		Password: module.AccountSecretRef(ID, id, "password"),
 	}
 	if acc.Port == 0 {
 		acc.Port = defaultIMAPPort

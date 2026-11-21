@@ -77,6 +77,10 @@ func TestAccountKindsAreChecked(t *testing.T) {
 		"subset": {"imap_smtp": json.RawMessage(`{"type":"object","properties":{"a":{"type":"object","properties":{"b":{"type":"object"}}}}}`)},
 		"name":   {"IMAP-SMTP": json.RawMessage(`{"type":"object"}`)},
 		"json":   {"imap_smtp": json.RawMessage(`{`)},
+		// A nested secret could share its environment variable with another
+		// account's top-level one: x + /smtp/password vs x_smtp + /password.
+		"separator in a secret name": {"imap_smtp": json.RawMessage(`{"type":"object","properties":{"smtp_password":{"type":"string","format":"password"}}}`)},
+		"nested secret":              {"imap_smtp": json.RawMessage(`{"type":"object","properties":{"smtp":{"type":"object","properties":{"password":{"type":"string","format":"password"}}}}}`)},
 	}
 	for name, kinds := range bad {
 		m := fake{module.Manifest{ID: "email", ConfigSchema: json.RawMessage(`{"type":"object"}`), AccountKinds: kinds}}
@@ -91,10 +95,7 @@ func TestAccountKindsAreChecked(t *testing.T) {
 }
 
 func TestAccountSecretRef(t *testing.T) {
-	if got := module.AccountSecretRef("email", "work", "/password"); got != "module/email/accounts/work/password" {
+	if got := module.AccountSecretRef("email", "work", "password"); got != "module/email/accounts/work/password" || !got.Valid() {
 		t.Errorf("ref = %q", got)
-	}
-	if got := module.AccountSecretRef("email", "work", "/smtp/password"); got != "module/email/accounts/work/smtp.password" || !got.Valid() {
-		t.Errorf("nested ref = %q", got)
 	}
 }

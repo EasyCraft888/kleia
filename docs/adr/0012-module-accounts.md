@@ -19,11 +19,22 @@ renders for one account.
 
 - Accounts are stored in `modules.<id>.accounts.<accountId>` as
   `{kind, config}`, next to `modules.<id>.config`.
-- An account id matches `^[a-z0-9_]{1,32}$` (no `-`, because
-  `keyring.EnvName` maps `-` and `_` alike), is chosen at creation and never
-  changes. Kind names follow the same pattern.
+- An account id matches `^[a-z0-9_]{1,32}$`, is chosen at creation and
+  never changes. Kind names follow the same pattern. Lowercase letters,
+  digits and `_` keep the id readable in a keychain reference, a YAML key and
+  a message id; `-` is left out so that `_` is the only separator.
 - A secret field of an account lives in the keychain under
   `module/<id>/accounts/<accountId>/<field>` and never in `config.yaml`.
+- A secret field (`"format": "password"`) of an account kind is a
+  **top-level property** of the kind's schema, named with letters and digits
+  only. `keyring.EnvName` folds `/`, `.`, `-` and `_` into `_` for the
+  environment fallback: a nested secret (`x` with `/smtp/password`) or a
+  name with a separator (`x` with `smtp_password`) would share
+  `KLEIA_SECRET_MODULE_EMAIL_ACCOUNTS_X_SMTP_PASSWORD` with the `password` of
+  an account `x_smtp`. With top-level, separator-free names, the last `_`
+  of the variable splits the account id from the field unambiguously. A kind
+  that breaks the rule is a manifest bug: `module.Resolve` disables the
+  module, as for a schema outside the subset.
 - `module.Resolve` validates each account against its kind; an invalid or
   unknown-kind account is disabled on its own, and the module stays enabled.
 - Tools expose a message as `<accountId>:<MessageID>`; the part after the
@@ -36,4 +47,6 @@ renders for one account.
 - Renaming an account means delete + create: ids appear in conversation
   history.
 - A kind with no password (OAuth) declares its own secret fields under the
-  same rule.
+  same rule: top-level, letters and digits only. A kind that needs a second
+  secret (an SMTP password distinct from the IMAP one) names it
+  `smtpPassword`, not `smtp.password` or `smtp_password`.

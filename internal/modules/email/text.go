@@ -41,6 +41,14 @@ func HTMLText(src string) string {
 			out.WriteString(src[:lt])
 		}
 		src = src[lt:]
+		if !opensTag(src) {
+			// A "<" that opens no tag is text (the HTML tokenizer's rule).
+			if skip == "" {
+				out.WriteString("<")
+			}
+			src = src[1:]
+			continue
+		}
 		if strings.HasPrefix(src, "<!--") {
 			end := strings.Index(src, "-->")
 			if end < 0 {
@@ -51,6 +59,10 @@ func HTMLText(src string) string {
 		}
 		gt := strings.IndexByte(src, '>')
 		if gt < 0 {
+			// A tag never closed: the rest is kept as text rather than lost.
+			if skip == "" {
+				out.WriteString(src)
+			}
 			break
 		}
 		raw := src[1:gt]
@@ -69,6 +81,16 @@ func HTMLText(src string) string {
 		}
 	}
 	return tidy(html.UnescapeString(out.String()))
+}
+
+// opensTag tells whether src, starting with "<", opens a tag: the next byte
+// is an ASCII letter, "/", "!" or "?".
+func opensTag(src string) bool {
+	if len(src) < 2 {
+		return false
+	}
+	c := src[1]
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '/' || c == '!' || c == '?'
 }
 
 // tagName is the lowercase name of a tag's content ("/P class=x" → "p",

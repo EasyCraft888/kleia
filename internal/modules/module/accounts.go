@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
@@ -15,9 +16,12 @@ import (
 	"github.com/easycraft/kleia/internal/schemaform"
 )
 
-// accountName is the pattern of an account id and of a kind name (ADR 0012):
-// no "-", which the keychain's environment fallback maps like "_".
+// accountName is the pattern of an account id and of a kind name (ADR 0012).
 var accountName = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
+
+// secretField is the pointer of an account's secret field: a top-level
+// property, letters and digits only.
+var secretField = regexp.MustCompile(`^/[A-Za-z0-9]+$`)
 
 // AccountStatus is the state of one account after reading the settings. An
 // account with an Error is disabled on its own; the module stays enabled.
@@ -32,18 +36,10 @@ type AccountStatus struct {
 func (a AccountStatus) Enabled() bool { return a.Error == nil }
 
 // AccountSecretRef is the keychain reference of a secret field of an
-// account, by its JSON pointer in the account's configuration:
-// module/<id>/accounts/<accountId>/<field> (ADR 0012).
-func AccountSecretRef(moduleID, accountID, pointer string) ports.SecretRef {
-	return ports.SecretRef("module/" + moduleID + "/accounts/" + accountID + "/" + dotted(pointer))
-}
-
-func dotted(pointer string) string {
-	b := []byte(pointer)
-	for len(b) > 0 && b[0] == '/' {
-		b = b[1:]
-	}
-	return string(bytes.ReplaceAll(b, []byte("/"), []byte(".")))
+// account: module/<id>/accounts/<accountId>/<field> (ADR 0012). Secret fields
+// are top-level properties of their kind, named with letters and digits.
+func AccountSecretRef(moduleID, accountID, field string) ports.SecretRef {
+	return ports.SecretRef("module/" + moduleID + "/accounts/" + accountID + "/" + field)
 }
 
 type kind struct {
@@ -62,7 +58,17 @@ func compileKinds(man Manifest) (map[string]kind, error) {
 		if err != nil {
 			return nil, fmt.Errorf("kind %s: %w", name, err)
 		}
-		out[name] = kind{schema: schema, secrets: schemaform.Secrets(raw)}
+		secrets := schemaform.Secrets(raw)
+		for _, p := range secrets {
+			// The keychain's environment fallback folds "/", ".", "-" and
+			// "_" together: a nested secret, or one whose name holds a
+			// separator, could share its variable with a secret of another
+			// account (x + /smtp/password and x_smtp + /password, ADR 0012).
+			if !secretField.MatchString(p) {
+				return nil, fmt.Errorf("kind %s: the secret field %s is not a top-level property named with letters and digits", name, p)
+			}
+		}
+		out[name] = kind{schema: schema, secrets: secrets}
 	}
 	return out, nil
 }
@@ -122,24 +128,10 @@ func resolveAccount(kinds map[string]kind, id string, acc ports.AccountConfig) (
 	var values map[string]any
 	_ = json.Unmarshal(cfg, &values)
 	for _, p := range k.secrets {
-		if _, found := lookup(values, p); found {
+		if _, found := values[strings.TrimPrefix(p, "/")]; found {
 			return nil, errcode.Wrap(errcode.SettingsInvalidConfig, errAccountSecret, "account", id).
 				WithFields([]errcode.FieldError{{InstancePath: p, Keyword: "format", Params: map[string]string{"format": "password"}}})
 		}
 	}
 	return cfg, nil
-}
-
-func lookup(values map[string]any, pointer string) (any, bool) {
-	var node any = values
-	for _, part := range bytes.Split([]byte(dotted(pointer)), []byte(".")) {
-		obj, ok := node.(map[string]any)
-		if !ok {
-			return nil, false
-		}
-		if node, ok = obj[string(part)]; !ok {
-			return nil, false
-		}
-	}
-	return node, true
 }

@@ -411,5 +411,10 @@
     "deleted": "Conversation supprimée",
     "empty": "Aucune consommation ce mois-ci",
     "monthCost": "{{amount}} · {{month}}"
+  },
+  "modules": {
+    "email": {
+      "name": "E-mails"
+    }
   }
 }
