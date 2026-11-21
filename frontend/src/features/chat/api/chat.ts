@@ -27,3 +27,8 @@ export function onAgentEvent(listener: (event: AgentEvent) => void): () => void 
 export function openExternal(url: string): void {
   void Browser.OpenURL(url)
 }
+
+/** The conversation was saved (end of a request): costs are known. */
+export function onConversationSaved(listener: () => void): () => void {
+  return Events.On('conversations:changed', listener)
+}

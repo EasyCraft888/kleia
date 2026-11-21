@@ -24,9 +24,14 @@ func TestTranscript(t *testing.T) {
 		}},
 		{Role: ports.RoleAssistant, Parts: []ports.Part{ports.TextPart{Text: "You have 4 tasks."}}},
 	}
+	msgs[1].Usage = &ports.MessageUsage{InputTokens: 1240, OutputTokens: 380, Cost: 0.02, Priced: true}
+	msgs[3].Usage = &ports.MessageUsage{InputTokens: 1500, OutputTokens: 60, Cost: 0.01, Priced: true}
 	got := wails.Transcript(msgs)
-	if len(got) != 3 || got[0].At != "2026-11-21T09:18:00Z" || got[1].Text != "Looking." || got[2].Text != "You have 4 tasks." {
+	if len(got) != 2 || got[0].At != "2026-11-21T09:18:00Z" || got[1].Text != "Looking.\n\nYou have 4 tasks." {
 		t.Fatalf("%+v", got)
+	}
+	if len(got[1].Usage) != 2 || got[1].Usage[0].InputTokens != 1240 || got[1].Usage[1].Cost != 0.01 {
+		t.Errorf("usage %+v", got[1].Usage)
 	}
 	calls := got[1].ToolCalls
 	if len(calls) != 2 || calls[0].Status != "success" || calls[0].Result != "4 tasks" || calls[1].Status != "rejected" {

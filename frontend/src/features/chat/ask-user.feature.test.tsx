@@ -34,7 +34,7 @@ const backend = vi.hoisted(() => {
       },
     },
     chat: {
-      Open: () => Promise.resolve({ id: 'c1', title: '', tainted: false, running: true, messages: [] }),
+      Open: () => Promise.resolve({ id: 'c1', title: '', tainted: false, running: true, messages: [], currency: 'EUR' }),
       Send: () => Promise.resolve(),
       Cancel: () => Promise.resolve(true),
     },

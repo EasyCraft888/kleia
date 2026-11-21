@@ -129,7 +129,7 @@ func run() error {
 	desktop.Bind(wails.Services{
 		Preferences:   wails.NewPreferencesService(config),
 		Conversations: wails.NewConversationService(store, desktop.Emit),
-		Chat:          wails.NewChatService(sessions, store),
+		Chat:          wails.NewChatService(sessions, store, config.Current),
 		Models:        wails.NewModelService(sessions, models, tracker, config.Current),
 		Approvals:     approvals,
 		Notifications: center,

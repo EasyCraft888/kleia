@@ -22,13 +22,28 @@ type ChatToolCall struct {
 	Error  *ErrorPayload   `json:"error,omitempty"`
 }
 
-// ChatMessage is a turn of the conversation as the interface shows it.
+// CallUsage is the usage and cost of one model call of an answer, computed
+// at the time of the exchange.
+type CallUsage struct {
+	InputTokens  int     `json:"inputTokens"`
+	OutputTokens int     `json:"outputTokens"`
+	Cost         float64 `json:"cost"`
+	// Priced: false for a remote model missing from the price grid.
+	Priced bool `json:"priced"`
+	Local  bool `json:"local"`
+}
+
+// ChatMessage is a turn of the conversation as the interface shows it. An
+// assistant turn gathers the model calls of one answer (tool loop).
 type ChatMessage struct {
 	Role string `json:"role"` // user, assistant
 	Text string `json:"text"`
 	// At is an RFC 3339 date, empty if unknown.
 	At        string         `json:"at,omitempty"`
 	ToolCalls []ChatToolCall `json:"toolCalls,omitempty"`
+	// Usage lists the model calls of an assistant turn; empty for messages
+	// recorded before per-message usage.
+	Usage []CallUsage `json:"usage,omitempty"`
 }
 
 // ChatState is a conversation opened in the interface.
@@ -40,17 +55,30 @@ type ChatState struct {
 	Provider string        `json:"provider,omitempty"`
 	Model    string        `json:"model,omitempty"`
 	Messages []ChatMessage `json:"messages"`
+	// Currency of the costs (ISO 4217): the budget's, EUR by default.
+	Currency string `json:"currency"`
 }
 
 // ChatService sends messages to the agent and stops it.
 type ChatService struct {
 	sessions *session.Manager
 	store    ports.ConversationStore
+	settings func() ports.Settings
 }
 
-// NewChatService creates the service.
-func NewChatService(sessions *session.Manager, store ports.ConversationStore) *ChatService {
-	return &ChatService{sessions: sessions, store: store}
+// NewChatService creates the service; settings gives the budget currency
+// (nil: EUR).
+func NewChatService(sessions *session.Manager, store ports.ConversationStore, settings func() ports.Settings) *ChatService {
+	return &ChatService{sessions: sessions, store: store, settings: settings}
+}
+
+func (s *ChatService) currency() string {
+	if s.settings != nil {
+		if b := s.settings().Budget; b != nil && b.Currency != "" {
+			return b.Currency
+		}
+	}
+	return DefaultCurrency
 }
 
 // Open returns a conversation with its messages.
@@ -61,7 +89,7 @@ func (s *ChatService) Open(ctx context.Context, id string) (ChatState, error) {
 	}
 	return ChatState{
 		ID: id, Title: c.Title, Tainted: c.Contaminated, Running: s.sessions.Running(c.ID),
-		Provider: c.Provider, Model: c.Model, Messages: Transcript(c.Messages),
+		Provider: c.Provider, Model: c.Model, Messages: Transcript(c.Messages), Currency: s.currency(),
 	}, nil
 }
 
@@ -86,7 +114,14 @@ func Transcript(msgs []ports.Message) []ChatMessage {
 	calls := map[string]*ChatToolCall{}
 	for _, m := range msgs {
 		switch m.Role {
-		case ports.RoleUser, ports.RoleAssistant:
+		case ports.RoleAssistant:
+			// The model calls of one answer form one turn.
+			if n := len(out); n > 0 && out[n-1].Role == string(ports.RoleAssistant) {
+				appendAssistant(&out[n-1], m, calls)
+				continue
+			}
+			fallthrough
+		case ports.RoleUser:
 			cm := ChatMessage{Role: string(m.Role)}
 			if !m.At.IsZero() {
 				cm.At = m.At.Format(time.RFC3339)
@@ -101,6 +136,9 @@ func Transcript(msgs []ports.Message) []ChatMessage {
 				}
 			}
 			cm.Text = text.String()
+			if u := m.Usage; u != nil {
+				cm.Usage = []CallUsage{callUsage(u)}
+			}
 			out = append(out, cm)
 			last := &out[len(out)-1]
 			for i := range last.ToolCalls {
@@ -139,4 +177,33 @@ func resultStatus(r ports.ToolResultPart) string {
 		}
 	}
 	return string(command.StatusFailed)
+}
+
+func callUsage(u *ports.MessageUsage) CallUsage {
+	return CallUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Cost: u.Cost, Priced: u.Priced, Local: u.Local}
+}
+
+// appendAssistant adds a following model call to an assistant turn.
+func appendAssistant(turn *ChatMessage, m ports.Message, calls map[string]*ChatToolCall) {
+	var text strings.Builder
+	for _, p := range m.Parts {
+		switch p := p.(type) {
+		case ports.TextPart:
+			text.WriteString(p.Text)
+		case ports.ToolCallPart:
+			turn.ToolCalls = append(turn.ToolCalls, ChatToolCall{ID: p.ID, Name: p.Name, Args: p.Args})
+		}
+	}
+	if t := text.String(); t != "" {
+		if turn.Text != "" {
+			turn.Text += "\n\n"
+		}
+		turn.Text += t
+	}
+	for i := range turn.ToolCalls {
+		calls[turn.ToolCalls[i].ID] = &turn.ToolCalls[i]
+	}
+	if u := m.Usage; u != nil {
+		turn.Usage = append(turn.Usage, callUsage(u))
+	}
 }

@@ -127,6 +127,13 @@
       "decline": "Decline",
       "label": "Question from the assistant",
       "tainted": "This conversation contains external content: this question may come from it. Do not enter anything you would not share."
+    },
+    "usage": {
+      "line": "{{input}} → {{output}} tokens · {{cost}}",
+      "usage": "Usage of this answer",
+      "calls_one": "{{count}} model call",
+      "calls_other": "{{count}} model calls",
+      "call": "Call {{n}}: {{line}}"
     }
   },
   "tool": {

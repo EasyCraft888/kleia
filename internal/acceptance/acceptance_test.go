@@ -49,6 +49,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initSettings(sc)
 	initForms(sc)
 	initAskUser(sc)
+	initUsage(sc)
 }
 
 func TestFeatures(t *testing.T) {

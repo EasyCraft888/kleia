@@ -139,6 +139,19 @@ func NewTracker(ledger ports.UsageLedger, settings func() ports.Settings, opts .
 	return t, nil
 }
 
+// Price computes the cost of a call from the price grid in force, as Record
+// does: the cost of a local model is zero.
+func (t *Tracker) Price(providerID, model string, u ports.Usage) (cost float64, priced, local bool) {
+	s := t.settings()
+	for _, p := range s.Providers {
+		if p.ID == providerID {
+			local = IsLocal(p)
+		}
+	}
+	cost, priced = Compute(s, providerID, model, u)
+	return cost, priced, local
+}
+
 // Record enregistre la consommation d'un échange avec un modèle, puis vérifie
 // le budget : la première fois qu'il est dépassé dans le mois, une alerte est
 // envoyée.

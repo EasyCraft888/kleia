@@ -41,8 +41,11 @@ type Models interface {
 	Default() (Model, bool)
 }
 
-// Usage records the token usage of a request (cost.Tracker).
+// Usage prices and records the token usage of the model calls
+// (cost.Tracker).
 type Usage interface {
+	// Price computes the cost of a call from the current price grid.
+	Price(providerID, model string, u ports.Usage) (cost float64, priced, local bool)
 	Record(ctx context.Context, conv ports.ConversationID, providerID, model string, u ports.Usage) error
 }
 
@@ -155,11 +158,8 @@ func (m *Manager) model(conv *ports.Conversation) (Model, error) {
 }
 
 func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, text string) error {
-	var usage ports.Usage
+	first := len(conv.Messages)
 	hub := agent.NewHub(func(id ports.ConversationID, e agent.Event) {
-		if f, ok := e.(agent.Finished); ok {
-			usage = f.Usage
-		}
 		if m.d.Sink != nil {
 			m.d.Sink(id, e)
 		}
@@ -169,6 +169,7 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 		return fmt.Errorf("session : %w", err)
 	}
 	sendErr := a.Send(ctx, conv, text)
+	calls := m.price(conv, first, model)
 	// The conversation is saved whatever the outcome: the user's message and
 	// the partial answer are kept.
 	saveCtx := context.WithoutCancel(ctx)
@@ -179,9 +180,13 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	if sendErr != nil {
 		sendErr = fmt.Errorf("session : %w", sendErr)
 	}
+	// One ledger row per model call: the costs of the messages add up to the
+	// conversation's total.
 	if m.d.Usage != nil {
-		if err := m.d.Usage.Record(saveCtx, conv.ID, model.Provider, model.Model, usage); err != nil {
-			return errors.Join(sendErr, fmt.Errorf("session : %w", err))
+		for _, u := range calls {
+			if err := m.d.Usage.Record(saveCtx, conv.ID, model.Provider, model.Model, u); err != nil {
+				return errors.Join(sendErr, fmt.Errorf("session : %w", err))
+			}
 		}
 	}
 	return sendErr
@@ -256,4 +261,26 @@ func (m *Manager) SetModel(ctx context.Context, id ports.ConversationID, model M
 	}
 	m.d.Changed(id)
 	return nil
+}
+
+// price completes the usage of the assistant messages added by the run with
+// the model and the cost at the time of the exchange; a later change of the
+// price grid does not change it. It returns the usage of each call.
+func (m *Manager) price(conv *ports.Conversation, first int, model Model) []ports.Usage {
+	var calls []ports.Usage
+	for i := first; i < len(conv.Messages); i++ {
+		u := conv.Messages[i].Usage
+		if conv.Messages[i].Role != ports.RoleAssistant || u == nil || u.Provider != "" {
+			continue
+		}
+		call := ports.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}
+		priced := *u
+		priced.Provider, priced.Model = model.Provider, model.Model
+		if m.d.Usage != nil {
+			priced.Cost, priced.Priced, priced.Local = m.d.Usage.Price(model.Provider, model.Model, call)
+		}
+		conv.Messages[i].Usage = &priced
+		calls = append(calls, call)
+	}
+	return calls
 }

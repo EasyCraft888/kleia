@@ -73,6 +73,13 @@ On the right, the conversation's usage: tokens and cost, in the currency of
 your budget (euros by default). A local model costs nothing; a model missing
 from the price grid shows "cost unknown".
 
+Under each answer, a discreet line shows what it cost: input → output
+tokens and the amount, for example "1,240 → 380 tokens · €0.02". When the
+assistant called the model several times for one answer (to use tools),
+the line shows the sum; click "2 model calls" to see each call. The cost is
+the one computed when the answer was written: changing the price grid later
+does not change it. Answers written before this version show no cost line.
+
 ## Questions from the assistant
 
 When the assistant needs information only you have, it asks in the

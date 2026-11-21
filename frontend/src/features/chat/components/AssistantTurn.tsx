@@ -3,9 +3,12 @@ import { useTranslation } from '@/shared/i18n'
 import { Markdown } from '@/shared/ui/markdown'
 import { openExternal } from '../api/chat'
 import type { ToolCall, Turn } from '../model/thread'
+import { UsageLine } from './UsageLine'
 
 export interface AssistantTurnProps {
   turn: Turn
+  /** Currency of the costs. */
+  currency: string
   /** Text still being generated: shows the block cursor. */
   streaming: boolean
   /** Renders a tool call block (E7-4). */
@@ -13,7 +16,7 @@ export interface AssistantTurnProps {
 }
 
 /** Assistant turn: accent label, no bubble, Markdown and tool blocks. */
-export function AssistantTurn({ turn, streaming, renderToolCall }: AssistantTurnProps) {
+export function AssistantTurn({ turn, currency, streaming, renderToolCall }: AssistantTurnProps) {
   const { t } = useTranslation()
   return (
     <div className="flex max-w-[640px] flex-col gap-2">
@@ -32,6 +35,9 @@ export function AssistantTurn({ turn, streaming, renderToolCall }: AssistantTurn
             />
           )}
         </div>
+      )}
+      {!streaming && turn.usage !== undefined && turn.usage.length > 0 && (
+        <UsageLine usage={turn.usage} currency={currency} />
       )}
     </div>
   )

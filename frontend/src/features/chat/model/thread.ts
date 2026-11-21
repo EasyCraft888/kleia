@@ -18,11 +18,22 @@ export interface ToolCall {
   error?: ThreadError
 }
 
+/** Usage and cost of one model call, computed at the time of the exchange. */
+export interface CallUsage {
+  inputTokens: number
+  outputTokens: number
+  cost: number
+  priced: boolean
+  local: boolean
+}
+
 export interface Turn {
   role: 'user' | 'assistant'
   text: string
   at?: Date
   toolCalls: ToolCall[]
+  /** Model calls of an assistant turn (E7-14); absent for older messages. */
+  usage?: CallUsage[]
 }
 
 export interface ThreadError {
@@ -34,6 +45,8 @@ export interface Thread {
   turns: Turn[]
   running: boolean
   tainted: boolean
+  /** Currency of the costs (the budget's). */
+  currency?: string
   /** Finished in error, cancellation included. */
   error?: ThreadError
 }
@@ -61,6 +74,7 @@ export function fromState(state: ChatState): Thread {
   return {
     running: state.running,
     tainted: state.tainted,
+    currency: state.currency,
     turns: (state.messages ?? []).map((m) => {
       const turn: Turn = {
         role: m.role === 'user' ? 'user' : 'assistant',
@@ -82,14 +96,25 @@ export function fromState(state: ChatState): Thread {
       if (m.at !== undefined && m.at !== '') {
         turn.at = new Date(m.at)
       }
+      if (m.usage != null && m.usage.length > 0) {
+        turn.usage = m.usage.map((u) => ({ ...u }))
+      }
       return turn
     }),
   }
 }
 
+function withoutError(thread: Thread): Omit<Thread, 'error'> {
+  const rest: Omit<Thread, 'error'> = { turns: thread.turns, running: thread.running, tainted: thread.tainted }
+  if (thread.currency !== undefined) {
+    rest.currency = thread.currency
+  }
+  return rest
+}
+
 /** Adds the user's message and an empty assistant turn, before the answer. */
 export function sent(thread: Thread, text: string, at: Date): Thread {
-  const rest: Omit<Thread, 'error'> = { turns: thread.turns, running: true, tainted: thread.tainted }
+  const rest: Omit<Thread, 'error'> = { ...withoutError(thread), running: true }
   return {
     ...rest,
     turns: [...thread.turns, { role: 'user', text, at, toolCalls: [] }, { role: 'assistant', text: '', toolCalls: [] }],
@@ -190,7 +215,7 @@ export function apply(thread: Thread, event: AgentEvent, now: number = Date.now(
     case 'contaminated':
       return { ...thread, tainted: true }
     case 'finished': {
-      const rest: Omit<Thread, 'error'> = { turns: thread.turns, running: false, tainted: thread.tainted }
+      const rest: Omit<Thread, 'error'> = { ...withoutError(thread), running: false }
       if (event.error == null) {
         return rest
       }

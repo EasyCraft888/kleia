@@ -127,6 +127,13 @@
       "decline": "Refuser",
       "label": "Question de l'assistant",
       "tainted": "Cette conversation contient du contenu extérieur : cette question peut en venir. N'indiquez rien que vous ne partageriez pas."
+    },
+    "usage": {
+      "line": "{{input}} → {{output}} tokens · {{cost}}",
+      "usage": "Consommation de cette réponse",
+      "calls_one": "{{count}} appel au modèle",
+      "calls_other": "{{count}} appels au modèle",
+      "call": "Appel {{n}} : {{line}}"
     }
   },
   "tool": {
