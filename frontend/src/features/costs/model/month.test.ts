@@ -14,4 +14,11 @@ describe('months', () => {
     expect(formatPercent(0.8, 'en')).toBe('80%')
     expect(formatCount(1200, 'en')).toBe('1,200')
   })
+
+  it('rounds a percentage down, so a budget not exceeded never reads 100%', () => {
+    expect(formatPercent(0.9975, 'en')).toBe('99%')
+    expect(formatPercent(0.995, 'en')).toBe('99%')
+    expect(formatPercent(0.29, 'en')).toBe('29%')
+    expect(formatPercent(1, 'en')).toBe('100%')
+  })
 })

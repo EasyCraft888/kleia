@@ -34,9 +34,13 @@ export function formatDay(day: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(utc(day))
 }
 
-/** "80%" / "80 %". */
+/**
+ * "80%" / "80 %", rounded down: a budget at 99.75% reads "99%", never "100%"
+ * while it is not exceeded. The epsilon absorbs float noise (0.29 * 100).
+ */
 export function formatPercent(ratio: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(ratio)
+  const floored = Math.floor(ratio * 100 + 1e-9) / 100
+  return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(floored)
 }
 
 /** "1,200" / "1 200". */
