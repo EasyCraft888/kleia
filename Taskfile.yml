@@ -6,7 +6,7 @@ vars:
   MAIN_PKG: "./cmd/assistant"
   PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "pnpm"}}'
   VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
-  # Système cible ; surchargé par GOOS pour la compilation croisée.
+  # Target OS; override GOOS to cross-compile.
   GOOS: '{{.GOOS | default OS}}'
   # Minimum Go statement coverage (unit + acceptance). Raise it as coverage grows; never lower it without asking.
   GO_COVERAGE_MIN: 85
@@ -19,12 +19,12 @@ includes:
 
 tasks:
   dev:
-    desc: Lance l'application en mode développement (rechargement à chaud)
+    desc: Runs the app in development mode (hot reload)
     cmds:
       - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
 
   build:
-    desc: Compile l'application pour le système courant
+    desc: Builds the app for the current OS
     cmds:
       - task: llama:fetch
       - task: "{{.GOOS}}:build"
@@ -46,17 +46,17 @@ tasks:
           go run ./tools/fetchllama -goos {{splitList "/" .ITEM | first}} -goarch {{splitList "/" .ITEM | last}} -verify {{.BIN_DIR}}/llamacheck-{{splitList "/" .ITEM | first}}_{{splitList "/" .ITEM | last}}{{if eq (splitList "/" .ITEM | first) "windows"}}.exe{{end}}
 
   package:
-    desc: Produit le paquet de distribution du système courant
+    desc: Produces the distribution package for the current OS
     cmds:
       - task: "{{.GOOS}}:package"
 
   run:
-    desc: Lance l'application compilée
+    desc: Runs the built app
     cmds:
       - task: "{{.GOOS}}:run"
 
   test:
-    desc: Lance tous les tests
+    desc: Runs all tests
     cmds:
       - task: test:go
       - task: test:frontend
@@ -66,35 +66,35 @@ tasks:
     deps: [frontend:dist]
     cmds:
       - mkdir -p coverage
-      # -race exige cgo, absent par défaut sous Windows.
+      # -race requires cgo, missing by default on Windows.
       # -coverpkg also counts code exercised by the Gherkin scenarios.
       - go test {{if ne OS "windows"}}-race {{end}}-coverpkg=./... -coverprofile=coverage/go.out ./...
       - go run ./tools/covercheck -profile coverage/go.out -min {{.GO_COVERAGE_MIN}}
 
   test:acceptance:
-    desc: Lance les scénarios Gherkin de features/ (godog)
+    desc: Runs the Gherkin scenarios in features/ (godog)
     cmds:
       - go test ./internal/acceptance/ -count=1 {{.CLI_ARGS}}
 
   lint:
-    desc: Lance tous les linters
+    desc: Runs all linters
     cmds:
       - task: lint:go
       - task: lint:frontend
 
   lint:go:
-    desc: Lance golangci-lint (frontières hexagonales comprises)
+    desc: Runs golangci-lint (hexagonal boundaries included)
     deps: [frontend:dist]
     cmds:
       - golangci-lint run ./...
 
   fmt:
-    desc: Formate le code Go
+    desc: Formats the Go code
     cmds:
       - golangci-lint fmt ./...
 
   test:frontend:
-    desc: Lance les tests du frontend
+    desc: Runs the frontend tests
     deps: [common:install:frontend:deps, common:generate:bindings]
     dir: frontend
     cmds:
@@ -102,7 +102,7 @@ tasks:
       - pnpm run test:coverage
 
   lint:frontend:
-    desc: Vérifie les types et lance ESLint sur le frontend (frontières des features comprises)
+    desc: Type-checks the frontend and runs ESLint on it (feature boundaries included)
     deps: [common:install:frontend:deps, common:generate:bindings]
     dir: frontend
     cmds:
@@ -110,7 +110,7 @@ tasks:
       - pnpm run lint
 
   record:llm:
-    desc: Enregistre de vraies réponses des fournisseurs (requêtes facturées ; clés ANTHROPIC_API_KEY et/ou OPENROUTER_API_KEY)
+    desc: Records real provider responses (billed requests; needs ANTHROPIC_API_KEY and/or OPENROUTER_API_KEY)
     env:
       KLEIA_RECORD: "1"
     cmds:
@@ -147,7 +147,7 @@ tasks:
       - cd {{.OUT}} && gzip -dc anydoc.wasm.gz | shasum -a 256 | sed 's/-$/anydoc.wasm/' > anydoc.wasm.sha256
 
   check:
-    desc: Lint, tests et build (ce que lance la CI)
+    desc: Lint, tests and build (what CI runs)
     cmds:
       - task: lint
       - task: test
@@ -162,28 +162,28 @@ tasks:
       - pnpm install --frozen-lockfile
 
   docs:dev:
-    desc: Lance le site de documentation en local (rechargement à chaud)
+    desc: Serves the documentation site locally (hot reload)
     deps: [docs:deps]
     dir: docs
     cmds:
       - pnpm run dev
 
   docs:build:
-    desc: Construit le site de documentation (échoue sur un lien mort)
+    desc: Builds the documentation site (fails on a dead link)
     deps: [docs:deps]
     dir: docs
     cmds:
       - pnpm run build
 
   docs:preview:
-    desc: Sert le site de documentation construit
+    desc: Serves the built documentation site
     deps: [docs:build]
     dir: docs
     cmds:
       - pnpm run preview
 
   frontend:dist:
-    # go:embed exige que frontend/dist existe, même avant le build du frontend.
+    # go:embed requires frontend/dist to exist, even before the frontend build.
     internal: true
     status:
       - test -d frontend/dist

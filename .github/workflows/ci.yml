@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Dépendances système (Linux)
+      - name: System dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -67,7 +67,7 @@ jobs:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
           install-only: true
 
-      - name: CLI Wails
+      - name: Wails CLI
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
 
       - name: Lint
@@ -174,7 +174,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # dates « Mis à jour le » tirées de git
+          fetch-depth: 0 # "Last updated" dates come from git
 
       - uses: pnpm/action-setup@v6
         with:
@@ -186,22 +186,22 @@ jobs:
           cache: pnpm
           cache-dependency-path: docs/pnpm-lock.yaml
 
-      - name: Dépendances
+      - name: Dependencies
         working-directory: docs
         run: pnpm install --frozen-lockfile
 
-      - name: Build (échoue sur un lien mort)
+      - name: Build (fails on a dead link)
         working-directory: docs
         run: pnpm run build
 
-  # Statut unique à rendre obligatoire dans la protection de la branche main.
+  # Single status to require in the main branch protection.
   ci-ok:
     name: ci-ok
     if: always()
     needs: [check, docs, llama-targets, embedded-runtime]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
-      - name: Toutes les vérifications ont réussi
+      - name: All checks passed
         run: |
           test "${{ needs.check.result }}" = "success"
           test "${{ needs.docs.result }}" = "success"

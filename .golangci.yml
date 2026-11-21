@@ -24,23 +24,23 @@ linters:
       default-signifies-exhaustive: true
     depguard:
       rules:
-        # Hexagonal : le domaine ne dépend que des ports.
+        # Hexagonal: the domain depends only on the ports.
         domain:
           list-mode: lax
           files:
             - "**/internal/domain/**"
           deny:
             - pkg: github.com/easycraft/kleia/internal/adapters
-              desc: "le domaine n'importe que les ports, jamais les adaptateurs"
+              desc: "the domain imports only the ports, never the adapters"
             - pkg: github.com/easycraft/kleia/internal/modules
-              desc: "le domaine n'importe que les ports, jamais les modules"
+              desc: "the domain imports only the ports, never the modules"
             - pkg: github.com/easycraft/kleia/internal/plugins
-              desc: "le domaine n'importe que les ports, jamais les plugins"
+              desc: "the domain imports only the ports, never the plugins"
             - pkg: github.com/wailsapp/wails
-              desc: "le domaine ne dépend pas de l'interface"
+              desc: "the domain does not depend on the UI"
             - pkg: github.com/tetratelabs/wazero
               desc: "the WebAssembly runtime is an adapter's (docextract, wasmhost), never the domain's"
-        # Les ports et le noyau de sécurité ne connaissent aucune implémentation.
+        # The ports and the security core know no implementation.
         core:
           list-mode: lax
           files:
@@ -52,16 +52,16 @@ linters:
             - "**/internal/errcode/**"
           deny:
             - pkg: github.com/easycraft/kleia/internal/adapters
-              desc: "aucun import d'adaptateur dans les ports et le noyau de sécurité"
+              desc: "no adapter import in the ports and the security core"
             - pkg: github.com/easycraft/kleia/internal/modules
-              desc: "aucun import de module dans les ports et le noyau de sécurité"
+              desc: "no module import in the ports and the security core"
             - pkg: github.com/easycraft/kleia/internal/plugins
-              desc: "aucun import de plugin dans les ports et le noyau de sécurité"
+              desc: "no plugin import in the ports and the security core"
             - pkg: github.com/wailsapp/wails
-              desc: "aucune dépendance à l'interface"
+              desc: "no dependency on the UI"
             - pkg: github.com/tetratelabs/wazero
               desc: "the WebAssembly runtime is an adapter's, never the core's"
-        # Seule la racine de composition assemble les adaptateurs.
+        # Only the composition root wires the adapters.
         modules:
           list-mode: lax
           files:
@@ -69,7 +69,7 @@ linters:
             - "**/internal/plugins/**"
           deny:
             - pkg: github.com/easycraft/kleia/internal/adapters
-              desc: "seul cmd/assistant assemble les adaptateurs"
+              desc: "only cmd/assistant wires the adapters"
     revive:
       rules:
         - name: exported

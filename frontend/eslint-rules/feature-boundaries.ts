@@ -2,17 +2,17 @@ import path from 'node:path'
 import type { Rule } from 'eslint'
 
 /**
- * Impose l'architecture par features du frontend :
+ * Enforces the frontend's feature architecture:
  *
- * - dépendances autorisées : app → features → shared ;
- * - une feature n'importe jamais une autre feature ;
- * - depuis l'extérieur, une feature ne s'importe que par son index.ts ;
- * - shared n'importe ni features ni app ;
- * - les bindings Wails et le runtime ne s'utilisent que dans un dossier api/
- *   d'une feature.
+ * - allowed dependencies: app → features → shared;
+ * - a feature never imports another feature;
+ * - from outside, a feature is imported only through its index.ts;
+ * - shared imports neither features nor app;
+ * - Wails bindings and the runtime are used only inside a feature's api/
+ *   folder.
  *
- * Les chemins sont résolus à partir de `root` (le dossier src). Les imports
- * relatifs et l'alias `@/` sont pris en compte.
+ * Paths are resolved from `root` (the src folder). Relative imports and the
+ * `@/` alias are handled.
  */
 
 interface Options {
@@ -72,7 +72,7 @@ function isPublicEntry(inner: readonly string[]): boolean {
 const rule: Rule.RuleModule = {
   meta: {
     type: 'problem',
-    docs: { description: "Impose les frontières de l'architecture par features" },
+    docs: { description: 'Enforces the boundaries of the feature architecture' },
     schema: [
       {
         type: 'object',
@@ -82,11 +82,11 @@ const rule: Rule.RuleModule = {
       },
     ],
     messages: {
-      crossFeature: "La feature « {{from}} » ne peut pas importer la feature « {{to}} » : composer dans app/.",
-      deepImport: "Import profond dans la feature « {{to}} » : passer par son index.ts.",
-      sharedUpward: 'shared ne peut importer ni features ni app.',
-      featureToApp: 'Une feature ne peut pas importer app.',
-      bindingsOutsideApi: "Les bindings Wails ne s'utilisent que dans le dossier api/ d'une feature.",
+      crossFeature: "Feature '{{from}}' cannot import feature '{{to}}': compose them in app/.",
+      deepImport: "Deep import into feature '{{to}}': go through its index.ts.",
+      sharedUpward: 'shared cannot import features or app.',
+      featureToApp: 'A feature cannot import app.',
+      bindingsOutsideApi: 'Wails bindings are only used in the api/ folder of a feature.',
     },
   },
   create(context) {

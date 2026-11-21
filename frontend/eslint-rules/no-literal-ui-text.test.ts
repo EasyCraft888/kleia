@@ -6,6 +6,11 @@ RuleTester.describe = describe
 RuleTester.it = it
 RuleTester.itOnly = it.only
 
+const text = { message: 'Literal UI text: move it to the locales (en + fr) and render it with t().' }
+const attribute = (name: string) => ({
+  message: `Literal text in "${name}": move it to the locales (en + fr) and use t().`,
+})
+
 const tester = new RuleTester({
   languageOptions: {
     ecmaVersion: 2022,
@@ -30,15 +35,15 @@ tester.run('no-literal-ui-text', rule, {
     { name: 'string as a prop value of a non-text attribute', code: '<Button variant="ghost" />' },
   ],
   invalid: [
-    { name: 'JSX text', code: '<p>Hello</p>', errors: [{ messageId: 'text' }] },
-    { name: 'accented JSX text', code: '<p>Réglages</p>', errors: [{ messageId: 'text' }] },
-    { name: 'string child', code: "<p>{'Hello'}</p>", errors: [{ messageId: 'text' }] },
-    { name: 'template child', code: '<p>{`Hello ${name}`}</p>', errors: [{ messageId: 'text' }] },
-    { name: 'aria-label', code: '<button aria-label="Close" />', errors: [{ messageId: 'attribute' }] },
-    { name: 'aria-label expression', code: "<button aria-label={'Close'} />", errors: [{ messageId: 'attribute' }] },
-    { name: 'title', code: '<span title="Details" />', errors: [{ messageId: 'attribute' }] },
-    { name: 'placeholder', code: '<input placeholder="Search" />', errors: [{ messageId: 'attribute' }] },
-    { name: 'alt', code: '<img alt="Logo" />', errors: [{ messageId: 'attribute' }] },
-    { name: 'fragment text', code: '<>Hello</>', errors: [{ messageId: 'text' }] },
+    { name: 'JSX text', code: '<p>Hello</p>', errors: [text] },
+    { name: 'non-ASCII JSX text', code: '<p>R\u00e9glages</p>', errors: [text] },
+    { name: 'string child', code: "<p>{'Hello'}</p>", errors: [text] },
+    { name: 'template child', code: '<p>{`Hello ${name}`}</p>', errors: [text] },
+    { name: 'aria-label', code: '<button aria-label="Close" />', errors: [attribute('aria-label')] },
+    { name: 'aria-label expression', code: "<button aria-label={'Close'} />", errors: [attribute('aria-label')] },
+    { name: 'title', code: '<span title="Details" />', errors: [attribute('title')] },
+    { name: 'placeholder', code: '<input placeholder="Search" />', errors: [attribute('placeholder')] },
+    { name: 'alt', code: '<img alt="Logo" />', errors: [attribute('alt')] },
+    { name: 'fragment text', code: '<>Hello</>', errors: [text] },
   ],
 })

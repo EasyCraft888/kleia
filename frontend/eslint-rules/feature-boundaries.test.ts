@@ -7,7 +7,7 @@ RuleTester.describe = describe
 RuleTester.it = it
 RuleTester.itOnly = it.only
 
-const root = path.resolve('/projet/src')
+const root = path.resolve('/project/src')
 const at = (rel: string): string => path.join(root, rel)
 const options = [{ root }]
 
@@ -17,87 +17,87 @@ const tester = new RuleTester({
 
 tester.run('feature-boundaries', rule, {
   valid: [
-    { name: 'app compose les features par leur index', filename: at('app/App.tsx'), code: "import { Chat } from '../features/chat'", options },
-    { name: 'index explicite', filename: at('app/App.tsx'), code: "import { Chat } from '../features/chat/index.ts'", options },
-    { name: 'alias @/', filename: at('app/App.tsx'), code: "import { Chat } from '@/features/chat'", options },
-    { name: 'feature vers shared', filename: at('features/chat/components/Thread.tsx'), code: "import { Button } from '../../../shared/ui'", options },
-    { name: 'import interne à une feature', filename: at('features/chat/components/Thread.tsx'), code: "import { useThread } from '../hooks/useThread'", options },
-    { name: 'shared vers shared', filename: at('shared/ui/Button.tsx'), code: "import { cx } from '../lib/cx'", options },
-    { name: 'bindings depuis api/', filename: at('features/chat/api/chat.ts'), code: "import { ChatService } from '../../../bindings/github.com/easycraft/kleia'", options },
-    { name: 'runtime depuis api/', filename: at('features/chat/api/events.ts'), code: "import { Events } from '@wailsio/runtime'", options },
-    { name: 'paquet externe', filename: at('shared/ui/Button.tsx'), code: "import { useState } from 'react'", options },
-    { name: "point d'entrée vers app", filename: at('main.tsx'), code: "import { App } from './app'", options },
+    { name: 'app composes features through their index', filename: at('app/App.tsx'), code: "import { Chat } from '../features/chat'", options },
+    { name: 'explicit index', filename: at('app/App.tsx'), code: "import { Chat } from '../features/chat/index.ts'", options },
+    { name: '@/ alias', filename: at('app/App.tsx'), code: "import { Chat } from '@/features/chat'", options },
+    { name: 'feature to shared', filename: at('features/chat/components/Thread.tsx'), code: "import { Button } from '../../../shared/ui'", options },
+    { name: 'import inside a feature', filename: at('features/chat/components/Thread.tsx'), code: "import { useThread } from '../hooks/useThread'", options },
+    { name: 'shared to shared', filename: at('shared/ui/Button.tsx'), code: "import { cx } from '../lib/cx'", options },
+    { name: 'bindings from api/', filename: at('features/chat/api/chat.ts'), code: "import { ChatService } from '../../../bindings/github.com/easycraft/kleia'", options },
+    { name: 'runtime from api/', filename: at('features/chat/api/events.ts'), code: "import { Events } from '@wailsio/runtime'", options },
+    { name: 'external package', filename: at('shared/ui/Button.tsx'), code: "import { useState } from 'react'", options },
+    { name: 'entry point to app', filename: at('main.tsx'), code: "import { App } from './app'", options },
   ],
   invalid: [
     {
-      name: 'import entre features',
+      name: 'cross-feature import',
       filename: at('features/chat/components/Thread.tsx'),
       code: "import { TodoList } from '../../todo'",
       options,
-      errors: [{ messageId: 'crossFeature' }],
+      errors: [{ message: "Feature 'chat' cannot import feature 'todo': compose them in app/." }],
     },
     {
-      name: 'import entre features via alias',
+      name: 'cross-feature import through the alias',
       filename: at('features/chat/index.ts'),
       code: "export { TodoList } from '@/features/todo'",
       options,
-      errors: [{ messageId: 'crossFeature' }],
+      errors: [{ message: "Feature 'chat' cannot import feature 'todo': compose them in app/." }],
     },
     {
-      name: 'import profond depuis app',
+      name: 'deep import from app',
       filename: at('app/App.tsx'),
       code: "import { Thread } from '../features/chat/components/Thread'",
       options,
-      errors: [{ messageId: 'deepImport' }],
+      errors: [{ message: "Deep import into feature 'chat': go through its index.ts." }],
     },
     {
-      name: 'import profond dynamique',
+      name: 'dynamic deep import',
       filename: at('app/routes.ts'),
       code: "const Chat = import('../features/chat/components/Thread')",
       options,
-      errors: [{ messageId: 'deepImport' }],
+      errors: [{ message: "Deep import into feature 'chat': go through its index.ts." }],
     },
     {
-      name: 'shared importe une feature',
+      name: 'shared imports a feature',
       filename: at('shared/ui/Button.tsx'),
       code: "import { Chat } from '../../features/chat'",
       options,
-      errors: [{ messageId: 'sharedUpward' }],
+      errors: [{ message: 'shared cannot import features or app.' }],
     },
     {
-      name: 'shared importe app',
+      name: 'shared imports app',
       filename: at('shared/lib/x.ts'),
       code: "export * from '../../app'",
       options,
-      errors: [{ messageId: 'sharedUpward' }],
+      errors: [{ message: 'shared cannot import features or app.' }],
     },
     {
-      name: 'feature importe app',
+      name: 'feature imports app',
       filename: at('features/chat/index.ts'),
       code: "import { App } from '../../app'",
       options,
-      errors: [{ messageId: 'featureToApp' }],
+      errors: [{ message: 'A feature cannot import app.' }],
     },
     {
-      name: 'bindings hors de api/',
+      name: 'bindings outside api/',
       filename: at('features/chat/hooks/useChat.ts'),
       code: "import { ChatService } from '../../../bindings/github.com/easycraft/kleia'",
       options,
-      errors: [{ messageId: 'bindingsOutsideApi' }],
+      errors: [{ message: 'Wails bindings are only used in the api/ folder of a feature.' }],
     },
     {
-      name: 'bindings depuis app',
+      name: 'bindings from app',
       filename: at('app/App.tsx'),
       code: "import { ChatService } from '@/bindings/github.com/easycraft/kleia'",
       options,
-      errors: [{ messageId: 'bindingsOutsideApi' }],
+      errors: [{ message: 'Wails bindings are only used in the api/ folder of a feature.' }],
     },
     {
-      name: 'runtime Wails hors de api/',
+      name: 'Wails runtime outside api/',
       filename: at('shared/lib/events.ts'),
       code: "import { Events } from '@wailsio/runtime'",
       options,
-      errors: [{ messageId: 'bindingsOutsideApi' }],
+      errors: [{ message: 'Wails bindings are only used in the api/ folder of a feature.' }],
     },
   ],
 })

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Protège la branche main : fusion uniquement par pull request, avec la CI au
-# vert (statut « ci-ok », qui agrège lint, tests et build sur les trois
-# systèmes). À lancer une fois, par un administrateur du dépôt.
+# Protects the main branch: merge only through a pull request, with CI green
+# (the "ci-ok" status, which aggregates lint, tests and build on the three
+# operating systems, plus the docs build). Run once, by a repository admin.
 #
-# Usage : .github/setup-branch-protection.sh <propriétaire/dépôt>
+# Usage: .github/setup-branch-protection.sh <owner/repo>
 set -euo pipefail
 
-repo="${1:?usage: $0 <propriétaire/dépôt>}"
+repo="${1:?usage: $0 <owner/repo>}"
 
 gh api --method PUT "repos/${repo}/branches/main/protection" --input - <<'JSON'
 {
@@ -19,4 +19,4 @@ gh api --method PUT "repos/${repo}/branches/main/protection" --input - <<'JSON'
 }
 JSON
 
-echo "Branche main protégée sur ${repo} : la CI doit passer avant toute fusion."
+echo "Branch main protected on ${repo}: CI must pass before any merge."
