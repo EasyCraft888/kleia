@@ -7,14 +7,14 @@ hero:
   tagline: Notes, tâches, emails, fichiers et recherche web. Les outils s'exécutent en local, le modèle ne fait que proposer.
   actions:
     - theme: brand
-      text: Démarrer
+      text: Guide utilisateur
+      link: /utilisateur/
+    - theme: alt
+      text: Développer
       link: /guide/demarrage
     - theme: alt
       text: Architecture
       link: /guide/architecture
-    - theme: alt
-      text: Spécifications
-      link: /conception/specifications
 
 features:
   - title: Outils locaux, modèle distant

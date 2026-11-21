@@ -11,5 +11,6 @@ déclare « remplacée ».
 | [0003](0003-plugins-wasm.md) | WebAssembly comme format par défaut des plugins | Acceptée |
 | [0004](0004-mcp-plutot-que-grpc.md) | MCP plutôt que gRPC pour le protocole des plugins | Acceptée |
 | [0005](0005-modele-command.md) | Modèle Command pour l'exécution des outils | Acceptée |
+| [0006](0006-documentation-utilisateur-embarquee.md) | Documentation utilisateur embarquée et rendu Markdown | Acceptée |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.

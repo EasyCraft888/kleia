@@ -1,0 +1,70 @@
+# Configuration
+
+Les réglages de Kleia sont dans un fichier `config.yaml`, dans le dossier de
+configuration de votre système :
+
+| Système | Dossier |
+| --- | --- |
+| macOS | `~/Library/Application Support/Kleia` |
+| Windows | `%AppData%\Kleia` |
+| Linux | `~/.config/Kleia` |
+
+Kleia détecte les modifications du fichier pendant qu'elle tourne. Si le
+fichier est invalide, elle démarre en **mode sûr** : aucun fournisseur, aucun
+dossier autorisé, les règles de validation prudentes par défaut, et un message
+indique l'erreur.
+
+## Fournisseurs de modèles
+
+```yaml
+default_model: claude-opus-5-5
+providers:
+  - id: anthropic
+    kind: anthropic
+    api_key: provider/anthropic
+    models: [claude-opus-5-5]
+  - id: lmstudio
+    kind: openai
+    base_url: http://localhost:1234/v1
+```
+
+- `kind: anthropic` pour Claude, `kind: openai` pour OpenRouter et LM Studio
+  (avec `base_url`).
+- `api_key` n'est **pas** la clé : c'est une référence vers le coffre-fort de
+  votre système (Trousseau sur macOS, Gestionnaire d'identifiants sur Windows,
+  Secret Service sur Linux). Kleia refuse une clé écrite en clair.
+- À défaut, la clé peut venir d'une variable d'environnement dérivée de la
+  référence : `provider/anthropic` devient `KLEIA_SECRET_PROVIDER_ANTHROPIC`.
+
+## Règles de validation
+
+```yaml
+permissions:
+  - pattern: "files.*"
+    level: auto
+  - pattern: files.delete
+    level: confirm
+```
+
+`level` vaut `auto`, `confirm` ou `forbidden`. Voir
+[Valider les actions](validation.md).
+
+## Dossiers autorisés
+
+```yaml
+allowed_folders: [~/Documents]
+```
+
+Kleia ne lit et n'écrit que dans ces dossiers. Certaines zones sensibles du
+système restent interdites quoi que dise le fichier.
+
+## Budget
+
+```yaml
+budget:
+  monthly_limit: 20
+  currency: EUR
+```
+
+Kleia compte les tokens de chaque conversation et vous alerte quand le budget
+mensuel approche. Les modèles locaux ne coûtent rien.

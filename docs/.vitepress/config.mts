@@ -1,5 +1,16 @@
-import { defineConfig } from 'vitepress'
+import { readFileSync } from 'node:fs'
+import { defineConfig, type DefaultTheme } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
+import sommaire from '../utilisateur/sommaire.json' with { type: 'json' }
+
+// Guide utilisateur : même ordre et mêmes titres que l'aide de l'application.
+function guideUtilisateur(): DefaultTheme.SidebarItem[] {
+  return sommaire.pages.map((slug) => {
+    const source = readFileSync(new URL(`../utilisateur/${slug}.md`, import.meta.url), 'utf8')
+    const titre = /^# (.+)$/m.exec(source)?.[1] ?? slug
+    return { text: titre, link: slug === 'index' ? '/utilisateur/' : `/utilisateur/${slug}` }
+  })
+}
 
 // docs/ est à la fois la racine du site et un dossier lisible sur GitHub :
 // les liens entre pages restent des liens Markdown relatifs vers des .md.
@@ -22,12 +33,14 @@ export default withMermaid(
 
     themeConfig: {
       nav: [
-        { text: 'Guide', link: '/guide/demarrage', activeMatch: '/guide/' },
+        { text: 'Utilisation', link: '/utilisateur/', activeMatch: '/utilisateur/' },
+        { text: 'Développement', link: '/guide/demarrage', activeMatch: '/guide/' },
         { text: 'Conception', link: '/conception/specifications', activeMatch: '/conception/' },
         { text: 'ADR', link: '/adr/', activeMatch: '/adr/' },
       ],
 
       sidebar: {
+        '/utilisateur/': [{ text: 'Guide utilisateur', items: guideUtilisateur() }],
         '/guide/': [
           {
             text: 'Guide du développeur',
@@ -57,6 +70,7 @@ export default withMermaid(
               { text: '0003 – Plugins Wasm', link: '/adr/0003-plugins-wasm' },
               { text: '0004 – MCP plutôt que gRPC', link: '/adr/0004-mcp-plutot-que-grpc' },
               { text: '0005 – Modèle Command', link: '/adr/0005-modele-command' },
+              { text: '0006 – Doc utilisateur embarquée', link: '/adr/0006-documentation-utilisateur-embarquee' },
             ],
           },
         ],

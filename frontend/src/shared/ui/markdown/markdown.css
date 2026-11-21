@@ -1,0 +1,60 @@
+/*
+ * Mise en forme minimale du Markdown, en attendant les design tokens de
+ * l'interface (E7) : les variables --md-* pourront y être branchées.
+ */
+.md {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.md :where(h1, h2, h3, h4) {
+  line-height: 1.3;
+  margin: 1.4em 0 0.5em;
+}
+
+.md :where(p, ul, ol, pre, blockquote, .md-table) {
+  margin: 0 0 0.9em;
+}
+
+.md :where(code, pre) {
+  font-family: var(--md-font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-size: 0.9em;
+}
+
+.md :not(pre) > code {
+  background: var(--md-code-bg, rgb(127 127 127 / 0.15));
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+}
+
+.md pre {
+  background: var(--md-code-bg, rgb(127 127 127 / 0.15));
+  border-radius: 6px;
+  overflow-x: auto;
+  padding: 0.75em 1em;
+}
+
+.md blockquote {
+  border-left: 3px solid var(--md-border, rgb(127 127 127 / 0.4));
+  margin-left: 0;
+  padding-left: 1em;
+}
+
+.md-table {
+  overflow-x: auto;
+}
+
+.md table {
+  border-collapse: collapse;
+}
+
+.md :where(th, td) {
+  border: 1px solid var(--md-border, rgb(127 127 127 / 0.4));
+  padding: 0.35em 0.7em;
+  text-align: left;
+}
+
+.md-image-blocked {
+  font-style: italic;
+  opacity: 0.7;
+}

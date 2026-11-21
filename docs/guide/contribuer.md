@@ -42,3 +42,20 @@ nouvelle fiche la déclare « remplacée ».
   accolades sont interprétées partout, même entre accents graves ; seuls les
   blocs de code délimités par trois accents graves y échappent. Pour en
   écrire ailleurs, entourer le passage d'un `<span v-pre>`.
+
+## Écrire l'aide utilisateur
+
+Le guide utilisateur (`docs/utilisateur/`) est publié sur ce site **et**
+embarqué dans l'application, qui l'affiche avec ses propres composants (voir
+l'[ADR 0006](../adr/0006-documentation-utilisateur-embarquee.md)). D'où des
+règles plus strictes que pour le reste du site :
+
+- une page commence par son titre `#`, sans front matter ni composant Vue ;
+- une nouvelle page s'ajoute à `docs/utilisateur/sommaire.json`, qui fixe
+  l'ordre dans l'application comme dans la barre latérale ;
+- les liens pointent vers `page.md` ou `page.md#section` ; les tests du
+  frontend vérifient que la page et la section existent ;
+- tout ticket qui change l'interface met à jour la page d'aide concernée.
+
+Pour ouvrir l'aide sur une section depuis une feature, `app/` monte
+`HelpPanel` avec `initialTarget={parseHelpTarget('validation#refuser')}`.
