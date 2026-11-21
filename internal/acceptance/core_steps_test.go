@@ -287,7 +287,7 @@ func initCore(sc *godog.ScenarioContext) {
 	})
 
 	// Actions.
-	sc.Step(`^le modèle appelle "([^"]+)"(?: avec (\{.*\}))?$`, func(ctx context.Context, name, args string) error {
+	sc.Step(`^le modèle appelle "([^"]+)"(?: avec (.+))?$`, func(ctx context.Context, name, args string) error {
 		return world.execute(ctx, name, args)
 	})
 	sc.Step(`^le modèle appelle "([^"]+)" et l'utilisateur annule pendant l'exécution$`, func(ctx context.Context, name string) error {

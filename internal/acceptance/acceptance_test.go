@@ -28,6 +28,7 @@ func init() {
 func initScenario(sc *godog.ScenarioContext) {
 	initCore(sc)
 	initSecurity(sc)
+	initFlow(sc)
 }
 
 func TestFeatures(t *testing.T) {
