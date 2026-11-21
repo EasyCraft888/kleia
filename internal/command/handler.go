@@ -36,6 +36,7 @@ func (s Spec) ToolSpec() ports.ToolSpec {
 
 // Impact indique si un outil modifie quelque chose hors de la conversation.
 // La valeur zéro est invalide : un outil doit déclarer explicitement son impact.
+// A request that leaves the machine (a web search) is a SideEffect.
 type Impact int
 
 // Impacts possibles.
