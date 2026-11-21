@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/easycraft/kleia/internal/modules/providers/external"
 	"github.com/easycraft/kleia/internal/modules/providers/toolname"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -209,8 +210,8 @@ func (a *Adapter) request(req ports.Request) chatRequest {
 		Stream:        true,
 		StreamOptions: &streamOptions{IncludeUsage: true},
 	}
-	if req.System != "" {
-		out.Messages = append(out.Messages, chatMessage{Role: "system", Content: req.System})
+	if system := external.System(req.System, req.Messages); system != "" {
+		out.Messages = append(out.Messages, chatMessage{Role: "system", Content: system})
 	}
 	out.Messages = append(out.Messages, convertMessages(req.Messages)...)
 	for _, t := range req.Tools {
@@ -228,7 +229,7 @@ func convertMessages(msgs []ports.Message) []chatMessage {
 		case ports.RoleTool:
 			for _, p := range m.Parts {
 				if r, ok := p.(ports.ToolResultPart); ok {
-					out = append(out, chatMessage{Role: "tool", ToolCallID: r.CallID, Content: r.Content})
+					out = append(out, chatMessage{Role: "tool", ToolCallID: r.CallID, Content: external.Result(m, r)})
 				}
 			}
 		case ports.RoleAssistant:
@@ -256,7 +257,7 @@ func textOf(m ports.Message) string {
 			b.WriteString(t.Text)
 		}
 	}
-	return b.String()
+	return external.Text(m, b.String())
 }
 
 // userContent renvoie une chaîne, ou une liste de parties si le message
@@ -267,7 +268,7 @@ func userContent(m ports.Message) any {
 	for _, p := range m.Parts {
 		switch p := p.(type) {
 		case ports.TextPart:
-			parts = append(parts, contentPart{Type: "text", Text: p.Text})
+			parts = append(parts, contentPart{Type: "text", Text: external.Text(m, p.Text)})
 		case ports.ImagePart:
 			hasImage = true
 			uri := "data:" + p.MediaType + ";base64," + base64.StdEncoding.EncodeToString(p.Data)

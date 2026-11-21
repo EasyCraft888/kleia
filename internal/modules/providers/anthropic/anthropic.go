@@ -18,6 +18,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/anthropics/anthropic-sdk-go/v2/packages/param"
 
+	"github.com/easycraft/kleia/internal/modules/providers/external"
 	"github.com/easycraft/kleia/internal/modules/providers/toolname"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -215,8 +216,8 @@ func (a *Adapter) params(req ports.Request) (sdk.BetaMessageNewParams, error) {
 		// Mise en cache automatique du préfixe stable (outils, système, historique).
 		CacheControl: sdk.NewBetaCacheControlEphemeralParam(),
 	}
-	if req.System != "" {
-		p.System = []sdk.BetaTextBlockParam{{Text: req.System}}
+	if system := external.System(req.System, req.Messages); system != "" {
+		p.System = []sdk.BetaTextBlockParam{{Text: system}}
 	}
 	// req.Temperature est ignorée : l'API actuelle refuse les paramètres
 	// d'échantillonnage ; l'effort (Config.Effort) les remplace.
@@ -304,7 +305,7 @@ func convertMessages(msgs []ports.Message) []sdk.BetaMessageParam {
 			switch p := p.(type) {
 			case ports.TextPart:
 				if p.Text != "" {
-					blocks = append(blocks, sdk.NewBetaTextBlock(p.Text))
+					blocks = append(blocks, sdk.NewBetaTextBlock(external.Text(m, p.Text)))
 				}
 			case ports.ImagePart:
 				blocks = append(blocks, sdk.NewBetaImageBlock(sdk.BetaBase64ImageSourceParam{
@@ -314,7 +315,7 @@ func convertMessages(msgs []ports.Message) []sdk.BetaMessageParam {
 			case ports.ToolCallPart:
 				blocks = append(blocks, sdk.NewBetaToolUseBlock(p.ID, p.Args, toolname.Encode(p.Name)))
 			case ports.ToolResultPart:
-				blocks = append(blocks, sdk.NewBetaToolResultBlock(p.CallID, p.Content, p.IsError))
+				blocks = append(blocks, sdk.NewBetaToolResultBlock(p.CallID, external.Result(m, p), p.IsError))
 			case ports.ProviderPart:
 				// Données d'un autre fournisseur, ou hors d'un message assistant : ignorées.
 			}
