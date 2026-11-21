@@ -20,6 +20,8 @@ linters:
     - unparam
     - wrapcheck
   settings:
+    exhaustive:
+      default-signifies-exhaustive: true
     depguard:
       rules:
         # Hexagonal : le domaine ne dépend que des ports.

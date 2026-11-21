@@ -215,9 +215,10 @@ func (a *Agent) summarize(ctx context.Context, conv *ports.Conversation) error {
 
 // reply est la réponse complète du modèle à une requête.
 type reply struct {
-	text  strings.Builder
-	calls []ports.ToolCall
-	done  ports.Done
+	text     strings.Builder
+	calls    []ports.ToolCall
+	provider []ports.ProviderPart
+	done     ports.Done
 }
 
 func (r *reply) message() ports.Message {
@@ -227,6 +228,9 @@ func (r *reply) message() ports.Message {
 	}
 	for _, c := range r.calls {
 		parts = append(parts, ports.ToolCallPart(c))
+	}
+	for _, p := range r.provider {
+		parts = append(parts, p)
 	}
 	return ports.Message{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: parts}
 }
@@ -245,6 +249,8 @@ func (a *Agent) complete(ctx context.Context, conv ports.ConversationID, req por
 			a.hub.emit(conv, TextDelta(e))
 		case ports.ToolCall:
 			r.calls = append(r.calls, e)
+		case ports.ProviderData:
+			r.provider = append(r.provider, ports.ProviderPart(e))
 		case ports.Done:
 			r.done = e
 		case ports.Failure:

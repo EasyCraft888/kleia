@@ -82,7 +82,16 @@ type ImagePart struct {
 	Data      []byte
 }
 
+// ProviderPart transporte des données propres à un fournisseur (blocs de
+// raisonnement signés…), rejouées telles quelles par l'adaptateur qui les a
+// produites et ignorées par les autres.
+type ProviderPart struct {
+	Provider string
+	Data     json.RawMessage
+}
+
 func (TextPart) isPart()       {}
+func (ProviderPart) isPart()   {}
 func (ToolCallPart) isPart()   {}
 func (ToolResultPart) isPart() {}
 func (ImagePart) isPart()      {}
@@ -122,10 +131,18 @@ type Failure struct {
 	Retryable bool
 }
 
-func (TextDelta) isEvent() {}
-func (ToolCall) isEvent()  {}
-func (Done) isEvent()      {}
-func (Failure) isEvent()   {}
+// ProviderData transmet en fin de réponse des données propres au fournisseur,
+// à conserver dans le message sous forme de ProviderPart.
+type ProviderData struct {
+	Provider string
+	Data     json.RawMessage
+}
+
+func (TextDelta) isEvent()    {}
+func (ProviderData) isEvent() {}
+func (ToolCall) isEvent()     {}
+func (Done) isEvent()         {}
+func (Failure) isEvent()      {}
 
 // StopReason est la raison de l'arrêt de la génération.
 type StopReason string
@@ -136,6 +153,7 @@ const (
 	StopToolUse   StopReason = "tool_use"
 	StopMaxTokens StopReason = "max_tokens"
 	StopCancelled StopReason = "cancelled"
+	StopRefusal   StopReason = "refusal"
 )
 
 // Usage est la consommation de tokens d'une requête.
