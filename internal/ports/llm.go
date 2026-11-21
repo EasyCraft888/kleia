@@ -1,0 +1,152 @@
+package ports
+
+import (
+	"context"
+	"encoding/json"
+)
+
+// LLM est le port d'un fournisseur de modèle. Complete renvoie un flux
+// d'événements, fermé par l'adaptateur après un Done ou un Failure.
+type LLM interface {
+	Complete(ctx context.Context, req Request) (<-chan Event, error)
+	Capabilities() Capabilities
+}
+
+// Request est une requête neutre, indépendante du fournisseur.
+type Request struct {
+	Model       string
+	System      string
+	Messages    []Message
+	Tools       []ToolSpec
+	MaxTokens   int
+	Temperature *float64
+}
+
+// Role indique l'auteur d'un message.
+type Role string
+
+// Rôles possibles d'un message.
+const (
+	RoleUser      Role = "user"
+	RoleAssistant Role = "assistant"
+	RoleTool      Role = "tool"
+)
+
+// Origin indique la provenance du contenu d'un message. Un contenu externe est
+// encapsulé par l'adaptateur et rend la conversation contaminée.
+type Origin string
+
+// Provenances possibles d'un message.
+const (
+	OriginUser     Origin = "user"
+	OriginModel    Origin = "model"
+	OriginTool     Origin = "tool"
+	OriginExternal Origin = "external"
+)
+
+// Message est un message de l'historique, découpé en parties.
+type Message struct {
+	Role   Role
+	Parts  []Part
+	Origin Origin
+}
+
+// Part est une partie de message. L'interface est fermée : seules les
+// variantes de ce package l'implémentent.
+type Part interface{ isPart() }
+
+// TextPart est une partie texte.
+type TextPart struct {
+	Text string
+}
+
+// ToolCallPart est une demande d'appel d'outil émise par le modèle.
+type ToolCallPart struct {
+	ID   string
+	Name string
+	Args json.RawMessage
+}
+
+// ToolResultPart est le résultat d'un appel d'outil, renvoyé au modèle.
+// Untrusted est fixé par la Command, jamais par le handler de l'outil.
+type ToolResultPart struct {
+	CallID    string
+	Content   string
+	IsError   bool
+	Untrusted bool
+}
+
+// ImagePart est une image jointe à un message.
+type ImagePart struct {
+	MediaType string
+	Data      []byte
+}
+
+func (TextPart) isPart()       {}
+func (ToolCallPart) isPart()   {}
+func (ToolResultPart) isPart() {}
+func (ImagePart) isPart()      {}
+
+// ToolSpec décrit un outil tel qu'il est présenté au modèle.
+type ToolSpec struct {
+	Name        string
+	Description string
+	InputSchema json.RawMessage
+}
+
+// Event est un événement du flux renvoyé par Complete. L'interface est fermée.
+type Event interface{ isEvent() }
+
+// TextDelta est un morceau de texte, affiché au fil de l'eau.
+type TextDelta struct {
+	Text string
+}
+
+// ToolCall est une demande d'appel d'outil complète.
+type ToolCall struct {
+	ID   string
+	Name string
+	Args json.RawMessage
+}
+
+// Done termine le flux normalement.
+type Done struct {
+	Reason StopReason
+	Usage  Usage
+}
+
+// Failure termine le flux sur une erreur. Retryable indique qu'une nouvelle
+// tentative a des chances d'aboutir (réseau, limite de débit).
+type Failure struct {
+	Err       error
+	Retryable bool
+}
+
+func (TextDelta) isEvent() {}
+func (ToolCall) isEvent()  {}
+func (Done) isEvent()      {}
+func (Failure) isEvent()   {}
+
+// StopReason est la raison de l'arrêt de la génération.
+type StopReason string
+
+// Raisons d'arrêt possibles.
+const (
+	StopEndTurn   StopReason = "end_turn"
+	StopToolUse   StopReason = "tool_use"
+	StopMaxTokens StopReason = "max_tokens"
+	StopCancelled StopReason = "cancelled"
+)
+
+// Usage est la consommation de tokens d'une requête.
+type Usage struct {
+	InputTokens  int
+	OutputTokens int
+}
+
+// Capabilities décrit ce que sait faire un modèle.
+type Capabilities struct {
+	Tools         bool
+	Images        bool
+	ContextWindow int
+}
