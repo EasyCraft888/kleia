@@ -49,6 +49,11 @@ tasks:
       # -race exige cgo, absent par défaut sous Windows.
       - go test {{if ne OS "windows"}}-race {{end}}./...
 
+  test:acceptance:
+    desc: Lance les scénarios Gherkin de features/ (godog)
+    cmds:
+      - go test ./internal/acceptance/ -count=1 {{.CLI_ARGS}}
+
   lint:
     desc: Lance tous les linters
     cmds:

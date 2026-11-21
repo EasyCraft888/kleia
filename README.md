@@ -23,7 +23,8 @@ exécute les outils localement.
 task --list   # liste des tâches
 task dev      # lance l'application avec rechargement à chaud
 task build    # compile dans bin/
-task test     # tests
+task test     # tests (unitaires et scénarios Gherkin)
+task test:acceptance  # scénarios Gherkin Go seuls (features/)
 task lint     # analyse statique
 task check    # lint + tests + build, comme la CI
 ```
