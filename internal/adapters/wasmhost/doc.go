@@ -1,2 +1,3 @@
-// Package wasmhost héberge les plugins Wasm avec wazero : fonctions de l'hôte et capacités.
+// Package wasmhost runs WebAssembly modules in a sandbox that provides no
+// host functions, no WASI, and no sockets.
 package wasmhost
