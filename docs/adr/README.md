@@ -16,5 +16,6 @@ déclare « remplacée ».
 | [0008](0008-english-repository-language.md) | English as the repository language | Accepted |
 | [0009](0009-generated-forms-json-schema.md) | Generated forms from JSON Schema | Accepted |
 | [0010](0010-i18n-library.md) | i18next for the interface translations | Accepted |
+| [0011](0011-structured-tool-results.md) | Structured tool results for views | Accepted |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.

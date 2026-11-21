@@ -22,6 +22,7 @@ import { TooltipProvider } from '@/shared/ui/tooltip'
 import { Shell } from './shell/Shell'
 import { SidePanel } from './shell/SidePanel'
 import { MODULE_ICONS, Sidebar, type SidebarView } from './shell/Sidebar'
+import { renderToolResult } from './toolResults'
 
 function Empty() {
   const { t } = useTranslation()
@@ -185,6 +186,7 @@ export function App() {
             conversationId={activeId}
             createConversation={createConversationId}
             onConversationCreated={setActiveId}
+            renderToolResult={renderToolResult}
             onShowSources={() => {
               open({ kind: 'help', target: 'contenu-externe' })
             }}

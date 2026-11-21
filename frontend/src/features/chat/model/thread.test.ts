@@ -58,11 +58,27 @@ describe('thread', () => {
       currency: 'EUR',
       messages: [
         { role: 'user', text: 'hi', at: '2026-11-21T09:18:00Z' },
-        { role: 'assistant', text: 'ok', toolCalls: [{ id: '1', name: 'tasks.list', status: 'success', result: '4' }] },
+        {
+          role: 'assistant',
+          text: 'ok',
+          toolCalls: [{ id: '1', name: 'tasks.list', status: 'success', result: '4', data: { tasks: 4 } }],
+        },
       ],
     })
     expect(t.tainted).toBe(true)
     expect(t.turns[0]?.at?.toISOString()).toBe('2026-11-21T09:18:00.000Z')
-    expect(t.turns[1]?.toolCalls[0]).toMatchObject({ status: 'success', result: '4' })
+    expect(t.turns[1]?.toolCalls[0]).toMatchObject({ status: 'success', result: '4', data: { tasks: 4 } })
+  })
+
+  it('keeps the structured data of a finished call', () => {
+    let t = sent(EMPTY, 'search', new Date())
+    t = apply(t, ev('tool_call_started', { toolCall: { id: '1', name: 'websearch.search', args: '{}' } }))
+    t = apply(
+      t,
+      ev('tool_call_finished', {
+        toolCall: { id: '1', name: 'websearch.search', status: 'success', result: 'none', data: { results: [] } },
+      }),
+    )
+    expect(t.turns[1]?.toolCalls[0]).toMatchObject({ status: 'success', data: { results: [] } })
   })
 })

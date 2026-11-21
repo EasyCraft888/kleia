@@ -1,7 +1,9 @@
 // Package websearch is the built-in web search module (E9): its tool
 // websearch.search sends a query to the search provider behind the
 // ports.WebSearch port and gives the model a numbered list of results, each
-// with its title, source URL and snippet.
+// with its title, source URL and snippet. The same results go to the chat's
+// view as Output.Data (ADR 0011). Only results with a web link (http or
+// https, with a host) are kept, for both.
 //
 // The results are external content: the tool's output is untrusted, so the
 // conversation that reads it is tainted. The query leaves the machine: the
@@ -14,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/easycraft/kleia/internal/command"
@@ -103,7 +106,47 @@ func (h *Handler) Run(ctx context.Context, args json.RawMessage) (command.Output
 	if err != nil {
 		return command.Output{}, failure(ctx, err)
 	}
-	return command.Output{Text: format(in.Query, results)}, nil
+	kept := webResults(results)
+	data, err := json.Marshal(viewData{Results: kept})
+	if err != nil {
+		return command.Output{}, fmt.Errorf("websearch: view data: %w", err)
+	}
+	return command.Output{Text: format(in.Query, kept), Data: data}, nil
+}
+
+// viewResult is a result as the view receives it (ADR 0011).
+type viewResult struct {
+	Title   string `json:"title"`
+	URL     string `json:"url"`
+	Snippet string `json:"snippet"`
+}
+
+// viewData is the tool's Output.Data: {"results":[{title,url,snippet}]}.
+type viewData struct {
+	Results []viewResult `json:"results"`
+}
+
+// webResults keeps the results whose link is a web link (http or https, with
+// a host), each field on one line. The model and the view read the same list.
+func webResults(results []ports.WebResult) []viewResult {
+	kept := make([]viewResult, 0, len(results))
+	for _, r := range results {
+		link := oneLine(r.URL)
+		if !isWebLink(link) {
+			continue
+		}
+		kept = append(kept, viewResult{Title: oneLine(r.Title), URL: link, Snippet: oneLine(r.Snippet)})
+	}
+	return kept
+}
+
+func isWebLink(link string) bool {
+	u, err := url.Parse(link)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	return scheme == "http" || scheme == "https"
 }
 
 // failure is the error the model is told: a fixed text per port sentinel,
@@ -128,13 +171,13 @@ func failure(ctx context.Context, err error) error {
 // format writes the results as numbered blocks "n. <title>", "Source: <url>",
 // "<snippet>". Each field is kept on one line, so a result cannot forge
 // another one.
-func format(query string, results []ports.WebResult) string {
+func format(query string, results []viewResult) string {
 	if len(results) == 0 {
 		return fmt.Sprintf("No results for %s.", oneLine(query))
 	}
 	blocks := make([]string, 0, len(results))
 	for i, r := range results {
-		blocks = append(blocks, fmt.Sprintf("%d. %s\nSource: %s\n%s", i+1, oneLine(r.Title), oneLine(r.URL), oneLine(r.Snippet)))
+		blocks = append(blocks, fmt.Sprintf("%d. %s\nSource: %s\n%s", i+1, r.Title, r.URL, r.Snippet))
 	}
 	return strings.Join(blocks, "\n\n")
 }

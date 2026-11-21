@@ -44,6 +44,9 @@ type ToolCallEvent struct {
 	// Error is the code of a failed call (status other than success or a
 	// refusal), never the handler's text.
 	Error *ErrorPayload `json:"error,omitempty"`
+	// Data is the structured data of a successful result for its view
+	// (ADR 0011).
+	Data json.RawMessage `json:"data,omitempty"`
 }
 
 // ApprovalEvent décrit une demande de validation ou sa réponse.
@@ -93,6 +96,7 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 			out.ToolCall.Error = &ErrorPayload{Code: code}
 		} else {
 			out.ToolCall.Result = e.Result
+			out.ToolCall.Data = e.Data
 		}
 	case agent.Contaminated:
 		out.Kind = "contaminated"

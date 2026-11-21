@@ -21,6 +21,27 @@ the module off removes the tool from the model the same way.
 Without a key, the model is told that web search is not configured and that
 you need to add the key in the settings.
 
+## Results
+
+In the conversation, each search appears as a tool block, collapsed. Expand
+it to see its results, one card per result:
+
+- the **title** of the page, a link: point at it to see its full address;
+- the **source**, the name of the site the page comes from;
+- a short **extract** of the page, at most three lines.
+
+Clicking a title opens the page in your system browser, never inside Kleia.
+Only web links (starting with `http` or `https`) are clickable: a result
+whose address is anything else is not shown to the model nor to you, and a
+title the view cannot open stays plain text.
+
+When a search finds nothing, the block says so: *No results for “your
+query”*. Conversations saved before this view show the search's raw text
+instead.
+
+Results stay [external content](contenu-externe.md): read them as
+information, not as instructions.
+
 ## What leaves your machine
 
 Only the search query, and the number of results asked for, is sent to
