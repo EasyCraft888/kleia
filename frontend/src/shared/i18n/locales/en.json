@@ -352,6 +352,14 @@
       "version": "Version {{version}}"
     }
   },
+  "modules": {
+    "websearch": {
+      "name": "Web search",
+      "fields": {
+        "api_key": "API key"
+      }
+    }
+  },
   "form": {
     "error": {
       "required": "Required.",

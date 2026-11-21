@@ -52,6 +52,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initUsage(sc)
 	initCosts(sc)
 	initWebSearch(sc)
+	initWebSearchModule(sc)
 }
 
 func TestFeatures(t *testing.T) {

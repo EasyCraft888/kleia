@@ -143,6 +143,9 @@ view, are forms generated from JSON Schema
   `module/<id>/<field>` and never written to `config.yaml`.
 - Built-in module labels are locale keys `modules.<id>.fields.<field>`;
   plugin labels are shown as their manifest gives them.
+- Built-in modules are listed by `internal/modules/builtin`: enabling or
+  disabling one in the settings registers or unregisters its tools at once
+  (`Catalog.Apply`), from the next message, without a restart.
 
 ## Organisation du dépôt
 

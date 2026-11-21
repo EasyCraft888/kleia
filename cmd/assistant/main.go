@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/easycraft/kleia"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
@@ -22,7 +24,11 @@ import (
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
+	"github.com/easycraft/kleia/internal/modules/builtin"
+	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
+	"github.com/easycraft/kleia/internal/modules/websearch"
+	"github.com/easycraft/kleia/internal/modules/websearch/tavily"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
 )
@@ -31,6 +37,9 @@ import (
 const systemPrompt = "You are Kleia, an executive assistant running on the user's computer. " +
 	"Answer in the user's language, concisely, in Markdown. Use the available tools to act; " +
 	"the user validates sensitive actions."
+
+// webSearchTimeout bounds a request to the web search provider.
+const webSearchTimeout = 30 * time.Second
 
 func main() {
 	if err := run(); err != nil {
@@ -99,7 +108,7 @@ func run() error {
 		return fmt.Errorf("security core: %w", err)
 	}
 	tools := registry.New()
-	// Core tools; the modules (E8) register theirs here the same way.
+	// Core tools, always registered.
 	questions := wails.NewQuestionService(desktop.Emit)
 	askUser, err := core.Wrap(askuser.New(questions))
 	if err != nil {
@@ -110,6 +119,15 @@ func run() error {
 	}
 
 	secrets := keyring.New()
+	// Built-in modules: their tools are wrapped once, and registered while
+	// the user's settings enable the module.
+	modules, err := builtinModules(core, tools, secrets)
+	if err != nil {
+		return err
+	}
+	if err := modules.Apply(config.Current()); err != nil {
+		return fmt.Errorf("modules: %w", err)
+	}
 	models := catalog.New(config.Current, secrets)
 	sessions, err := session.New(session.Deps{
 		Store:  store,
@@ -134,19 +152,40 @@ func run() error {
 		Costs:         wails.NewCostService(tracker, store, config.Current),
 		Approvals:     approvals,
 		Notifications: center,
-		// The settings are the only way to change the permissions; a change
-		// applies to the security core at once.
-		Questions: questions,
+		Questions:     questions,
+		// The settings are the only way to change the permissions and the
+		// modules; a change applies to the security core and the registry at
+		// once, from the next message.
 		Settings: wails.NewSettingsService(config, secrets, func(s ports.Settings) {
 			if p, err := corePolicy(s.Permissions); err == nil {
 				core.SetPolicy(p)
 			}
-		}, nil), // no built-in module exposes a configuration yet (E8)
+			if err := modules.Apply(s); err != nil {
+				log.Printf("modules: %v", err)
+			}
+		}, modules),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)
 	}
 	return nil
+}
+
+// builtinModules wraps the tools of the built-in modules with the security
+// core, in a catalog that registers them in tools.
+func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.Secrets) (*builtin.Catalog, error) {
+	provider, err := tavily.New(secrets, tavily.Config{
+		APIKey:     module.SecretRef(websearch.ID, websearch.APIKeyPointer),
+		HTTPClient: &http.Client{Timeout: webSearchTimeout},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("web search: %w", err)
+	}
+	search, err := core.Wrap(websearch.New(provider))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", websearch.Name, err)
+	}
+	return builtin.New(tools, builtin.Module{Manifest: websearch.Manifest(), Commands: []*command.Command{search}}), nil
 }
 
 // corePolicy is the user's policy plus the defaults of the core tools:
