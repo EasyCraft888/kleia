@@ -15,7 +15,7 @@ are still in French (`# language: fr`) until epic E14 translates them.
 | `agent/` | agent loop, event stream, summary |
 | `fournisseurs/` | LLM adapters, replayed from `testdata/` |
 | `config/` | configuration, secrets, forbidden zones |
-| `email/` | email module: IMAP connection security, listing and reading |
+| `email/` | email module: IMAP connection security, listing and reading (E10-1); read and search tools over several accounts, through the agent (E10-2) |
 
 Each scenario carries the tag of the ticket it checks (`@E2-5`). Tags
 excluded by default: `@wip`, `@coffre-systeme`, `@reseau`.

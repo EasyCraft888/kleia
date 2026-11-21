@@ -204,6 +204,7 @@ func (s *SettingsService) SaveModuleConfig(ctx context.Context, id string, confi
 	if settings.Modules == nil {
 		settings.Modules = map[string]ports.ModuleConfig{}
 	}
-	settings.Modules[id] = ports.ModuleConfig{Enabled: enabled, Config: clean}
+	// The accounts have their own settings (ADR 0012): kept as they are.
+	settings.Modules[id] = ports.ModuleConfig{Enabled: enabled, Config: clean, Accounts: settings.Modules[id].Accounts}
 	return s.save(settings)
 }

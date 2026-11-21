@@ -647,7 +647,7 @@ Prise de notes stockées localement, recherche dans les notes.
 
 ### 3. Emails
 
-Lire, chercher et envoyer des emails. IMAP/SMTP au départ, Gmail et Outlook ensuite, derrière un port dédié.
+Lire, chercher et envoyer des emails, sur plusieurs comptes à la fois. Dès la V0 : IMAP/SMTP, Gmail, Outlook et l'application de messagerie installée, derrière un port dédié.
 
 ### 4. Fichiers
 

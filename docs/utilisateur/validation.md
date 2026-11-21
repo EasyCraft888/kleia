@@ -15,6 +15,15 @@ un plugin ne peut le changer.
 Les modules sont livrés avec des réglages prudents. Un outil de plugin est
 toujours « à confirmer » tant que vous n'avez rien changé.
 
+## Defaults of the built-in tools
+
+- `email.list`, `email.search` and `email.read` only read your mail and never
+  mark a message as read: they run automatically, even in a conversation
+  with external content. What they return is external content: the
+  conversation is then treated as such.
+- A rule of yours always wins: `email.read` set to "Ask" asks before every
+  read.
+
 ## Accepter ou refuser
 
 Quand une action est « à confirmer », une fenêtre la décrit : l'outil, ses
