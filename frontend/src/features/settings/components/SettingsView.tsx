@@ -73,6 +73,7 @@ export function SettingsView({ initialSection = 'general' }: SettingsViewProps) 
             onDefaultModel={(name) => void run(() => saveSettings.defaultModel(name))}
             onSaveKey={(id, key) => run(() => saveSettings.providerKey(id, key))}
             onSaveModels={(id, list) => run(() => saveSettings.providerModels(id, list))}
+            onSaveAddress={(id, url) => run(() => saveSettings.providerURL(id, url))}
           />
         )
         break

@@ -71,7 +71,10 @@ func TestProvidersAndKeys(t *testing.T) {
 	ctx := context.Background()
 	svc, store, secrets, _ := newSettings(t)
 	v := svc.Get(ctx)
-	if len(v.Providers) != 3 || v.Providers[0].Configured || !v.Providers[2].Local || v.Providers[2].KeyRequired {
+	openaiProvider := v.Providers[1]
+	lmstudio := v.Providers[3]
+	ollama := v.Providers[4]
+	if len(v.Providers) != 5 || v.Providers[0].Configured || openaiProvider.ID != "openai" || openaiProvider.BaseURL != "https://api.openai.com/v1" || !openaiProvider.KeyRequired || openaiProvider.Local || !lmstudio.Local || lmstudio.KeyRequired || ollama.ID != "ollama" || ollama.BaseURL != "http://localhost:11434/v1" || !ollama.Local || ollama.KeyRequired {
 		t.Fatalf("providers %+v", v.Providers)
 	}
 	if err := svc.SaveProviderKey(ctx, "anthropic", "sk-ant-api03-abcdefgh7f3a"); err != nil {
@@ -99,6 +102,47 @@ func TestProvidersAndKeys(t *testing.T) {
 	cur := store.Current()
 	if cur.DefaultModel != "lmstudio/qwen3-32b" || len(cur.Providers) != 2 || len(cur.Providers[1].Models) != 1 {
 		t.Errorf("settings %+v", cur)
+	}
+}
+
+func TestSaveProviderURL(t *testing.T) {
+	svc, store, _, _ := newSettings(t)
+	if err := svc.SaveProviderURL("ollama", "http://192.168.1.8:11434/v1/"); err != nil {
+		t.Fatal(err)
+	}
+	p := store.Current().Providers
+	if len(p) != 1 || p[0].ID != "ollama" || p[0].BaseURL != "http://192.168.1.8:11434/v1" || !p[0].Local {
+		t.Fatalf("config %+v", p)
+	}
+	if code(svc.SaveProviderURL("ollama", "nas:11434")) != errcode.SettingsInvalidURL {
+		t.Error("invalid address accepted")
+	}
+	if store.Current().Providers[0].BaseURL != "http://192.168.1.8:11434/v1" {
+		t.Error("invalid address was saved")
+	}
+	if code(svc.SaveProviderURL("ollama", "")) != errcode.SettingsInvalidURL {
+		t.Error("empty address accepted for an OpenAI-compatible provider")
+	}
+	if code(svc.SaveProviderURL("mystery", "http://localhost:1")) != errcode.SettingsUnknownProvider {
+		t.Error("unknown provider accepted")
+	}
+}
+
+func TestOpenAIKeyEnablesTheProvider(t *testing.T) {
+	ctx := context.Background()
+	svc, store, secrets, _ := newSettings(t)
+	if err := svc.SaveProviderKey(ctx, "openai", "sk-proj-abcdefghij7f3a"); err != nil {
+		t.Fatal(err)
+	}
+	if secrets["provider/openai"] != "sk-proj-abcdefghij7f3a" {
+		t.Errorf("secret %v", secrets)
+	}
+	p := store.Current().Providers
+	if len(p) != 1 || p[0].ID != "openai" || p[0].Kind != "openai" || p[0].BaseURL != "https://api.openai.com/v1" || p[0].APIKey != "provider/openai" {
+		t.Errorf("config %+v", p)
+	}
+	if got := svc.Get(ctx).Providers[0]; !got.Configured || got.KeyMasked != "sk-proj-••••7f3a" {
+		t.Errorf("view %+v", got)
 	}
 }
 

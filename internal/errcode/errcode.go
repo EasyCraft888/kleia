@@ -45,6 +45,8 @@ const (
 	SettingsInvalidBudget Code = "settings.invalid_budget"
 	// SettingsInvalidFolder: an allowed folder is empty.
 	SettingsInvalidFolder Code = "settings.invalid_folder"
+	// SettingsInvalidURL: a provider address is not an http or https URL.
+	SettingsInvalidURL Code = "settings.invalid_url"
 	// SettingsUnknownProvider: the provider {id} is not configured.
 	SettingsUnknownProvider Code = "settings.unknown_provider"
 	// SettingsUnknownModule: the module {id} does not exist.
@@ -78,7 +80,7 @@ func Catalogue() []Code {
 		Internal, Cancelled, AgentTurnLimit, AgentBusy, ModelFailed, ModelNotConfigured,
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
-		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsUnknownProvider,
+		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth,
 	}

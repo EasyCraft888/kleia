@@ -18,16 +18,19 @@ export interface ProvidersSectionProps {
   onDefaultModel: (name: string) => void
   onSaveKey: (id: string, key: string) => Promise<boolean>
   onSaveModels: (id: string, models: string[]) => Promise<boolean>
+  onSaveAddress: (id: string, url: string) => Promise<boolean>
 }
 
 function ProviderCard({
   provider,
   onSaveKey,
   onSaveModels,
+  onSaveAddress,
 }: {
   provider: ProviderView
   onSaveKey: ProvidersSectionProps['onSaveKey']
   onSaveModels: ProvidersSectionProps['onSaveModels']
+  onSaveAddress: ProvidersSectionProps['onSaveAddress']
 }) {
   const { t } = useTranslation()
   const name = providerName(provider.id)
@@ -36,6 +39,7 @@ function ProviderCard({
   const [replacing, setReplacing] = useState(false)
   const [key, setKey] = useState('')
   const [models, setModels] = useState((provider.models ?? []).join('\n'))
+  const [address, setAddress] = useState(provider.baseUrl ?? '')
   const count = (provider.models ?? []).length
   const state = !connected
     ? t('settings.providers.notConfigured')
@@ -104,11 +108,35 @@ function ProviderCard({
               )}
             </form>
           ))}
-        {provider.local && provider.baseUrl !== undefined && (
-          <div className="flex items-center gap-2 text-[12px]">
-            <span className="text-muted-foreground">{t('settings.providers.address')}</span>
-            <code className="font-mono">{provider.baseUrl}</code>
-          </div>
+        {provider.baseUrl !== undefined && provider.baseUrl !== '' && (
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const next = address.trim().replace(/\/+$/, '')
+              void onSaveAddress(provider.id, next).then((ok) => {
+                if (ok) {
+                  setAddress(next)
+                }
+              })
+            }}
+          >
+            <Label htmlFor={`address-${provider.id}`} className="shrink-0">
+              {t('settings.providers.address')}
+            </Label>
+            <Input
+              id={`address-${provider.id}`}
+              className="min-w-0 flex-1 font-mono text-[12px]"
+              value={address}
+              spellCheck={false}
+              onChange={(e) => {
+                setAddress(e.target.value)
+              }}
+            />
+            <Button type="submit" size="sm" disabled={address.trim().replace(/\/+$/, '') === ''}>
+              {t('settings.providers.saveAddress')}
+            </Button>
+          </form>
         )}
         <Label htmlFor={`models-${provider.id}`}>{t('settings.providers.models')}</Label>
         <Textarea
@@ -142,6 +170,7 @@ export function ProvidersSection({
   onDefaultModel,
   onSaveKey,
   onSaveModels,
+  onSaveAddress,
 }: ProvidersSectionProps) {
   const { t } = useTranslation()
   const value = (m: ModelEntry) => `${m.provider}/${m.model}`
@@ -173,7 +202,13 @@ export function ProvidersSection({
       </div>
       <div className="grid gap-3">
         {providers.map((p) => (
-          <ProviderCard key={p.id} provider={p} onSaveKey={onSaveKey} onSaveModels={onSaveModels} />
+          <ProviderCard
+            key={p.id}
+            provider={p}
+            onSaveKey={onSaveKey}
+            onSaveModels={onSaveModels}
+            onSaveAddress={onSaveAddress}
+          />
         ))}
       </div>
     </div>

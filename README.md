@@ -2,7 +2,7 @@
 
 Assistant de bureau jouant le rôle d'assistante de direction : notes, tâches,
 emails, fichiers, recherche web et interfaces générées à la volée. Kleia se
-connecte à plusieurs modèles (Claude, OpenRouter, LM Studio en local) et
+connecte à plusieurs modèles (Claude, OpenAI, OpenRouter, LM Studio et Ollama en local) et
 exécute les outils localement.
 
 - Backend : Go, architecture hexagonale (ports et adaptateurs).

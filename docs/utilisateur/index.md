@@ -6,8 +6,8 @@ range vos fichiers et cherche sur le web.
 
 ## Comment Kleia agit
 
-Kleia s'appuie sur un modèle d'IA (Claude, un modèle via OpenRouter ou un
-modèle local avec LM Studio). Le modèle ne fait que **proposer** des actions :
+Kleia s'appuie sur un modèle d'IA (Claude, OpenAI, un modèle via OpenRouter ou
+un modèle local avec LM Studio ou Ollama). Le modèle ne fait que **proposer** des actions :
 c'est l'application, sur votre machine, qui les exécute.
 
 - Vos fichiers ne quittent votre ordinateur que si leur contenu est envoyé au

@@ -46,12 +46,15 @@ func TestKeyringReadWrite(t *testing.T) {
 func TestEnvironmentFallback(t *testing.T) {
 	gokeyring.MockInit()
 	ctx := context.Background()
-	s := &Store{lookupEnv: env(map[string]string{"KLEIA_SECRET_EMAIL_PERSO": "mdp", "OPENROUTER_API_KEY": "sk-or"})}
+	s := &Store{lookupEnv: env(map[string]string{"KLEIA_SECRET_EMAIL_PERSO": "mdp", "OPENROUTER_API_KEY": "sk-or", "OPENAI_API_KEY": "sk-proj"})}
 	if v, _ := s.Get(ctx, "email/perso"); v != "mdp" {
 		t.Errorf("KLEIA_SECRET_… : %q", v)
 	}
 	if v, _ := s.Get(ctx, "provider/openrouter"); v != "sk-or" {
 		t.Errorf("variable usuelle : %q", v)
+	}
+	if v, _ := s.Get(ctx, "provider/openai"); v != "sk-proj" {
+		t.Errorf("OPENAI_API_KEY : %q", v)
 	}
 	// Le coffre-fort a priorité sur l'environnement.
 	_ = s.Set(ctx, "provider/openrouter", "depuis-le-coffre")

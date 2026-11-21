@@ -40,6 +40,7 @@ const backend = vi.hoisted(() => {
       SaveDefaultModel: record('defaultModel'),
       SaveProviderModels: record('providerModels'),
       SaveProviderKey: record('providerKey'),
+      SaveProviderURL: record('providerURL'),
       Modules: () => Promise.resolve(state.modules),
       SaveModuleConfig: () =>
         state.moduleError === undefined
@@ -87,11 +88,21 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
               keyRequired: true,
               keyMasked: masked,
             },
+            { id: 'openai', kind: 'openai', baseUrl: 'https://api.openai.com/v1', local: false, models: [], configured: false, keyRequired: true },
             { id: 'openrouter', kind: 'openai', local: false, models: [], configured: false, keyRequired: true },
             {
               id: 'lmstudio',
               kind: 'openai',
               baseUrl: 'http://localhost:1234/v1',
+              local: true,
+              models: [],
+              configured: false,
+              keyRequired: false,
+            },
+            {
+              id: 'ollama',
+              kind: 'openai',
+              baseUrl: 'http://localhost:11434/v1',
               local: true,
               models: [],
               configured: false,
@@ -138,6 +149,21 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     Then('the key of {string} is sent to the keychain', async (_ctx, id: string) => {
       await waitFor(() => {
         expect(saved('providerKey')).toEqual([[id, 'sk-or-v1-secret']])
+      })
+    })
+  })
+
+  Scenario('override a provider address', ({ When, And, Then }) => {
+    When('I open the section {string}', openSection)
+    And('I set the address of {string} to {string}', async (_ctx, name: string, url: string) => {
+      const input = within(card(name)).getByLabelText('Address')
+      await userEvent.clear(input)
+      await userEvent.type(input, url)
+      await userEvent.click(within(card(name)).getByRole('button', { name: 'Save the address' }))
+    })
+    Then('the address of {string} is saved as {string}', async (_ctx, id: string, url: string) => {
+      await waitFor(() => {
+        expect(saved('providerURL')).toEqual([[id, url]])
       })
     })
   })

@@ -37,6 +37,7 @@ export default withMermaid(
         { text: 'Développement', link: '/guide/demarrage', activeMatch: '/guide/' },
         { text: 'Conception', link: '/conception/specifications', activeMatch: '/conception/' },
         { text: 'ADR', link: '/adr/', activeMatch: '/adr/' },
+        { text: 'Audits', link: '/audit/', activeMatch: '/audit/' },
       ],
 
       sidebar: {
@@ -57,6 +58,15 @@ export default withMermaid(
             items: [
               { text: 'Spécifications fonctionnelles', link: '/conception/specifications' },
               { text: 'Design brief', link: '/conception/design-brief' },
+            ],
+          },
+        ],
+        '/audit/': [
+          {
+            text: 'Audits',
+            items: [
+              { text: 'Index', link: '/audit/' },
+              { text: '2026-11-21 – Architecture and security', link: '/audit/2026-11-21-architecture-security' },
             ],
           },
         ],

@@ -2,12 +2,14 @@ package wails
 
 import (
 	"context"
+	"net/url"
 	"slices"
 	"strings"
 
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/modules/providers/openai"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -66,8 +68,10 @@ type SettingsView struct {
 // knownProviders are offered even before they are configured.
 var knownProviders = []ports.ProviderConfig{
 	{ID: "anthropic", Kind: "anthropic", APIKey: "provider/anthropic"}, //nolint:gosec // G101: a keychain reference, never the key
-	{ID: "openrouter", Kind: "openai", BaseURL: "https://openrouter.ai/api/v1", APIKey: "provider/openrouter"},
-	{ID: "lmstudio", Kind: "openai", BaseURL: "http://localhost:1234/v1", Local: true},
+	{ID: "openai", Kind: "openai", BaseURL: openai.APIURL, APIKey: "provider/openai"},
+	{ID: "openrouter", Kind: "openai", BaseURL: openai.OpenRouterURL, APIKey: "provider/openrouter"},
+	{ID: "lmstudio", Kind: "openai", BaseURL: openai.LMStudioURL, Local: true},
+	{ID: "ollama", Kind: "openai", BaseURL: openai.OllamaURL, Local: true},
 }
 
 // SettingsService is the only way to change the settings from the
@@ -254,6 +258,43 @@ func (s *SettingsService) SaveProviderModels(id string, models []string) error {
 		}
 	}
 	return s.save(settings)
+}
+
+// SaveProviderURL replaces a provider's address. An OpenAI-compatible
+// provider needs one; an empty address clears an Anthropic override.
+// The provider is enabled.
+func (s *SettingsService) SaveProviderURL(id, raw string) error {
+	settings := s.store.Current()
+	p, err := s.provider(&settings, id)
+	if err != nil {
+		return err
+	}
+	base, err := normalizeBaseURL(raw)
+	if err != nil {
+		return fail(err)
+	}
+	if p.Kind == "openai" && base == "" {
+		return fail(errcode.New(errcode.SettingsInvalidURL))
+	}
+	p.BaseURL = base
+	return s.save(settings)
+}
+
+// normalizeBaseURL accepts an absolute http or https URL, or an empty
+// string. A trailing slash and a fragment are dropped. Credentials in the
+// URL are refused: they would be written into the configuration file.
+func normalizeBaseURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
+		return "", errcode.New(errcode.SettingsInvalidURL)
+	}
+	u.Fragment = ""
+	u.Path = strings.TrimRight(u.Path, "/")
+	return u.String(), nil
 }
 
 // SaveProviderKey writes a provider's API key to the system keychain; the

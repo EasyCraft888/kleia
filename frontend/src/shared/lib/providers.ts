@@ -4,6 +4,7 @@ const NAMES: Record<string, string> = {
   anthropic: 'Anthropic',
   openrouter: 'OpenRouter',
   lmstudio: 'LM Studio',
+  ollama: 'Ollama',
   openai: 'OpenAI',
 }
 
