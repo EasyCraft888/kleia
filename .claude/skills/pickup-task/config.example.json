@@ -1,11 +1,11 @@
 {
-  "_comment": "Modèle. La config réelle est .claude/board.json. Le tableau EST le dépôt GitHub : une issue par tâche, les statuts en labels, le fil de la tâche en commentaires, les dépendances dans un marqueur du corps. C'est la SEULE source de vérité — il n'y a pas de backlog markdown, pas de fichier d'état, rien à synchroniser. Le corps de l'issue est du contenu authored : les skills y ajoutent des commentaires et le marqueur de dépendances, jamais autre chose.",
+  "_comment": "Template. The real config is .claude/board.json. The board IS the GitHub repo: one issue per task, statuses as labels, the task's thread as comments, dependencies in a marker in the body. It is the ONLY source of truth — no markdown backlog, no state file, nothing to sync. The issue body is authored content: skills add comments and the dependency marker to it, never anything else.",
   "board": "github-issues",
   "repo": "owner/repo",
   "product": {
-    "_comment": "Ce que les agents (senior-pm, tech-lead, qa-analyst, coder, pr-reviewer) et les skills doivent savoir du dépôt pour ne rien deviner. 'summary' : le produit en une phrase. 'context' : les documents qui font foi, à relire avant de trancher. 'decisions' : où consigner une nouvelle décision d'architecture. 'acceptance' : où vivent les scénarios Gherkin.",
-    "name": "MonProduit",
-    "summary": "Le produit en une phrase : pour qui, quoi, sur quelle pile.",
+    "_comment": "What the agents (senior-pm, tech-lead, qa-analyst, coder, pr-reviewer) and the skills must know about the repo so they guess nothing. 'summary': the product in one sentence. 'context': the authoritative documents, to reread before deciding. 'decisions': where to record a new architecture decision. 'acceptance': where the Gherkin scenarios live. The 'acceptance' values are plain paths or globs (a frontend .feature lives next to its component).",
+    "name": "MyProduct",
+    "summary": "The product in one sentence: for whom, what, on which stack.",
     "context": [
       "README.md",
       "docs/"
@@ -16,23 +16,23 @@
     }
   },
   "commands": {
-    "_comment": "Les commandes du dépôt, à lancer depuis la racine du worktree (`cd \"$WT\" && <cmd>`). 'check' est le portail avant commit/PR — le même que la CI. 'acceptance' accepte un chemin ou un filtre en argument.",
-    "install": "<installation des dépendances>",
-    "check": "<portail complet, comme la CI>",
-    "test": "<tous les tests>",
-    "acceptance": "<scénarios Gherkin, accepte un chemin>",
+    "_comment": "The repo's commands, run from the worktree root (`cd \"$WT\" && <cmd>`). 'check' is the gate before commit/PR — the same as the CI. 'acceptance' accepts a path or a filter as argument.",
+    "install": "<install dependencies>",
+    "check": "<full gate, same as CI>",
+    "test": "<all tests>",
+    "acceptance": "<Gherkin scenarios, accepts a path>",
     "lint": "<lint>",
     "format": "<format>",
-    "dev": "<lancer l'app>",
+    "dev": "<run the app>",
     "build": "<build>"
   },
   "labels": {
-    "_comment": "Préfixes des labels qui portent l'état, créés par `board.sh bootstrap`. 'awaitingHuman' est lu par le calcul de la file (verdict attente-humain) : posé par un commentaire 'cadrage-attente', retiré par un commentaire 'human'. 'marker' préfixe le commentaire HTML qui porte les dépendances dans le corps de l'issue.",
+    "_comment": "Prefixes of the labels that carry state, created by `board.sh bootstrap`. 'awaitingHuman' is read by the queue computation (awaiting-human verdict): set by a 'framing-pending' comment, removed by a 'human' comment. 'marker' prefixes the HTML comment that carries the dependencies in the issue body.",
     "status": "status:",
     "epic": "epic:",
     "size": "size:",
     "priority": "priority:",
-    "awaitingHuman": "attente-humain",
+    "awaitingHuman": "awaiting-human",
     "marker": "backlog",
     "exclude": [
       "epic",
@@ -40,9 +40,9 @@
     ]
   },
   "project": {
-    "_comment": "Le tableau Projects v2 est une PROJECTION du dépôt, jamais une source de vérité : les labels des issues font foi, la colonne suit — exactement comme le statut d'un nœud se dérive au lieu de se stocker. board.sh replace la carte à chaque écriture ; `project.sh sync` répare la dérive en une lecture. 'terminal' liste les colonnes qui appartiennent à l'humain : le skill n'y écrit jamais et n'en sort jamais une carte. 'order' est la disposition des colonnes, créée/complétée par `project.sh bootstrap`.",
+    "_comment": "The Projects v2 board is a PROJECTION of the repo, never a source of truth: the issues' labels are authoritative, the column follows — a derived status is computed, not stored. board.sh moves the card at every write; `project.sh sync` repairs drift in one read. 'terminal' lists the columns that belong to the human: the skill never writes into them and never moves a card out. 'order' is the column layout, created/completed by `project.sh bootstrap`.",
     "enabled": true,
-    "owner": "mon-login-github",
+    "owner": "my-github-login",
     "number": 1,
     "fields": {
       "status": "Status",
@@ -68,9 +68,9 @@
     "terminal": []
   },
   "assignee": {
-    "login": "mon-login-github",
-    "name": "Moi",
-    "email": "moi@exemple.dev"
+    "login": "my-github-login",
+    "name": "Me",
+    "email": "me@example.dev"
   },
   "branch": {
     "default": "feat",
@@ -82,7 +82,7 @@
     }
   },
   "worktree": {
-    "_comment": "Isolation par git worktree : la tâche prise est implémentée dans son propre checkout sous 'dir', jamais dans le checkout principal. Deux agents sur la même machine ne se disputent alors ni l'index, ni le HEAD, ni node_modules. 'copy' ne doit lister que des fichiers IGNORÉS par git (un fichier suivi copié rendrait le worktree sale). 'postCreate' tourne dans le worktree, à la création seulement. 'removeAfterPr' : le worktree est supprimé une fois la PR poussée — jamais s'il reste du travail non poussé.",
+    "_comment": "Isolation through git worktree: the claimed task is implemented in its own checkout under 'dir', never in the main checkout. Two agents on the same machine then fight over neither the index, nor HEAD, nor installed dependencies. 'copy' must list only files IGNORED by git (a copied tracked file would make the worktree dirty). 'postCreate' runs in the worktree, at creation only. 'removeAfterPr': the worktree is removed once the PR is pushed — never if unpushed work remains.",
     "enabled": true,
     "dir": ".claude/worktrees",
     "copy": [
@@ -90,7 +90,7 @@
       ".env.local"
     ],
     "postCreate": [
-      "<installation des dépendances, cf. .commands.install>"
+      "<install dependencies, see .commands.install>"
     ],
     "removeAfterPr": true
   },
@@ -98,14 +98,14 @@
     "base": "main",
     "draft": false,
     "stacked": true,
-    "_comment": "closesKeyword: le mot-clé qui ferme l'issue au merge. GitHub ne l'applique que sur une PR mergée dans la branche par défaut — une PR empilée ne ferme rien tant que sa base n'est pas redescendue sur main. La réconciliation reste le filet.",
+    "_comment": "closesKeyword: the keyword that closes the issue on merge. GitHub only applies it on a PR merged into the default branch — a stacked PR closes nothing until its base comes down onto main. Reconciliation (§2) stays the safety net.",
     "closesKeyword": "Closes"
   },
   "drain": {
     "maxTasksPerSession": 3
   },
   "cache": {
-    "_comment": "Le tableau tient en un seul 'gh issue list'. Cache court pour ne pas le relire dix fois dans la même étape ; toute écriture l'invalide.",
+    "_comment": "The whole board fits in one 'gh issue list'. It is cached a few seconds so it isn't reread ten times in the same step; every write invalidates it.",
     "ttlSeconds": 45
   }
 }

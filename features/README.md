@@ -1,17 +1,20 @@
-# Scénarios d'acceptation
+# Acceptance scenarios
 
-Scénarios Gherkin, en français (`# language: fr`), qui décrivent les critères
-d'acceptation des tickets. Ils sont joués par `internal/acceptance` avec
-godog : voir l'[ADR 0007](../docs/adr/0007-strategie-de-tests.md) et le
-[guide de contribution](../docs/guide/contribuer.md#ecrire-des-tests).
+Gherkin scenarios describing the tickets' acceptance criteria. They are run
+by `internal/acceptance` with godog: see
+[ADR 0007](../docs/adr/0007-strategie-de-tests.md) and the
+[contributing guide](../docs/guide/contribuer.md#writing-tests).
 
-| Dossier | Domaine |
+New scenarios are written in English (`# language: en`, see
+[ADR 0008](../docs/adr/0008-english-repository-language.md)); existing ones
+are still in French (`# language: fr`) until epic E14 translates them.
+
+| Folder | Domain |
 | --- | --- |
-| `securite/` | Command, validation des arguments, politique, contamination, registre |
-| `agent/` | boucle de l'agent, flux d'événements, résumé |
-| `fournisseurs/` | adaptateurs LLM, rejoués depuis `testdata/` |
-| `config/` | configuration, secrets, zones interdites |
-| `persistance/` | conversations, recherche, journal, consommation (SQLite) |
+| `securite/` | Command, argument validation, policy, contamination, registry |
+| `agent/` | agent loop, event stream, summary |
+| `fournisseurs/` | LLM adapters, replayed from `testdata/` |
+| `config/` | configuration, secrets, forbidden zones |
 
-Chaque scénario porte le tag du ticket qu'il vérifie (`@E2-5`). Tags exclus
-par défaut : `@wip`, `@coffre-systeme`, `@reseau`.
+Each scenario carries the tag of the ticket it checks (`@E2-5`). Tags
+excluded by default: `@wip`, `@coffre-systeme`, `@reseau`.

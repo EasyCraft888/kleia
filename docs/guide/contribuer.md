@@ -1,111 +1,123 @@
-# Contribuer
+# Contributing
 
-## Tickets et commits
+## Language
 
-Le travail est découpé en tickets : un ticket
-`E<épic>-<ticket>` est une tranche livrable et testable. Les messages de
-commit suivent [Conventional Commits](https://www.conventionalcommits.org),
-en français, avec le ticket comme portée :
+Everything in the repository is written in English: file and folder names,
+identifiers, comments, documentation, Gherkin scenarios, commit messages,
+issues and pull requests. User-facing strings live in the frontend locale
+files (`en` source, `fr` translation) and the backend returns error codes,
+never text. See [ADR 0008](../adr/0008-english-repository-language.md).
+
+Some existing content is still in French; epic E14 translates it area by
+area. Don't translate it as a side effect of an unrelated change.
+
+## Tickets and commits
+
+Work is split into tickets: a ticket `E<epic>-<ticket>` is a deliverable,
+testable slice. Commit messages follow
+[Conventional Commits](https://www.conventionalcommits.org), in English, with
+the ticket as scope:
 
 ```text
-feat(E4-2): adaptateur compatible OpenAI
-test(E3-1): faux LLM scénarisé
-docs(E1-7): premiers ADR
+feat(E4-2): OpenAI-compatible adapter
+test(E3-1): scripted fake LLM
+docs(E1-7): first ADRs
 ```
 
-## Avant d'ouvrir une pull request
+## Before opening a pull request
 
 ```sh
 task check
 ```
 
-La CI (`.github/workflows/ci.yml`) lance lint, tests et build sur Linux,
-macOS et Windows, puis construit ce site. Le statut `ci-ok` agrège le tout et
-peut être rendu obligatoire sur `main` avec
-`.github/setup-branch-protection.sh <propriétaire/dépôt>`.
+CI (`.github/workflows/ci.yml`) runs lint, tests and build on Linux, macOS
+and Windows, then builds this site. The `ci-ok` status aggregates all of it
+and can be made required on `main` with
+`.github/setup-branch-protection.sh <owner/repo>`.
 
-## Écrire des tests
+## Writing tests
 
-Deux niveaux de tests, décrits dans
-l'[ADR 0007](../adr/0007-strategie-de-tests.md) :
+Two levels of tests, described in
+[ADR 0007](../adr/0007-strategie-de-tests.md):
 
-- les **tests unitaires**, à côté du code (`_test.go`, `*.test.ts(x)`),
-  couvrent les cas limites ;
-- les **scénarios d'acceptation**, en Gherkin et en français, décrivent les
-  critères d'acceptation des tickets.
+- **unit tests**, next to the code (`_test.go`, `*.test.ts(x)`), cover edge
+  cases;
+- **acceptance scenarios**, in Gherkin, describe the tickets' acceptance
+  criteria.
 
-Un ticket n'est terminé que si ses critères d'acceptation sont décrits par
-des scénarios.
+A ticket is done only when its acceptance criteria are described by
+scenarios.
 
-### Scénarios côté Go
+### Go scenarios
 
-Les fichiers `.feature` sont dans `features/`, un dossier par domaine
-(`securite/`, `agent/`, `fournisseurs/`, `config/`). Chaque scénario porte le
-tag de son ticket :
+`.feature` files live in `features/`, one folder per domain. Each scenario
+carries its ticket's tag. New scenarios are written in English (existing
+ones are still in French until E14):
 
 ```gherkin
-# language: fr
-Fonctionnalité: Règle de contamination
+# language: en
+Feature: Contamination rule
 
   @E2-5
-  Scénario: un outil à effet de bord redevient « à confirmer »
-    Étant donné une règle "files.*" au niveau "auto"
+  Scenario: a tool with side effects goes back to "confirm"
+    Given a rule "files.*" at level "auto"
     ...
 ```
 
-Les étapes sont dans `internal/acceptance`, avec un fichier par domaine. Elles
-pilotent le cœur par les ports et réutilisent les doublures existantes
-(`commandtest`, `llmtest`, réponses enregistrées).
+Steps live in `internal/acceptance`, one file per domain. They drive the core
+through its ports and reuse the existing test doubles (`commandtest`,
+`llmtest`, recorded responses).
 
 ```sh
-task test:acceptance                                   # tous les scénarios
-go test ./internal/acceptance/ -godog.tags=@E2-5       # un ticket
-go test ./internal/acceptance/ -godog.tags=@wip        # scénarios en attente
+task test:acceptance                                   # all scenarios
+go test ./internal/acceptance/ -godog.tags=@E2-5       # one ticket
+go test ./internal/acceptance/ -godog.tags=@wip        # pending scenarios
 ```
 
-Une étape non définie fait échouer la suite. Les tags `@wip` (ticket non
-livré), `@coffre-systeme` et `@reseau` sont exclus par défaut : la CI
-n'utilise ni le réseau ni le coffre-fort du système.
+An undefined step fails the suite. The tags `@wip` (ticket not delivered),
+`@coffre-systeme` and `@reseau` are excluded by default: CI uses neither the
+network nor the system keychain.
 
-### Scénarios côté frontend
+### Frontend scenarios
 
-Les fichiers `.feature` sont rangés à côté du code qu'ils décrivent
-(`src/features/<feature>/<comportement>.feature`), avec leurs étapes dans
-`<comportement>.feature.test.tsx`. Les composants sont rendus avec Testing
-Library dans jsdom ; `pnpm test` lance l'ensemble.
+`.feature` files sit next to the code they describe
+(`src/features/<feature>/<behaviour>.feature`), with their steps in
+`<behaviour>.feature.test.tsx`. Components are rendered with Testing Library
+in jsdom; `pnpm test` runs everything.
 
-## Documenter une décision
+## Recording a decision
 
-Une décision d'architecture s'écrit dans un ADR : copier une fiche de
-`docs/adr/` avec le numéro suivant, puis l'ajouter à
-[l'index](../adr/README.md) et à la barre latérale dans
-`docs/.vitepress/config.mts`. Une décision acceptée n'est pas réécrite : une
-nouvelle fiche la déclare « remplacée ».
+An architecture decision is written as an ADR: copy a record from
+`docs/adr/` with the next number, then add it to
+[the index](../adr/README.md) and to the sidebar in
+`docs/.vitepress/config.mts`. An accepted decision is not rewritten: a new
+record declares it "superseded".
 
-## Écrire dans ce site
+## Writing for this site
 
-- Les pages sont du Markdown ; les liens entre pages restent relatifs et
-  pointent vers le fichier `.md`, pour fonctionner aussi sur GitHub.
-- Les diagrammes s'écrivent en [Mermaid](https://mermaid.js.org) dans un bloc
-  de code `mermaid`.
-- VitePress compile chaque page comme un template Vue : les doubles
-  accolades sont interprétées partout, même entre accents graves ; seuls les
-  blocs de code délimités par trois accents graves y échappent. Pour en
-  écrire ailleurs, entourer le passage d'un `<span v-pre>`.
+- Pages are Markdown; links between pages stay relative and point to the
+  `.md` file, so they also work on GitHub.
+- Diagrams are written in [Mermaid](https://mermaid.js.org) in a `mermaid`
+  code block.
+- VitePress compiles each page as a Vue template: double curly braces are
+  interpreted everywhere, even inside backticks; only fenced code blocks
+  (three backticks) escape them. To write them elsewhere, wrap the passage in
+  a `<span v-pre>`.
 
-## Écrire l'aide utilisateur
+## Writing the user guide
 
-Le guide utilisateur (`docs/utilisateur/`) est publié sur ce site **et**
-embarqué dans l'application, qui l'affiche avec ses propres composants (voir
-l'[ADR 0006](../adr/0006-documentation-utilisateur-embarquee.md)). D'où des
-règles plus strictes que pour le reste du site :
+The user guide (`docs/utilisateur/`) is published on this site **and**
+embedded in the application, which renders it with its own components (see
+[ADR 0006](../adr/0006-documentation-utilisateur-embarquee.md)). Hence
+stricter rules than for the rest of the site:
 
-- une page commence par son titre `#`, sans front matter ni composant Vue ;
-- une nouvelle page s'ajoute à `docs/utilisateur/sommaire.json`, qui fixe
-  l'ordre dans l'application comme dans la barre latérale ;
-- les liens pointent vers `page.md` ou `page.md#section` ; les tests du
-  frontend vérifient que la page et la section existent ;
-- tout ticket qui change l'interface met à jour la page d'aide concernée.
+- a page starts with its `#` title, with no front matter and no Vue
+  component;
+- a new page is added to `docs/utilisateur/sommaire.json`, which sets the
+  order in the application as well as in the sidebar;
+- links point to `page.md` or `page.md#section`; the frontend tests check that
+  the page and the section exist;
+- every ticket that changes the interface updates the relevant help page.
 
-Pour ouvrir l'aide sur une section depuis une feature, `app/` monte
-`HelpPanel` avec `initialTarget={parseHelpTarget('validation#refuser')}`.
+To open the help on a section from a feature, `app/` mounts `HelpPanel` with
+`initialTarget={parseHelpTarget('validation#refuser')}`.

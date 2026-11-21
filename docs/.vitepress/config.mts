@@ -47,7 +47,7 @@ export default withMermaid(
             items: [
               { text: 'Démarrage', link: '/guide/demarrage' },
               { text: 'Architecture', link: '/guide/architecture' },
-              { text: 'Contribuer', link: '/guide/contribuer' },
+              { text: 'Contributing', link: '/guide/contribuer' },
             ],
           },
         ],
@@ -72,6 +72,7 @@ export default withMermaid(
               { text: '0005 – Modèle Command', link: '/adr/0005-modele-command' },
               { text: '0006 – Doc utilisateur embarquée', link: '/adr/0006-documentation-utilisateur-embarquee' },
               { text: '0007 – Stratégie de tests', link: '/adr/0007-strategie-de-tests' },
+              { text: '0008 – English as the repository language', link: '/adr/0008-english-repository-language' },
             ],
           },
         ],

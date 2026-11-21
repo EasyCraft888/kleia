@@ -1,360 +1,357 @@
 ---
 name: pickup-task
-description: Prend une tâche du backlog GitHub (issues du dépôt) de bout en bout — réconcilie les PR mergées, restacke les PR chaînées, calcule la file à partir des dépendances, claim la tâche, la fait cadrer par refine-task (dev sceptique + PM + tech lead), crée un git worktree dédié et sa branche (sur main ou empilée sur la PR amont), fait écrire les scénarios d'acceptation Gherkin par write-specs, délègue l'implémentation à l'agent coder, ouvre la PR et la fait relire par review-pr jusqu'au verdict conforme — en tenant à jour, à chaque transition, la vue kanban du GitHub Project. Utiliser quand l'utilisateur dit "prends la prochaine tâche", "pickup task", "attaque le ticket S1-1", "attaque l'issue #18", "vide la file du backlog", ou demande d'enchaîner les tâches du backlog.
+description: Takes a task from the GitHub backlog (the repo's issues) end to end — reconciles merged PRs, restacks chained PRs, computes the queue from dependencies, claims the task, has refine-task frame it (skeptical dev + PM + tech lead), creates a dedicated git worktree and its branch (on main or stacked on the upstream PR), has write-specs write the Gherkin acceptance scenarios, delegates the implementation to the coder agent, opens the PR and has review-pr review it until the compliant verdict — keeping the GitHub Project kanban view up to date at every transition. Use when the user says "take the next task", "pickup task", "tackle ticket S1-1", "tackle issue #18", "drain the backlog queue" (or in French "prends la prochaine tâche", "attaque le ticket S1-1"), or asks to chain backlog tasks.
 argument-hint: [<taskId|#issue>] [--reconcile | --status | --drain] [--skip-refine] [--skip-specs] [--skip-review]
 ---
 
-# pickup-task — du ticket GitHub à la PR GitHub
+# pickup-task — from GitHub ticket to GitHub PR
 
-> **Cible GitHub** : le dépôt `.repo` de `.claude/board.json`
-> (`REPO=$(jq -r .repo .claude/board.json)`) et le projet
-> `.project.owner` #`.project.number`. Tout appel `gh issue|pr` passe
-> `--repo "$REPO"`, tout `gh api` vise `repos/$REPO/…` — jamais un autre dépôt
-> ni un autre projet.
+> **GitHub target**: the repo `.repo` of `.claude/board.json`
+> (`REPO=$(jq -r .repo .claude/board.json)`) and the project
+> `.project.owner` #`.project.number`. Every `gh issue|pr` call passes
+> `--repo "$REPO"`, every `gh api` targets `repos/$REPO/…` — never another repo
+> nor another project.
 >
-> **Ce qui est propre au dépôt** vit dans `.claude/board.json` et nulle part
-> ailleurs : `.commands.*` (install, check, test, acceptance…) pour les
-> commandes, `.product.*` (context, decisions, acceptance) pour les documents
-> qui font foi. Ce skill ne nomme aucune commande ni aucun chemin du produit.
+> **What is specific to the repo** lives in `.claude/board.json` and nowhere
+> else: `.commands.*` (install, check, test, acceptance…) for commands,
+> `.product.*` (context, decisions, acceptance) for the authoritative
+> documents. This skill names no command and no path of the product.
 
-Boucle : **réconcilier → choisir → claim → cadrer → brancher → spécifier →
-implémenter → PR → relire → en revue**. Le tableau *est* le dépôt : une issue par tâche, les statuts en
-labels, le fil en commentaires. Modèle et coût : `reference/board.md`.
+Loop: **reconcile → choose → claim → frame → branch → specify → implement →
+PR → review → in review**. The board *is* the repo: one issue per task,
+statuses as labels, the thread as comments. Model and cost:
+`reference/board.md`.
 
-Quatre règles portent le reste :
+Four rules carry the rest:
 
-1. **La file est un calcul, pas un statut** (§4). Le label `status:blocked` est
-   une projection qu'on écrit, jamais une vérité qu'on lit.
-2. **Une PR en revue ne bloque plus personne** : la tâche dépendante démarre
-   sur une branche **empilée**. Le merge reste humain, l'attente non.
-3. **On ne code pas un ticket qu'on n'a pas cadré** (§6), et **on n'implémente
-   pas ce qu'on n'a pas spécifié** (§7 bis) : le cadrage fige ce qu'on livre,
-   les scénarios figent comment on saura que c'est livré.
-4. **On ne laisse pas partir une PR qu'on n'a pas fait relire** (§8 bis). Le
-   merge reste humain ; la relecture, non.
+1. **The queue is a computation, not a status** (§4). The `status:blocked`
+   label is a projection we write, never a truth we read.
+2. **A PR in review no longer blocks anyone**: the dependent task starts on a
+   **stacked** branch. The merge stays human, the waiting does not.
+3. **We don't code a ticket we haven't framed** (§6), and **we don't implement
+   what we haven't specified** (§7a): the framing freezes what we deliver, the
+   scenarios freeze how we'll know it is delivered.
+4. **We don't let a PR go without having it reviewed** (§8a). The merge stays
+   human; the review does not.
 
 ## Invocation
 
-| Commande | Effet |
+| Command | Effect |
 |---|---|
-| `/pickup-task` | réconcilie, puis prend la tête de file |
-| `/pickup-task S1-1` | réconcilie, puis prend cette tâche (`#18` marche aussi) |
-| `/pickup-task --reconcile` | réconcilie et restacke seulement |
-| `/pickup-task --status` | affiche file, stack et checkouts vivants ; ne modifie rien |
-| `/pickup-task --drain` | enchaîne les tâches prenables (§9) |
-| `--skip-refine` | saute le cadrage (§6) — sur demande explicite seulement, et le récap le dit |
-| `--skip-specs` | saute les scénarios d'acceptation (§7 bis) — même règle |
-| `--skip-review` | ouvre la PR et s'arrête, sans relecture (§8 bis) — même règle |
+| `/pickup-task` | reconciles, then takes the head of the queue |
+| `/pickup-task S1-1` | reconciles, then takes this task (`#18` works too) |
+| `/pickup-task --reconcile` | reconciles and restacks only |
+| `/pickup-task --status` | shows queue, stack and live checkouts; changes nothing |
+| `/pickup-task --drain` | chains the pickable tasks (§9) |
+| `--skip-refine` | skips the framing (§6) — on explicit request only, and the recap says so |
+| `--skip-specs` | skips the acceptance scenarios (§7a) — same rule |
+| `--skip-review` | opens the PR and stops, without review (§8a) — same rule |
 
-## 0. Préflight
+## 0. Preflight
 
 ```bash
 .claude/skills/pickup-task/scripts/preflight.sh
 ```
 
-Vérifie dépôt, `origin`, `gh`, `jq`, issues activées, quota, base à jour,
-`.claude/board.json`, `board.sh doctor`, la projection sur le GitHub Project,
-et les checkouts vivants. **En échec : arrête-toi.**
+Checks repo, `origin`, `gh`, `jq`, issues enabled, quota, base up to date,
+`.claude/board.json`, `board.sh doctor`, the projection onto the GitHub
+Project, and the live checkouts. **On failure: stop.**
 
-La projection, elle, ne bloque **jamais** : si elle est indisponible (scope
-`project` absent, réseau), le préflight le dit en `warn` et le pickup continue.
-Le tableau vit sans sa vue.
+The projection **never** blocks: if it is unavailable (`project` scope
+missing, network), the preflight says so as a `warn` and the pickup goes on.
+The board lives without its view.
 
-Un checkout principal sale ne bloque plus (le worktree isole, §7) mais reste un
-signal : **ne stash rien, ne commite rien qui ne soit pas à toi**. Une tâche
-absente du tableau = un titre d'issue sans préfixe `<ID> · ` ; corrige le titre,
-n'invente pas de contournement.
+A dirty main checkout no longer blocks (the worktree isolates, §7) but stays a
+signal: **stash nothing, commit nothing that isn't yours**. A task missing from
+the board = an issue title without the `<ID> · ` prefix; fix the title, don't
+invent a workaround.
 
-## 1. Les deux scripts
+## 1. The two scripts
 
-`board.sh` pour le tableau, `worktree.sh` pour les checkouts. Tout passe par eux
-— pas de `gh issue edit` improvisé, pas de label posé à la main.
+`board.sh` for the board, `worktree.sh` for the checkouts. Everything goes
+through them — no improvised `gh issue edit`, no label set by hand.
 
-Le **GitHub Project** n'est pas un troisième outil : c'est une projection que
-`board.sh` alimente tout seul à chaque écriture. Tu ne déplaces jamais une
-carte, tu changes le statut et la carte suit. Modèle : `reference/board.md`.
+The **GitHub Project** is not a third tool: it is a projection that `board.sh`
+feeds on its own at every write. You never move a card, you change the status
+and the card follows. Model: `reference/board.md`.
 
-| Besoin | Commande |
+| Need | Command |
 |---|---|
-| labels d'état (dépôt neuf) | `board.sh bootstrap [--dry-run]` |
-| la file, avec verdict par tâche | `board.sh queue [--json]` |
-| lire une tâche (méta + corps + fil) | `board.sh show <id>` |
-| amonts / avals | `board.sh deps <id>` |
-| lire / écrire les dépendances | `board.sh dep <id> [--set a,b \| --add x]` — **jamais de ta propre initiative** |
-| lister par statut | `board.sh list --status inReview` |
-| claim (c'est le verrou, §5) | `board.sh claim <id>` |
-| transition | `board.sh status <id> <statut> -m "<raison>"` |
-| noter branche / PR | `board.sh branch <id> <b>` · `board.sh pr <id> <url>` |
-| écrire au fil | `board.sh comment <id> [-m "…" \| - <<'EOF'] [--kind cadrage\|cadrage-attente\|specs\|--human]` |
-| relire le fil | `board.sh log <id>` |
-| numéro d'issue | `board.sh num <id>` |
-| cohérence du tableau | `board.sh doctor` |
-| réaligner la vue kanban | `board.sh project sync` — jamais à la main sur GitHub |
+| state labels (new repo) | `board.sh bootstrap [--dry-run]` |
+| the queue, with a verdict per task | `board.sh queue [--json]` |
+| read a task (meta + body + thread) | `board.sh show <id>` |
+| upstreams / downstreams | `board.sh deps <id>` |
+| read / write dependencies | `board.sh dep <id> [--set a,b \| --add x]` — **never on your own initiative** |
+| list by status | `board.sh list --status inReview` |
+| claim (it is the lock, §5) | `board.sh claim <id>` |
+| transition | `board.sh status <id> <status> -m "<reason>"` |
+| record branch / PR | `board.sh branch <id> <b>` · `board.sh pr <id> <url>` |
+| write to the thread | `board.sh comment <id> [-m "…" \| - <<'EOF'] [--kind framing\|framing-pending\|specs\|--human]` |
+| reread the thread | `board.sh log <id>` |
+| issue number | `board.sh num <id>` |
+| board consistency | `board.sh doctor` |
+| realign the kanban view | `board.sh project sync` — never by hand on GitHub |
 
-## 2. Réconcilier
+## 2. Reconcile
 
-À chaque invocation, avant tout le reste. Pour chaque tâche `inReview`
-(`board.sh list --status inReview`), retrouve sa PR (`pr-state.sh --task <id>`) :
+At every invocation, before anything else. For each `inReview` task
+(`board.sh list --status inReview`), find its PR (`pr-state.sh --task <id>`):
 
-| État de la PR | Ce que tu fais |
+| PR state | What you do |
 |---|---|
-| mergée | `status <id> done -m "PR #<n> mergée"`, puis **restack ses enfants** (§3) |
-| fermée sans merge | `status <id> ready -m "…"` (désassigne), `comment` qui explique, branche distante supprimée si orpheline |
-| ouverte | rien. `CHANGES_REQUESTED` ou CI rouge → signale : c'est de l'attente humaine, pas de la file |
-| aucune PR | anomalie : signale, ne déplace pas. En général un id absent du nom de branche et du titre |
+| merged | `status <id> done -m "PR #<n> merged"`, then **restack its children** (§3) |
+| closed without merge | `status <id> ready -m "…"` (unassigns), a `comment` that explains, remote branch deleted if orphaned |
+| open | nothing. `CHANGES_REQUESTED` or red CI → report it: that is human waiting, not the queue |
+| no PR | anomaly: report, don't move. Usually an id missing from both branch name and title |
 
-Puis, une fois les transitions écrites, réaligne la vue :
+Then, once the transitions are written, realign the view:
 
 ```bash
 scripts/board.sh project sync
 ```
 
-Une lecture, et seulement les cartes qui ont bougé. C'est ce qui rattrape ce
-qu'une projection en panne (ou une carte déplacée à la main sur GitHub) aurait
-laissé filer — la projection étant best-effort, ce `sync` **est** son filet.
-Une carte dans une colonne terminale (`.project.terminal` de `board.json`, vide aujourd'hui) n'est jamais reprise : elle
-appartient à l'humain.
+One read, and only the cards that moved. It catches what a broken projection
+(or a card moved by hand on GitHub) let slip — the projection being
+best-effort, this `sync` **is** its safety net. A card in a terminal column
+(`.project.terminal` in `board.json`, empty today) is never taken back: it
+belongs to the human.
 
-Une tâche fermée sans passer par `inReview` est `done` : ne la rouvre pas. Une
-`inProgress` à nous, sans branche ni PR ni activité, est un pickup mort :
-propose `ready`, ne le fais pas d'office. Une `inProgress` assignée à quelqu'un
-d'autre ne te regarde pas. Le déblocage `blocked → ready` se fait au claim (§5),
-pas en balayage.
+A task closed without going through `inReview` is `done`: don't reopen it. An
+`inProgress` task of ours, with no branch, PR or activity, is a dead pickup:
+suggest `ready`, don't do it unasked. An `inProgress` task assigned to someone
+else is none of your business. Unblocking `blocked → ready` happens at claim
+(§5), not in a sweep.
 
-## 3. Restacker après un merge
+## 3. Restack after a merge
 
 ```bash
-scripts/restack.sh --auto --base main                # détecte via gh
-scripts/restack.sh --merged-branch <b> --base main   # ciblé
+scripts/restack.sh --auto --base main                # detects via gh
+scripts/restack.sh --merged-branch <b> --base main   # targeted
 ```
 
-Pour chaque PR ouverte dont la base est mergée : `gh pr edit <n> --repo "$REPO" --base main`,
-`git rebase --onto origin/main <dernier-commit-de-la-branche-mergée> <branche>`,
+For each open PR whose base is merged: `gh pr edit <n> --repo "$REPO" --base main`,
+`git rebase --onto origin/main <last-commit-of-the-merged-branch> <branch>`,
 `git push --force-with-lease`.
 
-**Conflit de rebase → arrêt net** : le script `--abort` et passe à la suivante ;
-toi, tu écris un `comment` sur la tâche et tu le signales. Jamais de résolution
-de conflit de restack en douce.
+**Rebase conflict → hard stop**: the script runs `--abort` and moves to the
+next one; you write a `comment` on the task and report it. Never resolve a
+restack conflict quietly.
 
-## 4. Choisir — la file est un calcul
+## 4. Choose — the queue is a computation
 
 ```bash
 scripts/board.sh queue [--json]
 ```
 
-Le script applique cette table à chaque tâche `ready` ou `blocked`, et trie par
-priorité (`priority:<n>`, absent = 5) puis numéro d'issue :
+The script applies this table to every `ready` or `blocked` task, and sorts by
+priority (`priority:<n>`, missing = 5) then issue number:
 
-| État des amonts | `verdict` | Base de branche |
+| Upstream state | `verdict` | Branch base |
 |---|---|---|
-| aucun amont, ou tous `done` | `prenable` | `origin/main` |
-| exactement un `inReview`, le reste `done` | `prenable-stack` (+ `stackedOn`) | la branche de la PR de cet amont |
-| ≥ 2 `inReview` | `bloquée` | — |
-| au moins un `ready` / `blocked` / `inProgress` | `bloquée` | — |
-| label `attente-humain` | `attente-humain` | — |
+| no upstream, or all `done` | `pickable` | `origin/main` |
+| exactly one `inReview`, the rest `done` | `pickable-stack` (+ `stackedOn`) | the branch of that upstream's PR |
+| ≥ 2 `inReview` | `blocked` | — |
+| at least one `ready` / `blocked` / `inProgress` | `blocked` | — |
+| label `awaiting-human` | `awaiting-human` | — |
 
-Deux amonts non mergés, c'est un graphe, pas une pile : dis-le, ne bricole pas.
-`attente-humain` se lève par `board.sh comment <id> --human -m "…"`, qui retire
-le label et fait retomber le verdict.
+Two unmerged upstreams make a graph, not a stack: say so, don't hack around it.
+`awaiting-human` is lifted by `board.sh comment <id> --human -m "…"`, which
+removes the label and lets the verdict fall back.
 
-Avant de déclarer prenable : candidate `blocked` mais prenable au calcul → le
-`claim` la débloque (pas avant) ; candidate `ready` mais bloquée au calcul →
-`status <id> blocked -m "<raison du queue>"`.
+Before declaring a task pickable: a `blocked` candidate that the computation
+says is pickable → the `claim` unblocks it (not before); a `ready` candidate
+that the computation says is blocked → `status <id> blocked -m "<queue reason>"`.
 
-Branche d'un amont : `pr-state.sh --task <amont>` → `headRefName` (jamais le nom
-reconstruit).
+An upstream's branch: `pr-state.sh --task <upstream>` → `headRefName` (never a
+reconstructed name).
 
-**Qui passe en premier** — priorité, puis enfant de stack, puis numéro d'issue :
+**Who goes first** — priority, then stack child, then issue number:
 
-| Situation | Comportement |
+| Situation | Behaviour |
 |---|---|
-| tâche passée en argument | tu la prends après avoir vérifié son verdict ; sinon tu dis pourquoi et tu t'arrêtes |
-| une seule prenable | tu la prends en l'annonçant |
-| une tête nette | tu la prends **en disant pourquoi** |
-| plusieurs à égalité | **tu demandes** : liste courte (id, titre, epic, position dans le stack), et tu attends |
-| `--drain` | jamais de question — l'ordre tranche |
+| task passed as argument | you take it after checking its verdict; otherwise you say why and stop |
+| a single pickable | you take it, announcing it |
+| a clear head | you take it **saying why** |
+| several tied | **you ask**: short list (id, title, epic, position in the stack), and you wait |
+| `--drain` | never a question — the order decides |
 
-Une égalité départagée par le seul numéro d'issue est un tirage au sort : ne le
-présente pas comme un choix motivé.
+A tie broken by the issue number alone is a coin toss: don't present it as a
+reasoned choice.
 
-Refuse et explique si : tâche `inProgress` pour quelqu'un d'autre, périmètre en
-« Hors périmètre MVP », ou ticket non-code qui engage l'humain. Une description
-maigre n'est pas un motif de refus — c'est le cadrage qui le dira.
+Refuse and explain if: task `inProgress` for someone else, scope marked "out
+of MVP scope", or a non-code ticket that commits the human. A thin
+description is not a reason to refuse — the framing will say so.
 
 ## 5. Claim
 
-1. `board.sh claim <id>` — assigne, pose `status:inProgress`, écrit l'entrée
-   `pickup`, et **refuse** si la tâche n'est pas `ready`/`blocked` (reprise
-   assumée : `--resume`).
+1. `board.sh claim <id>` — assigns, sets `status:inProgress`, writes the
+   `pickup` entry, and **refuses** if the task is not `ready`/`blocked`
+   (deliberate resume: `--resume`).
 2. `board.sh comment <id> -m "🤖 pickup — base <base>, session <url>"`.
-3. **Relis** : `claim` te dit si le claim n'est pas confirmé. Non confirmé =
-   autre session → abandonne cette tâche, prends la suivante.
+3. **Reread**: `claim` tells you if the claim is not confirmed. Not confirmed =
+   another session → drop this task, take the next one.
 
-## 6. Cadrer — `refine-task`
+## 6. Frame — `refine-task`
 
-Tool `Skill`, `args: "<id> --no-human"` en `--drain` ou en session autonome ;
-sans `--no-human` si l'utilisateur est là.
+Tool `Skill`, `args: "<id> --no-human"` in `--drain` or in an autonomous
+session; without `--no-human` if the user is around.
 
-| Verdict | Ce que tu fais |
+| Verdict | What you do |
 |---|---|
-| `figé` | tu continues (§7) ; **le cadrage est ton contrat, pas le ticket brut** |
-| `en attente humain` | `status <id> blocked -m "cadrage en attente"`, **pas de branche**. Récap : les questions telles quelles. `--drain` → suivante ; sinon stop |
-| `à redécouper` / `hors scope` | `status <id> ready -m "<verdict>"`. Stop (ou suivante). Tu ne découpes rien, tu ne réécris pas le corps de l'issue |
+| `frozen` | you go on (§7); **the framing is your contract, not the raw ticket** |
+| `awaiting human` | `status <id> blocked -m "framing pending"`, **no branch**. Recap: the questions as they are. `--drain` → next; otherwise stop |
+| `to re-slice` / `out of scope` | `status <id> ready -m "<verdict>"`. Stop (or next). You slice nothing, you don't rewrite the issue body |
 
-La réponse de l'humain s'enregistre par `board.sh comment <id> --human` : c'est
-cette commande qui retire `attente-humain`. Un commentaire écrit à la main sur
-GitHub ne le retire pas — si tu en trouves un, réponds-lui par un `--human` qui
-le cite.
+The human's answer is recorded with `board.sh comment <id> --human`: that
+command removes `awaiting-human`. A comment written by hand on GitHub does not
+remove it — if you find one, answer it with a `--human` entry that quotes it.
 
-## 7. Worktree, branche, commits
+## 7. Worktree, branch, commits
 
 ```bash
 git fetch origin
 WT=$(scripts/worktree.sh create <id> --branch <prefix>/<id>-<slug> --base <base>)
 scripts/board.sh branch <id> <prefix>/<id>-<slug>
-cd "$WT"   # tout le code se passe ici, et nulle part ailleurs
+cd "$WT"   # all the code happens here, and nowhere else
 ```
 
-Détail (nommage, reprise, ce que le worktree n'isole pas) :
+Details (naming, resume, what the worktree does not isolate):
 `reference/worktree.md`.
 
-Le worktree créé, **les scénarios d'acceptation s'écrivent avant le code**
-(§7 bis) ; le reste de cette section décrit l'implémentation qui les passe au
-vert.
+Once the worktree is created, **the acceptance scenarios are written before
+the code** (§7a); the rest of this section describes the implementation that
+turns them green.
 
-**L'implémentation est déléguée à l'agent `coder`** (tool `Agent`,
-`subagent_type: "coder"`). Il ne voit que ton message : le brief porte le
-chemin absolu du worktree, la branche, le **cadrage figé intégral**, l'entrée
-`specs` du fil, et ce que l'amont a réellement posé. Ce qui suit est ce que tu
-mets dans ce brief — et ce sur quoi tu relis sa sortie.
+**The implementation is delegated to the `coder` agent** (tool `Agent`,
+`subagent_type: "coder"`). It only sees your message: the brief carries the
+worktree's absolute path, the branch, the **full frozen framing**, the `specs`
+entry from the thread, and what the upstream actually delivered. What follows
+is what you put in that brief — and what you check its output against.
 
-**Repli** si `Agent type 'coder' not found` (les agents ne sont chargés qu'au
-démarrage d'une session) : un `general-purpose` dont le message commence par
-« Lis `.claude/agents/coder.md` et adopte-le intégralement… ». Dis-le dans le
-récap.
+**Fallback** if `Agent type 'coder' not found` (agents are only loaded at
+session start): a `general-purpose` agent whose message starts with "Read
+`.claude/agents/coder.md` and adopt it in full…". Say so in the recap.
 
-- **Premier commit = impacts du cadrage sur les documents de design**
-  (`.product.context`, `.product.decisions`), s'il y en a. Le design bouge
-  avant le code, dans la même PR.
-- **Tranche verticale** : toutes les couches nécessaires, et seulement
-  celles-là. Le **critère d'acceptation** et le **chemin de démo** de l'issue
-  sont le contrat.
-- **DoD** : `.commands.check` vert, succès / échec / cas limite couverts,
-  les règles non négociables de `CLAUDE.md` (s'il existe) et des documents de
-  `.product.context` respectées, tout README, document de design ou doc
-  utilisateur invalidé corrigé dans le même commit.
-- **Le rouge existe déjà** (§7 bis) : l'implémentation le passe au vert, elle
-  ne le réécrit pas. Un scénario qu'on assouplit pour passer est une régression
-  déguisée — s'il te semble faux, ça se tranche, ça ne se contourne pas.
-- Défaut de design découvert en chemin : corrige le document de
-  `.product.context` concerné **et** consigne la décision sous
-  `.product.decisions` dans le même commit, dis-le dans la PR. Pas de réunion bis,
-  sauf si ça rouvre une décision du cadrage (alors `refine-task` sur ce point).
-- Commits conventionnels, trailer `Backlog: <id>` sur **chaque** commit, plus
-  les trailers du harness. Pas de `Closes #N` dans un commit — il appartient au
-  corps de la PR.
+- **First commit = the framing's impacts on the design documents**
+  (`.product.context`, `.product.decisions`), if any. The design moves before
+  the code, in the same PR.
+- **Vertical slice**: every layer needed, and only those. The issue's
+  **acceptance criterion** and **demo path** are the contract.
+- **DoD**: `.commands.check` green, success / failure / edge case covered, the
+  non-negotiable rules of `CLAUDE.md` (if present) and of the
+  `.product.context` documents respected, every README, design document or
+  user doc made wrong fixed in the same commit.
+- **The red already exists** (§7a): the implementation turns it green, it
+  doesn't rewrite it. A scenario loosened to pass is a disguised regression —
+  if it looks wrong to you, it gets settled, not worked around.
+- Design flaw found along the way: fix the relevant `.product.context`
+  document **and** record the decision under `.product.decisions` in the same
+  commit, say so in the PR. No second meeting, unless it reopens a framing
+  decision (then `refine-task` on that point).
+- Conventional commits, a `Backlog: <id>` trailer on **every** commit, plus
+  the harness trailers. No `Closes #N` in a commit — it belongs to the PR body.
 
-Échec ou hors de portée : repasse la tâche en `ready`, écris un `comment` qui
-dit ce qui bloque, pousse la branche, arrête-toi. **Jamais de tâche abandonnée
-en `inProgress`.**
+Failure or out of reach: move the task back to `ready`, write a `comment`
+saying what blocks, push the branch, stop. **Never leave a task abandoned in
+`inProgress`.**
 
-## 7 bis. Spécifier — `write-specs`
+## 7a. Specify — `write-specs`
 
-Le cadrage a figé **ce qu'on livre** ; les scénarios figent **comment on saura
-que c'est livré**. Ils s'écrivent une fois le worktree créé (§7), et avant
-la première ligne d'implémentation.
+The framing froze **what we deliver**; the scenarios freeze **how we'll know
+it is delivered**. They are written once the worktree is created (§7), and
+before the first line of implementation.
 
-Tool `Skill`, `args: "<id>"`. Le skill vérifie ses trois portes lui-même
-(outillage Gherkin, cadrage figé, worktree), fait écrire le `.feature` et son
-spec par l'agent `qa-analyst`, prouve le rouge et commite.
+Tool `Skill`, `args: "<id>"`. The skill checks its three gates itself (Gherkin
+tooling, frozen framing, worktree), has the `qa-analyst` agent write the
+`.feature` and its spec, proves the red and commits.
 
-| Verdict | Ce que tu fais |
+| Verdict | What you do |
 |---|---|
-| `écrits` | tu continues (§7, implémentation) ; **les scénarios sont le contrat** |
-| `pas de scénario` (motivé) | tu continues : la tranche n'a pas de comportement observable, ses tests unitaires ordinaires suffisent. Le récap le dit |
-| `outillage absent` | tu continues **sans** scénarios, et tu le signales franchement : le runner Gherkin a disparu du dépôt, le réadopter est sa propre tranche |
-| `cadrage manquant` | anomalie — le §6 aurait dû le poser. Arrête-toi |
+| `scenarios written` | you go on (§7, implementation); **the scenarios are the contract** |
+| `no scenario` (reasoned) | you go on: the slice has no observable behaviour, its ordinary unit tests are enough. The recap says so |
+| `tooling missing` | you go on **without** scenarios, and you report it plainly: the Gherkin runner is gone from the repo, bringing it back is its own slice |
+| `framing missing` | anomaly — §6 should have set it. Stop |
 
-Ce skill n'écrit ni statut ni label : une entrée `kind: specs` au fil, et un
-commit de tests rouges dans le worktree.
+This skill writes no status and no label: one `kind: specs` entry in the
+thread, and a commit of red tests in the worktree.
 
-## 8. PR et handoff
+## 8. PR and handoff
 
 ```bash
-git -C "$WT" push -u origin <branche>
-gh pr create --repo "$REPO" --base <base> --title "<id> · <titre>" --body-file <fichier>
+git -C "$WT" push -u origin <branch>
+gh pr create --repo "$REPO" --base <base> --title "<id> · <title>" --body-file <file>
 scripts/board.sh pr <id> <url>
 scripts/board.sh status <id> inReview -m "PR #<n>"
 ```
 
-`--base` = `main`, ou la branche de l'amont si la PR est empilée. Le corps :
+`--base` = `main`, or the upstream's branch if the PR is stacked. The body:
 
-1. `Closes #<n>` en première ligne (`board.sh num <id>`) — même sur une PR
-   empilée : elle deviendra active au restack ;
-2. **Cadrage** : le flux en une phrase, les décisions (Q → décision → qui), les
-   hypothèses — copiés du fil, pas reformulés ;
-3. ce que fait la tranche, comment la vérifier (commandes exactes), la DoD
-   cochée, le test passé de rouge à vert ;
-4. si empilée : `> ⛓️ PR empilée sur #<n> (<tâche amont>). À merger après elle.`
+1. `Closes #<n>` on the first line (`board.sh num <id>`) — even on a stacked
+   PR: it becomes active at restack;
+2. **Framing**: the flow in one sentence, the decisions (Q → decision → who),
+   the assumptions — copied from the thread, not rephrased;
+3. what the slice does, how to check it (exact commands), the DoD ticked, the
+   test that went from red to green;
+4. if stacked: `> ⛓️ PR stacked on #<n> (<upstream task>). Merge after it.`
 
-Termine par le footer imposé. **Ne saute pas `board.sh pr`** : c'est ce que
-relit la réconciliation du prochain run.
+End with the required footer. **Don't skip `board.sh pr`**: it is what the
+next run's reconciliation reads.
 
-**Ne rends pas le worktree ici** : la relecture va en avoir besoin. C'est §8 bis
-qui le rend (`worktree.sh remove <id>`), ou toi, tout de suite, si
-`--skip-review`.
+**Don't return the worktree here**: the review will need it. §8a returns it
+(`worktree.sh remove <id>`), or you do, right away, with `--skip-review`.
 
-Puis §8 bis. Le merge, lui, reste humain — quoi qu'il arrive.
+Then §8a. The merge stays human — whatever happens.
 
-## 8 bis. Relire — `review-pr`
+## 8a. Review — `review-pr`
 
-Tool `Skill`, `args: "<id>"`. Le skill fait relire la PR par l'agent
-`pr-reviewer` (qui dépose ses constats en commentaires inline sur GitHub),
-filtre ce qui mérite correction, le fait traiter par l'agent `coder` dans un
-worktree recréé, repousse, et relance une passe. Trois tours au plus.
+Tool `Skill`, `args: "<id>"`. The skill has the `pr-reviewer` agent review the
+PR (it posts its findings as inline comments on GitHub), filters what deserves
+fixing, has the `coder` agent handle it in a recreated worktree, pushes again,
+and runs another pass. Three rounds at most.
 
-| Verdict | Ce que tu fais |
+| Verdict | What you do |
 |---|---|
-| `conforme` | stop. La tâche reste `inReview` : elle attend son merge humain |
-| `changements demandés`, borne atteinte | stop, et **dis-le** : les constats ouverts sont sur la PR, la tâche reste `inReview` |
-| `contrat contesté` / `bloqué` | stop. Récap avec le diagnostic tel quel. Ne change pas le statut : ce n'est pas un échec de pickup, c'est une question ouverte |
+| `compliant` | stop. The task stays `inReview`: it waits for its human merge |
+| `changes requested`, limit reached | stop, and **say so**: the open findings are on the PR, the task stays `inReview` |
+| `contract disputed` / `blocked` | stop. Recap with the diagnosis as is. Don't change the status: it is not a pickup failure, it is an open question |
 
-La tâche ne quitte **jamais** `inReview` du fait de la relecture : ce statut dit
-« il y a une PR à merger », et c'est encore vrai. Le worktree est rendu par ce
-skill une fois tout poussé.
+The task **never** leaves `inReview` because of the review: that status says
+"there is a PR to merge", and it is still true. The worktree is returned by
+that skill once everything is pushed.
 
-## 9. Mode `--drain`
+## 9. `--drain` mode
 
-- **une seule tâche en vol**, un worktree créé (§7) et rendu (§8 bis) par tâche ;
-- `write-specs` (§7 bis) tourne normalement ; un verdict `outillage absent` ne
-  stoppe pas le drain, il se signale une fois et la tâche continue ;
-- `review-pr` (§8 bis) tourne avec sa borne de trois tours ; les constats
-  ouverts au bout des tours ne stoppent pas le drain — ils restent sur la PR ;
-- la PR empilée part de `origin/<branche-amont>`, pas du worktree de l'amont ;
-- `refine-task` en `--no-human` : ce qui remonte met la tâche en `blocked` et on
-  passe à la suivante. Le drain ne s'arrête pas sur une question, il s'arrête
-  sur une **erreur** ;
-- arrêt immédiat au premier échec ou préflight rouge ;
-- borne `drain.maxTasksPerSession` (3), sauf consigne explicite ;
-- récap après chaque tâche, pour que l'utilisateur puisse couper.
+- **one task in flight**, one worktree created (§7) and returned (§8a) per task;
+- `write-specs` (§7a) runs normally; a `tooling missing` verdict doesn't stop
+  the drain, it is reported once and the task goes on;
+- `review-pr` (§8a) runs with its three-round limit; findings still open after
+  the rounds don't stop the drain — they stay on the PR;
+- the stacked PR starts from `origin/<upstream-branch>`, not from the
+  upstream's worktree;
+- `refine-task` in `--no-human`: whatever goes up puts the task in `blocked`
+  and we move to the next one. The drain doesn't stop on a question, it stops
+  on an **error**;
+- immediate stop at the first failure or red preflight;
+- limit `drain.maxTasksPerSession` (3), unless explicitly told otherwise;
+- recap after each task, so the user can cut it short.
 
-Au-delà de 3–4 niveaux de pile, chaque merge déclenche un restack complet :
-dis-le au lieu d'empiler en silence. File qui se vide au fil des merges :
-`/loop 30m /pickup-task --reconcile` (la réconciliation seule est sûre à
-répéter ; la prise de tâche ne l'est pas).
+Beyond 3–4 stack levels, every merge triggers a full restack: say so instead
+of stacking silently. A queue that empties as merges land:
+`/loop 30m /pickup-task --reconcile` (reconciliation alone is safe to repeat;
+taking a task is not).
 
-## Récap de fin (toujours)
+## Final recap (always)
 
 ```
-Réconcilié : <id> (PR #<n> mergée → #<issue> fermée) ; restack : PR #<m> → main
-Pris       : <id> (#<issue>) — "<titre>"  [priorité <p>, enfant de stack de <amont>]
-Cadrage    : figé — <q> questions (<x> produit, <y> archi), <t> tour(s) · impacts design : <documents>
-Scénarios  : <k> écrits, rouges — <feature> (feature + spec, commit <sha>)
-Worktree   : .claude/worktrees/<id> (créé, postCreate <durée> → rendu après la relecture)
-Branche    : <prefix>/<id>-<slug> (base: origin/main, <c> commits)
+Reconciled : <id> (PR #<n> merged → #<issue> closed); restack: PR #<m> → main
+Taken      : <id> (#<issue>) — "<title>"  [priority <p>, stack child of <upstream>]
+Framing    : frozen — <q> questions (<x> product, <y> architecture), <t> round(s) · design impacts: <documents>
+Scenarios  : <k> written, red — <feature> (feature + spec, commit <sha>)
+Worktree   : .claude/worktrees/<id> (created, postCreate <duration> → returned after the review)
+Branch     : <prefix>/<id>-<slug> (base: origin/main, <c> commits)
 PR         : https://github.com/<repo>/pull/<m> → inReview (Closes #<issue>)
-Review     : 2 tours — 2 bloquants, 3 à corriger → conforme (8 commentaires inline)
-Tableau    : <r> cartes replacées (<id> → Done, <id> → Ready)
-File       : 8 prenables · 0 en attente humaine · 17 bloquées
-Quota      : 4 812/5 000 lectures restantes cette heure
+Review     : <r> round(s) — <b> blocking, <f> to fix → compliant (<i> inline comments)
+Board      : <r> cards moved (<id> → Done, <id> → Todo)
+Queue      : <p> pickable · <h> awaiting a human · <b> blocked
+Quota      : <n>/5,000 reads left this hour
 ```

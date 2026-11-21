@@ -1,0 +1,124 @@
+# CLAUDE.md
+
+Kleia is a desktop assistant that acts as an executive assistant (notes,
+tasks, emails, files, web search, generated UIs). It talks to several models
+(Claude, OpenRouter, LM Studio) and runs every tool locally behind a security
+core. Go backend in hexagonal architecture; Wails v3 + React + strict
+TypeScript interface.
+
+Read before deciding anything non-trivial:
+[README](README.md) ·
+[architecture](docs/guide/architecture.md) ·
+[contributing](docs/guide/contribuer.md) ·
+[specifications](docs/conception/specifications.md) ·
+[design brief](docs/conception/design-brief.md) ·
+[ADRs](docs/adr/README.md).
+
+## Commands
+
+```sh
+task check                 # lint + tests + build — exactly what CI runs; green before any commit/PR
+task test                  # Go (-race) + frontend tests
+task test:acceptance       # Go Gherkin scenarios (features/)
+go test ./internal/acceptance/ -godog.tags=@E2-5   # one ticket's scenarios
+task lint                  # golangci-lint (+ hex boundaries) + typecheck + ESLint
+task fmt                   # format Go
+task dev                   # run the app with hot reload
+task docs:build            # docs site; fails on a dead link
+pnpm --dir frontend test   # frontend tests only
+```
+
+## Architecture rules
+
+- Hexagonal core: `internal/domain`, `internal/ports`, `internal/command`,
+  `internal/registry`, `internal/fsguard`, `internal/appdirs` never import
+  adapters, modules, plugins or Wails. Enforced by depguard in
+  `.golangci.yml`.
+- `cmd/assistant` is the only composition root.
+- Every tool call goes through the security core (policy → Command →
+  journal); see [ADR 0005](docs/adr/0005-modele-command.md).
+- Frontend: `app/` (shell), `features/<name>/` (imported only through its
+  `index.ts`, never from another feature), `shared/` (imports neither
+  `features` nor `app`). Wails bindings/runtime only inside an `api/` folder.
+  Enforced by the ESLint rule `kleia/feature-boundaries`
+  (`frontend/eslint-rules`).
+- UI stack: Tailwind, shadcn/ui copied into `frontend/src/shared/ui`, Lucide
+  icons (see epic E7).
+
+## Language
+
+[ADR 0008](docs/adr/0008-english-repository-language.md):
+
+- **Everything is English**: file and folder names, identifiers, comments,
+  test names and messages, docs, Gherkin (`# language: en`), commits,
+  issues, PRs.
+- **UI text only through locale files**: `en` source, `fr` translation. No
+  literal string in components or `aria-*`.
+- **The backend returns error codes + params, never human text**; the
+  frontend maps codes to locale keys.
+- Existing French content is migrated by epic E14. Do not translate it as a
+  side effect of an unrelated change; keep diffs focused.
+
+## Tests
+
+- Unit tests next to the code (`_test.go`, `*.test.ts(x)`); acceptance
+  scenarios in Gherkin, tagged with their ticket (`@E7-3`). A ticket is done
+  only when its acceptance criteria are covered by scenarios
+  ([ADR 0007](docs/adr/0007-strategie-de-tests.md)).
+- Go: `features/<domain>/*.feature`, steps in `internal/acceptance`.
+  Frontend: `.feature` next to the component, steps in
+  `<behaviour>.feature.test.tsx`.
+- Drive the core through its ports and reuse the doubles: `commandtest`,
+  `llmtest`, recorded provider responses in
+  `internal/modules/providers/*/testdata/`.
+- The suite is strict (an undefined step fails). `@wip`, `@reseau`,
+  `@coffre-systeme` are excluded by default.
+
+## Docs
+
+- A change to the interface updates its user-guide page (`docs/utilisateur/`,
+  order in `sommaire.json`, rules in
+  [contributing](docs/guide/contribuer.md#writing-the-user-guide)).
+- A new architecture decision is a new ADR + a row in `docs/adr/README.md` +
+  an entry in the `docs/.vitepress/config.mts` sidebar.
+- VitePress interprets double curly braces everywhere except fenced code
+  blocks.
+
+## Git
+
+- Conventional Commits, in English, ticket as scope: `feat(E7-1): app shell`.
+- **Ask each time** whether to commit on `main` or to open a branch + PR
+  (`ci-ok` gates `main`). Run `task check` first.
+
+## Backlog
+
+GitHub Project "Kleia – Backlog V0" (EasyCraft888 #2), repo
+`EasyCraft888/kleia`:
+
+- epic `[EX] Title` (labels `epic`, `EX`); ticket `[EX-n] Title` (labels
+  `ticket`, `EX`), body sections Epic / Acceptance criteria / Depends on /
+  Blocks; each ticket is a sub-issue of its epic, dependencies are
+  `blockedBy` relationships;
+- project fields: Épic, Niveau, ID, Nb dépendances, Status;
+- a new issue is not always auto-added to the project: add it, and if
+  `gh project item-add` fails with "Content already exists", look the
+  existing item up instead;
+- adding an option to the Épic field must resend every existing option id,
+  or all values are wiped.
+
+## Never without asking
+
+- `task record:llm`: billed requests with real API keys.
+- Loosening depguard (`.golangci.yml`) or `kleia/feature-boundaries` to make
+  an import pass. Fix the design instead.
+- Rewriting an accepted ADR. A new ADR supersedes it.
+- A test that needs the network or the system keychain outside the `@reseau`
+  / `@coffre-systeme` tags.
+
+## Claude tooling
+
+`.claude/board.json` holds the repo-specific config (repo, project, product
+context, commands) used by the agents and skills in `.claude/`. The skills
+(`pickup-task`, `refine-task`, `write-specs`, `review-pr`, `qa-tickets`,
+`qa-run`, `analyse-pr`) run only when asked. `pickup-task` does not yet read
+the `E*` labels / `blockedBy` convention above.

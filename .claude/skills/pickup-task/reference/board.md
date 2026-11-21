@@ -1,133 +1,130 @@
-# Le tableau — modèle, statuts, nommage
+# The board — model, statuses, naming
 
-Lu au besoin depuis `SKILL.md`. Ce qui est ici est le *pourquoi* et le détail ;
-la procédure vit dans le skill.
+Read on demand from `SKILL.md`. What lives here is the *why* and the details;
+the procedure lives in the skill.
 
-## Qui écrit quoi
+## Who writes what
 
-| Où | Rôle | Qui écrit |
+| Where | Role | Who writes |
 |---|---|---|
-| **corps** de l'issue | contenu authored : critère d'acceptation, chemin de démo, périmètre, hors périmètre | l'**humain**, depuis GitHub — le skill ne le réécrit jamais |
-| **labels** | statut, epic, priorité, attente humaine | le skill, via `board.sh` |
-| **commentaires** | le fil : pickup, cadrage, branche, PR | le skill, via `board.sh` |
-| marqueur `deps=` du corps | le graphe de dépendances | l'humain — ou `board.sh dep`, sur demande explicite |
+| issue **body** | authored content: acceptance criterion, demo path, scope, out of scope | the **human**, from GitHub — the skill never rewrites it |
+| **labels** | status, epic, priority, awaiting-human | the skill, through `board.sh` |
+| **comments** | the thread: pickup, framing, branch, PR | the skill, through `board.sh` |
+| `deps=` marker in the body | the dependency graph | the human — or `board.sh dep`, on explicit request |
 
-Le label `status:blocked` est une **projection** que le skill écrit en passant,
-jamais une source de vérité qu'il lit. La file est un calcul (SKILL §4).
+The `status:blocked` label is a **projection** the skill writes in passing,
+never a source of truth it reads. The queue is a computation (SKILL §4).
 
-## Statuts canoniques
+## Canonical statuses
 
 `ready`, `inProgress`, `inReview`, `blocked`, `done`.
 
-- `ready` / `inProgress` / `inReview` / `blocked` = label `status:<statut>` sur
-  une issue **ouverte** ;
-- `done` = issue **fermée**, sans label de statut ;
-- une issue ouverte sans label de statut est lue comme `ready` (`doctor` le
-  signale).
+- `ready` / `inProgress` / `inReview` / `blocked` = label `status:<status>` on
+  an **open** issue;
+- `done` = **closed** issue, with no status label;
+- an open issue with no status label is read as `ready` (`doctor` reports it).
 
-## Dépendances
+## Dependencies
 
-`dependsOn` de T = les tâches qui **bloquent** T. Elles vivent dans le corps de
-l'issue en ids de tâche — `<!-- backlog: deps=CORE-3,S1-1 -->` — parce qu'un id
-reste lisible dans un nom de branche et un message de commit, là où un numéro
-d'issue ne dit rien.
+`dependsOn` of T = the tasks that **block** T. They live in the issue body as
+task ids — `<!-- backlog: deps=E7-1,E7-3 -->` — because an id stays readable
+in a branch name and a commit message, where an issue number says nothing.
 
-Le graphe est du **design de backlog** : il appartient à l'humain. `board.sh
-dep` existe pour exécuter une demande explicite, pas pour « corriger » ce qu'on
-croit manquant. Une dépendance que le cadrage révèle se **signale**.
+The graph is **backlog design**: it belongs to the human. `board.sh dep`
+exists to carry out an explicit request, not to "fix" what we believe is
+missing. A dependency the framing reveals is **reported**.
 
 ## Epics
 
-Un epic est une **issue chapeau** portant le label `epic` ; `epic:E<n>` rattache
-chaque tâche au sien. Les issues d'epic — comme celles portant `documentation` —
-sont exclues du tableau par `labels.exclude` : jamais prenables. C'est du
-chapeau humain.
+An epic is an **umbrella issue** carrying the `epic` label; `epic:E<n>` ties
+each task to its epic. Epic issues — like those carrying `documentation` — are
+excluded from the board by `labels.exclude`: never pickable. They are the
+human's umbrella.
 
-## La projection sur le GitHub Project
+## The projection onto the GitHub Project
 
-Un humain veut voir des colonnes ; GitHub ne dessine pas de kanban depuis des
-labels. On alimente donc un GitHub Project (v2) en **projection** — jamais en
-source. C'est la même règle que le moteur du produit applique à l'arbre : un
-statut dérivé ne se stocke pas, et s'il est stocké quelque part, c'est une
-copie qu'on recalcule, pas une vérité qu'on relit.
+A human wants to see columns; GitHub draws no kanban from labels. So we feed a
+GitHub Project (v2) as a **projection** — never as a source. Same rule as for
+any derived status: it is not stored, and if it is stored somewhere, it is a
+copy we recompute, not a truth we read back.
 
-| | Le tableau (issues + labels) | Le GitHub Project |
+| | The board (issues + labels) | The GitHub Project |
 |---|---|---|
-| rôle | **la** source de vérité | une vue |
-| qui écrit | `board.sh`, et lui seul | `project.sh`, depuis le tableau |
-| qui lit pour décider | `queue`, `doctor`, la réconciliation | **personne** |
-| en panne | plus rien ne marche | le tableau continue, la vue prend du retard |
+| role | **the** source of truth | a view |
+| who writes | `board.sh`, and only it | `project.sh`, from the board |
+| who reads to decide | `queue`, `doctor`, reconciliation | **nobody** |
+| when broken | nothing works any more | the board goes on, the view lags behind |
 
-La correspondance vit dans `.claude/board.json` (`project.columns`), pas dans
-le code :
+The mapping lives in `.claude/board.json` (`project.columns`), not in the
+code:
 
-| Statut du tableau | Clé de `project.columns` (la colonne est sa valeur) |
+| Board status | Key of `project.columns` (the column is its value) |
 |---|---|
 | `ready` | `ready` |
 | `inProgress` | `inProgress` |
 | `inReview` | `inReview` |
-| `blocked`, ou le label `attente-humain` quel que soit le statut | `blocked` / `awaitingHuman` |
+| `blocked`, or the `awaiting-human` label whatever the status | `blocked` / `awaitingHuman` |
 | `done` | `done` |
 
-Deux garde-fous, et ils portent tout le reste :
+Two guard rails, and they carry everything else:
 
-1. **Une colonne `terminal` appartient à l'humain.** Elles sont listées
-   dans `project.terminal` (souvent vide) : une colonne qui y figure
-   n'est jamais écrite par un skill, et une carte qui s'y trouve n'en sort
-   jamais — ni par `place`, ni par `sync`. `done` (colonne `project.columns.done`) est ce que
-   le skill sait constater : la PR est mergée.
-2. **Une projection en panne ne casse rien.** `board.sh` appelle `place` en
-   best-effort et avale l'échec : un jeton sans le scope `project`, un réseau
-   coupé, une colonne renommée à la main — la transition du tableau passe
-   quand même. La dérive se rattrape entière au `sync` suivant, que la
-   réconciliation lance à chaque invocation (SKILL §2).
+1. **A `terminal` column belongs to the human.** Those columns are listed in
+   `project.terminal` (often empty): a listed column is never written by a
+   skill, and a card in it never leaves — neither through `place` nor
+   through `sync`. `done` (column `project.columns.done`) is what the skill
+   can observe: the PR is merged.
+2. **A broken projection breaks nothing.** `board.sh` calls `place`
+   best-effort and swallows the failure: a token without the `project` scope,
+   a network outage, a column renamed by hand — the board transition goes
+   through anyway. The drift is caught up in full at the next `sync`, which
+   reconciliation runs at every invocation (SKILL §2).
 
-Le champ de priorité (`project.fields.priority`, un nombre — un champ liste
-existant reste à l'humain) et le champ d'epic (`project.fields.epic`) suivent le même chemin, depuis les labels `priority:<n>`
-et `epic:E<n>` : ils rendent le tableau triable et groupable, ils ne décident
-de rien. Les issues hors tableau (epics, doc) ne sont **pas** touchées : leur
-carte reste où l'humain l'a mise.
+The priority field (`project.fields.priority`, a number — an existing
+single-select field stays the human's) and the epic field
+(`project.fields.epic`) follow the same path, from the `priority:<n>` and
+`epic:E<n>` labels: they make the board sortable and groupable, they decide
+nothing. Issues outside the board (epics, docs) are **not** touched: their
+card stays where the human put it.
 
-Installation et bloc de config : `setup.md` §3 bis.
+Setup and config block: `setup.md` §3a.
 
-## Coût : lis largement, écris peu
+## Cost: read widely, write little
 
-GitHub ne rationne pas la lecture : 5 000 requêtes/heure, plus un pot **séparé**
-de 500 créations/heure (commentaires compris, 80/minute). Un pickup complet
-coûte ~15 lectures et ~8 écritures.
+GitHub doesn't ration reads: 5,000 requests/hour, plus a **separate** pot of
+500 creations/hour (comments included, 80/minute). A full pickup costs ~15
+reads and ~8 writes.
 
-- **Tout le tableau tient en une lecture** : `board.sh` fait un seul
-  `gh issue list` et calcule le reste en local. Cache de quelques secondes ;
-  **toute écriture l'invalide**, et `claim` / `status` relisent frais.
-- **L'état n'est dans aucun checkout** : rien à ignorer dans `git status`, ce
-  qui rend les restacks sûrs et permet à plusieurs checkouts de partager le
-  même tableau.
-- **Qui fait foi** : le corps de l'issue sur le contenu, `gh pr` sur les PR, les
-  labels sur l'état. Label `inReview` contre PR mergée → c'est la PR qui a
-  raison (SKILL §2).
-- **Une écriture par transition** sur le tableau, plus une sur la carte. La
-  projection ne relit rien : `place` prend l'attribut dans le cache déjà en
-  main. Le `sync` complet coûte une lecture des issues, une lecture du projet,
-  et **seulement les cartes qui ont bougé**.
-- **Deux sessions** sont *détectées* par le verrou du claim (SKILL §5), pas
-  empêchées : le worktree isole les fichiers, jamais le tableau.
+- **The whole board fits in one read**: `board.sh` runs a single
+  `gh issue list` and computes the rest locally. A few seconds of cache;
+  **every write invalidates it**, and `claim` / `status` reread fresh.
+- **The state lives in no checkout**: nothing to ignore in `git status`, which
+  makes restacks safe and lets several checkouts share the same board.
+- **What is authoritative**: the issue body for content, `gh pr` for PRs, the
+  labels for state. `inReview` label vs merged PR → the PR is right
+  (SKILL §2).
+- **One write per transition** on the board, plus one on the card. The
+  projection reads nothing back: `place` takes the attribute from the cache
+  already at hand. A full `sync` costs one read of the issues, one read of the
+  project, and **only the cards that moved**.
+- **Two sessions** are *detected* by the claim lock (SKILL §5), not prevented:
+  the worktree isolates files, never the board.
 
-## Contrat de nommage tâche ↔ PR
+## Task ↔ PR naming contract
 
-On le dit **trois fois**, parce que chaque canal a son mode de panne :
+We say it **three times**, because each channel has its own failure mode:
 
-| Où | Forme | Pourquoi |
+| Where | Form | Why |
 |---|---|---|
-| corps de PR | `Closes #<n>` | le seul canal **actif** : ferme l'issue au merge |
-| nom de branche | `feat/S1-1-post-projects-transaction` | ce que relit `pr-state.sh` en premier |
-| trailer de **chaque** commit | `Backlog: S1-1` | survit au squash-merge |
-| titre de PR | `S1-1 · POST /projects : …` | second canal pour `pr-state.sh` |
+| PR body | `Closes #<n>` | the only **active** channel: closes the issue on merge |
+| branch name | `feat/E7-1-app-shell` | what `pr-state.sh` reads first |
+| trailer of **every** commit | `Backlog: E7-1` | survives squash-merge |
+| PR title | `E7-1 · App shell: …` | second channel for `pr-state.sh` |
 
-Le titre de l'**issue** porte le même id : `<ID> · <titre>`. Une issue sans ce
-préfixe n'existe pas pour `board.sh`.
+The **issue** title carries the same id: `<ID> · <title>`. An issue without
+that prefix doesn't exist for `board.sh`.
 
-**`Closes #N` ne ferme l'issue que si la PR est mergée dans la branche par
-défaut.** Une PR empilée ne ferme rien au merge : c'est pourquoi la
-réconciliation (SKILL §2) reste le filet et écrit `done` elle-même.
+**`Closes #N` only closes the issue if the PR is merged into the default
+branch.** A stacked PR closes nothing on merge: that is why reconciliation
+(SKILL §2) stays the safety net and writes `done` itself.
 
-Vérifiable à tout moment : `scripts/pr-state.sh --task S1-1`.
+Checkable at any time: `scripts/pr-state.sh --task E7-1`.

@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
-# Redescend les PR empilées sur une branche mergée vers la base réelle.
+# Moves PRs stacked on a merged branch down onto the real base.
 #
-#   restack.sh --merged-branch <b> [--base main] [--dry-run]   # ciblé
-#   restack.sh --auto [--base main] [--dry-run]                # détecte via gh
+#   restack.sh --merged-branch <b> [--base main] [--dry-run]   # targeted
+#   restack.sh --auto [--base main] [--dry-run]                # detects via gh
 #
-# Pour chaque PR ouverte dont la base == <branche mergée> :
+# For each open PR whose base == <merged branch>:
 #   gh pr edit --base <base>
-#   git rebase --onto origin/<base> <headRefOid de la PR mergée> <branche>   (marche même si la branche mergée est supprimée)
+#   git rebase --onto origin/<base> <headRefOid of the merged PR> <branch>   (works even if the merged branch was deleted)
 #   git push --force-with-lease
-# Un conflit interrompt le rebase de CETTE branche (--abort) et passe à la suivante ; sortie 1 s'il en reste.
+# A conflict aborts the rebase of THAT branch (--abort) and moves to the next one; exit 1 if any remain.
 #
-# Isolation : le rebase a besoin d'un checkout pour poser la branche. Il choisit,
-# dans cet ordre — (1) le worktree qui détient déjà la branche, s'il est propre ;
-# (2) le checkout principal, s'il est propre ; (3) un worktree jetable. Il ne
-# déplace donc JAMAIS le HEAD d'un checkout où quelqu'un travaille, et un
-# checkout principal sale n'empêche plus de restacker.
+# Isolation: the rebase needs a checkout to put the branch in. It picks,
+# in this order — (1) the worktree that already holds the branch, if clean;
+# (2) the main checkout, if clean; (3) a throwaway worktree. So it NEVER
+# moves the HEAD of a checkout where someone is working, and a dirty main
+# checkout no longer prevents restacking.
 set -uo pipefail
 
 SELF="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SELF/../../../.." && pwd)"
-git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 || { echo "pas un dépôt git: $ROOT" >&2; exit 2; }
+git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 || { echo "not a git repository: $ROOT" >&2; exit 2; }
 COMMON="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
 [ -n "$COMMON" ] || COMMON="$(cd "$ROOT" && cd "$(git rev-parse --git-common-dir)" && pwd)"
 MAIN="$(dirname "$COMMON")"
@@ -43,13 +43,13 @@ while [ $# -gt 0 ]; do
     *) echo "usage: restack.sh (--merged-branch <b> | --auto) [--base main] [--dry-run]" >&2; exit 2 ;;
   esac
 done
-[ -n "$MERGED" ] || [ "$AUTO" -eq 1 ] || { echo "--merged-branch ou --auto requis" >&2; exit 2; }
+[ -n "$MERGED" ] || [ "$AUTO" -eq 1 ] || { echo "--merged-branch or --auto required" >&2; exit 2; }
 
 run() { if [ "$DRY" -eq 1 ]; then echo "    [dry] $*"; else "$@"; fi; }
 
-git fetch --quiet --prune origin || { echo "git fetch a échoué" >&2; exit 2; }
+git fetch --quiet --prune origin || { echo "git fetch failed" >&2; exit 2; }
 
-# SHA du dernier commit d'une branche mergée, lu sur la PR (survit à la suppression de la branche)
+# SHA of the last commit of a merged branch, read from the PR (survives the branch's deletion)
 merged_head_sha() {
   gh pr list --state merged --head "$1" --limit 1 --json headRefOid --jq '.[0].headRefOid // empty' 2>/dev/null
 }
@@ -76,7 +76,7 @@ drop_scratch() {
 }
 trap drop_scratch EXIT
 
-# Liste "<num> <branche> <base-mergée>" des PR à restacker
+# List of "<num> <branch> <merged-base>" of the PRs to restack
 if [ "$AUTO" -eq 1 ]; then
   CHILDREN=""
   while read -r NUM HEAD PBASE; do
@@ -91,25 +91,25 @@ else
   CHILDREN=$(gh pr list --state open --base "$MERGED" --json number,headRefName \
              --jq ".[] | \"\(.number) \(.headRefName) $MERGED\"" 2>/dev/null)
 fi
-[ -z "${CHILDREN//[[:space:]]/}" ] && { echo "aucune PR à restacker"; exit 0; }
+[ -z "${CHILDREN//[[:space:]]/}" ] && { echo "no PR to restack"; exit 0; }
 
 FAILED=0
 while read -r NUM BRANCH PBASE; do
   [ -z "${NUM:-}" ] && continue
-  echo "PR #$NUM ($BRANCH, empilée sur $PBASE)"
+  echo "PR #$NUM ($BRANCH, stacked on $PBASE)"
   ONTO_FROM=$(merged_head_sha "$PBASE")
   if [ -z "$ONTO_FROM" ]; then
-    # pas de PR mergée trouvée pour cette base : on retombe sur la ref si elle existe encore
+    # no merged PR found for this base: fall back on the ref if it still exists
     if git rev-parse --verify --quiet "origin/$PBASE" >/dev/null; then ONTO_FROM="origin/$PBASE"
-    else echo "    ⚠ impossible de situer la branche mergée '$PBASE' (ni PR mergée, ni ref) — sautée"; FAILED=1; continue; fi
+    else echo "    ⚠ cannot locate the merged branch '$PBASE' (neither merged PR nor ref) — skipped"; FAILED=1; continue; fi
   fi
 
-  # Où poser la branche pour la rebaser, sans marcher sur personne
+  # Where to put the branch to rebase it, without stepping on anyone
   HOLDER="$(holder_of "$BRANCH")"; RESTORE=""
   if [ -n "$HOLDER" ]; then
     if is_dirty "$HOLDER"; then
-      echo "    ⚠ '$BRANCH' est checkout dans $HOLDER, avec du travail en cours — sautée"
-      echo "      (c'est probablement un autre agent : le restack attendra qu'il ait poussé)"
+      echo "    ⚠ '$BRANCH' is checked out in $HOLDER, with work in progress — skipped"
+      echo "      (probably another agent: the restack will wait until it has pushed)"
       FAILED=1; continue
     fi
     DIR="$HOLDER"
@@ -117,30 +117,30 @@ while read -r NUM BRANCH PBASE; do
     DIR="$MAIN"; RESTORE="$(git -C "$MAIN" rev-parse --abbrev-ref HEAD)"
   else
     if ensure_scratch; then DIR="$SCRATCH"
-    else echo "    ⚠ checkout principal sale et worktree jetable impossible — sautée"; FAILED=1; continue; fi
+    else echo "    ⚠ main checkout dirty and throwaway worktree impossible — skipped"; FAILED=1; continue; fi
   fi
 
-  run gh pr edit "$NUM" --base "$BASE" >/dev/null || { echo "    retarget échoué"; FAILED=1; continue; }
+  run gh pr edit "$NUM" --base "$BASE" >/dev/null || { echo "    retarget failed"; FAILED=1; continue; }
   echo "    base → $BASE"
   if ! git rev-parse --verify --quiet "$BRANCH" >/dev/null; then
     run git branch --track "$BRANCH" "origin/$BRANCH" >/dev/null 2>&1
   fi
   if [ "$DRY" -eq 1 ]; then
-    echo "    [dry] (dans $DIR) git rebase --onto origin/$BASE $ONTO_FROM $BRANCH && git push --force-with-lease origin $BRANCH"; continue
+    echo "    [dry] (in $DIR) git rebase --onto origin/$BASE $ONTO_FROM $BRANCH && git push --force-with-lease origin $BRANCH"; continue
   fi
   if git -C "$DIR" rebase --onto "origin/$BASE" "$ONTO_FROM" "$BRANCH" >/dev/null 2>&1; then
     if git -C "$DIR" push --force-with-lease origin "$BRANCH" >/dev/null 2>&1; then
-      echo "    rebasée sur origin/$BASE et poussée (dans $DIR)"
+      echo "    rebased onto origin/$BASE and pushed (in $DIR)"
     else
-      echo "    ⚠ push refusé (la branche a bougé à distance) — à traiter à la main"; FAILED=1
+      echo "    ⚠ push refused (the branch moved remotely) — handle by hand"; FAILED=1
     fi
   else
     git -C "$DIR" rebase --abort >/dev/null 2>&1
-    echo "    ⚠ CONFLIT de rebase — abandonné, à résoudre à la main"; FAILED=1
+    echo "    ⚠ rebase CONFLICT — aborted, resolve by hand"; FAILED=1
   fi
   [ -n "$RESTORE" ] && git -C "$DIR" switch --quiet "$RESTORE" 2>/dev/null
 done <<< "$CHILDREN"
 
 drop_scratch
-[ "$FAILED" -eq 0 ] && echo "restack terminé" || echo "restack incomplet — voir les ⚠ ci-dessus"
+[ "$FAILED" -eq 0 ] && echo "restack done" || echo "restack incomplete — see the ⚠ above"
 exit "$FAILED"
