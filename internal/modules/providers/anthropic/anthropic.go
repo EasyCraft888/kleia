@@ -13,6 +13,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
+	"time"
 
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
@@ -179,17 +181,34 @@ func stopReason(r sdk.BetaStopReason) ports.StopReason {
 	}
 }
 
+// APIError est une erreur de l'API, avec le délai demandé par l'en-tête
+// Retry-After s'il est présent.
+type APIError struct {
+	Err   error
+	After time.Duration
+}
+
+func (e *APIError) Error() string { return "anthropic : " + e.Err.Error() }
+
+// Unwrap renvoie l'erreur du SDK.
+func (e *APIError) Unwrap() error { return e.Err }
+
+// RetryAfter renvoie le délai demandé par le fournisseur.
+func (e *APIError) RetryAfter() (time.Duration, bool) { return e.After, e.After > 0 }
+
 // failure classe une erreur : réseau, limite de débit et surcharge permettent
 // de réessayer.
 func failure(err error) ports.Failure {
 	var apiErr *sdk.Error
 	if errors.As(err, &apiErr) {
-		switch {
-		case apiErr.StatusCode == 408, apiErr.StatusCode == 409, apiErr.StatusCode == 429, apiErr.StatusCode >= 500:
-			return ports.Failure{Err: fmt.Errorf("anthropic : %w", err), Retryable: true}
-		default:
-			return ports.Failure{Err: fmt.Errorf("anthropic : %w", err)}
+		wrapped := &APIError{Err: err}
+		if apiErr.Response != nil {
+			if secs, perr := strconv.Atoi(apiErr.Response.Header.Get("Retry-After")); perr == nil && secs > 0 {
+				wrapped.After = time.Duration(secs) * time.Second
+			}
 		}
+		retryable := apiErr.StatusCode == 408 || apiErr.StatusCode == 409 || apiErr.StatusCode == 429 || apiErr.StatusCode >= 500
+		return ports.Failure{Err: wrapped, Retryable: retryable}
 	}
 	if errors.Is(err, context.Canceled) {
 		return ports.Failure{Err: fmt.Errorf("anthropic : %w", err)}

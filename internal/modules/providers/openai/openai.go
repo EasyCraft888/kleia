@@ -14,8 +14,10 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/easycraft/kleia/internal/modules/providers/external"
 	"github.com/easycraft/kleia/internal/modules/providers/toolname"
@@ -119,7 +121,7 @@ func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports
 		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode != http.StatusOK {
 			msg, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
-			send(statusFailure(resp.StatusCode, msg))
+			send(statusFailure(resp.StatusCode, msg, resp.Header.Get("Retry-After")))
 			return
 		}
 		readStream(resp.Body, send)
@@ -131,15 +133,25 @@ func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports
 type StatusError struct {
 	Status int
 	Body   string
+	After  time.Duration // délai demandé par l'en-tête Retry-After, s'il est présent
+}
+
+// RetryAfter renvoie le délai demandé par le fournisseur.
+func (e *StatusError) RetryAfter() (time.Duration, bool) {
+	return e.After, e.After > 0
 }
 
 func (e *StatusError) Error() string {
 	return fmt.Sprintf("openai : HTTP %d : %s", e.Status, e.Body)
 }
 
-func statusFailure(status int, body []byte) ports.Failure {
+func statusFailure(status int, body []byte, retryAfter string) ports.Failure {
 	retryable := status == 408 || status == 409 || status == 429 || status >= 500
-	return ports.Failure{Err: &StatusError{Status: status, Body: strings.TrimSpace(string(body))}, Retryable: retryable}
+	err := &StatusError{Status: status, Body: strings.TrimSpace(string(body))}
+	if secs, perr := strconv.Atoi(strings.TrimSpace(retryAfter)); perr == nil && secs > 0 {
+		err.After = time.Duration(secs) * time.Second
+	}
+	return ports.Failure{Err: err, Retryable: retryable}
 }
 
 // Format des messages de l'API.
