@@ -81,6 +81,13 @@ tasks:
       - pnpm run typecheck
       - pnpm run lint
 
+  record:llm:
+    desc: Enregistre de vraies réponses des fournisseurs (requêtes facturées ; clés ANTHROPIC_API_KEY et/ou OPENROUTER_API_KEY)
+    env:
+      KLEIA_RECORD: "1"
+    cmds:
+      - go test ./internal/modules/providers/... -run Recorded -count=1 -v
+
   check:
     desc: Lint, tests et build (ce que lance la CI)
     cmds:

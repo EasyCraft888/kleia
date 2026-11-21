@@ -87,6 +87,8 @@ linters:
           - wrapcheck
           - gosec
           - unparam
+          - bodyclose
+          - noctx
 
 formatters:
   enable:
