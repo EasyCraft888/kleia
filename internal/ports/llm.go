@@ -96,6 +96,9 @@ type ToolResultPart struct {
 	Content   string
 	IsError   bool
 	Untrusted bool
+	// Data is the structured data for the result view (ADR 0011); never
+	// sent to the model.
+	Data json.RawMessage
 }
 
 // ImagePart est une image jointe à un message.

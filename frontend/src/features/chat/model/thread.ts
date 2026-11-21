@@ -11,6 +11,8 @@ export interface ToolCall {
   /** Backend status (command.Status), when finished. */
   outcome?: string
   result?: string
+  /** Structured data of a successful result, for its view (ADR 0011). Untrusted: validate before use. */
+  data?: unknown
   durationMs?: number
   startedAt?: number
   chain?: string[]
@@ -86,6 +88,9 @@ export function fromState(state: ChatState): Thread {
           }
           if (c.result !== undefined && c.result !== '') {
             call.result = c.result
+          }
+          if (c.data != null) {
+            call.data = c.data
           }
           if (c.error != null) {
             call.error = { code: c.error.code, params: {} }
@@ -205,6 +210,9 @@ export function apply(thread: Thread, event: AgentEvent, now: number = Date.now(
         }
         if (call.result !== undefined && call.result !== '') {
           next.result = call.result
+        }
+        if (call.data != null) {
+          next.data = call.data
         }
         if (call.error != null) {
           next.error = { code: call.error.code, params: {} }

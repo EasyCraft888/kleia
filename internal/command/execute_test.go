@@ -388,3 +388,23 @@ func TestNewCoreRequiresDependencies(t *testing.T) {
 		t.Error("cœur sans Approver ni Journal accepté")
 	}
 }
+
+// The view data of a result is never journaled (ADR 0011), not even in
+// debug mode.
+func TestJournalNeverRecordsViewData(t *testing.T) {
+	for _, debug := range []bool{false, true} {
+		e := newEnv(t, command.Deps{Debug: debug}, "*", "auto")
+		h := e.handler("websearch.search", command.ReadOnly, command.Untrusted)
+		h.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+			return command.Output{Text: "1. First", Data: json.RawMessage(`{"results":[{"title":"Hidden view title"}]}`)}, nil
+		}
+		res := execute(t, e.wrap(t, h), inv(), `{"path":"a"}`)
+		if len(res.Output.Data) == 0 {
+			t.Fatal("the result lost its view data")
+		}
+		entry := e.lastEntry(t)
+		if strings.Contains(string(entry.Detail), "Hidden view title") {
+			t.Errorf("debug = %v: the journal records the view data: %s", debug, entry.Detail)
+		}
+	}
+}

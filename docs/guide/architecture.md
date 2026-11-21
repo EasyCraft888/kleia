@@ -147,6 +147,32 @@ view, are forms generated from JSON Schema
   disabling one in the settings registers or unregisters its tools at once
   (`Catalog.Apply`), from the next message, without a restart.
 
+## Tool result views
+
+A tool may return structured data for its view besides the text the model
+reads ([ADR 0011](../adr/0011-structured-tool-results.md)).
+
+- The handler fills `command.Output.Data`; the agent copies it into
+  `agent.ToolCallFinished.Data` and `ports.ToolResultPart.Data`, on success
+  only.
+- The interface receives it as `data` on `ToolCallEvent` (live) and on
+  `ChatToolCall` (reopened conversation); SQLite keeps it in the parts JSON
+  under the `raw` key. Older rows have none.
+- It never reaches a model: providers and the summary read
+  `ToolResultPart.Content` only. The journal never records it.
+- The frontend chooses a view by tool name in `app/toolResults.tsx`, which
+  passes it to `ChatView` as `renderToolResult`. Each view lives in its
+  feature (`features/websearch` for `websearch.search`), validates the data
+  first, and returns nothing when it does not understand it: the tool block
+  then shows the text.
+- The data is untrusted when the tool's output is: views render plain text,
+  and only `http`/`https` links are clickable, opened in the system browser
+  through the feature's `api/`.
+
+| Tool | Data | View |
+| --- | --- | --- |
+| `websearch.search` | `{"results":[{"title","url","snippet"}]}` | `WebSearchResults` (`features/websearch`) |
+
 ## Organisation du dépôt
 
 | Dossier | Rôle |

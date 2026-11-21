@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -163,15 +164,17 @@ func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []
 		a.hub.emit(conv.ID, ToolCallStarted{Call: call})
 		start := time.Now()
 		res, err := a.execute(ctx, conv, call)
+		data := viewData(res)
 		a.hub.emit(conv.ID, ToolCallFinished{
 			CallID: call.ID, Name: call.Name, Status: res.Status, Decision: res.Decision,
-			Untrusted: res.Untrusted, Duration: time.Since(start), Result: res.Text(),
+			Untrusted: res.Untrusted, Duration: time.Since(start), Result: res.Text(), Data: data,
 		})
 		results = append(results, ports.ToolResultPart{
 			CallID:    call.ID,
 			Content:   res.Text(),
 			IsError:   res.Status != command.StatusSuccess,
 			Untrusted: res.Untrusted,
+			Data:      data,
 		})
 		// Contamination immédiate : l'appel suivant du même tour la voit déjà.
 		if res.Untrusted && !conv.Contaminated {
@@ -184,6 +187,15 @@ func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []
 	}
 	conversation.Append(conv, conversation.ToolMessage(results), a.now())
 	return stop
+}
+
+// viewData is the structured data of a result for its view (ADR 0011): only
+// a successful call carries it.
+func viewData(res command.Result) json.RawMessage {
+	if res.Status != command.StatusSuccess || len(res.Output.Data) == 0 {
+		return nil
+	}
+	return res.Output.Data
 }
 
 func (a *Agent) execute(ctx context.Context, conv *ports.Conversation, call ports.ToolCall) (command.Result, error) {

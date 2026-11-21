@@ -419,5 +419,9 @@
     "deleted": "Conversation supprimée",
     "empty": "Aucune consommation ce mois-ci",
     "monthCost": "{{amount}} · {{month}}"
+  },
+  "webSearch": {
+    "results": "Résultats de la recherche web",
+    "noResults": "Aucun résultat pour « {{query}} »"
   }
 }

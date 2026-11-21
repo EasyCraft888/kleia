@@ -15,6 +15,7 @@ are still in French (`# language: fr`) until epic E14 translates them.
 | `agent/` | agent loop, event stream, summary |
 | `fournisseurs/` | LLM adapters, replayed from `testdata/` |
 | `config/` | configuration, secrets, forbidden zones |
+| `websearch/` | web search port and Tavily adapter, module, result data |
 
 Each scenario carries the tag of the ticket it checks (`@E2-5`). Tags
 excluded by default: `@wip`, `@coffre-systeme`, `@reseau`.

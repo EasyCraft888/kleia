@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -224,5 +225,30 @@ func TestExternalContentIsWrapped(t *testing.T) {
 	}
 	if c := msgs[3].(map[string]any)["content"].(string); !strings.HasPrefix(c, "<contenu_externe>") {
 		t.Errorf("résultat non encapsulé : %q", c)
+	}
+}
+
+// The view data of a tool result is never sent to the model (ADR 0011): the
+// request body is the same with or without it, for every OpenAI-compatible
+// server (OpenAI, OpenRouter, LM Studio, Ollama share this code).
+func TestToolResultDataIsNotSent(t *testing.T) {
+	body := func(data json.RawMessage) map[string]any {
+		s := newServer(t, http.StatusOK, "lmstudio_text.sse")
+		a, _ := openai.New(nil, openai.Config{BaseURL: s.URL})
+		collect(t, a, ports.Request{Messages: []ports.Message{
+			user("Search"),
+			{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.ToolCallPart{ID: "1", Name: "websearch.search", Args: json.RawMessage(`{}`)}}},
+			{Role: ports.RoleTool, Origin: ports.OriginExternal, Parts: []ports.Part{ports.ToolResultPart{CallID: "1", Content: "1. First", Untrusted: true, Data: data}}},
+		}})
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.body
+	}
+	with := body(json.RawMessage(`{"results":[{"title":"Hidden view title","url":"https://a.example","snippet":"x"}]}`))
+	if without := body(nil); !reflect.DeepEqual(with, without) {
+		t.Fatalf("the view data changes the request:\n%v\nwithout it:\n%v", with, without)
+	}
+	if raw, _ := json.Marshal(with); strings.Contains(string(raw), "Hidden view title") {
+		t.Fatalf("the view data reaches the model: %s", raw)
 	}
 }
