@@ -72,6 +72,16 @@ const (
 	ToolUnknown Code = "tool.unknown"
 	// CostsInvalidMonth: the month {month} is not written YYYY-MM.
 	CostsInvalidMonth Code = "costs.invalid_month"
+	// FilesNoFolder: no folder is allowed, so no file can be opened.
+	FilesNoFolder Code = "files.no_folder"
+	// FilesOutsideFolders: the path is outside the allowed folders.
+	FilesOutsideFolders Code = "files.outside_folders"
+	// FilesProtectedZone: the path is in a protected zone of the application.
+	FilesProtectedZone Code = "files.protected_zone"
+	// FilesNotFound: the file does not exist (any more).
+	FilesNotFound Code = "files.not_found"
+	// FilesNotText: the path is not a text file (binary, folder…).
+	FilesNotText Code = "files.not_text"
 )
 
 // Catalogue returns every code, sorted.
@@ -83,6 +93,7 @@ func Catalogue() []Code {
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth,
+		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -45,6 +46,9 @@ type ToolCallFinished struct {
 	// Result is the text returned to the model (output, or the reason of a
 	// refusal or failure), shown in the expanded tool block.
 	Result string
+	// Data is the structured result of a successful call (command.Output.Data),
+	// for the dedicated view of the interface; never sent to the model.
+	Data json.RawMessage
 }
 
 // ToolsUnavailable signale que le modèle ne gère pas les appels d'outils :

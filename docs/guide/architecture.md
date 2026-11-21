@@ -103,6 +103,34 @@ Linux `user.xdg.origin.url`, or a file under the user's Downloads folder) is
 external content: the tool sets `Output.External` and the `Command` marks the
 result untrusted ([ADR 0011](../adr/0011-handler-raises-untrusted-mark.md)).
 
+The interface previews a file the user clicks through `FilesService.Preview`
+(`internal/adapters/wails`), built on the module's `files.Deps.Preview`: the
+same guard and size cap as `files.read`, text only. It is a direct action of
+the user, outside the agent loop: nothing reaches the model and nothing is
+journaled. Its refusals are error codes (`files.no_folder`,
+`files.outside_folders`, `files.protected_zone`, `files.not_found`,
+`files.not_text`).
+
+## Tool result views
+
+A tool's structured result (`command.Output.Data`) travels with the
+finished call, for the dedicated view of the interface; only `Output.Text`
+is sent to the model.
+
+- The agent copies it, for a successful call only, into
+  `agent.ToolCallFinished.Data` (the live `agent:event`, field
+  `toolCall.data`) and into `ports.ToolResultPart.Data`, saved with the
+  history (`result` of the stored part, in the JSON of the message: no
+  migration). `ChatService.Open` returns it as `ChatToolCall.data`.
+- `features/chat` exposes `ResultViews`: tool name → `(data: unknown) =>
+  ReactNode`. `app/` registers the views of each module feature (for
+  example `fileResultViews({ onOpen })` of `features/files`) and binds their
+  callbacks, such as opening a preview in the side panel. A view checks
+  its data and returns `null` when it is not what it expects: the tool
+  block then shows the text result.
+- The data of an untrusted result is shown as data (React text), never as
+  markup.
+
 ## Frontend par features
 
 `frontend/src` est découpé en `app/` (shell et composition), `features/<nom>/`
@@ -141,6 +169,8 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | unsupported interface language | `settings.unsupported_language` | `language` |
 | settings rejected on save (`yamlconfig.InvalidError`) | `settings.invalid` | |
 | malformed month (costs screen) | `costs.invalid_month` | `month` |
+| file preview refused: no allowed folder, outside them, protected zone (`fsguard`) | `files.no_folder`, `files.outside_folders`, `files.protected_zone` | |
+| file preview: missing file, not a text file | `files.not_found`, `files.not_text` | |
 | anything else | `internal` | |
 
 A new code is added to `internal/errcode`, to `Catalogue()` and to both

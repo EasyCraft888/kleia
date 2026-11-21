@@ -19,7 +19,10 @@ type ChatToolCall struct {
 	Args   json.RawMessage `json:"args,omitempty"`
 	Status string          `json:"status,omitempty"` // command.Status; empty: no result
 	Result string          `json:"result,omitempty"`
-	Error  *ErrorPayload   `json:"error,omitempty"`
+	// Data is the structured result of a successful call, for the tool's
+	// dedicated view (as in ToolCallEvent).
+	Data  json.RawMessage `json:"data,omitempty"`
+	Error *ErrorPayload   `json:"error,omitempty"`
 }
 
 // CallUsage is the usage and cost of one model call of an answer, computed
@@ -152,7 +155,7 @@ func Transcript(msgs []ports.Message) []ChatMessage {
 						if code, failed := ToolErrorCode(command.Status(call.Status)); failed {
 							call.Error = &ErrorPayload{Code: code}
 						} else {
-							call.Result = r.Content
+							call.Result, call.Data = r.Content, r.Data
 						}
 					}
 				}

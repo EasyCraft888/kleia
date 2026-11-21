@@ -19,7 +19,7 @@ func TestTranscript(t *testing.T) {
 			ports.ToolCallPart{ID: "2", Name: "email.send", Args: json.RawMessage(`{}`)},
 		}},
 		{Role: ports.RoleTool, Parts: []ports.Part{
-			ports.ToolResultPart{CallID: "1", Content: "4 tasks"},
+			ports.ToolResultPart{CallID: "1", Content: "4 tasks", Data: json.RawMessage(`[{"title":"a"}]`)},
 			ports.ToolResultPart{CallID: "2", Content: "rejected : no", IsError: true},
 		}},
 		{Role: ports.RoleAssistant, Parts: []ports.Part{ports.TextPart{Text: "You have 4 tasks."}}},
@@ -34,7 +34,8 @@ func TestTranscript(t *testing.T) {
 		t.Errorf("usage %+v", got[1].Usage)
 	}
 	calls := got[1].ToolCalls
-	if len(calls) != 2 || calls[0].Status != "success" || calls[0].Result != "4 tasks" || calls[1].Status != "rejected" {
+	if len(calls) != 2 || calls[0].Status != "success" || calls[0].Result != "4 tasks" || calls[1].Status != "rejected" ||
+		string(calls[0].Data) != `[{"title":"a"}]` || calls[1].Data != nil {
 		t.Errorf("%+v", calls)
 	}
 }

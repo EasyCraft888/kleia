@@ -69,6 +69,15 @@ func writeFile(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0o600)
 }
 
+// deps are the module's dependencies, as the composition root builds them.
+func (w *filesWorld) deps() files.Deps {
+	return files.Deps{
+		Settings:   func() ports.Settings { return w.settings },
+		Protected:  w.app.Protected(),
+		Downloaded: files.DownloadDetector(filepath.Join(w.docs, "Downloads")),
+	}
+}
+
 // call has the model call a files tool once, then answer.
 func (w *filesWorld) call(name string, args map[string]any) error {
 	raw, err := json.Marshal(args)
@@ -97,11 +106,7 @@ func (w *filesWorld) call(name string, args map[string]any) error {
 		return err
 	}
 	tools := registry.New()
-	for _, h := range files.Handlers(files.Deps{
-		Settings:   func() ports.Settings { return w.settings },
-		Protected:  w.app.Protected(),
-		Downloaded: files.DownloadDetector(filepath.Join(w.docs, "Downloads")),
-	}) {
+	for _, h := range files.Handlers(w.deps()) {
 		cmd, err := core.Wrap(h)
 		if err != nil {
 			return err
@@ -298,6 +303,7 @@ func initFiles(sc *godog.ScenarioContext) {
 		return nil
 	})
 	initFileWrites(sc, func() *filesWorld { return w })
+	initFilesView(sc, func() *filesWorld { return w })
 	sc.Step(`^the conversation (stays untainted|becomes tainted)$`, func(state string) error {
 		if w.conv.Contaminated != (state == "becomes tainted") {
 			return fmt.Errorf("contaminated: %v", w.conv.Contaminated)

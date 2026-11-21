@@ -41,6 +41,9 @@ type ToolCallEvent struct {
 	Untrusted  bool            `json:"untrusted,omitempty"`
 	DurationMs int64           `json:"durationMs,omitempty"`
 	Result     string          `json:"result,omitempty"`
+	// Data is the structured result of a successful call, for the tool's
+	// dedicated view; the interface shows it as data, never as markup.
+	Data json.RawMessage `json:"data,omitempty"`
 	// Error is the code of a failed call (status other than success or a
 	// refusal), never the handler's text.
 	Error *ErrorPayload `json:"error,omitempty"`
@@ -92,7 +95,7 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 		if code, failed := ToolErrorCode(e.Status); failed {
 			out.ToolCall.Error = &ErrorPayload{Code: code}
 		} else {
-			out.ToolCall.Result = e.Result
+			out.ToolCall.Result, out.ToolCall.Data = e.Result, e.Data
 		}
 	case agent.Contaminated:
 		out.Kind = "contaminated"

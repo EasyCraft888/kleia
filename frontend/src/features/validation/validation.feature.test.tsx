@@ -1,5 +1,5 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect } from 'vitest'
 import { renderInLocale } from '@/shared/i18n/testing'
@@ -240,5 +240,25 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       show([approval({ tool: 'files.move', args: { from, to }, chain: ['agent:agent'] })])
     })
     Then('the dialog is titled {string}', titled)
+  })
+
+  Scenario('the confirmation of a deletion lists every file concerned', ({ Given, Then, And }) => {
+    const paths: string[] = []
+    Given('a pending deletion of {int} files named {string}', (_ctx, count: number, pattern: string) => {
+      paths.length = 0
+      for (let n = 1; n <= count; n++) {
+        paths.push(pattern.replace('{n}', String(n)))
+      }
+      show([approval({ tool: 'files.delete', view: 'files', args: { paths }, chain: ['agent:agent'] })])
+    })
+    Then('the dialog is titled {string}', titled)
+    And('each of the {int} files is listed, checked, to be deleted', (_ctx, count: number) => {
+      const list = screen.getByRole('group', { name: 'Files' })
+      expect(within(list).getAllByRole('checkbox')).toHaveLength(count)
+      for (const path of paths) {
+        expect(within(list).getByRole('checkbox', { name: path })).toBeChecked()
+        expect(within(list).getByText(path)).toBeInTheDocument()
+      }
+    })
   })
 })

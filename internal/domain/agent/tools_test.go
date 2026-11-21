@@ -2,6 +2,8 @@ package agent_test
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -169,5 +171,48 @@ func TestModelWithoutToolsReceivesNoTools(t *testing.T) {
 	}
 	if req, _ := llm.LastRequest(); req.Tools != nil {
 		t.Errorf("outils envoyés à un modèle sans outils : %+v", req.Tools)
+	}
+}
+
+// The structured result of a successful call reaches the interface and the
+// history, never the model; a failed call has none.
+func TestResultDataReachesTheInterfaceAndHistory(t *testing.T) {
+	ok := commandtest.NewHandler("files.search")
+	ok.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+		return command.Output{Text: "a.txt", Data: json.RawMessage(`[{"path":"a.txt"}]`)}, nil
+	}
+	ko := commandtest.NewHandler("files.read")
+	ko.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+		return command.Output{Data: json.RawMessage(`{"partial":true}`)}, errors.New("disk")
+	}
+	env := newToolEnv(t, command.Deps{}, []string{"*", "auto"}, ok, ko)
+	llm := llmtest.New(llmtest.Calls("", llmtest.Call("c1", "files.search", `{}`), llmtest.Call("c2", "files.read", `{}`)), llmtest.Text("Done."))
+	var finished []agent.ToolCallFinished
+	hub := agent.NewHub(func(_ ports.ConversationID, e agent.Event) {
+		if f, isFinished := e.(agent.ToolCallFinished); isFinished {
+			finished = append(finished, f)
+		}
+	})
+	a, err := agent.New(llm, env.registry, agent.Config{}, agent.WithHub(hub))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conv := &ports.Conversation{ID: "conv"}
+	if err := a.Send(context.Background(), conv, "Find a.txt"); err != nil {
+		t.Fatal(err)
+	}
+	results := toolResults(t, conv.Messages[2])
+	if len(results) != 2 || string(results[0].Data) != `[{"path":"a.txt"}]` || results[1].Data != nil {
+		t.Errorf("results = %+v", results)
+	}
+	if len(finished) != 2 || string(finished[0].Data) != `[{"path":"a.txt"}]` || finished[1].Data != nil {
+		t.Errorf("finished = %+v", finished)
+	}
+	for _, m := range llm.Requests()[1].Messages {
+		for _, p := range m.Parts {
+			if r, isResult := p.(ports.ToolResultPart); isResult && strings.Contains(r.Content, "path") {
+				t.Errorf("the model received the data: %q", r.Content)
+			}
+		}
 	}
 }

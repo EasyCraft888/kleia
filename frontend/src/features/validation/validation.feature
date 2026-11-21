@@ -69,3 +69,9 @@ Feature: Validation dialog
   Scenario: moving a file is described in plain language
     Given a pending move of "draft.md" to "archive/draft.md"
     Then the dialog is titled "Move draft.md to archive/draft.md"
+
+  @E8-3
+  Scenario: the confirmation of a deletion lists every file concerned
+    Given a pending deletion of 12 files named "report-{n}.txt"
+    Then the dialog is titled "Delete 12 files"
+    And each of the 12 files is listed, checked, to be deleted

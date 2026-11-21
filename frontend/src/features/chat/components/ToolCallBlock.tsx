@@ -53,21 +53,26 @@ function useElapsed(call: ToolCall): number | undefined {
 
 export interface ToolCallBlockProps {
   call: ToolCall
-  /** Dedicated view of a module result (e.g. a note card); undefined: text. */
-  renderResult?: ((call: ToolCall) => ReactNode) | undefined
+  /**
+   * Dedicated view of the result (e.g. the files found), shown in the thread
+   * under the block; null or undefined: the text result, when expanded.
+   */
+  view?: ReactNode
 }
 
 /**
  * Compact 34px tool block: status icon, name, argument preview, status,
- * duration, chevron; expands to the arguments and the result.
+ * duration, chevron; expands to the arguments and the result. A dedicated
+ * view of the result is shown directly under it.
  */
-export function ToolCallBlock({ call, renderResult }: ToolCallBlockProps) {
+export function ToolCallBlock({ call, view }: ToolCallBlockProps) {
   const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
   const elapsed = useElapsed(call)
   const name = displayName(call)
   const accent = call.status === 'running' || call.status === 'awaiting'
   const expandable = call.status !== 'running'
+  const hasView = view !== undefined && view !== null
 
   const header = (
     <>
@@ -113,7 +118,7 @@ export function ToolCallBlock({ call, renderResult }: ToolCallBlockProps) {
               <pre className="m-0 whitespace-pre-wrap break-words">{JSON.stringify(call.args, null, 2)}</pre>
             )}
           </dd>
-          {(call.result !== undefined || call.error !== undefined) && (
+          {!hasView && (call.result !== undefined || call.error !== undefined) && (
             <>
               <dt className="font-sans text-[12px] font-medium text-muted-foreground">{t('tool.result')}</dt>
               <dd className="m-0">
@@ -122,13 +127,14 @@ export function ToolCallBlock({ call, renderResult }: ToolCallBlockProps) {
                     <ErrorMessage error={call.error} />
                   </span>
                 ) : (
-                  (renderResult?.(call) ?? <pre className="m-0 whitespace-pre-wrap break-words">{call.result}</pre>)
+                  <pre className="m-0 whitespace-pre-wrap break-words">{call.result}</pre>
                 )}
               </dd>
             </>
           )}
         </dl>
       </CollapsibleContent>
+      {hasView && <div className="border-t font-sans text-[13px]">{view}</div>}
     </Collapsible>
   )
 }

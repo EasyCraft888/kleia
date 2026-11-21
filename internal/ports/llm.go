@@ -96,6 +96,10 @@ type ToolResultPart struct {
 	Content   string
 	IsError   bool
 	Untrusted bool
+	// Data is the structured result (command.Output.Data), kept with the
+	// history for the dedicated view of the interface. Only Content is sent
+	// to the model.
+	Data json.RawMessage
 }
 
 // ImagePart est une image jointe à un message.

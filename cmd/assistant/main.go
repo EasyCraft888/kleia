@@ -111,7 +111,8 @@ func run() error {
 	}
 	// Files module (E8): always registered, no settings page yet. The guard
 	// reads the allowed folders of the current settings on each call.
-	if err := registerFiles(core, tools, config.Current, dirs); err != nil {
+	filesDeps := filesDeps(config.Current, dirs)
+	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
 
@@ -138,6 +139,9 @@ func run() error {
 		Chat:          wails.NewChatService(sessions, store, config.Current),
 		Models:        wails.NewModelService(sessions, models, tracker, config.Current),
 		Costs:         wails.NewCostService(tracker, store, config.Current),
+		// The preview of a file the user clicks: same folder rules as the
+		// module, outside the agent loop.
+		Files:         wails.NewFilesService(filesDeps),
 		Approvals:     approvals,
 		Notifications: center,
 		// The settings are the only way to change the permissions; a change
@@ -155,19 +159,24 @@ func run() error {
 	return nil
 }
 
-// registerFiles wraps the tools of the files module. A file under the user's
-// Downloads folder, or carrying the system's download marker, is external
-// content.
-func registerFiles(core *command.Core, tools *registry.Registry, settings func() ports.Settings, dirs appdirs.Dirs) error {
+// filesDeps are the dependencies of the files module, shared by its tools and
+// the preview of the interface. A file under the user's Downloads folder, or
+// carrying the system's download marker, is external content.
+func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs) files.Deps {
 	var downloads []string
 	if home, err := os.UserHomeDir(); err == nil {
 		downloads = append(downloads, filepath.Join(home, "Downloads"))
 	}
-	handlers := files.Handlers(files.Deps{
+	return files.Deps{
 		Settings:   settings,
 		Protected:  dirs.Protected(),
 		Downloaded: files.DownloadDetector(downloads...),
-	})
+	}
+}
+
+// registerFiles wraps the tools of the files module.
+func registerFiles(core *command.Core, tools *registry.Registry, deps files.Deps) error {
+	handlers := files.Handlers(deps)
 	cmds := make([]*command.Command, 0, len(handlers))
 	for _, h := range handlers {
 		cmd, err := core.Wrap(h)

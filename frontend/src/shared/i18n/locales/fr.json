@@ -53,6 +53,13 @@
     "question": {
       "not_found": "Cette question n'est plus en attente.",
       "invalid_answer": "La réponse est invalide : vérifiez les champs signalés."
+    },
+    "files": {
+      "no_folder": "Aucun dossier n’est autorisé. Autorisez des dossiers dans les réglages.",
+      "outside_folders": "Ce fichier est en dehors des dossiers que vous avez autorisés.",
+      "protected_zone": "Ce fichier est dans les dossiers de Kleia et ne peut pas être ouvert.",
+      "not_found": "Ce fichier n’existe plus.",
+      "not_text": "Seuls les fichiers texte peuvent être prévisualisés."
     }
   },
   "shell": {
@@ -415,5 +422,17 @@
     "deleted": "Conversation supprimée",
     "empty": "Aucune consommation ce mois-ci",
     "monthCost": "{{amount}} · {{month}}"
+  },
+  "files": {
+    "results_one": "{{count}} fichier trouvé",
+    "results_other": "{{count}} fichiers trouvés",
+    "noResults": "Aucun fichier trouvé.",
+    "line": "Ligne {{line}}",
+    "open": "Ouvrir l’aperçu de {{name}}",
+    "previewOf": "Aperçu de {{name}}",
+    "truncated": "Seul le début du fichier est affiché ({{size}} au total).",
+    "downloaded": "Téléchargé · non fiable",
+    "loading": "Chargement de l’aperçu…",
+    "empty": "Ce fichier est vide."
   }
 }

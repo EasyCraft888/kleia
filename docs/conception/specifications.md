@@ -658,6 +658,8 @@ E8-1 delivers `files.search` and `files.read`. The allowed folders are read from
 
 E8-2 delivers `files.create`, `files.move` and `files.delete`. Every path is checked for writing (a protected zone, or a folder that contains one, is refused); a write goes through a temporary file renamed into place; nothing is ever overwritten unless `files.create` is asked to. Only files and empty folders are deleted, for good. By default creating and moving are automatic and deleting is "to confirm"; a rule of the user overrides these defaults.
 
+E8-3 delivers the files view: a search shows its results in the thread (name, folder, size, modification date, line and snippet of a content match), a read shows a preview (monospace text, truncated notice, "downloaded · untrusted" badge). Clicking a result previews the file in the side panel, read-only and through the same folder rules, without involving the model. The confirmation of a deletion lists every file concerned.
+
 ### 5. Boucle de validation
 
 Chaque outil a un niveau de risque configurable :

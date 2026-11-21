@@ -66,22 +66,13 @@ func (r *Read) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	if err := json.Unmarshal(args, &in); err != nil {
 		return command.Output{}, fmt.Errorf("files.read: %w", command.ErrInvalidArgs)
 	}
-	g, err := r.deps.guard()
-	if err != nil {
-		return command.Output{}, fmt.Errorf("files.read: %w", err)
-	}
-	path, err := check(g, in.Path)
-	if err != nil {
-		return command.Output{}, fmt.Errorf("files.read: %w", err)
-	}
 	if err := ctx.Err(); err != nil {
 		return command.Output{}, fmt.Errorf("files.read: %w", err)
 	}
-	res, err := readText(path)
+	res, err := r.deps.read(in.Path)
 	if err != nil {
-		return command.Output{}, fmt.Errorf("files.read: %s: %w", in.Path, err)
+		return command.Output{}, fmt.Errorf("files.read: %w", err)
 	}
-	res.Downloaded = r.deps.downloaded(path)
 	data, err := json.Marshal(res)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.read: %w", err)
@@ -93,8 +84,45 @@ func (r *Read) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	return command.Output{Text: text, Data: data, External: res.Downloaded}, nil
 }
 
+// Preview reads a text file for the user's own preview in the interface:
+// the same folder rules and size cap as files.read, nothing sent to the
+// model. A refusal wraps ErrRefused and the guard's error; a binary file,
+// a folder or a special file wraps ErrNotText; a missing file wraps
+// fs.ErrNotExist.
+func (d Deps) Preview(path string) (ReadResult, error) {
+	return d.read(path)
+}
+
+// read resolves the path through the current guard and reads the file.
+func (d Deps) read(path string) (ReadResult, error) {
+	g, err := d.guard()
+	if err != nil {
+		return ReadResult{}, err
+	}
+	resolved, err := check(g, path)
+	if err != nil {
+		return ReadResult{}, err
+	}
+	res, err := readText(resolved)
+	if err != nil {
+		return ReadResult{}, fmt.Errorf("%s: %w", path, err)
+	}
+	res.Downloaded = d.downloaded(resolved)
+	return res, nil
+}
+
+// ErrNotText marks a path that is not a text file: binary content, a
+// folder, a special file.
+var ErrNotText = errors.New("not a text file")
+
+// notText is a reason why a path is not a text file, for the model.
+type notText string
+
+func (e notText) Error() string        { return string(e) }
+func (e notText) Is(target error) bool { return target == ErrNotText }
+
 // errBinary refuses a file that is not UTF-8 text.
-var errBinary = errors.New("binary file: only text files can be read")
+var errBinary error = notText("binary file: only text files can be read")
 
 func readText(path string) (ReadResult, error) {
 	info, err := os.Stat(path)
@@ -102,10 +130,10 @@ func readText(path string) (ReadResult, error) {
 		return ReadResult{}, fmt.Errorf("cannot read the file: %w", err)
 	}
 	if info.IsDir() {
-		return ReadResult{}, errors.New("this is a folder; use files.search to list its files")
+		return ReadResult{}, notText("this is a folder; use files.search to list its files")
 	}
 	if !info.Mode().IsRegular() {
-		return ReadResult{}, errors.New("not a regular file")
+		return ReadResult{}, notText("not a regular file")
 	}
 	f, err := os.Open(path) // #nosec G304 -- path checked by fsguard
 	if err != nil {

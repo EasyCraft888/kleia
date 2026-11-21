@@ -1,5 +1,5 @@
-import { CircleDollarSign, LifeBuoy } from 'lucide-react'
-import { useCallback, useState, type ReactNode } from 'react'
+import { CircleDollarSign, FileText, LifeBuoy } from 'lucide-react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import {
   ConversationList,
   ConversationSearch,
@@ -10,6 +10,7 @@ import {
 } from '@/features/conversations'
 import { ChatView } from '@/features/chat'
 import { CostsPanel, useMonthCost } from '@/features/costs'
+import { FilePreviewPanel, fileName, fileResultViews } from '@/features/files'
 import { HelpPanel, parseHelpTarget } from '@/features/help'
 import { ModelHeader } from '@/features/models'
 import { Notifications, type NotificationEntry } from '@/features/notifications'
@@ -23,6 +24,9 @@ import { Shell } from './shell/Shell'
 import { SidePanel } from './shell/SidePanel'
 import { MODULE_ICONS, Sidebar, type SidebarView } from './shell/Sidebar'
 
+/** A view of the right panel: one opened from the sidebar, or a file preview. */
+type PanelView = SidebarView | { kind: 'file'; path: string }
+
 function Empty() {
   const { t } = useTranslation()
   return <p className="p-4 text-muted-foreground">{t('shell.emptyPanel')}</p>
@@ -32,8 +36,8 @@ export function App() {
   useLanguagePreference()
   useSystemTheme()
   const { t } = useTranslation()
-  const [view, setView] = useState<SidebarView | undefined>({ kind: 'help' })
-  const [lastView, setLastView] = useState<SidebarView>({ kind: 'help' })
+  const [view, setView] = useState<PanelView | undefined>({ kind: 'help' })
+  const [lastView, setLastView] = useState<PanelView>({ kind: 'help' })
   const { conversations } = useConversations()
   const monthCost = useMonthCost()
   const [activeId, setActive] = useState<string | undefined>(undefined)
@@ -82,6 +86,21 @@ export function App() {
       .catch(report)
   }
 
+  // Dedicated views of the tool results in the thread (E8-3); a file found
+  // opens its preview in the side panel.
+  const resultViews = useMemo(
+    () => ({
+      ...fileResultViews({
+        onOpen: (path) => {
+          const next: PanelView = { kind: 'file', path }
+          setView(next)
+          setLastView(next)
+        },
+      }),
+    }),
+    [],
+  )
+
   const open = (next: SidebarView) => {
     if (next.kind === 'settings') {
       setScreen('settings')
@@ -121,6 +140,13 @@ export function App() {
           </SidePanel>
         )
         break
+      case 'file':
+        panel = (
+          <SidePanel icon={<FileText aria-hidden />} title={fileName(view.path)} onClose={close}>
+            <FilePreviewPanel key={view.path} path={view.path} />
+          </SidePanel>
+        )
+        break
       case 'settings':
         break
     }
@@ -133,7 +159,7 @@ export function App() {
           <Sidebar
             pendingValidations={0}
             {...(monthCost === undefined ? {} : { monthCost })}
-            active={screen === 'settings' ? { kind: 'settings' } : view}
+            active={screen === 'settings' ? { kind: 'settings' } : view?.kind === 'file' ? undefined : view}
             onNewConversation={newConversation}
             search={<ConversationSearch onOpen={setActiveId} />}
             bell={
@@ -185,6 +211,7 @@ export function App() {
             conversationId={activeId}
             createConversation={createConversationId}
             onConversationCreated={setActiveId}
+            resultViews={resultViews}
             onShowSources={() => {
               open({ kind: 'help', target: 'contenu-externe' })
             }}

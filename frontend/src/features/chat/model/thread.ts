@@ -16,6 +16,11 @@ export interface ToolCall {
   chain?: string[]
   /** Error code of a failed call (E7-12). */
   error?: ThreadError
+  /**
+   * Structured result of a successful call (E8-3), for the tool's dedicated
+   * view; untrusted content: shown as data, never as markup.
+   */
+  data?: unknown
 }
 
 /** Usage and cost of one model call, computed at the time of the exchange. */
@@ -89,6 +94,9 @@ export function fromState(state: ChatState): Thread {
           }
           if (c.error != null) {
             call.error = { code: c.error.code, params: {} }
+          }
+          if (c.data != null) {
+            call.data = c.data as unknown
           }
           return call
         }),
@@ -208,6 +216,9 @@ export function apply(thread: Thread, event: AgentEvent, now: number = Date.now(
         }
         if (call.error != null) {
           next.error = { code: call.error.code, params: {} }
+        }
+        if (call.data != null) {
+          next.data = call.data as unknown
         }
         return next
       })

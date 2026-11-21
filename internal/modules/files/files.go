@@ -91,6 +91,20 @@ func checkAccess(g *fsguard.Guard, path string, access fsguard.Access) (string, 
 	return "", refusal(path, err)
 }
 
+// refusedError is the refusal of a path: its text tells the model why, and
+// it wraps ErrRefused and the guard's own error (fsguard.ErrOutside,
+// ErrProtected, ErrNoFolder) so the interface can give it a code.
+type refusedError struct {
+	path, reason string
+	cause        error
+}
+
+func (e *refusedError) Error() string {
+	return e.path + ": " + ErrRefused.Error() + ": " + e.reason
+}
+
+func (e *refusedError) Unwrap() []error { return []error{ErrRefused, e.cause} }
+
 func refusal(path string, err error) error {
 	var reason string
 	switch {
@@ -103,5 +117,5 @@ func refusal(path string, err error) error {
 	default:
 		reason = "the path cannot be resolved"
 	}
-	return fmt.Errorf("%s: %w: %s", path, ErrRefused, reason)
+	return &refusedError{path: path, reason: reason, cause: err}
 }

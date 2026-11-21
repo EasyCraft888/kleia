@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { useChat } from '../model/useChat'
-import { progress, type ToolCall } from '../model/thread'
+import { resultView, type ResultViews } from '../model/resultViews'
+import { progress } from '../model/thread'
 import { AssistantTurn } from './AssistantTurn'
 import { useQuestions } from '../model/useQuestions'
 import { Composer } from './Composer'
@@ -17,8 +18,8 @@ export interface ChatViewProps {
   createConversation: () => Promise<string>
   /** Called once that conversation exists, to open it. */
   onConversationCreated: (id: string) => void
-  /** Dedicated view of a module result in a tool block (e.g. a note card). */
-  renderToolResult?: (call: ToolCall) => ReactNode
+  /** Dedicated views of the tool results, by tool name (E8-3). */
+  resultViews?: ResultViews
   /** "Sources" of the taint banner: explains where external content comes from. */
   onShowSources: () => void
 }
@@ -32,7 +33,7 @@ export function ChatView({
   conversationId,
   createConversation,
   onConversationCreated,
-  renderToolResult,
+  resultViews,
   onShowSources,
 }: ChatViewProps) {
   const { t } = useTranslation()
@@ -82,7 +83,7 @@ export function ChatView({
                 turn={turn}
                 currency={thread.currency ?? 'EUR'}
                 streaming={thread.running && turn === last}
-                renderToolCall={(call) => <ToolCallBlock call={call} renderResult={renderToolResult} />}
+                renderToolCall={(call) => <ToolCallBlock call={call} view={resultView(resultViews, call)} />}
               />
             ),
           )}
