@@ -71,7 +71,7 @@ La règle ESLint `kleia/feature-boundaries` (`frontend/eslint-rules`) fait
 - un accès aux bindings ou au runtime Wails hors d'un dossier `api/`.
 
 La conception détaillée est dans
-[docs/conception/specifications.md](docs/conception/specifications.md).
+[docs/design/specifications.md](docs/design/specifications.md).
 
 ## Documentation
 

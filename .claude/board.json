@@ -9,10 +9,10 @@
     "context": [
       "README.md",
       "docs/guide/architecture.md",
-      "docs/guide/contribuer.md",
+      "docs/guide/contributing.md",
       "docs/adr/",
-      "docs/conception/specifications.md",
-      "docs/conception/design-brief.md",
+      "docs/design/specifications.md",
+      "docs/design/design-brief.md",
       "features/README.md"
     ],
     "decisions": "docs/adr/",

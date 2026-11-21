@@ -47,6 +47,6 @@ expect.
 - Components call `useTranslation()` from `@/shared/i18n`; tests render in a
   given locale with `renderInLocale` (`@/shared/i18n/testing`).
 - Adding a label means adding a key to both locale files (see
-  [contributing](../guide/contribuer.md#adding-a-label)).
+  [contributing](../guide/contributing.md#adding-a-label)).
 - The backend never sends human text: it sends codes and parameters, mapped
   to locale keys by the frontend (E7-12).

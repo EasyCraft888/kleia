@@ -9,9 +9,9 @@ TypeScript interface.
 Read before deciding anything non-trivial:
 [README](README.md) ·
 [architecture](docs/guide/architecture.md) ·
-[contributing](docs/guide/contribuer.md) ·
-[specifications](docs/conception/specifications.md) ·
-[design brief](docs/conception/design-brief.md) ·
+[contributing](docs/guide/contributing.md) ·
+[specifications](docs/design/specifications.md) ·
+[design brief](docs/design/design-brief.md) ·
 [ADRs](docs/adr/README.md).
 
 ## Commands
@@ -36,7 +36,7 @@ pnpm --dir frontend test   # frontend tests only
   `.golangci.yml`.
 - `cmd/assistant` is the only composition root.
 - Every tool call goes through the security core (policy → Command →
-  journal); see [ADR 0005](docs/adr/0005-modele-command.md).
+  journal); see [ADR 0005](docs/adr/0005-command-model.md).
 - Frontend: `app/` (shell), `features/<name>/` (imported only through its
   `index.ts`, never from another feature), `shared/` (imports neither
   `features` nor `app`). Wails bindings/runtime only inside an `api/` folder.
@@ -64,7 +64,7 @@ pnpm --dir frontend test   # frontend tests only
 - Unit tests next to the code (`_test.go`, `*.test.ts(x)`); acceptance
   scenarios in Gherkin, tagged with their ticket (`@E7-3`). A ticket is done
   only when its acceptance criteria are covered by scenarios
-  ([ADR 0007](docs/adr/0007-strategie-de-tests.md)).
+  ([ADR 0007](docs/adr/0007-test-strategy.md)).
 - Go: `features/<domain>/*.feature`, steps in `internal/acceptance`.
   Frontend: `.feature` next to the component, steps in
   `<behaviour>.feature.test.tsx`.
@@ -82,7 +82,7 @@ pnpm --dir frontend test   # frontend tests only
 
 - A change to the interface updates its user-guide page (`docs/utilisateur/`,
   order in `sommaire.json`, rules in
-  [contributing](docs/guide/contribuer.md#writing-the-user-guide)).
+  [contributing](docs/guide/contributing.md#writing-the-user-guide)).
 - A new architecture decision is a new ADR + a row in `docs/adr/README.md` +
   an entry in the `docs/.vitepress/config.mts` sidebar.
 - VitePress interprets double curly braces everywhere except fenced code

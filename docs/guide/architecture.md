@@ -4,7 +4,7 @@ Kleia est une application de bureau Wails v3 : un backend Go et une interface
 React en TypeScript strict, servie dans le WebView natif du système.
 
 Cette page donne la vue d'ensemble. Le détail est dans les
-[spécifications fonctionnelles](../conception/specifications.md) et les
+[spécifications fonctionnelles](../design/specifications.md) et les
 raisons de chaque choix dans les [ADR](../adr/README.md).
 
 ## Backend hexagonal
@@ -74,8 +74,8 @@ sequenceDiagram
   A-->>U: réponse
 ```
 
-Voir [Boucle de l'agent](../conception/specifications.md#boucle-de-l-agent)
-et l'[ADR 0005 – Modèle Command](../adr/0005-modele-command.md).
+Voir [Boucle de l'agent](../design/specifications.md#agent-loop)
+et l'[ADR 0005 – Modèle Command](../adr/0005-command-model.md).
 
 ## Frontend par features
 

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-21
-- Partially supersedes: [0007](0007-strategie-de-tests.md), on the language
+- Partially supersedes: [0007](0007-test-strategy.md), on the language
   of the Gherkin scenarios only
 
 ## Context
