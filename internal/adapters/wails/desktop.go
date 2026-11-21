@@ -90,5 +90,8 @@ func (d *Desktop) ToggleWindow() {
 
 // Run lance la boucle d'événements et bloque jusqu'à la fermeture de l'application.
 func (d *Desktop) Run() error {
-	return d.app.Run()
+	if err := d.app.Run(); err != nil {
+		return fmt.Errorf("exécution de l'application : %w", err)
+	}
+	return nil
 }

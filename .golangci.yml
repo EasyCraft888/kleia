@@ -1,0 +1,95 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose
+    - copyloopvar
+    - depguard
+    - errorlint
+    - exhaustive
+    - gocritic
+    - gosec
+    - nilerr
+    - noctx
+    - revive
+    - unconvert
+    - unparam
+    - wrapcheck
+  settings:
+    depguard:
+      rules:
+        # Hexagonal : le domaine ne dépend que des ports.
+        domain:
+          list-mode: lax
+          files:
+            - "**/internal/domain/**"
+          deny:
+            - pkg: github.com/easycraft/kleia/internal/adapters
+              desc: "le domaine n'importe que les ports, jamais les adaptateurs"
+            - pkg: github.com/easycraft/kleia/internal/modules
+              desc: "le domaine n'importe que les ports, jamais les modules"
+            - pkg: github.com/easycraft/kleia/internal/plugins
+              desc: "le domaine n'importe que les ports, jamais les plugins"
+            - pkg: github.com/wailsapp/wails
+              desc: "le domaine ne dépend pas de l'interface"
+        # Les ports et le noyau de sécurité ne connaissent aucune implémentation.
+        core:
+          list-mode: lax
+          files:
+            - "**/internal/ports/**"
+            - "**/internal/command/**"
+            - "**/internal/registry/**"
+          deny:
+            - pkg: github.com/easycraft/kleia/internal/adapters
+              desc: "aucun import d'adaptateur dans les ports et le noyau de sécurité"
+            - pkg: github.com/easycraft/kleia/internal/modules
+              desc: "aucun import de module dans les ports et le noyau de sécurité"
+            - pkg: github.com/easycraft/kleia/internal/plugins
+              desc: "aucun import de plugin dans les ports et le noyau de sécurité"
+            - pkg: github.com/wailsapp/wails
+              desc: "aucune dépendance à l'interface"
+        # Seule la racine de composition assemble les adaptateurs.
+        modules:
+          list-mode: lax
+          files:
+            - "**/internal/modules/**"
+            - "**/internal/plugins/**"
+          deny:
+            - pkg: github.com/easycraft/kleia/internal/adapters
+              desc: "seul cmd/assistant assemble les adaptateurs"
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: var-naming
+        - name: error-strings
+        - name: error-naming
+        - name: receiver-naming
+        - name: indent-error-flow
+        - name: unused-parameter
+    wrapcheck:
+      ignore-sig-regexps:
+        - \.Errorf\(
+        - errors\.New\(
+        - errors\.Join\(
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - wrapcheck
+          - gosec
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/easycraft/kleia

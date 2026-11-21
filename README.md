@@ -12,6 +12,7 @@ exécute les outils localement.
 
 - Go 1.26 ou plus récent
 - [Task](https://taskfile.dev) (`brew install go-task`)
+- [golangci-lint](https://golangci-lint.run) v2 (`brew install golangci-lint`)
 - CLI Wails v3 : `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`
 - Node.js 24 et pnpm 10
 - Linux : `libgtk-4-dev` et `libwebkitgtk-6.0-dev` (voir `wails3 doctor`)
@@ -43,6 +44,9 @@ task check    # lint + tests + build, comme la CI
 | `docs` | spécifications, design brief, backlog et ADR (`docs/adr`) |
 
 Règle centrale : le domaine n'importe que les ports, jamais les adaptateurs.
+Elle est vérifiée par depguard (`.golangci.yml`) : `internal/domain` ne peut
+importer ni adaptateurs, ni modules, ni plugins, ni Wails ; `internal/ports`,
+`internal/command` et `internal/registry` n'importent aucune implémentation.
 
 ### Frontend
 

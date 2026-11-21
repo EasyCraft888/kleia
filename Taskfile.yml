@@ -43,10 +43,10 @@ tasks:
       - task: test:frontend
 
   test:go:
-    desc: Lance les tests Go
+    desc: Lance les tests Go (avec le détecteur de concurrence)
     deps: [frontend:dist]
     cmds:
-      - go test ./...
+      - go test -race ./...
 
   lint:
     desc: Lance tous les linters
@@ -55,10 +55,15 @@ tasks:
       - task: lint:frontend
 
   lint:go:
-    desc: Analyse statique du code Go
+    desc: Lance golangci-lint (frontières hexagonales comprises)
     deps: [frontend:dist]
     cmds:
-      - go vet ./...
+      - golangci-lint run ./...
+
+  fmt:
+    desc: Formate le code Go
+    cmds:
+      - golangci-lint fmt ./...
 
   test:frontend:
     desc: Lance les tests du frontend
