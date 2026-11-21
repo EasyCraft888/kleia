@@ -98,6 +98,11 @@ project_id() { meta | jq -r '.id'; }
 field_id()   { meta | jq -r --arg n "$1" '.fields.nodes[] | select(.name == $n) | .id' | head -1; }
 option_id()  { meta | jq -r --arg n "$1" --arg o "$2" \
                  '.fields.nodes[] | select(.name == $n) | .options[]? | select(.name == $o) | .id' | head -1; }
+# The epic option carries the board's epic either as its whole name ("E7") or
+# as a prefix followed by a title ("E7 – Base interface").
+EPIC_MATCH='def epic_match($e): . == $e or startswith($e + " ");'
+epic_option_id() { meta | jq -r --arg n "$1" --arg e "$2" "$EPIC_MATCH"'
+                 .fields.nodes[] | select(.name == $n) | .options[]? | select(.name | epic_match($e)) | .id' | head -1; }
 
 # --- the mapping table: board status -> column --------------------------------
 column_of() { # column_of <status> <awaiting: true|false>
@@ -170,7 +175,7 @@ place_one() { # place_one <number> <column> [priority] [epic]
     [ -n "$pfid" ] && { set_number "$itemid" "$pfid" "$prio" && wrote=0; }
   fi
   if [ -n "$F_EPIC" ] && [ -n "$epic" ]; then
-    local efid eoid; efid=$(field_id "$F_EPIC"); eoid=$(option_id "$F_EPIC" "$epic")
+    local efid eoid; efid=$(field_id "$F_EPIC"); eoid=$(epic_option_id "$F_EPIC" "$epic")
     [ -n "$efid" ] && [ -n "$eoid" ] && { set_select "$itemid" "$efid" "$eoid" && wrote=0; }
   fi
   return "$wrote"
@@ -216,7 +221,8 @@ drift() { # drift -> [ {id, number, want, have, priority, epic} ] limited to the
   board=$("$HERE/board.sh" --config "$CONFIG" list --json) || return 1
   proj=$(items) || return 1
   jq -n --argjson b "$board" --argjson p "$proj" --argjson cols "$COLUMNS" \
-        --argjson term "$TERMINAL" '
+        --argjson term "$TERMINAL" "$EPIC_MATCH"'
+    def epic_drift($t; $card): $t.epic != null and ((($card.epic // "") | epic_match($t.epic)) | not);
     (INDEX($p[]; .number|tostring)) as $by
     | [ $b[]
         | . as $t
@@ -228,12 +234,12 @@ drift() { # drift -> [ {id, number, want, have, priority, epic} ] limited to the
         | select($have == null or ($term | index($have)) == null)
         | select($have != $want
                  or ($t.priority != null and $card.priority != $t.priority)
-                 or ($t.epic != null and $card.epic != $t.epic))
+                 or epic_drift($t; $card))
         | {id: $t.id, number: $t.number, want: $want, have: ($have // "—"),
            priority: $t.priority, epic: $t.epic,
            also: ([ (if ($t.priority != null and $card.priority != $t.priority)
                      then "priority \($t.priority)" else empty end),
-                    (if ($t.epic != null and $card.epic != $t.epic)
+                    (if epic_drift($t; $card)
                      then "epic \($t.epic)" else empty end) ] | join(", ")) } ]'
 }
 

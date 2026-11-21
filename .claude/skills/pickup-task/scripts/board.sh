@@ -13,7 +13,8 @@
 #   board.sh comment <id> (-m txt | -) [--kind <k>|--human]   adds an entry to the thread
 #   board.sh log <id>                            the task's thread
 #   board.sh num <id>                            the issue number (for `Closes #N`)
-#   board.sh dep <id> [--set a,b | --add x]      reads/writes dependencies (issue body)
+#   board.sh dep <id> [--set a,b | --add x]      reads dependencies; writes the body marker
+#                                                only when .dependencies is "marker"
 #   board.sh project <subcommand>                the projection onto the GitHub Project
 #   board.sh doctor                              internal consistency of the board
 #
@@ -29,9 +30,14 @@
 # `project.sh sync` repairs drift. Nothing reads it back to decide.
 #
 # The GitHub repo is the ONLY source of truth: no markdown backlog, no state
-# file. A task is an issue whose title starts with "<ID> · " and that carries
-# no label from `labels.exclude` (epics and docs are not tasks).
-# Dependencies live in the body, as a `deps=<ids>` marker.
+# file. A task is an issue whose title starts with "[<ID>] " (the repo's backlog
+# convention, e.g. "[E7-5] Model selector") or "<ID> · ", and that carries no
+# label from `labels.exclude` (epics and docs are not tasks).
+# Dependencies are the issue's GitHub `blockedBy` relationships, plus the ids of
+# an optional `deps=<ids>` marker in the body. An upstream that is not a task
+# of the board shows as "#<number>" and blocks.
+# The epic is the `epic:<x>` label, or else the label matching
+# `labels.epicPattern` (e.g. "E7").
 set -uo pipefail
 # Move to the root of the checkout that holds THIS script, never the current
 # directory: commands run from the main checkout as well as from a task's
@@ -51,6 +57,8 @@ REPO=$(jq -r '.repo // empty' "$CONFIG")
 [ -n "$REPO" ] || { echo "GitHub repository unknown" >&2; exit 2; }
 L_STATUS=$(jq -r '.labels.status // "status:"' "$CONFIG")
 L_EPIC=$(jq -r '.labels.epic // "epic:"' "$CONFIG")
+L_EPIC_RE=$(jq -r '.labels.epicPattern // ""' "$CONFIG")
+DEP_MODE=$(jq -r '.dependencies // "relations"' "$CONFIG")
 L_SIZE=$(jq -r '.labels.size // "size:"' "$CONFIG")
 L_PRIO=$(jq -r '.labels.priority // "priority:"' "$CONFIG")
 L_WAIT=$(jq -r '.labels.awaitingHuman // "awaiting-human"' "$CONFIG")
@@ -90,15 +98,23 @@ project_place() { # project_place <number> <status> [--awaiting|--free]
 # --- the board, in a single read ----------------------------------------------
 # One `gh issue list` carries everything: status, assignee, dependencies, epic,
 # size, priority, awaiting-human. Short cache, invalidated by every write.
-NORMALIZE='
-  map(select(.title | test("^[A-Za-z]+[0-9]*-[0-9]+ · ")))
+TASK_ID='
+  def task_id:
+    first(
+      (capture("^\\[(?<id>[A-Za-z]+[0-9]*-[0-9]+)\\]\\s+(?<title>.+)$")),
+      (capture("^(?<id>[A-Za-z]+[0-9]*-[0-9]+) · (?<title>.+)$")),
+      null);'
+NORMALIZE="$TASK_ID"'
+  map(. + {parsed: (.title | task_id)})
+  | map(select(.parsed != null))
   | map(select([.labels[].name] as $ln | ($excl | map(. as $x | select($ln | index($x))) | length) == 0))
+  | (map({key: (.number | tostring), value: .parsed.id}) | from_entries) as $idof
   | map(
       ([.labels[].name]) as $lab |
       ((.body // "") | [scan("deps=([A-Za-z0-9,\\-]*)")] | flatten | .[0] // "") as $deps |
       {
-        id: (.title | split(" · ")[0]),
-        title: (.title | sub("^[^·]+· "; "")),
+        id: .parsed.id,
+        title: .parsed.title,
         number: .number,
         url: .url,
         order: .number,
@@ -107,25 +123,57 @@ NORMALIZE='
           if (.state | ascii_downcase) == "closed" then "done"
           else ([$lab[] | select(startswith($ls)) | ltrimstr($ls)] | .[0] // "ready")
           end),
-        epic: ([$lab[] | select(startswith($le)) | ltrimstr($le)] | .[0] // null),
+        epic: (
+          ([$lab[] | select(startswith($le)) | ltrimstr($le)] | .[0])
+          // (if $lre == "" then null else ([$lab[] | select(test($lre))] | .[0]) end)
+          // null),
         size: ([$lab[] | select(startswith($lz)) | ltrimstr($lz)] | .[0] // null),
         priority: ([$lab[] | select(startswith($lp)) | ltrimstr($lp) | tonumber?] | .[0] // null),
         awaitingHuman: ($lab | index($lw) != null),
         assignee: ([.assignees[].login] | .[0] // null),
         labels: $lab,
-        dependsOn: ($deps | split(",") | map(select(length > 0)))
+        dependsOn: (
+          (($deps | split(",") | map(select(length > 0)))
+           + [(.blockedBy // [])[] | ($idof[tostring] // "#\(.)")])
+          | unique)
       })
   | sort_by([(.priority // 5), .order])'
+
+# Every issue of the repo, open and closed, in the shape NORMALIZE expects.
+# GraphQL rather than `gh issue list`: the `blockedBy` relationships are only
+# exposed there.
+ISSUES_Q='query($owner:String!,$name:String!,$after:String){
+  repository(owner:$owner,name:$name){ issues(first:100, after:$after, orderBy:{field:CREATED_AT,direction:ASC}){
+    pageInfo{ hasNextPage endCursor }
+    nodes{ number title state url body
+      labels(first:50){ nodes{ name } }
+      assignees(first:10){ nodes{ login } }
+      blockedBy(first:50){ nodes{ number } } } } } }'
+fetch_issues() { # -> JSON array [{number,title,state,url,body,labels,assignees,blockedBy}]
+  local after="" page all="[]" args
+  while :; do
+    args=(-f owner="${REPO%%/*}" -f name="${REPO##*/}" -f query="$ISSUES_Q")
+    [ -n "$after" ] && args+=(-f after="$after")
+    page=$(gh api graphql "${args[@]}" 2>/dev/null) || return 1
+    all=$(jq -n --argjson all "$all" --argjson page "$page" '$all + [
+      $page.data.repository.issues.nodes[]
+      | {number, title, state, url, body,
+         labels: .labels.nodes, assignees: .assignees.nodes,
+         blockedBy: [.blockedBy.nodes[].number]}]') || return 1
+    [ "$(printf '%s' "$page" | jq -r '.data.repository.issues.pageInfo.hasNextPage')" = "true" ] || break
+    after=$(printf '%s' "$page" | jq -r '.data.repository.issues.pageInfo.endCursor')
+  done
+  printf '%s\n' "$all"
+}
 
 board() { # board [--fresh]
   if [ "${1:-}" != "--fresh" ] && [ -f "$CACHE" ]; then
     AGE=$(( $(date +%s) - $(stat -f %m "$CACHE" 2>/dev/null || stat -c %Y "$CACHE" 2>/dev/null || echo 0) ))
     [ "$AGE" -lt "$TTL" ] && { cat "$CACHE"; return 0; }
   fi
-  RAW=$(gh issue list --repo "$REPO" --state all --limit 1000 \
-          --json number,title,state,labels,assignees,body,url 2>/dev/null) || {
-    echo "gh issue list failed (network? auth?)" >&2; return 1; }
-  printf '%s\n' "$RAW" | jq --arg ls "$L_STATUS" --arg le "$L_EPIC" --arg lz "$L_SIZE" \
+  RAW=$(fetch_issues) || {
+    echo "reading the issues failed (network? auth?)" >&2; return 1; }
+  printf '%s\n' "$RAW" | jq --arg ls "$L_STATUS" --arg le "$L_EPIC" --arg lre "$L_EPIC_RE" --arg lz "$L_SIZE" \
       --arg lp "$L_PRIO" --arg lw "$L_WAIT" --argjson excl "$L_EXCL" "$NORMALIZE" > "$CACHE" || return 1
   cat "$CACHE"
 }
@@ -135,7 +183,7 @@ num_of() { # num_of <id> -> issue number, empty if unknown
 }
 require_num() {
   local n; n=$(num_of "$1")
-  [ -n "$n" ] || { echo "task unknown on the board: $1 — does its issue exist, titled \"$1 · …\" and without an excluded label? ($0 doctor)" >&2; exit 2; }
+  [ -n "$n" ] || { echo "task unknown on the board: $1 — does its issue exist, titled \"[$1] …\" and without an excluded label? ($0 doctor)" >&2; exit 2; }
   printf '%s' "$n"
 }
 
@@ -234,6 +282,9 @@ case "$cmd" in
     CUR=$(board | jq -r --arg i "$ID" '.[] | select(.id == $i) | .dependsOn | join(",")')
     [ -n "$CUR" ] || CUR_TXT="none"; CUR_TXT="${CUR_TXT:-$CUR}"
     [ -z "$OP" ] && { echo "$CUR_TXT"; exit 0; }
+    # Where dependencies are GitHub relationships, this script only reads them:
+    # a body marker written here would be a second, competing source.
+    [ "$DEP_MODE" = "marker" ] || { echo "dependencies are GitHub 'blockedBy' relationships on this repo (.dependencies in $CONFIG): edit them on issue #$N, not here" >&2; exit 2; }
     if [ "$OP" = "--add" ]; then
       NEW=$(printf '%s,%s' "$CUR" "$VAL" | tr ',' '\n' | awk 'NF && !seen[$0]++' | paste -sd, -)
     else
@@ -391,13 +442,13 @@ case "$cmd" in
     MANY=$(printf '%s\n' "$B" | jq -r '[.[] | select(.status == "inProgress")] | map(.id) | join(", ")')
     case "$MANY" in *,*) echo "⚠ several 'inProgress' tasks ($MANY) — normal if several agents work in parallel (one worktree each, see worktree.sh list); suspicious otherwise";; esac
     # Open issues the board does not see: either on purpose (epic, doc), or the
-    # title lacks the "<ID> · " prefix and the task is invisible.
+    # title lacks the "[<ID>] " prefix and the task is invisible.
     ORPHAN=$(gh issue list --repo "$REPO" --state open --limit 1000 --json number,title,labels 2>/dev/null \
-      | jq -r --argjson excl "$L_EXCL" '[.[]
-          | select(.title | test("^[A-Za-z]+[0-9]*-[0-9]+ · ") | not)
+      | jq -r --argjson excl "$L_EXCL" "$TASK_ID"' [.[]
+          | select((.title | task_id) == null)
           | select([.labels[].name] as $ln | ($excl | map(. as $x | select($ln | index($x))) | length) == 0)
           | "#\(.number) \(.title)"] | .[]')
-    [ -n "$ORPHAN" ] && { echo "⚠ open issues outside the board (title without \"<ID> · \", neither epic nor doc):"; echo "$ORPHAN" | sed 's/^/    /'; }
+    [ -n "$ORPHAN" ] && { echo "⚠ open issues outside the board (title without \"[<ID>] \", neither epic nor doc):"; echo "$ORPHAN" | sed 's/^/    /'; }
     # The projection never blocks: its drift is reported, repaired by
     # `project.sh sync`, and never makes the board inconsistent.
     if [ -x "$HERE/project.sh" ]; then

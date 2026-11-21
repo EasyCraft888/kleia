@@ -142,10 +142,12 @@ Three things to know:
 nothing requires the `project` scope any more.
 
 **Writing a task** means opening an issue from GitHub, titled
-`<ID> · <title>` with the id first (the SKILL's *naming contract*). The body
-carries the acceptance criterion, the demo path, the scope and the out of
-scope; dependencies go in a `<!-- backlog: deps=E7-1,E7-3 -->` marker at the
-end of the body, which `board.sh dep` can write.
+`[<ID>] <title>` with the id first (the SKILL's *naming contract*;
+`<ID> · <title>` is read too). The body carries the acceptance criterion, the
+demo path, the scope and the out of scope; dependencies are the issue's
+`blockedBy` relationships (or, with `"dependencies": "marker"`, a
+`<!-- backlog: deps=E7-1,E7-3 -->` marker at the end of the body, which
+`board.sh dep` can write).
 
 ## 4. Check
 
@@ -158,7 +160,7 @@ end of the body, which `board.sh dep` can write.
 `doctor` looks for duplicate ids, dependencies on an unknown task, cycles,
 open issues with no status label or several, duplicate `inProgress` tasks —
 and above all **open issues outside the board**: a title without the
-`<ID> · ` prefix, on an issue that is neither an epic nor docs, is almost
+`[<ID>] ` prefix, on an issue that is neither an epic nor docs, is almost
 always a task someone forgot to name.
 
 ## 5. Isolation: one worktree per task

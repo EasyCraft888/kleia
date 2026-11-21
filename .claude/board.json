@@ -1,7 +1,8 @@
 {
-  "_comment": "The board IS the GitHub repo: one issue per task, statuses as labels, the task's thread as comments, dependencies in a marker in the body. It is the ONLY source of truth — no markdown backlog, no state file, nothing to sync. The issue body is authored content: skills add comments and the dependency marker to it, never anything else.",
+  "_comment": "The board IS the GitHub repo: one issue per task, statuses as labels, the task's thread as comments, dependencies as GitHub blockedBy relationships ('dependencies': 'relations'; 'marker' = a deps marker in the body instead). A task is an issue titled '[<ID>] Title'. It is the ONLY source of truth — no markdown backlog, no state file, nothing to sync. The issue body is authored content: skills add comments and the dependency marker to it, never anything else.",
   "board": "github-issues",
   "repo": "EasyCraft888/kleia",
+  "dependencies": "relations",
   "product": {
     "_comment": "What the agents (senior-pm, tech-lead, qa-analyst, coder, pr-reviewer) and the skills must know about the repo so they guess nothing. 'summary': the product in one sentence. 'context': the authoritative documents, to reread before deciding. 'decisions': where to record a new architecture decision. 'acceptance': where the Gherkin scenarios live. The 'acceptance' values are plain paths or globs (a frontend .feature lives next to its component).",
     "name": "Kleia",
@@ -33,9 +34,10 @@
     "build": "task build"
   },
   "labels": {
-    "_comment": "Prefixes of the labels that carry state, created by `board.sh bootstrap`. 'awaitingHuman' is read by the queue computation (awaiting-human verdict): set by a 'framing-pending' comment, removed by a 'human' comment. 'marker' prefixes the HTML comment that carries the dependencies in the issue body.",
+    "_comment": "Prefixes of the labels that carry state, created by `board.sh bootstrap`. 'epicPattern' recognises a bare epic label (E7) when no 'epic:' label is set. 'awaitingHuman' is read by the queue computation (awaiting-human verdict): set by a 'framing-pending' comment, removed by a 'human' comment. 'marker' prefixes the HTML comment that carries the dependencies in the issue body.",
     "status": "status:",
     "epic": "epic:",
+    "epicPattern": "^E[0-9]+T?$",
     "size": "size:",
     "priority": "priority:",
     "awaitingHuman": "awaiting-human",

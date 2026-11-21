@@ -63,8 +63,9 @@ The board lives without its view.
 
 A dirty main checkout no longer blocks (the worktree isolates, §7) but stays a
 signal: **stash nothing, commit nothing that isn't yours**. A task missing from
-the board = an issue title without the `<ID> · ` prefix; fix the title, don't
-invent a workaround.
+the board = an issue title without the `[<ID>] ` prefix (`<ID> · ` is read too);
+fix the title, don't invent a workaround. Dependencies are the issue's GitHub
+`blockedBy` relationships (`.dependencies` in `board.json`).
 
 ## 1. The two scripts
 

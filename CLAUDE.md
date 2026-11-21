@@ -124,5 +124,6 @@ GitHub Project "Kleia – Backlog V0" (EasyCraft888 #2), repo
 `.claude/board.json` holds the repo-specific config (repo, project, product
 context, commands) used by the agents and skills in `.claude/`. The skills
 (`pickup-task`, `refine-task`, `write-specs`, `review-pr`, `qa-tickets`,
-`qa-run`, `analyse-pr`) run only when asked. `pickup-task` does not yet read
-the `E*` labels / `blockedBy` convention above.
+`qa-run`, `analyse-pr`) run only when asked. `pickup-task` reads the backlog
+convention above (`[EX-n]` titles, `E*` labels, `blockedBy`) and tracks state
+with `status:*` labels.
