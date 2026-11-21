@@ -9,6 +9,7 @@ import {
   useConversations,
 } from '@/features/conversations'
 import { ChatView } from '@/features/chat'
+import { CostsPanel, useMonthCost } from '@/features/costs'
 import { HelpPanel, parseHelpTarget } from '@/features/help'
 import { ModelHeader } from '@/features/models'
 import { Notifications, type NotificationEntry } from '@/features/notifications'
@@ -34,6 +35,7 @@ export function App() {
   const [view, setView] = useState<SidebarView | undefined>({ kind: 'help' })
   const [lastView, setLastView] = useState<SidebarView>({ kind: 'help' })
   const { conversations } = useConversations()
+  const monthCost = useMonthCost()
   const [activeId, setActive] = useState<string | undefined>(undefined)
   // The central area shows the chat, or the settings.
   const [screen, setScreen] = useState<'chat' | 'settings'>('chat')
@@ -115,7 +117,7 @@ export function App() {
       case 'costs':
         panel = (
           <SidePanel icon={<CircleDollarSign aria-hidden />} title={t('shell.costs')} onClose={close}>
-            <Empty />
+            <CostsPanel />
           </SidePanel>
         )
         break
@@ -130,6 +132,7 @@ export function App() {
         sidebar={
           <Sidebar
             pendingValidations={0}
+            {...(monthCost === undefined ? {} : { monthCost })}
             active={screen === 'settings' ? { kind: 'settings' } : view}
             onNewConversation={newConversation}
             search={<ConversationSearch onOpen={setActiveId} />}

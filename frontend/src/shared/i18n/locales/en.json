@@ -320,5 +320,30 @@
     "modules": {
       "empty": "No module or plugin to configure yet."
     }
+  },
+  "costs": {
+    "title": "Costs of {{month}}",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "total": "Month total",
+    "tokens": "{{tokens}} tokens",
+    "excludesUnpriced": "excludes usage with unknown cost ({{n}})",
+    "budgetWarning": "{{percent}} of the monthly budget reached — {{spent}} of {{limit}}",
+    "budgetExceeded": "Monthly budget exceeded — {{spent}} of {{limit}}",
+    "daily": "Daily costs",
+    "day": "{{day}}: {{cost}}",
+    "providers": "By provider",
+    "conversations": "By conversation",
+    "conversation": "Conversation",
+    "model": "Model",
+    "tokensColumn": "Tokens",
+    "cost": "Cost",
+    "topModel": "{{model}} · {{provider}}",
+    "otherModels": "+{{n}}",
+    "otherModelsLabel_one": "and {{count}} other model",
+    "otherModelsLabel_other": "and {{count}} other models",
+    "deleted": "Deleted conversation",
+    "empty": "No usage this month",
+    "monthCost": "{{amount}} · {{month}}"
   }
 }

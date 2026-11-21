@@ -41,6 +41,7 @@
     "react-i18next": "^18.0.1",
     "react-markdown": "^10.1.0",
     "react-resizable-panels": "^4.23.0",
+    "recharts": "^3.10.1",
     "remark-gfm": "^4.0.1",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.0",
