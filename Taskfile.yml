@@ -68,7 +68,7 @@ tasks:
 
   test:frontend:
     desc: Lance les tests du frontend
-    deps: [common:install:frontend:deps]
+    deps: [common:install:frontend:deps, common:generate:bindings]
     dir: frontend
     cmds:
       - pnpm test
