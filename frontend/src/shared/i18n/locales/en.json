@@ -23,7 +23,12 @@
     },
     "settings": {
       "invalid": "The settings are invalid and were not saved.",
-      "unsupported_language": "The language “{{language}}” is not available."
+      "unsupported_language": "The language “{{language}}” is not available.",
+      "invalid_pattern": "The pattern “{{pattern}}” is invalid.",
+      "invalid_budget": "The budget must be a positive amount.",
+      "invalid_folder": "A folder path is empty.",
+      "unknown_provider": "The provider “{{id}}” is not configured.",
+      "keychain_unavailable": "The system keychain refused the key."
     },
     "command": {
       "invalid_arguments": "The tool arguments are invalid."
@@ -215,5 +220,102 @@
       }
     },
     "unknown": "Notification ({{code}})"
+  },
+  "settings": {
+    "title": "Settings",
+    "navigation": "Settings sections",
+    "saved": "Saved",
+    "safeMode": "The configuration file is invalid: nothing is enabled and every action asks for validation until it is fixed.",
+    "section": {
+      "general": "General",
+      "providers": "Providers and models",
+      "permissions": "Permissions",
+      "folders": "Allowed folders",
+      "notifications": "Notifications",
+      "budget": "Budget",
+      "modules": "Modules and plugins"
+    },
+    "general": {
+      "language": "Interface language",
+      "system": "System language",
+      "en": "English",
+      "fr": "Français"
+    },
+    "providers": {
+      "keychain": "Keys are stored in the system keychain, never in the configuration.",
+      "defaultModel": "Default model",
+      "noModel": "No model",
+      "connected": "Connected",
+      "notConfigured": "Not configured",
+      "connectedModels_one": "Connected · {{count}} model",
+      "connectedModels_other": "Connected · {{count}} models",
+      "keychainName": "macOS Keychain",
+      "replace": "Replace",
+      "apiKey": "API key of {{provider}}",
+      "saveKey": "Save to keychain",
+      "address": "Address",
+      "models": "Enabled models",
+      "modelsHint": "One model per line",
+      "saveModels": "Save the models",
+      "cancel": "Cancel"
+    },
+    "permissions": {
+      "description": "What the assistant can do without asking you. The most specific rule wins.",
+      "addPattern": "Add a pattern",
+      "reminder": "In a tainted conversation, everything goes through validation, whatever the rule.",
+      "pattern": "Tool or pattern",
+      "action": "Action",
+      "rule": "Rule",
+      "auto": "Automatic",
+      "confirm": "Ask",
+      "forbidden": "Forbidden",
+      "remove": "Remove {{pattern}}",
+      "newPattern": "New pattern (e.g. tasks.*)",
+      "add": "Add",
+      "group": {
+        "tasks": "Tasks and notes",
+        "email": "Emails",
+        "files": "Files",
+        "plugins": "Plugins",
+        "other": "Other"
+      },
+      "actions": {
+        "tasks_all": "Manage your tasks",
+        "notes_all": "Manage your notes",
+        "email_send": "Send an email",
+        "email_all": "Read and draft emails",
+        "files_read": "Read a file",
+        "files_write": "Write a file",
+        "files_delete": "Delete files",
+        "files_all": "Work with your files",
+        "all": "Anything else"
+      }
+    },
+    "folders": {
+      "description": "The files module only works inside these folders. Kleia's own folders are always protected.",
+      "add": "Add a folder",
+      "path": "Folder path",
+      "remove": "Remove {{path}}",
+      "empty": "No folder allowed: the files module cannot read anything."
+    },
+    "notifications": {
+      "native": "System notifications",
+      "nativeHint": "When Kleia is in the background, tell me an action is waiting.",
+      "sources": "Sources",
+      "source": {
+        "validation": "Validations",
+        "budget": "Budget alerts"
+      }
+    },
+    "budget": {
+      "description": "An alert tells you when the month's spending goes over the budget.",
+      "limit": "Monthly budget",
+      "currency": "Currency",
+      "none": "No budget",
+      "save": "Save the budget"
+    },
+    "modules": {
+      "empty": "No module or plugin to configure yet."
+    }
   }
 }

@@ -100,9 +100,9 @@ func run() error {
 	}
 	tools := registry.New()
 	// The modules (E8) register their tools here: tools.Register(core.Wrap(h)).
-	_ = core
 
-	models := catalog.New(config.Current, keyring.New())
+	secrets := keyring.New()
+	models := catalog.New(config.Current, secrets)
 	sessions, err := session.New(session.Deps{
 		Store:  store,
 		Models: models,
@@ -125,6 +125,13 @@ func run() error {
 		Models:        wails.NewModelService(sessions, models, tracker, config.Current),
 		Approvals:     approvals,
 		Notifications: center,
+		// The settings are the only way to change the permissions; a change
+		// applies to the security core at once.
+		Settings: wails.NewSettingsService(config, secrets, func(s ports.Settings) {
+			if p, err := policy.New(s.Permissions); err == nil {
+				core.SetPolicy(p)
+			}
+		}),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

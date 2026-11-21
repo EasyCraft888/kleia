@@ -23,7 +23,12 @@
     },
     "settings": {
       "invalid": "Les réglages sont invalides et n'ont pas été enregistrés.",
-      "unsupported_language": "La langue « {{language}} » n'est pas disponible."
+      "unsupported_language": "La langue « {{language}} » n'est pas disponible.",
+      "invalid_pattern": "Le motif « {{pattern}} » est invalide.",
+      "invalid_budget": "Le budget doit être un montant positif.",
+      "invalid_folder": "Un chemin de dossier est vide.",
+      "unknown_provider": "Le fournisseur « {{id}} » n'est pas configuré.",
+      "keychain_unavailable": "Le trousseau du système a refusé la clé."
     },
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides."
@@ -215,5 +220,102 @@
       }
     },
     "unknown": "Notification ({{code}})"
+  },
+  "settings": {
+    "title": "Réglages",
+    "navigation": "Sections des réglages",
+    "saved": "Enregistré",
+    "safeMode": "Le fichier de configuration est invalide : rien n'est activé et toute action demande une validation tant qu'il n'est pas corrigé.",
+    "section": {
+      "general": "Général",
+      "providers": "Fournisseurs et modèles",
+      "permissions": "Permissions",
+      "folders": "Dossiers autorisés",
+      "notifications": "Notifications",
+      "budget": "Budget",
+      "modules": "Modules et plugins"
+    },
+    "general": {
+      "language": "Langue de l'interface",
+      "system": "Langue du système",
+      "en": "English",
+      "fr": "Français"
+    },
+    "providers": {
+      "keychain": "Les clés sont stockées dans le trousseau du système, jamais dans la configuration.",
+      "defaultModel": "Modèle par défaut",
+      "noModel": "Aucun modèle",
+      "connected": "Connecté",
+      "notConfigured": "Non configuré",
+      "connectedModels_one": "Connecté · {{count}} modèle",
+      "connectedModels_other": "Connecté · {{count}} modèles",
+      "keychainName": "Trousseau macOS",
+      "replace": "Remplacer",
+      "apiKey": "Clé d'API de {{provider}}",
+      "saveKey": "Enregistrer dans le trousseau",
+      "address": "Adresse",
+      "models": "Modèles activés",
+      "modelsHint": "Un modèle par ligne",
+      "saveModels": "Enregistrer les modèles",
+      "cancel": "Annuler"
+    },
+    "permissions": {
+      "description": "Ce que l'assistant peut faire sans vous demander. La règle la plus précise l'emporte.",
+      "addPattern": "Ajouter un motif",
+      "reminder": "Dans une conversation contaminée, tout passe par une validation, quelle que soit la règle.",
+      "pattern": "Outil ou motif",
+      "action": "Action",
+      "rule": "Règle",
+      "auto": "Automatique",
+      "confirm": "À confirmer",
+      "forbidden": "Interdit",
+      "remove": "Supprimer {{pattern}}",
+      "newPattern": "Nouveau motif (ex. tasks.*)",
+      "add": "Ajouter",
+      "group": {
+        "tasks": "Tâches et notes",
+        "email": "Emails",
+        "files": "Fichiers",
+        "plugins": "Plugins",
+        "other": "Autres"
+      },
+      "actions": {
+        "tasks_all": "Gérer vos tâches",
+        "notes_all": "Gérer vos notes",
+        "email_send": "Envoyer un email",
+        "email_all": "Lire et rédiger des emails",
+        "files_read": "Lire un fichier",
+        "files_write": "Écrire un fichier",
+        "files_delete": "Supprimer des fichiers",
+        "files_all": "Travailler sur vos fichiers",
+        "all": "Tout le reste"
+      }
+    },
+    "folders": {
+      "description": "Le module fichiers ne travaille que dans ces dossiers. Les dossiers de Kleia restent toujours protégés.",
+      "add": "Ajouter un dossier",
+      "path": "Chemin du dossier",
+      "remove": "Retirer {{path}}",
+      "empty": "Aucun dossier autorisé : le module fichiers ne peut rien lire."
+    },
+    "notifications": {
+      "native": "Notifications du système",
+      "nativeHint": "Quand Kleia est en arrière-plan, me prévenir qu'une action attend.",
+      "sources": "Sources",
+      "source": {
+        "validation": "Validations",
+        "budget": "Alertes de budget"
+      }
+    },
+    "budget": {
+      "description": "Une alerte vous prévient quand les dépenses du mois dépassent le budget.",
+      "limit": "Budget mensuel",
+      "currency": "Devise",
+      "none": "Aucun budget",
+      "save": "Enregistrer le budget"
+    },
+    "modules": {
+      "empty": "Aucun module ni plugin à régler pour l'instant."
+    }
   }
 }

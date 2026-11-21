@@ -1,0 +1,145 @@
+package wails_test
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"testing"
+
+	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+type memSecrets map[ports.SecretRef]string
+
+func (m memSecrets) Get(_ context.Context, ref ports.SecretRef) (string, error) {
+	if v, ok := m[ref]; ok {
+		return v, nil
+	}
+	return "", errors.New("not found")
+}
+
+func (m memSecrets) Set(_ context.Context, ref ports.SecretRef, v string) error {
+	m[ref] = v
+	return nil
+}
+
+func (m memSecrets) Delete(_ context.Context, ref ports.SecretRef) error {
+	delete(m, ref)
+	return nil
+}
+
+func newSettings(t *testing.T) (*wails.SettingsService, *yamlconfig.Store, memSecrets, *[]ports.Settings) {
+	t.Helper()
+	store := yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml"))
+	if _, err := store.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	secrets := memSecrets{}
+	var applied []ports.Settings
+	return wails.NewSettingsService(store, secrets, func(s ports.Settings) { applied = append(applied, s) }), store, secrets, &applied
+}
+
+func code(err error) errcode.Code {
+	if c, ok := errcode.As(err); ok {
+		return c.Code
+	}
+	return ""
+}
+
+func TestMask(t *testing.T) {
+	cases := map[string]string{
+		"sk-ant-api03-abcdefgh7f3a": "sk-ant-••••7f3a",
+		"sk-or-v1-0123456789abcd":   "sk-or-v1-••••abcd",
+		"short":                     "••••",
+		"abcdefghijklmnop":          "••••mnop",
+	}
+	for in, want := range cases {
+		if got := wails.Mask(in); got != want {
+			t.Errorf("Mask(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestProvidersAndKeys(t *testing.T) {
+	ctx := context.Background()
+	svc, store, secrets, _ := newSettings(t)
+	v := svc.Get(ctx)
+	if len(v.Providers) != 3 || v.Providers[0].Configured || !v.Providers[2].Local || v.Providers[2].KeyRequired {
+		t.Fatalf("providers %+v", v.Providers)
+	}
+	if err := svc.SaveProviderKey(ctx, "anthropic", "sk-ant-api03-abcdefgh7f3a"); err != nil {
+		t.Fatal(err)
+	}
+	if secrets["provider/anthropic"] != "sk-ant-api03-abcdefgh7f3a" {
+		t.Errorf("secret %v", secrets)
+	}
+	if p := store.Current().Providers; len(p) != 1 || p[0].APIKey != "provider/anthropic" {
+		t.Errorf("config %+v", p)
+	}
+	v = svc.Get(ctx)
+	if !v.Providers[0].Configured || v.Providers[0].KeyMasked != "sk-ant-••••7f3a" {
+		t.Errorf("view %+v", v.Providers[0])
+	}
+	if err := svc.SaveProviderModels("lmstudio", []string{"qwen3-32b", " ", "qwen3-32b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SaveDefaultModel("lmstudio/qwen3-32b"); err != nil {
+		t.Fatal(err)
+	}
+	if code(svc.SaveProviderKey(ctx, "mystery", "x")) != errcode.SettingsUnknownProvider {
+		t.Error("unknown provider accepted")
+	}
+	cur := store.Current()
+	if cur.DefaultModel != "lmstudio/qwen3-32b" || len(cur.Providers) != 2 || len(cur.Providers[1].Models) != 1 {
+		t.Errorf("settings %+v", cur)
+	}
+}
+
+func TestPermissionsAreValidatedAndApplied(t *testing.T) {
+	svc, store, _, applied := newSettings(t)
+	if err := svc.SavePermissions([]wails.PermissionView{{Pattern: "tasks.*", Level: "auto"}, {Pattern: "files.delete", Level: "confirm"}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(*applied) != 1 || len((*applied)[0].Permissions) != 2 || len(store.Current().Permissions) != 2 {
+		t.Errorf("applied %+v", *applied)
+	}
+	if code(svc.SavePermissions([]wails.PermissionView{{Pattern: "x*y", Level: "auto"}})) != errcode.SettingsInvalidPattern {
+		t.Error("invalid pattern accepted")
+	}
+	if len(store.Current().Permissions) != 2 {
+		t.Error("invalid rules saved")
+	}
+}
+
+func TestFoldersNotificationsBudget(t *testing.T) {
+	svc, store, _, _ := newSettings(t)
+	if err := svc.SaveFolders([]string{"~/Documents", "~/Documents", "~/Desktop"}); err != nil {
+		t.Fatal(err)
+	}
+	if code(svc.SaveFolders([]string{" "})) != errcode.SettingsInvalidFolder {
+		t.Error("empty folder accepted")
+	}
+	if err := svc.SaveNotifications(wails.NotificationsView{Native: false, Sources: map[string]bool{"budget": true}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SaveBudget(wails.BudgetView{MonthlyLimit: 20, Currency: "EUR"}); err != nil {
+		t.Fatal(err)
+	}
+	if code(svc.SaveBudget(wails.BudgetView{MonthlyLimit: -1})) != errcode.SettingsInvalidBudget {
+		t.Error("negative budget accepted")
+	}
+	cur := store.Current()
+	if len(cur.AllowedFolders) != 2 || cur.Notifications.Native || !cur.Notifications.Sources["budget"] || cur.Budget.MonthlyLimit != 20 {
+		t.Errorf("%+v", cur)
+	}
+	v := svc.Get(context.Background())
+	if v.Budget.MonthlyLimit != 20 || len(v.AllowedFolders) != 2 {
+		t.Errorf("view %+v", v)
+	}
+	if err := svc.SaveBudget(wails.BudgetView{}); err != nil || store.Current().Budget != nil {
+		t.Errorf("budget not removed: %v", err)
+	}
+}
