@@ -54,19 +54,32 @@ type Agent struct {
 	llm   ports.LLM
 	tools Tools
 	cfg   Config
+	hub   *Hub
 	now   func() time.Time
+}
+
+// Option règle un Agent à sa création.
+type Option func(*Agent)
+
+// WithHub diffuse les événements de la boucle par le Hub.
+func WithHub(h *Hub) Option {
+	return func(a *Agent) { a.hub = h }
 }
 
 // New crée un agent. tools peut être nil : le modèle ne reçoit alors aucun
 // outil.
-func New(llm ports.LLM, tools Tools, cfg Config) (*Agent, error) {
+func New(llm ports.LLM, tools Tools, cfg Config, opts ...Option) (*Agent, error) {
 	if llm == nil {
 		return nil, errors.New("agent : LLM absent")
 	}
 	if cfg.MaxTurns <= 0 {
 		cfg.MaxTurns = DefaultMaxTurns
 	}
-	return &Agent{llm: llm, tools: tools, cfg: cfg, now: time.Now}, nil
+	a := &Agent{llm: llm, tools: tools, cfg: cfg, now: time.Now}
+	for _, o := range opts {
+		o(a)
+	}
+	return a, nil
 }
 
 // Send ajoute le message de l'utilisateur à la conversation et fait tourner la
@@ -79,16 +92,24 @@ func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string)
 	if conv == nil {
 		return errors.New("agent : conversation absente")
 	}
-	conversation.Append(conv, conversation.UserMessage(text), a.now())
+	var usage ports.Usage
+	err := a.loop(ctx, conv, text, &usage)
+	a.hub.emit(conv.ID, Finished{Usage: usage, Err: err})
+	return err
+}
 
+func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, text string, usage *ports.Usage) error {
+	conversation.Append(conv, conversation.UserMessage(text), a.now())
 	for turn := 0; ; turn++ {
 		if turn == a.cfg.MaxTurns {
 			return &TurnLimitError{Max: a.cfg.MaxTurns}
 		}
-		reply, err := a.complete(ctx, a.request(conv))
+		reply, err := a.complete(ctx, conv.ID, a.request(conv))
 		if err != nil {
 			return err
 		}
+		usage.InputTokens += reply.done.Usage.InputTokens
+		usage.OutputTokens += reply.done.Usage.OutputTokens
 		conversation.Append(conv, reply.message(), a.now())
 		if len(reply.calls) == 0 {
 			return nil
@@ -112,7 +133,13 @@ func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []
 			results = append(results, ports.ToolResultPart{CallID: call.ID, Content: "non exécuté : tour interrompu", IsError: true})
 			continue
 		}
+		a.hub.emit(conv.ID, ToolCallStarted{Call: call})
+		start := time.Now()
 		res, err := a.execute(ctx, conv, call)
+		a.hub.emit(conv.ID, ToolCallFinished{
+			CallID: call.ID, Name: call.Name, Status: res.Status, Decision: res.Decision,
+			Untrusted: res.Untrusted, Duration: time.Since(start),
+		})
 		results = append(results, ports.ToolResultPart{
 			CallID:    call.ID,
 			Content:   res.Text(),
@@ -120,8 +147,9 @@ func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []
 			Untrusted: res.Untrusted,
 		})
 		// Contamination immédiate : l'appel suivant du même tour la voit déjà.
-		if res.Untrusted {
+		if res.Untrusted && !conv.Contaminated {
 			conversation.MarkContaminated(conv)
+			a.hub.emit(conv.ID, Contaminated{})
 		}
 		if err != nil {
 			stop = fmt.Errorf("agent : outil %s : %w", call.Name, err)
@@ -181,7 +209,7 @@ func (r *reply) message() ports.Message {
 }
 
 // complete appelle le modèle et lit le flux jusqu'à sa fin.
-func (a *Agent) complete(ctx context.Context, req ports.Request) (*reply, error) {
+func (a *Agent) complete(ctx context.Context, conv ports.ConversationID, req ports.Request) (*reply, error) {
 	events, err := a.llm.Complete(ctx, req)
 	if err != nil {
 		return nil, fmt.Errorf("agent : appel du modèle : %w", err)
@@ -191,6 +219,7 @@ func (a *Agent) complete(ctx context.Context, req ports.Request) (*reply, error)
 		switch e := e.(type) {
 		case ports.TextDelta:
 			r.text.WriteString(e.Text)
+			a.hub.emit(conv, TextDelta(e))
 		case ports.ToolCall:
 			r.calls = append(r.calls, e)
 		case ports.Done:

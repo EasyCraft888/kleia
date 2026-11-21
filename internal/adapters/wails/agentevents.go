@@ -1,0 +1,107 @@
+package wails
+
+import (
+	"encoding/json"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// AgentEventName est le nom de l'événement Wails qui transporte le flux de
+// la boucle de l'agent vers le frontend.
+const AgentEventName = "agent:event"
+
+func init() {
+	// Enregistré pour que le générateur de bindings produise le type TypeScript.
+	application.RegisterEvent[AgentEvent](AgentEventName)
+}
+
+// AgentEvent est la forme sérialisée d'un événement de la boucle.
+type AgentEvent struct {
+	Conversation string         `json:"conversation"`
+	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_resolved, tool_call_finished, contaminated, finished
+	Text         string         `json:"text,omitempty"`
+	ToolCall     *ToolCallEvent `json:"toolCall,omitempty"`
+	Approval     *ApprovalEvent `json:"approval,omitempty"`
+	Usage        *UsageEvent    `json:"usage,omitempty"`
+	Error        string         `json:"error,omitempty"`
+}
+
+// ToolCallEvent décrit un appel d'outil.
+type ToolCallEvent struct {
+	ID         string          `json:"id"`
+	Name       string          `json:"name"`
+	Args       json.RawMessage `json:"args,omitempty"`
+	Status     string          `json:"status,omitempty"`
+	Decision   string          `json:"decision,omitempty"`
+	Untrusted  bool            `json:"untrusted,omitempty"`
+	DurationMs int64           `json:"durationMs,omitempty"`
+}
+
+// ApprovalEvent décrit une demande de validation ou sa réponse.
+type ApprovalEvent struct {
+	ID      string          `json:"id"`
+	Tool    string          `json:"tool,omitempty"`
+	Args    json.RawMessage `json:"args,omitempty"`
+	View    string          `json:"view,omitempty"`
+	Chain   []string        `json:"chain,omitempty"`
+	Reason  string          `json:"reason,omitempty"`
+	Scopes  []string        `json:"scopes,omitempty"`
+	Verdict string          `json:"verdict,omitempty"`
+}
+
+// UsageEvent est la consommation de tokens d'un message.
+type UsageEvent struct {
+	InputTokens  int `json:"inputTokens"`
+	OutputTokens int `json:"outputTokens"`
+}
+
+// NewAgentEvent convertit un événement de la boucle.
+func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
+	out := AgentEvent{Conversation: string(conv)}
+	switch e := e.(type) {
+	case agent.TextDelta:
+		out.Kind, out.Text = "text", e.Text
+	case agent.ToolCallStarted:
+		out.Kind = "tool_call_started"
+		out.ToolCall = &ToolCallEvent{ID: e.Call.ID, Name: e.Call.Name, Args: e.Call.Args}
+	case agent.ApprovalRequested:
+		out.Kind = "approval_requested"
+		r := e.Request
+		a := &ApprovalEvent{ID: string(r.ID), Tool: r.Tool, Args: r.Args, View: string(r.View), Reason: string(r.Reason)}
+		for _, c := range r.Chain {
+			a.Chain = append(a.Chain, string(c.Kind)+":"+c.ID)
+		}
+		for _, s := range r.Scopes {
+			a.Scopes = append(a.Scopes, string(s))
+		}
+		out.Approval = a
+	case agent.ApprovalResolved:
+		out.Kind = "approval_resolved"
+		out.Approval = &ApprovalEvent{ID: string(e.ID), Verdict: string(e.Verdict)}
+	case agent.ToolCallFinished:
+		out.Kind = "tool_call_finished"
+		out.ToolCall = &ToolCallEvent{
+			ID: e.CallID, Name: e.Name, Status: string(e.Status), Decision: string(e.Decision),
+			Untrusted: e.Untrusted, DurationMs: e.Duration.Milliseconds(),
+		}
+	case agent.Contaminated:
+		out.Kind = "contaminated"
+	case agent.Finished:
+		out.Kind = "finished"
+		out.Usage = &UsageEvent{InputTokens: e.Usage.InputTokens, OutputTokens: e.Usage.OutputTokens}
+		if e.Err != nil {
+			out.Error = e.Err.Error()
+		}
+	}
+	return out
+}
+
+// AgentSink renvoie le Sink qui émet le flux de la boucle vers le frontend.
+func (d *Desktop) AgentSink() agent.Sink {
+	return func(conv ports.ConversationID, e agent.Event) {
+		d.app.Event.Emit(AgentEventName, NewAgentEvent(conv, e))
+	}
+}

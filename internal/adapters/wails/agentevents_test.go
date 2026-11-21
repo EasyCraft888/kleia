@@ -1,0 +1,43 @@
+package wails_test
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+func TestNewAgentEvent(t *testing.T) {
+	cases := []struct {
+		event agent.Event
+		want  string
+	}{
+		{agent.TextDelta{Text: "Bon"}, `{"conversation":"c","kind":"text","text":"Bon"}`},
+		{agent.ToolCallStarted{Call: ports.ToolCall{ID: "1", Name: "files.read", Args: json.RawMessage(`{"path":"a"}`)}},
+			`{"conversation":"c","kind":"tool_call_started","toolCall":{"id":"1","name":"files.read","args":{"path":"a"}}}`},
+		{agent.ApprovalRequested{Request: ports.ApprovalRequest{
+			ID: "a1", Tool: "email.send", Reason: ports.ReasonContaminated, Scopes: []ports.Scope{ports.ScopeOnce},
+			Chain: []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}, {Kind: ports.CallerPlugin, ID: "docker"}},
+		}}, `{"conversation":"c","kind":"approval_requested","approval":{"id":"a1","tool":"email.send","chain":["agent:agent","plugin:docker"],"reason":"contaminated","scopes":["once"]}}`},
+		{agent.ApprovalResolved{ID: "a1", Verdict: ports.VerdictRejected}, `{"conversation":"c","kind":"approval_resolved","approval":{"id":"a1","verdict":"rejected"}}`},
+		{agent.ToolCallFinished{CallID: "1", Name: "files.read", Status: command.StatusSuccess, Decision: ports.DecisionAuto, Duration: 1500 * time.Millisecond},
+			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"1","name":"files.read","status":"success","decision":"auto","durationMs":1500}}`},
+		{agent.Contaminated{}, `{"conversation":"c","kind":"contaminated"}`},
+		{agent.Finished{Usage: ports.Usage{InputTokens: 3, OutputTokens: 4}, Err: errors.New("réseau")},
+			`{"conversation":"c","kind":"finished","usage":{"inputTokens":3,"outputTokens":4},"error":"réseau"}`},
+	}
+	for _, c := range cases {
+		b, err := json.Marshal(wails.NewAgentEvent("c", c.event))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(b) != c.want {
+			t.Errorf("%T :\n%s\nattendu :\n%s", c.event, b, c.want)
+		}
+	}
+}
