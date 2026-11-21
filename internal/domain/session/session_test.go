@@ -99,6 +99,32 @@ func TestSendSavesTitleModelAndUsage(t *testing.T) {
 	}
 }
 
+// Changed means "conversation and usage committed": the costs screen
+// refreshes on it, so the usage must already be recorded.
+func TestSendRecordsUsageBeforeChanged(t *testing.T) {
+	store := &memStore{convs: map[ports.ConversationID]ports.Conversation{"c": {ID: "c"}}}
+	u := &usage{}
+	var recordedAtChange []int
+	m, err := session.New(session.Deps{
+		Store: store, Usage: u,
+		Models:  models{llm: llmtest.New(llmtest.Text("Hello")), def: &session.Model{Provider: "anthropic", Model: "claude-sonnet-5-5"}},
+		Changed: func(ports.ConversationID) { recordedAtChange = append(recordedAtChange, len(u.recorded)) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := m.Start(context.Background(), "c", "hi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if len(recordedAtChange) != 1 || recordedAtChange[0] != 1 {
+		t.Errorf("usage records seen by Changed: %v, expected [1]", recordedAtChange)
+	}
+}
+
 func TestCancelStopsImmediately(t *testing.T) {
 	m, store, _, events := setup(t, llmtest.New(llmtest.Hang(ports.TextDelta{Text: "Thinking"})))
 	done, err := m.Start(context.Background(), "c", "long task")

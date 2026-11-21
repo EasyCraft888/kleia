@@ -54,7 +54,8 @@ type Deps struct {
 	Tools  agent.Tools // optional
 	Sink   agent.Sink  // events to the interface; optional
 	System string
-	// Changed is called after a conversation has been saved (list refresh).
+	// Changed is called once a conversation and its usage have been saved
+	// (list and costs refresh).
 	Changed func(ports.ConversationID)
 	Now     func() time.Time
 }
@@ -175,15 +176,17 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	if err := m.d.Store.Save(saveCtx, *conv); err != nil {
 		return errors.Join(sendErr, fmt.Errorf("session : %w", err))
 	}
-	m.d.Changed(conv.ID)
 	if sendErr != nil {
 		sendErr = fmt.Errorf("session : %w", sendErr)
 	}
+	// Usage is recorded before Changed: a listener refreshing on Changed
+	// (the costs screen) then sees the conversation and its usage.
 	if m.d.Usage != nil {
 		if err := m.d.Usage.Record(saveCtx, conv.ID, model.Provider, model.Model, usage); err != nil {
-			return errors.Join(sendErr, fmt.Errorf("session : %w", err))
+			sendErr = errors.Join(sendErr, fmt.Errorf("session : %w", err))
 		}
 	}
+	m.d.Changed(conv.ID)
 	return sendErr
 }
 
