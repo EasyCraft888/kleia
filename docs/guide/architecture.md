@@ -79,12 +79,24 @@ et l'[ADR 0005 – Modèle Command](../adr/0005-modele-command.md).
 
 ## Files module
 
-`internal/modules/files` provides `files.search` (by name and/or content) and
-`files.read` (a text file, capped, binary refused). Every path goes through
+`internal/modules/files` provides `files.search` (by name and/or content),
+`files.read` (a text file, capped, binary refused), `files.create`,
+`files.move` and `files.delete`. Every path goes through
 `internal/fsguard`, built on each call from the allowed folders of the
 current settings plus the protected zones of `appdirs.Dirs.Protected()`: a
 change in the settings applies at once. The search never descends into a
 protected zone and never follows a symbolic link to a folder.
+
+The write tools check every path with `fsguard.Write`, which also refuses a
+folder that contains a protected zone; a move checks both ends. A file is
+written to a temporary file of the same folder, synced, then renamed, so it
+is never half-written. A move or a deletion applies to the entry the path
+names (a link itself, not its target) and never to an allowed folder itself.
+`files.delete` removes files and empty folders only, after checking every
+path (all or nothing), and declares the `files` view of the validation
+dialog. The module's default levels (`files.Defaults()`: deletion "to
+confirm", the rest automatic) are added by `corePolicy` in `cmd/assistant`
+under the user's rules, which win.
 
 A downloaded file (macOS `com.apple.quarantine`, Windows `Zone.Identifier`,
 Linux `user.xdg.origin.url`, or a file under the user's Downloads folder) is

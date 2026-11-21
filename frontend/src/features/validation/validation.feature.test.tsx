@@ -214,4 +214,31 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       },
     )
   })
+
+  Scenario('a deletion asked by the files module lists its paths', ({ Given, Then, And }) => {
+    Given('a pending deletion of the paths {string} and {string}', (_ctx, a: string, b: string) => {
+      show([approval({ tool: 'files.delete', view: 'files', args: { paths: [a, b] }, chain: ['agent:agent'] })])
+    })
+    Then('the dialog is titled {string}', titled)
+    And('{string} and {string} are listed, checked, to be deleted', (_ctx, a: string, b: string) => {
+      for (const path of [a, b]) {
+        expect(screen.getByRole('checkbox', { name: path })).toBeChecked()
+      }
+      expect(screen.getByRole('button', { name: 'Delete 2 files' })).toBeEnabled()
+    })
+  })
+
+  Scenario('creating a file is described in plain language', ({ Given, Then }) => {
+    Given('a pending creation of the file {string}', (_ctx, path: string) => {
+      show([approval({ tool: 'files.create', args: { path, content: 'Monday' }, chain: ['agent:agent'] })])
+    })
+    Then('the dialog is titled {string}', titled)
+  })
+
+  Scenario('moving a file is described in plain language', ({ Given, Then }) => {
+    Given('a pending move of {string} to {string}', (_ctx, from: string, to: string) => {
+      show([approval({ tool: 'files.move', args: { from, to }, chain: ['agent:agent'] })])
+    })
+    Then('the dialog is titled {string}', titled)
+  })
 })

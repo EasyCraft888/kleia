@@ -13,7 +13,27 @@ import (
 const (
 	SearchName = "files.search"
 	ReadName   = "files.read"
+	CreateName = "files.create"
+	MoveName   = "files.move"
+	DeleteName = "files.delete"
 )
+
+// DeleteView is the view of the validation dialog for files.delete: the
+// list of the paths, each one can be kept.
+const DeleteView ports.ViewType = "files"
+
+// Defaults are the module's permission levels when no rule of the user
+// matches: reading, creating and moving run on their own, deleting asks the
+// user (the files view lists exactly what disappears).
+func Defaults() []ports.PermissionRule {
+	return []ports.PermissionRule{
+		{Pattern: SearchName, Level: ports.LevelAuto},
+		{Pattern: ReadName, Level: ports.LevelAuto},
+		{Pattern: CreateName, Level: ports.LevelAuto},
+		{Pattern: MoveName, Level: ports.LevelAuto},
+		{Pattern: DeleteName, Level: ports.LevelConfirm},
+	}
+}
 
 // ErrRefused wraps every refusal of a path: outside the allowed folders, in a
 // protected zone, or no folder allowed. The message tells the model why.
@@ -34,7 +54,10 @@ type Deps struct {
 
 // Handlers returns the module's tools.
 func Handlers(d Deps) []command.Handler {
-	return []command.Handler{&Search{deps: d}, &Read{deps: d}}
+	return []command.Handler{
+		&Search{deps: d}, &Read{deps: d},
+		&Create{deps: d}, &Move{deps: d}, &Delete{deps: d},
+	}
 }
 
 // guard builds the path guard from the current settings.
@@ -54,10 +77,14 @@ func (d Deps) downloaded(path string) bool {
 	return d.Downloaded != nil && d.Downloaded(path)
 }
 
-// check resolves a path through the guard; a refusal carries its reason in
-// English, for the model.
+// check resolves a path through the guard for reading; a refusal carries its
+// reason in English, for the model.
 func check(g *fsguard.Guard, path string) (string, error) {
-	resolved, err := g.Check(path, fsguard.Read)
+	return checkAccess(g, path, fsguard.Read)
+}
+
+func checkAccess(g *fsguard.Guard, path string, access fsguard.Access) (string, error) {
+	resolved, err := g.Check(path, access)
 	if err == nil {
 		return resolved, nil
 	}

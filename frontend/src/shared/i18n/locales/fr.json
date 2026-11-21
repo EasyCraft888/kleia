@@ -180,6 +180,10 @@
       "files": {
         "delete_one": "Supprimer {{count}} fichier ({{size}})",
         "delete_other": "Supprimer {{count}} fichiers ({{size}})",
+        "deleteUnsized_one": "Supprimer {{count}} fichier",
+        "deleteUnsized_other": "Supprimer {{count}} fichiers",
+        "create": "Créer le fichier {{path}}",
+        "move": "Déplacer {{from}} vers {{to}}",
         "write": "Écrire le fichier {{path}}"
       }
     },

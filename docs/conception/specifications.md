@@ -656,6 +656,8 @@ Chercher par nom ou par contenu, lire, créer, déplacer, supprimer. Accès limi
 
 E8-1 delivers `files.search` and `files.read`. The allowed folders are read from the current settings on every call; a downloaded file (system marker, or under the Downloads folder) is external content and taints the conversation ([ADR 0011](../adr/0011-handler-raises-untrusted-mark.md)).
 
+E8-2 delivers `files.create`, `files.move` and `files.delete`. Every path is checked for writing (a protected zone, or a folder that contains one, is refused); a write goes through a temporary file renamed into place; nothing is ever overwritten unless `files.create` is asked to. Only files and empty folders are deleted, for good. By default creating and moving are automatic and deleting is "to confirm"; a rule of the user overrides these defaults.
+
 ### 5. Boucle de validation
 
 Chaque outil a un niveau de risque configurable :

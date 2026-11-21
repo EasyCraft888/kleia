@@ -78,18 +78,26 @@ func (f *fixture) search(t *testing.T, args string) (command.Result, []Match) {
 	return res, out
 }
 
-func TestHandlersDeclareReadOnlyTrustedTools(t *testing.T) {
+func TestHandlersDeclareTheirEffects(t *testing.T) {
 	hs := Handlers(Deps{})
-	if len(hs) != 2 || hs[0].Spec().Name != SearchName || hs[1].Spec().Name != ReadName {
-		t.Fatalf("%v", hs)
+	want := map[string]command.Impact{
+		SearchName: command.ReadOnly, ReadName: command.ReadOnly,
+		CreateName: command.SideEffect, MoveName: command.SideEffect, DeleteName: command.SideEffect,
+	}
+	if len(hs) != len(want) {
+		t.Fatalf("%d handlers", len(hs))
 	}
 	for _, h := range hs {
-		if e := h.Effects(); e.Impact != command.ReadOnly || e.Output != command.Trusted {
-			t.Errorf("%s: %+v", h.Spec().Name, e)
+		name := h.Spec().Name
+		if e := h.Effects(); e.Impact != want[name] || e.Output != command.Trusted {
+			t.Errorf("%s: %+v", name, e)
 		}
 		if h.Spec().Description == "" {
-			t.Errorf("%s: no description", h.Spec().Name)
+			t.Errorf("%s: no description", name)
 		}
+	}
+	if v := (&Delete{}).Spec().View; v != DeleteView {
+		t.Errorf("view %q", v)
 	}
 }
 

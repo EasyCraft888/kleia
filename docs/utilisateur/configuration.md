@@ -67,12 +67,28 @@ allowed_folders: [~/Documents]
 Kleia ne lit et n'écrit que dans ces dossiers. Certaines zones sensibles du
 système restent interdites quoi que dise le fichier.
 
-The assistant can search these folders, by file name or by content, and read
-text files in them. A change of the allowed folders applies at once, even in
-a conversation already open. A path outside them, or in Kleia's own folders
-(configuration, data, plugins, journal), is refused, also through `..`, `~`
-or a shortcut (symbolic link) pointing elsewhere; the assistant is told why.
-With no allowed folder, it cannot read any file.
+The assistant can search these folders, by file name or by content, read
+text files in them, create files, move or rename files and folders, and
+delete files and empty folders. A change of the allowed folders applies at
+once, even in a conversation already open. A path outside them, or in
+Kleia's own folders (configuration, data, plugins, journal), is refused, also
+through `..`, `~` or a shortcut (symbolic link) pointing elsewhere; the
+assistant is told why. It cannot change, move or delete a folder that
+contains Kleia's own folders, nor an allowed folder itself. With no allowed
+folder, it cannot read or change any file.
+
+The assistant never replaces an existing file unless it explicitly asks to
+overwrite it, and a move never replaces anything. A file is either fully
+written or left as it was. A deletion is permanent (the files do not go to
+the trash), and a folder that is not empty is not deleted.
+
+By default, creating and moving files run without asking you, and deleting
+waits for your approval in the [validation dialog](validation.md#the-validation-dialog),
+which lists every file and folder that would disappear. A
+[rule](#regles-de-validation) of yours changes this: a rule on `files.delete`,
+or on `files.*`, replaces the default (with `files.*` set to `auto`, deleting
+no longer asks). In a conversation with external content, every change asks
+for your approval.
 
 ## Budget
 

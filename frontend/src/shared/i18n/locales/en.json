@@ -180,6 +180,10 @@
       "files": {
         "delete_one": "Delete {{count}} file ({{size}})",
         "delete_other": "Delete {{count}} files ({{size}})",
+        "deleteUnsized_one": "Delete {{count}} file",
+        "deleteUnsized_other": "Delete {{count}} files",
+        "create": "Create the file {{path}}",
+        "move": "Move {{from}} to {{to}}",
         "write": "Write the file {{path}}"
       }
     },

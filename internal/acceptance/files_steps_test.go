@@ -15,6 +15,7 @@ import (
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/modules/files"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/llmtest"
@@ -29,6 +30,10 @@ type filesWorld struct {
 	outside  string // a folder outside the allowed ones
 	app      appdirs.Dirs
 	settings ports.Settings
+	rules    []ports.PermissionRule // the user's rules, before the module's defaults
+	refuse   bool                   // the user refuses every validation
+	tainted  bool                   // the conversation starts tainted
+	approver *commandtest.Approver
 	llm      *llmtest.LLM
 	conv     ports.Conversation
 	finished []agent.ToolCallFinished
@@ -71,9 +76,21 @@ func (w *filesWorld) call(name string, args map[string]any) error {
 		return err
 	}
 	w.llm = llmtest.New(llmtest.Calls("", llmtest.Call("t1", name, string(raw))), llmtest.Text("Done."))
+	// The policy of the application: the user's rules plus the module's
+	// defaults, as the composition root builds it.
+	rules, err := policy.WithDefaults(w.rules, files.Defaults()...)
+	if err != nil {
+		return err
+	}
+	w.approver = &commandtest.Approver{Log: &commandtest.Log{}}
+	if w.refuse {
+		w.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
+			return ports.Decision{Verdict: ports.VerdictRejected}, nil
+		}
+	}
 	core, err := command.NewCore(command.Deps{
-		Policy:   mustPolicy(nil),
-		Approver: &commandtest.Approver{Log: &commandtest.Log{}},
+		Policy:   rules,
+		Approver: w.approver,
 		Journal:  &commandtest.Journal{Log: &commandtest.Log{}},
 	})
 	if err != nil {
@@ -102,7 +119,7 @@ func (w *filesWorld) call(name string, args map[string]any) error {
 	if err != nil {
 		return err
 	}
-	w.conv = ports.Conversation{ID: "files"}
+	w.conv = ports.Conversation{ID: "files", Contaminated: w.tainted}
 	return a.Send(context.Background(), &w.conv, "Look at my files")
 }
 
@@ -131,6 +148,16 @@ func (w *filesWorld) success() (string, error) {
 		return "", fmt.Errorf("the call failed: %s", r.Content)
 	}
 	return r.Content, nil
+}
+
+// finishedCall is the end of the call to a tool.
+func (w *filesWorld) finishedCall(name string) (agent.ToolCallFinished, error) {
+	for _, f := range w.finished {
+		if f.Name == name {
+			return f, nil
+		}
+	}
+	return agent.ToolCallFinished{}, fmt.Errorf("%s was not called", name)
 }
 
 func initFiles(sc *godog.ScenarioContext) {
@@ -254,24 +281,23 @@ func initFiles(sc *godog.ScenarioContext) {
 		return nil
 	})
 	sc.Step(`^the call to "([^"]+)" fails because "([^"]+)"$`, func(name, reason string) error {
-		for _, f := range w.finished {
-			if f.Name != name {
-				continue
-			}
-			if f.Status != command.StatusFailed || !strings.Contains(f.Result, reason) {
-				return fmt.Errorf("status %s, result %q, want the reason %q", f.Status, f.Result, reason)
-			}
-			r, err := w.result()
-			if err != nil {
-				return err
-			}
-			if !r.IsError || !strings.Contains(r.Content, reason) {
-				return fmt.Errorf("the model received %+v", r)
-			}
-			return nil
+		f, err := w.finishedCall(name)
+		if err != nil {
+			return err
 		}
-		return fmt.Errorf("%s was not called", name)
+		if f.Status != command.StatusFailed || !strings.Contains(f.Result, reason) {
+			return fmt.Errorf("status %s, result %q, want the reason %q", f.Status, f.Result, reason)
+		}
+		r, err := w.result()
+		if err != nil {
+			return err
+		}
+		if !r.IsError || !strings.Contains(r.Content, reason) {
+			return fmt.Errorf("the model received %+v", r)
+		}
+		return nil
 	})
+	initFileWrites(sc, func() *filesWorld { return w })
 	sc.Step(`^the conversation (stays untainted|becomes tainted)$`, func(state string) error {
 		if w.conv.Contaminated != (state == "becomes tainted") {
 			return fmt.Errorf("contaminated: %v", w.conv.Contaminated)
@@ -312,4 +338,136 @@ func hasLine(text, want string) bool {
 		}
 	}
 	return false
+}
+
+// initFileWrites holds the steps of files.create, files.move and
+// files.delete (E8-2); the world is the one of initFiles.
+func initFileWrites(sc *godog.ScenarioContext, world func() *filesWorld) {
+	outside := func(path string) string {
+		return strings.ReplaceAll(path, "{outside}", world().outside)
+	}
+	sc.Step(`^"Documents" contains the empty folder "([^"]+)"$`, func(rel string) error {
+		return os.MkdirAll(filepath.Join(world().docs, rel), 0o700)
+	})
+	sc.Step(`^the user refuses every validation$`, func() {
+		world().refuse = true
+	})
+	sc.Step(`^the user set "([^"]+)" to "([^"]+)"$`, func(pattern, level string) {
+		w := world()
+		w.rules = append(w.rules, ports.PermissionRule{Pattern: pattern, Level: ports.PermissionLevel(level)})
+	})
+	sc.Step(`^the conversation already contains external content$`, func() {
+		world().tainted = true
+	})
+
+	sc.Step(`^the model (creates|overwrites) the file "([^"]+)" with "([^"]*)"$`, func(verb, path, content string) error {
+		args := map[string]any{"path": outside(path), "content": content}
+		if verb == "overwrites" {
+			args["overwrite"] = true
+		}
+		return world().call(files.CreateName, args)
+	})
+	sc.Step(`^the model moves "([^"]+)" to "([^"]+)"$`, func(from, to string) error {
+		return world().call(files.MoveName, map[string]any{"from": outside(from), "to": outside(to)})
+	})
+	sc.Step(`^the model deletes ("[^"]+"(?: and "[^"]+")*)$`, func(list string) error {
+		var paths []string
+		for _, p := range quotedList(list) {
+			paths = append(paths, outside(p))
+		}
+		return world().call(files.DeleteName, map[string]any{"paths": paths})
+	})
+
+	sc.Step(`^the call to "([^"]+)" (succeeds|is rejected)$`, func(name, outcome string) error {
+		f, err := world().finishedCall(name)
+		if err != nil {
+			return err
+		}
+		want := command.StatusSuccess
+		if outcome == "is rejected" {
+			want = command.StatusRejected
+		}
+		if f.Status != want {
+			return fmt.Errorf("status %s (%s), want %s", f.Status, f.Result, want)
+		}
+		return nil
+	})
+	sc.Step(`^the file "([^"]+)" in "Documents" reads "([^"]*)"$`, func(rel, want string) error {
+		data, err := os.ReadFile(filepath.Join(world().docs, rel)) // #nosec G304 -- test fixture
+		if err != nil {
+			return err
+		}
+		if string(data) != want {
+			return fmt.Errorf("%s reads %q, want %q", rel, data, want)
+		}
+		return nil
+	})
+	sc.Step(`^"Documents" no longer contains "([^"]+)"$`, func(rel string) error {
+		if _, err := os.Lstat(filepath.Join(world().docs, rel)); !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%s is still there (%w)", rel, err)
+		}
+		return nil
+	})
+	sc.Step(`^the file "secret.txt" outside the allowed folders and the application's configuration are untouched$`, func() error {
+		w := world()
+		if data, err := os.ReadFile(filepath.Join(w.outside, "secret.txt")); err != nil || string(data) != "secret" {
+			return fmt.Errorf("secret.txt: %q, %w", data, err)
+		}
+		if data, err := os.ReadFile(w.app.ConfigFile()); err != nil || !strings.Contains(string(data), "budget") {
+			return fmt.Errorf("configuration: %q, %w", data, err)
+		}
+		return nil
+	})
+
+	sc.Step(`^the user is not asked to confirm anything$`, func() error {
+		if reqs := world().approver.Requests(); len(reqs) > 0 {
+			return fmt.Errorf("the user was asked to confirm %s", reqs[0].Tool)
+		}
+		return nil
+	})
+	sc.Step(`^the user is asked to confirm "([^"]+)" of ("[^"]+"(?: and "[^"]+")*)$`, func(name, list string) error {
+		req, err := world().request(name, ports.ReasonPolicy)
+		if err != nil {
+			return err
+		}
+		var args struct {
+			Paths []string `json:"paths"`
+		}
+		if err := json.Unmarshal(req.Args, &args); err != nil {
+			return err
+		}
+		if want := quotedList(list); strings.Join(args.Paths, "|") != strings.Join(want, "|") {
+			return fmt.Errorf("asked to delete %v, want %v", args.Paths, want)
+		}
+		if req.View != files.DeleteView {
+			return fmt.Errorf("view %q, want %q", req.View, files.DeleteView)
+		}
+		return nil
+	})
+	sc.Step(`^the user is asked to confirm "([^"]+)" because the conversation contains external content$`, func(name string) error {
+		_, err := world().request(name, ports.ReasonContaminated)
+		return err
+	})
+}
+
+// request is the single validation the user was asked for, of a tool and for
+// a reason.
+func (w *filesWorld) request(name string, reason ports.ApprovalReason) (ports.ApprovalRequest, error) {
+	reqs := w.approver.Requests()
+	if len(reqs) != 1 {
+		return ports.ApprovalRequest{}, fmt.Errorf("%d validations asked, want 1", len(reqs))
+	}
+	if reqs[0].Tool != name || reqs[0].Reason != reason {
+		return ports.ApprovalRequest{}, fmt.Errorf("asked to confirm %s for %q, want %s for %q", reqs[0].Tool, reqs[0].Reason, name, reason)
+	}
+	return reqs[0], nil
+}
+
+// quotedList returns the quoted strings of `"a" and "b"`.
+func quotedList(list string) []string {
+	var out []string
+	for _, m := range quoted.FindAllStringSubmatch(list, -1) {
+		out = append(out, m[1])
+	}
+	return out
 }

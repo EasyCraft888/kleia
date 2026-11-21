@@ -182,16 +182,13 @@ func registerFiles(core *command.Core, tools *registry.Registry, settings func()
 	return nil
 }
 
-// corePolicy is the user's policy plus the defaults of the core tools:
-// asking the user a question (ask_user) and reading the allowed folders
-// (files.search, files.read) need no validation of their own, unless a rule
-// of the user says otherwise.
+// corePolicy is the user's policy plus the defaults of the core tools, unless
+// a rule of the user says otherwise: asking the user a question (ask_user)
+// needs no validation of its own; in the allowed folders, reading, creating
+// and moving run on their own while deleting asks the user (files.Defaults).
 func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
-	p, err := policy.WithDefaults(rules,
-		ports.PermissionRule{Pattern: askuser.Name, Level: ports.LevelAuto},
-		ports.PermissionRule{Pattern: files.SearchName, Level: ports.LevelAuto},
-		ports.PermissionRule{Pattern: files.ReadName, Level: ports.LevelAuto},
-	)
+	defaults := append([]ports.PermissionRule{{Pattern: askuser.Name, Level: ports.LevelAuto}}, files.Defaults()...)
+	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)
 	}

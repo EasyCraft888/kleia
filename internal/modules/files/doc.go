@@ -1,5 +1,6 @@
-// Package files is the files module: the tools files.search and files.read,
-// limited to the folders the user allowed.
+// Package files is the files module: the tools files.search, files.read,
+// files.create, files.move and files.delete, limited to the folders the user
+// allowed.
 //
 // Every path goes through fsguard, built on each call from the current
 // settings (allowed folders) and the protected zones of the application: a
