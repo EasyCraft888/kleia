@@ -182,5 +182,38 @@
     },
     "kept_one": "{{count}} fichier conservé",
     "kept_other": "{{count}} fichiers conservés"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "markAllRead": "Tout marquer comme lu",
+    "filter": "Filtre",
+    "all": "Toutes",
+    "validations": "Validations · {{count}}",
+    "empty": "Aucune notification.",
+    "footer": "Notifications plus anciennes dans l'historique",
+    "settings": "Réglages",
+    "unread": "Non lue",
+    "action": {
+      "review": "Examiner",
+      "open": "Ouvrir",
+      "reconnect": "Reconnecter",
+      "viewCosts": "Voir les coûts"
+    },
+    "code": {
+      "budget": {
+        "exceeded": {
+          "title": "Budget mensuel dépassé",
+          "body": "{{spent}} sur {{limit}}"
+        }
+      },
+      "validation": {
+        "pending": {
+          "title": "Validation requise",
+          "body": "{{tool}} attend votre réponse",
+          "native": "Une action attend votre validation."
+        }
+      }
+    },
+    "unknown": "Notification ({{code}})"
   }
 }

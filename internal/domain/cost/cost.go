@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -177,8 +178,8 @@ func (t *Tracker) checkBudget(ctx context.Context) error {
 	// Montants seulement : rien de sensible sur l'écran verrouillé.
 	n := ports.Notification{
 		Source: "budget",
-		Title:  "Budget mensuel dépassé",
-		Body:   fmt.Sprintf("%s %s consommés sur un budget de %s %s.", formatAmount(b.Spent), b.Currency, formatAmount(b.Limit), b.Currency),
+		Code:   ports.NotifyBudgetExceeded,
+		Params: map[string]string{"spent": formatAmount(b.Spent), "limit": formatAmount(b.Limit), "currency": b.Currency},
 		Target: ports.NotificationTarget{View: "costs"},
 	}
 	if err := t.notifier.Notify(ctx, n); err != nil {
@@ -227,6 +228,8 @@ func (t *Tracker) Totals(ctx context.Context, q ports.UsageQuery) ([]ports.Usage
 	return out, nil
 }
 
+// formatAmount writes an amount for the interface, which formats it for
+// the locale: "16.00".
 func formatAmount(v float64) string {
-	return strings.Replace(fmt.Sprintf("%.2f", v), ".", ",", 1)
+	return strconv.FormatFloat(v, 'f', 2, 64)
 }

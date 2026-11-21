@@ -11,10 +11,12 @@ import {
 import { ChatView } from '@/features/chat'
 import { HelpPanel, parseHelpTarget } from '@/features/help'
 import { ModelHeader } from '@/features/models'
+import { Notifications, type NotificationEntry } from '@/features/notifications'
 import { useLanguagePreference } from '@/features/settings'
 import { Validations } from '@/features/validation'
 import { useTranslation } from '@/shared/i18n'
 import { useSystemTheme } from '@/shared/ui/theme'
+import { Toaster } from '@/shared/ui/sonner'
 import { TooltipProvider } from '@/shared/ui/tooltip'
 import { Shell } from './shell/Shell'
 import { SidePanel } from './shell/SidePanel'
@@ -37,6 +39,16 @@ export function App() {
   const report = (error: unknown) => {
     console.error('conversations:', error)
   }
+
+  const openNotification = useCallback((entry: NotificationEntry) => {
+    if (entry.conversation !== undefined && entry.conversation !== '') {
+      setActiveId(entry.conversation)
+    } else if (entry.view === 'costs' || entry.view === 'settings') {
+      const view: SidebarView = { kind: entry.view }
+      setView(view)
+      setLastView(view)
+    }
+  }, [])
 
   const createConversationId = useCallback(() => createConversation().then((c) => c.id), [])
   // Choosing a model before the first message creates and opens the conversation.
@@ -108,6 +120,14 @@ export function App() {
             active={view}
             onNewConversation={newConversation}
             search={<ConversationSearch onOpen={setActiveId} />}
+            bell={
+              <Notifications
+                onOpen={openNotification}
+                onOpenSettings={() => {
+                  open({ kind: 'settings' })
+                }}
+              />
+            }
             conversations={
               <ConversationList
                 conversations={conversations}
@@ -148,6 +168,7 @@ export function App() {
         />
       </Shell>
       <Validations />
+      <Toaster />
     </TooltipProvider>
   )
 }

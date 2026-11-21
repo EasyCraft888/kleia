@@ -42,6 +42,8 @@ export interface SidebarProps {
   conversations?: ReactNode
   /** Search field (E7-2). */
   search?: ReactNode
+  /** Notification bell and centre (E7-8); a plain bell otherwise. */
+  bell?: ReactNode
   onNewConversation: () => void
   onOpenNotifications: () => void
   onOpen: (view: SidebarView) => void
@@ -63,6 +65,7 @@ export function Sidebar({
   active,
   conversations,
   search,
+  bell,
   onNewConversation,
   onOpenNotifications,
   onOpen,
@@ -75,14 +78,16 @@ export function Sidebar({
     <nav aria-label={t('shell.sidebar')} className="flex h-full w-[248px] flex-none flex-col border-r bg-card text-[13px]">
       <div className="flex h-[52px] flex-none items-center gap-0.5 border-b pr-2 pl-4">
         <div className="mr-auto text-[17px] font-semibold tracking-[-0.02em]">{t('shell.desk')}</div>
-        <Button variant="ghost" size="icon" aria-label={bellLabel} className="relative" onClick={onOpenNotifications}>
-          <Bell aria-hidden className="size-4" />
-          {pendingValidations > 0 && (
-            <Badge variant="count" aria-hidden className="absolute top-0.5 right-px">
-              {pendingValidations}
-            </Badge>
-          )}
-        </Button>
+        {bell ?? (
+          <Button variant="ghost" size="icon" aria-label={bellLabel} className="relative" onClick={onOpenNotifications}>
+            <Bell aria-hidden className="size-4" />
+            {pendingValidations > 0 && (
+              <Badge variant="count" aria-hidden className="absolute top-0.5 right-px">
+                {pendingValidations}
+              </Badge>
+            )}
+          </Button>
+        )}
         <Button variant="ghost" size="icon" aria-label={t('shell.newConversation')} onClick={onNewConversation}>
           <Plus aria-hidden className="size-4" />
         </Button>

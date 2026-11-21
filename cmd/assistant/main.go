@@ -64,7 +64,12 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("window: %w", err)
 	}
-	tracker, err := cost.NewTracker(store, config.Current)
+	// Notification centre: codes and parameters only; the frontend writes the
+	// native notifications in the user's language.
+	var center *wails.NotificationCenter
+	center = wails.NewNotificationCenter(desktop.EmitData, desktop.NativeNotifications(func(id string) { center.Opened(id) }), config.Current)
+
+	tracker, err := cost.NewTracker(store, config.Current, cost.WithNotifier(center))
 	if err != nil {
 		return fmt.Errorf("costs: %w", err)
 	}
@@ -80,6 +85,7 @@ func run() error {
 	// Security core: every tool call goes through policy → Command → journal
 	// (ADR 0005). Validations are relayed to the interface by the hub.
 	approvals := wails.NewApprovalService()
+	approvals.Observe(center)
 	rules, err := policy.New(config.Current().Permissions)
 	if err != nil {
 		rules = nil // invalid rules: everything asks for validation
@@ -118,6 +124,7 @@ func run() error {
 		Chat:          wails.NewChatService(sessions, store),
 		Models:        wails.NewModelService(sessions, models, tracker, config.Current),
 		Approvals:     approvals,
+		Notifications: center,
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

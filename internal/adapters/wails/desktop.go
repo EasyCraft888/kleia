@@ -7,6 +7,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/icons"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 )
 
 // AppName est le nom affiché de l'application.
@@ -28,6 +29,7 @@ type Services struct {
 	Chat          *ChatService
 	Models        *ModelService
 	Approvals     *ApprovalService
+	Notifications *NotificationCenter
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -47,11 +49,54 @@ func (d *Desktop) Bind(s Services) {
 	if s.Approvals != nil {
 		d.app.RegisterService(application.NewService(s.Approvals))
 	}
+	if s.Notifications != nil {
+		d.app.RegisterService(application.NewService(s.Notifications))
+	}
 }
 
 // Emit sends an event without data to the frontend.
 func (d *Desktop) Emit(name string) {
 	d.app.Event.Emit(name)
+}
+
+// EmitData sends an event with data to the frontend.
+func (d *Desktop) EmitData(name string, data any) {
+	if data == nil {
+		d.app.Event.Emit(name)
+		return
+	}
+	d.app.Event.Emit(name, data)
+}
+
+// NativeNotifications enables the system notifications: a click shows the
+// window and opens the notification's target (opened receives its id).
+func (d *Desktop) NativeNotifications(opened func(id string)) NativeNotifier {
+	service := notifications.New()
+	d.app.RegisterService(application.NewService(service))
+	service.OnNotificationResponse(func(result notifications.NotificationResult) {
+		if result.Error != nil {
+			return
+		}
+		d.window.Show().Focus()
+		opened(result.Response.ID)
+	})
+	return nativeNotifier{service: service}
+}
+
+type nativeNotifier struct {
+	service *notifications.NotificationService
+}
+
+func (n nativeNotifier) Show(id, title, body string) error {
+	if ok, err := n.service.CheckNotificationAuthorization(); err == nil && !ok {
+		if ok, err := n.service.RequestNotificationAuthorization(); err != nil || !ok {
+			return fmt.Errorf("notifications: not authorized: %w", err)
+		}
+	}
+	if err := n.service.SendNotification(notifications.NotificationOptions{ID: id, Title: title, Body: body}); err != nil {
+		return fmt.Errorf("notifications: %w", err)
+	}
+	return nil
 }
 
 // NewDesktop crée l'application, la fenêtre principale et l'icône de la barre

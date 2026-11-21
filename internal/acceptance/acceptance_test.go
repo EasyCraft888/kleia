@@ -45,6 +45,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initInterface(sc)
 	initChat(sc)
 	initValidation(sc)
+	initNotifications(sc)
 }
 
 func TestFeatures(t *testing.T) {

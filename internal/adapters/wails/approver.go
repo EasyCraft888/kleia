@@ -43,9 +43,23 @@ type pending struct {
 // waits until the user answers. No answer, no execution: a cancelled
 // request (Stop, Esc) is a refusal, never an automatic approval.
 type ApprovalService struct {
-	mu      sync.Mutex
-	pending map[ports.ApprovalID]*pending
-	now     func() time.Time
+	mu       sync.Mutex
+	pending  map[ports.ApprovalID]*pending
+	now      func() time.Time
+	observer ApprovalObserver
+}
+
+// ApprovalObserver follows the pending validations (notification centre).
+type ApprovalObserver interface {
+	ValidationRequested(PendingApproval)
+	ValidationResolved(id string)
+}
+
+// Observe registers the observer of pending validations.
+func (s *ApprovalService) Observe(o ApprovalObserver) {
+	s.mu.Lock()
+	s.observer = o
+	s.mu.Unlock()
 }
 
 var _ ports.Approver = (*ApprovalService)(nil)
@@ -60,11 +74,18 @@ func (s *ApprovalService) Approve(ctx context.Context, req ports.ApprovalRequest
 	p := &pending{req: req, at: s.now(), answer: make(chan ports.Decision, 1)}
 	s.mu.Lock()
 	s.pending[req.ID] = p
+	observer := s.observer
 	s.mu.Unlock()
+	if observer != nil {
+		observer.ValidationRequested(pendingOf(p))
+	}
 	defer func() {
 		s.mu.Lock()
 		delete(s.pending, req.ID)
 		s.mu.Unlock()
+		if observer != nil {
+			observer.ValidationResolved(string(req.ID))
+		}
 	}()
 	select {
 	case d := <-p.answer:
@@ -117,11 +138,15 @@ func (s *ApprovalService) Pending() []PendingApproval {
 	sort.Slice(list, func(i, j int) bool { return list[i].at.Before(list[j].at) })
 	out := make([]PendingApproval, 0, len(list))
 	for _, p := range list {
-		out = append(out, PendingApproval{
-			Conversation:  string(p.req.Conversation),
-			ApprovalEvent: approvalEvent(p.req),
-			RequestedAt:   p.at.Format(time.RFC3339),
-		})
+		out = append(out, pendingOf(p))
 	}
 	return out
+}
+
+func pendingOf(p *pending) PendingApproval {
+	return PendingApproval{
+		Conversation:  string(p.req.Conversation),
+		ApprovalEvent: approvalEvent(p.req),
+		RequestedAt:   p.at.Format(time.RFC3339),
+	}
 }
