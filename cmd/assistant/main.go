@@ -21,6 +21,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
+	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
@@ -85,7 +86,7 @@ func run() error {
 	// Security core: every tool call goes through policy → Command → journal
 	// (ADR 0005). Validations are relayed to the interface by the hub.
 	approvals := wails.NewApprovalService(center)
-	rules, err := policy.New(config.Current().Permissions)
+	rules, err := corePolicy(config.Current().Permissions)
 	if err != nil {
 		rules = nil // invalid rules: everything asks for validation
 	}
@@ -98,7 +99,15 @@ func run() error {
 		return fmt.Errorf("security core: %w", err)
 	}
 	tools := registry.New()
-	// The modules (E8) register their tools here: tools.Register(core.Wrap(h)).
+	// Core tools; the modules (E8) register theirs here the same way.
+	questions := wails.NewQuestionService(desktop.Emit)
+	askUser, err := core.Wrap(askuser.New(questions))
+	if err != nil {
+		return fmt.Errorf("ask_user: %w", err)
+	}
+	if err := tools.Register(askUser); err != nil {
+		return fmt.Errorf("tools: %w", err)
+	}
 
 	secrets := keyring.New()
 	models := catalog.New(config.Current, secrets)
@@ -126,8 +135,9 @@ func run() error {
 		Notifications: center,
 		// The settings are the only way to change the permissions; a change
 		// applies to the security core at once.
+		Questions: questions,
 		Settings: wails.NewSettingsService(config, secrets, func(s ports.Settings) {
-			if p, err := policy.New(s.Permissions); err == nil {
+			if p, err := corePolicy(s.Permissions); err == nil {
 				core.SetPolicy(p)
 			}
 		}, nil), // no built-in module exposes a configuration yet (E8)
@@ -136,4 +146,15 @@ func run() error {
 		return fmt.Errorf("run: %w", err)
 	}
 	return nil
+}
+
+// corePolicy is the user's policy plus the defaults of the core tools:
+// asking the user a question (ask_user) needs no validation of its own,
+// unless a rule of the user says otherwise.
+func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
+	p, err := policy.WithDefaults(rules, ports.PermissionRule{Pattern: askuser.Name, Level: ports.LevelAuto})
+	if err != nil {
+		return nil, fmt.Errorf("policy: %w", err)
+	}
+	return p, nil
 }

@@ -57,6 +57,11 @@ const (
 	// FormUnsupportedSchema: the schema {path} uses {keyword}, outside the
 	// supported subset of generated forms (ADR 0009).
 	FormUnsupportedSchema Code = "form.unsupported_schema"
+	// QuestionNotFound: the question {id} is no longer pending.
+	QuestionNotFound Code = "question.not_found"
+	// QuestionInvalidAnswer: the answer does not match the question's
+	// schema; the errors are per field.
+	QuestionInvalidAnswer Code = "question.invalid_answer"
 	// ToolFailed: the tool failed while running.
 	ToolFailed Code = "tool.failed"
 	// ToolTimeout: the tool did not answer in time.
@@ -73,6 +78,7 @@ func Catalogue() []Code {
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsUnknownProvider,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
+		QuestionNotFound, QuestionInvalidAnswer,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

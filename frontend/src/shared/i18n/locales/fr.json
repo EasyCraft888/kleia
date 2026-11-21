@@ -45,6 +45,10 @@
     },
     "form": {
       "unsupported_schema": "Ce formulaire utilise « {{keyword}} » en {{path}}, que les formulaires générés ne gèrent pas."
+    },
+    "question": {
+      "not_found": "Cette question n'est plus en attente.",
+      "invalid_answer": "La réponse est invalide : vérifiez les champs signalés."
     }
   },
   "shell": {
@@ -115,6 +119,14 @@
     "taint": {
       "text": "Cette conversation contient du contenu extérieur : toutes les actions demanderont une validation humaine.",
       "sources": "Sources"
+    },
+    "question": {
+      "agent": "L'assistant demande",
+      "plugin": "Le plugin {{name}} demande",
+      "send": "Envoyer",
+      "decline": "Refuser",
+      "label": "Question de l'assistant",
+      "tainted": "Cette conversation contient du contenu extérieur : cette question peut en venir. N'indiquez rien que vous ne partageriez pas."
     }
   },
   "tool": {

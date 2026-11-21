@@ -4,7 +4,9 @@ import { useTranslation } from '@/shared/i18n'
 import { useChat } from '../model/useChat'
 import { progress, type ToolCall } from '../model/thread'
 import { AssistantTurn } from './AssistantTurn'
+import { useQuestions } from '../model/useQuestions'
 import { Composer } from './Composer'
+import { QuestionCard } from './QuestionCard'
 import { TaintBanner } from './TaintBanner'
 import { ToolCallBlock } from './ToolCallBlock'
 import { UserTurn } from './UserTurn'
@@ -35,12 +37,13 @@ export function ChatView({
 }: ChatViewProps) {
   const { t } = useTranslation()
   const { thread, failure, send, cancel } = useChat(conversationId, createConversation, onConversationCreated)
+  const questions = useQuestions(conversationId)
   const end = useRef<HTMLDivElement>(null)
   const last = thread.turns.at(-1)
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
-  }, [thread])
+  }, [thread, questions])
 
   useEffect(() => {
     if (!thread.running) {
@@ -82,6 +85,9 @@ export function ChatView({
               />
             ),
           )}
+          {questions.map((q) => (
+            <QuestionCard key={q.id} question={q} />
+          ))}
           {thread.error !== undefined &&
             (thread.error.code === 'cancelled' ? (
               <p className="max-w-[640px] text-muted-foreground">{t('chat.stopped')}</p>

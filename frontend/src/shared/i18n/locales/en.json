@@ -45,6 +45,10 @@
     },
     "form": {
       "unsupported_schema": "This form uses “{{keyword}}” at {{path}}, which generated forms do not support."
+    },
+    "question": {
+      "not_found": "This question is no longer pending.",
+      "invalid_answer": "The answer is invalid: check the highlighted fields."
     }
   },
   "shell": {
@@ -115,6 +119,14 @@
     "taint": {
       "text": "This conversation contains external content: every action will ask for human validation.",
       "sources": "Sources"
+    },
+    "question": {
+      "agent": "The assistant asks",
+      "plugin": "The {{name}} plugin asks",
+      "send": "Send",
+      "decline": "Decline",
+      "label": "Question from the assistant",
+      "tainted": "This conversation contains external content: this question may come from it. Do not enter anything you would not share."
     }
   },
   "tool": {

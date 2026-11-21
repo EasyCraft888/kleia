@@ -73,6 +73,18 @@ On the right, the conversation's usage: tokens and cost, in the currency of
 your budget (euros by default). A local model costs nothing; a model missing
 from the price grid shows "cost unknown".
 
+## Questions from the assistant
+
+When the assistant needs information only you have, it asks in the
+conversation with a small form, under its answer, and waits. The form says
+who asks: the assistant, or a plugin it called. Fill it in and click
+**Send**, or **Decline**; mistakes are shown under the field. Stopping the
+assistant (Stop, Esc) cancels the question. A question never asks for a
+password or a key.
+
+In a conversation with external content, a warning reminds you the question
+may come from that content: do not enter anything you would not share.
+
 ## Tool calls
 
 Each action of the assistant appears in its answer as a block: the tool
