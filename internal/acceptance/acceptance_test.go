@@ -16,6 +16,7 @@ var opts = godog.Options{
 	Tags:    defaultTags,
 	Dialect: "fr",
 	Strict:  true,
+	Format:  "progress", // -v : pretty, sauf format choisi par -godog.format
 }
 
 func init() {
@@ -26,16 +27,14 @@ func init() {
 // réinitialise son état avant chaque scénario.
 func initScenario(sc *godog.ScenarioContext) {
 	initCore(sc)
+	initSecurity(sc)
 }
 
 func TestFeatures(t *testing.T) {
 	o := opts
 	o.TestingT = t
-	if o.Format == "" {
-		o.Format = "progress"
-		if testing.Verbose() {
-			o.Format = "pretty"
-		}
+	if o.Format == "progress" && testing.Verbose() {
+		o.Format = "pretty"
 	}
 	suite := godog.TestSuite{Name: "kleia", ScenarioInitializer: initScenario, Options: &o}
 	if status := suite.Run(); status != 0 {
