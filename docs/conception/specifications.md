@@ -585,6 +585,7 @@ Déroulé de `Execute`, toujours dans cet ordre :
 6. **Exécution** de `Run`, avec délai maximum et annulation transmise.
 7. **Journal**, quelle que soit l'issue.
 8. **Marquage du résultat** non fiable par la commande, jamais par le handler.
+   A handler can only raise the mark for one result (`Output.External`, a downloaded file), never lower it: see [ADR 0011](../adr/0011-handler-raises-untrusted-mark.md).
 
 Le registre n'accepte que des `*Command`, obtenues uniquement par le constructeur du cœur.
 
@@ -652,6 +653,8 @@ Lire, chercher et envoyer des emails. IMAP/SMTP au départ, Gmail et Outlook ens
 ### 4. Fichiers
 
 Chercher par nom ou par contenu, lire, créer, déplacer, supprimer. Accès limité à des dossiers autorisés.
+
+E8-1 delivers `files.search` and `files.read`. The allowed folders are read from the current settings on every call; a downloaded file (system marker, or under the Downloads folder) is external content and taints the conversation ([ADR 0011](../adr/0011-handler-raises-untrusted-mark.md)).
 
 ### 5. Boucle de validation
 

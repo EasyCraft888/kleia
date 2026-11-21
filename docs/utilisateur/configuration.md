@@ -67,6 +67,13 @@ allowed_folders: [~/Documents]
 Kleia ne lit et n'écrit que dans ces dossiers. Certaines zones sensibles du
 système restent interdites quoi que dise le fichier.
 
+The assistant can search these folders, by file name or by content, and read
+text files in them. A change of the allowed folders applies at once, even in
+a conversation already open. A path outside them, or in Kleia's own folders
+(configuration, data, plugins, journal), is refused, also through `..`, `~`
+or a shortcut (symbolic link) pointing elsewhere; the assistant is told why.
+With no allowed folder, it cannot read any file.
+
 ## Budget
 
 ```yaml

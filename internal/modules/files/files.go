@@ -1,0 +1,80 @@
+package files
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/fsguard"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// Tool names.
+const (
+	SearchName = "files.search"
+	ReadName   = "files.read"
+)
+
+// ErrRefused wraps every refusal of a path: outside the allowed folders, in a
+// protected zone, or no folder allowed. The message tells the model why.
+var ErrRefused = errors.New("access refused")
+
+// Deps are the module's dependencies.
+type Deps struct {
+	// Settings returns the current settings (config.Current): the allowed
+	// folders are read on each call.
+	Settings func() ports.Settings
+	// Protected are the zones of the application, never accessible
+	// (appdirs.Dirs.Protected).
+	Protected []string
+	// Downloaded reports whether a file came from the Internet
+	// (DownloadDetector). Nil: no file is.
+	Downloaded func(path string) bool
+}
+
+// Handlers returns the module's tools.
+func Handlers(d Deps) []command.Handler {
+	return []command.Handler{&Search{deps: d}, &Read{deps: d}}
+}
+
+// guard builds the path guard from the current settings.
+func (d Deps) guard() (*fsguard.Guard, error) {
+	var allowed []string
+	if d.Settings != nil {
+		allowed = d.Settings().AllowedFolders
+	}
+	g, err := fsguard.New(allowed, d.Protected)
+	if err != nil {
+		return nil, fmt.Errorf("the allowed folders cannot be read: %w", err)
+	}
+	return g, nil
+}
+
+func (d Deps) downloaded(path string) bool {
+	return d.Downloaded != nil && d.Downloaded(path)
+}
+
+// check resolves a path through the guard; a refusal carries its reason in
+// English, for the model.
+func check(g *fsguard.Guard, path string) (string, error) {
+	resolved, err := g.Check(path, fsguard.Read)
+	if err == nil {
+		return resolved, nil
+	}
+	return "", refusal(path, err)
+}
+
+func refusal(path string, err error) error {
+	var reason string
+	switch {
+	case errors.Is(err, fsguard.ErrNoFolder):
+		reason = "no folder is allowed; the user can allow folders in the settings"
+	case errors.Is(err, fsguard.ErrProtected):
+		reason = "the path is in a protected zone of the application"
+	case errors.Is(err, fsguard.ErrOutside):
+		reason = "the path is outside the allowed folders"
+	default:
+		reason = "the path cannot be resolved"
+	}
+	return fmt.Errorf("%s: %w: %s", path, ErrRefused, reason)
+}

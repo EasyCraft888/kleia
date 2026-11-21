@@ -77,6 +77,20 @@ sequenceDiagram
 Voir [Boucle de l'agent](../conception/specifications.md#boucle-de-l-agent)
 et l'[ADR 0005 – Modèle Command](../adr/0005-modele-command.md).
 
+## Files module
+
+`internal/modules/files` provides `files.search` (by name and/or content) and
+`files.read` (a text file, capped, binary refused). Every path goes through
+`internal/fsguard`, built on each call from the allowed folders of the
+current settings plus the protected zones of `appdirs.Dirs.Protected()`: a
+change in the settings applies at once. The search never descends into a
+protected zone and never follows a symbolic link to a folder.
+
+A downloaded file (macOS `com.apple.quarantine`, Windows `Zone.Identifier`,
+Linux `user.xdg.origin.url`, or a file under the user's Downloads folder) is
+external content: the tool sets `Output.External` and the `Command` marks the
+result untrusted ([ADR 0011](../adr/0011-handler-raises-untrusted-mark.md)).
+
 ## Frontend par features
 
 `frontend/src` est découpé en `app/` (shell et composition), `features/<nom>/`

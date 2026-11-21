@@ -27,7 +27,8 @@ const digestLength = 200
 //  5. à confirmer : appel de l'Approver, arguments modifiés revalidés ;
 //  6. exécution du handler, avec délai maximum et annulation transmise ;
 //  7. journal, quelle que soit l'issue ;
-//  8. marquage du résultat non fiable, par la Command.
+//  8. marquage du résultat non fiable, par la Command ; le handler peut
+//     seulement le relever (Output.External).
 //
 // Le Result décrit toujours l'issue à renvoyer au modèle : un refus, un échec
 // ou un dépassement de délai ne sont pas des erreurs. L'erreur n'est non nulle
@@ -44,8 +45,9 @@ func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMess
 	if jerr := run.record(ctx, res); jerr != nil {
 		err = errors.Join(err, jerr)
 	}
-	// 8. Marquage du résultat non fiable.
-	res.Untrusted = run.ran && c.effects.Output == Untrusted
+	// 8. Marquage du résultat non fiable. Le handler peut seulement relever
+	// la marque (Output.External), jamais l'abaisser (ADR 0011).
+	res.Untrusted = run.ran && (c.effects.Output == Untrusted || res.Output.External)
 	res.Decision = run.decision
 	return res, err
 }

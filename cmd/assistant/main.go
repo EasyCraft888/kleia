@@ -22,6 +22,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
+	"github.com/easycraft/kleia/internal/modules/files"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
@@ -108,6 +109,11 @@ func run() error {
 	if err := tools.Register(askUser); err != nil {
 		return fmt.Errorf("tools: %w", err)
 	}
+	// Files module (E8): always registered, no settings page yet. The guard
+	// reads the allowed folders of the current settings on each call.
+	if err := registerFiles(core, tools, config.Current, dirs); err != nil {
+		return fmt.Errorf("files: %w", err)
+	}
 
 	secrets := keyring.New()
 	models := catalog.New(config.Current, secrets)
@@ -149,11 +155,43 @@ func run() error {
 	return nil
 }
 
+// registerFiles wraps the tools of the files module. A file under the user's
+// Downloads folder, or carrying the system's download marker, is external
+// content.
+func registerFiles(core *command.Core, tools *registry.Registry, settings func() ports.Settings, dirs appdirs.Dirs) error {
+	var downloads []string
+	if home, err := os.UserHomeDir(); err == nil {
+		downloads = append(downloads, filepath.Join(home, "Downloads"))
+	}
+	handlers := files.Handlers(files.Deps{
+		Settings:   settings,
+		Protected:  dirs.Protected(),
+		Downloaded: files.DownloadDetector(downloads...),
+	})
+	cmds := make([]*command.Command, 0, len(handlers))
+	for _, h := range handlers {
+		cmd, err := core.Wrap(h)
+		if err != nil {
+			return fmt.Errorf("%s: %w", h.Spec().Name, err)
+		}
+		cmds = append(cmds, cmd)
+	}
+	if err := tools.Register(cmds...); err != nil {
+		return fmt.Errorf("tools: %w", err)
+	}
+	return nil
+}
+
 // corePolicy is the user's policy plus the defaults of the core tools:
-// asking the user a question (ask_user) needs no validation of its own,
-// unless a rule of the user says otherwise.
+// asking the user a question (ask_user) and reading the allowed folders
+// (files.search, files.read) need no validation of their own, unless a rule
+// of the user says otherwise.
 func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
-	p, err := policy.WithDefaults(rules, ports.PermissionRule{Pattern: askuser.Name, Level: ports.LevelAuto})
+	p, err := policy.WithDefaults(rules,
+		ports.PermissionRule{Pattern: askuser.Name, Level: ports.LevelAuto},
+		ports.PermissionRule{Pattern: files.SearchName, Level: ports.LevelAuto},
+		ports.PermissionRule{Pattern: files.ReadName, Level: ports.LevelAuto},
+	)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)
 	}

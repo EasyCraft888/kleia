@@ -51,6 +51,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initAskUser(sc)
 	initUsage(sc)
 	initCosts(sc)
+	initFiles(sc)
 }
 
 func TestFeatures(t *testing.T) {
