@@ -68,7 +68,10 @@ vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/preferenc
 vi.mock('@wailsio/runtime', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   Events: {
-    On: (_name: string, listener: () => void) => {
+    On: (name: string, listener: () => void) => {
+      if (name !== 'conversations:changed') {
+        return () => undefined
+      }
       backend.listeners.add(listener)
       return () => backend.listeners.delete(listener)
     },

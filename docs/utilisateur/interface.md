@@ -29,6 +29,17 @@ conversation is highlighted.
 - A shield icon next to a title means the conversation contains external
   content (see [External content](contenu-externe.md)).
 
+## Writing to the assistant
+
+Write in the field at the bottom of the conversation and press Enter
+(Shift+Enter for a new line). If no conversation is open, one is created; its
+title is the first line of your message. The answer is displayed as it is
+written.
+
+While the assistant works, the bar under the field shows its current step
+(for example "Step 2 · drafting") and a **Stop** button: click it or press
+Esc to stop at once. What was already written is kept.
+
 ## Keyboard
 
 Every control can be reached with Tab and activated with Enter or Space. The

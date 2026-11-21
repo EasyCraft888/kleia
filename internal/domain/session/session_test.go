@@ -1,0 +1,147 @@
+package session_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/domain/session"
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/ports"
+	"github.com/easycraft/kleia/internal/ports/llmtest"
+)
+
+// memStore is an in-memory ConversationStore.
+type memStore struct {
+	convs map[ports.ConversationID]ports.Conversation
+}
+
+func (s *memStore) Save(_ context.Context, c ports.Conversation) error {
+	s.convs[c.ID] = c
+	return nil
+}
+
+func (s *memStore) Load(_ context.Context, id ports.ConversationID) (ports.Conversation, error) {
+	c, ok := s.convs[id]
+	if !ok {
+		return c, ports.ErrConversationNotFound
+	}
+	return c, nil
+}
+func (s *memStore) List(context.Context) ([]ports.ConversationSummary, error) { return nil, nil }
+func (s *memStore) Search(context.Context, string) ([]ports.ConversationSummary, error) {
+	return nil, nil
+}
+func (s *memStore) SetPinned(context.Context, ports.ConversationID, bool) error { return nil }
+
+type models struct {
+	llm ports.LLM
+	def *session.Model
+}
+
+func (m models) LLM(string, string) (ports.LLM, error) { return m.llm, nil }
+func (m models) Default() (session.Model, bool) {
+	if m.def == nil {
+		return session.Model{}, false
+	}
+	return *m.def, true
+}
+
+type usage struct{ recorded []ports.Usage }
+
+func (u *usage) Record(_ context.Context, _ ports.ConversationID, _, _ string, x ports.Usage) error {
+	u.recorded = append(u.recorded, x)
+	return nil
+}
+
+func setup(t *testing.T, llm ports.LLM) (*session.Manager, *memStore, *usage, *[]agent.Event) {
+	t.Helper()
+	store := &memStore{convs: map[ports.ConversationID]ports.Conversation{"c": {ID: "c"}}}
+	u := &usage{}
+	var events []agent.Event
+	m, err := session.New(session.Deps{
+		Store: store, Usage: u,
+		Models: models{llm: llm, def: &session.Model{Provider: "anthropic", Model: "claude-sonnet-5-5"}},
+		Sink:   func(_ ports.ConversationID, e agent.Event) { events = append(events, e) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m, store, u, &events
+}
+
+func TestSendSavesTitleModelAndUsage(t *testing.T) {
+	m, store, u, _ := setup(t, llmtest.New(llmtest.Text("Hello", " there")))
+	done, err := m.Start(context.Background(), "c", "Prepare Friday's committee\nwith the minutes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	c := store.convs["c"]
+	if c.Title != "Prepare Friday's committee" || c.Provider != "anthropic" || c.Model != "claude-sonnet-5-5" {
+		t.Errorf("conversation %+v", c)
+	}
+	if len(c.Messages) != 2 || c.Messages[0].At.IsZero() {
+		t.Errorf("messages %+v", c.Messages)
+	}
+	if len(u.recorded) != 1 || u.recorded[0].OutputTokens != 5 {
+		t.Errorf("usage %+v", u.recorded)
+	}
+}
+
+func TestCancelStopsImmediately(t *testing.T) {
+	m, store, _, events := setup(t, llmtest.New(llmtest.Hang(ports.TextDelta{Text: "Thinking"})))
+	done, err := m.Start(context.Background(), "c", "long task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for !m.Running("c") && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if _, err := m.Start(context.Background(), "c", "again"); !isCode(err, errcode.AgentBusy) {
+		t.Errorf("second request: %v", err)
+	}
+	if !m.Cancel("c") {
+		t.Fatal("nothing to cancel")
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("outcome %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("cancel did not stop the request")
+	}
+	if len(store.convs["c"].Messages) == 0 {
+		t.Error("the user's message was not saved")
+	}
+	last := (*events)[len(*events)-1]
+	if f, ok := last.(agent.Finished); !ok || !errors.Is(f.Err, context.Canceled) {
+		t.Errorf("last event %#v", last)
+	}
+}
+
+func TestNoModelConfigured(t *testing.T) {
+	store := &memStore{convs: map[ports.ConversationID]ports.Conversation{"c": {ID: "c"}}}
+	m, _ := session.New(session.Deps{Store: store, Models: models{}})
+	if _, err := m.Start(context.Background(), "c", "hi"); !isCode(err, errcode.ModelNotConfigured) {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestTitle(t *testing.T) {
+	long := "aaaaaaaaaa aaaaaaaaaa aaaaaaaaaa aaaaaaaaaa aaaaaaaaaa aaaaaaaaaa aaaa"
+	if got := session.Title(long); len([]rune(got)) > session.TitleLength || got[len(got)-3:] != "…" {
+		t.Errorf("%q", got)
+	}
+}
+
+func isCode(err error, code errcode.Code) bool {
+	c, ok := errcode.As(err)
+	return ok && c.Code == code
+}

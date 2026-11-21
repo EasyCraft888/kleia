@@ -1,5 +1,5 @@
 import { CircleDollarSign, LifeBuoy, Settings } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import {
   ConversationList,
   ConversationSearch,
@@ -8,6 +8,7 @@ import {
   setPinned,
   useConversations,
 } from '@/features/conversations'
+import { ChatView } from '@/features/chat'
 import { HelpPanel } from '@/features/help'
 import { useLanguagePreference } from '@/features/settings'
 import { useTranslation } from '@/shared/i18n'
@@ -34,6 +35,8 @@ export function App() {
   const report = (error: unknown) => {
     console.error('conversations:', error)
   }
+
+  const createConversationId = useCallback(() => createConversation().then((c) => c.id), [])
 
   const newConversation = () => {
     createConversation()
@@ -121,9 +124,11 @@ export function App() {
           setView(lastView)
         }}
       >
-        <div className="flex h-full items-center justify-center p-7 text-muted-foreground">
-          {t('shell.emptyConversation')}
-        </div>
+        <ChatView
+          conversationId={activeId}
+          createConversation={createConversationId}
+          onConversationCreated={setActiveId}
+        />
       </Shell>
     </TooltipProvider>
   )

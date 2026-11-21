@@ -1,0 +1,199 @@
+// Package session runs the agent on the user's conversations: it loads a
+// conversation, sends the user's message through the agent loop with the
+// conversation's model, saves the result, records the usage, and lets the
+// user stop a running request. One request at a time per conversation.
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// Model designates a model of a provider.
+type Model struct {
+	Provider string
+	Model    string
+}
+
+// Models gives access to the configured models.
+type Models interface {
+	// LLM returns the port of a provider, ready to serve the given model.
+	LLM(provider, model string) (ports.LLM, error)
+	// Default returns the default model, false if none is configured.
+	Default() (Model, bool)
+}
+
+// Usage records the token usage of a request (cost.Tracker).
+type Usage interface {
+	Record(ctx context.Context, conv ports.ConversationID, providerID, model string, u ports.Usage) error
+}
+
+// Deps are the dependencies of a Manager.
+type Deps struct {
+	Store  ports.ConversationStore
+	Models Models
+	Usage  Usage       // optional
+	Tools  agent.Tools // optional
+	Sink   agent.Sink  // events to the interface; optional
+	System string
+	// Changed is called after a conversation has been saved (list refresh).
+	Changed func(ports.ConversationID)
+	Now     func() time.Time
+}
+
+// Manager runs requests on conversations.
+type Manager struct {
+	d       Deps
+	mu      sync.Mutex
+	running map[ports.ConversationID]context.CancelFunc
+}
+
+// New creates a Manager.
+func New(d Deps) (*Manager, error) {
+	if d.Store == nil || d.Models == nil {
+		return nil, errors.New("session : store et modèles obligatoires")
+	}
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	if d.Changed == nil {
+		d.Changed = func(ports.ConversationID) {}
+	}
+	return &Manager{d: d, running: map[ports.ConversationID]context.CancelFunc{}}, nil
+}
+
+// TitleLength is the maximum length of a title taken from the first message.
+const TitleLength = 60
+
+// Title derives a conversation title from the first message: its first line,
+// cut at TitleLength characters.
+func Title(text string) string {
+	line := strings.TrimSpace(strings.SplitN(strings.TrimSpace(text), "\n", 2)[0])
+	if utf8.RuneCountInString(line) <= TitleLength {
+		return line
+	}
+	r := []rune(line)
+	return strings.TrimSpace(string(r[:TitleLength-1])) + "…"
+}
+
+// Start sends the user's message and runs the agent in the background. It
+// returns at once; the returned channel receives the outcome (nil, or an
+// error with a code). A conversation already running is refused with
+// errcode.AgentBusy.
+func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text string) (<-chan error, error) {
+	if strings.TrimSpace(text) == "" {
+		return nil, fmt.Errorf("session : %w", errcode.New(errcode.CommandInvalidArguments))
+	}
+	conv, err := m.d.Store.Load(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("session : %w", err)
+	}
+	model, err := m.model(&conv)
+	if err != nil {
+		return nil, err
+	}
+	llm, err := m.d.Models.LLM(model.Provider, model.Model)
+	if err != nil {
+		return nil, fmt.Errorf("session : %w", errcode.Wrap(errcode.ModelNotConfigured, err))
+	}
+
+	m.mu.Lock()
+	if _, busy := m.running[id]; busy {
+		m.mu.Unlock()
+		return nil, fmt.Errorf("session : %w", errcode.New(errcode.AgentBusy))
+	}
+	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	m.running[id] = cancel
+	m.mu.Unlock()
+
+	if conv.Title == "" {
+		conv.Title = Title(text)
+	}
+	done := make(chan error, 1)
+	go func() {
+		defer cancel()
+		err := m.run(runCtx, &conv, llm, model, text)
+		m.mu.Lock()
+		delete(m.running, id)
+		m.mu.Unlock()
+		done <- err
+		close(done)
+	}()
+	return done, nil
+}
+
+// model returns the conversation's model, the default one for a new
+// conversation.
+func (m *Manager) model(conv *ports.Conversation) (Model, error) {
+	if conv.Provider != "" && conv.Model != "" {
+		return Model{Provider: conv.Provider, Model: conv.Model}, nil
+	}
+	def, ok := m.d.Models.Default()
+	if !ok {
+		return Model{}, fmt.Errorf("session : %w", errcode.New(errcode.ModelNotConfigured))
+	}
+	conv.Provider, conv.Model = def.Provider, def.Model
+	return def, nil
+}
+
+func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, text string) error {
+	var usage ports.Usage
+	hub := agent.NewHub(func(id ports.ConversationID, e agent.Event) {
+		if f, ok := e.(agent.Finished); ok {
+			usage = f.Usage
+		}
+		if m.d.Sink != nil {
+			m.d.Sink(id, e)
+		}
+	})
+	a, err := agent.New(llm, m.d.Tools, agent.Config{Model: model.Model, System: m.d.System}, agent.WithHub(hub))
+	if err != nil {
+		return fmt.Errorf("session : %w", err)
+	}
+	sendErr := a.Send(ctx, conv, text)
+	// The conversation is saved whatever the outcome: the user's message and
+	// the partial answer are kept.
+	saveCtx := context.WithoutCancel(ctx)
+	if err := m.d.Store.Save(saveCtx, *conv); err != nil {
+		return errors.Join(sendErr, fmt.Errorf("session : %w", err))
+	}
+	m.d.Changed(conv.ID)
+	if sendErr != nil {
+		sendErr = fmt.Errorf("session : %w", sendErr)
+	}
+	if m.d.Usage != nil {
+		if err := m.d.Usage.Record(saveCtx, conv.ID, model.Provider, model.Model, usage); err != nil {
+			return errors.Join(sendErr, fmt.Errorf("session : %w", err))
+		}
+	}
+	return sendErr
+}
+
+// Cancel stops the running request of a conversation, immediately. It
+// returns false if nothing was running.
+func (m *Manager) Cancel(id ports.ConversationID) bool {
+	m.mu.Lock()
+	cancel, ok := m.running[id]
+	m.mu.Unlock()
+	if ok {
+		cancel()
+	}
+	return ok
+}
+
+// Running tells whether a request is running on the conversation.
+func (m *Manager) Running(id ports.ConversationID) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.running[id]
+	return ok
+}

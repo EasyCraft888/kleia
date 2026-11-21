@@ -78,5 +78,24 @@
     "noResults": "Aucune conversation trouvée.",
     "empty": "Aucune conversation pour l'instant.",
     "list": "Conversations"
+  },
+  "chat": {
+    "you": "Vous",
+    "youAt": "Vous · {{time}}",
+    "assistant": "Assistant",
+    "placeholder": "Écrire à l'assistant…",
+    "label": "Message à l'assistant",
+    "hint": "@ module · / commande",
+    "send": "Envoyer",
+    "stop": "Arrêter",
+    "escape": "Échap",
+    "step": "Étape {{n}} · {{activity}}",
+    "activity": {
+      "thinking": "réflexion",
+      "writing": "rédaction"
+    },
+    "stopped": "Arrêté.",
+    "thread": "Conversation",
+    "generating": "L'assistant écrit"
   }
 }

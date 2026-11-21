@@ -1,0 +1,209 @@
+import type { AgentEvent, ChatState } from '../api/chat'
+
+/** Status of a tool call as the interface shows it (E7-4). */
+export type ToolStatus = 'running' | 'awaiting' | 'success' | 'refused' | 'error'
+
+export interface ToolCall {
+  id: string
+  name: string
+  args: unknown
+  status: ToolStatus
+  /** Backend status (command.Status), when finished. */
+  outcome?: string
+  result?: string
+  durationMs?: number
+  startedAt?: number
+  chain?: string[]
+}
+
+export interface Turn {
+  role: 'user' | 'assistant'
+  text: string
+  at?: Date
+  toolCalls: ToolCall[]
+}
+
+export interface ThreadError {
+  code: string
+  params: Record<string, string>
+}
+
+export interface Thread {
+  turns: Turn[]
+  running: boolean
+  tainted: boolean
+  /** Finished in error, cancellation included. */
+  error?: ThreadError
+}
+
+export const EMPTY: Thread = { turns: [], running: false, tainted: false }
+
+/** Maps a backend status (command.Status) to a display status. */
+export function toolStatus(outcome: string | undefined): ToolStatus {
+  switch (outcome) {
+    case undefined:
+    case '':
+      return 'running'
+    case 'success':
+      return 'success'
+    case 'rejected':
+    case 'forbidden':
+      return 'refused'
+    default:
+      return 'error'
+  }
+}
+
+/** Thread of an opened conversation. */
+export function fromState(state: ChatState): Thread {
+  return {
+    running: state.running,
+    tainted: state.tainted,
+    turns: (state.messages ?? []).map((m) => {
+      const turn: Turn = {
+        role: m.role === 'user' ? 'user' : 'assistant',
+        text: m.text,
+        toolCalls: (m.toolCalls ?? []).map((c) => {
+          const call: ToolCall = { id: c.id, name: c.name, args: c.args, status: toolStatus(c.status) }
+          if (c.status !== undefined && c.status !== '') {
+            call.outcome = c.status
+          }
+          if (c.result !== undefined && c.result !== '') {
+            call.result = c.result
+          }
+          return call
+        }),
+      }
+      if (m.at !== undefined && m.at !== '') {
+        turn.at = new Date(m.at)
+      }
+      return turn
+    }),
+  }
+}
+
+/** Adds the user's message and an empty assistant turn, before the answer. */
+export function sent(thread: Thread, text: string, at: Date): Thread {
+  const rest: Omit<Thread, 'error'> = { turns: thread.turns, running: true, tainted: thread.tainted }
+  return {
+    ...rest,
+    turns: [...thread.turns, { role: 'user', text, at, toolCalls: [] }, { role: 'assistant', text: '', toolCalls: [] }],
+  }
+}
+
+function withLastAssistant(thread: Thread, update: (turn: Turn) => Turn): Thread {
+  const turns = [...thread.turns]
+  const last = turns.at(-1)
+  if (last?.role === 'assistant') {
+    turns[turns.length - 1] = update(last)
+  } else {
+    turns.push(update({ role: 'assistant', text: '', toolCalls: [] }))
+  }
+  return { ...thread, turns }
+}
+
+function updateCall(thread: Thread, id: string, update: (call: ToolCall) => ToolCall): Thread {
+  return {
+    ...thread,
+    turns: thread.turns.map((turn) =>
+      turn.toolCalls.some((c) => c.id === id)
+        ? { ...turn, toolCalls: turn.toolCalls.map((c) => (c.id === id ? update(c) : c)) }
+        : turn,
+    ),
+  }
+}
+
+function parseArgs(raw: unknown): unknown {
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw) as unknown
+    } catch {
+      return raw
+    }
+  }
+  return raw
+}
+
+/** Applies an event of the agent loop to the thread. */
+export function apply(thread: Thread, event: AgentEvent, now: number = Date.now()): Thread {
+  switch (event.kind) {
+    case 'text':
+      return withLastAssistant({ ...thread, running: true }, (turn) => ({ ...turn, text: turn.text + (event.text ?? '') }))
+    case 'tool_call_started': {
+      const call = event.toolCall
+      if (call == null) {
+        return thread
+      }
+      return withLastAssistant(thread, (turn) => ({
+        ...turn,
+        toolCalls: [
+          ...turn.toolCalls,
+          { id: call.id, name: call.name, args: parseArgs(call.args), status: 'running', startedAt: now },
+        ],
+      }))
+    }
+    case 'approval_requested': {
+      const approval = event.approval
+      if (approval == null) {
+        return thread
+      }
+      // The pending call is the running one with the same tool.
+      const turn = thread.turns.at(-1)
+      const call = [...(turn?.toolCalls ?? [])].reverse().find((c) => c.status === 'running' && c.name === approval.tool)
+      if (call === undefined) {
+        return thread
+      }
+      return updateCall(thread, call.id, (c) => ({ ...c, status: 'awaiting', chain: approval.chain ?? [] }))
+    }
+    case 'approval_resolved': {
+      const turn = thread.turns.at(-1)
+      const call = turn?.toolCalls.find((c) => c.status === 'awaiting')
+      return call === undefined ? thread : updateCall(thread, call.id, (c) => ({ ...c, status: 'running' }))
+    }
+    case 'tool_call_finished': {
+      const call = event.toolCall
+      if (call == null) {
+        return thread
+      }
+      return updateCall(thread, call.id, (c) => {
+        const next: ToolCall = { ...c, status: toolStatus(call.status) }
+        if (call.status !== undefined) {
+          next.outcome = call.status
+        }
+        if (call.durationMs !== undefined) {
+          next.durationMs = call.durationMs
+        }
+        return next
+      })
+    }
+    case 'contaminated':
+      return { ...thread, tainted: true }
+    case 'finished': {
+      const rest: Omit<Thread, 'error'> = { turns: thread.turns, running: false, tainted: thread.tainted }
+      if (event.error == null) {
+        return rest
+      }
+      const params: Record<string, string> = {}
+      for (const [key, value] of Object.entries(event.error.params ?? {})) {
+        params[key] = value ?? ''
+      }
+      return { ...rest, error: { code: event.error.code, params } }
+    }
+    default:
+      return thread
+  }
+}
+
+/** Step indicator: step number (1-based) and current activity. */
+export function progress(thread: Thread): { step: number; activity: string | undefined } {
+  const turn = thread.turns.at(-1)
+  if (turn?.role !== 'assistant') {
+    return { step: 1, activity: undefined }
+  }
+  const running = turn.toolCalls.find((c) => c.status === 'running' || c.status === 'awaiting')
+  const done = turn.toolCalls.filter((c) => c.status !== 'running' && c.status !== 'awaiting').length
+  if (running !== undefined) {
+    return { step: done + 1, activity: running.name }
+  }
+  return { step: done + 1, activity: turn.text === '' ? undefined : 'writing' }
+}

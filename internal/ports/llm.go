@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"encoding/json"
+	"time"
 )
 
 // LLM est le port d'un fournisseur de modèle. Complete renvoie un flux
@@ -49,6 +50,9 @@ type Message struct {
 	Role   Role
 	Parts  []Part
 	Origin Origin
+	// At is when the message was added to the conversation (zero: unknown).
+	// It is never sent to the model.
+	At time.Time
 }
 
 // Part est une partie de message. L'interface est fermée : seules les

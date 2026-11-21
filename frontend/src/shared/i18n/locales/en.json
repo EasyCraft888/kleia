@@ -78,5 +78,24 @@
     "noResults": "No conversation found.",
     "empty": "No conversation yet.",
     "list": "Conversations"
+  },
+  "chat": {
+    "you": "You",
+    "youAt": "You · {{time}}",
+    "assistant": "Assistant",
+    "placeholder": "Write to the assistant…",
+    "label": "Message to the assistant",
+    "hint": "@ module · / command",
+    "send": "Send",
+    "stop": "Stop",
+    "escape": "Esc",
+    "step": "Step {{n}} · {{activity}}",
+    "activity": {
+      "thinking": "thinking",
+      "writing": "drafting"
+    },
+    "stopped": "Stopped.",
+    "thread": "Conversation",
+    "generating": "The assistant is writing"
   }
 }

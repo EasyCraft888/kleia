@@ -11,11 +11,21 @@ import (
 	"path/filepath"
 
 	"github.com/easycraft/kleia"
+	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
 	"github.com/easycraft/kleia/internal/appdirs"
+	"github.com/easycraft/kleia/internal/domain/cost"
+	"github.com/easycraft/kleia/internal/domain/session"
+	"github.com/easycraft/kleia/internal/modules/providers/catalog"
+	"github.com/easycraft/kleia/internal/ports"
 )
+
+// systemPrompt frames the assistant. Tools come with their own descriptions.
+const systemPrompt = "You are Kleia, an executive assistant running on the user's computer. " +
+	"Answer in the user's language, concisely, in Markdown. Use the available tools to act; " +
+	"the user validates sensitive actions."
 
 func main() {
 	if err := run(); err != nil {
@@ -50,9 +60,28 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("window: %w", err)
 	}
+	tracker, err := cost.NewTracker(store, config.Current)
+	if err != nil {
+		return fmt.Errorf("costs: %w", err)
+	}
+	sessions, err := session.New(session.Deps{
+		Store:  store,
+		Models: catalog.New(config.Current, keyring.New()),
+		Usage:  tracker,
+		Sink:   desktop.AgentSink(),
+		System: systemPrompt,
+		Changed: func(ports.ConversationID) {
+			desktop.Emit(wails.ConversationsChangedEvent)
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("sessions: %w", err)
+	}
+
 	desktop.Bind(wails.Services{
 		Preferences:   wails.NewPreferencesService(config),
 		Conversations: wails.NewConversationService(store, desktop.Emit),
+		Chat:          wails.NewChatService(sessions, store),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

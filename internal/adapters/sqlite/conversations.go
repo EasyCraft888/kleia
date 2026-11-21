@@ -72,10 +72,11 @@ ON CONFLICT (id) DO UPDATE SET
 	}
 
 	stmt, err := tx.PrepareContext(ctx, `
-INSERT INTO messages (conversation_id, seq, role, origin, parts, body) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO messages (conversation_id, seq, role, origin, parts, body, at) VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (conversation_id, seq) DO UPDATE SET
-	role = excluded.role, origin = excluded.origin, parts = excluded.parts, body = excluded.body
-WHERE messages.parts <> excluded.parts OR messages.role <> excluded.role OR messages.origin <> excluded.origin`)
+	role = excluded.role, origin = excluded.origin, parts = excluded.parts, body = excluded.body, at = excluded.at
+WHERE messages.parts <> excluded.parts OR messages.role <> excluded.role OR messages.origin <> excluded.origin
+	OR messages.at <> excluded.at`)
 	if err != nil {
 		return fmt.Errorf("sqlite : messages : %w", err)
 	}
@@ -85,7 +86,7 @@ WHERE messages.parts <> excluded.parts OR messages.role <> excluded.role OR mess
 		if err != nil {
 			return fmt.Errorf("sqlite : message %d : %w", i, err)
 		}
-		if _, err := stmt.ExecContext(ctx, string(c.ID), i, string(m.Role), string(m.Origin), string(parts), searchableText(m)); err != nil {
+		if _, err := stmt.ExecContext(ctx, string(c.ID), i, string(m.Role), string(m.Origin), string(parts), searchableText(m), nanos(m.At)); err != nil {
 			return fmt.Errorf("sqlite : message %d : %w", i, err)
 		}
 	}
@@ -119,21 +120,22 @@ FROM conversations WHERE id = ?`, string(id)).Scan(
 		c.Summary = &ports.Summary{Text: sumText.String, Covers: int(sumCovers.Int64), CreatedAt: fromNanos(sumAt.Int64)}
 	}
 
-	rows, err := s.db.QueryContext(ctx, `SELECT role, origin, parts FROM messages WHERE conversation_id = ? ORDER BY seq`, string(id))
+	rows, err := s.db.QueryContext(ctx, `SELECT role, origin, parts, at FROM messages WHERE conversation_id = ? ORDER BY seq`, string(id))
 	if err != nil {
 		return ports.Conversation{}, fmt.Errorf("sqlite : messages de %s : %w", id, err)
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var role, origin, raw string
-		if err := rows.Scan(&role, &origin, &raw); err != nil {
+		var at int64
+		if err := rows.Scan(&role, &origin, &raw, &at); err != nil {
 			return ports.Conversation{}, fmt.Errorf("sqlite : messages de %s : %w", id, err)
 		}
 		parts, err := decodeParts([]byte(raw))
 		if err != nil {
 			return ports.Conversation{}, fmt.Errorf("sqlite : messages de %s : %w", id, err)
 		}
-		c.Messages = append(c.Messages, ports.Message{Role: ports.Role(role), Origin: ports.Origin(origin), Parts: parts})
+		c.Messages = append(c.Messages, ports.Message{Role: ports.Role(role), Origin: ports.Origin(origin), Parts: parts, At: fromNanos(at)})
 	}
 	if err := rows.Err(); err != nil {
 		return ports.Conversation{}, fmt.Errorf("sqlite : messages de %s : %w", id, err)

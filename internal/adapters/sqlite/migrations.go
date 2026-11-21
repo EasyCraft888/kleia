@@ -81,4 +81,7 @@ CREATE TABLE usage (
 CREATE INDEX usage_at ON usage (at);
 CREATE INDEX usage_conversation ON usage (conversation);
 `},
+	{name: "message time", sql: `
+ALTER TABLE messages ADD COLUMN at INTEGER NOT NULL DEFAULT 0;
+`},
 }

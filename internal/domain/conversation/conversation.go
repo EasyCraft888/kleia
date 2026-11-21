@@ -15,6 +15,9 @@ func UserMessage(text string) ports.Message {
 // Append ajoute un message à l'historique et met à jour la date de
 // modification.
 func Append(c *ports.Conversation, m ports.Message, now time.Time) {
+	if m.At.IsZero() {
+		m.At = now
+	}
 	c.Messages = append(c.Messages, m)
 	if c.CreatedAt.IsZero() {
 		c.CreatedAt = now
