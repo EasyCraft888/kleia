@@ -28,4 +28,40 @@ CREATE TABLE messages (
 	PRIMARY KEY (conversation_id, seq)
 );
 `},
+	{name: "recherche plein texte", sql: `
+-- Index plein texte des titres et des messages, sans accents ni casse :
+-- « comite » trouve « Comité ». Les tables d'index ne stockent pas le texte
+-- (contenu externe) et sont tenues à jour par des déclencheurs.
+CREATE VIRTUAL TABLE conversations_fts USING fts5(
+	title, content = 'conversations', content_rowid = 'rowid', tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE VIRTUAL TABLE messages_fts USING fts5(
+	body, content = 'messages', content_rowid = 'rowid', tokenize = 'unicode61 remove_diacritics 2'
+);
+
+CREATE TRIGGER conversations_fts_insert AFTER INSERT ON conversations BEGIN
+	INSERT INTO conversations_fts (rowid, title) VALUES (new.rowid, new.title);
+END;
+CREATE TRIGGER conversations_fts_delete AFTER DELETE ON conversations BEGIN
+	INSERT INTO conversations_fts (conversations_fts, rowid, title) VALUES ('delete', old.rowid, old.title);
+END;
+CREATE TRIGGER conversations_fts_update AFTER UPDATE OF title ON conversations BEGIN
+	INSERT INTO conversations_fts (conversations_fts, rowid, title) VALUES ('delete', old.rowid, old.title);
+	INSERT INTO conversations_fts (rowid, title) VALUES (new.rowid, new.title);
+END;
+
+CREATE TRIGGER messages_fts_insert AFTER INSERT ON messages BEGIN
+	INSERT INTO messages_fts (rowid, body) VALUES (new.rowid, new.body);
+END;
+CREATE TRIGGER messages_fts_delete AFTER DELETE ON messages BEGIN
+	INSERT INTO messages_fts (messages_fts, rowid, body) VALUES ('delete', old.rowid, old.body);
+END;
+CREATE TRIGGER messages_fts_update AFTER UPDATE OF body ON messages BEGIN
+	INSERT INTO messages_fts (messages_fts, rowid, body) VALUES ('delete', old.rowid, old.body);
+	INSERT INTO messages_fts (rowid, body) VALUES (new.rowid, new.body);
+END;
+
+INSERT INTO conversations_fts (conversations_fts) VALUES ('rebuild');
+INSERT INTO messages_fts (messages_fts) VALUES ('rebuild');
+`},
 }

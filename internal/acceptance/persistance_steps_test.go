@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cucumber/godog"
@@ -24,6 +26,8 @@ type persistWorld struct {
 	saved    ports.Conversation
 	reloaded ports.Conversation
 	versions []int
+	results  []ports.ConversationSummary
+	elapsed  time.Duration
 }
 
 var persist *persistWorld
@@ -190,6 +194,74 @@ func initPersistence(sc *godog.ScenarioContext) {
 		}
 		if !reflect.DeepEqual(v, persist.versions) {
 			return fmt.Errorf("versions après réouverture = %v, avant = %v", v, persist.versions)
+		}
+		return nil
+	})
+
+	sc.Step(`^les conversations suivantes :$`, func(ctx context.Context, table *godog.Table) error {
+		if err := persist.open(ctx); err != nil {
+			return err
+		}
+		at := time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)
+		for i, row := range table.Rows[1:] {
+			c := ports.Conversation{
+				ID: ports.ConversationID(strconv.Itoa(i)), Title: row.Cells[0].Value, CreatedAt: at, UpdatedAt: at,
+				Messages: []ports.Message{{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.TextPart{Text: row.Cells[1].Value}}}},
+			}
+			if err := persist.store.Save(ctx, c); err != nil {
+				return fmt.Errorf("enregistrement : %w", err)
+			}
+		}
+		return nil
+	})
+	sc.Step(`^un historique de (\d+) messages$`, func(ctx context.Context, n int) error {
+		if err := persist.open(ctx); err != nil {
+			return err
+		}
+		words := []string{"comité", "budget", "facture", "Altis", "Claire", "relance", "contrat", "livraison", "planning"}
+		const perConv = 50
+		at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+		for i := 0; i*perConv < n; i++ {
+			c := ports.Conversation{ID: ports.ConversationID(fmt.Sprintf("h%d", i)), Title: fmt.Sprintf("Historique %d", i), CreatedAt: at, UpdatedAt: at}
+			for j := range perConv {
+				text := fmt.Sprintf("Point %d sur %s et %s avant la %s", j, words[(i+j)%len(words)], words[(i*j+3)%len(words)], words[(j+5)%len(words)])
+				c.Messages = append(c.Messages, ports.Message{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.TextPart{Text: text}}})
+			}
+			if err := persist.store.Save(ctx, c); err != nil {
+				return fmt.Errorf("enregistrement : %w", err)
+			}
+		}
+		return nil
+	})
+	sc.Step(`^l'utilisateur cherche "([^"]*)"$`, func(ctx context.Context, q string) error {
+		start := time.Now()
+		r, err := persist.store.Search(ctx, q)
+		persist.elapsed = time.Since(start)
+		persist.results = r
+		if err != nil {
+			return fmt.Errorf("recherche : %w", err)
+		}
+		return nil
+	})
+	sc.Step(`^les résultats sont, dans l'ordre : (.+)$`, func(list string) error {
+		var got []string
+		for _, r := range persist.results {
+			got = append(got, `"`+r.Title+`"`)
+		}
+		if strings.Join(got, ", ") != list {
+			return fmt.Errorf("résultats : %s, attendu %s", strings.Join(got, ", "), list)
+		}
+		return nil
+	})
+	sc.Step(`^les résultats arrivent en moins de (\d+) ms$`, func(ms int) error {
+		if len(persist.results) == 0 {
+			return fmt.Errorf("aucun résultat")
+		}
+		if raceEnabled {
+			return nil // durée non significative sous le détecteur de concurrence
+		}
+		if persist.elapsed > time.Duration(ms)*time.Millisecond {
+			return fmt.Errorf("recherche en %v, attendu moins de %d ms", persist.elapsed, ms)
 		}
 		return nil
 	})

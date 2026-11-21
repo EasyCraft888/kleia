@@ -12,7 +12,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-func openTest(t *testing.T) (*Store, string) {
+func openTest(t testing.TB) (*Store, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "kleia.db")
 	s, err := Open(context.Background(), path)

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -151,24 +150,6 @@ ORDER BY pinned DESC, updated_at DESC`)
 		return nil, fmt.Errorf("sqlite : liste : %w", err)
 	}
 	return scanSummaries(rows, false)
-}
-
-// Search cherche le texte dans les titres et les messages.
-func (s *Store) Search(ctx context.Context, query string) ([]ports.ConversationSummary, error) {
-	query = strings.TrimSpace(query)
-	if query == "" {
-		return s.List(ctx)
-	}
-	like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(query) + "%"
-	rows, err := s.db.QueryContext(ctx, `
-SELECT c.id, c.title, c.pinned, c.contaminated, c.updated_at, '' FROM conversations c
-WHERE c.title LIKE ?1 ESCAPE '\'
-   OR EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.body LIKE ?1 ESCAPE '\')
-ORDER BY c.updated_at DESC`, like)
-	if err != nil {
-		return nil, fmt.Errorf("sqlite : recherche : %w", err)
-	}
-	return scanSummaries(rows, true)
 }
 
 func scanSummaries(rows *sql.Rows, snippet bool) ([]ports.ConversationSummary, error) {
