@@ -36,6 +36,11 @@ export function parseWebSearchResults(data: unknown): WebSearchResult[] | null {
 
 /** The link as a URL if it is a web link (http or https, with a host); null otherwise. */
 export function safeHttpUrl(link: string): URL | null {
+  // Same rule as the backend (websearch.isWebLink): an absolute http(s) URL
+  // with a host, so "http:example.org" or "https:///path" are refused.
+  if (!/^https?:\/\/[^/?#]/i.test(link)) {
+    return null
+  }
   let url: URL
   try {
     url = new URL(link)

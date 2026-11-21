@@ -12,9 +12,9 @@ export interface WebSearchResultsProps {
 function ResultCard({ result }: { result: WebSearchResult }) {
   // External content: plain React text only, and only a web link is clickable.
   const url = safeHttpUrl(result.url)
-  const open = (event: MouseEvent<HTMLAnchorElement>) => {
+  const open = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
     event.preventDefault()
-    openExternal(result.url).catch((error: unknown) => {
+    openExternal(href).catch((error: unknown) => {
       console.error('websearch: opening the link failed', error)
     })
   }
@@ -23,7 +23,13 @@ function ResultCard({ result }: { result: WebSearchResult }) {
       {url === null ? (
         <span className="font-medium">{result.title}</span>
       ) : (
-        <a href={result.url} title={result.url} onClick={open} className="font-medium text-primary hover:underline">
+        <a
+          href={url.href}
+          title={url.href}
+          onClick={(event) => {
+            open(event, url.href)
+          }}
+          className="font-medium text-primary hover:underline">
           {result.title}
         </a>
       )}
