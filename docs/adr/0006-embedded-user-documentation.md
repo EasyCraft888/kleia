@@ -1,61 +1,60 @@
-# 0006 – Documentation utilisateur embarquée et rendu Markdown
+# 0006 – Embedded user documentation and Markdown rendering
 
-- Statut : acceptée
-- Date : 2026-11-21
+- Status: accepted
+- Date: 2026-11-21
 
-## Contexte
+## Context
 
-L'utilisateur doit trouver de l'aide dans l'application, hors ligne, à côté
-de l'écran concerné (par exemple depuis la fenêtre de validation). La même
-aide doit aussi être lisible sur le site de documentation (VitePress).
+The user must find help in the application, offline, next to the screen
+concerned (for example from the validation window). The same help must also
+be readable on the documentation site (VitePress).
 
-Par ailleurs, l'interface affiche du Markdown venant du modèle : réponses de
-l'agent, résumés, contenus de notes. Ce texte n'est pas fiable (voir la
-section « Sécurité : injection de prompt » des spécifications) : il peut
-contenir du HTML, des liens `javascript:` ou des images distantes servant à
-exfiltrer des données dans leur URL.
+Besides, the interface displays Markdown coming from the model: the agent's
+answers, summaries, note contents. This text is not trusted (see the section
+"Security: prompt injection" of the specifications): it can contain HTML,
+`javascript:` links or remote images used to exfiltrate data in their URL.
 
-Options étudiées pour l'aide :
+Options considered for the help:
 
-- **Embarquer un second site VitePress** et l'ouvrir dans une fenêtre :
-  simple, mais d'un autre style que l'application, sans lien avec l'écran
-  actif, et une seconde application à livrer.
-- **Écrire l'aide en composants React** : intégrée, mais illisible hors de
-  l'application et pénible à rédiger.
-- **Markdown partagé, deux rendus** : les mêmes fichiers servent au site et à
-  l'application, qui les affiche avec ses propres composants.
+- **Embedding a second VitePress site** and opening it in a window: simple,
+  but in a different style from the application, with no link to the active
+  screen, and a second application to ship.
+- **Writing the help as React components**: integrated, but unreadable
+  outside the application and tedious to write.
+- **Shared Markdown, two renderings**: the same files serve the site and the
+  application, which displays them with its own components.
 
-## Décision
+## Decision
 
-- L'aide est écrite en Markdown dans `docs/utilisateur/`, en GFM strict :
-  pas de front matter, pas de composant Vue, un titre de niveau 1 par page,
-  liens relatifs vers des `.md`. `sommaire.json` donne l'ordre des pages aux
-  deux rendus.
-- Le frontend importe ces fichiers au build (`import.meta.glob`) : ils sont
-  embarqués dans le binaire avec `frontend/dist`, sans code Go.
-- La feature `help` les affiche dans l'application et expose une cible
-  `page#section` pour l'aide contextuelle. Les ancres suivent la règle de
-  VitePress : un même lien fonctionne dans les deux rendus.
-- Un seul lecteur Markdown, `shared/ui/markdown` (react-markdown et
-  remark-gfm), sert à l'aide comme aux réponses du modèle. Il est sûr par
-  défaut :
-  - le HTML brut n'est jamais interprété ;
-  - les URL dangereuses (`javascript:`, `data:`…) sont neutralisées ;
-  - aucune image distante n'est chargée : seules les images fournies par
-    l'appelant (ressources embarquées) s'affichent, les autres deviennent
-    un lien inerte ;
-  - aucun lien ne navigue dans le WebView : chaque clic est confié à
-    l'appelant, qui ouvre le navigateur du système ou une page d'aide.
+- The help is written in Markdown in `docs/utilisateur/`, in strict GFM: no
+  front matter, no Vue component, one level-1 title per page, relative links
+  to `.md` files. `sommaire.json` gives the order of the pages to both
+  renderings.
+- The frontend imports these files at build time (`import.meta.glob`): they
+  are embedded in the binary with `frontend/dist`, without Go code.
+- The `help` feature displays them in the application and exposes a
+  `page#section` target for contextual help. Anchors follow the VitePress
+  rule: the same link works in both renderings.
+- A single Markdown reader, `shared/ui/markdown` (react-markdown and
+  remark-gfm), serves the help as well as the model's answers. It is safe by
+  default:
+  - raw HTML is never interpreted;
+  - dangerous URLs (`javascript:`, `data:`…) are neutralised;
+  - no remote image is loaded: only the images provided by the caller
+    (embedded resources) are displayed, the others become an inert link;
+  - no link navigates in the WebView: each click is handed to the caller,
+    which opens the system browser or a help page.
 
-## Conséquences
+## Consequences
 
-- Une page d'aide se relit sur le site et dans l'application ; le build
-  VitePress (liens morts) et les tests du frontend (sommaire, liens entre
-  pages) la vérifient tous deux.
-- Chaque ticket d'interface met à jour la page d'aide concernée.
-- Les réponses du modèle ne peuvent ni exécuter de script, ni charger de
-  ressource distante, ni sortir l'utilisateur de l'application.
-- Le rendu repasse sur tout le texte à chaque morceau reçu en flux ; à
-  optimiser (découpage par blocs) si de longues réponses ralentissent.
-- Plus tard, un module `help` pourra exposer la même aide à l'agent : contenu
-  embarqué, donc fiable, sans contamination de la conversation.
+- A help page is proofread on the site and in the application; the VitePress
+  build (dead links) and the frontend tests (table of contents, links
+  between pages) both check it.
+- Each interface ticket updates the help page concerned.
+- The model's answers can neither execute a script, nor load a remote
+  resource, nor take the user out of the application.
+- The rendering goes over the whole text again on each chunk received from
+  the stream; to be optimised (splitting into blocks) if long answers slow
+  down.
+- Later, a `help` module will be able to expose the same help to the agent:
+  embedded content, hence trusted, without tainting the conversation.

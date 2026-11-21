@@ -1,51 +1,50 @@
-# 0005 – Modèle Command pour l'exécution des outils
+# 0005 – Command model for tool execution
 
-- Statut : acceptée
-- Date : 2026-11-21
+- Status: accepted
+- Date: 2026-11-21
 
-## Contexte
+## Context
 
-Règle non négociable : seul l'utilisateur décide, dans sa configuration, qu'un
-outil est automatique, à confirmer ou interdit. Ni le modèle, ni un module, ni
-un plugin ne peut fixer ou contourner ce niveau. Un contenu externe (email,
-page web) peut contenir une injection de prompt : une session contaminée ne
-doit plus déclencher d'effet de bord sans confirmation.
+Non-negotiable rule: only the user decides, in their configuration, that a
+tool is automatic, to confirm or forbidden. Neither the model, nor a module,
+nor a plugin can set or bypass this level. External content (email, web
+page) can contain a prompt injection: a tainted session must no longer
+trigger a side effect without confirmation.
 
-Laisser chaque module vérifier lui-même ses permissions expose à l'oubli. Go
-n'a ni héritage ni classe abstraite pour imposer un passage obligé : il faut
-l'obtenir par la composition et la visibilité des champs.
+Letting each module check its permissions itself exposes to omissions. Go
+has neither inheritance nor abstract classes to impose a mandatory passage:
+it has to be obtained through composition and field visibility.
 
-## Décision
+## Decision
 
-Toute exécution d'outil passe par un type `Command` du package
-`internal/command`, qui appartient au cœur :
+Every tool execution goes through a `Command` type of the
+`internal/command` package, which belongs to the core:
 
-- un module ou un plugin n'écrit que sa logique métier, via l'interface
-  `Handler` (`Spec`, `Effects`, `Run`) ;
-- le cœur enveloppe chaque handler dans une `Command` aux champs non
-  exportés, obtenue uniquement par son constructeur ;
-- le registre (`internal/registry`) n'accepte que des `*Command` ;
-- `Execute` déroule toujours, dans cet ordre : intégrité (une `Command` vide
-  refuse de s'exécuter), validation des arguments contre le schéma,
-  résolution de la permission (contaminée + effet de bord : « automatique »
-  devient « à confirmer »), refus si interdit, appel de l'Approver si à
-  confirmer (arguments modifiés revalidés), exécution de `Run` avec délai
-  maximum et annulation, journal quelle que soit l'issue, marquage du résultat
-  non fiable par la `Command`, jamais par le handler ;
-- pour un plugin, `Run` n'est qu'un relais vers le module Wasm ou le
-  processus : la vérification a lieu avant que le plugin ne reçoive l'appel.
-  Un appel de module par un plugin passe par la `Command` du module :
-  double contrôle, chaîne d'appel complète transmise à la validation et au
-  journal.
+- a module or a plugin writes only its business logic, through the
+  `Handler` interface (`Spec`, `Effects`, `Run`);
+- the core wraps each handler in a `Command` with unexported fields,
+  obtained solely through its constructor;
+- the registry (`internal/registry`) accepts only `*Command` values;
+- `Execute` always runs, in this order: integrity (an empty `Command`
+  refuses to execute), validation of the arguments against the schema,
+  permission resolution (tainted + side effect: "automatic" becomes "to
+  confirm"), refusal if forbidden, call to the Approver if to confirm
+  (edited arguments validated again), execution of `Run` with a maximum
+  delay and cancellation, journal whatever the outcome, marking of the
+  result as untrusted by the `Command`, never by the handler;
+- for a plugin, `Run` is only a relay to the Wasm module or the process: the
+  check takes place before the plugin receives the call. A module call by a
+  plugin goes through the module's `Command`: double check, complete call
+  chain passed on to validation and to the journal.
 
-## Conséquences
+## Consequences
 
-- Aucun chemin d'exécution ne contourne la politique : le compilateur
-  l'empêche (champs non exportés), et un test parcourt tous les outils
-  enregistrés pour le vérifier.
-- Le noyau de sécurité tient dans deux petits packages faciles à auditer.
-- Les modules restent simples : pas de code de permission à écrire.
-- Un comportement uniforme pour les modules et les plugins : journal,
-  délais, annulation, contamination.
-- Contrepartie : toute évolution du déroulé touche le cœur ; elle doit être
-  couverte par les tests de non-contournement.
+- No execution path bypasses the policy: the compiler prevents it
+  (unexported fields), and a test walks through all registered tools to
+  verify it.
+- The security core fits in two small packages that are easy to audit.
+- Modules stay simple: no permission code to write.
+- Uniform behaviour for modules and plugins: journal, delays, cancellation,
+  taint.
+- Trade-off: any evolution of the sequence touches the core; it must be
+  covered by the non-bypass tests.

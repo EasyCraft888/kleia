@@ -1,51 +1,50 @@
-# 0003 – WebAssembly comme format par défaut des plugins
+# 0003 – WebAssembly as the default plugin format
 
-- Statut : acceptée
-- Date : 2026-11-21
+- Status: accepted
+- Date: 2026-11-21
 
-## Contexte
+## Context
 
-Tout ce qui dépasse le cœur est un module ou un plugin. Les plugins sont
-ajoutés par l'utilisateur, depuis un registre distant ou en local, et ont
-accès à des données sensibles (emails, fichiers). Un manifeste déclare leurs
-permissions ; encore faut-il qu'elles soient réellement appliquées, et pas
-seulement affichées.
+Everything beyond the core is a module or a plugin. Plugins are added by the
+user, from a remote registry or locally, and have access to sensitive data
+(emails, files). A manifest declares their permissions; they still have to
+be actually enforced, and not merely displayed.
 
-Go ne sait pas charger de code à chaud de façon fiable : le package `plugin`
-est fragile (même version du compilateur et des dépendances) et ne fonctionne
-pas sous Windows. Les binaires natifs en sous-processus fonctionnent partout,
-mais ont accès à tout le système : les permissions du manifeste ne sont alors
-qu'une déclaration.
+Go cannot hot-load code reliably: the `plugin` package is fragile (same
+version of the compiler and of the dependencies) and does not work on
+Windows. Native binaries run as subprocesses work everywhere, but have
+access to the whole system: the manifest's permissions are then only a
+declaration.
 
-## Décision
+## Decision
 
-Les plugins backend sont par défaut des modules WebAssembly exécutés par
-wazero, dans le processus de l'application :
+Backend plugins are by default WebAssembly modules executed by wazero, in
+the application's process:
 
-- aucun accès aux fichiers ni au réseau par défaut ;
-- seules les fonctions de l'hôte déclarées dans le manifeste et acceptées par
-  l'utilisateur sont fournies au module ;
-- chaque appel d'outil d'un plugin, et chaque appel de module par un plugin,
-  passe par une `Command` du cœur (voir 0005) ;
-- limites de mémoire et de temps par plugin ;
-- un seul fichier `.wasm` pour tous les systèmes et architectures.
+- no access to files or to the network by default;
+- only the host functions declared in the manifest and accepted by the user
+  are provided to the module;
+- each tool call of a plugin, and each module call by a plugin, goes through
+  a `Command` of the core (see 0005);
+- memory and time limits per plugin;
+- a single `.wasm` file for all systems and architectures.
 
-Deux exceptions, signalées explicitement à l'utilisateur :
+Two exceptions, explicitly flagged to the user:
 
-- **plugins privilégiés** : binaires natifs en sous-processus pour les besoins
-  système (ex. Docker), avec revue renforcée et un binaire par système ;
-- **serveurs MCP distants** : invérifiables, toujours traités comme à effet de
-  bord et à sortie non fiable.
+- **privileged plugins**: native binaries run as subprocesses for system
+  needs (e.g. Docker), with reinforced review and one binary per system;
+- **remote MCP servers**: unverifiable, always treated as having side
+  effects and untrusted output.
 
-## Conséquences
+## Consequences
 
-- Les capacités du manifeste deviennent une garantie technique : un plugin en
-  lecture seule ne reçoit que des fonctions de l'hôte en lecture seule.
-- wazero est écrit en Go pur : aucune dépendance native, compilation croisée
-  préservée.
-- Distribution simplifiée : une archive unique par version de plugin.
-- Contrepartie : langages limités à ceux qui compilent bien en Wasm (Go,
-  Rust…) ; TypeScript passera par un interpréteur (QuickJS) après la V0.
-- Coût de performance de l'interprétation ou de la compilation Wasm,
-  négligeable face à la latence des modèles.
-- Le SDK Go (`pkg/sdk`) doit masquer la plomberie des fonctions de l'hôte.
+- The manifest's capabilities become a technical guarantee: a read-only
+  plugin receives only read-only host functions.
+- wazero is written in pure Go: no native dependency, cross-compilation
+  preserved.
+- Simplified distribution: a single archive per plugin version.
+- Trade-off: languages limited to those that compile well to Wasm (Go,
+  Rust…); TypeScript will go through an interpreter (QuickJS) after V0.
+- Performance cost of Wasm interpretation or compilation, negligible given
+  the latency of the models.
+- The Go SDK (`pkg/sdk`) must hide the plumbing of the host functions.

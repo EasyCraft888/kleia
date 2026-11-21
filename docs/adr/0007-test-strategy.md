@@ -1,63 +1,62 @@
-# 0007 – Stratégie de tests et scénarios Gherkin
+# 0007 – Test strategy and Gherkin scenarios
 
-- Statut : acceptée
-- Date : 2026-11-21
+- Status: accepted
+- Date: 2026-11-21
 
-## Contexte
+## Context
 
-Chaque ticket du backlog livre ses tests unitaires : `go test` côté Go,
-Vitest côté frontend. Ils couvrent bien les cas limites, mais ils sont écrits
-pour des développeurs : on ne retrouve pas facilement, en les lisant, les
-critères d'acceptation des tickets ni les règles des spécifications
-fonctionnelles (validation, contamination, zones interdites…).
+Each ticket of the backlog delivers its unit tests: `go test` on the Go
+side, Vitest on the frontend side. They cover edge cases well, but they are
+written for developers: reading them, one does not easily find the tickets'
+acceptance criteria or the rules of the functional specifications
+(validation, taint, forbidden zones…).
 
-Les règles de sécurité sont le cœur du produit. Elles doivent rester lisibles
-et vérifiées à chaque modification, sans dépendre du réseau, d'un vrai
-fournisseur de modèle ni du coffre-fort du système, qui n'est pas disponible
-sur les machines de CI.
+The security rules are the core of the product. They must remain readable
+and checked on every change, without depending on the network, on a real
+model provider or on the system keychain, which is not available on CI
+machines.
 
-## Décision
+## Decision
 
-Deux niveaux de tests, lancés par les mêmes commandes (`task test`, CI sur
-les trois systèmes) :
+Two levels of tests, run by the same commands (`task test`, CI on the three
+systems):
 
-- **tests unitaires**, à côté du code : `_test.go` et `*.test.ts(x)`. Ils
-  couvrent les cas limites et les détails d'implémentation ;
-- **scénarios d'acceptation** en Gherkin, écrits en français
-  (`# language: fr`). Ils décrivent le comportement visible, critère par
-  critère :
-  - côté Go, avec [godog](https://github.com/cucumber/godog). Les fichiers
-    `.feature` sont dans `features/`, rangés par domaine. Les étapes sont dans
-    `internal/acceptance`, qui se lance avec `go test ./...` ;
-  - côté frontend, avec
-    [vitest-cucumber](https://github.com/amiceli/vitest-cucumber). Les
-    fichiers `.feature` sont rangés à côté des composants, et les composants
-    sont rendus avec Testing Library dans jsdom.
+- **unit tests**, next to the code: `_test.go` and `*.test.ts(x)`. They
+  cover edge cases and implementation details;
+- **acceptance scenarios** in Gherkin, written in French
+  (`# language: fr`). They describe the visible behaviour, criterion by
+  criterion:
+  - on the Go side, with [godog](https://github.com/cucumber/godog). The
+    `.feature` files are in `features/`, organised by domain. The steps are
+    in `internal/acceptance`, which runs with `go test ./...`;
+  - on the frontend side, with
+    [vitest-cucumber](https://github.com/amiceli/vitest-cucumber). The
+    `.feature` files sit next to the components, and the components are
+    rendered with Testing Library in jsdom.
 
-Règles des scénarios :
+Rules of the scenarios:
 
-- chaque scénario porte le tag du ticket dont il vérifie un critère
-  (`@E2-5`), ce qui permet de lancer un ticket seul :
-  `go test ./internal/acceptance/ -godog.tags=@E2-5` ;
-- les étapes pilotent le cœur par les ports et réutilisent les doublures
-  existantes (`commandtest`, `llmtest`, réponses enregistrées). Un adaptateur
-  réel n'est utilisé que si la fonctionnalité porte sur l'adaptateur
-  lui-même ;
-- jamais de réseau ni de coffre-fort du système en CI. Les scénarios qui en
-  ont besoin portent le tag `@coffre-systeme` ou `@reseau`, exclus par
-  défaut. Le tag `@wip` désigne un scénario en attente d'un ticket non livré ;
-- la suite est stricte : une étape non définie fait échouer les tests ;
-- à partir de l'épic E6, un ticket n'est terminé que si ses critères
-  d'acceptation sont décrits par des scénarios.
+- each scenario carries the tag of the ticket of which it checks a criterion
+  (`@E2-5`), which makes it possible to run a single ticket:
+  `go test ./internal/acceptance/ -godog.tags=@E2-5`;
+- the steps drive the core through the ports and reuse the existing doubles
+  (`commandtest`, `llmtest`, recorded responses). A real adapter is used
+  only if the feature is about the adapter itself;
+- never any network or system keychain in CI. The scenarios that need them
+  carry the tag `@coffre-systeme` or `@reseau`, excluded by default. The tag
+  `@wip` marks a scenario waiting for a ticket that is not delivered;
+- the suite is strict: an undefined step fails the tests;
+- from epic E6 onwards, a ticket is done only if its acceptance criteria are
+  described by scenarios.
 
-## Conséquences
+## Consequences
 
-- Les critères des tickets et les règles de sécurité se lisent dans
-  `features/`, en français, et restent vérifiés à chaque pull request.
-- Un scénario et un test unitaire peuvent se recouvrir. On l'accepte, à
-  condition que le scénario reste au niveau du comportement : le détail
-  reste dans les tests unitaires.
-- Les étapes Go dépendent des API du cœur. Une évolution de ces API touche
-  aussi `internal/acceptance`.
-- Contrepartie : une dépendance de test de plus de chaque côté (godog,
-  vitest-cucumber) et un vocabulaire d'étapes à entretenir.
+- The tickets' criteria and the security rules can be read in `features/`,
+  in French, and remain checked on every pull request.
+- A scenario and a unit test can overlap. This is accepted, provided the
+  scenario stays at the level of behaviour: the detail stays in the unit
+  tests.
+- The Go steps depend on the core's APIs. An evolution of these APIs also
+  touches `internal/acceptance`.
+- Trade-off: one more test dependency on each side (godog, vitest-cucumber)
+  and a step vocabulary to maintain.

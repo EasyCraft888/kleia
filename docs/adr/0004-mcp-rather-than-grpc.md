@@ -1,49 +1,47 @@
-# 0004 – MCP plutôt que gRPC pour le protocole des plugins
+# 0004 – MCP rather than gRPC for the plugin protocol
 
-- Statut : acceptée
-- Date : 2026-11-21
+- Status: accepted
+- Date: 2026-11-21
 
-## Contexte
+## Context
 
-Un plugin expose des outils (nom, description, schéma JSON des arguments) que
-le cœur présente au modèle, et peut appeler en retour les outils des modules
-de l'hôte (`files.read`, `email.send`…). Il faut un protocole entre l'hôte et
-le plugin, qu'il s'agisse d'un module Wasm, d'un binaire privilégié en
-sous-processus ou d'un serveur distant.
+A plugin exposes tools (name, description, JSON schema of the arguments)
+that the core presents to the model, and can in return call the tools of the
+host's modules (`files.read`, `email.send`…). A protocol is needed between
+the host and the plugin, whether it is a Wasm module, a privileged binary
+run as a subprocess or a remote server.
 
-Options étudiées :
+Options considered:
 
-- **gRPC avec hashicorp/go-plugin** : éprouvé, typé, performant. Mais il
-  suppose un sous-processus et un port local, des fichiers protobuf à
-  maintenir, et il n'ouvre sur aucun écosystème d'outils existants.
-- **MCP (Model Context Protocol)** : conçu précisément pour exposer des outils
-  à des modèles, avec découverte (poignée de main, liste des outils), schémas
-  JSON, et un fonctionnement bidirectionnel. Large écosystème de serveurs
-  existants.
+- **gRPC with hashicorp/go-plugin**: proven, typed, fast. But it assumes a
+  subprocess and a local port, protobuf files to maintain, and it opens onto
+  no ecosystem of existing tools.
+- **MCP (Model Context Protocol)**: designed precisely to expose tools to
+  models, with discovery (handshake, list of tools), JSON schemas, and
+  bidirectional operation. Large ecosystem of existing servers.
 
-## Décision
+## Decision
 
-Les plugins exposent leurs outils selon le protocole MCP :
+Plugins expose their tools according to the MCP protocol:
 
-- plugins Wasm : MCP transporté par les fonctions de l'hôte ;
-- plugins privilégiés : MCP sur stdio ;
-- serveurs distants : MCP par l'adaptateur `internal/adapters/mcpclient`.
+- Wasm plugins: MCP carried by the host functions;
+- privileged plugins: MCP over stdio;
+- remote servers: MCP through the `internal/adapters/mcpclient` adapter.
 
-Les plugins appellent les modules par un serveur MCP de l'hôte, sur un canal
-dédié protégé par un jeton. Le typage côté auteur est apporté par les clients
-générés du SDK (`pkg/sdk`, `tools/codegen`) à partir des schémas des outils.
+Plugins call the modules through an MCP server of the host, on a dedicated
+channel protected by a token. Typing on the author's side is provided by the
+SDK's generated clients (`pkg/sdk`, `tools/codegen`) from the schemas of the
+tools.
 
-## Conséquences
+## Consequences
 
-- Compatibilité avec tout l'écosystème MCP : un serveur MCP existant devient un
-  plugin sans adaptation.
-- Plugins écrits dans n'importe quel langage disposant d'une implémentation
-  MCP.
-- Aucun port réseau ouvert pour les plugins locaux.
-- La forme des outils (schéma JSON) est la même pour le modèle, pour les
-  modules et pour les plugins.
-- Les performances supérieures de gRPC sont sans effet face à la latence des
-  modèles.
-- Contrepartie : pas de typage fort sur le fil ; il faut valider les arguments
-  contre le schéma à chaque appel (fait par la `Command`, voir 0005) et suivre
-  les évolutions de la spécification MCP.
+- Compatibility with the whole MCP ecosystem: an existing MCP server becomes
+  a plugin without adaptation.
+- Plugins written in any language that has an MCP implementation.
+- No network port opened for local plugins.
+- The shape of the tools (JSON schema) is the same for the model, for the
+  modules and for the plugins.
+- gRPC's higher performance has no effect given the latency of the models.
+- Trade-off: no strong typing on the wire; the arguments have to be
+  validated against the schema on each call (done by the `Command`, see
+  0005) and the evolutions of the MCP specification have to be followed.
