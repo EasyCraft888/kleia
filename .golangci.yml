@@ -38,6 +38,8 @@ linters:
               desc: "le domaine n'importe que les ports, jamais les plugins"
             - pkg: github.com/wailsapp/wails
               desc: "le domaine ne dépend pas de l'interface"
+            - pkg: github.com/tetratelabs/wazero
+              desc: "the WebAssembly runtime is an adapter's (docextract, wasmhost), never the domain's"
         # Les ports et le noyau de sécurité ne connaissent aucune implémentation.
         core:
           list-mode: lax
@@ -57,6 +59,8 @@ linters:
               desc: "aucun import de plugin dans les ports et le noyau de sécurité"
             - pkg: github.com/wailsapp/wails
               desc: "aucune dépendance à l'interface"
+            - pkg: github.com/tetratelabs/wazero
+              desc: "the WebAssembly runtime is an adapter's, never the core's"
         # Seule la racine de composition assemble les adaptateurs.
         modules:
           list-mode: lax

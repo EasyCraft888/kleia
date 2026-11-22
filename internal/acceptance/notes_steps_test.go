@@ -226,7 +226,14 @@ func initNotes(sc *godog.ScenarioContext) {
 
 func initNotesGiven(sc *godog.ScenarioContext, world func() *notesWorld) {
 	sc.Step(`^the note file "([^"]+)" contains:$`, func(name string, doc *godog.DocString) error {
-		return world().writeFile(name, doc.Content+"\n")
+		w := world()
+		if err := w.writeFile(name, doc.Content+"\n"); err != nil {
+			return err
+		}
+		// Written by hand before the scenario's clock: a modification time
+		// of the real now would come after it once the real date reaches it.
+		before := notesClock.Add(-time.Hour)
+		return os.Chtimes(w.path(name), before, before)
 	})
 	sc.Step(`^the notes folder contains the notes:$`, func(table *godog.Table) error {
 		for i, row := range table.Rows {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/domain/conversation"
 	"github.com/easycraft/kleia/internal/domain/skill"
 	"github.com/easycraft/kleia/internal/domain/summary"
@@ -69,12 +70,17 @@ type Config struct {
 // Agent exécute la boucle de l'agent. Un même Agent sert plusieurs
 // conversations ; une conversation ne doit recevoir qu'un Send à la fois.
 type Agent struct {
-	llm   ports.LLM
-	tools Tools
-	cfg   Config
-	hub   *Hub
-	sum   *summary.Summarizer
-	now   func() time.Time
+	llm    ports.LLM
+	tools  Tools
+	cfg    Config
+	hub    *Hub
+	sum    *summary.Summarizer
+	blobs  Blobs
+	images *ImageCache
+	limits ports.AttachmentLimits
+	// extractor reads the text of the PDFs a model does not read natively.
+	extractor ports.TextExtractor
+	now       func() time.Time
 }
 
 // Option règle un Agent à sa création.
@@ -109,12 +115,25 @@ func New(llm ports.LLM, tools Tools, cfg Config, opts ...Option) (*Agent, error)
 
 // Send ajoute le message de l'utilisateur à la conversation et fait tourner la
 // boucle jusqu'à la réponse du modèle, ajoutée elle aussi à l'historique.
+// attachments are the parts the user joined to the message (ImagePart,
+// AttachmentPart), in the order the user attached them: one the model cannot
+// read refuses the message with errcode.AttachmentUnsupportedByModel, more
+// images than the model takes in one request with
+// errcode.AttachmentTooManyImages or errcode.AttachmentImagesTooLarge (the
+// new message alone; earlier images over the limits are left out of the
+// request, with an errcode.AttachmentImagesTrimmed notice), and
+// one Kleia cannot give the model with errcode.AttachmentKindNotSupported,
+// errcode.AttachmentNotFound, errcode.AttachmentImageTooLarge or
+// errcode.AttachmentImageUnreadable, before it is added. A text over the
+// text budget the user chose nothing for is refused with
+// errcode.AttachmentOverBudget. A message with attachments may have no
+// text.
 //
 // L'annulation de ctx interrompt l'appel au modèle ou l'outil en cours ; Send
 // renvoie alors une erreur rattachée à context.Canceled. Au-delà de
 // Config.MaxTurns appels au modèle, Send renvoie une TurnLimitError.
-func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string) error {
-	return a.SendWith(ctx, conv, text)
+func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string, attachments ...ports.Part) error {
+	return a.SendParts(ctx, conv, text, attachments)
 }
 
 // SendWith is Send, with tool calls the user asked for (a skill invoked
@@ -123,17 +142,42 @@ func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string)
 // the call and its result join the history like a call of the model, so
 // every provider reads the same messages.
 func (a *Agent) SendWith(ctx context.Context, conv *ports.Conversation, text string, preload ...ports.ToolCall) error {
+	return a.SendParts(ctx, conv, text, nil, preload...)
+}
+
+// SendParts is Send with its attachments and SendWith's tool calls: the
+// user's message with its attachments, then the calls the user asked for.
+func (a *Agent) SendParts(ctx context.Context, conv *ports.Conversation, text string, attachments []ports.Part, preload ...ports.ToolCall) error {
 	if conv == nil {
 		return errors.New("agent : conversation absente")
 	}
 	var usage ports.Usage
-	err := a.loop(ctx, conv, text, preload, &usage)
+	res := newResolver(a.blobs, a.llm.Capabilities(), a.cfg.Model, a.images, a.limits, a.extractor)
+	err := a.loop(ctx, conv, conversation.UserMessage(text, attachments...), preload, res, &usage)
 	a.hub.emit(conv.ID, Finished{Usage: usage, Err: err})
 	return err
 }
 
-func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, text string, preload []ports.ToolCall, usage *ports.Usage) error {
-	conversation.Append(conv, conversation.UserMessage(text), a.now())
+func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, msg ports.Message, preload []ports.ToolCall, res *resolver, usage *ports.Usage) error {
+	// The capabilities on the metadata first, then the bytes: a refused
+	// message is not added.
+	caps := a.llm.Capabilities()
+	if err := checkParts(msg.Parts, caps, a.cfg.Model); err != nil {
+		return err
+	}
+	settled, err := res.settle(ctx, msg.Parts)
+	if err != nil {
+		return err
+	}
+	msg.Parts = settled
+	resolved, err := res.parts(ctx, msg.Parts)
+	if err != nil {
+		return err
+	}
+	if err := checkNewImages(resolved, caps, a.cfg.Model); err != nil {
+		return err
+	}
+	conversation.Append(conv, msg, a.now())
 	if len(preload) > 0 {
 		parts := make([]ports.Part, 0, len(preload))
 		for _, c := range preload {
@@ -154,7 +198,11 @@ func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, text string,
 		if err := a.summarize(ctx, conv); err != nil {
 			return err
 		}
-		reply, err := a.complete(ctx, conv.ID, a.request(conv))
+		req, err := a.request(ctx, conv, res)
+		if err != nil {
+			return err
+		}
+		reply, err := a.complete(ctx, conv.ID, req)
 		if err != nil {
 			return err
 		}
@@ -234,10 +282,12 @@ func (a *Agent) execute(ctx context.Context, conv *ports.Conversation, call port
 		Contaminated: conv.Contaminated,
 	}
 	// A tool learns what remains of the context window (a skill too large
-	// for it is refused, E18-9).
-	if window := a.llm.Capabilities().ContextWindow; window > 0 {
-		used := summary.Estimate(summary.Context(conv)) + skill.Tokens(a.cfg.System)
-		ctx = skill.WithBudget(ctx, max(window-used, 0))
+	// for it is refused, E18-9). Attachments count as the estimator of the
+	// model counts them (E17-15).
+	if caps := a.llm.Capabilities(); caps.ContextWindow > 0 {
+		est := attachment.Estimator{Caps: caps, Limits: a.limits}
+		used := summary.Estimate(summary.Context(conv), est) + skill.Tokens(a.cfg.System)
+		ctx = skill.WithBudget(ctx, max(caps.ContextWindow-used, 0))
 	}
 	res, err := a.tools.Execute(ctx, inv, call)
 	if err != nil {
@@ -268,19 +318,29 @@ func loadedSkills(conv *ports.Conversation) int {
 	return n
 }
 
-func (a *Agent) request(conv *ports.Conversation) ports.Request {
+// request builds the model request: the history, earlier images the model
+// cannot read as their placeholder, then every attachment resolved, in
+// order. A provider adapter never receives an AttachmentPart.
+func (a *Agent) request(ctx context.Context, conv *ports.Conversation, res *resolver) (ports.Request, error) {
 	var tools []ports.ToolSpec
 	if a.tools != nil && a.llm.Capabilities().Tools {
 		tools = a.tools.Tools()
+	}
+	msgs, err := res.messages(ctx, omitUnreadable(summary.Context(conv), a.llm.Capabilities()))
+	if err != nil {
+		return ports.Request{}, err
+	}
+	for _, n := range res.notices() {
+		a.hub.emit(conv.ID, n)
 	}
 	return ports.Request{
 		Tools:       tools,
 		Model:       a.cfg.Model,
 		System:      a.cfg.System,
-		Messages:    summary.Context(conv),
+		Messages:    msgs,
 		MaxTokens:   a.cfg.MaxTokens,
 		Temperature: a.cfg.Temperature,
-	}
+	}, nil
 }
 
 // summarize résume la conversation si nécessaire. Un échec du résumé n'arrête
@@ -289,7 +349,11 @@ func (a *Agent) summarize(ctx context.Context, conv *ports.Conversation) error {
 	if a.sum == nil {
 		return nil
 	}
-	if _, err := a.sum.Maybe(ctx, conv, a.cfg.System); err != nil && ctx.Err() != nil {
+	var tools []ports.ToolSpec
+	if a.tools != nil && a.llm.Capabilities().Tools {
+		tools = a.tools.Tools()
+	}
+	if _, err := a.sum.Maybe(ctx, conv, a.cfg.System, tools...); err != nil && ctx.Err() != nil {
 		return fmt.Errorf("agent : %w", ctx.Err())
 	}
 	return nil

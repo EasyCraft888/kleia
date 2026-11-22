@@ -90,7 +90,7 @@ func initUsage(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^the conversation is reopened$`, func() error {
 		var err error
-		w.opened, err = wails.NewChatService(w.manager, w.store, nil).Open(context.Background(), "c1")
+		w.opened, err = wails.NewChatService(w.manager, w.store, nil, nil, nil).Open(context.Background(), "c1")
 		return err
 	})
 	sc.Step(`^the answer has (\d+) calls of (\d+) → (\d+) tokens costing ([\d.]+) each$`, func(n, in, out int, each float64) error {

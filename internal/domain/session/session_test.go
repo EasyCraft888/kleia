@@ -35,6 +35,13 @@ func (s *memStore) Search(context.Context, string) ([]ports.ConversationSummary,
 	return nil, nil
 }
 func (s *memStore) SetPinned(context.Context, ports.ConversationID, bool) error { return nil }
+func (s *memStore) Delete(context.Context, ports.ConversationID) ([]string, error) {
+	return nil, nil
+}
+func (s *memStore) AttachmentIDs(context.Context) ([]string, error) { return nil, nil }
+func (s *memStore) SavedSummary(context.Context, string) (*ports.AttachmentDerived, error) {
+	return nil, nil
+}
 
 type models struct {
 	llm ports.LLM
@@ -48,6 +55,7 @@ func (m models) Available() []session.ModelInfo {
 		{Model: session.Model{Provider: "lmstudio", Model: "qwen3-32b"}, Local: true},
 	}
 }
+func (models) Discover(context.Context, session.Model) {}
 func (m models) Default() (session.Model, bool) {
 	if m.def == nil {
 		return session.Model{}, false

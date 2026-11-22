@@ -15,6 +15,9 @@ import (
 
 	"github.com/easycraft/kleia"
 	"github.com/easycraft/kleia/internal/adapters/applog"
+	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
+	"github.com/easycraft/kleia/internal/adapters/docextract"
+	"github.com/easycraft/kleia/internal/adapters/imageconv"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/llamaserver"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
@@ -27,6 +30,7 @@ import (
 	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/history"
 	"github.com/easycraft/kleia/internal/domain/incognito"
@@ -101,7 +105,44 @@ func run() error {
 	}
 	defer func() { _ = store.Close() }()
 
-	desktop, err := wails.NewDesktop(kleia.Frontend, slog.Default())
+	// Attachments (E17): the bytes in a content-addressed store, held from
+	// their registration to the save of their message (ADR 0030). At
+	// startup, the blobs no message references are swept; at quit, those
+	// registered and never sent are deleted.
+	blobs := attachmentfs.New(dirs.Attachments)
+	// The copies of the attachments the user opens (E17-7): those a crashed
+	// session left are swept, one goes with its blob, all at quit.
+	copies := wails.NewAttachmentCopies("")
+	if err := copies.Sweep(); err != nil {
+		log.Printf("attachment copies sweep: %v", err)
+	}
+	// The text of the PDFs (E17-10): anydoc compiled to WASI, run under
+	// wazero; compiled in the background now, from its cache after the
+	// first start.
+	extractor := docextract.New(docextract.Options{CacheDir: dirs.CompiledWasm})
+	defer func() { _ = extractor.Close(context.WithoutCancel(ctx)) }()
+	go func() {
+		if err := extractor.Warm(ctx); err != nil {
+			log.Printf("document extractor: %v", err)
+		}
+	}()
+	var attachments *attachment.Keeper // built once the history router exists
+
+	desktop, err := wails.NewDesktop(kleia.Frontend, wails.DesktopOptions{
+		Logger: slog.Default(),
+		// The WebView reads attachment bytes only through this handler, by id.
+		Attachments: wails.AttachmentHandler(blobs),
+		OnShutdown: func() {
+			if attachments != nil {
+				if err := attachments.Discard(context.WithoutCancel(ctx)); err != nil {
+					log.Printf("attachments: %v", err)
+				}
+			}
+			if err := copies.Remove(); err != nil {
+				log.Printf("attachment copies: %v", err)
+			}
+		},
+	})
 	if err != nil {
 		return fmt.Errorf("window: %w", err)
 	}
@@ -144,6 +185,13 @@ func run() error {
 	})
 	if err != nil {
 		return fmt.Errorf("history: %w", err)
+	}
+
+	attachments := attachment.NewKeeper(convs, blobs, func() ports.AttachmentLimits { return config.Current().Attachments },
+		attachment.WithOnDelete(copies.Forget), attachment.WithImageConverter(imageconv.New()),
+		attachment.WithTextExtractor(extractor))
+	if err := attachments.Sweep(ctx, time.Now(), attachment.SweepGrace); err != nil {
+		log.Printf("attachments sweep: %v", err)
 	}
 	core, err := command.NewCore(command.Deps{
 		Incognito: incog,
@@ -243,6 +291,15 @@ func run() error {
 		Tools:  tools,
 		Sink:   desktop.AgentSink(),
 		System: systemPrompt,
+		// The attachments of a message, resolved for the model by the agent.
+		Attachments: attachments,
+		Blobs:       blobs,
+		// The summaries of the texts over the text budget (E17-9), held
+		// with their attachment, and the budget of the settings.
+		Summaries: attachments,
+		Limits:    func() ports.AttachmentLimits { return config.Current().Attachments },
+		Extractor: extractor,
+		// The skills of the user (E18).
 		Skills: skillStore,
 		Changed: func(ports.ConversationID) {
 			desktop.Emit(wails.ConversationsChangedEvent)
@@ -258,9 +315,12 @@ func run() error {
 	desktop.Bind(wails.Services{
 		Preferences:   wails.NewPreferencesService(config),
 		Conversations: wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open),
-		Chat:          wails.NewChatService(sessions, convs, config.Current),
-		Models:        wails.NewModelService(sessions, models, tracker, config.Current),
-		Costs:         wails.NewCostService(tracker, convs, config.Current),
+		Chat: wails.NewChatService(sessions, convs, attachments, dirs.Protected(), config.Current,
+			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithFileDrops(desktop.FileDrops(), desktop.EmitData),
+			wails.WithBlobs(blobs), wails.WithTextExtractor(extractor),
+			wails.WithOpener(desktop.FileOpener(), copies), wails.WithSaveDialog(desktop.SaveDialog())),
+		Models: wails.NewModelService(sessions, models, tracker, config.Current),
+		Costs:  wails.NewCostService(tracker, convs, config.Current),
 		// The email panel reads through the module's use case, outside the
 		// security core; with the module disabled it answers email.no_account.
 		Email: wails.NewEmailService(email.NewInbox(mail)),

@@ -33,6 +33,7 @@ déclare « remplacée ».
 | [0027](0027-oauth-sign-in-for-mail-providers.md) | OAuth 2.0 sign-in for mail providers | Accepted |
 | [0028](0028-account-connection-in-settings.md) | Connecting an account in the settings | Accepted |
 | [0029](0029-mail-app-automation.md) | Installed mail apps through their automation interface | Accepted |
-| [0030](0030-incognito-mode.md) | Incognito mode: suspending the recording, never the checks | Accepted (amends 0005 in part) |
+| [0030](0030-attachments.md) | Attachments: a content-addressed copy, with the user's provenance | Accepted |
+| [0031](0031-incognito-mode.md) | Incognito mode: suspending the recording, never the checks | Accepted (amends 0005 in part) |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.

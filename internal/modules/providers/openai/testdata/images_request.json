@@ -1,0 +1,12 @@
+[
+  {
+    "role": "user",
+    "content": [
+      {"type": "text", "text": "Compare them"},
+      {"type": "text", "text": "[image: holiday.jpg]"},
+      {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,anBlZy1ieXRlcw=="}},
+      {"type": "text", "text": "[image: photo.png]"},
+      {"type": "image_url", "image_url": {"url": "data:image/png;base64,cG5nLWJ5dGVz"}}
+    ]
+  }
+]

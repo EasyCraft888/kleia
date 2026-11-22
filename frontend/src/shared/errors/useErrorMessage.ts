@@ -10,6 +10,7 @@ export function useErrorMessage(): (error: unknown) => string {
       const translator: Translator = {
         t: (key, params) => untyped(i18n.t)(key, params),
         exists: (key) => i18n.exists(key),
+        locale: i18n.language,
       }
       return errorMessage(translator, toAppError(error))
     },

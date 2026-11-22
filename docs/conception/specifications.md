@@ -455,7 +455,7 @@ type Message struct {
     Origin  Origin    // user, tool, external
 }
 
-type Part interface{ isPart() }   // TextPart, ToolCallPart, ToolResultPart, ImagePart
+type Part interface{ isPart() }   // TextPart, ToolCallPart, ToolResultPart, ImagePart, AttachmentPart
 
 type ToolSpec struct {
     Name        string

@@ -16,16 +16,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
 // Valeurs par défaut.
 const (
-	DefaultThreshold = 0.7  // part de la fenêtre au-delà de laquelle on résume
-	DefaultKeep      = 0.3  // part de la fenêtre réservée aux messages récents
-	charsPerToken    = 4    // estimation grossière, suffisante pour un seuil
-	partOverhead     = 8    // tokens par partie (rôle, balises)
-	maxResultChars   = 2000 // résultats d'outils tronqués dans la transcription
+	DefaultThreshold = 0.7                      // part de la fenêtre au-delà de laquelle on résume
+	DefaultKeep      = 0.3                      // part de la fenêtre réservée aux messages récents
+	charsPerToken    = attachment.CharsPerToken // estimation grossière, suffisante pour un seuil
+	partOverhead     = 8                        // tokens par partie (rôle, balises)
+	maxResultChars   = 2000                     // résultats d'outils tronqués dans la transcription
 )
 
 const prompt = `Tu résumes le début d'une conversation entre un utilisateur et son assistante de bureau.
@@ -38,6 +39,9 @@ type Config struct {
 	Model     string
 	Threshold float64 // zéro : DefaultThreshold
 	Keep      float64 // zéro : DefaultKeep
+	// Limits are the attachment limits of the settings: the text budget
+	// the attachments are estimated within, as the composer does (E17-15).
+	Limits ports.AttachmentLimits
 }
 
 // Summarizer résume les conversations trop longues.
@@ -79,8 +83,9 @@ func Context(c *ports.Conversation) []ports.Message {
 	return append([]ports.Message{head}, c.Messages[c.Summary.Covers:]...)
 }
 
-// Estimate estime le nombre de tokens de messages.
-func Estimate(msgs []ports.Message) int {
+// Estimate estime le nombre de tokens de messages. Attachments are
+// estimated for the model by est (E17-15).
+func Estimate(msgs []ports.Message, est attachment.Estimator) int {
 	n := 0
 	for _, m := range msgs {
 		for _, p := range m.Parts {
@@ -93,7 +98,9 @@ func Estimate(msgs []ports.Message) int {
 			case ports.ToolResultPart:
 				n += len(p.Content) / charsPerToken
 			case ports.ImagePart:
-				n += 1500
+				n += attachment.DefaultImageTokens
+			case ports.AttachmentPart:
+				n += est.Tokens(p)
 			}
 		}
 	}
@@ -101,13 +108,16 @@ func Estimate(msgs []ports.Message) int {
 }
 
 // Maybe résume la conversation si son contexte dépasse le seuil. Il renvoie
-// vrai si un nouveau résumé a été produit.
-func (s *Summarizer) Maybe(ctx context.Context, c *ports.Conversation, system string) (bool, error) {
-	window := s.llm.Capabilities().ContextWindow
+// vrai si un nouveau résumé a été produit. The context counts the system
+// prompt and the tools sent with it (Overhead), as the composer's estimate.
+func (s *Summarizer) Maybe(ctx context.Context, c *ports.Conversation, system string, tools ...ports.ToolSpec) (bool, error) {
+	caps := s.llm.Capabilities()
+	window := caps.ContextWindow
 	if window <= 0 {
 		return false, nil
 	}
-	used := Estimate(Context(c)) + len(system)/charsPerToken
+	est := attachment.Estimator{Caps: caps, Limits: s.cfg.Limits}
+	used := Estimate(Context(c), est) + Overhead(system, tools)
 	if float64(used) < s.cfg.Threshold*float64(window) {
 		return false, nil
 	}
@@ -115,7 +125,7 @@ func (s *Summarizer) Maybe(ctx context.Context, c *ports.Conversation, system st
 	if c.Summary != nil {
 		covered = c.Summary.Covers
 	}
-	cut := s.cut(c.Messages, covered, int(s.cfg.Keep*float64(window)))
+	cut := s.cut(c.Messages, covered, int(s.cfg.Keep*float64(window)), est)
 	if cut <= covered {
 		return false, nil
 	}
@@ -131,7 +141,7 @@ func (s *Summarizer) Maybe(ctx context.Context, c *ports.Conversation, system st
 // pour ne jamais séparer un appel d'outil de son résultat, le plus ancien
 // possible tant que les messages conservés tiennent dans keep tokens. Le
 // dernier échange est toujours conservé.
-func (s *Summarizer) cut(msgs []ports.Message, covered, keep int) int {
+func (s *Summarizer) cut(msgs []ports.Message, covered, keep int, est attachment.Estimator) int {
 	last := -1
 	for i := len(msgs) - 1; i > covered; i-- {
 		if !isUserTurn(msgs[i]) {
@@ -140,7 +150,7 @@ func (s *Summarizer) cut(msgs []ports.Message, covered, keep int) int {
 		if last == -1 {
 			last = i
 		}
-		if Estimate(msgs[i:]) > keep {
+		if Estimate(msgs[i:], est) > keep {
 			break
 		}
 		last = i
@@ -212,6 +222,8 @@ func transcribe(b *strings.Builder, msgs []ports.Message) {
 				fmt.Fprintf(b, "%s : %s\n", label, truncate(p.Content, maxResultChars))
 			case ports.ImagePart:
 				fmt.Fprintf(b, "%s : [image]\n", label)
+			case ports.AttachmentPart:
+				fmt.Fprintf(b, "%s : [attachment %s, %s]\n", label, p.Name, p.Kind)
 			}
 		}
 	}
@@ -227,4 +239,14 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return string(r[:n]) + "…"
+}
+
+// Overhead estimates what every request to the model carries besides the
+// messages: the system prompt and the tools (E17-15).
+func Overhead(system string, tools []ports.ToolSpec) int {
+	n := len(system)
+	for _, t := range tools {
+		n += len(t.Name) + len(t.Description) + len(t.InputSchema)
+	}
+	return attachment.TextTokens(int64(n))
 }

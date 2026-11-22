@@ -11,8 +11,10 @@ describeFeature(feature, ({ Background, BeforeEachScenario, Scenario }) => {
   let user: UserEvent
   // Mock calls are cleared between steps: the sends are recorded here.
   let sends: [string, string | undefined][] = []
-  const onSend = (text: string, skill?: string) => {
+  // The composer sends the attachments too (E17-4): none here.
+  const onSend = (text: string, _attachments: unknown[], skill?: string) => {
     sends.push([text, skill])
+    return Promise.resolve(true)
   }
   let skills: SkillOption[] = []
   let rendered = false

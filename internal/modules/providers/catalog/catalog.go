@@ -1,14 +1,19 @@
 // Package catalog builds the LLM ports of the providers configured in the
 // settings (Anthropic, OpenAI-compatible: OpenAI, OpenRouter, LM Studio, Ollama), with
-// retries, and resolves the default model.
+// retries, resolves the default model and knows the capabilities of each
+// model: declared for Anthropic, discovered from the server for the
+// OpenAI-compatible providers, overridden by the provider's
+// native_attachments setting.
 package catalog
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/session"
@@ -25,9 +30,13 @@ var ErrUnknownProvider = errors.New("catalog : fournisseur inconnu")
 type Catalog struct {
 	settings func() ports.Settings
 	secrets  ports.Secrets
+	now      func() time.Time
 
-	mu    sync.Mutex
-	cache map[string]cached
+	mu         sync.Mutex
+	cache      map[string]cached
+	discovered map[string]discovery
+	inflight   map[string]chan struct{} // discoveries running, by model key
+	flavors    map[string]openai.Flavor // discovery API of each server, by base URL
 }
 
 type cached struct {
@@ -35,10 +44,152 @@ type cached struct {
 	llm    ports.LLM
 }
 
-// New creates a catalog. settings returns the settings in force.
-func New(settings func() ports.Settings, secrets ports.Secrets) *Catalog {
-	return &Catalog{settings: settings, secrets: secrets, cache: map[string]cached{}}
+// discovery is what a server reported about a model, for a provider
+// configuration. A failed discovery holds the defaults until retryAt.
+type discovery struct {
+	config  ports.ProviderConfig
+	caps    ports.Capabilities
+	retryAt time.Time // zero: settled
 }
+
+// Discovery bounds: the time one discovery may take, and how long a server
+// out of reach is left alone before it is asked again.
+const (
+	DiscoveryTimeout = 5 * time.Second
+	DiscoveryRetry   = 30 * time.Second
+)
+
+// Option sets up a Catalog.
+type Option func(*Catalog)
+
+// WithClock replaces the clock of the discovery retry window.
+func WithClock(now func() time.Time) Option {
+	return func(c *Catalog) { c.now = now }
+}
+
+// New creates a catalog. settings returns the settings in force.
+func New(settings func() ports.Settings, secrets ports.Secrets, opts ...Option) *Catalog {
+	c := &Catalog{
+		settings: settings, secrets: secrets, now: time.Now,
+		cache: map[string]cached{}, discovered: map[string]discovery{},
+		inflight: map[string]chan struct{}{}, flavors: map[string]openai.Flavor{},
+	}
+	for _, o := range opts {
+		o(c)
+	}
+	return c
+}
+
+func key(provider, model string) string { return provider + "\x00" + model }
+
+// Discover implements session.Models: it asks an OpenAI-compatible server
+// what the model can do, once per provider configuration. An answer
+// without capabilities, or without the model, settles on the defaults; a
+// server out of reach keeps the defaults and is asked again after
+// DiscoveryRetry. Concurrent calls for a model share one discovery, and the
+// other models of a server are asked through the API it answered with.
+// Anthropic models are declared, never discovered.
+func (c *Catalog) Discover(ctx context.Context, m session.Model) {
+	p, ok := c.provider(m.Provider)
+	if !ok || p.Kind != "openai" {
+		return
+	}
+	k := key(m.Provider, m.Model)
+	c.mu.Lock()
+	for {
+		if d, ok := c.discovered[k]; ok && sameServer(d.config, p) && (d.retryAt.IsZero() || c.now().Before(d.retryAt)) {
+			c.mu.Unlock()
+			return
+		}
+		running, busy := c.inflight[k]
+		if !busy {
+			break
+		}
+		c.mu.Unlock()
+		select {
+		case <-running:
+		case <-ctx.Done():
+			return
+		}
+		c.mu.Lock()
+	}
+	done := make(chan struct{})
+	c.inflight[k] = done
+	flavor := c.flavors[p.BaseURL]
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		delete(c.inflight, k)
+		c.mu.Unlock()
+		close(done)
+	}()
+
+	d, answered, ok := c.ask(ctx, p, m.Model, flavor)
+	if !ok {
+		return
+	}
+	c.mu.Lock()
+	c.discovered[k] = d
+	if answered != "" {
+		c.flavors[p.BaseURL] = answered
+	}
+	c.mu.Unlock()
+}
+
+// ask runs one discovery; ok is false when there is nothing to keep (the
+// caller gave up).
+func (c *Catalog) ask(ctx context.Context, p ports.ProviderConfig, model string, flavor openai.Flavor) (discovery, openai.Flavor, bool) {
+	a, err := openai.New(c.secrets, openai.Config{BaseURL: p.BaseURL, APIKey: p.APIKey, Model: model})
+	if err != nil {
+		return discovery{}, "", false
+	}
+	probe, cancel := context.WithTimeout(ctx, DiscoveryTimeout)
+	defer cancel()
+	caps, answered, err := a.DiscoverFlavor(probe, flavor)
+	d := discovery{config: p, caps: caps}
+	switch {
+	case err == nil:
+	case errors.Is(err, openai.ErrNotReported), errors.Is(err, openai.ErrModelNotFound):
+		d.caps = openai.DefaultCapabilities()
+	case ctx.Err() != nil:
+		return discovery{}, "", false
+	default:
+		d.caps, d.retryAt = openai.DefaultCapabilities(), c.now().Add(DiscoveryRetry)
+	}
+	return d, answered, true
+}
+
+// capabilities of a model of a provider: declared (Anthropic) or
+// discovered (OpenAI-compatible, the defaults until then), then the
+// provider's native_attachments setting, when set, replaces the attachment
+// kinds.
+func (c *Catalog) capabilities(p ports.ProviderConfig, model string) ports.Capabilities {
+	var caps ports.Capabilities
+	if p.Kind == "anthropic" {
+		caps = anthropic.ModelCapabilities(model)
+	} else {
+		caps = openai.DefaultCapabilities()
+		c.mu.Lock()
+		if d, ok := c.discovered[key(p.ID, model)]; ok && sameServer(d.config, p) {
+			caps = d.caps
+		}
+		c.mu.Unlock()
+	}
+	if p.NativeAttachments != nil {
+		caps.Images = slices.Contains(p.NativeAttachments, ports.AttachmentImage)
+		caps.PDF = slices.Contains(p.NativeAttachments, ports.AttachmentPDF)
+	}
+	return caps
+}
+
+// withCapabilities serves a model with the capabilities the catalog knows,
+// read at each call: a discovery done after the adapter was built counts.
+type withCapabilities struct {
+	ports.LLM
+	caps func() ports.Capabilities
+}
+
+func (w *withCapabilities) Capabilities() ports.Capabilities { return w.caps() }
 
 func (c *Catalog) provider(id string) (ports.ProviderConfig, bool) {
 	for _, p := range c.settings().Providers {
@@ -56,23 +207,33 @@ func (c *Catalog) LLM(providerID, model string) (ports.LLM, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w : %s", ErrUnknownProvider, providerID)
 	}
-	key := providerID + "\x00" + model
+	k := key(providerID, model)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if hit, ok := c.cache[key]; ok && sameConfig(hit.config, p) {
+	if hit, ok := c.cache[k]; ok && sameConfig(hit.config, p) {
 		return hit.llm, nil
 	}
 	inner, err := build(p, model, c.secrets)
 	if err != nil {
 		return nil, err
 	}
-	llm := retry.Wrap(inner, retry.Config{})
-	c.cache[key] = cached{config: p, llm: llm}
+	llm := &withCapabilities{LLM: retry.Wrap(inner, retry.Config{}), caps: func() ports.Capabilities {
+		current, _ := c.provider(providerID)
+		return c.capabilities(current, model)
+	}}
+	c.cache[k] = cached{config: p, llm: llm}
 	return llm, nil
 }
 
+// sameServer: what a server reports about a model holds while the provider
+// points at the same server with the same key.
+func sameServer(a, b ports.ProviderConfig) bool {
+	return a.Kind == b.Kind && a.BaseURL == b.BaseURL && a.APIKey == b.APIKey
+}
+
 func sameConfig(a, b ports.ProviderConfig) bool {
-	return a.Kind == b.Kind && a.BaseURL == b.BaseURL && a.APIKey == b.APIKey && a.Local == b.Local && slices.Equal(a.Models, b.Models)
+	return a.Kind == b.Kind && a.BaseURL == b.BaseURL && a.APIKey == b.APIKey && a.Local == b.Local &&
+		slices.Equal(a.Models, b.Models) && slices.Equal(a.NativeAttachments, b.NativeAttachments)
 }
 
 func build(p ports.ProviderConfig, model string, secrets ports.Secrets) (ports.LLM, error) {
@@ -150,7 +311,9 @@ func (c *Catalog) Available() []session.ModelInfo {
 			models = []string{anthropic.DefaultModel}
 		}
 		for _, m := range models {
-			out = append(out, session.ModelInfo{Model: session.Model{Provider: p.ID, Model: m}, Local: cost.IsLocal(p)})
+			out = append(out, session.ModelInfo{
+				Model: session.Model{Provider: p.ID, Model: m}, Local: cost.IsLocal(p), Capabilities: c.capabilities(p, m),
+			})
 		}
 	}
 	return out

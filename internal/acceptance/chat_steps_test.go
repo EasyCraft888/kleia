@@ -27,6 +27,7 @@ func (fixedModels) Available() []session.ModelInfo {
 		{Model: session.Model{Provider: "anthropic", Model: "claude-opus-5-5"}},
 	}
 }
+func (fixedModels) Discover(context.Context, session.Model) {}
 func (fixedModels) Default() (session.Model, bool) {
 	return session.Model{Provider: "anthropic", Model: "claude-sonnet-5-5"}, true
 }
@@ -176,7 +177,7 @@ func initChat(sc *godog.ScenarioContext) {
 			return err
 		}
 		var err error
-		opened, err = wails.NewChatService(w.manager, w.store, nil).Open(context.Background(), string(chatID))
+		opened, err = wails.NewChatService(w.manager, w.store, nil, nil, nil).Open(context.Background(), string(chatID))
 		return err
 	})
 	sc.Step(`^the interface shows it as tainted$`, func() error {

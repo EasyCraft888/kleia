@@ -20,11 +20,32 @@ describe('toAppError', () => {
 
 describe('errorMessage', () => {
   const i18n = createI18n('fr')
-  const translator = { t: (key: string, params: Record<string, string>) => untyped(i18n.t)(key, params), exists: (key: string) => i18n.exists(key) }
+  const translator = { t: (key: string, params: Record<string, string>) => untyped(i18n.t)(key, params), exists: (key: string) => i18n.exists(key), locale: 'fr' }
 
   it('interpolates the parameters in the active locale', () => {
     expect(errorMessage(translator, { code: 'agent.turn_limit', params: { max: '3' } })).toBe(
       "L'assistant s'est arrêté après 3 étapes sans réponse finale.",
+    )
+  })
+
+  it('shows an attachment kind through its locale key, never its code', () => {
+    expect(
+      errorMessage(translator, { code: 'attachment.kind_not_supported', params: { kind: 'office', name: 'plan.docx' } }),
+    ).toBe(
+      'Kleia ne peut pas encore transmettre « plan.docx » au modèle (type de fichier : document bureautique). Retirez-le pour envoyer le message. Rien n’a été envoyé.',
+    )
+    // An unknown kind (a newer backend) is shown as it comes.
+    expect(errorMessage(translator, { code: 'attachment.kind_not_supported', params: { kind: 'model3d', name: 'a' } })).toContain(
+      'type de fichier : model3d',
+    )
+  })
+
+  it('shows the sizes of the attachment limits in binary units', () => {
+    expect(
+      errorMessage(translator, { code: 'attachment.too_large', params: { name: 'a.mov', size: '40000000', limit: '33554432' } }),
+    ).toBe('« a.mov » est trop volumineux pour être joint (limite : 32\u202fMo par fichier).')
+    expect(errorMessage(translator, { code: 'attachment.message_too_large', params: { size: 'n/a', limit: '' } })).toBe(
+      'Les pièces jointes de ce message sont trop volumineuses ensemble (limite : ).',
     )
   })
 

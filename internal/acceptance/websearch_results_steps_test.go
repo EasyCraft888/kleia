@@ -162,7 +162,7 @@ func (r *resultsWorld) reopen(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	r.reopened, err = wails.NewChatService(m, r.store, nil).Open(ctx, string(resultsConversation))
+	r.reopened, err = wails.NewChatService(m, r.store, nil, nil, nil).Open(ctx, string(resultsConversation))
 	if err != nil {
 		return fmt.Errorf("reopening the conversation: %w", err)
 	}

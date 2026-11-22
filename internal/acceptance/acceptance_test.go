@@ -66,6 +66,9 @@ func initScenario(sc *godog.ScenarioContext) {
 	initTasks(sc)
 	initMCP(sc)
 	initNotes(sc)
+	initAttachments(sc)
+	initCapabilities(sc)
+	initSend(sc)
 	initEmbedder(sc)
 	initKnowledgeIndex(sc)
 	initRuntime(sc)
@@ -86,6 +89,7 @@ func initScenario(sc *godog.ScenarioContext) {
 func TestFeatures(t *testing.T) {
 	o := opts
 	o.TestingT = t
+	t.Cleanup(closeEmbeddedExtractor)
 	if o.Format == "progress" && testing.Verbose() {
 		o.Format = "pretty"
 	}
