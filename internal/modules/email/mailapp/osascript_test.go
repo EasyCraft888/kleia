@@ -78,7 +78,8 @@ func TestOSAScriptGivesTheJSONAsOneArgument(t *testing.T) {
 	if err != nil || !bytes.Equal(file, src) {
 		t.Errorf("the script file is not the embedded script: %v", err)
 	}
-	if fi, err := os.Stat(cmd.Args[3]); err != nil || fi.Mode().Perm() != 0o600 {
+	// Windows keeps only a read-only bit, not POSIX modes.
+	if fi, err := os.Stat(cmd.Args[3]); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Errorf("the script file: %v, %v", fi, err)
 	}
 	cleanup()

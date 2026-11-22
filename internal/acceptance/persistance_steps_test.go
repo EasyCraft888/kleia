@@ -210,9 +210,9 @@ func initPersistence(sc *godog.ScenarioContext) {
 		persist = &persistWorld{dir: dir, now: time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)}
 		return ctx, nil
 	})
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		persist.close()
-		return ctx, err
+		return ctx, nil
 	})
 
 	sc.Step(`^une conversation "([^"]+)" avec un appel à l'outil "([^"]+)" et un résumé$`, func(title, tool string) {

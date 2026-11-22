@@ -90,14 +90,14 @@ func initChat(sc *godog.ScenarioContext) {
 		w = &chatWorld{}
 		return ctx, nil
 	})
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if w.manager != nil {
 			w.manager.Cancel(chatID)
 		}
 		if w.store != nil {
 			_ = w.store.Close()
 		}
-		return ctx, err
+		return ctx, nil
 	})
 	sc.Step(`^a new conversation$`, func() error {
 		store, err := sqlite.Open(context.Background(), ":memory:")
