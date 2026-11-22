@@ -44,6 +44,8 @@ type Services struct {
 	Knowledge     *KnowledgeService
 	Skills        *SkillsService
 	Plugins       *PluginService
+	// Speech offers the speech model of the local transcription (E17-13).
+	Speech *SpeechModelService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -104,6 +106,9 @@ func (d *Desktop) Bind(s Services) {
 	}
 	if s.Plugins != nil {
 		d.app.RegisterService(application.NewService(s.Plugins))
+	}
+	if s.Speech != nil {
+		d.app.RegisterService(application.NewService(s.Speech))
 	}
 }
 

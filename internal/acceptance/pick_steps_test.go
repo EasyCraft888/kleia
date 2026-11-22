@@ -27,6 +27,9 @@ func (p *scriptedPicker) PickFiles(context.Context) ([]string, error) { return p
 func (w *sendWorld) emitted(name string, data any) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	for _, listen := range w.listen {
+		listen(name, data)
+	}
 	if p, ok := data.(wails.Picking); ok && name == wails.PickingEvent {
 		w.picking = append(w.picking, p)
 	}

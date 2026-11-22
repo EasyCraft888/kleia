@@ -19,11 +19,21 @@ obligations.
 
 ## Decision
 
-**whisper.cpp for the speech, an audio-only ffmpeg for the decoding.** Every
-input is decoded by ffmpeg to 16 kHz mono WAV in a temporary file, then
-`whisper-cli` runs on that file and exits. One process per file, never a
+**whisper.cpp for the speech, an audio-only ffmpeg for the decoding.** The
+port takes the bytes of the file (`TranscribeRequest.Data`, at most the
+per-file attachment limit), never a path: the adapter writes its own copy in
+its temporary folder. Every input is decoded by ffmpeg to 16 kHz mono WAV in
+that folder (the first audio track only: a video without one is unreadable),
+then `whisper-cli` runs on that file and exits. One process per file, never a
 resident server: transcriptions are rare and a resident model would hold
-gigabytes of memory. The temporary WAV is removed afterwards.
+gigabytes of memory. The temporary folder is removed afterwards.
+
+**A duration limit, checked before the model runs.** The request carries the
+longest audio to transcribe (`TranscribeRequest.MaxDuration`, the
+`attachments.max_audio_minutes` setting of
+[ADR 0037](0037-audio-video-transcripts.md)). The decoding is capped a second
+past it (`-t`), so a long file is never decoded whole; a WAV longer than the
+limit is `ErrAudioTooLong`, before whisper starts.
 
 **Fetched at first use, pinned, verified.** Neither program is embedded. Per
 target (`GOOS_GOARCH`), the code pins the URL and the SHA-256 of one archive
@@ -48,8 +58,11 @@ is the language (`transcription.language`, empty detects it).
 
 **The model download is explicit.** Transcribing never downloads the model: a
 missing model is a typed outcome that carries its size and its source, so the
-interface can ask for consent. Only the explicit download operation, with
-progress and cancel, fetches it. A download is never silent.
+interface can ask for consent. The size is everything the download fetches:
+the model, and the runtime archives not installed yet. Only the explicit
+download operation, with progress and cancel, fetches them. A download is
+never silent. A target without a pinned runtime offers no model: the
+transcriber is unavailable there.
 
 **Supervised like llama-server.** `whisper-cli` and ffmpeg run under the same
 supervisor as llama-server (`internal/adapters/procsup`, extracted from the

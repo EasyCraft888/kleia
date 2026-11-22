@@ -114,7 +114,8 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
   const isFlagged = flagged(chips, modelReads)
   const isUndecided = chips.some(undecided)
   const empty = text.trim() === '' && files.length === 0
-  const estimate = useEstimate(conversationId ?? '', text, files.map(toRef), model)
+  const transcripts = chips.filter((c) => c.state === 'ready' && c.transcription?.step === 'done').length
+  const estimate = useEstimate(conversationId ?? '', text, files.map(toRef), model, transcripts)
   const showEstimate = estimate !== undefined && !running
 
   const submit = () => {
@@ -194,6 +195,7 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
         chips={chips}
         reads={modelReads}
         estimates={attachmentTokens(estimate)}
+        speech={overflow.speech}
         actions={{
           onRemove: (key) => {
             remove(key)
@@ -211,6 +213,10 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
               insert(pasted)
             }
           },
+          onCancelTranscription: overflow.cancelTranscription,
+          onRetryTranscription: overflow.retryTranscription,
+          onDownloadSpeechModel: overflow.downloadSpeechModel,
+          onCancelSpeechModelDownload: overflow.cancelSpeechModelDownload,
         }}
       />
       {failure !== undefined && (

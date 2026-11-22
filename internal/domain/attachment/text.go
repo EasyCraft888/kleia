@@ -256,11 +256,15 @@ func FileText(name, content string) string {
 // TruncatedText is the head of a text attachment, followed by the marker
 // that tells the model the rest is not shown.
 func TruncatedText(name, head string, kept, total int) string {
+	return truncated(name, ` truncated="true"`, head, kept, total)
+}
+
+func truncated(name, attrs, head string, kept, total int) string {
 	if head != "" && !strings.HasSuffix(head, "\n") {
 		head += "\n"
 	}
 	marker := fmt.Sprintf("[… truncated: showing %s of %s lines]", groupDigits(kept), groupDigits(total))
-	return block(name, ` truncated="true"`, head+marker)
+	return block(name, attrs, head+marker)
 }
 
 // SummaryText is the summary of a text attachment, with the line that

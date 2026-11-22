@@ -102,9 +102,10 @@ func Label(name string) string { return "[image: " + name + "]" }
 // then a DocumentPart for a model that reads it natively, its extracted
 // text, with its page markers, between <file> delimiters otherwise; an
 // Office document its text extracted as Markdown, between <file>
-// delimiters (E17-11). Kleia gives no other kind to a model yet: it fails
-// with attachment.kind_not_supported, never dropped silently. A blob no
-// longer stored is attachment.not_found.
+// delimiters (E17-11); an audio or a video its transcript, between <file>
+// delimiters marking it as one, never its sound (E17-13). Kleia gives no
+// other kind to a model: it fails with attachment.kind_not_supported, never
+// dropped silently. A blob no longer stored is attachment.not_found.
 func (r *resolver) part(ctx context.Context, p ports.Part) ([]ports.Part, error) {
 	att, ok := p.(ports.AttachmentPart)
 	if !ok {
@@ -117,7 +118,7 @@ func (r *resolver) part(ctx context.Context, p ports.Part) ([]ports.Part, error)
 			return r.document(ctx, att)
 		}
 		fallthrough
-	case ports.AttachmentText, ports.AttachmentOffice:
+	case ports.AttachmentText, ports.AttachmentOffice, ports.AttachmentAudio, ports.AttachmentVideo:
 		text, err := r.text(ctx, att)
 		if err != nil {
 			return nil, err
@@ -152,24 +153,24 @@ func (r *resolver) text(ctx context.Context, att ports.AttachmentPart) (string, 
 		return "", err
 	}
 	text := doc.Text
+	whole, cut := attachment.FileText, attachment.TruncatedText
+	if attachment.IsTranscribed(att.Kind) {
+		whole, cut = attachment.TranscriptText, attachment.TruncatedTranscriptText
+	}
 	if int64(len(text)) <= r.budget {
-		return attachment.FileText(att.Name, text), nil
+		return whole(att.Name, text), nil
 	}
 	head, kept := attachment.Head(text, r.budget)
-	return attachment.TruncatedText(att.Name, head, kept, attachment.CountLines(text)), nil
+	return cut(att.Name, head, kept, attachment.CountLines(text)), nil
 }
 
 // decoded returns the text of a document attachment, decoded or
-// extracted, once per Send.
+// extracted, or the transcript of an audio or a video, once per Send.
 func (r *resolver) decoded(ctx context.Context, att ports.AttachmentPart) (attachment.Document, error) {
 	if doc, ok := r.texts[att.ID]; ok {
 		return doc, nil
 	}
-	data, err := r.bytes(ctx, att.ID)
-	if err != nil {
-		return attachment.Document{}, err
-	}
-	doc, err := attachment.ReadDocument(ctx, r.extractor, r.attLimits, att, data)
+	doc, err := attachment.ReadPart(ctx, r.bytes, r.extractor, r.attLimits, att)
 	if err != nil {
 		return attachment.Document{}, fmt.Errorf("agent : %w", err)
 	}

@@ -13,11 +13,11 @@ import (
 func TestDefaultAnswerAndRecording(t *testing.T) {
 	var f transcribertest.Fake
 	var seen []int
-	got, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Path: "a.mp3", Language: "fr"}, func(p int) { seen = append(seen, p) })
+	got, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: []byte("a.mp3"), Language: "fr"}, func(p int) { seen = append(seen, p) })
 	if err != nil || len(got.Segments) != 2 || got.Language != "en" {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if r := f.Requests(); len(r) != 1 || r[0].Path != "a.mp3" || r[0].Language != "fr" {
+	if r := f.Requests(); len(r) != 1 || string(r[0].Data) != "a.mp3" || r[0].Language != "fr" {
 		t.Errorf("requests %+v", r)
 	}
 	if len(seen) != 2 || seen[1] != 100 {

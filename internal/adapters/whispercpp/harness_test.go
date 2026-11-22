@@ -102,23 +102,15 @@ func (r *rig) requested() []string {
 	return append([]string(nil), r.requests...)
 }
 
-// audio writes a file whose content is an MP3 (an ID3 tag), whatever its name.
-func (r *rig) audio(name string) string {
-	r.t.Helper()
-	p := filepath.Join(r.t.TempDir(), name)
-	if err := os.WriteFile(p, []byte("ID3\x04\x00\x00\x00\x00\x00\x00audio"), 0o600); err != nil {
-		r.t.Fatal(err)
-	}
-	return p
+// audio is the bytes of a file whose content is an MP3 (an ID3 tag), named
+// for the reader of the test only.
+func (r *rig) audio(string) []byte {
+	return []byte("ID3\x04\x00\x00\x00\x00\x00\x00audio")
 }
 
-func (r *rig) text(name string) string {
-	r.t.Helper()
-	p := filepath.Join(r.t.TempDir(), name)
-	if err := os.WriteFile(p, []byte("this is only text"), 0o600); err != nil {
-		r.t.Fatal(err)
-	}
-	return p
+// video is the bytes of an MP4 video.
+func (r *rig) video() []byte {
+	return []byte("\x00\x00\x00\x20ftypisom\x00\x00\x02\x00isomiso2avc1mp41")
 }
 
 func alive(pid int) bool {

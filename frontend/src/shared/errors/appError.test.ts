@@ -40,6 +40,15 @@ describe('errorMessage', () => {
     )
   })
 
+  it('names the language a speech model does not know only when it is known', () => {
+    expect(errorMessage(translator, { code: 'transcription.language_unsupported', params: { language: 'xx' } })).toBe(
+      'Le modèle vocal ne connaît pas la langue « xx » des réglages.',
+    )
+    expect(errorMessage(translator, { code: 'transcription.language_unsupported', params: {} })).toBe(
+      'Le modèle vocal ne connaît pas la langue de cet enregistrement.',
+    )
+  })
+
   it('shows the sizes of the attachment limits in binary units', () => {
     expect(
       errorMessage(translator, { code: 'attachment.too_large', params: { name: 'a.mov', size: '40000000', limit: '33554432' } }),

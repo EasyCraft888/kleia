@@ -18,13 +18,15 @@ interface Request {
  * last estimate stays shown while the next is computed, as long as the
  * message is not emptied: an empty message has none, and the next message
  * shows none until its own comes back. None either when Kleia cannot estimate
- * it (the send still checks).
+ * it (the send still checks), as while an audio is being transcribed:
+ * `ready`, the number of transcripts made, asks again once one is (E17-13).
  */
 export function useEstimate(
   conversationId: string,
   text: string,
   refs: readonly AttachmentRef[],
   model: string | undefined,
+  ready = 0,
 ): MessageEstimate | undefined {
   const empty = text.trim() === '' && refs.length === 0
   // The request as a value: a new array of the same refs is the same request.
@@ -59,7 +61,7 @@ export function useEstimate(
       active = false
       clearTimeout(timer)
     }
-  }, [key, empty, model])
+  }, [key, empty, model, ready])
   return empty ? undefined : estimate
 }
 

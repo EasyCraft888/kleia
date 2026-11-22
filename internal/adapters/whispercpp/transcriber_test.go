@@ -20,7 +20,7 @@ func TestTranscribeDownloadsTheRuntimeOnFirstUseOnly(t *testing.T) {
 	r.installModel()
 	tr := r.transcriber()
 	var seen []int
-	got, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Path: r.audio("memo.mp3")}, func(p int) { seen = append(seen, p) })
+	got, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Data: r.audio("memo.mp3")}, func(p int) { seen = append(seen, p) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,14 +36,14 @@ func TestTranscribeDownloadsTheRuntimeOnFirstUseOnly(t *testing.T) {
 	if got := r.requested(); len(got) != 2 {
 		t.Errorf("requests %v: want the two archives", got)
 	}
-	if _, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Path: r.audio("again.mp3")}, nil); err != nil {
+	if _, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Data: r.audio("again.mp3")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.requested(); len(got) != 2 {
 		t.Errorf("a second use downloaded again: %v", got)
 	}
 	// A new transcriber over the same folder finds the runtime in place.
-	if _, err := r.transcriber().Transcribe(context.Background(), ports.TranscribeRequest{Path: r.audio("x.mp3")}, nil); err != nil || len(r.requested()) != 2 {
+	if _, err := r.transcriber().Transcribe(context.Background(), ports.TranscribeRequest{Data: r.audio("x.mp3")}, nil); err != nil || len(r.requested()) != 2 {
 		t.Fatalf("%v %v", err, r.requested())
 	}
 }
@@ -51,14 +51,20 @@ func TestTranscribeDownloadsTheRuntimeOnFirstUseOnly(t *testing.T) {
 func TestTheDecoderGetsMonoSixteenKilohertzAndIsCleanedUp(t *testing.T) {
 	r := newRig(t)
 	r.installModel()
-	in := r.audio("meeting.mp4")
-	if _, err := r.transcriber().Transcribe(context.Background(), ports.TranscribeRequest{Path: in}, nil); err != nil {
+	if _, err := r.transcriber().Transcribe(context.Background(), ports.TranscribeRequest{Data: r.video()}, nil); err != nil {
 		t.Fatal(err)
 	}
 	dec, _ := whispercpptest.Calls(r.record, "ffmpeg")
 	wh, _ := whispercpptest.Calls(r.record, "whisper-cli")
-	if len(dec) != 1 || dec[0].Input != in || dec[0].Rate != 16000 || dec[0].Channels != 1 {
+	if len(dec) != 1 || filepath.Dir(dec[0].Input) != filepath.Dir(dec[0].Output) || dec[0].Rate != 16000 || dec[0].Channels != 1 {
 		t.Fatalf("decoder %+v", dec)
+	}
+	// Only the sound of the video: no video stream, the first audio track.
+	if args := strings.Join(dec[0].Args, " "); !strings.Contains(args, "-vn -map 0:a:0") || strings.Contains(args, "-t ") {
+		t.Errorf("decoder arguments %s", args)
+	}
+	if _, err := os.Stat(dec[0].Input); !os.IsNotExist(err) {
+		t.Errorf("the temporary copy of the file is still there: %v", err)
 	}
 	if len(wh) != 1 || wh[0].Rate != 16000 || wh[0].Channels != 1 || wh[0].Model != "ggml-small.bin" || wh[0].Language != "auto" {
 		t.Fatalf("whisper %+v", wh)
@@ -74,17 +80,17 @@ func TestLanguageOfTheRequestThenOfTheSettings(t *testing.T) {
 	tr := r.transcriber()
 	ctx := context.Background()
 	r.settings.Language = "fr"
-	if got, err := tr.Transcribe(ctx, ports.TranscribeRequest{Path: r.audio("a.mp3")}, nil); err != nil || got.Language != "fr" {
+	if got, err := tr.Transcribe(ctx, ports.TranscribeRequest{Data: r.audio("a.mp3")}, nil); err != nil || got.Language != "fr" {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if got, err := tr.Transcribe(ctx, ports.TranscribeRequest{Path: r.audio("b.mp3"), Language: "DE"}, nil); err != nil || got.Language != "de" {
+	if got, err := tr.Transcribe(ctx, ports.TranscribeRequest{Data: r.audio("b.mp3"), Language: "DE"}, nil); err != nil || got.Language != "de" {
 		t.Fatalf("%+v %v", got, err)
 	}
 	wh, _ := whispercpptest.Calls(r.record, "whisper-cli")
 	if len(wh) != 2 || wh[0].Language != "fr" || wh[1].Language != "de" {
 		t.Errorf("%+v", wh)
 	}
-	_, err := tr.Transcribe(ctx, ports.TranscribeRequest{Path: r.audio("c.mp3"), Language: "xx"}, nil)
+	_, err := tr.Transcribe(ctx, ports.TranscribeRequest{Data: r.audio("c.mp3"), Language: "xx"}, nil)
 	if !errors.Is(err, ports.ErrLanguageUnsupported) {
 		t.Errorf("xx: %v", err)
 	}
@@ -96,9 +102,11 @@ func TestLanguageOfTheRequestThenOfTheSettings(t *testing.T) {
 func TestMissingModelIsTypedAndNothingIsDownloaded(t *testing.T) {
 	r := newRig(t)
 	tr := r.transcriber()
-	_, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Path: r.audio("a.mp3")}, nil)
+	_, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Data: r.audio("a.mp3")}, nil)
 	var miss *ports.ModelMissingError
-	if !errors.As(err, &miss) || miss.ModelSize != "small" || miss.Size != int64(len(r.model)) || miss.Source != r.specs["small"].URL {
+	// The size of all that is still to download: the model and the runtime.
+	total := int64(len(r.model) + len(r.whisper) + len(r.ffmpeg))
+	if !errors.As(err, &miss) || miss.ModelSize != "small" || miss.Size != total || miss.Source != r.specs["small"].URL {
 		t.Fatalf("%v", err)
 	}
 	if got := r.requested(); len(got) != 0 {
@@ -106,6 +114,18 @@ func TestMissingModelIsTypedAndNothingIsDownloaded(t *testing.T) {
 	}
 	if got := tr.Missing(); got == nil || got.Size != miss.Size {
 		t.Errorf("Missing %v", got)
+	}
+	// Once the runtime is in place, the model alone is left.
+	if err := tr.EnsureRuntime(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := tr.Missing(); got == nil || got.Size != int64(len(r.model)) {
+		t.Errorf("Missing %+v once the runtime is installed", got)
+	}
+	// Without a runtime for the target, the model is not offered.
+	r.releases = nil
+	if got := r.transcriber().Missing(); got != nil {
+		t.Errorf("Missing %+v without a runtime", got)
 	}
 }
 
@@ -119,6 +139,11 @@ func TestDownloadReportsProgressThenTranscribingWorks(t *testing.T) {
 	if !slices.IsSorted(seen) || seen[len(seen)-1] != 100 {
 		t.Errorf("progress %v", seen)
 	}
+	// The runtime archives, far larger than the model of the tests, move
+	// the bar before the model does.
+	if !slices.ContainsFunc(seen, func(p int) bool { return p > 0 && p < 100 }) {
+		t.Errorf("progress %v: nothing between 0 and 100 while the runtime downloads", seen)
+	}
 	if tr.Missing() != nil {
 		t.Error("the model is still missing")
 	}
@@ -126,7 +151,7 @@ func TestDownloadReportsProgressThenTranscribingWorks(t *testing.T) {
 	if err != nil || whispercpptest.Sum(data) != r.specs["small"].SHA256 {
 		t.Errorf("the model on disk: %v", err)
 	}
-	if _, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Path: r.audio("a.mp3")}, nil); err != nil {
+	if _, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Data: r.audio("a.mp3")}, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -176,7 +201,7 @@ func TestUnpinnedRuntimeIsUnavailable(t *testing.T) {
 			r.installModel()
 			edit(r)
 			tr := r.transcriber()
-			_, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Path: r.audio("a.mp3")}, nil)
+			_, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Data: r.audio("a.mp3")}, nil)
 			if !errors.Is(err, ports.ErrTranscriberUnavailable) {
 				t.Fatalf("%v", err)
 			}
@@ -215,7 +240,7 @@ func TestRuntimeThatDoesNotMatchItsPinIsRefused(t *testing.T) {
 	rel := r.releases[target]
 	rel.Whisper.SHA256 = strings.Repeat("ab", 32)
 	r.releases[target] = rel
-	_, err := r.transcriber().Transcribe(context.Background(), ports.TranscribeRequest{Path: r.audio("a.mp3")}, nil)
+	_, err := r.transcriber().Transcribe(context.Background(), ports.TranscribeRequest{Data: r.audio("a.mp3")}, nil)
 	if !errors.Is(err, ports.ErrTranscriberUnavailable) {
 		t.Fatalf("%v", err)
 	}
@@ -243,7 +268,7 @@ func TestTamperedRuntimeIsInstalledAgainFromTheVerifiedArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := len(r.requested())
-	if _, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Path: r.audio("a.mp3")}, nil); err != nil {
+	if _, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Data: r.audio("a.mp3")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(exe); string(data) == "tampered" {
@@ -258,12 +283,11 @@ func TestUnreadableFiles(t *testing.T) {
 	r := newRig(t)
 	r.installModel()
 	tr := r.transcriber()
-	for name, path := range map[string]string{
-		"text":    r.text("broken.mp3"),
-		"missing": filepath.Join(t.TempDir(), "none.mp3"),
-		"folder":  t.TempDir(),
+	for name, data := range map[string][]byte{
+		"text":  []byte("this is only text"),
+		"empty": nil,
 	} {
-		_, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Path: path}, nil)
+		_, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Data: data}, nil)
 		if !errors.Is(err, ports.ErrAudioUnreadable) {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -276,7 +300,7 @@ func TestUnreadableFiles(t *testing.T) {
 func TestTheDecoderRefusingTheFileMeansUnreadable(t *testing.T) {
 	r := newRig(t, "FAKE_FFMPEG_FAIL=1")
 	r.installModel()
-	_, err := r.transcriber().Transcribe(context.Background(), ports.TranscribeRequest{Path: r.audio("a.mp3")}, nil)
+	_, err := r.transcriber().Transcribe(context.Background(), ports.TranscribeRequest{Data: r.audio("a.mp3")}, nil)
 	if !errors.Is(err, ports.ErrAudioUnreadable) {
 		t.Fatalf("%v", err)
 	}
@@ -288,7 +312,7 @@ func TestTheDecoderRefusingTheFileMeansUnreadable(t *testing.T) {
 func TestWhisperFailingMeansUnavailable(t *testing.T) {
 	r := newRig(t, "FAKE_WHISPER_FAIL=1")
 	r.installModel()
-	_, err := r.transcriber().Transcribe(context.Background(), ports.TranscribeRequest{Path: r.audio("a.mp3")}, nil)
+	_, err := r.transcriber().Transcribe(context.Background(), ports.TranscribeRequest{Data: r.audio("a.mp3")}, nil)
 	if !errors.Is(err, ports.ErrTranscriberUnavailable) || !strings.Contains(err.Error(), "failed to process audio") {
 		t.Fatalf("%v", err)
 	}
@@ -304,7 +328,7 @@ func TestCancelKillsTheRunningProcess(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			done := make(chan error, 1)
 			go func() {
-				_, err := tr.Transcribe(ctx, ports.TranscribeRequest{Path: r.audio("long.mp3")}, nil)
+				_, err := tr.Transcribe(ctx, ports.TranscribeRequest{Data: r.audio("long.mp3")}, nil)
 				done <- err
 			}()
 			var pid int
@@ -338,7 +362,7 @@ func TestProcessesRunUnderTheSupervisor(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		_, err := tr.Transcribe(ctx, ports.TranscribeRequest{Path: r.audio("long.mp3")}, nil)
+		_, err := tr.Transcribe(ctx, ports.TranscribeRequest{Data: r.audio("long.mp3")}, nil)
 		done <- err
 	}()
 	var pid int
@@ -358,5 +382,40 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 			t.Fatalf("timeout: %s", what)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestAVideoWithoutSoundIsUnreadable(t *testing.T) {
+	r := newRig(t, "FAKE_FFMPEG_NOAUDIO=1")
+	r.installModel()
+	_, err := r.transcriber().Transcribe(context.Background(), ports.TranscribeRequest{Data: r.video()}, nil)
+	if !errors.Is(err, ports.ErrAudioUnreadable) {
+		t.Fatalf("%v", err)
+	}
+	if got, _ := whispercpptest.Calls(r.record, "whisper-cli"); len(got) != 0 {
+		t.Error("whisper ran without audio")
+	}
+}
+
+func TestTheDecodeIsCappedAndALongerAudioIsRefusedBeforeWhisper(t *testing.T) {
+	r := newRig(t)
+	r.installModel()
+	tr := r.transcriber()
+	// The fake decoder writes six seconds, cut to -t: 3 s + 1 s is over 3 s.
+	_, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Data: r.audio("long.mp3"), MaxDuration: 3 * time.Second}, nil)
+	if !errors.Is(err, ports.ErrAudioTooLong) {
+		t.Fatalf("%v", err)
+	}
+	dec, _ := whispercpptest.Calls(r.record, "ffmpeg")
+	if len(dec) != 1 || !strings.Contains(strings.Join(dec[0].Args, " "), "-t 4 ") {
+		t.Errorf("decoder %+v", dec)
+	}
+	if got, _ := whispercpptest.Calls(r.record, "whisper-cli"); len(got) != 0 {
+		t.Error("whisper ran on an audio over the limit")
+	}
+	// Within the limit, it is transcribed.
+	got, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Data: r.audio("short.mp3"), MaxDuration: time.Minute}, nil)
+	if err != nil || got.Duration != 6*time.Second {
+		t.Fatalf("%+v %v", got, err)
 	}
 }

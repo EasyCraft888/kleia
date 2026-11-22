@@ -110,7 +110,19 @@ type sendWorld struct {
 
 	// PDF documents (E17-10): the extractor of their text.
 	extractor ports.TextExtractor
+
+	// Audio and video (E17-13): the transcription settings, what the steps of
+	// a later ticket add to the wiring, and the events they listen to.
+	transcription ports.TranscriptionSettings
+	wire          []func(*session.Deps)
+	options       []wails.ChatOption
+	listen        []func(name string, data any)
 }
+
+// laterSendSteps are the steps, on the send world, of a ticket whose steps
+// file stays out of the build (a build tag) until its production code
+// lands: the file adds them here from its init.
+var laterSendSteps []func(sc *godog.ScenarioContext, world func() *sendWorld)
 
 func newSendWorld(ctx context.Context) (*sendWorld, error) {
 	tmp, err := os.MkdirTemp("", "kleia-send-")
@@ -178,14 +190,20 @@ func (w *sendWorld) services() error {
 	if w.usage != nil {
 		deps.Usage = w.usage
 	}
+	for _, wire := range w.wire {
+		wire(&deps)
+	}
 	m, err := session.New(deps)
 	if err != nil {
 		return err
 	}
 	w.manager = m
-	w.chat = wails.NewChatService(m, w.db, w.keeper, w.dirs.Protected(), func() ports.Settings { return ports.Settings{Attachments: w.limits} },
+	settings := func() ports.Settings { return ports.Settings{Attachments: w.limits, Transcription: w.transcription} }
+	options := append([]wails.ChatOption{
 		wails.WithFilePicker(&w.picker, w.emitted), wails.WithFileDrops(&w.drops, w.emitted), wails.WithBlobs(w.blobs),
-		wails.WithOpener(&w.opener, w.copies), wails.WithSaveDialog(&w.saver), wails.WithTextExtractor(w.extractor))
+		wails.WithOpener(&w.opener, w.copies), wails.WithSaveDialog(&w.saver), wails.WithTextExtractor(w.extractor),
+	}, w.options...)
+	w.chat = wails.NewChatService(m, w.db, w.keeper, w.dirs.Protected(), settings, options...)
 	return nil
 }
 
@@ -832,4 +850,7 @@ func initSend(sc *godog.ScenarioContext) {
 	pdfSteps(sc, func() *sendWorld { return w })
 	officeSteps(sc, func() *sendWorld { return w })
 	budgetSteps(sc, func() *sendWorld { return w })
+	for _, steps := range laterSendSteps {
+		steps(sc, func() *sendWorld { return w })
+	}
 }

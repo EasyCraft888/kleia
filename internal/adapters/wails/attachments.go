@@ -121,7 +121,8 @@ func derivedInfo(d *ports.AttachmentDerived) *DerivedInfo {
 // spreadsheet the sheets cut to the row limit.
 func (s *ChatService) registeredInfo(ctx context.Context, p ports.AttachmentPart, data []byte) AttachmentInfo {
 	info := attachmentInfo(p)
-	if !attachment.IsDocument(p.Kind) {
+	if !attachment.IsDocument(p.Kind) || attachment.IsTranscribed(p.Kind) {
+		// An audio or a video is measured once transcribed (Transcribe).
 		return info
 	}
 	doc, err := attachment.ReadDocument(ctx, s.extractor, s.limits(), p, data)

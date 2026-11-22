@@ -133,7 +133,10 @@
       "documents_omitted": "{{model}} doesn’t read PDFs, and no text could be extracted from some earlier ones ({{names}}): they reach it as their file name only.",
       "legacy_office": "“{{name}}” is an old .{{format}} file: Kleia doesn’t read this format. Save it as .{{format}}x in its application, then attach it again.",
       "office_omitted": "No text could be extracted from some earlier office documents ({{names}}): they reach the model as their file name only.",
-      "office_unreadable": "Kleia couldn’t extract the text of “{{name}}”: the file may be damaged, too large once uncompressed, or too complex. Save it again in its application, or remove it."
+      "office_unreadable": "Kleia couldn’t extract the text of “{{name}}”: the file may be damaged, too large once uncompressed, or too complex. Save it again in its application, or remove it.",
+      "transcript_missing": "“{{name}}” isn’t transcribed yet. Wait for its transcript, or remove it.",
+      "audio_unreadable": "The sound of “{{name}}” can’t be read: the file is damaged, or the video has no sound track.",
+      "too_long": "“{{name}}” lasts longer than the limit of {{limit}} minutes per recording."
     },
     "knowledge": {
       "runtime_missing": "This build of Kleia has no local search engine. Choose a provider for the embeddings, or use an official build.",
@@ -170,6 +173,12 @@
       "automation_denied": "Kleia was not allowed to control the mail app of “{{account}}”. On a Mac, allow it again in System Settings › Privacy & Security › Automation: turn on Mail under Kleia. With classic Outlook, choose Allow in Outlook’s warning when Kleia tries again.",
       "app_unavailable": "The mail app of “{{account}}” is not available on this computer.",
       "app_account_missing": "The mail app no longer holds the account behind “{{account}}”. Connect it again from its settings."
+    },
+    "transcription": {
+      "unavailable": "Local transcription isn’t available on this computer.",
+      "language_unsupported": "The speech model doesn’t know the language “{{language}}” of the settings.",
+      "language_unsupported§unknown": "The speech model doesn’t know the language of this recording.",
+      "model_missing": "The speech model “{{modelSize}}” isn’t on this computer: {{size}} to download from {{source}}."
     }
   },
   "shell": {
@@ -273,7 +282,6 @@
       "remove": "Remove {{name}}",
       "attaching_one": "Attaching {{count}} file…",
       "attaching_other": "Attaching {{count}} files…",
-      "notSendable": "This file type can't be sent yet",
       "noText": "This PDF contains no selectable text",
       "sheetTruncated": "Sheet “{{sheet}}”: the model reads the first {{shown}} of {{total}} rows",
       "modelCannotRead": {
@@ -328,6 +336,25 @@
         "next": "Next image",
         "position": "{{n}} of {{total}}",
         "announce": "{{name}}, {{n}} of {{total}}"
+      },
+      "transcription": {
+        "running": "Transcribing… {{percent}}%",
+        "cancel": "Cancel",
+        "cancelFile": "Cancel: {{name}}",
+        "cancelled": "Transcription cancelled",
+        "retry": "Retry",
+        "retryFile": "Retry the transcription: {{name}}",
+        "retryDownload": "Retry the download of the speech model: {{name}}",
+        "download": "Download the speech model ({{size}})",
+        "downloadFile": "Download the speech model ({{size}}) for {{name}}",
+        "downloading": "Downloading the speech model… {{percent}}%"
+      },
+      "transcript": {
+        "show": "Show transcript",
+        "showFile": "Show transcript of {{name}}",
+        "loading": "Loading the transcript…",
+        "empty": "No speech was detected.",
+        "close": "Close"
       }
     },
     "skills": {

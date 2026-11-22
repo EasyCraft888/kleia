@@ -148,20 +148,6 @@ Feature: Send and reload messages with attachments
     When the user sends "Here it is" with "copy.png" in the new conversation
     Then the model receives the text "Here it is", then the image of "copy.png"
 
-  Scenario Outline: a kind Kleia cannot give the model yet fails with a code (<kind>)
-    Given the user registered "<name>" holding <content>
-    When the user sends "Summarise it" with "<name>"
-    Then the send fails with the code "attachment.kind_not_supported" and the parameters:
-      | kind | <kind> |
-      | name | <name> |
-    And nothing reaches the model
-    And the saved conversation holds no message
-
-    Examples:
-      | name        | content          | kind   |
-      | memo.mp3    | an MP3 recording | audio  |
-      | demo.mp4    | an MP4 video     | video  |
-
   Scenario: an image whose bytes are no longer stored fails with a code
     Given the user registered "photo.png" holding a PNG image
     And the blob of "photo.png" is removed from the store

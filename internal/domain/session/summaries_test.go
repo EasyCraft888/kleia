@@ -42,6 +42,21 @@ func (s *summaries) Summarize(ctx context.Context, _ ports.AttachmentRef, fn att
 	return ports.AttachmentDerived{Mode: ports.DerivedSummary, ID: sum.Text, Chunks: sum.Chunks}, nil
 }
 
+func (s *summaries) Transcribe(ctx context.Context, ref ports.AttachmentRef, fn attachment.TranscribeFunc) (ports.AttachmentPart, error) {
+	if s.started != nil {
+		s.started <- struct{}{}
+	}
+	if s.block != nil {
+		<-s.block
+	}
+	t, err := fn(ctx, []byte(s.text))
+	if err != nil {
+		return ports.AttachmentPart{}, err
+	}
+	return ports.AttachmentPart{ID: ref.ID, Name: ref.Name, Kind: ports.AttachmentAudio, Duration: t.Duration,
+		Transcript: &ports.AttachmentTranscript{ID: "t", Decoder: t.Decoder}}, nil
+}
+
 func summaryManager(t *testing.T, sums session.Summaries, llm ports.LLM, u session.Usage) *session.Manager {
 	t.Helper()
 	m, err := session.New(session.Deps{

@@ -150,6 +150,18 @@ type AttachmentPart struct {
 	// Sheets are the sheets of a spreadsheet cut to the row limit when the
 	// model read it (E17-11); nil: none was cut.
 	Sheets []SheetCut
+	// Transcript is the transcript of an audio or video file, stored as a
+	// blob of its own (E17-13, ADR 0037): the model reads it in place of
+	// the sound; nil: not transcribed.
+	Transcript *AttachmentTranscript
+}
+
+// AttachmentTranscript is the transcript of an audio or video attachment:
+// the blob that holds it, derived from the bytes of the file, and what
+// decoded the file ("ffmpeg-downloaded").
+type AttachmentTranscript struct {
+	ID      string
+	Decoder string
 }
 
 // SheetCut is a sheet of a spreadsheet the model reads the first rows of:

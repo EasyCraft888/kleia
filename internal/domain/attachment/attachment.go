@@ -33,7 +33,7 @@ func DefaultLimits() ports.AttachmentLimits {
 	return ports.AttachmentLimits{
 		MaxFileBytes: DefaultMaxFileBytes, MaxCount: DefaultMaxCount, MaxMessageBytes: DefaultMaxMessageBytes,
 		MaxTextBytes: DefaultMaxTextBytes, PasteTextChars: DefaultPasteTextChars, MaxPDFPages: DefaultMaxPDFPages,
-		MaxSheetRows: DefaultMaxSheetRows,
+		MaxSheetRows: DefaultMaxSheetRows, MaxAudioDuration: DefaultMaxAudioDuration,
 	}
 }
 
@@ -64,6 +64,9 @@ func withDefaults(l ports.AttachmentLimits) ports.AttachmentLimits {
 	}
 	if l.MaxSheetRows <= 0 {
 		l.MaxSheetRows = d.MaxSheetRows
+	}
+	if l.MaxAudioDuration <= 0 {
+		l.MaxAudioDuration = d.MaxAudioDuration
 	}
 	return l
 }

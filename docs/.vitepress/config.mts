@@ -112,6 +112,7 @@ export default withMermaid(
               { text: '0034 – Wasm host ABI', link: '/adr/0034-wasm-host-abi' },
               { text: '0035 – Plugin signature envelope', link: '/adr/0035-plugin-signature-envelope' },
               { text: '0036 – Local transcription', link: '/adr/0036-local-transcription' },
+              { text: '0037 – Audio and video transcripts', link: '/adr/0037-audio-video-transcripts' },
             ],
           },
         ],

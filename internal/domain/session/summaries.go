@@ -11,13 +11,17 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Summaries make the summary of a registered text attachment over the text
-// budget, and hold it with the attachment (attachment.Keeper).
+// Summaries make the texts derived from a registered attachment: the
+// summary of a text over the text budget, the transcript of an audio or a
+// video, and hold them with the attachment (attachment.Keeper).
 type Summaries interface {
 	// Text returns the decoded text of a registered text attachment.
 	Text(ctx context.Context, ref ports.AttachmentRef) (string, error)
 	// Summarize makes the summary with fn, once, and holds its blob.
 	Summarize(ctx context.Context, ref ports.AttachmentRef, fn attachment.SummarizeFunc) (ports.AttachmentDerived, error)
+	// Transcribe makes the transcript with fn, once, and holds its blob;
+	// it returns the part with its transcript and its duration.
+	Transcribe(ctx context.Context, ref ports.AttachmentRef, fn attachment.TranscribeFunc) (ports.AttachmentPart, error)
 	// OnForget tells fn the id of each attachment no one holds any more.
 	OnForget(fn func(id string))
 }
@@ -197,17 +201,12 @@ func (m *Manager) settleText(ctx context.Context, llm ports.LLM, parts []ports.A
 			(p.Derived != nil && p.Derived.Mode == ports.DerivedSummary) || m.d.Blobs == nil {
 			continue
 		}
-		data, err := m.d.Blobs.Get(ctx, p.ID)
-		if err != nil {
-			// The agent reports a missing blob.
-			continue
-		}
-		doc, err := attachment.ReadDocument(ctx, m.d.Extractor, m.limits(), p, data)
+		doc, err := attachment.ReadPart(ctx, m.d.Blobs.Get, m.d.Extractor, m.limits(), p)
 		if coded, ok := errcode.As(err); ok && coded.Code == errcode.AttachmentNoTextLayer {
 			return fmt.Errorf("session : %w", err)
 		}
 		if err != nil {
-			// The agent reports it.
+			// The agent reports it (a missing blob, an unreadable file).
 			continue
 		}
 		if _, err := attachment.Settle(p, doc.Text, budget); err != nil {

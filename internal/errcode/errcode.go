@@ -284,6 +284,27 @@ const (
 	// extracted any more from the earlier office documents {names}
 	// (comma-separated file names); the model gets their file name only.
 	AttachmentOfficeOmitted Code = "attachment.office_omitted"
+	// AttachmentTranscriptMissing: the audio or video {name} is not
+	// transcribed yet: the message waits for its transcript (E17-13).
+	AttachmentTranscriptMissing Code = "attachment.transcript_missing"
+	// AttachmentAudioUnreadable: the sound of {name} cannot be decoded (not
+	// audio, damaged, a video without a sound track).
+	AttachmentAudioUnreadable Code = "attachment.audio_unreadable"
+	// AttachmentTooLong: {name} lasts longer than the limit of {limit}
+	// minutes of the settings (attachments.max_audio_minutes).
+	AttachmentTooLong Code = "attachment.too_long"
+	// TranscriptionUnavailable: the local transcription runtime cannot run
+	// on this machine (not published for it, a failed download, a process
+	// that does not start).
+	TranscriptionUnavailable Code = "transcription.unavailable"
+	// TranscriptionLanguageUnsupported: the speech model does not know the
+	// language {language} of the settings; without {language}, the one it
+	// detected.
+	TranscriptionLanguageUnsupported Code = "transcription.language_unsupported"
+	// TranscriptionModelMissing: the speech model {modelSize} is not on the
+	// machine; downloading it takes {size} bytes from {source}, only once
+	// the user asks for it.
+	TranscriptionModelMissing Code = "transcription.model_missing"
 	// EmailNoAccount: no enabled email account is configured.
 	EmailNoAccount Code = "email.no_account"
 	// EmailUnknownAccount: the account {account} is not an enabled account.
@@ -371,7 +392,8 @@ func Catalogue() []Code {
 		AttachmentBinary, AttachmentOverBudget, AttachmentSummaryMissing, AttachmentSummaryFailed,
 		AttachmentEncrypted, AttachmentNoTextLayer, AttachmentDocumentUnreadable, AttachmentTooManyPages,
 		AttachmentPDFAsText, AttachmentDocumentsOmitted, AttachmentLegacyOffice, AttachmentOfficeUnreadable,
-		AttachmentOfficeOmitted,
+		AttachmentOfficeOmitted, AttachmentTranscriptMissing, AttachmentAudioUnreadable, AttachmentTooLong,
+		TranscriptionUnavailable, TranscriptionLanguageUnsupported, TranscriptionModelMissing,
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
 		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
 		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing,

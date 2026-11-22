@@ -117,6 +117,10 @@ type Call struct {
 	Language string `json:"language"`
 	Rate     int    `json:"rate"`
 	Channels int    `json:"channels"`
+	// Sum is the hex SHA-256 of the input of ffmpeg.
+	Sum string `json:"sum"`
+	// Args is the command line the program was given.
+	Args []string `json:"args"`
 }
 
 // Calls reads what a fake program ("ffmpeg" or "whisper-cli") recorded in

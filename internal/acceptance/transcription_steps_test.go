@@ -150,8 +150,13 @@ func initTranscription(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		if len(calls) != 1 || calls[0].Input != w.files[name] {
-			return fmt.Errorf("the decoder ran %+v, want one run on %s", calls, w.files[name])
+		data, err := os.ReadFile(w.files[name])
+		if err != nil {
+			return err
+		}
+		// The bytes of the file, in a copy of the transcriber's own.
+		if len(calls) != 1 || calls[0].Sum != whispercpptest.Sum(data) || filepath.Dir(calls[0].Input) != filepath.Dir(calls[0].Output) {
+			return fmt.Errorf("the decoder ran %+v, want one run on the bytes of %s", calls, w.files[name])
 		}
 		whisper, err := whispercpptest.Calls(w.record, "whisper-cli")
 		if err != nil {
@@ -585,7 +590,12 @@ func (w *transcriptionWorld) fixture(name string) {
 
 func (w *transcriptionWorld) transcribe(ctx context.Context, name string) {
 	w.fixture(name)
-	w.transcript, w.err = w.transcriber.Transcribe(ctx, ports.TranscribeRequest{Path: w.files[name], Language: w.language},
+	data, err := os.ReadFile(w.files[name])
+	if err != nil {
+		w.err = err
+		return
+	}
+	w.transcript, w.err = w.transcriber.Transcribe(ctx, ports.TranscribeRequest{Data: data, Language: w.language},
 		func(p int) { w.progress = append(w.progress, p) })
 }
 

@@ -233,13 +233,13 @@ func run() error {
 	}()
 	semantic.indexer.Start(knowledgeCtx)
 
-	// Local transcription (E17-12): ready for the attachments (E17-13) and
-	// the dictation (E17-14); it downloads nothing until it is used.
+	// Local transcription (E17-12): the transcripts of the audio and video
+	// attachments (E17-13); it downloads nothing until it is used, and the
+	// speech model only when the user asks for it.
 	transcriber, err := newTranscriber(dirs, config.Current)
 	if err != nil {
 		return err
 	}
-	_ = transcriber // wired by E17-13 and E17-14
 
 	// Built-in modules: their tools are wrapped once, and registered while
 	// the user's settings enable the module; the email accounts are reread
@@ -298,6 +298,8 @@ func run() error {
 		Summaries: attachments,
 		Limits:    func() ports.AttachmentLimits { return config.Current().Attachments },
 		Extractor: extractor,
+		// The transcripts of audio and video, made on the machine.
+		Transcriber: transcriber,
 		// The skills of the user (E18).
 		Skills: skillStore,
 		Changed: func(ports.ConversationID) {
@@ -355,6 +357,8 @@ func run() error {
 			available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
 		}),
 		Plugins: wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
+		// The speech model, downloaded only when the user asks for it.
+		Speech: wails.NewSpeechModelService(transcriber, desktop.EmitData),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

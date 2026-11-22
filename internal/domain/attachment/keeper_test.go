@@ -83,6 +83,8 @@ type memConvs struct {
 	err   error
 	// summaries are the summaries saved messages sent, by attachment.
 	summaries map[string]ports.AttachmentDerived
+	// transcripts are the transcripts saved messages keep, by attachment.
+	transcripts map[string]ports.AttachmentTranscript
 }
 
 func newMemConvs() *memConvs { return &memConvs{convs: map[ports.ConversationID][]string{}} }
@@ -137,6 +139,18 @@ func (m *memConvs) SavedSummary(_ context.Context, id string) (*ports.Attachment
 	defer m.mu.Unlock()
 	if d, ok := m.summaries[id]; ok {
 		return &d, nil
+	}
+	return nil, nil
+}
+
+func (m *memConvs) SavedTranscript(_ context.Context, id string) (*ports.AttachmentTranscript, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return nil, m.err
+	}
+	if t, ok := m.transcripts[id]; ok {
+		return &t, nil
 	}
 	return nil, nil
 }

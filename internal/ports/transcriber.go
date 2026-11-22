@@ -11,7 +11,7 @@ import (
 // machine (ADR 0036). A transcription is not a tool call: the application
 // runs it, never the agent.
 type Transcriber interface {
-	// Transcribe decodes the file at req.Path and transcribes it. progress,
+	// Transcribe decodes the bytes of req.Data and transcribes them. progress,
 	// if not nil, receives 0 to 100, never decreasing. Cancelling ctx stops
 	// the work and kills its processes. It never downloads the speech
 	// model: a missing model is a *ModelMissingError; fetching it is
@@ -34,11 +34,15 @@ type TranscriptionModels interface {
 
 // TranscribeRequest is a file to transcribe.
 type TranscribeRequest struct {
-	// Path is the audio or video file.
-	Path string
+	// Data are the bytes of the audio or video file (an attachment, at most
+	// the per-file limit): the adapter writes its own temporary copy.
+	Data []byte
 	// Language is an ISO 639-1 code; "" uses the language of the settings,
 	// and, if there is none, detects it.
 	Language string
+	// MaxDuration is the longest audio transcribed; a longer one is
+	// ErrAudioTooLong, found before the speech model runs. Zero: no limit.
+	MaxDuration time.Duration
 }
 
 // Transcript is the result of a transcription.
@@ -70,6 +74,9 @@ var (
 	ErrAudioUnreadable = errors.New("transcription: audio unreadable")
 	// ErrLanguageUnsupported: the model does not know the language.
 	ErrLanguageUnsupported = errors.New("transcription: language unsupported")
+	// ErrAudioTooLong: the audio lasts longer than the request's
+	// MaxDuration.
+	ErrAudioTooLong = errors.New("transcription: audio too long")
 )
 
 // ModelMissingError means the speech model is not on the machine. It carries

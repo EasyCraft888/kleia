@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/embedmodel"
 	"github.com/easycraft/kleia/internal/domain/attachment"
@@ -21,7 +22,7 @@ import (
 // this package downloads.
 const Decoder = "ffmpeg-downloaded"
 
-// sniffSize is how much of a file is read to recognise its format.
+// sniffSize is how much of a file is looked at to recognise its format.
 const sniffSize = 4096
 
 // Options configure a Transcriber. Only Root and ModelsDir are required.
@@ -107,17 +108,45 @@ func modelPinned(s embedmodel.Spec) bool {
 	return s.URL != "" && len(s.SHA256) == 64 && s.Size > 0
 }
 
-// Missing returns the model of the configured size when it is not installed.
+// Missing returns the model of the configured size when it is not
+// installed, with the size of everything Download fetches: the model and
+// the runtime archives not installed yet.
 func (t *Transcriber) Missing() *ports.ModelMissingError {
 	spec, ok := t.opts.ModelSpecs[t.size()]
 	if !ok || !modelPinned(spec) || t.models.Present(spec) {
 		return nil // an unknown or unpinned model is not missing: it is unavailable
 	}
-	return &ports.ModelMissingError{ModelSize: t.size(), Size: spec.Size, Source: spec.URL}
+	pending, ok := t.pendingRuntime()
+	if !ok {
+		return nil // no runtime for this target: unavailable, not missing
+	}
+	return &ports.ModelMissingError{ModelSize: t.size(), Size: spec.Size + pending, Source: spec.URL}
 }
 
-// Download fetches the speech model of the configured size, the user having
-// accepted it.
+// pendingRuntime is the size of the runtime archives not installed yet;
+// false when the runtime of this target is not pinned.
+func (t *Transcriber) pendingRuntime() (int64, bool) {
+	rel, ok := t.opts.Releases[t.target]
+	if !ok || !rel.Whisper.pinned() || !rel.FFmpeg.pinned() {
+		return 0, false
+	}
+	var size int64
+	for _, a := range []struct {
+		id    string
+		asset Asset
+	}{{"whisper-cli", rel.Whisper}, {"ffmpeg", rel.FFmpeg}} {
+		dir := filepath.Join(t.opts.Root, a.id+"-"+a.asset.SHA256[:12])
+		if installed(dir, t.exeName(a.id), a.asset.SHA256) == "" {
+			size += a.asset.Size
+		}
+	}
+	return size, true
+}
+
+// Download fetches what transcribing needs, the user having accepted it:
+// the runtime archives not installed yet, then the speech model of the
+// configured size. Its progress counts the bytes of all of them, as Missing
+// adds them up.
 func (t *Transcriber) Download(ctx context.Context, progress func(percent int)) error {
 	spec, err := t.modelSpec()
 	if err != nil {
@@ -126,18 +155,42 @@ func (t *Transcriber) Download(ctx context.Context, progress func(percent int)) 
 	if !modelPinned(spec) {
 		return fmt.Errorf("%w: the model %q is not pinned", ports.ErrTranscriberUnavailable, t.size())
 	}
-	report := monotonic(progress)
-	report(0)
-	_, err = t.models.Ensure(ctx, spec, func(p embedmodel.Progress) {
-		if p.Total > 0 {
-			report(int(min(p.Done, p.Total) * 100 / p.Total))
-		}
-	})
+	pending, _ := t.pendingRuntime()
+	bytes := newByteProgress(pending+spec.Size, monotonic(progress))
+	bytes.report(0)
+	if _, _, err := t.runtime(ctx, bytes.of); err != nil {
+		return err
+	}
+	_, err = t.models.Ensure(ctx, spec, func(p embedmodel.Progress) { bytes.of("model", p.Done) })
 	if err != nil {
 		return downloadError(err)
 	}
-	report(100)
+	bytes.report(100)
 	return nil
+}
+
+// byteProgress turns the bytes done of several files into one percent.
+type byteProgress struct {
+	mu     sync.Mutex
+	total  int64
+	done   map[string]int64
+	report func(int)
+}
+
+func newByteProgress(total int64, report func(int)) *byteProgress {
+	return &byteProgress{total: max(total, 1), done: map[string]int64{}, report: report}
+}
+
+// of records the bytes done of one file.
+func (b *byteProgress) of(file string, done int64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.done[file] = done
+	var sum int64
+	for _, n := range b.done {
+		sum += n
+	}
+	b.report(int(min(sum, b.total) * 100 / b.total))
 }
 
 // downloadError maps the failure of a download: the caller's cancellation
@@ -160,7 +213,8 @@ func (t *Transcriber) exeName(name string) string {
 // ensure returns the executable of an asset: extracted and verified,
 // downloading and extracting it first when it is missing or does not match
 // its manifest. A download that does not match its pin is refused.
-func (t *Transcriber) ensure(ctx context.Context, id, program string, a Asset) (string, error) {
+// onBytes, if not nil, is told the bytes of the archive downloaded so far.
+func (t *Transcriber) ensure(ctx context.Context, id, program string, a Asset, onBytes func(file string, done int64)) (string, error) {
 	if !a.pinned() {
 		return "", fmt.Errorf("%w: %s is not pinned for %s", ports.ErrTranscriberUnavailable, id, t.target)
 	}
@@ -171,7 +225,11 @@ func (t *Transcriber) ensure(ctx context.Context, id, program string, a Asset) (
 	if p := installed(dir, exe, a.SHA256); p != "" {
 		return p, nil
 	}
-	archive, err := t.runtimes.Ensure(ctx, archiveSpec(id, a), nil)
+	var report func(embedmodel.Progress)
+	if onBytes != nil {
+		report = func(p embedmodel.Progress) { onBytes(id, p.Done) }
+	}
+	archive, err := t.runtimes.Ensure(ctx, archiveSpec(id, a), report)
 	if err != nil {
 		return "", downloadError(err)
 	}
@@ -186,33 +244,35 @@ func (t *Transcriber) ensure(ctx context.Context, id, program string, a Asset) (
 // they are not there yet. Transcribe does it on first use; this lets the
 // application do it ahead.
 func (t *Transcriber) EnsureRuntime(ctx context.Context) error {
-	_, _, err := t.runtime(ctx)
+	_, _, err := t.runtime(ctx, nil)
 	return err
 }
 
-func (t *Transcriber) runtime(ctx context.Context) (whisper, ffmpeg string, err error) {
+func (t *Transcriber) runtime(ctx context.Context, onBytes func(file string, done int64)) (whisper, ffmpeg string, err error) {
 	rel, ok := t.opts.Releases[t.target]
 	if !ok {
 		return "", "", fmt.Errorf("%w: no runtime for %s", ports.ErrTranscriberUnavailable, t.target)
 	}
-	if whisper, err = t.ensure(ctx, "whisper-cli", "whisper-cli", rel.Whisper); err != nil {
+	if whisper, err = t.ensure(ctx, "whisper-cli", "whisper-cli", rel.Whisper, onBytes); err != nil {
 		return "", "", err
 	}
-	if ffmpeg, err = t.ensure(ctx, "ffmpeg", "ffmpeg", rel.FFmpeg); err != nil {
+	if ffmpeg, err = t.ensure(ctx, "ffmpeg", "ffmpeg", rel.FFmpeg, onBytes); err != nil {
 		return "", "", err
 	}
 	return whisper, ffmpeg, nil
 }
 
-// Transcribe decodes the file to 16 kHz mono WAV, runs one whisper-cli
-// process on it, and returns the segments. It never downloads the model.
+// Transcribe writes the bytes to a temporary file, decodes it to 16 kHz
+// mono WAV (at most MaxDuration and a second), refuses an audio longer than
+// MaxDuration (ports.ErrAudioTooLong) before whisper runs, then runs one
+// whisper-cli process on it, and returns the segments. It never downloads
+// the model.
 func (t *Transcriber) Transcribe(ctx context.Context, req ports.TranscribeRequest, progress func(percent int)) (ports.Transcript, error) {
 	lang, err := t.language(req)
 	if err != nil {
 		return ports.Transcript{}, err
 	}
-	in, err := checkAudio(req.Path)
-	if err != nil {
+	if err := checkAudio(req.Data); err != nil {
 		return ports.Transcript{}, err
 	}
 	spec, err := t.modelSpec()
@@ -225,7 +285,7 @@ func (t *Transcriber) Transcribe(ctx context.Context, req ports.TranscribeReques
 	if miss := t.Missing(); miss != nil {
 		return ports.Transcript{}, miss
 	}
-	whisper, ffmpeg, err := t.runtime(ctx)
+	whisper, ffmpeg, err := t.runtime(ctx, nil)
 	if err != nil {
 		return ports.Transcript{}, err
 	}
@@ -234,15 +294,16 @@ func (t *Transcriber) Transcribe(ctx context.Context, req ports.TranscribeReques
 		return ports.Transcript{}, fmt.Errorf("%w: %w", ports.ErrTranscriberUnavailable, err)
 	}
 	defer func() { _ = os.RemoveAll(work) }()
+	in := filepath.Join(work, "input")
+	if err := os.WriteFile(in, req.Data, 0o600); err != nil {
+		return ports.Transcript{}, fmt.Errorf("%w: %w", ports.ErrTranscriberUnavailable, err)
+	}
 	report := monotonic(progress)
 	report(0)
 	wav := filepath.Join(work, "audio.wav")
-	if err := t.run(ctx, ffmpeg, decodeArgs(in, wav), nil); err != nil {
-		return ports.Transcript{}, decodeError(err)
-	}
-	rate, channels, duration, err := wavInfo(wav)
-	if err != nil || rate != 16000 || channels != 1 {
-		return ports.Transcript{}, fmt.Errorf("%w: %w", ports.ErrAudioUnreadable, errors.Join(err, errBadWAV))
+	duration, err := t.decode(ctx, ffmpeg, in, wav, req.MaxDuration)
+	if err != nil {
+		return ports.Transcript{}, err
 	}
 	out := filepath.Join(work, "transcript")
 	args := []string{"-m", t.models.Path(spec), "-f", wav, "-l", lang, "-oj", "-of", out, "--print-progress"}
@@ -265,6 +326,23 @@ func (t *Transcriber) Transcribe(ctx context.Context, req ports.TranscribeReques
 	return ports.Transcript{Language: detected, Duration: duration, Segments: segments, Decoder: Decoder}, nil
 }
 
+// decode runs ffmpeg on in, capped a second past limit (zero: no cap), and
+// returns the duration of the WAV it wrote; one over limit is
+// ports.ErrAudioTooLong.
+func (t *Transcriber) decode(ctx context.Context, ffmpeg, in, wav string, limit time.Duration) (time.Duration, error) {
+	if err := t.run(ctx, ffmpeg, decodeArgs(in, wav, limit), nil); err != nil {
+		return 0, decodeError(err)
+	}
+	rate, channels, duration, err := wavInfo(wav)
+	if err != nil || rate != 16000 || channels != 1 {
+		return 0, fmt.Errorf("%w: %w", ports.ErrAudioUnreadable, errors.Join(err, errBadWAV))
+	}
+	if limit > 0 && duration > limit {
+		return 0, fmt.Errorf("%w: more than %s", ports.ErrAudioTooLong, limit)
+	}
+	return duration, nil
+}
+
 // language is the language to run with: the request's, else the settings',
 // else "auto".
 func (t *Transcriber) language(req ports.TranscribeRequest) (string, error) {
@@ -281,37 +359,30 @@ func (t *Transcriber) language(req ports.TranscribeRequest) (string, error) {
 	return "", fmt.Errorf("%w: %q", ports.ErrLanguageUnsupported, lang)
 }
 
-// checkAudio reads the start of the file and refuses what is not audio or
-// video, by its content and never its name. It returns the path to decode.
-func checkAudio(p string) (string, error) {
-	abs, err := filepath.Abs(p)
-	if err != nil {
-		return "", fmt.Errorf("%w: %w", ports.ErrAudioUnreadable, err)
-	}
-	f, err := os.Open(abs) //nolint:gosec // the file the user chose to transcribe
-	if err != nil {
-		return "", fmt.Errorf("%w: %w", ports.ErrAudioUnreadable, err)
-	}
-	defer func() { _ = f.Close() }()
-	head, err := io.ReadAll(io.LimitReader(f, sniffSize))
-	if err != nil {
-		return "", fmt.Errorf("%w: %w", ports.ErrAudioUnreadable, err)
-	}
-	_, kind, ok := attachment.Detect(head)
+// checkAudio refuses bytes that are not audio or video, by their content
+// and never a name.
+func checkAudio(data []byte) error {
+	_, kind, ok := attachment.Detect(data[:min(len(data), sniffSize)])
 	if !ok || (kind != ports.AttachmentAudio && kind != ports.AttachmentVideo) {
-		return "", fmt.Errorf("%w: not an audio or video file", ports.ErrAudioUnreadable)
+		return fmt.Errorf("%w: not an audio or video file", ports.ErrAudioUnreadable)
 	}
-	return abs, nil
+	return nil
 }
 
-// decodeArgs is the ffmpeg command line: the first audio track, 16 kHz mono
-// 16-bit PCM in a WAV file. Only the file protocol is allowed.
-func decodeArgs(in, wav string) []string {
-	return []string{
+// decodeArgs is the ffmpeg command line: the first audio track (a video
+// without one fails), 16 kHz mono 16-bit PCM in a WAV file, at most limit
+// and a second (zero: all of it), so that a file over the limit is told
+// without decoding all of it. Only the file protocol is allowed.
+func decodeArgs(in, wav string, limit time.Duration) []string {
+	args := []string{
 		"-nostdin", "-hide_banner", "-loglevel", "error", "-y",
 		"-protocol_whitelist", "file", "-i", "file:" + in,
-		"-vn", "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "wav", wav,
+		"-vn", "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
 	}
+	if limit > 0 {
+		args = append(args, "-t", strconv.FormatFloat((limit+time.Second).Seconds(), 'f', -1, 64))
+	}
+	return append(args, "-f", "wav", wav)
 }
 
 // decodeError: a decoder that failed on the file means the file is not

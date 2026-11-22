@@ -133,7 +133,10 @@
       "documents_omitted": "{{model}} ne lit pas les PDF, et aucun texte n’a pu être extrait de certains PDF précédents ({{names}}) : il n’en reçoit que le nom.",
       "legacy_office": "« {{name}} » est un ancien fichier .{{format}} : Kleia ne lit pas ce format. Enregistrez-le au format .{{format}}x dans son application, puis joignez-le à nouveau.",
       "office_omitted": "Aucun texte n’a pu être extrait de certains documents bureautiques précédents ({{names}}) : le modèle n’en reçoit que le nom.",
-      "office_unreadable": "Kleia n’a pas pu extraire le texte de « {{name}} » : le fichier est peut-être endommagé, trop volumineux une fois décompressé, ou trop complexe. Enregistrez-le à nouveau dans son application, ou retirez-le."
+      "office_unreadable": "Kleia n’a pas pu extraire le texte de « {{name}} » : le fichier est peut-être endommagé, trop volumineux une fois décompressé, ou trop complexe. Enregistrez-le à nouveau dans son application, ou retirez-le.",
+      "transcript_missing": "« {{name}} » n’est pas encore transcrit. Attendez sa transcription, ou retirez-le.",
+      "audio_unreadable": "Le son de « {{name}} » est illisible : le fichier est endommagé, ou la vidéo n’a pas de piste sonore.",
+      "too_long": "« {{name}} » dure plus que la limite de {{limit}} minutes par enregistrement."
     },
     "knowledge": {
       "runtime_missing": "Cette version de Kleia n'a pas de moteur de recherche local. Choisissez un fournisseur pour les embeddings, ou utilisez une version officielle.",
@@ -170,6 +173,12 @@
       "automation_denied": "Kleia n’a pas été autorisé à contrôler l’app de messagerie de « {{account}} ». Sur un Mac, autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Mail sous Kleia. Avec Outlook classique, choisissez Autoriser dans l’avertissement d’Outlook quand Kleia réessaie.",
       "app_unavailable": "L’app de messagerie de « {{account}} » n’est pas disponible sur cet ordinateur.",
       "app_account_missing": "L’app de messagerie ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages."
+    },
+    "transcription": {
+      "unavailable": "La transcription locale n’est pas disponible sur cet ordinateur.",
+      "language_unsupported": "Le modèle vocal ne connaît pas la langue « {{language}} » des réglages.",
+      "language_unsupported§unknown": "Le modèle vocal ne connaît pas la langue de cet enregistrement.",
+      "model_missing": "Le modèle vocal « {{modelSize}} » n’est pas sur cet ordinateur : {{size}} à télécharger depuis {{source}}."
     }
   },
   "shell": {
@@ -273,7 +282,6 @@
       "remove": "Retirer {{name}}",
       "attaching_one": "Ajout de {{count}} fichier…",
       "attaching_other": "Ajout de {{count}} fichiers…",
-      "notSendable": "Ce type de fichier ne peut pas encore être envoyé",
       "noText": "Ce PDF ne contient pas de texte sélectionnable",
       "sheetTruncated": "Feuille « {{sheet}} » : le modèle en lit les {{shown}} premières lignes sur {{total}}",
       "modelCannotRead": {
@@ -328,6 +336,25 @@
         "next": "Image suivante",
         "position": "{{n}} sur {{total}}",
         "announce": "{{name}}, {{n}} sur {{total}}"
+      },
+      "transcription": {
+        "running": "Transcription… {{percent}} %",
+        "cancel": "Annuler",
+        "cancelFile": "Annuler : {{name}}",
+        "cancelled": "Transcription annulée",
+        "retry": "Réessayer",
+        "retryFile": "Réessayer la transcription : {{name}}",
+        "retryDownload": "Réessayer le téléchargement du modèle vocal : {{name}}",
+        "download": "Télécharger le modèle vocal ({{size}})",
+        "downloadFile": "Télécharger le modèle vocal ({{size}}) pour {{name}}",
+        "downloading": "Téléchargement du modèle vocal… {{percent}} %"
+      },
+      "transcript": {
+        "show": "Afficher la transcription",
+        "showFile": "Afficher la transcription de {{name}}",
+        "loading": "Chargement de la transcription…",
+        "empty": "Aucune parole n’a été détectée.",
+        "close": "Fermer"
       }
     },
     "skills": {

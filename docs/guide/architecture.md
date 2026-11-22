@@ -457,9 +457,8 @@ renamed after the time of the paste.
 (`Keeper.Unregister`); the composer frees its attachments when the user
 opens another conversation or leaves the chat, and keeps them when a send is
 refused. In the frontend, the composer (`features/chat`,
-`model/attachments.ts`) warns on a chip, and blocks sending, when Kleia
-cannot send its kind yet (`SENDABLE_KINDS`: images, texts, PDFs and office
-documents) or when the selected model does not read it natively (`NATIVE_ONLY`,
+`model/attachments.ts`) warns on a chip, and blocks sending, when the
+selected model does not read it natively (`NATIVE_ONLY`,
 against `ModelEntry.capabilities.reads` from `ModelService.Selection`), or
 cannot read a PDF without selectable text (`AttachmentInfo.noText`, for a
 model that does not read PDFs). An
@@ -487,9 +486,9 @@ messages: an image `AttachmentPart` becomes its label then an `ImagePart`
 prepared for the model (see "Images sent to the model" below), a text its
 content between delimiters (see "Text files" below), a PDF a document or
 its extracted text (see "PDF documents" below), an office document its
-extracted text (see "Office documents" below); any other kind (audio,
-video) fails with `attachment.kind_not_supported` (`kind`, `name`); a
-missing blob of the new
+extracted text (see "Office documents" below), an audio or a video its
+transcript (see "Audio and video" below); any other kind fails with
+`attachment.kind_not_supported` (`kind`, `name`); a missing blob of the new
 message fails with `attachment.not_found` (`id`). An earlier attachment whose
 blob is gone becomes, in the request only, the placeholder
 `[attachment: <name> — no longer available]` (`agent.Missing`), and the
@@ -773,6 +772,65 @@ name, one `## Slide n[: <title>]` section per slide, speaker notes after a
 `Notes:` line. `task anydoc:build` fetches the pinned commit into
 `tools/anydoc-wasm/vendor/anydoc` (ignored by git and excluded from the
 crate's workspace), applies the patch, then builds.
+
+### Audio and video
+
+An audio or a video (kinds `audio`, `video`) reaches every model as its
+transcript, made on the user's machine by the `ports.Transcriber`
+(`whispercpp`, ADR 0036), never as its sound (ADR 0037). The composer starts
+it as soon as the file is registered: `ChatService.Transcribe(conversationID,
+id, name)` returns at once and emits `attachments:transcription`
+(`wails.TranscriptionProgress{id, name, state: running | done | failed |
+cancelled, percent, durationSeconds, error?}`); `CancelTranscription(id,
+name)` stops it. `session.Manager.Transcribe(ctx, ref, language, progress)`
+mirrors `Summarize`: one run per blob (the same bytes running are
+`agent.busy`), cancelled by `CancelTranscription` or by the Keeper's
+`OnForget`; it hands the transcriber the bytes
+(`TranscribeRequest{Data, Language, MaxDuration}`, the limit
+`AttachmentLimits.MaxAudioDuration`, `attachments.max_audio_minutes`, 60 by
+default) and codes its failures: `transcription.unavailable`,
+`attachment.audio_unreadable` (`name`), `attachment.too_long` (`name`,
+`limit` in minutes), `transcription.language_unsupported` (`language`),
+`transcription.model_missing` (`modelSize`, `size`, `source`).
+`Keeper.Transcribe` returns a transcript already held, or one a saved message
+keeps (`ConversationStore.SavedTranscript`, a query on `$.transcript` by id)
+while its blob is stored; otherwise it reads the bytes, runs the transcriber
+outside its lock, stores the transcript as a blob (JSON: its segments in
+milliseconds, `attachment.EncodeTranscript`) and holds it with the
+registration (`AttachmentPart.Transcript{ID, Decoder}`, with `Duration` and
+`TextBytes`). The blob is referenced like a summary (`AttachmentIDs`,
+`Delete` read `$.transcript.id`; `Unregister`, `Release`, `Discard`, `Sweep`
+delete it with the bytes, unless referenced). `Claim` and `Peek` refuse an
+audio or a video without one: `attachment.transcript_missing` (`name`).
+
+`attachment.ReadPart` is the text a model reads of any part read as text:
+for an audio or a video, the transcript rendered one `[hh:mm:ss] text` line
+per segment (`attachment.RenderTranscript`, `[no speech detected]` without
+any); for a document, `ReadDocument`. The agent's resolver, `Keeper.Text`
+and `session.settleText` all go through it, so a transcript follows the
+pipeline of text files: `<file name="…" transcript="true">` delimiters
+(`attachment.TranscriptText`, `TruncatedTranscriptText`), `Settle`, the
+choice over the budget, summaries. `ChatService.AttachmentTranscript(
+conversation, id)` → `TranscriptView{durationSeconds, segments: [{start,
+end, text}]}` (seconds) is what the "Show transcript" dialog of the card
+reads.
+
+The speech model is offered by `wails.SpeechModelService`
+(`NewSpeechModelService(ports.TranscriptionModels, emit)`): `Missing()` →
+`SpeechModelNeed{modelSize, size, source}` or null, the size being all the
+download fetches (the model and the runtime archives not installed);
+`Download()` returns at once and emits `speech:model`
+(`SpeechModelProgress{state, percent, error?}`), one download at a time;
+`CancelDownload()`. In the frontend, `features/chat/model/useAttachments.ts`
+keeps the chip's `transcription` step (`running`, `done`, `cancelled`,
+`failed`, `modelMissing`) and the shared `SpeechDownload`; the chips
+waiting for the model start again once it is downloaded, and `blocked`
+waits for every audio and video to be transcribed (`untranscribed`). The
+chips of the same bytes share one run: its events move every chip of that id,
+a request answered `agent.busy` waits for the run going on, and removing a
+chip cancels the run only when no other chip holds the bytes. A language
+unsupported without `language` (one the model detected) reads the message of
+the `§unknown` context (`UNKNOWN_CONTEXT` in `shared/errors/appError.ts`).
 
 ### Estimating a message
 

@@ -2,11 +2,25 @@ import { toAppError, type AppError } from '@/shared/errors'
 import type { AttachmentRef, AttachResult, SummaryEstimate } from '../api/chat'
 import { toAttachment, type Attachment, type AttachmentKind } from './thread'
 
+/** Kinds the model reads as their transcript, made once the file is attached (E17-13). */
+export function isTranscribed(kind: AttachmentKind): boolean {
+  return kind === 'audio' || kind === 'video'
+}
+
 /**
- * Kinds Kleia can send a model today: the others (audio, video) fail at
- * send with attachment.kind_not_supported (E17-2).
+ * The transcription of an audio or a video, on its chip (E17-13): running
+ * (its percent), done, cancelled, failed (its error), or waiting for the
+ * speech model, of `size` bytes still to download.
  */
-export const SENDABLE_KINDS: ReadonlySet<AttachmentKind> = new Set<AttachmentKind>(['image', 'text', 'pdf', 'office'])
+export type TranscriptionStep =
+  | { step: 'running'; percent: number }
+  | { step: 'done' }
+  | { step: 'cancelled' }
+  | { step: 'failed'; error: AppError }
+  | { step: 'modelMissing'; size: number }
+
+/** The download of the speech model, shared by every chip waiting for it. */
+export type SpeechDownload = { state: 'idle' } | { state: 'running'; percent: number } | { state: 'failed'; error: AppError }
 
 /** Kinds a model must read natively (ModelEntry.capabilities.reads), with their warning. */
 export const NATIVE_ONLY = ['image'] as const
@@ -34,26 +48,23 @@ export type SummaryStep =
  * text over the text budget gets the user's choice as its `derived` (the
  * head, or the summary once made), and `summary` while it is summarized.
  * A pasted text keeps its text in `pasted`, to paste it back as text (E17-6).
+ * An audio or a video has its `transcription` (E17-13).
  */
 export type Chip =
   | { key: string; state: 'loading'; name: string }
-  | { key: string; state: 'ready'; attachment: Attachment; summary?: SummaryStep; pasted?: string }
+  | { key: string; state: 'ready'; attachment: Attachment; summary?: SummaryStep; pasted?: string; transcription?: TranscriptionStep }
   | { key: string; state: 'error'; name: string; error: AppError }
 
 /** Why an attached file cannot be sent as things stand. */
-export type ChipWarning = { reason: 'notSendable' } | { reason: 'modelCannotRead'; kind: NativeKind } | { reason: 'noText' }
+export type ChipWarning = { reason: 'modelCannotRead'; kind: NativeKind } | { reason: 'noText' }
 
 /**
- * The warning of an attachment: Kleia cannot send its kind yet, or the
- * selected model cannot read it (`reads`: the kinds it reads natively;
+ * The warning of an attachment: the selected model cannot read it (`reads`: the kinds it reads natively;
  * undefined: unknown, no warning): an image for a model without vision, a
  * PDF with no selectable text for a model that only reads the text of PDFs
  * (E17-10).
  */
 export function chipWarning(attachment: Attachment, reads: readonly string[] | undefined): ChipWarning | undefined {
-  if (!SENDABLE_KINDS.has(attachment.kind)) {
-    return { reason: 'notSendable' }
-  }
   if (reads !== undefined && isNativeOnly(attachment.kind) && !reads.includes(attachment.kind)) {
     return { reason: 'modelCannotRead', kind: attachment.kind }
   }
@@ -107,9 +118,18 @@ export function undecided(chip: Chip): boolean {
   return chip.state === 'ready' && chip.attachment.overflow !== undefined && (chip.attachment.derived === undefined || chip.summary !== undefined)
 }
 
-/** Sending waits for the files being registered and the choices on texts over the budget, and is blocked by a warning. */
+/** An audio or a video whose transcript is not made yet: sending waits for it, or for its removal. */
+export function untranscribed(chip: Chip): boolean {
+  return chip.state === 'ready' && isTranscribed(chip.attachment.kind) && chip.transcription?.step !== 'done'
+}
+
+/**
+ * Sending waits for the files being registered, the choices on texts over
+ * the budget and the transcripts of audio and video, and is blocked by a
+ * warning.
+ */
 export function blocked(chips: readonly Chip[], reads: readonly string[] | undefined): boolean {
-  return chips.some((c) => c.state === 'loading' || undecided(c)) || flagged(chips, reads)
+  return chips.some((c) => c.state === 'loading' || undecided(c) || untranscribed(c)) || flagged(chips, reads)
 }
 
 /** The ref of an attachment to send: its choice for a text over the budget. */

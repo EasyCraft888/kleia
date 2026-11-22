@@ -29,7 +29,11 @@ func TestRealRuntime(t *testing.T) {
 	if err := tr.Download(ctx, nil); err != nil {
 		t.Skipf("the pins are not filled in yet, or the network is down: %v", err)
 	}
-	got, err := tr.Transcribe(ctx, ports.TranscribeRequest{Path: audio}, nil)
+	data, err := os.ReadFile(audio) //nolint:gosec // the file the developer names
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := tr.Transcribe(ctx, ports.TranscribeRequest{Data: data}, nil)
 	if err != nil || len(got.Segments) == 0 {
 		t.Fatalf("%+v %v", got, err)
 	}

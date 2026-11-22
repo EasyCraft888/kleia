@@ -2,8 +2,8 @@
 // according to the name it is run under ("whisper-cli" or "ffmpeg"). It is
 // never shipped.
 //
-// ffmpeg writes a silent WAV file in the format its -ar and -ac ask for,
-// whatever the input; whisper-cli reads that WAV's format, then writes the
+// ffmpeg writes six seconds of silent WAV in the format its -ar and -ac ask
+// for, whatever the input, cut to its -t if shorter; whisper-cli reads that WAV's format, then writes the
 // two segments of the tests as whisper's -oj JSON, reporting its progress on
 // stderr as --print-progress does. Both refuse a command line that does not
 // look like the one Kleia builds. The environment sets their behaviour:
@@ -12,12 +12,15 @@
 //	                   and writes its pid into <name>.pid
 //	FAKE_FFMPEG_FAIL   ffmpeg exits with status 1
 //	FAKE_FFMPEG_SLOW   ffmpeg waits an hour
+//	FAKE_FFMPEG_NOAUDIO ffmpeg finds no audio track, as in a silent video
 //	FAKE_WHISPER_FAIL  whisper-cli exits with status 1
 //	FAKE_WHISPER_SLOW  whisper-cli reports 10 percent, then waits an hour
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -90,18 +93,26 @@ func ffmpeg(args []string) {
 	if channels == 0 {
 		channels = 2
 	}
-	record("ffmpeg", map[string]any{"input": in, "output": out, "rate": rate, "channels": channels, "args": args})
-	if _, err := os.Stat(in); err != nil {
+	content, err := os.ReadFile(in) //nolint:gosec // a test double reading what Kleia gives it
+	sum := sha256.Sum256(content)
+	record("ffmpeg", map[string]any{"input": in, "output": out, "rate": rate, "channels": channels, "args": args, "sum": hex.EncodeToString(sum[:])})
+	if err != nil {
 		fatal(1, "no such input")
 	}
 	if os.Getenv("FAKE_FFMPEG_FAIL") != "" {
 		fatal(1, "Invalid data found when processing input")
 	}
+	if os.Getenv("FAKE_FFMPEG_NOAUDIO") != "" && f["-map"] == "0:a:0" {
+		fatal(1, "Stream map '0:a:0' matches no streams.")
+	}
 	if os.Getenv("FAKE_FFMPEG_SLOW") != "" {
 		time.Sleep(time.Hour)
 	}
-	const seconds = 6
-	data := make([]byte, rate*channels*2*seconds)
+	seconds := 6.0
+	if limit, err := strconv.ParseFloat(f["-t"], 64); err == nil && limit < seconds {
+		seconds = limit
+	}
+	data := make([]byte, int(float64(rate)*seconds)*channels*2)
 	// A few seconds of silence: the sizes fit in 32 bits.
 	size := uint32(len(data)) //nolint:gosec // see above
 	riff := 36 + size

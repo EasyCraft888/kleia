@@ -86,8 +86,13 @@ type Deps struct {
 	Attachments Attachments
 	Blobs       agent.Blobs
 	// Summaries make the summaries of text attachments over the text
-	// budget (E17-9); optional: without them, Summarize fails.
+	// budget (E17-9), and the transcripts of audio and video (E17-13);
+	// optional: without them, Summarize and Transcribe fail.
 	Summaries Summaries
+	// Transcriber transcribes audio and video on the user's machine
+	// (E17-12); optional: without it, Transcribe is
+	// transcription.unavailable.
+	Transcriber ports.Transcriber
 	// Limits gives the attachment limits of the settings (the text
 	// budget); optional: the defaults.
 	Limits func() ports.AttachmentLimits
@@ -112,6 +117,8 @@ type Manager struct {
 	running map[ports.ConversationID]context.CancelFunc
 	// summarizing are the summaries being made, by attachment id.
 	summarizing map[string]context.CancelFunc
+	// transcribing are the transcriptions being made, by attachment id.
+	transcribing map[string]context.CancelFunc
 	// images are the images prepared for the models, kept across requests.
 	images *agent.ImageCache
 }
@@ -127,10 +134,18 @@ func New(d Deps) (*Manager, error) {
 	if d.Changed == nil {
 		d.Changed = func(ports.ConversationID) {}
 	}
-	m := &Manager{d: d, running: map[ports.ConversationID]context.CancelFunc{}, summarizing: map[string]context.CancelFunc{}, images: agent.NewImageCache(agent.DefaultImageCacheBytes)}
+	m := &Manager{
+		d: d, running: map[ports.ConversationID]context.CancelFunc{},
+		summarizing: map[string]context.CancelFunc{}, transcribing: map[string]context.CancelFunc{},
+		images: agent.NewImageCache(agent.DefaultImageCacheBytes),
+	}
 	if d.Summaries != nil {
-		// A summary of an attachment no one holds any more is cancelled.
-		d.Summaries.OnForget(func(id string) { m.cancelSummaryOf(id) })
+		// A summary or a transcription of an attachment no one holds any
+		// more is cancelled.
+		d.Summaries.OnForget(func(id string) {
+			m.cancelSummaryOf(id)
+			m.cancelTranscriptionOf(id)
+		})
 	}
 	return m, nil
 }

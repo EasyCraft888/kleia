@@ -146,6 +146,32 @@ the file in its application, save it as .docx, .xlsx or .pptx, and attach
 the new copy. So is a document protected by a password, or one Kleia
 cannot read.
 
+Kleia takes audio recordings and videos too: MP3, M4A, WAV, OGG, FLAC,
+WebM, MP4 and MOV. No model receives the sound: Kleia transcribes it on your
+computer, and the model receives the transcript, marked with the file's name,
+one line per stretch of speech, each after its time ("[00:02:05] Let us
+begin"). Of a video, only the sound is transcribed. The transcription starts
+as soon as you attach the file: its chip shows its progress ("Transcribing…
+40%") and a **Cancel** button, then the length of the file ("3:05") once it
+is done. **Send** waits until every recording and video is transcribed, or
+removed. A transcription that stops keeps its chip, with the reason: a file
+longer than the duration limit of
+[Attachment limits](configuration.md#attachment-limits) (60 minutes by
+default), a file whose sound cannot be read (a damaged file, a video without
+sound), a language the speech model does not know. **Retry** is there when
+trying again can help: after **Cancel**, or when the transcription could not
+run on this computer. The first time, the speech model is not on your
+computer yet: the chip offers **Download the speech model**, with the size
+still to download ("466 MB"). Nothing is downloaded until you choose it; the
+download shows its progress and a **Cancel** button on every chip waiting for
+it, and their transcriptions start once it is done (see
+[Transcription](configuration.md#transcription) for the language and the size
+of the model). The transcript is kept with the conversation: reopening it, or
+attaching the same file again, never transcribes it again. The card of a sent
+recording or video shows its length and a **Show transcript** button, which
+opens the transcript, line by line, read-only. A transcript is a text like
+the others: too long to send whole, you choose what to send, as below.
+
 A text file too long to send whole (over the text limit of
 [Attachment limits](configuration.md#attachment-limits), or over what the
 selected model can read at once), the text of a PDF too long for a model
@@ -179,8 +205,7 @@ the message cannot be sent, they stay, so you can try again or remove them.
 The attachments belong to the conversation you write in: opening another
 conversation or the settings removes them. A chip
 may warn you instead: "This model can't read images" when the selected model
-cannot see images, or "This file type can't be sent yet" for a kind of file
-Kleia cannot give a model yet (audio and video, for now), or "This PDF
+cannot see images, or "This PDF
 contains no selectable text" for a scanned PDF and a model that only reads
 the text of PDFs. **Send** stays disabled until you remove that
 file or choose another model.

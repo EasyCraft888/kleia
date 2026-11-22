@@ -92,7 +92,10 @@ export function errorKey(code: string): string {
 export function errorMessage(translator: Translator, error: AppError): string {
   const key = errorKey(error.code)
   if (translator.exists(key)) {
-    return translator.t(key, localizedParams(translator, error.code, error.params))
+    const params = localizedParams(translator, error.code, error.params)
+    const missing = UNKNOWN_CONTEXT[error.code]
+    // The message without the parameter, when the backend could not give it.
+    return translator.t(key, missing !== undefined && error.params[missing] === undefined ? { ...params, context: 'unknown' } : params)
   }
   console.error(`errors: no translation for the code "${error.code}"`, error.params)
   return translator.t('errors.unknown', { code: error.code })
@@ -113,6 +116,16 @@ const PARAM_FORMATS: Readonly<Record<string, Readonly<Record<string, ParamFormat
   'attachment.kind_not_supported': { kind: 'attachmentKind' },
   'attachment.unsupported_by_model': { kind: 'attachmentKind' },
   'attachment.over_budget': { size: 'bytes', limit: 'bytes' },
+  'transcription.model_missing': { size: 'bytes' },
+}
+
+/**
+ * The codes whose parameter may be missing (the language a speech model
+ * detected, E17-13): without it, the message of the "unknown" context
+ * (`errors.<code>§unknown`).
+ */
+const UNKNOWN_CONTEXT: Readonly<Record<string, string>> = {
+  'transcription.language_unsupported': 'language',
 }
 
 function formatParam(translator: Translator, format: ParamFormat, value: string): string {

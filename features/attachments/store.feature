@@ -111,6 +111,13 @@ Feature: Attachment model and store
     Given the settings file sets the row limit of a sheet to 50 rows
     Then the row limit of a sheet is 50 rows
 
+  @E17-13
+  Scenario: the duration limit of audio and video is a setting, of 60 minutes by default
+    Given the settings file says nothing about attachments
+    Then the duration limit of audio and video is 60 minutes
+    Given the settings file sets the duration limit of audio and video to 15 minutes
+    Then the duration limit of audio and video is 15 minutes
+
   Scenario: a file over the size limit per file is refused with its size and the limit
     Given the settings file limits attachments to 2 MB per file, 3 files per message and 3 MB per message
     When the user attaches a text file of 3 MB to one message

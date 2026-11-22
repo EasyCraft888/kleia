@@ -17,7 +17,16 @@ import {
   type AttachResult,
   type SummaryProgress,
 } from '../api/chat'
-import { attached, toChip, type Chip, type SummaryStep } from './attachments'
+import {
+  cancelSpeechModelDownload,
+  cancelTranscription,
+  downloadSpeechModel,
+  onSpeechModel,
+  onTranscription,
+  transcribe,
+  type TranscriptionProgress,
+} from '../api/transcription'
+import { attached, isTranscribed, toChip, type Chip, type SpeechDownload, type SummaryStep, type TranscriptionStep } from './attachments'
 import type { Attachment, TextOverflow } from './thread'
 
 /**
@@ -69,6 +78,16 @@ export interface Attachments {
   summarizeWithSelected: (key: string) => void
   /** Stops a summary being made, or leaves its estimate. */
   cancelSummary: (key: string) => void
+  /** The download of the speech model, shared by the chips waiting for it (E17-13). */
+  speech: SpeechDownload
+  /** Stops the transcription of an audio or a video. */
+  cancelTranscription: (key: string) => void
+  /** Starts the transcription of an audio or a video again. */
+  retryTranscription: (key: string) => void
+  /** Downloads the speech model the user accepted; the waiting transcriptions start once it is done. */
+  downloadSpeechModel: () => void
+  /** Stops the download of the speech model. */
+  cancelSpeechModelDownload: () => void
 }
 
 type ReadyChip = Extract<Chip, { state: 'ready' }>
@@ -80,11 +99,51 @@ function settled(chip: ReadyChip): ReadyChip {
   return out
 }
 
+/** The step a transcription event moves a chip to. */
+function transcriptionStep(progress: TranscriptionProgress): TranscriptionStep {
+  switch (progress.state) {
+    case 'running':
+      return { step: 'running', percent: progress.percent }
+    case 'done':
+      return { step: 'done' }
+    case 'cancelled':
+      return { step: 'cancelled' }
+    case 'failed': {
+      const error = toAppError(progress.error)
+      return error.code === 'transcription.model_missing'
+        ? { step: 'modelMissing', size: Number(error.params['size'] ?? 0) }
+        : { step: 'failed', error }
+    }
+  }
+}
+
+/** A chip moved by a transcription event: the duration of the file once done. */
+function transcribed(chip: ReadyChip, progress: TranscriptionProgress): ReadyChip {
+  const next = { ...chip, transcription: transcriptionStep(progress) }
+  if (progress.state === 'done' && progress.durationSeconds > 0) {
+    next.attachment = { ...chip.attachment, durationSeconds: progress.durationSeconds }
+  }
+  return next
+}
+
+/** Whether a chip is an audio or a video whose transcription runs. */
+function transcribing(chip: Chip | undefined): chip is ReadyChip {
+  return chip?.state === 'ready' && chip.transcription?.step === 'running'
+}
+
 function free(attachments: readonly Attachment[]): void {
   for (const a of attachments) {
     // Best effort: a registration left behind is deleted when Kleia quits.
     removeAttachment(a.id, a.name).catch(() => undefined)
   }
+}
+
+/** The code of a transcription asked while one runs for the same bytes. */
+const BUSY = 'agent.busy'
+
+/** A chip just registered: an audio or a video starts its transcription. */
+function withTranscription(chip: Chip): Chip {
+  return chip.state === 'ready' && isTranscribed(chip.attachment.kind) ? { ...chip, transcription: { step: 'running', percent: 0 } } : chip
 }
 
 /** Reads and registers one pasted file, against the ids `held`, which it joins once attached. */
@@ -122,10 +181,15 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
   const generation = useRef(0)
   const batches = useRef(0)
   const pastes = useRef(0)
+  const [speech, setSpeech] = useState<SpeechDownload>({ state: 'idle' })
+  const conversation = useRef(conversationId)
 
   useEffect(() => {
     chipsRef.current = chips
   }, [chips])
+  useEffect(() => {
+    conversation.current = conversationId
+  }, [conversationId])
 
   // After the local model failed, the retry the conversation's model offers.
   const offerSelected = useRef<(key: string, attachment: Attachment) => void>(() => undefined)
@@ -137,6 +201,74 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
       update(key, (chip) => (summary === undefined ? settled(chip) : { ...chip, summary }))
     },
     [update],
+  )
+
+  // Starts the transcription of audio and video chips, on the user's
+  // machine: their progress comes through onTranscription.
+  const startTranscriptions = useCallback(
+    (started: readonly ReadyChip[]) => {
+      for (const chip of started) {
+        transcribe(conversation.current, chip.attachment.id, chip.attachment.name).catch((error: unknown) => {
+          const failure = toAppError(error)
+          if (failure.code !== BUSY) {
+            update(chip.key, (c) => ({ ...c, transcription: { step: 'failed', error: failure } }))
+          }
+        })
+      }
+    },
+    [update],
+  )
+  // The chips of audio and video, running again from 0.
+  const restart = useCallback(
+    (match: (chip: ReadyChip) => boolean) => {
+      const started = chipsRef.current.filter((c): c is ReadyChip => c.state === 'ready' && isTranscribed(c.attachment.kind) && match(c))
+      if (started.length === 0) {
+        return
+      }
+      const keys = new Set(started.map((c) => c.key))
+      setChips((previous) =>
+        previous.map((c) => (c.state === 'ready' && keys.has(c.key) ? { ...c, transcription: { step: 'running', percent: 0 } } : c)),
+      )
+      startTranscriptions(started)
+    },
+    [startTranscriptions],
+  )
+
+  // The transcriptions being made: their progress, then their outcome. One
+  // run per bytes: it moves every chip of those bytes, whatever its name; a
+  // chip whose own request found the run busy waits for it.
+  useEffect(
+    () =>
+      onTranscription((progress) => {
+        if (progress.state === 'failed' && toAppError(progress.error).code === BUSY) {
+          return
+        }
+        setChips((previous) => previous.map((c) => (transcribing(c) && c.attachment.id === progress.id ? transcribed(c, progress) : c)))
+      }),
+    [],
+  )
+
+  // The download of the speech model: once done, the chips waiting for it
+  // are transcribed.
+  useEffect(
+    () =>
+      onSpeechModel((progress) => {
+        switch (progress.state) {
+          case 'running':
+            setSpeech({ state: 'running', percent: progress.percent })
+            return
+          case 'failed':
+            setSpeech({ state: 'failed', error: toAppError(progress.error) })
+            return
+          case 'cancelled':
+            setSpeech({ state: 'idle' })
+            return
+          case 'done':
+            setSpeech({ state: 'idle' })
+            restart((c) => c.transcription?.step === 'modelMissing')
+        }
+      }),
+    [restart],
   )
 
   // The summaries being made: their progress, then their outcome.
@@ -192,6 +324,9 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
         if (c.state === 'ready' && c.summary?.step === 'running') {
           cancelSummary(c.attachment.id, c.attachment.name).catch(() => undefined)
         }
+        if (transcribing(c)) {
+          cancelTranscription(c.attachment.id, c.attachment.name).catch(() => undefined)
+        }
       }
       free(attached(box.current).filter((a) => !inFlight.has(a.id)))
       setChips([])
@@ -212,13 +347,14 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
     const ofBatch = (c: Chip) => c.key.startsWith(`${batch}:`)
     run(accepted)
       .then((results) => {
-        const fresh = results.map((r, i) => complete(toChip(`${batch}:${String(i)}`, r), i))
+        const fresh = results.map((r, i) => withTranscription(complete(toChip(`${batch}:${String(i)}`, r), i)))
         if (at !== generation.current) {
           // Picked for a conversation the user has left.
           free(attached(fresh))
           return
         }
         setChips((previous) => [...previous.filter((c) => !ofBatch(c)), ...fresh])
+        startTranscriptions(fresh.filter(transcribing))
       })
       .catch((error: unknown) => {
         setFailure(error)
@@ -229,7 +365,7 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
         setPickingCount((n) => n - 1)
       })
     },
-    [],
+    [startTranscriptions],
   )
 
   const pick = useCallback(() => {
@@ -289,6 +425,11 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
     if (chip?.state === 'ready') {
       if (chip.summary?.step === 'running') {
         cancelSummary(chip.attachment.id, chip.attachment.name).catch(() => undefined)
+      }
+      // The run of these bytes goes on for another chip holding them.
+      const shared = chipsRef.current.some((c) => c.key !== key && c.state === 'ready' && c.attachment.id === chip.attachment.id)
+      if (transcribing(chip) && !shared) {
+        cancelTranscription(chip.attachment.id, chip.attachment.name).catch(() => undefined)
       }
       removeAttachment(chip.attachment.id, chip.attachment.name).catch(setFailure)
     }
@@ -390,6 +531,32 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
     [step],
   )
 
+  const stopTranscription = useCallback((key: string) => {
+    const chip = chipsRef.current.find((c) => c.key === key)
+    if (transcribing(chip)) {
+      // The cancelled event ends it.
+      cancelTranscription(chip.attachment.id, chip.attachment.name).catch(setFailure)
+    }
+  }, [])
+
+  const retryTranscription = useCallback(
+    (key: string) => {
+      restart((c) => c.key === key && c.transcription?.step !== 'running' && c.transcription?.step !== 'done')
+    },
+    [restart],
+  )
+
+  const download = useCallback(() => {
+    setSpeech({ state: 'running', percent: 0 })
+    downloadSpeechModel().catch((error: unknown) => {
+      setSpeech({ state: 'failed', error: toAppError(error) })
+    })
+  }, [])
+
+  const stopDownload = useCallback(() => {
+    cancelSpeechModelDownload().catch(setFailure)
+  }, [])
+
   const send = useCallback((deliver: (files: Attachment[]) => Promise<boolean>) => {
     const keys = new Set(chipsRef.current.map((c) => c.key))
     const files = attached(chipsRef.current)
@@ -425,5 +592,10 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
     confirmSummary,
     summarizeWithSelected,
     cancelSummary: stopSummary,
+    speech,
+    cancelTranscription: stopTranscription,
+    retryTranscription,
+    downloadSpeechModel: download,
+    cancelSpeechModelDownload: stopDownload,
   }
 }
