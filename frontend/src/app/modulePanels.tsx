@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { InboxPanel } from '@/features/email'
 import { WebSearchHistory } from '@/features/websearch'
 import type { ModuleId } from './shell/Sidebar'
 
@@ -8,6 +9,8 @@ export interface ModulePanelActions {
   onOpenConversation: (id: string) => void
   /** Opens the settings. */
   onOpenSettings: () => void
+  /** Opens the settings on the page of this module. */
+  onOpenModuleSettings: (moduleId: string) => void
 }
 
 /**
@@ -15,5 +18,12 @@ export interface ModulePanelActions {
  * sidebar's "web" is the "websearch" module.
  */
 export const MODULE_PANELS: Partial<Record<ModuleId, (actions: ModulePanelActions) => ReactNode>> = {
-  web: (actions) => <WebSearchHistory {...actions} />,
+  web: (actions) => <WebSearchHistory onOpenConversation={actions.onOpenConversation} onOpenSettings={actions.onOpenSettings} />,
+  emails: (actions) => (
+    <InboxPanel
+      onOpenSettings={() => {
+        actions.onOpenModuleSettings('email')
+      }}
+    />
+  ),
 }

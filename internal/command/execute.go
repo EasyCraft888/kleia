@@ -1,22 +1,27 @@
 package command
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
-	"unicode/utf8"
 
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// digestLength est la longueur maximale, en caractères, du résumé des
-// arguments enregistré dans le journal.
-const digestLength = 200
+// InvalidWarning replaces, in the journal, a handler's warning that is not a
+// code (ADR 0025).
+const InvalidWarning = "command.invalid_warning"
+
+// warningCode is the form of a warning: "<module>.<code>", lowercase.
+var warningCode = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`)
 
 // Execute exécute l'outil. Les étapes se déroulent toujours dans cet ordre :
 //
@@ -24,10 +29,13 @@ const digestLength = 200
 //  2. validation des arguments contre le schéma ;
 //  3. résolution de la permission (contamination comprise) ;
 //  4. interdit : refus immédiat ;
-//  5. à confirmer : appel de l'Approver, arguments modifiés revalidés ;
-//  6. exécution du handler, avec délai maximum et annulation transmise ;
-//  7. journal, quelle que soit l'issue ;
-//  8. marquage du résultat non fiable, par la Command ; le handler peut
+//  5. preparation: a handler that implements Preparer completes its
+//     arguments, which are revalidated (ADR 0021);
+//  6. à confirmer : appel de l'Approver, arguments modifiés revalidés,
+//     fixed arguments unchanged (Spec.Fixed, ADR 0023) ;
+//  7. exécution du handler, avec délai maximum et annulation transmise ;
+//  8. journal, quelle que soit l'issue ;
+//  9. marquage du résultat non fiable, par la Command ; le handler peut
 //     seulement le relever (Output.External).
 //
 // Le Result décrit toujours l'issue à renvoyer au modèle : un refus, un échec
@@ -39,15 +47,19 @@ func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMess
 	if !c.Valid() {
 		return Result{Status: StatusFailed, Decision: ports.DecisionNone, Note: ErrInvalidCommand.Error()}, ErrInvalidCommand
 	}
-	run := &execution{cmd: c, inv: inv, args: normalizeArgs(args), start: time.Now(), decision: ports.DecisionNone}
+	proposed := normalizeArgs(args)
+	run := &execution{cmd: c, inv: inv, args: proposed, proposed: proposed, start: time.Now(), decision: ports.DecisionNone}
 	res, err := run.steps(ctx)
-	// 7. Journal, quelle que soit l'issue.
+	// 8. Journal, quelle que soit l'issue.
 	if jerr := run.record(ctx, res); jerr != nil {
 		err = errors.Join(err, jerr)
 	}
-	// 8. Marquage du résultat non fiable. Le handler peut seulement relever
+	// 9. Marquage du résultat non fiable. Le handler peut seulement relever
 	// la marque (Output.External), jamais l'abaisser (ADR 0012).
 	res.Untrusted = run.ran && (c.effects.Output == Untrusted || res.Output.External)
+	if run.ran && run.edited {
+		res.Edited = editedNote(run.args, run.proposed, c.spec.Fixed)
+	}
 	res.Decision = run.decision
 	return res, err
 }
@@ -57,9 +69,12 @@ type execution struct {
 	cmd      *Command
 	inv      Invocation
 	args     json.RawMessage
+	proposed json.RawMessage   // the arguments of the model's call, before any preparation
+	details  map[string]string // prepared for the approval window, never journaled
 	start    time.Time
 	decision ports.DecisionKind
 	ran      bool // le handler a été appelé
+	edited   bool // the user changed the arguments before approving
 }
 
 func (e *execution) steps(ctx context.Context) (Result, error) {
@@ -74,6 +89,7 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 		Tool:         c.spec.Name,
 		SideEffect:   c.effects.Impact == SideEffect,
 		Contaminated: e.inv.Contaminated,
+		OnceOnly:     c.spec.OnceOnly,
 	})
 
 	switch resolution.Level {
@@ -81,27 +97,67 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 		// 4. Interdit.
 		e.decision = ports.DecisionForbidden
 		return Result{Status: StatusForbidden, Note: "outil interdit par la configuration de l'utilisateur"}, nil
-	case ports.LevelConfirm:
-		// 5. À confirmer.
-		if res, err := e.confirm(ctx, resolution); res != nil {
-			return *res, err
-		}
-	case ports.LevelAuto:
-		e.decision = ports.DecisionAuto
+	case ports.LevelConfirm, ports.LevelAuto:
 	default:
 		e.decision = ports.DecisionForbidden
 		return Result{Status: StatusForbidden, Note: "niveau de validation inconnu"}, nil
 	}
 
-	// 6. Exécution.
+	// 5. Preparation, on both the confirm and the auto path.
+	if res := e.prepare(ctx); res != nil {
+		return *res, nil
+	}
+
+	if resolution.Level == ports.LevelConfirm {
+		// 6. À confirmer.
+		if res, err := e.confirm(ctx, resolution); res != nil {
+			return *res, err
+		}
+	} else {
+		e.decision = ports.DecisionAuto
+	}
+
+	// 7. Exécution.
 	return e.run(ctx)
+}
+
+// prepare lets a Preparer complete the arguments before the approval. A
+// non-nil result stops the call: the handler refused the arguments, failed,
+// or prepared arguments the schema refuses (a bug of the tool).
+func (e *execution) prepare(ctx context.Context) (res *Result) {
+	if e.cmd.prepare == nil {
+		return nil
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			res = &Result{Status: StatusFailed, Note: fmt.Sprintf("panic while preparing the call: %v", p)}
+		}
+	}()
+	prepared, err := e.cmd.prepare.Prepare(context.WithValue(ctx, invocationKey{}, e.inv), e.args)
+	if err != nil {
+		status := StatusFailed
+		if errors.Is(err, ErrInvalidArgs) {
+			status = StatusInvalidArgs
+		}
+		return &Result{Status: status, Note: err.Error()}
+	}
+	e.details = prepared.Details
+	if len(bytes.TrimSpace(prepared.Args)) == 0 {
+		return nil
+	}
+	args := normalizeArgs(prepared.Args)
+	if err := e.cmd.validate(args); err != nil {
+		return &Result{Status: StatusFailed, Note: "prepared arguments: " + err.Error()}
+	}
+	e.args = args
+	return nil
 }
 
 // confirm demande la décision de l'utilisateur. Un résultat non nil arrête
 // l'appel (refus, arguments modifiés invalides, annulation).
 func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (*Result, error) {
 	c := e.cmd
-	grantable := !e.inv.Contaminated && resolution.Reason == ports.ReasonPolicy
+	grantable := !e.inv.Contaminated && !c.spec.OnceOnly && resolution.Reason == ports.ReasonPolicy
 	if grantable && c.core.grants.has(e.inv.Conversation, c.spec.Name) {
 		e.decision = ports.DecisionApproved
 		return nil, nil
@@ -117,6 +173,7 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		Scopes:       resolution.Scopes,
 		Conversation: e.inv.Conversation,
 		Schema:       c.spec.InputSchema,
+		Details:      e.details,
 	})
 	if ctx.Err() != nil {
 		e.decision = ports.DecisionRejected
@@ -143,7 +200,11 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		if err := c.validate(edited); err != nil {
 			return stop(StatusInvalidArgs, "arguments modifiés par l'utilisateur : "+err.Error())
 		}
-		e.args = edited
+		changed, fixed := compareEdited(e.args, edited, c.spec.Fixed)
+		if fixed != "" {
+			return stop(StatusInvalidArgs, "arguments edited by the user: "+fixed+" cannot be changed")
+		}
+		e.args, e.edited = edited, changed
 	}
 	if grantable && decision.Scope == ports.ScopeSession {
 		c.core.grants.add(e.inv.Conversation, c.spec.Name)
@@ -223,6 +284,9 @@ func (e *execution) record(ctx context.Context, res Result) error {
 		Outcome:      outcome(res.Status, e.ran),
 		Duration:     time.Since(e.start),
 	}
+	if res.Status == StatusSuccess {
+		entry.Warnings = warnings(res.Output.Warnings)
+	}
 	if e.cmd.core.debug {
 		detail, err := json.Marshal(struct {
 			Args   json.RawMessage `json:"args"`
@@ -259,20 +323,29 @@ func outcome(s Status, ran bool) ports.Outcome {
 	}
 }
 
-// digest résume les arguments pour le journal : JSON compacté et tronqué.
+// digest is what the journal keeps of the executed arguments (ADR 0025):
+// "sha256:" and the hex SHA-256 of their canonical JSON (compact, keys
+// sorted), never their content.
 func digest(args json.RawMessage) string {
-	var compact []byte
-	if b, err := compactJSON(args); err == nil {
-		compact = b
-	} else {
-		compact = args
+	sum := sha256.Sum256(compactOr(args))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// warnings are the handler's warnings as the journal keeps them: codes only,
+// anything else replaced by InvalidWarning (ADR 0025).
+func warnings(in []string) []string {
+	if len(in) == 0 {
+		return nil
 	}
-	s := string(compact)
-	if utf8.RuneCountInString(s) <= digestLength {
-		return s
+	out := make([]string, len(in))
+	for i, w := range in {
+		if warningCode.MatchString(w) {
+			out[i] = w
+		} else {
+			out[i] = InvalidWarning
+		}
 	}
-	runes := []rune(s)
-	return string(runes[:digestLength]) + "…"
+	return out
 }
 
 func compactJSON(raw json.RawMessage) ([]byte, error) {

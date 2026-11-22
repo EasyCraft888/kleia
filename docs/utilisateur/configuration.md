@@ -123,6 +123,118 @@ pricing:
   l'est automatiquement ; pour un serveur de votre réseau, ajoutez
   `local: true` au fournisseur. Leurs tokens restent comptés.
 
+## Email accounts
+
+The email module reads and sends with several accounts at once. Add them in
+**Settings › Modules › Emails**, under **Accounts**:
+
+- **Add an account** opens a form. Its **Name** is the account's id, of
+  your choice: lowercase letters, digits and `_`, at most 32 characters. It
+  appears in your conversations and **never changes**: to rename an account,
+  remove it and add it again. The other fields are the account's username,
+  password, email address, and its IMAP (reading) and SMTP (sending)
+  servers, with the usual ports by default.
+- **Sent folder** and **The server saves sent emails** decide where the
+  copy of each email you send goes (see [Copy of sent emails](#copy-of-sent-emails)).
+- The kind **Gmail** reads and sends through the Gmail API instead: give
+  the **Client ID** and **Client secret** of your own Google client, then
+  **Sign in with Google** in your browser. The address is the one Google
+  reports, shown read-only, and the account can only be saved once signed
+  in; **Sign in again** in its form renews the sign-in. The
+  [Gmail](gmail.md) page explains how to create the client.
+- The kind **Outlook** reads and sends through Microsoft Graph, for an
+  Outlook.com or Microsoft 365 account: give the **Client ID** of your own
+  Microsoft Entra app, and a **Tenant** only if your organisation requires
+  one, then **Sign in with Microsoft**. There is no client secret. The
+  [Outlook](outlook.md) page explains how to register the app.
+- On a Mac where Apple Mail is installed, the kind **Apple Mail** reads and
+  sends through Mail itself: **Connect to Mail**, allow Kleia to control
+  Mail when macOS asks, then pick one of the accounts of Mail. There is
+  nothing to type and no secret. On Windows where classic Outlook is
+  installed, the kind **Outlook (classic, Windows)** does the same through
+  Outlook: **Connect to Outlook**, then pick one of its accounts. The
+  [Apple Mail and classic Outlook](mail-app.md) page explains both.
+- **Test the connection** checks the account as typed, before you save it:
+  one line for the reading side (IMAP), one for the sending side (SMTP).
+  It stores nothing and never sends an email; saving does not require it.
+- **Edit** changes an account. Its name stays as it is; its password is
+  shown as stored in the keychain, and is kept unless you **Replace** it.
+- **Remove** asks for a confirmation, then deletes the account and its
+  password from the system keychain. Messages of that account cited in
+  your conversations no longer open, even if you add an account with the
+  same name again: it is a new account.
+
+Every change reaches the inbox and the assistant at once, without a
+restart. Adding an account does not switch the module on: use the
+**Enabled** switch of the page. Switching the module off removes its tools
+from the assistant at once; switching it on brings them back.
+
+The accounts are saved in the configuration file, which you can also edit
+by hand:
+
+```yaml
+modules:
+  email:
+    enabled: true
+    accounts:
+      work:
+        kind: imap_smtp
+        config:
+          username: alice@example.com
+          address: alice@example.com   # the sender of the emails you send
+          imap:
+            host: imap.example.com
+            port: 993
+            security: tls   # or starttls
+            sentMailbox: Sent   # where the copy goes when the server marks no Sent folder
+          smtp:
+            host: smtp.example.com
+            port: 465
+            security: tls   # or starttls (usually port 587)
+            savesSentCopy: false   # true when the server keeps its own copy (Gmail)
+```
+
+- `address` and the `smtp` section are required: the address is the sender
+  of every email sent from the account, and the SMTP server uses the same
+  username and password as the IMAP server. The connection is always
+  encrypted; there is no plaintext option.
+
+- The password is never in the file (an account that has one there is
+  ignored): it is in the system keychain under
+  `module/email/accounts/work/password`. Failing that, it can come from the
+  environment variable `KLEIA_SECRET_MODULE_EMAIL_ACCOUNTS_WORK_PASSWORD`.
+- An account whose settings are invalid is ignored on its own; the other
+  accounts keep working.
+- An account added from the settings also has a `stamp`, written by Kleia:
+  leave it as it is. An account written by hand has none.
+
+### Copy of sent emails
+
+After an email is sent, Kleia saves a copy of it, marked as read, in the
+account's Sent folder on the IMAP server: the email as it left, plus its
+Bcc recipients, which only you see.
+
+- The Sent folder is the one your server marks as such. A server that marks
+  none gets the folder named by `sentMailbox` (**Sent folder**; `Sent` by
+  default), matched exactly, capitals and accents included. A missing folder
+  is never created.
+- Some servers already keep a copy of what they send. Gmail does: set
+  `savesSentCopy: true` (**The server saves sent emails**), or each email
+  appears twice in your Sent mail. An account of the kind **Gmail**,
+  **Outlook**, **Apple Mail** or **Outlook (classic, Windows)** needs
+  nothing: Kleia never saves a copy for it.
+
+  ```yaml
+  smtp:
+    host: smtp.gmail.com
+    port: 465
+    security: tls
+    savesSentCopy: true
+  ```
+
+- If the copy cannot be saved (folder missing, server full or unreachable),
+  the email is still sent: the assistant tells you the copy failed, and why.
+
 ## The settings screen
 
 **Settings**, at the bottom of the sidebar, opens the settings in the centre
@@ -138,7 +250,8 @@ permissions change; every change is saved to the file and applies at once.
   want to use, one per line.
 - **Permissions**: for each tool or pattern, Automatic, Ask or Forbidden.
   The most specific rule wins; in a conversation with external content,
-  everything asks for validation whatever the rule.
+  any action that changes something or leaves your machine asks for
+  validation, whatever the rule (see [External content](contenu-externe.md)).
 - **Allowed folders**, **Notifications**, **Budget**: the same settings as
   in the file below.
 - **MCP servers**: the MCP servers that give the assistant more tools,
@@ -147,8 +260,11 @@ permissions change; every change is saved to the file and applies at once.
   what the module declares: a row per setting with its type ("number ·
   days", "secret · keychain"…). Mistakes are shown under the field as you
   type, and again if the save is refused. A secret is saved to the system
-  keychain, never to the file; **Replace** changes it. The **Memory** page
-  also lists the memories Kleia saved, to delete them (see [Memory](memory.md)).
+  keychain, never to the file; **Replace** changes it. A module with
+  accounts lists them below its settings, to add, edit, test and remove
+  (see [Email accounts](#email-accounts)). The **Memory** page also lists
+  the memories Kleia saved, to delete them (see [Memory](memory.md)).
+  Switching a module off removes its tools from the assistant at once.
 
 ## Interface language
 

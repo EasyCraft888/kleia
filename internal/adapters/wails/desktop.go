@@ -32,6 +32,7 @@ type Services struct {
 	Settings      *SettingsService
 	Questions     *QuestionService
 	Costs         *CostService
+	Email         *EmailService
 	Memory        *MemoryService
 	WebSearch     *WebSearchService
 	Files         *FilesService
@@ -95,6 +96,18 @@ func (d *Desktop) Bind(s Services) {
 	if s.Skills != nil {
 		d.app.RegisterService(application.NewService(s.Skills))
 	}
+	if s.Email != nil {
+		d.app.RegisterService(application.NewService(s.Email))
+	}
+}
+
+// OpenURL opens url in the system browser: the consent page of an OAuth
+// sign-in (ADR 0027).
+func (d *Desktop) OpenURL(url string) error {
+	if err := d.app.Browser.OpenURL(url); err != nil {
+		return fmt.Errorf("open the browser: %w", err)
+	}
+	return nil
 }
 
 // PickSkillSource asks the user for a skill to import with the native

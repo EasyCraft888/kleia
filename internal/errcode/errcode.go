@@ -56,6 +56,21 @@ const (
 	// SettingsInvalidConfig: a module or plugin configuration does not match
 	// its schema; the errors are per field.
 	SettingsInvalidConfig Code = "settings.invalid_config"
+	// SettingsAccountIDInvalid: the account name {id} holds something other
+	// than lowercase letters, digits and "_" (ADR 0019).
+	SettingsAccountIDInvalid Code = "settings.account_id_invalid"
+	// SettingsAccountIDTooLong: the account name {id} is longer than {max}
+	// characters.
+	SettingsAccountIDTooLong Code = "settings.account_id_too_long"
+	// SettingsAccountExists: an account named {id} already exists.
+	SettingsAccountExists Code = "settings.account_exists"
+	// SettingsUnknownAccount: the module {module} has no account {id}.
+	SettingsUnknownAccount Code = "settings.unknown_account"
+	// SettingsUnknownAccountKind: the account kind {kind} does not exist.
+	SettingsUnknownAccountKind Code = "settings.unknown_account_kind"
+	// SettingsAccountTestUnsupported: the accounts of the module {module}
+	// have no connection test.
+	SettingsAccountTestUnsupported Code = "settings.account_test_unsupported"
 	// FormUnsupportedSchema: the schema {path} uses {keyword}, outside the
 	// supported subset of generated forms (ADR 0009).
 	FormUnsupportedSchema Code = "form.unsupported_schema"
@@ -141,6 +156,39 @@ const (
 	MCPUnknownServer Code = "mcp.unknown_server"
 	// MCPMissingSecret: the secret variable {name} has no value.
 	MCPMissingSecret Code = "mcp.missing_secret" //nolint:gosec // G101: an error code, not a credential
+	// EmailNoAccount: no enabled email account is configured.
+	EmailNoAccount Code = "email.no_account"
+	// EmailUnknownAccount: the account {account} is not an enabled account.
+	EmailUnknownAccount Code = "email.unknown_account"
+	// EmailUnreachable: the mail server of {account} does not answer.
+	EmailUnreachable Code = "email.unreachable"
+	// EmailAuthFailed: the mail server of {account} refused the credentials.
+	EmailAuthFailed Code = "email.auth_failed"
+	// EmailTLS: the secure connection to the mail server of {account} failed.
+	EmailTLS Code = "email.tls"
+	// EmailMessageNotFound: the message no longer exists on the server.
+	EmailMessageNotFound Code = "email.message_not_found"
+	// EmailInvalidMessageID: the message id is malformed.
+	EmailInvalidMessageID Code = "email.invalid_message_id"
+	// EmailSignInDenied: the sign-in of {account} was refused, or did not
+	// grant the reading of the mail (ADR 0027).
+	EmailSignInDenied Code = "email.sign_in_denied"
+	// EmailSignInTimeout: the sign-in of {account} did not complete in time.
+	EmailSignInTimeout Code = "email.sign_in_timeout"
+	// EmailSendNotGranted: {account} was not granted sending.
+	EmailSendNotGranted Code = "email.send_not_granted"
+	// EmailAutomationDenied: the system does not allow Kleia to control the
+	// mail app of {account} (ADR 0029).
+	EmailAutomationDenied Code = "email.automation_denied"
+	// EmailAppUnavailable: the mail app of {account} is not available on
+	// this computer.
+	EmailAppUnavailable Code = "email.app_unavailable"
+	// EmailAppAccountMissing: the mail app no longer holds the account
+	// behind {account}.
+	EmailAppAccountMissing Code = "email.app_account_missing"
+	// SettingsSignInRequired: the account {id} must be signed in from its
+	// form before it is saved (ADR 0028).
+	SettingsSignInRequired Code = "settings.sign_in_required"
 	// SkillsNotFound: no skill is named {name} (any more).
 	SkillsNotFound Code = "skills.not_found"
 	// SkillsDuplicate: a skill is already named {name}.
@@ -179,11 +227,16 @@ func Catalogue() []Code {
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
+		SettingsAccountIDInvalid, SettingsAccountIDTooLong, SettingsAccountExists, SettingsUnknownAccount,
+		SettingsUnknownAccountKind, SettingsAccountTestUnsupported, SettingsSignInRequired,
 		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth, MemoryNotFound,
 		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
 		TasksNotFound, TasksInvalid, NotesNotFound, NotesInvalid, NotesConflict,
 		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
 		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret,
+		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
+		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
+		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing,
 		KnowledgeRuntimeMissing, KnowledgeModelDownloadFailed, KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,

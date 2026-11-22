@@ -34,6 +34,8 @@ type manifestList []module.Manifest
 
 func (m manifestList) Manifests() []module.Manifest { return m }
 
+func (manifestList) Tester(string) module.AccountTester { return nil }
+
 type manifestModule struct{ m module.Manifest }
 
 func (x manifestModule) Manifest() module.Manifest { return x.m }

@@ -37,6 +37,8 @@ export type Section = (typeof SECTIONS)[number]
 
 export interface SettingsViewProps {
   initialSection?: Section
+  /** The module page shown first in the modules section. */
+  initialModule?: string
   /**
    * What a module adds below its generated form (composed by the app: the
    * settings import no other feature); nothing by default.
@@ -47,10 +49,15 @@ export interface SettingsViewProps {
 }
 
 /** Settings screen: secondary navigation and the current section. */
-export function SettingsView({ initialSection = 'general', renderModuleExtra, renderSkills }: SettingsViewProps) {
+export function SettingsView({
+  initialSection = 'general',
+  initialModule,
+  renderModuleExtra,
+  renderSkills,
+}: SettingsViewProps) {
   const { t, i18n } = useTranslation()
   const [section, setSection] = useState<Section>(initialSection)
-  const [moduleId, setModuleId] = useState<string | undefined>(undefined)
+  const [moduleId, setModuleId] = useState<string | undefined>(initialModule)
   const { settings, models, modules, failure, run, reload } = useSettings()
   const current = modules.find((m) => m.id === moduleId) ?? modules[0]
   const moduleName = (id: string) => {
@@ -139,6 +146,7 @@ export function SettingsView({ initialSection = 'general', renderModuleExtra, re
                   return error
                 }
               }}
+              onAccountsChanged={reload}
             >
               {renderModuleExtra?.(current.id)}
             </ModulePage>

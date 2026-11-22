@@ -1,0 +1,5 @@
+{"ok": true, "data": {"accounts": [
+  {"id": "5D1C2B7E-0F4A-4C9E-9B1D-3A8E6F2C4D10", "name": "iCloud", "addresses": ["alice@icloud.test", "alice@me.test"]},
+  {"id": "0B7E3C1A-2222-4D58-A0E2-000000000000", "name": "On My Mac", "addresses": []},
+  {"id": "9A4F6E21-7C3B-4D58-A0E2-6B9C1D3F5E87", "name": "Home", "addresses": ["Alice <alice@home.test>", "alice@home.test"]}
+]}}

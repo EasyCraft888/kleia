@@ -34,7 +34,14 @@
       "unknown_provider": "Le fournisseur « {{id}} » n'est pas configuré.",
       "keychain_unavailable": "Le trousseau du système a refusé la clé.",
       "invalid_config": "La configuration est invalide : vérifiez les champs signalés.",
-      "unknown_module": "Le module « {{id}} » n'existe pas."
+      "unknown_module": "Le module « {{id}} » n'existe pas.",
+      "account_id_invalid": "Lettres minuscules, chiffres et _ uniquement.",
+      "account_id_too_long": "{{max}} caractères au plus.",
+      "account_exists": "Un compte nommé « {{id}} » existe déjà.",
+      "unknown_account": "Le module « {{module}} » n’a pas de compte « {{id}} ».",
+      "unknown_account_kind": "Le type de compte « {{kind}} » n’existe pas.",
+      "account_test_unsupported": "Les comptes du module « {{module}} » ne peuvent pas être testés.",
+      "sign_in_required": "Connectez le compte « {{id}} » avant de l’enregistrer."
     },
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides."
@@ -105,6 +112,21 @@
       "disabled": "Le skill « {{name}} » est désactivé.",
       "unknown_resource": "Le skill « {{name}} » n’a pas de fichier « {{path}} ».",
       "context_exceeded": "Le skill « {{name}} » demande environ {{tokens}} tokens, plus que les {{remaining}} qui restent dans le contexte du modèle : il n’a pas été chargé."
+    },
+    "email": {
+      "no_account": "Aucun compte e-mail n’est configuré.",
+      "unknown_account": "Le compte e-mail « {{account}} » n’est pas configuré.",
+      "unreachable": "Le serveur de messagerie de « {{account}} » ne répond pas.",
+      "auth_failed": "Le serveur de messagerie de « {{account}} » a refusé les identifiants.",
+      "tls": "La connexion sécurisée au serveur de messagerie de « {{account}} » a échoué.",
+      "message_not_found": "Ce message n’existe plus sur le serveur.",
+      "invalid_message_id": "Cette référence de message n’est pas valide.",
+      "sign_in_denied": "La connexion de « {{account}} » a été refusée, ou n’autorise pas la lecture des e-mails.",
+      "sign_in_timeout": "La connexion de « {{account}} » n’a pas abouti à temps. Réessayez.",
+      "send_not_granted": "« {{account}} » n’a pas l’autorisation d’envoyer des e-mails. Reconnectez-le depuis ses réglages en autorisant l’envoi.",
+      "automation_denied": "Kleia n’a pas été autorisé à contrôler l’app de messagerie de « {{account}} ». Sur un Mac, autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Mail sous Kleia. Avec Outlook classique, choisissez Autoriser dans l’avertissement d’Outlook quand Kleia réessaie.",
+      "app_unavailable": "L’app de messagerie de « {{account}} » n’est pas disponible sur cet ordinateur.",
+      "app_account_missing": "L’app de messagerie ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages."
     }
   },
   "shell": {
@@ -276,7 +298,13 @@
       }
     },
     "kept_one": "{{count}} fichier conservé",
-    "kept_other": "{{count}} fichiers conservés"
+    "kept_other": "{{count}} fichiers conservés",
+    "from": "De",
+    "cc": "Cc",
+    "bcc": "Cci",
+    "recipientsHint": "Séparez les adresses par une virgule ou un point-virgule.",
+    "noRecipient": "L'email n'a aucun destinataire : ajoutez au moins une adresse.",
+    "replyTo": "En réponse à {{original}}"
   },
   "notifications": {
     "title": "Notifications",
@@ -501,6 +529,26 @@
         "confirm": "Changer et réindexer",
         "cancel": "Annuler"
       }
+    },
+    "accounts": {
+      "title": "Comptes",
+      "empty": "Aucun compte pour l’instant.",
+      "add": "Ajouter un compte",
+      "edit": "Modifier",
+      "remove": "Supprimer",
+      "addTitle": "Ajouter un compte",
+      "editTitle": "Modifier le compte « {{id}} »",
+      "name": "Nom",
+      "nameHint": "Lettres minuscules, chiffres et _, {{max}} caractères au plus. Il apparaît dans vos conversations.",
+      "nameFixed": "Ce nom apparaît dans vos conversations et ne pourra plus être changé ; pour renommer, supprimez le compte puis ajoutez-le à nouveau.",
+      "kind": "Type",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "test": "Tester la connexion",
+      "testing": "Test en cours…",
+      "succeeded": "Connexion réussie.",
+      "removeQuestion": "Supprimer le compte « {{id}} » ?",
+      "removeConsequence": "Son mot de passe est effacé du trousseau du système. Les messages de ce compte cités dans vos conversations ne s’ouvriront plus, même si vous ajoutez à nouveau un compte du même nom."
     }
   },
   "modules": {
@@ -515,6 +563,101 @@
     },
     "knowledge": {
       "name": "Recherche sémantique"
+    },
+    "email": {
+      "name": "E-mails",
+      "kinds": {
+        "imap_smtp": {
+          "label": "Serveur de messagerie (IMAP et SMTP)",
+          "fields": {
+            "username": "Identifiant",
+            "password": "Mot de passe",
+            "address": "Adresse e-mail",
+            "imap": "IMAP",
+            "smtp": "SMTP",
+            "host": "Serveur",
+            "port": "Port",
+            "security": "Sécurité",
+            "sentMailbox": "Dossier des envoyés",
+            "savesSentCopy": "Le serveur enregistre les e-mails envoyés",
+            "help": {
+              "sentMailbox": "Là où une copie de chaque e-mail envoyé est enregistrée quand le serveur ne désigne aucun dossier comme Envoyés. Le nom doit correspondre exactement ; le dossier n'est jamais créé.",
+              "savesSentCopy": "À activer quand le serveur de messagerie garde déjà une copie de ce qu'il envoie, comme Gmail : Kleia n'en enregistre alors aucune, pour éviter un doublon."
+            }
+          }
+        },
+        "gmail": {
+          "label": "Gmail",
+          "connect": "Se connecter avec Google",
+          "connected": "Connecté en tant que {{address}}",
+          "signInAgain": "Se reconnecter",
+          "pick": "Compte à utiliser",
+          "fields": {
+            "clientId": "ID client",
+            "clientsecret": "Code secret du client",
+            "address": "Compte Google",
+            "refreshtoken": "Jeton d’actualisation",
+            "help": {
+              "clientId": "L’ID du client OAuth « Application de bureau » créé dans votre console Google Cloud. La page « Gmail » du guide, dans l’Aide, explique comment.",
+              "address": "Rempli par Google à la connexion : l’adresse du compte choisi dans le navigateur."
+            }
+          }
+        },
+        "outlook": {
+          "label": "Outlook",
+          "connect": "Se connecter avec Microsoft",
+          "connected": "Connecté en tant que {{address}}",
+          "signInAgain": "Se reconnecter",
+          "pick": "Compte à utiliser",
+          "fields": {
+            "clientId": "ID client",
+            "tenant": "Locataire",
+            "address": "Compte Microsoft",
+            "refreshtoken": "Jeton d’actualisation",
+            "help": {
+              "clientId": "L’ID d’application (client) de l’application inscrite dans votre centre d’administration Microsoft Entra. La page « Outlook » du guide, dans l’Aide, explique comment.",
+              "tenant": "Laissez « common » pour vous connecter avec n’importe quel compte Microsoft professionnel, scolaire ou personnel ; indiquez le locataire de votre organisation seulement s’il l’exige.",
+              "address": "Rempli par Microsoft à la connexion : l’adresse du compte choisi dans le navigateur."
+            }
+          }
+        },
+        "apple_mail": {
+          "label": "Apple Mail",
+          "connect": "Se connecter à Mail",
+          "permission": "Mail va s’ouvrir et macOS va demander si Kleia peut le contrôler",
+          "connected": "Connecté au compte Mail {{address}}",
+          "signInAgain": "Se reconnecter à Mail",
+          "pick": "Compte Mail à utiliser",
+          "fields": {
+            "address": "Compte Mail",
+            "appAccount": "Identifiant du compte Mail",
+            "help": {
+              "address": "Rempli à la connexion à Mail : l’adresse du compte Mail choisi."
+            }
+          }
+        },
+        "outlook_classic": {
+          "label": "Outlook (classique, Windows)",
+          "connect": "Se connecter à Outlook",
+          "permission": "Outlook peut avertir qu’un programme tente d’y accéder : choisissez Autoriser pour que Kleia puisse lire et envoyer votre courrier",
+          "connected": "Connecté au compte Outlook {{address}}",
+          "signInAgain": "Se reconnecter à Outlook",
+          "pick": "Compte Outlook à utiliser",
+          "fields": {
+            "address": "Compte Outlook",
+            "appAccount": "Identifiant du compte Outlook",
+            "help": {
+              "address": "Rempli à la connexion à Outlook : l’adresse du compte Outlook choisi."
+            }
+          }
+        }
+      },
+      "accounts": {
+        "checks": {
+          "read": "Lecture (IMAP)",
+          "send": "Envoi (SMTP)"
+        }
+      }
     }
   },
   "form": {
@@ -723,5 +866,28 @@
       "resource": "Lecture de {{path}} du skill {{name}}",
       "imported": "(importé : contenu externe)"
     }
+  },
+  "email": {
+    "refresh": "Actualiser",
+    "back": "Retour",
+    "unread": "Non lu",
+    "hasAttachments": "Pièces jointes",
+    "empty": "La boîte de réception est vide.",
+    "noAccount": "Aucun compte e-mail n’est configuré.",
+    "noAccountHint": "Ajoutez un compte dans Réglages › Modules › E-mails. La page « {{page}} » du guide utilisateur, dans l’Aide, donne les détails.",
+    "openSettings": "Ouvrir les réglages e-mail",
+    "configurationPage": "Configuration",
+    "someFailed": "Certains comptes n’ont pas répondu.",
+    "allFailed": "Aucun compte n’a répondu.",
+    "accountFailure": "{{account}} : {{error}}",
+    "from": "De",
+    "to": "À",
+    "cc": "Cc",
+    "date": "Date",
+    "account": "Compte",
+    "attachments": "Pièces jointes",
+    "frameTitle": "Contenu du message",
+    "remoteNotLoaded": "Le contenu distant n’est pas chargé.",
+    "truncated": "Ce message est trop long : seul son début est affiché."
   }
 }

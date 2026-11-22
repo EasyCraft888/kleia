@@ -28,7 +28,19 @@ func Marshal(s ports.Settings) ([]byte, error) {
 				return nil, fmt.Errorf("yamlconfig : modules.%s : %w", id, err)
 			}
 			enabled := m.Enabled
-			f.Modules[id] = moduleFile{Enabled: &enabled, Config: cfg}
+			mf := moduleFile{Enabled: &enabled, Config: cfg}
+			for _, accID := range sortedKeys(m.Accounts) {
+				a := m.Accounts[accID]
+				accCfg, err := fromJSON(a.Config)
+				if err != nil {
+					return nil, fmt.Errorf("yamlconfig : modules.%s.accounts.%s : %w", id, accID, err)
+				}
+				if mf.Accounts == nil {
+					mf.Accounts = map[string]accountFile{}
+				}
+				mf.Accounts[accID] = accountFile{Kind: a.Kind, Stamp: a.Stamp, Config: accCfg}
+			}
+			f.Modules[id] = mf
 		}
 	}
 	if len(s.Plugins) > 0 {

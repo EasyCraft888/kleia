@@ -1,0 +1,10 @@
+{
+ "ok": true,
+ "data": {
+  "from": "Bob <bob@example.test>",
+  "subject": "Lunch on Friday",
+  "date": "2026-11-20T10:00:00.000Z",
+  "messageId": "lunch-3@example.test",
+  "headers": "From: Bob <bob@example.test>\nSubject: Lunch on Friday\nMessage-ID: <lunch-3@example.test>\nIn-Reply-To: <lunch-2@example.test>\nReferences: <lunch-1@example.test>\n <lunch-2@example.test>\n"
+ }
+}

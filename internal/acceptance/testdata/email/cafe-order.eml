@@ -1,0 +1,30 @@
+From: =?ISO-8859-1?Q?Zo=E9_Martin?= <zoe@example.test>
+To: Alice <alice@example.test>
+Cc: Bob <bob@example.test>
+Subject: =?ISO-8859-1?Q?Order_for_the_caf=E9?=
+Date: Thu, 19 Nov 2026 08:30:00 +0000
+Message-ID: <cafe-order@example.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed"
+
+--mixed
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=ISO-8859-1
+Content-Transfer-Encoding: quoted-printable
+
+The cr=E8me br=FBl=E9e order is attached.
+--alt
+Content-Type: text/html; charset=ISO-8859-1
+Content-Transfer-Encoding: quoted-printable
+
+<p>The cr=E8me br=FBl=E9e order is attached.</p>
+--alt--
+--mixed
+Content-Type: application/pdf; name="order.pdf"
+Content-Disposition: attachment; filename="order.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQKJSBvcmRlciBmb3IgdGhlIGNhZmUK
+--mixed--

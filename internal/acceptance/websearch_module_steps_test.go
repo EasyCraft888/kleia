@@ -135,13 +135,8 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 	})
 
 	// Actions.
-	sc.Step(`^the user asks Kleia "([^"]+)"$`, func(ctx context.Context, text string) error {
-		w, err := moduleWorld()
-		if err != nil {
-			return err
-		}
-		return w.send(ctx, text)
-	})
+	// "the user asks Kleia" is shared with the email scenarios: see
+	// initEmailTools.
 	sc.Step(`^the user already exchanged a message with Kleia$`, func(ctx context.Context) error {
 		w, err := moduleWorld()
 		if err != nil {

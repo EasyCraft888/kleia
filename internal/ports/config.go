@@ -51,6 +51,14 @@ func (s Settings) Clone() Settings {
 	out.Modules = make(map[string]ModuleConfig, len(s.Modules))
 	for k, m := range s.Modules {
 		m.Config = append(json.RawMessage(nil), m.Config...)
+		if m.Accounts != nil {
+			accounts := make(map[string]AccountConfig, len(m.Accounts))
+			for id, a := range m.Accounts {
+				a.Config = append(json.RawMessage(nil), a.Config...)
+				accounts[id] = a
+			}
+			m.Accounts = accounts
+		}
 		out.Modules[k] = m
 	}
 	out.Plugins = make(map[string]PluginConfig, len(s.Plugins))
@@ -95,6 +103,20 @@ type ProviderConfig struct {
 type ModuleConfig struct {
 	Enabled bool
 	Config  json.RawMessage
+	// Accounts are the module's accounts, by id (ADR 0019).
+	Accounts map[string]AccountConfig
+}
+
+// AccountConfig is one account of a module (ADR 0019): its kind, and its
+// configuration as validated against the kind's schema. Secret fields are
+// never in it.
+type AccountConfig struct {
+	Kind string
+	// Stamp tells this account apart from an earlier one of the same id: it
+	// is set when the settings add the account and kept on update; an
+	// account written by hand has none (ADR 0019).
+	Stamp  string
+	Config json.RawMessage
 }
 
 // PluginConfig est la configuration d'un plugin installé.

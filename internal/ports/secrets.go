@@ -6,6 +6,11 @@ import (
 	"regexp"
 )
 
+// ErrSecretNotFound is wrapped by a Secrets adapter whose store holds no
+// secret under the reference, so that a caller tells a missing secret from
+// a store that fails.
+var ErrSecretNotFound = errors.New("secret not found")
+
 // Secrets est le port du coffre-fort. Les secrets se lisent par référence :
 // la configuration ne contient jamais de clé en clair.
 //
@@ -15,10 +20,6 @@ import (
 type Secrets interface {
 	Get(ctx context.Context, ref SecretRef) (string, error)
 }
-
-// ErrSecretNotFound is returned when the secret is neither in the keychain
-// nor in the environment.
-var ErrSecretNotFound = errors.New("secret not found")
 
 // SecretRef référence un secret du coffre-fort (ex. « provider/anthropic »).
 type SecretRef string

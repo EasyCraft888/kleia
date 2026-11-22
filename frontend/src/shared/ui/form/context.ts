@@ -4,6 +4,8 @@ export interface SchemaFormContext {
   secrets: Record<string, boolean>
   /** Label of a field: a locale key for a built-in module, else as given. */
   label: (name: string, fallback: string) => string
+  /** Help of a field, from the locale (<labelKey>.help.<field>), if any. */
+  help?: (name: string) => string | undefined
 }
 
 /** JSON pointer of a field from its RJSF path. */

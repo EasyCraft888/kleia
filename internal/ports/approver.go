@@ -43,6 +43,9 @@ type ApprovalRequest struct {
 	// Schema is the tool's InputSchema: without a dedicated view, the user
 	// edits the arguments in a form generated from it (ADR 0009).
 	Schema json.RawMessage
+	// Details are what the tool resolved for the user to see, beyond the
+	// arguments (the sender address of an email). Shown, never journaled.
+	Details map[string]string
 }
 
 // Verdict est la réponse de l'utilisateur.
