@@ -134,16 +134,23 @@ func initPlugins(sc *godog.ScenarioContext) {
 	var w *pluginWorld
 	var hw *hostWorld
 	var sw *signatureWorld
+	var lw *lifeWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		w = &pluginWorld{}
 		hw = &hostWorld{}
 		sw = &signatureWorld{}
+		lw = &lifeWorld{}
 		return ctx, nil
 	})
 	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
 		if hw != nil && hw.plugin != nil {
 			if cerr := hw.plugin.Close(context.Background()); err == nil {
 				err = cerr
+			}
+		}
+		if lw != nil && lw.sup != nil {
+			if serr := lw.sup.Shutdown(context.Background()); err == nil {
+				err = serr
 			}
 		}
 		return ctx, err
@@ -331,5 +338,6 @@ func initPlugins(sc *godog.ScenarioContext) {
 	sc.Step(`^the plugin fails to instantiate with an unresolved import$`, func() error {
 		return unresolved(hw.startErr)
 	})
+	registerLifecycle(sc, func() *lifeWorld { return lw })
 	registerSignature(sc, func() *signatureWorld { return sw })
 }

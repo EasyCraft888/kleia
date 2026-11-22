@@ -85,6 +85,7 @@ export default withMermaid(
               { text: '0008 – English as the repository language', link: '/adr/0008-english-repository-language' },
               { text: '0009 – Generated forms from JSON Schema', link: '/adr/0009-generated-forms-json-schema' },
               { text: '0010 – i18next for translations', link: '/adr/0010-i18n-library' },
+              { text: '0011 – Wasm plugin crash', link: '/adr/0011-wasm-plugin-crash' },
               { text: '0012 – Plugin acceptance marker', link: '/adr/0012-plugin-acceptance-marker' },
               { text: '0013 – Plugin archive format', link: '/adr/0013-plugin-archive' },
               { text: '0014 – Wasm host ABI', link: '/adr/0014-wasm-host-abi' },

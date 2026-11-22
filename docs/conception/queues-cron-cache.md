@@ -11,7 +11,7 @@ so they need no cache. Decisions made with the user:
 - Missed runs: **per-schedule setting** (`skip` | `run_once` | `run_all`), default `run_once`.
 
 ## Steps
-1. **ADR 0011** (English): queue + scheduler + cache decision; add row in `docs/adr/README.md` and sidebar in `docs/.vitepress/config.mts`.
+1. **ADR** (English, next free number — 0011 is the wasm plugin crash): queue + scheduler + cache decision; add row in `docs/adr/README.md` and sidebar in `docs/.vitepress/config.mts`.
 2. **Ports** (`internal/ports/jobs.go`, stdlib only): `JobQueue` (Enqueue, Claim, Ack, Fail, Park/Resume, Stats), `ScheduleStore` (CRUD, due), `Job`/`Schedule` types. Update `TestSevenPorts` in `ports_test.go` (rename, add names).
 3. **SQLite adapter** (`internal/adapters/sqlite/jobs.go`): `OpenJobs` reusing `open()` (`db.go:29`) with its own `jobsMigrations`; tables `jobs`, `schedules`. Claim via single `UPDATE ... RETURNING` (no pool limit exists, so serialize claims). Times as unix-nanos (`nanos`/`fromNanos`). Add jobs.db path to `appdirs.Dirs` and `Protected()`.
 4. **Domain worker + scheduler** (`internal/domain/jobs`): named queues, concurrency limit, retry with backoff, visibility timeout to recover jobs claimed before a crash; scheduler loop computes next fire with robfig parser, enqueues into queues, applies the missed-run policy on startup. Injected clock for tests.

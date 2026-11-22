@@ -17,11 +17,14 @@ const (
 	// NotifyValidationPending: an action waits for the user's validation;
 	// params tool.
 	NotifyValidationPending = "validation.pending"
+	// NotifyPluginFailed: the plugin lost its instance three times in a row;
+	// param id.
+	NotifyPluginFailed = "plugin.failed"
 )
 
 // NotificationCodes lists the notification codes.
 func NotificationCodes() []string {
-	return []string{NotifyBudgetExceeded, NotifyValidationPending}
+	return []string{NotifyBudgetExceeded, NotifyValidationPending, NotifyPluginFailed}
 }
 
 // Notification est une notification : un code et ses paramètres, jamais de

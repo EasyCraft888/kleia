@@ -253,6 +253,12 @@
           "body": "{{tool}} attend votre réponse",
           "native": "Une action attend votre validation."
         }
+      },
+      "plugin": {
+        "failed": {
+          "title": "Plugin arrêté",
+          "body": "{{id}} s'est arrêté après trois échecs."
+        }
       }
     },
     "unknown": "Notification ({{code}})"
