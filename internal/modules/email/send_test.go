@@ -16,7 +16,8 @@ import (
 
 // fakeSender records what it is asked to send.
 type fakeSender struct {
-	err error
+	err  error
+	copy []byte // the copy the receipt carries
 
 	mu     sync.Mutex
 	drafts []email.Draft
@@ -29,7 +30,7 @@ func (s *fakeSender) Send(_ context.Context, d email.Draft) (email.Receipt, erro
 	if s.err != nil {
 		return email.Receipt{}, s.err
 	}
-	return email.Receipt{MessageIDHeader: "<id@mail.test>"}, nil
+	return email.Receipt{MessageIDHeader: "<id@mail.test>", Copy: s.copy}, nil
 }
 
 // sendWorld is a world whose accounts send through one fake sender.

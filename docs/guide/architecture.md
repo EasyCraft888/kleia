@@ -93,6 +93,25 @@ When the tool ran with arguments that differ in value from the proposal,
 the Command marks the result `Edited` and the model is told, with the
 arguments the tool ran with ([ADR 0016](../adr/0016-edited-arguments-reported-to-the-model.md)).
 
+The journal step records metadata only
+([ADR 0018](../adr/0018-tool-warnings-in-the-journal.md)): `ArgsDigest` is
+`sha256:` and the hex SHA-256 of the executed arguments in canonical JSON,
+never their content, and a successful call keeps the warning codes its
+handler returned (`command.Output.Warnings`, `<module>.<code>`; anything
+else becomes `command.invalid_warning`). The core does not add the warnings
+to the model's text: the handler's own result tells it.
+
+The email module reads through `email.Mailbox`, which never changes the
+server, sends through `email.Sender`, and saves the copy of what it sent
+through `email.SentFolder`, the only port that writes to a mailbox
+([ADR 0017](../adr/0017-sent-copy.md)). The SMTP adapter composes the
+message once and returns, in `email.Receipt.Copy`, the copy: the message
+as sent plus its `Bcc` header. `email.send` saves it after a successful
+send, within `min(20 s, tool deadline − 2 s)`, unless the account's
+`smtp.savesSentCopy` says the server keeps its own; a failed copy keeps the
+call a success, tells the model `sentCopy: failed` with the reason, and
+journals `email.sent_copy_failed`.
+
 The security core governs the tool calls the model initiates. A module's
 panel is the user's own act: it reads through the module's use case
 (`email.Inbox` for the Emails panel, bound as `wails.EmailService`), outside
@@ -214,8 +233,10 @@ view, are forms generated from JSON Schema
   (`registry.UnregisterPrefix`) when it is switched off.
 - Built-in module labels are locale keys `modules.<id>.fields.<field>`;
   the fields of an account kind use `modules.<id>.kinds.<kind>.fields.<field>`
-  and its name `modules.<id>.kinds.<kind>.label`. Plugin labels are shown as
-  their manifest gives them.
+  and its name `modules.<id>.kinds.<kind>.label`. The help shown under a
+  field, when it exists, is `<prefix>.help.<field>` beside its label
+  (`modules.email.kinds.imap_smtp.fields.help.savesSentCopy`). Plugin labels
+  are shown as their manifest gives them.
 
 ## Organisation du dépôt
 

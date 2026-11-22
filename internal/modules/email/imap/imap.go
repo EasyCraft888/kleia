@@ -1,10 +1,13 @@
-// Package imap is the read-only IMAP adapter of the email.Mailbox port.
+// Package imap is the IMAP adapter of the email.Mailbox and
+// email.SentFolder ports.
 //
 // Every call opens its own connection, encrypted by implicit TLS or by
 // STARTTLS, never in plaintext, logs in with the password read from the
-// secret store for that call, opens the mailbox with EXAMINE, fetches with
-// BODY.PEEK, and logs out. The server's state is never changed: no message
-// is marked read, moved or deleted. Subjects and bodies are never logged.
+// secret store for that call, and logs out. Mailbox never changes the
+// server's state: it opens mailboxes with EXAMINE and fetches with
+// BODY.PEEK; no message is marked read, moved or deleted. SentFolder is the
+// adapter's only write (ADR 0017): one APPEND of the copy of a sent email to
+// the Sent folder, never a CREATE. Subjects and bodies are never logged.
 package imap
 
 import (

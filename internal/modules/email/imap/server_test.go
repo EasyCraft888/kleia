@@ -11,6 +11,7 @@ import (
 	"crypto/x509/pkix"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"math/big"
 	"net"
@@ -81,6 +82,28 @@ type fakeServer struct {
 	logins  atomic.Int32
 	// loginErr, when set, is what the server answers to LOGIN.
 	loginErr atomic.Pointer[imap.Error]
+	// refuseAppend, when set, answers NO to every APPEND.
+	refuseAppend atomic.Bool
+	// wire is every byte the server read and wrote (imapserver DebugWriter).
+	wire lockedBuffer
+}
+
+// lockedBuffer is a bytes.Buffer safe for the server's goroutines.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 type serverMode int
@@ -89,6 +112,9 @@ const (
 	modeTLS serverMode = iota
 	modeStartTLS
 	modePlain
+	// modeTLSDropLogout is modeTLS whose server drops the connection,
+	// unanswered, when it reads LOGOUT.
+	modeTLSDropLogout
 )
 
 func newServer(t *testing.T, mode serverMode) *fakeServer {
@@ -109,8 +135,9 @@ func newServer(t *testing.T, mode serverMode) *fakeServer {
 			}
 			return &recordingSession{SessionIMAP4rev2: sess, fs: fs}, nil, nil
 		},
-		Caps:   imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapIMAP4rev2: {}},
-		Logger: log.New(discard{}, "", 0),
+		Caps:        imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapIMAP4rev2: {}},
+		Logger:      log.New(discard{}, "", 0),
+		DebugWriter: &fs.wire,
 	}
 	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
@@ -119,6 +146,11 @@ func newServer(t *testing.T, mode serverMode) *fakeServer {
 	switch mode {
 	case modeTLS:
 		ln = tls.NewListener(ln, tlsConfig)
+	case modeTLSDropLogout:
+		// The wrapped connection is no *tls.Conn to imapserver: it is
+		// encrypted all the same.
+		ln = dropLogoutListener{tls.NewListener(ln, tlsConfig)}
+		opts.InsecureAuth = true
 	case modeStartTLS:
 		opts.TLSConfig = tlsConfig
 	case modePlain:
@@ -210,6 +242,9 @@ func (s *recordingSession) Move(w *imapserver.MoveWriter, set imap.NumSet, dest 
 
 func (s *recordingSession) Append(mailbox string, r imap.LiteralReader, o *imap.AppendOptions) (*imap.AppendData, error) {
 	s.fs.record("APPEND")
+	if s.fs.refuseAppend.Load() {
+		return nil, &imap.Error{Type: imap.StatusResponseTypeNo, Code: imap.ResponseCodeOverQuota, Text: "secret server text"}
+	}
 	return s.SessionIMAP4rev2.Append(mailbox, r, o)
 }
 
@@ -220,6 +255,29 @@ func (s *recordingSession) Fetch(w *imapserver.FetchWriter, set imap.NumSet, o *
 		}
 	}
 	return s.SessionIMAP4rev2.Fetch(w, set, o)
+}
+
+// dropLogoutListener accepts connections that close, unanswered, when the
+// client sends LOGOUT.
+type dropLogoutListener struct{ net.Listener }
+
+func (l dropLogoutListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return dropLogoutConn{c}, nil
+}
+
+type dropLogoutConn struct{ net.Conn }
+
+func (c dropLogoutConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if bytes.Contains(bytes.ToUpper(p[:n]), []byte(" LOGOUT")) {
+		_ = c.Close()
+		return 0, io.EOF
+	}
+	return n, err
 }
 
 type discard struct{}

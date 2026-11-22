@@ -4,20 +4,24 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
-	"unicode/utf8"
 
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// digestLength est la longueur maximale, en caractères, du résumé des
-// arguments enregistré dans le journal.
-const digestLength = 200
+// InvalidWarning replaces, in the journal, a handler's warning that is not a
+// code (ADR 0018).
+const InvalidWarning = "command.invalid_warning"
+
+// warningCode is the form of a warning: "<module>.<code>", lowercase.
+var warningCode = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`)
 
 // Execute exécute l'outil. Les étapes se déroulent toujours dans cet ordre :
 //
@@ -276,6 +280,9 @@ func (e *execution) record(ctx context.Context, res Result) error {
 		Outcome:      outcome(res.Status, e.ran),
 		Duration:     time.Since(e.start),
 	}
+	if res.Status == StatusSuccess {
+		entry.Warnings = warnings(res.Output.Warnings)
+	}
 	if e.cmd.core.debug {
 		detail, err := json.Marshal(struct {
 			Args   json.RawMessage `json:"args"`
@@ -312,14 +319,29 @@ func outcome(s Status, ran bool) ports.Outcome {
 	}
 }
 
-// digest résume les arguments pour le journal : JSON compacté et tronqué.
+// digest is what the journal keeps of the executed arguments (ADR 0018):
+// "sha256:" and the hex SHA-256 of their canonical JSON (compact, keys
+// sorted), never their content.
 func digest(args json.RawMessage) string {
-	s := string(compactOr(args))
-	if utf8.RuneCountInString(s) <= digestLength {
-		return s
+	sum := sha256.Sum256(compactOr(args))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// warnings are the handler's warnings as the journal keeps them: codes only,
+// anything else replaced by InvalidWarning (ADR 0018).
+func warnings(in []string) []string {
+	if len(in) == 0 {
+		return nil
 	}
-	runes := []rune(s)
-	return string(runes[:digestLength]) + "…"
+	out := make([]string, len(in))
+	for i, w := range in {
+		if warningCode.MatchString(w) {
+			out[i] = w
+		} else {
+			out[i] = InvalidWarning
+		}
+	}
+	return out
 }
 
 func compactJSON(raw json.RawMessage) ([]byte, error) {

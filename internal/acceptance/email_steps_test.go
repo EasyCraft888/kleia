@@ -67,7 +67,8 @@ type emailWorld struct {
 	server   *imapserver.Server
 	listener net.Listener
 	logins   atomic.Int32
-	unseen   uint32 // unread messages appended by the scenario
+	unseen   uint32      // unread messages appended by the scenario
+	folders  imapFolders // the Sent folder fixtures (E10-11)
 
 	// What the adapter is given.
 	account email.Account
@@ -295,9 +296,9 @@ func (w *emailWorld) start(kind serverKind) error {
 			if !ok {
 				return nil, nil, errors.New("imapmemserver session without IMAP4rev2")
 			}
-			return &countingSession{SessionIMAP4rev2: sess, logins: &w.logins}, nil, nil
+			return &countingSession{SessionIMAP4rev2: sess, logins: &w.logins, folders: &w.folders}, nil, nil
 		},
-		Caps:   imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapIMAP4rev2: {}},
+		Caps:   w.folders.caps(),
 		Logger: log.New(discard{}, "", 0),
 	}
 	var ln net.Listener
@@ -339,14 +340,24 @@ func (w *emailWorld) close() error {
 
 // countingSession counts the logins the server receives: a refused
 // connection must not have sent the password.
+//
+// It also records what the server is asked to write — every APPEND and
+// CREATE — and, when the scenario marks mailboxes with a special use, lists
+// them with their attributes (E10-11, see imapFolders).
 type countingSession struct {
 	imapserver.SessionIMAP4rev2
-	logins *atomic.Int32
+	logins  *atomic.Int32
+	folders *imapFolders
+	user    string
 }
 
 func (s *countingSession) Login(username, password string) error {
 	s.logins.Add(1)
-	return s.SessionIMAP4rev2.Login(username, password) //nolint:wrapcheck // the server maps its own errors
+	if err := s.SessionIMAP4rev2.Login(username, password); err != nil {
+		return err //nolint:wrapcheck // the server maps its own errors
+	}
+	s.user = username
+	return nil
 }
 
 type discard struct{}

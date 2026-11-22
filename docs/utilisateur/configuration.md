@@ -111,6 +111,8 @@ The email module reads and sends with several accounts at once. Add them in
   remove it and add it again. The other fields are the account's username,
   password, email address, and its IMAP (reading) and SMTP (sending)
   servers, with the usual ports by default.
+- **Sent folder** and **The server saves sent emails** decide where the
+  copy of each email you send goes (see [Copy of sent emails](#copy-of-sent-emails)).
 - **Test the connection** checks the account as typed, before you save it:
   one line for the reading side (IMAP), one for the sending side (SMTP).
   It stores nothing and never sends an email; saving does not require it.
@@ -143,10 +145,12 @@ modules:
             host: imap.example.com
             port: 993
             security: tls   # or starttls
+            sentMailbox: Sent   # where the copy goes when the server marks no Sent folder
           smtp:
             host: smtp.example.com
             port: 465
             security: tls   # or starttls (usually port 587)
+            savesSentCopy: false   # true when the server keeps its own copy (Gmail)
 ```
 
 - `address` and the `smtp` section are required: the address is the sender
@@ -162,6 +166,31 @@ modules:
   accounts keep working.
 - An account added from the settings also has a `stamp`, written by Kleia:
   leave it as it is. An account written by hand has none.
+
+### Copy of sent emails
+
+After an email is sent, Kleia saves a copy of it, marked as read, in the
+account's Sent folder on the IMAP server: the email as it left, plus its
+Bcc recipients, which only you see.
+
+- The Sent folder is the one your server marks as such. A server that marks
+  none gets the folder named by `sentMailbox` (**Sent folder**; `Sent` by
+  default), matched exactly, capitals and accents included. A missing folder
+  is never created.
+- Some servers already keep a copy of what they send. Gmail does: set
+  `savesSentCopy: true` (**The server saves sent emails**), or each email
+  appears twice in your Sent mail.
+
+  ```yaml
+  smtp:
+    host: smtp.gmail.com
+    port: 465
+    security: tls
+    savesSentCopy: true
+  ```
+
+- If the copy cannot be saved (folder missing, server full or unreachable),
+  the email is still sent: the assistant tells you the copy failed, and why.
 
 ## The settings screen
 

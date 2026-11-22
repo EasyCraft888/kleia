@@ -119,7 +119,7 @@ func (s *Sender) Send(ctx context.Context, d email.Draft) (email.Receipt, error)
 	if err != nil {
 		return email.Receipt{}, err
 	}
-	msg, id, err := compose(d, s.now())
+	msg, copied, id, err := compose(d, s.now())
 	if err != nil {
 		return email.Receipt{}, err
 	}
@@ -140,7 +140,7 @@ func (s *Sender) Send(ctx context.Context, d email.Draft) (email.Receipt, error)
 		return email.Receipt{}, err
 	}
 	_ = c.Quit() // the message is accepted: the end of the session is not an error
-	return email.Receipt{MessageIDHeader: id}, nil
+	return email.Receipt{MessageIDHeader: id, Copy: copied}, nil
 }
 
 // check validates the draft and returns its envelope. The sender is the

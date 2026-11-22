@@ -30,8 +30,9 @@ toujours « à confirmer » tant que vous n'avez rien changé.
 - The window shows the address the email leaves from. With several accounts,
   the assistant must name one; with a single account, it is filled in for
   you.
-- Depending on your provider, a copy of the email sent may not appear in your
-  Sent folder.
+- Once sent, a copy of the email is saved in your Sent folder, with its Bcc
+  recipients. If that copy fails, the email is still sent and the assistant
+  tells you why (see [Copy of sent emails](configuration.md#copy-of-sent-emails)).
 
 ## Accepter ou refuser
 

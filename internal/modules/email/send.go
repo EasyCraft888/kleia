@@ -54,7 +54,9 @@ func (sendTool) Spec() command.Spec {
 		Name: ToolSend,
 		Description: "Send a plain-text email from one of the user's email accounts; the sender is the account's address. " +
 			"The user approves every email before it leaves. " +
-			`The result is {"sent": true, "recipients": n, "messageId": "<...>"}. ` +
+			`The result is {"sent": true, "recipients": n, "messageId": "<...>", "sentCopy": "saved"|"skipped"|"failed", "sentCopyError": "..."}: ` +
+			"sentCopy tells whether the user's copy was saved in the account's Sent folder (skipped: the account's server keeps it itself); " +
+			"when it failed, sentCopyError says why, and the email was still sent: never send it again for that. " +
 			"If the call times out, the outcome is unknown: the email may have been sent; never send it again without asking the user.",
 		InputSchema: json.RawMessage(sendSchema),
 		View:        ViewDraft,
@@ -112,7 +114,22 @@ type sentJSON struct {
 	Sent       bool   `json:"sent"`
 	Recipients int    `json:"recipients"`
 	MessageID  string `json:"messageId"`
+	// SentCopy is the outcome of the copy to the Sent folder.
+	SentCopy string `json:"sentCopy"`
+	// SentCopyError says why the copy failed, in English, for the model.
+	SentCopyError string `json:"sentCopyError,omitempty"`
 }
+
+// Outcomes of the copy to the Sent folder (sentJSON.SentCopy).
+const (
+	SentCopySaved   = "saved"
+	SentCopySkipped = "skipped"
+	SentCopyFailed  = "failed"
+)
+
+// WarningSentCopyFailed is journaled when a sent email's copy failed
+// (ADR 0018).
+const WarningSentCopyFailed = "email.sent_copy_failed"
 
 // Run sends the approved email, once: it never retries.
 func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output, error) {
@@ -151,7 +168,18 @@ func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 		}
 		return command.Output{}, toolError(ToolSend, err)
 	}
-	return output(ToolSend, sentJSON{Sent: true, Recipients: n, MessageID: receipt.MessageIDHeader})
+	res := sentJSON{Sent: true, Recipients: n, MessageID: receipt.MessageIDHeader, SentCopy: SentCopySkipped}
+	if !a.sent.byServer {
+		res.SentCopy, res.SentCopyError = SentCopySaved, t.in.saveSentCopy(ctx, a, receipt.Copy)
+		if res.SentCopyError != "" {
+			res.SentCopy = SentCopyFailed
+		}
+	}
+	out, err := output(ToolSend, res)
+	if res.SentCopy == SentCopyFailed {
+		out.Warnings = []string{WarningSentCopyFailed}
+	}
+	return out, err
 }
 
 // sendMargin is how long before the tool's deadline the send gives up. The

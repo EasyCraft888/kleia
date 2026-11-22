@@ -49,6 +49,9 @@ type Receipt struct {
 	// MessageIDHeader is the Message-ID header of the sent message, angle
 	// brackets included (RFC 5322).
 	MessageIDHeader string
+	// Copy is the message as sent, plus its Bcc header: the sender's own
+	// copy, saved in the Sent folder, never sent.
+	Copy []byte
 }
 
 // Errors of the Sender port. Implementations wrap them with %w.

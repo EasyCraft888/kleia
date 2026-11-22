@@ -70,7 +70,7 @@ func TestPrepareRunsBeforeTheApproval(t *testing.T) {
 	if calls := h.Calls(); string(calls[0]) != `{"path":"filled.txt"}` {
 		t.Errorf("run with %s", calls[0])
 	}
-	if entry := e.lastEntry(t); entry.ArgsDigest != `{"path":"filled.txt"}` {
+	if entry := e.lastEntry(t); entry.ArgsDigest != sha(`{"path":"filled.txt"}`) {
 		t.Errorf("journaled %s", entry.ArgsDigest)
 	}
 }

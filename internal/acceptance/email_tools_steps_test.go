@@ -47,8 +47,9 @@ type toolAccount struct {
 	user     *imapmemserver.User // nil: the account's server is unreachable
 	port     int
 	unseen   uint32
-	address  string // the sender address; the username when the scenario names none
-	smtpPort int    // the SMTP server; a closed port when the scenario sends nothing
+	address  string       // the sender address; the username when the scenario names none
+	smtpPort int          // the SMTP server; a closed port when the scenario sends nothing
+	sent     sentCopyArgs // the Sent folder settings (E10-11)
 }
 
 // plannedCall is a tool call the model makes, one per turn. read, when set,
@@ -60,14 +61,17 @@ type plannedCall struct {
 }
 
 type emailToolsWorld struct {
-	server   *emailWorld // the fake IMAP server, shared by the accounts
-	smtp     *smtpServer // the fake SMTP server, shared by the accounts (E10-3)
-	clock    time.Time   // what the email sender's clock reads
-	enabled  bool
-	accounts []*toolAccount
-	secrets  fakeSecrets
-	rules    []ports.PermissionRule
-	tainted  bool // the conversation already holds external content
+	server *emailWorld // the fake IMAP server, shared by the accounts
+	smtp   *smtpServer // the fake SMTP server, shared by the accounts (E10-3)
+	clock  time.Time   // what the email sender's clock reads
+	// toolTimeout is the core's time limit of a call; agentToolTimeout when
+	// zero (E10-11).
+	toolTimeout time.Duration
+	enabled     bool
+	accounts    []*toolAccount
+	secrets     fakeSecrets
+	rules       []ports.PermissionRule
+	tainted     bool // the conversation already holds external content
 
 	plan      []plannedCall
 	model     *emailModel
@@ -98,6 +102,7 @@ func initEmailTools(sc *godog.ScenarioContext) {
 	initEmailSend(sc, func() *emailToolsWorld { return w })
 	initEmailPanel(sc, func() *emailToolsWorld { return w })
 	initEmailDraft(sc, func() *emailToolsWorld { return w })
+	initEmailSent(sc, func() *emailToolsWorld { return w })
 
 	// Settings and accounts.
 	sc.Step(`^the email module is enabled$`, func() { w.enabled = true })
@@ -371,11 +376,19 @@ func (w *emailToolsWorld) settings() ports.Settings {
 		if smtpPort == 0 {
 			smtpPort = unusedSMTPPort
 		}
+		imapCfg := map[string]any{"host": "127.0.0.1", "port": a.port, "security": "tls"}
+		smtpCfg := map[string]any{"host": "127.0.0.1", "port": smtpPort, "security": "tls"}
+		if a.sent.sentMailbox != nil {
+			imapCfg["sentMailbox"] = *a.sent.sentMailbox
+		}
+		if a.sent.savesSentCopy != nil {
+			smtpCfg["savesSentCopy"] = *a.sent.savesSentCopy
+		}
 		cfg, _ := json.Marshal(map[string]any{
 			"username": a.username,
 			"address":  address,
-			"imap":     map[string]any{"host": "127.0.0.1", "port": a.port, "security": "tls"},
-			"smtp":     map[string]any{"host": "127.0.0.1", "port": smtpPort, "security": "tls"},
+			"imap":     imapCfg,
+			"smtp":     smtpCfg,
 		})
 		accounts[a.id] = ports.AccountConfig{Kind: emailAccountKind, Config: cfg}
 	}
@@ -415,18 +428,22 @@ func (w *emailToolsWorld) send(ctx context.Context, text string) error {
 	if err != nil {
 		return fmt.Errorf("policy: %w", err)
 	}
+	timeout := agentToolTimeout
+	if w.toolTimeout > 0 {
+		timeout = w.toolTimeout
+	}
 	core, err := command.NewCore(command.Deps{
-		Policy: p, Approver: w.approver, Journal: w.journal, Timeout: agentToolTimeout,
+		Policy: p, Approver: w.approver, Journal: w.journal, Timeout: timeout,
 	})
 	if err != nil {
 		return fmt.Errorf("core: %w", err)
 	}
 	tools := registry.New()
-	handlers := email.Tools(email.Deps{
+	handlers := email.Tools(w.withSentFolder(email.Deps{
 		Settings:   w.settings,
 		Open:       map[string]func(email.Account) (email.Mailbox, error){emailAccountKind: w.open},
 		OpenSender: map[string]func(email.Account) (email.Sender, error){emailAccountKind: w.openSender},
-	})
+	}))
 	for _, h := range handlers {
 		cmd, err := core.Wrap(h)
 		if err != nil {

@@ -444,6 +444,9 @@ type smtpServer struct {
 	received []smtpDelivery
 	authed   []string // the users that authenticated, in order (E10-6)
 	mailFrom int      // MAIL FROM commands received, accepted or not (E10-6)
+	// stall, when set, holds every reply to DATA until the server closes:
+	// the outcome of the send is unknown to the client (E10-11).
+	stall chan struct{}
 }
 
 // smtpDelivery is one accepted message: envelope and raw data.
@@ -485,6 +488,12 @@ func (s *smtpServer) close() error {
 	if s == nil {
 		return nil
 	}
+	s.mu.Lock()
+	if s.stall != nil {
+		close(s.stall)
+		s.stall = nil
+	}
+	s.mu.Unlock()
 	if err := s.server.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 		return fmt.Errorf("close the fake SMTP server: %w", err)
 	}
@@ -495,6 +504,14 @@ func (s *smtpServer) addUser(username, password string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.users[username] = password
+}
+
+// stallReplies makes the server keep every message it receives without ever
+// confirming it.
+func (s *smtpServer) stallReplies() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stall = make(chan struct{})
 }
 
 func (s *smtpServer) refuse(address string) {
@@ -564,6 +581,13 @@ func (s *smtpSession) Data(r io.Reader) error {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return fmt.Errorf("read the message: %w", err)
+	}
+	s.srv.mu.Lock()
+	stall := s.srv.stall
+	s.srv.mu.Unlock()
+	if stall != nil {
+		<-stall
+		return errors.New("the server closed before confirming the message")
 	}
 	s.srv.mu.Lock()
 	defer s.srv.mu.Unlock()

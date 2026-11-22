@@ -17,7 +17,9 @@ const KindIMAPSMTP = "imap_smtp"
 // imapSMTPSchema is the schema of one imap_smtp account (ADR 0009 subset):
 // one address, one username and one password shared by the IMAP and the
 // SMTP server. The password is a secret: it lives in the keychain, never in
-// the file.
+// the file. imap.sentMailbox is the fallback name of the Sent folder;
+// smtp.savesSentCopy says the SMTP server keeps a copy of what it sends
+// itself, so none is saved (ADR 0017).
 const imapSMTPSchema = `{
   "type": "object",
   "required": ["username", "address", "imap", "smtp"],
@@ -31,7 +33,8 @@ const imapSMTPSchema = `{
       "properties": {
         "host": {"type": "string", "minLength": 1},
         "port": {"type": "integer", "minimum": 1, "maximum": 65535, "default": 993},
-        "security": {"type": "string", "enum": ["tls", "starttls"], "default": "tls"}
+        "security": {"type": "string", "enum": ["tls", "starttls"], "default": "tls"},
+        "sentMailbox": {"type": "string", "minLength": 1, "default": "Sent"}
       },
       "additionalProperties": false
     },
@@ -41,7 +44,8 @@ const imapSMTPSchema = `{
       "properties": {
         "host": {"type": "string", "minLength": 1},
         "port": {"type": "integer", "minimum": 1, "maximum": 65535, "default": 465},
-        "security": {"type": "string", "enum": ["tls", "starttls"], "default": "tls"}
+        "security": {"type": "string", "enum": ["tls", "starttls"], "default": "tls"},
+        "savesSentCopy": {"type": "boolean", "default": false}
       },
       "additionalProperties": false
     }
@@ -79,19 +83,35 @@ type endpoint struct {
 	Security Security `json:"security"`
 }
 
-// endpoints are how to reach an account's mailbox and its sending side.
+// endpoints are how to reach an account's mailbox and its sending side,
+// and how the copy of what it sends is kept.
 type endpoints struct {
 	imap, smtp Account
+	sent       sentCopy
+}
+
+// sentCopy is how an account keeps the copy of what it sends (ADR 0017).
+type sentCopy struct {
+	// mailbox is the fallback name of the Sent folder.
+	mailbox string
+	// byServer: the SMTP server saves the copy itself; none is saved.
+	byServer bool
 }
 
 // decodeAccount turns a validated imap_smtp account into how to reach its
 // two servers, which share the username, the password and the address.
 func decodeAccount(id string, cfg json.RawMessage) (endpoints, error) {
 	var c struct {
-		Username string   `json:"username"`
-		Address  string   `json:"address"`
-		IMAP     endpoint `json:"imap"`
-		SMTP     endpoint `json:"smtp"`
+		Username string `json:"username"`
+		Address  string `json:"address"`
+		IMAP     struct {
+			endpoint
+			SentMailbox string `json:"sentMailbox"`
+		} `json:"imap"`
+		SMTP struct {
+			endpoint
+			SavesSentCopy bool `json:"savesSentCopy"`
+		} `json:"smtp"`
 	}
 	if err := json.Unmarshal(cfg, &c); err != nil {
 		return endpoints{}, fmt.Errorf("%w: %w", ErrInvalidAccount, err)
@@ -109,5 +129,11 @@ func decodeAccount(id string, cfg json.RawMessage) (endpoints, error) {
 		}
 		return acc
 	}
-	return endpoints{imap: account(c.IMAP, defaultIMAPPort), smtp: account(c.SMTP, defaultSMTPPort)}, nil
+	sent := sentCopy{mailbox: c.IMAP.SentMailbox, byServer: c.SMTP.SavesSentCopy}
+	if sent.mailbox == "" {
+		sent.mailbox = DefaultSentMailbox
+	}
+	return endpoints{
+		imap: account(c.IMAP.endpoint, defaultIMAPPort), smtp: account(c.SMTP.endpoint, defaultSMTPPort), sent: sent,
+	}, nil
 }

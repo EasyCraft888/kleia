@@ -81,6 +81,10 @@ func (e Effects) valid() bool {
 type Output struct {
 	Text string          // contenu renvoyé au modèle
 	Data json.RawMessage // données structurées pour la vue, facultatives
+	// Warnings are codes ("<module>.<code>", e.g. "email.sent_copy_failed")
+	// journaled with a successful call; never shown to the model, which the
+	// handler's own Text tells (ADR 0018).
+	Warnings []string
 }
 
 // ErrInvalidArgs lets a handler refuse arguments the schema cannot describe

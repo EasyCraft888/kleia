@@ -13,8 +13,22 @@ function invalid(props: WidgetProps): boolean {
   return (props.rawErrors ?? []).length > 0
 }
 
+/**
+ * The ids that describe a control, in reading order: the schema description
+ * (rendered by the field template, or by the switch), the locale help when
+ * the field has one, then the errors.
+ */
 function described(props: WidgetProps): string {
-  return `${props.id}__error`
+  const context = props.registry.formContext as SchemaFormContext | undefined
+  const ids: string[] = []
+  if (typeof props.schema.description === 'string') {
+    ids.push(`${props.id}__description`)
+  }
+  if (context?.help?.(props.name) !== undefined) {
+    ids.push(`${props.id}__help`)
+  }
+  ids.push(`${props.id}__error`)
+  return ids.join(' ')
 }
 
 /** Text, email, URL and date fields. */
@@ -89,7 +103,9 @@ export function SwitchWidget(props: WidgetProps) {
         }}
       />
       {typeof props.schema.description === 'string' && (
-        <span className="text-[12px] text-muted-foreground">{props.schema.description}</span>
+        <span id={`${props.id}__description`} className="text-[12px] text-muted-foreground">
+          {props.schema.description}
+        </span>
       )}
     </div>
   )

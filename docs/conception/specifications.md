@@ -523,10 +523,11 @@ type JournalEntry struct {
     Conversation ConversationID
     Chain        []Caller
     Tool         string
-    ArgsDigest   string            // arguments principaux, tronqués
+    ArgsDigest   string            // "sha256:" + hex SHA-256 of the executed arguments, never their content
     Decision     DecisionKind      // auto, approved, rejected, forbidden
     Outcome      Outcome           // success, error, cancelled
     Duration     time.Duration
+    Warnings     []string          // codes of a successful call, e.g. email.sent_copy_failed
     Detail       json.RawMessage   // mode débogage uniquement
 }
 
@@ -543,7 +544,7 @@ type Settings struct {
 ```
 
 - **Conversation** : l'état contaminé est persisté ; une conversation rouverte reste contaminée.
-- **JournalEntry** : métadonnées seulement, arguments résumés et tronqués, détail en mode débogage ; décision et issue distinctes (un appel approuvé peut échouer).
+- **JournalEntry**: metadata only — a SHA-256 digest of the arguments, never their content, and the warnings of a successful call as codes ([ADR 0018](../adr/0018-tool-warnings-in-the-journal.md)); the detail in debug mode only; decision and outcome kept apart (an approved call may fail).
 - **Settings** : lecture seule pour le domaine, chargé, validé puis figé ; seul l'adaptateur de configuration, déclenché par l'interface, produit une nouvelle version. Les fournisseurs portent une `SecretRef`, jamais la clé.
 
 ### Type Command
@@ -674,7 +675,7 @@ Le modèle peut renvoyer du code front (React) affiché à la volée. Sécurité
 
 ### 8. Journal des actions
 
-Trace de toutes les actions exécutées. Par défaut, seules les métadonnées sont enregistrées : outil appelé, arguments principaux, décision de validation, chaîne d'appel, horodatage. Les contenus complets (emails, fichiers, résultats) ne sont enregistrés qu'en mode débogage, avec une durée de conservation limitée (ex. 30 jours).
+Trace of every action run. By default only metadata is recorded: the tool called, a SHA-256 digest of the arguments (never their content), the approval decision, the outcome and its warnings as codes, the call chain, the time ([ADR 0018](../adr/0018-tool-warnings-in-the-journal.md)). Les contenus complets (emails, fichiers, résultats) ne sont enregistrés qu'en mode débogage, avec une durée de conservation limitée (ex. 30 jours).
 
 ### 9. Notifications
 

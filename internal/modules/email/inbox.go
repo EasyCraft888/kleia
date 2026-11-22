@@ -25,6 +25,10 @@ type Deps struct {
 	// Check checks one side of an account for the connection test of the
 	// settings, by account kind.
 	Check map[string]CheckFunc
+	// OpenSentFolder opens the Sent folder of an account's mailbox, by
+	// account kind, with the fallback name used when the server marks no
+	// mailbox \Sent (ADR 0017).
+	OpenSentFolder map[string]func(acc Account, fallback string) (SentFolder, error)
 }
 
 // Errors of the use cases.
@@ -119,6 +123,7 @@ type account struct {
 	stamp string
 	acc   Account // the mailbox
 	smtp  Account // the sending side
+	sent  sentCopy
 }
 
 // accounts resolves the enabled accounts from the current settings, sorted
@@ -141,7 +146,7 @@ func (in *Inbox) accounts() ([]account, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, account{id: a.ID, kind: a.Kind, stamp: a.Stamp, acc: ends.imap, smtp: ends.smtp})
+		out = append(out, account{id: a.ID, kind: a.Kind, stamp: a.Stamp, acc: ends.imap, smtp: ends.smtp, sent: ends.sent})
 	}
 	if len(out) == 0 {
 		return nil, ErrNoAccount

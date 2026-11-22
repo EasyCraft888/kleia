@@ -466,7 +466,13 @@
             "smtp": "SMTP",
             "host": "Serveur",
             "port": "Port",
-            "security": "Sécurité"
+            "security": "Sécurité",
+            "sentMailbox": "Dossier des envoyés",
+            "savesSentCopy": "Le serveur enregistre les e-mails envoyés",
+            "help": {
+              "sentMailbox": "Là où une copie de chaque e-mail envoyé est enregistrée quand le serveur ne désigne aucun dossier comme Envoyés. Le nom doit correspondre exactement ; le dossier n'est jamais créé.",
+              "savesSentCopy": "À activer quand le serveur de messagerie garde déjà une copie de ce qu'il envoie, comme Gmail : Kleia n'en enregistre alors aucune, pour éviter un doublon."
+            }
           }
         }
       },

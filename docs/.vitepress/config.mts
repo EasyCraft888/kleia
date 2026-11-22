@@ -91,6 +91,8 @@ export default withMermaid(
               { text: '0014 – Tool preparation', link: '/adr/0014-tool-preparation' },
               { text: '0015 – Untrusted email HTML', link: '/adr/0015-untrusted-email-html' },
               { text: '0016 – Edited arguments reported', link: '/adr/0016-edited-arguments-reported-to-the-model' },
+              { text: '0017 – Copy to the Sent folder', link: '/adr/0017-sent-copy' },
+              { text: '0018 – Tool warnings in the journal', link: '/adr/0018-tool-warnings-in-the-journal' },
             ],
           },
         ],

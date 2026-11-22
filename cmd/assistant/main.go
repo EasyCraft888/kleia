@@ -285,6 +285,15 @@ func mailDeps(settings func() ports.Settings, secrets ports.Secrets) email.Deps 
 			},
 		},
 		Check: map[string]email.CheckFunc{email.KindIMAPSMTP: checkIMAPSMTP},
+		OpenSentFolder: map[string]func(email.Account, string) (email.SentFolder, error){
+			email.KindIMAPSMTP: func(acc email.Account, fallback string) (email.SentFolder, error) {
+				f, err := imap.NewSentFolder(acc, secrets, fallback)
+				if err != nil {
+					return nil, fmt.Errorf("imap: %w", err)
+				}
+				return f, nil
+			},
+		},
 	}
 }
 

@@ -15,9 +15,11 @@ import (
 
 // compose writes the message: headers From, To, Cc, Subject (RFC 2047 when
 // not ASCII), Date, Message-ID, MIME-Version and one text/plain UTF-8 part,
-// quoted-printable. Bcc is never written: it only exists in the envelope.
-// It returns the message and its Message-ID header.
-func compose(d email.Draft, date time.Time) ([]byte, string, error) {
+// quoted-printable. Bcc is never written in the message sent: it only exists
+// in the envelope. The copy is the sender's own (the Sent folder): the same
+// header plus Bcc when there is one, the same body, byte for byte. It
+// returns both and the Message-ID header.
+func compose(d email.Draft, date time.Time) (sent, copied []byte, id string, err error) {
 	var h mail.Header
 	h.SetAddressList("From", []*mail.Address{{Name: d.From.Name, Address: d.From.Email}})
 	if len(d.To) > 0 {
@@ -28,25 +30,46 @@ func compose(d email.Draft, date time.Time) ([]byte, string, error) {
 	}
 	h.SetSubject(d.Subject)
 	h.SetDate(date)
-	id, err := messageID(domain(d.From.Email))
+	msgID, err := messageID(domain(d.From.Email))
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
-	h.SetMessageID(id)
+	h.SetMessageID(msgID)
 	h.SetContentType("text/plain", map[string]string{"charset": "utf-8"})
 
+	if sent, err = render(h, d.Text); err != nil {
+		return nil, nil, "", err
+	}
+	copied = sent
+	if len(d.Bcc) > 0 {
+		withBcc := h.Copy()
+		withBcc.SetAddressList("Bcc", list(d.Bcc))
+		if copied, err = render(withBcc, d.Text); err != nil {
+			return nil, nil, "", err
+		}
+	}
+	return sent, copied, "<" + msgID + ">", nil
+}
+
+// render writes one message of header h and the plain-text body text.
+func render(h mail.Header, text string) ([]byte, error) {
 	var buf bytes.Buffer
 	w, err := mail.CreateSingleInlineWriter(&buf, h)
 	if err != nil {
-		return nil, "", fmt.Errorf("email: compose the message: %w", err)
+		return nil, fmt.Errorf("email: compose the message: %w", err)
 	}
-	if _, err := io.WriteString(w, d.Text); err != nil {
-		return nil, "", fmt.Errorf("email: compose the message: %w", err)
+	if _, err := io.WriteString(w, text); err != nil {
+		return nil, fmt.Errorf("email: compose the message: %w", err)
 	}
 	if err := w.Close(); err != nil {
-		return nil, "", fmt.Errorf("email: compose the message: %w", err)
+		return nil, fmt.Errorf("email: compose the message: %w", err)
 	}
-	return buf.Bytes(), "<" + id + ">", nil
+	// The message ends with a line break, as DATA would end it: the bytes
+	// composed are the bytes the server receives, and the copy saved.
+	if !bytes.HasSuffix(buf.Bytes(), []byte("\r\n")) {
+		buf.WriteString("\r\n")
+	}
+	return buf.Bytes(), nil
 }
 
 func list(as []email.Address) []*mail.Address {

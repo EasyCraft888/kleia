@@ -466,7 +466,13 @@
             "smtp": "SMTP",
             "host": "Host",
             "port": "Port",
-            "security": "Security"
+            "security": "Security",
+            "sentMailbox": "Sent folder",
+            "savesSentCopy": "The server saves sent emails",
+            "help": {
+              "sentMailbox": "Where a copy of each email sent is saved when the server marks no folder as Sent. The name must match exactly; the folder is never created.",
+              "savesSentCopy": "Turn on when the mail server already keeps a copy of what it sends, as Gmail does: Kleia then saves none, so it is not saved twice."
+            }
           }
         }
       },
