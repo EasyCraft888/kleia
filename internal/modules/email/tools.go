@@ -78,7 +78,7 @@ const listingNote = ` The result is {"messages": [{id, account, from, subject, d
 
 // searchLimitsNote describes the limits of email.search (LimitedSearch).
 const searchLimitsNote = ` When an account can only search a window of its most recent matches (any search of an Outlook account: ` +
-	`the 100 matches it ranks first, or for an unread-only search its 100 most recent) ` +
+	`the 100 matches it ranks first, or for an unread-only search its 100 most recent; any search of an Apple Mail account: the 500 most recent messages of the mailbox) ` +
 	`and that window was full, the result also has "limits": [{account, searchedRecent}]: that account searched only its ` +
 	`searchedRecent most recent matches, older ones may match too.`
 
@@ -295,6 +295,7 @@ var reasons = []error{
 	ErrNoAccount, ErrUnknownAccount, ErrInvalidAccount, ErrAuthFailed, ErrUnreachable, ErrTLS,
 	ErrMessageNotFound, ErrInvalidMessageID, ErrInvalidQuery, ErrInvalidRef,
 	ErrAccountRequired, ErrSendRefused, ErrInvalidDraft, ErrOutcomeUnknown, ErrCannotReply, ErrSendNotGranted,
+	ErrAutomationDenied, ErrAppUnavailable, ErrAppAccountMissing,
 	context.DeadlineExceeded, context.Canceled,
 }
 

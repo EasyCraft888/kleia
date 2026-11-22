@@ -96,6 +96,7 @@ export default withMermaid(
               { text: '0019 – Replies: one bounded read before approval', link: '/adr/0019-reply-threading' },
               { text: '0020 – OAuth 2.0 sign-in for mail providers', link: '/adr/0020-oauth-sign-in-for-mail-providers' },
               { text: '0021 – Connecting an account in the settings', link: '/adr/0021-account-connection-in-settings' },
+              { text: '0022 – Installed mail apps through their automation interface', link: '/adr/0022-mail-app-automation' },
             ],
           },
         ],

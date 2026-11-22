@@ -32,6 +32,21 @@ type Deps struct {
 	// Connect signs an account in from the settings, by account kind (ADR
 	// 0021): it returns the identities the provider reports.
 	Connect map[string]ConnectFunc
+	// Available tells whether a kind can be used on this computer, by
+	// account kind (a mail app, ADR 0022); a kind absent is available. It
+	// never reaches the app.
+	Available map[string]func() bool
+}
+
+// KindAvailable is the availability of the kinds of d: whether the
+// settings offer a kind for a new account. It never reaches an app.
+func KindAvailable(d Deps) func(kind string) bool {
+	return d.available
+}
+
+func (d Deps) available(kind string) bool {
+	f := d.Available[kind]
+	return f == nil || f()
 }
 
 // Errors of the use cases.
@@ -181,6 +196,9 @@ func pick(all []account, name string) ([]account, error) {
 }
 
 func (in *Inbox) open(a account) (Mailbox, error) {
+	if !in.deps.available(a.kind) {
+		return nil, ErrAppUnavailable
+	}
 	open := in.deps.Open[a.kind]
 	if open == nil {
 		return nil, fmt.Errorf("%w: no opener for the kind %s", ErrInvalidAccount, a.kind)

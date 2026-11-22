@@ -1,0 +1,544 @@
+package acceptance_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/cucumber/godog"
+
+	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/modules/email"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// Steps of Apple Mail accounts (E10-9, ADR 0022).
+//
+// Apple Mail is faked by appleMailFake (mailapp_fake_test.go), behind the
+// automation bridge: no real mail app runs. The steps here are Apple Mail's
+// side, shared by the settings (initConnectMail, on the world of
+// accounts_steps_test.go) and by the tools and the panel (initMailApp, on
+// the world of email_tools_steps_test.go). Kleia reaches the apple_mail
+// kind through mailapp_seam_test.go only.
+
+// initAppleMail sets Apple Mail up afresh for every scenario and returns it.
+func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
+	var m *appleMailFake
+	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
+		m = newAppleMailFake()
+		return ctx, nil
+	})
+
+	// Apple Mail, its accounts and their inboxes.
+	sc.Step(`^Apple Mail is installed on this Mac and holds the accounts:$`, func(table *godog.Table) error {
+		rows, err := tableRows(table)
+		if err != nil {
+			return err
+		}
+		return m.install(rows)
+	})
+	sc.Step(`^the Apple Mail inbox of "([^"]+)" holds the messages:$`, func(address string, table *godog.Table) error {
+		rows, err := tableRows(table)
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			date, err := time.Parse(time.RFC3339, r["date"])
+			if err != nil {
+				return fmt.Errorf("date %q: %w", r["date"], err)
+			}
+			if err := m.hold(address, &appleMessage{from: r["from"], subject: r["subject"], date: date, read: r["seen"] == "yes"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	sc.Step(`^the Apple Mail inbox of "([^"]+)" holds the message "([^"]+)"$`, func(address, subject string) error {
+		return m.hold(address, &appleMessage{
+			from: "Apple <no-reply@apple.test>", subject: subject, date: referenceDate.Add(-time.Hour),
+		})
+	})
+	sc.Step(`^the Apple Mail inbox of "([^"]+)" also holds (\d+) read messages "([^"]+)", received before "([^"]+)", and the message "([^"]+)", received before them$`,
+		func(address string, n int, subject, after, older string) error {
+			newest, err := m.message(after)
+			if err != nil {
+				return err
+			}
+			for i := range n {
+				if err := m.hold(address, &appleMessage{
+					from: "News <news@shop.test>", subject: subject, read: true,
+					date: newest.date.Add(-time.Duration(i+1) * time.Minute),
+				}); err != nil {
+					return err
+				}
+			}
+			return m.hold(address, &appleMessage{
+				from: "Dana <dana@shop.test>", subject: older,
+				date: newest.date.Add(-time.Duration(n+1) * time.Minute),
+			})
+		})
+	sc.Step(`^the Apple Mail message "([^"]+)" carries the headers:$`, func(subject string, table *godog.Table) error {
+		msg, err := m.message(subject)
+		if err != nil {
+			return err
+		}
+		rows, err := tableRows(table)
+		if err != nil {
+			return err
+		}
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		for _, r := range rows {
+			switch r["header"] {
+			case "Message-ID":
+				msg.messageID = r["value"]
+			case "References":
+				msg.references = r["value"]
+			default:
+				return fmt.Errorf("the fake Apple Mail message cannot carry the header %q", r["header"])
+			}
+		}
+		return nil
+	})
+
+	// What happened to Apple Mail.
+	sc.Step(`^macOS refuses Kleia the control of Apple Mail$`, func() { m.set(func() { m.denied = true }) })
+	sc.Step(`^Apple Mail is no longer available on this computer$`, func() { m.set(func() { m.installed = false }) })
+	sc.Step(`^the Mail account "([^"]+)" was removed from Apple Mail$`, func(name string) error {
+		a, err := m.account(name)
+		if err != nil {
+			return err
+		}
+		m.set(func() { a.removed = true })
+		return nil
+	})
+
+	// What Apple Mail did.
+	sc.Step(`^Apple Mail sent one new message from the Mail account "([^"]+)" to "([^"]+)", about "([^"]+)", reading "([^"]+)"$`,
+		func(name, to, subject, text string) error {
+			out, err := m.sentOne(name)
+			if err != nil {
+				return err
+			}
+			if out.replyTo != "" {
+				return fmt.Errorf("Apple Mail sent a reply to %s, expected a new message", out.replyTo)
+			}
+			if len(out.cc) != 0 || len(out.bcc) != 0 {
+				return fmt.Errorf("Apple Mail also sent the message to cc %q and bcc %q", out.cc, out.bcc)
+			}
+			return errors.Join(
+				sameText("recipients", strings.Join(out.to, ", "), to),
+				sameText("subject", out.subject, subject),
+				sameText("text", strings.TrimSpace(out.text), text),
+			)
+		})
+	sc.Step(`^Apple Mail sent one reply, without opening a window, to the message "([^"]+)" of the Mail account "([^"]+)", to "([^"]+)", reading "([^"]+)"$`,
+		func(messageID, name, to, text string) error {
+			out, err := m.sentOne(name)
+			if err != nil {
+				return err
+			}
+			var errs []error
+			if out.openingWindow {
+				errs = append(errs, errors.New("the reply opened a window in Mail"))
+			}
+			return errors.Join(append(errs,
+				sameText("original replied to", out.replyTo, messageID),
+				sameText("recipients", strings.Join(out.to, ", "), to),
+				sameText("text", strings.TrimSpace(out.text), text),
+			)...)
+		})
+	sc.Step(`^Apple Mail sent nothing$`, func() error {
+		if _, sent := m.snapshot(); len(sent) != 0 {
+			return fmt.Errorf("Apple Mail sent %d message(s): %+v", len(sent), sent)
+		}
+		return nil
+	})
+	sc.Step(`^Apple Mail was asked for its accounts only$`, func() error {
+		runs, _ := m.snapshot()
+		if len(runs) == 0 {
+			return errors.New("Apple Mail was asked nothing")
+		}
+		for _, r := range runs {
+			if r.script != "appleAccounts" {
+				return fmt.Errorf("Apple Mail was asked to run %q with %s, expected only appleAccounts: %q", r.script, r.in, scripts(runs))
+			}
+		}
+		return nil
+	})
+
+	return func() *appleMailFake { return m }
+}
+
+// sentOne is the only message Apple Mail sent, from the Mail account named.
+func (m *appleMailFake) sentOne(name string) (appleOutgoing, error) {
+	a, err := m.account(name)
+	if err != nil {
+		return appleOutgoing{}, err
+	}
+	_, sent := m.snapshot()
+	if len(sent) != 1 {
+		return appleOutgoing{}, fmt.Errorf("Apple Mail sent %d message(s), expected one: %+v", len(sent), sent)
+	}
+	if sent[0].account != a.id {
+		return appleOutgoing{}, fmt.Errorf("Apple Mail sent from the account %q, expected %q (%s)", sent[0].account, a.id, name)
+	}
+	return sent[0], nil
+}
+
+// started tells whether the scenario set Apple Mail up.
+func (m *appleMailFake) started() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.installed || len(m.accounts) != 0
+}
+
+func (m *appleMailFake) isInstalled() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.installed
+}
+
+func scripts(runs []appleRun) []string {
+	out := make([]string, 0, len(runs))
+	for _, r := range runs {
+		out = append(out, r.script)
+	}
+	return out
+}
+
+// The tools and the panel on an Apple Mail account.
+
+// mailAppAccount is an Apple Mail account of the tools' settings.
+type mailAppAccount struct {
+	id, appAccount, address string
+}
+
+func initMailApp(sc *godog.ScenarioContext, world func() *emailToolsWorld, mail func() *appleMailFake) {
+	sc.Step(`^the Apple Mail account "([^"]+)" was added from the settings for the Mail account of "([^"]+)"$`, func(id, address string) error {
+		a, err := mail().account(address)
+		if err != nil {
+			return err
+		}
+		w := world()
+		w.mailApp = append(w.mailApp, mailAppAccount{id: id, appAccount: a.id, address: a.address})
+		return nil
+	})
+	sc.Step(`^the message "([^"]+)" is deleted from Apple Mail while the user approves the reply$`, func(subject string) {
+		w := world()
+		w.reply.atApproval = append(w.reply.atApproval, func() error { return mail().remove(subject) })
+	})
+	sc.Step(`^the model is told it searched only the (\d+) most recent messages of the account "([^"]+)"$`, func(n int, id string) error {
+		limits, err := world().searchLimits()
+		if err != nil {
+			return err
+		}
+		want := searchLimit{Account: id, SearchedRecent: n}
+		if !slices.Contains(limits, want) {
+			return fmt.Errorf("the model is told the search limits %+v, expected %+v among them", limits, want)
+		}
+		return nil
+	})
+	sc.Step(`^the model is told no Message-ID$`, func() error {
+		content, err := world().result(email.ToolSend)
+		if err != nil {
+			return err
+		}
+		var res map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(content), &res); err != nil {
+			return fmt.Errorf("the model is told %q, not a sending result: %w", content, err)
+		}
+		if id, ok := res["messageId"]; ok {
+			return fmt.Errorf("the model is told the Message-ID %s, which Apple Mail never gave", id)
+		}
+		return nil
+	})
+	sc.Step(`^the call to "([^"]+)" fails because the email was refused, and nothing was sent$`, func(tool string) error {
+		w := world()
+		if err := w.expectStatus(tool, command.StatusFailed); err != nil {
+			return err
+		}
+		content, err := w.result(tool)
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(content, email.ErrSendRefused.Error()) {
+			return fmt.Errorf("the model is told %q, expected it to say %q", content, email.ErrSendRefused.Error())
+		}
+		return nil
+	})
+	sc.Step(`^the panel lists "([^"]+)" from the account "([^"]+)"$`, func(subject, id string) error {
+		page, err := world().panel.listed()
+		if err != nil {
+			return err
+		}
+		for _, m := range page.Messages {
+			if m.Subject == subject && m.Account == id {
+				return nil
+			}
+		}
+		return fmt.Errorf("the panel lists no %q from %q: %+v", subject, id, page.Messages)
+	})
+}
+
+// mailAppSettings adds the Apple Mail accounts to the tools' settings, as
+// Save writes them to config.yaml: the Mail account's id and its address.
+func (w *emailToolsWorld) mailAppSettings(accounts map[string]ports.AccountConfig) {
+	for _, a := range w.mailApp {
+		cfg, _ := json.Marshal(map[string]string{"appAccount": a.appAccount, "address": a.address})
+		accounts[a.id] = ports.AccountConfig{Kind: appleMailKind, Config: cfg}
+	}
+}
+
+// withMailAppAccounts wires the apple_mail kind when the scenario has an
+// Apple Mail account; the dependencies are unchanged otherwise.
+func (w *emailToolsWorld) withMailAppAccounts(d email.Deps) (email.Deps, error) {
+	if len(w.mailApp) == 0 {
+		return d, nil
+	}
+	m := w.mail()
+	return withMailApp(d, mailAppRig{mail: m, installed: m.isInstalled})
+}
+
+// The settings.
+
+// mailAppPage is what the settings' side of a scenario keeps: the
+// module page as the settings screen received it, and how many scripts
+// Apple Mail had run just before.
+type mailAppPage struct {
+	modules   json.RawMessage
+	runsSoFar int
+}
+
+func initConnectMail(sc *godog.ScenarioContext, world func() *accountsWorld) {
+	connected := func(id string) error {
+		w := world()
+		w.connectMail(id)
+		if w.err != nil {
+			return fmt.Errorf("the connection of %q was refused: %s", id, described(w.err))
+		}
+		return nil
+	}
+	sc.Step(`^the user connects, from the settings, the Apple Mail account "([^"]+)"$`, func(id string) { world().connectMail(id) })
+	sc.Step(`^the user connected, from the settings, the Apple Mail account "([^"]+)"$`, connected)
+	sc.Step(`^the user saves the Apple Mail account "([^"]+)" with the Mail account of "([^"]+)" picked$`, func(id, address string) error {
+		return world().saveMail(id, address)
+	})
+	sc.Step(`^the user connected and saved, from the settings, the Apple Mail account "([^"]+)" with the Mail account of "([^"]+)"$`,
+		func(id, address string) error {
+			if err := connected(id); err != nil {
+				return err
+			}
+			w := world()
+			if err := w.saveMail(id, address); err != nil {
+				return err
+			}
+			if w.err != nil {
+				return fmt.Errorf("saving %q was refused: %s", id, described(w.err))
+			}
+			return nil
+		})
+	sc.Step(`^the user opens the settings of the email module$`, func() error {
+		w := world()
+		runs, _ := w.mail().snapshot()
+		w.mailApp.runsSoFar = len(runs)
+		raw, err := json.Marshal(w.service.Modules(context.Background()))
+		if err != nil {
+			return fmt.Errorf("the module pages are not JSON: %w", err)
+		}
+		w.mailApp.modules = raw
+		return nil
+	})
+
+	sc.Step(`^the connection offers the Mail accounts, in order:$`, func(table *godog.Table) error {
+		return world().expectMailIdentities(table)
+	})
+	sc.Step(`^the configuration file gives the Apple Mail account "([^"]+)" the id "([^"]+)" and the address "([^"]+)", and nothing else$`,
+		func(id, appAccount, address string) error { return world().expectMailAccount(id, appAccount, address) })
+	sc.Step(`^the settings offer the kind "([^"]+)" for a new account, but not the kind "([^"]+)"$`, func(offered, hidden string) error {
+		kinds, _, err := world().emailPage()
+		if err != nil {
+			return err
+		}
+		var errs []error
+		if k, ok := kinds[offered]; !ok || k.Available == nil || !*k.Available {
+			errs = append(errs, fmt.Errorf("the settings do not offer the kind %q for a new account: %+v", offered, k))
+		}
+		if k, ok := kinds[hidden]; !ok {
+			errs = append(errs, fmt.Errorf("the settings no longer describe the kind %q, which an account saved earlier needs, only %q",
+				hidden, slices.Sorted(maps.Keys(kinds))))
+		} else if k.Available == nil || *k.Available {
+			errs = append(errs, fmt.Errorf("the settings offer the kind %q for a new account where it is not available", hidden))
+		}
+		return errors.Join(errs...)
+	})
+	sc.Step(`^the settings list the account "([^"]+)" of kind "([^"]+)"$`, func(id, kind string) error {
+		_, accounts, err := world().emailPage()
+		if err != nil {
+			return err
+		}
+		for _, a := range accounts {
+			if a.ID == id {
+				return sameText("kind of "+id, a.Kind, kind)
+			}
+		}
+		return fmt.Errorf("the settings list no account %q: %+v", id, accounts)
+	})
+	sc.Step(`^opening the settings asked Apple Mail nothing$`, func() error {
+		w := world()
+		runs, _ := w.mail().snapshot()
+		if asked := runs[w.mailApp.runsSoFar:]; len(asked) != 0 {
+			return fmt.Errorf("opening the settings asked Apple Mail to run %q", scripts(asked))
+		}
+		return nil
+	})
+}
+
+// connectMail calls the settings' connect step, as the account form does
+// when the user clicks "Connect to Mail": nothing typed. What it returns is
+// kept as the JSON the interface receives.
+func (w *accountsWorld) connectMail(id string) {
+	w.remember()
+	w.connected = nil
+	ctx, cancel := context.WithTimeout(context.Background(), signInTimeout)
+	defer cancel()
+	out, err := settingsCall(w.service, "ConnectAccount", ctx, email.ID, id, appleMailKind, json.RawMessage(`{}`))
+	w.err = err
+	if err != nil {
+		return
+	}
+	if len(out) != 1 {
+		w.err = fmt.Errorf("ConnectAccount returned %d values besides its error, expected the connection view", len(out))
+		return
+	}
+	raw, err := json.Marshal(out[0])
+	if err != nil {
+		w.err = fmt.Errorf("the connection view is not JSON: %w", err)
+		return
+	}
+	w.connected = raw
+}
+
+func (w *accountsWorld) mailIdentities() (connectView, error) {
+	if w.err != nil {
+		return connectView{}, fmt.Errorf("the connection was refused: %s", described(w.err))
+	}
+	if w.connected == nil {
+		return connectView{}, errors.New("the user did not connect to Mail")
+	}
+	var v connectView
+	if err := json.Unmarshal(w.connected, &v); err != nil {
+		return connectView{}, fmt.Errorf("the connection view %s: %w", w.connected, err)
+	}
+	return v, nil
+}
+
+// saveMail saves the account form as the picker fills it with the Mail
+// account picked: the fields of that identity, nothing typed.
+func (w *accountsWorld) saveMail(id, address string) error {
+	v, err := w.mailIdentities()
+	if err != nil {
+		return err
+	}
+	for _, ident := range v.Identities {
+		if ident.Address != address {
+			continue
+		}
+		cfg, err := json.Marshal(ident.Config)
+		if err != nil {
+			return fmt.Errorf("the identity of %s: %w", address, err)
+		}
+		w.remember()
+		_, w.err = settingsCall(w.service, "AddAccount", context.Background(), email.ID, id, appleMailKind, json.RawMessage(cfg))
+		return nil
+	}
+	return fmt.Errorf("the connection offers no Mail account %q to pick: %s", address, w.connected)
+}
+
+func (w *accountsWorld) expectMailIdentities(table *godog.Table) error {
+	rows, err := tableRows(table)
+	if err != nil {
+		return err
+	}
+	v, err := w.mailIdentities()
+	if err != nil {
+		return err
+	}
+	if len(v.Identities) != len(rows) {
+		return fmt.Errorf("the connection offers %d Mail account(s), expected %d: %s", len(v.Identities), len(rows), w.connected)
+	}
+	var errs []error
+	for i, r := range rows {
+		ident := v.Identities[i]
+		row := fmt.Sprintf("Mail account %d", i+1)
+		if keys := slices.Sorted(maps.Keys(ident.Config)); !slices.Equal(keys, []string{"address", "appAccount"}) {
+			errs = append(errs, fmt.Errorf("%s fills the fields %q, expected only address and appAccount", row, keys))
+		}
+		errs = append(errs,
+			sameText(row+" address", ident.Address, r["address"]),
+			sameText(row+" address field", fmt.Sprint(ident.Config["address"]), r["address"]),
+			sameText(row+" appAccount field", fmt.Sprint(ident.Config["appAccount"]), r["id"]),
+		)
+	}
+	return errors.Join(errs...)
+}
+
+func (w *accountsWorld) expectMailAccount(id, appAccount, address string) error {
+	accounts, err := w.savedAccounts()
+	if err != nil {
+		return err
+	}
+	a, ok := accounts[id]
+	if !ok {
+		return fmt.Errorf("config.yaml has no account %q", id)
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(a.Config, &cfg); err != nil {
+		return fmt.Errorf("account %q: %w", id, err)
+	}
+	if keys := slices.Sorted(maps.Keys(cfg)); !slices.Equal(keys, []string{"address", "appAccount"}) {
+		return fmt.Errorf("config.yaml gives the account %q the fields %q, expected only address and appAccount", id, keys)
+	}
+	return errors.Join(
+		sameText("kind", a.Kind, appleMailKind),
+		sameText("appAccount", fmt.Sprint(cfg["appAccount"]), appAccount),
+		sameText("address", fmt.Sprint(cfg["address"]), address),
+	)
+}
+
+// mailKindView is an account kind of the email module page, as the
+// settings screen reads it; Available is nil when the page does not say.
+type mailKindView struct {
+	Available *bool `json:"available"`
+}
+
+type mailAccountView struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+}
+
+// emailPage is the email module page the user opened last.
+func (w *accountsWorld) emailPage() (map[string]mailKindView, []mailAccountView, error) {
+	if w.mailApp.modules == nil {
+		return nil, nil, errors.New("the user did not open the settings of the email module")
+	}
+	var pages []struct {
+		ID           string                  `json:"id"`
+		AccountKinds map[string]mailKindView `json:"accountKinds"`
+		Accounts     []mailAccountView       `json:"accounts"`
+	}
+	if err := json.Unmarshal(w.mailApp.modules, &pages); err != nil {
+		return nil, nil, fmt.Errorf("the module pages %s: %w", w.mailApp.modules, err)
+	}
+	for _, p := range pages {
+		if p.ID == email.ID {
+			return p.AccountKinds, p.Accounts, nil
+		}
+	}
+	return nil, nil, errors.New("the settings list no email module")
+}

@@ -33,7 +33,10 @@
 // Sent folder over IMAP (ADR 0011, ADR 0017), email/smtp sends over SMTP
 // (ADR 0013), email/gmail reads and sends through the Gmail API and
 // email/outlook through Microsoft Graph, both signed in by email/oauth (ADR
-// 0020); email/compose renders every outgoing message. A Mailbox whose
+// 0020), email/mailapp through a mail app installed on the machine, Apple
+// Mail, with its automation interface (ADR 0022); email/compose renders
+// every outgoing message. A kind that needs an app says, through
+// Deps.Available, whether it can be used on this computer. A Mailbox whose
 // search scans only a window of its most recent matches says when that
 // window was full (LimitedSearch), and email.search tells the model in its
 // "limits".

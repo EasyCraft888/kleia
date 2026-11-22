@@ -27,5 +27,6 @@ déclare « remplacée ».
 | [0019](0019-reply-threading.md) | Replies: one bounded read before approval | Accepted |
 | [0020](0020-oauth-sign-in-for-mail-providers.md) | OAuth 2.0 sign-in for mail providers | Accepted |
 | [0021](0021-account-connection-in-settings.md) | Connecting an account in the settings | Accepted |
+| [0022](0022-mail-app-automation.md) | Installed mail apps through their automation interface | Accepted |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.

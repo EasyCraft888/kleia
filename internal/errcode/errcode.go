@@ -108,6 +108,15 @@ const (
 	EmailSignInTimeout Code = "email.sign_in_timeout"
 	// EmailSendNotGranted: {account} was not granted sending.
 	EmailSendNotGranted Code = "email.send_not_granted"
+	// EmailAutomationDenied: the system does not allow Kleia to control the
+	// mail app of {account} (ADR 0022).
+	EmailAutomationDenied Code = "email.automation_denied"
+	// EmailAppUnavailable: the mail app of {account} is not available on
+	// this computer.
+	EmailAppUnavailable Code = "email.app_unavailable"
+	// EmailAppAccountMissing: the mail app no longer holds the account
+	// behind {account}.
+	EmailAppAccountMissing Code = "email.app_account_missing"
 	// SettingsSignInRequired: the account {id} must be signed in from its
 	// form before it is saved (ADR 0021).
 	SettingsSignInRequired Code = "settings.sign_in_required"
@@ -126,6 +135,7 @@ func Catalogue() []Code {
 		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth,
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
 		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
+		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

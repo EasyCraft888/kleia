@@ -147,9 +147,12 @@ type accountsWorld struct {
 	page         *panelPage // the inbox as the user opened it last (E10-7)
 
 	microsoft func() *microsoftFake // Microsoft, faked on loopback (E10-8)
+
+	mail    func() *appleMailFake // Apple Mail, behind the fake automation bridge (E10-9)
+	mailApp mailAppPage           // the email module page as last opened (E10-9)
 }
 
-func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsoft func() *microsoftFake) {
+func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsoft func() *microsoftFake, mail func() *appleMailFake) {
 	var w *accountsWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		dir, err := os.MkdirTemp("", "kleia-accounts")
@@ -160,11 +163,14 @@ func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsof
 			google:   google,
 
 			microsoft: microsoft,
+
+			mail: mail,
 		}
 		return ctx, err
 	})
 	initConnect(sc, func() *accountsWorld { return w })
 	initConnectOutlook(sc, func() *accountsWorld { return w })
+	initConnectMail(sc, func() *accountsWorld { return w })
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		closeErr := errors.Join(w.imap.close(), w.smtp.close())
 		_ = os.RemoveAll(w.dir)
@@ -646,7 +652,8 @@ func (w *accountsWorld) refusal(code string) (*errcode.Error, error) {
 
 // deps are the email module's dependencies; the gmail kind is wired when
 // the scenario set Google up (E10-7), the outlook kind when it set
-// Microsoft up (E10-8).
+// Microsoft up (E10-8), the apple_mail kind when it set Apple Mail up
+// (E10-9).
 func (w *accountsWorld) deps() (email.Deps, error) {
 	d := email.Deps{
 		Settings: w.store.Current,
@@ -676,18 +683,22 @@ func (w *accountsWorld) deps() (email.Deps, error) {
 			return d, err
 		}
 	}
-	ms := w.microsoft()
-	if !ms.started() {
-		return d, nil
+	if ms := w.microsoft(); ms.started() {
+		client, err := ms.graphClient()
+		if err != nil {
+			return d, err
+		}
+		if d, err = withOutlook(d, outlookRig{
+			loginBase: ms.loginBase(), graphBase: ms.graphBase(), client: client,
+			store: w.keychain, open: ms.open, cache: &w.cache,
+		}); err != nil {
+			return d, err
+		}
 	}
-	client, err := ms.graphClient()
-	if err != nil {
-		return d, err
+	if m := w.mail(); m.started() {
+		return withMailApp(d, mailAppRig{mail: m, installed: m.isInstalled})
 	}
-	return withOutlook(d, outlookRig{
-		loginBase: ms.loginBase(), graphBase: ms.graphBase(), client: client,
-		store: w.keychain, open: ms.open, cache: &w.cache,
-	})
+	return d, nil
 }
 
 func (w *accountsWorld) panel() (*wails.EmailService, error) {

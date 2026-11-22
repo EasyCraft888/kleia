@@ -71,7 +71,10 @@
       "invalid_message_id": "This message reference is not valid.",
       "sign_in_denied": "The sign-in of “{{account}}” was refused, or did not allow reading the mail.",
       "sign_in_timeout": "The sign-in of “{{account}}” did not complete in time. Try again.",
-      "send_not_granted": "“{{account}}” was not allowed to send emails. Sign it in again from its settings and allow sending."
+      "send_not_granted": "“{{account}}” was not allowed to send emails. Sign it in again from its settings and allow sending.",
+      "automation_denied": "macOS does not allow Kleia to control Mail for “{{account}}”. Allow it again in System Settings › Privacy & Security › Automation: turn on Mail under Kleia.",
+      "app_unavailable": "The mail app of “{{account}}” is not available on this computer.",
+      "app_account_missing": "The mail app no longer holds the account behind “{{account}}”. Connect it again from its settings."
     }
   },
   "shell": {
@@ -512,6 +515,21 @@
               "clientId": "The application (client) ID of the app you registered in your Microsoft Entra admin center. The user guide page “Outlook”, in Help, explains how.",
               "tenant": "Leave “common” to sign in with any work, school or personal Microsoft account; give your organisation’s tenant only if it requires one.",
               "address": "Filled in by Microsoft when you sign in: the address of the account you choose in the browser."
+            }
+          }
+        },
+        "apple_mail": {
+          "label": "Apple Mail",
+          "connect": "Connect to Mail",
+          "permission": "Mail will open and macOS will ask whether Kleia may control it",
+          "connected": "Connected to the Mail account {{address}}",
+          "signInAgain": "Connect to Mail again",
+          "pick": "Mail account to use",
+          "fields": {
+            "address": "Mail account",
+            "appAccount": "Mail account id",
+            "help": {
+              "address": "Filled in when you connect to Mail: the address of the Mail account you pick."
             }
           }
         }

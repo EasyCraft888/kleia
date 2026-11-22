@@ -71,7 +71,10 @@
       "invalid_message_id": "Cette référence de message n’est pas valide.",
       "sign_in_denied": "La connexion de « {{account}} » a été refusée, ou n’autorise pas la lecture des e-mails.",
       "sign_in_timeout": "La connexion de « {{account}} » n’a pas abouti à temps. Réessayez.",
-      "send_not_granted": "« {{account}} » n’a pas l’autorisation d’envoyer des e-mails. Reconnectez-le depuis ses réglages en autorisant l’envoi."
+      "send_not_granted": "« {{account}} » n’a pas l’autorisation d’envoyer des e-mails. Reconnectez-le depuis ses réglages en autorisant l’envoi.",
+      "automation_denied": "macOS n’autorise pas Kleia à contrôler Mail pour « {{account}} ». Autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Mail sous Kleia.",
+      "app_unavailable": "L’app de messagerie de « {{account}} » n’est pas disponible sur cet ordinateur.",
+      "app_account_missing": "L’app de messagerie ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages."
     }
   },
   "shell": {
@@ -512,6 +515,21 @@
               "clientId": "L’ID d’application (client) de l’application inscrite dans votre centre d’administration Microsoft Entra. La page « Outlook » du guide, dans l’Aide, explique comment.",
               "tenant": "Laissez « common » pour vous connecter avec n’importe quel compte Microsoft professionnel, scolaire ou personnel ; indiquez le locataire de votre organisation seulement s’il l’exige.",
               "address": "Rempli par Microsoft à la connexion : l’adresse du compte choisi dans le navigateur."
+            }
+          }
+        },
+        "apple_mail": {
+          "label": "Apple Mail",
+          "connect": "Se connecter à Mail",
+          "permission": "Mail va s’ouvrir et macOS va demander si Kleia peut le contrôler",
+          "connected": "Connecté au compte Mail {{address}}",
+          "signInAgain": "Se reconnecter à Mail",
+          "pick": "Compte Mail à utiliser",
+          "fields": {
+            "address": "Compte Mail",
+            "appAccount": "Identifiant du compte Mail",
+            "help": {
+              "address": "Rempli à la connexion à Mail : l’adresse du compte Mail choisi."
             }
           }
         }

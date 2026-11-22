@@ -14,6 +14,13 @@ Feature: Signing a Gmail account in from its form
   secret: Kleia is a public client there (E10-8). It offers "Sign in with
   Microsoft".
 
+  The form of an Apple Mail account asks for nothing to type (E10-9). It
+  says, next to "Connect to Mail", that Mail will open and that macOS will
+  ask whether Kleia may control it; then it lists the accounts of Mail with
+  their addresses, to pick one. When macOS refused, the error tells where to
+  allow Kleia again. A kind not available on this computer is not offered
+  for a new account.
+
   Background:
     Given the Emails module offers the kinds "imap_smtp" and "gmail", with the IMAP account "work" and the Gmail account "perso" signed in as "alice@gmail.test"
     And Google's sign-in, through the backend, answers with the address "alice.martin@gmail.test"
@@ -78,3 +85,35 @@ Feature: Signing a Gmail account in from its form
     Then the backend is asked to sign "office" in, of kind "outlook", with the client ID "kleia-entra" and no client secret
     And the form shows "Signed in as alice@contoso.test"
     And the form has no "Client secret" field
+
+  @E10-9
+  Scenario: an Apple Mail account explains the permission, connects to Mail and saves the Mail account picked
+    Given the Emails module also offers the kind "apple_mail"
+    And Mail, through the backend, answers with the accounts "alice@icloud.test" and "alice@home.test"
+    And I opened the Emails page and started adding an "Apple Mail" account "mac"
+    When I click "Connect to Mail"
+    Then the form shows "Mail will open and macOS will ask whether Kleia may control it"
+    And the backend is asked to connect "mac", of kind "apple_mail", with nothing typed
+    And the form offers to pick "alice@icloud.test" or "alice@home.test"
+    When I pick "alice@home.test"
+    And I save the account
+    Then the account "mac" of kind "apple_mail" is sent to the backend with the Mail account of "alice@home.test" and its address
+
+  @E10-9
+  Scenario: in French, a refused permission tells where to allow Kleia to control Mail again
+    Given the Emails module also offers the kind "apple_mail"
+    And Mail, through the backend, fails with "email.automation_denied"
+    When the Emails page is shown in "fr"
+    And I start adding, in French, an Apple Mail account "mac"
+    Then the form shows, in French, that Mail will open and macOS will ask for the permission
+    When I click, in French, the button that connects to Mail
+    Then the French error of "email.automation_denied" for the account "mac" is shown, and it points to "Automatisation"
+    And in English, that error points to "Privacy & Security" and "Automation"
+
+  @E10-9
+  Scenario: a kind not available on this computer is not offered for a new account, and its account is still listed
+    Given the Emails module also offers the kind "apple_mail", not available on this computer, with the account "mac"
+    When I open the Emails page
+    And I start adding an account
+    Then the kinds offered are "Mail server (IMAP and SMTP)" and "Gmail", not "Apple Mail"
+    And the account "mac" is still listed

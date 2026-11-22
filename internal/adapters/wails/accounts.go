@@ -10,6 +10,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/module"
@@ -21,6 +22,10 @@ import (
 type AccountKindView struct {
 	Schema   json.RawMessage `json:"schema"`
 	UISchema json.RawMessage `json:"uiSchema,omitempty"`
+	// Available tells whether the kind can be used on this computer: the
+	// settings offer only those for a new account (ADR 0022). An account
+	// of a kind not available is still listed.
+	Available bool `json:"available"`
 }
 
 // AccountView is an account of a module, as the settings list it.
@@ -107,13 +112,18 @@ func withoutSecrets(cfg json.RawMessage, pointers []string) json.RawMessage {
 	return out
 }
 
-func accountKindViews(man module.Manifest) map[string]AccountKindView {
+// accountKindViews are the module's kinds; available, when set, tells
+// which can be used on this computer (all of them otherwise).
+func accountKindViews(man module.Manifest, available func(kind string) bool) map[string]AccountKindView {
 	if len(man.AccountKinds) == 0 {
 		return nil
 	}
 	out := make(map[string]AccountKindView, len(man.AccountKinds))
 	for kind, schema := range man.AccountKinds {
-		out[kind] = AccountKindView{Schema: schema, UISchema: man.AccountUISchemas[kind]}
+		out[kind] = AccountKindView{
+			Schema: schema, UISchema: man.AccountUISchemas[kind],
+			Available: available == nil || available(kind),
+		}
 	}
 	return out
 }
@@ -190,9 +200,7 @@ func (s *SettingsService) readAccount(ctx context.Context, man module.Manifest, 
 	if err != nil {
 		return a, fail(errcode.Wrap(errcode.SettingsInvalidConfig, err))
 	}
-	fields = slices.DeleteFunc(fields, func(f errcode.FieldError) bool {
-		return f.Keyword == "required" && slices.Contains(allowMissing, f.Params["missingProperty"])
-	})
+	fields = withoutAllowed(fields, allowMissing)
 	if len(fields) > 0 {
 		return a, fail(errcode.New(errcode.SettingsInvalidConfig).WithFields(fields))
 	}
@@ -431,4 +439,31 @@ func (o overlay) Get(ctx context.Context, ref ports.SecretRef) (string, error) {
 		return "", fmt.Errorf("settings: %w", err)
 	}
 	return v, nil
+}
+
+// withoutAllowed removes from the "required" errors the properties allowed
+// to be missing (those a connect step fills in): an error that names
+// several missing properties keeps only the others, and goes when none is
+// left.
+func withoutAllowed(fields []errcode.FieldError, allowed []string) []errcode.FieldError {
+	if len(allowed) == 0 {
+		return fields
+	}
+	out := fields[:0]
+	for _, f := range fields {
+		if f.Keyword != "required" {
+			out = append(out, f)
+			continue
+		}
+		missing := slices.DeleteFunc(strings.Split(f.Params["missingProperty"], ", "), func(p string) bool {
+			return slices.Contains(allowed, p)
+		})
+		if len(missing) == 0 {
+			continue
+		}
+		f.Params = maps.Clone(f.Params)
+		f.Params["missingProperty"] = strings.Join(missing, ", ")
+		out = append(out, f)
+	}
+	return out
 }

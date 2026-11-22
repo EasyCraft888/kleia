@@ -26,6 +26,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/gmail"
 	"github.com/easycraft/kleia/internal/modules/email/imap"
+	"github.com/easycraft/kleia/internal/modules/email/mailapp"
 	"github.com/easycraft/kleia/internal/modules/email/oauth"
 	"github.com/easycraft/kleia/internal/modules/email/outlook"
 	"github.com/easycraft/kleia/internal/modules/email/smtp"
@@ -172,6 +173,7 @@ func run() error {
 			modules:    modules,
 			testers:    map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)},
 			connectors: map[string]module.AccountConnector{email.ID: email.NewAccountConnector(mail)},
+			available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
 		}),
 	})
 	if err := desktop.Run(); err != nil {
@@ -198,6 +200,7 @@ type catalogue struct {
 	modules    []module.Module
 	testers    map[string]module.AccountTester
 	connectors map[string]module.AccountConnector
+	available  map[string]func(kind string) bool
 }
 
 func (c catalogue) Manifests() []module.Manifest {
@@ -214,6 +217,12 @@ func (c catalogue) Tester(moduleID string) module.AccountTester {
 
 func (c catalogue) Connector(moduleID string) module.AccountConnector {
 	return c.connectors[moduleID]
+}
+
+// KindAvailable is whether a kind of the module can be used on this
+// computer (ADR 0022); it never reaches an app.
+func (c catalogue) KindAvailable(moduleID string) func(kind string) bool {
+	return c.available[moduleID]
 }
 
 // moduleTools keeps the tools of the built-in modules registered while the
@@ -347,7 +356,40 @@ func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oa
 		return checkOutlook(ctx, side, acc, tokens, oauth.ReadOnly(typed))
 	}
 	d.Connect[email.KindOutlook] = outlook.Connect(oauth.Microsoft, open)
+	withMailApps(&d, mailapp.OSAScript{}, mailapp.Detect)
 	return d
+}
+
+// withMailApps adds the kinds of the mail apps installed on the machine,
+// reached through bridge (ADR 0022). A kind is available where detect
+// finds its app; detecting never asks the app anything.
+func withMailApps(d *email.Deps, bridge mailapp.Bridge, detect func() map[string]bool) {
+	if d.Available == nil {
+		d.Available = map[string]func() bool{}
+	}
+	kind := email.KindAppleMail
+	d.Open[kind] = func(acc email.Account) (email.Mailbox, error) {
+		return mailapp.New(acc, bridge, kind) //nolint:wrapcheck // the port's errors
+	}
+	d.OpenSender[kind] = func(acc email.Account) (email.Sender, error) {
+		return mailapp.NewSender(acc, bridge, kind) //nolint:wrapcheck // the port's errors
+	}
+	d.Check[kind] = func(ctx context.Context, side string, acc email.Account, _ ports.Secrets) error {
+		if side == module.SideRead {
+			mb, err := mailapp.New(acc, bridge, kind)
+			if err != nil {
+				return fmt.Errorf("mailapp: %w", err)
+			}
+			return mb.Check(ctx) //nolint:wrapcheck // the port's errors
+		}
+		s, err := mailapp.NewSender(acc, bridge, kind)
+		if err != nil {
+			return fmt.Errorf("mailapp: %w", err)
+		}
+		return s.Check(ctx) //nolint:wrapcheck // the port's errors
+	}
+	d.Connect[kind] = mailapp.Connect(bridge, kind)
+	d.Available[kind] = func() bool { return detect()[kind] }
 }
 
 // outlookTokens is the token source of an outlook account, on the

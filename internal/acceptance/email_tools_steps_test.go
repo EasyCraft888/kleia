@@ -93,10 +93,14 @@ type emailToolsWorld struct {
 
 	microsoft func() *microsoftFake // Microsoft, faked on loopback (E10-8)
 	outlook   outlookTools          // the Outlook accounts (E10-8)
-	panel     *emailPanelWorld      // the email panel's side of the world (E10-4)
+
+	mail    func() *appleMailFake // Apple Mail, behind the fake automation bridge (E10-9)
+	mailApp []mailAppAccount      // the Apple Mail accounts (E10-9)
+
+	panel *emailPanelWorld // the email panel's side of the world (E10-4)
 }
 
-func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, microsoft func() *microsoftFake) {
+func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, microsoft func() *microsoftFake, mail func() *appleMailFake) {
 	var w *emailToolsWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		w = &emailToolsWorld{
@@ -108,6 +112,8 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 
 			microsoft: microsoft,
 			outlook:   outlookTools{keychain: &accountKeychain{values: map[ports.SecretRef]string{}}},
+
+			mail: mail,
 		}
 		w.approver = &commandtest.Approver{Log: &commandtest.Log{}, Decide: w.decide}
 		return ctx, nil
@@ -122,6 +128,7 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 	initEmailReply(sc, func() *emailToolsWorld { return w })
 	initGmail(sc, func() *emailToolsWorld { return w }, google)
 	initOutlook(sc, func() *emailToolsWorld { return w }, microsoft)
+	initMailApp(sc, func() *emailToolsWorld { return w }, mail)
 
 	// Settings and accounts.
 	sc.Step(`^the email module is enabled$`, func() { w.enabled = true })
@@ -422,6 +429,7 @@ func (w *emailToolsWorld) settings() ports.Settings {
 	}
 	w.gmailSettings(accounts)
 	w.outlookSettings(accounts)
+	w.mailAppSettings(accounts)
 	return ports.Settings{
 		Modules: map[string]ports.ModuleConfig{
 			"email": {Enabled: w.enabled, Config: json.RawMessage(`{}`), Accounts: accounts},
@@ -478,6 +486,9 @@ func (w *emailToolsWorld) send(ctx context.Context, text string) error {
 		return err
 	}
 	if deps, err = w.withOutlookAccounts(deps); err != nil {
+		return err
+	}
+	if deps, err = w.withMailAppAccounts(deps); err != nil {
 		return err
 	}
 	handlers := email.Tools(deps)

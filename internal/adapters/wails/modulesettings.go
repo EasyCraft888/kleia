@@ -41,6 +41,14 @@ type ModuleCatalog interface {
 	Tester(moduleID string) module.AccountTester
 }
 
+// KindCatalog is a ModuleCatalog whose modules may have account kinds not
+// available on this computer (ADR 0022).
+type KindCatalog interface {
+	// KindAvailable tells whether a kind of the module can be used here;
+	// nil when they all can. It never reaches an app.
+	KindAvailable(moduleID string) func(kind string) bool
+}
+
 // ConnectorCatalog is a ModuleCatalog whose modules may have a connect
 // step for their accounts (ADR 0021).
 type ConnectorCatalog interface {
@@ -54,6 +62,14 @@ func (s *SettingsService) manifests() []module.Manifest {
 		return nil
 	}
 	return s.modules.Manifests()
+}
+
+func (s *SettingsService) kindAvailable(moduleID string) func(kind string) bool {
+	c, ok := s.modules.(KindCatalog)
+	if !ok {
+		return nil
+	}
+	return c.KindAvailable(moduleID)
 }
 
 func (s *SettingsService) tester(moduleID string) module.AccountTester {
@@ -95,7 +111,7 @@ func (s *SettingsService) Modules(ctx context.Context) []ModuleView {
 		if st.Error != nil {
 			v.Error = payload(st.Error)
 		}
-		v.AccountKinds = accountKindViews(man)
+		v.AccountKinds = accountKindViews(man, s.kindAvailable(man.ID))
 		v.Accounts = s.accountViews(ctx, man, st, settings.Modules[man.ID].Accounts)
 		for _, p := range schemaform.Secrets(man.ConfigSchema) {
 			if v.Secrets == nil {

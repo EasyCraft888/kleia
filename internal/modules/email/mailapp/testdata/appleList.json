@@ -1,0 +1,6 @@
+{"ok": true, "data": {"messages": [
+  {"id": "4217", "mailbox": "INBOX", "from": "Bob <bob@example.test>", "subject": "Lunch on Friday", "date": "2026-11-20T10:00:00.000Z", "read": false, "attachments": false},
+  {"id": "4211", "mailbox": "INBOX", "from": "Dana <dana@shop.test>", "subject": "Your invoice", "date": "2026-11-19T15:30:00.000Z", "read": false, "attachments": true},
+  {"id": "", "mailbox": "INBOX", "from": "nobody@example.test", "subject": "No id", "date": "2026-11-19T15:00:00.000Z", "read": true, "attachments": false},
+  {"id": "4102", "mailbox": "INBOX", "from": "no-reply@apple.test", "subject": "Welcome to iCloud", "date": "2026-11-18T08:00:00.000Z", "read": true, "attachments": false}
+]}}

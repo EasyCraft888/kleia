@@ -1,0 +1,299 @@
+package acceptance_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/easycraft/kleia/internal/modules/email"
+	"github.com/easycraft/kleia/internal/modules/email/mailapp"
+	"github.com/easycraft/kleia/internal/modules/module"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// E10-9 seam: the only place the steps reach what E10-9 creates — the
+// mailapp package (the automation bridge, the Apple Mail adapter and its
+// connect step) and the email module's Available hook. Before they exist,
+// withMailApp returns errMailAppNotWired and the Apple Mail scenarios fail
+// on it; the implementation replaces the bodies below, and only them, with
+// the wiring of cmd/assistant on the fake:
+//
+//	bridge: a mailapp.Bridge over rig.mail, in place of mailapp.OSAScript{}.
+//	  Its Run(ctx, s, in, out) marshals in to JSON, records it with
+//	  rig.mail.Record(string(s), in), decodes it as the script s reads its
+//	  argument, calls the operation of appleMailFake that the script is
+//	  (appleAccounts → Accounts, appleList → Inbox, appleGet and
+//	  appleHeaders → Message and Source, appleSearch → Search, appleSend →
+//	  Send, or Reply when it names an original), and encodes its answer
+//	  into out as the script prints it. The fake's errors are the app's:
+//	  errAppleDenied → mailapp.ErrAutomationDenied (OSA -1743),
+//	  errAppleUnavailable → mailapp.ErrAppUnavailable, errAppleAccountGone
+//	  → mailapp.ErrAppAccountMissing, errAppleNotFound → not found (the
+//	  adapter turns it into email.ErrMessageNotFound, or ErrSendRefused for
+//	  a reply). Any other script name fails the run.
+//	d.Open[email.KindAppleMail], d.OpenSender[email.KindAppleMail]:
+//	  mailapp.New(acc, bridge, email.KindAppleMail) (or its sender);
+//	d.Connect[email.KindAppleMail]: the mailapp connect step on the bridge;
+//	d.Available[email.KindAppleMail]: rig.installed, in place of
+//	  mailapp.Detect()[email.KindAppleMail] — it never runs a script.
+//	accountsCatalog.KindAvailable: the Available hook of the world's deps,
+//	  as cmd/assistant's ModuleCatalog gives it.
+//
+// Nothing else in the steps names the mailapp package.
+
+// errMailAppNotWired is the failure of every Apple Mail scenario until
+// E10-9 wires the seam.
+var errMailAppNotWired = errors.New("E10-9: the apple_mail account kind is not wired in internal/acceptance/mailapp_seam_test.go")
+
+// appleMailKind is the account kind of Apple Mail (email.KindAppleMail once
+// it exists).
+const appleMailKind = "apple_mail"
+
+// mailAppRig is Apple Mail as the scenario fakes it, and what Kleia is
+// given to reach it.
+type mailAppRig struct {
+	mail *appleMailFake
+	// installed is the detection of cmd/assistant: whether Mail.app is on
+	// this Mac. It reads the fake's state, never runs a script.
+	installed func() bool
+}
+
+// withMailApp adds the apple_mail kind to the email module's
+// dependencies, wired as cmd/assistant wires it, on the fake.
+func withMailApp(d email.Deps, rig mailAppRig) (email.Deps, error) {
+	if rig.mail == nil || rig.installed == nil {
+		return d, errors.New("the Apple Mail rig is incomplete")
+	}
+	bridge := fakeBridge{mail: rig.mail}
+	d.Open = maps.Clone(d.Open)
+	d.OpenSender = maps.Clone(d.OpenSender)
+	d.Connect = maps.Clone(d.Connect)
+	d.Check = maps.Clone(d.Check)
+	d.Available = maps.Clone(d.Available)
+	if d.Open == nil {
+		d.Open = map[string]func(email.Account) (email.Mailbox, error){}
+	}
+	if d.OpenSender == nil {
+		d.OpenSender = map[string]func(email.Account) (email.Sender, error){}
+	}
+	if d.Connect == nil {
+		d.Connect = map[string]email.ConnectFunc{}
+	}
+	if d.Check == nil {
+		d.Check = map[string]email.CheckFunc{}
+	}
+	if d.Available == nil {
+		d.Available = map[string]func() bool{}
+	}
+	d.Open[email.KindAppleMail] = func(acc email.Account) (email.Mailbox, error) {
+		return mailapp.New(acc, bridge, email.KindAppleMail)
+	}
+	d.OpenSender[email.KindAppleMail] = func(acc email.Account) (email.Sender, error) {
+		return mailapp.NewSender(acc, bridge, email.KindAppleMail)
+	}
+	d.Connect[email.KindAppleMail] = mailapp.Connect(bridge, email.KindAppleMail)
+	d.Check[email.KindAppleMail] = func(ctx context.Context, side string, acc email.Account, _ ports.Secrets) error {
+		if side == module.SideRead {
+			mb, err := mailapp.New(acc, bridge, email.KindAppleMail)
+			if err != nil {
+				return err
+			}
+			return mb.Check(ctx)
+		}
+		s, err := mailapp.NewSender(acc, bridge, email.KindAppleMail)
+		if err != nil {
+			return err
+		}
+		return s.Check(ctx)
+	}
+	d.Available[email.KindAppleMail] = rig.installed
+	return d, nil
+}
+
+// KindAvailable is the catalogue's availability of a module's account
+// kinds: whether the settings offer a kind for a new account, from the
+// Available hook of the world's deps, as cmd/assistant's ModuleCatalog
+// gives it.
+func (c accountsCatalog) KindAvailable(moduleID string) func(kind string) bool {
+	if moduleID != email.ID {
+		return nil
+	}
+	d, err := c.w.deps()
+	if err != nil {
+		return func(string) bool { return true }
+	}
+	return email.KindAvailable(d)
+}
+
+// fakeBridge is the automation bridge on the fake Apple Mail: each script
+// is the fake's operation it stands for, its argument read and its answer
+// printed as the embedded script does.
+type fakeBridge struct{ mail *appleMailFake }
+
+// inboxName is the name the fake gives every account's inbox.
+const inboxName = "INBOX"
+
+// bridgeIn is the argument of the scripts, every field of any of them.
+type bridgeIn struct {
+	Account string   `json:"account"`
+	Mailbox string   `json:"mailbox"`
+	ID      string   `json:"id"`
+	Limit   int      `json:"limit"`
+	Window  int      `json:"window"`
+	Text    string   `json:"text"`
+	From    string   `json:"from"`
+	Since   string   `json:"since"`
+	Before  string   `json:"before"`
+	Unread  bool     `json:"unread"`
+	To      []string `json:"to"`
+	Cc      []string `json:"cc"`
+	Bcc     []string `json:"bcc"`
+	Subject string   `json:"subject"`
+	ReplyTo string   `json:"replyTo"`
+}
+
+func (b fakeBridge) Run(_ context.Context, s mailapp.Script, in any, out any) error {
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	if err := b.mail.Record(string(s), raw); err != nil {
+		return err
+	}
+	var args bridgeIn
+	var body struct {
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(raw, &body); err != nil {
+		return err
+	}
+	if args.Mailbox != "" && !strings.EqualFold(args.Mailbox, inboxName) {
+		return mailapp.ErrMailboxMissing
+	}
+	data, err := b.answer(s, args, body.Text)
+	if err != nil {
+		return appleError(err)
+	}
+	printed, err := json.Marshal(map[string]any{"ok": true, "data": data})
+	if err != nil {
+		return err
+	}
+	return mailapp.Decode(printed, out)
+}
+
+// answer is what the script s prints as data, from the fake's operation.
+func (b fakeBridge) answer(s mailapp.Script, in bridgeIn, text string) (any, error) {
+	switch s {
+	case mailapp.AppleAccounts:
+		all, err := b.mail.Accounts()
+		out := make([]map[string]any, 0, len(all))
+		for _, a := range all {
+			out = append(out, map[string]any{"id": a.ID, "name": a.Name, "addresses": a.Addresses})
+		}
+		return map[string]any{"accounts": out}, err
+	case mailapp.AppleList:
+		msgs, err := b.mail.Inbox(in.Account)
+		if len(msgs) > in.Limit {
+			msgs = msgs[:in.Limit]
+		}
+		return map[string]any{"messages": bridgeSummaries(msgs)}, err
+	case mailapp.AppleSearch:
+		return b.search(in)
+	case mailapp.AppleGet, mailapp.AppleHeaders:
+		return b.message(s, in)
+	case mailapp.AppleSend:
+		out := appleOutgoing{to: in.To, cc: in.Cc, bcc: in.Bcc, subject: in.Subject, text: text}
+		if in.ReplyTo == "" {
+			return map[string]any{}, b.mail.Send(in.Account, out)
+		}
+		// The script replies with Mail's own reply, openingWindow false.
+		out.replyTo, out.openingWindow = in.ReplyTo, false
+		return map[string]any{}, b.mail.Reply(in.Account, out)
+	}
+	return nil, fmt.Errorf("%w: the fake bridge runs no script %q", errMailAppNotWired, s)
+}
+
+func (b fakeBridge) search(in bridgeIn) (any, error) {
+	q := appleSearch{text: in.Text, from: in.From, unread: in.Unread}
+	for _, bound := range []struct {
+		s string
+		t *time.Time
+	}{{in.Since, &q.since}, {in.Before, &q.before}} {
+		if bound.s == "" {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339, bound.s)
+		if err != nil {
+			return nil, mailapp.ErrInvalidArgument
+		}
+		*bound.t = t
+	}
+	found, err := b.mail.Search(in.Account, q)
+	if err != nil {
+		return nil, err
+	}
+	all, err := b.mail.Inbox(in.Account)
+	if len(found) > in.Limit {
+		found = found[:in.Limit]
+	}
+	return map[string]any{"messages": bridgeSummaries(found), "total": len(all)}, err
+}
+
+func (b fakeBridge) message(s mailapp.Script, in bridgeIn) (any, error) {
+	id, err := strconv.Atoi(in.ID)
+	if err != nil {
+		return nil, mailapp.ErrInvalidArgument
+	}
+	msg, err := b.mail.Message(in.Account, id)
+	if err != nil {
+		return nil, err
+	}
+	source := string(msg.Source())
+	if s == mailapp.AppleHeaders {
+		head, _, _ := strings.Cut(source, "\n\n")
+		return map[string]any{
+			"from": msg.from, "subject": msg.subject, "date": msg.date.Format(time.RFC3339),
+			"messageId": strings.Trim(msg.messageID, "<>"), "headers": head,
+		}, nil
+	}
+	return map[string]any{
+		"id": in.ID, "from": msg.from, "to": []map[string]string{{"name": "Alice", "address": "alice@example.test"}},
+		"cc": []map[string]string{}, "subject": msg.subject, "date": msg.date.Format(time.RFC3339),
+		"read": msg.read, "text": msg.text, "source": source, "sourceTruncated": false,
+		"attachments": []map[string]any{},
+	}, nil
+}
+
+func bridgeSummaries(msgs []appleMessage) []map[string]any {
+	out := make([]map[string]any, 0, len(msgs))
+	for _, m := range msgs {
+		out = append(out, map[string]any{
+			"id": strconv.Itoa(m.id), "mailbox": inboxName, "from": m.from, "subject": m.subject,
+			"date": m.date.Format(time.RFC3339), "read": m.read, "attachments": false,
+		})
+	}
+	return out
+}
+
+// appleError is the bridge's error of an error of the fake app.
+func appleError(err error) error {
+	switch {
+	case errors.Is(err, errAppleDenied):
+		return mailapp.ErrAutomationDenied
+	case errors.Is(err, errAppleUnavailable):
+		return mailapp.ErrAppUnavailable
+	case errors.Is(err, errAppleAccountGone):
+		return mailapp.ErrAppAccountMissing
+	case errors.Is(err, errAppleNotFound):
+		return mailapp.ErrNotFound
+	}
+	return err
+}

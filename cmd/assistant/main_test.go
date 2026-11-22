@@ -10,6 +10,7 @@ import (
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
 	"github.com/easycraft/kleia/internal/modules/email"
+	"github.com/easycraft/kleia/internal/modules/email/mailapp/mailapptest"
 	"github.com/easycraft/kleia/internal/modules/email/oauth"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/ports"
@@ -154,5 +155,46 @@ func TestCheckOutlook(t *testing.T) {
 	}
 	if err := d.Check[email.KindOutlook](context.Background(), module.SideRead, email.Account{}, emptyKeychain{}); !errors.Is(err, email.ErrInvalidAccount) {
 		t.Errorf("check without OAuth: %v", err)
+	}
+}
+
+func TestMailAppsAreWiredOnTheBridgeAndTheDetection(t *testing.T) {
+	d := mailDeps(nil, nil, oauth.NewCache(), func(string) error { return nil })
+	if d.Open[email.KindAppleMail] == nil || d.Available[email.KindAppleMail] == nil {
+		t.Fatal("apple_mail is not wired")
+	}
+	b, err := mailapptest.FromDir("../../internal/modules/email/mailapp/testdata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	installed := false
+	withMailApps(&d, b, func() map[string]bool { return map[string]bool{email.KindAppleMail: installed} })
+	if email.KindAvailable(d)(email.KindAppleMail) {
+		t.Error("available where it is not installed")
+	}
+	installed = true
+	if !email.KindAvailable(d)(email.KindAppleMail) || len(b.Runs()) != 0 {
+		t.Errorf("the detection ran %d scripts", len(b.Runs()))
+	}
+	acc := email.Account{Address: "alice@icloud.test", App: &email.AppAccount{AccountID: "5D1C2B7E-0F4A-4C9E-9B1D-3A8E6F2C4D10"}}
+	for _, side := range []string{module.SideRead, module.SideSend} {
+		if err := d.Check[email.KindAppleMail](context.Background(), side, acc, nil); err != nil {
+			t.Errorf("%s: %v", side, err)
+		}
+		if err := d.Check[email.KindAppleMail](context.Background(), side, email.Account{}, nil); !errors.Is(err, email.ErrInvalidAccount) {
+			t.Errorf("%s without an app account: %v", side, err)
+		}
+	}
+	if _, err := d.Open[email.KindAppleMail](acc); err != nil {
+		t.Error(err)
+	}
+	if _, err := d.OpenSender[email.KindAppleMail](acc); err != nil {
+		t.Error(err)
+	}
+	if ids, err := d.Connect[email.KindAppleMail](context.Background(), "mac", email.Account{}, nil); err != nil || len(ids) != 2 {
+		t.Errorf("connect %+v, %v", ids, err)
+	}
+	if (catalogue{available: map[string]func(string) bool{email.ID: email.KindAvailable(d)}}).KindAvailable(email.ID) == nil {
+		t.Error("the catalogue tells no availability")
 	}
 }

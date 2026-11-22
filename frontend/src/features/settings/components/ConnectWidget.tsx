@@ -24,9 +24,11 @@ export const ConnectContext = createContext<ConnectContextValue | undefined>(und
  * fills in (uiSchema "ui:widget": "connect"): the address signed in,
  * read-only, the button that signs in (again), the identity picker when
  * the provider reports several, and the error of a sign-in that failed.
+ * A kind whose connection asks the OS for a permission (a mail app, ADR
+ * 0022) says so next to the button, beforehand.
  */
 export function ConnectWidget(props: WidgetProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const tr = t as unknown as (key: string, params?: Record<string, string>) => string
   const ctx = useContext(ConnectContext)
   if (ctx === undefined) {
@@ -57,9 +59,14 @@ export function ConnectWidget(props: WidgetProps) {
           </SelectContent>
         </Select>
       )}
-      <Button disabled={c.connecting || props.disabled === true} onClick={ctx.connect}>
-        {tr(key(c.signedIn ? 'signInAgain' : 'connect'))}
-      </Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button disabled={c.connecting || props.disabled === true} onClick={ctx.connect}>
+          {tr(key(c.signedIn ? 'signInAgain' : 'connect'))}
+        </Button>
+        {i18n.exists(key('permission')) && (
+          <p className="text-[12px] text-muted-foreground">{tr(key('permission'))}</p>
+        )}
+      </div>
       {c.error !== undefined && (
         <p className="text-[12px] text-primary">
           <ErrorMessage error={c.error} />

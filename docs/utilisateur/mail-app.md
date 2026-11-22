@@ -1,0 +1,87 @@
+# Apple Mail
+
+On a Mac, an email account can be one of the accounts of Apple Mail, the
+mail app of macOS. Kleia then reads and sends through Mail itself, with
+its automation interface: whatever Mail can reach (iCloud, an Exchange or
+Google account set up in Mail, any other), Kleia reaches through it, with
+no password or sign-in of its own. The same tools, the same Emails panel
+and the same approval window work on it as on your other accounts.
+
+The kind **Apple Mail** is offered only on a Mac where Mail is installed.
+Finding that out asks Mail nothing.
+
+Kleia only looks at your mailbox: it never marks a message as read, never
+moves or deletes one, and never saves an attachment to describe it. Every
+email it sends asks for your approval first
+([Approving actions](validation.md)). Mail files what it sends in its own
+Sent mailbox: Kleia saves no copy.
+
+## Add the account in Kleia
+
+In **Settings › Modules › Emails**, under **Accounts**, **Add an account**:
+
+1. Choose the kind **Apple Mail** and give the account a **Name** (see
+   [Email accounts](configuration.md#email-accounts)). There is nothing to
+   type: next to the button, the form says that Mail will open and that
+   macOS will ask whether Kleia may control it.
+2. Click **Connect to Mail**. Mail opens if it was closed and, the first
+   time, macOS asks whether Kleia may control Mail: click **Allow** (on
+   some versions, **OK**).
+3. The form lists the accounts of Mail with their addresses: pick the one
+   this Kleia account stands for. **Save**.
+
+One Kleia account is one Mail account: to use several, add one Kleia
+account for each. Nothing is saved before **Save**.
+
+## What Kleia stores
+
+- The configuration file holds the id Mail gives the account, never its
+  name, and its address:
+
+  ```yaml
+  modules:
+    email:
+      accounts:
+        mac:
+          kind: apple_mail
+          config:
+            appAccount: 5D1C2B7E-0F4A-4C9E-9B1D-3A8E6F2C4D10
+            address: alice@icloud.com
+  ```
+
+- There is no secret: nothing goes to the system keychain. Mail keeps the
+  passwords of its accounts itself.
+- **Remove** deletes the Kleia account; the Mail account is untouched.
+
+## Searching
+
+A search of an Apple Mail account looks at the 500 most recent messages
+of the mailbox. When the mailbox holds more, Kleia tells the assistant so:
+older messages may match too.
+
+## Replying
+
+A reply goes through Mail's own reply, without opening a window, to the
+original found among the 500 most recent messages of the inbox. When the
+original is no longer there (you deleted or moved it in Mail before
+approving the reply), nothing is sent and the assistant is told the email
+was refused.
+
+Mail does not tell Kleia the Message-ID it gives what it sends: the
+assistant is told the email was sent, without its Message-ID.
+
+## When the account fails
+
+- **macOS does not allow Kleia to control Mail**: you refused the
+  permission, or withdrew it. Allow it again in **System Settings ›
+  Privacy & Security › Automation**: under Kleia, turn on **Mail**. Then
+  try again.
+- **The mail app is not available on this computer**: Mail is not
+  installed here, or cannot be opened. The account is still listed in the
+  settings, and works again where Mail is.
+- **The mail app no longer holds the account**: the account was removed
+  from Mail. **Edit** the Kleia account, **Connect to Mail** again and
+  pick the account, or remove it. Your other accounts still answer.
+
+Messages are known to Kleia by Mail's own ids: a message you move to
+another mailbox in Mail may no longer open from an earlier list.

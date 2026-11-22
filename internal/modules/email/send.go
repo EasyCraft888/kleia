@@ -66,7 +66,8 @@ func (sendTool) Spec() command.Spec {
 		Description: "Send a plain-text email from one of the user's email accounts; the sender is the account's address. " +
 			"The user approves every email before it leaves. " +
 			`The result is {"sent": true, "recipients": n, "messageId": "<...>", "sentCopy": "saved"|"skipped"|"failed", "sentCopyError": "..."}: ` +
-			"sentCopy tells whether the user's copy was saved in the account's Sent folder (skipped: the account's server keeps it itself); " +
+			"messageId is absent when the account's mail app does not tell it. " +
+			"sentCopy tells whether the user's copy was saved in the account's Sent folder (skipped: the account's server or mail app keeps it itself); " +
 			"when it failed, sentCopyError says why, and the email was still sent: never send it again for that. " +
 			"To reply to a message, give its id in inReplyTo and your subject: \"Re: \" is added when missing. " +
 			"If the call times out, the outcome is unknown: the email may have been sent; never send it again without asking the user.",
@@ -230,9 +231,11 @@ func (in sendArgs) threading() (string, []string, error) {
 }
 
 type sentJSON struct {
-	Sent       bool   `json:"sent"`
-	Recipients int    `json:"recipients"`
-	MessageID  string `json:"messageId"`
+	Sent       bool `json:"sent"`
+	Recipients int  `json:"recipients"`
+	// MessageID is absent when the account's app does not tell it (ADR
+	// 0022).
+	MessageID string `json:"messageId,omitempty"`
 	// SentCopy is the outcome of the copy to the Sent folder.
 	SentCopy string `json:"sentCopy"`
 	// SentCopyError says why the copy failed, in English, for the model.
@@ -274,6 +277,9 @@ func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 	n := len(draft.Recipients())
 	if n == 0 {
 		return command.Output{}, fmt.Errorf("%s: %w: %w", ToolSend, command.ErrInvalidArgs, ErrNoRecipient)
+	}
+	if !t.in.deps.available(a.kind) {
+		return command.Output{}, toolError(ToolSend, ErrAppUnavailable)
 	}
 	open := t.in.deps.OpenSender[a.kind]
 	if open == nil {

@@ -60,6 +60,16 @@ type Account struct {
 	// OAuth is set for an account signed in with OAuth 2.0 (gmail, outlook,
 	// ADR 0020); nil otherwise.
 	OAuth *OAuthAccount
+	// App is set for an account of a mail app installed on the machine
+	// (apple_mail, ADR 0022); nil otherwise.
+	App *AppAccount
+}
+
+// AppAccount is the account of a mail app an account reads and sends
+// through (ADR 0022).
+type AppAccount struct {
+	// AccountID is the stable id the app gives the account, never its name.
+	AccountID string
 }
 
 // OAuthAccount is the OAuth 2.0 client of an account and the keychain
@@ -182,4 +192,15 @@ var (
 	ErrMessageNotFound  = errors.New("email: message not found")
 	ErrInvalidMessageID = errors.New("email: invalid message ID")
 	ErrInvalidQuery     = errors.New("email: invalid query")
+)
+
+// Errors of an account of a mail app (ADR 0022). Implementations wrap them
+// with %w.
+var (
+	// ErrAutomationDenied: the OS refuses Kleia the control of the app.
+	ErrAutomationDenied = errors.New("email: the system does not allow Kleia to control the mail app")
+	// ErrAppUnavailable: the mail app is not available on this computer.
+	ErrAppUnavailable = errors.New("email: the mail app is not available on this computer")
+	// ErrAppAccountMissing: the app no longer holds the account.
+	ErrAppAccountMissing = errors.New("email: the mail app no longer holds this account")
 )

@@ -151,6 +151,27 @@ by read state: an unread-only search keeps the unread messages among the
 through `email.LimitedSearch`;
 `email.search` then lists the account in its result's `limits`
 (`[{account, searchedRecent}]`).
+`apple_mail` does both through Apple Mail (`email/mailapp`,
+[ADR 0022](../adr/0022-mail-app-automation.md)), with no copy saved: Mail
+files what it sends. An account carries `email.Account.App`, the id Mail
+gives the account, and no secret. The adapter reaches the app through a
+`mailapp.Bridge` that runs a closed set of scripts embedded in the binary,
+given their arguments as one JSON document, never as script text:
+`mailapp.OSAScript` runs the JXA scripts with `/usr/bin/osascript`, the
+JSON as one argument of the command line. A kind is the set of its
+scripts on one JSON contract, so another app (classic Outlook on Windows,
+E10-12) adds its scripts, its bridge, its detector and its kind.
+`mailapp.Detect` tells which kinds are available on this computer, from
+the OS and where the app is installed, without asking the app; `cmd/assistant`
+gives it to `email.Deps.Available`, the settings offer only the kinds
+available for a new account (`AccountKindView.Available`), and an account
+of a kind not available fails with `email.app_unavailable`. A search scans
+the 500 most recent messages of the mailbox and says so through
+`email.LimitedSearch` when the mailbox holds more; a reply goes through the
+app's own reply to the original found by its Message-ID; a permission
+refused by macOS, the app gone and the account removed from the app have
+their own codes (`email.automation_denied`, `email.app_unavailable`,
+`email.app_account_missing`).
 
 The security core governs the tool calls the model initiates. A module's
 panel is the user's own act: it reads through the module's use case

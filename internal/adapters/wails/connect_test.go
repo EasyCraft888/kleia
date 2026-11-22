@@ -268,3 +268,66 @@ func (f *tokenTester) TestAccount(ctx context.Context, _, _ string, _ json.RawMe
 	}
 	return nil, nil
 }
+
+const appKind = `{"type":"object","required":["appAccount","address"],"properties":{
+	"appAccount":{"type":"string","minLength":1},
+	"address":{"type":"string","format":"email"}},"additionalProperties":false}`
+
+var appModule = module.Manifest{
+	ID: "mail", ConfigSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`),
+	AccountKinds: map[string]json.RawMessage{"app": json.RawMessage(appKind), "basic": json.RawMessage(mailKind)},
+	AccountUISchemas: map[string]json.RawMessage{"app": json.RawMessage(
+		`{"address":{"ui:widget":"connect"},"appAccount":{"ui:widget":"hidden"}}`)},
+}
+
+// kindCatalog is a connectCatalog whose "app" kind is available as set.
+type kindCatalog struct {
+	connectCatalog
+	available bool
+}
+
+func (c kindCatalog) KindAvailable(string) func(string) bool {
+	return func(kind string) bool { return kind != "app" || c.available }
+}
+
+func TestAConnectStepMayFillSeveralRequiredFields(t *testing.T) {
+	ctx := context.Background()
+	app, _ := json.Marshal("A-1")
+	addr, _ := json.Marshal("alice@icloud.test")
+	conn := &fakeConnector{identities: []module.Identity{{
+		Address: "alice@icloud.test", Config: map[string]json.RawMessage{"appAccount": app, "address": addr},
+	}}}
+	svc, _, _, _ := newSettingsWith(t, kindCatalog{connectCatalog: connectCatalog{manifests: manifests{appModule}, connector: conn}})
+	if _, err := svc.ConnectAccount(ctx, "mail", "mac", "app", json.RawMessage(`{}`)); err != nil {
+		t.Fatalf("nothing typed: %v", err)
+	}
+	if err := svc.AddAccount(ctx, "mail", "mac", "app", cfg(map[string]string{"appAccount": "A-1", "address": "alice@icloud.test"})); err != nil {
+		t.Fatal(err)
+	}
+	// A required field the step does not fill is still required.
+	_, err := svc.ConnectAccount(ctx, "mail", "home", "basic", json.RawMessage(`{}`))
+	if err == nil {
+		t.Error("a kind without a connect step connected")
+	}
+}
+
+func TestTheKindsTellWhetherTheyAreAvailable(t *testing.T) {
+	cat := kindCatalog{connectCatalog: connectCatalog{manifests: manifests{appModule}}}
+	svc, _, _, _ := newSettingsWith(t, cat)
+	kinds := svc.Modules(context.Background())[0].AccountKinds
+	if kinds["app"].Available || !kinds["basic"].Available {
+		t.Errorf("kinds %+v", kinds)
+	}
+	if out, _ := json.Marshal(kinds["app"]); !strings.Contains(string(out), `"available":false`) {
+		t.Errorf("view %s", out)
+	}
+	cat.available = true
+	svc, _, _, _ = newSettingsWith(t, cat)
+	if !svc.Modules(context.Background())[0].AccountKinds["app"].Available {
+		t.Error("an available kind is not")
+	}
+	plain, _, _, _ := newSettingsWith(t, connectCatalog{manifests: manifests{appModule}})
+	if !plain.Modules(context.Background())[0].AccountKinds["app"].Available {
+		t.Error("a catalogue without availability hides a kind")
+	}
+}
