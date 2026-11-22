@@ -3,6 +3,7 @@ package wails
 import (
 	"fmt"
 	"io/fs"
+	"log/slog"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -146,7 +147,9 @@ func (d *Desktop) EmitData(name string, data any) {
 // NewDesktop crée l'application, la fenêtre principale et l'icône de la barre
 // système. frontend doit contenir le build du frontend (index.html à la racine).
 // The services are bound afterwards with Bind.
-func NewDesktop(frontend fs.FS) (*Desktop, error) {
+// logger receives the Wails system messages: the composition root passes the
+// application logger, which honours the logs switch of incognito (E15-4).
+func NewDesktop(frontend fs.FS, logger *slog.Logger) (*Desktop, error) {
 	dist, err := fs.Sub(frontend, "frontend/dist")
 	if err != nil {
 		return nil, fmt.Errorf("ressources du frontend : %w", err)
@@ -155,6 +158,7 @@ func NewDesktop(frontend fs.FS) (*Desktop, error) {
 	app := application.New(application.Options{
 		Name:        AppName,
 		Description: "Assistant de bureau",
+		Logger:      logger,
 		// A failed call carries an error code, never Go error text (E7-12).
 		MarshalError: MarshalError,
 		Assets: application.AssetOptions{

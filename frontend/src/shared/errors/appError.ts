@@ -1,3 +1,5 @@
+import { logger } from '@/shared/logging'
+
 /**
  * An error as the backend sends it: a code of the Go catalogue
  * (`internal/errcode`) and its parameters, never human text (E7-12).
@@ -93,7 +95,7 @@ export function errorMessage(translator: Translator, error: AppError): string {
   if (translator.exists(key)) {
     return translator.t(key, error.params)
   }
-  console.error(`errors: no translation for the code "${error.code}"`, error.params)
+  logger.error(`errors: no translation for the code "${error.code}"`, error.params)
   return translator.t('errors.unknown', { code: error.code })
 }
 

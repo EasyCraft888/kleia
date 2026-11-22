@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { openExternal } from '../api/openExternal'
 import { safeHttpUrl, type WebSearchResult } from '../model/results'
+import { logger } from '@/shared/logging'
 
 export interface WebSearchResultsProps {
   results: WebSearchResult[]
@@ -15,7 +16,7 @@ function ResultCard({ result }: { result: WebSearchResult }) {
   const open = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
     event.preventDefault()
     openExternal(href).catch((error: unknown) => {
-      console.error('websearch: opening the link failed', error)
+      logger.error('websearch: opening the link failed', error)
     })
   }
   return (

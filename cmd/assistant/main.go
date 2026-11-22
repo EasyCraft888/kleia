@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/easycraft/kleia"
+	"github.com/easycraft/kleia/internal/adapters/applog"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/llamaserver"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
@@ -84,6 +86,12 @@ func run() error {
 		return fmt.Errorf("settings: %w", err)
 	}
 
+	// One incognito instance for the logs, the security core and the Wails
+	// service. Every slog record, the Wails ones included, goes through the
+	// logs switch (ADR 0030).
+	incog := incognito.New(config.Current)
+	slog.SetDefault(slog.New(applog.NewHandler(slog.Default().Handler(), incog)))
+
 	if err := os.MkdirAll(filepath.Dir(dirs.Database), 0o700); err != nil {
 		return fmt.Errorf("data directory: %w", err)
 	}
@@ -93,7 +101,7 @@ func run() error {
 	}
 	defer func() { _ = store.Close() }()
 
-	desktop, err := wails.NewDesktop(kleia.Frontend)
+	desktop, err := wails.NewDesktop(kleia.Frontend, slog.Default())
 	if err != nil {
 		return fmt.Errorf("window: %w", err)
 	}
@@ -122,8 +130,6 @@ func run() error {
 	if err != nil {
 		rules = nil // invalid rules: everything asks for validation
 	}
-	// One incognito instance for the security core and the Wails service.
-	incog := incognito.New(config.Current)
 	// Conversations go through the history switch: incognito ones stay in
 	// memory (ADR 0030). Everything that reads conversations uses it.
 	convs, err := history.New(history.Deps{

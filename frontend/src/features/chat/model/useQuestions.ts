@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { onQuestionsChanged, pendingQuestions, type QuestionView } from '../api/questions'
+import { logger } from '@/shared/logging'
 
 /** Pending questions of the agent in a conversation, kept up to date. */
 export function useQuestions(conversationId: string | undefined): readonly QuestionView[] {
@@ -17,7 +18,7 @@ export function useQuestions(conversationId: string | undefined): readonly Quest
           }
         })
         .catch((error: unknown) => {
-          console.error('questions:', error)
+          logger.error('questions:', error)
         })
     }
     reload()

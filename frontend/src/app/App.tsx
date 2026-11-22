@@ -29,6 +29,7 @@ import { MODULE_ICONS, Sidebar, type SidebarView } from './shell/Sidebar'
 import { renderModuleExtra } from './moduleExtras'
 import { MODULE_PANELS } from './modulePanels'
 import { renderToolResult } from './toolResults'
+import { logger } from '@/shared/logging'
 
 /** A view of the right panel: one opened from the sidebar, or a file preview. */
 type PanelView = SidebarView | { kind: 'file'; path: string }
@@ -82,7 +83,7 @@ export function App() {
   )
   const [noteRequest, setNoteRequest] = useState<NoteRequest | undefined>(undefined)
   const report = (error: unknown) => {
-    console.error('conversations:', error)
+    logger.error('conversations:', error)
   }
 
   const openNotification = useCallback(

@@ -636,13 +636,23 @@ Each switch ("incognito disables this") is honoured by its own layer:
 |---|---|---|
 | `audit_log` | audit journal (security core) | E15-2 (done) |
 | `history` | conversation persistence | E15-3 (done) |
-| `logs` | application logging | E15-4 |
+| `logs` | application logging | E15-4 (done) |
 
 `command.Core` (`Deps.Incognito`, optional: nil means never incognito) reads
 the state once per call when it records: with incognito on and `audit_log` in
 effect it returns before building the journal entry, so nothing is written
 and a journal failure cannot fail the call. Validation, policy, approval,
 timeout and error codes are unchanged.
+
+The logs switch (E15-4) is `internal/adapters/applog`: a `slog.Handler`
+wrapping the base handler that reads `State()` on every call and discards
+the record while incognito is on with `logs` in effect (the frozen switch,
+never the live settings). `cmd/assistant` installs it as slog's default as
+soon as the incognito instance exists and hands the same logger to the Wails
+application (`wails.NewDesktop`), so Wails system messages follow it too.
+On the frontend, `shared/logging` is the only writer to the console (ESLint
+`no-console`); `features/incognito/api` follows the `incognito:changed` event
+(and reads the state at startup) and silences it.
 
 Usage is still recorded while incognito is on, with no conversation ID
 (E15-5).
