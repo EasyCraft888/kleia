@@ -38,6 +38,7 @@ type Services struct {
 	Tasks         *TasksService
 	Notes         *NotesService
 	MCP           *MCPService
+	Skills        *SkillsService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -86,6 +87,9 @@ func (d *Desktop) Bind(s Services) {
 	}
 	if s.MCP != nil {
 		d.app.RegisterService(application.NewService(s.MCP))
+	}
+	if s.Skills != nil {
+		d.app.RegisterService(application.NewService(s.Skills))
 	}
 }
 

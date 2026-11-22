@@ -308,7 +308,8 @@
       "notifications": "Notifications",
       "budget": "Budget",
       "modules": "Modules et plugins",
-      "mcp": "Serveurs MCP"
+      "mcp": "Serveurs MCP",
+      "skills": "Skills"
     },
     "general": {
       "language": "Langue de l'interface",
@@ -605,6 +606,27 @@
     "conflict": {
       "reload": "Recharger",
       "keep": "Continuer la saisie"
+    }
+  },
+  "skills": {
+    "hint": "Les skills sont des instructions que vous donnez à Kleia pour un type de tâche : une revue hebdomadaire, une façon d’écrire vos e-mails, un format de compte rendu. L’assistant lit un skill activé quand une demande lui correspond. Un skill ne donne jamais plus de droits à l’assistant : vos permissions s’appliquent toujours.",
+    "empty": {
+      "title": "Aucun skill pour le moment",
+      "body": "Écrivez un skill pour apprendre à Kleia l’une de vos routines, ou importez-en un écrit ailleurs."
+    },
+    "origin": {
+      "created": "Créé",
+      "imported": "Importé",
+      "importedFrom": "Importé depuis {{source}} le {{date}}"
+    },
+    "enable": "Activer le skill {{name}}",
+    "delete": "Supprimer",
+    "deleteOne": "Supprimer le skill {{name}}",
+    "allowedTools": "Outils attendus : {{tools}} (aucune permission accordée)",
+    "confirm": {
+      "title": "Supprimer ce skill ?",
+      "permanent": "Son dossier est supprimé définitivement.",
+      "cancel": "Annuler"
     }
   }
 }

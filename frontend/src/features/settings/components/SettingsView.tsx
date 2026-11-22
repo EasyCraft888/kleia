@@ -28,6 +28,7 @@ export const SECTIONS = [
   'notifications',
   'budget',
   'mcp',
+  'skills',
   'modules',
 ] as const
 export type Section = (typeof SECTIONS)[number]
@@ -39,10 +40,12 @@ export interface SettingsViewProps {
    * settings import no other feature); nothing by default.
    */
   renderModuleExtra?: (moduleId: string) => ReactNode
+  /** The Skills section (composed by the app, from features/skills). */
+  renderSkills?: () => ReactNode
 }
 
 /** Settings screen: secondary navigation and the current section. */
-export function SettingsView({ initialSection = 'general', renderModuleExtra }: SettingsViewProps) {
+export function SettingsView({ initialSection = 'general', renderModuleExtra, renderSkills }: SettingsViewProps) {
   const { t, i18n } = useTranslation()
   const [section, setSection] = useState<Section>(initialSection)
   const [moduleId, setModuleId] = useState<string | undefined>(undefined)
@@ -110,6 +113,9 @@ export function SettingsView({ initialSection = 'general', renderModuleExtra }: 
         break
       case 'mcp':
         content = <McpSection />
+        break
+      case 'skills':
+        content = renderSkills?.() ?? null
         break
       case 'modules':
         content =

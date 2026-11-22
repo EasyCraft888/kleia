@@ -16,6 +16,7 @@ import { ModelHeader } from '@/features/models'
 import { NotesPanel, noteResultViews, type LeaveGuard, type NoteRequest } from '@/features/notes'
 import { Notifications, type NotificationEntry } from '@/features/notifications'
 import { SettingsView, useLanguagePreference } from '@/features/settings'
+import { SkillsSection } from '@/features/skills'
 import { TasksPanel, taskResultViews } from '@/features/tasks'
 import { Validations } from '@/features/validation'
 import { useTranslation } from '@/shared/i18n'
@@ -259,7 +260,7 @@ export function App() {
         }}
       >
         {screen === 'settings' ? (
-          <SettingsView renderModuleExtra={renderModuleExtra} />
+          <SettingsView renderModuleExtra={renderModuleExtra} renderSkills={() => <SkillsSection />} />
         ) : (
           <ChatView
             conversationId={activeId}

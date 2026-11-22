@@ -154,7 +154,10 @@ func run() error {
 	// Skills (E18, ADR 0017): folders of instructions in the data folder. The
 	// session lists the enabled ones in the system prompt at each message;
 	// skills.load reads one, through the security core.
-	skillStore := skillfs.New(skillfs.Deps{Dir: filepath.Join(dirs.Data, skillfs.FolderName)})
+	skillStore := skillfs.New(skillfs.Deps{
+		Dir:     filepath.Join(dirs.Data, skillfs.FolderName),
+		Changed: func() { desktop.Emit(wails.SkillsChangedEvent) },
+	})
 	if err := registerTools(core, tools, []command.Handler{skills.New(skillStore)}); err != nil {
 		return fmt.Errorf("skills: %w", err)
 	}
@@ -209,7 +212,9 @@ func run() error {
 		// The notes view: direct actions of the user on the notes folder.
 		Notes: wails.NewNotesService(noteStore, notesChanged),
 		// The MCP servers section: a change starts or stops the server at once.
-		MCP:           wails.NewMCPService(config, secrets, mcpServers),
+		MCP: wails.NewMCPService(config, secrets, mcpServers),
+		// The Skills section: direct actions of the user on the skills folder.
+		Skills:        wails.NewSkillsService(skillStore),
 		Approvals:     approvals,
 		Notifications: center,
 		Questions:     questions,

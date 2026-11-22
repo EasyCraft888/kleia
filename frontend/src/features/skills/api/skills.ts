@@ -1,0 +1,61 @@
+import { Events } from '@wailsio/runtime'
+import type { SkillView } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
+import * as SkillsService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/skillsservice'
+
+// A refusal rejects with an error code (skills.not_found, skills.invalid_name…).
+
+/** A skill of the user (wails.SkillView). */
+export interface Skill {
+  name: string
+  description: string
+  version: string
+  enabled: boolean
+  origin: 'created' | 'imported'
+  /** The file an imported skill came from; '' if unknown. */
+  source: string
+  /** When an imported skill was imported; undefined if unknown. */
+  importedAt: Date | undefined
+  allowedTools: readonly string[]
+  resources: readonly string[]
+}
+
+function fromView(v: SkillView): Skill {
+  return {
+    name: v.name,
+    description: v.description,
+    version: v.version,
+    enabled: v.enabled,
+    origin: v.origin === 'created' ? 'created' : 'imported',
+    source: v.source,
+    importedAt: v.importedAt === '' ? undefined : new Date(v.importedAt),
+    allowedTools: v.allowedTools ?? [],
+    resources: v.resources ?? [],
+  }
+}
+
+/** Every skill, by name. */
+export async function listSkills(): Promise<Skill[]> {
+  return ((await SkillsService.List()) ?? []).map(fromView)
+}
+
+export async function setSkillEnabled(name: string, enabled: boolean): Promise<void> {
+  await SkillsService.SetEnabled(name, enabled)
+}
+
+export async function deleteSkill(name: string): Promise<void> {
+  await SkillsService.Delete(name)
+}
+
+/**
+ * Calls `listener` when the skills may have changed: the backend signals
+ * every write; a hand edit of the skills folder is caught when the window
+ * gets the focus back.
+ */
+export function onSkillsChanged(listener: () => void): () => void {
+  const off = Events.On('skills:changed', listener)
+  window.addEventListener('focus', listener)
+  return () => {
+    off()
+    window.removeEventListener('focus', listener)
+  }
+}

@@ -308,7 +308,8 @@
       "notifications": "Notifications",
       "budget": "Budget",
       "modules": "Modules and plugins",
-      "mcp": "MCP servers"
+      "mcp": "MCP servers",
+      "skills": "Skills"
     },
     "general": {
       "language": "Interface language",
@@ -605,6 +606,27 @@
     "conflict": {
       "reload": "Reload",
       "keep": "Keep editing"
+    }
+  },
+  "skills": {
+    "hint": "Skills are instructions you give Kleia for a kind of task: a weekly review, a way of writing emails, a meeting-notes format. The assistant reads an enabled skill when a request matches it. A skill never gives the assistant more rights: your permissions still apply.",
+    "empty": {
+      "title": "No skills yet",
+      "body": "Write a skill to teach Kleia one of your routines, or import one written elsewhere."
+    },
+    "origin": {
+      "created": "Created",
+      "imported": "Imported",
+      "importedFrom": "Imported from {{source}} on {{date}}"
+    },
+    "enable": "Enable the skill {{name}}",
+    "delete": "Delete",
+    "deleteOne": "Delete the skill {{name}}",
+    "allowedTools": "Tools it expects: {{tools}} (this grants no permission)",
+    "confirm": {
+      "title": "Delete this skill?",
+      "permanent": "Its folder is deleted for good.",
+      "cancel": "Cancel"
     }
   }
 }
