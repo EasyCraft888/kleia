@@ -1,0 +1,16 @@
+[
+  {
+    "name": "standin.echo",
+    "description": "returns the text it was given.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": ["text"],
+      "additionalProperties": false
+    }
+  }
+]

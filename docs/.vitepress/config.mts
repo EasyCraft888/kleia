@@ -49,6 +49,7 @@ export default withMermaid(
               { text: 'Démarrage', link: '/guide/demarrage' },
               { text: 'Architecture', link: '/guide/architecture' },
               { text: 'Contributing', link: '/guide/contribuer' },
+              { text: 'Writing a plugin', link: '/guide/writing-a-plugin' },
             ],
           },
         ],
