@@ -78,6 +78,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initIndexer(sc)
 	initKnowledgeSearch(sc)
 	initKnowledgeSettings(sc)
+	initTranscription(sc)
 	initTargets(sc)
 	initSkillsStore(sc)
 }

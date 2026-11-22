@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/easycraft/kleia/internal/adapters/procsup"
 )
 
 // Default delays of the server.
@@ -199,11 +201,11 @@ func (p *process) exited() bool {
 // stop asks the process to exit, then kills it after stopGrace.
 func (p *process) stop() {
 	if !p.exited() {
-		terminate(p.cmd)
+		procsup.Terminate(p.cmd)
 		select {
 		case <-p.done:
 		case <-time.After(stopGrace):
-			kill(p.cmd)
+			procsup.Kill(p.cmd)
 			<-p.done
 		}
 	}
@@ -230,15 +232,15 @@ func (s *Server) start(ctx context.Context) (*process, error) {
 	env := append(baseEnv(), "LLAMA_API_KEY="+key)
 	env = append(env, s.opts.Env...)
 
-	cmd := command(exe, args, env, s.opts.Supervisor)
+	cmd := procsup.Command(exe, args, env, s.opts.Supervisor)
 	out := &tail{}
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrStartFailed, err)
 	}
-	cleanup, err := attach(cmd)
+	cleanup, err := procsup.Attach(cmd)
 	if err != nil {
-		kill(cmd)
+		procsup.Kill(cmd)
 		_ = cmd.Wait()
 		return nil, fmt.Errorf("%w: %w", ErrStartFailed, err)
 	}

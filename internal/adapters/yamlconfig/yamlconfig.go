@@ -99,6 +99,7 @@ func Defaults() ports.Settings {
 		Plugins:       map[string]ports.PluginConfig{},
 		Notifications: ports.NotificationSettings{Native: true, Sources: map[string]bool{}},
 		Attachments:   attachment.DefaultLimits(),
+		Transcription: ports.TranscriptionSettings{ModelSize: ports.DefaultTranscriptionModelSize},
 	}
 }
 
@@ -355,6 +356,7 @@ type file struct {
 	MCP               *mcpFile              `yaml:"mcp,omitempty"`
 	Attachments       *attachmentsFile      `yaml:"attachments,omitempty"`
 	Knowledge         *knowledgeFile        `yaml:"knowledge,omitempty"`
+	Transcription     *transcriptionFile    `yaml:"transcription,omitempty"`
 }
 
 type providerFile struct {
@@ -533,6 +535,7 @@ func (f *file) validate() (ports.Settings, []string) {
 	out.MCPServers, problems = f.MCP.servers(problems)
 	out.Attachments = f.Attachments.limits(add)
 	out.Knowledge, problems = f.Knowledge.knowledge(ids, problems)
+	out.Transcription = f.Transcription.settings(add)
 	switch f.Language {
 	case "", "en", "fr":
 		out.Language = f.Language

@@ -17,9 +17,9 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/docextract"
 	"github.com/easycraft/kleia/internal/adapters/imageconv"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
-	"github.com/easycraft/kleia/internal/adapters/llamaserver"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/notesfs"
+	"github.com/easycraft/kleia/internal/adapters/procsup"
 	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
@@ -67,7 +67,7 @@ const webSearchTimeout = 30 * time.Second
 func main() {
 	// Kleia's executable doubles as the supervisor of the embedded
 	// llama-server: it never returns in that mode.
-	llamaserver.RunSupervisorIfAsked()
+	procsup.RunSupervisorIfAsked()
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
@@ -232,6 +232,14 @@ func run() error {
 		semantic.Close()
 	}()
 	semantic.indexer.Start(knowledgeCtx)
+
+	// Local transcription (E17-12): ready for the attachments (E17-13) and
+	// the dictation (E17-14); it downloads nothing until it is used.
+	transcriber, err := newTranscriber(dirs, config.Current)
+	if err != nil {
+		return err
+	}
+	_ = transcriber // wired by E17-13 and E17-14
 
 	// Built-in modules: their tools are wrapped once, and registered while
 	// the user's settings enable the module; the email accounts are reread

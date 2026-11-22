@@ -1,0 +1,89 @@
+package ports
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// Transcriber is the transcription port (E17-12): it turns an audio file, or
+// the audio track of a video, into text with timestamps, on the user's
+// machine (ADR 0036). A transcription is not a tool call: the application
+// runs it, never the agent.
+type Transcriber interface {
+	// Transcribe decodes the file at req.Path and transcribes it. progress,
+	// if not nil, receives 0 to 100, never decreasing. Cancelling ctx stops
+	// the work and kills its processes. It never downloads the speech
+	// model: a missing model is a *ModelMissingError; fetching it is
+	// TranscriptionModels.Download, the user's explicit choice.
+	Transcribe(ctx context.Context, req TranscribeRequest, progress func(percent int)) (Transcript, error)
+}
+
+// TranscriptionModels is the explicit download of the speech model, which
+// Transcribe never does by itself.
+type TranscriptionModels interface {
+	// Download fetches the speech model of the configured size, with
+	// progress (0 to 100, never decreasing), and checks it. Cancelling ctx
+	// stops it; a later Download resumes. It returns nil at once when the
+	// model is in place.
+	Download(ctx context.Context, progress func(percent int)) error
+	// Missing returns the model the configured size needs, or nil when it
+	// is installed.
+	Missing() *ModelMissingError
+}
+
+// TranscribeRequest is a file to transcribe.
+type TranscribeRequest struct {
+	// Path is the audio or video file.
+	Path string
+	// Language is an ISO 639-1 code; "" uses the language of the settings,
+	// and, if there is none, detects it.
+	Language string
+}
+
+// Transcript is the result of a transcription.
+type Transcript struct {
+	// Language is the language of the speech, as detected or requested.
+	Language string
+	// Duration is the length of the audio.
+	Duration time.Duration
+	Segments []TranscriptSegment
+	// Decoder names what decoded the file to 16 kHz mono WAV
+	// ("ffmpeg-downloaded").
+	Decoder string
+}
+
+// TranscriptSegment is a stretch of speech.
+type TranscriptSegment struct {
+	Start, End time.Duration
+	Text       string
+}
+
+// Failures of a transcription. Adapters wrap them; callers test them with
+// errors.Is. They carry codes, never text for the user.
+var (
+	// ErrTranscriberUnavailable: the runtime cannot run (no pinned runtime
+	// for this target, a download that failed, a runtime that does not match
+	// its checksum, a process that does not start).
+	ErrTranscriberUnavailable = errors.New("transcription: unavailable")
+	// ErrAudioUnreadable: the file is not audio or video, or is damaged.
+	ErrAudioUnreadable = errors.New("transcription: audio unreadable")
+	// ErrLanguageUnsupported: the model does not know the language.
+	ErrLanguageUnsupported = errors.New("transcription: language unsupported")
+)
+
+// ModelMissingError means the speech model is not on the machine. It carries
+// what the user is asked to accept before Download.
+type ModelMissingError struct {
+	// ModelSize is "base", "small" or "medium".
+	ModelSize string
+	// Size is the size of the download, in bytes.
+	Size int64
+	// Source is the address the model comes from.
+	Source string
+}
+
+// Error is a code and its parameters.
+func (e *ModelMissingError) Error() string {
+	return "transcription: model missing " + e.ModelSize
+}

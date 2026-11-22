@@ -39,5 +39,6 @@ déclare « remplacée ».
 | [0033](0033-plugin-archive.md) | Plugin archive format | Accepted |
 | [0034](0034-wasm-host-abi.md) | Wasm host ABI | Accepted |
 | [0035](0035-plugin-signature-envelope.md) | Plugin signature envelope | Accepted |
+| [0036](0036-local-transcription.md) | Local transcription: whisper.cpp and an LGPL ffmpeg, fetched at first use | Proposed |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.

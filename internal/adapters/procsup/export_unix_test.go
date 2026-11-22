@@ -1,6 +1,6 @@
 //go:build !windows
 
-package llamaserver
+package procsup
 
 // Supervise exposes the supervisor loop to the tests.
 var (

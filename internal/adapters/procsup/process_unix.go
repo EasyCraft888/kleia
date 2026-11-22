@@ -1,6 +1,6 @@
 //go:build !windows
 
-package llamaserver
+package procsup
 
 import (
 	"errors"
@@ -19,10 +19,10 @@ const (
 	envParent     = "KLEIA_LLAMA_PARENT"
 )
 
-// command builds the command that runs the server. With a supervisor, it
+// Command builds the command that runs the server. With a supervisor, it
 // runs the supervisor, which runs the server; both are in their own process
 // group, so killing the group kills both.
-func command(exe string, args, env []string, supervisor string) *exec.Cmd {
+func Command(exe string, args, env []string, supervisor string) *exec.Cmd {
 	var cmd *exec.Cmd
 	if supervisor == "" {
 		cmd = exec.Command(exe, args...) //nolint:gosec,noctx // our verified runtime; its lifetime is the Server's
@@ -35,16 +35,16 @@ func command(exe string, args, env []string, supervisor string) *exec.Cmd {
 	return cmd
 }
 
-// attach has nothing to attach on Unix: the supervisor watches Kleia.
-func attach(*exec.Cmd) (func(), error) { return func() {}, nil }
+// Attach has nothing to attach on Unix: the supervisor watches Kleia.
+func Attach(*exec.Cmd) (func(), error) { return func() {}, nil }
 
-// terminate asks the server (or its supervisor) to exit.
-func terminate(cmd *exec.Cmd) {
+// Terminate asks the server (or its supervisor) to exit.
+func Terminate(cmd *exec.Cmd) {
 	_ = cmd.Process.Signal(syscall.SIGTERM)
 }
 
-// kill kills the whole process group: the supervisor and the server.
-func kill(cmd *exec.Cmd) {
+// Kill kills the whole process group: the supervisor and the server.
+func Kill(cmd *exec.Cmd) {
 	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 }
 
@@ -70,7 +70,7 @@ func supervise(exe string, args []string, parent int, every time.Duration) int {
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	cmd.Env = withoutSupervisorEnv(os.Environ())
 	if err := cmd.Start(); err != nil {
-		fmt.Fprintln(os.Stderr, "llamaserver supervisor:", err)
+		fmt.Fprintln(os.Stderr, "procsup supervisor:", err)
 		return 1
 	}
 	done := make(chan error, 1)

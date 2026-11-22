@@ -41,6 +41,9 @@ type Settings struct {
 	// Knowledge is the semantic search: what is indexed, and by which
 	// embedder (E16).
 	Knowledge KnowledgeSettings
+	// Transcription is the local speech-to-text: the language and the size
+	// of the model (E17-12).
+	Transcription TranscriptionSettings
 	// SafeMode indique une configuration de secours : le fichier était
 	// invalide, rien n'est activé et tout est à confirmer.
 	SafeMode bool
@@ -217,3 +220,20 @@ type KnowledgeEmbedder struct {
 
 // Local tells whether the local embedder is chosen.
 func (e KnowledgeEmbedder) Local() bool { return e.Provider == "" }
+
+// DefaultTranscriptionModelSize is the speech model used when the user chose
+// none.
+const DefaultTranscriptionModelSize = "small"
+
+// TranscriptionModelSizes are the sizes of speech model Kleia knows, from
+// the lightest to the most accurate.
+func TranscriptionModelSizes() []string { return []string{"base", "small", "medium"} }
+
+// TranscriptionSettings is the local transcription of audio and video (E17).
+// It holds values only: copying it copies it.
+type TranscriptionSettings struct {
+	// Language is an ISO 639-1 code ("fr"); "" detects the language.
+	Language string
+	// ModelSize is one of TranscriptionModelSizes; "small" by default.
+	ModelSize string
+}

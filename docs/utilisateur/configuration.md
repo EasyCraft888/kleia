@@ -340,6 +340,22 @@ file by its content, not by its name: renaming a file does not change how it
 is read. Deleting a conversation deletes the copies of its files that no
 other conversation uses.
 
+## Transcription
+
+Kleia transcribes speech on this computer: no audio is ever sent anywhere.
+The `transcription` section sets how:
+
+```yaml
+transcription:
+  language: fr        # ISO 639-1 code of the speech; leave it out to detect it
+  model_size: small   # base, small (the default) or medium
+```
+
+A larger model is more accurate and slower, and takes more disk space. The
+speech model is downloaded only when you accept it, never on its own. A
+`language` that is not a two-letter ISO 639-1 code, or a `model_size` other
+than `base`, `small` or `medium`, is reported when Kleia reads the file.
+
 ## Semantic search
 
 The `knowledge` section lists what Kleia indexes for the search by meaning,

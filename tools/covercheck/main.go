@@ -32,6 +32,7 @@ var excludedDirs = []string{
 	"internal/command/commandtest/",
 	"internal/ports/llmtest/",
 	"internal/adapters/llamaserver/llamaservertest/",
+	"internal/adapters/whispercpp/whispercpptest/",
 }
 
 // leastCovered is how many packages the report lists, worst first.

@@ -68,6 +68,7 @@ func Marshal(s ports.Settings) ([]byte, error) {
 	f.MCP = mcpToFile(s.MCPServers)
 	f.Attachments = attachmentsToFile(s.Attachments)
 	f.Knowledge = knowledgeToFile(s.Knowledge)
+	f.Transcription = transcriptionToFile(s.Transcription)
 	data, err := yaml.Marshal(f)
 	if err != nil {
 		return nil, fmt.Errorf("yamlconfig : %w", err)

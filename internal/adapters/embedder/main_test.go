@@ -5,12 +5,12 @@ import (
 	"os"
 	"testing"
 
-	"github.com/easycraft/kleia/internal/adapters/llamaserver"
 	"github.com/easycraft/kleia/internal/adapters/llamaserver/llamaservertest"
+	"github.com/easycraft/kleia/internal/adapters/procsup"
 )
 
 func TestMain(m *testing.M) {
-	llamaserver.RunSupervisorIfAsked()
+	procsup.RunSupervisorIfAsked()
 	if _, err := llamaservertest.Build(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

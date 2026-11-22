@@ -1,6 +1,6 @@
 //go:build !windows
 
-package llamaserver_test
+package procsup_test
 
 import (
 	"os"
@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/easycraft/kleia/internal/adapters/llamaserver"
 	"github.com/easycraft/kleia/internal/adapters/llamaserver/llamaservertest"
+	"github.com/easycraft/kleia/internal/adapters/procsup"
 )
 
 func TestSuperviseKillsTheServerWhenTheParentIsGone(t *testing.T) {
@@ -23,7 +23,7 @@ func TestSuperviseKillsTheServerWhenTheParentIsGone(t *testing.T) {
 	done := make(chan int, 1)
 	// A parent that is not ours: the supervisor kills the server at once.
 	go func() {
-		done <- llamaserver.Supervise(exe, []string{"--host", "127.0.0.1", "--offline", "--embeddings"}, -1, 20*time.Millisecond)
+		done <- procsup.Supervise(exe, []string{"--host", "127.0.0.1", "--offline", "--embeddings"}, -1, 20*time.Millisecond)
 	}()
 	select {
 	case code := <-done:
@@ -40,20 +40,20 @@ func TestSuperviseReturnsTheServerStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code := llamaserver.Supervise(exe, nil, os.Getppid(), time.Second); code != 2 {
+	if code := procsup.Supervise(exe, nil, os.Getppid(), time.Second); code != 2 {
 		t.Errorf("status %d, want 2 (missing flags)", code)
 	}
 	t.Setenv("FAKE_EXIT", "0")
-	if code := llamaserver.Supervise(exe, nil, os.Getppid(), time.Second); code != 0 {
+	if code := procsup.Supervise(exe, nil, os.Getppid(), time.Second); code != 0 {
 		t.Errorf("status %d, want 0", code)
 	}
-	if code := llamaserver.Supervise(filepath.Join(t.TempDir(), "none"), nil, os.Getppid(), time.Second); code != 1 {
+	if code := procsup.Supervise(filepath.Join(t.TempDir(), "none"), nil, os.Getppid(), time.Second); code != 1 {
 		t.Errorf("missing server: status %d", code)
 	}
 }
 
 func TestSupervisorEnvironmentIsNotPassedOn(t *testing.T) {
-	got := llamaserver.WithoutSupervisorEnv([]string{"PATH=/bin", "KLEIA_LLAMA_SUPERVISOR=1", "KLEIA_LLAMA_PARENT=42", "HOME=/h"})
+	got := procsup.WithoutSupervisorEnv([]string{"PATH=/bin", "KLEIA_LLAMA_SUPERVISOR=1", "KLEIA_LLAMA_PARENT=42", "HOME=/h"})
 	if !slices.Equal(got, []string{"PATH=/bin", "HOME=/h"}) {
 		t.Errorf("env %v", got)
 	}
