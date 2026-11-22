@@ -252,6 +252,10 @@ func (s *Store) read(ctx context.Context) ([]*file, error) {
 func (s *Store) scan() ([]*file, map[string]bool, error) {
 	entries, err := os.ReadDir(s.dir)
 	if errors.Is(err, fs.ErrNotExist) {
+		// Windows reports a file in place of the folder as missing.
+		if _, statErr := os.Stat(s.dir); statErr == nil {
+			return nil, nil, fmt.Errorf("cannot read the notes folder: %s is not a folder", s.dir)
+		}
 		return nil, map[string]bool{}, nil
 	}
 	if err != nil {

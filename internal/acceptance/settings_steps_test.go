@@ -54,9 +54,9 @@ func initSettings(sc *godog.ScenarioContext) {
 		w = &settingsWorld{dir: dir, secrets: keychain{}}
 		return ctx, err
 	})
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		_ = os.RemoveAll(w.dir)
-		return ctx, err
+		return ctx, nil
 	})
 	sc.Step(`^the settings set "([^"]+)" to "([^"]+)"$`, func(pattern, level string) error {
 		w.store = yamlconfig.New(filepath.Join(w.dir, "config.yaml"))

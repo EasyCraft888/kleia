@@ -65,11 +65,11 @@ func initNotifications(sc *godog.ScenarioContext) {
 		w = &notifyWorld{}
 		return ctx, nil
 	})
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if w.cancel != nil {
 			w.cancel()
 		}
-		return ctx, err
+		return ctx, nil
 	})
 	sc.Step(`^native notifications are enabled$`, func() { w.setup(true) })
 	sc.Step(`^native notifications are disabled$`, func() { w.setup(false) })

@@ -74,11 +74,11 @@ func initValidation(sc *godog.ScenarioContext) {
 		w = &validationWorld{approvals: wails.NewApprovalService(nil)}
 		return ctx, nil
 	})
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if w.cancel != nil {
 			w.cancel()
 		}
-		return ctx, err
+		return ctx, nil
 	})
 	sc.Step(`^the tool "([^"]+)" is set to "([^"]+)"$`, func(name, level string) error {
 		core, err := command.NewCore(command.Deps{

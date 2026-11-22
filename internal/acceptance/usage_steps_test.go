@@ -38,11 +38,11 @@ func initUsage(sc *godog.ScenarioContext) {
 		w = &usageWorld{}
 		return ctx, nil
 	})
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if w.store != nil {
 			_ = w.store.Close()
 		}
-		return ctx, err
+		return ctx, nil
 	})
 	sc.Step(`^the remote model "([^"]+)" priced at (\d+) per million input tokens and (\d+) per million output tokens$`,
 		func(model string, in, out int) {

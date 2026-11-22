@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -64,7 +65,8 @@ func TestCreateWritesAtomicallyAndKeepsTheMode(t *testing.T) {
 		t.Fatalf("%+v", out)
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o640 {
+	// Windows keeps only a read-only bit, not POSIX modes.
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o640) {
 		t.Fatalf("%v %v", info, err)
 	}
 	entries, err := os.ReadDir(f.root)

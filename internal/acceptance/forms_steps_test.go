@@ -64,9 +64,9 @@ func initForms(sc *godog.ScenarioContext) {
 		w = &formsWorld{dir: dir, secrets: keychain{}}
 		return ctx, err
 	})
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		_ = os.RemoveAll(w.dir)
-		return ctx, err
+		return ctx, nil
 	})
 	sc.Step(`^a module "([^"]+)" whose configuration schema uses "([^"]+)"$`, func(id, keyword string) {
 		w.manifests = append(w.manifests, module.Manifest{
