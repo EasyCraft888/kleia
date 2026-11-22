@@ -69,15 +69,16 @@ type emailToolsWorld struct {
 	rules    []ports.PermissionRule
 	tainted  bool // the conversation already holds external content
 
-	plan     []plannedCall
-	model    *emailModel
-	approver *commandtest.Approver
-	decision ports.Decision // what the user answers to every approval
-	atAsk    []int          // messages the SMTP server held at each approval
-	journal  *commandtest.Journal
-	conv     ports.Conversation
-	finished []agent.ToolCallFinished
-	sendErr  error
+	plan      []plannedCall
+	model     *emailModel
+	approver  *commandtest.Approver
+	decision  ports.Decision // what the user answers to every approval
+	unchanged bool           // the user sends back the proposed arguments as edited ones (E10-5)
+	atAsk     []int          // messages the SMTP server held at each approval
+	journal   *commandtest.Journal
+	conv      ports.Conversation
+	finished  []agent.ToolCallFinished
+	sendErr   error
 }
 
 func initEmailTools(sc *godog.ScenarioContext) {
@@ -96,6 +97,7 @@ func initEmailTools(sc *godog.ScenarioContext) {
 	})
 	initEmailSend(sc, func() *emailToolsWorld { return w })
 	initEmailPanel(sc, func() *emailToolsWorld { return w })
+	initEmailDraft(sc, func() *emailToolsWorld { return w })
 
 	// Settings and accounts.
 	sc.Step(`^the email module is enabled$`, func() { w.enabled = true })

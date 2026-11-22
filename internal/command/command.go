@@ -90,23 +90,34 @@ const (
 	StatusUnknownTool Status = "unknown_tool"
 )
 
-// Result est le résultat d'un appel. Untrusted est fixé par la Command, à
-// partir des effets déclarés, jamais par le handler.
+// Result est le résultat d'un appel. Untrusted et Edited sont fixés par la
+// Command, jamais par le handler.
 type Result struct {
 	Status    Status
 	Decision  ports.DecisionKind
 	Output    Output
 	Untrusted bool
-	Note      string // raison d'un refus ou d'un échec, renvoyée au modèle
+	// Edited holds the arguments the tool ran with when the user edited them
+	// before approving (ADR 0016); nil otherwise.
+	Edited json.RawMessage
+	Note   string // raison d'un refus ou d'un échec, renvoyée au modèle
 }
+
+// editedNotice opens the note telling the model the user edited the
+// arguments of the call (ADR 0016).
+const editedNotice = "\n\nNote: the user edited the arguments before approving; the tool ran with: "
 
 // Text renvoie le contenu à transmettre au modèle.
 func (r Result) Text() string {
-	if r.Status == StatusSuccess {
-		return r.Output.Text
+	text := r.Output.Text
+	if r.Status != StatusSuccess {
+		text = string(r.Status)
+		if r.Note != "" {
+			text += " : " + r.Note
+		}
 	}
-	if r.Note == "" {
-		return string(r.Status)
+	if len(r.Edited) > 0 {
+		text += editedNotice + string(r.Edited)
 	}
-	return string(r.Status) + " : " + r.Note
+	return text
 }

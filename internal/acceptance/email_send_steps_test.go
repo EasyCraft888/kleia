@@ -234,9 +234,19 @@ func (w *emailToolsWorld) openSender(acc email.Account) (email.Sender, error) {
 
 // decide is the user's answer to every approval. It first notes what the
 // SMTP server held at that moment: nothing may have left before the answer.
-func (w *emailToolsWorld) decide(_ context.Context, _ ports.ApprovalRequest) (ports.Decision, error) {
+// A user who approves the proposal unchanged sends it back as edited
+// arguments, re-encoded (E10-5).
+func (w *emailToolsWorld) decide(_ context.Context, req ports.ApprovalRequest) (ports.Decision, error) {
 	w.atAsk = append(w.atAsk, len(w.smtp.messages()))
-	return w.decision, nil
+	d := w.decision
+	if w.unchanged {
+		edited, err := reencoded(req.Args)
+		if err != nil {
+			return ports.Decision{}, err
+		}
+		d.EditedArgs = edited
+	}
+	return d, nil
 }
 
 func (w *emailToolsWorld) requestsFor(tool string) []ports.ApprovalRequest {

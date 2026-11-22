@@ -1,17 +1,13 @@
 import Form from '@rjsf/core'
 import { generateTemplates } from '@rjsf/shadcn'
 import type { RJSFSchema, UiSchema } from '@rjsf/utils'
-import { customizeValidator } from '@rjsf/validator-ajv8'
-import Ajv2020 from 'ajv/dist/2020'
 import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { pointer, type SchemaFormContext } from './context'
 import { keywordMessage, toErrorSchema, translateErrors, type FieldError } from './errors'
 import { ErrorListTemplate, FieldErrorTemplate, FieldTemplate, ObjectFieldTemplate } from './templates'
+import { validator } from './validator'
 import { widgets } from './widgets'
-
-/** ajv for JSON Schema Draft 2020-12 (ADR 0009). */
-const validator = customizeValidator({ AjvClass: Ajv2020 })
 
 const templates = {
   ...generateTemplates(),

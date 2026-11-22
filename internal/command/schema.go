@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"reflect"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
@@ -44,4 +45,30 @@ func validateArgs(schema *jsonschema.Schema, args json.RawMessage) error {
 		return fmt.Errorf("arguments : %w", errcode.New(errcode.CommandInvalidArguments).WithFields(fields))
 	}
 	return nil
+}
+
+// compareEdited compares the arguments the user approved with the prepared
+// ones, in value (an identical answer re-encoded is not an edit). It reports
+// whether they differ, and the first fixed argument they change, if any
+// (absent = absent). Both have passed the schema: they decode.
+func compareEdited(prepared, edited json.RawMessage, fixed []string) (changed bool, fixedChanged string) {
+	var before, after map[string]any
+	_ = json.Unmarshal(prepared, &before) // validated: a JSON object
+	_ = json.Unmarshal(edited, &after)    // validated: a JSON object
+	for _, k := range fixed {
+		b, inBefore := before[k]
+		a, inAfter := after[k]
+		if inBefore != inAfter || !reflect.DeepEqual(a, b) {
+			return true, k
+		}
+	}
+	return !reflect.DeepEqual(before, after), ""
+}
+
+// compactOr is the arguments compacted, or as they are if they do not parse.
+func compactOr(args json.RawMessage) json.RawMessage {
+	if b, err := compactJSON(args); err == nil {
+		return b
+	}
+	return args
 }

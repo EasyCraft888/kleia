@@ -2,6 +2,7 @@ import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect } from 'vitest'
+import { createI18n } from '@/shared/i18n'
 import { renderInLocale } from '@/shared/i18n/testing'
 import { TooltipProvider } from '@/shared/ui/tooltip'
 import type { Answer, PendingApproval } from './api/approvals'
@@ -24,6 +25,43 @@ function approval(over: Partial<PendingApproval> = {}): PendingApproval {
 }
 
 const emailToJulien = approval()
+
+/** email.send's input schema, as the backend sends it (internal/modules/email/send.go). */
+const emailSendSchema = {
+  type: 'object',
+  required: ['to', 'subject', 'body'],
+  properties: {
+    account: { type: 'string', pattern: '^[a-z0-9_]{1,32}$' },
+    to: { type: 'array', items: { type: 'string', format: 'email' } },
+    cc: { type: 'array', items: { type: 'string', format: 'email' } },
+    bcc: { type: 'array', items: { type: 'string', format: 'email' } },
+    subject: { type: 'string', pattern: '^[^\\r\\n]*$' },
+    body: { type: 'string' },
+  },
+  additionalProperties: false,
+}
+
+/** A draft of email.send from the account "work", in its dedicated view. */
+function emailDraft(from: string, to: string, subject: string, body: string): PendingApproval {
+  return approval({
+    tool: 'email.send',
+    view: 'email',
+    args: { account: 'work', to: [to], subject, body },
+    chain: ['agent:agent'],
+    scopes: ['once'],
+    schema: emailSendSchema,
+    details: { from },
+  })
+}
+
+const fridayDraft = emailDraft('alice.martin@work.test', 'bob@example.test', 'Lunch', 'See you on Friday.')
+
+/** A sentence of the source locale, by key: the steps never hard-code it. */
+function sourceText(key: string): string {
+  const i18n = createI18n('en')
+  expect(i18n.exists(key), `the locale key ${key}`).toBe(true)
+  return (i18n.t as unknown as (k: string) => string)(key)
+}
 
 describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   // Answers recorded outside mock state (cleared between steps).
@@ -213,5 +251,111 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
         expect(answers).toEqual([{ id: 'a1', answer: { verdict, scope: 'once', editedArgs: { title } } }])
       },
     )
+  })
+
+  const pendingDraft = (_ctx: unknown, from: string, to: string, subject: string, body: string) => {
+    show([emailDraft(from, to, subject, body)])
+  }
+  const draftField = (name: string) => screen.getByRole('textbox', { name })
+  const changeField = async (_ctx: unknown, name: string, value: string) => {
+    const input = draftField(name)
+    await userEvent.clear(input)
+    await userEvent.type(input, value)
+  }
+  const buttonDisabled = (_ctx: unknown, name: string) => {
+    expect(screen.getByRole('button', { name })).toBeDisabled()
+  }
+  const readOnlySender = (_ctx: unknown, label: string, address: string) => {
+    expect(screen.getByText(label)).toBeVisible()
+    expect(screen.getByText(address)).toBeVisible()
+    const editable = screen.queryAllByDisplayValue(address).filter((el) => !el.hasAttribute('readonly'))
+    expect(editable).toEqual([])
+  }
+  const editableFields = (_ctx: unknown, ...names: string[]) => {
+    for (const name of names) {
+      const field = draftField(name)
+      expect(field).toBeEnabled()
+      expect(field).not.toHaveAttribute('readonly')
+    }
+  }
+
+  Scenario(
+    'the recipients, subject and body of an email draft are edited before approving',
+    ({ Given, When, Then }) => {
+      Given(
+        'a pending email draft from {string} to {string}, with the subject {string} and the body {string}',
+        pendingDraft,
+      )
+      When(
+        'I edit the draft as follows and click {string}:',
+        async (_ctx, button: string, rows: { field: string; value: string }[]) => {
+          for (const { field, value } of rows) {
+            await changeField(_ctx, field, value)
+          }
+          await userEvent.click(screen.getByRole('button', { name: button }))
+        },
+      )
+      Then('the validation is answered {string} with the edited email:', (_ctx, verdict: string, edited: string) => {
+        expect(answers).toEqual([
+          {
+            id: 'a1',
+            answer: {
+              verdict,
+              scope: 'once',
+              editedArgs: JSON.parse(edited) as unknown,
+            },
+          },
+        ])
+      })
+    },
+  )
+
+  Scenario('an invalid address is pointed out and blocks the approval', ({ Given, When, Then, And }) => {
+    Given(
+      'a pending email draft from {string} to {string}, with the subject {string} and the body {string}',
+      pendingDraft,
+    )
+    When('I change the field {string} of the draft to {string}', changeField)
+    Then('the field {string} is marked invalid with the message {string}', (_ctx, name: string, message: string) => {
+      expect(draftField(name)).toBeInvalid()
+      expect(screen.getByText(message)).toBeVisible()
+    })
+    And('{string} is disabled', buttonDisabled)
+  })
+
+  Scenario('a draft without any recipient cannot be approved', ({ Given, When, Then, And }) => {
+    Given(
+      'a pending email draft from {string} to {string}, with the subject {string} and the body {string}',
+      pendingDraft,
+    )
+    When('I clear the field {string} of the draft', async (_ctx, name: string) => {
+      await userEvent.clear(draftField(name))
+    })
+    Then('the draft says it has no recipient', () => {
+      expect(screen.getByText(sourceText('validation.noRecipient'))).toBeVisible()
+    })
+    And('{string} is disabled', buttonDisabled)
+  })
+
+  Scenario('the sender address is shown and cannot be edited', ({ Given, Then, And }) => {
+    Given(
+      'a pending email draft from {string} to {string}, with the subject {string} and the body {string}',
+      pendingDraft,
+    )
+    Then('the draft shows {string} {string}, read-only', readOnlySender)
+    And('the fields {string}, {string}, {string}, {string} and {string} can be edited', editableFields)
+  })
+
+  Scenario('the email draft is translated', ({ Given, Then, And }) => {
+    Given('a pending email draft from "alice.martin@work.test" to "bob@example.test", shown in "fr"', () => {
+      renderInLocale(
+        <TooltipProvider>
+          <ValidationDialog queue={[fridayDraft]} onAnswer={() => undefined} />
+        </TooltipProvider>,
+        'fr',
+      )
+    })
+    Then('the draft shows {string} {string}, read-only', readOnlySender)
+    And('the fields {string}, {string}, {string}, {string} and {string} can be edited', editableFields)
   })
 })

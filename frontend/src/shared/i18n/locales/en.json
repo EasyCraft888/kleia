@@ -200,7 +200,12 @@
       "contaminated": "This conversation contains external content: every action asks for your validation."
     },
     "arguments": "Arguments",
+    "from": "From",
     "to": "To",
+    "cc": "Cc",
+    "bcc": "Bcc",
+    "recipientsHint": "Separate addresses with a comma or a semicolon.",
+    "noRecipient": "The email has no recipient: add at least one address.",
     "subject": "Subject",
     "body": "Message",
     "files": "Files",

@@ -200,7 +200,12 @@
       "contaminated": "Cette conversation contient du contenu extérieur : toutes les actions demandent votre validation."
     },
     "arguments": "Arguments",
+    "from": "De",
     "to": "À",
+    "cc": "Cc",
+    "bcc": "Cci",
+    "recipientsHint": "Séparez les adresses par une virgule ou un point-virgule.",
+    "noRecipient": "L'email n'a aucun destinataire : ajoutez au moins une adresse.",
     "subject": "Objet",
     "body": "Message",
     "files": "Fichiers",

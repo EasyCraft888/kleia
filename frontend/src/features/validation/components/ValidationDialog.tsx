@@ -9,7 +9,8 @@ import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip'
 import type { Answer, PendingApproval } from '../api/approvals'
 import { approveLabel, chainLabels, describeAction, filesOf, parseArgs } from '../model/describe'
-import { EmailView, type EmailDraft } from './EmailView'
+import { draftArgs, draftOf, draftProblems, draftTextOf, type DraftText } from '../model/draft'
+import { EmailView } from './EmailView'
 import { FilesView } from './FilesView'
 
 export interface ValidationDialogProps {
@@ -45,28 +46,35 @@ function Request({ approval, position, total, onAnswer }: {
 
   const files = filesOf(args)
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
-  const [draft, setDraft] = useState<EmailDraft>({
-    to: typeof args['to'] === 'string' ? args['to'] : '',
-    subject: typeof args['subject'] === 'string' ? args['subject'] : '',
-    body: typeof args['body'] === 'string' ? args['body'] : '',
-  })
+  const [draftText, setDraftText] = useState<DraftText>(() => draftTextOf(args))
   const [formArgs, setFormArgs] = useState<unknown>(undefined)
   const [scope, setScope] = useState<'once' | 'session'>('once')
   const [note, setNote] = useState('')
 
   const selected = new Set(files.map((f) => f.path).filter((p) => !kept.has(p)))
+  // The email draft (E10-5), checked as the user types: the backend checks again.
+  const draft = draftOf(draftText)
+  const emailArgs = view === 'email' ? draftArgs(args, draft) : undefined
+  const problems = draftProblems(view === 'email' ? (approval.schema as unknown) : undefined, emailArgs ?? {}, draft)
+  const sender = approval.details?.['from'] ?? (typeof args['account'] === 'string' ? args['account'] : '')
   const editedArgs = (): unknown => {
     if (view === 'files' && kept.size > 0) {
       const remaining = files.filter((f) => selected.has(f.path))
       return Array.isArray(args['files']) ? { ...args, files: remaining } : { ...args, paths: remaining.map((f) => f.path) }
     }
-    if (view === 'email' && (draft.subject !== args['subject'] || draft.body !== args['body'])) {
-      return { ...args, subject: draft.subject, body: draft.body }
+    if (emailArgs !== undefined) {
+      return JSON.stringify(emailArgs) !== JSON.stringify(args) ? emailArgs : undefined
     }
     // Arguments edited in the generated form: validated again by the backend.
     return formArgs !== undefined && JSON.stringify(formArgs) !== JSON.stringify(args) ? formArgs : undefined
   }
+  const blocked =
+    (view === 'files' && files.length > 0 && selected.size === 0) ||
+    (view === 'email' && (problems.noRecipient || problems.fields.length > 0))
   const approve = () => {
+    if (blocked) {
+      return
+    }
     const answer: Answer = { verdict: 'approved', scope: sessionOffered ? scope : 'once' }
     const edited = editedArgs()
     if (edited !== undefined) {
@@ -138,7 +146,9 @@ function Request({ approval, position, total, onAnswer }: {
             )}
           </div>
         </DialogDescription>
-        {view === 'email' && <EmailView draft={draft} onChange={setDraft} />}
+        {view === 'email' && (
+          <EmailView from={sender} draft={draftText} problems={problems} onChange={setDraftText} />
+        )}
         {view === 'files' && (
           <FilesView
             files={files}
@@ -213,7 +223,7 @@ function Request({ approval, position, total, onAnswer }: {
         <Button className="ml-auto" onClick={refuse}>
           {t('validation.refuse')}
         </Button>
-        <Button variant="primary" onClick={approve} disabled={view === 'files' && files.length > 0 && count === 0}>
+        <Button variant="primary" onClick={approve} disabled={blocked}>
           {approveLabel(t, exists, tool, count)}
         </Button>
       </div>

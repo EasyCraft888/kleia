@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -50,9 +51,9 @@ func TestToolSpecs(t *testing.T) {
 	for _, h := range handlers {
 		s := h.Spec()
 		names[s.Name] = true
-		want, onceOnly := read, false
+		want, onceOnly, view, fixed := read, false, ports.ViewType(""), []string(nil)
 		if s.Name == email.ToolSend {
-			want, onceOnly = send, true
+			want, onceOnly, view, fixed = send, true, email.ViewDraft, []string{"account"}
 		}
 		if h.Effects() != want || s.OnceOnly != onceOnly {
 			t.Errorf("%s: effects %+v, once only %v", s.Name, h.Effects(), s.OnceOnly)
@@ -60,7 +61,7 @@ func TestToolSpecs(t *testing.T) {
 		if _, err := schemaform.Compile(s.Name, s.InputSchema); err != nil {
 			t.Errorf("%s: schema: %v", s.Name, err)
 		}
-		if s.View != "" || s.Description == "" {
+		if s.View != view || !slices.Equal(s.Fixed, fixed) || s.Description == "" {
 			t.Errorf("%s: spec %+v", s.Name, s)
 		}
 	}

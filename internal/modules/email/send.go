@@ -9,10 +9,17 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // ToolSend is the name of the sending tool.
 const ToolSend = "email.send"
+
+// ViewDraft is the dedicated approval view of email.send: the editable draft.
+const ViewDraft ports.ViewType = "email"
+
+// DetailFrom is the approval detail holding the sender address.
+const DetailFrom = "from"
 
 // Errors of sending.
 var (
@@ -50,7 +57,10 @@ func (sendTool) Spec() command.Spec {
 			`The result is {"sent": true, "recipients": n, "messageId": "<...>"}. ` +
 			"If the call times out, the outcome is unknown: the email may have been sent; never send it again without asking the user.",
 		InputSchema: json.RawMessage(sendSchema),
+		View:        ViewDraft,
 		OnceOnly:    true,
+		// The user edits the draft, not the account it leaves from (ADR 0016).
+		Fixed: []string{"account"},
 	}
 }
 
@@ -60,8 +70,8 @@ func (sendTool) Effects() command.Effects {
 }
 
 // Prepare fills in the account before the approval, so the user sees the
-// real sender: the only enabled account when the call names none. It reads
-// the settings only.
+// real sender: the only enabled account when the call names none, and its
+// address as the DetailFrom detail. It reads the settings only.
 func (t sendTool) Prepare(_ context.Context, args json.RawMessage) (command.Prepared, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(args, &fields); err != nil {
@@ -77,15 +87,16 @@ func (t sendTool) Prepare(_ context.Context, args json.RawMessage) (command.Prep
 	if err != nil {
 		return command.Prepared{}, toolError(ToolSend, err)
 	}
+	details := map[string]string{DetailFrom: a.smtp.Address}
 	if name == a.id {
-		return command.Prepared{}, nil
+		return command.Prepared{Details: details}, nil
 	}
 	fields["account"], _ = json.Marshal(a.id) // a string always marshals
 	out, err := json.Marshal(fields)
 	if err != nil {
 		return command.Prepared{}, fmt.Errorf("%s: %w", ToolSend, err)
 	}
-	return command.Prepared{Args: out}, nil
+	return command.Prepared{Args: out, Details: details}, nil
 }
 
 type sendArgs struct {

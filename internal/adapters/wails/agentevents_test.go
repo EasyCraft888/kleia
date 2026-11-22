@@ -24,6 +24,10 @@ func TestNewAgentEvent(t *testing.T) {
 			ID: "a1", Tool: "email.send", Reason: ports.ReasonContaminated, Scopes: []ports.Scope{ports.ScopeOnce},
 			Chain: []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}, {Kind: ports.CallerPlugin, ID: "docker"}},
 		}}, `{"conversation":"c","kind":"approval_requested","approval":{"id":"a1","tool":"email.send","chain":["agent:agent","plugin:docker"],"reason":"contaminated","scopes":["once"]}}`},
+		// Details reach the window; absent above, they are omitted.
+		{agent.ApprovalRequested{Request: ports.ApprovalRequest{
+			ID: "a2", Tool: "email.send", View: "email", Details: map[string]string{"from": "alice@work.test"},
+		}}, `{"conversation":"c","kind":"approval_requested","approval":{"id":"a2","tool":"email.send","view":"email","details":{"from":"alice@work.test"}}}`},
 		{agent.ApprovalResolved{ID: "a1", Verdict: ports.VerdictRejected}, `{"conversation":"c","kind":"approval_resolved","approval":{"id":"a1","verdict":"rejected"}}`},
 		{agent.ToolCallFinished{CallID: "1", Name: "files.read", Status: command.StatusSuccess, Decision: ports.DecisionAuto, Duration: 1500 * time.Millisecond, Result: "content"},
 			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"1","name":"files.read","status":"success","decision":"auto","durationMs":1500,"result":"content"}}`},

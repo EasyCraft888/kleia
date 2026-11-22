@@ -90,6 +90,7 @@ export default withMermaid(
               { text: '0013 – go-smtp for SMTP', link: '/adr/0013-smtp-library' },
               { text: '0014 – Tool preparation', link: '/adr/0014-tool-preparation' },
               { text: '0015 – Untrusted email HTML', link: '/adr/0015-untrusted-email-html' },
+              { text: '0016 – Edited arguments reported', link: '/adr/0016-edited-arguments-reported-to-the-model' },
             ],
           },
         ],

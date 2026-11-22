@@ -82,6 +82,17 @@ never prepared. A tool may also restrict its approvals to "once"
 (`Spec.OnceOnly`): no "for this session" grant ever covers it
 ([ADR 0014](../adr/0014-tool-preparation.md)).
 
+The preparation may also return details the window shows beside the
+arguments (`Prepared.Details`, carried by `ApprovalRequest.Details`: the
+sender address of an email draft); they are neither run nor journaled. The
+user may edit the arguments before approving: the edited ones are
+revalidated against the schema, and a tool may declare top-level arguments
+the user cannot change (`Spec.Fixed`; `email.send` fixes `account`) — an
+approval that changes one is refused with `invalid_args` and nothing runs.
+When the tool ran with arguments that differ in value from the proposal,
+the Command marks the result `Edited` and the model is told, with the
+arguments the tool ran with ([ADR 0016](../adr/0016-edited-arguments-reported-to-the-model.md)).
+
 The security core governs the tool calls the model initiates. A module's
 panel is the user's own act: it reads through the module's use case
 (`email.Inbox` for the Emails panel, bound as `wails.EmailService`), outside

@@ -31,6 +31,11 @@ type Spec struct {
 	// request never offers "for this session", and no session grant ever
 	// covers the tool. For actions that must be seen one by one (email.send).
 	OnceOnly bool
+	// Fixed lists top-level arguments the user may not edit in the approval
+	// window: approved arguments that change one of them, compared with the
+	// prepared ones (absent = absent), are refused with StatusInvalidArgs and
+	// nothing runs (ADR 0016). email.send fixes its account.
+	Fixed []string
 }
 
 // ToolSpec renvoie la description de l'outil telle que présentée au modèle.
@@ -94,9 +99,12 @@ type Preparer interface {
 
 // Prepared is what Prepare returns. Non-empty Args replace the model's
 // arguments: they are revalidated against the schema, then approved, run and
-// journaled. Empty Args keep the model's arguments.
+// journaled. Empty Args keep the model's arguments. Details are shown in the
+// approval window next to the arguments (the resolved sender of an email):
+// they are neither run nor journaled.
 type Prepared struct {
-	Args json.RawMessage
+	Args    json.RawMessage
+	Details map[string]string
 }
 
 type invocationKey struct{}

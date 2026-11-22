@@ -27,7 +27,8 @@ const digestLength = 200
 //  4. interdit : refus immédiat ;
 //  5. preparation: a handler that implements Preparer completes its
 //     arguments, which are revalidated (ADR 0014);
-//  6. à confirmer : appel de l'Approver, arguments modifiés revalidés ;
+//  6. à confirmer : appel de l'Approver, arguments modifiés revalidés,
+//     fixed arguments unchanged (Spec.Fixed, ADR 0016) ;
 //  7. exécution du handler, avec délai maximum et annulation transmise ;
 //  8. journal, quelle que soit l'issue ;
 //  9. marquage du résultat non fiable, par la Command.
@@ -49,6 +50,9 @@ func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMess
 	}
 	// 9. Marquage du résultat non fiable.
 	res.Untrusted = run.ran && c.effects.Output == Untrusted
+	if run.ran && run.edited {
+		res.Edited = compactOr(run.args)
+	}
 	res.Decision = run.decision
 	return res, err
 }
@@ -58,9 +62,11 @@ type execution struct {
 	cmd      *Command
 	inv      Invocation
 	args     json.RawMessage
+	details  map[string]string // prepared for the approval window, never journaled
 	start    time.Time
 	decision ports.DecisionKind
 	ran      bool // le handler a été appelé
+	edited   bool // the user changed the arguments before approving
 }
 
 func (e *execution) steps(ctx context.Context) (Result, error) {
@@ -127,6 +133,7 @@ func (e *execution) prepare(ctx context.Context) (res *Result) {
 		}
 		return &Result{Status: status, Note: err.Error()}
 	}
+	e.details = prepared.Details
 	if len(bytes.TrimSpace(prepared.Args)) == 0 {
 		return nil
 	}
@@ -158,6 +165,7 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		Scopes:       resolution.Scopes,
 		Conversation: e.inv.Conversation,
 		Schema:       c.spec.InputSchema,
+		Details:      e.details,
 	})
 	if ctx.Err() != nil {
 		e.decision = ports.DecisionRejected
@@ -184,7 +192,11 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		if err := c.validate(edited); err != nil {
 			return stop(StatusInvalidArgs, "arguments modifiés par l'utilisateur : "+err.Error())
 		}
-		e.args = edited
+		changed, fixed := compareEdited(e.args, edited, c.spec.Fixed)
+		if fixed != "" {
+			return stop(StatusInvalidArgs, "arguments edited by the user: "+fixed+" cannot be changed")
+		}
+		e.args, e.edited = edited, changed
 	}
 	if grantable && decision.Scope == ports.ScopeSession {
 		c.core.grants.add(e.inv.Conversation, c.spec.Name)
@@ -302,13 +314,7 @@ func outcome(s Status, ran bool) ports.Outcome {
 
 // digest résume les arguments pour le journal : JSON compacté et tronqué.
 func digest(args json.RawMessage) string {
-	var compact []byte
-	if b, err := compactJSON(args); err == nil {
-		compact = b
-	} else {
-		compact = args
-	}
-	s := string(compact)
+	s := string(compactOr(args))
 	if utf8.RuneCountInString(s) <= digestLength {
 		return s
 	}

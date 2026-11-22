@@ -27,7 +27,7 @@ toujours « à confirmer » tant que vous n'avez rien changé.
   before you approve. Each approval covers **one email only**: "For this
   session" is never offered, and the next email asks again. In a conversation
   with external content it asks even if you set it to "Automatic".
-- The window shows the account the email leaves from. With several accounts,
+- The window shows the address the email leaves from. With several accounts,
   the assistant must name one; with a single account, it is filled in for
   you.
 - Depending on your provider, a copy of the email sent may not appear in your
@@ -62,10 +62,9 @@ When an action waits for you, a dialog opens over the window:
   called;
 - **why you are asked**: the tool is set to "Ask" in your settings, or the
   conversation contains external content;
-- **what will be done**: an email draft whose subject and message you can
-  edit, the list of files, where you uncheck those to keep, or, for other
-  actions, a form with the action's details that you can correct before
-  approving;
+- **what will be done**: an email draft you can edit, the list of files,
+  where you uncheck those to keep, or, for other actions, a form with the
+  action's details that you can correct before approving;
 - **the scope**: "Once", or "For this session" to stop asking for this tool
   in this conversation. In a conversation with external content, only "Once"
   is available, and some actions (sending an email) are always "Once".
@@ -75,3 +74,17 @@ Click the precise action button (for example "Approve and send") or press
 model why. If several actions wait, the dialog shows them one after the
 other ("1 of 2 pending"). As long as you do not answer, nothing runs; if you
 stop the assistant, the action is refused.
+
+### Editing an email draft
+
+The draft shows the address the email leaves from: it cannot be changed in
+the dialog (ask the assistant to send from another account instead). The
+recipients ("To", "Cc", "Bcc"), the subject and the message can be edited;
+separate several addresses with a comma or a semicolon. Addresses are
+checked as you type: an invalid address is pointed out under its field, and
+a draft without any recipient says so; in both cases the approve button
+stays disabled until you fix it.
+
+The email sent is the version you approved, checked again by Kleia before
+anything leaves. The assistant is told you edited it, with the version that
+was sent, so it does not go on from its own proposal.

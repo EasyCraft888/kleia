@@ -92,11 +92,15 @@ func TestSendPrepareFillsTheOnlyAccount(t *testing.T) {
 	if args["account"] != "work" || args["subject"] != "Hi" || args["body"] != "Hello" {
 		t.Errorf("prepared args = %s", got.Args)
 	}
+	// The window shows the account's address, not only its id.
+	if got.Details[email.DetailFrom] != "work@mail.test" {
+		t.Errorf("details = %v", got.Details)
+	}
 
-	// An account already named is left as it is.
+	// An account already named is left as it is; its address is still shown.
 	got, err = p.Prepare(context.Background(), json.RawMessage(`{"account":"work","to":["bob@example.test"],"subject":"Hi","body":"Hello"}`))
-	if err != nil || got.Args != nil {
-		t.Errorf("named account: prepared %s, err %v", got.Args, err)
+	if err != nil || got.Args != nil || got.Details[email.DetailFrom] != "work@mail.test" {
+		t.Errorf("named account: prepared %s %v, err %v", got.Args, got.Details, err)
 	}
 }
 
