@@ -16,6 +16,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/llamaserver"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
+	"github.com/easycraft/kleia/internal/adapters/memstore"
 	"github.com/easycraft/kleia/internal/adapters/notesfs"
 	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
@@ -25,6 +26,7 @@ import (
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/cost"
+	"github.com/easycraft/kleia/internal/domain/history"
 	"github.com/easycraft/kleia/internal/domain/incognito"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
@@ -122,6 +124,17 @@ func run() error {
 	}
 	// One incognito instance for the security core and the Wails service.
 	incog := incognito.New(config.Current)
+	// Conversations go through the history switch: incognito ones stay in
+	// memory (ADR 0030). Everything that reads conversations uses it.
+	convs, err := history.New(history.Deps{
+		Persisted: store,
+		Memory:    memstore.New(),
+		Mode:      incog,
+		OnCurrent: func(id ports.ConversationID) { desktop.EmitData(wails.CurrentConversationEvent, string(id)) },
+	})
+	if err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
 	core, err := command.NewCore(command.Deps{
 		Incognito: incog,
 		Policy:    rules,
@@ -214,7 +227,7 @@ func run() error {
 
 	models := catalog.New(config.Current, secrets)
 	sessions, err := session.New(session.Deps{
-		Store:  store,
+		Store:  convs,
 		Models: models,
 		Usage:  tracker,
 		Tools:  tools,
@@ -228,13 +241,16 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("sessions: %w", err)
 	}
+	// Turning incognito on or off stops the request running on the
+	// conversation it discards.
+	convs.SetCanceller(sessions.Cancel)
 
 	desktop.Bind(wails.Services{
 		Preferences:   wails.NewPreferencesService(config),
-		Conversations: wails.NewConversationService(store, desktop.Emit),
-		Chat:          wails.NewChatService(sessions, store, config.Current),
+		Conversations: wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open),
+		Chat:          wails.NewChatService(sessions, convs, config.Current),
 		Models:        wails.NewModelService(sessions, models, tracker, config.Current),
-		Costs:         wails.NewCostService(tracker, store, config.Current),
+		Costs:         wails.NewCostService(tracker, convs, config.Current),
 		// The email panel reads through the module's use case, outside the
 		// security core; with the module disabled it answers email.no_account.
 		Email: wails.NewEmailService(email.NewInbox(mail)),
@@ -252,7 +268,7 @@ func run() error {
 		// The Skills section: direct actions of the user on the skills folder.
 		Skills: wails.NewSkillsService(skillStore),
 		// Incognito lives in memory only; no tool exposes it (ADR 0030).
-		Incognito:     wails.NewIncognitoService(incog, desktop.EmitData),
+		Incognito:     wails.NewIncognitoService(convs, desktop.EmitData),
 		Approvals:     approvals,
 		Notifications: center,
 		Questions:     questions,

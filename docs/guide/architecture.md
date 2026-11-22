@@ -635,7 +635,7 @@ Each switch ("incognito disables this") is honoured by its own layer:
 | Switch | Layer | Ticket |
 |---|---|---|
 | `audit_log` | audit journal (security core) | E15-2 (done) |
-| `history` | conversation persistence | E15-3 |
+| `history` | conversation persistence | E15-3 (done) |
 | `logs` | application logging | E15-4 |
 
 `command.Core` (`Deps.Incognito`, optional: nil means never incognito) reads
@@ -646,6 +646,22 @@ timeout and error codes are unchanged.
 
 Usage is still recorded while incognito is on, with no conversation ID
 (E15-5).
+
+The history switch (E15-3) is `internal/domain/history`, the
+`ports.ConversationStore` everything uses (sessions, the Wails services),
+built in `cmd/assistant` over the SQLite store and `internal/adapters/memstore`
+(an in-memory store). `Open` creates a conversation that is incognito iff
+incognito is on with `history` in effect at that moment; the owner is
+recorded at creation and fixed for life, so a later `Save` (the session
+manager saves in a goroutine) goes where the conversation was created, not
+where the mode is. Incognito conversations are never listed or searched, and
+never written to SQLite. `History` also implements `ports.Incognito`:
+`IncognitoService` toggles through it, and a change of mode discards the
+incognito conversations (cancelling their running request through
+`session.Manager.Cancel`; a late `Save` of a discarded conversation is
+refused with `ErrConversationNotFound`), opens a new conversation in the new
+mode and emits the `conversation:current` event with its id. A normal
+conversation stays persisted as it was; nothing is persisted retroactively.
 
 ## Skills
 

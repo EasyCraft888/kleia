@@ -10,6 +10,10 @@ import (
 // incognito is turned on or off.
 const IncognitoChangedEvent = "incognito:changed"
 
+// CurrentConversationEvent carries the id (a string) of the conversation that
+// became current when incognito was turned on or off (E15-3).
+const CurrentConversationEvent = "conversation:current"
+
 // IncognitoService lets the user turn incognito on and off (ADR 0030). It is
 // a direct action of the user: no tool exposes incognito, so the model can
 // neither read nor change it.
