@@ -25,6 +25,7 @@ import (
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/cost"
+	"github.com/easycraft/kleia/internal/domain/incognito"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
@@ -246,7 +247,9 @@ func run() error {
 		// The semantic search section: each change saves and starts a pass.
 		Knowledge: semantic.service(config, desktop.PickFilesAndFolders),
 		// The Skills section: direct actions of the user on the skills folder.
-		Skills:        wails.NewSkillsService(skillStore),
+		Skills: wails.NewSkillsService(skillStore),
+		// Incognito lives in memory only; no tool exposes it (ADR 0030).
+		Incognito:     wails.NewIncognitoService(incognito.New(config.Current), desktop.EmitData),
 		Approvals:     approvals,
 		Notifications: center,
 		Questions:     questions,

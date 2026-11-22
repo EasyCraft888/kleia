@@ -64,6 +64,7 @@ func Marshal(s ports.Settings) ([]byte, error) {
 	}
 	f.MCP = mcpToFile(s.MCPServers)
 	f.Knowledge = knowledgeToFile(s.Knowledge)
+	f.Incognito = incognitoToFile(s.Incognito)
 	data, err := yaml.Marshal(f)
 	if err != nil {
 		return nil, fmt.Errorf("yamlconfig : %w", err)

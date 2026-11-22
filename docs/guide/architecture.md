@@ -20,7 +20,7 @@ flowchart LR
 
   subgraph coeur["Cœur"]
     domain["internal/domain<br/>agent · conversation · policy · summary"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · Embedder<br/>KnowledgeIndex"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · Embedder<br/>KnowledgeIndex<br/>Incognito"]
     noyau["internal/command · internal/registry<br/>noyau de sécurité"]
   end
 
@@ -610,6 +610,37 @@ The section of the interface (`features/settings`, `KnowledgeSection`)
 follows the `knowledge:progress` and `knowledge:model` events, warns when
 the chosen provider is remote, and asks to confirm a change of engine, which
 reindexes everything.
+
+## Incognito mode
+
+[ADR 0030](../adr/0030-incognito-mode.md) amends [ADR 0005](../adr/0005-modele-command.md):
+incognito may suspend the *recording* step of policy → Command → journal,
+never the policy, the validation, the approval or the timeout.
+
+`ports.Incognito` is the single place that knows whether incognito is on:
+`State()` (`Active` plus the `Switches` in effect), `Activate`,
+`Deactivate` and `Subscribe`. `internal/domain/incognito` implements it in
+memory: the app always starts with incognito off, activation is never
+written anywhere, and the switches are read from `ports.Settings.Incognito`
+(`incognito: {audit_log, history, logs}` in the YAML, each `true` by
+default) when incognito is turned on and frozen until it is turned off.
+`ports/incognitotest` is the fake for tests.
+
+The user acts through `IncognitoService` (`internal/adapters/wails`:
+`State`, `Activate`, `Deactivate`, event `incognito:changed`). No tool is
+registered for incognito: the model can neither read nor change it.
+
+Each switch ("incognito disables this") is honoured by its own layer:
+
+| Switch | Layer | Ticket |
+|---|---|---|
+| `audit_log` | audit journal (security core) | E15-2 |
+| `history` | conversation persistence | E15-3 |
+| `logs` | application logging | E15-4 |
+
+Usage is still recorded while incognito is on, with no conversation ID
+(E15-5).
+
 ## Skills
 
 A skill is a folder of instructions and text resources the assistant loads

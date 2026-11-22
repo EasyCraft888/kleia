@@ -41,6 +41,7 @@ type Services struct {
 	MCP           *MCPService
 	Knowledge     *KnowledgeService
 	Skills        *SkillsService
+	Incognito     *IncognitoService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -92,6 +93,9 @@ func (d *Desktop) Bind(s Services) {
 	}
 	if s.Knowledge != nil {
 		d.app.RegisterService(application.NewService(s.Knowledge))
+	}
+	if s.Incognito != nil {
+		d.app.RegisterService(application.NewService(s.Incognito))
 	}
 	if s.Skills != nil {
 		d.app.RegisterService(application.NewService(s.Skills))

@@ -34,6 +34,9 @@ type Settings struct {
 	// Knowledge is the semantic search: what is indexed, and by which
 	// embedder (E16).
 	Knowledge KnowledgeSettings
+	// Incognito is the configuration of the incognito mode (E15): what it
+	// disables once the user turns it on.
+	Incognito IncognitoSettings
 	// SafeMode indique une configuration de secours : le fichier était
 	// invalide, rien n'est activé et tout est à confirmer.
 	SafeMode bool
@@ -199,3 +202,16 @@ type KnowledgeEmbedder struct {
 
 // Local tells whether the local embedder is chosen.
 func (e KnowledgeEmbedder) Local() bool { return e.Provider == "" }
+
+// IncognitoSettings are the three independent switches of the incognito
+// mode (ADR 0030). Each one means "incognito disables this": with the mode
+// on, an enabled switch suspends the recording of its layer. The zero value
+// disables nothing; the default of the settings is all three enabled.
+type IncognitoSettings struct {
+	// AuditLog suspends the writing of the audit journal.
+	AuditLog bool
+	// History suspends the persistence of conversations.
+	History bool
+	// Logs suspends the application log, file and console.
+	Logs bool
+}
