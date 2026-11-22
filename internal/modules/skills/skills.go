@@ -90,15 +90,19 @@ func (h *Handler) Run(ctx context.Context, raw json.RawMessage) (command.Output,
 	if err != nil {
 		return command.Output{}, fmt.Errorf("skills.load: %w", err)
 	}
+	// An imported skill is external content, enabled or not: its text
+	// taints the conversation, so side-effect tools ask again (ADR 0017,
+	// ADR 0012). A skill the user wrote is user text.
+	external := s.Origin != ports.SkillCreated
 	if a.Resource != "" {
 		for _, f := range s.Files {
 			if f.Path == a.Resource {
-				return command.Output{Text: string(f.Content), Data: data}, nil
+				return command.Output{Text: string(f.Content), Data: data, External: external}, nil
 			}
 		}
 		return command.Output{}, fmt.Errorf("skills.load: %w", errcode.New(errcode.SkillsUnknownResource, "name", a.Name, "path", a.Resource))
 	}
-	return command.Output{Text: Text(s), Data: data}, nil
+	return command.Output{Text: Text(s), Data: data, External: external}, nil
 }
 
 // Text is what the model reads when it loads a skill: its instructions,

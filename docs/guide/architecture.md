@@ -268,6 +268,21 @@ matter gives `name`, `description`, and optionally `version` and
   without state counts as imported and disabled. A skill is written to a
   hidden temporary folder then renamed, and an update swaps the old folder
   for the new one (a new name in the manifest renames it).
+- At each message, `session.Manager` lists the skills and adds
+  `skill.WithIndex` to the system prompt: one line per enabled skill, its
+  name and description (on one line; an imported one is marked). With no
+  enabled skill the prompt is unchanged and the tool `skills.load` is hidden
+  from the model (neither offered nor run).
+- `skills.load` (`internal/modules/skills`, a core tool wrapped by the
+  security core, `ReadOnly`, automatic by `skills.Defaults()` under the
+  user's rules) returns the instructions and the resource paths of an
+  enabled skill, or one resource (`resource`). Refusals are codes in the
+  result: `skills.not_found`, `skills.disabled` (`name`),
+  `skills.unknown_resource` (`name`, `path`). `Output.Data` is
+  `{name, resource?, origin}`. The journal entry's arguments name the skill.
+- Provenance: a skill created in Kleia is trusted; loading an imported one
+  sets `Output.External` (ADR 0012), so the conversation is tainted and
+  side-effect tools ask again. `allowed-tools` changes no rule.
 
 ## Frontend par features
 

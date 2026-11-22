@@ -39,3 +39,16 @@ func TestRun(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestImportedSkillIsExternal(t *testing.T) {
+	s := ports.Skill{
+		SkillInfo: ports.SkillInfo{Manifest: ports.SkillManifest{Name: "a"}, Enabled: true, Origin: ports.SkillImported},
+		Files:     []ports.SkillFile{{Path: "r.md", Content: []byte("r")}},
+	}
+	for _, args := range []string{`{"name":"a"}`, `{"name":"a","resource":"r.md"}`} {
+		out, err := New(store{skill: s}).Run(context.Background(), json.RawMessage(args))
+		if err != nil || !out.External {
+			t.Fatalf("%s: external %v, %v", args, out.External, err)
+		}
+	}
+}
