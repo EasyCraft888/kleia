@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -286,6 +287,9 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		return world().writeFile(name, desc)
 	})
 	sc.Step(`^the user's disk holds the file "([^"]+)" with the text "([^"]*)"(?: in (.+))?$`, func(name, text, encoding string) error {
+		if runtime.GOOS == "windows" && strings.ContainsAny(name, `<>:"|?*`) {
+			return godog.ErrSkip // a name Windows forbids
+		}
 		w := world()
 		data, err := encode(text, encoding)
 		if err != nil {

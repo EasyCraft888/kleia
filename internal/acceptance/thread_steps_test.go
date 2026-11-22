@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -203,6 +204,9 @@ func threadSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		return os.WriteFile(path, []byte("old"), 0o600)
 	})
 	sc.Step(`^"([^"]+)" on the user's disk has the mode (\d+)$`, func(rel string, mode string) error {
+		if runtime.GOOS == "windows" {
+			return godog.ErrSkip // no Unix modes
+		}
 		info, err := os.Stat(filepath.Join(world().disk, filepath.FromSlash(rel)))
 		if err != nil {
 			return err

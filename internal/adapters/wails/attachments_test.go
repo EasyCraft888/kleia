@@ -176,6 +176,9 @@ func TestAttachPathsChecksTheMessageFirst(t *testing.T) {
 			t.Errorf("%d: %+v, want %s %s=%s", i, r.Error, w.code, w.param, w.value)
 		}
 	}
+	if runtime.GOOS == "windows" {
+		return // no Unix modes: locked.txt is readable there
+	}
 	// Within the limits, the same locked file is read, and refused.
 	results, err = svc.AttachPaths(ctx, []string{locked}, nil)
 	code, params := sentCodeParams(t, refusal(t, results, err))

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -94,7 +95,7 @@ func TestAttachmentCopies(t *testing.T) {
 	if data, _ := os.ReadFile(a); string(data) != "a" {
 		t.Errorf("copy a holds %q", data)
 	}
-	if info, _ := os.Stat(a); info.Mode().Perm() != 0o600 {
+	if info, _ := os.Stat(a); runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("copy mode %o", info.Mode().Perm())
 	}
 	if _, err := copies.Write("../x", "same.txt", nil); err == nil {

@@ -35,6 +35,14 @@ func packFake(t *testing.T) (payloadDir, llamaserver.Manifest) {
 	return payloadDir(out), m
 }
 
+// serverName is the name of the fake server in its archive.
+func serverName() string {
+	if runtime.GOOS == "windows" {
+		return "llama-server.exe"
+	}
+	return "llama-server"
+}
+
 // payloadDir is a payload on disk.
 type payloadDir string
 
@@ -50,11 +58,11 @@ func names(m llamaserver.Manifest) []string {
 
 func TestPackKeepsTheServerAndItsLibraries(t *testing.T) {
 	_, m := packFake(t)
-	want := []string{"LICENSE", "libggml.1.0.0.dylib", "libggml.1.dylib", "libllama-server-impl.dylib", "llama-server"}
+	want := []string{"LICENSE", "libggml.1.0.0.dylib", "libggml.1.dylib", "libllama-server-impl.dylib", serverName()}
 	if !slices.Equal(names(m), want) {
 		t.Fatalf("files %v, want %v", names(m), want)
 	}
-	if m.Build != llamaserver.Build || m.Target != "test_target" || m.Executable != "llama-server" {
+	if m.Build != llamaserver.Build || m.Target != "test_target" || m.Executable != serverName() {
 		t.Errorf("manifest %+v", m)
 	}
 	for _, f := range m.Files {
@@ -116,7 +124,7 @@ func TestInstallExtractsVerifiesAndRepairs(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(root, llamaserver.Build)
-	if exe != filepath.Join(dir, "llama-server") {
+	if exe != filepath.Join(dir, serverName()) {
 		t.Fatalf("executable %s", exe)
 	}
 	if err := llamaserver.Verify(dir, m); err != nil {

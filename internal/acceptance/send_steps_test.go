@@ -320,11 +320,21 @@ func (w *sendWorld) send(ctx context.Context, conv ports.ConversationID, text st
 	if w.sendErr = w.chat.Send(ctx, string(conv), text, "", ids); w.sendErr != nil {
 		return nil
 	}
+	deadline := time.After(10 * time.Second)
 	select {
 	case <-w.changed:
 	// Preparing a large image is slow under the race detector.
-	case <-time.After(10 * time.Second):
+	case <-deadline:
 		return errors.New("the request did not end")
+	}
+	// Changed comes just before the request is released: wait for it, or the
+	// next message is refused as agent.busy.
+	for w.manager.Running(conv) {
+		select {
+		case <-deadline:
+			return errors.New("the request was not released")
+		case <-time.After(time.Millisecond):
+		}
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()

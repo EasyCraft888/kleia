@@ -47,8 +47,8 @@ func Build() (string, error) {
 }
 
 // OfficialArchive packs the fake server as an official llama.cpp tar.gz
-// archive: a top folder, the server, a library, a symbolic link to it, and
-// tools Kleia leaves out.
+// archive: a top folder, the server (under the name Build gave it, .exe on
+// Windows), a library, a symbolic link to it, and tools Kleia leaves out.
 func OfficialArchive(exe string) ([]byte, error) {
 	data, err := os.ReadFile(exe) //nolint:gosec // built by Build
 	if err != nil {
@@ -75,7 +75,7 @@ func OfficialArchive(exe string) ([]byte, error) {
 		hdr     tar.Header
 		content []byte
 	}{
-		{tar.Header{Name: "llama-server", Mode: 0o755}, data},
+		{tar.Header{Name: filepath.Base(exe), Mode: 0o755}, data},
 		{tar.Header{Name: "libggml.1.0.0.dylib", Mode: 0o644}, []byte("library")},
 		{tar.Header{Name: "libggml.1.dylib", Typeflag: tar.TypeSymlink, Linkname: "libggml.1.0.0.dylib"}, nil},
 		{tar.Header{Name: "libllama-server-impl.dylib", Mode: 0o644}, []byte("server impl")},

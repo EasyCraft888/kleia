@@ -219,11 +219,13 @@ func TestPrepareWebP(t *testing.T) {
 // sides go down until it fits; when nothing fits, TooLargeError.
 func TestPrepareFitsTheByteLimit(t *testing.T) {
 	data := encodePNG(t, gradient(300, 200))
-	got, err := imageprep.Prepare(data, imageprep.Limits{MaxBytes: 4000})
+	// The limit follows the PNG: its size depends on the Go version's encoder.
+	limit := int64(base64.StdEncoding.EncodedLen(len(data))) / 2
+	got, err := imageprep.Prepare(data, imageprep.Limits{MaxBytes: limit})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.MediaType != "image/jpeg" || int64(base64.StdEncoding.EncodedLen(len(got.Data))) > 4000 {
+	if got.MediaType != "image/jpeg" || int64(base64.StdEncoding.EncodedLen(len(got.Data))) > limit {
 		t.Errorf("%s of %d bytes", got.MediaType, len(got.Data))
 	}
 	if d := got.Width*200 - got.Height*300; d < -300 || d > 300 {
