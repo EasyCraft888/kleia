@@ -1,0 +1,48 @@
+package wails_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/ports"
+	"github.com/easycraft/kleia/internal/ports/incognitotest"
+)
+
+func TestIncognitoService(t *testing.T) {
+	mode := incognitotest.New()
+	events := make(chan ports.IncognitoState, 4)
+	svc := wails.NewIncognitoService(mode, func(name string, data any) {
+		if name != wails.IncognitoChangedEvent {
+			t.Errorf("event %q", name)
+		}
+		events <- data.(ports.IncognitoState)
+	})
+	ctx := context.Background()
+	if svc.State().Active {
+		t.Fatal("starts off")
+	}
+	if err := svc.Activate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case st := <-events:
+		if !st.Active || !svc.State().Active {
+			t.Fatalf("state %+v", st)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no event on activation")
+	}
+	if err := svc.Deactivate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case st := <-events:
+		if st.Active {
+			t.Fatalf("state %+v", st)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no event on deactivation")
+	}
+}

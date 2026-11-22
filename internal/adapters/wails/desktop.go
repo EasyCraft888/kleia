@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -43,6 +44,7 @@ type Services struct {
 	MCP           *MCPService
 	Knowledge     *KnowledgeService
 	Skills        *SkillsService
+	Incognito     *IncognitoService
 	Plugins       *PluginService
 }
 
@@ -95,6 +97,9 @@ func (d *Desktop) Bind(s Services) {
 	}
 	if s.Knowledge != nil {
 		d.app.RegisterService(application.NewService(s.Knowledge))
+	}
+	if s.Incognito != nil {
+		d.app.RegisterService(application.NewService(s.Incognito))
 	}
 	if s.Skills != nil {
 		d.app.RegisterService(application.NewService(s.Skills))
@@ -166,11 +171,15 @@ type DesktopOptions struct {
 	Attachments http.Handler
 	// OnShutdown runs when the application is about to quit.
 	OnShutdown func()
+	// Logger receives the Wails system messages; nil: the Wails default.
+	Logger *slog.Logger
 }
 
 // NewDesktop crée l'application, la fenêtre principale et l'icône de la barre
 // système. frontend doit contenir le build du frontend (index.html à la racine).
 // The services are bound afterwards with Bind.
+// opts.Logger receives the Wails system messages: the composition root passes the
+// application logger, which honours the logs switch of incognito (E15-4).
 func NewDesktop(frontend fs.FS, opts DesktopOptions) (*Desktop, error) {
 	dist, err := fs.Sub(frontend, "frontend/dist")
 	if err != nil {
@@ -180,6 +189,7 @@ func NewDesktop(frontend fs.FS, opts DesktopOptions) (*Desktop, error) {
 	app := application.New(application.Options{
 		Name:        AppName,
 		Description: "Assistant de bureau",
+		Logger:      opts.Logger,
 		// A failed call carries an error code, never Go error text (E7-12).
 		MarshalError: MarshalError,
 		Assets: application.AssetOptions{

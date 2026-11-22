@@ -34,6 +34,8 @@ type coreWorld struct {
 	log      *commandtest.Log
 	approver *commandtest.Approver
 	journal  *commandtest.Journal
+	// incognito is nil unless a scenario turns incognito on (E15-2).
+	incognito ports.Incognito
 
 	core     *command.Core
 	registry *registry.Registry
@@ -70,7 +72,7 @@ func (w *coreWorld) build() error {
 		if err != nil {
 			return fmt.Errorf("politique : %w", err)
 		}
-		c, err := command.NewCore(command.Deps{Policy: p, Approver: w.approver, Journal: w.journal, Timeout: testTimeout})
+		c, err := command.NewCore(command.Deps{Policy: p, Approver: w.approver, Journal: w.journal, Incognito: w.incognito, Timeout: testTimeout})
 		if err != nil {
 			return fmt.Errorf("cœur : %w", err)
 		}

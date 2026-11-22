@@ -12,6 +12,7 @@ import {
   type NotificationEntry,
 } from '../api/notifications'
 import { notificationText } from './text'
+import { logger } from '@/shared/logging'
 
 export interface Notifications {
   entries: readonly NotificationEntry[]
@@ -35,7 +36,7 @@ export function useNotifications(onOpen: (entry: NotificationEntry) => void): No
       listNotifications()
         .then(setEntries)
         .catch((error: unknown) => {
-          console.error('notifications:', error)
+          logger.error('notifications:', error)
         })
     }
     reload()

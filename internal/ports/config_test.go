@@ -30,3 +30,13 @@ func TestCloneCopiesAccounts(t *testing.T) {
 		t.Error("the clone lost the account kind")
 	}
 }
+
+// TestCloneCopiesIncognito: the switches are values, a clone is independent.
+func TestCloneCopiesIncognito(t *testing.T) {
+	orig := ports.Settings{Incognito: ports.IncognitoSettings{AuditLog: true, History: true, Logs: true}}
+	c := orig.Clone()
+	c.Incognito.Logs = false
+	if !orig.Incognito.Logs || c.Incognito == orig.Incognito {
+		t.Errorf("original %+v clone %+v", orig.Incognito, c.Incognito)
+	}
+}

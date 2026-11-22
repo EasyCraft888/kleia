@@ -191,3 +191,24 @@ func TestFoldersNotificationsBudget(t *testing.T) {
 		t.Errorf("budget not removed: %v", err)
 	}
 }
+
+func TestSaveIncognito(t *testing.T) {
+	svc, store, _, applied := newSettings(t)
+	if got := svc.Get(context.Background()).Incognito; got != (wails.IncognitoView{AuditLog: true, History: true, Logs: true}) {
+		t.Fatalf("default switches %+v", got)
+	}
+	before := store.Current()
+	if err := svc.SaveIncognito(wails.IncognitoView{AuditLog: true, History: false, Logs: true}); err != nil {
+		t.Fatal(err)
+	}
+	cur := store.Current()
+	if cur.Incognito != (ports.IncognitoSettings{AuditLog: true, History: false, Logs: true}) {
+		t.Errorf("saved %+v", cur.Incognito)
+	}
+	if cur.DefaultModel != before.DefaultModel || cur.Notifications.Native != before.Notifications.Native {
+		t.Errorf("another section changed: %+v", cur)
+	}
+	if len(*applied) != 1 || svc.Get(context.Background()).Incognito.History {
+		t.Errorf("applied %d, view %+v", len(*applied), svc.Get(context.Background()).Incognito)
+	}
+}

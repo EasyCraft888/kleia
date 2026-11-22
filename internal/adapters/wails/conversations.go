@@ -32,6 +32,17 @@ type ConversationService struct {
 	store  ports.ConversationStore
 	now    func() time.Time
 	notify func(event string)
+	open   func(context.Context) (ports.ConversationID, error)
+}
+
+// NewConversationServiceWithOpener is NewConversationService whose Create
+// opens its conversation through open (the history switch, E15-3) instead of
+// saving one in the store itself. It is a function, not a method, so that
+// Wails does not bind it.
+func NewConversationServiceWithOpener(store ports.ConversationStore, notify func(event string), open func(context.Context) (ports.ConversationID, error)) *ConversationService {
+	s := NewConversationService(store, notify)
+	s.open = open
+	return s
 }
 
 // NewConversationService creates the service. notify emits a Wails event
@@ -78,6 +89,14 @@ func (s *ConversationService) Search(ctx context.Context, query string) ([]Conve
 // Create creates an empty conversation and returns it.
 func (s *ConversationService) Create(ctx context.Context) (ConversationSummary, error) {
 	now := s.now()
+	if s.open != nil {
+		id, err := s.open(ctx)
+		if err != nil {
+			return ConversationSummary{}, fail(err)
+		}
+		s.notify(ConversationsChangedEvent)
+		return summaries([]ports.ConversationSummary{{ID: id, UpdatedAt: now}})[0], nil
+	}
 	c := ports.Conversation{ID: NewConversationID(), CreatedAt: now, UpdatedAt: now}
 	if err := s.store.Save(ctx, c); err != nil {
 		return ConversationSummary{}, fail(err)

@@ -54,11 +54,14 @@ type CostConversation struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	// Deleted: the conversation is no longer in the store.
-	Deleted  bool        `json:"deleted"`
-	Tokens   int         `json:"tokens"`
-	Cost     float64     `json:"cost"`
-	Unpriced int         `json:"unpriced"`
-	Models   []CostModel `json:"models"` // by decreasing cost
+	Deleted bool `json:"deleted"`
+	// Incognito: usage recorded without a conversation while incognito was
+	// on, grouped in one line (ID and Title empty, E15-5).
+	Incognito bool        `json:"incognito"`
+	Tokens    int         `json:"tokens"`
+	Cost      float64     `json:"cost"`
+	Unpriced  int         `json:"unpriced"`
+	Models    []CostModel `json:"models"` // by decreasing cost
 }
 
 // CostModel is the usage of a model within a conversation.
@@ -122,6 +125,9 @@ func (s *CostService) Summary(ctx context.Context, month string) (CostSummary, e
 			ID: string(c.ID), Title: title, Deleted: !found,
 			Tokens: c.Tokens, Cost: c.Cost, Unpriced: c.Unpriced,
 			Models: make([]CostModel, 0, len(c.Models)),
+		}
+		if c.ID == "" {
+			row.ID, row.Title, row.Deleted, row.Incognito = "", "", false, true
 		}
 		for _, m := range c.Models {
 			row.Models = append(row.Models, CostModel{

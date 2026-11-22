@@ -7,18 +7,21 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/easycraft/kleia"
+	"github.com/easycraft/kleia/internal/adapters/applog"
 	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
 	"github.com/easycraft/kleia/internal/adapters/docextract"
 	"github.com/easycraft/kleia/internal/adapters/imageconv"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/llamaserver"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
+	"github.com/easycraft/kleia/internal/adapters/memstore"
 	"github.com/easycraft/kleia/internal/adapters/notesfs"
 	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
@@ -30,6 +33,8 @@ import (
 	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/domain/cost"
+	"github.com/easycraft/kleia/internal/domain/history"
+	"github.com/easycraft/kleia/internal/domain/incognito"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
@@ -87,6 +92,12 @@ func run() error {
 		return fmt.Errorf("settings: %w", err)
 	}
 
+	// One incognito instance for the logs, the security core and the Wails
+	// service. Every slog record, the Wails ones included, goes through the
+	// logs switch (ADR 0036).
+	incog := incognito.New(config.Current)
+	slog.SetDefault(slog.New(applog.NewHandler(slog.Default().Handler(), incog)))
+
 	if err := os.MkdirAll(filepath.Dir(dirs.Database), 0o700); err != nil {
 		return fmt.Errorf("data directory: %w", err)
 	}
@@ -117,19 +128,17 @@ func run() error {
 			log.Printf("document extractor: %v", err)
 		}
 	}()
-	attachments := attachment.NewKeeper(store, blobs, func() ports.AttachmentLimits { return config.Current().Attachments },
-		attachment.WithOnDelete(copies.Forget), attachment.WithImageConverter(imageconv.New()),
-		attachment.WithTextExtractor(extractor))
-	if err := attachments.Sweep(ctx, time.Now(), attachment.SweepGrace); err != nil {
-		log.Printf("attachments sweep: %v", err)
-	}
+	var attachments *attachment.Keeper // built once the history router exists
 
 	desktop, err := wails.NewDesktop(kleia.Frontend, wails.DesktopOptions{
+		Logger: slog.Default(),
 		// The WebView reads attachment bytes only through this handler, by id.
 		Attachments: wails.AttachmentHandler(blobs),
 		OnShutdown: func() {
-			if err := attachments.Discard(context.WithoutCancel(ctx)); err != nil {
-				log.Printf("attachments: %v", err)
+			if attachments != nil {
+				if err := attachments.Discard(context.WithoutCancel(ctx)); err != nil {
+					log.Printf("attachments: %v", err)
+				}
 			}
 			if err := copies.Remove(); err != nil {
 				log.Printf("attachment copies: %v", err)
@@ -144,7 +153,11 @@ func run() error {
 	var center *wails.NotificationCenter
 	center = wails.NewNotificationCenter(desktop.EmitData, desktop.NativeNotifications(func(id string) { center.Opened(id) }), config.Current)
 
-	tracker, err := cost.NewTracker(store, config.Current, cost.WithNotifier(center))
+	// The incognito conversation predicate comes from the history router
+	// built below; the tracker reads it lazily.
+	var convs *history.History
+	tracker, err := cost.NewTracker(store, config.Current, cost.WithNotifier(center), cost.WithIncognito(incog),
+		cost.WithIncognitoConversation(func(id ports.ConversationID) bool { return convs != nil && convs.IsIncognito(id) }))
 	if err != nil {
 		return fmt.Errorf("costs: %w", err)
 	}
@@ -164,10 +177,29 @@ func run() error {
 	if err != nil {
 		rules = nil // invalid rules: everything asks for validation
 	}
+	// Conversations go through the history switch: incognito ones stay in
+	// memory (ADR 0036). Everything that reads conversations uses it.
+	convs, err = history.New(history.Deps{
+		Persisted: store,
+		Memory:    memstore.New(),
+		Mode:      incog,
+		OnCurrent: func(id ports.ConversationID) { desktop.EmitData(wails.CurrentConversationEvent, string(id)) },
+	})
+	if err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+
+	attachments = attachment.NewKeeper(convs, blobs, func() ports.AttachmentLimits { return config.Current().Attachments },
+		attachment.WithOnDelete(copies.Forget), attachment.WithImageConverter(imageconv.New()),
+		attachment.WithTextExtractor(extractor))
+	if err := attachments.Sweep(ctx, time.Now(), attachment.SweepGrace); err != nil {
+		log.Printf("attachments sweep: %v", err)
+	}
 	core, err := command.NewCore(command.Deps{
-		Policy:   rules,
-		Approver: agent.NewHub(desktop.AgentSink()).Approver(approvals),
-		Journal:  journal,
+		Incognito: incog,
+		Policy:    rules,
+		Approver:  agent.NewHub(desktop.AgentSink()).Approver(approvals),
+		Journal:   journal,
 	})
 	if err != nil {
 		return fmt.Errorf("security core: %w", err)
@@ -276,7 +308,7 @@ func run() error {
 	}
 	models := catalog.New(config.Current, secrets)
 	sessions, err := session.New(session.Deps{
-		Store:  store,
+		Store:  convs,
 		Models: models,
 		Usage:  tracker,
 		Tools:  tools,
@@ -299,16 +331,19 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("sessions: %w", err)
 	}
+	// Turning incognito on or off stops the request running on the
+	// conversation it discards.
+	convs.SetCanceller(sessions.Cancel)
 
 	desktop.Bind(wails.Services{
 		Preferences:   wails.NewPreferencesService(config),
-		Conversations: wails.NewConversationService(store, desktop.Emit),
-		Chat: wails.NewChatService(sessions, store, attachments, dirs.Protected(), config.Current,
+		Conversations: wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open),
+		Chat: wails.NewChatService(sessions, convs, attachments, dirs.Protected(), config.Current,
 			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithFileDrops(desktop.FileDrops(), desktop.EmitData),
 			wails.WithBlobs(blobs), wails.WithTextExtractor(extractor),
 			wails.WithOpener(desktop.FileOpener(), copies), wails.WithSaveDialog(desktop.SaveDialog())),
 		Models: wails.NewModelService(sessions, models, tracker, config.Current),
-		Costs:  wails.NewCostService(tracker, store, config.Current),
+		Costs:  wails.NewCostService(tracker, convs, config.Current),
 		// The email panel reads through the module's use case, outside the
 		// security core; with the module disabled it answers email.no_account.
 		Email: wails.NewEmailService(email.NewInbox(mail)),
@@ -324,7 +359,9 @@ func run() error {
 		// The semantic search section: each change saves and starts a pass.
 		Knowledge: semantic.service(config, desktop.PickFilesAndFolders),
 		// The Skills section: direct actions of the user on the skills folder.
-		Skills:        wails.NewSkillsService(skillStore),
+		Skills: wails.NewSkillsService(skillStore),
+		// Incognito lives in memory only; no tool exposes it (ADR 0036).
+		Incognito:     wails.NewIncognitoService(convs, desktop.EmitData),
 		Approvals:     approvals,
 		Notifications: center,
 		Questions:     questions,

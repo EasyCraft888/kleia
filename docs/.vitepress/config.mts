@@ -111,6 +111,7 @@ export default withMermaid(
               { text: '0033 – Plugin archive format', link: '/adr/0033-plugin-archive' },
               { text: '0034 – Wasm host ABI', link: '/adr/0034-wasm-host-abi' },
               { text: '0035 – Plugin signature envelope', link: '/adr/0035-plugin-signature-envelope' },
+              { text: '0036 – Incognito mode: suspending the recording, never the checks', link: '/adr/0036-incognito-mode' },
             ],
           },
         ],
