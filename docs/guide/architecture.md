@@ -328,6 +328,36 @@ protected zones.
 - **Tests** run `llamaservertest/fakeserver`, a fake with the same flags,
   `/health` and `/v1/embeddings` (vectors of `embeddertest`), never the real
   binary.
+- **Six targets.** `cmd/llamacheck` is the smallest program that embeds the
+  runtime, in pure Go: `task llama:targets` fetches the payload of each of
+  the six targets, cross-compiles llamacheck for it and checks the
+  executable embeds that payload (`fetchllama -verify`). On a real machine,
+  `llamacheck -models <dir>` downloads the pinned model, extracts the
+  runtime, starts the server and embeds two sentences; the tag `llamareal`
+  (`TestRealServer`, `KLEIA_TEST_MODEL`) does the same as a Go test. CI runs
+  the first in the `llama-targets` job and the others in `embedded-runtime`,
+  on every runner GitHub offers (Linux, macOS and Windows, x64 and arm64).
+
+#### Signing the embedded runtime (for E12)
+
+- **macOS.** The official binaries carry an ad-hoc signature, enough for
+  arm64. Kleia writes the extracted files itself, so they have no
+  quarantine attribute and Gatekeeper does not check them; the first start
+  of a newly extracted executable takes a few more seconds (a one-time scan).
+  The runtime is data inside Kleia's executable (a `tar.gz` in a Go
+  variable), not code of the bundle, so notarizing Kleia does not need it to
+  be signed. A hardened runtime does not limit a child process: library
+  validation applies to the libraries Kleia loads itself, not to the
+  server's. Nothing is required; signing the extracted files with Kleia's
+  Developer ID would only remove the one-time scan.
+- **Windows.** SmartScreen checks files that carry a Mark of the Web and are
+  opened from the shell; a file Kleia writes and starts carries none.
+  Antivirus software, however, may flag an unsigned executable written then
+  started by an application. E12-2 should sign `llama-server.exe` and its
+  DLLs with Kleia's certificate in the release pipeline, between
+  `fetchllama` and `Pack` (the manifest's SHA-256 is computed after the
+  signature), and test the result against Defender.
+- **Linux.** Nothing to sign.
 
 ### Embedding model
 
