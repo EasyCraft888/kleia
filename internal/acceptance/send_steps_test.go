@@ -92,6 +92,17 @@ type sendWorld struct {
 	provider  ports.LLM        // a real adapter serving the model; nil: llm
 	transport *replayTransport // the provider's replaying transport
 	converted []byte           // what the HEIC converter returns
+
+	// Text files (E17-9).
+	local     *llmtest.LLM // the local model; nil: none configured
+	usage     *textUsage   // the usage of the model calls; nil: not recorded
+	summaries []wails.SummaryProgress
+	estimate  wails.SummaryEstimate
+	estErr    error
+	// lastSummary is the summary the local model answers last.
+	lastSummary string
+	// onRun is what the user does once a summary runs; nil: cancel it.
+	onRun func() error
 }
 
 func newSendWorld(ctx context.Context) (*sendWorld, error) {
@@ -144,7 +155,8 @@ func (w *sendWorld) services() error {
 		return nil
 	}
 	deps := session.Deps{
-		Store: w.db, Models: fixedModels{llm: w.model()}, Attachments: w.keeper, Blobs: w.blobs,
+		Store: w.db, Models: w.models(), Attachments: w.keeper, Blobs: w.blobs,
+		Summaries: w.keeper, Limits: func() ports.AttachmentLimits { return w.limits },
 		Sink: func(_ ports.ConversationID, e agent.Event) {
 			w.mu.Lock()
 			w.events = append(w.events, e)
@@ -154,6 +166,9 @@ func (w *sendWorld) services() error {
 	}
 	if w.tools != nil {
 		deps.Tools = w.tools
+	}
+	if w.usage != nil {
+		deps.Usage = w.usage
 	}
 	m, err := session.New(deps)
 	if err != nil {
@@ -804,4 +819,5 @@ func initSend(sc *godog.ScenarioContext) {
 	pickSteps(sc, func() *sendWorld { return w })
 	imageSteps(sc, func() *sendWorld { return w })
 	threadSteps(sc, func() *sendWorld { return w })
+	textSteps(sc, func() *sendWorld { return w })
 }

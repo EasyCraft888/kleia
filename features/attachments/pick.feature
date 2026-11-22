@@ -32,7 +32,7 @@ Feature: Attach files from the composer
       | name      | outcome                     |
       | photo.png | attached                    |
       | big.txt   | attachment.too_large        |
-      | data.bin  | attachment.unsupported_type |
+      | data.bin  | attachment.binary           |
     And only "photo.png" is stored
 
   Scenario: the attachments already in the composer count toward the number of files

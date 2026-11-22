@@ -46,12 +46,20 @@ deletion. This holds for an incognito conversation too: its blobs are stored
 like any other and go with it.
 
 **The media type comes from the content.** It is detected from the bytes
-(magic numbers; the entry naming the type of an OOXML or ODF archive; valid
-UTF-8 or UTF-16 text), never from the file extension, in a small pure-Go
-detector in `internal/domain/attachment`, without a new dependency
-(`net/http.DetectContentType` misses office documents and most audio). A
-content of no known kind is refused (`attachment.unsupported_type`). The kind
-derives from the detected type.
+(magic numbers; the entry naming the type of an OOXML or ODF archive; text
+in UTF-8, UTF-16 with its byte order mark, or Windows-1252 when it is not
+valid UTF-8), never from the file extension, in a small pure-Go detector in
+`internal/domain/attachment` (`net/http.DetectContentType` misses office
+documents and most audio; Windows-1252 is decoded by
+`golang.org/x/text/encoding/charmap`, already a dependency). A recognised
+format Kleia does not take is refused (`attachment.unsupported_type`);
+content that is no known format and not text once decoded (a NUL
+character, or one control character in twenty, the CSI escape sequences of
+a coloured log not counted) is binary, refused when it
+is attached (`attachment.binary`). The kind derives from the detected type.
+Every text (code, Markdown, CSV, JSON, YAML, XML, HTML, logs) is
+`text/plain` with its charset: HTML is source, never handed to anything that
+renders it.
 
 **An attachment has the user's provenance.** The user picked the file and
 sent it; it is part of their message. It never taints the conversation: no
@@ -68,13 +76,62 @@ message are settings (`attachments` in `config.yaml`; defaults 32 MB, 10 and
 (`attachment.too_large`, `attachment.too_many`,
 `attachment.message_too_large`), checked for all the files added at once
 before any byte is stored. The per-file byte limit (`attachment.too_large`)
-is a hard refusal, because Kleia cannot store the file. For a document (text, PDF, office) whose
-extracted text is over what can be sent, the backend reports it over the
-limit, with the limit and the truncated size; the interface shows the
-attachment in that state and blocks sending until the user picks "Send
-truncated" or "Remove". Sent truncated, the model sees an explicit
-truncation marker and the message says so. Nothing is ever cut or dropped
-silently.
+is a hard refusal, because Kleia cannot store the file.
+
+The text a document gives the model has a budget of its own: the setting
+`attachments.max_text_kb` (200 KB of decoded text by default), capped to
+half the model's context window when it is known (at four characters a
+token), the rest being headroom for the conversation and the answer. A
+document over it is reported over the limit, with the budget, its lines and
+the lines that fit: when it is attached (against the setting), and at send
+(`attachment.over_budget`, against the model's window), before anything is
+saved. Sending waits for the user's choice on its chip, among three:
+
+- **Send truncated.** The model reads the head of the text cut at a line
+  boundary, followed by a marker it cannot miss
+  (`[… truncated: showing 2,000 of 48,213 lines]`); the message records the
+  lines sent, and its card says "Truncated to 2,000 lines". The head is cut
+  from the original again on each request: nothing derivable is stored.
+- **Summarize.** A compaction by chunked map-reduce summaries
+  (`summary.SummarizeDocument`): each chunk, cut at line boundaries to fit
+  the summarizing model, is summarized, then the summaries are combined in
+  batches that fit one call, level after level, until one is left. The
+  local model summarizes when one is configured (a provider marked local,
+  or on a loopback address), otherwise the selected model; when the local
+  model fails, the user may retry with the selected model, at its own
+  estimate: the model is never switched silently. Before it runs, the chip
+  shows the model and its provider, the estimated input tokens (chars/4)
+  and, for a remote model, the estimated cost from the price grid (or that
+  it is unknown); the user confirms. Its progress shows on the chip, and the user can cancel it. The
+  calls go through the LLM port, never as a tool call, and need no
+  confirmation beyond the user's click; their usage and cost are recorded
+  like any model call. The summary is stored as a **derived blob** in the
+  attachment store, referenced from the attachment
+  (`AttachmentPart.Derived`: mode, blob id, chunks): reopening a
+  conversation never summarizes again, the same bytes are summarized once
+  however many times they are attached, and the model reads it as
+  `<file name="…" summarized="true">` after a line saying it is a summary
+  of N chunks. The card says "Summarized". The same bytes attached again
+  after a message sent their summary reuse it
+  (`ConversationStore.SavedSummary`) while its blob is stored, and two
+  summaries made at once of the same bytes keep the first. A summary still
+  running when its attachment is removed, the conversation left or the
+  application quit is cancelled (`Keeper.OnForget`); the usage of the calls
+  made is recorded all the same.
+- **Remove.** The attachment is freed.
+
+The choice travels with the message to send (`AttachmentRef.Overflow`), and
+the `Keeper` stays the only owner of the registrations: it holds a summary
+with the bytes it was made of, and `Claim` refuses a summary choice with
+none (`attachment.summary_missing`). An earlier message whose text no
+longer fits (the budget or the model changed) is sent truncated, with the
+marker. Nothing is ever cut or dropped silently.
+
+**A text is the user's content, between delimiters.** The model reads a
+text attachment as `<file name="report.csv">…</file>`, the name escaped in
+its attribute. It is user content, never wrapped as external content; a
+`</file` inside the text is neutralised (`<\/file`) so a file cannot close
+its own delimiter and pass what follows as coming from outside the file.
 
 **Never dropped silently.** Before each model call, the agent resolves every
 `AttachmentPart` of the request, in the order the user attached them, by
@@ -112,7 +169,10 @@ orphan blobs are removed: a deletion never removes a held blob. An
 attachment registered and never sent is deleted when the application quits,
 and a sweep at startup deletes the blobs no message references, once older
 than a grace period (one hour), which also covers a crash between the store
-and the save.
+and the save. A derived blob (a summary) counts as referenced by the
+messages that send it and as held with the registration of its bytes: the
+sweep, the deletion of a conversation and the removal of an attachment
+treat it as they treat the bytes.
 
 ## Consequences
 
@@ -124,6 +184,12 @@ and the save.
   that window leaves an unreferenced blob, which the startup sweep removes.
 - Detection is limited to the formats listed in the detector; a new format is
   a new signature and a test.
+- A summary is billed once, when the user asks for it, and stored for good
+  with the conversation; a summary made and never sent is deleted with the
+  attachment, or by the startup sweep.
+- The text budget is checked per attachment; the share of a message's
+  several long files in the context window is refined by E17-15, as is the
+  estimate of a summary.
 - Planned reuse points: a `TextExtractor` port turns a PDF or an office
   document into text for the models that cannot read it, and a
   `Transcriber` port turns audio (and the sound of a video) into text. The

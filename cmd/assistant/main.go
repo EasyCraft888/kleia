@@ -210,6 +210,10 @@ func run() error {
 		// The attachments of a message, resolved for the model by the agent.
 		Attachments: attachments,
 		Blobs:       blobs,
+		// The summaries of the texts over the text budget (E17-9), held
+		// with their attachment, and the budget of the settings.
+		Summaries: attachments,
+		Limits:    func() ports.AttachmentLimits { return config.Current().Attachments },
 		Changed: func(ports.ConversationID) {
 			desktop.Emit(wails.ConversationsChangedEvent)
 		},

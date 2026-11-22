@@ -252,7 +252,7 @@ func TestAttachBytes(t *testing.T) {
 	if err != nil || info.Name != "pasted" {
 		t.Errorf("unknown type: %+v, %v", info, err)
 	}
-	if code, _ := sentCodeParams(t, func() error { _, err := svc.AttachBytes(ctx, "x.bin", "", []byte{0, 1, 2}); return err }()); code != "attachment.unsupported_type" {
+	if code, _ := sentCodeParams(t, func() error { _, err := svc.AttachBytes(ctx, "x.bin", "", []byte{0, 1, 2}); return err }()); code != "attachment.binary" {
 		t.Errorf("unsupported: %s", code)
 	}
 	bare := wails.NewChatService(nil, nil, nil, nil, nil)
@@ -393,7 +393,7 @@ func TestPickFiles(t *testing.T) {
 		t.Fatalf("%+v, %v", results, err)
 	}
 	if results[0].Attachment == nil || results[0].Attachment.Kind != "image" || results[2].Attachment == nil ||
-		results[1].Error == nil || results[1].Error.Code != "attachment.unsupported_type" || results[1].Name != "data.bin" {
+		results[1].Error == nil || results[1].Error.Code != "attachment.binary" || results[1].Name != "data.bin" {
 		t.Errorf("results %+v", results)
 	}
 	if len(*emitted) != 1 {

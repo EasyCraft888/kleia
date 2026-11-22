@@ -45,7 +45,24 @@ export interface Attachment {
   pages?: number
   /** Length of an audio or video file, in seconds, when known. */
   durationSeconds?: number
+  /** Line count of a text file, when known (E17-9). */
+  lines?: number
+  /** A text over the text budget: the user chooses before sending. */
+  overflow?: TextOverflow
+  /** How a text over the budget reaches the model: its head, or its summary. */
+  derived?: Derived
 }
+
+/** A text over the text budget: its decoded size and the budget in bytes, its lines and those that fit. */
+export interface TextOverflow {
+  size: number
+  limit: number
+  lines: number
+  keptLines: number
+}
+
+/** What the model reads of a text over the budget (E17-9). */
+export type Derived = { mode: 'truncated'; lines: number } | { mode: 'summary'; chunks: number }
 
 export interface Turn {
   role: 'user' | 'assistant'
@@ -154,7 +171,28 @@ export function toAttachment(a: AttachmentInfo): Attachment {
   if (duration !== undefined) {
     out.durationSeconds = duration
   }
+  const lines = positive(a.lines)
+  if (lines !== undefined) {
+    out.lines = Math.round(lines)
+  }
+  if (a.overflow != null) {
+    out.overflow = { size: a.overflow.size, limit: a.overflow.limit, lines: a.overflow.lines, keptLines: a.overflow.keptLines }
+  }
+  const derived = toDerived(a.derived)
+  if (derived !== undefined) {
+    out.derived = derived
+  }
   return out
+}
+
+function toDerived(d: AttachmentInfo['derived']): Derived | undefined {
+  if (d == null) {
+    return undefined
+  }
+  if (d.mode === 'truncated') {
+    return { mode: 'truncated', lines: d.lines ?? 0 }
+  }
+  return d.mode === 'summary' ? { mode: 'summary', chunks: d.chunks ?? 0 } : undefined
 }
 
 function params(raw: Record<string, string | undefined> | null | undefined): Record<string, string> {

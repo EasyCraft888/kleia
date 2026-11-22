@@ -83,7 +83,7 @@ func TestAdd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := ports.AttachmentPart{ID: "# Notes", Name: "notes.md", MediaType: "text/plain; charset=utf-8", Size: 7, Kind: ports.AttachmentText}
+	want := ports.AttachmentPart{ID: "# Notes", Name: "notes.md", MediaType: "text/plain; charset=utf-8", Size: 7, Kind: ports.AttachmentText, Lines: 1}
 	if len(parts) != 1 || parts[0] != want {
 		t.Errorf("parts %+v", parts)
 	}
@@ -101,7 +101,15 @@ func TestAddRefusalsStoreNothing(t *testing.T) {
 		t.Errorf("too large: %v", err)
 	}
 	_, err = attachment.Add(ctx, blobs, limits, nil, file("x.bin", "\x00"))
-	if c := code(t, err); c.Code != errcode.AttachmentUnsupportedType || c.Params["mediaType"] != "application/octet-stream" {
+	if c := code(t, err); c.Code != errcode.AttachmentBinary || c.Params["name"] != "x.bin" || len(c.Params) != 1 {
+		t.Errorf("binary: %v", err)
+	}
+	_, err = attachment.Add(ctx, blobs, limits, nil, file("x.txt", "\xff\xfe\x00"))
+	if c := code(t, err); c.Code != errcode.AttachmentBinary {
+		t.Errorf("utf-16 of odd length: %v", err)
+	}
+	_, err = attachment.Add(ctx, blobs, ports.AttachmentLimits{}, nil, file("a", "PK\x03\x04"))
+	if c := code(t, err); c.Code != errcode.AttachmentUnsupportedType || c.Params["mediaType"] != "application/zip" {
 		t.Errorf("unsupported: %v", err)
 	}
 	_, err = attachment.Add(ctx, blobs, limits, accepted, file("b", "b"), file("c", "c"))

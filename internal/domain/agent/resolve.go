@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/domain/attachment/imageprep"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
@@ -31,6 +32,13 @@ func WithImageCache(c *ImageCache) Option {
 	return func(a *Agent) { a.images = c }
 }
 
+// WithAttachmentLimits gives the agent the attachment limits of the
+// settings: the text budget of a text attachment (E17-9). Without it, the
+// defaults apply.
+func WithAttachmentLimits(l ports.AttachmentLimits) Option {
+	return func(a *Agent) { a.limits = l }
+}
+
 // resolver turns attachments into the parts a provider adapter takes, for
 // one Send: an image is prepared once however many turns the loop makes.
 type resolver struct {
@@ -39,6 +47,10 @@ type resolver struct {
 	model  string
 	limits imageprep.Limits
 	images *ImageCache
+	// budget is the text budget of one text attachment for this model.
+	budget int64
+	// texts are the texts decoded during this Send, by blob.
+	texts map[string]string
 	// present are the blobs known to be stored during this Send.
 	present map[string]bool
 	// prepared are the images prepared during this Send, whatever the
@@ -56,12 +68,14 @@ type resolver struct {
 
 // newResolver resolves for a model of these capabilities; images may be
 // nil (a cache for this Send only).
-func newResolver(b Blobs, caps ports.Capabilities, model string, images *ImageCache) *resolver {
+func newResolver(b Blobs, caps ports.Capabilities, model string, images *ImageCache, limits ports.AttachmentLimits) *resolver {
 	if images == nil {
 		images = NewImageCache(DefaultImageCacheBytes)
 	}
 	return &resolver{
 		blobs: b, caps: caps, model: model, images: images,
+		budget:  attachment.TextBudget(limits, caps.ContextWindow),
+		texts:   map[string]string{},
 		present: map[string]bool{}, prepared: map[imageKey]ports.ImagePart{},
 		limits: imageprep.Limits{MaxSide: caps.MaxImageSide, MaxBytes: caps.MaxImageBytes},
 	}
@@ -73,16 +87,26 @@ func Label(name string) string { return "[image: " + name + "]" }
 
 // part resolves one part; anything but an attachment is returned as is. An
 // image becomes its label then an ImagePart, prepared for the model
-// (imageprep: downscaled, oriented, re-encoded without metadata). Kleia
-// gives no other kind to a model yet: it fails with
-// attachment.kind_not_supported (E17-9 to E17-11 add them, per kind), never
-// dropped silently. A blob no longer stored is attachment.not_found.
+// (imageprep: downscaled, oriented, re-encoded without metadata); a text
+// becomes its content between <file> delimiters (text). Kleia gives no
+// other kind to a model yet: it fails with attachment.kind_not_supported
+// (E17-10 and E17-11 add them, per kind), never dropped silently. A blob no
+// longer stored is attachment.not_found.
 func (r *resolver) part(ctx context.Context, p ports.Part) ([]ports.Part, error) {
 	att, ok := p.(ports.AttachmentPart)
 	if !ok {
 		return []ports.Part{p}, nil
 	}
-	if att.Kind != ports.AttachmentImage {
+	switch att.Kind {
+	case ports.AttachmentImage:
+	case ports.AttachmentText:
+		text, err := r.text(ctx, att)
+		if err != nil {
+			return nil, err
+		}
+		// On its own lines: adapters join the text parts of a message.
+		return []ports.Part{ports.TextPart{Text: "\n" + text + "\n"}}, nil
+	default:
 		return nil, fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentKindNotSupported, "kind", string(att.Kind), "name", att.Name))
 	}
 	img, err := r.image(ctx, att)
@@ -90,6 +114,73 @@ func (r *resolver) part(ctx context.Context, p ports.Part) ([]ports.Part, error)
 		return nil, err
 	}
 	return []ports.Part{ports.TextPart{Text: Label(att.Name)}, img}, nil
+}
+
+// text is what the model reads of a text attachment (ADR 0014): its
+// summary when the user chose it; otherwise its content, whole within the
+// budget, or its head followed by the truncation marker. An earlier
+// message over the budget with no choice (the budget, or the model,
+// changed since) gets its head too: the model is always told.
+func (r *resolver) text(ctx context.Context, att ports.AttachmentPart) (string, error) {
+	if d := att.Derived; d != nil && d.Mode == ports.DerivedSummary {
+		data, err := r.bytes(ctx, d.ID)
+		if err != nil {
+			return "", err
+		}
+		return attachment.SummaryText(att.Name, string(data), d.Chunks), nil
+	}
+	text, err := r.decoded(ctx, att)
+	if err != nil {
+		return "", err
+	}
+	if int64(len(text)) <= r.budget {
+		return attachment.FileText(att.Name, text), nil
+	}
+	head, kept := attachment.Head(text, r.budget)
+	return attachment.TruncatedText(att.Name, head, kept, attachment.CountLines(text)), nil
+}
+
+// decoded returns the decoded text of a text attachment, once per Send.
+func (r *resolver) decoded(ctx context.Context, att ports.AttachmentPart) (string, error) {
+	if text, ok := r.texts[att.ID]; ok {
+		return text, nil
+	}
+	data, err := r.bytes(ctx, att.ID)
+	if err != nil {
+		return "", err
+	}
+	text, ok := attachment.DecodeText(data, att.MediaType)
+	if !ok {
+		return "", fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentBinary, "name", att.Name))
+	}
+	r.texts[att.ID] = text
+	return text, nil
+}
+
+// settle applies the text budget to the text attachments of the new
+// message (attachment.Settle): over it, the user's choice is required, and
+// the head the model reads is recorded with the message, for its card.
+func (r *resolver) settle(ctx context.Context, parts []ports.Part) ([]ports.Part, error) {
+	out := slices.Clone(parts)
+	for i, p := range out {
+		att, ok := p.(ports.AttachmentPart)
+		if !ok || att.Kind != ports.AttachmentText {
+			continue
+		}
+		if att.Derived != nil && att.Derived.Mode == ports.DerivedSummary {
+			continue
+		}
+		text, err := r.decoded(ctx, att)
+		if err != nil {
+			return nil, err
+		}
+		settled, err := attachment.Settle(att, text, r.budget)
+		if err != nil {
+			return nil, fmt.Errorf("agent : %w", err)
+		}
+		out[i] = settled
+	}
+	return out, nil
 }
 
 // image returns an image attachment prepared for the model: from the cache

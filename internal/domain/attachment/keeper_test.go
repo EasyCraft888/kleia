@@ -81,6 +81,8 @@ type memConvs struct {
 	mu    sync.Mutex
 	convs map[ports.ConversationID][]string
 	err   error
+	// summaries are the summaries saved messages sent, by attachment.
+	summaries map[string]ports.AttachmentDerived
 }
 
 func newMemConvs() *memConvs { return &memConvs{convs: map[ports.ConversationID][]string{}} }
@@ -128,6 +130,15 @@ func (m *memConvs) AttachmentIDs(context.Context) ([]string, error) {
 		out = append(out, ids...)
 	}
 	return out, nil
+}
+
+func (m *memConvs) SavedSummary(_ context.Context, id string) (*ports.AttachmentDerived, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if d, ok := m.summaries[id]; ok {
+		return &d, nil
+	}
+	return nil, nil
 }
 
 func text(name, data string) attachment.File { return attachment.File{Name: name, Data: []byte(data)} }

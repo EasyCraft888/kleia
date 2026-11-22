@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toAppError, type AppError } from '@/shared/errors'
 import { cancelChat, onAgentEvent, onConversationSaved, openChat, sendMessage } from '../api/chat'
+import { toRef } from './attachments'
 import { apply, EMPTY, fromState, sent, type Attachment, type Thread } from './thread'
 
 export interface Chat {
@@ -128,7 +129,7 @@ export function useChat(
           sendMessage(
             id,
             text,
-            attachments.map((a) => ({ id: a.id, name: a.name })),
+            attachments.map(toRef),
           ),
         )
         .then(

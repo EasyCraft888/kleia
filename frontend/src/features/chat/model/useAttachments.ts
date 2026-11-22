@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toAppError, type AppError } from '@/shared/errors'
-import { onPicking, pickFiles, removeAttachment } from '../api/chat'
-import { attached, toChip, type Chip } from './attachments'
-import type { Attachment } from './thread'
+import {
+  cancelSummary,
+  estimateSummary,
+  onPicking,
+  onSummary,
+  pickFiles,
+  removeAttachment,
+  summarize as startSummary,
+  type SummaryProgress,
+} from '../api/chat'
+import { attached, toChip, type Chip, type SummaryStep } from './attachments'
+import type { Attachment, TextOverflow } from './thread'
 
 export interface Attachments {
   chips: readonly Chip[]
@@ -19,6 +28,25 @@ export interface Attachments {
    * it succeeds and kept when it fails, for the user to retry or remove.
    */
   send: (deliver: (files: Attachment[]) => Promise<boolean>) => void
+  /** A text over the budget is sent truncated to the lines that fit. */
+  truncate: (key: string, overflow: TextOverflow) => void
+  /** Estimates the summary of a text over the budget, for the user to confirm. */
+  summarize: (key: string, overflow: TextOverflow) => void
+  /** Starts the summary the user confirmed. */
+  confirmSummary: (key: string) => void
+  /** After the local model failed: the estimate of the conversation's model, to confirm. */
+  summarizeWithSelected: (key: string) => void
+  /** Stops a summary being made, or leaves its estimate. */
+  cancelSummary: (key: string) => void
+}
+
+type ReadyChip = Extract<Chip, { state: 'ready' }>
+
+/** A chip without its summary step. */
+function settled(chip: ReadyChip): ReadyChip {
+  const out = { ...chip }
+  delete out.summary
+  return out
 }
 
 function free(attachments: readonly Attachment[]): void {
@@ -35,7 +63,7 @@ function free(attachments: readonly Attachment[]): void {
  * conversation being written to: when it changes, or the composer goes
  * away, the files held are freed and the chips emptied.
  */
-export function useAttachments(scope: unknown): Attachments {
+export function useAttachments(scope: unknown, conversationId = ''): Attachments {
   const [chips, setChips] = useState<readonly Chip[]>([])
   const [failure, setFailure] = useState<unknown>(undefined)
   const [pickingCount, setPickingCount] = useState(0)
@@ -49,6 +77,47 @@ export function useAttachments(scope: unknown): Attachments {
   useEffect(() => {
     chipsRef.current = chips
   }, [chips])
+
+  // After the local model failed, the retry the conversation's model offers.
+  const offerSelected = useRef<(key: string, attachment: Attachment) => void>(() => undefined)
+  const update = useCallback((key: string, change: (chip: ReadyChip) => Chip) => {
+    setChips((previous) => previous.map((c) => (c.key === key && c.state === 'ready' ? change(c) : c)))
+  }, [])
+  const step = useCallback(
+    (key: string, summary: SummaryStep | undefined) => {
+      update(key, (chip) => (summary === undefined ? settled(chip) : { ...chip, summary }))
+    },
+    [update],
+  )
+
+  // The summaries being made: their progress, then their outcome.
+  useEffect(
+    () =>
+      onSummary((progress: SummaryProgress) => {
+        setChips((previous) =>
+          previous.map((c) => {
+            if (c.state !== 'ready' || c.attachment.id !== progress.id || c.attachment.name !== progress.name || c.summary?.step !== 'running') {
+              return c
+            }
+            const chip = settled(c)
+            switch (progress.state) {
+              case 'running':
+                return { ...chip, summary: { ...c.summary, done: progress.done, total: progress.total } }
+              case 'done':
+                return { ...chip, attachment: { ...chip.attachment, derived: { mode: 'summary', chunks: progress.chunks } } }
+              case 'cancelled':
+                return chip
+              case 'failed':
+                if (c.summary.local) {
+                  offerSelected.current(c.key, c.attachment)
+                }
+                return { ...chip, summary: { step: 'failed', error: toAppError(progress.error) } }
+            }
+          }),
+        )
+      }),
+    [],
+  )
 
   useEffect(
     () =>
@@ -70,6 +139,11 @@ export function useAttachments(scope: unknown): Attachments {
     const counter = generation
     return () => {
       counter.current++
+      for (const c of box.current) {
+        if (c.state === 'ready' && c.summary?.step === 'running') {
+          cancelSummary(c.attachment.id, c.attachment.name).catch(() => undefined)
+        }
+      }
       free(attached(box.current).filter((a) => !inFlight.has(a.id)))
       setChips([])
       setFailure(undefined)
@@ -109,9 +183,96 @@ export function useAttachments(scope: unknown): Attachments {
     const chip = chipsRef.current.find((c) => c.key === key)
     setChips((previous) => previous.filter((c) => c.key !== key))
     if (chip?.state === 'ready') {
+      if (chip.summary?.step === 'running') {
+        cancelSummary(chip.attachment.id, chip.attachment.name).catch(() => undefined)
+      }
       removeAttachment(chip.attachment.id, chip.attachment.name).catch(setFailure)
     }
   }, [])
+
+  const truncate = useCallback(
+    (key: string, overflow: TextOverflow) => {
+      update(key, (c) => ({
+        ...settled(c),
+        attachment: { ...c.attachment, overflow, derived: { mode: 'truncated', lines: overflow.keptLines } },
+      }))
+    },
+    [update],
+  )
+
+  const summarize = useCallback(
+    (key: string, overflow: TextOverflow) => {
+      const chip = chipsRef.current.find((c) => c.key === key)
+      if (chip?.state !== 'ready') {
+        return
+      }
+      const attachment = { ...chip.attachment }
+      delete attachment.derived
+      update(key, (c) => ({ ...c, attachment: { ...attachment, overflow }, summary: { step: 'estimating' } }))
+      estimateSummary(conversationId, attachment.id, attachment.name)
+        .then((estimate) => {
+          step(key, { step: 'confirm', estimate, selected: false })
+        })
+        .catch((error: unknown) => {
+          step(key, { step: 'failed', error: toAppError(error) })
+        })
+    },
+    [conversationId, step, update],
+  )
+
+  const confirmSummary = useCallback(
+    (key: string) => {
+      const chip = chipsRef.current.find((c) => c.key === key)
+      if (chip?.state !== 'ready' || chip.summary?.step !== 'confirm') {
+        return
+      }
+      const { estimate, selected } = chip.summary
+      step(key, { step: 'running', done: 0, total: estimate.steps, local: estimate.local })
+      startSummary(conversationId, chip.attachment.id, chip.attachment.name, selected).catch((error: unknown) => {
+        step(key, { step: 'failed', error: toAppError(error) })
+      })
+    },
+    [conversationId, step],
+  )
+
+  useEffect(() => {
+    offerSelected.current = (key, attachment) => {
+      // Never switched silently: the user confirms the other model.
+      estimateSummary(conversationId, attachment.id, attachment.name, true)
+        .then((fallback) => {
+          if (!fallback.local) {
+            update(key, (c) => (c.summary?.step === 'failed' ? { ...c, summary: { ...c.summary, fallback } } : c))
+          }
+        })
+        .catch(() => undefined)
+    }
+  }, [conversationId, update])
+
+  const summarizeWithSelected = useCallback(
+    (key: string) => {
+      const chip = chipsRef.current.find((c) => c.key === key)
+      if (chip?.state === 'ready' && chip.summary?.step === 'failed' && chip.summary.fallback !== undefined) {
+        step(key, { step: 'confirm', estimate: chip.summary.fallback, selected: true })
+      }
+    },
+    [step],
+  )
+
+  const stopSummary = useCallback(
+    (key: string) => {
+      const chip = chipsRef.current.find((c) => c.key === key)
+      if (chip?.state !== 'ready') {
+        return
+      }
+      if (chip.summary?.step === 'running') {
+        // The cancelled event ends it; nothing is left to send.
+        cancelSummary(chip.attachment.id, chip.attachment.name).catch(setFailure)
+        return
+      }
+      step(key, undefined)
+    },
+    [step],
+  )
 
   const send = useCallback((deliver: (files: Attachment[]) => Promise<boolean>) => {
     const keys = new Set(chipsRef.current.map((c) => c.key))
@@ -141,5 +302,10 @@ export function useAttachments(scope: unknown): Attachments {
     pick,
     remove,
     send,
+    truncate,
+    summarize,
+    confirmSummary,
+    summarizeWithSelected,
+    cancelSummary: stopSummary,
   }
 }

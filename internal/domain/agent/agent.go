@@ -73,6 +73,7 @@ type Agent struct {
 	sum    *summary.Summarizer
 	blobs  Blobs
 	images *ImageCache
+	limits ports.AttachmentLimits
 	now    func() time.Time
 }
 
@@ -117,8 +118,10 @@ func New(llm ports.LLM, tools Tools, cfg Config, opts ...Option) (*Agent, error)
 // request, with an errcode.AttachmentImagesTrimmed notice), and
 // one Kleia cannot give the model with errcode.AttachmentKindNotSupported,
 // errcode.AttachmentNotFound, errcode.AttachmentImageTooLarge or
-// errcode.AttachmentImageUnreadable, before it is added. A message with
-// attachments may have no text.
+// errcode.AttachmentImageUnreadable, before it is added. A text over the
+// text budget the user chose nothing for is refused with
+// errcode.AttachmentOverBudget. A message with attachments may have no
+// text.
 //
 // L'annulation de ctx interrompt l'appel au modèle ou l'outil en cours ; Send
 // renvoie alors une erreur rattachée à context.Canceled. Au-delà de
@@ -128,7 +131,7 @@ func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string,
 		return errors.New("agent : conversation absente")
 	}
 	var usage ports.Usage
-	err := a.loop(ctx, conv, conversation.UserMessage(text, attachments...), newResolver(a.blobs, a.llm.Capabilities(), a.cfg.Model, a.images), &usage)
+	err := a.loop(ctx, conv, conversation.UserMessage(text, attachments...), newResolver(a.blobs, a.llm.Capabilities(), a.cfg.Model, a.images, a.limits), &usage)
 	a.hub.emit(conv.ID, Finished{Usage: usage, Err: err})
 	return err
 }
@@ -140,6 +143,11 @@ func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, msg ports.Me
 	if err := checkParts(msg.Parts, caps, a.cfg.Model); err != nil {
 		return err
 	}
+	settled, err := res.settle(ctx, msg.Parts)
+	if err != nil {
+		return err
+	}
+	msg.Parts = settled
 	resolved, err := res.parts(ctx, msg.Parts)
 	if err != nil {
 		return err

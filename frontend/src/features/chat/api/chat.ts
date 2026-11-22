@@ -6,10 +6,11 @@ import type {
   AttachmentRef,
   AttachResult,
   ChatState,
+  SummaryEstimate,
 } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import * as ModelService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice'
 
-export type { AgentEvent, AttachmentInfo, AttachmentRef, AttachResult, ChatState }
+export type { AgentEvent, AttachmentInfo, AttachmentRef, AttachResult, ChatState, SummaryEstimate }
 
 export async function openChat(id: string): Promise<ChatState> {
   return ChatService.Open(id)
@@ -64,6 +65,71 @@ export async function saveAttachment(conversationId: string, id: string): Promis
  */
 export async function removeAttachment(id: string, name: string): Promise<void> {
   await ChatService.RemoveAttachment(id, name)
+}
+
+/**
+ * Estimates the summary of a registered text over the text budget (E17-9):
+ * the model that would make it (the local one when configured, the
+ * conversation's when `selected`), its calls, tokens and cost. Nothing is
+ * sent. `conversationId` is '' before the first message.
+ */
+export async function estimateSummary(conversationId: string, id: string, name: string, selected = false): Promise<SummaryEstimate> {
+  return ChatService.EstimateSummary(conversationId, id, name, selected)
+}
+
+/**
+ * Starts the summary the user confirmed; its progress comes through
+ * `onSummary`. `selected`: by the conversation's model, not the local one
+ * (the retry after the local model failed).
+ */
+export async function summarize(conversationId: string, id: string, name: string, selected = false): Promise<void> {
+  await ChatService.Summarize(conversationId, id, name, selected)
+}
+
+/** Stops the summary being made of a file. */
+export async function cancelSummary(id: string, name: string): Promise<boolean> {
+  return ChatService.CancelSummary(id, name)
+}
+
+/** A step of a summary being made, by file (id and name). */
+export type SummaryProgress =
+  | { id: string; name: string; state: 'running'; done: number; total: number }
+  | { id: string; name: string; state: 'done'; chunks: number }
+  | { id: string; name: string; state: 'cancelled' }
+  | { id: string; name: string; state: 'failed'; error: unknown }
+
+function asSummary(data: unknown): SummaryProgress | undefined {
+  if (typeof data !== 'object' || data === null) {
+    return undefined
+  }
+  const { id, name, state, done, total, derived, error } = data as Record<string, unknown>
+  if (typeof id !== 'string' || typeof name !== 'string') {
+    return undefined
+  }
+  switch (state) {
+    case 'running':
+      return { id, name, state, done: typeof done === 'number' ? done : 0, total: typeof total === 'number' ? total : 0 }
+    case 'done': {
+      const chunks = typeof derived === 'object' && derived !== null ? (derived as Record<string, unknown>)['chunks'] : undefined
+      return { id, name, state, chunks: typeof chunks === 'number' ? chunks : 0 }
+    }
+    case 'cancelled':
+      return { id, name, state }
+    case 'failed':
+      return { id, name, state, error }
+    default:
+      return undefined
+  }
+}
+
+/** Calls `listener` at each step of the summaries being made. */
+export function onSummary(listener: (progress: SummaryProgress) => void): () => void {
+  return Events.On('attachments:summary', (event) => {
+    const progress = asSummary(event.data)
+    if (progress !== undefined) {
+      listener(progress)
+    }
+  })
 }
 
 /** The files picked in a `pickFiles` call, before they are registered. */

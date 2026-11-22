@@ -122,7 +122,34 @@ type AttachmentPart struct {
 	Pages int
 	// Duration is the length of an audio or video file; zero: unknown.
 	Duration time.Duration
+	// Lines is the line count of a text file, once decoded; zero: unknown.
+	Lines int
+	// Derived is what the model reads in place of a text over the text
+	// budget, as the user chose it (E17-9); nil: the content itself.
+	Derived *AttachmentDerived
 }
+
+// AttachmentDerived is how a text attachment over the text budget reaches
+// the model: its head, or a summary stored as a blob of its own.
+type AttachmentDerived struct {
+	Mode DerivedMode
+	// ID is the blob of the derived text (a summary); empty for a head,
+	// which is cut from the original again on each request.
+	ID string
+	// Chunks is the number of parts a summary was made from.
+	Chunks int
+	// Lines is the number of lines of the head the model reads.
+	Lines int
+}
+
+// DerivedMode is the form a text over the text budget takes.
+type DerivedMode string
+
+// The forms of a text over the budget.
+const (
+	DerivedTruncated DerivedMode = "truncated"
+	DerivedSummary   DerivedMode = "summary"
+)
 
 // AttachmentKind is the family of an attachment, derived from its media type.
 type AttachmentKind string

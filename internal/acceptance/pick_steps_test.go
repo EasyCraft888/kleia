@@ -25,10 +25,13 @@ func (p *scriptedPicker) PickFiles(context.Context) ([]string, error) { return p
 
 // emitted records the events the interface is told.
 func (w *sendWorld) emitted(name string, data any) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	if p, ok := data.(wails.Picking); ok && name == wails.PickingEvent {
-		w.mu.Lock()
 		w.picking = append(w.picking, p)
-		w.mu.Unlock()
+	}
+	if p, ok := data.(wails.SummaryProgress); ok && name == wails.SummaryEvent {
+		w.summaries = append(w.summaries, p)
 	}
 }
 

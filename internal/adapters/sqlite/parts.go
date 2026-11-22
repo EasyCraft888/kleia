@@ -30,6 +30,19 @@ type storedPart struct {
 	Pages     int             `json:"pages,omitempty"`
 	// DurationMs is the length of an audio or video attachment.
 	DurationMs int64 `json:"durationMs,omitempty"`
+	// Lines is the line count of a text attachment.
+	Lines int `json:"lines,omitempty"`
+	// Derived is what the model reads of a text attachment over the text
+	// budget; its id is a blob of the attachment store too.
+	Derived *storedDerived `json:"derived,omitempty"`
+}
+
+// storedDerived is a ports.AttachmentDerived.
+type storedDerived struct {
+	Mode   string `json:"mode"`
+	ID     string `json:"id,omitempty"`
+	Chunks int    `json:"chunks,omitempty"`
+	Lines  int    `json:"lines,omitempty"`
 }
 
 const (
@@ -123,13 +136,27 @@ func searchableText(m ports.Message) string {
 func storedAttachment(p ports.AttachmentPart) storedPart {
 	return storedPart{
 		Type: partAttachment, ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: string(p.Kind),
-		Pages: p.Pages, DurationMs: p.Duration.Milliseconds(),
+		Pages: p.Pages, DurationMs: p.Duration.Milliseconds(), Lines: p.Lines, Derived: storedDerivedOf(p.Derived),
 	}
+}
+
+func storedDerivedOf(d *ports.AttachmentDerived) *storedDerived {
+	if d == nil {
+		return nil
+	}
+	return &storedDerived{Mode: string(d.Mode), ID: d.ID, Chunks: d.Chunks, Lines: d.Lines}
+}
+
+func (d *storedDerived) derived() *ports.AttachmentDerived {
+	if d == nil {
+		return nil
+	}
+	return &ports.AttachmentDerived{Mode: ports.DerivedMode(d.Mode), ID: d.ID, Chunks: d.Chunks, Lines: d.Lines}
 }
 
 func (p storedPart) attachment() ports.AttachmentPart {
 	return ports.AttachmentPart{
 		ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: ports.AttachmentKind(p.Kind),
-		Pages: p.Pages, Duration: time.Duration(p.DurationMs) * time.Millisecond,
+		Pages: p.Pages, Duration: time.Duration(p.DurationMs) * time.Millisecond, Lines: p.Lines, Derived: p.Derived.derived(),
 	}
 }

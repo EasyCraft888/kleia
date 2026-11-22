@@ -105,7 +105,11 @@
       "too_many_images": "Ce message contient {{count}} images, plus que {{model}} n’en accepte en une requête ({{limit}}). Retirez-en pour l’envoyer. Rien n’a été envoyé.",
       "images_too_large": "Les images de ce message sont trop volumineuses ensemble pour {{model}} ({{size}}, la limite est de {{limit}} par requête). Retirez-en pour l’envoyer. Rien n’a été envoyé.",
       "images_trimmed": "{{model}} ne peut pas recevoir toutes les images de cette conversation en une requête : les {{count}} plus anciennes ({{names}}) ne lui parviennent que par leur nom de fichier.",
-      "conversion_failed": "« {{name}} » n’a pas pu être converti en JPEG. Convertissez-le vous-même, ou joignez une autre photo."
+      "conversion_failed": "« {{name}} » n’a pas pu être converti en JPEG. Convertissez-le vous-même, ou joignez une autre photo.",
+      "binary": "« {{name}} » contient des données binaires, pas du texte. Joignez un fichier texte, de code ou de données.",
+      "over_budget": "« {{name}} » est trop long pour être envoyé en entier ({{size}} de texte, la limite est de {{limit}}). Choisissez de l’envoyer tronqué ou résumé, ou retirez-le.",
+      "summary_missing": "Le résumé de « {{name}} » n’est pas prêt. Résumez-le à nouveau, ou envoyez-le tronqué.",
+      "summary_failed": "« {{name}} » n’a pas pu être résumé. Réessayez, ou envoyez-le tronqué."
     }
   },
   "shell": {
@@ -213,6 +217,34 @@
       "pages_other": "{{count}} pages",
       "openFile": "Ouvrir {{name}}",
       "saveFile": "Enregistrer sous… {{name}}",
+      "lines_one": "{{lines}} ligne",
+      "lines_other": "{{lines}} lignes",
+      "choose": "Choisissez comment envoyer les fichiers trop longs.",
+      "overflow": {
+        "notice": "Trop long pour être envoyé en entier (limite : {{limit}})",
+        "truncate": "Envoyer tronqué",
+        "truncateFile": "Envoyer tronqué : {{name}}",
+        "summarize": "Résumer",
+        "summarizeFile": "Résumer : {{name}}",
+        "removeChoice": "Retirer",
+        "truncated_one": "Tronqué à {{lines}} ligne",
+        "truncated_other": "Tronqué à {{lines}} lignes",
+        "summarized": "Résumé",
+        "estimating": "Estimation du résumé…",
+        "estimateCost": "Environ {{tokens}} tokens en entrée avec {{model}} ({{provider}}), environ {{cost}}",
+        "estimateFree": "Environ {{tokens}} tokens en entrée avec {{model}} ({{provider}}), gratuit (modèle local)",
+        "confirm": "Résumer",
+        "confirmFile": "Résumer : {{name}}",
+        "back": "Retour",
+        "backFile": "Retour : {{name}}",
+        "summarizing": "Résumé en cours… {{done}}/{{total}}",
+        "cancel": "Annuler",
+        "cancelFile": "Annuler : {{name}}",
+        "estimateUnpriced": "Environ {{tokens}} tokens en entrée avec {{model}} ({{provider}}), coût inconnu (absent de la grille tarifaire)",
+        "summarizeWith": "Résumer avec {{model}}",
+        "summarizeWithFile": "Résumer avec {{model}} : {{name}}",
+        "announce": "{{name}} : {{state}}"
+      },
       "lightbox": {
         "close": "Fermer",
         "previous": "Image précédente",

@@ -57,6 +57,9 @@ func attachContent(desc string) ([]byte, error) {
 	if data, ok, err := imageContent(desc); ok {
 		return data, err
 	}
+	if data, ok := textContent(desc); ok {
+		return data, nil
+	}
 	switch desc {
 	case "plain text":
 		return []byte("Meeting notes\n- budget Q3\n"), nil
@@ -506,9 +509,20 @@ func initAttachments(sc *godog.ScenarioContext) {
 	sc.Step(`^the settings file limits attachments to (\d+) MB per file, (\d+) files per message and (\d+) MB per message$`, func(file, count, message int) error {
 		return w.parseSettings(fmt.Sprintf("version: 1\nattachments:\n  max_file_mb: %d\n  max_files: %d\n  max_message_mb: %d\n", file, count, message))
 	})
+	sc.Step(`^the settings file sets the text budget to (\d+) KB$`, func(kb int) error {
+		return w.parseSettings(fmt.Sprintf("version: 1\nattachments:\n  max_text_kb: %d\n", kb))
+	})
+	sc.Step(`^the text budget is (\d+) KB$`, func(kb int) error {
+		if w.limits.MaxTextBytes != int64(kb)<<10 {
+			return fmt.Errorf("text budget %d bytes", w.limits.MaxTextBytes)
+		}
+		return nil
+	})
 	sc.Step(`^the attachment limits are (\d+) MB per file, (\d+) files per message and (\d+) MB per message$`, func(file, count, message int) error {
 		want := ports.AttachmentLimits{MaxFileBytes: int64(file) << 20, MaxCount: count, MaxMessageBytes: int64(message) << 20}
-		if w.limits != want {
+		got := w.limits
+		got.MaxTextBytes = 0 // the text budget (E17-9) is checked on its own
+		if got != want {
 			return fmt.Errorf("limits %+v, want %+v", w.limits, want)
 		}
 		return nil

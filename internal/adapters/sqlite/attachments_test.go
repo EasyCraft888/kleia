@@ -111,3 +111,45 @@ func TestDeleteOnClosedStore(t *testing.T) {
 		t.Error("no error listing the references of a closed store")
 	}
 }
+
+// A text sent over the budget keeps its line count and how it reached the
+// model; a summary's blob is referenced like the bytes, and orphaned with
+// its conversation.
+func TestDerivedAttachments(t *testing.T) {
+	want := []ports.Part{
+		ports.AttachmentPart{ID: "a", Name: "a.log", Kind: ports.AttachmentText, Lines: 300,
+			Derived: &ports.AttachmentDerived{Mode: ports.DerivedTruncated, Lines: 102}},
+		ports.AttachmentPart{ID: "b", Name: "b.log", Kind: ports.AttachmentText, Lines: 1500,
+			Derived: &ports.AttachmentDerived{Mode: ports.DerivedSummary, ID: "sum", Chunks: 8}},
+	}
+	raw, err := encodeParts(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := decodeParts(raw)
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("parts %+v, want %+v (%v)", got, want, err)
+	}
+	s, _ := openTest(t)
+	ctx := context.Background()
+	c := ports.Conversation{ID: "c", Messages: []ports.Message{{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: want}}}
+	if err := s.Save(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := s.SavedSummary(ctx, "b"); err != nil || d == nil || *d != *want[1].(ports.AttachmentPart).Derived {
+		t.Errorf("saved summary %+v, %v", d, err)
+	}
+	if d, err := s.SavedSummary(ctx, "a"); err != nil || d != nil {
+		t.Errorf("truncated is no summary: %+v, %v", d, err)
+	}
+	ids, err := s.AttachmentIDs(ctx)
+	slices.Sort(ids)
+	if err != nil || !slices.Equal(ids, []string{"a", "b", "sum"}) {
+		t.Errorf("ids %v, %v", ids, err)
+	}
+	orphans, err := s.Delete(ctx, "c")
+	slices.Sort(orphans)
+	if err != nil || !slices.Equal(orphans, []string{"a", "b", "sum"}) {
+		t.Errorf("orphans %v, %v", orphans, err)
+	}
+}

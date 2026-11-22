@@ -39,6 +39,9 @@ func (s *memStore) Delete(context.Context, ports.ConversationID) ([]string, erro
 	return nil, nil
 }
 func (s *memStore) AttachmentIDs(context.Context) ([]string, error) { return nil, nil }
+func (s *memStore) SavedSummary(context.Context, string) (*ports.AttachmentDerived, error) {
+	return nil, nil
+}
 
 type models struct {
 	llm ports.LLM

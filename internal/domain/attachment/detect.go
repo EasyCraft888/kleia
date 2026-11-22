@@ -6,7 +6,6 @@ import (
 	"io"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -118,10 +117,10 @@ func sniff(data []byte) string {
 		}
 		return "video/x-matroska"
 	case hasAt(data, 0, "\xfe\xff"):
-		return "text/plain; charset=utf-16be"
+		return mediaUTF16BE
 	case hasAt(data, 0, "\xff\xfe"):
 		// Before the MPEG frame sync, which this byte order mark matches.
-		return "text/plain; charset=utf-16le"
+		return mediaUTF16LE
 	case len(data) >= 2 && data[0] == 0xff && data[1]&0xe0 == 0xe0:
 		// An MPEG audio frame without an ID3 tag: layer 0 is AAC (ADTS).
 		if data[1]&0x06 == 0 {
@@ -206,22 +205,11 @@ func isoMedia(data []byte) string {
 	return mediaUnknown
 }
 
-// text recognises a UTF-8 text file (with or without a byte order mark)
-// without control characters other than the usual blanks; UTF-16 is
-// recognised by its byte order mark, in sniff. Code, Markdown, CSV and JSON
-// are all text/plain.
-func text(data []byte) string {
-	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
-	if !utf8.Valid(data) {
-		return mediaUnknown
-	}
-	for _, b := range data {
-		if b < 0x20 && b != '\t' && b != '\n' && b != '\r' && b != '\f' || b == 0x7f {
-			return mediaUnknown
-		}
-	}
-	return mediaText
-}
+// text recognises a text file that is neither UTF-16 nor of a known
+// format (isText): UTF-8, with or without a byte order mark, or
+// Windows-1252 when it is not valid UTF-8. Code, Markdown, CSV, JSON, YAML,
+// XML and HTML are all text/plain: HTML is source, never rendered.
+func text(data []byte) string { return isText(data) }
 
 func hasAt(data []byte, offset int, magic string) bool {
 	return len(data) >= offset+len(magic) && string(data[offset:offset+len(magic)]) == magic

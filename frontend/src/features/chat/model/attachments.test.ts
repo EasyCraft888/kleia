@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { attached, blocked, chipWarning, flagged, toChip, type Chip } from './attachments'
+import { attached, blocked, chipWarning, flagged, toChip, toRef, undecided, withRefusal, type Chip } from './attachments'
 import type { AttachResult } from '../api/chat'
 import type { Attachment } from './thread'
 import { useAttachments } from './useAttachments'
@@ -15,6 +15,10 @@ const api = vi.hoisted(() => {
       listeners.add(l)
       return () => listeners.delete(l)
     },
+    onSummary: () => () => undefined,
+    estimateSummary: vi.fn(),
+    summarize: vi.fn(),
+    cancelSummary: vi.fn(),
   }
 })
 
@@ -22,10 +26,13 @@ vi.mock('../api/chat', () => api)
 
 const image: Attachment = { id: 'i', name: 'a.png', mediaType: 'image/png', size: 3, kind: 'image', available: true }
 const text: Attachment = { id: 't', name: 'n.md', mediaType: 'text/plain', size: 3, kind: 'text', available: true }
+const pdf: Attachment = { id: 'p', name: 'r.pdf', mediaType: 'application/pdf', size: 3, kind: 'pdf', available: true }
 
 describe('chip warnings', () => {
   it('flags a kind Kleia cannot send yet, then a kind the model cannot read', () => {
-    expect(chipWarning(text, ['image'])).toEqual({ reason: 'notSendable' })
+    expect(chipWarning(pdf, ['image'])).toEqual({ reason: 'notSendable' })
+    // Every model reads a text file (E17-9).
+    expect(chipWarning(text, [])).toBeUndefined()
     expect(chipWarning(image, [])).toEqual({ reason: 'modelCannotRead', kind: 'image' })
     expect(chipWarning(image, ['image'])).toBeUndefined()
     // Unknown capabilities: no warning, the send still checks.
@@ -41,6 +48,33 @@ describe('chip warnings', () => {
     expect(flagged([ready, loading], ['image'])).toBe(false)
     expect(blocked([ready], [])).toBe(true)
     expect(attached([loading, ready, refused])).toEqual([image])
+  })
+
+  it('blocks sending until the user chooses for a text over the budget, and sends the choice', () => {
+    const overflow = { size: 3000, limit: 1024, lines: 300, keptLines: 102 }
+    const long: Chip = { key: '1', state: 'ready', attachment: { ...text, overflow } }
+    expect(undecided(long)).toBe(true)
+    expect(blocked([long], [])).toBe(true)
+    const truncated: Chip = { key: '1', state: 'ready', attachment: { ...text, overflow, derived: { mode: 'truncated', lines: 102 } } }
+    expect(blocked([truncated], [])).toBe(false)
+    const running: Chip = { ...truncated, summary: { step: 'running', done: 1, total: 3, local: true } }
+    expect(blocked([running], [])).toBe(true)
+    expect(toRef(text)).toEqual({ id: 't', name: 'n.md' })
+    expect(toRef({ ...text, derived: { mode: 'truncated', lines: 2 } })).toEqual({ id: 't', name: 'n.md', overflow: 'truncate' })
+    expect(toRef({ ...text, derived: { mode: 'summary', chunks: 2 } })).toEqual({ id: 't', name: 'n.md', overflow: 'summary' })
+  })
+
+  it('gives a chip the overflow of a refused send', () => {
+    const plain: Chip = { key: '1', state: 'ready', attachment: text }
+    const refusal = {
+      code: 'attachment.over_budget',
+      params: { name: 'n.md', size: '3000', limit: '1024', lines: '300', keptLines: '102' },
+    }
+    expect(withRefusal([plain], refusal)).toEqual([
+      { ...plain, attachment: { ...text, overflow: { size: 3000, limit: 1024, lines: 300, keptLines: 102 } } },
+    ])
+    expect(withRefusal([plain], { code: 'internal', params: {} })).toEqual([plain])
+    expect(withRefusal([plain], undefined)).toEqual([plain])
   })
 
   it('maps a result to its chip; an unknown kind shows as a plain file', () => {

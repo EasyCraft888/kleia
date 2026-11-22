@@ -1,5 +1,5 @@
 import { CircleAlert, LoaderCircle, TriangleAlert, X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
@@ -8,8 +8,9 @@ import { truncateMiddle } from '@/shared/lib/text'
 import { Button } from '@/shared/ui/button'
 import { attachmentUrl } from '../api/chat'
 import { chipWarning, type Chip, type ChipWarning } from '../model/attachments'
-import type { Attachment } from '../model/thread'
+import type { Attachment, TextOverflow } from '../model/thread'
 import { KIND_ICONS } from './kindIcons'
+import { FOCUS_TARGET, OverflowAnnouncement, OverflowChoice } from './OverflowChoice'
 
 /** Longest file name shown in a chip, cut in the middle. */
 const NAME_MAX = 28
@@ -44,13 +45,41 @@ interface ChipFrameProps {
   detail?: ReactNode
   message?: ReactNode
   onRemove?: () => void
+  /**
+   * The step of the chip (a text over the budget): when it changes, the
+   * focus moves to the control of the new step (FOCUS_TARGET), if it was in
+   * the chip or on a control that went away.
+   */
+  phase?: string
+  /** The Remove button is the control of this step. */
+  focusRemove?: boolean
 }
 
-function ChipFrame({ name, flagged, busy = false, icon, detail, message, onRemove }: ChipFrameProps) {
+function useStepFocus(phase: string | undefined) {
+  const item = useRef<HTMLLIElement>(null)
+  const previous = useRef(phase)
+  useEffect(() => {
+    if (previous.current === phase) {
+      return
+    }
+    previous.current = phase
+    const li = item.current
+    const active = document.activeElement
+    if (li === null || (active !== null && active !== document.body && !li.contains(active))) {
+      return
+    }
+    li.querySelector<HTMLElement>(`[${FOCUS_TARGET}]`)?.focus()
+  }, [phase])
+  return item
+}
+
+function ChipFrame({ name, flagged, busy = false, icon, detail, message, onRemove, phase, focusRemove = false }: ChipFrameProps) {
   const { t } = useTranslation()
+  const item = useStepFocus(phase)
   // No label on the item: its name, size and message are read as they are.
   return (
     <li
+      ref={item}
       aria-busy={busy}
       className={cn(
         'flex max-w-[280px] min-w-0 items-center gap-2 rounded-md border bg-background py-1 pr-1 pl-1.5 text-[12px]',
@@ -73,6 +102,7 @@ function ChipFrame({ name, flagged, busy = false, icon, detail, message, onRemov
           size="icon-sm"
           className="ml-auto size-6 flex-none"
           aria-label={t('chat.attachments.remove', { name })}
+          {...(focusRemove ? { [FOCUS_TARGET]: '' } : {})}
           onClick={onRemove}
         >
           <X aria-hidden className="size-3.5" />
@@ -82,8 +112,96 @@ function ChipFrame({ name, flagged, busy = false, icon, detail, message, onRemov
   )
 }
 
-function ChipItem({ chip, reads, onRemove }: { chip: Chip; reads: readonly string[] | undefined; onRemove: () => void }) {
-  const { i18n } = useTranslation()
+/** The size of a file, and its lines for a text. */
+function useDetail(attachment: Attachment): string {
+  const { t, i18n } = useTranslation()
+  const size = formatBytes(attachment.size, i18n.language)
+  if (attachment.lines === undefined) {
+    return size
+  }
+  const lines = t('chat.attachments.lines', {
+    count: attachment.lines,
+    lines: new Intl.NumberFormat(i18n.language).format(attachment.lines),
+  })
+  return `${size} · ${lines}`
+}
+
+/** What the user does on a chip, by its key. */
+export interface ChipActions {
+  onRemove: (key: string) => void
+  onTruncate: (key: string, overflow: TextOverflow) => void
+  onSummarize: (key: string, overflow: TextOverflow) => void
+  onConfirmSummary: (key: string) => void
+  onSummarizeWithSelected: (key: string) => void
+  onCancelSummary: (key: string) => void
+}
+
+function ReadyChip({ chip, reads, actions }: { chip: Extract<Chip, { state: 'ready' }>; reads: readonly string[] | undefined; actions: ChipActions }) {
+  const { attachment, summary, key } = chip
+  const warning = chipWarning(attachment, reads)
+  const detail = useDetail(attachment)
+  const remove = () => {
+    actions.onRemove(key)
+  }
+  const { overflow } = attachment
+  // The choices hold a Remove of their own.
+  const choosing = overflow !== undefined && attachment.derived === undefined && (summary === undefined || summary.step === 'failed')
+  let message: ReactNode
+  if (warning !== undefined) {
+    message = (
+      <span role="status" className="flex items-center gap-1">
+        <TriangleAlert aria-hidden className="size-3 flex-none" />
+        <WarningText warning={warning} />
+      </span>
+    )
+  } else if (overflow !== undefined) {
+    message = (
+      <OverflowChoice
+        attachment={attachment}
+        overflow={overflow}
+        summary={summary}
+        actions={{
+          onRemove: remove,
+          onTruncate: (o) => {
+            actions.onTruncate(key, o)
+          },
+          onSummarize: (o) => {
+            actions.onSummarize(key, o)
+          },
+          onConfirmSummary: () => {
+            actions.onConfirmSummary(key)
+          },
+          onSummarizeWithSelected: () => {
+            actions.onSummarizeWithSelected(key)
+          },
+          onCancelSummary: () => {
+            actions.onCancelSummary(key)
+          },
+        }}
+      />
+    )
+  }
+  const frame: ChipFrameProps = {
+    name: attachment.name,
+    flagged: warning !== undefined || choosing,
+    icon: <Preview attachment={attachment} />,
+    detail,
+    message,
+  }
+  if (overflow !== undefined) {
+    frame.phase = attachment.derived !== undefined && summary === undefined ? 'decided' : (summary?.step ?? 'choices')
+    frame.focusRemove = frame.phase === 'decided'
+  }
+  if (!choosing) {
+    frame.onRemove = remove
+  }
+  return <ChipFrame {...frame} />
+}
+
+function ChipItem({ chip, reads, actions }: { chip: Chip; reads: readonly string[] | undefined; actions: ChipActions }) {
+  const onRemove = () => {
+    actions.onRemove(chip.key)
+  }
   switch (chip.state) {
     case 'loading':
       return (
@@ -104,27 +222,8 @@ function ChipItem({ chip, reads, onRemove }: { chip: Chip; reads: readonly strin
           onRemove={onRemove}
         />
       )
-    case 'ready': {
-      const { attachment } = chip
-      const warning = chipWarning(attachment, reads)
-      return (
-        <ChipFrame
-          name={attachment.name}
-          flagged={warning !== undefined}
-          icon={<Preview attachment={attachment} />}
-          detail={formatBytes(attachment.size, i18n.language)}
-          message={
-            warning === undefined ? undefined : (
-              <span role="status" className="flex items-center gap-1">
-                <TriangleAlert aria-hidden className="size-3 flex-none" />
-                <WarningText warning={warning} />
-              </span>
-            )
-          }
-          onRemove={onRemove}
-        />
-      )
-    }
+    case 'ready':
+      return <ReadyChip chip={chip} reads={reads} actions={actions} />
   }
 }
 
@@ -132,7 +231,7 @@ export interface AttachmentChipsProps {
   chips: readonly Chip[]
   /** Kinds the selected model reads natively; undefined: unknown. */
   reads: readonly string[] | undefined
-  onRemove: (key: string) => void
+  actions: ChipActions
 }
 
 /**
@@ -140,13 +239,13 @@ export interface AttachmentChipsProps {
  * then scroll. A polite live region, always mounted, announces the files
  * being attached; a refusal is announced by its chip's alert.
  */
-export function AttachmentChips({ chips, reads, onRemove }: AttachmentChipsProps) {
+export function AttachmentChips({ chips, reads, actions }: AttachmentChipsProps) {
   const { t } = useTranslation()
   const loading = chips.filter((c) => c.state === 'loading').length
   return (
     <>
       <span aria-live="polite" aria-atomic className="sr-only">
-        {loading > 0 ? t('chat.attachments.attaching', { count: loading }) : ''}
+        {loading > 0 ? t('chat.attachments.attaching', { count: loading }) : <OverflowAnnouncement chips={chips} />}
       </span>
       {chips.length > 0 && (
         <ul
@@ -154,14 +253,7 @@ export function AttachmentChips({ chips, reads, onRemove }: AttachmentChipsProps
           className="flex max-h-[136px] flex-wrap gap-1.5 overflow-y-auto border-b p-2"
         >
           {chips.map((chip) => (
-            <ChipItem
-              key={chip.key}
-              chip={chip}
-              reads={reads}
-              onRemove={() => {
-                onRemove(chip.key)
-              }}
-            />
+            <ChipItem key={chip.key} chip={chip} reads={reads} actions={actions} />
           ))}
         </ul>
       )}

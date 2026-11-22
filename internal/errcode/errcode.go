@@ -186,6 +186,19 @@ const (
 	// AttachmentConversionFailed: the photo {name} could not be converted to
 	// JPEG.
 	AttachmentConversionFailed Code = "attachment.conversion_failed"
+	// AttachmentBinary: the file {name} holds binary content, not text of a
+	// charset Kleia decodes, nor a format it takes.
+	AttachmentBinary Code = "attachment.binary"
+	// AttachmentOverBudget: the text of {name} is {size} bytes, over the
+	// text budget of {limit} bytes ({lines} lines, {keptLines} fit): the
+	// user chooses to send it truncated or summarized, or removes it.
+	AttachmentOverBudget Code = "attachment.over_budget"
+	// AttachmentSummaryMissing: {name} was sent as its summary, but no
+	// summary of it is ready.
+	AttachmentSummaryMissing Code = "attachment.summary_missing"
+	// AttachmentSummaryFailed: the summary of {name} could not be made (the
+	// model failed or answered nothing).
+	AttachmentSummaryFailed Code = "attachment.summary_failed"
 )
 
 // Catalogue returns every code, sorted.
@@ -207,6 +220,7 @@ func Catalogue() []Code {
 		AttachmentOpenFailed, AttachmentSaveFailed, AttachmentSaveProtected,
 		AttachmentImageTooLarge, AttachmentImageUnreadable, AttachmentTooManyImages,
 		AttachmentImagesTooLarge, AttachmentImagesTrimmed, AttachmentConversionFailed,
+		AttachmentBinary, AttachmentOverBudget, AttachmentSummaryMissing, AttachmentSummaryFailed,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

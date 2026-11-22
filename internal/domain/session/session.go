@@ -79,7 +79,13 @@ type Deps struct {
 	// optional: without them, a message with attachments is refused.
 	Attachments Attachments
 	Blobs       agent.Blobs
-	System      string
+	// Summaries make the summaries of text attachments over the text
+	// budget (E17-9); optional: without them, Summarize fails.
+	Summaries Summaries
+	// Limits gives the attachment limits of the settings (the text
+	// budget); optional: the defaults.
+	Limits func() ports.AttachmentLimits
+	System string
 	// Changed is called once a conversation and its usage have been saved
 	// (list and costs refresh).
 	Changed func(ports.ConversationID)
@@ -91,6 +97,8 @@ type Manager struct {
 	d       Deps
 	mu      sync.Mutex
 	running map[ports.ConversationID]context.CancelFunc
+	// summarizing are the summaries being made, by attachment id.
+	summarizing map[string]context.CancelFunc
 	// images are the images prepared for the models, kept across requests.
 	images *agent.ImageCache
 }
@@ -106,7 +114,12 @@ func New(d Deps) (*Manager, error) {
 	if d.Changed == nil {
 		d.Changed = func(ports.ConversationID) {}
 	}
-	return &Manager{d: d, running: map[ports.ConversationID]context.CancelFunc{}, images: agent.NewImageCache(agent.DefaultImageCacheBytes)}, nil
+	m := &Manager{d: d, running: map[ports.ConversationID]context.CancelFunc{}, summarizing: map[string]context.CancelFunc{}, images: agent.NewImageCache(agent.DefaultImageCacheBytes)}
+	if d.Summaries != nil {
+		// A summary of an attachment no one holds any more is cancelled.
+		d.Summaries.OnForget(func(id string) { m.cancelSummaryOf(id) })
+	}
+	return m, nil
 }
 
 // TitleLength is the maximum length of a title taken from the first message.
@@ -153,6 +166,10 @@ func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text strin
 	// blocks Cancel or the other conversations.
 	attachments, err := m.claim(refs)
 	if err != nil {
+		return nil, err
+	}
+	if err := m.settleText(ctx, llm, attachments); err != nil {
+		m.release(ctx, refs, false)
 		return nil, err
 	}
 	m.mu.Lock()
@@ -219,7 +236,7 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 			m.d.Sink(id, e)
 		}
 	})
-	a, err := agent.New(llm, m.d.Tools, agent.Config{Model: model.Model, System: m.d.System}, agent.WithHub(hub), agent.WithBlobs(m.d.Blobs), agent.WithImageCache(m.images))
+	a, err := agent.New(llm, m.d.Tools, agent.Config{Model: model.Model, System: m.d.System}, agent.WithHub(hub), agent.WithBlobs(m.d.Blobs), agent.WithImageCache(m.images), agent.WithAttachmentLimits(m.limits()))
 	if err != nil {
 		m.release(ctx, ids, false)
 		return fmt.Errorf("session : %w", err)

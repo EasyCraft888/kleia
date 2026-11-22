@@ -215,7 +215,8 @@ saved earlier with an inline `ImagePart` still loads.
 `internal/domain/attachment` holds the rules, without I/O of its own:
 `Detect` finds the media type from the first bytes (magic numbers; for a zip,
 the `mimetype` entry of ODF or the main part of `[Content_Types].xml` of
-OOXML; UTF-8 or UTF-16 text, an ISO media brand), never from the name; `Add`
+OOXML; an ISO media brand; text in UTF-8, UTF-16 with its byte order mark,
+or Windows-1252), never from the name; `Add`
 checks the files added to a message (per-file size, kind, then the count and
 total size with the parts the message already holds) before storing any of
 them, and returns their parts; `CheckMessage` checks a message's
@@ -226,7 +227,9 @@ the first entry, stored, and one of the three known types. The limits are
 32 MB per file, 10 files and 64 MB per message). Going over one is
 `attachment.too_large`, `attachment.too_many` or
 `attachment.message_too_large`, with the size and the limit in bytes; a
-content of no known kind is `attachment.unsupported_type`.
+recognised format Kleia does not take is `attachment.unsupported_type`, and
+binary content (no known format, not text once decoded) `attachment.binary`
+(`name`), when it is attached.
 
 `attachment.Keeper` is the only path that stores or deletes blobs, under
 one lock. `Register` checks and stores the files of one registration
@@ -290,8 +293,8 @@ names unnamed bytes, `pasted.png`; the content decides), which returns its
 opens another conversation or leaves the chat, and keeps them when a send is
 refused. In the frontend, the composer (`features/chat`,
 `model/attachments.ts`) warns on a chip, and blocks sending, when Kleia
-cannot send its kind yet (`SENDABLE_KINDS`: images; E17-9 to E17-11 add
-theirs) or when the selected model does not read it natively (`NATIVE_ONLY`,
+cannot send its kind yet (`SENDABLE_KINDS`: images and texts; E17-10 and
+E17-11 add theirs) or when the selected model does not read it natively (`NATIVE_ONLY`,
 against `ModelEntry.capabilities.reads` from `ModelService.Selection`). An
 error's parameters are formatted through a table keyed by its code
 (`PARAM_FORMATS` in `shared/errors/appError.ts`): the sizes of
@@ -314,9 +317,10 @@ parts against the model on their metadata first
 (`attachment.unsupported_by_model`), then resolves them before adding it,
 and resolves the whole history before each model call, in a copy of the
 messages: an image `AttachmentPart` becomes its label then an `ImagePart`
-prepared for the model (see "Images sent to the model" below); any other
-kind fails with `attachment.kind_not_supported` (`kind`, `name`)
-until E17-9 to E17-11 give each kind its mapping; a missing blob of the new
+prepared for the model (see "Images sent to the model" below), a text its
+content between delimiters (see "Text files" below); any other kind fails
+with `attachment.kind_not_supported` (`kind`, `name`) until E17-10 and
+E17-11 give each kind its mapping; a missing blob of the new
 message fails with `attachment.not_found` (`id`). An earlier attachment whose
 blob is gone becomes, in the request only, the placeholder
 `[attachment: <name> — no longer available]` (`agent.Missing`), and the
@@ -385,6 +389,109 @@ bytes only; a cached image is sent only while its blob is still stored
 the cache keeps. Anthropic receives an image block (base64 source with
 its media type), an OpenAI-compatible server an `image_url` part with a
 `data:<type>;base64,` URL.
+
+### Text files
+
+A text, code or data file (plain text, Markdown, source code, CSV/TSV,
+JSON, YAML, XML, HTML as source, logs) is detected from its content as
+`text/plain` with its charset (`utf-8`, `utf-16le`, `utf-16be`,
+`windows-1252`), never `text/html`: nothing renders it, and the asset route
+serves it as text under its sandboxing CSP. `attachment.DecodeText` decodes
+it (byte order mark removed; Windows-1252 through
+`golang.org/x/text/encoding/charmap`) and refuses binary content: a NUL
+character, or one control character, C1 control or undecodable character
+in twenty; the CSI escape sequences of a coloured log (`ESC [ … m`) are not
+counted, and kept. `Add` records its line count (`AttachmentPart.Lines`, codec
+`lines`, `AttachmentInfo.lines`).
+
+Every model reads a text: the agent resolves it to one text part,
+`<file name="<name>">…</file>` (`attachment.FileText`), the name escaped
+in its attribute and any `</file` of the content neutralised (`<\/file`),
+so a file cannot close its own delimiter. It is user content, never
+external content.
+
+The text budget of one attachment is `attachment.TextBudget(limits,
+contextWindow)`: the setting `attachments.max_text_kb`
+(`AttachmentLimits.MaxTextBytes`, 200 KB by default), capped to half the
+model's context window at four characters a token. `ChatService` reports a
+file over the setting when it is registered (`AttachmentInfo.overflow`:
+`size`, `limit`, `lines`, `keptLines`). At send, `attachment.Settle` applies
+the budget to each new text, first in `session.Manager.Start` (with the
+capabilities known, so the refusal is synchronous and the composer keeps its
+chips), then in the agent with the model it calls: over the budget with no
+choice is `attachment.over_budget` (`name`, `size`, `limit`, `lines`,
+`keptLines`). The choice comes with the ref, `wails.AttachmentRef.overflow`
+(`"truncate"` or `"summary"`; anything else is `command.invalid_arguments`),
+as `ports.AttachmentRef.Overflow`; `Keeper.Claim` turns it into
+`AttachmentPart.Derived` (`ports.AttachmentDerived{Mode, ID, Chunks,
+Lines}`, codec `derived`):
+
+- `truncated`: the model reads `attachment.Head` of the text, cut at a line
+  boundary within the budget, then the marker
+  `[… truncated: showing <kept> of <total> lines]`
+  (`attachment.TruncatedText`, inside `<file … truncated="true">`); the
+  message records the lines sent (`Derived.Lines`). An earlier text over the
+  budget with no choice is sent the same way.
+- `summary`: the summary the Keeper holds for these bytes, else
+  `attachment.summary_missing` (`name`). The model reads it inside
+  `<file … summarized="true">`, after the line
+  `[Summary of <name>, made from <n> chunks; the full text is not shown]`
+  (`attachment.SummaryText`).
+
+A summary is made by `session.Manager.Summarize(ctx, conv, ref, progress)`:
+the summary model is the first local model of `Models.Available()`
+(`ModelInfo.Local`, from the provider's `local` flag or a loopback base URL,
+`cost.IsLocal`), otherwise the conversation's (`Selection`).
+`summary.SummarizeDocument` cuts the text into chunks at line boundaries
+(`summary.ChunkBytesFor`: 32 KB, or a third of a small window, less the
+room of the header: `summary.DocumentChunks`), summarizes each (map) then
+combines the summaries in batches that fit one call, level after level,
+until one is left (reduce, the plan in `summary.Steps(chunks, size)`), so
+every call's text fits the chunk size; through the LLM port, as the user's
+content, telling progress after each call. The usage of each call,
+partial usage of a failed one included, is recorded through
+`session.Usage`, cancelled or not; a failure to record it is
+`session.ErrUsageNotRecorded`, logged by the Wails boundary, and the
+summary is done all the same. `Keeper.Summarize` reuses a summary a saved
+message sent of the same bytes (`ConversationStore.SavedSummary`, a query
+on `$.derived` by id) while its blob is stored, otherwise reads and decodes
+the bytes, runs it outside its lock, stores the summary as a blob
+(`AttachmentStore.Put`) and holds it with the registration; a summary
+already held is returned at once, and one made meanwhile by another call
+wins (the new blob is deleted unless held or referenced). `PlanSummary`
+estimates it (`summary.EstimateDocument`, chars/4, priced by
+`Usage.Price`). Summaries run one at a time per attachment id;
+`CancelSummary(ref)` cancels it, and so does the Keeper when no one holds
+the attachment any more (`Keeper.OnForget`, registered by `session.New`).
+`selected` (in `PlanSummary`, `Summarize` and the Wails calls) makes the
+conversation's model summarize: the retry the user is offered after the
+local model failed. A derived blob is referenced by the
+messages that send it (`ConversationStore.AttachmentIDs` and `Delete` read
+`$.derived.id` too) and held with its registration (`Keeper` `Unregister`,
+`Release`, `Discard` and `Sweep` delete it with the bytes, unless
+referenced). In Wails: `ChatService.EstimateSummary(conversationID, id,
+name, selected)` → `SummaryEstimate{provider, model, local, chunks, steps,
+inputTokens, outputTokens, cost, priced, currency}`, `Summarize(
+conversationID, id, name, selected)`, which returns at once and emits
+`attachments:summary` (`wails.SummaryProgress{id, name, state: running |
+done | failed | cancelled, done, total, derived?, error?}`), and
+`CancelSummary(id, name)`.
+
+In the frontend, `features/chat/model/attachments.ts` keeps the choice as
+the chip's `attachment.derived` (`toRef` sends it as `overflow`) and the
+summary's step as `chip.summary` (`estimating`, `confirm`, `running`,
+`failed`); `blocked` waits for a choice (`undecided`). `withRefusal` gives
+a chip the overflow of a send refused with `attachment.over_budget`.
+`components/OverflowChoice.tsx` shows the three choices, the estimate to
+confirm (model and provider; cost, free, or unknown), the progress with
+Cancel, the retry with the conversation's model after the local one failed,
+and the choice made (`DerivedNotice`, also on the card of the sent message).
+Accessible names start with the visible label
+(`Send truncated: <name>`); the focus moves to the control of each new step
+(`data-focus-target`), and the steps are announced by the chips'
+always-mounted live region (`OverflowAnnouncement`). The composer cancels
+a summary still running when the user opens another conversation or leaves
+the chat.
 
 `ChatMessage.attachments` carries the metadata of a user turn's attachments,
 so `Open` shows them in a reopened conversation (`Turn.attachments` in the

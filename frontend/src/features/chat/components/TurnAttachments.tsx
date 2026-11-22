@@ -9,6 +9,7 @@ import { attachmentUrl, openAttachment, saveAttachment } from '../api/chat'
 import type { Attachment } from '../model/thread'
 import { AttachmentLightbox } from './AttachmentLightbox'
 import { KIND_ICONS } from './kindIcons'
+import { DerivedNotice } from './OverflowChoice'
 
 /** Longest file name shown on a card, cut in the middle. */
 const NAME_MAX = 48
@@ -42,6 +43,12 @@ function FileCard({ attachment, onAction }: FileCardProps) {
         formatBytes(attachment.size, i18n.language),
         attachment.pages === undefined ? undefined : t('chat.attachments.pages', { count: attachment.pages }),
         attachment.durationSeconds === undefined ? undefined : formatDuration(attachment.durationSeconds),
+        attachment.lines === undefined
+          ? undefined
+          : t('chat.attachments.lines', {
+              count: attachment.lines,
+              lines: new Intl.NumberFormat(i18n.language).format(attachment.lines),
+            }),
       ].filter((d) => d !== undefined)
     : [t('chat.attachments.unavailable')]
   // Same frame as a tool block: 1px border, 8px corners.
@@ -53,6 +60,11 @@ function FileCard({ attachment, onAction }: FileCardProps) {
           {truncateMiddle(attachment.name, NAME_MAX)}
         </span>
         <span className="text-[12px] text-muted-foreground">{details.join(' · ')}</span>
+        {attachment.derived !== undefined && (
+          <span className="text-[12px] text-primary">
+            <DerivedNotice attachment={attachment} />
+          </span>
+        )}
       </span>
       <Button
         variant="ghost"

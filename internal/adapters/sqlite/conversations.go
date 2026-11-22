@@ -200,14 +200,25 @@ func (s *Store) SetPinned(ctx context.Context, id ports.ConversationID, pinned b
 	return nil
 }
 
-// attachmentIDs lists the distinct attachment ids of the messages a query
-// selects (its "WHERE" on messages), from the stored parts.
-const attachmentIDs = `
-SELECT DISTINCT json_extract(p.value, '$.id') FROM messages, json_each(messages.parts) AS p
-WHERE json_extract(p.value, '$.type') = '` + partAttachment + `' AND `
+// attachmentRefs are the blobs the stored parts reference: the bytes of
+// each attachment ("ref"), and the derived text of one sent as its summary,
+// with the conversation of their message ("conv").
+const attachmentRefs = `
+SELECT messages.conversation_id AS conv, json_extract(p.value, '$.id') AS ref
+FROM messages, json_each(messages.parts) AS p
+WHERE json_extract(p.value, '$.type') = '` + partAttachment + `'
+UNION ALL
+SELECT messages.conversation_id, json_extract(p.value, '$.derived.id')
+FROM messages, json_each(messages.parts) AS p
+WHERE json_extract(p.value, '$.type') = '` + partAttachment + `' AND json_extract(p.value, '$.derived.id') IS NOT NULL`
+
+// attachmentIDs lists the distinct blobs the parts reference, among those a
+// condition on attachmentRefs selects (its "WHERE": conv, ref).
+const attachmentIDs = `SELECT DISTINCT ref FROM (` + attachmentRefs + `) WHERE `
 
 // Delete removes a conversation and its messages, and returns the ids of its
-// attachments that no remaining message references. Both happen in one
+// attachments (and of their derived texts) that no remaining message
+// references. Both happen in one
 // transaction: the list matches the base the deletion left.
 func (s *Store) Delete(ctx context.Context, id ports.ConversationID) ([]string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -215,7 +226,7 @@ func (s *Store) Delete(ctx context.Context, id ports.ConversationID) ([]string, 
 		return nil, fmt.Errorf("sqlite : transaction : %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	referenced, err := queryStrings(ctx, tx, attachmentIDs+`messages.conversation_id = ?`, string(id))
+	referenced, err := queryStrings(ctx, tx, attachmentIDs+`conv = ?`, string(id))
 	if err != nil {
 		return nil, fmt.Errorf("sqlite : attachments of %s : %w", id, err)
 	}
@@ -229,7 +240,7 @@ func (s *Store) Delete(ctx context.Context, id ports.ConversationID) ([]string, 
 	var orphans []string
 	for _, a := range referenced {
 		var still bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (`+attachmentIDs+`json_extract(p.value, '$.id') = ?)`, a).Scan(&still); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (`+attachmentIDs+`ref = ?)`, a).Scan(&still); err != nil {
 			return nil, fmt.Errorf("sqlite : attachment %s : %w", a, err)
 		}
 		if !still {
@@ -243,13 +254,33 @@ func (s *Store) Delete(ctx context.Context, id ports.ConversationID) ([]string, 
 }
 
 // AttachmentIDs returns the distinct ids of the attachments the saved
-// messages reference.
+// messages reference, derived texts (summaries) included.
 func (s *Store) AttachmentIDs(ctx context.Context) ([]string, error) {
 	ids, err := queryStrings(ctx, s.db, attachmentIDs+`1`)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite : attachments : %w", err)
 	}
 	return ids, nil
+}
+
+// SavedSummary returns the first summary a saved message sent of the
+// attachment id, nil if none.
+func (s *Store) SavedSummary(ctx context.Context, id string) (*ports.AttachmentDerived, error) {
+	raws, err := queryStrings(ctx, s.db, `
+SELECT json_extract(p.value, '$.derived') FROM messages, json_each(messages.parts) AS p
+WHERE json_extract(p.value, '$.type') = '`+partAttachment+`' AND json_extract(p.value, '$.id') = ?
+AND json_extract(p.value, '$.derived.mode') = '`+string(ports.DerivedSummary)+`' LIMIT 1`, id)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite : summary of %s : %w", id, err)
+	}
+	if len(raws) == 0 {
+		return nil, nil
+	}
+	var d storedDerived
+	if err := json.Unmarshal([]byte(raws[0]), &d); err != nil {
+		return nil, fmt.Errorf("sqlite : summary of %s : %w", id, err)
+	}
+	return d.derived(), nil
 }
 
 // querier is a *sql.DB or a *sql.Tx.

@@ -62,9 +62,8 @@ Feature: Send and reload messages with attachments
 
   Scenario: the declared media type of pasted bytes is not trusted
     When the interface registers pasted bytes holding binary data, declared "image/png", without a name
-    Then the registration is refused with the code "attachment.unsupported_type" and the parameters:
-      | name      | pasted.png               |
-      | mediaType | application/octet-stream |
+    Then the registration is refused with the code "attachment.binary" and the parameters:
+      | name | pasted.png |
     And no attachment is stored
 
   Scenario: the model receives the parts in the order the user attached them
@@ -161,7 +160,6 @@ Feature: Send and reload messages with attachments
     Examples:
       | name        | content          | kind   |
       | report.pdf  | a PDF document   | pdf    |
-      | notes.md    | plain text       | text   |
       | letter.docx | a Word document  | office |
       | memo.mp3    | an MP3 recording | audio  |
       | demo.mp4    | an MP4 video     | video  |

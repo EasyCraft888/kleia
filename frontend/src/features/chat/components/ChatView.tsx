@@ -120,6 +120,8 @@ export function ChatView({
           progress={label}
           scope={scope}
           modelReads={reads}
+          conversationId={conversationId}
+          refusal={failure}
           onSend={send}
           onStop={cancel}
         />

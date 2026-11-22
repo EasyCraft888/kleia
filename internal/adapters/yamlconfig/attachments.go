@@ -6,14 +6,19 @@ import (
 )
 
 // attachmentsFile holds the limits on attachments (E17-1), in megabytes
-// (MiB) for sizes. A missing key keeps its default.
+// (MiB) for sizes, and the text budget (E17-9) in kilobytes (KiB) of
+// decoded text. A missing key keeps its default.
 type attachmentsFile struct {
 	MaxFileMB    *int `yaml:"max_file_mb,omitempty"`
 	MaxFiles     *int `yaml:"max_files,omitempty"`
 	MaxMessageMB *int `yaml:"max_message_mb,omitempty"`
+	MaxTextKB    *int `yaml:"max_text_kb,omitempty"`
 }
 
-const mib = 1 << 20
+const (
+	mib = 1 << 20
+	kib = 1 << 10
+)
 
 // limits validates the limits: each one given is a positive whole number.
 func (a *attachmentsFile) limits(add func(format string, args ...any)) ports.AttachmentLimits {
@@ -40,6 +45,9 @@ func (a *attachmentsFile) limits(add func(format string, args ...any)) ports.Att
 	if v, ok := positive("max_message_mb", a.MaxMessageMB); ok {
 		out.MaxMessageBytes = int64(v) * mib
 	}
+	if v, ok := positive("max_text_kb", a.MaxTextKB); ok {
+		out.MaxTextBytes = int64(v) * kib
+	}
 	return out
 }
 
@@ -60,6 +68,10 @@ func attachmentsToFile(l ports.AttachmentLimits) *attachmentsFile {
 	if l.MaxMessageBytes > 0 && l.MaxMessageBytes != d.MaxMessageBytes {
 		v := int(max(l.MaxMessageBytes/mib, 1))
 		f.MaxMessageMB, set = &v, true
+	}
+	if l.MaxTextBytes > 0 && l.MaxTextBytes != d.MaxTextBytes {
+		v := int(max(l.MaxTextBytes/kib, 1))
+		f.MaxTextKB, set = &v, true
 	}
 	if !set {
 		return nil

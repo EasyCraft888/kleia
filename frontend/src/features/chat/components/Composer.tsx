@@ -1,10 +1,10 @@
 import { Paperclip, Square } from 'lucide-react'
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
-import { ErrorMessage } from '@/shared/errors'
+import { ErrorMessage, type AppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import { Textarea } from '@/shared/ui/textarea'
-import { attached, blocked, flagged } from '../model/attachments'
+import { attached, blocked, flagged, undecided, withRefusal } from '../model/attachments'
 import type { Attachment } from '../model/thread'
 import { useAttachments } from '../model/useAttachments'
 import { AttachmentChips } from './AttachmentChips'
@@ -17,6 +17,10 @@ export interface ComposerProps {
   scope?: unknown
   /** Kinds the selected model reads natively (E17-3); undefined: unknown. */
   modelReads?: readonly string[] | undefined
+  /** The conversation written to ('' or undefined before its first message): its model estimates a summary. */
+  conversationId?: string | undefined
+  /** The refusal of the last send: a text over the model's budget gets its choices back. */
+  refusal?: AppError | undefined
   /** Resolves to whether the message went; the attachments are kept when it did not. */
   onSend: (text: string, attachments: Attachment[]) => Promise<boolean>
   onStop: () => void
@@ -26,15 +30,17 @@ export interface ComposerProps {
  * Composer: attachments (E17-4), textarea, hint bar, step indicator and Stop
  * while working.
  */
-export function Composer({ running, progress, scope, modelReads, onSend, onStop }: ComposerProps) {
+export function Composer({ running, progress, scope, modelReads, conversationId, refusal, onSend, onStop }: ComposerProps) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
-  const { chips, failure, picking, pick, remove, send } = useAttachments(scope)
+  const { chips: held, failure, picking, pick, remove, send, ...overflow } = useAttachments(scope, conversationId ?? '')
   const attachButton = useRef<HTMLButtonElement>(null)
   const blockedHint = useId()
+  const chips = withRefusal(held, refusal)
   const files = attached(chips)
   const isBlocked = blocked(chips, modelReads)
   const isFlagged = flagged(chips, modelReads)
+  const isUndecided = chips.some(undecided)
   const empty = text.trim() === '' && files.length === 0
 
   const submit = () => {
@@ -57,10 +63,17 @@ export function Composer({ running, progress, scope, modelReads, onSend, onStop 
       <AttachmentChips
         chips={chips}
         reads={modelReads}
-        onRemove={(key) => {
-          remove(key)
-          // The removed button is gone: keep the focus in the composer.
-          attachButton.current?.focus()
+        actions={{
+          onRemove: (key) => {
+            remove(key)
+            // The removed button is gone: keep the focus in the composer.
+            attachButton.current?.focus()
+          },
+          onTruncate: overflow.truncate,
+          onSummarize: overflow.summarize,
+          onConfirmSummary: overflow.confirmSummary,
+          onSummarizeWithSelected: overflow.summarizeWithSelected,
+          onCancelSummary: overflow.cancelSummary,
         }}
       />
       {failure !== undefined && (
@@ -89,9 +102,9 @@ export function Composer({ running, progress, scope, modelReads, onSend, onStop 
         >
           <Paperclip aria-hidden className="size-4" />
         </Button>
-        {isFlagged ? (
+        {isFlagged || isUndecided ? (
           <span id={blockedHint} className="min-w-0 text-primary">
-            {t('chat.attachments.blocked')}
+            {t(isFlagged ? 'chat.attachments.blocked' : 'chat.attachments.choose')}
           </span>
         ) : (
           <span className="text-muted-foreground">{t('chat.hint')}</span>
@@ -123,7 +136,7 @@ export function Composer({ running, progress, scope, modelReads, onSend, onStop 
             variant="primary"
             className="ml-auto"
             disabled={empty || isBlocked}
-            aria-describedby={isFlagged ? blockedHint : undefined}
+            aria-describedby={isFlagged || isUndecided ? blockedHint : undefined}
             onClick={submit}
           >
             {t('chat.send')}

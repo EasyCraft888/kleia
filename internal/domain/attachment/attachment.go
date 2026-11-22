@@ -31,6 +31,7 @@ const (
 func DefaultLimits() ports.AttachmentLimits {
 	return ports.AttachmentLimits{
 		MaxFileBytes: DefaultMaxFileBytes, MaxCount: DefaultMaxCount, MaxMessageBytes: DefaultMaxMessageBytes,
+		MaxTextBytes: DefaultMaxTextBytes,
 	}
 }
 
@@ -49,6 +50,9 @@ func withDefaults(l ports.AttachmentLimits) ports.AttachmentLimits {
 	}
 	if l.MaxMessageBytes <= 0 {
 		l.MaxMessageBytes = d.MaxMessageBytes
+	}
+	if l.MaxTextBytes <= 0 {
+		l.MaxTextBytes = d.MaxTextBytes
 	}
 	return l
 }
@@ -72,7 +76,8 @@ type File struct {
 // happens before anything is stored, so a refusal stores nothing:
 //   - a file over the per-file limit is attachment.too_large;
 //   - a content of none of the kinds Kleia takes is
-//     attachment.unsupported_type;
+//     attachment.unsupported_type, a binary one (no known format, and not
+//     text once decoded) attachment.binary;
 //   - an image whose header Kleia cannot decode is
 //     attachment.image_unreadable, one of more than imageprep.MaxPixels
 //     pixels attachment.image_too_large (read from the header only);
@@ -87,15 +92,28 @@ func Add(ctx context.Context, store ports.AttachmentStore, limits ports.Attachme
 			return nil, err
 		}
 		mediaType, kind, ok := Detect(f.Data)
-		if !ok {
+		switch {
+		case !ok && mediaType == mediaUnknown:
+			return nil, refuse(errcode.AttachmentBinary, "name", f.Name)
+		case !ok:
 			return nil, refuse(errcode.AttachmentUnsupportedType, "name", f.Name, "mediaType", mediaType)
 		}
-		if kind == ports.AttachmentImage {
+		part := ports.AttachmentPart{Name: f.Name, MediaType: mediaType, Size: size, Kind: kind}
+		switch kind {
+		case ports.AttachmentImage:
 			if err := checkImage(f.Name, f.Data); err != nil {
 				return nil, err
 			}
+		case ports.AttachmentText:
+			text, ok := DecodeText(f.Data, mediaType)
+			if !ok {
+				// A UTF-16 byte order mark before binary content.
+				return nil, refuse(errcode.AttachmentBinary, "name", f.Name)
+			}
+			part.Lines = CountLines(text)
+		default:
 		}
-		parts = append(parts, ports.AttachmentPart{Name: f.Name, MediaType: mediaType, Size: size, Kind: kind})
+		parts = append(parts, part)
 	}
 	if err := CheckMessage(limits, append(slices.Clone(accepted), parts...)); err != nil {
 		return nil, err

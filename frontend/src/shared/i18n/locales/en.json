@@ -105,7 +105,11 @@
       "too_many_images": "This message holds {{count}} images, more than {{model}} takes in one request ({{limit}}). Remove some to send it. Nothing was sent.",
       "images_too_large": "The images of this message are too large together for {{model}} ({{size}}, the limit is {{limit}} per request). Remove some to send it. Nothing was sent.",
       "images_trimmed": "{{model}} can’t take every image of this conversation in one request: the {{count}} oldest ({{names}}) reach it as their file name only.",
-      "conversion_failed": "“{{name}}” couldn’t be converted to JPEG. Convert it yourself, or attach another photo."
+      "conversion_failed": "“{{name}}” couldn’t be converted to JPEG. Convert it yourself, or attach another photo.",
+      "binary": "“{{name}}” holds binary content, not text. Attach a text, code or data file.",
+      "over_budget": "“{{name}}” is too long to send whole ({{size}} of text, the limit is {{limit}}). Choose to send it truncated or summarized, or remove it.",
+      "summary_missing": "The summary of “{{name}}” isn’t ready. Summarize it again, or send it truncated.",
+      "summary_failed": "“{{name}}” couldn’t be summarized. Try again, or send it truncated."
     }
   },
   "shell": {
@@ -213,6 +217,34 @@
       "pages_other": "{{count}} pages",
       "openFile": "Open {{name}}",
       "saveFile": "Save as… {{name}}",
+      "lines_one": "{{lines}} line",
+      "lines_other": "{{lines}} lines",
+      "choose": "Choose how to send the files that are too long.",
+      "overflow": {
+        "notice": "Too long to send whole (limit: {{limit}})",
+        "truncate": "Send truncated",
+        "truncateFile": "Send truncated: {{name}}",
+        "summarize": "Summarize",
+        "summarizeFile": "Summarize: {{name}}",
+        "removeChoice": "Remove",
+        "truncated_one": "Truncated to {{lines}} line",
+        "truncated_other": "Truncated to {{lines}} lines",
+        "summarized": "Summarized",
+        "estimating": "Estimating the summary…",
+        "estimateCost": "About {{tokens}} input tokens with {{model}} ({{provider}}), about {{cost}}",
+        "estimateFree": "About {{tokens}} input tokens with {{model}} ({{provider}}), free (local model)",
+        "confirm": "Summarize",
+        "confirmFile": "Summarize: {{name}}",
+        "back": "Back",
+        "backFile": "Back: {{name}}",
+        "summarizing": "Summarizing… {{done}}/{{total}}",
+        "cancel": "Cancel",
+        "cancelFile": "Cancel: {{name}}",
+        "estimateUnpriced": "About {{tokens}} input tokens with {{model}} ({{provider}}), cost unknown (not in the price grid)",
+        "summarizeWith": "Summarize with {{model}}",
+        "summarizeWithFile": "Summarize with {{model}}: {{name}}",
+        "announce": "{{name}}: {{state}}"
+      },
       "lightbox": {
         "close": "Close",
         "previous": "Previous image",

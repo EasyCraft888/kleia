@@ -40,7 +40,21 @@ var ErrAttachmentNotFound = errors.New("attachment not found")
 type AttachmentRef struct {
 	ID   string
 	Name string
+	// Overflow is what the user chose for a text over the text budget;
+	// empty: nothing chosen.
+	Overflow OverflowChoice
 }
+
+// OverflowChoice is the user's choice for a text attachment over the text
+// budget (ADR 0014): send its head, or its summary. Removing it is the
+// third choice, which sends nothing.
+type OverflowChoice string
+
+// The choices for a text over the budget.
+const (
+	OverflowTruncate  OverflowChoice = "truncate"
+	OverflowSummarize OverflowChoice = "summary"
+)
 
 // AttachmentLimits are the limits on attachments, in the settings. A zero
 // field takes its default value.
@@ -48,6 +62,9 @@ type AttachmentLimits struct {
 	MaxFileBytes    int64 // per file
 	MaxCount        int   // per message
 	MaxMessageBytes int64 // all the files of a message together
+	// MaxTextBytes is the text budget of one attachment, decoded, in bytes:
+	// above it the user chooses to send its head or a summary.
+	MaxTextBytes int64
 }
 
 // ImageConverter turns a photo of a format Kleia does not decode (HEIC,

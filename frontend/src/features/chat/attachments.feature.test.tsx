@@ -90,7 +90,7 @@ function Harness({ initial }: { initial: string | undefined }) {
   ) : null
 }
 
-const KINDS: Record<string, string> = { image: 'image/png', text: 'text/plain; charset=utf-8' }
+const KINDS: Record<string, string> = { image: 'image/png', text: 'text/plain; charset=utf-8', pdf: 'application/pdf' }
 
 function attachedFile(name: string, kind: string, size: number): Result {
   return { name, attachment: { id: `id-${name}`, name, mediaType: KINDS[kind] ?? 'application/octet-stream', size, kind } }

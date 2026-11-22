@@ -8,6 +8,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/session"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -131,17 +132,32 @@ func (s *ChatService) Open(ctx context.Context, id string) (ChatState, error) {
 type AttachmentRef struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Overflow is the user's choice for a text over the text budget:
+	// "truncate" (its head) or "summary" (its summary, made by Summarize);
+	// empty: none.
+	Overflow string `json:"overflow,omitempty"`
+}
+
+// overflowChoices are the values AttachmentRef.Overflow takes.
+var overflowChoices = map[string]ports.OverflowChoice{
+	"": "", "truncate": ports.OverflowTruncate, "summary": ports.OverflowSummarize,
 }
 
 // Send sends the user's message with the attachments registered
 // (PickFiles, AttachPaths, AttachBytes), named by attachments in the order
 // the user attached them; the text may be empty when there is at least one
-// attachment. The answer streams through agent:event. It returns as soon as
-// the request has started.
+// attachment. A text over the text budget needs its Overflow choice, or the
+// send fails at once with attachment.over_budget; an unknown choice is
+// command.invalid_arguments. The answer streams through agent:event. It
+// returns as soon as the request has started.
 func (s *ChatService) Send(ctx context.Context, id, text string, attachments []AttachmentRef) error {
 	refs := make([]ports.AttachmentRef, len(attachments))
 	for i, a := range attachments {
-		refs[i] = ports.AttachmentRef{ID: a.ID, Name: a.Name}
+		choice, ok := overflowChoices[a.Overflow]
+		if !ok {
+			return fail(errcode.New(errcode.CommandInvalidArguments))
+		}
+		refs[i] = ports.AttachmentRef{ID: a.ID, Name: a.Name, Overflow: choice}
 	}
 	if _, err := s.sessions.Start(ctx, ports.ConversationID(id), text, refs...); err != nil {
 		return fail(withID(err, id))

@@ -11,21 +11,21 @@ import (
 
 func TestAttachmentLimits(t *testing.T) {
 	s, problems := yamlconfig.Parse([]byte("version: 1\nattachments:\n  max_files: 4\n"))
-	want := ports.AttachmentLimits{MaxFileBytes: 32 << 20, MaxCount: 4, MaxMessageBytes: 64 << 20}
+	want := ports.AttachmentLimits{MaxFileBytes: 32 << 20, MaxCount: 4, MaxMessageBytes: 64 << 20, MaxTextBytes: 200 << 10}
 	if len(problems) > 0 || s.Attachments != want {
 		t.Errorf("limits %+v, problems %v", s.Attachments, problems)
 	}
-	if d := yamlconfig.Defaults().Attachments; d.MaxFileBytes != 32<<20 || d.MaxCount != 10 || d.MaxMessageBytes != 64<<20 {
+	if d := yamlconfig.Defaults().Attachments; d.MaxFileBytes != 32<<20 || d.MaxCount != 10 || d.MaxMessageBytes != 64<<20 || d.MaxTextBytes != 200<<10 {
 		t.Errorf("defaults %+v", d)
 	}
 }
 
 func TestInvalidAttachmentLimits(t *testing.T) {
-	_, problems := yamlconfig.Parse([]byte("version: 1\nattachments:\n  max_file_mb: 0\n  max_files: -1\n  max_message_mb: -2\n"))
-	if len(problems) != 3 {
+	_, problems := yamlconfig.Parse([]byte("version: 1\nattachments:\n  max_file_mb: 0\n  max_files: -1\n  max_message_mb: -2\n  max_text_kb: 0\n"))
+	if len(problems) != 4 {
 		t.Fatalf("problems %v", problems)
 	}
-	for i, key := range []string{"max_file_mb", "max_files", "max_message_mb"} {
+	for i, key := range []string{"max_file_mb", "max_files", "max_message_mb", "max_text_kb"} {
 		if !strings.Contains(problems[i], key) {
 			t.Errorf("problem %q, want %s", problems[i], key)
 		}
@@ -43,7 +43,7 @@ func TestAttachmentLimitsRoundTrip(t *testing.T) {
 	if strings.Contains(string(data), "attachments") {
 		t.Errorf("defaults written:\n%s", data)
 	}
-	s.Attachments = ports.AttachmentLimits{MaxFileBytes: 5 << 20, MaxCount: 3, MaxMessageBytes: 8 << 20}
+	s.Attachments = ports.AttachmentLimits{MaxFileBytes: 5 << 20, MaxCount: 3, MaxMessageBytes: 8 << 20, MaxTextBytes: 64 << 10}
 	if data, err = yamlconfig.Marshal(s); err != nil {
 		t.Fatal(err)
 	}

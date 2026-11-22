@@ -77,7 +77,8 @@ func TestUnresolvableAttachmentRefusesTheMessage(t *testing.T) {
 		params map[string]string
 	}{
 		{ports.AttachmentPart{ID: "p", Name: "report.pdf", Kind: ports.AttachmentPDF}, errcode.AttachmentKindNotSupported, map[string]string{"kind": "pdf", "name": "report.pdf"}},
-		{ports.AttachmentPart{ID: "t", Name: "notes.txt", Kind: ports.AttachmentText}, errcode.AttachmentKindNotSupported, map[string]string{"kind": "text", "name": "notes.txt"}},
+		{ports.AttachmentPart{ID: "o", Name: "letter.docx", Kind: ports.AttachmentOffice}, errcode.AttachmentKindNotSupported, map[string]string{"kind": "office", "name": "letter.docx"}},
+		{ports.AttachmentPart{ID: "gone", Name: "notes.txt", Kind: ports.AttachmentText}, errcode.AttachmentNotFound, map[string]string{"id": "gone"}},
 		{ports.AttachmentPart{ID: "gone", Name: "photo.png", Kind: ports.AttachmentImage}, errcode.AttachmentNotFound, map[string]string{"id": "gone"}},
 	} {
 		llm := llmtest.New(llmtest.Text("ok"))

@@ -63,13 +63,48 @@ conversation holds more images than the model takes in one request, the
 oldest reach it as their file name only, and a notice in the thread says
 which.
 
+Kleia also takes text, code and data files: plain text, Markdown, source
+code, CSV and TSV, JSON, YAML, XML, HTML (sent as its source, never
+displayed as a page) and logs, coloured ones included, in UTF-8, UTF-16
+or Windows-1252. Every
+model reads them, local ones included: the model receives the content of
+the file, marked with its name. Their chip and card show their number of
+lines. A file holding binary data instead of text is refused when you
+attach it.
+
+A text file too long to send whole (over the text limit of
+[Attachment limits](configuration.md#attachment-limits), or over what the
+selected model can read at once) says "Too long to send whole" on its chip,
+and **Send** waits until you choose, with the buttons of the chip:
+
+- **Send truncated** sends the beginning of the file, cut at the end of a
+  line, and the model is told the rest is missing. The chip, then the card
+  of the sent message, say so, for example "Truncated to 2,000 lines".
+- **Summarize** has the file summarized, part by part, by your local model
+  when one is configured, otherwise by the selected model. The chip first
+  shows an estimate: the model and its provider, about how many input
+  tokens, and the cost for a paid model ("cost unknown" for a model missing
+  from the price grid); choose **Summarize** again to confirm, or **Back**.
+  If your local model fails, the chip offers **Summarize with** the
+  conversation's model, with its own estimate to confirm: Kleia never
+  switches models without asking. While the
+  summary is being made, the chip shows its progress ("Summarizing… 3/8")
+  and a **Cancel** button. Once done, the chip says "Summarized"; the model
+  receives the summary, marked as such, and the card of the sent message
+  says "Summarized". The summary is kept with the conversation: reopening
+  it, or attaching the same file again, never summarizes it again. A
+  summary still being made when you remove the file or open another
+  conversation is cancelled. Its cost shows in
+  [Costs](#costs) like any other request.
+- **Remove** takes the file off the message.
+
 You can send attachments without any text. Sending empties the chips; if
 the message cannot be sent, they stay, so you can try again or remove them.
 The attachments belong to the conversation you write in: opening another
 conversation or the settings removes them. A chip
 may warn you instead: "This model can't read images" when the selected model
 cannot see images, or "This file type can't be sent yet" for a kind of file
-Kleia cannot give a model yet. **Send** stays disabled until you remove that
+Kleia cannot give a model yet (PDF and office documents, for now). **Send** stays disabled until you remove that
 file or choose another model.
 
 Once sent, a message shows its attachments above its text. Images appear as
@@ -77,8 +112,8 @@ thumbnails: click one (or reach it with Tab and press Enter) to see the full
 image, with its name; **Previous image** and **Next image**, or the Left and
 Right arrow keys, go through the images of the same message, and Esc closes
 the view without stopping the assistant. Other files appear as cards, with
-the icon of their kind, their name, their size, and their page count or
-duration when Kleia knows it. **Open** opens a copy of the file, under its
+the icon of their kind, their name, their size, and their page count, line
+count or duration when Kleia knows it. **Open** opens a copy of the file, under its
 original name, in the application your system uses for that kind of file;
 the copies are deleted when you quit Kleia. When a file's name does not
 match its content (a text file named `run.command`, for example), Kleia

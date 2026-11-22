@@ -112,6 +112,7 @@ const PARAM_FORMATS: Readonly<Record<string, Readonly<Record<string, ParamFormat
   'attachment.images_too_large': { size: 'bytes', limit: 'bytes' },
   'attachment.kind_not_supported': { kind: 'attachmentKind' },
   'attachment.unsupported_by_model': { kind: 'attachmentKind' },
+  'attachment.over_budget': { size: 'bytes', limit: 'bytes' },
 }
 
 function formatParam(translator: Translator, format: ParamFormat, value: string): string {

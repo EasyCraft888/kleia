@@ -33,6 +33,9 @@ type Keeper struct {
 	onDelete func(id string)
 	// converter turns HEIC photos into JPEG; nil: none.
 	converter ports.ImageConverter
+	// forgotten is told the id of each attachment no one holds any more
+	// (OnForget); nil: no one listens.
+	forgotten func(id string)
 
 	mu   sync.Mutex
 	held map[string]*holding
@@ -48,11 +51,31 @@ func WithOnDelete(fn func(id string)) KeeperOption {
 	return func(k *Keeper) { k.onDelete = fn }
 }
 
+// OnForget calls fn with the id of each attachment no one holds any more
+// (removed before sending, discarded at quit, its message refused and its
+// registrations gone), under the Keeper's lock: the session cancels a
+// summary being made of it. fn must not call the Keeper.
+func (k *Keeper) OnForget(fn func(id string)) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.forgotten = fn
+}
+
+func (k *Keeper) forget(id string) {
+	delete(k.held, id)
+	if k.forgotten != nil {
+		k.forgotten(id)
+	}
+}
+
 // holding is a registered attachment: its registrations, one per file the
 // user attached with these bytes, under that file's name.
 type holding struct {
 	part ports.AttachmentPart
 	regs []*registration
+	// summary is the summary made of these bytes (E17-9); its blob is held
+	// with them.
+	summary *ports.AttachmentDerived
 }
 
 // registration is one file attached with the bytes of a holding. claimed:
@@ -157,15 +180,25 @@ func (k *Keeper) Unregister(ctx context.Context, id, name string) error {
 	if len(h.regs) > 0 {
 		return nil
 	}
-	delete(k.held, id)
+	k.forget(id)
 	referenced, err := k.referenced(ctx)
 	if err != nil {
 		return err
 	}
-	if referenced[id] {
+	return k.delete(ctx, k.unreferenced(referenced, append(derivedOf(h), id)...))
+}
+
+// derivedOf lists the derived blob of a holding, if any.
+func derivedOf(h *holding) []string {
+	if h.summary == nil || h.summary.ID == "" {
 		return nil
 	}
-	return k.delete(ctx, []string{id})
+	return []string{h.summary.ID}
+}
+
+// unreferenced keeps the ids no saved message references and no one holds.
+func (k *Keeper) unreferenced(referenced map[string]bool, ids ...string) []string {
+	return slices.DeleteFunc(ids, func(id string) bool { return referenced[id] || k.isHeld(id) })
 }
 
 // Claim returns the parts of registered attachments for a message, in the
@@ -195,15 +228,41 @@ func (k *Keeper) Claim(refs []ports.AttachmentRef) ([]ports.AttachmentPart, erro
 			undo()
 			return nil, fmt.Errorf("attachment: %w", errcode.New(errcode.AttachmentNotFound, "id", ref.ID))
 		}
+		part, err := h.chosen(ref)
+		if err != nil {
+			undo()
+			return nil, err
+		}
 		h.regs[i].claimed = true
 		claimed = append(claimed, h.regs[i])
-		parts = append(parts, h.named(ref.Name))
+		parts = append(parts, part)
 	}
 	if err := CheckMessage(k.limits(), parts); err != nil {
 		undo()
 		return nil, err
 	}
 	return parts, nil
+}
+
+// chosen is the part of a ref with the user's choice for a text over the
+// budget: its head (the lines are settled before sending), or the summary
+// made of these bytes, attachment.summary_missing when there is none.
+func (h *holding) chosen(ref ports.AttachmentRef) (ports.AttachmentPart, error) {
+	p := h.named(ref.Name)
+	switch ref.Overflow {
+	case "":
+	case ports.OverflowTruncate:
+		p.Derived = &ports.AttachmentDerived{Mode: ports.DerivedTruncated}
+	case ports.OverflowSummarize:
+		if h.summary == nil {
+			return p, refuse(errcode.AttachmentSummaryMissing, "name", ref.Name)
+		}
+		d := *h.summary
+		p.Derived = &d
+	default:
+		return p, refuse(errcode.CommandInvalidArguments)
+	}
+	return p, nil
 }
 
 // Release ends a Claim. saved: the message referencing refs is saved, so
@@ -218,25 +277,7 @@ func (k *Keeper) Release(ctx context.Context, refs []ports.AttachmentRef, saved 
 	defer k.mu.Unlock()
 	var abandoned []string
 	for _, ref := range refs {
-		h := k.held[ref.ID]
-		if h == nil {
-			continue
-		}
-		i := h.find(ref.Name, func(r *registration) bool { return r.claimed })
-		if i < 0 {
-			continue
-		}
-		if saved || h.regs[i].removed {
-			h.drop(i)
-		} else {
-			h.regs[i].claimed = false
-		}
-		if len(h.regs) == 0 {
-			delete(k.held, ref.ID)
-			if !saved {
-				abandoned = append(abandoned, ref.ID)
-			}
-		}
+		abandoned = append(abandoned, k.release(ref, saved)...)
 	}
 	if len(abandoned) == 0 {
 		return
@@ -245,7 +286,34 @@ func (k *Keeper) Release(ctx context.Context, refs []ports.AttachmentRef, saved 
 	if err != nil {
 		return
 	}
-	_ = k.delete(ctx, slices.DeleteFunc(abandoned, func(id string) bool { return referenced[id] }))
+	_ = k.delete(ctx, k.unreferenced(referenced, abandoned...))
+}
+
+// release ends the claim of one ref, and returns the blobs it leaves
+// unheld that a saved message may not reference: the bytes of a message
+// not saved, and a summary.
+func (k *Keeper) release(ref ports.AttachmentRef, saved bool) []string {
+	h := k.held[ref.ID]
+	if h == nil {
+		return nil
+	}
+	i := h.find(ref.Name, func(r *registration) bool { return r.claimed })
+	if i < 0 {
+		return nil
+	}
+	if saved || h.regs[i].removed {
+		h.drop(i)
+	} else {
+		h.regs[i].claimed = false
+	}
+	if len(h.regs) > 0 {
+		return nil
+	}
+	k.forget(ref.ID)
+	if saved {
+		return derivedOf(h)
+	}
+	return append(derivedOf(h), ref.ID)
 }
 
 // DeleteConversation deletes a conversation, then the blobs of its
@@ -280,13 +348,11 @@ func (k *Keeper) Discard(ctx context.Context) error {
 	var unsent []string
 	for id, h := range k.held {
 		if !h.claimed() {
-			delete(k.held, id)
-			if !referenced[id] {
-				unsent = append(unsent, id)
-			}
+			k.forget(id)
+			unsent = append(unsent, append(derivedOf(h), id)...)
 		}
 	}
-	return k.delete(ctx, unsent)
+	return k.delete(ctx, k.unreferenced(referenced, unsent...))
 }
 
 // Sweep deletes, at startup, the blobs no message references, no one holds,
@@ -312,7 +378,19 @@ func (k *Keeper) Sweep(ctx context.Context, now time.Time, grace time.Duration) 
 	return k.delete(ctx, stale)
 }
 
-func (k *Keeper) isHeld(id string) bool { return k.held[id] != nil }
+// isHeld tells whether a registration holds a blob: its bytes, or a
+// summary made of them.
+func (k *Keeper) isHeld(id string) bool {
+	if k.held[id] != nil {
+		return true
+	}
+	for _, h := range k.held {
+		if h.summary != nil && h.summary.ID == id {
+			return true
+		}
+	}
+	return false
+}
 
 func (k *Keeper) referenced(ctx context.Context) (map[string]bool, error) {
 	ids, err := k.convs.AttachmentIDs(ctx)

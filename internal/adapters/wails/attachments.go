@@ -31,6 +31,30 @@ type AttachmentInfo struct {
 	Pages int `json:"pages,omitempty"`
 	// DurationSeconds is the length of an audio or video file, when known.
 	DurationSeconds float64 `json:"durationSeconds,omitempty"`
+	// Lines is the line count of a text file, when known (E17-9).
+	Lines int `json:"lines,omitempty"`
+	// Overflow is set, when the file is registered, for a text over the
+	// text budget of the settings: the user chooses before sending.
+	Overflow *TextOverflow `json:"overflow,omitempty"`
+	// Derived is how a sent text over the budget reached the model.
+	Derived *DerivedInfo `json:"derived,omitempty"`
+}
+
+// TextOverflow is a text over the text budget: its decoded size and the
+// budget, in bytes, its lines and the lines its head keeps.
+type TextOverflow struct {
+	Size      int64 `json:"size"`
+	Limit     int64 `json:"limit"`
+	Lines     int   `json:"lines"`
+	KeptLines int   `json:"keptLines"`
+}
+
+// DerivedInfo is what the model read of a text over the budget: its head
+// of lines lines ("truncated"), or a summary of chunks chunks ("summary").
+type DerivedInfo struct {
+	Mode   string `json:"mode"`
+	Lines  int    `json:"lines,omitempty"`
+	Chunks int    `json:"chunks,omitempty"`
 }
 
 // Registrar registers the attachments of a message to come, gives the
@@ -52,16 +76,33 @@ var pastedExtensions = map[string]string{
 func attachmentInfo(p ports.AttachmentPart) AttachmentInfo {
 	return AttachmentInfo{
 		ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: string(p.Kind), Available: true,
-		Pages: p.Pages, DurationSeconds: p.Duration.Seconds(),
+		Pages: p.Pages, DurationSeconds: p.Duration.Seconds(), Lines: p.Lines, Derived: derivedInfo(p.Derived),
 	}
 }
 
-func attachmentInfos(parts []ports.AttachmentPart) []AttachmentInfo {
-	out := make([]AttachmentInfo, len(parts))
-	for i, p := range parts {
-		out[i] = attachmentInfo(p)
+func derivedInfo(d *ports.AttachmentDerived) *DerivedInfo {
+	if d == nil {
+		return nil
 	}
-	return out
+	return &DerivedInfo{Mode: string(d.Mode), Lines: d.Lines, Chunks: d.Chunks}
+}
+
+// registeredInfo is a file just registered, with its overflow when it is a
+// text over the text budget of the settings (the model's window is checked
+// at Send).
+func (s *ChatService) registeredInfo(p ports.AttachmentPart, data []byte) AttachmentInfo {
+	info := attachmentInfo(p)
+	if p.Kind != ports.AttachmentText {
+		return info
+	}
+	text, ok := attachment.DecodeText(data, p.MediaType)
+	if !ok {
+		return info
+	}
+	if over, isOver := attachment.CheckText(text, attachment.TextBudget(s.limits(), 0)); isOver {
+		info.Overflow = &TextOverflow{Size: over.Size, Limit: over.Limit, Lines: over.Lines, KeptLines: over.KeptLines}
+	}
+	return info
 }
 
 func (s *ChatService) limits() ports.AttachmentLimits {
@@ -71,15 +112,15 @@ func (s *ChatService) limits() ports.AttachmentLimits {
 	return s.settings().Attachments
 }
 
-func (s *ChatService) register(ctx context.Context, files ...attachment.File) ([]AttachmentInfo, error) {
+func (s *ChatService) register(ctx context.Context, f attachment.File) (AttachmentInfo, error) {
 	if s.attachments == nil {
-		return nil, errors.New("chat: no attachment registrar")
+		return AttachmentInfo{}, errors.New("chat: no attachment registrar")
 	}
-	parts, err := s.attachments.Register(ctx, files...)
+	parts, err := s.attachments.Register(ctx, f)
 	if err != nil {
-		return nil, fmt.Errorf("chat: %w", err)
+		return AttachmentInfo{}, fmt.Errorf("chat: %w", err)
 	}
-	return attachmentInfos(parts), nil
+	return s.registeredInfo(parts[0], f.Data), nil
 }
 
 // AttachResult is the outcome of one file the user attached: its metadata
@@ -113,12 +154,11 @@ func (s *ChatService) AttachPaths(ctx context.Context, paths, accepted []string)
 	held := s.attachments.Held(accepted)
 	results := make([]AttachResult, 0, len(paths))
 	for _, path := range paths {
-		part, err := s.attachPath(ctx, limits, held, path)
+		part, info, err := s.attachPath(ctx, limits, held, path)
 		r := AttachResult{Name: filepath.Base(path)}
 		if err != nil {
 			r.Error = payload(err)
 		} else {
-			info := attachmentInfo(part)
 			r.Attachment, r.Name = &info, part.Name
 			held = append(held, part)
 		}
@@ -129,27 +169,27 @@ func (s *ChatService) AttachPaths(ctx context.Context, paths, accepted []string)
 
 // attachPath registers one path, checked against the attachments the
 // message holds.
-func (s *ChatService) attachPath(ctx context.Context, limits ports.AttachmentLimits, held []ports.AttachmentPart, path string) (ports.AttachmentPart, error) {
+func (s *ChatService) attachPath(ctx context.Context, limits ports.AttachmentLimits, held []ports.AttachmentPart, path string) (ports.AttachmentPart, AttachmentInfo, error) {
 	p, err := s.pick(path)
 	if err != nil {
-		return ports.AttachmentPart{}, err
+		return ports.AttachmentPart{}, AttachmentInfo{}, err
 	}
 	if err := checkWith(limits, held, p.name, p.size); err != nil {
-		return ports.AttachmentPart{}, err
+		return ports.AttachmentPart{}, AttachmentInfo{}, err
 	}
 	f, err := readPicked(p, limits)
 	if err != nil {
-		return ports.AttachmentPart{}, err
+		return ports.AttachmentPart{}, AttachmentInfo{}, err
 	}
 	// The file grew since its Stat.
 	if err := checkWith(limits, held, f.Name, int64(len(f.Data))); err != nil {
-		return ports.AttachmentPart{}, err
+		return ports.AttachmentPart{}, AttachmentInfo{}, err
 	}
 	parts, err := s.attachments.Register(ctx, f)
 	if err != nil {
-		return ports.AttachmentPart{}, fmt.Errorf("chat: %w", err)
+		return ports.AttachmentPart{}, AttachmentInfo{}, fmt.Errorf("chat: %w", err)
 	}
-	return parts[0], nil
+	return parts[0], s.registeredInfo(parts[0], f.Data), nil
 }
 
 // checkWith checks a file of size bytes added to the held attachments.
@@ -289,9 +329,9 @@ func (s *ChatService) AttachBytes(ctx context.Context, name, mediaType string, d
 		base, _, _ := mime.ParseMediaType(mediaType)
 		name = pastedName + pastedExtensions[base]
 	}
-	infos, err := s.register(ctx, attachment.File{Name: filepath.Base(name), Data: data})
+	info, err := s.register(ctx, attachment.File{Name: filepath.Base(name), Data: data})
 	if err != nil {
 		return AttachmentInfo{}, fail(err)
 	}
-	return infos[0], nil
+	return info, nil
 }

@@ -55,9 +55,14 @@ Feature: Attachment model and store
     And Kleia's attachments folder holds 0 blobs
 
     Examples:
-      | name        | content             | media type               |
-      | letter.docx | a plain zip archive | application/zip          |
-      | notes.txt   | binary data         | application/octet-stream |
+      | name        | content             | media type      |
+      | letter.docx | a plain zip archive | application/zip |
+
+  Scenario: binary content is refused and nothing is stored
+    When the user attaches "notes.txt" holding binary data
+    Then the attachment is refused with the code "attachment.binary" and the parameters:
+      | name | notes.txt |
+    And Kleia's attachments folder holds 0 blobs
 
   Scenario: the message keeps the metadata of its attachment, the bytes stay in the store
     Given the user attached "report.pdf" holding a PDF document to a message of the conversation "Q3"
@@ -91,6 +96,13 @@ Feature: Attachment model and store
   Scenario: the limits have defaults
     Given the settings file says nothing about attachments
     Then the attachment limits are 32 MB per file, 10 files per message and 64 MB per message
+
+  @E17-9
+  Scenario: the text budget is a setting, of 200 KB by default
+    Given the settings file says nothing about attachments
+    Then the text budget is 200 KB
+    Given the settings file sets the text budget to 64 KB
+    Then the text budget is 64 KB
 
   Scenario: a file over the size limit per file is refused with its size and the limit
     Given the settings file limits attachments to 2 MB per file, 3 files per message and 3 MB per message
