@@ -38,6 +38,25 @@ Write in the field at the bottom of the conversation and press Enter
 title is the first line of your message. The answer is displayed as it is
 written.
 
+To attach files, click the paperclip button (**Attach files**) under the
+field, or reach it with Tab and press Enter: your system's file dialog opens,
+and you can pick several files at once. Each file appears above the field as
+a chip, with a thumbnail for an image or an icon for its kind, its name and
+its size. A chip shows a spinner while Kleia copies the file. A file Kleia
+refuses (an unsupported type, a file over a limit, too many files for one
+message: see [Attachment limits](configuration.md#attachment-limits)) shows
+why on its own chip; the other files stay attached. **Remove** (the cross on
+a chip) takes a file off the message before you send it.
+
+You can send attachments without any text. Sending empties the chips; if
+the message cannot be sent, they stay, so you can try again or remove them.
+The attachments belong to the conversation you write in: opening another
+conversation or the settings removes them. A chip
+may warn you instead: "This model can't read images" when the selected model
+cannot see images, or "This file type can't be sent yet" for a kind of file
+Kleia cannot give a model yet. **Send** stays disabled until you remove that
+file or choose another model.
+
 While the assistant works, the bar under the field shows its current step
 (for example "Step 2 · drafting") and a **Stop** button: click it or press
 Esc to stop at once. What was already written is kept.

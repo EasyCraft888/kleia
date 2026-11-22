@@ -86,12 +86,12 @@
       "missing_secret": "The secret “{{name}}” has no value."
     },
     "attachment": {
-      "too_large": "“{{name}}” is too large to attach (limit: {{limit}} bytes per file).",
+      "too_large": "“{{name}}” is too large to attach (limit: {{limit}} per file).",
       "too_many": "Too many attachments: {{count}}, the limit is {{limit}} per message.",
-      "message_too_large": "The attachments of this message are too large together (limit: {{limit}} bytes).",
+      "message_too_large": "The attachments of this message are too large together (limit: {{limit}}).",
       "unsupported_type": "“{{name}}” cannot be attached: Kleia does not read this kind of file.",
       "not_found": "This attachment is no longer stored.",
-      "kind_not_supported": "Kleia can’t give “{{name}}” to the model yet ({{kind}} files). Remove it to send the message. Nothing was sent.",
+      "kind_not_supported": "Kleia can’t give “{{name}}” to the model yet (file type: {{kind}}). Remove it to send the message. Nothing was sent.",
       "is_directory": "“{{name}}” is a folder: attach the files it holds instead.",
       "unreadable": "“{{name}}” can’t be read. Check that the file still exists and that Kleia may open it.",
       "unsupported_by_model": "{{model}} can’t read this attachment ({{kind}}). Choose a model that reads it, or remove it. Nothing was sent.",
@@ -182,7 +182,27 @@
       "calls_one": "{{count}} model call",
       "calls_other": "{{count}} model calls",
       "call": "Call {{n}}: {{line}}"
+    },
+    "attachments": {
+      "attach": "Attach files",
+      "list": "Attachments",
+      "remove": "Remove {{name}}",
+      "attaching_one": "Attaching {{count}} file…",
+      "attaching_other": "Attaching {{count}} files…",
+      "notSendable": "This file type can't be sent yet",
+      "modelCannotRead": {
+        "image": "This model can't read images"
+      },
+      "blocked": "Remove the flagged files or choose another model to send."
     }
+  },
+  "attachmentKinds": {
+    "image": "image",
+    "text": "text",
+    "pdf": "PDF",
+    "office": "office document",
+    "audio": "audio",
+    "video": "video"
   },
   "tool": {
     "status": {

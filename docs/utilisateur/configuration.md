@@ -195,7 +195,8 @@ attachments:
   max_message_mb: 64   # all the files of one message together, in MB (default 64)
 ```
 
-Leave a line out to keep its default. A file or a message over a limit is
+A MB here is 1,048,576 bytes (1024 × 1024), and Kleia shows the limits in
+the same unit. Leave a line out to keep its default. A file or a message over a limit is
 refused, and Kleia tells you which limit it went over. Kleia recognises a
 file by its content, not by its name: renaming a file does not change how it
 is read. Deleting a conversation deletes the copies of its files that no

@@ -73,6 +73,48 @@ func (k *Keeper) Register(ctx context.Context, files ...File) ([]ports.Attachmen
 	return parts, nil
 }
 
+// Held returns the parts of the registered attachments among ids, in that
+// order; an id registered by no one is skipped. The interface checks a file
+// to attach against the attachments its message already holds.
+func (k *Keeper) Held(ids []string) []ports.AttachmentPart {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	parts := make([]ports.AttachmentPart, 0, len(ids))
+	for _, id := range ids {
+		if h := k.held[id]; h != nil {
+			parts = append(parts, h.part)
+		}
+	}
+	return parts
+}
+
+// Unregister ends one registration of id: the user removed the attachment
+// before sending. Once no one holds it, its blob is deleted unless a saved
+// message references it; a blob in a message being sent stays held until
+// its Release. An id registered by no one is a no-op. A failure of a store
+// is returned as is.
+func (k *Keeper) Unregister(ctx context.Context, id string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	h := k.held[id]
+	if h == nil {
+		return nil
+	}
+	h.refs--
+	if h.refs > 0 || h.claimed > 0 {
+		return nil
+	}
+	delete(k.held, id)
+	referenced, err := k.referenced(ctx)
+	if err != nil {
+		return err
+	}
+	if referenced[id] {
+		return nil
+	}
+	return k.delete(ctx, []string{id})
+}
+
 // Claim returns the parts of registered attachments for a message, in the
 // order of ids, and checks the message against the limits (CheckMessage).
 // An id registered by no one is attachment.not_found. The attachments stay
@@ -100,10 +142,14 @@ func (k *Keeper) Claim(ids []string) ([]ports.AttachmentPart, error) {
 // Release ends a Claim. saved: the message referencing the ids is saved, so
 // the registrations are spent and the database holds the references;
 // otherwise (refused, not saved) they stay registered, for the user to send
-// again or remove.
-func (k *Keeper) Release(ids []string, saved bool) {
+// again or remove. A blob the user removed while it was claimed
+// (Unregister) and that no one holds any more is deleted, unless a saved
+// message references it; a failure to delete it leaves it to the startup
+// sweep.
+func (k *Keeper) Release(ctx context.Context, ids []string, saved bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	var abandoned []string
 	for _, id := range ids {
 		h := k.held[id]
 		if h == nil {
@@ -115,8 +161,19 @@ func (k *Keeper) Release(ids []string, saved bool) {
 		}
 		if h.refs <= 0 && h.claimed == 0 {
 			delete(k.held, id)
+			if !saved {
+				abandoned = append(abandoned, id)
+			}
 		}
 	}
+	if len(abandoned) == 0 {
+		return
+	}
+	referenced, err := k.referenced(ctx)
+	if err != nil {
+		return
+	}
+	_ = k.delete(ctx, slices.DeleteFunc(abandoned, func(id string) bool { return referenced[id] }))
 }
 
 // DeleteConversation deletes a conversation, then the blobs of its

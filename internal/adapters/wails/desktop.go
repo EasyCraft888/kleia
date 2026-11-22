@@ -1,6 +1,7 @@
 package wails
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -192,4 +193,23 @@ func (d *Desktop) Run() error {
 		return fmt.Errorf("exécution de l'application : %w", err)
 	}
 	return nil
+}
+
+// FilePicker returns the native dialog where the user picks files to
+// attach, over the main window.
+func (d *Desktop) FilePicker() FilePicker { return dialogPicker{d} }
+
+type dialogPicker struct{ d *Desktop }
+
+func (p dialogPicker) PickFiles(context.Context) ([]string, error) {
+	paths, err := p.d.app.Dialog.OpenFile().
+		CanChooseFiles(true).
+		CanChooseDirectories(false).
+		ResolvesAliases(true).
+		AttachToWindow(p.d.window).
+		PromptForMultipleSelection()
+	if err != nil {
+		return nil, fmt.Errorf("file dialog: %w", err)
+	}
+	return paths, nil
 }

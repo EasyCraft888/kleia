@@ -55,12 +55,16 @@ export function formatSeconds(ms: number, locale: string): string {
 
 const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const
 
-/** "1.8 GB" / "1,8 Go". */
-export function formatBytes(bytes: number, locale: string): string {
+/**
+ * "1.8 GB" / "1,8 Go". `binary`: units of 1024 (a MB is 1,048,576 bytes), as
+ * the attachment limits of the settings are written: 33554432 is "32 MB".
+ */
+export function formatBytes(bytes: number, locale: string, { binary = false }: { binary?: boolean } = {}): string {
+  const step = binary ? 1024 : 1000
   let value = bytes
   let unit = 0
-  while (value >= 1000 && unit < BYTE_UNITS.length - 1) {
-    value /= 1000
+  while (value >= step && unit < BYTE_UNITS.length - 1) {
+    value /= step
     unit++
   }
   return new Intl.NumberFormat(locale, {

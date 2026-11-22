@@ -130,7 +130,7 @@ export function fromState(state: ChatState): Thread {
 
 const KINDS: readonly AttachmentKind[] = ['image', 'text', 'pdf', 'office', 'audio', 'video']
 
-function toAttachment(a: AttachmentInfo): Attachment {
+export function toAttachment(a: AttachmentInfo): Attachment {
   // An unknown kind (a newer backend) shows as a plain file.
   const kind = KINDS.find((k) => k === a.kind) ?? 'text'
   return { id: a.id, name: a.name, mediaType: a.mediaType, size: a.size, kind }

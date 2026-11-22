@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAmount, formatCompact, formatListDate, formatSeconds } from './format'
+import { formatAmount, formatBytes, formatCompact, formatListDate, formatSeconds } from './format'
 
 const now = new Date(2026, 10, 21, 15, 0) // Saturday 21 Nov 2026
 
@@ -30,5 +30,13 @@ describe('numbers', () => {
     expect(formatAmount(0.21, 'EUR', 'fr')).toBe('0,21 €')
     expect(formatSeconds(400, 'en')).toBe('0.4 s')
     expect(formatSeconds(400, 'fr')).toBe('0,4 s')
+  })
+})
+
+describe('formatBytes', () => {
+  it('uses decimal units by default, binary ones on demand', () => {
+    expect(formatBytes(1200, 'en')).toBe('1.2 kB')
+    expect(formatBytes(33554432, 'en', { binary: true })).toBe('32 MB')
+    expect(formatBytes(1048576, 'fr', { binary: true })).toBe('1\u202fMo')
   })
 })

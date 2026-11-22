@@ -137,15 +137,15 @@ func TestRegisterClaimRelease(t *testing.T) {
 		t.Fatalf("claim keeps the order of the ids: %+v, %v", got, err)
 	}
 	// Refused: the attachments stay registered.
-	k.Release([]string{"b", "a"}, false)
+	k.Release(ctx, []string{"b", "a"}, false)
 	if _, err := k.Claim([]string{"a"}); err != nil {
 		t.Fatalf("claim again: %v", err)
 	}
-	k.Release([]string{"a"}, true)
+	k.Release(ctx, []string{"a"}, true)
 	if c := code(t, func() error { _, err := k.Claim([]string{"a"}); return err }()); c.Code != errcode.AttachmentNotFound || c.Params["id"] != "a" {
 		t.Errorf("a sent attachment is spent: %v", c)
 	}
-	k.Release([]string{"unknown"}, true) // no effect
+	k.Release(ctx, []string{"unknown"}, true) // no effect
 }
 
 func TestClaimChecksTheMessage(t *testing.T) {
@@ -182,7 +182,7 @@ func TestRegisteredTwiceIsHeldTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	convs.save("one", "a")
-	k.Release([]string{"a"}, true)
+	k.Release(ctx, []string{"a"}, true)
 	if err := k.DeleteConversation(ctx, "one"); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestDeleteNeverRemovesAHeldBlob(t *testing.T) {
 		if _, err := k.Register(ctx, text("shared.txt", "shared")); err != nil {
 			t.Fatal(err)
 		}
-		k.Release([]string{"shared"}, true)
+		k.Release(ctx, []string{"shared"}, true)
 		convs.save("A", "shared")
 		var wg sync.WaitGroup
 		wg.Add(2)
@@ -223,7 +223,7 @@ func TestDeleteNeverRemovesAHeldBlob(t *testing.T) {
 				return
 			}
 			convs.save("B", "shared")
-			k.Release([]string{"shared"}, true)
+			k.Release(ctx, []string{"shared"}, true)
 		}()
 		wg.Wait()
 		if !blobs.has("shared") {
@@ -286,5 +286,107 @@ func TestSweep(t *testing.T) {
 	convs.err = errors.New("closed")
 	if err := k.Sweep(ctx, now, attachment.SweepGrace); !errors.Is(err, convs.err) {
 		t.Errorf("store failure: %v", err)
+	}
+}
+
+func TestHeld(t *testing.T) {
+	ctx := context.Background()
+	k := attachment.NewKeeper(newMemConvs(), newLockedBlobs(time.Time{}), nil)
+	if _, err := k.Register(ctx, text("a.txt", "a"), text("b.txt", "b")); err != nil {
+		t.Fatal(err)
+	}
+	got := k.Held([]string{"b", "unknown", "a"})
+	if len(got) != 2 || got[0].Name != "b.txt" || got[1].Name != "a.txt" {
+		t.Errorf("held: %+v", got)
+	}
+}
+
+// Removing an attachment before sending frees its registration and deletes
+// its blob once nothing holds or references it.
+func TestUnregister(t *testing.T) {
+	ctx := context.Background()
+	convs, blobs := newMemConvs(), newLockedBlobs(time.Time{})
+	k := attachment.NewKeeper(convs, blobs, nil)
+	for _, f := range []attachment.File{text("twice.txt", "twice"), text("twice.txt", "twice"), text("saved.txt", "saved"), text("sending.txt", "sending"), text("alone.txt", "alone")} {
+		if _, err := k.Register(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	convs.save("A", "saved")
+	if _, err := k.Claim([]string{"sending"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"alone", "twice", "saved", "sending", "unknown"} {
+		if err := k.Unregister(ctx, id); err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+	}
+	for id, want := range map[string]bool{"alone": false, "twice": true, "saved": true, "sending": true} {
+		if blobs.has(id) != want {
+			t.Errorf("%s kept: %v", id, !want)
+		}
+	}
+	// The other registration of the same bytes still holds them.
+	if _, err := k.Claim([]string{"twice"}); err != nil {
+		t.Errorf("the other registration: %v", err)
+	}
+	if _, err := k.Claim([]string{"alone"}); err == nil {
+		t.Error("an unregistered attachment can still be claimed")
+	}
+	k.Release(ctx, []string{"twice"}, false)
+	if err := k.Unregister(ctx, "twice"); err != nil || blobs.has("twice") {
+		t.Errorf("last registration: %v, kept %v", err, blobs.has("twice"))
+	}
+	if _, err := k.Register(ctx, text("fail.txt", "fail")); err != nil {
+		t.Fatal(err)
+	}
+	convs.err = errors.New("closed")
+	if err := k.Unregister(ctx, "fail"); !errors.Is(err, convs.err) {
+		t.Errorf("store failure: %v", err)
+	}
+}
+
+// A chip removed while its message was being sent, then refused: the blob
+// is deleted once released, unless a saved message references it.
+func TestUnregisterWhileClaimed(t *testing.T) {
+	ctx := context.Background()
+	convs, blobs := newMemConvs(), newLockedBlobs(time.Time{})
+	k := attachment.NewKeeper(convs, blobs, nil)
+	if _, err := k.Register(ctx, text("a.txt", "a"), text("saved.txt", "saved")); err != nil {
+		t.Fatal(err)
+	}
+	convs.save("A", "saved")
+	if _, err := k.Claim([]string{"a", "saved"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"a", "saved"} {
+		if err := k.Unregister(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !blobs.has("a") {
+		t.Fatal("a claimed blob was deleted")
+	}
+	k.Release(ctx, []string{"a", "saved"}, false)
+	if blobs.has("a") || !blobs.has("saved") {
+		t.Errorf("a kept: %v, saved kept: %v", blobs.has("a"), blobs.has("saved"))
+	}
+	if _, err := k.Claim([]string{"a"}); err == nil {
+		t.Error("a released and removed attachment can still be claimed")
+	}
+	// A store failure leaves the blob to the sweep.
+	if _, err := k.Register(ctx, text("b.txt", "b")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Claim([]string{"b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.Unregister(ctx, "b"); err != nil {
+		t.Fatal(err)
+	}
+	convs.err = errors.New("closed")
+	k.Release(ctx, []string{"b"}, false)
+	if !blobs.has("b") {
+		t.Error("deleted without knowing the references")
 	}
 }

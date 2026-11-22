@@ -210,7 +210,7 @@ func run() error {
 	desktop.Bind(wails.Services{
 		Preferences:   wails.NewPreferencesService(config),
 		Conversations: wails.NewConversationService(store, desktop.Emit),
-		Chat:          wails.NewChatService(sessions, store, attachments, dirs.Protected(), config.Current),
+		Chat:          wails.NewChatService(sessions, store, attachments, dirs.Protected(), config.Current, wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData)),
 		Models:        wails.NewModelService(sessions, models, tracker, config.Current),
 		Costs:         wails.NewCostService(tracker, store, config.Current),
 		// The preview of a file the user clicks: same folder rules as the

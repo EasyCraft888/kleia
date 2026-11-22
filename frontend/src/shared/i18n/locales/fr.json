@@ -86,12 +86,12 @@
       "missing_secret": "Le secret « {{name}} » n’a pas de valeur."
     },
     "attachment": {
-      "too_large": "« {{name}} » est trop volumineux pour être joint (limite : {{limit}} octets par fichier).",
+      "too_large": "« {{name}} » est trop volumineux pour être joint (limite : {{limit}} par fichier).",
       "too_many": "Trop de pièces jointes : {{count}}, la limite est de {{limit}} par message.",
-      "message_too_large": "Les pièces jointes de ce message sont trop volumineuses ensemble (limite : {{limit}} octets).",
+      "message_too_large": "Les pièces jointes de ce message sont trop volumineuses ensemble (limite : {{limit}}).",
       "unsupported_type": "« {{name}} » ne peut pas être joint : Kleia ne lit pas ce type de fichier.",
       "not_found": "Cette pièce jointe n’est plus enregistrée.",
-      "kind_not_supported": "Kleia ne peut pas encore transmettre « {{name}} » au modèle (fichiers {{kind}}). Retirez-le pour envoyer le message. Rien n’a été envoyé.",
+      "kind_not_supported": "Kleia ne peut pas encore transmettre « {{name}} » au modèle (type de fichier : {{kind}}). Retirez-le pour envoyer le message. Rien n’a été envoyé.",
       "is_directory": "« {{name}} » est un dossier : joignez plutôt les fichiers qu’il contient.",
       "unreadable": "« {{name}} » ne peut pas être lu. Vérifiez que le fichier existe toujours et que Kleia peut l’ouvrir.",
       "unsupported_by_model": "{{model}} ne sait pas lire cette pièce jointe ({{kind}}). Choisissez un modèle qui la lit, ou retirez-la. Rien n’a été envoyé.",
@@ -182,7 +182,27 @@
       "calls_one": "{{count}} appel au modèle",
       "calls_other": "{{count}} appels au modèle",
       "call": "Appel {{n}} : {{line}}"
+    },
+    "attachments": {
+      "attach": "Joindre des fichiers",
+      "list": "Pièces jointes",
+      "remove": "Retirer {{name}}",
+      "attaching_one": "Ajout de {{count}} fichier…",
+      "attaching_other": "Ajout de {{count}} fichiers…",
+      "notSendable": "Ce type de fichier ne peut pas encore être envoyé",
+      "modelCannotRead": {
+        "image": "Ce modèle ne lit pas les images"
+      },
+      "blocked": "Retirez les fichiers signalés ou choisissez un autre modèle pour envoyer."
     }
+  },
+  "attachmentKinds": {
+    "image": "image",
+    "text": "texte",
+    "pdf": "PDF",
+    "office": "document bureautique",
+    "audio": "audio",
+    "video": "vidéo"
   },
   "tool": {
     "status": {

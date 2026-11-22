@@ -242,23 +242,54 @@ and never sent that no message references
 (`ConversationStore.AttachmentIDs`). `Sweep`, at startup, deletes the
 stored blobs (`AttachmentStore.List`, with their stored time) that no
 message references, once older than `attachment.SweepGrace` (1 h): a crash
-between the store and the save leaves nothing behind.
+between the store and the save leaves nothing behind. `Held(ids)` gives the
+parts still registered among ids (the composer's, to check a new file
+against them); `Unregister(id)` ends one registration when the user removes
+the attachment before sending, and deletes its blob once no one holds it
+and no saved message references it; a blob in a message being sent stays
+held until its `Release(ctx, ids, saved)`, which deletes it then if the
+message was not saved (a failure leaves it to the sweep).
 
 ### Sending attachments
 
-`ChatService` (Wails) registers attachments before the message is sent:
-`AttachPaths(paths)` for the files picked in the native dialog or dropped.
+`ChatService` (Wails) registers attachments before the message is sent.
+`PickFiles(batch, accepted)` opens the native file dialog from Go (multiple
+selection, behind the `wails.FilePicker` interface: `Desktop.FilePicker()`
+in the application, a double in the tests), so the WebView never supplies
+the paths of the picker; once the dialog closes it emits
+`attachments:picking` (`wails.Picking{batch, names}`) for the composer to
+show the files loading, then registers them as
+`AttachPaths(paths, accepted)` does, the entry point of a drop. Each file is
+registered on its own, in order, and gets an `AttachResult{name,
+attachment?, error?}`: a refused file carries its `ErrorPayload` and the
+others are kept. `accepted` are the ids the composer already holds
+(`Keeper.Held`): the count and the total size include them and the files
+kept before, so `attachment.too_many` and `attachment.message_too_large`
+refuse the files past a limit at attach time, in pick order.
 The user chose the paths, so the allowed folders of the files module do not
 apply, but Kleia's protected zones do (`fsguard.OutsideProtected`,
-`files.protected_zone`). The count and the total size are checked from
-`Stat` before any file is read; each file is then opened once, checked on
-its handle (a regular file within the per-file limit) and read through a
-reader bounded by that limit. A folder is `attachment.is_directory`; a file
+`files.protected_zone`). The count and the sizes are checked from `Stat`
+before the file is read; it is then opened once, checked on its handle (a
+regular file within the per-file limit) and read through a reader bounded by
+that limit. A folder is `attachment.is_directory`; a file
 that cannot be read, or is not a regular file (a FIFO is never opened),
 `attachment.unreadable`; all with `name`. And
 `AttachBytes(name, mediaType, data)` for a paste (the declared type only
-names unnamed bytes, `pasted.png`; the content decides). Both return
+names unnamed bytes, `pasted.png`; the content decides), which returns its
 `AttachmentInfo` (`id`, `name`, `mediaType`, `size`, `kind`).
+`RemoveAttachment(id)` frees an attachment removed from the composer
+(`Keeper.Unregister`); the composer frees its attachments when the user
+opens another conversation or leaves the chat, and keeps them when a send is
+refused. In the frontend, the composer (`features/chat`,
+`model/attachments.ts`) warns on a chip, and blocks sending, when Kleia
+cannot send its kind yet (`SENDABLE_KINDS`: images; E17-9 to E17-11 add
+theirs) or when the selected model does not read it natively (`NATIVE_ONLY`,
+against `ModelEntry.capabilities.reads` from `ModelService.Selection`). An
+error's parameters are formatted through a table keyed by its code
+(`PARAM_FORMATS` in `shared/errors/appError.ts`): the sizes of
+`attachment.too_large` and `attachment.message_too_large` in binary units
+("32 MB", as the settings write them), a `kind` through
+`attachmentKinds.<kind>`, never raw.
 `Send(id, text, attachments)` takes the ids in the order the user attached
 them; the text may be empty (or only spaces: the message then has no text
 part) when there is one attachment at least.

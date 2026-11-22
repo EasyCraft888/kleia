@@ -64,7 +64,7 @@ type Attachments interface {
 	// against the limits; an unknown id is attachment.not_found.
 	Claim(ids []string) ([]ports.AttachmentPart, error)
 	// Release ends a Claim; saved: the message referencing them is saved.
-	Release(ids []string, saved bool)
+	Release(ctx context.Context, ids []string, saved bool)
 }
 
 // Deps are the dependencies of a Manager.
@@ -155,7 +155,7 @@ func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text strin
 	m.mu.Lock()
 	if _, busy := m.running[id]; busy {
 		m.mu.Unlock()
-		m.release(attachmentIDs, false)
+		m.release(ctx, attachmentIDs, false)
 		return nil, fmt.Errorf("session : %w", errcode.New(errcode.AgentBusy))
 	}
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -218,7 +218,7 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	})
 	a, err := agent.New(llm, m.d.Tools, agent.Config{Model: model.Model, System: m.d.System}, agent.WithHub(hub), agent.WithBlobs(m.d.Blobs))
 	if err != nil {
-		m.release(ids, false)
+		m.release(ctx, ids, false)
 		return fmt.Errorf("session : %w", err)
 	}
 	parts := make([]ports.Part, len(attachments))
@@ -233,11 +233,11 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	// the partial answer are kept.
 	saveCtx := context.WithoutCancel(ctx)
 	if err := m.d.Store.Save(saveCtx, *conv); err != nil {
-		m.release(ids, false)
+		m.release(ctx, ids, false)
 		return errors.Join(sendErr, fmt.Errorf("session : %w", err))
 	}
 	// Saved: the database references the attachments from now on.
-	m.release(ids, added)
+	m.release(ctx, ids, added)
 	if sendErr != nil {
 		sendErr = fmt.Errorf("session : %w", sendErr)
 	}
@@ -258,9 +258,10 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	return sendErr
 }
 
-func (m *Manager) release(ids []string, saved bool) {
+func (m *Manager) release(ctx context.Context, ids []string, saved bool) {
 	if len(ids) > 0 && m.d.Attachments != nil {
-		m.d.Attachments.Release(ids, saved)
+		// Released even when the request was cancelled.
+		m.d.Attachments.Release(context.WithoutCancel(ctx), ids, saved)
 	}
 }
 

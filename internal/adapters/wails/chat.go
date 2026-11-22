@@ -72,14 +72,29 @@ type ChatService struct {
 	attachments Registrar
 	protected   []string
 	settings    func() ports.Settings
+	picker      FilePicker
+	emit        func(name string, data any)
+}
+
+// ChatOption completes a ChatService.
+type ChatOption func(*ChatService)
+
+// WithFilePicker gives PickFiles its native dialog, and emit the events of
+// the interface (PickingEvent); without it, PickFiles fails.
+func WithFilePicker(picker FilePicker, emit func(name string, data any)) ChatOption {
+	return func(s *ChatService) { s.picker, s.emit = picker, emit }
 }
 
 // NewChatService creates the service; attachments registers the attached
 // files (nil: attaching fails), never from the protected zones
 // (appdirs.Dirs.Protected); settings gives the budget currency and the
 // attachment limits (nil: EUR, the default limits).
-func NewChatService(sessions *session.Manager, store ports.ConversationStore, attachments Registrar, protected []string, settings func() ports.Settings) *ChatService {
-	return &ChatService{sessions: sessions, store: store, attachments: attachments, protected: protected, settings: settings}
+func NewChatService(sessions *session.Manager, store ports.ConversationStore, attachments Registrar, protected []string, settings func() ports.Settings, opts ...ChatOption) *ChatService {
+	s := &ChatService{sessions: sessions, store: store, attachments: attachments, protected: protected, settings: settings}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 func (s *ChatService) currency() string {
@@ -104,7 +119,7 @@ func (s *ChatService) Open(ctx context.Context, id string) (ChatState, error) {
 }
 
 // Send sends the user's message with the attachments registered under
-// attachments (AttachPaths, AttachBytes), in that order; the text may be
+// attachments (PickFiles, AttachPaths, AttachBytes), in that order; the text may be
 // empty when there is at least one attachment. The answer streams through
 // agent:event. It returns as soon as the request has started.
 func (s *ChatService) Send(ctx context.Context, id, text string, attachments []string) error {

@@ -42,6 +42,26 @@ func sentCodeParams(t *testing.T, err error) (string, map[string]string) {
 	return string(coded.Code), coded.Params
 }
 
+// refusal is the error of the only result of an AttachPaths call.
+func refusal(t *testing.T, results []wails.AttachResult, err error) error {
+	t.Helper()
+	if err != nil {
+		return err
+	}
+	if len(results) != 1 || results[0].Error == nil {
+		t.Fatalf("not refused: %+v", results)
+	}
+	return errcode.New(results[0].Error.Code, flatten(results[0].Error.Params)...)
+}
+
+func flatten(params map[string]string) []string {
+	out := make([]string, 0, 2*len(params))
+	for k, v := range params {
+		out = append(out, k, v)
+	}
+	return out
+}
+
 func TestAttachPaths(t *testing.T) {
 	svc, blobs := chatWithAttachments(t, ports.AttachmentLimits{MaxFileBytes: 64})
 	dir := t.TempDir()
@@ -53,15 +73,19 @@ func TestAttachPaths(t *testing.T) {
 	_ = os.WriteFile(big, []byte(strings.Repeat("a", 65)), 0o600)
 	ctx := context.Background()
 
-	infos, err := svc.AttachPaths(ctx, []string{notes, png})
+	results, err := svc.AttachPaths(ctx, []string{notes, png}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(infos) != 2 || infos[0].Name != "notes.md" || infos[0].Kind != "text" || infos[1].Name != "photo.png" ||
-		infos[1].Kind != "image" || infos[1].MediaType != "image/png" || infos[1].Size != int64(len(pngBytes)) {
-		t.Errorf("infos %+v", infos)
+	if len(results) != 2 || results[0].Attachment == nil || results[1].Attachment == nil {
+		t.Fatalf("results %+v", results)
 	}
-	if data, err := blobs.Get(ctx, infos[1].ID); err != nil || string(data) != string(pngBytes) {
+	a, b := results[0].Attachment, results[1].Attachment
+	if a.Name != "notes.md" || a.Kind != "text" || b.Name != "photo.png" || results[1].Name != "photo.png" ||
+		b.Kind != "image" || b.MediaType != "image/png" || b.Size != int64(len(pngBytes)) {
+		t.Errorf("infos %+v %+v", a, b)
+	}
+	if data, err := blobs.Get(ctx, b.ID); err != nil || string(data) != string(pngBytes) {
 		t.Errorf("blob %q, %v", data, err)
 	}
 
@@ -73,45 +97,78 @@ func TestAttachPaths(t *testing.T) {
 		{filepath.Join(dir, "gone.txt"), "attachment.unreadable", map[string]string{"name": "gone.txt"}},
 		{big, "attachment.too_large", map[string]string{"name": "big.txt", "size": "65", "limit": "64"}},
 	} {
-		_, err := svc.AttachPaths(ctx, []string{notes, tc.path})
-		code, params := sentCodeParams(t, err)
-		if code != tc.code || len(params) != len(tc.params) {
-			t.Errorf("%s: %s %v", tc.path, code, params)
+		// The refused file is reported; the others are kept.
+		results, err := svc.AttachPaths(ctx, []string{notes, tc.path, png}, nil)
+		if err != nil || len(results) != 3 || results[0].Attachment == nil || results[2].Attachment == nil {
+			t.Fatalf("%s: %+v, %v", tc.path, results, err)
+		}
+		r := results[1]
+		if r.Attachment != nil || r.Error == nil || r.Name != filepath.Base(tc.path) {
+			t.Fatalf("%s: %+v", tc.path, r)
+		}
+		if string(r.Error.Code) != tc.code || len(r.Error.Params) != len(tc.params) {
+			t.Errorf("%s: %s %v", tc.path, r.Error.Code, r.Error.Params)
 		}
 		for k, v := range tc.params {
-			if params[k] != v {
-				t.Errorf("%s: %s=%q, want %q", tc.path, k, params[k], v)
+			if r.Error.Params[k] != v {
+				t.Errorf("%s: %s=%q, want %q", tc.path, k, r.Error.Params[k], v)
 			}
 		}
 	}
+	bare := wails.NewChatService(nil, nil, nil, nil, nil)
+	if code, _ := sentCodeParams(t, func() error { _, err := bare.AttachPaths(ctx, []string{notes}, nil); return err }()); code != "internal" {
+		t.Errorf("without registrar: %s", code)
+	}
 }
 
-// The count and the total size are refused before any file is read: an
-// unreadable file in the batch is never opened.
+// The count and the total size include the attachments the message already
+// holds and the files kept before; they are refused before the file is
+// read: an unreadable file over the count is never opened.
 func TestAttachPathsChecksTheMessageFirst(t *testing.T) {
-	svc, blobs := chatWithAttachments(t, ports.AttachmentLimits{MaxCount: 2, MaxMessageBytes: 10})
+	svc, blobs := chatWithAttachments(t, ports.AttachmentLimits{MaxCount: 3, MaxMessageBytes: 10})
 	dir := t.TempDir()
 	write := func(name string, size int, mode os.FileMode) string {
 		p := filepath.Join(dir, name)
-		if err := os.WriteFile(p, []byte(strings.Repeat("a", size)), mode); err != nil {
+		if err := os.WriteFile(p, []byte(strings.Repeat(name[:1], size)), mode); err != nil {
 			t.Fatal(err)
 		}
 		return p
 	}
 	locked := write("locked.txt", 2, 0o000)
-	a, b := write("a.txt", 6, 0o600), write("b.txt", 6, 0o600)
+	a, b, c := write("a.txt", 2, 0o600), write("b.txt", 6, 0o600), write("c.txt", 2, 0o600)
 	ctx := context.Background()
-	if code, params := sentCodeParams(t, func() error { _, err := svc.AttachPaths(ctx, []string{a, b, locked}); return err }()); code != "attachment.too_many" || params["count"] != "3" {
-		t.Errorf("count: %s %v", code, params)
+	first, err := svc.AttachPaths(ctx, []string{a}, nil)
+	if err != nil || first[0].Attachment == nil {
+		t.Fatalf("first: %+v, %v", first, err)
 	}
-	// Within the limits, the same file is read, and refused.
-	if code, params := sentCodeParams(t, func() error { _, err := svc.AttachPaths(ctx, []string{a, locked}); return err }()); code != "attachment.unreadable" || params["name"] != "locked.txt" {
+	accepted := []string{first[0].Attachment.ID, "not-registered"}
+
+	results, err := svc.AttachPaths(ctx, []string{b, b, c, locked}, accepted)
+	if err != nil || len(results) != 4 {
+		t.Fatalf("%+v, %v", results, err)
+	}
+	want := []struct{ code, param, value string }{
+		{"", "", ""},
+		{"attachment.message_too_large", "size", "14"},
+		{"", "", ""},
+		{"attachment.too_many", "count", "4"},
+	}
+	for i, w := range want {
+		r := results[i]
+		switch {
+		case w.code == "" && r.Attachment == nil:
+			t.Errorf("%d refused: %+v", i, r.Error)
+		case w.code != "" && (r.Error == nil || string(r.Error.Code) != w.code || r.Error.Params[w.param] != w.value):
+			t.Errorf("%d: %+v, want %s %s=%s", i, r.Error, w.code, w.param, w.value)
+		}
+	}
+	// Within the limits, the same locked file is read, and refused.
+	results, err = svc.AttachPaths(ctx, []string{locked}, nil)
+	code, params := sentCodeParams(t, refusal(t, results, err))
+	if code != "attachment.unreadable" || params["name"] != "locked.txt" {
 		t.Errorf("a locked file within the limits: %s %v", code, params)
 	}
-	if code, params := sentCodeParams(t, func() error { _, err := svc.AttachPaths(ctx, []string{b, a}); return err }()); code != "attachment.message_too_large" || params["size"] != "12" {
-		t.Errorf("total: %s %v", code, params)
-	}
-	if list, _ := blobs.List(ctx); len(list) != 0 {
+	if list, _ := blobs.List(ctx); len(list) != 3 {
 		t.Errorf("stored %v", list)
 	}
 }
@@ -126,11 +183,18 @@ func TestAttachPathsRefusesWhatIsNotAFile(t *testing.T) {
 	if err := mkfifo(fifo); err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan error, 1)
-	go func() { _, err := svc.AttachPaths(context.Background(), []string{fifo}); done <- err }()
+	type outcome struct {
+		results []wails.AttachResult
+		err     error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		results, err := svc.AttachPaths(context.Background(), []string{fifo}, nil)
+		done <- outcome{results, err}
+	}()
 	select {
-	case err := <-done:
-		if code, params := sentCodeParams(t, err); code != "attachment.unreadable" || params["name"] != "pipe" {
+	case o := <-done:
+		if code, params := sentCodeParams(t, refusal(t, o.results, o.err)); code != "attachment.unreadable" || params["name"] != "pipe" {
 			t.Errorf("fifo: %s %v", code, params)
 		}
 	case <-time.After(2 * time.Second):
@@ -153,8 +217,8 @@ func TestAttachPathsRefusesProtectedZones(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []string{config, link} {
-		_, err := svc.AttachPaths(context.Background(), []string{p})
-		if code, params := sentCodeParams(t, err); code != "files.protected_zone" || params["name"] != filepath.Base(p) {
+		results, err := svc.AttachPaths(context.Background(), []string{p}, nil)
+		if code, params := sentCodeParams(t, refusal(t, results, err)); code != "files.protected_zone" || params["name"] != filepath.Base(p) {
 			t.Errorf("%s: %s %v", p, code, params)
 		}
 	}
@@ -265,5 +329,132 @@ func TestTranscriptCarriesAttachments(t *testing.T) {
 	want := wails.AttachmentInfo{ID: "p", Name: "report.pdf", MediaType: "application/pdf", Size: 12, Kind: "pdf"}
 	if len(got) != 1 || got[0].Text != "" || len(got[0].Attachments) != 1 || got[0].Attachments[0] != want {
 		t.Errorf("%+v", got)
+	}
+}
+
+// fakePicker is the native dialog of the tests: it returns paths, or fails.
+type fakePicker struct {
+	paths []string
+	err   error
+	calls int
+}
+
+func (p *fakePicker) PickFiles(context.Context) ([]string, error) {
+	p.calls++
+	return p.paths, p.err
+}
+
+// noReferences is a conversation store whose messages reference no
+// attachment.
+type noReferences struct{ ports.ConversationStore }
+
+func (noReferences) AttachmentIDs(context.Context) ([]string, error) { return nil, nil }
+
+func pickingChat(t *testing.T, limits ports.AttachmentLimits, picker wails.FilePicker) (*wails.ChatService, *attachmentfs.Store, *[]any) {
+	t.Helper()
+	blobs := attachmentfs.New(filepath.Join(t.TempDir(), "attachments"))
+	keeper := attachment.NewKeeper(noReferences{}, blobs, func() ports.AttachmentLimits { return limits })
+	var emitted []any
+	emit := func(name string, data any) {
+		if name == wails.PickingEvent {
+			emitted = append(emitted, data)
+		}
+	}
+	settings := func() ports.Settings { return ports.Settings{Attachments: limits} }
+	svc := wails.NewChatService(nil, nil, keeper, nil, settings, wails.WithFilePicker(picker, emit))
+	return svc, blobs, &emitted
+}
+
+func TestPickFiles(t *testing.T) {
+	dir := t.TempDir()
+	png, notes, bin := filepath.Join(dir, "photo.png"), filepath.Join(dir, "notes.md"), filepath.Join(dir, "data.bin")
+	_ = os.WriteFile(png, pngBytes, 0o600)
+	_ = os.WriteFile(notes, []byte("# Notes"), 0o600)
+	_ = os.WriteFile(bin, []byte{0, 1, 2}, 0o600)
+	picker := &fakePicker{paths: []string{png, bin, notes}}
+	svc, blobs, emitted := pickingChat(t, ports.AttachmentLimits{}, picker)
+	ctx := context.Background()
+
+	results, err := svc.PickFiles(ctx, "b1", nil)
+	if err != nil || len(results) != 3 {
+		t.Fatalf("%+v, %v", results, err)
+	}
+	if results[0].Attachment == nil || results[0].Attachment.Kind != "image" || results[2].Attachment == nil ||
+		results[1].Error == nil || results[1].Error.Code != "attachment.unsupported_type" || results[1].Name != "data.bin" {
+		t.Errorf("results %+v", results)
+	}
+	if len(*emitted) != 1 {
+		t.Fatalf("emitted %v", *emitted)
+	}
+	if p, ok := (*emitted)[0].(wails.Picking); !ok || p.Batch != "b1" || strings.Join(p.Names, ",") != "photo.png,data.bin,notes.md" {
+		t.Errorf("picking %+v", (*emitted)[0])
+	}
+	if list, _ := blobs.List(ctx); len(list) != 2 {
+		t.Errorf("stored %v", list)
+	}
+
+	// Cancelled: no result, no event.
+	picker.paths = nil
+	if results, err := svc.PickFiles(ctx, "b2", nil); err != nil || len(results) != 0 || len(*emitted) != 1 {
+		t.Errorf("cancelled: %+v, %v, %v", results, err, *emitted)
+	}
+	picker.err = errors.New("no window")
+	if code, _ := sentCodeParams(t, func() error { _, err := svc.PickFiles(ctx, "b3", nil); return err }()); code != "internal" {
+		t.Errorf("dialog failure: %s", code)
+	}
+	bare := wails.NewChatService(nil, nil, nil, nil, nil)
+	if code, _ := sentCodeParams(t, func() error { _, err := bare.PickFiles(ctx, "b4", nil); return err }()); code != "internal" {
+		t.Errorf("without picker: %s", code)
+	}
+}
+
+// The ids the composer already holds count: the picked files over the
+// limit are refused one by one, in pick order.
+func TestPickFilesCountsTheAccepted(t *testing.T) {
+	dir := t.TempDir()
+	var paths []string
+	for _, n := range []string{"a.txt", "b.txt", "c.txt"} {
+		p := filepath.Join(dir, n)
+		_ = os.WriteFile(p, []byte(n), 0o600)
+		paths = append(paths, p)
+	}
+	picker := &fakePicker{paths: paths[:1]}
+	svc, _, _ := pickingChat(t, ports.AttachmentLimits{MaxCount: 2}, picker)
+	ctx := context.Background()
+	first, err := svc.PickFiles(ctx, "b1", nil)
+	if err != nil || first[0].Attachment == nil {
+		t.Fatalf("%+v, %v", first, err)
+	}
+	picker.paths = paths[1:]
+	results, err := svc.PickFiles(ctx, "b2", []string{first[0].Attachment.ID})
+	if err != nil || len(results) != 2 || results[0].Attachment == nil || results[1].Error == nil ||
+		results[1].Error.Code != "attachment.too_many" || results[1].Error.Params["count"] != "3" || results[1].Error.Params["limit"] != "2" {
+		t.Errorf("%+v, %v", results, err)
+	}
+}
+
+func TestRemoveAttachment(t *testing.T) {
+	dir := t.TempDir()
+	png := filepath.Join(dir, "photo.png")
+	_ = os.WriteFile(png, pngBytes, 0o600)
+	svc, blobs, _ := pickingChat(t, ports.AttachmentLimits{}, &fakePicker{paths: []string{png}})
+	ctx := context.Background()
+	results, err := svc.PickFiles(ctx, "b1", nil)
+	if err != nil || results[0].Attachment == nil {
+		t.Fatalf("%+v, %v", results, err)
+	}
+	id := results[0].Attachment.ID
+	if err := svc.RemoveAttachment(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := blobs.Get(ctx, id); !errors.Is(err, ports.ErrAttachmentNotFound) {
+		t.Errorf("the blob of a removed attachment: %v", err)
+	}
+	if err := svc.RemoveAttachment(ctx, id); err != nil {
+		t.Errorf("removed twice: %v", err)
+	}
+	bare := wails.NewChatService(nil, nil, nil, nil, nil)
+	if code, _ := sentCodeParams(t, bare.RemoveAttachment(ctx, id)); code != "internal" {
+		t.Errorf("without registrar: %s", code)
 	}
 }

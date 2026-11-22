@@ -29,7 +29,9 @@ func (h *held) Claim(ids []string) ([]ports.AttachmentPart, error) {
 	return out, nil
 }
 
-func (h *held) Release(_ []string, saved bool) { h.released = append(h.released, saved) }
+func (h *held) Release(_ context.Context, _ []string, saved bool) {
+	h.released = append(h.released, saved)
+}
 
 type blobs map[string][]byte
 

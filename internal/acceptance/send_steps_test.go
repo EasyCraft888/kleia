@@ -68,11 +68,15 @@ type sendWorld struct {
 	contents   map[string][]byte               // by file name
 	registered map[string]wails.AttachmentInfo // by file name
 	infos      []wails.AttachmentInfo
+	results    []wails.AttachResult
 	regErr     error
 	sendErr    error
 	opened     wails.ChatState
 	answer     *httptest.ResponseRecorder
 	strays     map[string]string // unreferenced blob id, by age
+
+	picker  scriptedPicker // the native file dialog (E17-4)
+	picking []wails.Picking
 }
 
 func newSendWorld(ctx context.Context) (*sendWorld, error) {
@@ -138,7 +142,8 @@ func (w *sendWorld) services() error {
 		return err
 	}
 	w.manager = m
-	w.chat = wails.NewChatService(m, w.db, w.keeper, w.dirs.Protected(), func() ports.Settings { return ports.Settings{Attachments: w.limits} })
+	w.chat = wails.NewChatService(m, w.db, w.keeper, w.dirs.Protected(), func() ports.Settings { return ports.Settings{Attachments: w.limits} },
+		wails.WithFilePicker(&w.picker, w.emitted))
 	return nil
 }
 
@@ -178,11 +183,32 @@ func (w *sendWorld) registerPaths(ctx context.Context, names ...string) error {
 	for i, n := range names {
 		paths[i] = filepath.Join(w.disk, n)
 	}
-	w.infos, w.regErr = w.chat.AttachPaths(ctx, paths)
-	for _, info := range w.infos {
-		w.registered[info.Name] = info
-	}
+	results, err := w.chat.AttachPaths(ctx, paths, nil)
+	w.keep(results, err)
 	return nil
+}
+
+// keep records the attachments registered by a call, and its first
+// refusal.
+func (w *sendWorld) keep(results []wails.AttachResult, err error) {
+	w.results, w.infos, w.regErr = results, nil, err
+	for _, r := range results {
+		switch {
+		case r.Attachment != nil:
+			w.infos = append(w.infos, *r.Attachment)
+			w.registered[r.Name] = *r.Attachment
+		case w.regErr == nil && r.Error != nil:
+			w.regErr = errcode.New(r.Error.Code, flattenParams(r.Error.Params)...)
+		}
+	}
+}
+
+func flattenParams(params map[string]string) []string {
+	out := make([]string, 0, 2*len(params))
+	for k, v := range params {
+		out = append(out, k, v)
+	}
+	return out
 }
 
 // register puts the files on the user's disk, then registers them by path:
@@ -737,4 +763,5 @@ func initSend(sc *godog.ScenarioContext) {
 	sc.Step(`^the blob of "([^"]+)" is removed from the store$`, func(ctx context.Context, name string) error {
 		return w.blobs.Delete(ctx, w.registered[name].ID)
 	})
+	pickSteps(sc, func() *sendWorld { return w })
 }

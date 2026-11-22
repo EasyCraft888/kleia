@@ -8,6 +8,7 @@ import (
 	"mime"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -25,10 +26,12 @@ type AttachmentInfo struct {
 	Kind      string `json:"kind"` // image, text, pdf, office, audio, video
 }
 
-// Registrar registers the attachments of a message to come
-// (attachment.Keeper).
+// Registrar registers the attachments of a message to come, gives the
+// ones registered, and frees one the user removed (attachment.Keeper).
 type Registrar interface {
 	Register(ctx context.Context, files ...attachment.File) ([]ports.AttachmentPart, error)
+	Held(ids []string) []ports.AttachmentPart
+	Unregister(ctx context.Context, id string) error
 }
 
 // pastedName names bytes the interface gave without a name, with the
@@ -69,45 +72,138 @@ func (s *ChatService) register(ctx context.Context, files ...attachment.File) ([
 	return attachmentInfos(parts), nil
 }
 
-// AttachPaths registers the files the user picked in the native dialog or
-// dropped on the window, together: one refused file refuses them all, with
-// the codes of the attachment rules (attachment.too_large,
-// attachment.unsupported_type, attachment.too_many,
+// AttachResult is the outcome of one file the user attached: its metadata
+// once registered, or the code of its refusal. Name is the file's name
+// either way.
+type AttachResult struct {
+	Name       string          `json:"name"`
+	Attachment *AttachmentInfo `json:"attachment,omitempty"`
+	Error      *ErrorPayload   `json:"error,omitempty"`
+}
+
+// AttachPaths registers the files the user dropped on the window (E17-5),
+// one by one, in order: a refused file is reported in its result and the
+// others are kept. accepted are the ids the message already holds (the
+// composer's attachments): the count and the total size include them and
+// the files kept before, so attachment.too_many and
+// attachment.message_too_large refuse the files that come after the limit.
+// A file is refused with the codes of the attachment rules
+// (attachment.too_large, attachment.unsupported_type, attachment.too_many,
 // attachment.message_too_large), a folder with attachment.is_directory, a
 // file that cannot be read (or is not a regular file) with
 // attachment.unreadable, and a file in Kleia's own folders with
-// files.protected_zone. The count and the total size are checked before
-// any file is read. The user chose these paths, so the allowed folders of
-// the files module do not apply. It returns their metadata, in order; the
-// ids go to Send.
-func (s *ChatService) AttachPaths(ctx context.Context, paths []string) ([]AttachmentInfo, error) {
+// files.protected_zone. The count and the sizes are checked before the file
+// is read. The user chose these paths, so the allowed folders of the files
+// module do not apply. The ids of the kept files go to Send.
+func (s *ChatService) AttachPaths(ctx context.Context, paths, accepted []string) ([]AttachResult, error) {
+	if s.attachments == nil {
+		return nil, fail(errors.New("chat: no attachment registrar"))
+	}
 	limits := attachment.EffectiveLimits(s.limits())
-	picked := make([]pickedFile, 0, len(paths))
-	sizes := make([]ports.AttachmentPart, 0, len(paths))
+	held := s.attachments.Held(accepted)
+	results := make([]AttachResult, 0, len(paths))
 	for _, path := range paths {
-		p, err := s.pick(path)
+		part, err := s.attachPath(ctx, limits, held, path)
+		r := AttachResult{Name: filepath.Base(path)}
 		if err != nil {
-			return nil, fail(err)
+			r.Error = payload(err)
+		} else {
+			info := attachmentInfo(part)
+			r.Attachment, r.Name = &info, part.Name
+			held = append(held, part)
 		}
-		picked = append(picked, p)
-		sizes = append(sizes, ports.AttachmentPart{Name: p.name, Size: p.size})
+		results = append(results, r)
 	}
-	if err := attachment.CheckMessage(limits, sizes); err != nil {
-		return nil, fail(fmt.Errorf("chat: %w", err))
-	}
-	files := make([]attachment.File, 0, len(picked))
-	for _, p := range picked {
-		f, err := readPicked(p, limits)
-		if err != nil {
-			return nil, fail(err)
-		}
-		files = append(files, f)
-	}
-	infos, err := s.register(ctx, files...)
+	return results, nil
+}
+
+// attachPath registers one path, checked against the attachments the
+// message holds.
+func (s *ChatService) attachPath(ctx context.Context, limits ports.AttachmentLimits, held []ports.AttachmentPart, path string) (ports.AttachmentPart, error) {
+	p, err := s.pick(path)
 	if err != nil {
-		return nil, fail(err)
+		return ports.AttachmentPart{}, err
 	}
-	return infos, nil
+	if err := checkWith(limits, held, p.name, p.size); err != nil {
+		return ports.AttachmentPart{}, err
+	}
+	f, err := readPicked(p, limits)
+	if err != nil {
+		return ports.AttachmentPart{}, err
+	}
+	// The file grew since its Stat.
+	if err := checkWith(limits, held, f.Name, int64(len(f.Data))); err != nil {
+		return ports.AttachmentPart{}, err
+	}
+	parts, err := s.attachments.Register(ctx, f)
+	if err != nil {
+		return ports.AttachmentPart{}, fmt.Errorf("chat: %w", err)
+	}
+	return parts[0], nil
+}
+
+// checkWith checks a file of size bytes added to the held attachments.
+func checkWith(limits ports.AttachmentLimits, held []ports.AttachmentPart, name string, size int64) error {
+	parts := append(slices.Clone(held), ports.AttachmentPart{Name: name, Size: size})
+	if err := attachment.CheckMessage(limits, parts); err != nil {
+		return fmt.Errorf("chat: %w", err)
+	}
+	return nil
+}
+
+// FilePicker opens the native dialog where the user picks files to attach,
+// several at once. It returns their paths; none when the user cancels.
+type FilePicker interface {
+	PickFiles(ctx context.Context) ([]string, error)
+}
+
+// PickingEvent is emitted when the user has picked files in the native
+// dialog, before they are registered: the composer shows them loading.
+const PickingEvent = "attachments:picking"
+
+// Picking is the data of PickingEvent: the files of the batch, in order.
+type Picking struct {
+	Batch string   `json:"batch"`
+	Names []string `json:"names"`
+}
+
+// PickFiles opens the native file dialog, with multiple selection, and
+// registers the files the user picked as AttachPaths does, one by one, in
+// order, against the accepted ids. The WebView never supplies the paths.
+// batch names the call in the PickingEvent emitted once the dialog closes.
+// A cancelled dialog returns no result.
+func (s *ChatService) PickFiles(ctx context.Context, batch string, accepted []string) ([]AttachResult, error) {
+	if s.picker == nil {
+		return nil, fail(errors.New("chat: no file picker"))
+	}
+	paths, err := s.picker.PickFiles(ctx)
+	if err != nil {
+		return nil, fail(fmt.Errorf("chat: file dialog: %w", err))
+	}
+	if len(paths) == 0 {
+		return []AttachResult{}, nil
+	}
+	if s.emit != nil {
+		names := make([]string, len(paths))
+		for i, p := range paths {
+			names[i] = filepath.Base(p)
+		}
+		s.emit(PickingEvent, Picking{Batch: batch, Names: names})
+	}
+	return s.AttachPaths(ctx, paths, accepted)
+}
+
+// RemoveAttachment frees an attachment the user removed from the composer
+// before sending: its bytes are deleted once nothing holds or references
+// them. An id registered by no one is a no-op.
+func (s *ChatService) RemoveAttachment(ctx context.Context, id string) error {
+	if s.attachments == nil {
+		return fail(errors.New("chat: no attachment registrar"))
+	}
+	if err := s.attachments.Unregister(ctx, id); err != nil {
+		return fail(fmt.Errorf("chat: %w", err))
+	}
+	return nil
 }
 
 // pickedFile is a path the user picked, resolved, with the size it had.
