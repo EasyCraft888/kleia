@@ -26,6 +26,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/providers/openai"
 	"github.com/easycraft/kleia/internal/modules/skills"
 	"github.com/easycraft/kleia/internal/ports"
+	"github.com/easycraft/kleia/internal/ports/incognitotest"
 	"github.com/easycraft/kleia/internal/ports/llmtest"
 	"github.com/easycraft/kleia/internal/registry"
 )
@@ -40,14 +41,15 @@ const skillsConversation = ports.ConversationID("skills")
 // security core and skills.load tool, on the store of the skillsWorld, with
 // a scripted model or a real adapter replaying recorded responses.
 type skillsAgent struct {
-	fake     *llmtest.LLM // scripted model; nil when a provider replays
-	llm      ports.LLM
-	store    *sqlite.Store
-	manager  *session.Manager
-	approver *commandtest.Approver
-	journal  *commandtest.Journal
-	rules    []ports.PermissionRule // the user's rules
-	tainted  bool                   // the conversation starts tainted
+	fake      *llmtest.LLM // scripted model; nil when a provider replays
+	llm       ports.LLM
+	store     *sqlite.Store
+	manager   *session.Manager
+	approver  *commandtest.Approver
+	journal   *commandtest.Journal
+	incognito *incognitotest.Incognito // nil unless a scenario turns incognito on (E15)
+	rules     []ports.PermissionRule   // the user's rules
+	tainted   bool                     // the conversation starts tainted
 
 	outcome error // of the last request
 
@@ -87,7 +89,7 @@ func (w *skillsWorld) start() error {
 	}
 	a.approver = &commandtest.Approver{Log: &commandtest.Log{}}
 	a.journal = &commandtest.Journal{Log: &commandtest.Log{}}
-	core, err := command.NewCore(command.Deps{Policy: rules, Approver: a.approver, Journal: a.journal})
+	core, err := command.NewCore(command.Deps{Policy: rules, Approver: a.approver, Journal: a.journal, Incognito: a.incognitoPort()})
 	if err != nil {
 		return err
 	}
@@ -373,4 +375,13 @@ func argsDigest(args string) (string, error) {
 	}
 	sum := sha256.Sum256(canonical)
 	return "sha256:" + hex.EncodeToString(sum[:]), nil
+}
+
+// incognitoPort is the incognito fake, or a nil interface when no scenario
+// turned incognito on (a typed nil would not mean "never incognito").
+func (a *skillsAgent) incognitoPort() ports.Incognito {
+	if a.incognito == nil {
+		return nil
+	}
+	return a.incognito
 }
