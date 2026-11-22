@@ -645,6 +645,16 @@
       "removeFile": "Retirer le fichier {{path}}",
       "cancel": "Annuler",
       "save": "Enregistrer"
+    },
+    "importOne": "Importer un skill",
+    "import": {
+      "title": "Importer ce skill ?",
+      "from": "Depuis {{source}}",
+      "instructions": "Instructions",
+      "files": "Fichiers",
+      "warning": "Le skill est ajouté désactivé. Lisez ses instructions : une fois activé, elles sont traitées comme un contenu externe, donc les actions qui modifient quelque chose vous sont demandées quand l’assistant l’utilise.",
+      "cancel": "Annuler",
+      "confirm": "Importer"
     }
   }
 }

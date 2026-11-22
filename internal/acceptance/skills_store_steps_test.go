@@ -12,6 +12,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/easycraft/kleia/internal/adapters/skillfs"
+	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -26,8 +27,10 @@ type skillsWorld struct {
 	store *skillfs.Store
 	err   error // outcome of the last store call
 
-	agent      skillsAgent       // the agent side (E18-3 and later)
-	extraTools []command.Handler // other tools of the registry
+	agent         skillsAgent // the agent side (E18-3 and later)
+	imports       importWorld // the import side (E18-7)
+	skillsService *wails.SkillsService
+	extraTools    []command.Handler // other tools of the registry
 }
 
 func newSkillsWorld() (*skillsWorld, error) {
@@ -126,6 +129,7 @@ func initSkillsStore(sc *godog.ScenarioContext) {
 	initSkillsAgent(sc, world)
 	initSkillsSecurity(sc, world)
 	initSkillsEditor(sc, world)
+	initSkillsImport(sc, world)
 }
 
 func initSkillsStoreWhen(sc *godog.ScenarioContext, world func() *skillsWorld) {

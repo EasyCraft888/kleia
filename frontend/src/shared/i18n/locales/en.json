@@ -645,6 +645,16 @@
       "removeFile": "Remove the file {{path}}",
       "cancel": "Cancel",
       "save": "Save"
+    },
+    "importOne": "Import a skill",
+    "import": {
+      "title": "Import this skill?",
+      "from": "From {{source}}",
+      "instructions": "Instructions",
+      "files": "Files",
+      "warning": "The skill is added disabled. Read its instructions: once enabled, they are treated as external content, so actions that change something ask you while the assistant uses it.",
+      "cancel": "Cancel",
+      "confirm": "Import"
     }
   }
 }

@@ -2,9 +2,13 @@ package wails
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"sync"
 	"time"
 
 	"github.com/easycraft/kleia/internal/domain/skill"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -32,11 +36,128 @@ type SkillView struct {
 // (skills.not_found, skills.invalid_name…).
 type SkillsService struct {
 	store ports.SkillStore
+	deps  SkillsDeps
+
+	mu      sync.Mutex
+	pending map[string]pendingImport
+}
+
+// SkillsDeps are what an import needs (E18-7); all optional for a service
+// that does not import.
+type SkillsDeps struct {
+	// Pick asks the user for a folder or an archive with the native picker;
+	// "" when the user cancels.
+	Pick func() (string, error)
+	// Read reads the files of a folder or an archive, nothing written.
+	Read func(path string) ([]ports.SkillFile, error)
+	// Name is the source an imported skill shows (the file name).
+	Name func(path string) string
+	Now  func() time.Time
+}
+
+type pendingImport struct {
+	files  []ports.SkillFile
+	source string
 }
 
 // NewSkillsService creates the service.
-func NewSkillsService(store ports.SkillStore) *SkillsService {
-	return &SkillsService{store: store}
+func NewSkillsService(store ports.SkillStore, deps ...SkillsDeps) *SkillsService {
+	s := &SkillsService{store: store, pending: map[string]pendingImport{}}
+	if len(deps) > 0 {
+		s.deps = deps[0]
+	}
+	if s.deps.Now == nil {
+		s.deps.Now = time.Now
+	}
+	return s
+}
+
+// SkillImport is the review of a skill before it is imported: what it
+// says, what it holds. Token names it for Import or Discard; it is "" when
+// the user cancelled the picker.
+type SkillImport struct {
+	Token        string   `json:"token"`
+	Source       string   `json:"source"`
+	Name         string   `json:"name"`
+	Description  string   `json:"description"`
+	Version      string   `json:"version"`
+	AllowedTools []string `json:"allowedTools"`
+	Instructions string   `json:"instructions"`
+	Files        []string `json:"files"`
+}
+
+// Review opens the native picker, reads the chosen folder or archive and
+// checks it, without writing anything. An invalid or oversized skill is
+// refused with its error code; a name already taken with skills.duplicate.
+func (s *SkillsService) Review(ctx context.Context) (SkillImport, error) {
+	if s.deps.Pick == nil || s.deps.Read == nil {
+		return SkillImport{}, fail(errcode.New(errcode.Internal))
+	}
+	path, err := s.deps.Pick()
+	if err != nil {
+		return SkillImport{}, fail(err)
+	}
+	if path == "" {
+		return SkillImport{}, nil
+	}
+	files, err := s.deps.Read(path)
+	if err != nil {
+		return SkillImport{}, fail(err)
+	}
+	pkg, err := skill.Parse(files)
+	if err != nil {
+		return SkillImport{}, fail(err)
+	}
+	if _, err := s.store.Get(ctx, pkg.Manifest.Name); err == nil {
+		return SkillImport{}, fail(errcode.New(errcode.SkillsDuplicate, "name", pkg.Manifest.Name))
+	}
+	source := path
+	if s.deps.Name != nil {
+		source = s.deps.Name(path)
+	}
+	token := newToken()
+	s.mu.Lock()
+	s.pending[token] = pendingImport{files: files, source: source}
+	s.mu.Unlock()
+	return SkillImport{
+		Token: token, Source: source,
+		Name: pkg.Manifest.Name, Description: pkg.Manifest.Description, Version: pkg.Manifest.Version,
+		AllowedTools: append([]string{}, pkg.Manifest.AllowedTools...),
+		Instructions: pkg.Instructions,
+		Files:        append([]string{skill.ManifestFile}, pkg.Paths()...),
+	}, nil
+}
+
+// Import adds the reviewed skill, disabled, with the imported origin, its
+// source and today's date. A token is used once.
+func (s *SkillsService) Import(ctx context.Context, token string) (SkillView, error) {
+	s.mu.Lock()
+	p, ok := s.pending[token]
+	delete(s.pending, token)
+	s.mu.Unlock()
+	if !ok {
+		return SkillView{}, fail(errcode.New(errcode.SkillsNotFound, "name", ""))
+	}
+	info, err := s.store.Create(ctx, ports.NewSkill{
+		Files: p.files, Origin: ports.SkillImported, Source: p.source, ImportedAt: s.deps.Now(), Enabled: false,
+	})
+	if err != nil {
+		return SkillView{}, fail(err)
+	}
+	return skillView(info), nil
+}
+
+// Discard drops a reviewed skill the user did not import.
+func (s *SkillsService) Discard(token string) {
+	s.mu.Lock()
+	delete(s.pending, token)
+	s.mu.Unlock()
+}
+
+func newToken() string {
+	var b [12]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
 
 // List returns every skill, by name.

@@ -93,6 +93,21 @@ func (d *Desktop) Bind(s Services) {
 	}
 }
 
+// PickSkillSource asks the user for a skill to import with the native
+// picker: a folder, or a zip archive (.zip, .skill). It returns "" when the
+// user cancels.
+func (d *Desktop) PickSkillSource() (string, error) {
+	path, err := d.app.Dialog.OpenFile().
+		CanChooseFiles(true).
+		CanChooseDirectories(true).
+		AddFilter("Skill", "*.zip;*.skill").
+		PromptForSingleSelection()
+	if err != nil {
+		return "", fmt.Errorf("picker: %w", err)
+	}
+	return path, nil
+}
+
 // Emit sends an event without data to the frontend.
 func (d *Desktop) Emit(name string) {
 	d.app.Event.Emit(name)

@@ -1,4 +1,4 @@
-import { Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { FolderInput, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
@@ -7,12 +7,13 @@ import { Button } from '@/shared/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/shared/ui/dialog'
 import { Switch } from '@/shared/ui/switch'
-import type { Skill } from '../api/skills'
+import { discardImport, importSkill, reviewImport, type Skill, type SkillImport } from '../api/skills'
 import { useSkills } from '../model/useSkills'
+import { ImportReview } from './ImportReview'
 import { SkillEditor } from './SkillEditor'
 
 export interface SkillsSectionProps {
-  /** More actions next to "Create a skill" (import…). */
+  /** More actions next to "Create a skill" and "Import a skill". */
   actions?: ReactNode
 }
 
@@ -31,6 +32,27 @@ export function SkillsSection({ actions }: SkillsSectionProps) {
   const [pending, setPending] = useState<Skill | undefined>(undefined)
   // The skill in the editor: undefined when closed, '' for a new one.
   const [editing, setEditing] = useState<string | undefined>(undefined)
+  const [review, setReview] = useState<SkillImport | undefined>(undefined)
+  const [importError, setImportError] = useState<unknown>(undefined)
+
+  const startImport = () => {
+    setImportError(undefined)
+    reviewImport()
+      .then((r) => {
+        if (r.token !== '') {
+          setReview(r)
+        }
+      })
+      .catch(setImportError)
+  }
+  const confirmImport = (token: string) => {
+    setReview(undefined)
+    importSkill(token).catch(setImportError).finally(reload)
+  }
+  const cancelImport = (token: string) => {
+    setReview(undefined)
+    void discardImport(token).catch(() => undefined)
+  }
 
   const toolbar = (
     <div className="flex gap-2">
@@ -44,6 +66,10 @@ export function SkillsSection({ actions }: SkillsSectionProps) {
         <Plus aria-hidden className="size-3.5" />
         {t('skills.create')}
       </Button>
+      <Button size="sm" variant="secondary" onClick={startImport}>
+        <FolderInput aria-hidden className="size-3.5" />
+        {t('skills.importOne')}
+      </Button>
       {actions}
     </div>
   )
@@ -51,9 +77,9 @@ export function SkillsSection({ actions }: SkillsSectionProps) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-muted-foreground">{t('skills.hint')}</p>
-      {error !== undefined && (
+      {(importError ?? error) !== undefined && (
         <p className="text-primary">
-          <ErrorMessage error={error} />
+          <ErrorMessage error={importError ?? error} />
         </p>
       )}
       {skills?.length === 0 && (
@@ -86,6 +112,17 @@ export function SkillsSection({ actions }: SkillsSectionProps) {
             ))}
           </ul>
         </>
+      )}
+      {review !== undefined && (
+        <ImportReview
+          review={review}
+          onImport={() => {
+            confirmImport(review.token)
+          }}
+          onCancel={() => {
+            cancelImport(review.token)
+          }}
+        />
       )}
       {editing !== undefined && (
         <SkillEditor

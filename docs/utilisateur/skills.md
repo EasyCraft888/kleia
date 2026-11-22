@@ -44,6 +44,24 @@ The pencil of a skill opens the same form to edit it; renaming it renames
 its folder. When Kleia refuses a skill (a name already taken, a missing
 description, instructions too long), the reason shows under the field.
 
+## Import a skill
+
+**Import a skill** opens your system's file picker: choose a skill's folder
+(the one holding `SKILL.md`) or a zip archive (`.zip`, `.skill`). Skills
+written for Claude in the Agent Skills format work as they are, as long as
+they hold only text: a skill that ships scripts or binaries is refused.
+
+Before anything is added, Kleia shows the skill: its name, version and
+description, its instructions in full and the list of its files. Read the
+instructions: they are what the assistant will follow. **Import** adds the
+skill, **disabled**; nothing is written if you cancel. An invalid or too
+large skill is refused with the reason, and nothing is written.
+
+An imported skill shows where it came from and when. It stays external
+content even once you enable it: in a conversation where the assistant
+uses it, every action that changes something asks you first, whatever the
+skill says. To trust a skill fully, create your own with its text.
+
 ## Enable, disable and delete
 
 The switch of a skill enables or disables it, from your next message: a

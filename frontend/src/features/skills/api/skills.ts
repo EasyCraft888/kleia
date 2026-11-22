@@ -82,3 +82,31 @@ export async function getSkill(name: string): Promise<SkillContent> {
 export async function saveSkill(original: string, draft: SkillDraftInput): Promise<Skill> {
   return fromView(await SkillsService.Save(original, draft))
 }
+
+/** A skill reviewed before import; token is '' when the user cancelled the picker. */
+export interface SkillImport {
+  token: string
+  source: string
+  name: string
+  description: string
+  version: string
+  allowedTools: readonly string[]
+  instructions: string
+  files: readonly string[]
+}
+
+/** Opens the native picker and reads the chosen skill, nothing written. */
+export async function reviewImport(): Promise<SkillImport> {
+  const r = await SkillsService.Review()
+  return { ...r, allowedTools: r.allowedTools ?? [], files: r.files ?? [] }
+}
+
+/** Adds the reviewed skill, disabled. */
+export async function importSkill(token: string): Promise<void> {
+  await SkillsService.Import(token)
+}
+
+/** Drops a reviewed skill the user did not import. */
+export async function discardImport(token: string): Promise<void> {
+  await SkillsService.Discard(token)
+}

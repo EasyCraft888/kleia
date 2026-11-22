@@ -67,3 +67,25 @@ func TestSkillsServiceSave(t *testing.T) {
 		t.Fatal("unknown original")
 	}
 }
+
+func TestSkillsServiceImportEdges(t *testing.T) {
+	ctx := context.Background()
+	store := skillfs.New(skillfs.Deps{Dir: filepath.Join(t.TempDir(), "skills")})
+	if _, err := NewSkillsService(store).Review(ctx); err == nil {
+		t.Fatal("no picker: internal")
+	}
+	s := NewSkillsService(store, SkillsDeps{
+		Pick: func() (string, error) { return "x", nil },
+		Read: func(string) ([]ports.SkillFile, error) {
+			return []ports.SkillFile{{Path: "SKILL.md", Content: []byte("---\nname: a\ndescription: d\n---\nx\n")}}, nil
+		},
+	})
+	r, err := s.Review(ctx)
+	if err != nil || r.Source != "x" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	s.Discard(r.Token)
+	if _, err := s.Import(ctx, r.Token); err == nil {
+		t.Fatal("a discarded token cannot import")
+	}
+}
