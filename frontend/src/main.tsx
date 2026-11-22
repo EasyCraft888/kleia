@@ -6,7 +6,7 @@ import '@/shared/ui/theme/theme.css'
 
 const root = document.getElementById('root')
 if (root === null) {
-  throw new Error('élément #root introuvable')
+  throw new Error('#root element not found')
 }
 
 followIncognitoLogs()

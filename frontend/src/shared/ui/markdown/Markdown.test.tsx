@@ -12,59 +12,60 @@ function render(source: string, props: Partial<MarkdownProps> = {}): string {
 }
 
 describe('Markdown', () => {
-  it('rend le GFM : tableaux, listes de tâches, texte barré', () => {
-    const html = render('| a | b |\n| - | - |\n| 1 | 2 |\n\n- [x] fait\n\n~~non~~')
+  it('renders GFM: tables, task lists, strikethrough', () => {
+    const html = render('| a | b |\n| - | - |\n| 1 | 2 |\n\n- [x] done\n\n~~no~~')
     expect(html).toContain('<table>')
     expect(html).toContain('type="checkbox"')
-    expect(html).toContain('<del>non</del>')
+    expect(html).toContain('<del>no</del>')
   })
 
-  it("affiche le HTML brut comme du texte, sans l'interpréter", () => {
-    const html = render('avant <script>alert(1)</script> <img src=x onerror=alert(1)> après')
+  it("shows raw HTML as text, without interpreting it", () => {
+    const html = render('before <script>alert(1)</script> <img src=x onerror=alert(1)> after')
     expect(html).not.toContain('<script')
     expect(html).not.toContain('<img')
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
   })
 
-  it('neutralise les URL dangereuses', () => {
-    const html = render('[clic](javascript:alert(1)) [data](data:text/html,x)')
+  it('neutralises dangerous URLs', () => {
+    const html = render('[click](javascript:alert(1)) [data](data:text/html,x)')
     expect(html).not.toContain('javascript:')
     expect(html).not.toContain('data:')
   })
 
-  it("garde l'adresse des liens sûrs", () => {
+  it("keeps the address of safe links", () => {
     expect(render('[site](https://example.com)')).toContain('href="https://example.com"')
   })
 
-  it("ne charge aucune image distante sans résolveur", () => {
-    const html = render('![suivi](https://evil.example/p.png?secret=1)')
+  it("loads no remote image without a resolver", () => {
+    const html = render('![tracker](https://evil.example/p.png?secret=1)')
     expect(html).not.toContain('<img')
-    expect(html).toContain('[image: suivi]')
+    expect(html).toContain('[image: tracker]')
   })
 
-  it("n'affiche que les images acceptées par le résolveur", () => {
+  it("only shows the images accepted by the resolver", () => {
     const resolveImage = (src: string) => (src === 'capture.png' ? '/assets/capture.png' : undefined)
     expect(render('![a](capture.png)', { resolveImage })).toContain('<img src="/assets/capture.png" alt="a"/>')
     expect(render('![b](https://x.example/b.png)', { resolveImage })).not.toContain('<img')
   })
 
-  it("n'ajoute des identifiants aux titres que sur demande", () => {
-    expect(render('## Règles')).toBe('<div class="md"><h2>Règles</h2></div>')
-    const html = render('# Budget\n\n## Budget\n\n## `code` et *gras*', { headingIds: true })
+  it("only adds heading identifiers on request", () => {
+    expect(render('## Rules')).toBe('<div class="md"><h2>Rules</h2></div>')
+    const html = render('# Budget\n\n## Budget\n\n## `code` and *bold*', { headingIds: true })
     expect(html).toContain('<h1 id="budget">')
     expect(html).toContain('<h2 id="budget-1">')
-    expect(html).toContain('<h2 id="code-et-gras">')
+    expect(html).toContain('<h2 id="code-and-bold">')
   })
 })
 
 describe('slugify', () => {
-  // Identifiants produits par VitePress sur le site de documentation.
+  // Identifiers produced by VitePress on the documentation site.
   it.each([
-    ['Fournisseurs de modèles', 'fournisseurs-de-modeles'],
-    ["Boucle de l'agent", 'boucle-de-l-agent'],
-    ['5. Boucle de validation', '_5-boucle-de-validation'],
-    ['Principe des outils locaux avec un modèle distant', 'principe-des-outils-locaux-avec-un-modele-distant'],
-    ['Contrat du port LLM', 'contrat-du-port-llm'],
+    ['Model providers', 'model-providers'],
+    ['Résumé of the model', 'resume-of-the-model'],
+    ["The agent's loop", 'the-agent-s-loop'],
+    ['5. Approval loop', '_5-approval-loop'],
+    ['Local tools with a remote model', 'local-tools-with-a-remote-model'],
+    ['LLM port contract', 'llm-port-contract'],
   ])('%s → %s', (title, slug) => {
     expect(slugify(title)).toBe(slug)
   })

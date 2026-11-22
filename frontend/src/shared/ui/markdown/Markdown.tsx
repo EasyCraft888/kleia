@@ -6,27 +6,27 @@ import { rehypeHeadingIds } from './headingIds'
 import './markdown.css'
 
 export interface MarkdownProps {
-  /** Texte Markdown (GFM). Il peut venir du modèle : il n'est jamais fiable. */
+  /** Markdown text (GFM). It may come from the model: it is never trusted. */
   children: string
   /**
-   * Appelé à chaque clic sur un lien, à la place de la navigation : un lien
-   * ne doit jamais charger une page dans le WebView de l'application.
+   * Called on every link click, in place of navigation: a link must never
+   * load a page in the application's WebView.
    */
   onOpenLink: (href: string) => void
   /**
-   * Renvoie l'URL à afficher pour une image de confiance (ressource
-   * embarquée), ou undefined pour la bloquer. Sans résolveur, aucune image
-   * n'est chargée : une image distante peut exfiltrer des données par son URL.
+   * Returns the URL to display for a trusted image (bundled resource), or
+   * undefined to block it. Without a resolver no image is loaded: a remote
+   * image can exfiltrate data through its URL.
    */
   resolveImage?: (src: string) => string | undefined
-  /** Ajoute aux titres des identifiants au format VitePress (ancres). */
+  /** Adds VitePress-style identifiers (anchors) to headings. */
   headingIds?: boolean
 }
 
 /**
- * Lecteur Markdown commun (réponses du modèle, aide, notes). Sûr par défaut :
- * pas de HTML brut, URL dangereuses neutralisées, pas d'image distante,
- * aucun lien ne navigue tout seul. Voir l'ADR 0006.
+ * Shared Markdown reader (model answers, help, notes). Safe by default:
+ * no raw HTML, dangerous URLs neutralised, no remote image, no link
+ * navigates on its own. See ADR 0006.
  */
 export const Markdown = memo(function Markdown({
   children,

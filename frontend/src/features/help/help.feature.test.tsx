@@ -4,8 +4,9 @@ import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { expect, vi } from 'vitest'
 import { renderInLocale } from '@/shared/i18n/testing'
 import { HelpPanel } from './components/HelpPanel'
+import { buildPages, pages } from './model/pages'
 
-const feature = await loadFeature('./aide.feature', { language: 'fr' })
+const feature = await loadFeature('./help.feature')
 
 describeFeature(feature, ({ BeforeEachScenario, AfterEachScenario, Scenario }) => {
   let user: UserEvent
@@ -17,49 +18,74 @@ describeFeature(feature, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
     vi.restoreAllMocks()
   })
 
-  const sommaire = () => screen.getByRole('navigation', { name: "Sommaire de l'aide" })
+  const contents = () => screen.getByRole('navigation', { name: 'Help contents' })
 
-  Scenario('ouvrir une page depuis le sommaire', ({ Given, When, Then, And }) => {
-    Given("l'aide est ouverte sur la page d'accueil", () => {
-      renderInLocale(<HelpPanel />, 'fr')
-      expect(screen.getByRole('heading', { level: 1, name: 'Bienvenue dans Kleia' })).toBeVisible()
+  Scenario('open a page from the table of contents', ({ Given, When, Then, And }) => {
+    Given('the help is open on the home page', () => {
+      renderInLocale(<HelpPanel />, 'en')
+      expect(screen.getByRole('heading', { level: 1, name: 'Welcome to Kleia' })).toBeVisible()
     })
-    When('je choisis « Valider les actions » dans le sommaire', async () => {
-      await user.click(within(sommaire()).getByRole('button', { name: 'Valider les actions' }))
+    When('I choose "Validating actions" in the table of contents', async () => {
+      await user.click(within(contents()).getByRole('button', { name: 'Validating actions' }))
     })
-    Then('la page « Valider les actions » est affichée', () => {
-      expect(screen.getByRole('heading', { level: 1, name: 'Valider les actions' })).toBeVisible()
+    Then('the page "Validating actions" is displayed', () => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Validating actions' })).toBeVisible()
     })
-    And('« Valider les actions » est la page courante du sommaire', () => {
-      expect(within(sommaire()).getByRole('button', { name: 'Valider les actions' })).toHaveAttribute(
+    And('"Validating actions" is the current page of the table of contents', () => {
+      expect(within(contents()).getByRole('button', { name: 'Validating actions' })).toHaveAttribute(
         'aria-current',
         'page',
       )
     })
   })
 
-  Scenario("suivre un lien vers la section d'une autre page", ({ Given, When, Then, And }) => {
-    // Vitest efface l'historique des mocks après chaque test, donc après
-    // chaque étape : les éléments amenés à l'écran sont notés à part.
+  Scenario('follow a link to a section of another page', ({ Given, When, Then, And }) => {
+    // Vitest clears mock history after each test, hence after each step:
+    // the elements scrolled into view are recorded separately.
     const scrolled: Element[] = []
 
-    Given("l'aide est ouverte sur la page d'accueil", () => {
+    Given('the help is open on the home page', () => {
       vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
         scrolled.push(this)
       })
-      renderInLocale(<HelpPanel />, 'fr')
-      expect(screen.getByRole('heading', { level: 1, name: 'Bienvenue dans Kleia' })).toBeVisible()
+      renderInLocale(<HelpPanel />, 'en')
+      expect(screen.getByRole('heading', { level: 1, name: 'Welcome to Kleia' })).toBeVisible()
     })
-    When('je clique sur le lien « Configuration »', async () => {
+    When('I click the link "Configuration"', async () => {
       await user.click(screen.getByRole('link', { name: 'Configuration' }))
     })
-    Then('la page « Configuration » est affichée', () => {
+    Then('the page "Configuration" is displayed', () => {
       expect(screen.getByRole('heading', { level: 1, name: 'Configuration' })).toBeVisible()
     })
-    And("la section « Fournisseurs de modèles » est amenée à l'écran", () => {
-      const section = screen.getByRole('heading', { level: 2, name: 'Fournisseurs de modèles' })
+    And('the section "Model providers" is scrolled into view', () => {
+      const section = screen.getByRole('heading', { level: 2, name: 'Model providers' })
       expect(scrolled).toHaveLength(1)
       expect(scrolled[0]).toBe(section)
+    })
+  })
+
+  Scenario('the guide follows the interface language', ({ Given, Then }) => {
+    Given('the help is rendered in French', () => {
+      renderInLocale(<HelpPanel />, 'fr')
+    })
+    Then('the home page is displayed in French', () => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Bienvenue dans Kleia' })).toBeVisible()
+    })
+  })
+
+  Scenario('a page without translation is shown in English', ({ Given, Then }) => {
+    let french: ReturnType<typeof buildPages>
+
+    Given('the French guide has no translation of the "validation" page', () => {
+      const source = new Map(pages.map((page) => [page.slug, page.content]))
+      const translation = new Map(source)
+      translation.delete('validation')
+      french = buildPages(['index', 'validation'], 'fr', { en: source, fr: translation })
+    })
+    Then('the "validation" page of the French guide is the English one', () => {
+      const page = french.find((entry) => entry.slug === 'validation')
+      expect(page?.locale).toBe('en')
+      expect(page?.title).toBe('Validating actions')
     })
   })
 })

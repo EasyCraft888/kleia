@@ -1,6 +1,6 @@
-// Préparation des tests de l'interface (projet Vitest « interface », jsdom).
-// Ce fichier vit hors de src/ : il n'appartient à aucune couche de
-// l'architecture par features (règle kleia/feature-boundaries).
+// Setup of the interface tests (Vitest "interface" project, jsdom).
+// This file lives outside src/: it belongs to no layer of the feature
+// architecture (kleia/feature-boundaries rule).
 import '@testing-library/jest-dom/vitest'
 import { setVitestCucumberConfiguration } from '@amiceli/vitest-cucumber'
 import { cleanup } from '@testing-library/react'
@@ -8,19 +8,18 @@ import { afterEach, vi } from 'vitest'
 
 // .feature files are written in English (ADR 0008). vitest-cucumber ignores
 // the "# language:" header (a comment for editors): the language is set here
-// once for all tests. Features still in French (until E14) pass
-// `{ language: 'fr' }` to loadFeature.
+// once for all tests.
 setVitestCucumberConfiguration({ language: 'en', predefinedSteps: [], mappedExamples: {} })
 
-// jsdom ne fait aucune mise en page : scrollIntoView n'existe pas. Les tests
-// qui en dépendent l'espionnent avec vi.spyOn.
+// jsdom does no layout: scrollIntoView does not exist. Tests that depend on
+// it spy on it with vi.spyOn.
 if (typeof Element.prototype.scrollIntoView !== 'function') {
   Element.prototype.scrollIntoView = () => undefined
 }
 
-// Avec vitest-cucumber, un scénario est une suite et chaque étape un test :
-// le rendu doit survivre d'une étape à l'autre. Dans un *.feature.test.tsx,
-// on ne démonte donc qu'après la dernière étape du scénario.
+// With vitest-cucumber a scenario is a suite and each step a test: the
+// render must survive from one step to the next. In a *.feature.test.tsx we
+// therefore unmount only after the last step of the scenario.
 afterEach(({ task }) => {
   const gherkin = /\.feature\.test\.tsx?$/.test(task.file.name)
   if (gherkin && task.suite?.tasks.at(-1) !== task) {
@@ -37,10 +36,10 @@ if (typeof globalThis.ResizeObserver !== 'function') {
       // jsdom does no layout: nothing to observe.
     }
     unobserve(): void {
-      // idem
+      // same
     }
     disconnect(): void {
-      // idem
+      // same
     }
   }
 }

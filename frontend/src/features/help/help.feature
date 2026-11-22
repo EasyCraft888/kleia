@@ -1,18 +1,27 @@
-# language: fr
-@E5T-9
-Fonctionnalité: Navigation dans l'aide
-  Le guide utilisateur est embarqué dans l'application (ADR 0006) : on y
-  navigue par le sommaire et par les liens entre pages, sans jamais quitter
-  l'application.
+# language: en
+@E5T-9 @E14-5
+Feature: Help navigation
+  The user guide is embedded in the application (ADR 0006): it is navigated
+  through the table of contents and through links between pages, without ever
+  leaving the application. It is shown in the interface language, with the
+  English page when a page has no translation (ADR 0040).
 
-  Scénario: ouvrir une page depuis le sommaire
-    Étant donné que l'aide est ouverte sur la page d'accueil
-    Quand je choisis « Valider les actions » dans le sommaire
-    Alors la page « Valider les actions » est affichée
-    Et « Valider les actions » est la page courante du sommaire
+  Scenario: open a page from the table of contents
+    Given the help is open on the home page
+    When I choose "Validating actions" in the table of contents
+    Then the page "Validating actions" is displayed
+    And "Validating actions" is the current page of the table of contents
 
-  Scénario: suivre un lien vers la section d'une autre page
-    Étant donné que l'aide est ouverte sur la page d'accueil
-    Quand je clique sur le lien « Configuration »
-    Alors la page « Configuration » est affichée
-    Et la section « Fournisseurs de modèles » est amenée à l'écran
+  Scenario: follow a link to a section of another page
+    Given the help is open on the home page
+    When I click the link "Configuration"
+    Then the page "Configuration" is displayed
+    And the section "Model providers" is scrolled into view
+
+  Scenario: the guide follows the interface language
+    Given the help is rendered in French
+    Then the home page is displayed in French
+
+  Scenario: a page without translation is shown in English
+    Given the French guide has no translation of the "validation" page
+    Then the "validation" page of the French guide is the English one

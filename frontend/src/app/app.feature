@@ -1,10 +1,10 @@
-# language: fr
+# language: en
 @E5T-9
-Fonctionnalité: Démarrage de l'application
-  En attendant le shell de l'interface (E7), l'aide occupe la fenêtre.
+Feature: Application start
+  Until the interface shell (E7), the help fills the window.
 
-  Scénario: l'application démarre sur l'aide
-    Étant donné que l'application vient de démarrer
-    Alors la zone principale est affichée
-    Et le sommaire de l'aide est affiché
-    Et la page d'accueil du guide est ouverte
+  Scenario: the application starts on the help
+    Given the application has just started
+    Then the main area is displayed
+    And the help contents are displayed
+    And the home page of the guide is open

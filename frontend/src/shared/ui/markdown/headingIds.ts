@@ -18,7 +18,7 @@ function textOf(nodes: readonly ElementContent[]): string {
     .join('')
 }
 
-/** Plugin rehype : donne à chaque titre un identifiant au format VitePress. */
+/** Rehype plugin: gives every heading a VitePress-style identifier. */
 export function rehypeHeadingIds() {
   return (tree: Root): void => {
     const slug = createSlugger()

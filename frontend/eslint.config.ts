@@ -28,7 +28,7 @@ export default defineConfig(
       },
     },
     rules: {
-      // Aucun any, ni explicite ni introduit par une valeur non typée.
+      // No any, neither explicit nor introduced by an untyped value.
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unsafe-argument': 'error',
       '@typescript-eslint/no-unsafe-assignment': 'error',
@@ -40,7 +40,7 @@ export default defineConfig(
     linterOptions: { reportUnusedDisableDirectives: 'error' },
   },
   {
-    // Architecture par features : app → features → shared, bindings dans api/ uniquement.
+    // Feature architecture: app → features → shared, bindings only inside api/.
     files: ['src/**/*.{ts,tsx}'],
     plugins: { kleia: { rules: { 'feature-boundaries': featureBoundaries, 'no-literal-ui-text': noLiteralUiText } } },
     rules: {

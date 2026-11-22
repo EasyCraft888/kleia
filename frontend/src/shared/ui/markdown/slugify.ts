@@ -1,7 +1,7 @@
-// Même règle que VitePress (@mdit-vue/shared) : une ancre `page#section`
-// désigne la même section sur le site de documentation et dans l'application.
+// Same rule as VitePress (@mdit-vue/shared): a `page#section` anchor
+// points to the same section on the documentation site and in the application.
 
-/* eslint-disable no-control-regex -- les caractères de contrôle sont retirés exprès */
+/* eslint-disable no-control-regex -- control characters are removed on purpose */
 const rControl = /[\u0000-\u001f]/g
 /* eslint-enable no-control-regex */
 const rSpecial = /[\s~`!@#$%^&*()\-_+=[\]{}|\\;:"'“”‘’<>,.?/]+/g
@@ -20,8 +20,8 @@ export function slugify(text: string): string {
 }
 
 /**
- * Rend les identifiants uniques dans un document, comme markdown-it-anchor :
- * le deuxième « Budget » devient « budget-1 », le troisième « budget-2 ».
+ * Makes identifiers unique within a document, like markdown-it-anchor: the
+ * second "Budget" becomes "budget-1", the third "budget-2".
  */
 export function createSlugger(): (text: string) => string {
   const seen = new Set<string>()
