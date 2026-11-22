@@ -17,5 +17,6 @@ déclare « remplacée ».
 | [0009](0009-generated-forms-json-schema.md) | Generated forms from JSON Schema | Accepted |
 | [0010](0010-i18n-library.md) | i18next for the interface translations | Accepted |
 | [0013](0013-plugin-archive.md) | Plugin archive format | Accepted |
+| [0014](0014-wasm-host-abi.md) | Wasm host ABI | Accepted |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.

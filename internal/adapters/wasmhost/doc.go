@@ -1,3 +1,6 @@
-// Package wasmhost runs WebAssembly modules in a sandbox that provides no
-// host functions, no WASI, and no sockets.
+// Package wasmhost runs WebAssembly modules.
+//
+// Sandbox (ports.WasmSandbox) provides no host functions, no WASI and no
+// sockets. Host (ports.WasmHost) links kleia.mcp when the accepted capability
+// set contains "modules" (ADR 0014).
 package wasmhost

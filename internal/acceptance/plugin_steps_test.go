@@ -13,6 +13,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/plugins/manifest"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // pluginWorld builds a plugin archive in memory and opens it. The bytes stored
@@ -131,9 +132,19 @@ func (w *pluginWorld) open() error {
 
 func initPlugins(sc *godog.ScenarioContext) {
 	var w *pluginWorld
+	var hw *hostWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		w = &pluginWorld{}
+		hw = &hostWorld{}
 		return ctx, nil
+	})
+	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+		if hw != nil && hw.plugin != nil {
+			if cerr := hw.plugin.Close(context.Background()); err == nil {
+				err = cerr
+			}
+		}
+		return ctx, err
 	})
 
 	sc.Step(`^a wasm plugin archive "([^"]*)" with empty capabilities, empty domains, a supported configuration schema and the module "([^"]*)"$`, func(id, module string) {
@@ -212,5 +223,110 @@ func initPlugins(sc *godog.ScenarioContext) {
 			return fmt.Errorf("archive error %w, want %s=%s", w.openErr, key, value)
 		}
 		return nil
+	})
+
+	sc.Step(`^a wasm plugin "([^"]*)" exporting the tool "([^"]*)"$`, func(id, tool string) error {
+		return hw.setGuest(id, "forecast", tool, nil, nil)
+	})
+	sc.Step(`^a wasm plugin "([^"]*)" that calls the module tool "([^"]*)"$`, func(id, tool string) error {
+		return hw.setGuest(id, "call", tool, []string{"modules"}, []string{tool})
+	})
+	sc.Step(`^a wasm plugin "([^"]*)" that calls the module tool "([^"]*)" and may call "([^"]*)"$`, func(id, called, accepted string) error {
+		return hw.setGuest(id, "call", called, []string{"modules"}, []string{accepted})
+	})
+	sc.Step(`^a wasm plugin "([^"]*)" that imports kleia\.mcp without the capability "([^"]*)"$`, func(id, _ string) error {
+		return hw.setGuest(id, "import", "forecast", nil, nil)
+	})
+	sc.Step(`^the tool "([^"]*)" is forbidden$`, func(tool string) {
+		hw.allow(tool, ports.LevelForbidden)
+	})
+	sc.Step(`^the tool "([^"]*)" is allowed$`, func(tool string) {
+		hw.allow(tool, ports.LevelAuto)
+	})
+	sc.Step(`^a module tool "([^"]*)" is registered$`, func(name string) error {
+		return hw.register(name)
+	})
+	sc.Step(`^the model calls "([^"]*)"$`, func(name string) error {
+		return hw.call(name, "")
+	})
+	sc.Step(`^the model calls "([^"]*)" as the agent "([^"]*)"$`, func(name, agent string) error {
+		return hw.call(name, agent)
+	})
+	sc.Step(`^the plugin is started$`, func() error {
+		_ = hw.start()
+		return nil
+	})
+	sc.Step(`^the journal records "([^"]*)" as "([^"]*)" and "([^"]*)"$`, func(tool, decision, outcome string) error {
+		return hw.journalEntry(tool, decision, outcome)
+	})
+	sc.Step(`^the guest was not entered$`, func() error {
+		if hw.exchanges != hw.before {
+			return fmt.Errorf("guest was entered %d times", hw.exchanges-hw.before)
+		}
+		return nil
+	})
+	sc.Step(`^the model receives "([^"]*)"$`, func(text string) error {
+		if hw.callErr != nil {
+			return hw.callErr
+		}
+		if hw.result.Text() != text {
+			return fmt.Errorf("model received %q", hw.result.Text())
+		}
+		return nil
+	})
+	sc.Step(`^the command "([^"]*)" ran$`, func(name string) error {
+		h := hw.handlers[name]
+		if h == nil || len(h.Calls()) == 0 {
+			return fmt.Errorf("command %s did not run", name)
+		}
+		return nil
+	})
+	sc.Step(`^the command "([^"]*)" did not run$`, func(name string) error {
+		if h := hw.handlers[name]; h != nil && len(h.Calls()) != 0 {
+			return fmt.Errorf("command %s ran", name)
+		}
+		for _, e := range hw.journal.Entries() {
+			if e.Tool == name {
+				return fmt.Errorf("journal recorded %s", name)
+			}
+		}
+		return nil
+	})
+	sc.Step(`^the call chain of "([^"]*)" ends with the plugin "([^"]*)"$`, func(tool, id string) error {
+		chain, err := hw.chain(tool)
+		if err != nil {
+			return err
+		}
+		if len(chain) == 0 || chain[len(chain)-1].Kind != ports.CallerPlugin || chain[len(chain)-1].ID != id {
+			return fmt.Errorf("chain ends with %+v", chain)
+		}
+		return nil
+	})
+	sc.Step(`^the call chain of "([^"]*)" keeps the agent "([^"]*)"$`, func(tool, id string) error {
+		chain, err := hw.chain(tool)
+		if err != nil {
+			return err
+		}
+		for _, caller := range chain[:len(chain)-1] {
+			if caller.Kind == ports.CallerAgent && caller.ID == id {
+				return nil
+			}
+		}
+		return fmt.Errorf("chain %+v has no agent %s before the plugin", chain, id)
+	})
+	sc.Step(`^the call chain of "([^"]*)" does not name "([^"]*)"$`, func(tool, id string) error {
+		chain, err := hw.chain(tool)
+		if err != nil {
+			return err
+		}
+		for _, caller := range chain {
+			if caller.ID == id {
+				return fmt.Errorf("chain names %s: %+v", id, chain)
+			}
+		}
+		return nil
+	})
+	sc.Step(`^the plugin fails to instantiate with an unresolved import$`, func() error {
+		return unresolved(hw.startErr)
 	})
 }

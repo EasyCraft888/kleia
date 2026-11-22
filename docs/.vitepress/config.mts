@@ -86,6 +86,7 @@ export default withMermaid(
               { text: '0009 – Generated forms from JSON Schema', link: '/adr/0009-generated-forms-json-schema' },
               { text: '0010 – i18next for translations', link: '/adr/0010-i18n-library' },
               { text: '0013 – Plugin archive format', link: '/adr/0013-plugin-archive' },
+              { text: '0014 – Wasm host ABI', link: '/adr/0014-wasm-host-abi' },
             ],
           },
         ],
