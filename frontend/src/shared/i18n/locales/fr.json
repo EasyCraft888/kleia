@@ -84,6 +84,15 @@
       "duplicate_server": "Un serveur a déjà l’identifiant « {{id}} ».",
       "unknown_server": "Le serveur « {{id}} » n’existe plus.",
       "missing_secret": "Le secret « {{name}} » n’a pas de valeur."
+    },
+    "skills": {
+      "not_found": "Le skill « {{name}} » n’existe plus.",
+      "duplicate": "Un skill s’appelle déjà « {{name}} ».",
+      "invalid_name": "« {{name}} » n’est pas un nom de skill valide : utilisez de 1 à 64 lettres minuscules, chiffres et tirets.",
+      "missing_manifest": "Ce n’est pas un skill : il n’a pas de fichier SKILL.md à sa racine.",
+      "invalid_manifest": "Le skill est invalide : vérifiez son champ {{field}}.",
+      "invalid_file": "Le fichier « {{path}} » ne peut pas faire partie d’un skill : seuls les fichiers texte (.md, .txt, .json, .yaml, .yml, .csv, .tsv) sont acceptés.",
+      "too_large": "Le skill est trop volumineux (limite {{limit}} dépassée)."
     }
   },
   "shell": {

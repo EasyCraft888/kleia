@@ -60,6 +60,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initTasks(sc)
 	initMCP(sc)
 	initNotes(sc)
+	initSkillsStore(sc)
 }
 
 func TestFeatures(t *testing.T) {

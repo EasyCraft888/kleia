@@ -244,6 +244,31 @@ restarts the changed servers only), and every status change emits
 `field`, `mcp.duplicate_server`, `mcp.unknown_server`,
 `mcp.missing_secret`, `settings.keychain_unavailable`).
 
+## Skills
+
+A skill is a folder of instructions and text resources the assistant loads
+on demand ([ADR 0017](../adr/0017-skills.md)): a `SKILL.md` whose YAML front
+matter gives `name`, `description`, and optionally `version` and
+`allowed-tools`, then the instructions in Markdown.
+
+- `internal/domain/skill` is the format: `Parse` checks the files of a
+  skill (names, front matter, allowed resource types, limits) and returns
+  it, or an error code: `skills.invalid_name` (`name`),
+  `skills.missing_manifest`, `skills.invalid_manifest` (`field`),
+  `skills.invalid_file` (`path`), `skills.too_large` (`limit`, `path`). It
+  reads no disk.
+- `ports.SkillStore` (`List`, `Get`, `Create`, `Update`, `Delete`,
+  `SetEnabled`) is the port; its refusals add `skills.not_found` and
+  `skills.duplicate` (`name`).
+- `internal/adapters/skillfs` keeps one folder per skill in `skills/`
+  under `appdirs.Dirs.Data` (a protected zone of the files module), and
+  Kleia's state (`enabled`, `origin`, `source`, `imported_at`) in
+  `skills/state.json`, never in the user's `SKILL.md`. Every call rereads
+  the folder; a folder that breaks the format is not listed; a folder
+  without state counts as imported and disabled. A skill is written to a
+  hidden temporary folder then renamed, and an update swaps the old folder
+  for the new one (a new name in the manifest renames it).
+
 ## Frontend par features
 
 `frontend/src` est découpé en `app/` (shell et composition), `features/<nom>/`
