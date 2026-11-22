@@ -1,0 +1,127 @@
+package attachmentfs_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+func TestPutGetDelete(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "attachments")
+	s := attachmentfs.New(dir)
+	ctx := context.Background()
+	data := []byte("%PDF-1.7 report")
+	id, err := s.Put(ctx, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(data)
+	if id != hex.EncodeToString(sum[:]) {
+		t.Errorf("id %s is not the SHA-256", id)
+	}
+	if _, err := os.Stat(filepath.Join(dir, id[:2], id)); err != nil {
+		t.Errorf("blob not fanned out: %v", err)
+	}
+	again, err := s.Put(ctx, data)
+	if err != nil || again != id {
+		t.Errorf("second put: %s, %v", again, err)
+	}
+	got, err := s.Get(ctx, id)
+	if err != nil || !bytes.Equal(got, data) {
+		t.Errorf("get: %q, %v", got, err)
+	}
+	if err := s.Delete(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(ctx, id); !errors.Is(err, ports.ErrAttachmentNotFound) {
+		t.Errorf("get after delete: %v", err)
+	}
+	if err := s.Delete(ctx, id); err != nil {
+		t.Errorf("deleting a missing blob: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, id[:2])); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("empty fan-out folder kept: %v", err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 0 {
+		t.Errorf("left behind: %v", entries)
+	}
+}
+
+// An id is never a path: anything but 64 hex characters is unknown.
+func TestInvalidIDs(t *testing.T) {
+	s := attachmentfs.New(t.TempDir())
+	ctx := context.Background()
+	for _, id := range []string{"", "../../config.yaml", "AB", "zz" + string(make([]byte, 62))} {
+		if _, err := s.Get(ctx, id); !errors.Is(err, ports.ErrAttachmentNotFound) {
+			t.Errorf("get %q: %v", id, err)
+		}
+		if err := s.Delete(ctx, id); !errors.Is(err, ports.ErrAttachmentNotFound) {
+			t.Errorf("delete %q: %v", id, err)
+		}
+	}
+}
+
+func TestCancelledContext(t *testing.T) {
+	s := attachmentfs.New(t.TempDir())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := s.Put(ctx, []byte("x")); !errors.Is(err, context.Canceled) {
+		t.Errorf("put: %v", err)
+	}
+	if _, err := s.Get(ctx, "x"); !errors.Is(err, context.Canceled) {
+		t.Errorf("get: %v", err)
+	}
+	if err := s.Delete(ctx, "x"); !errors.Is(err, context.Canceled) {
+		t.Errorf("delete: %v", err)
+	}
+}
+
+// A folder that cannot be created fails the Put.
+func TestPutInUnwritableFolder(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := attachmentfs.New(file).Put(context.Background(), []byte("x")); err == nil {
+		t.Error("put under a file succeeded")
+	}
+}
+
+func TestList(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "attachments")
+	s := attachmentfs.New(dir)
+	ctx := context.Background()
+	if ids, err := s.List(ctx); err != nil || len(ids) != 0 {
+		t.Fatalf("empty store: %v, %v", ids, err)
+	}
+	a, _ := s.Put(ctx, []byte("a"))
+	b, _ := s.Put(ctx, []byte("b"))
+	// Neither a temporary file nor a stray file is a blob.
+	_ = os.WriteFile(filepath.Join(dir, a[:2], ".blob-123"), nil, 0o600)
+	_ = os.WriteFile(filepath.Join(dir, "notes.txt"), nil, 0o600)
+	ids, err := s.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(ids)
+	want := []string{a, b}
+	slices.Sort(want)
+	if !slices.Equal(ids, want) {
+		t.Errorf("ids %v, want %v", ids, want)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := s.List(cancelled); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled: %v", err)
+	}
+}

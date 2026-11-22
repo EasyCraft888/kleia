@@ -84,6 +84,14 @@
       "duplicate_server": "Un serveur a déjà l’identifiant « {{id}} ».",
       "unknown_server": "Le serveur « {{id}} » n’existe plus.",
       "missing_secret": "Le secret « {{name}} » n’a pas de valeur."
+    },
+    "attachment": {
+      "too_large": "« {{name}} » est trop volumineux pour être joint (limite : {{limit}} octets par fichier).",
+      "too_many": "Trop de pièces jointes : {{count}}, la limite est de {{limit}} par message.",
+      "message_too_large": "Les pièces jointes de ce message sont trop volumineuses ensemble (limite : {{limit}} octets).",
+      "unsupported_type": "« {{name}} » ne peut pas être joint : Kleia ne lit pas ce type de fichier.",
+      "not_found": "Cette pièce jointe n’est plus enregistrée.",
+      "unresolved": "« {{name}} » ne peut pas encore être envoyé au modèle. Rien n’a été envoyé."
     }
   },
   "shell": {

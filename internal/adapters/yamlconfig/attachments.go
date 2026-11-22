@@ -1,0 +1,68 @@
+package yamlconfig
+
+import (
+	"github.com/easycraft/kleia/internal/domain/attachment"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// attachmentsFile holds the limits on attachments (E17-1), in megabytes
+// (MiB) for sizes. A missing key keeps its default.
+type attachmentsFile struct {
+	MaxFileMB    *int `yaml:"max_file_mb,omitempty"`
+	MaxFiles     *int `yaml:"max_files,omitempty"`
+	MaxMessageMB *int `yaml:"max_message_mb,omitempty"`
+}
+
+const mib = 1 << 20
+
+// limits validates the limits: each one given is a positive whole number.
+func (a *attachmentsFile) limits(add func(format string, args ...any)) ports.AttachmentLimits {
+	out := attachment.DefaultLimits()
+	if a == nil {
+		return out
+	}
+	positive := func(key string, v *int) (int, bool) {
+		if v == nil {
+			return 0, false
+		}
+		if *v <= 0 {
+			add("attachments.%s: must be a positive whole number", key)
+			return 0, false
+		}
+		return *v, true
+	}
+	if v, ok := positive("max_file_mb", a.MaxFileMB); ok {
+		out.MaxFileBytes = int64(v) * mib
+	}
+	if v, ok := positive("max_files", a.MaxFiles); ok {
+		out.MaxCount = v
+	}
+	if v, ok := positive("max_message_mb", a.MaxMessageMB); ok {
+		out.MaxMessageBytes = int64(v) * mib
+	}
+	return out
+}
+
+// attachmentsToFile writes the limits that differ from the defaults; nil
+// when none does.
+func attachmentsToFile(l ports.AttachmentLimits) *attachmentsFile {
+	d := attachment.DefaultLimits()
+	var f attachmentsFile
+	set := false
+	if l.MaxFileBytes > 0 && l.MaxFileBytes != d.MaxFileBytes {
+		v := int(max(l.MaxFileBytes/mib, 1))
+		f.MaxFileMB, set = &v, true
+	}
+	if l.MaxCount > 0 && l.MaxCount != d.MaxCount {
+		v := l.MaxCount
+		f.MaxFiles, set = &v, true
+	}
+	if l.MaxMessageBytes > 0 && l.MaxMessageBytes != d.MaxMessageBytes {
+		v := int(max(l.MaxMessageBytes/mib, 1))
+		f.MaxMessageMB, set = &v, true
+	}
+	if !set {
+		return nil
+	}
+	return &f
+}

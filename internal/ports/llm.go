@@ -107,6 +107,32 @@ type ImagePart struct {
 	Data      []byte
 }
 
+// AttachmentPart is a file the user attached to a message. It carries the
+// metadata only: the bytes are in the AttachmentStore, under ID (the SHA-256
+// of the content). An attachment has the user's provenance (ADR 0014): it
+// never taints the conversation. The agent turns it into what the model
+// can read before a request; a provider adapter never receives one.
+type AttachmentPart struct {
+	ID        string
+	Name      string // the original file name, for display only
+	MediaType string // detected from the content, never from the name
+	Size      int64  // in bytes
+	Kind      AttachmentKind
+}
+
+// AttachmentKind is the family of an attachment, derived from its media type.
+type AttachmentKind string
+
+// The kinds of attachments.
+const (
+	AttachmentImage  AttachmentKind = "image"
+	AttachmentText   AttachmentKind = "text"
+	AttachmentPDF    AttachmentKind = "pdf"
+	AttachmentOffice AttachmentKind = "office"
+	AttachmentAudio  AttachmentKind = "audio"
+	AttachmentVideo  AttachmentKind = "video"
+)
+
 // ProviderPart transporte des données propres à un fournisseur (blocs de
 // raisonnement signés…), rejouées telles quelles par l'adaptateur qui les a
 // produites et ignorées par les autres.
@@ -120,6 +146,7 @@ func (ProviderPart) isPart()   {}
 func (ToolCallPart) isPart()   {}
 func (ToolResultPart) isPart() {}
 func (ImagePart) isPart()      {}
+func (AttachmentPart) isPart() {}
 
 // ToolSpec décrit un outil tel qu'il est présenté au modèle.
 type ToolSpec struct {

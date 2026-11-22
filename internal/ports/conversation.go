@@ -19,6 +19,11 @@ type ConversationStore interface {
 	Search(ctx context.Context, query string) ([]ConversationSummary, error)
 	// SetPinned épingle ou désépingle une conversation.
 	SetPinned(ctx context.Context, id ConversationID, pinned bool) error
+	// Delete removes a conversation and its messages. It returns the ids of
+	// the attachments the conversation referenced that no remaining message
+	// references, whose blobs can go. ErrConversationNotFound if the
+	// conversation does not exist.
+	Delete(ctx context.Context, id ConversationID) (orphans []string, err error)
 }
 
 // ErrConversationNotFound signale une conversation inconnue.

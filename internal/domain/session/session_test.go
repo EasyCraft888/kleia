@@ -35,6 +35,9 @@ func (s *memStore) Search(context.Context, string) ([]ports.ConversationSummary,
 	return nil, nil
 }
 func (s *memStore) SetPinned(context.Context, ports.ConversationID, bool) error { return nil }
+func (s *memStore) Delete(context.Context, ports.ConversationID) ([]string, error) {
+	return nil, nil
+}
 
 type models struct {
 	llm ports.LLM

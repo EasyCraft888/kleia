@@ -200,6 +200,68 @@ func (s *Store) SetPinned(ctx context.Context, id ports.ConversationID, pinned b
 	return nil
 }
 
+// attachmentIDs lists the distinct attachment ids of the messages a query
+// selects (its "WHERE" on messages), from the stored parts.
+const attachmentIDs = `
+SELECT DISTINCT json_extract(p.value, '$.id') FROM messages, json_each(messages.parts) AS p
+WHERE json_extract(p.value, '$.type') = '` + partAttachment + `' AND `
+
+// Delete removes a conversation and its messages, and returns the ids of its
+// attachments that no remaining message references. Both happen in one
+// transaction: the list matches the base the deletion left.
+func (s *Store) Delete(ctx context.Context, id ports.ConversationID) ([]string, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite : transaction : %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	referenced, err := queryStrings(ctx, tx, attachmentIDs+`messages.conversation_id = ?`, string(id))
+	if err != nil {
+		return nil, fmt.Errorf("sqlite : attachments of %s : %w", id, err)
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM conversations WHERE id = ?`, string(id))
+	if err != nil {
+		return nil, fmt.Errorf("sqlite : deleting %s : %w", id, err)
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return nil, fmt.Errorf("sqlite : %s : %w", id, ports.ErrConversationNotFound)
+	}
+	var orphans []string
+	for _, a := range referenced {
+		var still bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (`+attachmentIDs+`json_extract(p.value, '$.id') = ?)`, a).Scan(&still); err != nil {
+			return nil, fmt.Errorf("sqlite : attachment %s : %w", a, err)
+		}
+		if !still {
+			orphans = append(orphans, a)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("sqlite : validation : %w", err)
+	}
+	return orphans, nil
+}
+
+func queryStrings(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, fmt.Errorf("scan: %w", err)
+		}
+		out = append(out, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("rows: %w", err)
+	}
+	return out, nil
+}
+
 type storedUsage struct {
 	Provider     string  `json:"provider,omitempty"`
 	Model        string  `json:"model,omitempty"`

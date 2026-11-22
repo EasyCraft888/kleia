@@ -25,6 +25,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -97,6 +98,7 @@ func Defaults() ports.Settings {
 		Modules:       map[string]ports.ModuleConfig{},
 		Plugins:       map[string]ports.PluginConfig{},
 		Notifications: ports.NotificationSettings{Native: true, Sources: map[string]bool{}},
+		Attachments:   attachment.DefaultLimits(),
 	}
 }
 
@@ -350,6 +352,7 @@ type file struct {
 	Pricing        []priceFile           `yaml:"pricing,omitempty"`
 	Language       string                `yaml:"language,omitempty"`
 	MCP            *mcpFile              `yaml:"mcp,omitempty"`
+	Attachments    *attachmentsFile      `yaml:"attachments,omitempty"`
 }
 
 type providerFile struct {
@@ -507,6 +510,7 @@ func (f *file) validate() (ports.Settings, []string) {
 		out.Pricing = append(out.Pricing, ports.PriceRule{Provider: p.Provider, Model: p.Model, InputPerM: p.Input, OutputPerM: p.Output})
 	}
 	out.MCPServers, problems = f.MCP.servers(problems)
+	out.Attachments = f.Attachments.limits(add)
 	switch f.Language {
 	case "", "en", "fr":
 		out.Language = f.Language

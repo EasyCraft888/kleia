@@ -1,0 +1,102 @@
+# 0014 – Attachments: a content-addressed copy, with the user's provenance
+
+- Status: accepted
+- Date: 2026-11-22
+
+## Context
+
+Epic E17 lets the user attach files to a message: images, text and code,
+PDF, office documents, and later audio and video. Until now a message could
+only carry an image inline (`ports.ImagePart`, the bytes in the message, so
+in the database row). Attachments raise four questions:
+
+- **Storage.** Keep a reference to the original file (its path), or copy its
+  bytes into Kleia? A reference is free, but the file can move, change or
+  disappear, and reading it later goes through the allowed folders of the
+  files module, which may no longer include it. A copy costs disk space, but
+  the conversation shows and replays what the user actually sent.
+- **Trust.** The core marks external content (a web page, an email, a
+  downloaded file read by a tool) untrusted, and an untrusted result taints
+  the conversation ([ADR 0005](0005-modele-command.md),
+  [ADR 0012](0012-handler-raises-untrusted-mark.md)). Is an attachment
+  external content?
+- **Size.** A document can be far larger than a model's context.
+- **Type.** A file name says nothing reliable about the content.
+
+## Decision
+
+**A content-addressed copy.** The bytes of an attachment are copied into
+`appdirs.Dirs.Attachments` (`attachments/` under the data folder), one file
+per blob, named after the hex SHA-256 of the bytes. The same bytes attached
+twice, in one conversation or in several, are one blob. The original path is
+never kept. The folder is listed in `appdirs.Dirs.Protected()`: the files
+module never reads nor writes it, whatever folders the user allows. A blob is
+written to a temporary file then renamed: it is whole or absent.
+
+The message keeps a `ports.AttachmentPart`, metadata only: the id (the
+hash), the original file name (for display), the media type, the size and a
+kind (`image`, `text`, `pdf`, `office`, `audio`, `video`). The SQLite codec
+stores it as such; a message saved earlier with an inline `ImagePart` still
+loads. The store is a port, `ports.AttachmentStore` (`Put`, `Get`, `Delete`, `List`),
+byte-level: it knows nothing of messages.
+
+Deleting a conversation deletes the blobs no remaining message references:
+`ConversationStore.Delete` returns them in the same transaction as the
+deletion. This holds for an incognito conversation too: its blobs are stored
+like any other and go with it.
+
+**The media type comes from the content.** It is detected from the bytes
+(magic numbers; the entry naming the type of an OOXML or ODF archive; valid
+UTF-8 or UTF-16 text), never from the file extension, in a small pure-Go
+detector in `internal/domain/attachment`, without a new dependency
+(`net/http.DetectContentType` misses office documents and most audio). A
+content of no known kind is refused (`attachment.unsupported_type`). The kind
+derives from the detected type.
+
+**An attachment has the user's provenance.** The user picked the file and
+sent it; it is part of their message. It never taints the conversation: no
+external-content banner, and automatic tools stay automatic. The rule that
+sensitive content goes only to local models does not apply to attachments
+either: the user chose both the file and the model. A downloaded file the
+user attaches is still the user's choice; the same file read by a tool stays
+external content, as before.
+
+**Limits are settings, and a document over the limit is the user's call.**
+The size per file, the number of files per message and the total size per
+message are settings (`attachments` in `config.yaml`; defaults 32 MB, 10 and
+64 MB). Going over one is an error code with its parameters
+(`attachment.too_large`, `attachment.too_many`,
+`attachment.message_too_large`), checked for all the files added at once
+before any byte is stored. The per-file byte limit (`attachment.too_large`)
+is a hard refusal, because Kleia cannot store the file. For a document (text, PDF, office) whose
+extracted text is over what can be sent, the backend reports it over the
+limit, with the limit and the truncated size; the interface shows the
+attachment in that state and blocks sending until the user picks "Send
+truncated" or "Remove". Sent truncated, the model sees an explicit
+truncation marker and the message says so. Nothing is ever cut or dropped
+silently.
+
+**Never dropped silently.** Until the agent turns attachments into what each
+model reads, a request holding an `AttachmentPart` is refused before the
+model is called (`attachment.unresolved`); a provider adapter never receives
+one.
+
+## Consequences
+
+- The disk use grows with the attachments; the same file attached again costs
+  nothing. Blobs of deleted conversations go with them.
+- Moving or editing the original file has no effect on a conversation.
+- A blob is referenced by no message from the moment `Put` returns until the
+  `Save` of the message that references it commits. A conversation deleted
+  in that window can remove a blob a new message is about to reference (the
+  same bytes, attached elsewhere); a crash in it leaves an unreferenced
+  blob. The remedy, wired in E17-2 with the send flow: one domain-level lock
+  covering add→save and delete→blob removal, and a sweep of unreferenced
+  blobs at startup (`AttachmentStore.List`), with a grace period.
+- Detection is limited to the formats listed in the detector; a new format is
+  a new signature and a test.
+- Planned reuse points: a `TextExtractor` port turns a PDF or an office
+  document into text for the models that cannot read it, and a
+  `Transcriber` port turns audio (and the sound of a video) into text. The
+  `audio` and `video` kinds exist from the start so that these can come
+  later without a change of the model or of the stored data.

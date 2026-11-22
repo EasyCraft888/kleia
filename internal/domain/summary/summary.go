@@ -94,6 +94,8 @@ func Estimate(msgs []ports.Message) int {
 				n += len(p.Content) / charsPerToken
 			case ports.ImagePart:
 				n += 1500
+			case ports.AttachmentPart:
+				n += attachmentTokens(p)
 			}
 		}
 	}
@@ -212,6 +214,8 @@ func transcribe(b *strings.Builder, msgs []ports.Message) {
 				fmt.Fprintf(b, "%s : %s\n", label, truncate(p.Content, maxResultChars))
 			case ports.ImagePart:
 				fmt.Fprintf(b, "%s : [image]\n", label)
+			case ports.AttachmentPart:
+				fmt.Fprintf(b, "%s : [attachment %s, %s]\n", label, p.Name, p.Kind)
 			}
 		}
 	}
@@ -227,4 +231,13 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return string(r[:n]) + "…"
+}
+
+// attachmentTokens estimates an attachment: an image as an image part, any
+// other kind from its size (its text, once extracted, is at most that long).
+func attachmentTokens(p ports.AttachmentPart) int {
+	if p.Kind == ports.AttachmentImage {
+		return 1500
+	}
+	return int(p.Size / charsPerToken)
 }

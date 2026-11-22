@@ -1,0 +1,53 @@
+package yamlconfig_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+func TestAttachmentLimits(t *testing.T) {
+	s, problems := yamlconfig.Parse([]byte("version: 1\nattachments:\n  max_files: 4\n"))
+	want := ports.AttachmentLimits{MaxFileBytes: 32 << 20, MaxCount: 4, MaxMessageBytes: 64 << 20}
+	if len(problems) > 0 || s.Attachments != want {
+		t.Errorf("limits %+v, problems %v", s.Attachments, problems)
+	}
+	if d := yamlconfig.Defaults().Attachments; d.MaxFileBytes != 32<<20 || d.MaxCount != 10 || d.MaxMessageBytes != 64<<20 {
+		t.Errorf("defaults %+v", d)
+	}
+}
+
+func TestInvalidAttachmentLimits(t *testing.T) {
+	_, problems := yamlconfig.Parse([]byte("version: 1\nattachments:\n  max_file_mb: 0\n  max_files: -1\n  max_message_mb: -2\n"))
+	if len(problems) != 3 {
+		t.Fatalf("problems %v", problems)
+	}
+	for i, key := range []string{"max_file_mb", "max_files", "max_message_mb"} {
+		if !strings.Contains(problems[i], key) {
+			t.Errorf("problem %q, want %s", problems[i], key)
+		}
+	}
+}
+
+// Only the limits that differ from the defaults are written, and they read
+// back the same.
+func TestAttachmentLimitsRoundTrip(t *testing.T) {
+	s := yamlconfig.Defaults()
+	data, err := yamlconfig.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "attachments") {
+		t.Errorf("defaults written:\n%s", data)
+	}
+	s.Attachments = ports.AttachmentLimits{MaxFileBytes: 5 << 20, MaxCount: 3, MaxMessageBytes: 8 << 20}
+	if data, err = yamlconfig.Marshal(s); err != nil {
+		t.Fatal(err)
+	}
+	back, problems := yamlconfig.Parse(data)
+	if len(problems) > 0 || back.Attachments != s.Attachments {
+		t.Errorf("read back %+v, problems %v\n%s", back.Attachments, problems, data)
+	}
+}

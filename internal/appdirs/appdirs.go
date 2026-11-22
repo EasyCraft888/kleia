@@ -19,6 +19,9 @@ type Dirs struct {
 	Plugins  string // plugins installés
 	Database string // base SQLite
 	Journal  string // journal des actions
+	// Attachments holds the bytes of the files attached to messages,
+	// content-addressed (ADR 0014).
+	Attachments string
 }
 
 // Default renvoie les emplacements sous os.UserConfigDir.
@@ -39,6 +42,9 @@ func In(root string) Dirs {
 		Plugins:  filepath.Join(root, "plugins"),
 		Database: filepath.Join(data, "kleia.db"),
 		Journal:  filepath.Join(data, "journal"),
+		// Inside Data, but listed on its own: the zone stays protected
+		// whatever becomes of Data.
+		Attachments: filepath.Join(data, "attachments"),
 	}
 }
 
@@ -50,5 +56,5 @@ func (d Dirs) ConfigFile() string {
 // Protected renvoie les emplacements interdits au module fichiers, quels que
 // soient les dossiers autorisés par l'utilisateur.
 func (d Dirs) Protected() []string {
-	return []string{d.Config, d.Data, d.Plugins, d.Database, d.Journal}
+	return []string{d.Config, d.Data, d.Plugins, d.Database, d.Journal, d.Attachments}
 }

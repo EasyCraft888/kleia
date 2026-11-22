@@ -84,6 +84,14 @@
       "duplicate_server": "A server already has the identifier “{{id}}”.",
       "unknown_server": "The server “{{id}}” no longer exists.",
       "missing_secret": "The secret “{{name}}” has no value."
+    },
+    "attachment": {
+      "too_large": "“{{name}}” is too large to attach (limit: {{limit}} bytes per file).",
+      "too_many": "Too many attachments: {{count}}, the limit is {{limit}} per message.",
+      "message_too_large": "The attachments of this message are too large together (limit: {{limit}} bytes).",
+      "unsupported_type": "“{{name}}” cannot be attached: Kleia does not read this kind of file.",
+      "not_found": "This attachment is no longer stored.",
+      "unresolved": "“{{name}}” cannot be sent to the model yet. Nothing was sent."
     }
   },
   "shell": {

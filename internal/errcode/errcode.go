@@ -124,6 +124,23 @@ const (
 	MCPUnknownServer Code = "mcp.unknown_server"
 	// MCPMissingSecret: the secret variable {name} has no value.
 	MCPMissingSecret Code = "mcp.missing_secret" //nolint:gosec // G101: an error code, not a credential
+	// AttachmentTooLarge: the file {name} is {size} bytes, over the limit of
+	// {limit} bytes per file.
+	AttachmentTooLarge Code = "attachment.too_large"
+	// AttachmentTooMany: a message has {count} attachments, over the limit
+	// of {limit}.
+	AttachmentTooMany Code = "attachment.too_many"
+	// AttachmentMessageTooLarge: the attachments of a message add up to
+	// {size} bytes, over the limit of {limit} bytes per message.
+	AttachmentMessageTooLarge Code = "attachment.message_too_large"
+	// AttachmentUnsupportedType: the content of the file {name} is not a
+	// kind of attachment Kleia takes (detected type {mediaType}).
+	AttachmentUnsupportedType Code = "attachment.unsupported_type"
+	// AttachmentNotFound: the attachment {id} is no longer stored.
+	AttachmentNotFound Code = "attachment.not_found"
+	// AttachmentUnresolved: the attachment {name} cannot be given to the
+	// model yet; nothing was sent.
+	AttachmentUnresolved Code = "attachment.unresolved"
 )
 
 // Catalogue returns every code, sorted.
@@ -139,6 +156,8 @@ func Catalogue() []Code {
 		TasksNotFound, TasksInvalid, NotesNotFound, NotesInvalid, NotesConflict,
 		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
 		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret,
+		AttachmentTooLarge, AttachmentTooMany, AttachmentMessageTooLarge, AttachmentUnsupportedType,
+		AttachmentNotFound, AttachmentUnresolved,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

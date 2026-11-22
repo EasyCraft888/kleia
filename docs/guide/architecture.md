@@ -19,13 +19,13 @@ flowchart LR
   end
 
   subgraph coeur["Cœur"]
-    domain["internal/domain<br/>agent · conversation · policy · summary"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore"]
+    domain["internal/domain<br/>agent · conversation · policy · summary<br/>attachment"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore"]
     noyau["internal/command · internal/registry<br/>noyau de sécurité"]
   end
 
   subgraph impl["Implémentations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs"]
     modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
@@ -201,6 +201,50 @@ on its next write. Nothing else is stored: every call rereads the folder
 under the store's mutex, and a write goes through a temporary file of the
 same folder, synced, then renamed. The clock and the source of the ids are
 injectable (`notesfs.Deps`).
+
+## Attachments
+
+A file the user attaches to a message is a `ports.AttachmentPart`: its id,
+the original file name, the media type, the size and a kind (`image`,
+`text`, `pdf`, `office`, `audio`, `video`). The bytes are never in the
+message: they are in a `ports.AttachmentStore`, content-addressed by the hex
+SHA-256 of the bytes ([ADR 0014](../adr/0014-attachments.md)). The SQLite
+codec stores the part as metadata only (`"type": "attachment"`); a message
+saved earlier with an inline `ImagePart` still loads.
+
+`internal/domain/attachment` holds the rules, without I/O of its own:
+`Detect` finds the media type from the first bytes (magic numbers; for a zip,
+the `mimetype` entry of ODF or the main part of `[Content_Types].xml` of
+OOXML; UTF-8 or UTF-16 text, an ISO media brand), never from the name; `Add`
+checks the files added to a message (per-file size, kind, then the count and
+total size with the parts the message already holds) before storing any of
+them, and returns their parts; `CheckMessage` checks a message's
+attachments as a whole. Only the first zip entries are looked at, and only
+the first entry of a name is inflated, bounded; an ODF `mimetype` must be
+the first entry, stored, and one of the three known types. The limits are
+`ports.Settings.Attachments` (`attachments` in `config.yaml`; defaults
+32 MB per file, 10 files and 64 MB per message). Going over one is
+`attachment.too_large`, `attachment.too_many` or
+`attachment.message_too_large`, with the size and the limit in bytes; a
+content of no known kind is `attachment.unsupported_type`.
+
+`DeleteConversation` deletes the conversation through
+`ConversationStore.Delete`, which returns, in the same transaction, the
+attachment ids no remaining message references; their blobs are then
+deleted. Between `Put` and the `Save` of the message, a blob is referenced
+by nothing: a deletion in that window can remove it. E17-2 closes it with a
+domain-level lock over add→save and delete→removal, and a startup sweep of
+unreferenced blobs (`AttachmentStore.List`) with a grace period. Until the agent turns an attachment into what the model reads, a
+request holding one is refused before the model is called
+(`attachment.unresolved`): a provider adapter never receives an
+`AttachmentPart`, and an attachment is never dropped silently.
+
+`internal/adapters/attachmentfs` keeps one file per blob in
+`appdirs.Dirs.Attachments` (`attachments/` under `Data`, listed in
+`Protected()`: the files module never reads nor writes it), fanned out by the
+first two characters of the id. A blob goes through a temporary file of its
+folder, synced, then renamed; storing bytes already there writes nothing. An
+id that is not 64 hex characters is unknown, never a path.
 
 ## MCP client
 

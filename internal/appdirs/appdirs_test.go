@@ -3,6 +3,7 @@ package appdirs_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,5 +26,16 @@ func TestDefaultUnderUserConfigDir(t *testing.T) {
 		if !strings.HasPrefix(p, filepath.Join(base, "Kleia")) {
 			t.Errorf("%s hors du dossier de l'application", p)
 		}
+	}
+}
+
+// The attachments folder is a protected zone of its own.
+func TestAttachmentsAreProtected(t *testing.T) {
+	d := appdirs.In(filepath.Join(t.TempDir(), appdirs.Name))
+	if d.Attachments != filepath.Join(d.Data, "attachments") {
+		t.Errorf("attachments in %s", d.Attachments)
+	}
+	if !slices.Contains(d.Protected(), d.Attachments) {
+		t.Errorf("%s not protected: %v", d.Attachments, d.Protected())
 	}
 }

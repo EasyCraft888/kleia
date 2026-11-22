@@ -158,3 +158,22 @@ system; to choose another one, set it in the file:
 ```yaml
 language: fr   # or en; remove the line to follow the system
 ```
+
+## Attachment limits
+
+The files you attach to a message are copied into Kleia's data folder, so the
+conversation keeps them even if you move or change the original. Three
+limits apply, each with a default:
+
+```yaml
+attachments:
+  max_file_mb: 32      # size of one file, in MB (default 32)
+  max_files: 10        # files per message (default 10)
+  max_message_mb: 64   # all the files of one message together, in MB (default 64)
+```
+
+Leave a line out to keep its default. A file or a message over a limit is
+refused, and Kleia tells you which limit it went over. Kleia recognises a
+file by its content, not by its name: renaming a file does not change how it
+is read. Deleting a conversation deletes the copies of its files that no
+other conversation uses.

@@ -24,6 +24,8 @@ type storedPart struct {
 	Data      []byte          `json:"data,omitempty"`
 	Provider  string          `json:"provider,omitempty"`
 	Raw       json.RawMessage `json:"raw,omitempty"`
+	Size      int64           `json:"size,omitempty"`
+	Kind      string          `json:"kind,omitempty"`
 }
 
 const (
@@ -32,6 +34,9 @@ const (
 	partToolResult = "tool_result"
 	partImage      = "image"
 	partProvider   = "provider"
+	// partAttachment is metadata only: the bytes are in the attachment store
+	// under "id" (ADR 0014).
+	partAttachment = "attachment"
 )
 
 func encodeParts(parts []ports.Part) ([]byte, error) {
@@ -49,6 +54,8 @@ func encodeParts(parts []ports.Part) ([]byte, error) {
 			out = append(out, storedPart{Type: partImage, MediaType: p.MediaType, Data: p.Data})
 		case ports.ProviderPart:
 			out = append(out, storedPart{Type: partProvider, Provider: p.Provider, Raw: p.Data})
+		case ports.AttachmentPart:
+			out = append(out, storedPart{Type: partAttachment, ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: string(p.Kind)})
 		default:
 			return nil, fmt.Errorf("partie de message inconnue : %T", p)
 		}
@@ -78,6 +85,8 @@ func decodeParts(data []byte) ([]ports.Part, error) {
 			parts = append(parts, ports.ImagePart{MediaType: p.MediaType, Data: p.Data})
 		case partProvider:
 			parts = append(parts, ports.ProviderPart{Provider: p.Provider, Data: p.Raw})
+		case partAttachment:
+			parts = append(parts, ports.AttachmentPart{ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: ports.AttachmentKind(p.Kind)})
 		default:
 			return nil, fmt.Errorf("partie de message inconnue : %q", p.Type)
 		}

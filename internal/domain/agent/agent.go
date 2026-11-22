@@ -11,6 +11,7 @@ import (
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/conversation"
 	"github.com/easycraft/kleia/internal/domain/summary"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -269,6 +270,9 @@ func (r *reply) message() ports.Message {
 
 // complete appelle le modèle et lit le flux jusqu'à sa fin.
 func (a *Agent) complete(ctx context.Context, conv ports.ConversationID, req ports.Request) (*reply, error) {
+	if err := unresolved(req.Messages); err != nil {
+		return nil, err
+	}
 	events, err := a.llm.Complete(ctx, req)
 	if err != nil {
 		return nil, &modelError{op: "appel du modèle", err: err}
@@ -293,4 +297,19 @@ func (a *Agent) complete(ctx context.Context, conv ports.ConversationID, req por
 		return nil, fmt.Errorf("agent : %w", err)
 	}
 	return r, nil
+}
+
+// unresolved refuses a request that still holds an attachment: a provider
+// adapter never receives one, and an attachment is never dropped silently
+// (ADR 0014). Turning attachments into what the model reads comes with
+// their delivery to the model (E17-2).
+func unresolved(msgs []ports.Message) error {
+	for _, m := range msgs {
+		for _, p := range m.Parts {
+			if a, ok := p.(ports.AttachmentPart); ok {
+				return fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentUnresolved, "name", a.Name))
+			}
+		}
+	}
+	return nil
 }

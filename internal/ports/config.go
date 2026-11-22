@@ -31,6 +31,8 @@ type Settings struct {
 	Language string
 	// MCPServers are the MCP servers the user declared, in their order.
 	MCPServers []MCPServerConfig
+	// Attachments are the limits on the files attached to a message.
+	Attachments AttachmentLimits
 	// SafeMode indique une configuration de secours : le fichier était
 	// invalide, rien n'est activé et tout est à confirmer.
 	SafeMode bool
