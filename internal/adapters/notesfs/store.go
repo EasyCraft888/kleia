@@ -142,6 +142,9 @@ func (s *Store) Update(ctx context.Context, id string, change ports.NoteUpdate) 
 	if err != nil {
 		return ports.Note{}, err
 	}
+	if change.IfUpdated != nil && !f.note.Updated.Equal(*change.IfUpdated) {
+		return ports.Note{}, fmt.Errorf("%w: note %s", ports.ErrNoteConflict, id)
+	}
 	if change.Title != nil {
 		f.note.Title = title
 	}
@@ -151,7 +154,7 @@ func (s *Store) Update(ctx context.Context, id string, change ports.NoteUpdate) 
 	if change.Append != nil {
 		f.note.Body = appendParagraph(f.note.Body, *change.Append)
 	}
-	f.note.Updated = s.now().Truncate(time.Second)
+	f.note.Updated = later(s.now().Truncate(time.Second), f.note.Updated)
 	if err := s.save(f); err != nil {
 		return ports.Note{}, err
 	}
@@ -330,6 +333,17 @@ func (s *Store) newID(files []*file) (string, error) {
 			return id, nil
 		}
 	}
+}
+
+// later is the update date of a write: now, or a second after the previous
+// date when now is not after it (two writes in the same second, a clock set
+// back). The dates have whole seconds; each write gives a new one, which a
+// conditional update (ports.NoteUpdate.IfUpdated) relies on.
+func later(now, previous time.Time) time.Time {
+	if now.After(previous) {
+		return now
+	}
+	return previous.Truncate(time.Second).Add(time.Second)
 }
 
 // cleanTitle trims a title and refuses an empty one or one on several lines.

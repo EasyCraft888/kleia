@@ -9,7 +9,8 @@ Kleia's window has three columns.
 - **The conversation**, in the centre: what you write to the assistant and
   its answers.
 - **The side panel**, on the right: the module (for example your
-  [tasks](tasks.md#the-tasks-panel)) or the help you opened. Drag
+  [tasks](tasks.md#the-tasks-panel) or your
+  [notes](notes.md#the-notes-panel)) or the help you opened. Drag
   its left edge to resize it; close it with the cross in its header and
   reopen it with the "Side panel" button of the conversation header. It never
   covers the conversation.

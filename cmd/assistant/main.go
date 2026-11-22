@@ -130,10 +130,12 @@ func run() error {
 		return fmt.Errorf("tasks: %w", err)
 	}
 	// Notes module (E8-6): Kleia's own Markdown notes, one file per note in
-	// the data folder. The tools only know the NoteStore port. No view
-	// listens to their changes yet (E8-7): Changed stays nil.
+	// the data folder. The tools only know the NoteStore port; they and the
+	// notes view (E8-7) share one store, and every write of either refreshes
+	// the views.
 	noteStore := notesfs.New(notesfs.Deps{Dir: filepath.Join(dirs.Data, notesfs.FolderName)})
-	if err := registerTools(core, tools, notes.Handlers(notes.Deps{Store: noteStore})); err != nil {
+	notesChanged := func() { desktop.Emit(wails.NotesChangedEvent) }
+	if err := registerTools(core, tools, notes.Handlers(notes.Deps{Store: noteStore, Changed: notesChanged})); err != nil {
 		return fmt.Errorf("notes: %w", err)
 	}
 
@@ -174,6 +176,8 @@ func run() error {
 		Files: wails.NewFilesService(filesDeps),
 		// The tasks view: direct actions of the user on the task file.
 		Tasks: wails.NewTasksService(tasks),
+		// The notes view: direct actions of the user on the notes folder.
+		Notes: wails.NewNotesService(noteStore, notesChanged),
 		// The MCP servers section: a change starts or stops the server at once.
 		MCP:           wails.NewMCPService(config, secrets, mcpServers),
 		Approvals:     approvals,

@@ -113,7 +113,7 @@ func (c *Create) Run(ctx context.Context, args json.RawMessage) (command.Output,
 		return command.Output{}, failure(CreateName, err)
 	}
 	c.written()
-	return output(summary(n), "Created note "+n.ID+": "+n.Title+".")
+	return output(SummaryOf(n), "Created note "+n.ID+": "+n.Title+".")
 }
 
 // Read is the notes.read tool.
@@ -140,7 +140,7 @@ func (r *Read) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 		return command.Output{}, failure(ReadName, err)
 	}
 	text := fmt.Sprintf("Note %s %q (updated %s):\n\n%s", n.ID, n.Title, stamp(n.Updated), n.Body)
-	return output(Note{Summary: summary(n), Body: n.Body}, text)
+	return output(NoteOf(n), text)
 }
 
 // Update is the notes.update tool.
@@ -174,7 +174,7 @@ func (u *Update) Run(ctx context.Context, args json.RawMessage) (command.Output,
 		return command.Output{}, failure(UpdateName, err)
 	}
 	u.written()
-	return output(summary(n), "Updated note "+n.ID+": "+n.Title+".")
+	return output(SummaryOf(n), "Updated note "+n.ID+": "+n.Title+".")
 }
 
 // Search is the notes.search tool.
@@ -206,7 +206,7 @@ func (s *Search) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	res := SearchResult{Hits: make([]Hit, 0, len(found))}
 	lines := make([]string, 0, len(found))
 	for _, h := range found {
-		res.Hits = append(res.Hits, Hit{Summary: summary(h.Note), Snippet: h.Snippet})
+		res.Hits = append(res.Hits, HitOf(h))
 		lines = append(lines, h.Note.ID+" "+h.Note.Title+": "+h.Snippet)
 	}
 	text := strings.Join(lines, "\n")
@@ -244,7 +244,7 @@ func (l *List) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	res := ListResult{Notes: make([]Summary, 0, len(all))}
 	lines := make([]string, 0, len(all))
 	for _, n := range all {
-		res.Notes = append(res.Notes, summary(n))
+		res.Notes = append(res.Notes, SummaryOf(n))
 		lines = append(lines, n.ID+" "+stamp(n.Updated)+" "+n.Title)
 	}
 	text := strings.Join(lines, "\n")

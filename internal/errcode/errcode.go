@@ -87,6 +87,14 @@ const (
 	// TasksInvalid: the task is invalid (empty title, title on several
 	// lines, due date not YYYY-MM-DD, unknown priority or status).
 	TasksInvalid Code = "tasks.invalid"
+	// NotesNotFound: no note has the id {id} (any more).
+	NotesNotFound Code = "notes.not_found"
+	// NotesInvalid: the note is invalid (empty title, title on several
+	// lines, nothing to change, empty search).
+	NotesInvalid Code = "notes.invalid"
+	// NotesConflict: the note {id} changed since the editor loaded it (an
+	// edit of the assistant or by hand); nothing was written.
+	NotesConflict Code = "notes.conflict"
 	// MCPStartFailed: the MCP server {id} could not be started (program not
 	// found, secret missing from the keychain…).
 	MCPStartFailed Code = "mcp.start_failed"
@@ -126,7 +134,7 @@ func Catalogue() []Code {
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth,
 		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
-		TasksNotFound, TasksInvalid,
+		TasksNotFound, TasksInvalid, NotesNotFound, NotesInvalid, NotesConflict,
 		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
 		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret,
 	}

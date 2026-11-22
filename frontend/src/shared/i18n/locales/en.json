@@ -65,6 +65,11 @@
       "not_found": "This task no longer exists.",
       "invalid": "This task is invalid: check its title, due date and priority."
     },
+    "notes": {
+      "not_found": "This note no longer exists.",
+      "invalid": "This note is invalid: give it a title, on one line.",
+      "conflict": "This note changed since you opened it: your text is not saved."
+    },
     "mcp": {
       "start_failed": "The server “{{id}}” could not be started: check its command and its secrets.",
       "handshake_failed": "The server “{{id}}” did not answer as an MCP server: check its address or command.",
@@ -517,5 +522,40 @@
     "noneOpen": "No open tasks.",
     "loading": "Loading the tasks…",
     "deleted": "Task deleted"
+  },
+  "notes": {
+    "list": "Notes",
+    "search": "Search the notes",
+    "searchPlaceholder": "Search…",
+    "new": "New note",
+    "none": "No notes.",
+    "noResults": "No note matches “{{query}}”.",
+    "loading": "Loading the notes…",
+    "back": "All notes",
+    "open": "Open “{{title}}”",
+    "openNote": "Open",
+    "updated": "Updated {{date}}",
+    "title": "Title",
+    "titlePlaceholder": "Title of the note",
+    "body": "Text of the note (Markdown)",
+    "mode": "Display",
+    "edit": "Edit",
+    "preview": "Preview",
+    "emptyPreview": "Nothing to preview.",
+    "save": "Save",
+    "saving": "Saving…",
+    "unsaved": "Unsaved changes",
+    "results_one": "{{count}} note",
+    "results_other": "{{count}} notes",
+    "discard": {
+      "title": "Discard your changes?",
+      "description": "Your unsaved changes to this note will be lost.",
+      "confirm": "Discard",
+      "cancel": "Keep editing"
+    },
+    "conflict": {
+      "reload": "Reload",
+      "keep": "Keep editing"
+    }
   }
 }

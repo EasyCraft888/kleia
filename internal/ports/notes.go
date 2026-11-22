@@ -12,7 +12,8 @@ import (
 // the same port; the tools of the notes module do not change.
 //
 // An unknown id is an error wrapping ErrNoteNotFound, an invalid title or
-// update one wrapping ErrNoteInvalid.
+// update one wrapping ErrNoteInvalid, an update whose IfUpdated is stale one
+// wrapping ErrNoteConflict.
 type NoteStore interface {
 	// Create adds a note and returns it with its new id.
 	Create(ctx context.Context, title, body string) (Note, error)
@@ -39,10 +40,17 @@ type Note struct {
 
 // NoteUpdate is a change of a note: the fields set change. Body replaces the
 // body, Append adds a paragraph at its end; they cannot be set together.
+//
+// IfUpdated, if set, makes the change conditional: it applies only when the
+// note's Updated is still that date (the one an editor loaded), checked and
+// written in one step; otherwise nothing is written (ErrNoteConflict). Every
+// write gives the note a later Updated than the one it had, so a date names
+// one version of the note.
 type NoteUpdate struct {
-	Title  *string
-	Body   *string
-	Append *string
+	Title     *string
+	Body      *string
+	Append    *string
+	IfUpdated *time.Time
 }
 
 // NoteHit is a note matching a search, with an extract of its body around
@@ -57,4 +65,7 @@ var (
 	ErrNoteNotFound = errors.New("no note has the id")
 	// ErrNoteInvalid refuses an invalid title or update.
 	ErrNoteInvalid = errors.New("invalid note")
+	// ErrNoteConflict refuses a conditional update of a note that changed
+	// since the version it was based on.
+	ErrNoteConflict = errors.New("the note changed since it was loaded")
 )

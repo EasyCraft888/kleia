@@ -34,6 +34,7 @@ type Services struct {
 	Costs         *CostService
 	Files         *FilesService
 	Tasks         *TasksService
+	Notes         *NotesService
 	MCP           *MCPService
 }
 
@@ -71,6 +72,9 @@ func (d *Desktop) Bind(s Services) {
 	}
 	if s.Tasks != nil {
 		d.app.RegisterService(application.NewService(s.Tasks))
+	}
+	if s.Notes != nil {
+		d.app.RegisterService(application.NewService(s.Notes))
 	}
 	if s.MCP != nil {
 		d.app.RegisterService(application.NewService(s.MCP))

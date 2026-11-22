@@ -13,6 +13,7 @@ import { CostsPanel, useMonthCost } from '@/features/costs'
 import { FilePreviewPanel, fileName, fileResultViews } from '@/features/files'
 import { HelpPanel, parseHelpTarget } from '@/features/help'
 import { ModelHeader } from '@/features/models'
+import { NotesPanel, noteResultViews, type LeaveGuard, type NoteRequest } from '@/features/notes'
 import { Notifications, type NotificationEntry } from '@/features/notifications'
 import { SettingsView, useLanguagePreference } from '@/features/settings'
 import { TasksPanel, taskResultViews } from '@/features/tasks'
@@ -49,6 +50,29 @@ export function App() {
     setScreen('chat')
   }, [])
   const active = conversations.find((c) => c.id === activeId)
+  // The notes panel guards its unsaved changes: the panel is closed or
+  // replaced only once the user agreed (E8-7).
+  const [notesGuard, setGuard] = useState<LeaveGuard | undefined>(undefined)
+  const setNotesGuard = useCallback((guard: LeaveGuard | undefined) => {
+    setGuard(() => guard)
+  }, [])
+  const show = useCallback(
+    (next: PanelView | undefined) => {
+      const apply = () => {
+        setView(next)
+        if (next !== undefined) {
+          setLastView(next)
+        }
+      }
+      if (notesGuard === undefined) {
+        apply()
+      } else {
+        notesGuard(apply)
+      }
+    },
+    [notesGuard],
+  )
+  const [noteRequest, setNoteRequest] = useState<NoteRequest | undefined>(undefined)
   const report = (error: unknown) => {
     console.error('conversations:', error)
   }
@@ -60,12 +84,10 @@ export function App() {
       } else if (entry.view === 'settings') {
         setScreen('settings')
       } else if (entry.view === 'costs') {
-        const view: SidebarView = { kind: 'costs' }
-        setView(view)
-        setLastView(view)
+        show({ kind: 'costs' })
       }
     },
-    [setActiveId],
+    [setActiveId, show],
   )
 
   const createConversationId = useCallback(() => createConversation().then((c) => c.id), [])
@@ -89,19 +111,26 @@ export function App() {
 
   // Dedicated views of the tool results in the thread (E8-3); a file found
   // opens its preview in the side panel, the tasks show their live state
-  // (E8-5).
+  // (E8-5), a note opens in the notes panel (E8-7), which guards its own
+  // unsaved changes.
   const resultViews = useMemo(
     () => ({
       ...fileResultViews({
         onOpen: (path) => {
-          const next: PanelView = { kind: 'file', path }
+          show({ kind: 'file', path })
+        },
+      }),
+      ...taskResultViews(),
+      ...noteResultViews({
+        onOpen: (id) => {
+          setNoteRequest((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }))
+          const next: PanelView = { kind: 'module', id: 'notes' }
           setView(next)
           setLastView(next)
         },
       }),
-      ...taskResultViews(),
     }),
-    [],
+    [show],
   )
 
   const open = (next: SidebarView) => {
@@ -109,14 +138,19 @@ export function App() {
       setScreen('settings')
       return
     }
-    setView(next)
-    setLastView(next)
+    if (next.kind === 'module' && next.id === 'notes') {
+      if (view?.kind === 'module' && view.id === 'notes') {
+        return
+      }
+      setNoteRequest(undefined)
+    }
+    show(next)
   }
 
   let panel: ReactNode
   if (view !== undefined) {
     const close = () => {
-      setView(undefined)
+      show(undefined)
     }
     switch (view.kind) {
       case 'help':
@@ -132,7 +166,13 @@ export function App() {
       case 'module':
         panel = (
           <SidePanel icon={MODULE_ICONS[view.id]} title={t(`shell.module.${view.id}`)} onClose={close}>
-            {view.id === 'tasks' ? <TasksPanel /> : <Empty />}
+            {view.id === 'tasks' ? (
+              <TasksPanel />
+            ) : view.id === 'notes' ? (
+              <NotesPanel request={noteRequest} onGuardChange={setNotesGuard} />
+            ) : (
+              <Empty />
+            )}
           </SidePanel>
         )
         break

@@ -65,6 +65,11 @@
       "not_found": "Cette tâche n’existe plus.",
       "invalid": "Cette tâche est invalide : vérifiez son titre, son échéance et sa priorité."
     },
+    "notes": {
+      "not_found": "Cette note n’existe plus.",
+      "invalid": "Cette note est invalide : donnez-lui un titre, sur une ligne.",
+      "conflict": "Cette note a changé depuis que vous l’avez ouverte : votre texte n’est pas enregistré."
+    },
     "mcp": {
       "start_failed": "Le serveur « {{id}} » n’a pas pu démarrer : vérifiez sa commande et ses secrets.",
       "handshake_failed": "Le serveur « {{id}} » n’a pas répondu comme un serveur MCP : vérifiez son adresse ou sa commande.",
@@ -517,5 +522,40 @@
     "noneOpen": "Aucune tâche à faire.",
     "loading": "Chargement des tâches…",
     "deleted": "Tâche supprimée"
+  },
+  "notes": {
+    "list": "Notes",
+    "search": "Rechercher dans les notes",
+    "searchPlaceholder": "Rechercher…",
+    "new": "Nouvelle note",
+    "none": "Aucune note.",
+    "noResults": "Aucune note ne correspond à « {{query}} ».",
+    "loading": "Chargement des notes…",
+    "back": "Toutes les notes",
+    "open": "Ouvrir « {{title}} »",
+    "openNote": "Ouvrir",
+    "updated": "Modifiée le {{date}}",
+    "title": "Titre",
+    "titlePlaceholder": "Titre de la note",
+    "body": "Texte de la note (Markdown)",
+    "mode": "Affichage",
+    "edit": "Modifier",
+    "preview": "Aperçu",
+    "emptyPreview": "Rien à afficher.",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "unsaved": "Modifications non enregistrées",
+    "results_one": "{{count}} note",
+    "results_other": "{{count}} notes",
+    "discard": {
+      "title": "Abandonner vos modifications ?",
+      "description": "Vos modifications non enregistrées de cette note seront perdues.",
+      "confirm": "Abandonner",
+      "cancel": "Continuer la saisie"
+    },
+    "conflict": {
+      "reload": "Recharger",
+      "keep": "Continuer la saisie"
+    }
   }
 }

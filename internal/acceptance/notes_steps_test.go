@@ -214,6 +214,7 @@ func initNotes(sc *godog.ScenarioContext) {
 	initNotesWhen(sc, func() *notesWorld { return w })
 	initNotesThen(sc, func() *notesWorld { return w })
 	initNotesFiles(sc, func() *notesWorld { return w })
+	initNotesView(sc, func() *notesWorld { return w })
 }
 
 func initNotesGiven(sc *godog.ScenarioContext, world func() *notesWorld) {

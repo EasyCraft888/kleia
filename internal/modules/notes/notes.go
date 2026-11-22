@@ -81,6 +81,19 @@ type SearchResult struct {
 	Hits []Hit `json:"hits"`
 }
 
-func summary(n ports.Note) Summary {
+// SummaryOf is a note without its body, as the tools and the notes view
+// return it.
+func SummaryOf(n ports.Note) Summary {
 	return Summary{ID: n.ID, Title: n.Title, Created: n.Created, Updated: n.Updated}
+}
+
+// NoteOf is a full note, as the tools and the notes view return it.
+func NoteOf(n ports.Note) Note {
+	return Note{Summary: SummaryOf(n), Body: n.Body}
+}
+
+// HitOf is a note matching a search, as the tools and the notes view return
+// it.
+func HitOf(h ports.NoteHit) Hit {
+	return Hit{Summary: SummaryOf(h.Note), Snippet: h.Snippet}
 }

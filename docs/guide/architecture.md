@@ -154,7 +154,8 @@ replace the body or `append` to add a paragraph, not both), `notes.search`
 The tools depend on the `ports.NoteStore` port only (`Create`, `Get`,
 `Update`, `List`, `Search`; domain types `ports.Note` and `ports.NoteHit`;
 refusals `ports.ErrNoteNotFound` and `ports.ErrNoteInvalid`, the latter
-turned into `command.ErrInvalidArgs`): an encrypted store or a notes app of
+turned into `command.ErrInvalidArgs`, and `ports.ErrNoteConflict` for a
+conditional update, see below): an encrypted store or a notes app of
 the system is another adapter, and no tool changes. Reads are `ReadOnly`,
 writes `SideEffect`, all `Trusted`; `notes.Defaults()` makes them automatic
 under the user's rules (a tainted conversation still asks, in the core).
@@ -162,8 +163,29 @@ under the user's rules (a tainted conversation still asks, in the core).
 for a write, a `notes.Note` (summary plus `body`) for a read,
 `{notes: []Summary}` for the list and `{hits: []Hit}` (summary plus
 `snippet`) for a search. `notes.Deps.Changed` is called after every
-successful write; the composition root leaves it nil until the notes view
-(E8-7) listens.
+successful write.
+
+The tools and the notes view of the interface share one `NoteStore`,
+created by the composition root. `NotesService` (`internal/adapters/wails`:
+`List()`, `Search(query)`, `Get(id)`, `Create(title, body)`,
+`Update(id, title?, body?, base)`) is the view; it returns the module's
+data types (`notes.Summary`, `notes.Note`, `notes.Hit`). Opening or saving
+a note is a direct action of the user: no agent, no `Command`, no journal.
+Its refusals are error codes (`notes.not_found` with the `id`,
+`notes.invalid`, `notes.conflict` with the `id`). After every successful
+write, by a tool or by the view, the composition root emits `notes:changed`:
+every mounted notes view refetches, and also when the window gets the focus
+back (a hand edit of a file).
+
+A save of the editor is conditional: `base` is the `updated` date of the
+note the editor loaded, passed to the store as `ports.NoteUpdate.IfUpdated`.
+The store compares it with the note's current date and writes in the same
+step, under its mutex; a different date is `ports.ErrNoteConflict` and
+nothing is written. The tools never set it. For a date to name one version
+of a note, every write gives the note a later `updated` than it had: now, or
+one second after the previous date when now is not after it (the dates have
+whole seconds). A hand edit that leaves the `updated` line alone is not
+detected.
 
 The first adapter, `internal/adapters/notesfs`, keeps one Markdown file per
 note in `notes/` under `appdirs.Dirs.Data` (a protected zone of the files
@@ -243,6 +265,11 @@ is sent to the model.
   views of `features/tasks` (`taskResultViews()`) look the tasks of the call
   up in one copy of the task list shared by every mounted tasks view (the
   side panel too), fetched again on `tasks:changed`.
+- The views of `features/notes` (`noteResultViews({ onOpen })`) show the
+  note of the call (a card) or the list and search hits (a compact list);
+  "Open" opens the note in the notes panel, which asks before it drops
+  unsaved changes. The panel hands the shell a guard (`onGuardChange`) that
+  the shell runs before it closes or replaces the panel.
 - The data of an untrusted result is shown as data (React text), never as
   markup.
 
@@ -288,6 +315,9 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | file preview: missing file, not a text file | `files.not_found`, `files.not_text` | |
 | tasks view: unknown id (`todo.ErrUnknown`) | `tasks.not_found` | `id` |
 | tasks view: invalid task or status (`command.ErrInvalidArgs`) | `tasks.invalid` | |
+| notes view: unknown id (`ports.ErrNoteNotFound`) | `notes.not_found` | `id` |
+| notes view: invalid title, update, query or base (`ports.ErrNoteInvalid`) | `notes.invalid` | |
+| notes view: the note changed since the editor loaded it (`ports.ErrNoteConflict`) | `notes.conflict` | `id` |
 | MCP server down (status of the settings) | `mcp.start_failed`, `mcp.handshake_failed`, `mcp.crashed` | `id` |
 | MCP tool skipped (status of the settings) | `mcp.invalid_schema`, `mcp.name_collision`, `mcp.invalid_tool_name` | `tool` |
 | MCP servers section: invalid field, duplicate or unknown id, secret without value | `mcp.invalid_server`, `mcp.duplicate_server`, `mcp.unknown_server`, `mcp.missing_secret` | `field`, `id`, `name` |

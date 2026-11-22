@@ -302,3 +302,51 @@ func TestSnippet(t *testing.T) {
 		t.Fatalf("short: %q", got)
 	}
 }
+
+// Every write gives a later date, even in the same second as the previous
+// one: a date names one version of the note.
+func TestUpdateDatesAlwaysMoveForward(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	n, err := s.Create(ctx, "One", "a\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := s.Update(ctx, n.ID, ports.NoteUpdate{Append: ptr("b")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.Update(ctx, n.ID, ports.NoteUpdate{Append: ptr("c")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.Updated.Equal(clock.Add(time.Second)) || !second.Updated.Equal(clock.Add(2*time.Second)) {
+		t.Fatalf("updated %v then %v, want a second apart after %v", first.Updated, second.Updated, clock)
+	}
+	if later(clock.Add(time.Hour), clock) != clock.Add(time.Hour) {
+		t.Fatal("a later clock is the date")
+	}
+}
+
+func TestConditionalUpdate(t *testing.T) {
+	s, dir := newStore(t)
+	ctx := context.Background()
+	n, err := s.Create(ctx, "One", "a\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := n.Updated.Add(-time.Minute)
+	if _, err := s.Update(ctx, n.ID, ports.NoteUpdate{Body: ptr("b\n"), IfUpdated: &stale}); !errors.Is(err, ports.ErrNoteConflict) {
+		t.Fatalf("stale base: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "one.md"))
+	if err != nil || !strings.HasSuffix(string(data), "---\na\n") {
+		t.Fatalf("the file changed: %q, %v", data, err)
+	}
+	// The base as the interface sends it back: another time zone, same instant.
+	base := n.Updated.In(time.FixedZone("CET", 3600))
+	got, err := s.Update(ctx, n.ID, ports.NoteUpdate{Body: ptr("b\n"), IfUpdated: &base})
+	if err != nil || got.Body != "b\n" {
+		t.Fatalf("current base: %+v, %v", got, err)
+	}
+}
