@@ -172,6 +172,19 @@ func run() error {
 	mcpServers.Start(ctx, config.Current().MCPServers)
 	defer mcpServers.Stop()
 
+	// Semantic search (E16): the indexer runs in the background until Kleia
+	// stops; a change of the settings asks for a pass at once.
+	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, desktop.EmitData)
+	if err != nil {
+		return err
+	}
+	knowledgeCtx, stopKnowledge := context.WithCancel(ctx)
+	defer func() {
+		stopKnowledge() // the pass in flight stops before the index closes
+		semantic.Close()
+	}()
+	semantic.indexer.Start(knowledgeCtx)
+
 	models := catalog.New(config.Current, secrets)
 	sessions, err := session.New(session.Deps{
 		Store:  store,
@@ -225,6 +238,7 @@ func run() error {
 			if err := modules.Apply(s); err != nil {
 				log.Printf("modules: %v", err)
 			}
+			semantic.indexer.Trigger()
 		}, modules),
 	})
 	if err := desktop.Run(); err != nil {

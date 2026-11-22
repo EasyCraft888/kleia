@@ -65,6 +65,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initRuntime(sc)
 	initModel(sc)
 	initEmbedders(sc)
+	initIndexer(sc)
 }
 
 func TestFeatures(t *testing.T) {

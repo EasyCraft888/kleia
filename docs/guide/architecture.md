@@ -384,6 +384,38 @@ model's failing with `ErrEmbeddingMismatch`, 401/403 →
 Real responses of `llama-server` (the same protocol as the providers, no
 billed request) are recorded in `testdata/recorded` and replayed.
 
+### Indexer
+
+The user's choices are `ports.Settings.Knowledge` (`knowledge` in the YAML
+file): `Sources` (absolute files and folders), `Embedder` (a provider, a
+model and its dimensions; zero is local) and `IdleSeconds`.
+
+`internal/modules/knowledge` runs the `Indexer`. A pass:
+
+1. gets the embedder of the settings (`Deps.Embedder`; a provider no longer
+   in the settings fails the pass instead of switching models) and calls
+   `SetModel`: a new model empties the index, so everything is embedded
+   again;
+2. lists the `.md`, `.markdown`, `.txt` and `.text` files of the sources
+   through a guard whose allowed roots are the sources and whose protected
+   zones are the application's (`fsguard`): Kleia's folders inside a source
+   are skipped, so are hidden folders, and a link cannot lead outside;
+3. forgets first every indexed file no longer listed (deleted, or in a
+   source the user removed), and a file that became too large or binary;
+4. embeds, in batches of 16 chunks, each file whose SHA-256 differs from the
+   fingerprint in the index, and stores it at once (`Upsert`): a pass
+   stopped by a restart resumes with the files left.
+
+`Chunk` keeps paragraphs together up to 1,200 characters, starts a chunk at
+each Markdown heading and cuts a longer paragraph at a space. Every change
+of `Progress` (`idle`, `indexing` with the current file, `failed` with an
+error code) is emitted as `knowledge:progress`; the model download as
+`knowledge:model`. `Start` runs a pass at once, then on `Trigger` (every
+change of the settings) or every five minutes. The composition root
+(`cmd/assistant/knowledge.go`) assembles the index, the local embedder, the
+guard's protected zones and the events, and stops the indexer before it
+closes the index.
+
 ## Frontend par features
 
 `frontend/src` est découpé en `app/` (shell et composition), `features/<nom>/`
