@@ -72,12 +72,20 @@ jobs:
         run: task build
 
   # E16-9: each of the six targets builds with its own embedded
-  # llama-server (pure Go check program, cross-compiled).
+  # llama-server (pure Go check program, cross-compiled), then the @E16-9
+  # scenarios run, network ones (@reseau) included.
   llama-targets:
     name: llama-server targets
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+
+      # The acceptance suite links Wails, which needs GTK on Linux.
+      - name: System dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
 
       - uses: actions/setup-go@v7
         with:
@@ -91,6 +99,18 @@ jobs:
 
       - name: Build and check the six targets
         run: task llama:targets
+
+      - name: Model cache
+        uses: actions/cache@v5
+        with:
+          # Where the scenarios' llamacheck looks: os.UserCacheDir()/kleia/models.
+          path: ~/.cache/kleia/models
+          # The pinned SHA-256 of embedmodel.Granite.
+          key: granite-960116d274ff796e65713a984c4d3de52999795512c64a02bb162e231fa1f3f8
+
+      # Explicit tags replace the default ones, which exclude @reseau.
+      - name: Scenarios of the six targets (@E16-9)
+        run: go test ./internal/acceptance/ -run TestFeatures -count=1 -v -godog.tags='@E16-9'
 
   # E16-9: on each available system, the embedded llama-server starts and
   # answers an embedding request (tag llamareal), with the pinned model.
