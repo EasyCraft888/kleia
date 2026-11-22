@@ -27,6 +27,6 @@ does not know about Command or the registry.
 `sdk.Serve` answers `tools/list` and `tools/call` for the handler. The
 example in `examples/plugins/echo` is not installed with the application.
 Go's Wasm port imports WASI, which this host rejects
-([ADR 0014](../adr/0014-wasm-host-abi.md)), so the example is not compiled
+([ADR 0034](../adr/0034-wasm-host-abi.md)), so the example is not compiled
 to WebAssembly. The acceptance test installs a guest built from the text
 format that speaks that ABI.

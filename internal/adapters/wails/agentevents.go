@@ -23,12 +23,15 @@ func init() {
 // AgentEvent est la forme sérialisée d'un événement de la boucle.
 type AgentEvent struct {
 	Conversation string         `json:"conversation"`
-	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_resolved, tool_call_finished, contaminated, tools_unavailable, finished
+	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_resolved, tool_call_finished, contaminated, tools_unavailable, notice, finished
 	Text         string         `json:"text,omitempty"`
 	ToolCall     *ToolCallEvent `json:"toolCall,omitempty"`
 	Approval     *ApprovalEvent `json:"approval,omitempty"`
 	Usage        *UsageEvent    `json:"usage,omitempty"`
 	Error        *ErrorPayload  `json:"error,omitempty"`
+	// Notice is the code and parameters of a notice (kind notice): the
+	// frontend maps the code to the locale key errors.<code>.
+	Notice *ErrorPayload `json:"notice,omitempty"`
 }
 
 // ToolCallEvent décrit un appel d'outil.
@@ -44,6 +47,9 @@ type ToolCallEvent struct {
 	// Error is the code of a failed call (status other than success or a
 	// refusal), never the handler's text.
 	Error *ErrorPayload `json:"error,omitempty"`
+	// Data is the structured data of a successful result for its view
+	// (ADR 0011).
+	Data json.RawMessage `json:"data,omitempty"`
 }
 
 // ApprovalEvent décrit une demande de validation ou sa réponse.
@@ -59,6 +65,9 @@ type ApprovalEvent struct {
 	// Schema is the tool's InputSchema, for the generated form of a tool
 	// without a dedicated view.
 	Schema json.RawMessage `json:"schema,omitempty"`
+	// Details are what the tool resolved for the user to see (the sender
+	// address of an email draft).
+	Details map[string]string `json:"details,omitempty"`
 }
 
 // UsageEvent est la consommation de tokens d'un message.
@@ -93,11 +102,15 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 			out.ToolCall.Error = &ErrorPayload{Code: code}
 		} else {
 			out.ToolCall.Result = e.Result
+			out.ToolCall.Data = e.Data
 		}
 	case agent.Contaminated:
 		out.Kind = "contaminated"
 	case agent.ToolsUnavailable:
 		out.Kind = "tools_unavailable"
+	case agent.Notice:
+		out.Kind = "notice"
+		out.Notice = &ErrorPayload{Code: e.Code, Params: e.Params}
 	case agent.Finished:
 		out.Kind = "finished"
 		out.Usage = &UsageEvent{InputTokens: e.Usage.InputTokens, OutputTokens: e.Usage.OutputTokens}
@@ -135,7 +148,7 @@ func ToolErrorCode(s command.Status) (errcode.Code, bool) {
 // approvalEvent describes a validation request for the interface: codes and
 // data only; the frontend builds the sentences.
 func approvalEvent(r ports.ApprovalRequest) ApprovalEvent {
-	a := ApprovalEvent{ID: string(r.ID), Tool: r.Tool, Args: r.Args, View: string(r.View), Reason: string(r.Reason), Schema: r.Schema}
+	a := ApprovalEvent{ID: string(r.ID), Tool: r.Tool, Args: r.Args, View: string(r.View), Reason: string(r.Reason), Schema: r.Schema, Details: r.Details}
 	for _, c := range r.Chain {
 		a.Chain = append(a.Chain, string(c.Kind)+":"+c.ID)
 	}

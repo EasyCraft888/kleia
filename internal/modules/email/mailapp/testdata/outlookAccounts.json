@@ -1,0 +1,4 @@
+{"ok": true, "data": {"accounts": [
+  {"id": "0000000038A1BB1005E5101AA1BB08002B2A56C2", "name": "Work", "addresses": ["alice@corp.test"]},
+  {"id": "00000000F2C4D10A9B1D3A8E6F2C4D105D1C2B7E", "name": "Archive (PST)", "addresses": []}
+]}}

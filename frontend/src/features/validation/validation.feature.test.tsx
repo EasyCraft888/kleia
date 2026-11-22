@@ -1,7 +1,8 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect } from 'vitest'
+import { createI18n } from '@/shared/i18n'
 import { renderInLocale } from '@/shared/i18n/testing'
 import { TooltipProvider } from '@/shared/ui/tooltip'
 import type { Answer, PendingApproval } from './api/approvals'
@@ -24,6 +25,84 @@ function approval(over: Partial<PendingApproval> = {}): PendingApproval {
 }
 
 const emailToJulien = approval()
+
+/** email.send's input schema, as the backend sends it (internal/modules/email/send.go). */
+const emailSendSchema = {
+  type: 'object',
+  required: ['to', 'subject', 'body'],
+  properties: {
+    account: { type: 'string', pattern: '^[a-z0-9_]{1,32}$' },
+    to: { type: 'array', items: { type: 'string', format: 'email' } },
+    cc: { type: 'array', items: { type: 'string', format: 'email' } },
+    bcc: { type: 'array', items: { type: 'string', format: 'email' } },
+    subject: { type: 'string', pattern: '^[^\\r\\n]*$' },
+    body: { type: 'string' },
+  },
+  additionalProperties: false,
+}
+
+/** A draft of email.send from the account "work", in its dedicated view. */
+function emailDraft(from: string, to: string, subject: string, body: string): PendingApproval {
+  return approval({
+    tool: 'email.send',
+    view: 'email',
+    args: { account: 'work', to: [to], subject, body },
+    chain: ['agent:agent'],
+    scopes: ['once'],
+    schema: emailSendSchema,
+    details: { from },
+  })
+}
+
+const fridayDraft = emailDraft('alice.martin@work.test', 'bob@example.test', 'Lunch', 'See you on Friday.')
+
+/** email.send's input schema with the reply arguments (E10-10): the threading is the assistant's. */
+const emailReplySchema = {
+  ...emailSendSchema,
+  properties: {
+    ...emailSendSchema.properties,
+    inReplyTo: { type: 'string', minLength: 1 },
+    thread: {
+      type: 'object',
+      properties: {
+        inReplyTo: { type: 'string' },
+        references: { type: 'array', items: { type: 'string' }, maxItems: 20 },
+      },
+      additionalProperties: false,
+    },
+  },
+}
+
+/**
+ * A reply of email.send as Prepare hands it to the window (E10-10): the
+ * original's ref and threading in the arguments, its sender, subject and
+ * date in the details.
+ */
+function emailReply(replyFrom: string, replySubject: string, replyDate: string): PendingApproval {
+  return approval({
+    tool: 'email.send',
+    view: 'email',
+    args: {
+      account: 'work',
+      to: ['bob@example.test'],
+      subject: 'Re: Lunch on Friday',
+      body: 'Friday it is.',
+      inReplyTo: 'work.s1:v1.7.42.INBOX',
+      thread: { inReplyTo: '<lunch-3@example.test>', references: ['<lunch-1@example.test>', '<lunch-3@example.test>'] },
+    },
+    chain: ['agent:agent'],
+    scopes: ['once'],
+    schema: emailReplySchema,
+    details: { from: 'alice.martin@work.test', replyFrom, replySubject, replyDate },
+  })
+}
+
+/** A sentence of the source locale, by key: the steps never hard-code it. */
+function sourceText(key: string): string {
+  const i18n = createI18n('en')
+  expect(i18n.exists(key), `the locale key ${key}`).toBe(true)
+  return (i18n.t as unknown as (k: string) => string)(key)
+}
 
 describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   // Answers recorded outside mock state (cleared between steps).
@@ -213,5 +292,201 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
         expect(answers).toEqual([{ id: 'a1', answer: { verdict, scope: 'once', editedArgs: { title } } }])
       },
     )
+  })
+
+  const pendingDraft = (_ctx: unknown, from: string, to: string, subject: string, body: string) => {
+    show([emailDraft(from, to, subject, body)])
+  }
+  const draftField = (name: string) => screen.getByRole('textbox', { name })
+  const changeField = async (_ctx: unknown, name: string, value: string) => {
+    const input = draftField(name)
+    await userEvent.clear(input)
+    await userEvent.type(input, value)
+  }
+  const buttonDisabled = (_ctx: unknown, name: string) => {
+    expect(screen.getByRole('button', { name })).toBeDisabled()
+  }
+  const readOnlySender = (_ctx: unknown, label: string, address: string) => {
+    expect(screen.getByText(label)).toBeVisible()
+    expect(screen.getByText(address)).toBeVisible()
+    const editable = screen.queryAllByDisplayValue(address).filter((el) => !el.hasAttribute('readonly'))
+    expect(editable).toEqual([])
+  }
+  const editableFields = (_ctx: unknown, ...names: string[]) => {
+    for (const name of names) {
+      const field = draftField(name)
+      expect(field).toBeEnabled()
+      expect(field).not.toHaveAttribute('readonly')
+    }
+  }
+
+  Scenario(
+    'the recipients, subject and body of an email draft are edited before approving',
+    ({ Given, When, Then }) => {
+      Given(
+        'a pending email draft from {string} to {string}, with the subject {string} and the body {string}',
+        pendingDraft,
+      )
+      When(
+        'I edit the draft as follows and click {string}:',
+        async (_ctx, button: string, rows: { field: string; value: string }[]) => {
+          for (const { field, value } of rows) {
+            await changeField(_ctx, field, value)
+          }
+          await userEvent.click(screen.getByRole('button', { name: button }))
+        },
+      )
+      Then('the validation is answered {string} with the edited email:', (_ctx, verdict: string, edited: string) => {
+        expect(answers).toEqual([
+          {
+            id: 'a1',
+            answer: {
+              verdict,
+              scope: 'once',
+              editedArgs: JSON.parse(edited) as unknown,
+            },
+          },
+        ])
+      })
+    },
+  )
+
+  Scenario('an invalid address is pointed out and blocks the approval', ({ Given, When, Then, And }) => {
+    Given(
+      'a pending email draft from {string} to {string}, with the subject {string} and the body {string}',
+      pendingDraft,
+    )
+    When('I change the field {string} of the draft to {string}', changeField)
+    Then('the field {string} is marked invalid with the message {string}', (_ctx, name: string, message: string) => {
+      expect(draftField(name)).toBeInvalid()
+      expect(screen.getByText(message)).toBeVisible()
+    })
+    And('{string} is disabled', buttonDisabled)
+  })
+
+  Scenario('a draft without any recipient cannot be approved', ({ Given, When, Then, And }) => {
+    Given(
+      'a pending email draft from {string} to {string}, with the subject {string} and the body {string}',
+      pendingDraft,
+    )
+    When('I clear the field {string} of the draft', async (_ctx, name: string) => {
+      await userEvent.clear(draftField(name))
+    })
+    Then('the draft says it has no recipient', () => {
+      expect(screen.getByText(sourceText('validation.noRecipient'))).toBeVisible()
+    })
+    And('{string} is disabled', buttonDisabled)
+  })
+
+  Scenario('the sender address is shown and cannot be edited', ({ Given, Then, And }) => {
+    Given(
+      'a pending email draft from {string} to {string}, with the subject {string} and the body {string}',
+      pendingDraft,
+    )
+    Then('the draft shows {string} {string}, read-only', readOnlySender)
+    And('the fields {string}, {string}, {string}, {string} and {string} can be edited', editableFields)
+  })
+
+  Scenario('the email draft is translated', ({ Given, Then, And }) => {
+    Given('a pending email draft from "alice.martin@work.test" to "bob@example.test", shown in "fr"', () => {
+      renderInLocale(
+        <TooltipProvider>
+          <ValidationDialog queue={[fridayDraft]} onAnswer={() => undefined} />
+        </TooltipProvider>,
+        'fr',
+      )
+    })
+    Then('the draft shows {string} {string}, read-only', readOnlySender)
+    And('the fields {string}, {string}, {string}, {string} and {string} can be edited', editableFields)
+  })
+
+  const pendingReply = (_ctx: unknown, from: string, subject: string, date: string) => {
+    show([emailReply(from, subject, date)])
+  }
+  /** The line is one element's text, whatever spans it holds, and no field the user can type in. */
+  const readOnlyLine = (_ctx: unknown, line: string) => {
+    const lines = screen.queryAllByText((_content, el) => {
+      const text = el?.textContent ?? ''
+      return text === line && [...(el?.children ?? [])].every((child) => child.textContent !== line)
+    })
+    expect(lines, `elements reading "${line}"`).toHaveLength(1)
+    expect(lines[0]).toBeVisible()
+    expect(lines[0]?.closest('input, textarea, [contenteditable="true"]')).toBeNull()
+    expect(screen.queryAllByDisplayValue(line)).toEqual([])
+  }
+
+  Scenario('a reply draft shows, read-only, the message it answers', ({ Given, Then }) => {
+    Given('a pending email reply to {string} about {string}, received {any}', pendingReply)
+    Then('the draft shows the read-only line {string}', readOnlyLine)
+  })
+
+  Scenario("the original's sender and subject are shown as plain text", ({ Given, Then, And }) => {
+    Given('a pending email reply to {string} about {string}, received {any}', pendingReply)
+    Then('the draft shows the read-only line {string}', readOnlyLine)
+    And('the draft shows no link', () => {
+      expect(screen.queryAllByRole('link')).toEqual([])
+    })
+  })
+
+  Scenario('the reply line is translated', ({ Given, Then }) => {
+    Given(
+      'a pending email reply to {string} about {string}, received {any}, shown in "fr"',
+      (_ctx, from: string, subject: string, date: string) => {
+        renderInLocale(
+          <TooltipProvider>
+            <ValidationDialog queue={[emailReply(from, subject, date)]} onAnswer={() => undefined} />
+          </TooltipProvider>,
+          'fr',
+        )
+      },
+    )
+    Then('the draft shows the read-only line {string}', readOnlyLine)
+  })
+
+  Scenario('a deletion asked by the files module lists its paths', ({ Given, Then, And }) => {
+    Given('a pending deletion of the paths {string} and {string}', (_ctx, a: string, b: string) => {
+      show([approval({ tool: 'files.delete', view: 'files', args: { paths: [a, b] }, chain: ['agent:agent'] })])
+    })
+    Then('the dialog is titled {string}', titled)
+    And('{string} and {string} are listed, checked, to be deleted', (_ctx, a: string, b: string) => {
+      for (const path of [a, b]) {
+        expect(screen.getByRole('checkbox', { name: path })).toBeChecked()
+      }
+      expect(screen.getByRole('button', { name: 'Delete 2 files' })).toBeEnabled()
+    })
+  })
+
+  Scenario('creating a file is described in plain language', ({ Given, Then }) => {
+    Given('a pending creation of the file {string}', (_ctx, path: string) => {
+      show([approval({ tool: 'files.create', args: { path, content: 'Monday' }, chain: ['agent:agent'] })])
+    })
+    Then('the dialog is titled {string}', titled)
+  })
+
+  Scenario('moving a file is described in plain language', ({ Given, Then }) => {
+    Given('a pending move of {string} to {string}', (_ctx, from: string, to: string) => {
+      show([approval({ tool: 'files.move', args: { from, to }, chain: ['agent:agent'] })])
+    })
+    Then('the dialog is titled {string}', titled)
+  })
+
+  Scenario('the confirmation of a deletion lists every file concerned', ({ Given, Then, And }) => {
+    const paths: string[] = []
+    Given('a pending deletion of {int} files named {string}', (_ctx, count: number, pattern: string) => {
+      paths.length = 0
+      for (let n = 1; n <= count; n++) {
+        paths.push(pattern.replace('{n}', String(n)))
+      }
+      show([approval({ tool: 'files.delete', view: 'files', args: { paths }, chain: ['agent:agent'] })])
+    })
+    Then('the dialog is titled {string}', titled)
+    And('each of the {int} files is listed, checked, to be deleted', (_ctx, count: number) => {
+      const list = screen.getByRole('group', { name: 'Files' })
+      expect(within(list).getAllByRole('checkbox')).toHaveLength(count)
+      for (const path of paths) {
+        expect(within(list).getByRole('checkbox', { name: path })).toBeChecked()
+        expect(within(list).getByText(path)).toBeInTheDocument()
+      }
+    })
   })
 })

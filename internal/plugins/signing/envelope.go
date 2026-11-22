@@ -21,7 +21,7 @@ const (
 // Class is the author class of a verified archive. It is data, not a sentence.
 type Class string
 
-// Author classes (ADR 0012). Untrusted is the unknown-author class.
+// Author classes (ADR 0032). Untrusted is the unknown-author class.
 const (
 	ClassLocal     Class = "local"
 	ClassTrusted   Class = "trusted"

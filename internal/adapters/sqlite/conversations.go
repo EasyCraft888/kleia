@@ -200,6 +200,114 @@ func (s *Store) SetPinned(ctx context.Context, id ports.ConversationID, pinned b
 	return nil
 }
 
+// attachmentRefs are the blobs the stored parts reference: the bytes of
+// each attachment ("ref"), and the derived text of one sent as its summary,
+// with the conversation of their message ("conv").
+const attachmentRefs = `
+SELECT messages.conversation_id AS conv, json_extract(p.value, '$.id') AS ref
+FROM messages, json_each(messages.parts) AS p
+WHERE json_extract(p.value, '$.type') = '` + partAttachment + `'
+UNION ALL
+SELECT messages.conversation_id, json_extract(p.value, '$.derived.id')
+FROM messages, json_each(messages.parts) AS p
+WHERE json_extract(p.value, '$.type') = '` + partAttachment + `' AND json_extract(p.value, '$.derived.id') IS NOT NULL`
+
+// attachmentIDs lists the distinct blobs the parts reference, among those a
+// condition on attachmentRefs selects (its "WHERE": conv, ref).
+const attachmentIDs = `SELECT DISTINCT ref FROM (` + attachmentRefs + `) WHERE `
+
+// Delete removes a conversation and its messages, and returns the ids of its
+// attachments (and of their derived texts) that no remaining message
+// references. Both happen in one
+// transaction: the list matches the base the deletion left.
+func (s *Store) Delete(ctx context.Context, id ports.ConversationID) ([]string, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite : transaction : %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	referenced, err := queryStrings(ctx, tx, attachmentIDs+`conv = ?`, string(id))
+	if err != nil {
+		return nil, fmt.Errorf("sqlite : attachments of %s : %w", id, err)
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM conversations WHERE id = ?`, string(id))
+	if err != nil {
+		return nil, fmt.Errorf("sqlite : deleting %s : %w", id, err)
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return nil, fmt.Errorf("sqlite : %s : %w", id, ports.ErrConversationNotFound)
+	}
+	var orphans []string
+	for _, a := range referenced {
+		var still bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (`+attachmentIDs+`ref = ?)`, a).Scan(&still); err != nil {
+			return nil, fmt.Errorf("sqlite : attachment %s : %w", a, err)
+		}
+		if !still {
+			orphans = append(orphans, a)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("sqlite : validation : %w", err)
+	}
+	return orphans, nil
+}
+
+// AttachmentIDs returns the distinct ids of the attachments the saved
+// messages reference, derived texts (summaries) included.
+func (s *Store) AttachmentIDs(ctx context.Context) ([]string, error) {
+	ids, err := queryStrings(ctx, s.db, attachmentIDs+`1`)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite : attachments : %w", err)
+	}
+	return ids, nil
+}
+
+// SavedSummary returns the first summary a saved message sent of the
+// attachment id, nil if none.
+func (s *Store) SavedSummary(ctx context.Context, id string) (*ports.AttachmentDerived, error) {
+	raws, err := queryStrings(ctx, s.db, `
+SELECT json_extract(p.value, '$.derived') FROM messages, json_each(messages.parts) AS p
+WHERE json_extract(p.value, '$.type') = '`+partAttachment+`' AND json_extract(p.value, '$.id') = ?
+AND json_extract(p.value, '$.derived.mode') = '`+string(ports.DerivedSummary)+`' LIMIT 1`, id)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite : summary of %s : %w", id, err)
+	}
+	if len(raws) == 0 {
+		return nil, nil
+	}
+	var d storedDerived
+	if err := json.Unmarshal([]byte(raws[0]), &d); err != nil {
+		return nil, fmt.Errorf("sqlite : summary of %s : %w", id, err)
+	}
+	return d.derived(), nil
+}
+
+// querier is a *sql.DB or a *sql.Tx.
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func queryStrings(ctx context.Context, q querier, query string, args ...any) ([]string, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, fmt.Errorf("scan: %w", err)
+		}
+		out = append(out, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("rows: %w", err)
+	}
+	return out, nil
+}
+
 type storedUsage struct {
 	Provider     string  `json:"provider,omitempty"`
 	Model        string  `json:"model,omitempty"`
@@ -208,6 +316,7 @@ type storedUsage struct {
 	Cost         float64 `json:"cost"`
 	Priced       bool    `json:"priced,omitempty"`
 	Local        bool    `json:"local,omitempty"`
+	SkillTokens  int     `json:"skills,omitempty"`
 }
 
 func encodeUsage(u *ports.MessageUsage) (sql.NullString, error) {

@@ -1,6 +1,6 @@
 // Package manifest reads a plugin archive and checks its format before install.
 // The archive is a zip: plugin.yaml at the root and a non-empty bin/plugin.wasm.
-// The WebAssembly module is not compiled here (ADR 0013).
+// The WebAssembly module is not compiled here (ADR 0033).
 package manifest
 
 import (
@@ -36,7 +36,7 @@ type Host struct {
 	Capabilities []string
 }
 
-// Manifest is a plugin archive that passed the format check (ADR 0013).
+// Manifest is a plugin archive that passed the format check (ADR 0033).
 type Manifest struct {
 	// ID is the plugin identifier. It becomes the tool-name segment, so it
 	// has no dots.
@@ -145,7 +145,7 @@ func scan(zr *zip.Reader) ([]byte, error) {
 	return yamlBytes, nil
 }
 
-// cleanEntry applies ADR 0013 path rules: relative, slash-separated names.
+// cleanEntry applies ADR 0033 path rules: relative, slash-separated names.
 // A colon, a backslash, an absolute path, or a ".." segment that leaves the
 // root is refused. skip is true for the archive root and for directory entries.
 func cleanEntry(name string) (cleaned string, skip bool, err error) {

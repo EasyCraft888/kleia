@@ -8,11 +8,14 @@ import (
 
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/module"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 type manifests []module.Manifest
 
 func (m manifests) Manifests() []module.Manifest { return m }
+
+func (manifests) Tester(string) module.AccountTester { return nil }
 
 var docker = module.Manifest{
 	ID: "docker", Version: "1.2.0",
@@ -56,5 +59,46 @@ func TestModuleSettings(t *testing.T) {
 	pages = svc.Modules(ctx)
 	if !pages[0].Secrets["/token"] || pages[0].Enabled || strings.Contains(string(pages[0].Config), "s3cr3t") {
 		t.Errorf("page %+v", pages[0])
+	}
+}
+
+// TestSavingAModuleKeepsItsAccounts: the module page saves the module's own
+// configuration; its accounts (ADR 0019) are left as they are.
+func TestSavingAModuleKeepsItsAccounts(t *testing.T) {
+	ctx := context.Background()
+	mail := module.Manifest{
+		ID: "email", ConfigSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`),
+		AccountKinds: map[string]json.RawMessage{"imap_smtp": json.RawMessage(`{"type":"object"}`)},
+	}
+	svc, store, _, _ := newSettingsWith(t, manifests{mail})
+	s := store.Current()
+	s.Modules = map[string]ports.ModuleConfig{"email": {Enabled: true, Accounts: map[string]ports.AccountConfig{
+		"work": {Kind: "imap_smtp", Config: json.RawMessage(`{"username":"a"}`)},
+	}}}
+	if err := store.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SaveModuleConfig(ctx, "email", json.RawMessage(`{}`), false); err != nil {
+		t.Fatal(err)
+	}
+	got := store.Current().Modules["email"]
+	if got.Enabled || got.Accounts["work"].Kind != "imap_smtp" || !strings.Contains(string(got.Accounts["work"].Config), `"a"`) {
+		t.Errorf("module = %+v", got)
+	}
+}
+
+// TestModuleViewHidesHandWrittenSecrets: a module secret written by hand in
+// config.yaml never reaches the webview.
+func TestModuleViewHidesHandWrittenSecrets(t *testing.T) {
+	ctx := context.Background()
+	svc, store, _, _ := newSettingsWith(t, manifests{docker})
+	s := store.Current()
+	s.Modules = map[string]ports.ModuleConfig{"docker": {Enabled: true, Config: json.RawMessage(`{"host":"tcp://x","token":"hand-written"}`)}}
+	if err := store.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	cfg := string(svc.Modules(ctx)[0].Config)
+	if strings.Contains(cfg, "hand-written") || !strings.Contains(cfg, "tcp://x") {
+		t.Errorf("module config sent to the webview: %s", cfg)
 	}
 }

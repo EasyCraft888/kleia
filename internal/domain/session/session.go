@@ -6,14 +6,19 @@ package session
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
+	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/domain/skill"
+	"github.com/easycraft/kleia/internal/domain/summary"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -29,12 +34,18 @@ type ModelInfo struct {
 	Model
 	// Local: the model runs on this machine or the local network (no cost).
 	Local bool
+	// Capabilities are what the model can do, attachments it reads natively
+	// included (E17-3); what is known so far for a server not asked yet.
+	Capabilities ports.Capabilities
 }
 
 // Models gives access to the configured models.
 type Models interface {
 	// Available lists the models of every provider, in the settings order.
 	Available() []ModelInfo
+	// Discover asks the provider what the model can do, when it has to be
+	// asked; best effort, the capabilities known so far stay otherwise.
+	Discover(ctx context.Context, model Model)
 	// LLM returns the port of a provider, ready to serve the given model.
 	LLM(provider, model string) (ports.LLM, error)
 	// Default returns the default model, false if none is configured.
@@ -49,6 +60,20 @@ type Usage interface {
 	Record(ctx context.Context, conv ports.ConversationID, providerID, model string, u ports.Usage) error
 }
 
+// Attachments are the attachments the user registered for a message not
+// sent yet (attachment.Keeper).
+type Attachments interface {
+	// Claim returns the registered attachments of the refs, in order, each
+	// under its file name, checked against the limits; an id or a name
+	// registered by no one is attachment.not_found.
+	Claim(refs []ports.AttachmentRef) ([]ports.AttachmentPart, error)
+	// Peek returns them as Claim does, without claiming them: a message
+	// to come is estimated (E17-15).
+	Peek(refs []ports.AttachmentRef) ([]ports.AttachmentPart, error)
+	// Release ends a Claim; saved: the message referencing them is saved.
+	Release(ctx context.Context, refs []ports.AttachmentRef, saved bool)
+}
+
 // Deps are the dependencies of a Manager.
 type Deps struct {
 	Store  ports.ConversationStore
@@ -56,7 +81,24 @@ type Deps struct {
 	Usage  Usage       // optional
 	Tools  agent.Tools // optional
 	Sink   agent.Sink  // events to the interface; optional
-	System string
+	// Attachments and Blobs carry the attachments of a message to the agent;
+	// optional: without them, a message with attachments is refused.
+	Attachments Attachments
+	Blobs       agent.Blobs
+	// Summaries make the summaries of text attachments over the text
+	// budget (E17-9); optional: without them, Summarize fails.
+	Summaries Summaries
+	// Limits gives the attachment limits of the settings (the text
+	// budget); optional: the defaults.
+	Limits func() ports.AttachmentLimits
+	// Extractor reads the text of the PDFs a model does not read natively
+	// (E17-10); nil: such a PDF is attachment.kind_not_supported.
+	Extractor ports.TextExtractor
+	System    string
+	// Skills are the user's skills (E18, optional): the enabled ones are
+	// listed in the system prompt at each message, and the skills.load tool
+	// is offered only while one is enabled.
+	Skills ports.SkillStore
 	// Changed is called once a conversation and its usage have been saved
 	// (list and costs refresh).
 	Changed func(ports.ConversationID)
@@ -68,6 +110,10 @@ type Manager struct {
 	d       Deps
 	mu      sync.Mutex
 	running map[ports.ConversationID]context.CancelFunc
+	// summarizing are the summaries being made, by attachment id.
+	summarizing map[string]context.CancelFunc
+	// images are the images prepared for the models, kept across requests.
+	images *agent.ImageCache
 }
 
 // New creates a Manager.
@@ -81,15 +127,24 @@ func New(d Deps) (*Manager, error) {
 	if d.Changed == nil {
 		d.Changed = func(ports.ConversationID) {}
 	}
-	return &Manager{d: d, running: map[ports.ConversationID]context.CancelFunc{}}, nil
+	m := &Manager{d: d, running: map[ports.ConversationID]context.CancelFunc{}, summarizing: map[string]context.CancelFunc{}, images: agent.NewImageCache(agent.DefaultImageCacheBytes)}
+	if d.Summaries != nil {
+		// A summary of an attachment no one holds any more is cancelled.
+		d.Summaries.OnForget(func(id string) { m.cancelSummaryOf(id) })
+	}
+	return m, nil
 }
 
 // TitleLength is the maximum length of a title taken from the first message.
 const TitleLength = 60
 
 // Title derives a conversation title from the first message: its first line,
-// cut at TitleLength characters.
-func Title(text string) string {
+// cut at TitleLength characters. A message without text is titled after its
+// first attachment.
+func Title(text string, attachments ...ports.AttachmentPart) string {
+	if strings.TrimSpace(text) == "" && len(attachments) > 0 {
+		text = attachments[0].Name
+	}
 	line := strings.TrimSpace(strings.SplitN(strings.TrimSpace(text), "\n", 2)[0])
 	if utf8.RuneCountInString(line) <= TitleLength {
 		return line
@@ -98,12 +153,20 @@ func Title(text string) string {
 	return strings.TrimSpace(string(r[:TitleLength-1])) + "…"
 }
 
-// Start sends the user's message and runs the agent in the background. It
-// returns at once; the returned channel receives the outcome (nil, or an
-// error with a code). A conversation already running is refused with
-// errcode.AgentBusy.
-func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text string) (<-chan error, error) {
-	if strings.TrimSpace(text) == "" {
+// Start sends the user's message, with the registered attachments of refs
+// (id and file name) in that order, and runs the agent in the background. A
+// message needs a text or at least one attachment. It returns at once; the
+// returned channel receives the outcome (nil, or an error with a code). A
+// conversation already running is refused with errcode.AgentBusy.
+func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text string, refs ...ports.AttachmentRef) (<-chan error, error) {
+	return m.StartWithSkill(ctx, id, text, "", refs...)
+}
+
+// StartWithSkill is Start with a skill the user invoked from the composer
+// (E18-8): unless skill is "", skills.load runs for that skill before the
+// model is called, the user as the caller, through the security core.
+func (m *Manager) StartWithSkill(ctx context.Context, id ports.ConversationID, text, skillName string, refs ...ports.AttachmentRef) (<-chan error, error) {
+	if strings.TrimSpace(text) == "" && len(refs) == 0 {
 		return nil, fmt.Errorf("session : %w", errcode.New(errcode.CommandInvalidArguments))
 	}
 	conv, err := m.d.Store.Load(ctx, id)
@@ -119,9 +182,20 @@ func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text strin
 		return nil, fmt.Errorf("session : %w", errcode.Wrap(errcode.ModelNotConfigured, err))
 	}
 
+	// Claimed before m.mu: the Keeper's lock (a large registration) never
+	// blocks Cancel or the other conversations.
+	attachments, err := m.claim(refs)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.settleText(ctx, llm, attachments); err != nil {
+		m.release(ctx, refs, false)
+		return nil, err
+	}
 	m.mu.Lock()
 	if _, busy := m.running[id]; busy {
 		m.mu.Unlock()
+		m.release(ctx, refs, false)
 		return nil, fmt.Errorf("session : %w", errcode.New(errcode.AgentBusy))
 	}
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -129,12 +203,12 @@ func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text strin
 	m.mu.Unlock()
 
 	if conv.Title == "" {
-		conv.Title = Title(text)
+		conv.Title = Title(text, attachments...)
 	}
 	done := make(chan error, 1)
 	go func() {
 		defer cancel()
-		err := m.run(runCtx, &conv, llm, model, text)
+		err := m.run(runCtx, &conv, llm, model, message{text: text, skill: skillName, refs: refs, attachments: attachments})
 		m.mu.Lock()
 		delete(m.running, id)
 		m.mu.Unlock()
@@ -142,6 +216,21 @@ func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text strin
 		close(done)
 	}()
 	return done, nil
+}
+
+// claim takes the registered attachments of a message.
+func (m *Manager) claim(refs []ports.AttachmentRef) ([]ports.AttachmentPart, error) {
+	if len(refs) == 0 {
+		return nil, nil
+	}
+	if m.d.Attachments == nil {
+		return nil, fmt.Errorf("session : %w", errcode.New(errcode.AttachmentNotFound, "id", refs[0].ID))
+	}
+	parts, err := m.d.Attachments.Claim(refs)
+	if err != nil {
+		return nil, fmt.Errorf("session : %w", err)
+	}
+	return parts, nil
 }
 
 // model returns the conversation's model, the default one for a new
@@ -158,25 +247,57 @@ func (m *Manager) model(conv *ports.Conversation) (Model, error) {
 	return def, nil
 }
 
-func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, text string) error {
+// message is what the user sends: the text, a skill invoked from the
+// composer, and the registered attachments with their refs.
+type message struct {
+	text        string
+	skill       string
+	refs        []ports.AttachmentRef
+	attachments []ports.AttachmentPart
+}
+
+func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, msg message) error {
+	ids := msg.refs
+	// What the model reads (attachments, tools) is known before the call.
+	m.d.Models.Discover(ctx, model)
 	first := len(conv.Messages)
 	hub := agent.NewHub(func(id ports.ConversationID, e agent.Event) {
 		if m.d.Sink != nil {
 			m.d.Sink(id, e)
 		}
 	})
-	a, err := agent.New(llm, m.d.Tools, agent.Config{Model: model.Model, System: m.d.System}, agent.WithHub(hub))
+	system, tools, index := m.skills(ctx)
+	a, err := agent.New(llm, tools, agent.Config{Model: model.Model, System: system, SkillTokens: skill.Tokens(index)}, agent.WithHub(hub), agent.WithBlobs(m.d.Blobs), agent.WithImageCache(m.images), agent.WithAttachmentLimits(m.limits()), agent.WithTextExtractor(m.d.Extractor))
 	if err != nil {
+		m.release(ctx, ids, false)
 		return fmt.Errorf("session : %w", err)
 	}
-	sendErr := a.Send(ctx, conv, text)
+	parts := make([]ports.Part, len(msg.attachments))
+	for i, p := range msg.attachments {
+		parts[i] = p
+	}
+	var preload []ports.ToolCall
+	if msg.skill != "" {
+		args, err := json.Marshal(map[string]string{"name": msg.skill})
+		if err != nil {
+			m.release(ctx, ids, false)
+			return fmt.Errorf("session : %w", err)
+		}
+		preload = append(preload, ports.ToolCall{ID: "skill-" + msg.skill, Name: skill.LoadTool, Args: args})
+	}
+	sendErr := a.SendParts(ctx, conv, msg.text, parts, preload...)
+	// The agent added the user's message unless it refused it.
+	added := len(conv.Messages) > first
 	calls := m.price(conv, first, model)
 	// The conversation is saved whatever the outcome: the user's message and
 	// the partial answer are kept.
 	saveCtx := context.WithoutCancel(ctx)
 	if err := m.d.Store.Save(saveCtx, *conv); err != nil {
+		m.release(ctx, ids, false)
 		return errors.Join(sendErr, fmt.Errorf("session : %w", err))
 	}
+	// Saved: the database references the attachments from now on.
+	m.release(ctx, ids, added)
 	if sendErr != nil {
 		sendErr = fmt.Errorf("session : %w", sendErr)
 	}
@@ -195,6 +316,59 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	}
 	m.d.Changed(conv.ID)
 	return sendErr
+}
+
+// skills returns the system prompt and the tools of a message: the index of
+// the enabled skills is added to the prompt; with none (or no readable
+// store), the prompt is unchanged and skills.load is not offered.
+func (m *Manager) skills(ctx context.Context) (system string, tools agent.Tools, index string) {
+	if m.d.Skills == nil {
+		return m.d.System, m.d.Tools, ""
+	}
+	list, err := m.d.Skills.List(ctx)
+	if err != nil {
+		list = nil
+	}
+	index = skill.Index(list)
+	if index == "" && m.d.Tools != nil {
+		return m.d.System, without{m.d.Tools, skill.LoadTool}, ""
+	}
+	return skill.WithIndex(m.d.System, list), m.d.Tools, index
+}
+
+// without hides one tool: it is neither offered to the model nor run.
+type without struct {
+	tools agent.Tools
+	name  string
+}
+
+func (w without) Tools() []ports.ToolSpec {
+	all := w.tools.Tools()
+	out := make([]ports.ToolSpec, 0, len(all))
+	for _, t := range all {
+		if t.Name != w.name {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func (w without) Execute(ctx context.Context, inv command.Invocation, call ports.ToolCall) (command.Result, error) {
+	if call.Name == w.name {
+		return command.Result{Status: command.StatusUnknownTool, Decision: ports.DecisionNone, Note: "outil inconnu : " + call.Name}, nil
+	}
+	res, err := w.tools.Execute(ctx, inv, call)
+	if err != nil {
+		return res, fmt.Errorf("session : %w", err)
+	}
+	return res, nil
+}
+
+func (m *Manager) release(ctx context.Context, ids []ports.AttachmentRef, saved bool) {
+	if len(ids) > 0 && m.d.Attachments != nil {
+		// Released even when the request was cancelled.
+		m.d.Attachments.Release(context.WithoutCancel(ctx), ids, saved)
+	}
 }
 
 // Cancel stops the running request of a conversation, immediately. It
@@ -260,12 +434,36 @@ func (m *Manager) SetModel(ctx context.Context, id ports.ConversationID, model M
 	if err != nil {
 		return fmt.Errorf("session : %w", err)
 	}
+	previous := Model{Provider: conv.Provider, Model: conv.Model}
 	conv.Provider, conv.Model = model.Provider, model.Model
 	if err := m.d.Store.Save(ctx, conv); err != nil {
 		return fmt.Errorf("session : %w", err)
 	}
 	m.d.Changed(id)
+	if previous != model {
+		m.d.Models.Discover(ctx, model)
+		m.noticeOmitted(&conv, model)
+	}
 	return nil
+}
+
+// noticeOmitted tells the user, once at the switch, that the new model
+// cannot read the earlier images of the conversation: the agent gives it
+// their file name instead.
+func (m *Manager) noticeOmitted(conv *ports.Conversation, model Model) {
+	unreadable := agent.Unreadable(summary.Context(conv), m.info(model).Capabilities)
+	if len(unreadable) == 0 || m.d.Sink == nil {
+		return
+	}
+	var names []string
+	for _, n := range unreadable {
+		if n != "" {
+			names = append(names, n)
+		}
+	}
+	m.d.Sink(conv.ID, agent.Notice{Code: errcode.AttachmentImagesOmitted, Params: map[string]string{
+		"model": model.Model, "count": strconv.Itoa(len(unreadable)), "names": strings.Join(names, ", "),
+	}})
 }
 
 // price completes the usage of the assistant messages added by the run with

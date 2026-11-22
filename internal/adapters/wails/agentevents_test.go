@@ -9,6 +9,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -24,13 +25,23 @@ func TestNewAgentEvent(t *testing.T) {
 			ID: "a1", Tool: "email.send", Reason: ports.ReasonContaminated, Scopes: []ports.Scope{ports.ScopeOnce},
 			Chain: []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}, {Kind: ports.CallerPlugin, ID: "docker"}},
 		}}, `{"conversation":"c","kind":"approval_requested","approval":{"id":"a1","tool":"email.send","chain":["agent:agent","plugin:docker"],"reason":"contaminated","scopes":["once"]}}`},
+		// Details reach the window; absent above, they are omitted.
+		{agent.ApprovalRequested{Request: ports.ApprovalRequest{
+			ID: "a2", Tool: "email.send", View: "email", Details: map[string]string{"from": "alice@work.test"},
+		}}, `{"conversation":"c","kind":"approval_requested","approval":{"id":"a2","tool":"email.send","view":"email","details":{"from":"alice@work.test"}}}`},
 		{agent.ApprovalResolved{ID: "a1", Verdict: ports.VerdictRejected}, `{"conversation":"c","kind":"approval_resolved","approval":{"id":"a1","verdict":"rejected"}}`},
 		{agent.ToolCallFinished{CallID: "1", Name: "files.read", Status: command.StatusSuccess, Decision: ports.DecisionAuto, Duration: 1500 * time.Millisecond, Result: "content"},
 			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"1","name":"files.read","status":"success","decision":"auto","durationMs":1500,"result":"content"}}`},
+		{agent.ToolCallFinished{CallID: "1", Name: "files.read", Status: command.StatusSuccess, Result: "content", Data: json.RawMessage(`{"content":"<b>x</b>"}`)},
+			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"1","name":"files.read","status":"success","result":"content","data":{"content":"\u003cb\u003ex\u003c/b\u003e"}}}`},
 		{agent.ToolCallFinished{CallID: "2", Name: "files.read", Status: command.StatusFailed, Decision: ports.DecisionAuto, Result: "failed : disque plein"},
 			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"2","name":"files.read","status":"failed","decision":"auto","error":{"code":"tool.failed"}}}`},
+		{agent.ToolCallFinished{CallID: "3", Name: "websearch.search", Status: command.StatusSuccess, Decision: ports.DecisionAuto, Result: "No results.", Data: json.RawMessage(`{"results":[]}`)},
+			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"3","name":"websearch.search","status":"success","decision":"auto","result":"No results.","data":{"results":[]}}}`},
 		{agent.Contaminated{}, `{"conversation":"c","kind":"contaminated"}`},
 		{agent.ToolsUnavailable{}, `{"conversation":"c","kind":"tools_unavailable"}`},
+		{agent.Notice{Code: errcode.AttachmentImagesOmitted, Params: map[string]string{"model": "qwen3-8b"}},
+			`{"conversation":"c","kind":"notice","notice":{"code":"attachment.images_omitted","params":{"model":"qwen3-8b"}}}`},
 		{agent.Finished{Usage: ports.Usage{InputTokens: 3, OutputTokens: 4}, Err: errors.New("réseau")},
 			`{"conversation":"c","kind":"finished","usage":{"inputTokens":3,"outputTokens":4},"error":{"code":"internal"}}`},
 		{agent.Finished{Err: &agent.TurnLimitError{Max: 20}},

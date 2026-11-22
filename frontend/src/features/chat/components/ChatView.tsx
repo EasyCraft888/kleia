@@ -1,11 +1,15 @@
-import { useEffect, useRef, type ReactNode } from 'react'
-import { ErrorMessage } from '@/shared/errors'
+import { Upload } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { ErrorMessage, useErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { useChat } from '../model/useChat'
-import { progress, type ToolCall } from '../model/thread'
+import { useFileDrag } from '../model/useFileDrag'
+import { useModelSelection } from '../model/useModelReads'
+import { resultView, type ResultViews } from '../model/resultViews'
+import { progress } from '../model/thread'
 import { AssistantTurn } from './AssistantTurn'
 import { useQuestions } from '../model/useQuestions'
-import { Composer } from './Composer'
+import { Composer, type SkillOption } from './Composer'
 import { QuestionCard } from './QuestionCard'
 import { TaintBanner } from './TaintBanner'
 import { ToolCallBlock } from './ToolCallBlock'
@@ -17,27 +21,37 @@ export interface ChatViewProps {
   createConversation: () => Promise<string>
   /** Called once that conversation exists, to open it. */
   onConversationCreated: (id: string) => void
-  /** Dedicated view of a module result in a tool block (e.g. a note card). */
-  renderToolResult?: (call: ToolCall) => ReactNode
+  /** Dedicated views of the tool results, by tool name (E8-3). */
+  resultViews?: ResultViews
   /** "Sources" of the taint banner: explains where external content comes from. */
   onShowSources: () => void
+  /** The enabled skills, offered by "/" in the composer (E18-8). */
+  skills?: readonly SkillOption[]
 }
 
 function isDialogOpen(): boolean {
   return document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
 }
 
-/** Thread (640px max) and composer. Esc stops the agent. */
+/**
+ * Thread (640px max) and composer. Esc stops the agent. Files dragged over
+ * the window show the drop overlay over the thread; dropped, they join the
+ * composer (E17-5).
+ */
 export function ChatView({
   conversationId,
   createConversation,
   onConversationCreated,
-  renderToolResult,
+  resultViews,
   onShowSources,
+  skills,
 }: ChatViewProps) {
   const { t } = useTranslation()
-  const { thread, failure, send, cancel } = useChat(conversationId, createConversation, onConversationCreated)
+  const message = useErrorMessage()
+  const { thread, failure, send, cancel, scope } = useChat(conversationId, createConversation, onConversationCreated)
   const questions = useQuestions(conversationId)
+  const { reads, model } = useModelSelection(conversationId)
+  const dragging = useFileDrag()
   const end = useRef<HTMLDivElement>(null)
   const last = thread.turns.at(-1)
 
@@ -51,7 +65,8 @@ export function ChatView({
     }
     const onKeyDown = (event: KeyboardEvent) => {
       // Esc inside a dialog belongs to the dialog (validation: Esc = refuse).
-      if (event.key === 'Escape' && !event.defaultPrevented && !isDialogOpen()) {
+      // Esc during a file drag cancels the drag, not the agent.
+      if (event.key === 'Escape' && !event.defaultPrevented && !dragging && !isDialogOpen()) {
         cancel()
       }
     }
@@ -59,7 +74,7 @@ export function ChatView({
     return () => {
       document.removeEventListener('keydown', onKeyDown)
     }
-  }, [thread.running, cancel])
+  }, [thread.running, cancel, dragging])
 
   const { step, activity } = progress(thread)
   const label =
@@ -70,43 +85,71 @@ export function ChatView({
   return (
     <div className="flex h-full min-h-0 flex-col">
       {thread.tainted && <TaintBanner onShowSources={onShowSources} />}
-      <section aria-label={t('chat.thread')} className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
-        <div className="flex flex-col gap-[22px]">
-          {thread.turns.length === 0 && <p className="text-muted-foreground">{t('shell.emptyConversation')}</p>}
-          {thread.turns.map((turn, i) =>
-            turn.role === 'user' ? (
-              <UserTurn key={i} turn={turn} />
-            ) : (
-              <AssistantTurn
-                key={i}
-                turn={turn}
-                currency={thread.currency ?? 'EUR'}
-                streaming={thread.running && turn === last}
-                renderToolCall={(call) => <ToolCallBlock call={call} renderResult={renderToolResult} />}
-              />
-            ),
-          )}
-          {questions.map((q) => (
-            <QuestionCard key={q.id} question={q} />
-          ))}
-          {thread.error !== undefined &&
-            (thread.error.code === 'cancelled' ? (
-              <p className="max-w-[640px] text-muted-foreground">{t('chat.stopped')}</p>
-            ) : (
-              <p className="max-w-[640px] text-primary">
-                <ErrorMessage error={thread.error} />
-              </p>
+      <div className="relative min-h-0 flex-1">
+        <section aria-label={t('chat.thread')} className="h-full overflow-y-auto px-7 py-6">
+          <div className="flex flex-col gap-[22px]">
+            {thread.turns.length === 0 && <p className="text-muted-foreground">{t('shell.emptyConversation')}</p>}
+            {thread.turns.map((turn, i) =>
+              turn.role === 'user' ? (
+                <UserTurn key={i} turn={turn} conversationId={conversationId ?? ''} />
+              ) : (
+                <AssistantTurn
+                  key={i}
+                  turn={turn}
+                  currency={thread.currency ?? 'EUR'}
+                  streaming={thread.running && turn === last}
+                  renderToolCall={(call) => <ToolCallBlock call={call} view={resultView(resultViews, call)} />}
+                />
+              ),
+            )}
+            {questions.map((q) => (
+              <QuestionCard key={q.id} question={q} />
             ))}
-          <div ref={end} />
-        </div>
-      </section>
+            {thread.notice !== undefined && (
+              <p role="status" className="max-w-[640px] text-[13px] text-muted-foreground">
+                {message(thread.notice)}
+              </p>
+            )}
+            {thread.error !== undefined &&
+              (thread.error.code === 'cancelled' ? (
+                <p className="max-w-[640px] text-muted-foreground">{t('chat.stopped')}</p>
+              ) : (
+                <p className="max-w-[640px] text-primary">
+                  <ErrorMessage error={thread.error} />
+                </p>
+              ))}
+            <div ref={end} />
+          </div>
+        </section>
+        {dragging && (
+          // Decoration only: the chips announce the files once dropped.
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-3 flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary bg-background/85 text-[14px] text-foreground"
+          >
+            <Upload className="size-6 text-primary" />
+            {t('chat.attachments.dropHere')}
+          </div>
+        )}
+      </div>
       <div className="flex-none px-7 pb-[18px]">
         {failure !== undefined && (
           <p className="mb-2 max-w-[640px] text-primary">
             <ErrorMessage error={failure} />
           </p>
         )}
-        <Composer running={thread.running} progress={label} onSend={send} onStop={cancel} />
+        <Composer
+          running={thread.running}
+          progress={label}
+          scope={scope}
+          modelReads={reads}
+          model={model}
+          conversationId={conversationId}
+          refusal={failure}
+          skills={skills ?? []}
+          onSend={send}
+          onStop={cancel}
+        />
       </div>
     </div>
   )

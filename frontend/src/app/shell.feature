@@ -67,3 +67,10 @@ Feature: Application shell
     And the application has started
     When I open "Costs" from the sidebar
     Then the side panel "Costs" shows "November 2026"
+
+  @E9-5
+  Scenario: the Web search module opens the search history in the side panel
+    Given Kleia's web search history holds the search "hotels lyon" of the conversation "Trip to Lyon"
+    And the application has started
+    When I open the module "Web search" from the sidebar
+    Then the side panel "Web search" lists the search "hotels lyon" of the conversation "Trip to Lyon"

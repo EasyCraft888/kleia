@@ -14,6 +14,8 @@ import { useSettings } from '../model/useSettings'
 import { BudgetSection } from './BudgetSection'
 import { FoldersSection } from './FoldersSection'
 import { GeneralSection } from './GeneralSection'
+import { KnowledgeSection } from './KnowledgeSection'
+import { McpSection } from './McpSection'
 import { ModulePage } from './ModulePage'
 import { NotificationsSection } from './NotificationsSection'
 import { PermissionsSection } from './PermissionsSection'
@@ -25,22 +27,39 @@ export const SECTIONS = [
   'providers',
   'permissions',
   'folders',
+  'knowledge',
   'notifications',
   'budget',
   'plugins',
+  'mcp',
+  'skills',
   'modules',
 ] as const
 export type Section = (typeof SECTIONS)[number]
 
 export interface SettingsViewProps {
   initialSection?: Section
+  /** The module page shown first in the modules section. */
+  initialModule?: string
+  /**
+   * What a module adds below its generated form (composed by the app: the
+   * settings import no other feature); nothing by default.
+   */
+  renderModuleExtra?: (moduleId: string) => ReactNode
+  /** The Skills section (composed by the app, from features/skills). */
+  renderSkills?: () => ReactNode
 }
 
 /** Settings screen: secondary navigation and the current section. */
-export function SettingsView({ initialSection = 'general' }: SettingsViewProps) {
+export function SettingsView({
+  initialSection = 'general',
+  initialModule,
+  renderModuleExtra,
+  renderSkills,
+}: SettingsViewProps) {
   const { t, i18n } = useTranslation()
   const [section, setSection] = useState<Section>(initialSection)
-  const [moduleId, setModuleId] = useState<string | undefined>(undefined)
+  const [moduleId, setModuleId] = useState<string | undefined>(initialModule)
   const { settings, models, modules, failure, run, reload } = useSettings()
   const current = modules.find((m) => m.id === moduleId) ?? modules[0]
   const moduleName = (id: string) => {
@@ -92,6 +111,9 @@ export function SettingsView({ initialSection = 'general' }: SettingsViewProps) 
           <FoldersSection folders={settings.allowedFolders ?? []} onSave={(f) => run(() => saveSettings.folders(f))} />
         )
         break
+      case 'knowledge':
+        content = <KnowledgeSection />
+        break
       case 'notifications':
         content = (
           <NotificationsSection
@@ -105,6 +127,12 @@ export function SettingsView({ initialSection = 'general' }: SettingsViewProps) 
         break
       case 'plugins':
         content = <PluginsSection />
+        break
+      case 'mcp':
+        content = <McpSection />
+        break
+      case 'skills':
+        content = renderSkills?.() ?? null
         break
       case 'modules':
         content =
@@ -123,7 +151,10 @@ export function SettingsView({ initialSection = 'general' }: SettingsViewProps) 
                   return error
                 }
               }}
-            />
+              onAccountsChanged={reload}
+            >
+              {renderModuleExtra?.(current.id)}
+            </ModulePage>
           )
         break
     }

@@ -122,3 +122,26 @@ func TestNoAllowedFolder(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+func TestOutsideProtected(t *testing.T) {
+	home, dirs, _ := layout(t)
+	got, err := fsguard.OutsideProtected(filepath.Join(home, "docs", "a.txt"), dirs.Protected())
+	if err != nil || filepath.Base(got) != "a.txt" {
+		t.Errorf("a user file: %q, %v", got, err)
+	}
+	for _, p := range []string{dirs.Database, dirs.ConfigFile()} {
+		if _, err := fsguard.OutsideProtected(p, dirs.Protected()); !errors.Is(err, fsguard.ErrProtected) {
+			t.Errorf("%s: %v", p, err)
+		}
+	}
+	// A link to a protected file is the protected file.
+	link := filepath.Join(home, "docs", "db")
+	if err := os.Symlink(dirs.Database, link); err == nil {
+		if _, err := fsguard.OutsideProtected(link, dirs.Protected()); !errors.Is(err, fsguard.ErrProtected) {
+			t.Errorf("link: %v", err)
+		}
+	}
+	if _, err := fsguard.OutsideProtected("", nil); err == nil {
+		t.Error("an empty path")
+	}
+}

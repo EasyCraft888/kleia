@@ -21,7 +21,7 @@ import (
 	"github.com/easycraft/kleia/internal/command/commandtest"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/plugins/installer"
-	"github.com/easycraft/kleia/internal/plugins/manifest"
+	pluginmanifest "github.com/easycraft/kleia/internal/plugins/manifest"
 	"github.com/easycraft/kleia/internal/plugins/signing"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
@@ -329,12 +329,12 @@ func (iw *installWorld) settingsAbsent() error {
 	return errors.New("settings file was written")
 }
 
-func (iw *installWorld) readInstalled(id string) (manifest.Manifest, error) {
+func (iw *installWorld) readInstalled(id string) (pluginmanifest.Manifest, error) {
 	raw, err := os.ReadFile(filepath.Join(iw.dirs.Plugins, id, "plugin.zip"))
 	if err != nil {
-		return manifest.Manifest{}, err
+		return pluginmanifest.Manifest{}, err
 	}
-	return manifest.Open(bytes.NewReader(raw), int64(len(raw)), manifest.Host{Capabilities: []string{"modules"}})
+	return pluginmanifest.Open(bytes.NewReader(raw), int64(len(raw)), pluginmanifest.Host{Capabilities: []string{"modules"}})
 }
 
 func (iw *installWorld) installedTools(id, list string) error {

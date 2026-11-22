@@ -86,6 +86,27 @@ func (g *Guard) Check(path string, access Access) (string, error) {
 	return "", fmt.Errorf("fsguard : %s : %w", path, ErrOutside)
 }
 
+// OutsideProtected resolves a path the user chose outside of any allowed
+// folder (an attachment picked in the native dialog) and refuses it, with
+// ErrProtected, when it is in a protected zone. It returns the resolved
+// path, to use for the actual access.
+func OutsideProtected(path string, protected []string) (string, error) {
+	resolved, err := resolve(path, "")
+	if err != nil {
+		return "", fmt.Errorf("fsguard : %w", err)
+	}
+	for _, p := range protected {
+		zone, err := resolve(p, "")
+		if err != nil {
+			return "", fmt.Errorf("fsguard : zone protégée %q : %w", p, err)
+		}
+		if within(resolved, zone) {
+			return "", fmt.Errorf("fsguard : %s : %w", path, ErrProtected)
+		}
+	}
+	return resolved, nil
+}
+
 // resolve rend un chemin absolu, nettoyé, sans lien symbolique. Pour un chemin
 // qui n'existe pas encore (création), le plus long préfixe existant est résolu
 // et le reste lui est ajouté.

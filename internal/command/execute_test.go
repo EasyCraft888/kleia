@@ -2,6 +2,8 @@ package command_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -61,7 +63,7 @@ func TestStepsRunInOrder(t *testing.T) {
 	}
 	entry := e.lastEntry(t)
 	if entry.Tool != "files.delete" || entry.Decision != ports.DecisionApproved || entry.Outcome != ports.OutcomeSuccess ||
-		entry.Conversation != "conv-1" || !slices.Equal(entry.Chain, agentChain) || entry.ArgsDigest != `{"path":"a.txt"}` {
+		entry.Conversation != "conv-1" || !slices.Equal(entry.Chain, agentChain) || entry.ArgsDigest != sha(`{"path":"a.txt"}`) {
 		t.Errorf("entrée de journal = %+v", entry)
 	}
 }
@@ -353,6 +355,41 @@ func TestUntrustedMarkedByCommand(t *testing.T) {
 	}
 }
 
+// A handler can raise the untrusted mark of one result, never lower it.
+func TestHandlerCanOnlyRaiseTheUntrustedMark(t *testing.T) {
+	e := newEnv(t, command.Deps{}, "*", "auto")
+	output := func(h *commandtest.Handler, external bool) *commandtest.Handler {
+		h.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+			return command.Output{Text: "content", External: external}, nil
+		}
+		return h
+	}
+	cases := []struct {
+		name     string
+		trust    command.Trust
+		external bool
+		want     bool
+	}{
+		{"files.read", command.Trusted, true, true},
+		{"files.list", command.Trusted, false, false},
+		{"email.read", command.Untrusted, false, true},
+		{"web.fetch", command.Untrusted, true, true},
+	}
+	for _, c := range cases {
+		cmd := e.wrap(t, output(e.handler(c.name, command.ReadOnly, c.trust), c.external))
+		if res := execute(t, cmd, inv(), `{"path":"a"}`); res.Untrusted != c.want {
+			t.Errorf("%s: untrusted = %v, want %v", c.name, res.Untrusted, c.want)
+		}
+	}
+	failing := e.handler("files.fail", command.ReadOnly, command.Trusted)
+	failing.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+		return command.Output{External: true}, errors.New("unreadable")
+	}
+	if res := execute(t, e.wrap(t, failing), inv(), `{"path":"a"}`); res.Untrusted || res.Status != command.StatusFailed {
+		t.Errorf("a failed call carries no content: %+v", res)
+	}
+}
+
 func TestJournalFailureIsReported(t *testing.T) {
 	e := newEnv(t, command.Deps{}, "*", "auto")
 	e.journal.Err = errors.New("base verrouillée")
@@ -374,17 +411,93 @@ func TestDebugDetail(t *testing.T) {
 	}
 }
 
-func TestArgsDigestIsTruncated(t *testing.T) {
+// sha is the journal's digest of canonical arguments (ADR 0025).
+func sha(canonical string) string {
+	sum := sha256.Sum256([]byte(canonical))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// TestArgsDigestIsASHA256: the journal keeps a digest of the canonical
+// executed arguments — compact, keys sorted — never their content, whatever
+// their length.
+func TestArgsDigestIsASHA256(t *testing.T) {
 	e := newEnv(t, command.Deps{}, "*", "auto")
+	cmd := e.wrap(t, e.handler("notes.read", command.ReadOnly, command.Trusted))
 	long := strings.Repeat("é", 500)
-	execute(t, e.wrap(t, e.handler("notes.read", command.ReadOnly, command.Trusted)), inv(), `{"path":"`+long+`"}`)
-	if d := e.lastEntry(t).ArgsDigest; len([]rune(d)) > 201 {
-		t.Errorf("résumé de %d caractères", len([]rune(d)))
+	execute(t, cmd, inv(), `{"path":"`+long+`"}`)
+	d := e.lastEntry(t).ArgsDigest
+	if d != sha(`{"path":"`+long+`"}`) || strings.Contains(d, "é") {
+		t.Errorf("digest %q", d)
+	}
+	// The same arguments, written otherwise, give the same digest.
+	execute(t, cmd, inv(), "{ \"b\": 1,\n \"a\": [true, null] }")
+	execute(t, cmd, inv(), `{"a":[true,null],"b":1}`)
+	entries := e.journal.Entries()
+	first, second := entries[len(entries)-2].ArgsDigest, entries[len(entries)-1].ArgsDigest
+	if first != second || first != sha(`{"a":[true,null],"b":1}`) {
+		t.Errorf("digests %q and %q", first, second)
+	}
+}
+
+// TestWarningsAreJournaledAsCodes: a successful call's warnings reach the
+// journal, codes only; anything else is replaced, and a failed call keeps
+// none (ADR 0025). The model is not told them by the core.
+func TestWarningsAreJournaledAsCodes(t *testing.T) {
+	e := newEnv(t, command.Deps{}, "*", "auto")
+	h := commandtest.NewHandler("notes.read")
+	h.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+		return command.Output{Text: "done", Warnings: []string{
+			"email.sent_copy_failed", "a.b.c_1", "Email.Failed", "no_module", "email.", "the copy failed: \"Sent\"",
+		}}, nil
+	}
+	res := execute(t, e.wrap(t, h), inv(), `{}`)
+	if res.Status != command.StatusSuccess || res.Output.Text != "done" {
+		t.Fatalf("result %+v", res)
+	}
+	want := []string{
+		"email.sent_copy_failed", "a.b.c_1", command.InvalidWarning, command.InvalidWarning,
+		command.InvalidWarning, command.InvalidWarning,
+	}
+	if got := e.lastEntry(t).Warnings; !slices.Equal(got, want) {
+		t.Errorf("warnings %q, want %q", got, want)
+	}
+
+	failing := commandtest.NewHandler("notes.write")
+	failing.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+		return command.Output{Warnings: []string{"notes.partial"}}, errors.New("boom")
+	}
+	execute(t, e.wrap(t, failing), inv(), `{}`)
+	if got := e.lastEntry(t).Warnings; got != nil {
+		t.Errorf("a failed call journaled the warnings %q", got)
+	}
+	execute(t, e.wrap(t, commandtest.NewHandler("notes.list")), inv(), `{}`)
+	if got := e.lastEntry(t).Warnings; got != nil {
+		t.Errorf("a call without warnings journaled %q", got)
 	}
 }
 
 func TestNewCoreRequiresDependencies(t *testing.T) {
 	if _, err := command.NewCore(command.Deps{}); err == nil {
 		t.Error("cœur sans Approver ni Journal accepté")
+	}
+}
+
+// The view data of a result is never journaled (ADR 0011), not even in
+// debug mode.
+func TestJournalNeverRecordsViewData(t *testing.T) {
+	for _, debug := range []bool{false, true} {
+		e := newEnv(t, command.Deps{Debug: debug}, "*", "auto")
+		h := e.handler("websearch.search", command.ReadOnly, command.Untrusted)
+		h.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+			return command.Output{Text: "1. First", Data: json.RawMessage(`{"results":[{"title":"Hidden view title"}]}`)}, nil
+		}
+		res := execute(t, e.wrap(t, h), inv(), `{"path":"a"}`)
+		if len(res.Output.Data) == 0 {
+			t.Fatal("the result lost its view data")
+		}
+		entry := e.lastEntry(t)
+		if strings.Contains(string(entry.Detail), "Hidden view title") {
+			t.Errorf("debug = %v: the journal records the view data: %s", debug, entry.Detail)
+		}
 	}
 }

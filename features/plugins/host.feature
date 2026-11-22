@@ -17,7 +17,7 @@ Feature: Wasm plugin host functions
     Given a wasm plugin "weather" exporting the tool "forecast"
     And the tool "local.weather.forecast" is allowed
     When the model calls "local.weather.forecast"
-    Then the model receives "sunny"
+    Then the plugin returns "sunny"
 
   @E11-2
   Scenario: a guest call to an accepted module tool runs that command with the plugin id
@@ -37,7 +37,7 @@ Feature: Wasm plugin host functions
     And a module tool "files.write" is registered
     When the model calls "local.weather.forecast"
     Then the command "files.write" did not run
-    And the model receives "sunny"
+    And the plugin returns "sunny"
 
   @E11-2
   Scenario: importing kleia.mcp without the modules capability fails to instantiate

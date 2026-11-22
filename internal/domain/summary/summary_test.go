@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/domain/conversation"
 	"github.com/easycraft/kleia/internal/domain/summary"
 	"github.com/easycraft/kleia/internal/ports"
@@ -79,7 +80,7 @@ func TestOldMessagesAreSummarizedRecentKept(t *testing.T) {
 			t.Fatalf("message récent %d modifié", i)
 		}
 	}
-	if summary.Estimate(ctxMsgs) >= summary.Estimate(conv.Messages) {
+	if summary.Estimate(ctxMsgs, attachment.Estimator{}) >= summary.Estimate(conv.Messages, attachment.Estimator{}) {
 		t.Error("le contexte n'a pas raccourci")
 	}
 
@@ -144,5 +145,35 @@ func TestLastExchangeAlwaysKept(t *testing.T) {
 	}
 	if conv.Summary == nil || conv.Summary.Covers != 8 {
 		t.Errorf("résumé = %+v, attendu Covers = 8 (dernier échange entier)", conv.Summary)
+	}
+}
+
+// The view data of a tool result is never sent to the model (ADR 0011): the
+// summary request is the same with or without it, and the estimate too.
+func TestToolResultDataIsNotSent(t *testing.T) {
+	request := func(data []byte) (ports.Request, int) {
+		s, llm := newSummarizer(t, 2000, llmtest.Text("Résumé."))
+		msgs := history(6, 150)
+		for i, m := range msgs {
+			if m.Role == ports.RoleTool {
+				r := m.Parts[0].(ports.ToolResultPart)
+				r.Data = data
+				msgs[i].Parts = []ports.Part{r}
+			}
+		}
+		conv := &ports.Conversation{Messages: msgs}
+		if _, err := s.Maybe(context.Background(), conv, ""); err != nil {
+			t.Fatal(err)
+		}
+		req, _ := llm.LastRequest()
+		return req, summary.Estimate(msgs, attachment.Estimator{})
+	}
+	with, withEstimate := request([]byte(`{"results":[{"title":"Hidden view title"}]}`))
+	without, withoutEstimate := request(nil)
+	if conversation.Text(with.Messages[0]) != conversation.Text(without.Messages[0]) || withEstimate != withoutEstimate {
+		t.Fatalf("the view data changes the summary request:\n%+v\nwithout it:\n%+v", with, without)
+	}
+	if strings.Contains(conversation.Text(with.Messages[0]), "Hidden view title") {
+		t.Fatal("the view data reaches the summary model")
 	}
 }

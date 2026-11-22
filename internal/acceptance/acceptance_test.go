@@ -52,11 +52,40 @@ func initScenario(sc *godog.ScenarioContext) {
 	initUsage(sc)
 	initCosts(sc)
 	initPlugins(sc)
+	initEmail(sc)
+	google := initGoogle(sc)
+	microsoft := initMicrosoft(sc)
+	mail := initAppleMail(sc)
+	initEmailTools(sc, google, microsoft, mail)
+	initAccounts(sc, google, microsoft, mail)
+	initWebSearch(sc)
+	initWebSearchModule(sc)
+	initWebSearchResults(sc)
+	initWebSearchHistory(sc)
+	initMemory(sc)
+	initFiles(sc)
+	initTasks(sc)
+	initMCP(sc)
+	initNotes(sc)
+	initAttachments(sc)
+	initCapabilities(sc)
+	initSend(sc)
+	initEmbedder(sc)
+	initKnowledgeIndex(sc)
+	initRuntime(sc)
+	initModel(sc)
+	initEmbedders(sc)
+	initIndexer(sc)
+	initKnowledgeSearch(sc)
+	initKnowledgeSettings(sc)
+	initTargets(sc)
+	initSkillsStore(sc)
 }
 
 func TestFeatures(t *testing.T) {
 	o := opts
 	o.TestingT = t
+	t.Cleanup(closeEmbeddedExtractor)
 	if o.Format == "progress" && testing.Verbose() {
 		o.Format = "pretty"
 	}

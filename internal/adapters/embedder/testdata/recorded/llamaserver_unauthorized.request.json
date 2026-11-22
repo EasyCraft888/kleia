@@ -1,0 +1,8 @@
+POST /v1/embeddings
+{
+  "model": "granite-embedding-311m-multilingual-r2-q8_0",
+  "input": [
+    "Le comité se réunit lundi pour le budget"
+  ],
+  "encoding_format": "float"
+}

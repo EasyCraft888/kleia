@@ -1,4 +1,4 @@
-import type { AgentEvent, ChatState } from '../api/chat'
+import type { AgentEvent, AttachmentInfo, ChatState } from '../api/chat'
 
 /** Status of a tool call as the interface shows it (E7-4). */
 export type ToolStatus = 'running' | 'awaiting' | 'success' | 'refused' | 'error'
@@ -11,6 +11,8 @@ export interface ToolCall {
   /** Backend status (command.Status), when finished. */
   outcome?: string
   result?: string
+  /** Structured data of a successful result, for its view (ADR 0011). Untrusted: validate before use. */
+  data?: unknown
   durationMs?: number
   startedAt?: number
   chain?: string[]
@@ -25,7 +27,55 @@ export interface CallUsage {
   cost: number
   priced: boolean
   local: boolean
+  /** Estimated tokens of skills in the call, included in inputTokens (E18-9). */
+  skillTokens?: number
 }
+
+/** Kind of an attachment (ADR 0030). */
+export type AttachmentKind = 'image' | 'text' | 'pdf' | 'office' | 'audio' | 'video'
+
+/** An attachment of a user turn: metadata only; its bytes come from `attachmentUrl(id)` (E17-2). */
+export interface Attachment {
+  id: string
+  name: string
+  mediaType: string
+  size: number
+  kind: AttachmentKind
+  /** False when its bytes are no longer stored (E17-7). */
+  available: boolean
+  /** Page count of a document, when known. */
+  pages?: number
+  /** Length of an audio or video file, in seconds, when known. */
+  durationSeconds?: number
+  /** Line count of a text file, when known (E17-9). */
+  lines?: number
+  /** A text over the text budget: the user chooses before sending. */
+  overflow?: TextOverflow
+  /** How a text over the budget reaches the model: its head, or its summary. */
+  derived?: Derived
+  /** A PDF with no selectable text (E17-10): only a model that reads PDFs natively reads it. */
+  noText?: boolean
+  /** The sheets of a spreadsheet cut to the row limit (E17-11): the model reads their first rows. */
+  sheets?: SheetCut[]
+}
+
+/** A sheet the model reads `shown` of the `total` rows of, its header row aside. */
+export interface SheetCut {
+  sheet: string
+  shown: number
+  total: number
+}
+
+/** A text over the text budget: its decoded size and the budget in bytes, its lines and those that fit. */
+export interface TextOverflow {
+  size: number
+  limit: number
+  lines: number
+  keptLines: number
+}
+
+/** What the model reads of a text over the budget (E17-9). */
+export type Derived = { mode: 'truncated'; lines: number } | { mode: 'summary'; chunks: number }
 
 export interface Turn {
   role: 'user' | 'assistant'
@@ -34,6 +84,8 @@ export interface Turn {
   toolCalls: ToolCall[]
   /** Model calls of an assistant turn (E7-14); absent for older messages. */
   usage?: CallUsage[]
+  /** Attachments of a user turn, in the order the user attached them; absent when none. */
+  attachments?: Attachment[]
 }
 
 export interface ThreadError {
@@ -49,6 +101,8 @@ export interface Thread {
   currency?: string
   /** Finished in error, cancellation included. */
   error?: ThreadError
+  /** Notice about the conversation (a code, not an error), until the next message (E17-3). */
+  notice?: ThreadError
 }
 
 export const EMPTY: Thread = { turns: [], running: false, tainted: false }
@@ -87,6 +141,9 @@ export function fromState(state: ChatState): Thread {
           if (c.result !== undefined && c.result !== '') {
             call.result = c.result
           }
+          if (c.data != null) {
+            call.data = c.data
+          }
           if (c.error != null) {
             call.error = { code: c.error.code, params: {} }
           }
@@ -99,9 +156,71 @@ export function fromState(state: ChatState): Thread {
       if (m.usage != null && m.usage.length > 0) {
         turn.usage = m.usage.map((u) => ({ ...u }))
       }
+      if (m.attachments != null && m.attachments.length > 0) {
+        turn.attachments = m.attachments.map(toAttachment)
+      }
       return turn
     }),
   }
+}
+
+const KINDS: readonly AttachmentKind[] = ['image', 'text', 'pdf', 'office', 'audio', 'video']
+
+function positive(n: unknown): number | undefined {
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : undefined
+}
+
+export function toAttachment(a: AttachmentInfo): Attachment {
+  // An unknown kind (a newer backend) shows as a plain file.
+  const kind = KINDS.find((k) => k === a.kind) ?? 'text'
+  // Only an explicit false is a missing blob: a registered attachment is there.
+  const available = (a.available as unknown) !== false
+  const out: Attachment = { id: a.id, name: a.name, mediaType: a.mediaType, size: a.size, kind, available }
+  const pages = positive(a.pages)
+  if (pages !== undefined) {
+    out.pages = Math.round(pages)
+  }
+  const duration = positive(a.durationSeconds)
+  if (duration !== undefined) {
+    out.durationSeconds = duration
+  }
+  const lines = positive(a.lines)
+  if (lines !== undefined) {
+    out.lines = Math.round(lines)
+  }
+  if (a.overflow != null) {
+    out.overflow = { size: a.overflow.size, limit: a.overflow.limit, lines: a.overflow.lines, keptLines: a.overflow.keptLines }
+  }
+  const derived = toDerived(a.derived)
+  if (derived !== undefined) {
+    out.derived = derived
+  }
+  if (a.noText === true) {
+    out.noText = true
+  }
+  const sheets = (a.sheets ?? []).filter((s) => positive(s.shown) !== undefined && positive(s.total) !== undefined)
+  if (sheets.length > 0) {
+    out.sheets = sheets.map((s) => ({ sheet: s.sheet, shown: s.shown, total: s.total }))
+  }
+  return out
+}
+
+function toDerived(d: AttachmentInfo['derived']): Derived | undefined {
+  if (d == null) {
+    return undefined
+  }
+  if (d.mode === 'truncated') {
+    return { mode: 'truncated', lines: d.lines ?? 0 }
+  }
+  return d.mode === 'summary' ? { mode: 'summary', chunks: d.chunks ?? 0 } : undefined
+}
+
+function params(raw: Record<string, string | undefined> | null | undefined): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(raw ?? {})) {
+    out[key] = value ?? ''
+  }
+  return out
 }
 
 function withoutError(thread: Thread): Omit<Thread, 'error'> {
@@ -109,15 +228,24 @@ function withoutError(thread: Thread): Omit<Thread, 'error'> {
   if (thread.currency !== undefined) {
     rest.currency = thread.currency
   }
+  if (thread.notice !== undefined) {
+    rest.notice = thread.notice
+  }
   return rest
 }
 
-/** Adds the user's message and an empty assistant turn, before the answer. */
-export function sent(thread: Thread, text: string, at: Date): Thread {
+/** Adds the user's message, with its attachments, and an empty assistant turn, before the answer. */
+export function sent(thread: Thread, text: string, at: Date, attachments: Attachment[] = []): Thread {
+  // The notice was told: the next message clears it.
   const rest: Omit<Thread, 'error'> = { ...withoutError(thread), running: true }
+  delete rest.notice
+  const user: Turn = { role: 'user', text, at, toolCalls: [] }
+  if (attachments.length > 0) {
+    user.attachments = attachments
+  }
   return {
     ...rest,
-    turns: [...thread.turns, { role: 'user', text, at, toolCalls: [] }, { role: 'assistant', text: '', toolCalls: [] }],
+    turns: [...thread.turns, user, { role: 'assistant', text: '', toolCalls: [] }],
   }
 }
 
@@ -206,6 +334,9 @@ export function apply(thread: Thread, event: AgentEvent, now: number = Date.now(
         if (call.result !== undefined && call.result !== '') {
           next.result = call.result
         }
+        if (call.data != null) {
+          next.data = call.data
+        }
         if (call.error != null) {
           next.error = { code: call.error.code, params: {} }
         }
@@ -214,16 +345,14 @@ export function apply(thread: Thread, event: AgentEvent, now: number = Date.now(
     }
     case 'contaminated':
       return { ...thread, tainted: true }
+    case 'notice':
+      return event.notice == null ? thread : { ...thread, notice: { code: event.notice.code, params: params(event.notice.params) } }
     case 'finished': {
       const rest: Omit<Thread, 'error'> = { ...withoutError(thread), running: false }
       if (event.error == null) {
         return rest
       }
-      const params: Record<string, string> = {}
-      for (const [key, value] of Object.entries(event.error.params ?? {})) {
-        params[key] = value ?? ''
-      }
-      return { ...rest, error: { code: event.error.code, params } }
+      return { ...rest, error: { code: event.error.code, params: params(event.error.params) } }
     }
     default:
       return thread

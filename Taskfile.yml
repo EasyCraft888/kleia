@@ -26,7 +26,24 @@ tasks:
   build:
     desc: Compile l'application pour le système courant
     cmds:
+      - task: llama:fetch
       - task: "{{.GOOS}}:build"
+
+  llama:fetch:
+    desc: Writes the llama-server payload embedded for the target (downloaded once, then cached; ADR 0014)
+    vars:
+      TARGET_ARCH: '{{.GOARCH | default .ARCH | default ARCH}}'
+    cmds:
+      - go run ./tools/fetchllama -goos {{.GOOS}} -goarch {{.TARGET_ARCH}}
+
+  llama:targets:
+    desc: Builds llamacheck for the six targets, each with its own embedded llama-server, and checks the embedding (E16-9)
+    cmds:
+      - for: [darwin/amd64, darwin/arm64, linux/amd64, linux/arm64, windows/amd64, windows/arm64]
+        cmd: |
+          go run ./tools/fetchllama -goos {{splitList "/" .ITEM | first}} -goarch {{splitList "/" .ITEM | last}}
+          CGO_ENABLED=0 GOOS={{splitList "/" .ITEM | first}} GOARCH={{splitList "/" .ITEM | last}} go build -o {{.BIN_DIR}}/llamacheck-{{splitList "/" .ITEM | first}}_{{splitList "/" .ITEM | last}}{{if eq (splitList "/" .ITEM | first) "windows"}}.exe{{end}} ./cmd/llamacheck
+          go run ./tools/fetchllama -goos {{splitList "/" .ITEM | first}} -goarch {{splitList "/" .ITEM | last}} -verify {{.BIN_DIR}}/llamacheck-{{splitList "/" .ITEM | first}}_{{splitList "/" .ITEM | last}}{{if eq (splitList "/" .ITEM | first) "windows"}}.exe{{end}}
 
   package:
     desc: Produit le paquet de distribution du système courant
@@ -98,6 +115,36 @@ tasks:
       KLEIA_RECORD: "1"
     cmds:
       - go test ./internal/modules/providers/... -run Recorded -count=1 -v
+
+  anydoc:build:
+    desc: Rebuilds the embedded document extractor (anydoc compiled to WASI, ADR 0030); needs Rust (rustup), not run by check
+    dir: tools/anydoc-wasm
+    vars:
+      OUT: ../../internal/adapters/docextract
+      TARGET_DIR: '{{.CARGO_TARGET_DIR | default "target"}}'
+      ANYDOC_REPO: https://github.com/firecrawl/anydoc
+      # The v0.2.5 tag's commit.
+      ANYDOC_REV: 0a6a4fd29e5c0315972de348fa63de8e767f632e
+    cmds:
+      # anydoc at its pinned commit, with Kleia's patch (ADR 0030), afresh.
+      - rm -rf vendor/anydoc
+      - git init -q vendor/anydoc
+      - git -C vendor/anydoc fetch -q --depth 1 {{.ANYDOC_REPO}} {{.ANYDOC_REV}}
+      - git -C vendor/anydoc checkout -q FETCH_HEAD
+      - git -C vendor/anydoc apply ../../patches/anydoc.patch
+      # rust-toolchain.toml pins the toolchain and the wasm32-wasip1 target.
+      # The paths of the build machine (cargo and rustup homes, this crate
+      # and the anydoc checkout) are remapped: the module holds none.
+      - >-
+        RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo
+        --remap-path-prefix=${RUSTUP_HOME:-$HOME/.rustup}=/rustup
+        --remap-path-prefix=$PWD=/src"
+        cargo build --locked --release --target wasm32-wasip1
+      - cp {{.TARGET_DIR}}/wasm32-wasip1/release/kleia-anydoc.wasm {{.OUT}}/anydoc.wasm
+      - chmod 644 {{.OUT}}/anydoc.wasm
+      # -n: no name nor time in the header, the same bytes on every build.
+      - gzip -9 -n -f {{.OUT}}/anydoc.wasm
+      - cd {{.OUT}} && gzip -dc anydoc.wasm.gz | shasum -a 256 | sed 's/-$/anydoc.wasm/' > anydoc.wasm.sha256
 
   check:
     desc: Lint, tests et build (ce que lance la CI)

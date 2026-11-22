@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 )
 
@@ -21,7 +22,7 @@ type Settings struct {
 	Modules      map[string]ModuleConfig
 	Plugins      map[string]PluginConfig
 	// TrustedPluginKeys lists the standard base64 public keys the user
-	// trusts for every plugin. Comparison is by decoded key bytes (ADR 0015).
+	// trusts for every plugin. Comparison is by decoded key bytes (ADR 0035).
 	TrustedPluginKeys []string
 	Permissions       []PermissionRule
 	AllowedFolders    []string
@@ -33,6 +34,13 @@ type Settings struct {
 	// Language is the interface language override: "" follows the system
 	// language, otherwise a supported locale ("en", "fr").
 	Language string
+	// MCPServers are the MCP servers the user declared, in their order.
+	MCPServers []MCPServerConfig
+	// Attachments are the limits on the files attached to a message.
+	Attachments AttachmentLimits
+	// Knowledge is the semantic search: what is indexed, and by which
+	// embedder (E16).
+	Knowledge KnowledgeSettings
 	// SafeMode indique une configuration de secours : le fichier était
 	// invalide, rien n'est activé et tout est à confirmer.
 	SafeMode bool
@@ -45,11 +53,20 @@ func (s Settings) Clone() Settings {
 	out.Providers = make([]ProviderConfig, len(s.Providers))
 	for i, p := range s.Providers {
 		p.Models = append([]string(nil), p.Models...)
+		p.NativeAttachments = slices.Clone(p.NativeAttachments) // nil and empty differ
 		out.Providers[i] = p
 	}
 	out.Modules = make(map[string]ModuleConfig, len(s.Modules))
 	for k, m := range s.Modules {
 		m.Config = append(json.RawMessage(nil), m.Config...)
+		if m.Accounts != nil {
+			accounts := make(map[string]AccountConfig, len(m.Accounts))
+			for id, a := range m.Accounts {
+				a.Config = append(json.RawMessage(nil), a.Config...)
+				accounts[id] = a
+			}
+			m.Accounts = accounts
+		}
 		out.Modules[k] = m
 	}
 	out.Plugins = make(map[string]PluginConfig, len(s.Plugins))
@@ -71,6 +88,11 @@ func (s Settings) Clone() Settings {
 		out.Budget = &b
 	}
 	out.Pricing = append([]PriceRule(nil), s.Pricing...)
+	out.Knowledge.Sources = append([]string(nil), s.Knowledge.Sources...)
+	out.MCPServers = nil
+	for _, m := range s.MCPServers {
+		out.MCPServers = append(out.MCPServers, m.Clone())
+	}
 	return out
 }
 
@@ -85,12 +107,30 @@ type ProviderConfig struct {
 	// Local indique un modèle exécuté sur la machine ou le réseau local
 	// (LM Studio…) : coût nul. Une adresse de bouclage est toujours locale.
 	Local bool
+	// NativeAttachments, when set, are the attachment kinds (image, pdf)
+	// every model of the provider reads natively: it replaces what the
+	// server reports, for the servers that report nothing (E17-3).
+	NativeAttachments []AttachmentKind
 }
 
 // ModuleConfig est la configuration d'un module intégré.
 type ModuleConfig struct {
 	Enabled bool
 	Config  json.RawMessage
+	// Accounts are the module's accounts, by id (ADR 0019).
+	Accounts map[string]AccountConfig
+}
+
+// AccountConfig is one account of a module (ADR 0019): its kind, and its
+// configuration as validated against the kind's schema. Secret fields are
+// never in it.
+type AccountConfig struct {
+	Kind string
+	// Stamp tells this account apart from an earlier one of the same id: it
+	// is set when the settings add the account and kept on update; an
+	// account written by hand has none (ADR 0019).
+	Stamp  string
+	Config json.RawMessage
 }
 
 // PluginConfig est la configuration d'un plugin installé.
@@ -100,7 +140,7 @@ type PluginConfig struct {
 	Capabilities []string // capacités acceptées par l'utilisateur
 	// AcceptedKey is the standard base64 of the public key the user accepted
 	// for this plugin. Empty means it was not accepted. It sits beside
-	// Capabilities, not inside Config (ADR 0012).
+	// Capabilities, not inside Config (ADR 0032).
 	AcceptedKey string
 }
 
@@ -154,3 +194,26 @@ type ConfigChange struct {
 	Diff     string   // différences du fichier, à montrer à l'utilisateur
 	Problems []string // fichier modifié invalide : la modification ne peut pas être appliquée
 }
+
+// KnowledgeSettings is the semantic search of the user (E16). Nothing is
+// indexed but the sources the user chose.
+type KnowledgeSettings struct {
+	// Sources are the absolute paths of the files and folders to index.
+	Sources []string
+	// Embedder is the chosen embedder; the zero value is the local one.
+	Embedder KnowledgeEmbedder
+	// IdleSeconds is the idle delay of the local engine; zero is the
+	// default (one minute).
+	IdleSeconds int
+}
+
+// KnowledgeEmbedder is the embedder of the semantic search: an embedding
+// model of a provider of the settings, or, with no provider, the local one.
+type KnowledgeEmbedder struct {
+	Provider   string
+	Model      string
+	Dimensions int
+}
+
+// Local tells whether the local embedder is chosen.
+func (e KnowledgeEmbedder) Local() bool { return e.Provider == "" }

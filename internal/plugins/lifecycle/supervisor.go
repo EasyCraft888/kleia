@@ -64,7 +64,7 @@ type Deps struct {
 }
 
 // Supervisor restarts a plugin when its instance is lost and stops it
-// after three consecutive failures to reach a serving instance (ADR 0011).
+// after three consecutive failures to reach a serving instance (ADR 0031).
 type Supervisor struct {
 	reg      *registry.Registry
 	notifier ports.Notifier

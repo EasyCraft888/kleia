@@ -2,10 +2,12 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -45,6 +47,9 @@ type ToolCallFinished struct {
 	// Result is the text returned to the model (output, or the reason of a
 	// refusal or failure), shown in the expanded tool block.
 	Result string
+	// Data is the structured data of a successful result for its view
+	// (ADR 0011); never sent to the model.
+	Data json.RawMessage
 }
 
 // ToolsUnavailable signale que le modèle ne gère pas les appels d'outils :
@@ -53,6 +58,14 @@ type ToolsUnavailable struct{}
 
 // Contaminated signale que la conversation vient d'être contaminée.
 type Contaminated struct{}
+
+// Notice tells the user something about the conversation that is not an
+// error, as a code and its parameters (e.g. errcode.AttachmentImagesOmitted
+// when the conversation switches to a model without image support).
+type Notice struct {
+	Code   errcode.Code
+	Params map[string]string
+}
 
 // Finished termine le traitement d'un message. Err est nul en cas de succès.
 type Finished struct {
@@ -66,6 +79,7 @@ func (ApprovalRequested) isAgentEvent() {}
 func (ApprovalResolved) isAgentEvent()  {}
 func (ToolCallFinished) isAgentEvent()  {}
 func (Contaminated) isAgentEvent()      {}
+func (Notice) isAgentEvent()            {}
 func (ToolsUnavailable) isAgentEvent()  {}
 func (Finished) isAgentEvent()          {}
 

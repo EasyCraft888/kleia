@@ -29,6 +29,16 @@ Fonctionnalité: Zones interdites au module fichiers
       | journal       | chemin relatif  |
       | journal       | lien symbolique |
 
+    @E16-2
+    Exemples: the knowledge index and the embedding models
+      | zone            | forme           |
+      | knowledge index | chemin absolu   |
+      | knowledge index | chemin relatif  |
+      | knowledge index | lien symbolique |
+      | models          | chemin absolu   |
+      | models          | chemin relatif  |
+      | models          | lien symbolique |
+
   @E5-3
   Plan du scénario: un document ordinaire du dossier autorisé reste accessible par un <forme>
     Quand le module fichiers vise un document ordinaire par un <forme>

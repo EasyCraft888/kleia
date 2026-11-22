@@ -1,17 +1,13 @@
 import Form from '@rjsf/core'
 import { generateTemplates } from '@rjsf/shadcn'
-import type { RJSFSchema, UiSchema } from '@rjsf/utils'
-import { customizeValidator } from '@rjsf/validator-ajv8'
-import Ajv2020 from 'ajv/dist/2020'
+import type { RegistryWidgetsType, RJSFSchema, UiSchema } from '@rjsf/utils'
 import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { pointer, type SchemaFormContext } from './context'
 import { keywordMessage, toErrorSchema, translateErrors, type FieldError } from './errors'
 import { ErrorListTemplate, FieldErrorTemplate, FieldTemplate, ObjectFieldTemplate } from './templates'
+import { validator } from './validator'
 import { widgets } from './widgets'
-
-/** ajv for JSON Schema Draft 2020-12 (ADR 0009). */
-const validator = customizeValidator({ AjvClass: Ajv2020 })
 
 const templates = {
   ...generateTemplates(),
@@ -34,11 +30,17 @@ export interface SchemaFormProps {
   secrets?: Record<string, boolean>
   /**
    * Locale key prefix of a built-in module's labels ("modules.notes.fields"):
-   * <prefix>.<field> when it exists, else the schema title. Plugin labels
+   * <prefix>.<field> when it exists, else the schema title; the help shown
+   * under a field is <prefix>.help.<field>, when it exists. Plugin labels
    * are shown as provided.
    */
   labelKey?: string
   disabled?: boolean
+  /**
+   * Widgets of the feature that renders the form, by the name a uiSchema
+   * gives them ("ui:widget"), merged over the form's own.
+   */
+  widgets?: RegistryWidgetsType
   /** Footer (Save, Cancel…). */
   children?: ReactNode
 }
@@ -66,7 +68,8 @@ function defaultUi(schema: unknown, ui: unknown): UiSchema {
     ) {
       own['ui:widget'] = 'NumberWidget'
     }
-    if (field['format'] === 'password') {
+    // A secret is always masked; one the form never shows may be hidden.
+    if (field['format'] === 'password' && own['ui:widget'] !== 'hidden') {
       own['ui:widget'] = 'PasswordWidget'
     }
     if (field['type'] === 'object') {
@@ -92,6 +95,7 @@ export function SchemaForm({
   secrets = {},
   labelKey,
   disabled = false,
+  widgets: extraWidgets,
   children,
 }: SchemaFormProps) {
   const { t, i18n } = useTranslation()
@@ -106,8 +110,13 @@ export function SchemaForm({
       }
       return fallback === '' ? name : fallback
     },
+    help: (name) => {
+      const key = labelKey === undefined ? undefined : `${labelKey}.help.${name}`
+      return key !== undefined && i18n.exists(key) ? tr(key) : undefined
+    },
   }
   const ui = useMemo(() => defaultUi(schema, uiSchema), [schema, uiSchema])
+  const allWidgets = useMemo(() => (extraWidgets === undefined ? widgets : { ...widgets, ...extraWidgets }), [extraWidgets])
   const extraErrors = useMemo(
     () =>
       errors.length === 0 ? undefined : toErrorSchema(errors, (e) => keywordMessage(tr, exists, e.keyword, e.params)),
@@ -121,7 +130,7 @@ export function SchemaForm({
       uiSchema={ui}
       formData={value}
       validator={validator}
-      widgets={widgets}
+      widgets={allWidgets}
       templates={templates}
       formContext={context}
       disabled={disabled}

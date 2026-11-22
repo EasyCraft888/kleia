@@ -5,7 +5,18 @@
     "interface",
     "validation",
     "contenu-externe",
+    "web-search",
+    "memory",
+    "files",
+    "semantic-search",
+    "tasks",
+    "notes",
+    "mcp",
+    "skills",
     "configuration",
-    "plugins"
+    "plugins",
+    "gmail",
+    "outlook",
+    "mail-app"
   ]
 }

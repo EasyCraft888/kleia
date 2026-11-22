@@ -8,7 +8,9 @@ Kleia's window has three columns.
   Costs, Settings and Help.
 - **The conversation**, in the centre: what you write to the assistant and
   its answers.
-- **The side panel**, on the right: the module or the help you opened. Drag
+- **The side panel**, on the right: the module (for example your
+  [tasks](tasks.md#the-tasks-panel) or your
+  [notes](notes.md#the-notes-panel)) or the help you opened. Drag
   its left edge to resize it; close it with the cross in its header and
   reopen it with the "Side panel" button of the conversation header. It never
   covers the conversation.
@@ -35,6 +37,187 @@ Write in the field at the bottom of the conversation and press Enter
 (Shift+Enter for a new line). If no conversation is open, one is created; its
 title is the first line of your message. The answer is displayed as it is
 written.
+
+To attach files, click the paperclip button (**Attach files**) under the
+field, or reach it with Tab and press Enter: your system's file dialog opens,
+and you can pick several files at once. Each file appears above the field as
+a chip, with a thumbnail for an image or an icon for its kind, its name and
+its size. A chip shows a spinner while Kleia copies the file. A file Kleia
+refuses (an unsupported type, a file over a limit, too many files for one
+message: see [Attachment limits](configuration.md#attachment-limits)) shows
+why on its own chip; the other files stay attached. **Remove** (the cross on
+a chip) takes a file off the message before you send it.
+
+You can also drag files from Finder, Explorer or your file manager onto the
+Kleia window while a conversation is shown: a dashed frame reads **Drop
+files to attach them** over the conversation, and the files you drop join
+the field as chips, exactly as if you had picked them, with the same limits
+and refusals. A folder is refused with a message; drop the files it holds
+instead. Dropping never sends anything, even while the assistant is
+answering: the files wait in the field until you send your next message. On
+an empty conversation, the conversation is created when you send. Dragging
+text or a link inside Kleia shows no frame, and dropping files on another
+screen, such as the settings, does nothing.
+
+You can paste, too (Cmd+V on macOS, Ctrl+V elsewhere, or **Paste** in the
+Edit menu) into the field:
+
+- an image of the clipboard, a screenshot for example, is attached as a
+  PNG named after the time you paste it, "Pasted image 14:05.png"; several
+  images pasted at once are numbered, "Pasted image 14:05 (2).png";
+- files you copied in Finder, Explorer or your file manager are attached
+  under their names, with the same limits and refusals as files you pick;
+- a text longer than 5,000 characters (the `paste_text_chars` setting of
+  [Attachment limits](configuration.md#attachment-limits)) is attached as
+  the text file "Pasted text.txt" instead of filling the field. Its chip
+  has a **Paste as text** button that removes the file and types the text
+  in the field, where the cursor was (at the end if you never placed it).
+  A shorter text pastes in the field as usual.
+
+When you paste an image together with some text, the image is attached
+and the text follows the same rule. Cells copied from a spreadsheet, or
+text copied from a document (Numbers, Excel, Word, Pages…), paste as their
+text, without the picture of them those applications add. Pasted files show
+a spinner at once and **Send** waits for them; a file over the per-file
+limit is refused without being read. Text Kleia types in for you (the text
+beside a pasted image, **Paste as text**) can be undone with Cmd+Z
+(Ctrl+Z). Two files of one message never share a
+name: a second pasted text is "Pasted text (2).txt". Kleia only reads the
+clipboard when you paste: it never looks at it on its own.
+
+Kleia takes PNG, JPEG, WebP and GIF images (only the first frame of an
+animated GIF is sent). On macOS, a HEIC or HEIF photo (an iPhone photo, for
+one) is converted to JPEG when you attach it, and named with `.jpg`; on other
+systems it is refused. An image so large Kleia cannot open it safely (more
+than 40 million pixels) is refused when you attach it. Before an image goes
+to the model, Kleia turns it the right way up, shrinks it to the size the
+model takes, and removes its metadata (the place it was taken, the device):
+the model never receives them, and the file you attached stays as it was.
+The model sees each image after its file name, so you can talk about
+"holiday.jpg". A message with more images than the model takes at once, or
+images too large together, is refused, and nothing is sent. When a long
+conversation holds more images than the model takes in one request, the
+oldest reach it as their file name only, and a notice in the thread says
+which.
+
+Kleia also takes text, code and data files: plain text, Markdown, source
+code, CSV and TSV, JSON, YAML, XML, HTML (sent as its source, never
+displayed as a page) and logs, coloured ones included, in UTF-8, UTF-16
+or Windows-1252. Every
+model reads them, local ones included: the model receives the content of
+the file, marked with its name. Their chip and card show their number of
+lines. A file holding binary data instead of text is refused when you
+attach it.
+
+Kleia takes PDF documents too. Their chip and card show their number of
+pages. A model that reads PDFs itself (Claude, and the models of other
+providers that say they do, see
+[Images and PDF documents a model reads](configuration.md#images-and-pdf-documents-a-model-reads))
+receives the document. Any other model, local ones included, receives its
+text, which Kleia extracts on your computer, page by page, each page marked
+with its number; a page without text (a scanned page) is marked as such. A
+PDF that is only scanned pages has no text to extract: its chip warns "This
+PDF contains no selectable text" while the selected model does not read
+PDFs, and **Send** stays disabled until you remove it or choose a model that
+reads PDFs (reading the text of scans is planned). A PDF protected by a
+password is refused when you attach it, and so is a PDF of more pages than
+the limit of [Attachment limits](configuration.md#attachment-limits). When a
+conversation holds more PDF pages than the model reads in one request, the
+oldest PDFs reach it as their extracted text, and a notice in the thread
+says which.
+
+Kleia takes office documents too: Word (.docx), Excel (.xlsx), PowerPoint
+(.pptx) and their OpenDocument equivalents (.odt, .ods, .odp). No office
+suite is needed: Kleia extracts their text on your computer, and every
+model, local ones included, receives it, marked with the file's name. A
+document keeps its headings, lists and tables; a spreadsheet becomes one
+table per sheet, under the sheet's name, holding the values you see, not
+the formulas; a presentation becomes one section per slide, with its
+title, its text and its speaker notes. Pictures and embedded objects are
+not read, and nothing in a document ever runs: files with macros (.docm,
+.xlsm, .pptm, and OpenDocument files holding macros) are refused. A sheet longer than the row limit of
+[Attachment limits](configuration.md#attachment-limits) reaches the model
+cut, its header row and its first rows kept; the chip and the card say so,
+for example "Sheet “Sales”: the model reads the first 1,000 of 5,000 rows".
+A sheet too large to read (over about half a million cells, for example
+40,000 rows of 15 columns) is refused when you attach it.
+The old formats (.doc, .xls, .ppt) are refused when you attach them: open
+the file in its application, save it as .docx, .xlsx or .pptx, and attach
+the new copy. So is a document protected by a password, or one Kleia
+cannot read.
+
+A text file too long to send whole (over the text limit of
+[Attachment limits](configuration.md#attachment-limits), or over what the
+selected model can read at once), the text of a PDF too long for a model
+that does not read PDFs, or the text of an office document too long, says
+"Too long to send whole" on its chip,
+and **Send** waits until you choose, with the buttons of the chip:
+
+- **Send truncated** sends the beginning of the file, cut at the end of a
+  line, and the model is told the rest is missing. The chip, then the card
+  of the sent message, say so, for example "Truncated to 2,000 lines".
+- **Summarize** has the file summarized, part by part, by your local model
+  when one is configured, otherwise by the selected model. The chip first
+  shows an estimate: the model and its provider, about how many input
+  tokens, and the cost for a paid model ("cost unknown" for a model missing
+  from the price grid); choose **Summarize** again to confirm, or **Back**.
+  If your local model fails, the chip offers **Summarize with** the
+  conversation's model, with its own estimate to confirm: Kleia never
+  switches models without asking. While the
+  summary is being made, the chip shows its progress ("Summarizing… 3/8")
+  and a **Cancel** button. Once done, the chip says "Summarized"; the model
+  receives the summary, marked as such, and the card of the sent message
+  says "Summarized". The summary is kept with the conversation: reopening
+  it, or attaching the same file again, never summarizes it again. A
+  summary still being made when you remove the file or open another
+  conversation is cancelled. Its cost shows in
+  [Costs](#costs) like any other request.
+- **Remove** takes the file off the message.
+
+You can send attachments without any text. Sending empties the chips; if
+the message cannot be sent, they stay, so you can try again or remove them.
+The attachments belong to the conversation you write in: opening another
+conversation or the settings removes them. A chip
+may warn you instead: "This model can't read images" when the selected model
+cannot see images, or "This file type can't be sent yet" for a kind of file
+Kleia cannot give a model yet (audio and video, for now), or "This PDF
+contains no selectable text" for a scanned PDF and a model that only reads
+the text of PDFs. **Send** stays disabled until you remove that
+file or choose another model.
+
+Before you send, Kleia estimates what the message will weigh with the
+selected model. Each chip shows the tokens of its file, for example
+"≈ 1,200 tokens", and the bar under the field shows the total of the
+message, with its estimated cost for a paid model: "≈ 3,400 tokens ·
+≈ $0.01" ("< $0.01" below a cent). The estimate follows the message as you
+write it, the files you attach or remove, your choice on a file too long to
+send whole, and the model you select. It is approximate: an image counts by
+the rule of the model's provider on its size once shrunk for the model, a
+text or the text of a document by its length (or the length of its summary
+or of the part sent), a PDF the model reads itself by its pages. The cost is
+the input cost of this message alone: the conversation sent with it and the
+answer are billed too. A local model, or one missing from the price grid,
+shows no cost. The usage under each answer still gives the real counts of
+the provider. When the message and the conversation may not fit in what the
+model can read at once (its context window), a warning reads "This message
+may exceed the model's context window"; you can still send it.
+
+Once sent, a message shows its attachments above its text. Images appear as
+thumbnails: click one (or reach it with Tab and press Enter) to see the full
+image, with its name; **Previous image** and **Next image**, or the Left and
+Right arrow keys, go through the images of the same message, and Esc closes
+the view without stopping the assistant. Other files appear as cards, with
+the icon of their kind, their name, their size, and their page count, line
+count or duration when Kleia knows it. **Open** opens a copy of the file, under its
+original name, in the application your system uses for that kind of file;
+the copies are deleted when you quit Kleia. When a file's name does not
+match its content (a text file named `run.command`, for example), Kleia
+adds the right extension (`run.command.txt`), so opening a file never runs
+it as a program. **Save as…** asks where to save
+the file, with its original name proposed; Kleia never saves into its own
+folders. The attachments are shown again when you reopen the conversation;
+one whose file Kleia no longer has reads "File no longer available", and
+cannot be opened or saved.
 
 While the assistant works, the bar under the field shows its current step
 (for example "Step 2 · drafting") and a **Stop** button: click it or press
@@ -67,7 +250,9 @@ where it runs: **Remote** (the request leaves your computer) or **Local ·
 LM Studio** (it stays on your machine or local network). Click it to choose
 another model, grouped by provider; the next message uses it. A new
 conversation starts with the default model of the
-[configuration](configuration.md).
+[configuration](configuration.md). If the conversation holds images and you
+switch to a model that can't read images, a notice in the thread tells you
+once that this model gets only the file names of the earlier images.
 
 On the right, the conversation's usage: tokens and cost, in the currency of
 your budget (euros by default). A local model costs nothing; a model missing
@@ -106,6 +291,30 @@ with a model missing from the price grid counts its tokens but shows "cost
 unknown"; the total then reads "excludes usage with unknown cost (1)", with
 the number of such model calls (an answer that used tools can make several). A month without any usage reads "No usage this
 month".
+
+## Emails
+
+**Emails**, in the sidebar, opens your inbox in the side panel: the 50 most
+recent messages of the inbox of every enabled account, merged newest first.
+Each message shows its sender, its subject, its date and its account; an
+unread message is marked **Unread**. The list is loaded when you open the
+panel; **Refresh** loads it again.
+
+Click a message to read it: its sender, recipients, date and account, its
+attachments (name and size; they are not downloaded), then its content.
+**Back** returns to the list. Reading a message in the panel never marks it
+as read on the server, and never brings it into a conversation: to work on
+an email with the assistant, ask it in a conversation.
+
+An email is untrusted content. Its formatting is shown in a closed frame:
+nothing in it runs, its links cannot be followed (hover one to see its
+address), and remote content — images, styles, tracking pixels — is never
+loaded. A message without formatting is shown as plain text.
+
+When an account does not answer, a banner names it and the other accounts'
+messages are listed. When no account answers, the panel says so; check your
+connection and click **Refresh**. Without any email account, the panel tells
+you to add one: see [Email accounts](configuration.md#email-accounts).
 
 ## Questions from the assistant
 

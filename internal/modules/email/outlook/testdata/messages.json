@@ -1,0 +1,28 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('alice%40contoso.test')/mailFolders('inbox')/messages(id,from,subject,receivedDateTime,isRead,hasAttachments)",
+  "value": [
+    {
+      "@odata.etag": "W/\"CQAAABYAAAA\"",
+      "id": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_old=",
+      "subject": "Your invoice",
+      "receivedDateTime": "2026-11-19T15:30:00Z",
+      "isRead": false,
+      "hasAttachments": true,
+      "from": {"emailAddress": {"name": "Dana", "address": "dana@shop.test"}}
+    },
+    {
+      "@odata.etag": "W/\"CQAAABYAAAB\"",
+      "id": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_new=",
+      "subject": "Lunch on Friday",
+      "receivedDateTime": "2026-11-20T10:00:00Z",
+      "isRead": true,
+      "hasAttachments": false,
+      "from": {"emailAddress": {"name": "Bob", "address": "bob@example.test"}}
+    },
+    {
+      "id": "not a graph id/../",
+      "subject": "Skipped",
+      "receivedDateTime": "2026-11-21T10:00:00Z"
+    }
+  ]
+}

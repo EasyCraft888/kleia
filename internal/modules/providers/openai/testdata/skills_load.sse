@@ -1,0 +1,12 @@
+data: {"id":"gen-2","choices":[{"index":0,"delta":{"role":"assistant","content":""}}]}
+
+data: {"id":"gen-2","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_skill","type":"function","function":{"name":"skills-load","arguments":""}}]}}]}
+
+data: {"id":"gen-2","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"name\":\"weekly-review\"}"}}]}}]}
+
+data: {"id":"gen-2","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+
+data: {"id":"gen-2","choices":[],"usage":{"prompt_tokens":110,"completion_tokens":14,"total_tokens":124}}
+
+data: [DONE]
+

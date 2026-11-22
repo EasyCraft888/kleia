@@ -1,0 +1,3 @@
+HTTP 404 application/json
+
+{"error":{"message":"model 'no-such-embedding-model' not found","type":"not_found_error","param":null,"code":null}}

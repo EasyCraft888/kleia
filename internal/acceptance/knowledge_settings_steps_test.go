@@ -1,0 +1,213 @@
+package acceptance_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/cucumber/godog"
+
+	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/modules/knowledge"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// Semantic search settings steps (E16-8): the Wails KnowledgeService, as
+// the interface reaches it, on a real configuration file.
+
+type knowledgeSettingsWorld struct {
+	dir     string
+	store   *yamlconfig.Store
+	service *wails.KnowledgeService
+	passes  int
+	err     error
+}
+
+var ksv *knowledgeSettingsWorld
+
+func initKnowledgeSettings(sc *godog.ScenarioContext) {
+	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
+		ksv = nil
+		return ctx, nil
+	})
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		if ksv != nil {
+			_ = os.RemoveAll(ksv.dir)
+		}
+		return ctx, nil
+	})
+	world := func() (*knowledgeSettingsWorld, error) {
+		if ksv == nil {
+			return nil, errors.New("no settings: the Background declares them")
+		}
+		return ksv, nil
+	}
+	// reload reads the configuration file again, as Kleia does at start.
+	reload := func(ctx context.Context, w *knowledgeSettingsWorld) (ports.Settings, error) {
+		s := yamlconfig.New(filepath.Join(w.dir, "config.yaml"))
+		got, err := s.Load(ctx)
+		if err != nil {
+			return ports.Settings{}, fmt.Errorf("loading the file: %w", err)
+		}
+		return got, nil
+	}
+	path := func(w *knowledgeSettingsWorld, name string) string { return filepath.Join(w.dir, name) }
+
+	sc.Step(`^the settings declare the providers "([^"]+)" \(remote\) and "([^"]+)" \(local\)$`, func(ctx context.Context, remote, local string) error {
+		dir, err := os.MkdirTemp("", "kleia-knowledge-settings-")
+		if err != nil {
+			return fmt.Errorf("temporary folder: %w", err)
+		}
+		w := &knowledgeSettingsWorld{dir: dir, store: yamlconfig.New(filepath.Join(dir, "config.yaml"))}
+		ksv = w
+		if _, err := w.store.Load(ctx); err != nil {
+			return err
+		}
+		s := w.store.Current()
+		s.Providers = []ports.ProviderConfig{
+			{ID: remote, Kind: "openai", BaseURL: "https://api.openai.com/v1", APIKey: "provider/" + ports.SecretRef(remote)},
+			{ID: local, Kind: "openai", BaseURL: "http://localhost:1234/v1"},
+		}
+		if err := w.store.Save(s); err != nil {
+			return err
+		}
+		w.service = wails.NewKnowledgeService(wails.KnowledgeDeps{
+			Store:    w.store,
+			Applied:  func(ports.Settings) { w.passes++ },
+			Indexed:  func(context.Context) ([]ports.KnowledgeSource, error) { return nil, nil },
+			Progress: func() knowledge.Progress { return knowledge.Progress{State: knowledge.Idle} },
+			Model:    func() wails.KnowledgeModelView { return wails.KnowledgeModelView{} },
+		})
+		return nil
+	})
+	sc.Step(`^the user adds the folder "([^"]+)" and the file "([^"]+)" to the sources$`, func(folder, file string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		return w.service.AddSources([]string{path(w, folder), path(w, file)})
+	})
+	sc.Step(`^the user removes the source "([^"]+)" in the settings$`, func(name string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		return w.service.RemoveSource(path(w, name))
+	})
+	sc.Step(`^the user chooses the model "([^"]+)" of "([^"]+)", with (\d+) dimensions$`, func(model, provider string, dims int) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		return w.service.SetEmbedder(wails.KnowledgeEmbedderView{Provider: provider, Model: model, Dimensions: dims})
+	})
+	sc.Step(`^the user makes the wrong choice (.+)$`, func(choice string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		switch choice {
+		case "a relative source path":
+			w.err = w.service.AddSources([]string{"Notes"})
+		case "a provider model without dimensions":
+			w.err = w.service.SetEmbedder(wails.KnowledgeEmbedderView{Provider: "openai", Model: "text-embedding-3-small"})
+		case "an unknown provider":
+			w.err = w.service.SetEmbedder(wails.KnowledgeEmbedderView{Provider: "gone", Model: "m", Dimensions: 4})
+		default:
+			return fmt.Errorf("unknown choice %q", choice)
+		}
+		return nil
+	})
+
+	sc.Step(`^the configuration file lists the sources "([^"]+)"(?: and "([^"]+)")?$`, func(ctx context.Context, a, b string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		s, err := reload(ctx, w)
+		if err != nil {
+			return err
+		}
+		want := []string{path(w, a)}
+		if b != "" {
+			want = append(want, path(w, b))
+		}
+		if !slices.Equal(s.Knowledge.Sources, want) {
+			return fmt.Errorf("sources %v, want %v", s.Knowledge.Sources, want)
+		}
+		return nil
+	})
+	sc.Step(`^(?:an|no) indexing pass was asked(?: (\d+) times?)?$`, func(n string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		want := "0"
+		if n != "" {
+			want = n
+		}
+		if fmt.Sprint(w.passes) != want {
+			return fmt.Errorf("%d passes asked, want %s", w.passes, want)
+		}
+		return nil
+	})
+	sc.Step(`^the section offers the provider "([^"]+)" as remote and "([^"]+)" as local$`, func(ctx context.Context, remote, local string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		v, err := w.service.Get(ctx)
+		if err != nil {
+			return err
+		}
+		want := []wails.KnowledgeProviderView{{ID: remote, Remote: true}, {ID: local}}
+		if !slices.Equal(v.Providers, want) {
+			return fmt.Errorf("providers %+v", v.Providers)
+		}
+		return nil
+	})
+	sc.Step(`^the configuration file chooses the local embedder$`, func(ctx context.Context) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		s, err := reload(ctx, w)
+		if err != nil {
+			return err
+		}
+		if !s.Knowledge.Embedder.Local() {
+			return fmt.Errorf("embedder %+v", s.Knowledge.Embedder)
+		}
+		return nil
+	})
+	sc.Step(`^the configuration file chooses the model "([^"]+)" of "([^"]+)", with (\d+) dimensions$`, func(ctx context.Context, model, provider string, dims int) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		s, err := reload(ctx, w)
+		if err != nil {
+			return err
+		}
+		if want := (ports.KnowledgeEmbedder{Provider: provider, Model: model, Dimensions: dims}); s.Knowledge.Embedder != want {
+			return fmt.Errorf("embedder %+v", s.Knowledge.Embedder)
+		}
+		return nil
+	})
+	sc.Step(`^the change is refused with the code "([^"]+)"$`, func(code string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		c, ok := errcode.As(w.err)
+		if !ok || string(c.Code) != code {
+			return fmt.Errorf("error %w, want the code %s", w.err, code)
+		}
+		return nil
+	})
+}

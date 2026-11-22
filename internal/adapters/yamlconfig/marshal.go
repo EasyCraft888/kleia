@@ -14,7 +14,10 @@ import (
 func Marshal(s ports.Settings) ([]byte, error) {
 	f := file{Version: Version, DefaultModel: s.DefaultModel, AllowedFolders: s.AllowedFolders, Language: s.Language, TrustedPluginKeys: s.TrustedPluginKeys}
 	for _, p := range s.Providers {
-		f.Providers = append(f.Providers, providerFile{ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, APIKey: string(p.APIKey), Models: p.Models, Local: p.Local})
+		f.Providers = append(f.Providers, providerFile{
+			ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, APIKey: string(p.APIKey), Models: p.Models, Local: p.Local,
+			NativeAttachments: nativeAttachmentsToFile(p.NativeAttachments),
+		})
 	}
 	for _, r := range s.Permissions {
 		f.Permissions = append(f.Permissions, permissionFile{Pattern: r.Pattern, Level: string(r.Level)})
@@ -28,7 +31,19 @@ func Marshal(s ports.Settings) ([]byte, error) {
 				return nil, fmt.Errorf("yamlconfig : modules.%s : %w", id, err)
 			}
 			enabled := m.Enabled
-			f.Modules[id] = moduleFile{Enabled: &enabled, Config: cfg}
+			mf := moduleFile{Enabled: &enabled, Config: cfg}
+			for _, accID := range sortedKeys(m.Accounts) {
+				a := m.Accounts[accID]
+				accCfg, err := fromJSON(a.Config)
+				if err != nil {
+					return nil, fmt.Errorf("yamlconfig : modules.%s.accounts.%s : %w", id, accID, err)
+				}
+				if mf.Accounts == nil {
+					mf.Accounts = map[string]accountFile{}
+				}
+				mf.Accounts[accID] = accountFile{Kind: a.Kind, Stamp: a.Stamp, Config: accCfg}
+			}
+			f.Modules[id] = mf
 		}
 	}
 	if len(s.Plugins) > 0 {
@@ -50,6 +65,9 @@ func Marshal(s ports.Settings) ([]byte, error) {
 	for _, p := range s.Pricing {
 		f.Pricing = append(f.Pricing, priceFile{Provider: p.Provider, Model: p.Model, Input: p.InputPerM, Output: p.OutputPerM})
 	}
+	f.MCP = mcpToFile(s.MCPServers)
+	f.Attachments = attachmentsToFile(s.Attachments)
+	f.Knowledge = knowledgeToFile(s.Knowledge)
 	data, err := yaml.Marshal(f)
 	if err != nil {
 		return nil, fmt.Errorf("yamlconfig : %w", err)

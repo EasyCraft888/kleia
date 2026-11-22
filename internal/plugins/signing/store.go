@@ -6,7 +6,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// MachineRef is the secret ref of the machine private key (ADR 0015).
+// MachineRef is the secret ref of the machine private key (ADR 0035).
 // The value is the standard base64 of the 64-byte Ed25519 private key.
 const MachineRef ports.SecretRef = "plugin/machine"
 

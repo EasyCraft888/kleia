@@ -89,4 +89,23 @@ ALTER TABLE messages ADD COLUMN at INTEGER NOT NULL DEFAULT 0;
 -- at the time of the exchange; NULL for older messages.
 ALTER TABLE messages ADD COLUMN usage TEXT;
 `},
+	{name: "memories", sql: `
+-- Memories of the memory module (E9-4): one row per distinct text. The
+-- full-text index finds them whatever their case and accents; it does not
+-- store the text (external content) and triggers keep it up to date.
+CREATE TABLE memories (
+	id         INTEGER PRIMARY KEY,
+	text       TEXT    NOT NULL UNIQUE,
+	created_at INTEGER NOT NULL
+);
+CREATE VIRTUAL TABLE memories_fts USING fts5(
+	text, content = 'memories', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER memories_fts_insert AFTER INSERT ON memories BEGIN
+	INSERT INTO memories_fts (rowid, text) VALUES (new.id, new.text);
+END;
+CREATE TRIGGER memories_fts_delete AFTER DELETE ON memories BEGIN
+	INSERT INTO memories_fts (memories_fts, rowid, text) VALUES ('delete', old.id, old.text);
+END;
+`},
 }

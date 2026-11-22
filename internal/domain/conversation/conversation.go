@@ -7,9 +7,16 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// UserMessage crée un message de l'utilisateur.
-func UserMessage(text string) ports.Message {
-	return ports.Message{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.TextPart{Text: text}}}
+// UserMessage crée un message de l'utilisateur, suivi de ses pièces jointes.
+// A message holding attachments may have no text (or only spaces): it then
+// has no text part (providers refuse an empty one).
+func UserMessage(text string, attachments ...ports.Part) ports.Message {
+	parts := make([]ports.Part, 0, 1+len(attachments))
+	if strings.TrimSpace(text) != "" || len(attachments) == 0 {
+		parts = append(parts, ports.TextPart{Text: text})
+	}
+	parts = append(parts, attachments...)
+	return ports.Message{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: parts}
 }
 
 // Append ajoute un message à l'historique et met à jour la date de

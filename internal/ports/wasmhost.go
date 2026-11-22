@@ -3,7 +3,7 @@ package ports
 import "context"
 
 // WasmHost compiles a guest and links kleia.mcp when the accepted capability
-// set contains "modules" (ADR 0014). WasmSandbox is the port that links nothing.
+// set contains "modules" (ADR 0034). WasmSandbox is the port that links nothing.
 type WasmHost interface {
 	// Compile validates wasm. A memoryLimitBytes of zero selects the adapter's
 	// default ceiling. The guest has no import that raises it.

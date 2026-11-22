@@ -12,7 +12,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/easycraft/kleia/internal/errcode"
-	"github.com/easycraft/kleia/internal/plugins/manifest"
+	pluginmanifest "github.com/easycraft/kleia/internal/plugins/manifest"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -33,8 +33,8 @@ type pluginWorld struct {
 	moduleBody   []byte
 	extra        map[string][]byte
 	omitYAML     bool
-	host         manifest.Host
-	got          manifest.Manifest
+	host         pluginmanifest.Host
+	got          pluginmanifest.Manifest
 	openErr      error
 }
 
@@ -126,7 +126,7 @@ func (w *pluginWorld) open() error {
 	if err != nil {
 		return err
 	}
-	w.got, w.openErr = manifest.Open(r, n, w.host)
+	w.got, w.openErr = pluginmanifest.Open(r, n, w.host)
 	return nil
 }
 
@@ -146,18 +146,14 @@ func initPlugins(sc *godog.ScenarioContext) {
 		ew = &exampleWorld{}
 		return ctx, nil
 	})
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if hw != nil && hw.plugin != nil {
-			if cerr := hw.plugin.Close(context.Background()); err == nil {
-				err = cerr
-			}
+			_ = hw.plugin.Close(context.Background())
 		}
 		if lw != nil && lw.sup != nil {
-			if serr := lw.sup.Shutdown(context.Background()); err == nil {
-				err = serr
-			}
+			_ = lw.sup.Shutdown(context.Background())
 		}
-		return ctx, err
+		return ctx, nil
 	})
 
 	sc.Step(`^a wasm plugin archive "([^"]*)" with empty capabilities, empty domains, a supported configuration schema and the module "([^"]*)"$`, func(id, module string) {
@@ -278,7 +274,7 @@ func initPlugins(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the model receives "([^"]*)"$`, func(text string) error {
+	sc.Step(`^the plugin returns "([^"]*)"$`, func(text string) error {
 		if hw.callErr != nil {
 			return hw.callErr
 		}

@@ -83,7 +83,8 @@ func (c *Core) Wrap(h Handler) (*Command, error) {
 	if err != nil {
 		return nil, fmt.Errorf("command : %s : %w", spec.Name, err)
 	}
-	return &Command{core: c, handler: h, spec: spec, effects: effects, schema: schema}, nil
+	prepare, _ := h.(Preparer)
+	return &Command{core: c, handler: h, prepare: prepare, spec: spec, effects: effects, schema: schema}, nil
 }
 
 // grants retient les approbations « pour cette session », par conversation et

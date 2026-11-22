@@ -2,6 +2,7 @@ package wails
 
 import (
 	"context"
+	"sync"
 
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/ports"
@@ -13,6 +14,19 @@ type ModelEntry struct {
 	Model    string `json:"model"`
 	// Local: the model runs on this machine or the local network.
 	Local bool `json:"local"`
+	// Capabilities: what the model reads natively (E17-3).
+	Capabilities ModelCapabilities `json:"capabilities"`
+}
+
+// ModelCapabilities are the attachments a model reads natively and their
+// limits, when known.
+type ModelCapabilities struct {
+	// Reads lists the attachment kinds read natively: "image", "pdf".
+	Reads []string `json:"reads"`
+	// MaxImageBytes is the size limit of one image; 0: unknown.
+	MaxImageBytes int64 `json:"maxImageBytes"`
+	// MaxImages is the number of images per request; 0: unknown.
+	MaxImages int `json:"maxImages"`
 }
 
 // ConversationUsage is the token usage and cost of a conversation.
@@ -48,11 +62,18 @@ func NewModelService(sessions *session.Manager, models session.Models, usage Usa
 }
 
 func entry(m session.ModelInfo) ModelEntry {
-	return ModelEntry{Provider: m.Provider, Model: m.Model.Model, Local: m.Local}
+	caps := ModelCapabilities{Reads: []string{}, MaxImageBytes: m.Capabilities.MaxImageBytes, MaxImages: m.Capabilities.MaxImages}
+	for _, k := range m.Capabilities.NativeKinds() {
+		caps.Reads = append(caps.Reads, string(k))
+	}
+	return ModelEntry{Provider: m.Provider, Model: m.Model.Model, Local: m.Local, Capabilities: caps}
 }
 
-// List returns the models of every provider, in the settings order.
-func (s *ModelService) List() []ModelEntry {
+// List returns the models of every provider, in the settings order, with
+// their capabilities: a server not asked yet is asked first (once per
+// provider configuration while it answers).
+func (s *ModelService) List(ctx context.Context) []ModelEntry {
+	s.discover(ctx)
 	available := s.models.Available()
 	out := make([]ModelEntry, 0, len(available))
 	for _, m := range available {
@@ -61,8 +82,18 @@ func (s *ModelService) List() []ModelEntry {
 	return out
 }
 
+// discover asks the servers about their models, together.
+func (s *ModelService) discover(ctx context.Context) {
+	var wg sync.WaitGroup
+	for _, m := range s.models.Available() {
+		wg.Go(func() { s.models.Discover(ctx, m.Model) })
+	}
+	wg.Wait()
+}
+
 // Selection returns the model of a conversation ("" : a new one, which gets
-// the default model). It returns nil when no model is configured.
+// the default model), with its capabilities once its server has been asked.
+// It returns nil when no model is configured.
 func (s *ModelService) Selection(ctx context.Context, id string) (*ModelEntry, error) {
 	m, ok, err := s.sessions.Selection(ctx, ports.ConversationID(id))
 	if err != nil {
@@ -70,6 +101,13 @@ func (s *ModelService) Selection(ctx context.Context, id string) (*ModelEntry, e
 	}
 	if !ok {
 		return nil, nil
+	}
+	// Its capabilities as discovered (cached after the first time).
+	s.models.Discover(ctx, m.Model)
+	for _, a := range s.models.Available() {
+		if a.Model == m.Model {
+			m = a
+		}
 	}
 	e := entry(m)
 	return &e, nil

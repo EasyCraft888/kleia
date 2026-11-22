@@ -10,16 +10,34 @@ déclare « remplacée ».
 | [0002](0002-wails-v3.md) | Wails v3 pour l'application de bureau | Acceptée |
 | [0003](0003-plugins-wasm.md) | WebAssembly comme format par défaut des plugins | Acceptée |
 | [0004](0004-mcp-plutot-que-grpc.md) | MCP plutôt que gRPC pour le protocole des plugins | Acceptée |
-| [0005](0005-modele-command.md) | Modèle Command pour l'exécution des outils | Acceptée |
+| [0005](0005-modele-command.md) | Modèle Command pour l'exécution des outils | Acceptée (amended by 0021, 0025) |
 | [0006](0006-documentation-utilisateur-embarquee.md) | Documentation utilisateur embarquée et rendu Markdown | Acceptée |
 | [0007](0007-strategie-de-tests.md) | Stratégie de tests et scénarios Gherkin | Acceptée (langue remplacée par 0008) |
 | [0008](0008-english-repository-language.md) | English as the repository language | Accepted |
 | [0009](0009-generated-forms-json-schema.md) | Generated forms from JSON Schema | Accepted |
 | [0010](0010-i18n-library.md) | i18next for the interface translations | Accepted |
-| [0011](0011-wasm-plugin-crash.md) | Wasm plugin crash | Accepted |
-| [0012](0012-plugin-acceptance-marker.md) | Plugin acceptance marker | Accepted |
-| [0013](0013-plugin-archive.md) | Plugin archive format | Accepted |
-| [0014](0014-wasm-host-abi.md) | Wasm host ABI | Accepted |
-| [0015](0015-plugin-signature-envelope.md) | Plugin signature envelope | Accepted |
+| [0011](0011-structured-tool-results.md) | Structured tool results for views | Accepted |
+| [0012](0012-handler-raises-untrusted-mark.md) | A handler can raise the untrusted mark, never lower it | Accepted (supplements 0005) |
+| [0013](0013-mcp-client.md) | MCP client: the official Go SDK, and MCP tools are never trusted | Accepted (supplements 0004) |
+| [0014](0014-local-semantic-search.md) | Local semantic search: sqlite-vec, an Embedder port and an embedded llama-server | Accepted |
+| [0017](0017-skills.md) | Skills: Agent Skills folders, instructions only | Accepted |
+| [0018](0018-imap-library.md) | go-imap v2 for the IMAP adapter | Accepted (amended by 0024) |
+| [0019](0019-module-accounts.md) | Module accounts | Accepted |
+| [0020](0020-smtp-library.md) | go-smtp for the SMTP adapter | Accepted (amended by 0024) |
+| [0021](0021-tool-preparation.md) | Tool preparation before approval | Accepted (amended by 0026) |
+| [0022](0022-untrusted-email-html.md) | Rendering untrusted email HTML | Accepted |
+| [0023](0023-edited-arguments-reported-to-the-model.md) | Edited arguments are reported to the model | Accepted (amended by 0026) |
+| [0024](0024-sent-copy.md) | Copy of sent mail to the Sent folder | Accepted |
+| [0025](0025-tool-warnings-in-the-journal.md) | Tool warnings in the journal | Accepted |
+| [0026](0026-reply-threading.md) | Replies: one bounded read before approval | Accepted |
+| [0027](0027-oauth-sign-in-for-mail-providers.md) | OAuth 2.0 sign-in for mail providers | Accepted |
+| [0028](0028-account-connection-in-settings.md) | Connecting an account in the settings | Accepted |
+| [0029](0029-mail-app-automation.md) | Installed mail apps through their automation interface | Accepted |
+| [0030](0030-attachments.md) | Attachments: a content-addressed copy, with the user's provenance | Accepted |
+| [0031](0031-wasm-plugin-crash.md) | Wasm plugin crash | Accepted |
+| [0032](0032-plugin-acceptance-marker.md) | Plugin acceptance marker | Accepted |
+| [0033](0033-plugin-archive.md) | Plugin archive format | Accepted |
+| [0034](0034-wasm-host-abi.md) | Wasm host ABI | Accepted |
+| [0035](0035-plugin-signature-envelope.md) | Plugin signature envelope | Accepted |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.

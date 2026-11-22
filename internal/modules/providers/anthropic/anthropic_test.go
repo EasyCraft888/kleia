@@ -291,3 +291,26 @@ func TestExternalContentIsWrapped(t *testing.T) {
 		t.Errorf("résultat non fiable non encapsulé : %q", result)
 	}
 }
+
+// The view data of a tool result is never sent to the model (ADR 0011): the
+// request body is the same with or without it.
+func TestToolResultDataIsNotSent(t *testing.T) {
+	body := func(data json.RawMessage) string {
+		s := newServer(t, http.StatusOK, fixture(t, "text.sse"))
+		collect(t, newAdapter(t, s, anthropic.Config{}), ports.Request{Messages: []ports.Message{
+			userText("Search"),
+			{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.ToolCallPart{ID: "1", Name: "websearch.search", Args: json.RawMessage(`{}`)}}},
+			{Role: ports.RoleTool, Origin: ports.OriginExternal, Parts: []ports.Part{ports.ToolResultPart{CallID: "1", Content: "1. First", Untrusted: true, Data: data}}},
+		}})
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return string(s.body)
+	}
+	with := body(json.RawMessage(`{"results":[{"title":"Hidden view title","url":"https://a.example","snippet":"x"}]}`))
+	if without := body(nil); with != without {
+		t.Fatalf("the view data changes the request:\n%s\nwithout it:\n%s", with, without)
+	}
+	if strings.Contains(with, "Hidden view title") {
+		t.Fatalf("the view data reaches the model: %s", with)
+	}
+}

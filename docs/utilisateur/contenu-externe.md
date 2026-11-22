@@ -17,6 +17,14 @@ Dès qu'un contenu externe entre dans une conversation :
 Ces règles restent valables jusqu'à la fin de la conversation : on ne peut
 pas savoir avec certitude quelle action découle de quel texte.
 
+## Downloaded files
+
+A file you downloaded from the Internet is external content too, even inside
+an allowed folder. Kleia recognises it by the mark your system puts on
+downloads, or because it is in your Downloads folder. When the assistant
+reads such a file, or finds text in it, the conversation is treated as
+containing external content, with the same rules as above.
+
 ## Ce que vous pouvez faire
 
 - Lisez attentivement chaque action proposée après la lecture d'un email ou
