@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { toAppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
@@ -14,10 +14,12 @@ export interface ModulePageProps {
   onSave: (config: unknown, enabled: boolean) => Promise<unknown>
   /** Called once an account of the module was added, edited or removed. */
   onAccountsChanged: () => void
+  /** Shown below the generated form: what the module adds to its page. */
+  children?: ReactNode
 }
 
 /** Settings page of a module, generated from its schema (screen 2d). */
-export function ModulePage({ module, onSave, onAccountsChanged }: ModulePageProps) {
+export function ModulePage({ module, onSave, onAccountsChanged, children }: ModulePageProps) {
   const { t } = useTranslation()
   const [config, setConfig] = useState<unknown>(module.config as unknown)
   const [enabled, setEnabled] = useState(module.enabled)
@@ -70,6 +72,7 @@ export function ModulePage({ module, onSave, onAccountsChanged }: ModulePageProp
       {Object.keys(module.accountKinds ?? {}).length > 0 && (
         <AccountsSection module={module} onChanged={onAccountsChanged} />
       )}
+      {children}
     </div>
   )
 }

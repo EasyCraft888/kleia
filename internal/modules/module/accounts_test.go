@@ -128,7 +128,7 @@ func TestAcceptedSecretFieldsBuildValidRefs(t *testing.T) {
 }
 
 // TestAccountStamp: a valid stamp is carried to the status, a malformed one
-// disables the account alone (ADR 0012).
+// disables the account alone (ADR 0019).
 func TestAccountStamp(t *testing.T) {
 	good := json.RawMessage(`{"username":"a","imap":{"host":"h"}}`)
 	st := module.Resolve([]module.Module{mail}, withAccounts(map[string]ports.AccountConfig{

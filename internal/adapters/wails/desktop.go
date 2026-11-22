@@ -33,6 +33,14 @@ type Services struct {
 	Questions     *QuestionService
 	Costs         *CostService
 	Email         *EmailService
+	Memory        *MemoryService
+	WebSearch     *WebSearchService
+	Files         *FilesService
+	Tasks         *TasksService
+	Notes         *NotesService
+	MCP           *MCPService
+	Knowledge     *KnowledgeService
+	Skills        *SkillsService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -64,18 +72,57 @@ func (d *Desktop) Bind(s Services) {
 	if s.Costs != nil {
 		d.app.RegisterService(application.NewService(s.Costs))
 	}
+	if s.Memory != nil {
+		d.app.RegisterService(application.NewService(s.Memory))
+	}
+	if s.WebSearch != nil {
+		d.app.RegisterService(application.NewService(s.WebSearch))
+	}
+	if s.Files != nil {
+		d.app.RegisterService(application.NewService(s.Files))
+	}
+	if s.Tasks != nil {
+		d.app.RegisterService(application.NewService(s.Tasks))
+	}
+	if s.Notes != nil {
+		d.app.RegisterService(application.NewService(s.Notes))
+	}
+	if s.MCP != nil {
+		d.app.RegisterService(application.NewService(s.MCP))
+	}
+	if s.Knowledge != nil {
+		d.app.RegisterService(application.NewService(s.Knowledge))
+	}
+	if s.Skills != nil {
+		d.app.RegisterService(application.NewService(s.Skills))
+	}
 	if s.Email != nil {
 		d.app.RegisterService(application.NewService(s.Email))
 	}
 }
 
 // OpenURL opens url in the system browser: the consent page of an OAuth
-// sign-in (ADR 0020).
+// sign-in (ADR 0027).
 func (d *Desktop) OpenURL(url string) error {
 	if err := d.app.Browser.OpenURL(url); err != nil {
 		return fmt.Errorf("open the browser: %w", err)
 	}
 	return nil
+}
+
+// PickSkillSource asks the user for a skill to import with the native
+// picker: a folder, or a zip archive (.zip, .skill). It returns "" when the
+// user cancels.
+func (d *Desktop) PickSkillSource() (string, error) {
+	path, err := d.app.Dialog.OpenFile().
+		CanChooseFiles(true).
+		CanChooseDirectories(true).
+		AddFilter("Skill", "*.zip;*.skill").
+		PromptForSingleSelection()
+	if err != nil {
+		return "", fmt.Errorf("picker: %w", err)
+	}
+	return path, nil
 }
 
 // Emit sends an event without data to the frontend.
@@ -169,4 +216,17 @@ func (d *Desktop) Run() error {
 		return fmt.Errorf("exécution de l'application : %w", err)
 	}
 	return nil
+}
+
+// PickFilesAndFolders opens the native picker of files and folders, several
+// at once; nothing when the user cancels.
+func (d *Desktop) PickFilesAndFolders() ([]string, error) {
+	paths, err := d.app.Dialog.OpenFile().
+		CanChooseFiles(true).CanChooseDirectories(true).
+		AttachToWindow(d.window).
+		PromptForMultipleSelection()
+	if err != nil {
+		return nil, fmt.Errorf("picker: %w", err)
+	}
+	return paths, nil
 }

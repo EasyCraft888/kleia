@@ -6,7 +6,7 @@ import (
 )
 
 // E10-12 seam: what the steps name of classic Outlook on Windows, through
-// its COM automation behind the PowerShell bridge (ADR 0022). The rest is
+// its COM automation behind the PowerShell bridge (ADR 0029). The rest is
 // the mail-app seam of E10-9 (mailapp_seam_test.go), which wires the kind
 // of the scenario's app, on the same fake bridge, as cmd/assistant wires
 // it: mailapp.New / mailapp.NewSender / mailapp.Connect for the kind, and

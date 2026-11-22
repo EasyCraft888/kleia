@@ -197,16 +197,16 @@ func initEmail(sc *godog.ScenarioContext) {
 		if err := w.readOK(); err != nil {
 			return err
 		}
-		return sameText("from", formatAddress(w.message.From), from)
+		return sameValue("from", formatAddress(w.message.From), from)
 	})
 	sc.Step(`^the message is addressed to "([^"]+)" with "([^"]+)" in copy$`, func(to, cc string) error {
 		if err := w.readOK(); err != nil {
 			return err
 		}
-		if err := sameText("to", formatAddresses(w.message.To), to); err != nil {
+		if err := sameValue("to", formatAddresses(w.message.To), to); err != nil {
 			return err
 		}
-		return sameText("cc", formatAddresses(w.message.Cc), cc)
+		return sameValue("cc", formatAddresses(w.message.Cc), cc)
 	})
 	sc.Step(`^the message is dated (\S+)$`, func(date string) error {
 		if err := w.readOK(); err != nil {
@@ -218,13 +218,13 @@ func initEmail(sc *godog.ScenarioContext) {
 		if err := w.readOK(); err != nil {
 			return err
 		}
-		return sameText("text", strings.TrimSpace(w.message.Text), text)
+		return sameValue("text", strings.TrimSpace(w.message.Text), text)
 	})
 	sc.Step(`^the message HTML is "([^"]+)"$`, func(html string) error {
 		if err := w.readOK(); err != nil {
 			return err
 		}
-		return sameText("HTML", strings.TrimSpace(w.message.HTML), html)
+		return sameValue("HTML", strings.TrimSpace(w.message.HTML), html)
 	})
 	sc.Step(`^the message is not truncated$`, func() error {
 		if err := w.readOK(); err != nil {
@@ -562,11 +562,11 @@ func (w *emailWorld) expectSummaries(table *godog.Table) error {
 			return fmt.Errorf("row %d: message without ID", i+1)
 		}
 		checks := []error{
-			sameText(fmt.Sprintf("row %d from", i+1), formatAddress(s.From), r["from"]),
-			sameText(fmt.Sprintf("row %d subject", i+1), s.Subject, r["subject"]),
+			sameValue(fmt.Sprintf("row %d from", i+1), formatAddress(s.From), r["from"]),
+			sameValue(fmt.Sprintf("row %d subject", i+1), s.Subject, r["subject"]),
 			sameDate(s.Date, r["date"]),
-			sameText(fmt.Sprintf("row %d seen", i+1), yesNo(s.Seen), r["seen"]),
-			sameText(fmt.Sprintf("row %d attachment", i+1), yesNo(s.HasAttachments), r["attachment"]),
+			sameValue(fmt.Sprintf("row %d seen", i+1), yesNo(s.Seen), r["seen"]),
+			sameValue(fmt.Sprintf("row %d attachment", i+1), yesNo(s.HasAttachments), r["attachment"]),
 		}
 		if err := errors.Join(checks...); err != nil {
 			return err
@@ -637,7 +637,7 @@ func formatAddresses(as []email.Address) string {
 	return strings.Join(out, ", ")
 }
 
-func sameText(what, got, want string) error {
+func sameValue(what, got, want string) error {
 	if got != want {
 		return fmt.Errorf("%s %q, expected %q", what, got, want)
 	}

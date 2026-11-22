@@ -544,7 +544,7 @@ type Settings struct {
 ```
 
 - **Conversation** : l'état contaminé est persisté ; une conversation rouverte reste contaminée.
-- **JournalEntry**: metadata only — a SHA-256 digest of the arguments, never their content, and the warnings of a successful call as codes ([ADR 0018](../adr/0018-tool-warnings-in-the-journal.md)); the detail in debug mode only; decision and outcome kept apart (an approved call may fail).
+- **JournalEntry**: metadata only — a SHA-256 digest of the arguments, never their content, and the warnings of a successful call as codes ([ADR 0025](../adr/0025-tool-warnings-in-the-journal.md)); the detail in debug mode only; decision and outcome kept apart (an approved call may fail).
 - **Settings** : lecture seule pour le domaine, chargé, validé puis figé ; seul l'adaptateur de configuration, déclenché par l'interface, produit une nouvelle version. Les fournisseurs portent une `SecretRef`, jamais la clé.
 
 ### Type Command
@@ -582,11 +582,12 @@ Déroulé de `Execute`, toujours dans cet ordre :
 2. **Validation des arguments** contre le schéma de l'outil.
 3. **Résolution de la permission** ; session contaminée et outil à effet de bord : « automatique » devient « à confirmer ».
 4. **Interdit** : refus immédiat, journalisé.
-5. **Preparation**: a handler that implements `Preparer` completes its arguments (read-only and fast: settings and secrets, plus at most one bounded lookup through a module's read port, [ADR 0019](../adr/0019-reply-threading.md)); the prepared arguments are revalidated, then approved, run and journaled. A refusal is `invalid_args`, any other error `failed`, before any approval ([ADR 0014](../adr/0014-tool-preparation.md)).
+5. **Preparation**: a handler that implements `Preparer` completes its arguments (read-only and fast: settings and secrets, plus at most one bounded lookup through a module's read port, [ADR 0026](../adr/0026-reply-threading.md)); the prepared arguments are revalidated, then approved, run and journaled. A refusal is `invalid_args`, any other error `failed`, before any approval ([ADR 0021](../adr/0021-tool-preparation.md)).
 6. **À confirmer** : appel de l'Approver ; refus renvoyé au modèle avec la note ; arguments modifiés revalidés. A tool declared `OnceOnly` is offered the scope "once" only and never covered by a session grant.
 7. **Exécution** de `Run`, avec délai maximum et annulation transmise.
 8. **Journal**, quelle que soit l'issue.
 9. **Marquage du résultat** non fiable par la commande, jamais par le handler.
+   A handler can only raise the mark for one result (`Output.External`, a downloaded file), never lower it: see [ADR 0012](../adr/0012-handler-raises-untrusted-mark.md).
 
 Le registre n'accepte que des `*Command`, obtenues uniquement par le constructeur du cœur.
 
@@ -643,9 +644,13 @@ Bouton « Soumettre » : export de l'archive et ouverture d'une proposition sur 
 
 To-do list stockée dans un fichier local (Markdown ou JSON). Ajouter, lister, modifier, terminer, supprimer.
 
+E8-4 delivers `tasks.add`, `tasks.list`, `tasks.update`, `tasks.complete` and `tasks.delete`, on a Markdown checklist `tasks.md` in the data folder, readable and editable by hand (one task per line, its id, due date and priority in a trailing comment). Every operation rereads the file; writes are atomic. The five tools are automatic by default; a tainted conversation asks for every change.
+
 ### 2. Notes
 
 Prise de notes stockées localement, recherche dans les notes.
+
+E8-6 delivers `notes.create`, `notes.read`, `notes.update` (replace or append), `notes.search` and `notes.list`, behind a `NoteStore` port. The first adapter keeps one Markdown file per note in the `notes` folder of the data folder, with a YAML front matter (id, title, dates); hand-written Markdown files are notes too. Every call rereads the folder; writes are atomic. The five tools are automatic by default; a tainted conversation asks for every change.
 
 ### 3. Emails
 
@@ -654,6 +659,12 @@ Lire, chercher et envoyer des emails, sur plusieurs comptes à la fois. Dès la 
 ### 4. Fichiers
 
 Chercher par nom ou par contenu, lire, créer, déplacer, supprimer. Accès limité à des dossiers autorisés.
+
+E8-1 delivers `files.search` and `files.read`. The allowed folders are read from the current settings on every call; a downloaded file (system marker, or under the Downloads folder) is external content and taints the conversation ([ADR 0012](../adr/0012-handler-raises-untrusted-mark.md)).
+
+E8-2 delivers `files.create`, `files.move` and `files.delete`. Every path is checked for writing (a protected zone, or a folder that contains one, is refused); a write goes through a temporary file renamed into place; nothing is ever overwritten unless `files.create` is asked to. Only files and empty folders are deleted, for good. By default creating and moving are automatic and deleting is "to confirm"; a rule of the user overrides these defaults.
+
+E8-3 delivers the files view: a search shows its results in the thread (name, folder, size, modification date, line and snippet of a content match), a read shows a preview (monospace text, truncated notice, "downloaded · untrusted" badge). Clicking a result previews the file in the side panel, read-only and through the same folder rules, without involving the model. The confirmation of a deletion lists every file concerned.
 
 ### 5. Boucle de validation
 
@@ -675,7 +686,7 @@ Le modèle peut renvoyer du code front (React) affiché à la volée. Sécurité
 
 ### 8. Journal des actions
 
-Trace of every action run. By default only metadata is recorded: the tool called, a SHA-256 digest of the arguments (never their content), the approval decision, the outcome and its warnings as codes, the call chain, the time ([ADR 0018](../adr/0018-tool-warnings-in-the-journal.md)). Les contenus complets (emails, fichiers, résultats) ne sont enregistrés qu'en mode débogage, avec une durée de conservation limitée (ex. 30 jours).
+Trace of every action run. By default only metadata is recorded: the tool called, a SHA-256 digest of the arguments (never their content), the approval decision, the outcome and its warnings as codes, the call chain, the time ([ADR 0025](../adr/0025-tool-warnings-in-the-journal.md)). Les contenus complets (emails, fichiers, résultats) ne sont enregistrés qu'en mode débogage, avec une durée de conservation limitée (ex. 30 jours).
 
 ### 9. Notifications
 

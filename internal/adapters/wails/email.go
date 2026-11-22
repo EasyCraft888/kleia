@@ -15,7 +15,7 @@ type EmailAddress struct {
 }
 
 // InboxItem is a message as the inbox lists it. ID is the reference to read
-// it with: "<account>[.<stamp>]:<message>" (ADR 0012).
+// it with: "<account>[.<stamp>]:<message>" (ADR 0019).
 type InboxItem struct {
 	ID             string       `json:"id"`
 	Account        string       `json:"account"`
@@ -47,7 +47,7 @@ type EmailAttachment struct {
 }
 
 // MessageView is a message as the reading view shows it. HTML is as sent:
-// the interface sanitizes and sandboxes it (ADR 0015).
+// the interface sanitizes and sandboxes it (ADR 0022).
 type MessageView struct {
 	ID          string            `json:"id"`
 	Account     string            `json:"account"`

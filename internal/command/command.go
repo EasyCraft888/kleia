@@ -91,21 +91,22 @@ const (
 )
 
 // Result est le résultat d'un appel. Untrusted et Edited sont fixés par la
-// Command, jamais par le handler.
+// Command ; le handler peut seulement relever Untrusted par Output.External,
+// jamais l'abaisser (ADR 0012).
 type Result struct {
 	Status    Status
 	Decision  ports.DecisionKind
 	Output    Output
 	Untrusted bool
 	// Edited holds the arguments the tool ran with when the user edited them
-	// before approving (ADR 0016), minus the fixed ones the model's call did
-	// not hold (ADR 0019); nil otherwise.
+	// before approving (ADR 0023), minus the fixed ones the model's call did
+	// not hold (ADR 0026); nil otherwise.
 	Edited json.RawMessage
 	Note   string // raison d'un refus ou d'un échec, renvoyée au modèle
 }
 
 // editedNotice opens the note telling the model the user edited the
-// arguments of the call (ADR 0016).
+// arguments of the call (ADR 0023).
 const editedNotice = "\n\nNote: the user edited the arguments before approving; the tool ran with: "
 
 // Text renvoie le contenu à transmettre au modèle.

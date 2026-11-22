@@ -6,7 +6,7 @@ import { Button } from '@/shared/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import type { Connection } from '../model/useConnection'
 
-/** What the connect widget of an account form needs (ADR 0021). */
+/** What the connect widget of an account form needs (ADR 0028). */
 export interface ConnectContextValue {
   module: string
   kind: string
@@ -25,7 +25,7 @@ export const ConnectContext = createContext<ConnectContextValue | undefined>(und
  * read-only, the button that signs in (again), the identity picker when
  * the provider reports several, and the error of a sign-in that failed.
  * A kind whose connection asks the OS for a permission (a mail app, ADR
- * 0022) says so next to the button, beforehand.
+ * 0029) says so next to the button, beforehand.
  */
 export function ConnectWidget(props: WidgetProps) {
   const { t, i18n } = useTranslation()

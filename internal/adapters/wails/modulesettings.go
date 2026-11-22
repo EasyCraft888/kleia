@@ -27,7 +27,7 @@ type ModuleView struct {
 	Secrets map[string]bool `json:"secrets,omitempty"`
 	// Error tells why the module is disabled (schema or configuration).
 	Error *ErrorPayload `json:"error,omitempty"`
-	// AccountKinds are the module's account kinds, by name (ADR 0012).
+	// AccountKinds are the module's account kinds, by name (ADR 0019).
 	AccountKinds map[string]AccountKindView `json:"accountKinds,omitempty"`
 	// Accounts are the module's accounts, sorted by id.
 	Accounts []AccountView `json:"accounts,omitempty"`
@@ -36,13 +36,18 @@ type ModuleView struct {
 // ModuleCatalog lists the built-in modules.
 type ModuleCatalog interface {
 	Manifests() []module.Manifest
+}
+
+// TesterCatalog is a ModuleCatalog whose modules may have a connection test
+// for their accounts.
+type TesterCatalog interface {
 	// Tester is the connection test of the module's accounts; nil when they
 	// have none.
 	Tester(moduleID string) module.AccountTester
 }
 
 // KindCatalog is a ModuleCatalog whose modules may have account kinds not
-// available on this computer (ADR 0022).
+// available on this computer (ADR 0029).
 type KindCatalog interface {
 	// KindAvailable tells whether a kind of the module can be used here;
 	// nil when they all can. It never reaches an app.
@@ -50,7 +55,7 @@ type KindCatalog interface {
 }
 
 // ConnectorCatalog is a ModuleCatalog whose modules may have a connect
-// step for their accounts (ADR 0021).
+// step for their accounts (ADR 0028).
 type ConnectorCatalog interface {
 	// Connector is the connect step of the module's accounts; nil when
 	// they have none.
@@ -73,15 +78,11 @@ func (s *SettingsService) kindAvailable(moduleID string) func(kind string) bool 
 }
 
 func (s *SettingsService) tester(moduleID string) module.AccountTester {
-	if s.modules == nil {
+	c, ok := s.modules.(TesterCatalog)
+	if !ok {
 		return nil
 	}
-	return s.modules.Tester(moduleID)
-}
-
-// secretRef is the keychain reference of a module's secret field.
-func secretRef(id, pointer string) ports.SecretRef {
-	return ports.SecretRef("module/" + id + "/" + strings.ReplaceAll(strings.Trim(pointer, "/"), "/", "."))
+	return c.Tester(moduleID)
 }
 
 type mod struct{ m module.Manifest }
@@ -119,7 +120,7 @@ func (s *SettingsService) Modules(ctx context.Context) []ModuleView {
 			}
 			stored := false
 			if s.secrets != nil {
-				if val, err := s.secrets.Get(ctx, secretRef(man.ID, p)); err == nil && val != "" {
+				if val, err := s.secrets.Get(ctx, module.SecretRef(man.ID, p)); err == nil && val != "" {
 					stored = true
 				}
 			}
@@ -205,7 +206,7 @@ func (s *SettingsService) SaveModuleConfig(ctx context.Context, id string, confi
 			}
 		}
 		if s.secrets != nil {
-			if stored, err := s.secrets.Get(ctx, secretRef(id, p)); err == nil && stored != "" {
+			if stored, err := s.secrets.Get(ctx, module.SecretRef(id, p)); err == nil && stored != "" {
 				pointerSet(values, p, stored)
 				continue
 			}
@@ -227,7 +228,7 @@ func (s *SettingsService) SaveModuleConfig(ctx context.Context, id string, confi
 		if s.secrets == nil {
 			return fail(errcode.New(errcode.SettingsKeychainUnavailable))
 		}
-		if err := s.secrets.Set(ctx, secretRef(id, p), v); err != nil {
+		if err := s.secrets.Set(ctx, module.SecretRef(id, p), v); err != nil {
 			return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 		}
 	}
@@ -242,7 +243,7 @@ func (s *SettingsService) SaveModuleConfig(ctx context.Context, id string, confi
 	if settings.Modules == nil {
 		settings.Modules = map[string]ports.ModuleConfig{}
 	}
-	// The accounts have their own settings (ADR 0012): kept as they are.
+	// The accounts have their own settings (ADR 0019): kept as they are.
 	settings.Modules[id] = ports.ModuleConfig{Enabled: enabled, Config: clean, Accounts: settings.Modules[id].Accounts}
 	return s.save(settings)
 }

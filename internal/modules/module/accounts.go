@@ -17,18 +17,18 @@ import (
 	"github.com/easycraft/kleia/internal/schemaform"
 )
 
-// accountName is the pattern of an account id and of a kind name (ADR 0012).
+// accountName is the pattern of an account id and of a kind name (ADR 0019).
 var accountName = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 
 // accountStamp is the pattern of an account stamp: 16 lowercase hex
-// characters (ADR 0012).
+// characters (ADR 0019).
 var accountStamp = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
-// MaxAccountIDLength is the longest account id (ADR 0012).
+// MaxAccountIDLength is the longest account id (ADR 0019).
 const MaxAccountIDLength = 32
 
 // ValidAccountID tells whether id may name an account: lowercase letters,
-// digits and "_", 1 to MaxAccountIDLength characters (ADR 0012).
+// digits and "_", 1 to MaxAccountIDLength characters (ADR 0019).
 func ValidAccountID(id string) bool { return accountName.MatchString(id) }
 
 // secretField is the pointer of an account's secret field: a top-level
@@ -43,7 +43,7 @@ type AccountStatus struct {
 	ID   string
 	Kind string
 	// Stamp tells the account apart from an earlier one of the same id;
-	// empty for an account written by hand (ADR 0012).
+	// empty for an account written by hand (ADR 0019).
 	Stamp  string
 	Config json.RawMessage // validated configuration, secret fields absent
 	Error  *errcode.Error
@@ -53,7 +53,7 @@ type AccountStatus struct {
 func (a AccountStatus) Enabled() bool { return a.Error == nil }
 
 // AccountSecretRef is the keychain reference of a secret field of an
-// account: module/<id>/accounts/<accountId>/<field> (ADR 0012). Secret fields
+// account: module/<id>/accounts/<accountId>/<field> (ADR 0019). Secret fields
 // are top-level properties of their kind, named with lowercase letters and
 // digits.
 func AccountSecretRef(moduleID, accountID, field string) ports.SecretRef {
@@ -81,7 +81,7 @@ func compileKinds(man Manifest) (map[string]kind, error) {
 			// The keychain's environment fallback folds "/", ".", "-" and
 			// "_" together: a nested secret, or one whose name holds a
 			// separator, could share its variable with a secret of another
-			// account (x + /smtp/password and x_smtp + /password, ADR 0012).
+			// account (x + /smtp/password and x_smtp + /password, ADR 0019).
 			if !secretField.MatchString(p) {
 				return nil, fmt.Errorf("kind %s: the secret field %s is not a top-level property named with lowercase letters and digits", name, p)
 			}
@@ -213,7 +213,7 @@ type AccountTester interface {
 }
 
 // Identity is an account as a provider reports it at the connect step
-// (ADR 0021): its address, the fields of the configuration the connection
+// (ADR 0028): its address, the fields of the configuration the connection
 // fills in, and the secrets to store, by secret field name. The secrets
 // never reach the interface.
 type Identity struct {
@@ -223,7 +223,7 @@ type Identity struct {
 }
 
 // AccountConnector is the connect step of a module's accounts, in the
-// settings (ADR 0021): it signs the account in as typed, before it is
+// settings (ADR 0028): it signs the account in as typed, before it is
 // saved, and returns the identities the provider reports. It stores
 // nothing. secrets holds the account's secrets under their keychain
 // references (AccountSecretRef).
@@ -231,7 +231,7 @@ type AccountConnector interface {
 	ConnectAccount(ctx context.Context, accountID, kind string, config json.RawMessage, secrets ports.Secrets) ([]Identity, error)
 }
 
-// Presentation hints of an account kind's connect step (ADR 0021).
+// Presentation hints of an account kind's connect step (ADR 0028).
 const (
 	WidgetConnect = "connect" // the field the connection fills in, where the step is placed
 	WidgetHidden  = "hidden"  // a field the connection fills in, never shown

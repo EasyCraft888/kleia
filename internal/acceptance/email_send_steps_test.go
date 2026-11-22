@@ -10,7 +10,6 @@ import (
 	"io"
 	"log"
 	"net"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -128,7 +127,7 @@ func initEmailSend(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		if err := json.Unmarshal(reqs[0].Args, &args); err != nil {
 			return fmt.Errorf("the approval shows the arguments %s: %w", reqs[0].Args, err)
 		}
-		return sameText("account shown in the approval", args.Account, id)
+		return sameValue("account shown in the approval", args.Account, id)
 	})
 	sc.Step(`^(\d+) approvals were asked for "([^"]+)"$`, func(n int, tool string) error {
 		if got := len(world().requestsFor(tool)); got != n {
@@ -266,17 +265,6 @@ func (w *emailToolsWorld) requestsFor(tool string) []ports.ApprovalRequest {
 	return out
 }
 
-var quotedRe = regexp.MustCompile(`"([^"]+)"`)
-
-// quotedList reads `"a", "b" and "c"` as its quoted items.
-func quotedList(s string) []string {
-	var out []string
-	for _, m := range quotedRe.FindAllStringSubmatch(s, -1) {
-		out = append(out, m[1])
-	}
-	return out
-}
-
 // Checks.
 
 func (w *emailToolsWorld) expectDelivered(n int) error {
@@ -307,7 +295,7 @@ func (w *emailToolsWorld) expectEnvelope(from string, to []string) error {
 	if !slices.Equal(got, want) {
 		return fmt.Errorf("the SMTP server received the recipients %q, expected %q", d.rcpt, to)
 	}
-	return sameText("envelope sender", d.from, from)
+	return sameValue("envelope sender", d.from, from)
 }
 
 // sentMessage parses the message the server received.
@@ -354,7 +342,7 @@ func (w *emailToolsWorld) expectText(want string) error {
 		return fmt.Errorf("the sent message's text: %w", err)
 	}
 	text := strings.TrimRight(strings.ReplaceAll(string(body), "\r\n", "\n"), "\n")
-	return sameText("text", text, want)
+	return sameValue("text", text, want)
 }
 
 // expectSentResult checks what the model is told of a sent email: sent, the
@@ -383,7 +371,7 @@ func (w *emailToolsWorld) expectSentResult(n int) error {
 	if header == "" {
 		return errors.New("the sent message has no Message-ID")
 	}
-	return sameText("message id told to the model", res.MessageID, header)
+	return sameValue("message id told to the model", res.MessageID, header)
 }
 
 func (w *emailToolsWorld) expectJournal(tool string, decision ports.DecisionKind, outcome ports.Outcome) error {

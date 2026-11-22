@@ -2,10 +2,10 @@
 @E10-7
 Feature: Signing a Gmail account in from the settings
   A Gmail account is added from the settings, beside the other accounts
-  (ADR 0021). The user types the client ID and the client secret they
+  (ADR 0028). The user types the client ID and the client secret they
   created in their own Google Cloud console, then signs in with Google in
   the system browser: OAuth 2.0 with a loopback redirect and PKCE (ADR
-  0020). The account's address is the one Google reports, never typed.
+  0027). The account's address is the one Google reports, never typed.
 
   Nothing is written before Save. Save writes the refresh token and the
   client secret to the system keychain, never to config.yaml. A sign-in

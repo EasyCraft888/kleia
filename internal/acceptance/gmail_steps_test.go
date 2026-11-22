@@ -181,7 +181,7 @@ func initGoogle(sc *godog.ScenarioContext) func() *googleFake {
 		if err != nil {
 			return err
 		}
-		return sameText("Gmail thread of the message sent", s.thread, thread)
+		return sameValue("Gmail thread of the message sent", s.thread, thread)
 	})
 	sc.Step(`^the message given to Gmail has the headers:$`, func(table *godog.Table) error {
 		msg, err := gmailSentMessage(g)
@@ -216,9 +216,9 @@ func expectConsent(g *googleFake, client string, short []string) error {
 		}
 	}
 	errs = append(errs,
-		sameText("client asked for", q.Get("client_id"), client),
-		sameText("access_type", q.Get("access_type"), "offline"),
-		sameText("code_challenge_method", q.Get("code_challenge_method"), "S256"),
+		sameValue("client asked for", q.Get("client_id"), client),
+		sameValue("access_type", q.Get("access_type"), "offline"),
+		sameValue("code_challenge_method", q.Get("code_challenge_method"), "S256"),
 	)
 	if n := len(q.Get("code_challenge")); n != 43 {
 		errs = append(errs, fmt.Errorf("the PKCE challenge is %d characters long, expected 43 (S256, base64url)", n))
@@ -244,7 +244,7 @@ func expectExchange(g *googleFake) error {
 	if len(seen.consents) != 1 {
 		return fmt.Errorf("%d consent(s) for one exchange", len(seen.consents))
 	}
-	return sameText("redirect URI of the exchange", ex.redirect, seen.consents[0].Get("redirect_uri"))
+	return sameValue("redirect URI of the exchange", ex.redirect, seen.consents[0].Get("redirect_uri"))
 }
 
 func expectOpenedOnce(seen googleSeen) error {
@@ -337,7 +337,7 @@ func initGmail(sc *godog.ScenarioContext, world func() *emailToolsWorld, google 
 		if header == "" {
 			return errors.New("the message given to Gmail has no Message-ID")
 		}
-		return sameText("message id told to the model", res.MessageID, header)
+		return sameValue("message id told to the model", res.MessageID, header)
 	})
 	sc.Step(`^the panel receives the HTML body of "([^"]+)" exactly as Gmail holds it$`, func(subject string) error {
 		m, err := google().message(subject)

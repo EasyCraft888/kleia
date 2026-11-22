@@ -66,7 +66,7 @@ func compareEdited(prepared, edited json.RawMessage, fixed []string) (changed bo
 }
 
 // editedNote is the executed arguments as the edited-arguments note echoes
-// them to the model (ADR 0016, amended by ADR 0019): compacted, without the
+// them to the model (ADR 0023, amended by ADR 0026): compacted, without the
 // fixed arguments the model's call did not hold. Those were filled in by the
 // preparation (a reply's account and threading, from the server) and the
 // user could not change them: they are not part of what the user edited.

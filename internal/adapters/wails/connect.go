@@ -16,7 +16,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// ConnectionTTL is how long a sign-in not saved yet is kept (ADR 0021).
+// ConnectionTTL is how long a sign-in not saved yet is kept (ADR 0028).
 const ConnectionTTL = 10 * time.Minute
 
 // ConnectView is what a sign-in returns to the account form: the
@@ -109,7 +109,7 @@ func (s *SettingsService) connector(moduleID string) module.AccountConnector {
 }
 
 // ConnectAccount signs an account in as typed in its form, before it is
-// saved (ADR 0021): the module's connector reaches the provider, and the
+// saved (ADR 0028): the module's connector reaches the provider, and the
 // identities it reports are kept in memory until Save. Nothing is written.
 // Closing the form cancels ctx, hence the sign-in.
 func (s *SettingsService) ConnectAccount(ctx context.Context, moduleID, id, kind string, config json.RawMessage) (ConnectView, error) {

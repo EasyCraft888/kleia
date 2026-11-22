@@ -3,7 +3,7 @@
 Feature: Email read and search tools
   The assistant reads the user's mail with three tools: email.list,
   email.search and email.read. The user may configure several accounts
-  (modules.email.accounts, ADR 0012); each account's password is in the
+  (modules.email.accounts, ADR 0019); each account's password is in the
   secret store under module/email/accounts/<account>/password. When the
   model names no account, the tools ask every enabled account and merge the
   answers newest first, cut to the limit. An account that does not answer is

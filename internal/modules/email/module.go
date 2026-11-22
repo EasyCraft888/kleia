@@ -16,8 +16,8 @@ const ID = "email"
 const KindIMAPSMTP = "imap_smtp"
 
 // KindGmail is a Gmail account: read and sent through the Gmail API, signed
-// in with OAuth 2.0 in the system browser (ADR 0020). The address is the one
-// Google reports at the sign-in (ADR 0021); the client ID and secret are the
+// in with OAuth 2.0 in the system browser (ADR 0027). The address is the one
+// Google reports at the sign-in (ADR 0028); the client ID and secret are the
 // user's own, from their Google Cloud console.
 const KindGmail = "gmail"
 
@@ -37,7 +37,7 @@ const gmailSchema = `{
 }`
 
 // gmailUISchema places the sign-in step on the address, which it fills,
-// and hides the refresh token (ADR 0021).
+// and hides the refresh token (ADR 0028).
 const gmailUISchema = `{
   "ui:order": ["clientId", "clientsecret", "address", "refreshtoken"],
   "address": {"ui:widget": "connect"},
@@ -46,8 +46,8 @@ const gmailUISchema = `{
 
 // KindOutlook is an Outlook or Microsoft 365 account: read and sent through
 // Microsoft Graph, signed in with OAuth 2.0 on the Microsoft identity
-// platform in the system browser (ADR 0020). The address is the one Graph
-// reports at the sign-in (ADR 0021); the client ID is the user's own app,
+// platform in the system browser (ADR 0027). The address is the one Graph
+// reports at the sign-in (ADR 0028); the client ID is the user's own app,
 // registered in their Microsoft Entra admin center: a public client, with
 // no secret.
 const KindOutlook = "outlook"
@@ -69,7 +69,7 @@ const outlookSchema = `{
 }`
 
 // outlookUISchema places the sign-in step on the address, which it fills,
-// and hides the refresh token (ADR 0021).
+// and hides the refresh token (ADR 0028).
 const outlookUISchema = `{
   "ui:order": ["clientId", "tenant", "address", "refreshtoken"],
   "address": {"ui:widget": "connect"},
@@ -77,8 +77,8 @@ const outlookUISchema = `{
 }`
 
 // KindAppleMail is one account of Apple Mail, the mail app of macOS, read
-// and sent through the app's automation interface (ADR 0022). The account
-// is picked among those the app reports (ADR 0021) and stored by the
+// and sent through the app's automation interface (ADR 0029). The account
+// is picked among those the app reports (ADR 0028) and stored by the
 // stable id the app gives it, never its name; there is no secret.
 const KindAppleMail = "apple_mail"
 
@@ -95,7 +95,7 @@ const appleMailSchema = `{
 }`
 
 // appleMailUISchema places the connect step on the address and hides the
-// Mail account's id, which it fills (ADR 0021).
+// Mail account's id, which it fills (ADR 0028).
 const appleMailUISchema = `{
   "ui:order": ["address", "appAccount"],
   "address": {"ui:widget": "connect"},
@@ -103,7 +103,7 @@ const appleMailUISchema = `{
 }`
 
 // KindOutlookClassic is one account of classic Outlook, the desktop app of
-// Windows, read and sent through its COM automation (ADR 0022). The account
+// Windows, read and sent through its COM automation (ADR 0029). The account
 // is picked among those Outlook reports and stored by the StoreID of its
 // delivery store, never its name; there is no secret.
 const KindOutlookClassic = "outlook_classic"
@@ -127,7 +127,7 @@ const outlookClassicSchema = `{
 // SMTP server. The password is a secret: it lives in the keychain, never in
 // the file. imap.sentMailbox is the fallback name of the Sent folder;
 // smtp.savesSentCopy says the SMTP server keeps a copy of what it sends
-// itself, so none is saved (ADR 0017).
+// itself, so none is saved (ADR 0024).
 const imapSMTPSchema = `{
   "type": "object",
   "required": ["username", "address", "imap", "smtp"],
@@ -167,7 +167,7 @@ type Module struct{}
 var _ module.Module = Module{}
 
 // Manifest implements module.Module. The module has no settings of its own:
-// everything is in its accounts (ADR 0012). No description: the settings
+// everything is in its accounts (ADR 0019). No description: the settings
 // show it raw, and UI text comes from the locale files only.
 func (Module) Manifest() module.Manifest {
 	return module.Manifest{
@@ -210,7 +210,7 @@ type endpoints struct {
 	sent       sentCopy
 }
 
-// sentCopy is how an account keeps the copy of what it sends (ADR 0017).
+// sentCopy is how an account keeps the copy of what it sends (ADR 0024).
 type sentCopy struct {
 	// mailbox is the fallback name of the Sent folder.
 	mailbox string
@@ -235,7 +235,7 @@ func decodeAccount(kind, id string, cfg json.RawMessage) (endpoints, error) {
 }
 
 // decodeGmail: one account reads and sends, through the Gmail API, which
-// files what it sends in the Sent folder itself (ADR 0017).
+// files what it sends in the Sent folder itself (ADR 0024).
 func decodeGmail(id string, cfg json.RawMessage) (endpoints, error) {
 	var c struct {
 		ClientID string `json:"clientId"`
@@ -253,7 +253,7 @@ func decodeGmail(id string, cfg json.RawMessage) (endpoints, error) {
 }
 
 // decodeOutlook: one account reads and sends, through Microsoft Graph;
-// Exchange files what it sends in Sent Items itself (ADR 0017). A public
+// Exchange files what it sends in Sent Items itself (ADR 0024). A public
 // client: no client secret. The tenant defaults to "common".
 func decodeOutlook(id string, cfg json.RawMessage) (endpoints, error) {
 	var c struct {
@@ -280,7 +280,7 @@ func decodeOutlook(id string, cfg json.RawMessage) (endpoints, error) {
 
 // decodeAppleMail: one account reads and sends, through the mail app (Apple
 // Mail, classic Outlook), which files what it sends in its Sent mailbox
-// itself (ADR 0022).
+// itself (ADR 0029).
 func decodeAppleMail(cfg json.RawMessage) (endpoints, error) {
 	var c struct {
 		AppAccount string `json:"appAccount"`

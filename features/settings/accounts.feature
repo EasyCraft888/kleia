@@ -2,7 +2,7 @@
 @E10-6
 Feature: Email accounts in the settings
   The user adds, edits and removes several email accounts from the settings
-  (ADR 0012 "Module accounts"). The name typed when adding an account is its
+  (ADR 0019 "Module accounts"). The name typed when adding an account is its
   id and never changes. Passwords live in the system keychain only, never in
   config.yaml. Every change reaches the inbox and the email tools at once,
   without a restart. An account removed then added again under the same name

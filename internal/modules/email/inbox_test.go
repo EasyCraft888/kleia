@@ -318,7 +318,7 @@ func TestRef(t *testing.T) {
 
 // TestStampedReferences: a stamped account lists its messages under
 // "<account>.<stamp>:<id>"; a reference whose stamp is not the account's,
-// on either side, is an unknown account (ADR 0012).
+// on either side, is an unknown account (ADR 0019).
 func TestStampedReferences(t *testing.T) {
 	box := &fakeBox{
 		summaries: []email.Summary{summary("v1.1.1.SU5CT1g", 1)},

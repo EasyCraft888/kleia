@@ -1,4 +1,4 @@
-# Prelude of every classic Outlook script (PowerShell over COM, ADR 0022).
+# Prelude of every classic Outlook script (PowerShell over COM, ADR 0029).
 # A script is this prelude followed by its own body, both embedded in Kleia;
 # nothing else is ever written into a script. Its only input is its
 # standard input: one JSON document, UTF-8, parsed as data. It prints one

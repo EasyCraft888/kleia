@@ -14,7 +14,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// preparing is a spy handler that prepares its arguments (ADR 0014).
+// preparing is a spy handler that prepares its arguments (ADR 0021).
 type preparing struct {
 	*commandtest.Handler
 	prepare  func(ctx context.Context, args json.RawMessage) (command.Prepared, error)

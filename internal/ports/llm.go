@@ -71,6 +71,9 @@ type MessageUsage struct {
 	Priced bool
 	// Local: the model runs locally (cost zero).
 	Local bool
+	// SkillTokens estimates the tokens of skills in the call's request: the
+	// index and the skills loaded so far (E18-9); included in InputTokens.
+	SkillTokens int
 }
 
 // Part est une partie de message. L'interface est fermée : seules les
@@ -96,6 +99,9 @@ type ToolResultPart struct {
 	Content   string
 	IsError   bool
 	Untrusted bool
+	// Data is the structured data for the result view (ADR 0011); never
+	// sent to the model.
+	Data json.RawMessage
 }
 
 // ImagePart est une image jointe à un message.

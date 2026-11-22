@@ -18,12 +18,12 @@ import (
 )
 
 // AccountKindView is an account kind of a module: the schema SchemaForm
-// renders for one account (ADR 0012).
+// renders for one account (ADR 0019).
 type AccountKindView struct {
 	Schema   json.RawMessage `json:"schema"`
 	UISchema json.RawMessage `json:"uiSchema,omitempty"`
 	// Available tells whether the kind can be used on this computer: the
-	// settings offer only those for a new account (ADR 0022). An account
+	// settings offer only those for a new account (ADR 0029). An account
 	// of a kind not available is still listed.
 	Available bool `json:"available"`
 }
@@ -165,7 +165,7 @@ type typedAccount struct {
 // readAccount splits the form's configuration: a typed secret wins, an
 // empty one keeps the stored one when keepStored. The fields in
 // allowMissing may be absent though required: the connect step fills them
-// in (ADR 0021).
+// in (ADR 0028).
 func (s *SettingsService) readAccount(ctx context.Context, man module.Manifest, id, kind string, config json.RawMessage, keepStored bool, allowMissing ...string) (typedAccount, error) {
 	a := typedAccount{
 		values: map[string]any{}, secrets: map[ports.SecretRef]string{},
@@ -265,7 +265,7 @@ func (s *SettingsService) saveAccount(ctx context.Context, moduleID, id string, 
 }
 
 // newStamp is a fresh account stamp: 8 random bytes, lowercase hex
-// (ADR 0012).
+// (ADR 0019).
 func newStamp() (string, error) {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {

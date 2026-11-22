@@ -26,7 +26,24 @@ tasks:
   build:
     desc: Compile l'application pour le système courant
     cmds:
+      - task: llama:fetch
       - task: "{{.GOOS}}:build"
+
+  llama:fetch:
+    desc: Writes the llama-server payload embedded for the target (downloaded once, then cached; ADR 0014)
+    vars:
+      TARGET_ARCH: '{{.GOARCH | default .ARCH | default ARCH}}'
+    cmds:
+      - go run ./tools/fetchllama -goos {{.GOOS}} -goarch {{.TARGET_ARCH}}
+
+  llama:targets:
+    desc: Builds llamacheck for the six targets, each with its own embedded llama-server, and checks the embedding (E16-9)
+    cmds:
+      - for: [darwin/amd64, darwin/arm64, linux/amd64, linux/arm64, windows/amd64, windows/arm64]
+        cmd: |
+          go run ./tools/fetchllama -goos {{splitList "/" .ITEM | first}} -goarch {{splitList "/" .ITEM | last}}
+          CGO_ENABLED=0 GOOS={{splitList "/" .ITEM | first}} GOARCH={{splitList "/" .ITEM | last}} go build -o {{.BIN_DIR}}/llamacheck-{{splitList "/" .ITEM | first}}_{{splitList "/" .ITEM | last}}{{if eq (splitList "/" .ITEM | first) "windows"}}.exe{{end}} ./cmd/llamacheck
+          go run ./tools/fetchllama -goos {{splitList "/" .ITEM | first}} -goarch {{splitList "/" .ITEM | last}} -verify {{.BIN_DIR}}/llamacheck-{{splitList "/" .ITEM | first}}_{{splitList "/" .ITEM | last}}{{if eq (splitList "/" .ITEM | first) "windows"}}.exe{{end}}
 
   package:
     desc: Produit le paquet de distribution du système courant

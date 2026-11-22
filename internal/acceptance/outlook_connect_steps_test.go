@@ -16,7 +16,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Steps of the Outlook sign-in in the settings (E10-8, ADR 0020 and 0021):
+// Steps of the Outlook sign-in in the settings (E10-8, ADR 0027 and 0028):
 // SettingsService.Modules, ConnectAccount and AddAccount, as the settings
 // screen calls them, on the world of the accounts (accounts_steps_test.go).
 // Microsoft is faked on loopback (microsoft_fake_test.go), and so is the
@@ -148,7 +148,7 @@ func (w *accountsWorld) expectOutlookForm(tenant string) error {
 				errs = append(errs, fmt.Errorf("the Outlook form asks for the secret %q", name))
 			}
 		}
-		errs = append(errs, sameText("default tenant", fmt.Sprint(schema.Properties["tenant"].Default), tenant))
+		errs = append(errs, sameValue("default tenant", fmt.Sprint(schema.Properties["tenant"].Default), tenant))
 		return errors.Join(errs...)
 	}
 	return errors.New("the settings list no email module")
@@ -176,9 +176,9 @@ func (w *accountsWorld) expectOutlookAccount(id, client, address string) error {
 		return fmt.Errorf("config.yaml gives the account %q the fields %q, expected address, clientId and the tenant at most", id, keys)
 	}
 	if err := errors.Join(
-		sameText("kind", a.Kind, outlookKind),
-		sameText("client", fmt.Sprint(cfg["clientId"]), client),
-		sameText("address", fmt.Sprint(cfg["address"]), address),
+		sameValue("kind", a.Kind, outlookKind),
+		sameValue("client", fmt.Sprint(cfg["clientId"]), client),
+		sameValue("address", fmt.Sprint(cfg["address"]), address),
 	); err != nil {
 		return err
 	}

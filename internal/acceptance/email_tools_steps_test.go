@@ -32,7 +32,7 @@ import (
 //
 // The agent runs with a scripted model and the real security core (policy
 // with the email defaults, Command, registry). The tools read their accounts
-// from in-memory settings (modules.email.accounts, ADR 0012) and open each
+// from in-memory settings (modules.email.accounts, ADR 0019) and open each
 // account with the real IMAP adapter, against one fake IMAP server over
 // loopback TLS that holds one user per account. Passwords come from an
 // in-memory secret store, under module/email/accounts/<account>/password.
@@ -177,12 +177,17 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 	})
 
 	// The action.
+	// Shared with the web search scenarios: a scenario that set the web
+	// search world up asks through it.
 	sc.Step(`^the user asks Kleia "([^"]+)"$`, func(ctx context.Context, text string) error {
+		if searchModule != nil {
+			return searchModule.send(ctx, text)
+		}
 		return w.send(ctx, text)
 	})
 
 	// Outcomes of a call.
-	sc.Step(`^the call to "([^"]+)" succeeds$`, func(tool string) error {
+	sc.Step(`^the call to "(email\.[^"]+)" succeeds$`, func(tool string) error {
 		return w.expectStatus(tool, command.StatusSuccess)
 	})
 	sc.Step(`^the calls to "([^"]+)", "([^"]+)" and "([^"]+)" succeed$`, func(a, b, c string) error {
@@ -246,7 +251,7 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 		}
 		for _, e := range listed.Errors {
 			if e.Account == id {
-				return sameText("error of "+id, e.Error, text)
+				return sameValue("error of "+id, e.Error, text)
 			}
 		}
 		return fmt.Errorf("no error for the account %q in %+v", id, listed.Errors)
@@ -271,9 +276,9 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 			return fmt.Errorf("the model received %q, not a message: %w", content, err)
 		}
 		return errors.Join(
-			sameText("from", renderFrom(msg.From), from),
-			sameText("subject", msg.Subject, subject),
-			sameText("text", strings.TrimSpace(msg.Text), text),
+			sameValue("from", renderFrom(msg.From), from),
+			sameValue("subject", msg.Subject, subject),
+			sameValue("text", strings.TrimSpace(msg.Text), text),
 		)
 	})
 	sc.Step(`^the conversation is contaminated by the content of "([^"]+)"$`, func(tool string) error {
@@ -789,11 +794,11 @@ func expectListed(got []listedMessage, table *godog.Table) error {
 			return fmt.Errorf("%s: date %q: %w", row, m.Date, err)
 		}
 		if err := errors.Join(
-			sameText(row+" account", m.Account, r["account"]),
-			sameText(row+" from", renderFrom(m.From), r["from"]),
-			sameText(row+" subject", m.Subject, r["subject"]),
+			sameValue(row+" account", m.Account, r["account"]),
+			sameValue(row+" from", renderFrom(m.From), r["from"]),
+			sameValue(row+" subject", m.Subject, r["subject"]),
 			sameDate(date, r["date"]),
-			sameText(row+" seen", yesNo(m.Seen), r["seen"]),
+			sameValue(row+" seen", yesNo(m.Seen), r["seen"]),
 		); err != nil {
 			return err
 		}

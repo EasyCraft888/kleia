@@ -13,6 +13,10 @@ var ErrSecretNotFound = errors.New("secret not found")
 
 // Secrets est le port du coffre-fort. Les secrets se lisent par référence :
 // la configuration ne contient jamais de clé en clair.
+//
+// Get returns an error wrapping ErrSecretNotFound when the ref is neither in
+// the keychain nor in the environment; adapters test this sentinel, never an
+// adapter's own error.
 type Secrets interface {
 	Get(ctx context.Context, ref SecretRef) (string, error)
 }

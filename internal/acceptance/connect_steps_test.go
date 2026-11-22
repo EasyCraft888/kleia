@@ -18,7 +18,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Steps of the Gmail sign-in in the settings (E10-7, ADR 0020 and 0021):
+// Steps of the Gmail sign-in in the settings (E10-7, ADR 0027 and 0028):
 // SettingsService.ConnectAccount, AddAccount, DiscardConnection and
 // DeleteAccount, as the settings screen calls them, on the world of the
 // accounts (accounts_steps_test.go): the real yamlconfig store on a
@@ -108,7 +108,7 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		if err != nil {
 			return err
 		}
-		if err := sameText("address offered", got, address); err != nil {
+		if err := sameValue("address offered", got, address); err != nil {
 			return err
 		}
 		for _, secret := range slices.Concat(w.google().tokens(), w.microsoft().tokens(), []string{"client-secret-1"}) {
@@ -166,8 +166,8 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		for _, e := range page.Errors {
 			if e.Account == id {
 				return errors.Join(
-					sameText("code of "+id, e.Error.Code, code),
-					sameText("account named by the code", e.Error.Params["account"], id),
+					sameValue("code of "+id, e.Error.Code, code),
+					sameValue("account named by the code", e.Error.Params["account"], id),
 				)
 			}
 		}
@@ -264,9 +264,9 @@ func (w *accountsWorld) expectGmailAccount(id, client, address string) error {
 		return fmt.Errorf("config.yaml gives the account %q the fields %q, expected only address and clientId", id, keys)
 	}
 	if err := errors.Join(
-		sameText("kind", a.Kind, gmailKind),
-		sameText("client", fmt.Sprint(cfg["clientId"]), client),
-		sameText("address", fmt.Sprint(cfg["address"]), address),
+		sameValue("kind", a.Kind, gmailKind),
+		sameValue("client", fmt.Sprint(cfg["clientId"]), client),
+		sameValue("address", fmt.Sprint(cfg["address"]), address),
 	); err != nil {
 		return err
 	}

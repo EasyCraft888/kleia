@@ -24,7 +24,7 @@ function address(account: AccountView): string {
 }
 
 /**
- * The accounts of a module (ADR 0012): listed, added, edited, tested and
+ * The accounts of a module (ADR 0019): listed, added, edited, tested and
  * removed. Removing asks for a confirmation that names the account.
  */
 export function AccountsSection({ module, onChanged }: AccountsSectionProps) {

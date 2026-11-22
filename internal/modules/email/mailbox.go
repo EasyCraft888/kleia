@@ -19,7 +19,7 @@ type Mailbox interface {
 	// Get reads one message, by the ID a List or a Search returned.
 	Get(ctx context.Context, id MessageID) (Message, error)
 	// Headers reads what a reply needs of one message, by the ID a List or
-	// a Search returned: no body (ADR 0019).
+	// a Search returned: no body (ADR 0026).
 	Headers(ctx context.Context, id MessageID) (Headers, error)
 }
 
@@ -58,22 +58,22 @@ type Account struct {
 	// sends, and the domain of its Message-IDs.
 	Address string
 	// OAuth is set for an account signed in with OAuth 2.0 (gmail, outlook,
-	// ADR 0020); nil otherwise.
+	// ADR 0027); nil otherwise.
 	OAuth *OAuthAccount
 	// App is set for an account of a mail app installed on the machine
-	// (apple_mail, ADR 0022); nil otherwise.
+	// (apple_mail, ADR 0029); nil otherwise.
 	App *AppAccount
 }
 
 // AppAccount is the account of a mail app an account reads and sends
-// through (ADR 0022).
+// through (ADR 0029).
 type AppAccount struct {
 	// AccountID is the stable id the app gives the account, never its name.
 	AccountID string
 }
 
 // OAuthAccount is the OAuth 2.0 client of an account and the keychain
-// references of its secrets (ADR 0020).
+// references of its secrets (ADR 0027).
 type OAuthAccount struct {
 	// ClientID is the user's own OAuth client.
 	ClientID string
@@ -162,7 +162,7 @@ type Message struct {
 	Attachments []Attachment
 }
 
-// Headers are what a reply needs of the message it answers (ADR 0019): its
+// Headers are what a reply needs of the message it answers (ADR 0026): its
 // sender, subject and date, shown in the approval, and its ids, angle
 // brackets included, as the server gave them. The ids are external input:
 // the reply keeps only those of a valid form (ValidMessageID).
@@ -194,7 +194,7 @@ var (
 	ErrInvalidQuery     = errors.New("email: invalid query")
 )
 
-// Errors of an account of a mail app (ADR 0022). Implementations wrap them
+// Errors of an account of a mail app (ADR 0029). Implementations wrap them
 // with %w.
 var (
 	// ErrAutomationDenied: the OS refuses Kleia the control of the app.

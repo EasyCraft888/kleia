@@ -43,7 +43,8 @@ func encodeParts(parts []ports.Part) ([]byte, error) {
 		case ports.ToolCallPart:
 			out = append(out, storedPart{Type: partToolCall, ID: p.ID, Name: p.Name, Args: p.Args})
 		case ports.ToolResultPart:
-			out = append(out, storedPart{Type: partToolResult, CallID: p.CallID, Content: p.Content, IsError: p.IsError, Untrusted: p.Untrusted})
+			// The view data goes in "raw": "data" is the bytes of an image (ADR 0011).
+			out = append(out, storedPart{Type: partToolResult, CallID: p.CallID, Content: p.Content, IsError: p.IsError, Untrusted: p.Untrusted, Raw: p.Data})
 		case ports.ImagePart:
 			out = append(out, storedPart{Type: partImage, MediaType: p.MediaType, Data: p.Data})
 		case ports.ProviderPart:
@@ -72,7 +73,7 @@ func decodeParts(data []byte) ([]ports.Part, error) {
 		case partToolCall:
 			parts = append(parts, ports.ToolCallPart{ID: p.ID, Name: p.Name, Args: p.Args})
 		case partToolResult:
-			parts = append(parts, ports.ToolResultPart{CallID: p.CallID, Content: p.Content, IsError: p.IsError, Untrusted: p.Untrusted})
+			parts = append(parts, ports.ToolResultPart{CallID: p.CallID, Content: p.Content, IsError: p.IsError, Untrusted: p.Untrusted, Data: p.Raw})
 		case partImage:
 			parts = append(parts, ports.ImagePart{MediaType: p.MediaType, Data: p.Data})
 		case partProvider:

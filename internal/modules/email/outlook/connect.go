@@ -12,7 +12,7 @@ import (
 )
 
 // Connect is the sign-in of an Outlook account from the settings (ADR
-// 0021): it signs the account's public client in, with the provider of the
+// 0028): it signs the account's public client in, with the provider of the
 // account's tenant and no client secret, in the browser open opens, then
 // reads the address of the Microsoft account signed in: its mail, else its
 // user principal name. A sign-in that does not grant the reading of the

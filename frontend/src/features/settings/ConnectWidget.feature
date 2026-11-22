@@ -3,7 +3,7 @@
 Feature: Signing a Gmail account in from its form
   The form of a Gmail account asks for the client ID and the client secret
   the user created in their own Google Cloud console, then offers "Sign in
-  with Google" (ADR 0021). The address is the one Google reports: it is
+  with Google" (ADR 0028). The address is the one Google reports: it is
   shown, never typed. The account cannot be saved before it is signed in.
   A sign-in belongs to the form and to the client it was made with:
   changing the client ID or closing the form discards it. An account

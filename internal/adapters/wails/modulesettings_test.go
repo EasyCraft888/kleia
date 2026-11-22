@@ -63,7 +63,7 @@ func TestModuleSettings(t *testing.T) {
 }
 
 // TestSavingAModuleKeepsItsAccounts: the module page saves the module's own
-// configuration; its accounts (ADR 0012) are left as they are.
+// configuration; its accounts (ADR 0019) are left as they are.
 func TestSavingAModuleKeepsItsAccounts(t *testing.T) {
 	ctx := context.Background()
 	mail := module.Manifest{

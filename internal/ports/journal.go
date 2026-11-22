@@ -46,13 +46,13 @@ type JournalEntry struct {
 	Chain        []Caller
 	Tool         string
 	// ArgsDigest is "sha256:" and the hex SHA-256 of the executed arguments,
-	// in canonical JSON: never their content (ADR 0018).
+	// in canonical JSON: never their content (ADR 0025).
 	ArgsDigest string
 	Decision   DecisionKind
 	Outcome    Outcome
 	Duration   time.Duration
 	// Warnings are the codes a successful call reported, e.g.
-	// "email.sent_copy_failed" (ADR 0018).
+	// "email.sent_copy_failed" (ADR 0025).
 	Warnings []string
 	Detail   json.RawMessage
 }

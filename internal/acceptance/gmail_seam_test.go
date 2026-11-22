@@ -39,7 +39,7 @@ var errGmailNotWired = errors.New("E10-7: the gmail account kind is not wired in
 const gmailKind = "gmail"
 
 // tokenStore is the keychain as the oauth package uses it: it reads the
-// refresh token and writes back the one Google replaces (ADR 0020).
+// refresh token and writes back the one Google replaces (ADR 0027).
 type tokenStore interface {
 	Get(ctx context.Context, ref ports.SecretRef) (string, error)
 	Set(ctx context.Context, ref ports.SecretRef, value string) error
@@ -101,7 +101,7 @@ func withGmail(d email.Deps, rig gmailRig) (email.Deps, error) {
 	return d, nil
 }
 
-// Connector is the catalogue's account connector of a module (ADR 0021):
+// Connector is the catalogue's account connector of a module (ADR 0028):
 // nil for none.
 func (c accountsCatalog) Connector(moduleID string) module.AccountConnector {
 	if moduleID != email.ID {

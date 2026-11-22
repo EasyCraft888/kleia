@@ -6,7 +6,7 @@ Feature: Inbox and reading view
   and, when it is unread, the mark "Unread". Clicking a message opens it: its
   headers, its attachments (described, never downloaded), and its body.
 
-  An email is untrusted content (ADR 0015). Its HTML is sanitized, then shown
+  An email is untrusted content (ADR 0022). Its HTML is sanitized, then shown
   in a frame with an empty sandbox (no script, no form, no navigation), whose
   document starts with a Content-Security-Policy that loads nothing remote.
   Remote content is never loaded and links are inert. A message without HTML

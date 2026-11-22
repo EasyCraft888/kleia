@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { accountsApi, type AccountCheckView, type AccountView } from '../api/settings'
 
-/** The longest account name (ADR 0012). */
+/** The longest account name (ADR 0019). */
 export const MAX_ACCOUNT_ID = 32
 
 /** Why a typed account name is refused, as a locale key and its params. */

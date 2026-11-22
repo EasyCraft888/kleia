@@ -719,7 +719,7 @@ func (w *accountsWorld) openInbox(ctx context.Context) (panelPage, error) {
 		return panelPage{}, fmt.Errorf("the inbox was refused: %s", described(err))
 	}
 	var page panelPage
-	if err := roundTrip(out, &page); err != nil {
+	if err := throughJSON(out, &page); err != nil {
 		return panelPage{}, err
 	}
 	return page, nil

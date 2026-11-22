@@ -75,7 +75,7 @@ func (sendTool) Spec() command.Spec {
 		View:        ViewDraft,
 		OnceOnly:    true,
 		// The user edits the draft, not the account it leaves from (ADR
-		// 0016), nor the message it answers and its threading (ADR 0019).
+		// 0023), nor the message it answers and its threading (ADR 0026).
 		Fixed: []string{"account", "inReplyTo", "thread"},
 	}
 }
@@ -88,7 +88,7 @@ func (sendTool) Effects() command.Effects {
 // Prepare fills in the account before the approval, so the user sees the
 // real sender: the only enabled account when the call names none, and its
 // address as the DetailFrom detail. It reads the settings; for a reply, it
-// also reads the original's headers, once, read only (ADR 0019).
+// also reads the original's headers, once, read only (ADR 0026).
 func (t sendTool) Prepare(ctx context.Context, args json.RawMessage) (command.Prepared, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(args, &fields); err != nil {
@@ -215,7 +215,7 @@ type sendArgs struct {
 
 // threading is the approved threading of a reply, checked again: thread and
 // inReplyTo go together, every id of a valid form. Nothing is read: what
-// was approved is sent, even if the original is gone (ADR 0019).
+// was approved is sent, even if the original is gone (ADR 0026).
 func (in sendArgs) threading() (string, []string, error) {
 	if (in.InReplyTo == "") != (in.Thread == nil) {
 		return "", nil, fmt.Errorf("%w: thread and inReplyTo go together", ErrInvalidThread)
@@ -234,7 +234,7 @@ type sentJSON struct {
 	Sent       bool `json:"sent"`
 	Recipients int  `json:"recipients"`
 	// MessageID is absent when the account's app does not tell it (ADR
-	// 0022).
+	// 0029).
 	MessageID string `json:"messageId,omitempty"`
 	// SentCopy is the outcome of the copy to the Sent folder.
 	SentCopy string `json:"sentCopy"`
@@ -250,7 +250,7 @@ const (
 )
 
 // WarningSentCopyFailed is journaled when a sent email's copy failed
-// (ADR 0018).
+// (ADR 0025).
 const WarningSentCopyFailed = "email.sent_copy_failed"
 
 // Run sends the approved email, once: it never retries.

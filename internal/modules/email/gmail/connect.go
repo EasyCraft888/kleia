@@ -12,7 +12,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Connect is the sign-in of a Gmail account from the settings (ADR 0021):
+// Connect is the sign-in of a Gmail account from the settings (ADR 0028):
 // it signs the account's client in with p in the browser open opens, then
 // reads the address of the Google account signed in. A sign-in that does
 // not grant the reading of the mail is refused; one that does not grant

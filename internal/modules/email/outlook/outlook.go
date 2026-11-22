@@ -1,5 +1,5 @@
 // Package outlook is the Outlook adapter of the email.Mailbox and
-// email.Sender ports, over Microsoft Graph v1.0 and net/http (ADR 0020).
+// email.Sender ports, over Microsoft Graph v1.0 and net/http (ADR 0027).
 //
 // Every request carries an access token from the account's oauth.Source,
 // and asks Graph for immutable ids (Prefer: IdType="ImmutableId"), so that a

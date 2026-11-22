@@ -21,7 +21,7 @@ import (
 // model's requests show what it was told.
 
 // editedNotice opens the note the core appends to the result of a call whose
-// arguments the user edited (ADR 0016), followed by the executed arguments.
+// arguments the user edited (ADR 0023), followed by the executed arguments.
 const editedNotice = "\n\nNote: the user edited the arguments before approving; the tool ran with: "
 
 func initEmailDraft(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
@@ -43,14 +43,14 @@ func initEmailDraft(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		if err != nil {
 			return err
 		}
-		return sameText("view of the approval", string(req.View), string(email.ViewDraft))
+		return sameValue("view of the approval", string(req.View), string(email.ViewDraft))
 	})
 	sc.Step(`^the approval for "([^"]+)" shows the sender address "([^"]+)"$`, func(tool, address string) error {
 		req, err := world().onlyRequestFor(tool)
 		if err != nil {
 			return err
 		}
-		return sameText("sender shown in the approval", req.Details[email.DetailFrom], address)
+		return sameValue("sender shown in the approval", req.Details[email.DetailFrom], address)
 	})
 
 	// Outcomes.

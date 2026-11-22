@@ -225,9 +225,9 @@ func expectMicrosoftConsent(ms *microsoftFake, tenant, client string, scopes []s
 		}
 	}
 	errs = append(errs,
-		sameText("tenant of the consent page", c.tenant, tenant),
-		sameText("client asked for", c.query.Get("client_id"), client),
-		sameText("code_challenge_method", c.query.Get("code_challenge_method"), "S256"),
+		sameValue("tenant of the consent page", c.tenant, tenant),
+		sameValue("client asked for", c.query.Get("client_id"), client),
+		sameValue("code_challenge_method", c.query.Get("code_challenge_method"), "S256"),
 	)
 	if n := len(c.query.Get("code_challenge")); n != 43 {
 		errs = append(errs, fmt.Errorf("the PKCE challenge is %d characters long, expected 43 (S256, base64url)", n))
@@ -259,8 +259,8 @@ func expectMicrosoftExchange(ms *microsoftFake, host string) error {
 		errs = append(errs, fmt.Errorf("the code was given to %q, not to http://%s:<port>", ex.redirect, host))
 	}
 	errs = append(errs,
-		sameText("redirect URI of the exchange", ex.redirect, seen.consents[0].query.Get("redirect_uri")),
-		sameText("tenant of the exchange", ex.tenant, seen.consents[0].tenant),
+		sameValue("redirect URI of the exchange", ex.redirect, seen.consents[0].query.Get("redirect_uri")),
+		sameValue("tenant of the exchange", ex.tenant, seen.consents[0].tenant),
 	)
 	return errors.Join(errs...)
 }
@@ -361,7 +361,7 @@ func initOutlook(sc *godog.ScenarioContext, world func() *emailToolsWorld, micro
 		if header == "" {
 			return errors.New("the MIME message given to Microsoft Graph has no Message-ID")
 		}
-		return sameText("message id told to the model", res.MessageID, header)
+		return sameValue("message id told to the model", res.MessageID, header)
 	})
 	sc.Step(`^the panel receives the HTML body of "([^"]+)" exactly as Outlook holds it$`, func(subject string) error {
 		msg, err := microsoft().message(subject)

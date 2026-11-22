@@ -172,7 +172,7 @@ func initEmailSent(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		if res.SentCopyError != "" {
 			return fmt.Errorf("the model is told the copy failed: %q", res.SentCopyError)
 		}
-		return sameText("sentCopy", res.SentCopy, status)
+		return sameValue("sentCopy", res.SentCopy, status)
 	})
 	sc.Step(`^the model is told the email was sent, and its copy "failed", with a reason$`, func() error {
 		_, err := world().failedCopy()
@@ -340,8 +340,8 @@ func (w *emailToolsWorld) expectSaved(name, id string) error {
 		return fmt.Errorf("the IMAP server refused to store the copy in %q", saved.mailbox)
 	}
 	if err := errors.Join(
-		sameText("user the copy was stored for", saved.user, acc.username),
-		sameText("mailbox the copy was stored in", saved.mailbox, name),
+		sameValue("user the copy was stored for", saved.user, acc.username),
+		sameValue("mailbox the copy was stored in", saved.mailbox, name),
 	); err != nil {
 		return err
 	}
@@ -391,7 +391,7 @@ func (w *emailToolsWorld) expectCopyOfSent(bcc string) error {
 	for _, a := range list {
 		got = append(got, a.Address)
 	}
-	if err := sameText("Bcc header of the copy", strings.Join(got, ", "), bcc); err != nil {
+	if err := sameValue("Bcc header of the copy", strings.Join(got, ", "), bcc); err != nil {
 		return err
 	}
 	copyHeader.Del("Bcc")
@@ -447,7 +447,7 @@ func (w *emailToolsWorld) failedCopy() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := sameText("sentCopy", res.SentCopy, "failed"); err != nil {
+	if err := sameValue("sentCopy", res.SentCopy, "failed"); err != nil {
 		return "", err
 	}
 	if strings.TrimSpace(res.SentCopyError) == "" {

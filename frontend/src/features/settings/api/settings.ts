@@ -59,7 +59,7 @@ export async function saveModuleConfig(id: string, config: unknown, enabled: boo
   await SettingsService.SaveModuleConfig(id, config, enabled)
 }
 
-/** The accounts of a module (ADR 0012): the config is sent as typed. */
+/** The accounts of a module (ADR 0019): the config is sent as typed. */
 export const accountsApi = {
   add: async (module: string, id: string, kind: string, config: unknown): Promise<void> => {
     await SettingsService.AddAccount(module, id, kind, config)
@@ -73,7 +73,7 @@ export const accountsApi = {
   test: async (module: string, id: string, kind: string, config: unknown): Promise<AccountCheckView[]> =>
     (await SettingsService.TestAccount(module, id, kind, config)).checks ?? [],
   /**
-   * Signs the account in as typed (ADR 0021); cancelling the call cancels
+   * Signs the account in as typed (ADR 0028); cancelling the call cancels
    * the sign-in in the backend.
    */
   connect: (module: string, id: string, kind: string, config: unknown): Cancellable<ConnectView> =>

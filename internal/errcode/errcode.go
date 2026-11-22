@@ -57,7 +57,7 @@ const (
 	// its schema; the errors are per field.
 	SettingsInvalidConfig Code = "settings.invalid_config"
 	// SettingsAccountIDInvalid: the account name {id} holds something other
-	// than lowercase letters, digits and "_" (ADR 0012).
+	// than lowercase letters, digits and "_" (ADR 0019).
 	SettingsAccountIDInvalid Code = "settings.account_id_invalid"
 	// SettingsAccountIDTooLong: the account name {id} is longer than {max}
 	// characters.
@@ -87,6 +87,75 @@ const (
 	ToolUnknown Code = "tool.unknown"
 	// CostsInvalidMonth: the month {month} is not written YYYY-MM.
 	CostsInvalidMonth Code = "costs.invalid_month"
+	// KnowledgeRuntimeMissing: this build has no local embedding engine.
+	KnowledgeRuntimeMissing Code = "knowledge.runtime_missing"
+	// KnowledgeModelDownloadFailed: the embedding model could not be
+	// downloaded, or did not match its checksum.
+	KnowledgeModelDownloadFailed Code = "knowledge.model_download_failed"
+	// KnowledgeEmbedderUnavailable: the embedder cannot answer.
+	KnowledgeEmbedderUnavailable Code = "knowledge.embedder_unavailable"
+	// KnowledgeEmbedderUnauthorized: the embedding provider refused the key.
+	KnowledgeEmbedderUnauthorized Code = "knowledge.embedder_unauthorized"
+	// KnowledgeEmbedderRateLimited: the embedding provider's rate limit is
+	// reached.
+	KnowledgeEmbedderRateLimited Code = "knowledge.embedder_rate_limited"
+	// KnowledgeInvalidSource: the source {path} is not an absolute path.
+	KnowledgeInvalidSource Code = "knowledge.invalid_source"
+	// KnowledgeInvalidEmbedder: a provider's embedder needs a model and its
+	// dimensions; the errors are per field.
+	KnowledgeInvalidEmbedder Code = "knowledge.invalid_embedder"
+	// MemoryNotFound: the memory {id} does not exist.
+	MemoryNotFound Code = "memory.not_found"
+	// FilesNoFolder: no folder is allowed, so no file can be opened.
+	FilesNoFolder Code = "files.no_folder"
+	// FilesOutsideFolders: the path is outside the allowed folders.
+	FilesOutsideFolders Code = "files.outside_folders"
+	// FilesProtectedZone: the path is in a protected zone of the application.
+	FilesProtectedZone Code = "files.protected_zone"
+	// FilesNotFound: the file does not exist (any more).
+	FilesNotFound Code = "files.not_found"
+	// FilesNotText: the path is not a text file (binary, folder…).
+	FilesNotText Code = "files.not_text"
+	// TasksNotFound: no task has the id {id} (any more).
+	TasksNotFound Code = "tasks.not_found"
+	// TasksInvalid: the task is invalid (empty title, title on several
+	// lines, due date not YYYY-MM-DD, unknown priority or status).
+	TasksInvalid Code = "tasks.invalid"
+	// NotesNotFound: no note has the id {id} (any more).
+	NotesNotFound Code = "notes.not_found"
+	// NotesInvalid: the note is invalid (empty title, title on several
+	// lines, nothing to change, empty search).
+	NotesInvalid Code = "notes.invalid"
+	// NotesConflict: the note {id} changed since the editor loaded it (an
+	// edit of the assistant or by hand); nothing was written.
+	NotesConflict Code = "notes.conflict"
+	// MCPStartFailed: the MCP server {id} could not be started (program not
+	// found, secret missing from the keychain…).
+	MCPStartFailed Code = "mcp.start_failed"
+	// MCPHandshakeFailed: the MCP server {id} did not answer the MCP
+	// handshake or the listing of its tools (address unreachable, not an MCP
+	// server…).
+	MCPHandshakeFailed Code = "mcp.handshake_failed"
+	// MCPCrashed: the MCP server {id} stopped or the connection was lost; it
+	// is restarted after a delay.
+	MCPCrashed Code = "mcp.crashed"
+	// MCPInvalidSchema: the tool {tool} of an MCP server has an input schema
+	// the core cannot take (outside the supported subset); it is skipped.
+	MCPInvalidSchema Code = "mcp.invalid_schema"
+	// MCPNameCollision: the tool {tool} has the same name as another tool
+	// once normalised (or the server's id is already the prefix of other
+	// tools); it is skipped.
+	MCPNameCollision Code = "mcp.name_collision"
+	// MCPInvalidToolName: an MCP server offers a tool without a name.
+	MCPInvalidToolName Code = "mcp.invalid_tool_name"
+	// MCPInvalidServer: the field {field} of the MCP server is invalid.
+	MCPInvalidServer Code = "mcp.invalid_server"
+	// MCPDuplicateServer: an MCP server already has the id {id}.
+	MCPDuplicateServer Code = "mcp.duplicate_server"
+	// MCPUnknownServer: no MCP server has the id {id}.
+	MCPUnknownServer Code = "mcp.unknown_server"
+	// MCPMissingSecret: the secret variable {name} has no value.
+	MCPMissingSecret Code = "mcp.missing_secret" //nolint:gosec // G101: an error code, not a credential
 	// EmailNoAccount: no enabled email account is configured.
 	EmailNoAccount Code = "email.no_account"
 	// EmailUnknownAccount: the account {account} is not an enabled account.
@@ -102,14 +171,14 @@ const (
 	// EmailInvalidMessageID: the message id is malformed.
 	EmailInvalidMessageID Code = "email.invalid_message_id"
 	// EmailSignInDenied: the sign-in of {account} was refused, or did not
-	// grant the reading of the mail (ADR 0020).
+	// grant the reading of the mail (ADR 0027).
 	EmailSignInDenied Code = "email.sign_in_denied"
 	// EmailSignInTimeout: the sign-in of {account} did not complete in time.
 	EmailSignInTimeout Code = "email.sign_in_timeout"
 	// EmailSendNotGranted: {account} was not granted sending.
 	EmailSendNotGranted Code = "email.send_not_granted"
 	// EmailAutomationDenied: the system does not allow Kleia to control the
-	// mail app of {account} (ADR 0022).
+	// mail app of {account} (ADR 0029).
 	EmailAutomationDenied Code = "email.automation_denied"
 	// EmailAppUnavailable: the mail app of {account} is not available on
 	// this computer.
@@ -118,8 +187,36 @@ const (
 	// behind {account}.
 	EmailAppAccountMissing Code = "email.app_account_missing"
 	// SettingsSignInRequired: the account {id} must be signed in from its
-	// form before it is saved (ADR 0021).
+	// form before it is saved (ADR 0028).
 	SettingsSignInRequired Code = "settings.sign_in_required"
+	// SkillsNotFound: no skill is named {name} (any more).
+	SkillsNotFound Code = "skills.not_found"
+	// SkillsDuplicate: a skill is already named {name}.
+	SkillsDuplicate Code = "skills.duplicate"
+	// SkillsInvalidName: the name {name} is not 1 to 64 lowercase letters,
+	// digits and single hyphens, or is not the name of its folder.
+	SkillsInvalidName Code = "skills.invalid_name"
+	// SkillsMissingManifest: the skill has no SKILL.md at its root.
+	SkillsMissingManifest Code = "skills.missing_manifest"
+	// SkillsInvalidManifest: the field {field} of SKILL.md is missing or
+	// invalid (front_matter, name, description, version, allowed-tools,
+	// instructions).
+	SkillsInvalidManifest Code = "skills.invalid_manifest"
+	// SkillsInvalidFile: the file {path} is not allowed in a skill (not a
+	// text file of an allowed type, a link, a path outside the skill).
+	SkillsInvalidFile Code = "skills.invalid_file"
+	// SkillsTooLarge: the skill exceeds the limit {limit} (instructions,
+	// file, files, total, depth); {path} names the file when one is at fault.
+	SkillsTooLarge Code = "skills.too_large"
+	// SkillsDisabled: the skill {name} is disabled; the assistant cannot
+	// load it.
+	SkillsDisabled Code = "skills.disabled"
+	// SkillsUnknownResource: the skill {name} has no resource {path}.
+	SkillsUnknownResource Code = "skills.unknown_resource"
+	// SkillsContextExceeded: the skill {name} needs about {tokens} tokens,
+	// more than the {remaining} left in the model's context window; it is
+	// not loaded rather than truncated.
+	SkillsContextExceeded Code = "skills.context_exceeded"
 )
 
 // Catalogue returns every code, sorted.
@@ -132,10 +229,19 @@ func Catalogue() []Code {
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		SettingsAccountIDInvalid, SettingsAccountIDTooLong, SettingsAccountExists, SettingsUnknownAccount,
 		SettingsUnknownAccountKind, SettingsAccountTestUnsupported, SettingsSignInRequired,
-		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth,
+		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth, MemoryNotFound,
+		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
+		TasksNotFound, TasksInvalid, NotesNotFound, NotesInvalid, NotesConflict,
+		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
+		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret,
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
 		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
 		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing,
+		KnowledgeRuntimeMissing, KnowledgeModelDownloadFailed, KnowledgeEmbedderUnavailable,
+		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
+		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
+		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
+		SkillsContextExceeded,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

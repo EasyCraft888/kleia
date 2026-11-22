@@ -18,7 +18,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Steps of Apple Mail accounts (E10-9, ADR 0022).
+// Steps of Apple Mail accounts (E10-9, ADR 0029).
 //
 // Apple Mail is faked by appleMailFake (mailapp_fake_test.go), behind the
 // automation bridge: no real mail app runs. The steps here are Apple Mail's
@@ -168,9 +168,9 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 				return fmt.Errorf("%s also sent the message to cc %q and bcc %q", app, out.cc, out.bcc)
 			}
 			return errors.Join(
-				sameText("recipients", strings.Join(out.to, ", "), to),
-				sameText("subject", out.subject, subject),
-				sameText("text", strings.TrimSpace(out.text), text),
+				sameValue("recipients", strings.Join(out.to, ", "), to),
+				sameValue("subject", out.subject, subject),
+				sameValue("text", strings.TrimSpace(out.text), text),
 			)
 		})
 	sc.Step(`^Apple Mail sent one reply, without opening a window, to the message "([^"]+)" of the Mail account "([^"]+)", to "([^"]+)", reading "([^"]+)"$`,
@@ -184,9 +184,9 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 				errs = append(errs, errors.New("the reply opened a window in Mail"))
 			}
 			return errors.Join(append(errs,
-				sameText("original replied to", out.replyTo, messageID),
-				sameText("recipients", strings.Join(out.to, ", "), to),
-				sameText("text", strings.TrimSpace(out.text), text),
+				sameValue("original replied to", out.replyTo, messageID),
+				sameValue("recipients", strings.Join(out.to, ", "), to),
+				sameValue("text", strings.TrimSpace(out.text), text),
 			)...)
 		})
 	sc.Step(`^classic Outlook sent one reply, made with its own Reply, to the message "([^"]+)" of the Outlook account "([^"]+)", to "([^"]+)", reading "([^"]+)"$`,
@@ -200,9 +200,9 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 			}
 			return errors.Join(
 				m.repliedThrough(sendScript(outlookClassicKind), messageID),
-				sameText("original replied to", out.replyTo, messageID),
-				sameText("recipients", strings.Join(out.to, ", "), to),
-				sameText("text", strings.TrimSpace(out.text), text),
+				sameValue("original replied to", out.replyTo, messageID),
+				sameValue("recipients", strings.Join(out.to, ", "), to),
+				sameValue("text", strings.TrimSpace(out.text), text),
 			)
 		})
 	sc.Step(`^(Apple Mail|classic Outlook) sent nothing$`, func(app string) error {
@@ -485,7 +485,7 @@ func initConnectMail(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		}
 		for _, a := range accounts {
 			if a.ID == id {
-				return sameText("kind of "+id, a.Kind, kind)
+				return sameValue("kind of "+id, a.Kind, kind)
 			}
 		}
 		return fmt.Errorf("the settings list no account %q: %+v", id, accounts)
@@ -585,9 +585,9 @@ func (w *accountsWorld) expectMailIdentities(table *godog.Table) error {
 			errs = append(errs, fmt.Errorf("%s fills the fields %q, expected only address and appAccount", row, keys))
 		}
 		errs = append(errs,
-			sameText(row+" address", ident.Address, r["address"]),
-			sameText(row+" address field", fmt.Sprint(ident.Config["address"]), r["address"]),
-			sameText(row+" appAccount field", fmt.Sprint(ident.Config["appAccount"]), cmp.Or(r["id"], r["store id"])),
+			sameValue(row+" address", ident.Address, r["address"]),
+			sameValue(row+" address field", fmt.Sprint(ident.Config["address"]), r["address"]),
+			sameValue(row+" appAccount field", fmt.Sprint(ident.Config["appAccount"]), cmp.Or(r["id"], r["store id"])),
 		)
 	}
 	return errors.Join(errs...)
@@ -610,9 +610,9 @@ func (w *accountsWorld) expectMailAccount(id, kind, appAccount, address string) 
 		return fmt.Errorf("config.yaml gives the account %q the fields %q, expected only address and appAccount", id, keys)
 	}
 	return errors.Join(
-		sameText("kind", a.Kind, kind),
-		sameText("appAccount", fmt.Sprint(cfg["appAccount"]), appAccount),
-		sameText("address", fmt.Sprint(cfg["address"]), address),
+		sameValue("kind", a.Kind, kind),
+		sameValue("appAccount", fmt.Sprint(cfg["appAccount"]), appAccount),
+		sameValue("address", fmt.Sprint(cfg["address"]), address),
 	)
 }
 

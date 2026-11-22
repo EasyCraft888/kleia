@@ -46,7 +46,7 @@ interface Pending {
 }
 
 /**
- * The connect step of an account form (ADR 0021): the sign-in through the
+ * The connect step of an account form (ADR 0028): the sign-in through the
  * backend, kept per form until Save, discarded on a change of the client
  * or on close. The call in progress is cancelled when the form unmounts.
  */

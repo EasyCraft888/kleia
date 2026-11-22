@@ -34,7 +34,7 @@ type Grant struct {
 }
 
 // callbackPage is what the browser shows once the provider redirected back
-// to Kleia: no words, so nothing to translate (ADR 0020), whatever the
+// to Kleia: no words, so nothing to translate (ADR 0027), whatever the
 // outcome.
 const callbackPage = `<!doctype html><html><head><meta charset="utf-8"><title>Kleia</title></head>` +
 	`<body style="display:flex;height:100vh;margin:0;align-items:center;justify-content:center">` +

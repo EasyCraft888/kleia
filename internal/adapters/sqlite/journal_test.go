@@ -111,7 +111,7 @@ func TestJournalPurgesAutomatically(t *testing.T) {
 }
 
 // TestJournalWarningsMigration: a journal written before the warnings
-// column (ADR 0018) is migrated in place; its rows read back without
+// column (ADR 0025) is migrated in place; its rows read back without
 // warnings, and new rows keep theirs.
 func TestJournalWarningsMigration(t *testing.T) {
 	ctx := context.Background()

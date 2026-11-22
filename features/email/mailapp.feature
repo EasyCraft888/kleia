@@ -2,7 +2,7 @@
 @E10-9
 Feature: Reading and sending through Apple Mail
   On a Mac, an account can be one of the accounts of Apple Mail, the mail
-  app installed on the machine (ADR 0022). Kleia reaches it through the
+  app installed on the machine (ADR 0029). Kleia reaches it through the
   app's automation interface: a closed set of scripts embedded in Kleia,
   given their arguments as JSON data, never as script text. The same tools
   (email.list, email.search, email.read, email.send), the same email panel

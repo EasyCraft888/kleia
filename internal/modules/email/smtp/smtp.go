@@ -1,4 +1,4 @@
-// Package smtp is the SMTP adapter of the email.Sender port (ADR 0013).
+// Package smtp is the SMTP adapter of the email.Sender port (ADR 0020).
 //
 // Every Send opens its own connection, encrypted by implicit TLS or by
 // STARTTLS, never in plaintext, authenticates with AUTH PLAIN and the

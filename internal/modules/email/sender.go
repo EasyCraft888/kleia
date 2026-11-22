@@ -19,7 +19,7 @@ type Sender interface {
 // Draft is a plain-text message to send. From is the account's address,
 // never the model's choice. Bcc recipients receive the message but never
 // appear in its headers. A reply carries its threading, computed by this
-// package from the original's headers (ADR 0019): InReplyTo and References
+// package from the original's headers (ADR 0026): InReplyTo and References
 // are message ids, angle brackets included, of a valid form
 // (ValidMessageID).
 type Draft struct {

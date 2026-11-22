@@ -2,7 +2,7 @@
 @E10-7
 Feature: Reading and sending from a Gmail account
   A Gmail account reaches its mail through the Gmail API, signed in with
-  OAuth 2.0 (ADR 0020). The same tools (email.list, email.search,
+  OAuth 2.0 (ADR 0027). The same tools (email.list, email.search,
   email.read, email.send), the same email panel and the same approval
   window work on it unchanged, beside the other accounts. Kleia only looks:
   it never changes a Gmail mailbox (no label, no read mark, no deletion)

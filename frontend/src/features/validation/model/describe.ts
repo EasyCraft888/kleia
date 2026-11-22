@@ -54,8 +54,9 @@ function text(value: unknown): string {
 
 /**
  * Plain-language title of the action, from the tool and its arguments:
- * "Send an email to Julien Morel", "Delete 5 files (1.8 GB)". A tool without
- * a dedicated sentence gets "Run <tool>".
+ * "Send an email to Julien Morel", "Delete 5 files (1.8 GB)", or "Delete 5
+ * files" when no size is known (`paths: []`). A tool without a dedicated
+ * sentence gets "Run <tool>".
  */
 export function describeAction(
   t: TFunction,
@@ -68,9 +69,15 @@ export function describeAction(
   const files = filesOf(args)
   const params = {
     to: text(args['to']),
+    from: text(args['from']),
     path: text(args['path']),
     count: files.length,
     size: formatBytes(totalSize(files), locale),
+  }
+  // Files given by their paths only: "<key>Unsized", a title without size.
+  const unsized = files.length > 0 && files.every((f) => f.size === undefined)
+  if (unsized && exists(`${key}Unsized_one`)) {
+    return (t as unknown as (k: string, p: object) => string)(`${key}Unsized`, params)
   }
   if (exists(key) || exists(`${key}_one`)) {
     return (t as unknown as (k: string, p: object) => string)(key, params)

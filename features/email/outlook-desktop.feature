@@ -2,7 +2,7 @@
 @E10-12
 Feature: Reading and sending through classic Outlook on Windows
   On Windows, an account can be one of the accounts of classic Outlook, the
-  desktop app installed on the machine (ADR 0022). Kleia reaches it through
+  desktop app installed on the machine (ADR 0029). Kleia reaches it through
   Outlook's COM automation: the same closed set of embedded scripts as for
   Apple Mail, run by PowerShell, given their arguments as JSON data, never
   as script text. The same tools (email.list, email.search, email.read,

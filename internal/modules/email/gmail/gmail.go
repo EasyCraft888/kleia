@@ -1,5 +1,5 @@
 // Package gmail is the Gmail adapter of the email.Mailbox and email.Sender
-// ports, over the Gmail REST API v1 and net/http (ADR 0020).
+// ports, over the Gmail REST API v1 and net/http (ADR 0027).
 //
 // Every request carries an access token from the account's oauth.Source;
 // the adapter never sees the refresh token. It only looks: it never calls

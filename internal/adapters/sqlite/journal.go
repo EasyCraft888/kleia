@@ -37,7 +37,7 @@ CREATE TABLE journal (
 CREATE INDEX journal_at ON journal (at);
 CREATE INDEX journal_conversation ON journal (conversation, at);
 `},
-	// The warning codes of a successful call, comma-joined (ADR 0018).
+	// The warning codes of a successful call, comma-joined (ADR 0025).
 	{name: "journal_warnings", sql: `
 ALTER TABLE journal ADD COLUMN warnings TEXT NOT NULL DEFAULT '';
 `},

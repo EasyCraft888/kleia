@@ -1,6 +1,6 @@
 import DOMPurify from 'dompurify'
 
-// The sanitizer of untrusted email HTML (ADR 0015): DOMPurify's defaults
+// The sanitizer of untrusted email HTML (ADR 0022): DOMPurify's defaults
 // (no script, no event handler, no meta, no base...), plus what keeps the
 // message from reaching the network or navigating: every link address is
 // removed (kept visible as the title), and every URL that is not data: is

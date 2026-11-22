@@ -1,5 +1,5 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect } from 'vitest'
 import { createI18n } from '@/shared/i18n'
@@ -441,5 +441,52 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       },
     )
     Then('the draft shows the read-only line {string}', readOnlyLine)
+  })
+
+  Scenario('a deletion asked by the files module lists its paths', ({ Given, Then, And }) => {
+    Given('a pending deletion of the paths {string} and {string}', (_ctx, a: string, b: string) => {
+      show([approval({ tool: 'files.delete', view: 'files', args: { paths: [a, b] }, chain: ['agent:agent'] })])
+    })
+    Then('the dialog is titled {string}', titled)
+    And('{string} and {string} are listed, checked, to be deleted', (_ctx, a: string, b: string) => {
+      for (const path of [a, b]) {
+        expect(screen.getByRole('checkbox', { name: path })).toBeChecked()
+      }
+      expect(screen.getByRole('button', { name: 'Delete 2 files' })).toBeEnabled()
+    })
+  })
+
+  Scenario('creating a file is described in plain language', ({ Given, Then }) => {
+    Given('a pending creation of the file {string}', (_ctx, path: string) => {
+      show([approval({ tool: 'files.create', args: { path, content: 'Monday' }, chain: ['agent:agent'] })])
+    })
+    Then('the dialog is titled {string}', titled)
+  })
+
+  Scenario('moving a file is described in plain language', ({ Given, Then }) => {
+    Given('a pending move of {string} to {string}', (_ctx, from: string, to: string) => {
+      show([approval({ tool: 'files.move', args: { from, to }, chain: ['agent:agent'] })])
+    })
+    Then('the dialog is titled {string}', titled)
+  })
+
+  Scenario('the confirmation of a deletion lists every file concerned', ({ Given, Then, And }) => {
+    const paths: string[] = []
+    Given('a pending deletion of {int} files named {string}', (_ctx, count: number, pattern: string) => {
+      paths.length = 0
+      for (let n = 1; n <= count; n++) {
+        paths.push(pattern.replace('{n}', String(n)))
+      }
+      show([approval({ tool: 'files.delete', view: 'files', args: { paths }, chain: ['agent:agent'] })])
+    })
+    Then('the dialog is titled {string}', titled)
+    And('each of the {int} files is listed, checked, to be deleted', (_ctx, count: number) => {
+      const list = screen.getByRole('group', { name: 'Files' })
+      expect(within(list).getAllByRole('checkbox')).toHaveLength(count)
+      for (const path of paths) {
+        expect(within(list).getByRole('checkbox', { name: path })).toBeChecked()
+        expect(within(list).getByText(path)).toBeInTheDocument()
+      }
+    })
   })
 })

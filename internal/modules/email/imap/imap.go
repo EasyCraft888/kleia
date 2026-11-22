@@ -6,7 +6,7 @@
 // secret store for that call, and logs out. Mailbox never changes the
 // server's state: it opens mailboxes with EXAMINE and fetches with
 // BODY.PEEK; no message is marked read, moved or deleted. SentFolder is the
-// adapter's only write (ADR 0017): one APPEND of the copy of a sent email to
+// adapter's only write (ADR 0024): one APPEND of the copy of a sent email to
 // the Sent folder, never a CREATE. Subjects and bodies are never logged.
 package imap
 

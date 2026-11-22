@@ -62,6 +62,8 @@ func Marshal(s ports.Settings) ([]byte, error) {
 	for _, p := range s.Pricing {
 		f.Pricing = append(f.Pricing, priceFile{Provider: p.Provider, Model: p.Model, Input: p.InputPerM, Output: p.OutputPerM})
 	}
+	f.MCP = mcpToFile(s.MCPServers)
+	f.Knowledge = knowledgeToFile(s.Knowledge)
 	data, err := yaml.Marshal(f)
 	if err != nil {
 		return nil, fmt.Errorf("yamlconfig : %w", err)

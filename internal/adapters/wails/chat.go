@@ -20,6 +20,9 @@ type ChatToolCall struct {
 	Status string          `json:"status,omitempty"` // command.Status; empty: no result
 	Result string          `json:"result,omitempty"`
 	Error  *ErrorPayload   `json:"error,omitempty"`
+	// Data is the structured data of a successful result for its view
+	// (ADR 0011).
+	Data json.RawMessage `json:"data,omitempty"`
 }
 
 // CallUsage is the usage and cost of one model call of an answer, computed
@@ -31,6 +34,8 @@ type CallUsage struct {
 	// Priced: false for a remote model missing from the price grid.
 	Priced bool `json:"priced"`
 	Local  bool `json:"local"`
+	// SkillTokens estimates the tokens of skills in the call (E18-9).
+	SkillTokens int `json:"skillTokens"`
 }
 
 // ChatMessage is a turn of the conversation as the interface shows it. An
@@ -94,9 +99,11 @@ func (s *ChatService) Open(ctx context.Context, id string) (ChatState, error) {
 }
 
 // Send sends the user's message; the answer streams through agent:event.
+// skill, unless "", is a skill the user invoked from the composer (E18-8),
+// loaded for this message before the model is called.
 // It returns as soon as the request has started.
-func (s *ChatService) Send(ctx context.Context, id, text string) error {
-	if _, err := s.sessions.Start(ctx, ports.ConversationID(id), text); err != nil {
+func (s *ChatService) Send(ctx context.Context, id, text, skill string) error {
+	if _, err := s.sessions.StartWithSkill(ctx, ports.ConversationID(id), text, skill); err != nil {
 		return fail(withID(err, id))
 	}
 	return nil
@@ -153,6 +160,7 @@ func Transcript(msgs []ports.Message) []ChatMessage {
 							call.Error = &ErrorPayload{Code: code}
 						} else {
 							call.Result = r.Content
+							call.Data = r.Data
 						}
 					}
 				}
@@ -180,7 +188,7 @@ func resultStatus(r ports.ToolResultPart) string {
 }
 
 func callUsage(u *ports.MessageUsage) CallUsage {
-	return CallUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Cost: u.Cost, Priced: u.Priced, Local: u.Local}
+	return CallUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Cost: u.Cost, Priced: u.Priced, Local: u.Local, SkillTokens: u.SkillTokens}
 }
 
 // appendAssistant adds a following model call to an assistant turn.

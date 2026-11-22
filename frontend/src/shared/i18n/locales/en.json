@@ -61,6 +61,58 @@
       "not_found": "This question is no longer pending.",
       "invalid_answer": "The answer is invalid: check the highlighted fields."
     },
+    "memory": {
+      "not_found": "This memory no longer exists."
+    },
+    "files": {
+      "no_folder": "No folder is allowed. Allow folders in the settings.",
+      "outside_folders": "This file is outside the folders you allowed.",
+      "protected_zone": "This file is in Kleia's own folders and cannot be opened.",
+      "not_found": "This file no longer exists.",
+      "not_text": "Only text files can be previewed."
+    },
+    "tasks": {
+      "not_found": "This task no longer exists.",
+      "invalid": "This task is invalid: check its title, due date and priority."
+    },
+    "notes": {
+      "not_found": "This note no longer exists.",
+      "invalid": "This note is invalid: give it a title, on one line.",
+      "conflict": "This note changed since you opened it: your text is not saved."
+    },
+    "mcp": {
+      "start_failed": "The server “{{id}}” could not be started: check its command and its secrets.",
+      "handshake_failed": "The server “{{id}}” did not answer as an MCP server: check its address or command.",
+      "crashed": "The server “{{id}}” stopped. Kleia restarts it shortly.",
+      "invalid_schema": "The tool “{{tool}}” describes its arguments in a way Kleia does not support: it is not offered to the assistant.",
+      "name_collision": "The name “{{tool}}” is already taken: this tool is not offered to the assistant.",
+      "invalid_tool_name": "The server offers a tool without a name.",
+      "invalid_server": "The server is invalid: check its {{field}}.",
+      "duplicate_server": "A server already has the identifier “{{id}}”.",
+      "unknown_server": "The server “{{id}}” no longer exists.",
+      "missing_secret": "The secret “{{name}}” has no value."
+    },
+    "knowledge": {
+      "runtime_missing": "This build of Kleia has no local search engine. Choose a provider for the embeddings, or use an official build.",
+      "model_download_failed": "The search model could not be downloaded. Check your connection and try again.",
+      "embedder_unavailable": "The embedding engine is not answering. Try again in a moment.",
+      "embedder_unauthorized": "The embedding provider refused the API key.",
+      "embedder_rate_limited": "The embedding provider's rate limit is reached. Try again later.",
+      "invalid_source": "“{{path}}” is not a full path to a file or folder.",
+      "invalid_embedder": "Give the model of the provider and the size of its vectors."
+    },
+    "skills": {
+      "not_found": "The skill “{{name}}” no longer exists.",
+      "duplicate": "A skill is already named “{{name}}”.",
+      "invalid_name": "“{{name}}” is not a valid skill name: use 1 to 64 lowercase letters, digits and hyphens.",
+      "missing_manifest": "This is not a skill: it has no SKILL.md file at its root.",
+      "invalid_manifest": "The skill is invalid: check its {{field}}.",
+      "invalid_file": "The file “{{path}}” cannot be part of a skill: only text files (.md, .txt, .json, .yaml, .yml, .csv, .tsv) are allowed.",
+      "too_large": "The skill is too large ({{limit}} limit exceeded).",
+      "disabled": "The skill “{{name}}” is disabled.",
+      "unknown_resource": "The skill “{{name}}” has no file “{{path}}”.",
+      "context_exceeded": "The skill “{{name}}” needs about {{tokens}} tokens, more than the {{remaining}} left in the model’s context: it was not loaded."
+    },
     "email": {
       "no_account": "No email account is configured.",
       "unknown_account": "The email account “{{account}}” is not configured.",
@@ -159,7 +211,13 @@
       "usage": "Usage of this answer",
       "calls_one": "{{count}} model call",
       "calls_other": "{{count}} model calls",
-      "call": "Call {{n}}: {{line}}"
+      "call": "Call {{n}}: {{line}}",
+      "skills": "~{{tokens}} skill tokens"
+    },
+    "skills": {
+      "menu": "Skills",
+      "chip": "Skill {{name}}",
+      "remove": "Remove the skill {{name}}"
     }
   },
   "tool": {
@@ -202,6 +260,10 @@
       "files": {
         "delete_one": "Delete {{count}} file ({{size}})",
         "delete_other": "Delete {{count}} files ({{size}})",
+        "deleteUnsized_one": "Delete {{count}} file",
+        "deleteUnsized_other": "Delete {{count}} files",
+        "create": "Create the file {{path}}",
+        "move": "Move {{from}} to {{to}}",
         "write": "Write the file {{path}}"
       }
     },
@@ -213,15 +275,9 @@
       "contaminated": "This conversation contains external content: every action asks for your validation."
     },
     "arguments": "Arguments",
-    "from": "From",
     "to": "To",
-    "cc": "Cc",
-    "bcc": "Bcc",
-    "recipientsHint": "Separate addresses with a comma or a semicolon.",
-    "noRecipient": "The email has no recipient: add at least one address.",
     "subject": "Subject",
     "body": "Message",
-    "replyTo": "In reply to {{original}}",
     "files": "Files",
     "uncheckToKeep": "uncheck to keep",
     "scope": "Scope",
@@ -242,7 +298,13 @@
       }
     },
     "kept_one": "{{count}} file kept",
-    "kept_other": "{{count}} files kept"
+    "kept_other": "{{count}} files kept",
+    "from": "From",
+    "cc": "Cc",
+    "bcc": "Bcc",
+    "recipientsHint": "Separate addresses with a comma or a semicolon.",
+    "noRecipient": "The email has no recipient: add at least one address.",
+    "replyTo": "In reply to {{original}}"
   },
   "notifications": {
     "title": "Notifications",
@@ -289,7 +351,10 @@
       "folders": "Allowed folders",
       "notifications": "Notifications",
       "budget": "Budget",
-      "modules": "Modules and plugins"
+      "modules": "Modules and plugins",
+      "mcp": "MCP servers",
+      "knowledge": "Semantic search",
+      "skills": "Skills"
     },
     "general": {
       "language": "Interface language",
@@ -379,6 +444,92 @@
       "cancel": "Cancel",
       "version": "Version {{version}}"
     },
+    "mcp": {
+      "description": "MCP servers give the assistant more tools. Their tools ask you before every call until you change their rule in Permissions, and what they return taints the conversation.",
+      "empty": "No MCP server yet.",
+      "add": "Add a server",
+      "addTitle": "Add an MCP server",
+      "id": "Identifier",
+      "idHint": "Lowercase letters, digits and “_”: the prefix of its tools (github.search_issues).",
+      "name": "Name",
+      "transport": "Kind",
+      "stdio": "Local program",
+      "http": "Remote server",
+      "command": "Command",
+      "args": "Arguments",
+      "argsHint": "One argument per line",
+      "url": "Address",
+      "env": "Environment variables",
+      "headers": "Headers",
+      "variableName": "Name",
+      "variableValue": "Value",
+      "secret": "Secret",
+      "secretHint": "Secret values are stored in the system keychain, never in the configuration.",
+      "storedSecret": "Stored in the keychain",
+      "addVariable": "Add a variable",
+      "addHeader": "Add a header",
+      "removeVariable": "Remove {{name}}",
+      "save": "Add the server",
+      "cancel": "Cancel",
+      "enabled": "Enabled",
+      "enable": "Enable {{name}}",
+      "remove": "Remove {{name}}",
+      "removeTitle": "Remove the server {{name}}?",
+      "removeDescription": "Its tools are no longer offered to the assistant and its secrets are deleted from the keychain.",
+      "confirmRemove": "Remove",
+      "remote": "Remote server: the arguments of every call and the data they contain leave your computer.",
+      "tools": "Tools",
+      "noTools": "No tool",
+      "state": {
+        "disabled": "Disabled",
+        "starting": "Starting",
+        "running": "Running",
+        "failed": "Failed",
+        "crashed": "Stopped"
+      }
+    },
+    "knowledge": {
+      "description": "Kleia indexes the files and folders you choose here, so the assistant can search them by meaning, not only by keyword. Only text and Markdown files are read; nothing else is indexed.",
+      "sources": "Indexed files and folders",
+      "empty": "Nothing is indexed yet.",
+      "add": "Add files or folders",
+      "remove": "Remove {{path}}",
+      "missing": "Not found",
+      "indexed": "{{files}}, {{passages}}",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files",
+      "passages_one": "{{count}} passage",
+      "passages_other": "{{count}} passages",
+      "status": "Indexing",
+      "progress": {
+        "idle": "Up to date: {{done}} of {{files}} files.",
+        "indexing": "Indexing: {{done}} of {{files}} files.",
+        "current": "Now: {{path}}",
+        "failed": "Indexing stopped."
+      },
+      "model": {
+        "present": "Search model downloaded ({{size}} MB).",
+        "absent": "The search model ({{size}} MB) is downloaded on first use.",
+        "downloading": "Downloading the search model: {{percent}} % of {{total}} MB.",
+        "noRuntime": "This build of Kleia has no local search engine: choose a provider below."
+      },
+      "embedder": {
+        "title": "Embedding engine",
+        "local": "On this computer (recommended)",
+        "localHint": "Nothing leaves your computer.",
+        "provider": "With a provider",
+        "noProvider": "No compatible provider: add OpenAI, OpenRouter, LM Studio or Ollama in Model providers.",
+        "providerLabel": "Provider",
+        "model": "Model",
+        "dimensions": "Vector size",
+        "remote": "The content of your indexed files is sent to {{provider}}.",
+        "save": "Change the engine",
+        "confirmTitle": "Index everything again?",
+        "confirmDescription": "Vectors of two engines cannot be compared: every indexed file is embedded again with the new engine. Searches find less until it is done.",
+        "confirm": "Change and reindex",
+        "cancel": "Cancel"
+      }
+    },
     "accounts": {
       "title": "Accounts",
       "empty": "No account yet.",
@@ -400,67 +551,19 @@
       "removeConsequence": "Its password is deleted from the system keychain. Messages of this account cited in your conversations will no longer open, even if you add an account with the same name again."
     }
   },
-  "form": {
-    "error": {
-      "required": "Required.",
-      "type": "Must be of type {{type}}.",
-      "minimum": "Must be at least {{limit}}.",
-      "maximum": "Must be at most {{limit}}.",
-      "exclusiveMinimum": "Must be more than {{limit}}.",
-      "exclusiveMaximum": "Must be less than {{limit}}.",
-      "minLength": "At least {{limit}} characters.",
-      "maxLength": "At most {{limit}} characters.",
-      "pattern": "Does not match the expected format.",
-      "format": "Not a valid {{format}}.",
-      "enum": "Choose one of: {{allowedValues}}.",
-      "minItems": "At least {{limit}} items.",
-      "maxItems": "At most {{limit}} items.",
-      "uniqueItems": "Items must be unique.",
-      "additionalProperties": "Unknown field {{additionalProperty}}.",
-      "unknown": "Invalid value."
-    },
-    "type": {
-      "text": "text",
-      "number": "number",
-      "integer": "number",
-      "boolean": "boolean",
-      "choice": "choice",
-      "list": "pattern list",
-      "secret": "secret · keychain",
-      "required": "{{type}} · required",
-      "unit": "{{type}} · {{unit}}"
-    },
-    "add": "Add…",
-    "addItem": "Add {{value}}",
-    "removeItem": "Remove {{value}}",
-    "replace": "Replace",
-    "secretStored": "Stored in the keychain",
-    "secretLabel": "New value of {{label}}"
-  },
-  "costs": {
-    "previousMonth": "Previous month",
-    "nextMonth": "Next month",
-    "total": "Month total",
-    "tokens": "{{tokens}} tokens",
-    "excludesUnpriced": "excludes usage with unknown cost ({{n}})",
-    "budgetWarning": "{{percent}} of the monthly budget reached — {{spent}} of {{limit}}",
-    "budgetExceeded": "Monthly budget exceeded — {{spent}} of {{limit}}",
-    "daily": "Daily costs",
-    "day": "{{day}}: {{cost}}",
-    "providers": "By provider",
-    "conversations": "By conversation",
-    "conversation": "Conversation",
-    "tokensColumn": "Tokens",
-    "cost": "Cost",
-    "topModel": "{{model}} · {{provider}}",
-    "otherModels": "+{{n}}",
-    "otherModelsLabel_one": "and {{count}} other model",
-    "otherModelsLabel_other": "and {{count}} other models",
-    "deleted": "Deleted conversation",
-    "empty": "No usage this month",
-    "monthCost": "{{amount}} · {{month}}"
-  },
   "modules": {
+    "websearch": {
+      "name": "Web search",
+      "fields": {
+        "api_key": "API key"
+      }
+    },
+    "memory": {
+      "name": "Memory"
+    },
+    "knowledge": {
+      "name": "Semantic search"
+    },
     "email": {
       "name": "Emails",
       "kinds": {
@@ -555,6 +658,213 @@
           "send": "Sending (SMTP)"
         }
       }
+    }
+  },
+  "form": {
+    "error": {
+      "required": "Required.",
+      "type": "Must be of type {{type}}.",
+      "minimum": "Must be at least {{limit}}.",
+      "maximum": "Must be at most {{limit}}.",
+      "exclusiveMinimum": "Must be more than {{limit}}.",
+      "exclusiveMaximum": "Must be less than {{limit}}.",
+      "minLength": "At least {{limit}} characters.",
+      "maxLength": "At most {{limit}} characters.",
+      "pattern": "Does not match the expected format.",
+      "format": "Not a valid {{format}}.",
+      "enum": "Choose one of: {{allowedValues}}.",
+      "minItems": "At least {{limit}} items.",
+      "maxItems": "At most {{limit}} items.",
+      "uniqueItems": "Items must be unique.",
+      "additionalProperties": "Unknown field {{additionalProperty}}.",
+      "unknown": "Invalid value."
+    },
+    "type": {
+      "text": "text",
+      "number": "number",
+      "integer": "number",
+      "boolean": "boolean",
+      "choice": "choice",
+      "list": "pattern list",
+      "secret": "secret · keychain",
+      "required": "{{type}} · required",
+      "unit": "{{type}} · {{unit}}"
+    },
+    "add": "Add…",
+    "addItem": "Add {{value}}",
+    "removeItem": "Remove {{value}}",
+    "replace": "Replace",
+    "secretStored": "Stored in the keychain",
+    "secretLabel": "New value of {{label}}"
+  },
+  "costs": {
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "total": "Month total",
+    "tokens": "{{tokens}} tokens",
+    "excludesUnpriced": "excludes usage with unknown cost ({{n}})",
+    "budgetWarning": "{{percent}} of the monthly budget reached — {{spent}} of {{limit}}",
+    "budgetExceeded": "Monthly budget exceeded — {{spent}} of {{limit}}",
+    "daily": "Daily costs",
+    "day": "{{day}}: {{cost}}",
+    "providers": "By provider",
+    "conversations": "By conversation",
+    "conversation": "Conversation",
+    "tokensColumn": "Tokens",
+    "cost": "Cost",
+    "topModel": "{{model}} · {{provider}}",
+    "otherModels": "+{{n}}",
+    "otherModelsLabel_one": "and {{count}} other model",
+    "otherModelsLabel_other": "and {{count}} other models",
+    "deleted": "Deleted conversation",
+    "empty": "No usage this month",
+    "monthCost": "{{amount}} · {{month}}"
+  },
+  "webSearch": {
+    "results": "Web search results",
+    "noResults": "No results for “{{query}}”",
+    "history": {
+      "list": "Past web searches",
+      "off": "Web search is off: turn it on in {{path}}.",
+      "path": "Settings › Modules and plugins › Web search",
+      "openSettings": "Open Settings",
+      "empty": "No web searches yet."
+    }
+  },
+  "memory": {
+    "title": "Saved memories",
+    "hint": "Facts Kleia saved to remember them in later conversations. They are kept on this computer, but a memory the assistant finds is sent to the model with the conversation.",
+    "empty": "No memory saved yet.",
+    "savedOn": "Saved on {{date}}",
+    "delete": "Delete",
+    "deleteOne": "Delete the memory: {{text}}",
+    "confirm": {
+      "title": "Delete this memory?",
+      "permanent": "Deleting is permanent. Past conversations keep their text.",
+      "cancel": "Cancel"
+    }
+  },
+  "files": {
+    "results_one": "{{count}} file found",
+    "results_other": "{{count}} files found",
+    "noResults": "No file found.",
+    "line": "Line {{line}}",
+    "open": "Preview {{name}}",
+    "previewOf": "Preview of {{name}}",
+    "truncated": "Only the beginning of the file is shown ({{size}} in total).",
+    "downloaded": "Downloaded · untrusted",
+    "loading": "Loading the preview…",
+    "empty": "This file is empty."
+  },
+  "tasks": {
+    "list": "Tasks",
+    "toggle": "Done: {{title}}",
+    "delete": "Delete “{{title}}”",
+    "overdue": "Overdue",
+    "today": "Today",
+    "priority": {
+      "low": "Low",
+      "normal": "Normal",
+      "high": "High"
+    },
+    "priorityLabel": "Priority",
+    "newTask": "New task",
+    "newTaskPlaceholder": "Add a task…",
+    "due": "Due date",
+    "add": "Add the task",
+    "showDone": "Show done tasks",
+    "none": "No tasks.",
+    "noneOpen": "No open tasks.",
+    "loading": "Loading the tasks…",
+    "deleted": "Task deleted"
+  },
+  "notes": {
+    "list": "Notes",
+    "search": "Search the notes",
+    "searchPlaceholder": "Search…",
+    "new": "New note",
+    "none": "No notes.",
+    "noResults": "No note matches “{{query}}”.",
+    "loading": "Loading the notes…",
+    "back": "All notes",
+    "open": "Open “{{title}}”",
+    "openNote": "Open",
+    "updated": "Updated {{date}}",
+    "title": "Title",
+    "titlePlaceholder": "Title of the note",
+    "body": "Text of the note (Markdown)",
+    "mode": "Display",
+    "edit": "Edit",
+    "preview": "Preview",
+    "emptyPreview": "Nothing to preview.",
+    "save": "Save",
+    "saving": "Saving…",
+    "unsaved": "Unsaved changes",
+    "results_one": "{{count}} note",
+    "results_other": "{{count}} notes",
+    "discard": {
+      "title": "Discard your changes?",
+      "description": "Your unsaved changes to this note will be lost.",
+      "confirm": "Discard",
+      "cancel": "Keep editing"
+    },
+    "conflict": {
+      "reload": "Reload",
+      "keep": "Keep editing"
+    }
+  },
+  "skills": {
+    "hint": "Skills are instructions you give Kleia for a kind of task: a weekly review, a way of writing emails, a meeting-notes format. The assistant reads an enabled skill when a request matches it. A skill never gives the assistant more rights: your permissions still apply.",
+    "empty": {
+      "title": "No skills yet",
+      "body": "Write a skill to teach Kleia one of your routines, or import one written elsewhere."
+    },
+    "origin": {
+      "created": "Created",
+      "imported": "Imported",
+      "importedFrom": "Imported from {{source}} on {{date}}"
+    },
+    "enable": "Enable the skill {{name}}",
+    "delete": "Delete",
+    "deleteOne": "Delete the skill {{name}}",
+    "allowedTools": "Tools it expects: {{tools}} (this grants no permission)",
+    "confirm": {
+      "title": "Delete this skill?",
+      "permanent": "Its folder is deleted for good.",
+      "cancel": "Cancel"
+    },
+    "create": "Create a skill",
+    "editOne": "Edit the skill {{name}}",
+    "editor": {
+      "createTitle": "New skill",
+      "editTitle": "Edit the skill",
+      "name": "Name",
+      "nameHint": "Lowercase letters, digits and hyphens, e.g. weekly-review.",
+      "description": "Description",
+      "descriptionHint": "What the skill does and when to use it: the assistant decides from this.",
+      "version": "Version (optional)",
+      "instructions": "Instructions",
+      "files": "Resource files",
+      "noFiles": "No file. Add text files the instructions refer to (templates, lists).",
+      "addFiles": "Add files",
+      "removeFile": "Remove the file {{path}}",
+      "cancel": "Cancel",
+      "save": "Save"
+    },
+    "importOne": "Import a skill",
+    "import": {
+      "title": "Import this skill?",
+      "from": "From {{source}}",
+      "instructions": "Instructions",
+      "files": "Files",
+      "warning": "The skill is added disabled. Read its instructions: once enabled, they are treated as external content, so actions that change something ask you while the assistant uses it.",
+      "cancel": "Cancel",
+      "confirm": "Import"
+    },
+    "loaded": {
+      "skill": "Used the skill {{name}}",
+      "resource": "Read {{path}} of the skill {{name}}",
+      "imported": "(imported: external content)"
     }
   },
   "email": {

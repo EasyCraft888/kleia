@@ -12,7 +12,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Errors of the sign-in of an OAuth account (ADR 0020).
+// Errors of the sign-in of an OAuth account (ADR 0027).
 var (
 	// ErrSignInDenied: the user refused the access, or did not grant the
 	// reading of the mail.
@@ -30,7 +30,7 @@ var (
 type ConnectFunc func(ctx context.Context, accountID string, acc Account, secrets ports.Secrets) ([]module.Identity, error)
 
 // AccountConnector is the connect step of the settings
-// (module.AccountConnector, ADR 0021). It stores nothing: the settings keep
+// (module.AccountConnector, ADR 0028). It stores nothing: the settings keep
 // what it returns until Save.
 type AccountConnector struct {
 	connect map[string]ConnectFunc

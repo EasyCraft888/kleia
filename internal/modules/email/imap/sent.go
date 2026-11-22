@@ -14,7 +14,7 @@ import (
 )
 
 // SentFolder saves the copy of a sent email in one IMAP account's Sent
-// folder: the only write of the adapter (ADR 0017). It holds no connection
+// folder: the only write of the adapter (ADR 0024). It holds no connection
 // between calls.
 type SentFolder struct {
 	mb       *Mailbox

@@ -2,12 +2,12 @@
 @E10-8
 Feature: Signing an Outlook account in from the settings
   An Outlook or Microsoft 365 account is added from the settings, beside
-  the other accounts (ADR 0021). The user types the client ID of the app
+  the other accounts (ADR 0028). The user types the client ID of the app
   they registered in their own Microsoft Entra admin center, and a tenant
   only if their organisation needs one: "common" otherwise, which takes any
   work, school or personal account. Then they sign in with Microsoft in the
   system browser: OAuth 2.0 with a loopback redirect to localhost and PKCE
-  (ADR 0020). Kleia is a public client: there is no client secret, neither
+  (ADR 0027). Kleia is a public client: there is no client secret, neither
   in the form nor sent to Microsoft. The account's address is the one
   Microsoft Graph reports, the mail address of the profile or else its user
   principal name, never typed.

@@ -58,7 +58,7 @@ var messageIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 // summaryHeaders are the headers a listing reads.
 var summaryHeaders = []string{"From", "Subject", "Date"}
 
-// replyHeaders are the headers a reply reads (ADR 0019).
+// replyHeaders are the headers a reply reads (ADR 0026).
 var replyHeaders = []string{"From", "Subject", "Date", "Message-ID", "In-Reply-To", "References"}
 
 func limitOf(n int) (int, error) {

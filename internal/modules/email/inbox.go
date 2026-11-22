@@ -27,13 +27,13 @@ type Deps struct {
 	Check map[string]CheckFunc
 	// OpenSentFolder opens the Sent folder of an account's mailbox, by
 	// account kind, with the fallback name used when the server marks no
-	// mailbox \Sent (ADR 0017).
+	// mailbox \Sent (ADR 0024).
 	OpenSentFolder map[string]func(acc Account, fallback string) (SentFolder, error)
 	// Connect signs an account in from the settings, by account kind (ADR
-	// 0021): it returns the identities the provider reports.
+	// 0028): it returns the identities the provider reports.
 	Connect map[string]ConnectFunc
 	// Available tells whether a kind can be used on this computer, by
-	// account kind (a mail app, ADR 0022); a kind absent is available. It
+	// account kind (a mail app, ADR 0029); a kind absent is available. It
 	// never reaches the app.
 	Available map[string]func() bool
 }
@@ -59,7 +59,7 @@ var (
 	ErrInvalidRef = errors.New("email: invalid message reference")
 )
 
-// Ref is the reference of a message across accounts (ADR 0012):
+// Ref is the reference of a message across accounts (ADR 0019):
 // "<account>.<stamp>:<id>" for an account added from the settings, which
 // carries a stamp, "<account>:<id>" for one written by hand.
 func Ref(account, stamp string, id MessageID) string {
@@ -235,7 +235,7 @@ func (in *Inbox) Search(ctx context.Context, accountID string, q SearchQuery) (P
 
 // Get reads one message by its reference. A reference whose stamp is not
 // the account's names an earlier account of the same id: it is an unknown
-// account (ADR 0012).
+// account (ADR 0019).
 func (in *Inbox) Get(ctx context.Context, ref string) (Message, error) {
 	a, id, err := in.resolve(ref)
 	if err != nil {

@@ -355,6 +355,41 @@ func TestUntrustedMarkedByCommand(t *testing.T) {
 	}
 }
 
+// A handler can raise the untrusted mark of one result, never lower it.
+func TestHandlerCanOnlyRaiseTheUntrustedMark(t *testing.T) {
+	e := newEnv(t, command.Deps{}, "*", "auto")
+	output := func(h *commandtest.Handler, external bool) *commandtest.Handler {
+		h.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+			return command.Output{Text: "content", External: external}, nil
+		}
+		return h
+	}
+	cases := []struct {
+		name     string
+		trust    command.Trust
+		external bool
+		want     bool
+	}{
+		{"files.read", command.Trusted, true, true},
+		{"files.list", command.Trusted, false, false},
+		{"email.read", command.Untrusted, false, true},
+		{"web.fetch", command.Untrusted, true, true},
+	}
+	for _, c := range cases {
+		cmd := e.wrap(t, output(e.handler(c.name, command.ReadOnly, c.trust), c.external))
+		if res := execute(t, cmd, inv(), `{"path":"a"}`); res.Untrusted != c.want {
+			t.Errorf("%s: untrusted = %v, want %v", c.name, res.Untrusted, c.want)
+		}
+	}
+	failing := e.handler("files.fail", command.ReadOnly, command.Trusted)
+	failing.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+		return command.Output{External: true}, errors.New("unreadable")
+	}
+	if res := execute(t, e.wrap(t, failing), inv(), `{"path":"a"}`); res.Untrusted || res.Status != command.StatusFailed {
+		t.Errorf("a failed call carries no content: %+v", res)
+	}
+}
+
 func TestJournalFailureIsReported(t *testing.T) {
 	e := newEnv(t, command.Deps{}, "*", "auto")
 	e.journal.Err = errors.New("base verrouillée")
@@ -376,7 +411,7 @@ func TestDebugDetail(t *testing.T) {
 	}
 }
 
-// sha is the journal's digest of canonical arguments (ADR 0018).
+// sha is the journal's digest of canonical arguments (ADR 0025).
 func sha(canonical string) string {
 	sum := sha256.Sum256([]byte(canonical))
 	return "sha256:" + hex.EncodeToString(sum[:])
@@ -406,7 +441,7 @@ func TestArgsDigestIsASHA256(t *testing.T) {
 
 // TestWarningsAreJournaledAsCodes: a successful call's warnings reach the
 // journal, codes only; anything else is replaced, and a failed call keeps
-// none (ADR 0018). The model is not told them by the core.
+// none (ADR 0025). The model is not told them by the core.
 func TestWarningsAreJournaledAsCodes(t *testing.T) {
 	e := newEnv(t, command.Deps{}, "*", "auto")
 	h := commandtest.NewHandler("notes.read")
@@ -444,5 +479,25 @@ func TestWarningsAreJournaledAsCodes(t *testing.T) {
 func TestNewCoreRequiresDependencies(t *testing.T) {
 	if _, err := command.NewCore(command.Deps{}); err == nil {
 		t.Error("cœur sans Approver ni Journal accepté")
+	}
+}
+
+// The view data of a result is never journaled (ADR 0011), not even in
+// debug mode.
+func TestJournalNeverRecordsViewData(t *testing.T) {
+	for _, debug := range []bool{false, true} {
+		e := newEnv(t, command.Deps{Debug: debug}, "*", "auto")
+		h := e.handler("websearch.search", command.ReadOnly, command.Untrusted)
+		h.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+			return command.Output{Text: "1. First", Data: json.RawMessage(`{"results":[{"title":"Hidden view title"}]}`)}, nil
+		}
+		res := execute(t, e.wrap(t, h), inv(), `{"path":"a"}`)
+		if len(res.Output.Data) == 0 {
+			t.Fatal("the result lost its view data")
+		}
+		entry := e.lastEntry(t)
+		if strings.Contains(string(entry.Detail), "Hidden view title") {
+			t.Errorf("debug = %v: the journal records the view data: %s", debug, entry.Detail)
+		}
 	}
 }

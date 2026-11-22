@@ -17,7 +17,7 @@ import (
 )
 
 // InvalidWarning replaces, in the journal, a handler's warning that is not a
-// code (ADR 0018).
+// code (ADR 0025).
 const InvalidWarning = "command.invalid_warning"
 
 // warningCode is the form of a warning: "<module>.<code>", lowercase.
@@ -30,12 +30,13 @@ var warningCode = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`)
 //  3. résolution de la permission (contamination comprise) ;
 //  4. interdit : refus immédiat ;
 //  5. preparation: a handler that implements Preparer completes its
-//     arguments, which are revalidated (ADR 0014);
+//     arguments, which are revalidated (ADR 0021);
 //  6. à confirmer : appel de l'Approver, arguments modifiés revalidés,
-//     fixed arguments unchanged (Spec.Fixed, ADR 0016) ;
+//     fixed arguments unchanged (Spec.Fixed, ADR 0023) ;
 //  7. exécution du handler, avec délai maximum et annulation transmise ;
 //  8. journal, quelle que soit l'issue ;
-//  9. marquage du résultat non fiable, par la Command.
+//  9. marquage du résultat non fiable, par la Command ; le handler peut
+//     seulement le relever (Output.External).
 //
 // Le Result décrit toujours l'issue à renvoyer au modèle : un refus, un échec
 // ou un dépassement de délai ne sont pas des erreurs. L'erreur n'est non nulle
@@ -53,8 +54,9 @@ func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMess
 	if jerr := run.record(ctx, res); jerr != nil {
 		err = errors.Join(err, jerr)
 	}
-	// 9. Marquage du résultat non fiable.
-	res.Untrusted = run.ran && c.effects.Output == Untrusted
+	// 9. Marquage du résultat non fiable. Le handler peut seulement relever
+	// la marque (Output.External), jamais l'abaisser (ADR 0012).
+	res.Untrusted = run.ran && (c.effects.Output == Untrusted || res.Output.External)
 	if run.ran && run.edited {
 		res.Edited = editedNote(run.args, run.proposed, c.spec.Fixed)
 	}
@@ -321,7 +323,7 @@ func outcome(s Status, ran bool) ports.Outcome {
 	}
 }
 
-// digest is what the journal keeps of the executed arguments (ADR 0018):
+// digest is what the journal keeps of the executed arguments (ADR 0025):
 // "sha256:" and the hex SHA-256 of their canonical JSON (compact, keys
 // sorted), never their content.
 func digest(args json.RawMessage) string {
@@ -330,7 +332,7 @@ func digest(args json.RawMessage) string {
 }
 
 // warnings are the handler's warnings as the journal keeps them: codes only,
-// anything else replaced by InvalidWarning (ADR 0018).
+// anything else replaced by InvalidWarning (ADR 0025).
 func warnings(in []string) []string {
 	if len(in) == 0 {
 		return nil

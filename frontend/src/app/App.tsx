@@ -1,5 +1,5 @@
-import { CircleDollarSign, LifeBuoy } from 'lucide-react'
-import { useCallback, useState, type ReactNode } from 'react'
+import { CircleDollarSign, FileText, LifeBuoy } from 'lucide-react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import {
   ConversationList,
   ConversationSearch,
@@ -8,13 +8,16 @@ import {
   setPinned,
   useConversations,
 } from '@/features/conversations'
-import { ChatView } from '@/features/chat'
+import { ChatView, type ToolCall } from '@/features/chat'
 import { CostsPanel, useMonthCost } from '@/features/costs'
-import { InboxPanel } from '@/features/email'
+import { FilePreviewPanel, fileName, fileResultViews } from '@/features/files'
 import { HelpPanel, parseHelpTarget } from '@/features/help'
 import { ModelHeader } from '@/features/models'
+import { NotesPanel, noteResultViews, type LeaveGuard, type NoteRequest } from '@/features/notes'
 import { Notifications, type NotificationEntry } from '@/features/notifications'
 import { SettingsView, useLanguagePreference } from '@/features/settings'
+import { SkillsSection, skillResultViews, useEnabledSkills } from '@/features/skills'
+import { TasksPanel, taskResultViews } from '@/features/tasks'
 import { Validations } from '@/features/validation'
 import { useTranslation } from '@/shared/i18n'
 import { useSystemTheme } from '@/shared/ui/theme'
@@ -23,6 +26,12 @@ import { TooltipProvider } from '@/shared/ui/tooltip'
 import { Shell } from './shell/Shell'
 import { SidePanel } from './shell/SidePanel'
 import { MODULE_ICONS, Sidebar, type SidebarView } from './shell/Sidebar'
+import { renderModuleExtra } from './moduleExtras'
+import { MODULE_PANELS } from './modulePanels'
+import { renderToolResult } from './toolResults'
+
+/** A view of the right panel: one opened from the sidebar, or a file preview. */
+type PanelView = SidebarView | { kind: 'file'; path: string }
 
 function Empty() {
   const { t } = useTranslation()
@@ -33,10 +42,12 @@ export function App() {
   useLanguagePreference()
   useSystemTheme()
   const { t } = useTranslation()
-  const [view, setView] = useState<SidebarView | undefined>({ kind: 'help' })
-  const [lastView, setLastView] = useState<SidebarView>({ kind: 'help' })
+  const [view, setView] = useState<PanelView | undefined>({ kind: 'help' })
+  const [lastView, setLastView] = useState<PanelView>({ kind: 'help' })
   const { conversations } = useConversations()
   const monthCost = useMonthCost()
+  // The enabled skills, offered by "/" in the composer (E18-8).
+  const enabledSkills = useEnabledSkills()
   const [activeId, setActive] = useState<string | undefined>(undefined)
   // The central area shows the chat, or the settings.
   const [screen, setScreen] = useState<'chat' | 'settings'>('chat')
@@ -47,6 +58,29 @@ export function App() {
     setScreen('chat')
   }, [])
   const active = conversations.find((c) => c.id === activeId)
+  // The notes panel guards its unsaved changes: the panel is closed or
+  // replaced only once the user agreed (E8-7).
+  const [notesGuard, setGuard] = useState<LeaveGuard | undefined>(undefined)
+  const setNotesGuard = useCallback((guard: LeaveGuard | undefined) => {
+    setGuard(() => guard)
+  }, [])
+  const show = useCallback(
+    (next: PanelView | undefined) => {
+      const apply = () => {
+        setView(next)
+        if (next !== undefined) {
+          setLastView(next)
+        }
+      }
+      if (notesGuard === undefined) {
+        apply()
+      } else {
+        notesGuard(apply)
+      }
+    },
+    [notesGuard],
+  )
+  const [noteRequest, setNoteRequest] = useState<NoteRequest | undefined>(undefined)
   const report = (error: unknown) => {
     console.error('conversations:', error)
   }
@@ -58,12 +92,10 @@ export function App() {
       } else if (entry.view === 'settings') {
         setScreen('settings')
       } else if (entry.view === 'costs') {
-        const view: SidebarView = { kind: 'costs' }
-        setView(view)
-        setLastView(view)
+        show({ kind: 'costs' })
       }
     },
-    [setActiveId],
+    [setActiveId, show],
   )
 
   const createConversationId = useCallback(() => createConversation().then((c) => c.id), [])
@@ -85,20 +117,53 @@ export function App() {
       .catch(report)
   }
 
+  // Dedicated views of the tool results in the thread (E8-3); a file found
+  // opens its preview in the side panel, the tasks show their live state
+  // (E8-5), a note opens in the notes panel (E8-7), which guards its own
+  // unsaved changes.
+  const resultViews = useMemo(
+    () => ({
+      ...fileResultViews({
+        onOpen: (path) => {
+          show({ kind: 'file', path })
+        },
+      }),
+      // The web search results (E9-3, ADR 0011) need the query of the call.
+      'websearch.search': (_data: unknown, call: ToolCall) => renderToolResult(call),
+      ...taskResultViews(),
+      // Which skill a load used (E18-8).
+      ...skillResultViews(),
+      ...noteResultViews({
+        onOpen: (id) => {
+          setNoteRequest((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }))
+          const next: PanelView = { kind: 'module', id: 'notes' }
+          setView(next)
+          setLastView(next)
+        },
+      }),
+    }),
+    [show],
+  )
+
   const open = (next: SidebarView) => {
     if (next.kind === 'settings') {
       setSettingsModule(undefined)
       setScreen('settings')
       return
     }
-    setView(next)
-    setLastView(next)
+    if (next.kind === 'module' && next.id === 'notes') {
+      if (view?.kind === 'module' && view.id === 'notes') {
+        return
+      }
+      setNoteRequest(undefined)
+    }
+    show(next)
   }
 
   let panel: ReactNode
   if (view !== undefined) {
     const close = () => {
-      setView(undefined)
+      show(undefined)
     }
     switch (view.kind) {
       case 'help':
@@ -114,16 +179,23 @@ export function App() {
       case 'module':
         panel = (
           <SidePanel icon={MODULE_ICONS[view.id]} title={t(`shell.module.${view.id}`)} onClose={close}>
-            {view.id === 'emails' ? (
-              <InboxPanel
-                onOpenSettings={() => {
-                  setSettingsModule('email')
-                  setScreen('settings')
-                }}
-              />
-            ) : (
-              <Empty />
-            )}
+            {MODULE_PANELS[view.id]?.({
+              onOpenConversation: setActiveId,
+              onOpenSettings: () => {
+                open({ kind: 'settings' })
+              },
+              onOpenModuleSettings: (moduleId) => {
+                setSettingsModule(moduleId)
+                setScreen('settings')
+              },
+            }) ??
+              (view.id === 'tasks' ? (
+                <TasksPanel />
+              ) : view.id === 'notes' ? (
+                <NotesPanel request={noteRequest} onGuardChange={setNotesGuard} />
+              ) : (
+                <Empty />
+              ))}
           </SidePanel>
         )
         break
@@ -131,6 +203,13 @@ export function App() {
         panel = (
           <SidePanel icon={<CircleDollarSign aria-hidden />} title={t('shell.costs')} onClose={close}>
             <CostsPanel />
+          </SidePanel>
+        )
+        break
+      case 'file':
+        panel = (
+          <SidePanel icon={<FileText aria-hidden />} title={fileName(view.path)} onClose={close}>
+            <FilePreviewPanel key={view.path} path={view.path} />
           </SidePanel>
         )
         break
@@ -146,7 +225,7 @@ export function App() {
           <Sidebar
             pendingValidations={0}
             {...(monthCost === undefined ? {} : { monthCost })}
-            active={screen === 'settings' ? { kind: 'settings' } : view}
+            active={screen === 'settings' ? { kind: 'settings' } : view?.kind === 'file' ? undefined : view}
             onNewConversation={newConversation}
             search={<ConversationSearch onOpen={setActiveId} />}
             bell={
@@ -194,6 +273,8 @@ export function App() {
         {screen === 'settings' ? (
           <SettingsView
             key={settingsModule ?? ''}
+            renderModuleExtra={renderModuleExtra}
+            renderSkills={() => <SkillsSection />}
             {...(settingsModule === undefined ? {} : { initialSection: 'modules', initialModule: settingsModule })}
           />
         ) : (
@@ -201,6 +282,8 @@ export function App() {
             conversationId={activeId}
             createConversation={createConversationId}
             onConversationCreated={setActiveId}
+            resultViews={resultViews}
+            skills={enabledSkills}
             onShowSources={() => {
               open({ kind: 'help', target: 'contenu-externe' })
             }}

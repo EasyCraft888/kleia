@@ -6,6 +6,7 @@ package session
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -13,7 +14,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/domain/skill"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -57,6 +60,10 @@ type Deps struct {
 	Tools  agent.Tools // optional
 	Sink   agent.Sink  // events to the interface; optional
 	System string
+	// Skills are the user's skills (E18, optional): the enabled ones are
+	// listed in the system prompt at each message, and the skills.load tool
+	// is offered only while one is enabled.
+	Skills ports.SkillStore
 	// Changed is called once a conversation and its usage have been saved
 	// (list and costs refresh).
 	Changed func(ports.ConversationID)
@@ -103,6 +110,13 @@ func Title(text string) string {
 // error with a code). A conversation already running is refused with
 // errcode.AgentBusy.
 func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text string) (<-chan error, error) {
+	return m.StartWithSkill(ctx, id, text, "")
+}
+
+// StartWithSkill is Start with a skill the user invoked from the composer
+// (E18-8): unless skill is "", skills.load runs for that skill before the
+// model is called, the user as the caller, through the security core.
+func (m *Manager) StartWithSkill(ctx context.Context, id ports.ConversationID, text, skillName string) (<-chan error, error) {
 	if strings.TrimSpace(text) == "" {
 		return nil, fmt.Errorf("session : %w", errcode.New(errcode.CommandInvalidArguments))
 	}
@@ -134,7 +148,7 @@ func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text strin
 	done := make(chan error, 1)
 	go func() {
 		defer cancel()
-		err := m.run(runCtx, &conv, llm, model, text)
+		err := m.run(runCtx, &conv, llm, model, text, skillName)
 		m.mu.Lock()
 		delete(m.running, id)
 		m.mu.Unlock()
@@ -158,18 +172,27 @@ func (m *Manager) model(conv *ports.Conversation) (Model, error) {
 	return def, nil
 }
 
-func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, text string) error {
+func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, text, skillName string) error {
 	first := len(conv.Messages)
 	hub := agent.NewHub(func(id ports.ConversationID, e agent.Event) {
 		if m.d.Sink != nil {
 			m.d.Sink(id, e)
 		}
 	})
-	a, err := agent.New(llm, m.d.Tools, agent.Config{Model: model.Model, System: m.d.System}, agent.WithHub(hub))
+	system, tools, index := m.skills(ctx)
+	a, err := agent.New(llm, tools, agent.Config{Model: model.Model, System: system, SkillTokens: skill.Tokens(index)}, agent.WithHub(hub))
 	if err != nil {
 		return fmt.Errorf("session : %w", err)
 	}
-	sendErr := a.Send(ctx, conv, text)
+	var preload []ports.ToolCall
+	if skillName != "" {
+		args, err := json.Marshal(map[string]string{"name": skillName})
+		if err != nil {
+			return fmt.Errorf("session : %w", err)
+		}
+		preload = append(preload, ports.ToolCall{ID: "skill-" + skillName, Name: skill.LoadTool, Args: args})
+	}
+	sendErr := a.SendWith(ctx, conv, text, preload...)
 	calls := m.price(conv, first, model)
 	// The conversation is saved whatever the outcome: the user's message and
 	// the partial answer are kept.
@@ -195,6 +218,52 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	}
 	m.d.Changed(conv.ID)
 	return sendErr
+}
+
+// skills returns the system prompt and the tools of a message: the index of
+// the enabled skills is added to the prompt; with none (or no readable
+// store), the prompt is unchanged and skills.load is not offered.
+func (m *Manager) skills(ctx context.Context) (system string, tools agent.Tools, index string) {
+	if m.d.Skills == nil {
+		return m.d.System, m.d.Tools, ""
+	}
+	list, err := m.d.Skills.List(ctx)
+	if err != nil {
+		list = nil
+	}
+	index = skill.Index(list)
+	if index == "" && m.d.Tools != nil {
+		return m.d.System, without{m.d.Tools, skill.LoadTool}, ""
+	}
+	return skill.WithIndex(m.d.System, list), m.d.Tools, index
+}
+
+// without hides one tool: it is neither offered to the model nor run.
+type without struct {
+	tools agent.Tools
+	name  string
+}
+
+func (w without) Tools() []ports.ToolSpec {
+	all := w.tools.Tools()
+	out := make([]ports.ToolSpec, 0, len(all))
+	for _, t := range all {
+		if t.Name != w.name {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func (w without) Execute(ctx context.Context, inv command.Invocation, call ports.ToolCall) (command.Result, error) {
+	if call.Name == w.name {
+		return command.Result{Status: command.StatusUnknownTool, Decision: ports.DecisionNone, Note: "outil inconnu : " + call.Name}, nil
+	}
+	res, err := w.tools.Execute(ctx, inv, call)
+	if err != nil {
+		return res, fmt.Errorf("session : %w", err)
+	}
+	return res, nil
 }
 
 // Cancel stops the running request of a conversation, immediately. It

@@ -60,8 +60,8 @@ Les niveaux se règlent outil par outil (`files.delete`) ou par famille
 When an action waits for you, a dialog opens over the window:
 
 - **the action in plain words** ("Send an email to Julien Morel", "Delete 5
-  files (1.8 GB)"), then who asks for it: the assistant, or a plugin it
-  called;
+  files (1.8 GB)", "Move draft.md to archive/draft.md"), then who asks for
+  it: the assistant, or a plugin it called;
 - **why you are asked**: the tool is set to "Ask" in your settings, or the
   conversation contains external content;
 - **what will be done**: an email draft you can edit, the list of files,

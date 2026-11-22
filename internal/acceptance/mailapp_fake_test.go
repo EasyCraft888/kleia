@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// appleMailFake is Apple Mail as the scenarios fake it (E10-9, ADR 0022):
+// appleMailFake is Apple Mail as the scenarios fake it (E10-9, ADR 0029):
 // whether it is installed, whether macOS lets Kleia control it, its
 // accounts and their inboxes. Kleia reaches it only through the automation
 // bridge of mailapp_seam_test.go, which turns every script run into one of
@@ -40,7 +40,7 @@ type appleMailFake struct {
 }
 
 // appleSearchWindow is how many of the most recent messages of a mailbox a
-// search scans (ADR 0022).
+// search scans (ADR 0029).
 const appleSearchWindow = 500
 
 // appleAccount is an account of Apple Mail: id() is its stable UUID, name
@@ -217,7 +217,7 @@ func (m *appleMailFake) snapshot() (runs []appleRun, sent []appleOutgoing) {
 // Kleia's side: what the bridge does for each script.
 
 // Record notes a script run with its JSON argument. The argument must be
-// JSON: a script is never given script text (ADR 0022).
+// JSON: a script is never given script text (ADR 0029).
 func (m *appleMailFake) Record(script string, in json.RawMessage) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

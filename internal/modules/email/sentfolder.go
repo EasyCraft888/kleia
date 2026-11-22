@@ -6,7 +6,7 @@ import (
 )
 
 // SentFolder saves the sender's own copy of a sent email in an account's
-// Sent folder. It is the only port that writes to a mailbox (ADR 0017):
+// Sent folder. It is the only port that writes to a mailbox (ADR 0024):
 // Mailbox only looks.
 type SentFolder interface {
 	// Save appends msg, marked as read, to the Sent folder: the mailbox the

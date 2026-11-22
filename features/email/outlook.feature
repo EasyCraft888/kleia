@@ -3,7 +3,7 @@
 Feature: Reading and sending from an Outlook account
   An Outlook or Microsoft 365 account reaches its mail through Microsoft
   Graph, signed in with OAuth 2.0 on the Microsoft identity platform (ADR
-  0020). The same tools (email.list, email.search, email.read, email.send),
+  0027). The same tools (email.list, email.search, email.read, email.send),
   the same email panel and the same approval window work on it unchanged,
   beside the other accounts. Kleia only looks: it never changes an Outlook
   mailbox (no read mark, no move, no deletion) and never downloads an

@@ -10,7 +10,7 @@ import (
 )
 
 // ReplyLookupTimeout bounds the one read of the original's headers that
-// email.send makes, before the approval, for a reply (ADR 0019).
+// email.send makes, before the approval, for a reply (ADR 0026).
 const ReplyLookupTimeout = 15 * time.Second
 
 // MaxReferences is the most ids a reply's References header holds: the

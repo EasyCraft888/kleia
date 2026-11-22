@@ -61,6 +61,58 @@
       "not_found": "Cette question n'est plus en attente.",
       "invalid_answer": "La réponse est invalide : vérifiez les champs signalés."
     },
+    "memory": {
+      "not_found": "Ce souvenir n'existe plus."
+    },
+    "files": {
+      "no_folder": "Aucun dossier n’est autorisé. Autorisez des dossiers dans les réglages.",
+      "outside_folders": "Ce fichier est en dehors des dossiers que vous avez autorisés.",
+      "protected_zone": "Ce fichier est dans les dossiers de Kleia et ne peut pas être ouvert.",
+      "not_found": "Ce fichier n’existe plus.",
+      "not_text": "Seuls les fichiers texte peuvent être prévisualisés."
+    },
+    "tasks": {
+      "not_found": "Cette tâche n’existe plus.",
+      "invalid": "Cette tâche est invalide : vérifiez son titre, son échéance et sa priorité."
+    },
+    "notes": {
+      "not_found": "Cette note n’existe plus.",
+      "invalid": "Cette note est invalide : donnez-lui un titre, sur une ligne.",
+      "conflict": "Cette note a changé depuis que vous l’avez ouverte : votre texte n’est pas enregistré."
+    },
+    "mcp": {
+      "start_failed": "Le serveur « {{id}} » n’a pas pu démarrer : vérifiez sa commande et ses secrets.",
+      "handshake_failed": "Le serveur « {{id}} » n’a pas répondu comme un serveur MCP : vérifiez son adresse ou sa commande.",
+      "crashed": "Le serveur « {{id}} » s’est arrêté. Kleia le redémarre sous peu.",
+      "invalid_schema": "L’outil « {{tool}} » décrit ses arguments d’une manière que Kleia ne gère pas : il n’est pas proposé à l’assistant.",
+      "name_collision": "Le nom « {{tool}} » est déjà pris : cet outil n’est pas proposé à l’assistant.",
+      "invalid_tool_name": "Le serveur propose un outil sans nom.",
+      "invalid_server": "Le serveur est invalide : vérifiez le champ {{field}}.",
+      "duplicate_server": "Un serveur a déjà l’identifiant « {{id}} ».",
+      "unknown_server": "Le serveur « {{id}} » n’existe plus.",
+      "missing_secret": "Le secret « {{name}} » n’a pas de valeur."
+    },
+    "knowledge": {
+      "runtime_missing": "Cette version de Kleia n'a pas de moteur de recherche local. Choisissez un fournisseur pour les embeddings, ou utilisez une version officielle.",
+      "model_download_failed": "Le modèle de recherche n'a pas pu être téléchargé. Vérifiez votre connexion et réessayez.",
+      "embedder_unavailable": "Le moteur d'embeddings ne répond pas. Réessayez dans un instant.",
+      "embedder_unauthorized": "Le fournisseur d'embeddings a refusé la clé d'API.",
+      "embedder_rate_limited": "La limite de requêtes du fournisseur d'embeddings est atteinte. Réessayez plus tard.",
+      "invalid_source": "« {{path}} » n'est pas le chemin complet d'un fichier ou d'un dossier.",
+      "invalid_embedder": "Indiquez le modèle du fournisseur et la taille de ses vecteurs."
+    },
+    "skills": {
+      "not_found": "Le skill « {{name}} » n’existe plus.",
+      "duplicate": "Un skill s’appelle déjà « {{name}} ».",
+      "invalid_name": "« {{name}} » n’est pas un nom de skill valide : utilisez de 1 à 64 lettres minuscules, chiffres et tirets.",
+      "missing_manifest": "Ce n’est pas un skill : il n’a pas de fichier SKILL.md à sa racine.",
+      "invalid_manifest": "Le skill est invalide : vérifiez son champ {{field}}.",
+      "invalid_file": "Le fichier « {{path}} » ne peut pas faire partie d’un skill : seuls les fichiers texte (.md, .txt, .json, .yaml, .yml, .csv, .tsv) sont acceptés.",
+      "too_large": "Le skill est trop volumineux (limite {{limit}} dépassée).",
+      "disabled": "Le skill « {{name}} » est désactivé.",
+      "unknown_resource": "Le skill « {{name}} » n’a pas de fichier « {{path}} ».",
+      "context_exceeded": "Le skill « {{name}} » demande environ {{tokens}} tokens, plus que les {{remaining}} qui restent dans le contexte du modèle : il n’a pas été chargé."
+    },
     "email": {
       "no_account": "Aucun compte e-mail n’est configuré.",
       "unknown_account": "Le compte e-mail « {{account}} » n’est pas configuré.",
@@ -159,7 +211,13 @@
       "usage": "Consommation de cette réponse",
       "calls_one": "{{count}} appel au modèle",
       "calls_other": "{{count}} appels au modèle",
-      "call": "Appel {{n}} : {{line}}"
+      "call": "Appel {{n}} : {{line}}",
+      "skills": "~{{tokens}} tokens de skills"
+    },
+    "skills": {
+      "menu": "Skills",
+      "chip": "Skill {{name}}",
+      "remove": "Retirer le skill {{name}}"
     }
   },
   "tool": {
@@ -202,6 +260,10 @@
       "files": {
         "delete_one": "Supprimer {{count}} fichier ({{size}})",
         "delete_other": "Supprimer {{count}} fichiers ({{size}})",
+        "deleteUnsized_one": "Supprimer {{count}} fichier",
+        "deleteUnsized_other": "Supprimer {{count}} fichiers",
+        "create": "Créer le fichier {{path}}",
+        "move": "Déplacer {{from}} vers {{to}}",
         "write": "Écrire le fichier {{path}}"
       }
     },
@@ -213,15 +275,9 @@
       "contaminated": "Cette conversation contient du contenu extérieur : toutes les actions demandent votre validation."
     },
     "arguments": "Arguments",
-    "from": "De",
     "to": "À",
-    "cc": "Cc",
-    "bcc": "Cci",
-    "recipientsHint": "Séparez les adresses par une virgule ou un point-virgule.",
-    "noRecipient": "L'email n'a aucun destinataire : ajoutez au moins une adresse.",
     "subject": "Objet",
     "body": "Message",
-    "replyTo": "En réponse à {{original}}",
     "files": "Fichiers",
     "uncheckToKeep": "décochez pour conserver",
     "scope": "Portée",
@@ -242,7 +298,13 @@
       }
     },
     "kept_one": "{{count}} fichier conservé",
-    "kept_other": "{{count}} fichiers conservés"
+    "kept_other": "{{count}} fichiers conservés",
+    "from": "De",
+    "cc": "Cc",
+    "bcc": "Cci",
+    "recipientsHint": "Séparez les adresses par une virgule ou un point-virgule.",
+    "noRecipient": "L'email n'a aucun destinataire : ajoutez au moins une adresse.",
+    "replyTo": "En réponse à {{original}}"
   },
   "notifications": {
     "title": "Notifications",
@@ -289,7 +351,10 @@
       "folders": "Dossiers autorisés",
       "notifications": "Notifications",
       "budget": "Budget",
-      "modules": "Modules et plugins"
+      "modules": "Modules et plugins",
+      "mcp": "Serveurs MCP",
+      "knowledge": "Recherche sémantique",
+      "skills": "Skills"
     },
     "general": {
       "language": "Langue de l'interface",
@@ -379,6 +444,92 @@
       "cancel": "Annuler",
       "version": "Version {{version}}"
     },
+    "mcp": {
+      "description": "Les serveurs MCP donnent plus d’outils à l’assistant. Leurs outils vous demandent votre accord à chaque appel tant que vous ne changez pas leur règle dans Permissions, et ce qu’ils renvoient contamine la conversation.",
+      "empty": "Aucun serveur MCP pour l’instant.",
+      "add": "Ajouter un serveur",
+      "addTitle": "Ajouter un serveur MCP",
+      "id": "Identifiant",
+      "idHint": "Lettres minuscules, chiffres et « _ » : le préfixe de ses outils (github.search_issues).",
+      "name": "Nom",
+      "transport": "Type",
+      "stdio": "Programme local",
+      "http": "Serveur distant",
+      "command": "Commande",
+      "args": "Arguments",
+      "argsHint": "Un argument par ligne",
+      "url": "Adresse",
+      "env": "Variables d’environnement",
+      "headers": "En-têtes",
+      "variableName": "Nom",
+      "variableValue": "Valeur",
+      "secret": "Secret",
+      "secretHint": "Les valeurs secrètes sont enregistrées dans le trousseau du système, jamais dans la configuration.",
+      "storedSecret": "Enregistré dans le trousseau",
+      "addVariable": "Ajouter une variable",
+      "addHeader": "Ajouter un en-tête",
+      "removeVariable": "Retirer {{name}}",
+      "save": "Ajouter le serveur",
+      "cancel": "Annuler",
+      "enabled": "Activé",
+      "enable": "Activer {{name}}",
+      "remove": "Supprimer {{name}}",
+      "removeTitle": "Supprimer le serveur {{name}} ?",
+      "removeDescription": "Ses outils ne sont plus proposés à l’assistant et ses secrets sont effacés du trousseau.",
+      "confirmRemove": "Supprimer",
+      "remote": "Serveur distant : les arguments de chaque appel et les données qu’ils contiennent quittent votre ordinateur.",
+      "tools": "Outils",
+      "noTools": "Aucun outil",
+      "state": {
+        "disabled": "Désactivé",
+        "starting": "Démarrage",
+        "running": "En marche",
+        "failed": "En échec",
+        "crashed": "Arrêté"
+      }
+    },
+    "knowledge": {
+      "description": "Kleia indexe les fichiers et dossiers que vous choisissez ici, pour que l'assistant puisse y chercher par le sens, pas seulement par mot-clé. Seuls les fichiers texte et Markdown sont lus ; rien d'autre n'est indexé.",
+      "sources": "Fichiers et dossiers indexés",
+      "empty": "Rien n'est encore indexé.",
+      "add": "Ajouter des fichiers ou des dossiers",
+      "remove": "Retirer {{path}}",
+      "missing": "Introuvable",
+      "indexed": "{{files}}, {{passages}}",
+      "files_one": "{{count}} fichier",
+      "files_other": "{{count}} fichiers",
+      "passages_one": "{{count}} passage",
+      "passages_other": "{{count}} passages",
+      "status": "Indexation",
+      "progress": {
+        "idle": "À jour : {{done}} fichiers sur {{files}}.",
+        "indexing": "Indexation : {{done}} fichiers sur {{files}}.",
+        "current": "En cours : {{path}}",
+        "failed": "L'indexation s'est arrêtée."
+      },
+      "model": {
+        "present": "Modèle de recherche téléchargé ({{size}} Mo).",
+        "absent": "Le modèle de recherche ({{size}} Mo) est téléchargé à la première utilisation.",
+        "downloading": "Téléchargement du modèle de recherche : {{percent}} % de {{total}} Mo.",
+        "noRuntime": "Cette version de Kleia n'a pas de moteur de recherche local : choisissez un fournisseur ci-dessous."
+      },
+      "embedder": {
+        "title": "Moteur d'embeddings",
+        "local": "Sur cet ordinateur (recommandé)",
+        "localHint": "Rien ne quitte votre ordinateur.",
+        "provider": "Avec un fournisseur",
+        "noProvider": "Aucun fournisseur compatible : ajoutez OpenAI, OpenRouter, LM Studio ou Ollama dans Fournisseurs de modèles.",
+        "providerLabel": "Fournisseur",
+        "model": "Modèle",
+        "dimensions": "Taille des vecteurs",
+        "remote": "Le contenu de vos fichiers indexés est envoyé à {{provider}}.",
+        "save": "Changer de moteur",
+        "confirmTitle": "Tout indexer à nouveau ?",
+        "confirmDescription": "Les vecteurs de deux moteurs ne se comparent pas : chaque fichier indexé est de nouveau traité par le nouveau moteur. Les recherches trouvent moins de choses en attendant.",
+        "confirm": "Changer et réindexer",
+        "cancel": "Annuler"
+      }
+    },
     "accounts": {
       "title": "Comptes",
       "empty": "Aucun compte pour l’instant.",
@@ -400,67 +551,19 @@
       "removeConsequence": "Son mot de passe est effacé du trousseau du système. Les messages de ce compte cités dans vos conversations ne s’ouvriront plus, même si vous ajoutez à nouveau un compte du même nom."
     }
   },
-  "form": {
-    "error": {
-      "required": "Obligatoire.",
-      "type": "Doit être de type {{type}}.",
-      "minimum": "Doit valoir au moins {{limit}}.",
-      "maximum": "Doit valoir au plus {{limit}}.",
-      "exclusiveMinimum": "Doit être supérieur à {{limit}}.",
-      "exclusiveMaximum": "Doit être inférieur à {{limit}}.",
-      "minLength": "Au moins {{limit}} caractères.",
-      "maxLength": "Au plus {{limit}} caractères.",
-      "pattern": "Ne respecte pas le format attendu.",
-      "format": "{{format}} invalide.",
-      "enum": "Choisissez parmi : {{allowedValues}}.",
-      "minItems": "Au moins {{limit}} éléments.",
-      "maxItems": "Au plus {{limit}} éléments.",
-      "uniqueItems": "Les éléments doivent être uniques.",
-      "additionalProperties": "Champ inconnu {{additionalProperty}}.",
-      "unknown": "Valeur invalide."
-    },
-    "type": {
-      "text": "texte",
-      "number": "nombre",
-      "integer": "nombre",
-      "boolean": "booléen",
-      "choice": "choix",
-      "list": "liste de motifs",
-      "secret": "secret · trousseau",
-      "required": "{{type}} · requis",
-      "unit": "{{type}} · {{unit}}"
-    },
-    "add": "Ajouter…",
-    "addItem": "Ajouter {{value}}",
-    "removeItem": "Retirer {{value}}",
-    "replace": "Remplacer",
-    "secretStored": "Stocké dans le trousseau",
-    "secretLabel": "Nouvelle valeur de {{label}}"
-  },
-  "costs": {
-    "previousMonth": "Mois précédent",
-    "nextMonth": "Mois suivant",
-    "total": "Total du mois",
-    "tokens": "{{tokens}} tokens",
-    "excludesUnpriced": "hors consommation au coût inconnu ({{n}})",
-    "budgetWarning": "{{percent}} du budget mensuel atteint — {{spent}} sur {{limit}}",
-    "budgetExceeded": "Budget mensuel dépassé — {{spent}} sur {{limit}}",
-    "daily": "Coûts par jour",
-    "day": "{{day}} : {{cost}}",
-    "providers": "Par fournisseur",
-    "conversations": "Par conversation",
-    "conversation": "Conversation",
-    "tokensColumn": "Tokens",
-    "cost": "Coût",
-    "topModel": "{{model}} · {{provider}}",
-    "otherModels": "+{{n}}",
-    "otherModelsLabel_one": "et {{count}} autre modèle",
-    "otherModelsLabel_other": "et {{count}} autres modèles",
-    "deleted": "Conversation supprimée",
-    "empty": "Aucune consommation ce mois-ci",
-    "monthCost": "{{amount}} · {{month}}"
-  },
   "modules": {
+    "websearch": {
+      "name": "Recherche web",
+      "fields": {
+        "api_key": "Clé d'API"
+      }
+    },
+    "memory": {
+      "name": "Mémoire"
+    },
+    "knowledge": {
+      "name": "Recherche sémantique"
+    },
     "email": {
       "name": "E-mails",
       "kinds": {
@@ -555,6 +658,213 @@
           "send": "Envoi (SMTP)"
         }
       }
+    }
+  },
+  "form": {
+    "error": {
+      "required": "Obligatoire.",
+      "type": "Doit être de type {{type}}.",
+      "minimum": "Doit valoir au moins {{limit}}.",
+      "maximum": "Doit valoir au plus {{limit}}.",
+      "exclusiveMinimum": "Doit être supérieur à {{limit}}.",
+      "exclusiveMaximum": "Doit être inférieur à {{limit}}.",
+      "minLength": "Au moins {{limit}} caractères.",
+      "maxLength": "Au plus {{limit}} caractères.",
+      "pattern": "Ne respecte pas le format attendu.",
+      "format": "{{format}} invalide.",
+      "enum": "Choisissez parmi : {{allowedValues}}.",
+      "minItems": "Au moins {{limit}} éléments.",
+      "maxItems": "Au plus {{limit}} éléments.",
+      "uniqueItems": "Les éléments doivent être uniques.",
+      "additionalProperties": "Champ inconnu {{additionalProperty}}.",
+      "unknown": "Valeur invalide."
+    },
+    "type": {
+      "text": "texte",
+      "number": "nombre",
+      "integer": "nombre",
+      "boolean": "booléen",
+      "choice": "choix",
+      "list": "liste de motifs",
+      "secret": "secret · trousseau",
+      "required": "{{type}} · requis",
+      "unit": "{{type}} · {{unit}}"
+    },
+    "add": "Ajouter…",
+    "addItem": "Ajouter {{value}}",
+    "removeItem": "Retirer {{value}}",
+    "replace": "Remplacer",
+    "secretStored": "Stocké dans le trousseau",
+    "secretLabel": "Nouvelle valeur de {{label}}"
+  },
+  "costs": {
+    "previousMonth": "Mois précédent",
+    "nextMonth": "Mois suivant",
+    "total": "Total du mois",
+    "tokens": "{{tokens}} tokens",
+    "excludesUnpriced": "hors consommation au coût inconnu ({{n}})",
+    "budgetWarning": "{{percent}} du budget mensuel atteint — {{spent}} sur {{limit}}",
+    "budgetExceeded": "Budget mensuel dépassé — {{spent}} sur {{limit}}",
+    "daily": "Coûts par jour",
+    "day": "{{day}} : {{cost}}",
+    "providers": "Par fournisseur",
+    "conversations": "Par conversation",
+    "conversation": "Conversation",
+    "tokensColumn": "Tokens",
+    "cost": "Coût",
+    "topModel": "{{model}} · {{provider}}",
+    "otherModels": "+{{n}}",
+    "otherModelsLabel_one": "et {{count}} autre modèle",
+    "otherModelsLabel_other": "et {{count}} autres modèles",
+    "deleted": "Conversation supprimée",
+    "empty": "Aucune consommation ce mois-ci",
+    "monthCost": "{{amount}} · {{month}}"
+  },
+  "webSearch": {
+    "results": "Résultats de la recherche web",
+    "noResults": "Aucun résultat pour « {{query}} »",
+    "history": {
+      "list": "Recherches web passées",
+      "off": "La recherche web est désactivée : activez-la dans {{path}}.",
+      "path": "Réglages › Modules et plugins › Recherche web",
+      "openSettings": "Ouvrir les réglages",
+      "empty": "Aucune recherche web pour l'instant."
+    }
+  },
+  "memory": {
+    "title": "Souvenirs enregistrés",
+    "hint": "Faits que Kleia a enregistrés pour s'en souvenir dans les conversations suivantes. Ils sont conservés sur cet ordinateur, mais un souvenir retrouvé par l'assistante est envoyé au modèle avec la conversation.",
+    "empty": "Aucun souvenir enregistré pour le moment.",
+    "savedOn": "Enregistré le {{date}}",
+    "delete": "Supprimer",
+    "deleteOne": "Supprimer le souvenir : {{text}}",
+    "confirm": {
+      "title": "Supprimer ce souvenir ?",
+      "permanent": "La suppression est définitive. Les conversations passées gardent leur texte.",
+      "cancel": "Annuler"
+    }
+  },
+  "files": {
+    "results_one": "{{count}} fichier trouvé",
+    "results_other": "{{count}} fichiers trouvés",
+    "noResults": "Aucun fichier trouvé.",
+    "line": "Ligne {{line}}",
+    "open": "Ouvrir l’aperçu de {{name}}",
+    "previewOf": "Aperçu de {{name}}",
+    "truncated": "Seul le début du fichier est affiché ({{size}} au total).",
+    "downloaded": "Téléchargé · non fiable",
+    "loading": "Chargement de l’aperçu…",
+    "empty": "Ce fichier est vide."
+  },
+  "tasks": {
+    "list": "Tâches",
+    "toggle": "Faite : {{title}}",
+    "delete": "Supprimer « {{title}} »",
+    "overdue": "En retard",
+    "today": "Aujourd’hui",
+    "priority": {
+      "low": "Basse",
+      "normal": "Normale",
+      "high": "Haute"
+    },
+    "priorityLabel": "Priorité",
+    "newTask": "Nouvelle tâche",
+    "newTaskPlaceholder": "Ajouter une tâche…",
+    "due": "Échéance",
+    "add": "Ajouter la tâche",
+    "showDone": "Afficher les tâches faites",
+    "none": "Aucune tâche.",
+    "noneOpen": "Aucune tâche à faire.",
+    "loading": "Chargement des tâches…",
+    "deleted": "Tâche supprimée"
+  },
+  "notes": {
+    "list": "Notes",
+    "search": "Rechercher dans les notes",
+    "searchPlaceholder": "Rechercher…",
+    "new": "Nouvelle note",
+    "none": "Aucune note.",
+    "noResults": "Aucune note ne correspond à « {{query}} ».",
+    "loading": "Chargement des notes…",
+    "back": "Toutes les notes",
+    "open": "Ouvrir « {{title}} »",
+    "openNote": "Ouvrir",
+    "updated": "Modifiée le {{date}}",
+    "title": "Titre",
+    "titlePlaceholder": "Titre de la note",
+    "body": "Texte de la note (Markdown)",
+    "mode": "Affichage",
+    "edit": "Modifier",
+    "preview": "Aperçu",
+    "emptyPreview": "Rien à afficher.",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "unsaved": "Modifications non enregistrées",
+    "results_one": "{{count}} note",
+    "results_other": "{{count}} notes",
+    "discard": {
+      "title": "Abandonner vos modifications ?",
+      "description": "Vos modifications non enregistrées de cette note seront perdues.",
+      "confirm": "Abandonner",
+      "cancel": "Continuer la saisie"
+    },
+    "conflict": {
+      "reload": "Recharger",
+      "keep": "Continuer la saisie"
+    }
+  },
+  "skills": {
+    "hint": "Les skills sont des instructions que vous donnez à Kleia pour un type de tâche : une revue hebdomadaire, une façon d’écrire vos e-mails, un format de compte rendu. L’assistant lit un skill activé quand une demande lui correspond. Un skill ne donne jamais plus de droits à l’assistant : vos permissions s’appliquent toujours.",
+    "empty": {
+      "title": "Aucun skill pour le moment",
+      "body": "Écrivez un skill pour apprendre à Kleia l’une de vos routines, ou importez-en un écrit ailleurs."
+    },
+    "origin": {
+      "created": "Créé",
+      "imported": "Importé",
+      "importedFrom": "Importé depuis {{source}} le {{date}}"
+    },
+    "enable": "Activer le skill {{name}}",
+    "delete": "Supprimer",
+    "deleteOne": "Supprimer le skill {{name}}",
+    "allowedTools": "Outils attendus : {{tools}} (aucune permission accordée)",
+    "confirm": {
+      "title": "Supprimer ce skill ?",
+      "permanent": "Son dossier est supprimé définitivement.",
+      "cancel": "Annuler"
+    },
+    "create": "Créer un skill",
+    "editOne": "Modifier le skill {{name}}",
+    "editor": {
+      "createTitle": "Nouveau skill",
+      "editTitle": "Modifier le skill",
+      "name": "Nom",
+      "nameHint": "Lettres minuscules, chiffres et tirets, par exemple weekly-review.",
+      "description": "Description",
+      "descriptionHint": "Ce que fait le skill et quand l’utiliser : l’assistant décide d’après elle.",
+      "version": "Version (facultative)",
+      "instructions": "Instructions",
+      "files": "Fichiers de ressources",
+      "noFiles": "Aucun fichier. Ajoutez des fichiers texte auxquels les instructions renvoient (modèles, listes).",
+      "addFiles": "Ajouter des fichiers",
+      "removeFile": "Retirer le fichier {{path}}",
+      "cancel": "Annuler",
+      "save": "Enregistrer"
+    },
+    "importOne": "Importer un skill",
+    "import": {
+      "title": "Importer ce skill ?",
+      "from": "Depuis {{source}}",
+      "instructions": "Instructions",
+      "files": "Fichiers",
+      "warning": "Le skill est ajouté désactivé. Lisez ses instructions : une fois activé, elles sont traitées comme un contenu externe, donc les actions qui modifient quelque chose vous sont demandées quand l’assistant l’utilise.",
+      "cancel": "Annuler",
+      "confirm": "Importer"
+    },
+    "loaded": {
+      "skill": "Skill {{name}} utilisé",
+      "resource": "Lecture de {{path}} du skill {{name}}",
+      "imported": "(importé : contenu externe)"
     }
   },
   "email": {

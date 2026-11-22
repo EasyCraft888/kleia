@@ -3,7 +3,7 @@
 Feature: Connecting a classic Outlook account from the settings
   On Windows where classic Outlook is installed, an account can be added
   from the settings, beside the other accounts, as one of the accounts of
-  Outlook (ADR 0021 and 0022). The form explains beforehand that Outlook
+  Outlook (ADR 0028 and 0029). The form explains beforehand that Outlook
   may warn that a program is trying to access it, and that Kleia needs the
   user to allow it; that warning only follows the user's click on "Connect
   to Outlook". Kleia then lists the accounts Outlook reports, with their

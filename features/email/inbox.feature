@@ -7,7 +7,7 @@ Feature: Inbox and reading view
   whether it is unread. Clicking a message reads it by the id the listing
   gave, "<account>:<message>": headers, the description of its attachments,
   and its text or its HTML exactly as sent — the interface renders the HTML
-  sandboxed (ADR 0015). Reading in the panel never marks a message as read.
+  sandboxed (ADR 0022). Reading in the panel never marks a message as read.
 
   What crosses to the interface is data and error codes, never human text:
   an account that does not answer is reported by its code, beside the

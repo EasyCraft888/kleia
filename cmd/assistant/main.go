@@ -7,12 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
-	"sync"
+	"time"
 
 	"github.com/easycraft/kleia"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
+	"github.com/easycraft/kleia/internal/adapters/llamaserver"
+	"github.com/easycraft/kleia/internal/adapters/mcpclient"
+	"github.com/easycraft/kleia/internal/adapters/notesfs"
+	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
@@ -23,6 +28,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
+	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/gmail"
 	"github.com/easycraft/kleia/internal/modules/email/imap"
@@ -30,8 +36,16 @@ import (
 	"github.com/easycraft/kleia/internal/modules/email/oauth"
 	"github.com/easycraft/kleia/internal/modules/email/outlook"
 	"github.com/easycraft/kleia/internal/modules/email/smtp"
+	"github.com/easycraft/kleia/internal/modules/files"
+	"github.com/easycraft/kleia/internal/modules/knowledge"
+	"github.com/easycraft/kleia/internal/modules/memory"
 	"github.com/easycraft/kleia/internal/modules/module"
+	"github.com/easycraft/kleia/internal/modules/notes"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
+	"github.com/easycraft/kleia/internal/modules/skills"
+	"github.com/easycraft/kleia/internal/modules/todo"
+	"github.com/easycraft/kleia/internal/modules/websearch"
+	"github.com/easycraft/kleia/internal/modules/websearch/tavily"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
 )
@@ -41,7 +55,13 @@ const systemPrompt = "You are Kleia, an executive assistant running on the user'
 	"Answer in the user's language, concisely, in Markdown. Use the available tools to act; " +
 	"the user validates sensitive actions."
 
+// webSearchTimeout bounds a request to the web search provider.
+const webSearchTimeout = 30 * time.Second
+
 func main() {
+	// Kleia's executable doubles as the supervisor of the embedded
+	// llama-server: it never returns in that mode.
+	llamaserver.RunSupervisorIfAsked()
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
@@ -109,7 +129,7 @@ func run() error {
 	}
 	secrets := keyring.New()
 	tools := registry.New()
-	// Core tools; the modules (E8) register theirs here the same way.
+	// Core tools, always registered.
 	questions := wails.NewQuestionService(desktop.Emit)
 	askUser, err := core.Wrap(askuser.New(questions))
 	if err != nil {
@@ -118,18 +138,75 @@ func run() error {
 	if err := tools.Register(askUser); err != nil {
 		return fmt.Errorf("tools: %w", err)
 	}
-	// Built-in modules: their tools are registered while the module resolves
-	// enabled, at startup and on every change of the settings; their
-	// accounts are reread on every call.
-	modules := []module.Module{email.Module{}}
-	mail := mailDeps(config.Current, secrets, oauth.NewCache(), desktop.OpenURL)
-	switches := &moduleTools{
-		wrap: core.Wrap, tools: tools, modules: modules,
-		handlers: map[string]func() []command.Handler{email.ID: func() []command.Handler { return email.Tools(mail) }},
+	// Files module (E8): always registered, no settings page yet. The guard
+	// reads the allowed folders of the current settings on each call.
+	filesDeps := filesDeps(config.Current, dirs)
+	if err := registerFiles(core, tools, filesDeps); err != nil {
+		return fmt.Errorf("files: %w", err)
 	}
-	if err := switches.sync(config.Current()); err != nil {
+	// Tasks module (E8): a Markdown file in the data folder, readable and
+	// editable by hand. Its tools and the tasks view share one store; every
+	// change refreshes the views.
+	tasks := todo.NewStore(todo.Deps{
+		Path:    filepath.Join(dirs.Data, todo.FileName),
+		Changed: func() { desktop.Emit(wails.TasksChangedEvent) },
+	})
+	if err := registerTools(core, tools, tasks.Handlers()); err != nil {
+		return fmt.Errorf("tasks: %w", err)
+	}
+	// Notes module (E8-6): Kleia's own Markdown notes, one file per note in
+	// the data folder. The tools only know the NoteStore port; they and the
+	// notes view (E8-7) share one store, and every write of either refreshes
+	// the views.
+	noteStore := notesfs.New(notesfs.Deps{Dir: filepath.Join(dirs.Data, notesfs.FolderName)})
+	notesChanged := func() { desktop.Emit(wails.NotesChangedEvent) }
+	if err := registerTools(core, tools, notes.Handlers(notes.Deps{Store: noteStore, Changed: notesChanged})); err != nil {
+		return fmt.Errorf("notes: %w", err)
+	}
+
+	// Skills (E18, ADR 0017): folders of instructions in the data folder. The
+	// session lists the enabled ones in the system prompt at each message;
+	// skills.load reads one, through the security core.
+	skillStore := skillfs.New(skillfs.Deps{
+		Dir:     filepath.Join(dirs.Data, skillfs.FolderName),
+		Changed: func() { desktop.Emit(wails.SkillsChangedEvent) },
+	})
+	if err := registerTools(core, tools, []command.Handler{skills.New(skillStore)}); err != nil {
+		return fmt.Errorf("skills: %w", err)
+	}
+
+	// Semantic search (E16): the indexer runs in the background until Kleia
+	// stops; a change of the settings asks for a pass at once.
+	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, desktop.EmitData)
+	if err != nil {
 		return err
 	}
+	knowledgeCtx, stopKnowledge := context.WithCancel(ctx)
+	defer func() {
+		stopKnowledge() // the pass in flight stops before the index closes
+		semantic.Close()
+	}()
+	semantic.indexer.Start(knowledgeCtx)
+
+	// Built-in modules: their tools are wrapped once, and registered while
+	// the user's settings enable the module; the email accounts are reread
+	// on every call.
+	mail := mailDeps(config.Current, secrets, oauth.NewCache(), desktop.OpenURL)
+	modules, err := builtinModules(core, tools, secrets, store, mail, semantic.search())
+	if err != nil {
+		return err
+	}
+	if err := modules.Apply(config.Current()); err != nil {
+		return fmt.Errorf("modules: %w", err)
+	}
+	// MCP servers (E8-8): their tools join the registry as "<server>.<tool>",
+	// through the same security core; each server is supervised on its own.
+	mcpServers := mcpclient.New(mcpclient.Deps{
+		Core: core, Registry: tools, Secrets: secrets,
+		Changed: func() { desktop.Emit(wails.MCPChangedEvent) },
+	})
+	mcpServers.Start(ctx, config.Current().MCPServers)
+	defer mcpServers.Stop()
 
 	models := catalog.New(config.Current, secrets)
 	sessions, err := session.New(session.Deps{
@@ -139,6 +216,7 @@ func run() error {
 		Tools:  tools,
 		Sink:   desktop.AgentSink(),
 		System: systemPrompt,
+		Skills: skillStore,
 		Changed: func(ports.ConversationID) {
 			desktop.Emit(wails.ConversationsChangedEvent)
 		},
@@ -155,22 +233,45 @@ func run() error {
 		Costs:         wails.NewCostService(tracker, store, config.Current),
 		// The email panel reads through the module's use case, outside the
 		// security core; with the module disabled it answers email.no_account.
-		Email:         wails.NewEmailService(email.NewInbox(mail)),
+		Email: wails.NewEmailService(email.NewInbox(mail)),
+		// The preview of a file the user clicks: same folder rules as the
+		// module, outside the agent loop.
+		Files: wails.NewFilesService(filesDeps),
+		// The tasks view: direct actions of the user on the task file.
+		Tasks: wails.NewTasksService(tasks),
+		// The notes view: direct actions of the user on the notes folder.
+		Notes: wails.NewNotesService(noteStore, notesChanged),
+		// The MCP servers section: a change starts or stops the server at once.
+		MCP: wails.NewMCPService(config, secrets, mcpServers),
+		// The semantic search section: each change saves and starts a pass.
+		Knowledge: semantic.service(config, desktop.PickFilesAndFolders),
+		// The Skills section: direct actions of the user on the skills folder.
+		Skills:        wails.NewSkillsService(skillStore),
 		Approvals:     approvals,
 		Notifications: center,
-		// The settings are the only way to change the permissions; a change
-		// applies to the security core at once.
-		Questions: questions,
-		Settings: wails.NewSettingsService(config, secrets, func(s ports.Settings) {
+		Questions:     questions,
+		// The memory list is a user action, not a tool call: direct to the
+		// store, not journaled, available while the module is disabled.
+		Memory: wails.NewMemoryService(store),
+		// The web search history is a user action too, read from the saved
+		// conversations; it says whether the module is on, by the single
+		// resolution rule of the modules.
+		WebSearch: wails.NewWebSearchService(store, func() bool {
+			return module.Resolve([]module.Module{manifestOf{websearch.Manifest()}}, config.Current())[0].Enabled
+		}),
+		// The settings are the only way to change the permissions and the
+		// modules; a change applies to the security core and the registry at
+		// once, from the next message.
+		Settings: wails.NewSettingsService(config, semantic.watchKeys(secrets), func(s ports.Settings) {
 			if p, err := corePolicy(s.Permissions); err == nil {
 				core.SetPolicy(p)
 			}
-			// A module switched off loses its tools on the next turn.
-			if err := switches.sync(s); err != nil {
+			if err := modules.Apply(s); err != nil {
 				log.Printf("modules: %v", err)
 			}
+			semantic.settingsSaved(s)
 		}, catalogue{
-			modules:    modules,
+			Catalog:    modules,
 			testers:    map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)},
 			connectors: map[string]module.AccountConnector{email.ID: email.NewAccountConnector(mail)},
 			available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
@@ -182,11 +283,112 @@ func run() error {
 	return nil
 }
 
-// corePolicy is the user's policy plus the defaults of the core tools and
-// of the modules: asking the user a question (ask_user) and reading mail
-// need no validation of their own, unless a rule of the user says otherwise.
+// manifestOf is a module known by its manifest alone.
+type manifestOf struct{ m module.Manifest }
+
+func (x manifestOf) Manifest() module.Manifest { return x.m }
+
+// builtinModules wraps the tools of the built-in modules with the security
+// core, in a catalog that registers them in tools.
+func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.Secrets, memories ports.MemoryStore,
+	mail email.Deps, knowledgeSearch command.Handler,
+) (*builtin.Catalog, error) {
+	provider, err := tavily.New(secrets, tavily.Config{
+		APIKey:     module.SecretRef(websearch.ID, websearch.APIKeyPointer),
+		HTTPClient: &http.Client{Timeout: webSearchTimeout},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("web search: %w", err)
+	}
+	search, err := core.Wrap(websearch.New(provider))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", websearch.Name, err)
+	}
+	remember, err := wrapAll(core, memory.New(memories, time.Now))
+	if err != nil {
+		return nil, err
+	}
+	mailTools, err := wrapAll(core, email.Tools(mail))
+	if err != nil {
+		return nil, err
+	}
+	semantic, err := core.Wrap(knowledgeSearch)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", knowledge.SearchName, err)
+	}
+	return builtin.New(tools,
+		builtin.Module{Manifest: websearch.Manifest(), Commands: []*command.Command{search}},
+		builtin.Module{Manifest: memory.Manifest(), Commands: remember},
+		builtin.Module{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
+		builtin.Module{Manifest: email.Module{}.Manifest(), Commands: mailTools},
+	), nil
+}
+
+// filesDeps are the dependencies of the files module, shared by its tools and
+// the preview of the interface. A file under the user's Downloads folder, or
+// carrying the system's download marker, is external content.
+func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs) files.Deps {
+	var downloads []string
+	if home, err := os.UserHomeDir(); err == nil {
+		downloads = append(downloads, filepath.Join(home, "Downloads"))
+	}
+	return files.Deps{
+		Settings:   settings,
+		Protected:  dirs.Protected(),
+		Downloaded: files.DownloadDetector(downloads...),
+	}
+}
+
+// registerFiles wraps the tools of the files module.
+func registerFiles(core *command.Core, tools *registry.Registry, deps files.Deps) error {
+	return registerTools(core, tools, files.Handlers(deps))
+}
+
+// registerTools wraps the tools of a module and registers them.
+func registerTools(core *command.Core, tools *registry.Registry, handlers []command.Handler) error {
+	cmds, err := wrapAll(core, handlers)
+	if err != nil {
+		return err
+	}
+	if err := tools.Register(cmds...); err != nil {
+		return fmt.Errorf("tools: %w", err)
+	}
+	return nil
+}
+
+// wrapAll wraps handlers by the security core.
+func wrapAll(core *command.Core, handlers []command.Handler) ([]*command.Command, error) {
+	cmds := make([]*command.Command, 0, len(handlers))
+	for _, h := range handlers {
+		cmd, err := core.Wrap(h)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", h.Spec().Name, err)
+		}
+		cmds = append(cmds, cmd)
+	}
+	return cmds, nil
+}
+
+// corePolicy is the user's policy plus the defaults of the core tools, unless
+// a rule of the user says otherwise: asking the user a question (ask_user)
+// needs no validation of its own, nor do saving and searching a memory (in a
+// tainted conversation, a memory save still asks, ADR 0005); in the allowed
+// folders, reading, creating and moving run on their own while deleting asks
+// the user (files.Defaults); every task and note tool runs on its own
+// (todo.Defaults, notes.Defaults), and so do the knowledge search
+// (knowledge.Defaults: read-only, its result still taints the conversation),
+// loading a skill (skills.Defaults) and reading mail (email.DefaultRules).
 func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
-	defaults := append([]ports.PermissionRule{{Pattern: askuser.Name, Level: ports.LevelAuto}}, email.DefaultRules...)
+	defaults := append([]ports.PermissionRule{
+		{Pattern: askuser.Name, Level: ports.LevelAuto},
+		{Pattern: memory.SaveName, Level: ports.LevelAuto},
+		{Pattern: memory.SearchName, Level: ports.LevelAuto},
+	}, files.Defaults()...)
+	defaults = append(defaults, todo.Defaults()...)
+	defaults = append(defaults, notes.Defaults()...)
+	defaults = append(defaults, knowledge.Defaults()...)
+	defaults = append(defaults, skills.Defaults()...)
+	defaults = append(defaults, email.DefaultRules...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)
@@ -197,18 +399,10 @@ func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 // catalogue lists the built-in modules for the settings, with the
 // connection test and the connect step of their accounts.
 type catalogue struct {
-	modules    []module.Module
+	*builtin.Catalog
 	testers    map[string]module.AccountTester
 	connectors map[string]module.AccountConnector
 	available  map[string]func(kind string) bool
-}
-
-func (c catalogue) Manifests() []module.Manifest {
-	out := make([]module.Manifest, 0, len(c.modules))
-	for _, m := range c.modules {
-		out = append(out, m.Manifest())
-	}
-	return out
 }
 
 func (c catalogue) Tester(moduleID string) module.AccountTester {
@@ -220,72 +414,15 @@ func (c catalogue) Connector(moduleID string) module.AccountConnector {
 }
 
 // KindAvailable is whether a kind of the module can be used on this
-// computer (ADR 0022); it never reaches an app.
+// computer (ADR 0029); it never reaches an app.
 func (c catalogue) KindAvailable(moduleID string) func(kind string) bool {
 	return c.available[moduleID]
-}
-
-// moduleTools keeps the tools of the built-in modules registered while the
-// module resolves enabled: registered once when it is switched on, removed
-// when it is switched off.
-type moduleTools struct {
-	wrap     func(command.Handler) (*command.Command, error)
-	tools    *registry.Registry
-	modules  []module.Module
-	handlers map[string]func() []command.Handler // by module id
-
-	mu sync.Mutex
-	on map[string]bool
-}
-
-// sync registers or unregisters each module's tools from the settings.
-func (m *moduleTools) sync(settings ports.Settings) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.on == nil {
-		m.on = map[string]bool{}
-	}
-	for _, st := range module.Resolve(m.modules, settings) {
-		handlers, ok := m.handlers[st.ID]
-		switch {
-		case !ok:
-		case st.Enabled && !m.on[st.ID]:
-			if err := register(m.wrap, m.tools, handlers()); err != nil {
-				m.tools.UnregisterPrefix(st.ID)
-				return err
-			}
-			m.on[st.ID] = true
-		case !st.Enabled && m.on[st.ID]:
-			m.tools.UnregisterPrefix(st.ID)
-			m.on[st.ID] = false
-		}
-		if !st.Enabled && st.Problem != "" {
-			log.Printf("%s", st.Problem)
-		}
-	}
-	return nil
-}
-
-// register wraps the handlers by the security core and registers them.
-func register(wrap func(command.Handler) (*command.Command, error), tools *registry.Registry, handlers []command.Handler) error {
-	cmds := make([]*command.Command, 0, len(handlers))
-	for _, h := range handlers {
-		cmd, err := wrap(h)
-		if err != nil {
-			return fmt.Errorf("tool %s: %w", h.Spec().Name, err)
-		}
-		cmds = append(cmds, cmd)
-	}
-	if err := tools.Register(cmds...); err != nil {
-		return fmt.Errorf("tools: %w", err)
-	}
-	return nil
 }
 
 // mailDeps are the email module's openers, by account kind: the IMAP
 // adapter reads, the SMTP adapter sends; the Gmail and the Outlook adapters
 // do both, their access tokens in the cache, their refresh token in the
-// keychain, signed in in the browser open opens (ADR 0020).
+// keychain, signed in in the browser open opens (ADR 0027).
 func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oauth.Cache, open func(string) error) email.Deps {
 	d := email.Deps{
 		Settings: settings,
@@ -364,7 +501,7 @@ func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oa
 }
 
 // withMailApps adds the kinds of the mail apps installed on the machine,
-// each reached through its bridge (ADR 0022): Apple Mail through
+// each reached through its bridge (ADR 0029): Apple Mail through
 // osascript, classic Outlook through PowerShell. A kind is available where
 // detect finds its app; detecting never asks the app anything.
 func withMailApps(d *email.Deps, bridges map[string]mailapp.Bridge, detect func() map[string]bool) {

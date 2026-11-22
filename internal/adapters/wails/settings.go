@@ -84,7 +84,7 @@ type SettingsService struct {
 	secrets SecretStore
 	applied func(ports.Settings)
 	modules ModuleCatalog
-	// connections are the sign-ins not saved yet (ADR 0021).
+	// connections are the sign-ins not saved yet (ADR 0028).
 	connections *connections
 }
 

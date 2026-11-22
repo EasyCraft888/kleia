@@ -9,10 +9,13 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
+	"github.com/easycraft/kleia/internal/domain/policy"
+	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/mailapp"
 	"github.com/easycraft/kleia/internal/modules/email/mailapp/mailapptest"
 	"github.com/easycraft/kleia/internal/modules/email/oauth"
+	"github.com/easycraft/kleia/internal/modules/memory"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
@@ -22,62 +25,33 @@ func switchedEmail(on bool) ports.Settings {
 	return ports.Settings{Modules: map[string]ports.ModuleConfig{email.ID: {Enabled: on, Config: json.RawMessage(`{}`)}}}
 }
 
-// TestModuleToolsFollowTheSwitch: switching the email module off removes
-// its tools at once, switching it on brings them back, once.
-func TestModuleToolsFollowTheSwitch(t *testing.T) {
+// TestEmailToolsFollowTheSwitch: switching the email module off removes
+// its tools at once, switching it on brings them back.
+func TestEmailToolsFollowTheSwitch(t *testing.T) {
 	env := commandtest.NewEnv(t, command.Deps{})
 	tools := registry.New()
-	built := 0
-	m := &moduleTools{
-		wrap: env.Core.Wrap, tools: tools, modules: []module.Module{email.Module{}},
-		handlers: map[string]func() []command.Handler{email.ID: func() []command.Handler {
-			built++
-			return email.Tools(email.Deps{})
-		}},
+	modules, err := builtinModules(env.Core, tools, emptyKeychain{}, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"))
+	if err != nil {
+		t.Fatal(err)
 	}
 	has := func() bool { return slices.Contains(tools.Names(), email.ToolList) }
-
-	if err := m.sync(switchedEmail(false)); err != nil || has() {
-		t.Fatalf("off at startup: tools %v, err %v", tools.Names(), err)
-	}
-	if err := m.sync(switchedEmail(true)); err != nil || !has() {
-		t.Fatalf("switched on: tools %v, err %v", tools.Names(), err)
-	}
-	// Another change of the settings: no duplicate registration.
-	if err := m.sync(switchedEmail(true)); err != nil || built != 1 {
-		t.Fatalf("saved again: built %d times, err %v", built, err)
-	}
-	if err := m.sync(switchedEmail(false)); err != nil || has() {
-		t.Fatalf("switched off: tools %v, err %v", tools.Names(), err)
-	}
-	if err := m.sync(switchedEmail(true)); err != nil || !has() || built != 2 {
-		t.Fatalf("on again: tools %v, built %d, err %v", tools.Names(), built, err)
-	}
-}
-
-func TestModuleToolsRegistrationFailure(t *testing.T) {
-	env := commandtest.NewEnv(t, command.Deps{})
-	tools := registry.New()
-	m := &moduleTools{
-		wrap: env.Core.Wrap, tools: tools, modules: []module.Module{email.Module{}},
-		handlers: map[string]func() []command.Handler{email.ID: func() []command.Handler {
-			h := commandtest.NewHandler(email.ToolList)
-			return []command.Handler{h, h} // the same name twice
-		}},
-	}
-	if err := m.sync(switchedEmail(true)); err == nil {
-		t.Fatal("a duplicate tool was registered")
-	}
-	if len(tools.Names()) != 0 {
-		t.Errorf("tools left: %v", tools.Names())
+	for _, on := range []bool{false, true, true, false, true} {
+		if err := modules.Apply(switchedEmail(on)); err != nil || has() != on {
+			t.Fatalf("switched %v: tools %v, err %v", on, tools.Names(), err)
+		}
 	}
 }
 
 func TestCatalogue(t *testing.T) {
+	env := commandtest.NewEnv(t, command.Deps{})
+	modules, err := builtinModules(env.Core, registry.New(), emptyKeychain{}, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	tester := email.NewAccountTester(email.Deps{})
-	c := catalogue{modules: []module.Module{email.Module{}}, testers: map[string]module.AccountTester{email.ID: tester}}
-	if got := c.Manifests(); len(got) != 1 || got[0].ID != email.ID {
-		t.Errorf("manifests %+v", got)
+	c := catalogue{Catalog: modules, testers: map[string]module.AccountTester{email.ID: tester}}
+	if !slices.ContainsFunc(c.Manifests(), func(m module.Manifest) bool { return m.ID == email.ID }) {
+		t.Errorf("manifests %+v", c.Manifests())
 	}
 	if c.Tester(email.ID) != tester || c.Tester("notes") != nil {
 		t.Error("testers by module")
@@ -217,5 +191,91 @@ func TestMailAppsAreWiredOnTheBridgeAndTheDetection(t *testing.T) {
 	}
 	if (catalogue{available: map[string]func(string) bool{email.ID: email.KindAvailable(d)}}).KindAvailable(email.ID) == nil {
 		t.Error("the catalogue tells no availability")
+	}
+}
+
+// The core tools are Automatic by default; a rule of the user wins.
+func TestCorePolicyDefaults(t *testing.T) {
+	p, err := corePolicy(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range []string{askuser.Name, memory.SaveName, memory.SearchName} {
+		if got := p.Level(tool).Level; got != ports.LevelAuto {
+			t.Errorf("%s: level %s, want auto by default", tool, got)
+		}
+	}
+	for _, tool := range []string{email.ToolList, email.ToolRead} {
+		if got := p.Level(tool).Level; got != ports.LevelAuto {
+			t.Errorf("%s: level %s, want auto by default", tool, got)
+		}
+	}
+	if got := p.Level(email.ToolSend).Level; got != policy.DefaultLevel {
+		t.Errorf("email.send: level %s, want the default", got)
+	}
+	if got := p.Level("websearch.search").Level; got != policy.DefaultLevel {
+		t.Errorf("websearch.search: level %s, want the default", got)
+	}
+	p, err = corePolicy([]ports.PermissionRule{{Pattern: "memory.*", Level: ports.LevelConfirm}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Level(memory.SaveName).Level; got != ports.LevelConfirm {
+		t.Errorf("memory.save with the user's rule memory.*: level %s, want confirm", got)
+	}
+}
+
+// Only a save that changes what the indexer reads restarts its pass.
+func TestKnowledgeInputsChangeOnlyWithTheirSettings(t *testing.T) {
+	k := &knowledgeEngine{}
+	base := ports.Settings{
+		Providers: []ports.ProviderConfig{{ID: "ollama", BaseURL: "http://127.0.0.1:11434"}, {ID: "openai"}},
+		Knowledge: ports.KnowledgeSettings{
+			Sources:  []string{"/Users/me/notes"},
+			Embedder: ports.KnowledgeEmbedder{Provider: "ollama", Model: "nomic", Dimensions: 768},
+		},
+	}
+	k.remember(base.Clone())
+
+	unrelated := base.Clone()
+	unrelated.Permissions = []ports.PermissionRule{{Pattern: "files.*", Level: ports.LevelConfirm}}
+	unrelated.Providers[1].BaseURL = "https://api.openai.example"
+	if k.remember(unrelated) {
+		t.Error("a permission or another provider changed: want no new pass")
+	}
+
+	source := unrelated.Clone()
+	source.Knowledge.Sources = nil
+	if !k.remember(source) {
+		t.Error("a source removed: want a new pass")
+	}
+
+	address := source.Clone()
+	address.Providers[0].BaseURL = "http://127.0.0.1:11435"
+	if !k.remember(address) {
+		t.Error("the embedder's provider moved: want a new pass")
+	}
+	if k.remember(address.Clone()) {
+		t.Error("the same settings saved again: want no new pass")
+	}
+
+	// A new key keeps its reference: the settings saved after it are equal.
+	keyed := address.Clone()
+	keyed.Providers[0].APIKey = "provider/ollama"
+	k.remember(keyed)
+	k.written("provider/openai")
+	if k.remember(keyed.Clone()) {
+		t.Error("another provider's key written: want no new pass")
+	}
+	k.written("provider/ollama")
+	if !k.remember(keyed.Clone()) {
+		t.Error("the embedder's provider got a new key: want a new pass")
+	}
+
+	empty := keyed.Clone()
+	empty.Knowledge.Sources = []string{}
+	k.remember(empty)
+	if k.remember(keyed.Clone()) {
+		t.Error("no source, nil or empty: want no new pass")
 	}
 }

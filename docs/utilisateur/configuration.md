@@ -67,6 +67,29 @@ allowed_folders: [~/Documents]
 Kleia ne lit et n'écrit que dans ces dossiers. Certaines zones sensibles du
 système restent interdites quoi que dise le fichier.
 
+The assistant can search these folders, by file name or by content, read
+text files in them, create files, move or rename files and folders, and
+delete files and empty folders. A change of the allowed folders applies at
+once, even in a conversation already open. A path outside them, or in
+Kleia's own folders (configuration, data, plugins, journal), is refused, also
+through `..`, `~` or a shortcut (symbolic link) pointing elsewhere; the
+assistant is told why. It cannot change, move or delete a folder that
+contains Kleia's own folders, nor an allowed folder itself. With no allowed
+folder, it cannot read or change any file.
+
+The assistant never replaces an existing file unless it explicitly asks to
+overwrite it, and a move never replaces anything. A file is either fully
+written or left as it was. A deletion is permanent (the files do not go to
+the trash), and a folder that is not empty is not deleted.
+
+By default, creating and moving files run without asking you, and deleting
+waits for your approval in the [validation dialog](validation.md#the-validation-dialog),
+which lists every file and folder that would disappear. A
+[rule](#regles-de-validation) of yours changes this: a rule on `files.delete`,
+or on `files.*`, replaces the default (with `files.*` set to `auto`, deleting
+no longer asks). In a conversation with external content, every change asks
+for your approval.
+
 ## Budget
 
 ```yaml
@@ -231,14 +254,17 @@ permissions change; every change is saved to the file and applies at once.
   validation, whatever the rule (see [External content](contenu-externe.md)).
 - **Allowed folders**, **Notifications**, **Budget**: the same settings as
   in the file below.
+- **MCP servers**: the MCP servers that give the assistant more tools,
+  their status and their tools; see [MCP servers](mcp.md).
 - **Modules and plugins**: one page per module or plugin, generated from
   what the module declares: a row per setting with its type ("number ·
   days", "secret · keychain"…). Mistakes are shown under the field as you
   type, and again if the save is refused. A secret is saved to the system
   keychain, never to the file; **Replace** changes it. A module with
   accounts lists them below its settings, to add, edit, test and remove
-  (see [Email accounts](#email-accounts)). Switching a module off removes
-  its tools from the assistant at once.
+  (see [Email accounts](#email-accounts)). The **Memory** page also lists
+  the memories Kleia saved, to delete them (see [Memory](memory.md)).
+  Switching a module off removes its tools from the assistant at once.
 
 ## Interface language
 
@@ -248,3 +274,22 @@ system; to choose another one, set it in the file:
 ```yaml
 language: fr   # or en; remove the line to follow the system
 ```
+
+## Semantic search
+
+The `knowledge` section lists what Kleia indexes for the search by meaning,
+and which engine computes the embeddings. Nothing is indexed until you add a
+source.
+
+```yaml
+knowledge:
+  sources: [/Users/me/Notes, /Users/me/plan.md]  # absolute paths, files or folders
+  # No embedder: the local engine, on this computer (the default).
+  embedder: {provider: openai, model: text-embedding-3-small, dimensions: 1536}
+  idle_seconds: 60  # the local engine stops after this delay without request
+```
+
+Only text and Markdown files are indexed (`.md`, `.markdown`, `.txt`,
+`.text`, up to 2 MB); hidden folders and Kleia's own folders are skipped. A
+provider receives the content of the indexed files. Changing the embedder
+indexes everything again.

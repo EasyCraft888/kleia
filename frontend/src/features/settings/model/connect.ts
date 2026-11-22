@@ -1,5 +1,5 @@
 /**
- * The connect step of an account kind (ADR 0021): the fields its uiSchema
+ * The connect step of an account kind (ADR 0028): the fields its uiSchema
  * gives the "connect" widget (where the step is shown, filled in by the
  * sign-in) or the "hidden" one (filled in, never shown).
  */

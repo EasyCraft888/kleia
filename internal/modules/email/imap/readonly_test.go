@@ -50,8 +50,8 @@ func count(cmds []string, name string) int {
 }
 
 // TestMailboxNeverWrites: the commands the server receives over List,
-// Search, Get, Headers and Check hold no write (ADR 0017: SentFolder is the
-// only one; ADR 0019: the lookup of a reply only reads).
+// Search, Get, Headers and Check hold no write (ADR 0024: SentFolder is the
+// only one; ADR 0026: the lookup of a reply only reads).
 func TestMailboxNeverWrites(t *testing.T) {
 	fs := newServer(t, modeTLS)
 	fs.append(t, "INBOX", multipartMessage(), false, received)

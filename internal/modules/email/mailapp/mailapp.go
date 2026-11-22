@@ -1,6 +1,6 @@
 // Package mailapp is the adapter of the email.Mailbox and email.Sender
 // ports over a mail app installed on the machine, through the app's
-// automation interface (ADR 0022): Apple Mail on macOS, through JXA, and
+// automation interface (ADR 0029): Apple Mail on macOS, through JXA, and
 // classic Outlook on Windows, through its COM object model from PowerShell.
 //
 // Kleia reaches the app through one Bridge port that runs a closed set of
@@ -82,7 +82,7 @@ type Bridge interface {
 const MaxPayload = 256 << 10
 
 // SearchWindow is how many of the most recent messages of a mailbox a
-// search scans, and among which a reply finds its original (ADR 0022).
+// search scans, and among which a reply finds its original (ADR 0029).
 const SearchWindow = 500
 
 // Errors of a bridge, the app's answers. The first three are the email

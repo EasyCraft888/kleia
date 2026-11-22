@@ -1,7 +1,7 @@
 // Package compose renders every outgoing message of the email module, for
 // every adapter that sends (SMTP, Gmail): one text/plain UTF-8 message, its
-// threading for a reply (ADR 0019), and the sender's own copy with its Bcc
-// header (ADR 0017).
+// threading for a reply (ADR 0026), and the sender's own copy with its Bcc
+// header (ADR 0024).
 package compose
 
 import (

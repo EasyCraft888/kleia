@@ -177,8 +177,8 @@ func initEmailPanel(sc *godog.ScenarioContext, tools func() *emailToolsWorld) {
 		for _, e := range page.Errors {
 			if e.Account == id {
 				return errors.Join(
-					sameText("code of "+id, e.Error.Code, code),
-					sameText("account named by the code", e.Error.Params["account"], id),
+					sameValue("code of "+id, e.Error.Code, code),
+					sameValue("account named by the code", e.Error.Params["account"], id),
 				)
 			}
 		}
@@ -206,7 +206,7 @@ func initEmailPanel(sc *godog.ScenarioContext, tools func() *emailToolsWorld) {
 		if err != nil {
 			return err
 		}
-		return sameText("code", got.Code, code)
+		return sameValue("code", got.Code, code)
 	})
 	sc.Step(`^the panel is refused with the code "([^"]+)" naming the account "([^"]+)"$`, func(code, id string) error {
 		got, err := p.refused()
@@ -214,8 +214,8 @@ func initEmailPanel(sc *godog.ScenarioContext, tools func() *emailToolsWorld) {
 			return err
 		}
 		return errors.Join(
-			sameText("code", got.Code, code),
-			sameText("account named by the code", got.Params["account"], id),
+			sameValue("code", got.Code, code),
+			sameValue("account named by the code", got.Params["account"], id),
 		)
 	})
 }
@@ -249,7 +249,7 @@ func (p *emailPanelWorld) open(ctx context.Context) error {
 	out, p.err = s.list(ctx, inboxPanelLimit)
 	if p.err == nil {
 		var page panelPage
-		if err := roundTrip(out, &page); err != nil {
+		if err := throughJSON(out, &page); err != nil {
 			return err
 		}
 		p.page = &page
@@ -266,7 +266,7 @@ func (p *emailPanelWorld) read(ctx context.Context, id string) error {
 	out, p.err = s.get(ctx, id)
 	if p.err == nil {
 		var m panelMessage
-		if err := roundTrip(out, &m); err != nil {
+		if err := throughJSON(out, &m); err != nil {
 			return err
 		}
 		p.message = &m
@@ -274,8 +274,8 @@ func (p *emailPanelWorld) read(ctx context.Context, id string) error {
 	return nil
 }
 
-// roundTrip sends a value through JSON, as Wails does.
-func roundTrip(v, into any) error {
+// throughJSON sends a value through JSON, as Wails does.
+func throughJSON(v, into any) error {
 	raw, err := json.Marshal(v)
 	if err != nil {
 		return fmt.Errorf("the service returned a value that is not JSON: %w", err)
@@ -351,11 +351,11 @@ func expectPanelItems(got []panelItem, table *godog.Table) error {
 			return fmt.Errorf("%s: date %q: %w", row, m.Date, err)
 		}
 		if err := errors.Join(
-			sameText(row+" account", m.Account, r["account"]),
-			sameText(row+" from", renderPanelAddress(m.From), r["from"]),
-			sameText(row+" subject", m.Subject, r["subject"]),
+			sameValue(row+" account", m.Account, r["account"]),
+			sameValue(row+" from", renderPanelAddress(m.From), r["from"]),
+			sameValue(row+" subject", m.Subject, r["subject"]),
 			sameDate(date, r["date"]),
-			sameText(row+" seen", yesNo(m.Seen), r["seen"]),
+			sameValue(row+" seen", yesNo(m.Seen), r["seen"]),
 		); err != nil {
 			return err
 		}
@@ -385,12 +385,12 @@ func expectPanelMessage(m panelMessage, table *godog.Table) error {
 		return fmt.Errorf("date %q: %w", m.Date, err)
 	}
 	return errors.Join(
-		sameText("account", m.Account, want["account"]),
-		sameText("from", renderPanelAddress(m.From), want["from"]),
-		sameText("to", strings.Join(to, ", "), want["to"]),
-		sameText("subject", m.Subject, want["subject"]),
+		sameValue("account", m.Account, want["account"]),
+		sameValue("from", renderPanelAddress(m.From), want["from"]),
+		sameValue("to", strings.Join(to, ", "), want["to"]),
+		sameValue("subject", m.Subject, want["subject"]),
 		sameDate(date, want["date"]),
-		sameText("attachments", strings.Join(attachments, ", "), want["attachments"]),
+		sameValue("attachments", strings.Join(attachments, ", "), want["attachments"]),
 	)
 }
 

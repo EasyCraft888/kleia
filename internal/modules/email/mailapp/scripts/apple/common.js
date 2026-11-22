@@ -1,4 +1,4 @@
-// Prelude of every Apple Mail script (JXA, ADR 0022). A script is this
+// Prelude of every Apple Mail script (JXA, ADR 0029). A script is this
 // prelude followed by its own body, both embedded in Kleia; nothing else is
 // ever written into a script. Its only input is argv[0], a JSON document
 // parsed as data. It prints one JSON document: {"ok": true, "data": ...}

@@ -1,5 +1,5 @@
 // Package oauth signs the email accounts of an OAuth 2.0 provider in, and
-// keeps their access tokens (ADR 0020). It is shared by the adapters of
+// keeps their access tokens (ADR 0027). It is shared by the adapters of
 // such providers (Gmail, Outlook).
 //
 // The sign-in opens the provider's consent page in the system browser and
@@ -46,7 +46,7 @@ type Provider struct {
 	RedirectHost string
 }
 
-// Gmail scopes: reading, and sending (ADR 0020).
+// Gmail scopes: reading, and sending (ADR 0027).
 const (
 	ScopeGmailRead = "https://www.googleapis.com/auth/gmail.readonly"
 	ScopeGmailSend = "https://www.googleapis.com/auth/gmail.send"

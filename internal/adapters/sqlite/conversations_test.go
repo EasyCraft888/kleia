@@ -38,7 +38,7 @@ func sample() ports.Conversation {
 				ports.ProviderPart{Provider: "anthropic", Data: json.RawMessage(`[{"type":"thinking"}]`)},
 			}},
 			{Role: ports.RoleTool, Origin: ports.OriginExternal, Parts: []ports.Part{
-				ports.ToolResultPart{CallID: "call-1", Content: "Bonjour, voici la facture", Untrusted: true},
+				ports.ToolResultPart{CallID: "call-1", Content: "Bonjour, voici la facture", Untrusted: true, Data: json.RawMessage(`{"id":"42"}`)},
 			}},
 			{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.ImagePart{MediaType: "image/png", Data: []byte{1, 2, 3}}}},
 		},

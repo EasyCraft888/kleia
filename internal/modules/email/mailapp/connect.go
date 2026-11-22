@@ -11,7 +11,7 @@ import (
 )
 
 // Connect is the connect step of an account of a mail app from the
-// settings (ADR 0021): it asks the app for its accounts, which the first
+// settings (ADR 0028): it asks the app for its accounts, which the first
 // time makes the OS ask the user whether Kleia may control the app, and
 // returns one identity per account with an address: its first, and the
 // app's id of the account. There is no secret; nothing is stored here.

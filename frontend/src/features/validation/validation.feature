@@ -110,3 +110,25 @@ Feature: Validation dialog
   Scenario: the reply line is translated
     Given a pending email reply to "Bob Martin" about "Lunch on Friday", received 2026-11-20T12:00:00Z, shown in "fr"
     Then the draft shows the read-only line "En réponse à Bob Martin — Lunch on Friday — 20 nov. 2026"
+
+  @E8-2
+  Scenario: a deletion asked by the files module lists its paths
+    Given a pending deletion of the paths "notes/meeting.txt" and "old"
+    Then the dialog is titled "Delete 2 files"
+    And "notes/meeting.txt" and "old" are listed, checked, to be deleted
+
+  @E8-2
+  Scenario: creating a file is described in plain language
+    Given a pending creation of the file "plans/agenda.md"
+    Then the dialog is titled "Create the file plans/agenda.md"
+
+  @E8-2
+  Scenario: moving a file is described in plain language
+    Given a pending move of "draft.md" to "archive/draft.md"
+    Then the dialog is titled "Move draft.md to archive/draft.md"
+
+  @E8-3
+  Scenario: the confirmation of a deletion lists every file concerned
+    Given a pending deletion of 12 files named "report-{n}.txt"
+    Then the dialog is titled "Delete 12 files"
+    And each of the 12 files is listed, checked, to be deleted

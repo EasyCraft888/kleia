@@ -3,7 +3,7 @@
 Feature: Connecting an Apple Mail account from the settings
   On a Mac where Apple Mail is installed, an account can be added from the
   settings, beside the other accounts, as one of the accounts of Apple Mail
-  (ADR 0021 and 0022). The form says beforehand that Mail will open and
+  (ADR 0028 and 0029). The form says beforehand that Mail will open and
   that macOS will ask whether Kleia may control it; the permission prompt
   only follows the user's click on "Connect to Mail". Kleia then lists the
   accounts of Apple Mail with their addresses, and the user picks one.

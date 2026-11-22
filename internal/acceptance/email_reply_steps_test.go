@@ -80,7 +80,7 @@ func initEmailReply(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		if err := json.Unmarshal(req.Args, &args); err != nil {
 			return fmt.Errorf("the approval shows the arguments %s: %w", req.Args, err)
 		}
-		return sameText("subject shown in the approval", args.Subject, subject)
+		return sameValue("subject shown in the approval", args.Subject, subject)
 	})
 	sc.Step(`^the approval for "([^"]+)" shows a reply to "([^"]+)", about "([^"]+)", sent (\S+)$`, func(tool, from, subject, date string) error {
 		req, err := world().onlyRequestFor(tool)
@@ -88,9 +88,9 @@ func initEmailReply(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 			return err
 		}
 		return errors.Join(
-			sameText("original sender shown in the approval", req.Details[email.DetailReplyFrom], from),
-			sameText("original subject shown in the approval", req.Details[email.DetailReplySubject], subject),
-			sameText("original date shown in the approval", req.Details[email.DetailReplyDate], date),
+			sameValue("original sender shown in the approval", req.Details[email.DetailReplyFrom], from),
+			sameValue("original subject shown in the approval", req.Details[email.DetailReplySubject], subject),
+			sameValue("original date shown in the approval", req.Details[email.DetailReplyDate], date),
 		)
 	})
 
@@ -122,7 +122,7 @@ func initEmailReply(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		if err != nil {
 			return err
 		}
-		if err := sameText("mailbox the copy was stored in", saved.mailbox, name); err != nil {
+		if err := sameValue("mailbox the copy was stored in", saved.mailbox, name); err != nil {
 			return err
 		}
 		r, err := mail.CreateReader(bytes.NewReader(saved.data))
@@ -329,7 +329,7 @@ func expectMessageHeaders(what string, h *mail.Header, table *godog.Table) error
 		default:
 			got = h.Get(name)
 		}
-		errs = append(errs, sameText(name+" header of the "+what, got, want))
+		errs = append(errs, sameValue(name+" header of the "+what, got, want))
 	}
 	return errors.Join(errs...)
 }

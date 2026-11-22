@@ -11,7 +11,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Edited arguments (ADR 0016): the fixed ones cannot change, an edit is
+// Edited arguments (ADR 0023): the fixed ones cannot change, an edit is
 // reported to the model, an identical answer is not an edit.
 
 const draftSchema = `{
@@ -154,7 +154,7 @@ func (h preparedFixing) Spec() command.Spec {
 
 // The note echoes what the user edited: the fixed arguments the preparation
 // filled in (a reply's account and threading, from the server) are left
-// out; a fixed argument the model's call held stays (ADR 0019).
+// out; a fixed argument the model's call held stays (ADR 0026).
 func TestEditedNoteLeavesOutPreparedFixedArguments(t *testing.T) {
 	e := newEnv(t, command.Deps{}, "email.send", "confirm")
 	p := e.preparer("email.send", func(json.RawMessage) (command.Prepared, error) {

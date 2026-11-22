@@ -107,7 +107,7 @@ async function emailFeature(): Promise<EmailFeature> {
 
 const feature = await loadFeature('./inbox.feature')
 
-// The frame's Content-Security-Policy and title, as ADR 0015 sets them.
+// The frame's Content-Security-Policy and title, as ADR 0022 sets them.
 const FRAME_TITLE = 'Message content'
 
 function locale(value: unknown): Locale {

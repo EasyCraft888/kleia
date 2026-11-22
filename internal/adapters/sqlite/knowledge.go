@@ -1,0 +1,404 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"math"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	_ "modernc.org/sqlite/vec" // sqlite-vec: the vec0 table and the vec_* functions
+
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// knowledgeMigrations: the knowledge index has its own database
+// (knowledge.db), derived from the user's sources and rebuildable at will
+// (ADR 0014). The vector table is not created here: its size depends on the
+// embedding model, so SetModel creates it (chunks_vec).
+var knowledgeMigrations = []migration{
+	{name: "knowledge", sql: `
+CREATE TABLE knowledge_meta (
+	key   TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+);
+CREATE TABLE knowledge_sources (
+	id          INTEGER PRIMARY KEY,
+	kind        TEXT    NOT NULL,
+	ref         TEXT    NOT NULL,
+	fingerprint TEXT    NOT NULL DEFAULT '',
+	indexed_at  INTEGER NOT NULL,
+	UNIQUE (kind, ref)
+);
+-- One row per chunk, with the model and the dimensions of its vector.
+CREATE TABLE knowledge_chunks (
+	id         INTEGER PRIMARY KEY,
+	source_id  INTEGER NOT NULL REFERENCES knowledge_sources (id) ON DELETE CASCADE,
+	ord        INTEGER NOT NULL,
+	text       TEXT    NOT NULL,
+	model      TEXT    NOT NULL,
+	dimensions INTEGER NOT NULL
+);
+CREATE INDEX knowledge_chunks_source ON knowledge_chunks (source_id, ord);
+-- Keyword index, with the tokenizer of the conversation search: "comite"
+-- finds "Comité". It does not store the text (external content); triggers
+-- keep it up to date.
+CREATE VIRTUAL TABLE knowledge_fts USING fts5(
+	text, content = 'knowledge_chunks', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER knowledge_fts_insert AFTER INSERT ON knowledge_chunks BEGIN
+	INSERT INTO knowledge_fts (rowid, text) VALUES (new.id, new.text);
+END;
+CREATE TRIGGER knowledge_fts_delete AFTER DELETE ON knowledge_chunks BEGIN
+	INSERT INTO knowledge_fts (knowledge_fts, rowid, text) VALUES ('delete', old.id, old.text);
+END;
+`},
+}
+
+// rrfK is the constant of Reciprocal Rank Fusion: a chunk ranked r in a
+// list scores 1/(rrfK+r). 60 is the value of the original paper, robust
+// across corpora.
+const rrfK = 60
+
+// Knowledge is the knowledge index, in its own SQLite database: chunks and
+// keyword index in tables, vectors quantised to int8 in a sqlite-vec vec0
+// table, searched by both and merged with Reciprocal Rank Fusion.
+type Knowledge struct {
+	db  *sql.DB
+	now func() time.Time
+}
+
+var _ ports.KnowledgeIndex = (*Knowledge)(nil)
+
+// OpenKnowledge opens (or creates) the knowledge index. now is the clock
+// of IndexedAt; nil is time.Now.
+func OpenKnowledge(ctx context.Context, path string, now func() time.Time) (*Knowledge, error) {
+	if now == nil {
+		now = time.Now
+	}
+	db, err := open(ctx, path, knowledgeMigrations)
+	if err != nil {
+		return nil, err
+	}
+	return &Knowledge{db: db, now: now}, nil
+}
+
+// Close closes the index.
+func (k *Knowledge) Close() error {
+	if err := k.db.Close(); err != nil {
+		return fmt.Errorf("sqlite: closing the knowledge index: %w", err)
+	}
+	return nil
+}
+
+// Model returns the model of the index, zero before the first SetModel.
+func (k *Knowledge) Model(ctx context.Context) (ports.EmbeddingModel, error) {
+	return readModel(ctx, k.db)
+}
+
+type queryer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func readModel(ctx context.Context, q queryer) (ports.EmbeddingModel, error) {
+	var id, dims string
+	err := q.QueryRowContext(ctx, `SELECT
+		COALESCE((SELECT value FROM knowledge_meta WHERE key = 'model'), ''),
+		COALESCE((SELECT value FROM knowledge_meta WHERE key = 'dimensions'), '0')`).Scan(&id, &dims)
+	if err != nil {
+		return ports.EmbeddingModel{}, fmt.Errorf("sqlite: knowledge model: %w", err)
+	}
+	n, err := strconv.Atoi(dims)
+	if err != nil {
+		return ports.EmbeddingModel{}, fmt.Errorf("sqlite: knowledge dimensions %q: %w", dims, err)
+	}
+	return ports.EmbeddingModel{ID: id, Dimensions: n}, nil
+}
+
+// SetModel declares the model of the vectors to come. A new model empties
+// the index and creates the vector table at the model's size.
+func (k *Knowledge) SetModel(ctx context.Context, m ports.EmbeddingModel) (bool, error) {
+	if m.ID == "" || m.Dimensions <= 0 {
+		return false, fmt.Errorf("sqlite: knowledge model %+v: %w", m, ports.ErrKnowledgeModelMismatch)
+	}
+	tx, err := k.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: knowledge transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	current, err := readModel(ctx, tx)
+	if err != nil {
+		return false, err
+	}
+	if current == m {
+		return false, nil
+	}
+	stmts := []string{
+		`DELETE FROM knowledge_chunks`,
+		`DELETE FROM knowledge_sources`,
+		`DROP TABLE IF EXISTS chunks_vec`,
+		// L2 distance on unit vectors ranks like the cosine.
+		fmt.Sprintf(`CREATE VIRTUAL TABLE chunks_vec USING vec0(embedding int8[%d])`, m.Dimensions),
+	}
+	for _, s := range stmts {
+		if _, err := tx.ExecContext(ctx, s); err != nil {
+			return false, fmt.Errorf("sqlite: knowledge model change: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO knowledge_meta (key, value) VALUES ('model', ?1), ('dimensions', ?2)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, m.ID, strconv.Itoa(m.Dimensions)); err != nil {
+		return false, fmt.Errorf("sqlite: knowledge model: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("sqlite: knowledge model: %w", err)
+	}
+	return true, nil
+}
+
+// Upsert replaces every chunk of a source, in one transaction.
+func (k *Knowledge) Upsert(ctx context.Context, src ports.KnowledgeSource, chunks []ports.KnowledgeChunk) error {
+	tx, err := k.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("sqlite: knowledge transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	m, err := readModel(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if m.Dimensions == 0 {
+		return fmt.Errorf("sqlite: no model set: %w", ports.ErrKnowledgeModelMismatch)
+	}
+	for i, c := range chunks {
+		if len(c.Vector) != m.Dimensions {
+			return fmt.Errorf("sqlite: chunk %d has %d values, the model %s has %d: %w",
+				i, len(c.Vector), m.ID, m.Dimensions, ports.ErrKnowledgeModelMismatch)
+		}
+	}
+	if err := forget(ctx, tx, src.KnowledgeRef); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO knowledge_sources (kind, ref, fingerprint, indexed_at) VALUES (?, ?, ?, ?)`,
+		src.Kind, src.Ref, src.Fingerprint, nanos(k.now()))
+	if err != nil {
+		return fmt.Errorf("sqlite: knowledge source: %w", err)
+	}
+	sourceID, err := res.LastInsertId()
+	if err != nil {
+		return fmt.Errorf("sqlite: knowledge source: %w", err)
+	}
+	for i, c := range chunks {
+		res, err := tx.ExecContext(ctx, `INSERT INTO knowledge_chunks (source_id, ord, text, model, dimensions) VALUES (?, ?, ?, ?, ?)`,
+			sourceID, i, c.Text, m.ID, m.Dimensions)
+		if err != nil {
+			return fmt.Errorf("sqlite: knowledge chunk: %w", err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			return fmt.Errorf("sqlite: knowledge chunk: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO chunks_vec (rowid, embedding) VALUES (?, vec_quantize_int8(vec_f32(?), 'unit'))`,
+			id, float32Blob(c.Vector)); err != nil {
+			return fmt.Errorf("sqlite: knowledge vector: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("sqlite: knowledge upsert: %w", err)
+	}
+	return nil
+}
+
+// Forget removes a source with its chunks and vectors.
+func (k *Knowledge) Forget(ctx context.Context, ref ports.KnowledgeRef) error {
+	tx, err := k.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("sqlite: knowledge transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := forget(ctx, tx, ref); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("sqlite: knowledge forget: %w", err)
+	}
+	return nil
+}
+
+func forget(ctx context.Context, tx *sql.Tx, ref ports.KnowledgeRef) error {
+	var vectors bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'chunks_vec')`).Scan(&vectors); err != nil {
+		return fmt.Errorf("sqlite: knowledge forget: %w", err)
+	}
+	const chunksOf = `SELECT c.id FROM knowledge_chunks c JOIN knowledge_sources s ON s.id = c.source_id WHERE s.kind = ?1 AND s.ref = ?2`
+	stmts := []string{
+		`DELETE FROM knowledge_chunks WHERE id IN (` + chunksOf + `)`,
+		`DELETE FROM knowledge_sources WHERE kind = ?1 AND ref = ?2`,
+	}
+	if vectors {
+		stmts = append([]string{`DELETE FROM chunks_vec WHERE rowid IN (` + chunksOf + `)`}, stmts...)
+	}
+	for _, s := range stmts {
+		if _, err := tx.ExecContext(ctx, s, ref.Kind, ref.Ref); err != nil {
+			return fmt.Errorf("sqlite: knowledge forget: %w", err)
+		}
+	}
+	return nil
+}
+
+// Sources lists the indexed sources, by kind then reference.
+func (k *Knowledge) Sources(ctx context.Context) ([]ports.KnowledgeSource, error) {
+	rows, err := k.db.QueryContext(ctx, `SELECT s.kind, s.ref, s.fingerprint, s.indexed_at, COUNT(c.id)
+		FROM knowledge_sources s LEFT JOIN knowledge_chunks c ON c.source_id = s.id
+		GROUP BY s.id ORDER BY s.kind, s.ref`)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: knowledge sources: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []ports.KnowledgeSource
+	for rows.Next() {
+		var s ports.KnowledgeSource
+		var at int64
+		if err := rows.Scan(&s.Kind, &s.Ref, &s.Fingerprint, &at, &s.Chunks); err != nil {
+			return nil, fmt.Errorf("sqlite: knowledge sources: %w", err)
+		}
+		s.IndexedAt = fromNanos(at)
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("sqlite: knowledge sources: %w", err)
+	}
+	return out, nil
+}
+
+// Search merges the nearest vectors and the best keyword matches with
+// Reciprocal Rank Fusion. Each list brings up to four times the limit
+// candidates, at least 20.
+func (k *Knowledge) Search(ctx context.Context, q ports.KnowledgeQuery) ([]ports.KnowledgeHit, error) {
+	limit := q.Limit
+	if limit <= 0 {
+		limit = ports.KnowledgeDefaultResults
+	}
+	limit = min(limit, ports.KnowledgeMaxResults)
+	candidates := max(4*limit, 20)
+
+	scores := map[int64]float64{}
+	if len(q.Vector) > 0 {
+		ids, err := k.nearest(ctx, q.Vector, candidates)
+		if err != nil {
+			return nil, err
+		}
+		fuse(scores, ids)
+	}
+	if expr := anyWord(q.Text); expr != "" {
+		ids, err := k.keywords(ctx, expr, candidates)
+		if err != nil {
+			return nil, err
+		}
+		fuse(scores, ids)
+	}
+	if len(scores) == 0 {
+		return nil, nil
+	}
+	ranked := make([]int64, 0, len(scores))
+	for id := range scores {
+		ranked = append(ranked, id)
+	}
+	sort.Slice(ranked, func(i, j int) bool {
+		if scores[ranked[i]] != scores[ranked[j]] {
+			return scores[ranked[i]] > scores[ranked[j]]
+		}
+		return ranked[i] < ranked[j]
+	})
+	if len(ranked) > limit {
+		ranked = ranked[:limit]
+	}
+	hits := make([]ports.KnowledgeHit, 0, len(ranked))
+	for _, id := range ranked {
+		h := ports.KnowledgeHit{Score: scores[id]}
+		err := k.db.QueryRowContext(ctx, `SELECT s.kind, s.ref, c.ord, c.text
+			FROM knowledge_chunks c JOIN knowledge_sources s ON s.id = c.source_id WHERE c.id = ?`, id).
+			Scan(&h.Kind, &h.Ref, &h.Chunk, &h.Text)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue // forgotten between the two reads
+		}
+		if err != nil {
+			return nil, fmt.Errorf("sqlite: knowledge hit: %w", err)
+		}
+		hits = append(hits, h)
+	}
+	return hits, nil
+}
+
+func (k *Knowledge) nearest(ctx context.Context, v []float32, n int) ([]int64, error) {
+	m, err := readModel(ctx, k.db)
+	if err != nil {
+		return nil, err
+	}
+	if m.Dimensions == 0 {
+		return nil, nil // nothing indexed yet
+	}
+	if len(v) != m.Dimensions {
+		return nil, fmt.Errorf("sqlite: query of %d values, the model %s has %d: %w",
+			len(v), m.ID, m.Dimensions, ports.ErrKnowledgeModelMismatch)
+	}
+	return queryIDs(ctx, k.db, `SELECT rowid FROM chunks_vec
+		WHERE embedding MATCH vec_quantize_int8(vec_f32(?), 'unit') AND k = ? ORDER BY distance`, float32Blob(v), n)
+}
+
+func (k *Knowledge) keywords(ctx context.Context, expr string, n int) ([]int64, error) {
+	return queryIDs(ctx, k.db, `SELECT rowid FROM knowledge_fts WHERE knowledge_fts MATCH ? ORDER BY bm25(knowledge_fts) LIMIT ?`, expr, n)
+}
+
+func queryIDs(ctx context.Context, db *sql.DB, query string, args ...any) ([]int64, error) {
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: knowledge search: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("sqlite: knowledge search: %w", err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("sqlite: knowledge search: %w", err)
+	}
+	return out, nil
+}
+
+// fuse adds the Reciprocal Rank Fusion score of a ranked list.
+func fuse(scores map[int64]float64, ranked []int64) {
+	for r, id := range ranked {
+		scores[id] += 1 / float64(rrfK+r+1)
+	}
+}
+
+// anyWord turns the user's text into a safe FTS5 expression matching any of
+// its words, each one quoted: the FTS5 syntax of the input (operators,
+// quotes, columns) is never interpreted.
+func anyWord(text string) string {
+	words := strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	for i, w := range words {
+		words[i] = `"` + w + `"`
+	}
+	return strings.Join(words, " OR ")
+}
+
+// float32Blob encodes a vector as sqlite-vec reads it: little-endian
+// float32 values.
+func float32Blob(v []float32) []byte {
+	b := make([]byte, 4*len(v))
+	for i, x := range v {
+		binary.LittleEndian.PutUint32(b[4*i:], math.Float32bits(x))
+	}
+	return b
+}

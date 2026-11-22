@@ -1,4 +1,4 @@
-// The document the reading frame shows (ADR 0015): a sanitized email,
+// The document the reading frame shows (ADR 0022): a sanitized email,
 // headed by a Content-Security-Policy that loads nothing remote.
 
 /** The frame's policy: inline styles and data: images only. */

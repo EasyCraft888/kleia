@@ -22,7 +22,7 @@ var idFields = &imap.FetchItemBodySection{
 }
 
 // Headers implements email.Mailbox: what a reply needs of one message (ADR
-// 0019). The mailbox is opened with EXAMINE; the envelope and the id
+// 0026). The mailbox is opened with EXAMINE; the envelope and the id
 // headers are fetched with BODY.PEEK, the body never: nothing is marked
 // read.
 func (m *Mailbox) Headers(ctx context.Context, id email.MessageID) (email.Headers, error) {

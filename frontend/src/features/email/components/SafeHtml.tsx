@@ -4,7 +4,7 @@ import { sanitizeEmailHtml } from '../model/sanitize'
 import { buildSrcdoc } from '../model/srcdoc'
 
 /**
- * Untrusted email HTML (ADR 0015): sanitized, then shown in a frame whose
+ * Untrusted email HTML (ADR 0022): sanitized, then shown in a frame whose
  * sandbox is empty — no script, no form, no navigation, no same origin —
  * and whose document loads nothing remote.
  */

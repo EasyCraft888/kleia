@@ -24,7 +24,7 @@ modules:
 `
 
 // TestAccountsRoundTrip: modules.<id>.accounts.<accountId> is read as
-// {kind, config} and written back the same (ADR 0012).
+// {kind, config} and written back the same (ADR 0019).
 func TestAccountsRoundTrip(t *testing.T) {
 	s, problems := yamlconfig.Parse([]byte(withAccounts))
 	if len(problems) > 0 {

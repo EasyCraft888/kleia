@@ -179,7 +179,7 @@ func TestTLSConfigNeverSkipsVerification(t *testing.T) {
 // TestNoStateChangingCommand reads the adapter's source: it never calls a
 // client method that changes the server's state, and opens mailboxes
 // read-only only. The one exception is the APPEND of the copy of a sent
-// email, in sent.go (ADR 0017).
+// email, in sent.go (ADR 0024).
 func TestNoStateChangingCommand(t *testing.T) {
 	appends := 0
 	forbidden := map[string]bool{
