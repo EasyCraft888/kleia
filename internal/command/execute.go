@@ -275,7 +275,7 @@ func (e *execution) timeout() (Result, error) {
 // l'entrée est écrite quand même.
 func (e *execution) record(ctx context.Context, res Result) error {
 	// Incognito with the audit switch in effect: nothing is recorded, and the
-	// entry is not even built (ADR 0030). The checks above are unaffected.
+	// entry is not even built (ADR 0036). The checks above are unaffected.
 	if inc := e.cmd.core.incognito; inc != nil {
 		if st := inc.State(); st.Active && st.Switches.AuditLog {
 			return nil

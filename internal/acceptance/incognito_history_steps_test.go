@@ -23,7 +23,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports/llmtest"
 )
 
-// Steps of the History switch (E15-3, ADR 0030): conversations go through
+// Steps of the History switch (E15-3, ADR 0036): conversations go through
 // history.History, which routes them to a real SQLite store or to an
 // in-memory one according to the incognito state at their creation, driven
 // through session.Manager with a scripted model.

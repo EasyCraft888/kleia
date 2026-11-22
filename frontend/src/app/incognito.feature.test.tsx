@@ -8,7 +8,7 @@ import { App } from './App'
 
 // In-memory backend behind the generated bindings. Like the real one, it
 // freezes the switches of the settings when incognito is turned on, opens a
-// new conversation and tells the interface through events (ADR 0030).
+// new conversation and tells the interface through events (ADR 0036).
 const backend = vi.hoisted(() => {
   interface Switches {
     AuditLog: boolean

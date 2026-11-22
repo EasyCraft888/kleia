@@ -20,6 +20,7 @@ import { McpSection } from './McpSection'
 import { ModulePage } from './ModulePage'
 import { NotificationsSection } from './NotificationsSection'
 import { PermissionsSection } from './PermissionsSection'
+import { PluginsSection } from './PluginsSection'
 import { ProvidersSection } from './ProvidersSection'
 
 export const SECTIONS = [
@@ -31,6 +32,7 @@ export const SECTIONS = [
   'notifications',
   'incognito',
   'budget',
+  'plugins',
   'mcp',
   'skills',
   'modules',
@@ -129,6 +131,9 @@ export function SettingsView({
         break
       case 'budget':
         content = <BudgetSection budget={settings.budget} onSave={(b) => run(() => saveSettings.budget(b))} />
+        break
+      case 'plugins':
+        content = <PluginsSection />
         break
       case 'mcp':
         content = <McpSection />

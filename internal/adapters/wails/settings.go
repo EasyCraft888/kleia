@@ -48,7 +48,7 @@ type NotificationsView struct {
 	Sources map[string]bool `json:"sources"`
 }
 
-// IncognitoView are the three switches of the incognito mode (ADR 0030):
+// IncognitoView are the three switches of the incognito mode (ADR 0036):
 // each one means "incognito disables this". A change applies the next time
 // incognito is turned on.
 type IncognitoView struct {

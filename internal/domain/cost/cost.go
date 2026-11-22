@@ -132,7 +132,7 @@ func WithNotifier(n ports.Notifier) Option { return func(t *Tracker) { t.notifie
 
 // WithIncognito anonymises the usage recorded while incognito is on: the
 // record keeps its provider, model, tokens, cost and time but no conversation
-// (E15-5, ADR 0030). There is no switch: the budget needs the spending, the
+// (E15-5, ADR 0036). There is no switch: the budget needs the spending, the
 // conversation is what must not be traced.
 func WithIncognito(m ports.Incognito) Option { return func(t *Tracker) { t.mode = m } }
 

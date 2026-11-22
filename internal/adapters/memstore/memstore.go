@@ -1,5 +1,5 @@
 // Package memstore is an in-memory ports.ConversationStore. It holds the
-// incognito conversations (ADR 0030): nothing is ever written to disk, and
+// incognito conversations (ADR 0036): nothing is ever written to disk, and
 // everything is gone when the process ends.
 package memstore
 
@@ -55,11 +55,34 @@ func (s *Store) Load(_ context.Context, id ports.ConversationID) (ports.Conversa
 	return clone(e.conv), nil
 }
 
-// Delete forgets a conversation; an unknown one is ignored.
-func (s *Store) Delete(id ports.ConversationID) {
+// Forget drops a conversation for good; an unknown one is ignored.
+func (s *Store) Forget(id ports.ConversationID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.convs, id)
+}
+
+// Delete removes a conversation. The attachments of an incognito
+// conversation are held by the attachment keeper, not saved anywhere, so
+// there is no orphan to report.
+func (s *Store) Delete(_ context.Context, id ports.ConversationID) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.convs[id]; !ok {
+		return nil, fmt.Errorf("memstore: %w", ports.ErrConversationNotFound)
+	}
+	delete(s.convs, id)
+	return nil, nil
+}
+
+// AttachmentIDs is empty: the sweep of unreferenced blobs concerns the saved
+// conversations only.
+func (s *Store) AttachmentIDs(context.Context) ([]string, error) { return nil, nil }
+
+// SavedSummary is always nil: an incognito conversation never reuses, nor
+// offers, a summary across conversations.
+func (s *Store) SavedSummary(context.Context, string) (*ports.AttachmentDerived, error) {
+	return nil, nil
 }
 
 // List returns the conversations, pinned first, then the most recent.

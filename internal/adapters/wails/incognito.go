@@ -14,7 +14,7 @@ const IncognitoChangedEvent = "incognito:changed"
 // became current when incognito was turned on or off (E15-3).
 const CurrentConversationEvent = "conversation:current"
 
-// IncognitoService lets the user turn incognito on and off (ADR 0030). It is
+// IncognitoService lets the user turn incognito on and off (ADR 0036). It is
 // a direct action of the user: no tool exposes incognito, so the model can
 // neither read nor change it.
 type IncognitoService struct {

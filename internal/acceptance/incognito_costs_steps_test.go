@@ -23,7 +23,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports/llmtest"
 )
 
-// Steps of the incognito costs (E15-5, ADR 0030): a turn is driven through
+// Steps of the incognito costs (E15-5, ADR 0036): a turn is driven through
 // session.Manager over the history switch, with the real cost.Tracker over a
 // real SQLite ledger; the costs screen is read through wails.CostService, as
 // its JSON reaches the frontend.

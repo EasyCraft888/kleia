@@ -1,7 +1,7 @@
 /**
  * The only place of the interface allowed to write to the console (ESLint
  * `no-console`). While incognito is on with the Logs switch in effect, the
- * logger is silenced (ADR 0030); `setSilenced` is driven by the incognito
+ * logger is silenced (ADR 0036); `setSilenced` is driven by the incognito
  * feature from the `incognito:changed` event.
  */
 let silenced = false

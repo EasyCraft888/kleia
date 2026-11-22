@@ -1,4 +1,4 @@
-// Package history is the History switch of incognito (E15-3, ADR 0030). It
+// Package history is the History switch of incognito (E15-3, ADR 0036). It
 // is the conversation store the application uses: it routes each
 // conversation to the persisted store or to an in-memory one according to
 // the incognito state when the conversation was created, and rotates the
@@ -21,7 +21,7 @@ import (
 // forget a conversation for good.
 type MemoryStore interface {
 	ports.ConversationStore
-	Delete(id ports.ConversationID)
+	Forget(id ports.ConversationID)
 }
 
 // Deps are the dependencies of a History.
@@ -158,7 +158,7 @@ func (h *History) discardAll() {
 		if h.cancel != nil {
 			h.cancel(id)
 		}
-		h.d.Memory.Delete(id)
+		h.d.Memory.Forget(id)
 		h.discarded[id] = true
 		delete(h.incognito, id)
 	}
@@ -213,6 +213,30 @@ func (h *History) Search(ctx context.Context, query string) ([]ports.Conversatio
 // SetPinned acts on the persisted conversations only.
 func (h *History) SetPinned(ctx context.Context, id ports.ConversationID, pinned bool) error {
 	return h.d.Persisted.SetPinned(ctx, id, pinned) //nolint:wrapcheck // the store's own error
+}
+
+// Delete routes by the owner; deleting an incognito conversation forgets it.
+func (h *History) Delete(ctx context.Context, id ports.ConversationID) ([]string, error) {
+	h.mu.Lock()
+	inc, gone := h.incognito[id], h.discarded[id]
+	h.mu.Unlock()
+	if gone {
+		return nil, fmt.Errorf("history: %w", ports.ErrConversationNotFound)
+	}
+	if inc {
+		return h.d.Memory.Delete(ctx, id) //nolint:wrapcheck // the store's own error
+	}
+	return h.d.Persisted.Delete(ctx, id) //nolint:wrapcheck // the store's own error
+}
+
+// AttachmentIDs lists the attachments the persisted conversations reference.
+func (h *History) AttachmentIDs(ctx context.Context) ([]string, error) {
+	return h.d.Persisted.AttachmentIDs(ctx) //nolint:wrapcheck // the store's own error
+}
+
+// SavedSummary reads the persisted conversations only.
+func (h *History) SavedSummary(ctx context.Context, id string) (*ports.AttachmentDerived, error) {
+	return h.d.Persisted.SavedSummary(ctx, id) //nolint:wrapcheck // the store's own error
 }
 
 // State is the state of the mode.

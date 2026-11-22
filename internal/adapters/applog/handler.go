@@ -1,4 +1,4 @@
-// Package applog is the logs switch of the incognito mode (ADR 0030): a
+// Package applog is the logs switch of the incognito mode (ADR 0036): a
 // slog.Handler that discards every record while incognito is on with the
 // Logs switch in effect.
 package applog

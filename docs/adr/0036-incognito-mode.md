@@ -1,4 +1,4 @@
-# 0030 – Incognito mode: suspending the recording, never the checks
+# 0036 – Incognito mode: suspending the recording, never the checks
 
 - Status: accepted
 - Date: 2026-11-22

@@ -10,7 +10,7 @@ export interface IncognitoSectionProps {
   onSave: (v: IncognitoView) => Promise<boolean>;
 }
 
-/** The three switches of the incognito mode (ADR 0030). */
+/** The three switches of the incognito mode (ADR 0036). */
 export function IncognitoSection({ incognito, onSave }: IncognitoSectionProps) {
   const { t } = useTranslation();
   return (

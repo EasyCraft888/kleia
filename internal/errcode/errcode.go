@@ -87,6 +87,24 @@ const (
 	ToolUnknown Code = "tool.unknown"
 	// CostsInvalidMonth: the month {month} is not written YYYY-MM.
 	CostsInvalidMonth Code = "costs.invalid_month"
+	// PluginInvalidArchive: the plugin archive is not a zip, is missing
+	// plugin.yaml or bin/plugin.wasm, or has a bad id, version, author,
+	// description or path (ADR 0033).
+	PluginInvalidArchive Code = "plugin.invalid_archive"
+	// PluginUnsupportedType: the plugin type {type} is not wasm.
+	PluginUnsupportedType Code = "plugin.unsupported_type"
+	// PluginUIUnsupported: the archive contains a plugin UI, which this
+	// epic does not run.
+	PluginUIUnsupported Code = "plugin.ui_unsupported"
+	// PluginCapabilityUnavailable: the capability {capability} is not in
+	// the set the host offers.
+	PluginCapabilityUnavailable Code = "plugin.capability_unavailable"
+	// PluginNetworkUnavailable: the plugin declares network domains, and
+	// this epic has no network host function.
+	PluginNetworkUnavailable Code = "plugin.network_unavailable"
+	// PluginInvalidSignature: the detached signature does not verify the
+	// archive (ADR 0035). The archive is not re-signed.
+	PluginInvalidSignature Code = "plugin.invalid_signature"
 	// KnowledgeRuntimeMissing: this build has no local embedding engine.
 	KnowledgeRuntimeMissing Code = "knowledge.runtime_missing"
 	// KnowledgeModelDownloadFailed: the embedding model could not be
@@ -362,6 +380,8 @@ func Catalogue() []Code {
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
 		SkillsContextExceeded,
+		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
+		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

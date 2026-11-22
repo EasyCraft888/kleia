@@ -185,7 +185,21 @@ func (s *fakeStore) Load(_ context.Context, id ports.ConversationID) (ports.Conv
 	return c, nil
 }
 
-func (s *fakeStore) Delete(id ports.ConversationID) { delete(s.convs, id) }
+func (s *fakeStore) Forget(id ports.ConversationID) { delete(s.convs, id) }
+
+func (s *fakeStore) Delete(_ context.Context, id ports.ConversationID) ([]string, error) {
+	if _, ok := s.convs[id]; !ok {
+		return nil, ports.ErrConversationNotFound
+	}
+	delete(s.convs, id)
+	return nil, nil
+}
+
+func (s *fakeStore) AttachmentIDs(context.Context) ([]string, error) { return nil, nil }
+
+func (s *fakeStore) SavedSummary(context.Context, string) (*ports.AttachmentDerived, error) {
+	return nil, nil
+}
 
 func (s *fakeStore) List(context.Context) ([]ports.ConversationSummary, error) {
 	var out []ports.ConversationSummary

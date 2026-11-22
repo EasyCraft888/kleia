@@ -1,4 +1,4 @@
-// Package incognito is the in-memory incognito mode (ADR 0030). It writes
+// Package incognito is the in-memory incognito mode (ADR 0036). It writes
 // nothing anywhere: no settings file, database, journal or log.
 package incognito
 

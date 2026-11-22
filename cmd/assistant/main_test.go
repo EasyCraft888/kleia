@@ -282,7 +282,7 @@ func TestKnowledgeInputsChangeOnlyWithTheirSettings(t *testing.T) {
 }
 
 // TestNoToolExposesIncognito: the model can neither read nor change
-// incognito (ADR 0030), whatever the modules enabled.
+// incognito (ADR 0036), whatever the modules enabled.
 func TestNoToolExposesIncognito(t *testing.T) {
 	env := commandtest.NewEnv(t, command.Deps{})
 	tools := registry.New()

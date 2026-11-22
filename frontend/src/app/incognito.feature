@@ -4,7 +4,7 @@ Feature: Incognito control and indicator
   The user turns incognito on and off from the conversation header and always
   knows when it is on. Turning it on or off starts a new conversation: the
   interface shows the one the backend opened. The indicator lists the switches
-  frozen at activation (ADR 0030); settings edited meanwhile change nothing
+  frozen at activation (ADR 0036); settings edited meanwhile change nothing
   until the next activation.
 
   Scenario: turning incognito on shows the indicator and a new conversation

@@ -27,7 +27,7 @@ type Deps struct {
 	Timeout  time.Duration  // délai maximum par appel ; zéro : DefaultTimeout
 	Debug    bool           // journalise le contenu complet des appels
 	// Incognito, optional: nil means never incognito. While it is on with the
-	// audit log switch in effect, calls are not journaled (ADR 0030).
+	// audit log switch in effect, calls are not journaled (ADR 0036).
 	Incognito ports.Incognito
 }
 

@@ -32,8 +32,8 @@ func TestSaveLoadDelete(t *testing.T) {
 	if err != nil || got.Messages[0].Role != ports.RoleUser {
 		t.Fatalf("load %+v (err %v)", got, err)
 	}
-	s.Delete("a")
-	s.Delete("a")
+	s.Forget("a")
+	s.Forget("a")
 	if _, err := s.Load(ctx, "a"); !errors.Is(err, ports.ErrConversationNotFound) {
 		t.Fatalf("after delete: %v", err)
 	}

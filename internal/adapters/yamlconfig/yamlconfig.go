@@ -341,21 +341,22 @@ func writeAtomic(path string, data []byte) error {
 // Format du fichier.
 
 type file struct {
-	Version        int                   `yaml:"version"`
-	DefaultModel   string                `yaml:"default_model,omitempty"`
-	Providers      []providerFile        `yaml:"providers,omitempty"`
-	Modules        map[string]moduleFile `yaml:"modules,omitempty"`
-	Plugins        map[string]pluginFile `yaml:"plugins,omitempty"`
-	Permissions    []permissionFile      `yaml:"permissions,omitempty"`
-	AllowedFolders []string              `yaml:"allowed_folders,omitempty"`
-	Notifications  *notificationsFile    `yaml:"notifications,omitempty"`
-	Budget         *budgetFile           `yaml:"budget,omitempty"`
-	Pricing        []priceFile           `yaml:"pricing,omitempty"`
-	Language       string                `yaml:"language,omitempty"`
-	MCP            *mcpFile              `yaml:"mcp,omitempty"`
-	Attachments    *attachmentsFile      `yaml:"attachments,omitempty"`
-	Knowledge      *knowledgeFile        `yaml:"knowledge,omitempty"`
-	Incognito      *incognitoFile        `yaml:"incognito,omitempty"`
+	Version           int                   `yaml:"version"`
+	DefaultModel      string                `yaml:"default_model,omitempty"`
+	Providers         []providerFile        `yaml:"providers,omitempty"`
+	Modules           map[string]moduleFile `yaml:"modules,omitempty"`
+	Plugins           map[string]pluginFile `yaml:"plugins,omitempty"`
+	TrustedPluginKeys []string              `yaml:"trusted_plugin_keys,omitempty"`
+	Permissions       []permissionFile      `yaml:"permissions,omitempty"`
+	AllowedFolders    []string              `yaml:"allowed_folders,omitempty"`
+	Notifications     *notificationsFile    `yaml:"notifications,omitempty"`
+	Budget            *budgetFile           `yaml:"budget,omitempty"`
+	Pricing           []priceFile           `yaml:"pricing,omitempty"`
+	Language          string                `yaml:"language,omitempty"`
+	MCP               *mcpFile              `yaml:"mcp,omitempty"`
+	Attachments       *attachmentsFile      `yaml:"attachments,omitempty"`
+	Knowledge         *knowledgeFile        `yaml:"knowledge,omitempty"`
+	Incognito         *incognitoFile        `yaml:"incognito,omitempty"`
 }
 
 type providerFile struct {
@@ -390,6 +391,7 @@ type pluginFile struct {
 	Enabled      bool           `yaml:"enabled"`
 	Config       map[string]any `yaml:"config,omitempty"`
 	Capabilities []string       `yaml:"capabilities,omitempty"`
+	AcceptedKey  string         `yaml:"accepted_key,omitempty"`
 }
 
 type permissionFile struct {
@@ -487,6 +489,7 @@ func (f *file) validate() (ports.Settings, []string) {
 		}
 	}
 	out.AllowedFolders = f.AllowedFolders
+	out.TrustedPluginKeys = f.TrustedPluginKeys
 
 	for id, m := range f.Modules {
 		raw, err := toJSON(m.Config)
@@ -501,7 +504,7 @@ func (f *file) validate() (ports.Settings, []string) {
 		if err != nil {
 			add("plugins.%s.config : %v", id, err)
 		}
-		out.Plugins[id] = ports.PluginConfig{Enabled: p.Enabled, Config: raw, Capabilities: p.Capabilities}
+		out.Plugins[id] = ports.PluginConfig{Enabled: p.Enabled, Config: raw, Capabilities: p.Capabilities, AcceptedKey: p.AcceptedKey}
 	}
 	if n := f.Notifications; n != nil {
 		if n.Native != nil {

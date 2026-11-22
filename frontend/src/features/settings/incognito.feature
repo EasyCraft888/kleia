@@ -4,7 +4,7 @@ Feature: Incognito settings
   The Incognito section of the settings holds the three switches of the mode.
   Each one says what is lost while incognito is on. A change is saved at once
   and applies from the next activation: the switches are frozen when the mode
-  is turned on (ADR 0030).
+  is turned on (ADR 0036).
 
   Background:
     Given the incognito settings are Audit log "on", History "on" and Logs "on"

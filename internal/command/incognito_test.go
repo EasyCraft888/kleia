@@ -12,7 +12,7 @@ import (
 // TestIncognitoAuditSwitch: with incognito on and the Audit log switch in
 // effect, the call is not recorded (the journal is never called, even in debug
 // mode, so no entry or Detail is built, and a failing journal cannot fail the
-// call); otherwise it is journaled (ADR 0030).
+// call); otherwise it is journaled (ADR 0036).
 func TestIncognitoAuditSwitch(t *testing.T) {
 	cases := []struct {
 		name     string
