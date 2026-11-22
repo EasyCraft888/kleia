@@ -53,3 +53,25 @@ Feature: Validation dialog
     Given a pending validation of "tasks.create" whose schema has a "title" text field, with the title "Send the agenda"
     When I change the field "title" to "Send the agenda to Claire" and click "Approve"
     Then the validation is answered "approved" with the edited title "Send the agenda to Claire"
+
+  @E8-2
+  Scenario: a deletion asked by the files module lists its paths
+    Given a pending deletion of the paths "notes/meeting.txt" and "old"
+    Then the dialog is titled "Delete 2 files"
+    And "notes/meeting.txt" and "old" are listed, checked, to be deleted
+
+  @E8-2
+  Scenario: creating a file is described in plain language
+    Given a pending creation of the file "plans/agenda.md"
+    Then the dialog is titled "Create the file plans/agenda.md"
+
+  @E8-2
+  Scenario: moving a file is described in plain language
+    Given a pending move of "draft.md" to "archive/draft.md"
+    Then the dialog is titled "Move draft.md to archive/draft.md"
+
+  @E8-3
+  Scenario: the confirmation of a deletion lists every file concerned
+    Given a pending deletion of 12 files named "report-{n}.txt"
+    Then the dialog is titled "Delete 12 files"
+    And each of the 12 files is listed, checked, to be deleted

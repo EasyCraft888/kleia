@@ -14,6 +14,8 @@ import (
 
 	"github.com/easycraft/kleia"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
+	"github.com/easycraft/kleia/internal/adapters/mcpclient"
+	"github.com/easycraft/kleia/internal/adapters/notesfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
@@ -25,9 +27,12 @@ import (
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/builtin"
+	"github.com/easycraft/kleia/internal/modules/files"
 	"github.com/easycraft/kleia/internal/modules/memory"
 	"github.com/easycraft/kleia/internal/modules/module"
+	"github.com/easycraft/kleia/internal/modules/notes"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
+	"github.com/easycraft/kleia/internal/modules/todo"
 	"github.com/easycraft/kleia/internal/modules/websearch"
 	"github.com/easycraft/kleia/internal/modules/websearch/tavily"
 	"github.com/easycraft/kleia/internal/ports"
@@ -118,6 +123,31 @@ func run() error {
 	if err := tools.Register(askUser); err != nil {
 		return fmt.Errorf("tools: %w", err)
 	}
+	// Files module (E8): always registered, no settings page yet. The guard
+	// reads the allowed folders of the current settings on each call.
+	filesDeps := filesDeps(config.Current, dirs)
+	if err := registerFiles(core, tools, filesDeps); err != nil {
+		return fmt.Errorf("files: %w", err)
+	}
+	// Tasks module (E8): a Markdown file in the data folder, readable and
+	// editable by hand. Its tools and the tasks view share one store; every
+	// change refreshes the views.
+	tasks := todo.NewStore(todo.Deps{
+		Path:    filepath.Join(dirs.Data, todo.FileName),
+		Changed: func() { desktop.Emit(wails.TasksChangedEvent) },
+	})
+	if err := registerTools(core, tools, tasks.Handlers()); err != nil {
+		return fmt.Errorf("tasks: %w", err)
+	}
+	// Notes module (E8-6): Kleia's own Markdown notes, one file per note in
+	// the data folder. The tools only know the NoteStore port; they and the
+	// notes view (E8-7) share one store, and every write of either refreshes
+	// the views.
+	noteStore := notesfs.New(notesfs.Deps{Dir: filepath.Join(dirs.Data, notesfs.FolderName)})
+	notesChanged := func() { desktop.Emit(wails.NotesChangedEvent) }
+	if err := registerTools(core, tools, notes.Handlers(notes.Deps{Store: noteStore, Changed: notesChanged})); err != nil {
+		return fmt.Errorf("notes: %w", err)
+	}
 
 	secrets := keyring.New()
 	// Built-in modules: their tools are wrapped once, and registered while
@@ -129,6 +159,15 @@ func run() error {
 	if err := modules.Apply(config.Current()); err != nil {
 		return fmt.Errorf("modules: %w", err)
 	}
+	// MCP servers (E8-8): their tools join the registry as "<server>.<tool>",
+	// through the same security core; each server is supervised on its own.
+	mcpServers := mcpclient.New(mcpclient.Deps{
+		Core: core, Registry: tools, Secrets: secrets,
+		Changed: func() { desktop.Emit(wails.MCPChangedEvent) },
+	})
+	mcpServers.Start(ctx, config.Current().MCPServers)
+	defer mcpServers.Stop()
+
 	models := catalog.New(config.Current, secrets)
 	sessions, err := session.New(session.Deps{
 		Store:  store,
@@ -151,6 +190,15 @@ func run() error {
 		Chat:          wails.NewChatService(sessions, store, config.Current),
 		Models:        wails.NewModelService(sessions, models, tracker, config.Current),
 		Costs:         wails.NewCostService(tracker, store, config.Current),
+		// The preview of a file the user clicks: same folder rules as the
+		// module, outside the agent loop.
+		Files: wails.NewFilesService(filesDeps),
+		// The tasks view: direct actions of the user on the task file.
+		Tasks: wails.NewTasksService(tasks),
+		// The notes view: direct actions of the user on the notes folder.
+		Notes: wails.NewNotesService(noteStore, notesChanged),
+		// The MCP servers section: a change starts or stops the server at once.
+		MCP:           wails.NewMCPService(config, secrets, mcpServers),
 		Approvals:     approvals,
 		Notifications: center,
 		Questions:     questions,
@@ -214,16 +262,58 @@ func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.
 	), nil
 }
 
-// corePolicy is the user's policy plus the defaults of the core tools:
-// asking the user a question (ask_user), saving and searching a memory need
-// no validation of their own, unless a rule of the user says otherwise. In
-// a tainted conversation, a memory save still asks (ADR 0005).
+// filesDeps are the dependencies of the files module, shared by its tools and
+// the preview of the interface. A file under the user's Downloads folder, or
+// carrying the system's download marker, is external content.
+func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs) files.Deps {
+	var downloads []string
+	if home, err := os.UserHomeDir(); err == nil {
+		downloads = append(downloads, filepath.Join(home, "Downloads"))
+	}
+	return files.Deps{
+		Settings:   settings,
+		Protected:  dirs.Protected(),
+		Downloaded: files.DownloadDetector(downloads...),
+	}
+}
+
+// registerFiles wraps the tools of the files module.
+func registerFiles(core *command.Core, tools *registry.Registry, deps files.Deps) error {
+	return registerTools(core, tools, files.Handlers(deps))
+}
+
+// registerTools wraps the tools of a module and registers them.
+func registerTools(core *command.Core, tools *registry.Registry, handlers []command.Handler) error {
+	cmds := make([]*command.Command, 0, len(handlers))
+	for _, h := range handlers {
+		cmd, err := core.Wrap(h)
+		if err != nil {
+			return fmt.Errorf("%s: %w", h.Spec().Name, err)
+		}
+		cmds = append(cmds, cmd)
+	}
+	if err := tools.Register(cmds...); err != nil {
+		return fmt.Errorf("tools: %w", err)
+	}
+	return nil
+}
+
+// corePolicy is the user's policy plus the defaults of the core tools, unless
+// a rule of the user says otherwise: asking the user a question (ask_user)
+// needs no validation of its own, nor do saving and searching a memory (in a
+// tainted conversation, a memory save still asks, ADR 0005); in the allowed
+// folders, reading, creating and moving run on their own while deleting asks
+// the user (files.Defaults); every task and note tool runs on its own
+// (todo.Defaults, notes.Defaults).
 func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
-	p, err := policy.WithDefaults(rules,
-		ports.PermissionRule{Pattern: askuser.Name, Level: ports.LevelAuto},
-		ports.PermissionRule{Pattern: memory.SaveName, Level: ports.LevelAuto},
-		ports.PermissionRule{Pattern: memory.SearchName, Level: ports.LevelAuto},
-	)
+	defaults := append([]ports.PermissionRule{
+		{Pattern: askuser.Name, Level: ports.LevelAuto},
+		{Pattern: memory.SaveName, Level: ports.LevelAuto},
+		{Pattern: memory.SearchName, Level: ports.LevelAuto},
+	}, files.Defaults()...)
+	defaults = append(defaults, todo.Defaults()...)
+	defaults = append(defaults, notes.Defaults()...)
+	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)
 	}

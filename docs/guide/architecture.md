@@ -20,12 +20,12 @@ flowchart LR
 
   subgraph coeur["Cœur"]
     domain["internal/domain<br/>agent · conversation · policy · summary"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore"]
     noyau["internal/command · internal/registry<br/>noyau de sécurité"]
   end
 
   subgraph impl["Implémentations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs"]
     modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
@@ -77,6 +77,173 @@ sequenceDiagram
 Voir [Boucle de l'agent](../conception/specifications.md#boucle-de-l-agent)
 et l'[ADR 0005 – Modèle Command](../adr/0005-modele-command.md).
 
+## Files module
+
+`internal/modules/files` provides `files.search` (by name and/or content),
+`files.read` (a text file, capped, binary refused), `files.create`,
+`files.move` and `files.delete`. Every path goes through
+`internal/fsguard`, built on each call from the allowed folders of the
+current settings plus the protected zones of `appdirs.Dirs.Protected()`: a
+change in the settings applies at once. The search never descends into a
+protected zone and never follows a symbolic link to a folder.
+
+The write tools check every path with `fsguard.Write`, which also refuses a
+folder that contains a protected zone; a move checks both ends. A file is
+written to a temporary file of the same folder, synced, then renamed, so it
+is never half-written. A move or a deletion applies to the entry the path
+names (a link itself, not its target) and never to an allowed folder itself.
+`files.delete` removes files and empty folders only, after checking every
+path (all or nothing), and declares the `files` view of the validation
+dialog. The module's default levels (`files.Defaults()`: deletion "to
+confirm", the rest automatic) are added by `corePolicy` in `cmd/assistant`
+under the user's rules, which win.
+
+A downloaded file (macOS `com.apple.quarantine`, Windows `Zone.Identifier`,
+Linux `user.xdg.origin.url`, or a file under the user's Downloads folder) is
+external content: the tool sets `Output.External` and the `Command` marks the
+result untrusted ([ADR 0012](../adr/0012-handler-raises-untrusted-mark.md)).
+
+## Tasks module
+
+`internal/modules/todo` provides `tasks.add`, `tasks.list`, `tasks.update`,
+`tasks.complete` and `tasks.delete`. The tasks live in one Markdown file,
+`tasks.md` in `appdirs.Dirs.Data` (the composition root passes the path in
+`todo.Deps`), readable and editable by hand, one task per line:
+`- [ ] Title <!-- id=t7 due=2026-11-30 priority=high -->` (`[x]` when done;
+`due` omitted when absent, `priority` when normal; unknown keys kept). Lines
+that are not tasks are kept verbatim and in place; a hand-written task line
+without the comment gets a fresh id. The comment is the last one of the
+line, so a title may contain `<!--`.
+
+Nothing else is stored: every operation rereads the file (a hand edit is
+always seen), under a mutex shared by the five tools, and a change writes the
+whole file through a temporary file of the same folder, synced, then renamed
+(the module's own helper: modules do not import each other). Ids are `t<n>`,
+the next one being the highest of the file plus one, so deleting the task of
+the highest id lets it be reused. `tasks.list` is read-only, the others have
+side effects; all are trusted, and `todo.Defaults()` makes them automatic
+under the user's rules (a tainted conversation still asks, in the core).
+`Output.Data` is a `todo.Task`, `{tasks: []Task}` for the list and `{id}` for
+a deletion.
+
+The tools and the tasks view of the interface share one `todo.Store`
+(validation included), created by the composition root:
+`store.Handlers()` are the tools, `TasksService` (`internal/adapters/wails`:
+`List(status)`, `Add(Draft)`, `SetDone(id, done)`, `Update(id, Patch)`,
+`Delete(id)`) is the view. A click is a direct action of the user: no agent,
+no `Command`, no journal. Its refusals are error codes (`tasks.not_found`,
+`tasks.invalid`). After every successful write, by a tool or by the view,
+the store calls `todo.Deps.Changed`, which the composition root turns into
+the `tasks:changed` event: every mounted tasks view refetches, and also when
+the window gets the focus back (a hand edit of the file).
+
+The interface previews a file the user clicks through `FilesService.Preview`
+(`internal/adapters/wails`), built on the module's `files.Deps.Preview`: the
+same guard and size cap as `files.read`, text only. It is a direct action of
+the user, outside the agent loop: nothing reaches the model and nothing is
+journaled. Its refusals are error codes (`files.no_folder`,
+`files.outside_folders`, `files.protected_zone`, `files.not_found`,
+`files.not_text`).
+
+## Notes module
+
+`internal/modules/notes` provides `notes.create` (`title`, `content`),
+`notes.read` (`id`), `notes.update` (`id`, `title?`, and `content` to
+replace the body or `append` to add a paragraph, not both), `notes.search`
+(`query`, `limit`) and `notes.list` (`limit`, most recently updated first).
+The tools depend on the `ports.NoteStore` port only (`Create`, `Get`,
+`Update`, `List`, `Search`; domain types `ports.Note` and `ports.NoteHit`;
+refusals `ports.ErrNoteNotFound` and `ports.ErrNoteInvalid`, the latter
+turned into `command.ErrInvalidArgs`, and `ports.ErrNoteConflict` for a
+conditional update, see below): an encrypted store or a notes app of
+the system is another adapter, and no tool changes. Reads are `ReadOnly`,
+writes `SideEffect`, all `Trusted`; `notes.Defaults()` makes them automatic
+under the user's rules (a tainted conversation still asks, in the core).
+`Output.Data` is a `notes.Summary` (`id`, `title`, `created`, `updated`)
+for a write, a `notes.Note` (summary plus `body`) for a read,
+`{notes: []Summary}` for the list and `{hits: []Hit}` (summary plus
+`snippet`) for a search. `notes.Deps.Changed` is called after every
+successful write.
+
+The tools and the notes view of the interface share one `NoteStore`,
+created by the composition root. `NotesService` (`internal/adapters/wails`:
+`List()`, `Search(query)`, `Get(id)`, `Create(title, body)`,
+`Update(id, title?, body?, base)`) is the view; it returns the module's
+data types (`notes.Summary`, `notes.Note`, `notes.Hit`). Opening or saving
+a note is a direct action of the user: no agent, no `Command`, no journal.
+Its refusals are error codes (`notes.not_found` with the `id`,
+`notes.invalid`, `notes.conflict` with the `id`). After every successful
+write, by a tool or by the view, the composition root emits `notes:changed`:
+every mounted notes view refetches, and also when the window gets the focus
+back (a hand edit of a file).
+
+A save of the editor is conditional: `base` is the `updated` date of the
+note the editor loaded, passed to the store as `ports.NoteUpdate.IfUpdated`.
+The store compares it with the note's current date and writes in the same
+step, under its mutex; a different date is `ports.ErrNoteConflict` and
+nothing is written. The tools never set it. For a date to name one version
+of a note, every write gives the note a later `updated` than it had: now, or
+one second after the previous date when now is not after it (the dates have
+whole seconds). A hand edit that leaves the `updated` line alone is not
+detected.
+
+The first adapter, `internal/adapters/notesfs`, keeps one Markdown file per
+note in `notes/` under `appdirs.Dirs.Data` (a protected zone of the files
+module). A file is a YAML front matter (`id`, `title`, `created`,
+`updated`, RFC 3339) then the body, byte for byte; other front matter keys
+are kept in place on a rewrite. The file is named after the title at
+creation (lowercase ASCII slug, `-2`, `-3`… on collision) and never renamed:
+the id is the identity. Ids are `n` and 8 base32 characters drawn at random,
+checked against the folder. A Markdown file without front matter (or with
+an unreadable one) is a note too: its title is its first `# ` heading or its
+file name, its id is derived from its file name, and it gets a front matter
+on its next write. Nothing else is stored: every call rereads the folder
+under the store's mutex, and a write goes through a temporary file of the
+same folder, synced, then renamed. The clock and the source of the ids are
+injectable (`notesfs.Deps`).
+
+## MCP client
+
+`internal/adapters/mcpclient` connects the MCP servers of the settings
+(`mcp.servers`) with the official Go SDK
+([ADR 0013](../adr/0013-mcp-client.md)): a local program over stdio (a
+privileged plugin, ADR 0003) or a remote server over Streamable HTTP. The
+composition root starts its `Manager` after the registry and stops it on
+shutdown.
+
+- Each server is a supervised connection: handshake, `tools/list`, then it
+  waits for the end of the connection or `tools/list_changed`. A failure to
+  start (`mcp.start_failed`), to answer (`mcp.handshake_failed`) or a lost
+  connection (`mcp.crashed`) removes its tools and retries after 1 s,
+  doubled up to 60 s (`mcpclient.Backoff`, clock injectable). The other
+  servers are not touched.
+- Each tool is a `command.Handler` named `<server>.<tool>` (tool name
+  lowercased, other characters than `a-z0-9_` replaced by `_`), whose schema
+  is the server's `inputSchema`. A tool the core cannot wrap is skipped
+  with `mcp.invalid_schema`, a duplicate name with `mcp.name_collision`;
+  a server whose id is a module's prefix is refused and never touches it.
+  A list change replaces the server's tools (`UnregisterPrefix` then
+  `Register`); a call in flight keeps its Command.
+- Every MCP tool is `SideEffect` + `Untrusted`, with no default rule: it
+  asks the user until a rule says otherwise, and its result taints the
+  conversation. The handler's context carries the Command's time limit and
+  the user's stop; the SDK cancels the request on the server.
+- Output: the text contents joined, other contents summarised (`[image]`),
+  the structured content as `Output.Data`; `isError` fails with the
+  server's text.
+- A local program gets its own variables and a short list of Kleia's
+  (`PATH`, `HOME`, locale…), never the rest of the environment.
+- Secret variables and headers are `secret: true` in the YAML, their values
+  in the keychain under `mcp/<server>/<env|header>/<name in lowercase>`.
+
+`MCPService` (`internal/adapters/wails`: `List()`, `Add(draft)`,
+`SetEnabled(id, enabled)`, `Remove(id)`) is the "MCP servers" section of
+the settings: each change is saved and applied at once (`Manager.Apply`
+restarts the changed servers only), and every status change emits
+`mcp:changed`. Its refusals are codes (`mcp.invalid_server` with the
+`field`, `mcp.duplicate_server`, `mcp.unknown_server`,
+`mcp.missing_secret`, `settings.keychain_unavailable`).
+
 ## Frontend par features
 
 `frontend/src` est découpé en `app/` (shell et composition), `features/<nom>/`
@@ -116,6 +283,16 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | unsupported interface language | `settings.unsupported_language` | `language` |
 | settings rejected on save (`yamlconfig.InvalidError`) | `settings.invalid` | |
 | malformed month (costs screen) | `costs.invalid_month` | `month` |
+| file preview refused: no allowed folder, outside them, protected zone (`fsguard`) | `files.no_folder`, `files.outside_folders`, `files.protected_zone` | |
+| file preview: missing file, not a text file | `files.not_found`, `files.not_text` | |
+| tasks view: unknown id (`todo.ErrUnknown`) | `tasks.not_found` | `id` |
+| tasks view: invalid task or status (`command.ErrInvalidArgs`) | `tasks.invalid` | |
+| notes view: unknown id (`ports.ErrNoteNotFound`) | `notes.not_found` | `id` |
+| notes view: invalid title, update, query or base (`ports.ErrNoteInvalid`) | `notes.invalid` | |
+| notes view: the note changed since the editor loaded it (`ports.ErrNoteConflict`) | `notes.conflict` | `id` |
+| MCP server down (status of the settings) | `mcp.start_failed`, `mcp.handshake_failed`, `mcp.crashed` | `id` |
+| MCP tool skipped (status of the settings) | `mcp.invalid_schema`, `mcp.name_collision`, `mcp.invalid_tool_name` | `tool` |
+| MCP servers section: invalid field, duplicate or unknown id, secret without value | `mcp.invalid_server`, `mcp.duplicate_server`, `mcp.unknown_server`, `mcp.missing_secret` | `field`, `id`, `name` |
 | anything else | `internal` | |
 
 A new code is added to `internal/errcode`, to `Catalogue()` and to both
@@ -161,11 +338,20 @@ reads ([ADR 0011](../adr/0011-structured-tool-results.md)).
   under the `raw` key. Older rows have none.
 - It never reaches a model: providers and the summary read
   `ToolResultPart.Content` only. The journal never records it.
-- The frontend chooses a view by tool name in `app/toolResults.tsx`, which
-  passes it to `ChatView` as `renderToolResult`. Each view lives in its
-  feature (`features/websearch` for `websearch.search`), validates the data
-  first, and returns nothing when it does not understand it: the tool block
-  then shows the text.
+- `features/chat` exposes `ResultViews`: tool name → `(data, call) =>
+  ReactNode`, passed to `ChatView` as `resultViews`. `app/` registers the
+  views of each feature and binds their callbacks: `fileResultViews({ onOpen
+  })` (a found file opens its preview in the side panel), `taskResultViews()`,
+  `noteResultViews({ onOpen })`, and `websearch.search` through
+  `app/toolResults.tsx`, which needs the query of the call. Each view lives in
+  its feature, validates the data first, and returns `null` when it does not
+  understand it: the tool block then shows the text.
+- A view may show the live state rather than the state of the call: the
+  views of `features/tasks` look the tasks of the call up in one copy of the
+  task list shared by every mounted tasks view (the side panel too), fetched
+  again on `tasks:changed`. "Open" on a note opens it in the notes panel,
+  which asks before it drops unsaved changes (a guard the shell runs before it
+  closes or replaces the panel).
 - The data is untrusted when the tool's output is: views render plain text,
   and only `http`/`https` links are clickable, opened in the system browser
   through the feature's `api/`.

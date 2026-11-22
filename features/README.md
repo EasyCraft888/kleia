@@ -16,6 +16,10 @@ are still in French (`# language: fr`) until epic E14 translates them.
 | `fournisseurs/` | LLM adapters, replayed from `testdata/` |
 | `config/` | configuration, secrets, forbidden zones |
 | `websearch/` | web search port and Tavily adapter, module, result data |
+| `files/` | files module: search, read, create, move, delete, allowed folders, files view (result data, preview) |
+| `tasks/` | tasks module: add, list, edit, complete, delete, the hand-editable task file, tasks view (direct actions, change notification) |
+| `notes/` | notes module: create, read, edit, search and list Markdown notes, one hand-editable file per note, notes view (direct actions, conflicts, change notification) |
+| `mcp/` | MCP client: discovery of a server's tools, calls through the Command, crash and restart, list changes, cancellation, secrets of the servers |
 
 Each scenario carries the tag of the ticket it checks (`@E2-5`). Tags
 excluded by default: `@wip`, `@coffre-systeme`, `@reseau`.

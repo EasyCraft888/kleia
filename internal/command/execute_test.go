@@ -353,6 +353,41 @@ func TestUntrustedMarkedByCommand(t *testing.T) {
 	}
 }
 
+// A handler can raise the untrusted mark of one result, never lower it.
+func TestHandlerCanOnlyRaiseTheUntrustedMark(t *testing.T) {
+	e := newEnv(t, command.Deps{}, "*", "auto")
+	output := func(h *commandtest.Handler, external bool) *commandtest.Handler {
+		h.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+			return command.Output{Text: "content", External: external}, nil
+		}
+		return h
+	}
+	cases := []struct {
+		name     string
+		trust    command.Trust
+		external bool
+		want     bool
+	}{
+		{"files.read", command.Trusted, true, true},
+		{"files.list", command.Trusted, false, false},
+		{"email.read", command.Untrusted, false, true},
+		{"web.fetch", command.Untrusted, true, true},
+	}
+	for _, c := range cases {
+		cmd := e.wrap(t, output(e.handler(c.name, command.ReadOnly, c.trust), c.external))
+		if res := execute(t, cmd, inv(), `{"path":"a"}`); res.Untrusted != c.want {
+			t.Errorf("%s: untrusted = %v, want %v", c.name, res.Untrusted, c.want)
+		}
+	}
+	failing := e.handler("files.fail", command.ReadOnly, command.Trusted)
+	failing.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+		return command.Output{External: true}, errors.New("unreadable")
+	}
+	if res := execute(t, e.wrap(t, failing), inv(), `{"path":"a"}`); res.Untrusted || res.Status != command.StatusFailed {
+		t.Errorf("a failed call carries no content: %+v", res)
+	}
+}
+
 func TestJournalFailureIsReported(t *testing.T) {
 	e := newEnv(t, command.Deps{}, "*", "auto")
 	e.journal.Err = errors.New("base verrouillée")

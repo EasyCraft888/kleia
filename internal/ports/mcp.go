@@ -1,0 +1,115 @@
+package ports
+
+import (
+	"net/url"
+	"regexp"
+	"strings"
+)
+
+// MCP transports.
+const (
+	// MCPStdio is a local server, started as a subprocess.
+	MCPStdio = "stdio"
+	// MCPHTTP is a remote server, reached over Streamable HTTP.
+	MCPHTTP = "http"
+)
+
+// Kinds of MCP variables, in their keychain reference.
+const (
+	MCPEnvKind    = "env"
+	MCPHeaderKind = "header"
+)
+
+// MCPServerConfig is an MCP server declared by the user (E8-8). Its tools
+// are offered as "<ID>.<tool>". A secret variable keeps no value here: the
+// value is in the keychain, under MCPSecretRef.
+type MCPServerConfig struct {
+	ID        string // ^[a-z0-9_]+$, the prefix of its tools
+	Name      string // shown in the settings; empty: the id
+	Transport string // MCPStdio or MCPHTTP
+	Command   string // stdio: the program
+	Args      []string
+	Env       []MCPVariable // stdio: environment of the subprocess
+	URL       string        // http: the endpoint
+	Headers   []MCPVariable // http: headers of every request
+	Enabled   bool
+}
+
+// MCPVariable is an environment variable or an HTTP header of an MCP
+// server. A secret one has no Value: it is read from the keychain.
+type MCPVariable struct {
+	Name   string
+	Value  string
+	Secret bool
+}
+
+// Remote tells whether the server is reached over the network: data leaves
+// the machine.
+func (c MCPServerConfig) Remote() bool { return c.Transport == MCPHTTP }
+
+// Clone returns a deep copy.
+func (c MCPServerConfig) Clone() MCPServerConfig {
+	c.Args = append([]string(nil), c.Args...)
+	c.Env = append([]MCPVariable(nil), c.Env...)
+	c.Headers = append([]MCPVariable(nil), c.Headers...)
+	return c
+}
+
+// MCPSecretRef is the keychain reference of a secret variable of a server:
+// mcp/<id>/<env|header>/<name in lowercase>.
+func MCPSecretRef(server, kind, name string) SecretRef {
+	return SecretRef("mcp/" + server + "/" + kind + "/" + strings.ToLower(name))
+}
+
+var (
+	mcpID     = regexp.MustCompile(`^[a-z0-9_]+$`)
+	envName   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	headerKey = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+)
+
+// Invalid returns the first invalid field of the server ("id", "transport",
+// "command", "url", "env", "headers"), or "" when the configuration is
+// valid. A secret variable must not carry its value; two variables of the
+// same kind may not share a name, whatever its case (one keychain entry).
+func (c MCPServerConfig) Invalid() string {
+	switch {
+	case !mcpID.MatchString(c.ID):
+		return "id"
+	case c.Transport == MCPStdio:
+		if strings.TrimSpace(c.Command) == "" || c.URL != "" || len(c.Headers) > 0 {
+			return "command"
+		}
+		if !variablesValid(c.Env, envName) {
+			return "env"
+		}
+	case c.Transport == MCPHTTP:
+		if !httpURL(c.URL) || c.Command != "" || len(c.Args) > 0 || len(c.Env) > 0 {
+			return "url"
+		}
+		if !variablesValid(c.Headers, headerKey) {
+			return "headers"
+		}
+	default:
+		return "transport"
+	}
+	return ""
+}
+
+func variablesValid(vars []MCPVariable, name *regexp.Regexp) bool {
+	seen := map[string]bool{}
+	for _, v := range vars {
+		key := strings.ToLower(v.Name)
+		if !name.MatchString(v.Name) || seen[key] || (v.Secret && v.Value != "") {
+			return false
+		}
+		seen[key] = true
+	}
+	return true
+}
+
+// httpURL accepts an absolute http or https URL without credentials: they
+// would be written into the configuration file.
+func httpURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Host != "" && (u.Scheme == "http" || u.Scheme == "https") && u.User == nil
+}

@@ -56,6 +56,34 @@
     },
     "memory": {
       "not_found": "Ce souvenir n'existe plus."
+    },
+    "files": {
+      "no_folder": "Aucun dossier n’est autorisé. Autorisez des dossiers dans les réglages.",
+      "outside_folders": "Ce fichier est en dehors des dossiers que vous avez autorisés.",
+      "protected_zone": "Ce fichier est dans les dossiers de Kleia et ne peut pas être ouvert.",
+      "not_found": "Ce fichier n’existe plus.",
+      "not_text": "Seuls les fichiers texte peuvent être prévisualisés."
+    },
+    "tasks": {
+      "not_found": "Cette tâche n’existe plus.",
+      "invalid": "Cette tâche est invalide : vérifiez son titre, son échéance et sa priorité."
+    },
+    "notes": {
+      "not_found": "Cette note n’existe plus.",
+      "invalid": "Cette note est invalide : donnez-lui un titre, sur une ligne.",
+      "conflict": "Cette note a changé depuis que vous l’avez ouverte : votre texte n’est pas enregistré."
+    },
+    "mcp": {
+      "start_failed": "Le serveur « {{id}} » n’a pas pu démarrer : vérifiez sa commande et ses secrets.",
+      "handshake_failed": "Le serveur « {{id}} » n’a pas répondu comme un serveur MCP : vérifiez son adresse ou sa commande.",
+      "crashed": "Le serveur « {{id}} » s’est arrêté. Kleia le redémarre sous peu.",
+      "invalid_schema": "L’outil « {{tool}} » décrit ses arguments d’une manière que Kleia ne gère pas : il n’est pas proposé à l’assistant.",
+      "name_collision": "Le nom « {{tool}} » est déjà pris : cet outil n’est pas proposé à l’assistant.",
+      "invalid_tool_name": "Le serveur propose un outil sans nom.",
+      "invalid_server": "Le serveur est invalide : vérifiez le champ {{field}}.",
+      "duplicate_server": "Un serveur a déjà l’identifiant « {{id}} ».",
+      "unknown_server": "Le serveur « {{id}} » n’existe plus.",
+      "missing_secret": "Le secret « {{name}} » n’a pas de valeur."
     }
   },
   "shell": {
@@ -183,6 +211,10 @@
       "files": {
         "delete_one": "Supprimer {{count}} fichier ({{size}})",
         "delete_other": "Supprimer {{count}} fichiers ({{size}})",
+        "deleteUnsized_one": "Supprimer {{count}} fichier",
+        "deleteUnsized_other": "Supprimer {{count}} fichiers",
+        "create": "Créer le fichier {{path}}",
+        "move": "Déplacer {{from}} vers {{to}}",
         "write": "Écrire le fichier {{path}}"
       }
     },
@@ -264,7 +296,8 @@
       "folders": "Dossiers autorisés",
       "notifications": "Notifications",
       "budget": "Budget",
-      "modules": "Modules et plugins"
+      "modules": "Modules et plugins",
+      "mcp": "Serveurs MCP"
     },
     "general": {
       "language": "Langue de l'interface",
@@ -353,6 +386,50 @@
       "save": "Enregistrer",
       "cancel": "Annuler",
       "version": "Version {{version}}"
+    },
+    "mcp": {
+      "description": "Les serveurs MCP donnent plus d’outils à l’assistant. Leurs outils vous demandent votre accord à chaque appel tant que vous ne changez pas leur règle dans Permissions, et ce qu’ils renvoient contamine la conversation.",
+      "empty": "Aucun serveur MCP pour l’instant.",
+      "add": "Ajouter un serveur",
+      "addTitle": "Ajouter un serveur MCP",
+      "id": "Identifiant",
+      "idHint": "Lettres minuscules, chiffres et « _ » : le préfixe de ses outils (github.search_issues).",
+      "name": "Nom",
+      "transport": "Type",
+      "stdio": "Programme local",
+      "http": "Serveur distant",
+      "command": "Commande",
+      "args": "Arguments",
+      "argsHint": "Un argument par ligne",
+      "url": "Adresse",
+      "env": "Variables d’environnement",
+      "headers": "En-têtes",
+      "variableName": "Nom",
+      "variableValue": "Valeur",
+      "secret": "Secret",
+      "secretHint": "Les valeurs secrètes sont enregistrées dans le trousseau du système, jamais dans la configuration.",
+      "storedSecret": "Enregistré dans le trousseau",
+      "addVariable": "Ajouter une variable",
+      "addHeader": "Ajouter un en-tête",
+      "removeVariable": "Retirer {{name}}",
+      "save": "Ajouter le serveur",
+      "cancel": "Annuler",
+      "enabled": "Activé",
+      "enable": "Activer {{name}}",
+      "remove": "Supprimer {{name}}",
+      "removeTitle": "Supprimer le serveur {{name}} ?",
+      "removeDescription": "Ses outils ne sont plus proposés à l’assistant et ses secrets sont effacés du trousseau.",
+      "confirmRemove": "Supprimer",
+      "remote": "Serveur distant : les arguments de chaque appel et les données qu’ils contiennent quittent votre ordinateur.",
+      "tools": "Outils",
+      "noTools": "Aucun outil",
+      "state": {
+        "disabled": "Désactivé",
+        "starting": "Démarrage",
+        "running": "En marche",
+        "failed": "En échec",
+        "crashed": "Arrêté"
+      }
     }
   },
   "modules": {
@@ -448,6 +525,75 @@
       "title": "Supprimer ce souvenir ?",
       "permanent": "La suppression est définitive. Les conversations passées gardent leur texte.",
       "cancel": "Annuler"
+    }
+  },
+  "files": {
+    "results_one": "{{count}} fichier trouvé",
+    "results_other": "{{count}} fichiers trouvés",
+    "noResults": "Aucun fichier trouvé.",
+    "line": "Ligne {{line}}",
+    "open": "Ouvrir l’aperçu de {{name}}",
+    "previewOf": "Aperçu de {{name}}",
+    "truncated": "Seul le début du fichier est affiché ({{size}} au total).",
+    "downloaded": "Téléchargé · non fiable",
+    "loading": "Chargement de l’aperçu…",
+    "empty": "Ce fichier est vide."
+  },
+  "tasks": {
+    "list": "Tâches",
+    "toggle": "Faite : {{title}}",
+    "delete": "Supprimer « {{title}} »",
+    "overdue": "En retard",
+    "today": "Aujourd’hui",
+    "priority": {
+      "low": "Basse",
+      "normal": "Normale",
+      "high": "Haute"
+    },
+    "priorityLabel": "Priorité",
+    "newTask": "Nouvelle tâche",
+    "newTaskPlaceholder": "Ajouter une tâche…",
+    "due": "Échéance",
+    "add": "Ajouter la tâche",
+    "showDone": "Afficher les tâches faites",
+    "none": "Aucune tâche.",
+    "noneOpen": "Aucune tâche à faire.",
+    "loading": "Chargement des tâches…",
+    "deleted": "Tâche supprimée"
+  },
+  "notes": {
+    "list": "Notes",
+    "search": "Rechercher dans les notes",
+    "searchPlaceholder": "Rechercher…",
+    "new": "Nouvelle note",
+    "none": "Aucune note.",
+    "noResults": "Aucune note ne correspond à « {{query}} ».",
+    "loading": "Chargement des notes…",
+    "back": "Toutes les notes",
+    "open": "Ouvrir « {{title}} »",
+    "openNote": "Ouvrir",
+    "updated": "Modifiée le {{date}}",
+    "title": "Titre",
+    "titlePlaceholder": "Titre de la note",
+    "body": "Texte de la note (Markdown)",
+    "mode": "Affichage",
+    "edit": "Modifier",
+    "preview": "Aperçu",
+    "emptyPreview": "Rien à afficher.",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "unsaved": "Modifications non enregistrées",
+    "results_one": "{{count}} note",
+    "results_other": "{{count}} notes",
+    "discard": {
+      "title": "Abandonner vos modifications ?",
+      "description": "Vos modifications non enregistrées de cette note seront perdues.",
+      "confirm": "Abandonner",
+      "cancel": "Continuer la saisie"
+    },
+    "conflict": {
+      "reload": "Recharger",
+      "keep": "Continuer la saisie"
     }
   }
 }

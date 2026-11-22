@@ -90,7 +90,8 @@ const (
 )
 
 // Result est le résultat d'un appel. Untrusted est fixé par la Command, à
-// partir des effets déclarés, jamais par le handler.
+// partir des effets déclarés ; le handler peut seulement le relever par
+// Output.External, jamais l'abaisser (ADR 0012).
 type Result struct {
 	Status    Status
 	Decision  ports.DecisionKind

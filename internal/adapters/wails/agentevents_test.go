@@ -27,6 +27,8 @@ func TestNewAgentEvent(t *testing.T) {
 		{agent.ApprovalResolved{ID: "a1", Verdict: ports.VerdictRejected}, `{"conversation":"c","kind":"approval_resolved","approval":{"id":"a1","verdict":"rejected"}}`},
 		{agent.ToolCallFinished{CallID: "1", Name: "files.read", Status: command.StatusSuccess, Decision: ports.DecisionAuto, Duration: 1500 * time.Millisecond, Result: "content"},
 			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"1","name":"files.read","status":"success","decision":"auto","durationMs":1500,"result":"content"}}`},
+		{agent.ToolCallFinished{CallID: "1", Name: "files.read", Status: command.StatusSuccess, Result: "content", Data: json.RawMessage(`{"content":"<b>x</b>"}`)},
+			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"1","name":"files.read","status":"success","result":"content","data":{"content":"\u003cb\u003ex\u003c/b\u003e"}}}`},
 		{agent.ToolCallFinished{CallID: "2", Name: "files.read", Status: command.StatusFailed, Decision: ports.DecisionAuto, Result: "failed : disque plein"},
 			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"2","name":"files.read","status":"failed","decision":"auto","error":{"code":"tool.failed"}}}`},
 		{agent.ToolCallFinished{CallID: "3", Name: "websearch.search", Status: command.StatusSuccess, Decision: ports.DecisionAuto, Result: "No results.", Data: json.RawMessage(`{"results":[]}`)},

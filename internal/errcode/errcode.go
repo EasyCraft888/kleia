@@ -74,6 +74,56 @@ const (
 	CostsInvalidMonth Code = "costs.invalid_month"
 	// MemoryNotFound: the memory {id} does not exist.
 	MemoryNotFound Code = "memory.not_found"
+	// FilesNoFolder: no folder is allowed, so no file can be opened.
+	FilesNoFolder Code = "files.no_folder"
+	// FilesOutsideFolders: the path is outside the allowed folders.
+	FilesOutsideFolders Code = "files.outside_folders"
+	// FilesProtectedZone: the path is in a protected zone of the application.
+	FilesProtectedZone Code = "files.protected_zone"
+	// FilesNotFound: the file does not exist (any more).
+	FilesNotFound Code = "files.not_found"
+	// FilesNotText: the path is not a text file (binary, folder…).
+	FilesNotText Code = "files.not_text"
+	// TasksNotFound: no task has the id {id} (any more).
+	TasksNotFound Code = "tasks.not_found"
+	// TasksInvalid: the task is invalid (empty title, title on several
+	// lines, due date not YYYY-MM-DD, unknown priority or status).
+	TasksInvalid Code = "tasks.invalid"
+	// NotesNotFound: no note has the id {id} (any more).
+	NotesNotFound Code = "notes.not_found"
+	// NotesInvalid: the note is invalid (empty title, title on several
+	// lines, nothing to change, empty search).
+	NotesInvalid Code = "notes.invalid"
+	// NotesConflict: the note {id} changed since the editor loaded it (an
+	// edit of the assistant or by hand); nothing was written.
+	NotesConflict Code = "notes.conflict"
+	// MCPStartFailed: the MCP server {id} could not be started (program not
+	// found, secret missing from the keychain…).
+	MCPStartFailed Code = "mcp.start_failed"
+	// MCPHandshakeFailed: the MCP server {id} did not answer the MCP
+	// handshake or the listing of its tools (address unreachable, not an MCP
+	// server…).
+	MCPHandshakeFailed Code = "mcp.handshake_failed"
+	// MCPCrashed: the MCP server {id} stopped or the connection was lost; it
+	// is restarted after a delay.
+	MCPCrashed Code = "mcp.crashed"
+	// MCPInvalidSchema: the tool {tool} of an MCP server has an input schema
+	// the core cannot take (outside the supported subset); it is skipped.
+	MCPInvalidSchema Code = "mcp.invalid_schema"
+	// MCPNameCollision: the tool {tool} has the same name as another tool
+	// once normalised (or the server's id is already the prefix of other
+	// tools); it is skipped.
+	MCPNameCollision Code = "mcp.name_collision"
+	// MCPInvalidToolName: an MCP server offers a tool without a name.
+	MCPInvalidToolName Code = "mcp.invalid_tool_name"
+	// MCPInvalidServer: the field {field} of the MCP server is invalid.
+	MCPInvalidServer Code = "mcp.invalid_server"
+	// MCPDuplicateServer: an MCP server already has the id {id}.
+	MCPDuplicateServer Code = "mcp.duplicate_server"
+	// MCPUnknownServer: no MCP server has the id {id}.
+	MCPUnknownServer Code = "mcp.unknown_server"
+	// MCPMissingSecret: the secret variable {name} has no value.
+	MCPMissingSecret Code = "mcp.missing_secret" //nolint:gosec // G101: an error code, not a credential
 )
 
 // Catalogue returns every code, sorted.
@@ -85,6 +135,10 @@ func Catalogue() []Code {
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth, MemoryNotFound,
+		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
+		TasksNotFound, TasksInvalid, NotesNotFound, NotesInvalid, NotesConflict,
+		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
+		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes
