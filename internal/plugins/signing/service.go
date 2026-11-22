@@ -143,8 +143,13 @@ func writePair(dir string, zip, sig []byte) error {
 	return nil
 }
 
+// idHost is the capability set this host can grant. Reading the id must
+// accept it: an empty set would refuse every plugin that declares "modules",
+// and the installed copy would never be written.
+var idHost = manifest.Host{Capabilities: []string{"modules"}}
+
 func pluginID(zip []byte) (string, error) {
-	got, err := manifest.Open(bytes.NewReader(zip), int64(len(zip)), manifest.Host{})
+	got, err := manifest.Open(bytes.NewReader(zip), int64(len(zip)), idHost)
 	if err != nil {
 		return "", fmt.Errorf("signing: %w", err)
 	}

@@ -135,11 +135,13 @@ func initPlugins(sc *godog.ScenarioContext) {
 	var hw *hostWorld
 	var sw *signatureWorld
 	var lw *lifeWorld
+	var iw *installWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		w = &pluginWorld{}
 		hw = &hostWorld{}
 		sw = &signatureWorld{}
 		lw = &lifeWorld{}
+		iw = &installWorld{}
 		return ctx, nil
 	})
 	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
@@ -340,4 +342,5 @@ func initPlugins(sc *godog.ScenarioContext) {
 	})
 	registerLifecycle(sc, func() *lifeWorld { return lw })
 	registerSignature(sc, func() *signatureWorld { return sw })
+	registerInstall(sc, func() *installWorld { return iw })
 }

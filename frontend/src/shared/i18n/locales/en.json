@@ -275,6 +275,7 @@
       "folders": "Allowed folders",
       "notifications": "Notifications",
       "budget": "Budget",
+      "plugins": "Plugins",
       "modules": "Modules and plugins"
     },
     "general": {
@@ -356,6 +357,22 @@
       "currency": "Currency",
       "none": "No budget",
       "save": "Save the budget"
+    },
+    "plugins": {
+      "description": "Install a plugin from a zip you already have.",
+      "empty": "No plugin installed.",
+      "install": "Install a plugin",
+      "enabled": "Enabled",
+      "dialogTitle": "Install this plugin",
+      "dialogDescription": "These tools stay to confirm until you change Permissions.",
+      "tools": "Tools",
+      "moduleTools": "Module tools",
+      "accept": "Accept",
+      "cancel": "Cancel",
+      "badge": {
+        "local": "local, not reviewed",
+        "unknown": "unknown author"
+      }
     },
     "modules": {
       "empty": "No module or plugin to configure yet.",

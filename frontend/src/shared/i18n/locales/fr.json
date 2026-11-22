@@ -275,6 +275,7 @@
       "folders": "Dossiers autorisés",
       "notifications": "Notifications",
       "budget": "Budget",
+      "plugins": "Plugins",
       "modules": "Modules et plugins"
     },
     "general": {
@@ -356,6 +357,22 @@
       "currency": "Devise",
       "none": "Aucun budget",
       "save": "Enregistrer le budget"
+    },
+    "plugins": {
+      "description": "Installez un plugin depuis une archive zip que vous avez déjà.",
+      "empty": "Aucun plugin installé.",
+      "install": "Installer un plugin",
+      "enabled": "Activé",
+      "dialogTitle": "Installer ce plugin",
+      "dialogDescription": "Ces outils restent à confirmer tant que vous ne changez pas les permissions.",
+      "tools": "Outils",
+      "moduleTools": "Outils de module",
+      "accept": "Accepter",
+      "cancel": "Annuler",
+      "badge": {
+        "local": "local, non relu",
+        "unknown": "auteur inconnu"
+      }
     },
     "modules": {
       "empty": "Aucun module ni plugin à régler pour l'instant.",
