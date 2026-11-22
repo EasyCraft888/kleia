@@ -50,7 +50,7 @@ Feature: Embedding model download
     When Kleia needs the model
     Then the download fails because the model is unavailable
 
-  @reseau
+  @network
   Scenario: the pinned model downloads from Hugging Face
     Given the pinned default model and an empty models folder
     When Kleia needs the model

@@ -1,9 +1,9 @@
-// Package acceptance lance les scénarios d'acceptation Gherkin de features/
-// avec godog (voir l'ADR 0007). Les étapes, dans les fichiers _test.go, pilotent
-// le cœur par les ports et réutilisent les doublures des packages de test
-// (commandtest, llmtest…).
+// Package acceptance runs the Gherkin acceptance scenarios of features/ with
+// godog (see ADR 0007). The steps, in the _test.go files, drive the core
+// through the ports and reuse the doubles of the test packages (commandtest,
+// llmtest…).
 //
-//	go test ./internal/acceptance/                       # tous les scénarios
-//	go test ./internal/acceptance/ -godog.tags=@E2-5     # un ticket
-//	go test ./internal/acceptance/ -v                    # sortie détaillée
+//	go test ./internal/acceptance/                       # all scenarios
+//	go test ./internal/acceptance/ -godog.tags=@E2-5     # one ticket
+//	go test ./internal/acceptance/ -v                    # detailed output
 package acceptance

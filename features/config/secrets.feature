@@ -1,95 +1,94 @@
-# language: fr
-Fonctionnalité: Secrets
-  Les clés d'API et mots de passe sont rangés dans le coffre-fort du système
-  (Trousseau macOS, Gestionnaire d'identification Windows, Secret Service
-  sous Linux). Une variable d'environnement prend le relais quand le
-  coffre-fort ne contient pas le secret ou n'est pas disponible. Le fichier
-  de configuration ne contient que des références, et aucun message, donc
-  aucun journal, ne reproduit une clé.
+# language: en
+Feature: Secrets
+  API keys and passwords are kept in the system keychain (macOS Keychain,
+  Windows Credential Manager, Secret Service on Linux). An environment
+  variable takes over when the keychain does not hold the secret or is not
+  available. The configuration file only holds references, and no message,
+  hence no journal, reproduces a key.
 
   @E5-2
-  Scénario: la variable d'environnement de Kleia prend le relais du coffre-fort
-    Étant donné un coffre-fort du système simulé et vide
-    Et la variable d'environnement "KLEIA_SECRET_EMAIL_PERSO" vaut "mot-de-passe-de-test"
-    Quand l'application lit le secret "email/perso"
-    Alors elle obtient la valeur "mot-de-passe-de-test"
+  Scenario: Kleia's environment variable takes over from the keychain
+    Given a simulated, empty system keychain
+    And the environment variable "KLEIA_SECRET_EMAIL_PERSONAL" is "test-password"
+    When the application reads the secret "email/personal"
+    Then it gets the value "test-password"
 
   @E5-2
-  Scénario: la variable usuelle du fournisseur prend le relais du coffre-fort
-    Étant donné un coffre-fort du système simulé et vide
-    Et la variable d'environnement "ANTHROPIC_API_KEY" vaut "cle-depuis-l-environnement"
-    Quand l'application lit le secret "provider/anthropic"
-    Alors elle obtient la valeur "cle-depuis-l-environnement"
+  Scenario: the provider's usual variable takes over from the keychain
+    Given a simulated, empty system keychain
+    And the environment variable "ANTHROPIC_API_KEY" is "key-from-the-environment"
+    When the application reads the secret "provider/anthropic"
+    Then it gets the value "key-from-the-environment"
 
   @E5-2
-  Scénario: le coffre-fort a priorité sur l'environnement
-    Étant donné un coffre-fort du système simulé et vide
-    Et le secret "provider/anthropic" est rangé dans le coffre-fort avec la valeur "cle-du-coffre"
-    Et la variable d'environnement "ANTHROPIC_API_KEY" vaut "cle-depuis-l-environnement"
-    Quand l'application lit le secret "provider/anthropic"
-    Alors elle obtient la valeur "cle-du-coffre"
+  Scenario: the keychain takes precedence over the environment
+    Given a simulated, empty system keychain
+    And the secret "provider/anthropic" is stored in the keychain with the value "key-from-the-keychain"
+    And the environment variable "ANTHROPIC_API_KEY" is "key-from-the-environment"
+    When the application reads the secret "provider/anthropic"
+    Then it gets the value "key-from-the-keychain"
 
   @E5-2
-  Scénario: un coffre-fort indisponible n'empêche pas d'utiliser l'environnement
-    Étant donné un coffre-fort du système indisponible
-    Et la variable d'environnement "KLEIA_SECRET_PROVIDER_ANTHROPIC" vaut "cle-depuis-l-environnement"
-    Quand l'application lit le secret "provider/anthropic"
-    Alors elle obtient la valeur "cle-depuis-l-environnement"
+  Scenario: an unavailable keychain does not prevent using the environment
+    Given an unavailable system keychain
+    And the environment variable "KLEIA_SECRET_PROVIDER_ANTHROPIC" is "key-from-the-environment"
+    When the application reads the secret "provider/anthropic"
+    Then it gets the value "key-from-the-environment"
 
   @E5-2
-  Scénario: un secret introuvable indique la variable à définir
-    Étant donné un coffre-fort du système indisponible
-    Quand l'application lit le secret "email/perso"
-    Alors le secret est introuvable
-    Et le message mentionne "KLEIA_SECRET_EMAIL_PERSO"
+  Scenario: a secret not found tells which variable to set
+    Given an unavailable system keychain
+    When the application reads the secret "email/personal"
+    Then the secret is not found
+    And the message mentions "KLEIA_SECRET_EMAIL_PERSONAL"
 
   @E5-2
-  Scénario: le fichier de configuration ne contient que la référence de la clé
-    Étant donné un coffre-fort du système simulé et vide
-    Et le secret "provider/anthropic" est rangé dans le coffre-fort avec la valeur "sk-ant-api03-CLE-DE-TEST-0123456789"
-    Quand l'application enregistre un fournisseur "anthropic" dont la clé est "provider/anthropic"
-    Alors le fichier de configuration contient "provider/anthropic"
-    Et le fichier de configuration ne contient pas "sk-ant-api03-CLE-DE-TEST-0123456789"
+  Scenario: the configuration file only holds the key's reference
+    Given a simulated, empty system keychain
+    And the secret "provider/anthropic" is stored in the keychain with the value "sk-ant-api03-TEST-KEY-0123456789"
+    When the application saves a provider "anthropic" whose key is "provider/anthropic"
+    Then the configuration file contains the text "provider/anthropic"
+    And the configuration file does not contain the text "sk-ant-api03-TEST-KEY-0123456789"
 
   @E5-2
-  Scénario: l'application refuse d'écrire une clé en clair dans le fichier
-    Quand l'application enregistre un fournisseur "anthropic" dont la clé est "sk-ant-api03-CLE-DE-TEST-0123456789"
-    Alors l'enregistrement est refusé
-    Et le message mentionne "coffre-fort"
-    Et le message ne contient pas "CLE-DE-TEST"
-    Et le fichier de configuration ne contient pas "sk-ant-api03-CLE-DE-TEST-0123456789"
+  Scenario: the application refuses to write a plain-text key in the file
+    When the application saves a provider "anthropic" whose key is "sk-ant-api03-TEST-KEY-0123456789"
+    Then saving is refused
+    And the message mentions "coffre-fort"
+    And the message does not contain "TEST-KEY"
+    And the configuration file does not contain the text "sk-ant-api03-TEST-KEY-0123456789"
 
   @E5-2
-  Scénario: une clé collée en clair dans le fichier est refusée sans être recopiée
-    Étant donné un fichier de configuration contenant :
+  Scenario: a key pasted in plain text in the file is refused without being copied
+    Given a configuration file containing:
       """yaml
       version: 1
       providers:
         - id: anthropic
           kind: anthropic
-          api_key: sk-ant-api03-CLE-DE-TEST-0123456789
+          api_key: sk-ant-api03-TEST-KEY-0123456789
       """
-    Quand l'application charge la configuration
-    Alors le chargement signale une configuration invalide qui mentionne "clé d'API est écrite en clair"
-    Et le message ne contient pas "CLE-DE-TEST"
-    Et l'application démarre en mode sûr
+    When the application loads the configuration
+    Then loading reports an invalid configuration that mentions "clé d'API est écrite en clair"
+    And the message does not contain "TEST-KEY"
+    And the application starts in safe mode
 
   @E5-2
-  Scénario: une erreur du coffre-fort ne reproduit jamais la clé
-    Étant donné un coffre-fort du système défaillant qui recopie "sk-ant-api03-CLE-DE-TEST-0123456789" dans ses erreurs
-    Quand l'application enregistre le secret "provider/anthropic" avec la valeur "sk-ant-api03-CLE-DE-TEST-0123456789"
-    Alors l'enregistrement échoue
-    Et le message mentionne "provider/anthropic"
-    Et le message ne contient pas "CLE-DE-TEST"
+  Scenario: a keychain error never reproduces the key
+    Given a failing system keychain that copies "sk-ant-api03-TEST-KEY-0123456789" into its errors
+    When the application saves the secret "provider/anthropic" with the value "sk-ant-api03-TEST-KEY-0123456789"
+    Then saving fails
+    And the message mentions "provider/anthropic"
+    And the message does not contain "TEST-KEY"
 
-  # Utilise le vrai coffre-fort, absent en CI : à jouer à la main avec
-  # go test ./internal/acceptance/ -godog.tags=@coffre-systeme
-  @E5-2 @coffre-systeme
-  Scénario: aller-retour dans le coffre-fort réel du système
-    Étant donné le coffre-fort réel du système
-    Quand l'application enregistre le secret "kleia-acceptance/aller-retour" avec la valeur "valeur-de-test"
-    Et l'application lit le secret "kleia-acceptance/aller-retour"
-    Alors elle obtient la valeur "valeur-de-test"
-    Quand l'application supprime le secret "kleia-acceptance/aller-retour"
-    Et l'application lit le secret "kleia-acceptance/aller-retour"
-    Alors le secret est introuvable
+  # Uses the real keychain, missing in CI: run it by hand with
+  # go test ./internal/acceptance/ -godog.tags=@system-keychain
+  @E5-2 @system-keychain
+  Scenario: round trip in the real system keychain
+    Given the real system keychain
+    When the application saves the secret "kleia-acceptance/round-trip" with the value "test-value"
+    And the application reads the secret "kleia-acceptance/round-trip"
+    Then it gets the value "test-value"
+    When the application deletes the secret "kleia-acceptance/round-trip"
+    And the application reads the secret "kleia-acceptance/round-trip"
+    Then the secret is not found

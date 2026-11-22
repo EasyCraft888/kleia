@@ -1219,7 +1219,7 @@ its SHA-256 and size, 768 dimensions, no prefix.
   `.part`.
 
 Tests serve the file locally (`embedmodeltest`); the real download is the
-`@reseau` scenario.
+`@network` scenario.
 
 ### Embedders
 

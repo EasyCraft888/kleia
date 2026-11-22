@@ -13,7 +13,7 @@ import (
 )
 
 // TestRealRuntime downloads the pinned runtime and model (the network, a
-// gigabyte: @reseau) and transcribes the file named by KLEIA_REAL_AUDIO. Run
+// gigabyte: @network) and transcribes the file named by KLEIA_REAL_AUDIO. Run
 // it with -tags whisperreal once tools/pinwhisper has filled the pins.
 func TestRealRuntime(t *testing.T) {
 	audio := os.Getenv("KLEIA_REAL_AUDIO")

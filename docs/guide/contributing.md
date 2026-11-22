@@ -89,15 +89,14 @@ scenarios.
 ### Go scenarios
 
 `.feature` files live in `features/`, one folder per domain. Each scenario
-carries its ticket's tag. New scenarios are written in English (existing
-ones are still in French until E14):
+carries its ticket's tag. Scenarios are written in English:
 
 ```gherkin
 # language: en
-Feature: Contamination rule
+Feature: Taint rule
 
   @E2-5
-  Scenario: a tool with side effects goes back to "confirm"
+  Scenario: an automatic tool with side effects goes back to "confirm"
     Given a rule "files.*" at level "auto"
     ...
 ```
@@ -113,7 +112,7 @@ go test ./internal/acceptance/ -godog.tags=@wip        # pending scenarios
 ```
 
 An undefined step fails the suite. The tags `@wip` (ticket not delivered),
-`@coffre-systeme` and `@reseau` are excluded by default: CI uses neither the
+`@system-keychain` and `@network` are excluded by default: CI uses neither the
 network nor the system keychain.
 
 ### Frontend scenarios

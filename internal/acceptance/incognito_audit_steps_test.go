@@ -48,14 +48,6 @@ func initIncognitoAudit(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the tool "([^"]+)" expects arguments matching the schema:$`, func(name string, schema *godog.DocString) error {
-		h, err := world.handler(name)
-		if err != nil {
-			return err
-		}
-		h.Schema = schema.Content
-		return nil
-	})
 
 	sc.Step(`^incognito is not turned on$`, func() {
 		auditIncognito().Set(false, ports.IncognitoSettings{AuditLog: true, History: true, Logs: true})

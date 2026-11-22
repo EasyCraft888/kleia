@@ -18,9 +18,9 @@ import (
 	"github.com/easycraft/kleia/internal/ports/llmtest"
 )
 
-// Étapes de contamination (E2-5, E3-5), d'exécution (E2-6) et du registre
-// (E2-7, E2-8). Pour la contamination au fil d'une conversation, un vrai
-// agent tourne avec le faux LLM et les outils du cœur.
+// Steps of the taint (E2-5, E3-5), the run (E2-6) and the registry (E2-7,
+// E2-8). For the taint along a conversation, a real agent runs with the fake
+// LLM and the core's tools.
 
 type flowWorld struct {
 	llm   *llmtest.LLM
@@ -37,58 +37,58 @@ func initFlow(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	sc.Step(`^une configuration chargée$`, func() {})
-	sc.Step(`^le modèle a déjà appelé "([^"]+)" une fois$`, func(ctx context.Context, name string) error {
+	sc.Step(`^a loaded configuration$`, func() {})
+	sc.Step(`^the model has already called "([^"]+)" once$`, func(ctx context.Context, name string) error {
 		if err := world.execute(ctx, name, ""); err != nil {
 			return err
 		}
 		if world.result.Status != command.StatusSuccess {
-			return fmt.Errorf("premier appel : %q", world.result.Status)
+			return fmt.Errorf("first call: %q", world.result.Status)
 		}
 		return nil
 	})
-	sc.Step(`^(\d+) validations ont été demandées$`, func(n int) error {
+	sc.Step(`^(\d+) validations have been requested$`, func(n int) error {
 		if got := len(world.approver.Requests()); got != n {
-			return fmt.Errorf("%d validation(s) demandée(s), attendu %d", got, n)
+			return fmt.Errorf("%d validation(s) requested, expected %d", got, n)
 		}
 		return nil
 	})
 
-	// Contamination au fil de la conversation.
-	sc.Step(`^l'agent dispose des outils du cœur$`, func() error {
+	// Taint along the conversation.
+	sc.Step(`^the agent has the core's tools$`, func() error {
 		if err := world.build(); err != nil {
 			return err
 		}
 		flow.llm = llmtest.New()
-		a, err := agent.New(flow.llm, world.registry, agent.Config{Model: "modèle"})
+		a, err := agent.New(flow.llm, world.registry, agent.Config{Model: "model"})
 		if err != nil {
-			return fmt.Errorf("agent : %w", err)
+			return fmt.Errorf("agent: %w", err)
 		}
 		flow.agent = a
 		return nil
 	})
-	sc.Step(`^une conversation contaminée rouverte depuis le stockage$`, func() {
+	sc.Step(`^a tainted conversation reopened from storage$`, func() {
 		flow.conv.Contaminated = true
 	})
-	sc.Step(`^l'agent traite un message où le modèle appelle "([^"]+)" puis répond$`, func(ctx context.Context, name string) error {
+	sc.Step(`^the agent handles a message where the model calls "([^"]+)" then answers$`, func(ctx context.Context, name string) error {
 		if flow.agent == nil {
-			return errors.New("agent non créé : ajouter « l'agent dispose des outils du cœur »")
+			return errors.New("agent not created: add \"the agent has the core's tools\"")
 		}
 		flow.calls++
-		id := fmt.Sprintf("appel-%d", flow.calls)
-		flow.llm.Push(llmtest.Calls("", llmtest.Call(id, name, `{}`)), llmtest.Text("C'est fait."))
-		if err := flow.agent.Send(ctx, flow.conv, "Peux-tu t'en occuper ?"); err != nil {
-			return fmt.Errorf("agent : %w", err)
+		id := fmt.Sprintf("call-%d", flow.calls)
+		flow.llm.Push(llmtest.Calls("", llmtest.Call(id, name, `{}`)), llmtest.Text("Done."))
+		if err := flow.agent.Send(ctx, flow.conv, "Can you take care of it?"); err != nil {
+			return fmt.Errorf("agent: %w", err)
 		}
 		return nil
 	})
-	sc.Step(`^la conversation de l'agent est contaminée$`, func() error {
+	sc.Step(`^the agent's conversation is tainted$`, func() error {
 		if !flow.conv.Contaminated {
-			return errors.New("conversation non contaminée")
+			return errors.New("conversation not tainted")
 		}
 		return nil
 	})
-	sc.Step(`^le résultat de "([^"]+)" est d'origine externe dans l'historique$`, func(name string) error {
+	sc.Step(`^the result of "([^"]+)" has an external origin in the history$`, func(name string) error {
 		for i, m := range flow.conv.Messages {
 			for _, p := range m.Parts {
 				call, ok := p.(ports.ToolCallPart)
@@ -97,34 +97,34 @@ func initFlow(sc *godog.ScenarioContext) {
 				}
 				next := flow.conv.Messages[i+1]
 				if next.Origin != ports.OriginExternal {
-					return fmt.Errorf("résultat d'origine %q, attendu %q", next.Origin, ports.OriginExternal)
+					return fmt.Errorf("result of origin %q, expected %q", next.Origin, ports.OriginExternal)
 				}
 				for _, rp := range next.Parts {
 					if r, ok := rp.(ports.ToolResultPart); ok && r.CallID == call.ID && r.Untrusted {
 						return nil
 					}
 				}
-				return errors.New("résultat non marqué non fiable")
+				return errors.New("result not marked untrusted")
 			}
 		}
-		return fmt.Errorf("aucun appel de %q dans l'historique", name)
+		return fmt.Errorf("no call of %q in the history", name)
 	})
 
-	// Registre.
-	sc.Step(`^l'enregistrement d'un second outil "([^"]+)" est refusé$`, func(name string) error {
+	// Registry.
+	sc.Step(`^registering a second tool "([^"]+)" is refused$`, func(name string) error {
 		if err := world.build(); err != nil {
 			return err
 		}
 		cmd, err := world.core.Wrap(commandtest.NewHandler(name))
 		if err != nil {
-			return fmt.Errorf("construction : %w", err)
+			return fmt.Errorf("build: %w", err)
 		}
 		if err := world.registry.Register(cmd); err == nil {
-			return errors.New("doublon accepté")
+			return errors.New("duplicate accepted")
 		}
 		return nil
 	})
-	sc.Step(`^les outils proposés au modèle sont "([^"]*)"$`, func(list string) error {
+	sc.Step(`^the tools offered to the model are "([^"]*)"$`, func(list string) error {
 		if err := world.build(); err != nil {
 			return err
 		}
@@ -133,16 +133,16 @@ func initFlow(sc *godog.ScenarioContext) {
 			got = append(got, t.Name)
 		}
 		if want := strings.Split(list, ", "); !slices.Equal(got, want) {
-			return fmt.Errorf("outils proposés %q, attendu %q", got, want)
+			return fmt.Errorf("tools offered %q, expected %q", got, want)
 		}
 		return nil
 	})
-	sc.Step(`^chaque outil enregistré suit le déroulé de sa Command$`, everyToolRunsThroughCommand)
+	sc.Step(`^every registered tool follows its Command's sequence$`, everyToolRunsThroughCommand)
 }
 
-// everyToolRunsThroughCommand appelle chaque outil enregistré et vérifie les
-// étapes observées selon son niveau effectif : rien ne s'exécute sans passer
-// par la validation et le journal de la Command.
+// everyToolRunsThroughCommand calls every registered tool and checks the
+// observed steps against its effective level: nothing runs without going
+// through the Command's validation and journal.
 func everyToolRunsThroughCommand(ctx context.Context) error {
 	if err := world.build(); err != nil {
 		return err
@@ -151,7 +151,7 @@ func everyToolRunsThroughCommand(ctx context.Context) error {
 	for _, name := range world.registry.Names() {
 		before := len(world.log.Steps())
 		if _, err := world.registry.Execute(ctx, inv, ports.ToolCall{ID: name, Name: name, Args: json.RawMessage(`{}`)}); err != nil {
-			return fmt.Errorf("%s : %w", name, err)
+			return fmt.Errorf("%s: %w", name, err)
 		}
 		h := world.handlers[name]
 		level := world.core.Policy().Resolve(policy.Call{
@@ -162,12 +162,12 @@ func everyToolRunsThroughCommand(ctx context.Context) error {
 		case ports.LevelForbidden:
 			want = []string{"journal"}
 		case ports.LevelConfirm:
-			want = []string{"validation", "exécution de " + name, "journal"}
+			want = []string{"validation", "run of " + name, "journal"}
 		case ports.LevelAuto:
-			want = []string{"exécution de " + name, "journal"}
+			want = []string{"run of " + name, "journal"}
 		}
 		if got := translateSteps(world.log.Steps()[before:]); !slices.Equal(got, want) {
-			return fmt.Errorf("%s (%s) : étapes %q, attendu %q", name, level, got, want)
+			return fmt.Errorf("%s (%s): steps %q, expected %q", name, level, got, want)
 		}
 	}
 	return nil

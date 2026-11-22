@@ -39,4 +39,4 @@ rotates refresh tokens.
 - The redirect URI the user registers is part of the user guide and hard to
   change.
 - Tests use a fake authorization server on loopback and a fake opener that
-  follows the redirect; never the network outside `@reseau`.
+  follows the redirect; never the network outside `@network`.

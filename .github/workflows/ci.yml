@@ -81,7 +81,7 @@ jobs:
 
   # E16-9: each of the six targets builds with its own embedded
   # llama-server (pure Go check program, cross-compiled), then the @E16-9
-  # scenarios run, network ones (@reseau) included.
+  # scenarios run, network ones (@network) included.
   llama-targets:
     name: llama-server targets
     runs-on: blacksmith-4vcpu-ubuntu-2404
@@ -116,7 +116,7 @@ jobs:
           # The pinned SHA-256 of embedmodel.Granite.
           key: granite-960116d274ff796e65713a984c4d3de52999795512c64a02bb162e231fa1f3f8
 
-      # Explicit tags replace the default ones, which exclude @reseau.
+      # Explicit tags replace the default ones, which exclude @network.
       - name: Scenarios of the six targets (@E16-9)
         run: go test ./internal/acceptance/ -run TestFeatures -count=1 -v -godog.tags='@E16-9'
 

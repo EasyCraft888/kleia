@@ -43,7 +43,7 @@ Rules of the scenarios:
   (`commandtest`, `llmtest`, recorded responses). A real adapter is used
   only if the feature is about the adapter itself;
 - never any network or system keychain in CI. The scenarios that need them
-  carry the tag `@coffre-systeme` or `@reseau`, excluded by default. The tag
+  carry the tag `@system-keychain` or `@network`, excluded by default. The tag
   `@wip` marks a scenario waiting for a ticket that is not delivered;
 - the suite is strict: an undefined step fails the tests;
 - from epic E6 onwards, a ticket is done only if its acceptance criteria are

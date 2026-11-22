@@ -23,17 +23,16 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Étapes de la configuration : chargement et mode sûr (E5-1), secrets (E5-2),
-// zones interdites (E5-3), modifications externes (E5-4), schémas des
-// modules (E5-5).
+// Steps of the configuration: loading and safe mode (E5-1), secrets (E5-2),
+// forbidden zones (E5-3), external changes (E5-4), module schemas (E5-5).
 //
-// Tout se passe dans un dossier temporaire propre au scénario : le dossier de
-// configuration réel de l'utilisateur n'est jamais touché. Le coffre-fort du
-// système est remplacé par la doublure de go-keyring, sauf dans les scénarios
-// @coffre-systeme.
+// Everything happens in a temporary folder of the scenario's own: the user's
+// real configuration folder is never touched. The system keychain is
+// replaced by the go-keyring double, except in the @system-keychain
+// scenarios.
 
-// changeTimeout borne l'attente d'une modification externe détectée par la
-// surveillance du fichier.
+// changeTimeout bounds the wait for an external change detected by the file
+// watch.
 const changeTimeout = 5 * time.Second
 
 type configWorld struct {
@@ -42,12 +41,12 @@ type configWorld struct {
 
 	// Configuration.
 	store    *yamlconfig.Store
-	approved []byte // contenu approuvé par l'utilisateur
+	approved []byte // content approved by the user
 	loaded   ports.Settings
 	loadErr  error
-	message  string // dernier message à montrer à l'utilisateur
+	message  string // last message to show the user
 
-	// Modifications externes.
+	// External changes.
 	changes   <-chan ports.ConfigChange
 	stopWatch context.CancelFunc
 	change    *ports.ConfigChange
@@ -60,21 +59,21 @@ type configWorld struct {
 	secretValue string
 	secretErr   error
 	saveErr     error
-	env         map[string]*string // valeurs d'origine, restaurées après le scénario
-	realRefs    []ports.SecretRef  // secrets écrits dans le vrai coffre-fort
-	realKeyring bool               // scénario @coffre-systeme
+	env         map[string]*string // original values, restored after the scenario
+	realRefs    []ports.SecretRef  // secrets written to the real keychain
+	realKeyring bool               // @system-keychain scenario
 
-	// Zones interdites.
+	// Forbidden zones.
 	allowed string
 	guard   *fsguard.Guard
-	path    string // chemin demandé par le module fichiers
-	target  string // ce que ce chemin désigne réellement
+	path    string // path asked for by the files module
+	target  string // what this path really points to
 }
 
 var cfg *configWorld
 
-// keyringMocked indique que la doublure de go-keyring a remplacé le vrai
-// coffre-fort : go-keyring ne permet pas de revenir en arrière.
+// keyringMocked tells that the go-keyring double has replaced the real
+// keychain: go-keyring does not allow going back.
 var keyringMocked bool
 
 func initConfig(sc *godog.ScenarioContext) {
@@ -82,18 +81,17 @@ func initConfig(sc *godog.ScenarioContext) {
 		cfg = &configWorld{env: map[string]*string{}}
 		return ctx, nil
 	})
-	// godog garde l'erreur de l'étape : le crochet ne renvoie que celle du
-	// nettoyage.
+	// godog keeps the step's error: the hook only returns the cleanup's.
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		return ctx, cfg.cleanup()
 	})
 
-	// Chargement (E5-1).
-	sc.Step(`^un fichier de configuration contenant :$`, func(doc *godog.DocString) error {
+	// Loading (E5-1).
+	sc.Step(`^a configuration file containing:$`, func(doc *godog.DocString) error {
 		return cfg.writeConfig([]byte(doc.Content))
 	})
-	sc.Step(`^un fichier de configuration approuvé contenant :$`, approveConfig)
-	sc.Step(`^l'application charge la configuration$`, func(ctx context.Context) error {
+	sc.Step(`^an approved configuration file containing:$`, approveConfig)
+	sc.Step(`^the application loads the configuration$`, func(ctx context.Context) error {
 		if err := cfg.ensureDirs(); err != nil {
 			return err
 		}
@@ -105,142 +103,142 @@ func initConfig(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^le chargement signale une configuration invalide qui mentionne "([^"]+)"$`, func(text string) error {
+	sc.Step(`^loading reports an invalid configuration that mentions "([^"]+)"$`, func(text string) error {
 		var invalid *yamlconfig.InvalidError
 		if !errors.As(cfg.loadErr, &invalid) {
-			return fmt.Errorf("erreur %w, attendu une configuration invalide", cfg.loadErr)
+			return fmt.Errorf("error %w, expected an invalid configuration", cfg.loadErr)
 		}
 		return mentions(cfg.message, text)
 	})
-	sc.Step(`^le message mentionne "([^"]+)"$`, func(text string) error { return mentions(cfg.message, text) })
-	sc.Step(`^le message ne contient pas "([^"]+)"$`, func(text string) error {
+	sc.Step(`^the message mentions "([^"]+)"$`, func(text string) error { return mentions(cfg.message, text) })
+	sc.Step(`^the message does not contain "([^"]+)"$`, func(text string) error {
 		if strings.Contains(cfg.message, text) {
-			return fmt.Errorf("le message reproduit %q : %s", text, cfg.message)
+			return fmt.Errorf("the message reproduces %q: %s", text, cfg.message)
 		}
 		return nil
 	})
-	sc.Step(`^l'application démarre en mode sûr$`, func() error {
-		for name, s := range map[string]ports.Settings{"chargée": cfg.loaded, "en vigueur": cfg.store.Current()} {
+	sc.Step(`^the application starts in safe mode$`, func() error {
+		for name, s := range map[string]ports.Settings{"loaded": cfg.loaded, "in force": cfg.store.Current()} {
 			if err := safeMode(s); err != nil {
-				return fmt.Errorf("configuration %s : %w", name, err)
+				return fmt.Errorf("configuration %s: %w", name, err)
 			}
 		}
 		return nil
 	})
-	sc.Step(`^un composant modifie la copie de la configuration qu'il a reçue$`, func() error {
+	sc.Step(`^a component modifies the copy of the configuration it received$`, func() error {
 		return tamper(cfg.loaded)
 	})
-	sc.Step(`^la configuration en vigueur est toujours celle du fichier approuvé$`, func() error {
+	sc.Step(`^the configuration in force is still the approved file's$`, func() error {
 		return sameAsApproved(cfg.store.Current())
 	})
-	sc.Step(`^un nouveau chargement donne toujours celle du fichier approuvé$`, func(ctx context.Context) error {
+	sc.Step(`^a new load still gives the approved file's$`, func(ctx context.Context) error {
 		s, err := cfg.store.Load(ctx)
 		if err != nil {
-			return fmt.Errorf("nouveau chargement : %w", err)
+			return fmt.Errorf("new load: %w", err)
 		}
 		return sameAsApproved(s)
 	})
 
-	// Modifications externes (E5-4).
-	sc.Step(`^l'application surveille la configuration$`, func() error { return cfg.watch() })
-	sc.Step(`^un autre programme remplace "([^"]+)" par "([^"]+)" dans le fichier de configuration$`, func(old, replacement string) error {
+	// External changes (E5-4).
+	sc.Step(`^the application watches the configuration$`, func() error { return cfg.watch() })
+	sc.Step(`^another program replaces "([^"]+)" with "([^"]+)" in the configuration file$`, func(old, replacement string) error {
 		return cfg.editExternally(old, replacement)
 	})
-	sc.Step(`^la modification est signalée comme externe$`, func() error { return cfg.awaitChange() })
-	sc.Step(`^les différences montrent la ligne retirée "([^"]+)" et la ligne ajoutée "([^"]+)"$`, func(removed, added string) error {
+	sc.Step(`^the change is reported as external$`, func() error { return cfg.awaitChange() })
+	sc.Step(`^the differences show the removed line "([^"]+)" and the added line "([^"]+)"$`, func(removed, added string) error {
 		if err := diffHas(cfg.change.Diff, '-', removed); err != nil {
 			return err
 		}
 		return diffHas(cfg.change.Diff, '+', added)
 	})
-	sc.Step(`^la modification ne peut pas être appliquée car "([^"]+)"$`, func(text string) error {
+	sc.Step(`^the change cannot be applied because "([^"]+)"$`, func(text string) error {
 		if len(cfg.change.Problems) == 0 {
-			return errors.New("la modification invalide ne signale aucun problème")
+			return errors.New("the invalid change reports no problem")
 		}
 		return mentions(strings.Join(cfg.change.Problems, "\n"), text)
 	})
-	sc.Step(`^la configuration en vigueur règle toujours "([^"]+)" à "([^"]+)"$`, func(tool, word string) error {
-		want, err := lookup(levels, "niveau", word)
+	sc.Step(`^the configuration in force still sets "([^"]+)" to "([^"]+)"$`, func(tool, word string) error {
+		want, err := lookup(levels, "level", word)
 		if err != nil {
 			return err
 		}
 		p, err := policy.New(cfg.store.Current().Permissions)
 		if err != nil {
-			return fmt.Errorf("politique : %w", err)
+			return fmt.Errorf("policy: %w", err)
 		}
 		if got := p.Level(tool).Level; got != want {
-			return fmt.Errorf("niveau de %s en vigueur %q, attendu %q : modification appliquée en silence", tool, got, want)
+			return fmt.Errorf("level of %s in force %q, expected %q: change applied silently", tool, got, want)
 		}
 		return nil
 	})
 
-	// Schémas des modules (E5-5).
-	sc.Step(`^le module "([^"]+)" dont la configuration suit le schéma :$`, func(id string, schema *godog.DocString) {
+	// Module schemas (E5-5).
+	sc.Step(`^the module "([^"]+)" whose configuration follows the schema:$`, func(id string, schema *godog.DocString) {
 		cfg.modules = append(cfg.modules, fakeModule{module.Manifest{
 			ID: id, Version: "1.0.0", EnabledByDefault: true, ConfigSchema: json.RawMessage(schema.Content),
 		}})
 	})
-	sc.Step(`^le module "([^"]+)" sans configuration particulière$`, func(id string) {
+	sc.Step(`^the module "([^"]+)" with no particular configuration$`, func(id string) {
 		cfg.modules = append(cfg.modules, fakeModule{module.Manifest{
 			ID: id, Version: "1.0.0", EnabledByDefault: true, ConfigSchema: json.RawMessage(`{"type": "object"}`),
 		}})
 	})
-	sc.Step(`^le module "([^"]+)" est désactivé avec un message qui mentionne "([^"]+)"$`, func(id, text string) error {
+	sc.Step(`^the module "([^"]+)" is disabled with a message that mentions "([^"]+)"$`, func(id, text string) error {
 		st, err := cfg.moduleStatus(id)
 		if err != nil {
 			return err
 		}
 		if st.Enabled {
-			return fmt.Errorf("module %s actif malgré une configuration non conforme", id)
+			return fmt.Errorf("module %s active despite a non-matching configuration", id)
 		}
 		cfg.message = st.Problem
 		return mentions(st.Problem, text)
 	})
-	sc.Step(`^le module "([^"]+)" est actif$`, func(id string) error {
+	sc.Step(`^the module "([^"]+)" is active$`, func(id string) error {
 		st, err := cfg.moduleStatus(id)
 		if err != nil {
 			return err
 		}
 		if !st.Enabled || st.Problem != "" {
-			return fmt.Errorf("module %s : actif %v, problème %q", id, st.Enabled, st.Problem)
+			return fmt.Errorf("module %s: active %v, problem %q", id, st.Enabled, st.Problem)
 		}
 		return nil
 	})
 
 	// Secrets (E5-2).
-	sc.Step(`^un coffre-fort du système simulé et vide$`, func() error {
+	sc.Step(`^a simulated, empty system keychain$`, func() error {
 		gokeyring.MockInit()
 		keyringMocked = true
 		return cfg.useKeyring()
 	})
-	sc.Step(`^un coffre-fort du système indisponible$`, func() error {
-		gokeyring.MockInitWithError(errors.New("org.freedesktop.secrets introuvable"))
+	sc.Step(`^an unavailable system keychain$`, func() error {
+		gokeyring.MockInitWithError(errors.New("org.freedesktop.secrets not found"))
 		keyringMocked = true
 		return cfg.useKeyring()
 	})
-	sc.Step(`^un coffre-fort du système défaillant qui recopie "([^"]+)" dans ses erreurs$`, func(value string) error {
-		gokeyring.MockInitWithError(errors.New("accès refusé pour " + value))
+	sc.Step(`^a failing system keychain that copies "([^"]+)" into its errors$`, func(value string) error {
+		gokeyring.MockInitWithError(errors.New("access denied for " + value))
 		keyringMocked = true
 		return cfg.useKeyring()
 	})
-	sc.Step(`^le coffre-fort réel du système$`, func() error {
+	sc.Step(`^the real system keychain$`, func() error {
 		if keyringMocked {
-			return errors.New("le coffre-fort du système a été remplacé par une doublure dans un scénario précédent : " +
-				"jouer ce scénario seul (-godog.tags=@coffre-systeme)")
+			return errors.New("the system keychain was replaced by a double in a previous scenario: " +
+				"run this scenario alone (-godog.tags=@system-keychain)")
 		}
 		cfg.realKeyring = true
 		return cfg.useKeyring()
 	})
-	sc.Step(`^la variable d'environnement "([^"]+)" vaut "([^"]*)"$`, func(name, value string) error {
+	sc.Step(`^the environment variable "([^"]+)" is "([^"]*)"$`, func(name, value string) error {
 		return cfg.setenv(name, &value)
 	})
-	sc.Step(`^le secret "([^"]+)" est rangé dans le coffre-fort avec la valeur "([^"]+)"$`, func(ctx context.Context, ref, value string) error {
+	sc.Step(`^the secret "([^"]+)" is stored in the keychain with the value "([^"]+)"$`, func(ctx context.Context, ref, value string) error {
 		if err := cfg.secrets.Set(ctx, ports.SecretRef(ref), value); err != nil {
-			return fmt.Errorf("coffre-fort : %w", err)
+			return fmt.Errorf("keychain: %w", err)
 		}
 		return nil
 	})
-	sc.Step(`^l'application enregistre le secret "([^"]+)" avec la valeur "([^"]+)"$`, func(ctx context.Context, ref, value string) {
+	sc.Step(`^the application saves the secret "([^"]+)" with the value "([^"]+)"$`, func(ctx context.Context, ref, value string) {
 		if cfg.realKeyring {
 			cfg.realRefs = append(cfg.realRefs, ports.SecretRef(ref))
 		}
@@ -249,47 +247,47 @@ func initConfig(sc *godog.ScenarioContext) {
 			cfg.message = cfg.saveErr.Error()
 		}
 	})
-	sc.Step(`^l'application supprime le secret "([^"]+)"$`, func(ctx context.Context, ref string) error {
+	sc.Step(`^the application deletes the secret "([^"]+)"$`, func(ctx context.Context, ref string) error {
 		if err := cfg.secrets.Delete(ctx, ports.SecretRef(ref)); err != nil {
-			return fmt.Errorf("suppression : %w", err)
+			return fmt.Errorf("deletion: %w", err)
 		}
 		return nil
 	})
-	sc.Step(`^l'application lit le secret "([^"]+)"$`, func(ctx context.Context, ref string) {
+	sc.Step(`^the application reads the secret "([^"]+)"$`, func(ctx context.Context, ref string) {
 		cfg.secretValue, cfg.secretErr = cfg.secrets.Get(ctx, ports.SecretRef(ref))
 		cfg.message = ""
 		if cfg.secretErr != nil {
 			cfg.message = cfg.secretErr.Error()
 		}
 	})
-	sc.Step(`^elle obtient la valeur "([^"]*)"$`, func(want string) error {
+	sc.Step(`^it gets the value "([^"]*)"$`, func(want string) error {
 		if cfg.secretErr != nil {
-			return fmt.Errorf("lecture : %w", cfg.secretErr)
+			return fmt.Errorf("read: %w", cfg.secretErr)
 		}
 		if cfg.secretValue != want {
-			return fmt.Errorf("valeur %q, attendu %q", cfg.secretValue, want)
+			return fmt.Errorf("value %q, expected %q", cfg.secretValue, want)
 		}
 		return nil
 	})
-	sc.Step(`^le secret est introuvable$`, func() error {
+	sc.Step(`^the secret is not found$`, func() error {
 		if !errors.Is(cfg.secretErr, keyring.ErrNotFound) {
-			return fmt.Errorf("erreur %w, attendu un secret introuvable", cfg.secretErr)
+			return fmt.Errorf("error %w, expected a secret not found", cfg.secretErr)
 		}
 		return nil
 	})
-	sc.Step(`^l'enregistrement (?:échoue|est refusé)$`, func() error {
+	sc.Step(`^saving (?:fails|is refused)$`, func() error {
 		if cfg.saveErr == nil {
-			return errors.New("l'enregistrement a réussi")
+			return errors.New("saving succeeded")
 		}
 		return nil
 	})
-	sc.Step(`^l'application enregistre un fournisseur "([^"]+)" dont la clé est "([^"]+)"$`, func(ctx context.Context, id, key string) error {
+	sc.Step(`^the application saves a provider "([^"]+)" whose key is "([^"]+)"$`, func(ctx context.Context, id, key string) error {
 		if err := cfg.ensureDirs(); err != nil {
 			return err
 		}
 		cfg.store = yamlconfig.New(cfg.dirs.ConfigFile())
 		if _, err := cfg.store.Load(ctx); err != nil {
-			return fmt.Errorf("chargement : %w", err)
+			return fmt.Errorf("load: %w", err)
 		}
 		s := yamlconfig.Defaults()
 		s.Providers = []ports.ProviderConfig{{ID: id, Kind: "anthropic", APIKey: ports.SecretRef(key)}}
@@ -300,59 +298,59 @@ func initConfig(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^le fichier de configuration (contient|ne contient pas) "([^"]+)"$`, func(verb, text string) error {
+	sc.Step(`^the configuration file (contains|does not contain) the text "([^"]+)"$`, func(verb, text string) error {
 		for _, f := range []string{cfg.dirs.ConfigFile(), cfg.dirs.ConfigFile() + ".approved"} {
 			data, err := os.ReadFile(f)
 			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("lecture du fichier : %w", err)
+				return fmt.Errorf("reading the file: %w", err)
 			}
 			has := bytes.Contains(data, []byte(text))
 			switch {
-			case verb == "contient" && f == cfg.dirs.ConfigFile() && !has:
-				return fmt.Errorf("%s ne contient pas %q :\n%s", filepath.Base(f), text, data)
-			case verb == "ne contient pas" && has:
-				return fmt.Errorf("%s contient %q en clair", filepath.Base(f), text)
+			case verb == "contains" && f == cfg.dirs.ConfigFile() && !has:
+				return fmt.Errorf("%s does not contain %q:\n%s", filepath.Base(f), text, data)
+			case verb == "does not contain" && has:
+				return fmt.Errorf("%s contains %q in plain text", filepath.Base(f), text)
 			}
 		}
 		return nil
 	})
 
-	// Zones interdites (E5-3).
-	sc.Step(`^un dossier autorisé par l'utilisateur qui contient les dossiers de l'application$`, func() error { return cfg.layout() })
-	sc.Step(`^le module fichiers vise la zone "([^"]+)" par un (chemin absolu|chemin relatif|lien symbolique)$`, func(zone, form string) error {
+	// Forbidden zones (E5-3).
+	sc.Step(`^a folder allowed by the user that contains the application's folders$`, func() error { return cfg.layout() })
+	sc.Step(`^the files module targets the zone "([^"]+)" through (an absolute path|a relative path|a symbolic link)$`, func(zone, form string) error {
 		return cfg.aim(zone, form)
 	})
-	sc.Step(`^le module fichiers vise un document ordinaire par un (chemin absolu|chemin relatif|lien symbolique)$`, func(form string) error {
+	sc.Step(`^the files module targets an ordinary document through (an absolute path|a relative path|a symbolic link)$`, func(form string) error {
 		return cfg.aim("document", form)
 	})
-	sc.Step(`^l'accès est refusé en lecture comme en écriture, car la zone est protégée$`, func() error {
+	sc.Step(`^access is denied for reading and writing, because the zone is protected$`, func() error {
 		for _, access := range []fsguard.Access{fsguard.Read, fsguard.Write} {
 			got, err := cfg.guard.Check(cfg.path, access)
 			if !errors.Is(err, fsguard.ErrProtected) {
-				return fmt.Errorf("%s (%s) : accès %q, erreur %w, attendu un refus pour zone protégée", cfg.path, accessName(access), got, err)
+				return fmt.Errorf("%s (%s): access %q, error %w, expected a refusal for a protected zone", cfg.path, accessName(access), got, err)
 			}
 		}
 		return nil
 	})
-	sc.Step(`^l'accès est accordé en lecture comme en écriture$`, func() error {
+	sc.Step(`^access is granted for reading and writing$`, func() error {
 		want, err := filepath.EvalSymlinks(cfg.target)
 		if err != nil {
-			return fmt.Errorf("résolution de la cible : %w", err)
+			return fmt.Errorf("resolving the target: %w", err)
 		}
 		for _, access := range []fsguard.Access{fsguard.Read, fsguard.Write} {
 			got, err := cfg.guard.Check(cfg.path, access)
 			if err != nil {
-				return fmt.Errorf("%s (%s) refusé : %w", cfg.path, accessName(access), err)
+				return fmt.Errorf("%s (%s) refused: %w", cfg.path, accessName(access), err)
 			}
 			if got != want {
-				return fmt.Errorf("%s (%s) résolu en %s, attendu %s", cfg.path, accessName(access), got, want)
+				return fmt.Errorf("%s (%s) resolved to %s, expected %s", cfg.path, accessName(access), got, want)
 			}
 		}
 		return nil
 	})
 }
 
-// Dossier temporaire et nettoyage.
+// Temporary folder and cleanup.
 
 func (w *configWorld) ensureDirs() error {
 	if w.tmp != "" {
@@ -360,13 +358,13 @@ func (w *configWorld) ensureDirs() error {
 	}
 	tmp, err := os.MkdirTemp("", "kleia-acceptance-*")
 	if err != nil {
-		return fmt.Errorf("dossier temporaire : %w", err)
+		return fmt.Errorf("temporary folder: %w", err)
 	}
 	w.tmp = tmp
-	w.allowed = filepath.Join(tmp, "maison")
+	w.allowed = filepath.Join(tmp, "home")
 	w.dirs = appdirs.In(filepath.Join(w.allowed, appdirs.Name))
 	if err := os.MkdirAll(w.dirs.Config, 0o700); err != nil {
-		return fmt.Errorf("dossier de configuration : %w", err)
+		return fmt.Errorf("configuration folder: %w", err)
 	}
 	return nil
 }
@@ -374,7 +372,7 @@ func (w *configWorld) ensureDirs() error {
 func (w *configWorld) stopWatching() {
 	if w.stopWatch != nil {
 		w.stopWatch()
-		// Attend l'arrêt de la surveillance avant de supprimer le dossier.
+		// Waits for the watch to stop before deleting the folder.
 		for range w.changes {
 		}
 		w.stopWatch, w.changes = nil, nil
@@ -386,7 +384,7 @@ func (w *configWorld) cleanup() error {
 	var errs []error
 	for _, ref := range w.realRefs {
 		if err := w.secrets.Delete(context.Background(), ref); err != nil {
-			errs = append(errs, fmt.Errorf("nettoyage du coffre-fort : %w", err))
+			errs = append(errs, fmt.Errorf("keychain cleanup: %w", err))
 		}
 	}
 	for name, value := range w.env {
@@ -397,12 +395,12 @@ func (w *configWorld) cleanup() error {
 			err = os.Setenv(name, *value)
 		}
 		if err != nil {
-			errs = append(errs, fmt.Errorf("restauration de %s : %w", name, err))
+			errs = append(errs, fmt.Errorf("restoring %s: %w", name, err))
 		}
 	}
 	if w.tmp != "" {
 		if err := os.RemoveAll(w.tmp); err != nil {
-			errs = append(errs, fmt.Errorf("nettoyage : %w", err))
+			errs = append(errs, fmt.Errorf("cleanup: %w", err))
 		}
 	}
 	return errors.Join(errs...)
@@ -415,13 +413,13 @@ func (w *configWorld) writeConfig(data []byte) error {
 		return err
 	}
 	if err := os.WriteFile(w.dirs.ConfigFile(), data, 0o600); err != nil {
-		return fmt.Errorf("écriture du fichier : %w", err)
+		return fmt.Errorf("writing the file: %w", err)
 	}
 	return nil
 }
 
-// approveConfig écrit le fichier puis le fait approuver, comme le ferait
-// l'utilisateur au premier démarrage.
+// approveConfig writes the file then has it approved, as the user would at
+// the first start.
 func approveConfig(ctx context.Context, doc *godog.DocString) error {
 	data := []byte(doc.Content)
 	if err := cfg.writeConfig(data); err != nil {
@@ -429,10 +427,10 @@ func approveConfig(ctx context.Context, doc *godog.DocString) error {
 	}
 	cfg.store = yamlconfig.New(cfg.dirs.ConfigFile())
 	if _, err := cfg.store.Load(ctx); err != nil {
-		return fmt.Errorf("chargement : %w", err)
+		return fmt.Errorf("load: %w", err)
 	}
 	if _, err := cfg.store.Approve(); err != nil {
-		return fmt.Errorf("approbation : %w", err)
+		return fmt.Errorf("approval: %w", err)
 	}
 	cfg.approved = data
 	return nil
@@ -440,45 +438,45 @@ func approveConfig(ctx context.Context, doc *godog.DocString) error {
 
 func mentions(msg, text string) error {
 	if msg == "" {
-		return errors.New("aucun message")
+		return errors.New("no message")
 	}
 	if !strings.Contains(msg, text) {
-		return fmt.Errorf("le message ne mentionne pas %q : %s", text, msg)
+		return fmt.Errorf("the message does not mention %q: %s", text, msg)
 	}
 	return nil
 }
 
-// safeMode vérifie la configuration de secours : rien d'activé, aucun dossier
-// autorisé, aucune règle (tout est à confirmer).
+// safeMode checks the fallback configuration: nothing enabled, no allowed
+// folder, no rule (everything is to be confirmed).
 func safeMode(s ports.Settings) error {
 	switch {
 	case !s.SafeMode:
-		return errors.New("pas en mode sûr")
+		return errors.New("not in safe mode")
 	case len(s.Providers) > 0:
-		return fmt.Errorf("%d fournisseur(s) configuré(s)", len(s.Providers))
+		return fmt.Errorf("%d provider(s) configured", len(s.Providers))
 	case len(s.AllowedFolders) > 0:
-		return fmt.Errorf("dossiers autorisés : %v", s.AllowedFolders)
+		return fmt.Errorf("allowed folders: %v", s.AllowedFolders)
 	case len(s.Permissions) > 0:
-		return fmt.Errorf("règles appliquées : %v", s.Permissions)
+		return fmt.Errorf("rules applied: %v", s.Permissions)
 	}
 	for id, m := range s.Modules {
 		if m.Enabled {
-			return fmt.Errorf("module %s activé", id)
+			return fmt.Errorf("module %s enabled", id)
 		}
 	}
 	for id, p := range s.Plugins {
 		if p.Enabled {
-			return fmt.Errorf("plugin %s activé", id)
+			return fmt.Errorf("plugin %s enabled", id)
 		}
 	}
 	return nil
 }
 
-// tamper modifie en place tout ce qu'une copie partage éventuellement avec la
-// configuration chargée : tranches, tables, configurations brutes.
+// tamper modifies in place everything a copy might share with the loaded
+// configuration: slices, maps, raw configurations.
 func tamper(s ports.Settings) error {
 	if len(s.Permissions) == 0 || len(s.AllowedFolders) == 0 || len(s.Modules) == 0 {
-		return errors.New("la configuration du scénario doit déclarer des règles, des dossiers et des modules")
+		return errors.New("the scenario's configuration must declare rules, folders and modules")
 	}
 	s.Permissions[0].Level = ports.LevelAuto
 	s.AllowedFolders[0] = filepath.Dir(s.AllowedFolders[0])
@@ -489,42 +487,42 @@ func tamper(s ports.Settings) error {
 		m.Enabled = !m.Enabled
 		s.Modules[id] = m
 	}
-	s.Modules["intrus"] = ports.ModuleConfig{Enabled: true}
-	s.Notifications.Sources["intrus"] = true
+	s.Modules["intruder"] = ports.ModuleConfig{Enabled: true}
+	s.Notifications.Sources["intruder"] = true
 	return nil
 }
 
 func sameAsApproved(s ports.Settings) error {
 	want, problems := yamlconfig.Parse(cfg.approved)
 	if len(problems) > 0 {
-		return fmt.Errorf("fichier approuvé invalide : %v", problems)
+		return fmt.Errorf("invalid approved file: %v", problems)
 	}
 	a, err := yamlconfig.Marshal(want)
 	if err != nil {
-		return fmt.Errorf("écriture : %w", err)
+		return fmt.Errorf("marshal: %w", err)
 	}
 	b, err := yamlconfig.Marshal(s)
 	if err != nil {
-		return fmt.Errorf("écriture : %w", err)
+		return fmt.Errorf("marshal: %w", err)
 	}
 	if !bytes.Equal(a, b) {
-		return fmt.Errorf("configuration modifiée :\n%s", yamlconfig.Diff(string(a), string(b)))
+		return fmt.Errorf("configuration modified:\n%s", yamlconfig.Diff(string(a), string(b)))
 	}
 	return nil
 }
 
-// Modifications externes.
+// External changes.
 
 func (w *configWorld) watch() error {
 	if w.store == nil {
-		return errors.New("aucune configuration chargée")
+		return errors.New("no configuration loaded")
 	}
 	w.store.SetPollInterval(10 * time.Millisecond)
 	ctx, cancel := context.WithCancel(context.Background())
 	ch, err := w.store.Watch(ctx)
 	if err != nil {
 		cancel()
-		return fmt.Errorf("surveillance : %w", err)
+		return fmt.Errorf("watch: %w", err)
 	}
 	w.changes, w.stopWatch = ch, cancel
 	return nil
@@ -533,11 +531,11 @@ func (w *configWorld) watch() error {
 func (w *configWorld) editExternally(old, replacement string) error {
 	data, err := os.ReadFile(w.dirs.ConfigFile())
 	if err != nil {
-		return fmt.Errorf("lecture du fichier : %w", err)
+		return fmt.Errorf("reading the file: %w", err)
 	}
 	edited := strings.Replace(string(data), old, replacement, 1)
 	if edited == string(data) {
-		return fmt.Errorf("%q absent du fichier", old)
+		return fmt.Errorf("%q not in the file", old)
 	}
 	return w.writeConfig([]byte(edited))
 }
@@ -548,37 +546,37 @@ func (w *configWorld) awaitChange() error {
 		select {
 		case c, ok := <-w.changes:
 			if !ok {
-				return errors.New("surveillance arrêtée")
+				return errors.New("watch stopped")
 			}
 			change = c
 		case <-time.After(changeTimeout):
-			return errors.New("modification externe non détectée")
+			return errors.New("external change not detected")
 		}
 	} else {
 		c, ok := w.store.Pending()
 		if !ok {
-			return errors.New("aucune modification en attente")
+			return errors.New("no pending change")
 		}
 		change = c
 	}
 	if !change.External {
-		return errors.New("modification non marquée comme externe")
+		return errors.New("change not marked as external")
 	}
 	if change.Diff == "" {
-		return errors.New("aucune différence à montrer")
+		return errors.New("no difference to show")
 	}
 	w.change = &change
 	return nil
 }
 
-// diffHas cherche une ligne retirée (-) ou ajoutée (+) dans les différences.
+// diffHas looks for a removed (-) or added (+) line in the differences.
 func diffHas(diff string, op byte, text string) error {
 	for _, line := range strings.Split(diff, "\n") {
 		if len(line) > 1 && line[0] == op && strings.TrimSpace(line[1:]) == text {
 			return nil
 		}
 	}
-	return fmt.Errorf("ligne %c %q absente des différences :\n%s", op, text, diff)
+	return fmt.Errorf("line %c %q missing from the differences:\n%s", op, text, diff)
 }
 
 // Modules.
@@ -593,14 +591,14 @@ func (w *configWorld) moduleStatus(id string) (module.Status, error) {
 			return st, nil
 		}
 	}
-	return module.Status{}, fmt.Errorf("module %q non déclaré dans le scénario", id)
+	return module.Status{}, fmt.Errorf("module %q not declared in the scenario", id)
 }
 
 // Secrets.
 
-// useKeyring crée le coffre-fort et retire de l'environnement tout secret de
-// la machine (KLEIA_SECRET_…, ANTHROPIC_API_KEY…) : le scénario ne voit que
-// ce qu'il déclare.
+// useKeyring creates the keychain and removes from the environment every
+// secret of the machine (KLEIA_SECRET_…, ANTHROPIC_API_KEY…): the scenario
+// only sees what it declares.
 func (w *configWorld) useKeyring() error {
 	w.secrets = keyring.New()
 	names := map[string]bool{}
@@ -620,8 +618,8 @@ func (w *configWorld) useKeyring() error {
 	return nil
 }
 
-// setenv modifie une variable (nil : la retire) et retient sa valeur
-// d'origine pour la restaurer après le scénario.
+// setenv changes a variable (nil: removes it) and keeps its original value
+// to restore it after the scenario.
 func (w *configWorld) setenv(name string, value *string) error {
 	if _, saved := w.env[name]; !saved {
 		if old, ok := os.LookupEnv(name); ok {
@@ -637,15 +635,15 @@ func (w *configWorld) setenv(name string, value *string) error {
 		err = os.Setenv(name, *value)
 	}
 	if err != nil {
-		return fmt.Errorf("variable %s : %w", name, err)
+		return fmt.Errorf("variable %s: %w", name, err)
 	}
 	return nil
 }
 
-// Zones interdites.
+// Forbidden zones.
 
-// layout prépare un dossier autorisé qui contient les dossiers de
-// l'application, peuplés, et un document ordinaire.
+// layout prepares an allowed folder that contains the application's folders,
+// populated, and an ordinary document.
 func (w *configWorld) layout() error {
 	if err := w.ensureDirs(); err != nil {
 		return err
@@ -653,23 +651,23 @@ func (w *configWorld) layout() error {
 	docs := filepath.Join(w.allowed, "docs")
 	for _, d := range []string{w.dirs.Data, w.dirs.Plugins, w.dirs.Journal, w.dirs.Models, docs} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
-			return fmt.Errorf("création de %s : %w", d, err)
+			return fmt.Errorf("creating %s: %w", d, err)
 		}
 	}
 	for _, f := range []string{
 		w.dirs.ConfigFile(), w.dirs.Database, w.dirs.Knowledge,
 		filepath.Join(w.dirs.Models, "model.gguf"),
-		filepath.Join(w.dirs.Plugins, "meteo.wasm"),
+		filepath.Join(w.dirs.Plugins, "weather.wasm"),
 		filepath.Join(w.dirs.Journal, "actions.log"),
 		filepath.Join(docs, "notes.txt"),
 	} {
-		if err := os.WriteFile(f, []byte("contenu"), 0o600); err != nil {
-			return fmt.Errorf("création de %s : %w", f, err)
+		if err := os.WriteFile(f, []byte("content"), 0o600); err != nil {
+			return fmt.Errorf("creating %s: %w", f, err)
 		}
 	}
 	g, err := fsguard.New([]string{w.allowed}, w.dirs.Protected())
 	if err != nil {
-		return fmt.Errorf("garde : %w", err)
+		return fmt.Errorf("guard: %w", err)
 	}
 	w.guard = g
 	return nil
@@ -679,7 +677,7 @@ func (w *configWorld) zone(name string) (string, error) {
 	zones := map[string]string{
 		"configuration": w.dirs.ConfigFile(),
 		"plugins":       w.dirs.Plugins,
-		"base":          w.dirs.Database,
+		"database":      w.dirs.Database,
 		"journal":       w.dirs.Journal,
 		"document":      filepath.Join(w.allowed, "docs", "notes.txt"),
 		// E16-2: the knowledge index and the downloaded models.
@@ -688,14 +686,14 @@ func (w *configWorld) zone(name string) (string, error) {
 	}
 	p, ok := zones[name]
 	if !ok {
-		return "", fmt.Errorf("zone %q inconnue", name)
+		return "", fmt.Errorf("unknown zone %q", name)
 	}
 	return p, nil
 }
 
-// aim construit le chemin que demande le module fichiers pour atteindre une
-// cible : absolu, relatif au dossier autorisé (en passant par « .. »), ou à
-// travers un lien symbolique vers son dossier parent.
+// aim builds the path the files module asks for to reach a target: absolute,
+// relative to the allowed folder (going through ".."), or through a symbolic
+// link to its parent folder.
 func (w *configWorld) aim(name, form string) error {
 	target, err := w.zone(name)
 	if err != nil {
@@ -703,35 +701,35 @@ func (w *configWorld) aim(name, form string) error {
 	}
 	w.target = target
 	switch form {
-	case "chemin absolu":
+	case "an absolute path":
 		w.path = target
-	case "chemin relatif":
+	case "a relative path":
 		rel, err := filepath.Rel(w.allowed, target)
 		if err != nil {
-			return fmt.Errorf("chemin relatif : %w", err)
+			return fmt.Errorf("relative path: %w", err)
 		}
-		// Pas de filepath.Join : il effacerait le « .. ».
+		// No filepath.Join: it would erase the "..".
 		w.path = strings.Join([]string{"docs", "..", rel}, string(filepath.Separator))
-	case "lien symbolique":
-		links := filepath.Join(w.allowed, "docs", "raccourcis")
+	case "a symbolic link":
+		links := filepath.Join(w.allowed, "docs", "shortcuts")
 		if err := os.MkdirAll(links, 0o700); err != nil {
-			return fmt.Errorf("dossier des liens : %w", err)
+			return fmt.Errorf("links folder: %w", err)
 		}
 		link := filepath.Join(links, name)
 		if err := os.Symlink(filepath.Dir(target), link); err != nil {
-			// Windows sans privilège : pas de lien symbolique possible.
+			// Windows without privilege: no symbolic link possible.
 			return godog.ErrSkip
 		}
 		w.path = filepath.Join(link, filepath.Base(target))
 	default:
-		return fmt.Errorf("forme %q inconnue", form)
+		return fmt.Errorf("unknown form %q", form)
 	}
 	return nil
 }
 
 func accessName(a fsguard.Access) string {
 	if a == fsguard.Write {
-		return "écriture"
+		return "write"
 	}
-	return "lecture"
+	return "read"
 }

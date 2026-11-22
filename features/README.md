@@ -5,16 +5,17 @@ by `internal/acceptance` with godog: see
 [ADR 0007](../docs/adr/0007-test-strategy.md) and the
 [contributing guide](../docs/guide/contributing.md#writing-tests).
 
-New scenarios are written in English (`# language: en`, see
-[ADR 0008](../docs/adr/0008-english-repository-language.md)); existing ones
-are still in French (`# language: fr`) until epic E14 translates them.
+Scenarios are written in English (`# language: en`, see
+[ADR 0008](../docs/adr/0008-english-repository-language.md)).
 
 | Folder | Domain |
 | --- | --- |
-| `securite/` | Command, argument validation, policy, contamination, registry |
+| `security/` | Command, argument validation, policy, taint, registry |
 | `agent/` | agent loop, event stream, summary |
-| `fournisseurs/` | LLM adapters, replayed from `testdata/` |
-| `config/` | configuration, secrets, forbidden zones |
+| `providers/` | LLM adapters, replayed from `testdata/` |
+| `config/` | configuration, secrets, forbidden zones, external changes |
+| `persistence/` | conversations, search, journal, costs |
+| `interface/` | Wails boundary: chat, validation, notifications, settings, forms, error codes |
 | `plugins/` | plugin archive format, signatures, Wasm host functions, lifecycle |
 | `websearch/` | web search port and Tavily adapter, module, result data |
 | `files/` | files module: search, read, create, move, delete, allowed folders, files view (result data, preview) |
@@ -29,4 +30,4 @@ are still in French (`# language: fr`) until epic E14 translates them.
 | `incognito/` | incognito mode (ADR 0036): the three switches in the settings and their defaults, activation in memory only (off after a restart, leaving no trace), the switches frozen at activation (E15-1) |
 
 Each scenario carries the tag of the ticket it checks (`@E2-5`). Tags
-excluded by default: `@wip`, `@coffre-systeme`, `@reseau`.
+excluded by default: `@wip`, `@system-keychain`, `@network`.

@@ -75,8 +75,8 @@ pnpm --dir frontend test   # frontend tests only
   acceptance, `GO_COVERAGE_MIN` in `Taskfile.yml`, checked by
   `tools/covercheck`), frontend 70% on every metric
   (`frontend/vitest.config.ts`). Never lower them without asking.
-- The suite is strict (an undefined step fails). `@wip`, `@reseau`,
-  `@coffre-systeme` are excluded by default.
+- The suite is strict (an undefined step fails). `@wip`, `@network`,
+  `@system-keychain` are excluded by default.
 
 ## Docs
 
@@ -116,8 +116,8 @@ GitHub Project "Kleia – Backlog V0" (EasyCraft888 #2), repo
 - Loosening depguard (`.golangci.yml`) or `kleia/feature-boundaries` to make
   an import pass. Fix the design instead.
 - Rewriting an accepted ADR. A new ADR supersedes it.
-- A test that needs the network or the system keychain outside the `@reseau`
-  / `@coffre-systeme` tags.
+- A test that needs the network or the system keychain outside the `@network`
+  / `@system-keychain` tags.
 
 ## Claude tooling
 

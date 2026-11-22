@@ -18,19 +18,19 @@ import (
 	"github.com/easycraft/kleia/internal/registry"
 )
 
-// Le monde partagé : le cœur (politique, Command, registre) assemblé avec les
-// doublures de commandtest. Les étapes des autres domaines (agent…) s'en
-// servent pour exécuter de vrais outils à travers leur Command.
+// The shared world: the core (policy, Command, registry) assembled with the
+// commandtest doubles. The steps of the other domains (agent…) use it to run
+// real tools through their Command.
 
-// testTimeout est le délai maximum d'un outil dans les scénarios, court pour
-// que « délai dépassé » se joue vite.
+// testTimeout is a tool's timeout in the scenarios, short so that "timed
+// out" plays fast.
 const testTimeout = 100 * time.Millisecond
 
-// coreWorld est l'état du cœur pour un scénario.
+// coreWorld is the core's state for a scenario.
 type coreWorld struct {
 	rules    []ports.PermissionRule
 	handlers map[string]*commandtest.Handler
-	order    []string // ordre de déclaration des outils
+	order    []string // tools in declaration order
 	log      *commandtest.Log
 	approver *commandtest.Approver
 	journal  *commandtest.Journal
@@ -47,8 +47,8 @@ type coreWorld struct {
 	called       bool
 }
 
-// world est le cœur du scénario en cours. Les scénarios s'exécutent l'un
-// après l'autre : il est réinitialisé avant chacun.
+// world is the core of the running scenario. Scenarios run one after the
+// other: it is reset before each one.
 var world *coreWorld
 
 func newCoreWorld() *coreWorld {
@@ -61,8 +61,8 @@ func newCoreWorld() *coreWorld {
 	}
 }
 
-// build assemble le cœur à la première action, une fois les règles et les
-// outils déclarés.
+// build assembles the core at the first action, once the rules and the tools
+// are declared.
 func (w *coreWorld) build() error {
 	if w.core != nil || w.buildErr != nil {
 		return w.buildErr
@@ -70,20 +70,20 @@ func (w *coreWorld) build() error {
 	w.buildErr = func() error {
 		p, err := policy.New(w.rules)
 		if err != nil {
-			return fmt.Errorf("politique : %w", err)
+			return fmt.Errorf("policy: %w", err)
 		}
 		c, err := command.NewCore(command.Deps{Policy: p, Approver: w.approver, Journal: w.journal, Incognito: w.incognito, Timeout: testTimeout})
 		if err != nil {
-			return fmt.Errorf("cœur : %w", err)
+			return fmt.Errorf("core: %w", err)
 		}
 		w.core, w.registry = c, registry.New()
 		for _, name := range w.order {
 			cmd, err := c.Wrap(w.handlers[name])
 			if err != nil {
-				return fmt.Errorf("outil %s : %w", name, err)
+				return fmt.Errorf("tool %s: %w", name, err)
 			}
 			if err := w.registry.Register(cmd); err != nil {
-				return fmt.Errorf("registre : %w", err)
+				return fmt.Errorf("registry: %w", err)
 			}
 		}
 		return nil
@@ -94,7 +94,7 @@ func (w *coreWorld) build() error {
 func (w *coreWorld) handler(name string) (*commandtest.Handler, error) {
 	h, ok := w.handlers[name]
 	if !ok {
-		return nil, fmt.Errorf("outil %q non déclaré dans le scénario", name)
+		return nil, fmt.Errorf("tool %q not declared in the scenario", name)
 	}
 	return h, nil
 }
@@ -108,54 +108,54 @@ func (w *coreWorld) execute(ctx context.Context, name, args string) error {
 		Chain:        []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}},
 		Contaminated: w.contaminated,
 	}
-	w.result, w.execErr = w.registry.Execute(ctx, inv, ports.ToolCall{ID: "appel", Name: name, Args: json.RawMessage(args)})
+	w.result, w.execErr = w.registry.Execute(ctx, inv, ports.ToolCall{ID: "call", Name: name, Args: json.RawMessage(args)})
 	w.called = true
 	return nil
 }
 
-// Vocabulaire : les mots des scénarios et les valeurs du code.
+// Vocabulary: the scenarios' words and the code's values.
 
 var levels = map[string]ports.PermissionLevel{
-	"automatique": ports.LevelAuto,
-	"à confirmer": ports.LevelConfirm,
-	"interdit":    ports.LevelForbidden,
+	"auto":      ports.LevelAuto,
+	"confirm":   ports.LevelConfirm,
+	"forbidden": ports.LevelForbidden,
 }
 
 var statuses = map[string]command.Status{
-	"réussi":              command.StatusSuccess,
-	"arguments invalides": command.StatusInvalidArgs,
-	"interdit":            command.StatusForbidden,
-	"refusé":              command.StatusRejected,
-	"échec":               command.StatusFailed,
-	"délai dépassé":       command.StatusTimeout,
-	"annulé":              command.StatusCancelled,
-	"outil inconnu":       command.StatusUnknownTool,
+	"succeeded":         command.StatusSuccess,
+	"invalid arguments": command.StatusInvalidArgs,
+	"forbidden":         command.StatusForbidden,
+	"rejected":          command.StatusRejected,
+	"failed":            command.StatusFailed,
+	"timed out":         command.StatusTimeout,
+	"cancelled":         command.StatusCancelled,
+	"unknown tool":      command.StatusUnknownTool,
 }
 
 var decisions = map[string]ports.DecisionKind{
-	"automatique": ports.DecisionAuto,
-	"approuvé":    ports.DecisionApproved,
-	"refusé":      ports.DecisionRejected,
-	"interdit":    ports.DecisionForbidden,
-	"aucune":      ports.DecisionNone,
+	"auto":      ports.DecisionAuto,
+	"approved":  ports.DecisionApproved,
+	"rejected":  ports.DecisionRejected,
+	"forbidden": ports.DecisionForbidden,
+	"none":      ports.DecisionNone,
 }
 
 var outcomes = map[string]ports.Outcome{
-	"succès":        ports.OutcomeSuccess,
-	"erreur":        ports.OutcomeError,
-	"annulé":        ports.OutcomeCancelled,
-	"délai dépassé": ports.OutcomeTimeout,
-	"non exécuté":   ports.OutcomeNotRun,
+	"success":   ports.OutcomeSuccess,
+	"error":     ports.OutcomeError,
+	"cancelled": ports.OutcomeCancelled,
+	"timed out": ports.OutcomeTimeout,
+	"not run":   ports.OutcomeNotRun,
 }
 
 var scopes = map[string]ports.Scope{
-	"une fois": ports.ScopeOnce,
-	"session":  ports.ScopeSession,
+	"once":    ports.ScopeOnce,
+	"session": ports.ScopeSession,
 }
 
 var reasons = map[string]ports.ApprovalReason{
-	"la configuration": ports.ReasonPolicy,
-	"la contamination": ports.ReasonContaminated,
+	"the configuration": ports.ReasonPolicy,
+	"the taint":         ports.ReasonContaminated,
 }
 
 func lookup[V any](m map[string]V, kind, word string) (V, error) {
@@ -167,7 +167,7 @@ func lookup[V any](m map[string]V, kind, word string) (V, error) {
 			keys = append(keys, fmt.Sprintf("%q", k))
 		}
 		slices.Sort(keys)
-		return zero, fmt.Errorf("%s inconnu %q (attendu : %s)", kind, word, strings.Join(keys, ", "))
+		return zero, fmt.Errorf("unknown %s %q (expected: %s)", kind, word, strings.Join(keys, ", "))
 	}
 	return v, nil
 }
@@ -185,18 +185,18 @@ func initCore(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	// Configuration de l'utilisateur.
-	sc.Step(`^une règle "([^"]+)" au niveau "([^"]+)"$`, func(pattern, word string) error {
-		level, err := lookup(levels, "niveau", word)
+	// The user's configuration.
+	sc.Step(`^a rule "([^"]+)" at level "([^"]+)"$`, func(pattern, word string) error {
+		level, err := lookup(levels, "level", word)
 		if err != nil {
 			return err
 		}
 		world.rules = append(world.rules, ports.PermissionRule{Pattern: pattern, Level: level})
 		return nil
 	})
-	sc.Step(`^les règles suivantes :$`, func(table *godog.Table) error {
+	sc.Step(`^the following rules:$`, func(table *godog.Table) error {
 		for _, row := range table.Rows[1:] {
-			level, err := lookup(levels, "niveau", row.Cells[1].Value)
+			level, err := lookup(levels, "level", row.Cells[1].Value)
 			if err != nil {
 				return err
 			}
@@ -204,27 +204,27 @@ func initCore(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^la conversation est contaminée$`, func() { world.contaminated = true })
+	sc.Step(`^the conversation is already tainted$`, func() { world.contaminated = true })
 
-	// Outils.
-	sc.Step(`^un outil "([^"]+)" (en lecture seule|à effet de bord)(?: dont la sortie est (fiable|non fiable))?$`,
-		func(name, impact, trust string) error {
+	// Tools.
+	sc.Step(`^a (read-only|side-effect) tool "([^"]+)"(?: whose output is (trusted|untrusted))?$`,
+		func(impact, name, trust string) error {
 			if _, exists := world.handlers[name]; exists {
-				return fmt.Errorf("outil %q déclaré deux fois", name)
+				return fmt.Errorf("tool %q declared twice", name)
 			}
 			h := commandtest.NewHandler(name)
-			if impact == "à effet de bord" {
+			if impact == "side-effect" {
 				h.Impact = command.SideEffect
 			}
-			if trust == "non fiable" {
+			if trust == "untrusted" {
 				h.Trust = command.Untrusted
 			}
-			h.OnRun = func() { world.log.Add("exécution de " + name) }
+			h.OnRun = func() { world.log.Add("run of " + name) }
 			world.handlers[name] = h
 			world.order = append(world.order, name)
 			return nil
 		})
-	sc.Step(`^l'outil "([^"]+)" attend des arguments conformes au schéma :$`, func(name string, schema *godog.DocString) error {
+	sc.Step(`^the tool "([^"]+)" expects arguments matching the schema:$`, func(name string, schema *godog.DocString) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
@@ -232,7 +232,7 @@ func initCore(sc *godog.ScenarioContext) {
 		h.Schema = schema.Content
 		return nil
 	})
-	sc.Step(`^l'outil "([^"]+)" répond "([^"]*)"$`, func(name, text string) error {
+	sc.Step(`^the tool "([^"]+)" responds "([^"]*)"$`, func(name, text string) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
@@ -240,7 +240,7 @@ func initCore(sc *godog.ScenarioContext) {
 		h.Text = text
 		return nil
 	})
-	sc.Step(`^l'outil "([^"]+)" échoue avec "([^"]*)"$`, func(name, msg string) error {
+	sc.Step(`^the tool "([^"]+)" fails with the error "([^"]*)"$`, func(name, msg string) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
@@ -250,7 +250,7 @@ func initCore(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^l'outil "([^"]+)" dure plus longtemps que le délai maximum$`, func(name string) error {
+	sc.Step(`^the tool "([^"]+)" takes longer than the timeout$`, func(name string) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
@@ -262,37 +262,37 @@ func initCore(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	// Décisions de l'utilisateur.
-	sc.Step(`^l'utilisateur approuve(?: pour (une fois|la session))?$`, func(scope string) {
+	// The user's decisions.
+	sc.Step(`^the user approves(?: (once|for the session))?$`, func(scope string) {
 		s := ports.ScopeOnce
-		if scope == "la session" {
+		if scope == "for the session" {
 			s = ports.ScopeSession
 		}
 		world.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
 			return ports.Decision{Verdict: ports.VerdictApproved, Scope: s}, nil
 		}
 	})
-	sc.Step(`^l'utilisateur approuve en remplaçant les arguments par (\{.*\})$`, func(args string) {
+	sc.Step(`^the user approves, replacing the arguments with (\{.*\})$`, func(args string) {
 		world.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
 			return ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeOnce, EditedArgs: json.RawMessage(args)}, nil
 		}
 	})
-	sc.Step(`^l'utilisateur refuse(?: avec la note "([^"]*)")?$`, func(note string) {
+	sc.Step(`^the user refuses(?: with the note "([^"]*)")?$`, func(note string) {
 		world.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
 			return ports.Decision{Verdict: ports.VerdictRejected, Note: note}, nil
 		}
 	})
-	sc.Step(`^l'utilisateur ne répond pas$`, func() {
+	sc.Step(`^the user does not answer$`, func() {
 		world.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
-			return ports.Decision{}, errors.New("fenêtre de validation fermée")
+			return ports.Decision{}, errors.New("validation window closed")
 		}
 	})
 
 	// Actions.
-	sc.Step(`^le modèle appelle "([^"]+)"(?: avec (.+))?$`, func(ctx context.Context, name, args string) error {
+	sc.Step(`^the model calls the tool "([^"]+)"(?: with (.+))?$`, func(ctx context.Context, name, args string) error {
 		return world.execute(ctx, name, args)
 	})
-	sc.Step(`^le modèle appelle "([^"]+)" et l'utilisateur annule pendant l'exécution$`, func(ctx context.Context, name string) error {
+	sc.Step(`^the model calls the tool "([^"]+)" and the user cancels during the run$`, func(ctx context.Context, name string) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
@@ -307,108 +307,108 @@ func initCore(sc *godog.ScenarioContext) {
 		return world.execute(ctx, name, "")
 	})
 
-	// Vérifications.
-	sc.Step(`^l'appel se termine par "([^"]+)"$`, func(word string) error {
-		want, err := lookup(statuses, "issue", word)
+	// Checks.
+	sc.Step(`^the call ends with "([^"]+)"$`, func(word string) error {
+		want, err := lookup(statuses, "status", word)
 		if err != nil {
 			return err
 		}
 		if !world.called {
-			return errors.New("aucun appel d'outil dans le scénario")
+			return errors.New("no tool call in the scenario")
 		}
 		if world.result.Status != want {
-			return fmt.Errorf("issue %q, attendu %q (note : %q, erreur : %w)", world.result.Status, want, world.result.Note, world.execErr)
+			return fmt.Errorf("status %q, expected %q (note: %q, error: %w)", world.result.Status, want, world.result.Note, world.execErr)
 		}
 		return nil
 	})
-	sc.Step(`^le modèle reçoit un message contenant "([^"]*)"$`, func(text string) error {
+	sc.Step(`^the model receives a message containing "([^"]*)"$`, func(text string) error {
 		if got := world.result.Text(); !strings.Contains(got, text) {
-			return fmt.Errorf("message renvoyé au modèle : %q, attendu un message contenant %q", got, text)
+			return fmt.Errorf("message sent back to the model: %q, expected a message containing %q", got, text)
 		}
 		return nil
 	})
-	sc.Step(`^l'outil "([^"]+)" n'est pas exécuté$`, func(name string) error {
+	sc.Step(`^the tool "([^"]+)" is not run$`, func(name string) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
 		}
 		if n := len(h.Calls()); n != 0 {
-			return fmt.Errorf("outil exécuté %d fois", n)
+			return fmt.Errorf("tool run %d times", n)
 		}
 		return nil
 	})
-	sc.Step(`^l'outil "([^"]+)" est exécuté avec (\{.*\})$`, func(name, args string) error {
+	sc.Step(`^the tool "([^"]+)" is run with (\{.*\})$`, func(name, args string) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
 		}
 		calls := h.Calls()
 		if len(calls) != 1 {
-			return fmt.Errorf("outil exécuté %d fois, attendu 1", len(calls))
+			return fmt.Errorf("tool run %d times, expected 1", len(calls))
 		}
 		if !sameJSON(calls[0], json.RawMessage(args)) {
-			return fmt.Errorf("arguments reçus %s, attendu %s", calls[0], args)
+			return fmt.Errorf("arguments received %s, expected %s", calls[0], args)
 		}
 		return nil
 	})
-	sc.Step(`^aucune validation n'est demandée$`, func() error {
+	sc.Step(`^no validation is requested$`, func() error {
 		if n := len(world.approver.Requests()); n != 0 {
-			return fmt.Errorf("%d demande(s) de validation", n)
+			return fmt.Errorf("%d validation request(s)", n)
 		}
 		return nil
 	})
-	sc.Step(`^une validation est demandée à cause de (la configuration|la contamination)$`, func(word string) error {
+	sc.Step(`^a validation is requested because of (the configuration|the taint)$`, func(word string) error {
 		req, err := lastApproval()
 		if err != nil {
 			return err
 		}
-		want, err := lookup(reasons, "raison", word)
+		want, err := lookup(reasons, "reason", word)
 		if err != nil {
 			return err
 		}
 		if req.Reason != want {
-			return fmt.Errorf("raison %q, attendu %q", req.Reason, want)
+			return fmt.Errorf("reason %q, expected %q", req.Reason, want)
 		}
 		return nil
 	})
-	sc.Step(`^la validation propose seulement la portée "([^"]+)"$`, func(word string) error {
+	sc.Step(`^the validation offers only the scope "([^"]+)"$`, func(word string) error {
 		return expectScopes([]string{word})
 	})
-	sc.Step(`^la validation propose les portées "([^"]+)" et "([^"]+)"$`, func(a, b string) error {
+	sc.Step(`^the validation offers the scopes "([^"]+)" and "([^"]+)"$`, func(a, b string) error {
 		return expectScopes([]string{a, b})
 	})
-	sc.Step(`^le résultat (est|n'est pas) marqué non fiable$`, func(is string) error {
-		if want := is == "est"; world.result.Untrusted != want {
-			return fmt.Errorf("non fiable = %v, attendu %v", world.result.Untrusted, want)
+	sc.Step(`^the result (is|is not) marked untrusted$`, func(is string) error {
+		if want := is == "is"; world.result.Untrusted != want {
+			return fmt.Errorf("untrusted = %v, expected %v", world.result.Untrusted, want)
 		}
 		return nil
 	})
-	sc.Step(`^les étapes se déroulent dans l'ordre :$`, func(table *godog.Table) error {
+	sc.Step(`^the steps run in order:$`, func(table *godog.Table) error {
 		want := make([]string, 0, len(table.Rows))
 		for _, row := range table.Rows {
 			want = append(want, row.Cells[0].Value)
 		}
 		got := translateSteps(world.log.Steps())
 		if !slices.Equal(got, want) {
-			return fmt.Errorf("étapes %q, attendu %q", got, want)
+			return fmt.Errorf("steps %q, expected %q", got, want)
 		}
 		return nil
 	})
-	sc.Step(`^le journal enregistre l'appel avec la décision "([^"]+)" et l'issue "([^"]+)"$`, func(d, o string) error {
-		decision, err := lookup(decisions, "décision", d)
+	sc.Step(`^the journal records the call with the decision "([^"]+)" and the outcome "([^"]+)"$`, func(d, o string) error {
+		decision, err := lookup(decisions, "decision", d)
 		if err != nil {
 			return err
 		}
-		outcome, err := lookup(outcomes, "issue", o)
+		outcome, err := lookup(outcomes, "outcome", o)
 		if err != nil {
 			return err
 		}
 		entries := world.journal.Entries()
 		if len(entries) != 1 {
-			return fmt.Errorf("%d entrée(s) au journal, attendu 1", len(entries))
+			return fmt.Errorf("%d journal entry(ies), expected 1", len(entries))
 		}
 		if e := entries[0]; e.Decision != decision || e.Outcome != outcome {
-			return fmt.Errorf("journal : décision %q et issue %q, attendu %q et %q", e.Decision, e.Outcome, decision, outcome)
+			return fmt.Errorf("journal: decision %q and outcome %q, expected %q and %q", e.Decision, e.Outcome, decision, outcome)
 		}
 		return nil
 	})
@@ -417,7 +417,7 @@ func initCore(sc *godog.ScenarioContext) {
 func lastApproval() (ports.ApprovalRequest, error) {
 	reqs := world.approver.Requests()
 	if len(reqs) == 0 {
-		return ports.ApprovalRequest{}, errors.New("aucune validation demandée")
+		return ports.ApprovalRequest{}, errors.New("no validation requested")
 	}
 	return reqs[len(reqs)-1], nil
 }
@@ -429,20 +429,20 @@ func expectScopes(words []string) error {
 	}
 	want := make([]ports.Scope, 0, len(words))
 	for _, w := range words {
-		s, err := lookup(scopes, "portée", w)
+		s, err := lookup(scopes, "scope", w)
 		if err != nil {
 			return err
 		}
 		want = append(want, s)
 	}
 	if !slices.Equal(req.Scopes, want) {
-		return fmt.Errorf("portées proposées %q, attendu %q", req.Scopes, want)
+		return fmt.Errorf("scopes offered %q, expected %q", req.Scopes, want)
 	}
 	return nil
 }
 
-// translateSteps traduit les étapes enregistrées par les doublures dans le
-// vocabulaire des scénarios.
+// translateSteps translates the steps recorded by the doubles into the
+// scenarios' vocabulary.
 func translateSteps(steps []string) []string {
 	out := make([]string, 0, len(steps))
 	for _, s := range steps {

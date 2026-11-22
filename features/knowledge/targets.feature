@@ -8,7 +8,7 @@ Feature: Six-target builds with the embedded runtime
   machine, and run on each system CI offers.
 
   Scenarios that download an archive or the model need the network and are
-  tagged @reseau; CI runs them in the "llama-server targets" job. The
+  tagged @network; CI runs them in the "llama-server targets" job. The
   "embedded runtime" jobs run llamacheck and the real-server test on each
   system, outside these scenarios.
 
@@ -25,7 +25,7 @@ Feature: Six-target builds with the embedded runtime
     When llamacheck is built for "freebsd/amd64"
     Then the build succeeds
 
-  @reseau
+  @network
   Scenario Outline: <target> builds with its own embedded llama-server
     When the payload of "<target>" is fetched
     And llamacheck is built for "<target>"
@@ -41,7 +41,7 @@ Feature: Six-target builds with the embedded runtime
       | windows/amd64 |
       | windows/arm64 |
 
-  @reseau
+  @network
   Scenario: on this system, the embedded server starts and answers an embedding request
     When the payload of this system is fetched
     And llamacheck runs with the pinned model

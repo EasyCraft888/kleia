@@ -16,7 +16,7 @@ Feature: Local transcription runtime
 
   The scenarios drive the transcriber port with a fake whisper-cli and a
   fake ffmpeg, never the real binaries and never the network. Real binaries
-  and downloads are tagged @reseau.
+  and downloads are tagged @network.
 
   Background:
     Given the transcription runtime is pinned and installed with fake executables

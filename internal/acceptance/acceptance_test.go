@@ -8,32 +8,32 @@ import (
 	"github.com/cucumber/godog"
 )
 
-// defaultTags exclut les scénarios en attente d'un ticket non livré (@wip) et
-// ceux qui demandent le coffre-fort du système ou le réseau, absents en CI.
-const defaultTags = "~@wip && ~@coffre-systeme && ~@reseau"
+// defaultTags excludes the scenarios waiting for a ticket not delivered (@wip)
+// and those that need the system keychain or the network, missing in CI.
+const defaultTags = "~@wip && ~@system-keychain && ~@network"
 
 var opts = godog.Options{
 	Paths:   []string{"../../features"},
 	Tags:    defaultTags,
-	Dialect: "fr",
+	Dialect: "en",
 	Strict:  true,
-	Format:  "progress", // -v : pretty, sauf format choisi par -godog.format
+	Format:  "progress", // -v: pretty, unless a format is chosen with -godog.format
 }
 
-// Les options se règlent depuis go test. godog.BindCommandLineFlags les
-// déclare auprès de pflag, que go test n'analyse pas : elles sont donc
-// déclarées ici auprès du package flag standard.
+// The options are set from go test. godog.BindCommandLineFlags declares them
+// to pflag, which go test does not parse: so they are declared here to the
+// standard flag package.
 func init() {
 	flag.StringVar(&opts.Tags, "godog.tags", opts.Tags,
-		`scénarios à jouer, par tag (ex. "@E2-5", "@wip", "@E2-4 && ~@wip")`)
+		`scenarios to run, by tag (e.g. "@E2-5", "@wip", "@E2-4 && ~@wip")`)
 	flag.StringVar(&opts.Format, "godog.format", opts.Format,
-		"format du rapport : progress, pretty, cucumber, junit…")
+		"report format: progress, pretty, cucumber, junit…")
 	flag.Int64Var(&opts.Randomize, "godog.random", opts.Randomize,
-		"joue les scénarios dans un ordre aléatoire, avec cette graine (-1 : graine tirée au hasard)")
+		"runs the scenarios in a random order, with this seed (-1: random seed)")
 }
 
-// initScenario enregistre les étapes de tous les domaines. Chaque domaine
-// réinitialise son état avant chaque scénario.
+// initScenario registers the steps of every domain. Each domain resets its
+// state before each scenario.
 func initScenario(sc *godog.ScenarioContext) {
 	initCore(sc)
 	initSecurity(sc)
@@ -98,16 +98,16 @@ func TestFeatures(t *testing.T) {
 	}
 	suite := godog.TestSuite{Name: "kleia", ScenarioInitializer: initScenario, Options: &o}
 	if status := suite.Run(); status != 0 {
-		t.Fatalf("scénarios en échec (statut %d)", status)
+		t.Fatalf("failing scenarios (status %d)", status)
 	}
 }
 
-// run lance la suite sur un scénario en mémoire et renvoie son statut, ainsi
-// que le nombre de scénarios réellement joués.
+// run runs the suite on an in-memory scenario and returns its status, along
+// with the number of scenarios actually played.
 func run(t *testing.T, tags, contents string) (status, played int) {
 	t.Helper()
 	count := func(sc *godog.ScenarioContext) {
-		sc.Step(`^une étape définie$`, func() {})
+		sc.Step(`^a defined step$`, func() {})
 		sc.Before(beforeCounting(&played))
 	}
 	suite := godog.TestSuite{
@@ -115,57 +115,57 @@ func run(t *testing.T, tags, contents string) (status, played int) {
 		Options: &godog.Options{
 			Format:          "progress",
 			Output:          io.Discard,
-			Dialect:         "fr",
+			Dialect:         "en",
 			Strict:          true,
 			Tags:            tags,
-			FeatureContents: []godog.Feature{{Name: "mémoire.feature", Contents: []byte(contents)}},
+			FeatureContents: []godog.Feature{{Name: "memory.feature", Contents: []byte(contents)}},
 		},
 	}
 	return suite.Run(), played
 }
 
-// La suite est stricte : une étape sans définition fait échouer les tests,
-// au lieu d'être ignorée.
+// The suite is strict: a step without a definition fails the tests, instead
+// of being ignored.
 func TestUndefinedStepFails(t *testing.T) {
-	status, _ := run(t, "", `# language: fr
-Fonctionnalité: suite stricte
-  Scénario: étape oubliée
-    Étant donné une étape définie
-    Alors une étape que personne n'a écrite
+	status, _ := run(t, "", `# language: en
+Feature: strict suite
+  Scenario: forgotten step
+    Given a defined step
+    Then a step nobody wrote
 `)
 	if status == 0 {
-		t.Fatal("une étape non définie doit faire échouer la suite")
+		t.Fatal("an undefined step must fail the suite")
 	}
 }
 
-// Les tags filtrent les scénarios : par ticket, et @wip exclu par défaut.
+// Tags filter the scenarios: by ticket, and @wip excluded by default.
 func TestTagsFilterScenarios(t *testing.T) {
-	const feature = `# language: fr
-Fonctionnalité: filtrage
+	const feature = `# language: en
+Feature: filtering
   @E2-5
-  Scénario: contamination
-    Étant donné une étape définie
+  Scenario: taint
+    Given a defined step
 
   @E2-4
-  Scénario: politique
-    Étant donné une étape définie
+  Scenario: policy
+    Given a defined step
 
   @wip
-  Scénario: en attente
-    Alors une étape que personne n'a écrite
+  Scenario: pending
+    Then a step nobody wrote
 `
 	cases := map[string]struct {
 		tags string
 		want int
 	}{
-		"par défaut": {defaultTags, 2},
-		"un ticket":  {"@E2-5", 1},
+		"by default": {defaultTags, 2},
+		"one ticket": {"@E2-5", 1},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			status, played := run(t, c.tags, feature)
 			if status != 0 || played != c.want {
-				t.Errorf("statut %d, %d scénarios joués, attendu 0 et %d", status, played, c.want)
+				t.Errorf("status %d, %d scenarios played, expected 0 and %d", status, played, c.want)
 			}
 		})
 	}

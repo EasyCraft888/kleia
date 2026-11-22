@@ -21,7 +21,7 @@ import (
 
 // Model download steps (E16-4): the real embedmodel.Downloader into the
 // models folder of a temporary data folder, against a local HTTP server
-// (embedmodeltest), or Hugging Face under @reseau.
+// (embedmodeltest), or Hugging Face under @network.
 
 type modelWorld struct {
 	dir      string
