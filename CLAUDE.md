@@ -56,8 +56,8 @@ pnpm --dir frontend test   # frontend tests only
   literal string in components or `aria-*`.
 - **The backend returns error codes + params, never human text**; the
   frontend maps codes to locale keys.
-- Existing French content is migrated by epic E14. Do not translate it as a
-  side effect of an unrelated change; keep diffs focused.
+- The repository was migrated to English by epic E14. New French text is only
+  allowed in `fr` locale files, `docs/user/fr/` and deliberate test data.
 
 ## Tests
 
