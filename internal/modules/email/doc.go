@@ -20,9 +20,9 @@
 // account as typed, on its reading and its sending side, through the checks
 // the composition root injects (Deps.Check), and is not a tool.
 // AccountConnector is the connect step of the settings (ADR 0021): it signs
-// an OAuth account (gmail) in through the sign-in the composition root
-// injects (Deps.Connect) and returns the identities the provider reports;
-// it stores nothing.
+// an OAuth account (gmail, outlook) in through the sign-in the composition
+// root injects (Deps.Connect) and returns the identities the provider
+// reports; it stores nothing.
 //
 // A message reference is "<account>.<stamp>:<id>" for an account added from
 // the settings, which carries a stamp, "<account>:<id>" for one written by
@@ -31,8 +31,12 @@
 //
 // Adapters live in sub-packages: email/imap reads a mailbox and saves to its
 // Sent folder over IMAP (ADR 0011, ADR 0017), email/smtp sends over SMTP
-// (ADR 0013), email/gmail reads and sends through the Gmail API, signed in
-// by email/oauth (ADR 0020); email/compose renders every outgoing message.
+// (ADR 0013), email/gmail reads and sends through the Gmail API and
+// email/outlook through Microsoft Graph, both signed in by email/oauth (ADR
+// 0020); email/compose renders every outgoing message. A Mailbox whose
+// search scans only a window of its most recent matches says when that
+// window was full (LimitedSearch), and email.search tells the model in its
+// "limits".
 // This package imports none of them, nor any mail protocol library: one
 // Mailbox or Sender instance is one account, whatever the provider behind
 // it.

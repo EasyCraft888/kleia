@@ -127,3 +127,32 @@ func TestCheckGmail(t *testing.T) {
 		t.Error("a gmail sender without OAuth")
 	}
 }
+
+func TestCheckOutlook(t *testing.T) {
+	cache := oauth.NewCache()
+	signedOut := email.Account{Address: "a@contoso.test", OAuth: &email.OAuthAccount{
+		ClientID: "c", Tenant: "common", RefreshToken: "module/email/accounts/a/refreshtoken",
+	}}
+	for _, side := range []string{module.SideRead, module.SideSend} {
+		// No refresh token stored: refused before reaching Microsoft.
+		if err := checkOutlook(context.Background(), side, signedOut, cache, oauth.ReadOnly(emptyKeychain{})); !errors.Is(err, email.ErrAuthFailed) {
+			t.Errorf("%s: %v", side, err)
+		}
+		if err := checkOutlook(context.Background(), side, email.Account{}, cache, oauth.ReadOnly(emptyKeychain{})); !errors.Is(err, email.ErrInvalidAccount) {
+			t.Errorf("%s: not an OAuth account: %v", side, err)
+		}
+	}
+	d := mailDeps(nil, nil, cache, func(string) error { return nil })
+	if d.Open[email.KindOutlook] == nil || d.OpenSender[email.KindOutlook] == nil || d.Check[email.KindOutlook] == nil || d.Connect[email.KindOutlook] == nil {
+		t.Error("outlook is not wired")
+	}
+	if _, err := d.Open[email.KindOutlook](email.Account{}); err == nil {
+		t.Error("an outlook mailbox without OAuth")
+	}
+	if _, err := d.OpenSender[email.KindOutlook](email.Account{}); err == nil {
+		t.Error("an outlook sender without OAuth")
+	}
+	if err := d.Check[email.KindOutlook](context.Background(), module.SideRead, email.Account{}, emptyKeychain{}); !errors.Is(err, email.ErrInvalidAccount) {
+		t.Errorf("check without OAuth: %v", err)
+	}
+}

@@ -96,11 +96,19 @@ type AccountError struct {
 	Err     error
 }
 
-// Page is a listing across accounts: the messages, newest first, and the
-// accounts that failed.
+// SearchLimit tells that an account's search scanned only its most recent
+// matches, and that this window was full (LimitedSearch).
+type SearchLimit struct {
+	Account        string
+	SearchedRecent int
+}
+
+// Page is a listing across accounts: the messages, newest first, the
+// accounts that failed, and the accounts whose search was limited.
 type Page struct {
 	Messages []Listed
 	Errors   []AccountError
+	Limits   []SearchLimit
 	asked    int // number of accounts asked
 }
 
@@ -184,8 +192,9 @@ func (in *Inbox) open(a account) (Mailbox, error) {
 // the limit, the answers are merged newest first and cut to the limit. An
 // account that fails is reported in the page, beside the others' messages.
 func (in *Inbox) List(ctx context.Context, q InboxQuery) (Page, error) {
-	return in.collect(q.Account, q.Limit, func(mb Mailbox, limit int) ([]Summary, error) {
-		return mb.List(ctx, Query{Mailbox: q.Mailbox, Limit: limit})
+	return in.collect(q.Account, q.Limit, func(mb Mailbox, limit int) ([]Summary, int, error) {
+		found, err := mb.List(ctx, Query{Mailbox: q.Mailbox, Limit: limit})
+		return found, 0, err //nolint:wrapcheck // the port's errors, wrapped by the adapter
 	})
 }
 
@@ -195,10 +204,14 @@ func (in *Inbox) Search(ctx context.Context, accountID string, q SearchQuery) (P
 	if q.Empty() {
 		return Page{}, fmt.Errorf("%w: no criterion", ErrInvalidQuery)
 	}
-	return in.collect(accountID, q.Limit, func(mb Mailbox, limit int) ([]Summary, error) {
+	return in.collect(accountID, q.Limit, func(mb Mailbox, limit int) ([]Summary, int, error) {
 		own := q // one copy per account: the accounts are asked in parallel
 		own.Limit = limit
-		return mb.Search(ctx, own)
+		if l, ok := mb.(LimitedSearch); ok {
+			return l.SearchLimited(ctx, own) //nolint:wrapcheck // the port's errors, wrapped by the adapter
+		}
+		found, err := mb.Search(ctx, own)
+		return found, 0, err //nolint:wrapcheck // the port's errors, wrapped by the adapter
 	})
 }
 
@@ -260,10 +273,11 @@ type answer struct {
 	account string
 	stamp   string
 	found   []Summary
+	recent  int // the search reached only this many recent matches; 0: all
 	err     error
 }
 
-func (in *Inbox) collect(name string, limit int, query func(Mailbox, int) ([]Summary, error)) (Page, error) {
+func (in *Inbox) collect(name string, limit int, query func(Mailbox, int) ([]Summary, int, error)) (Page, error) {
 	switch {
 	case limit == 0:
 		limit = DefaultLimit
@@ -288,7 +302,7 @@ func (in *Inbox) collect(name string, limit int, query func(Mailbox, int) ([]Sum
 				answers[i].err = err
 				return
 			}
-			answers[i].found, answers[i].err = query(mb, limit)
+			answers[i].found, answers[i].recent, answers[i].err = query(mb, limit)
 		})
 	}
 	wg.Wait()
@@ -306,6 +320,9 @@ func merge(answers []answer, limit int) Page {
 		}
 		for _, s := range a.found {
 			page.Messages = append(page.Messages, Listed{Account: a.account, Stamp: a.stamp, Summary: s})
+		}
+		if a.recent > 0 {
+			page.Limits = append(page.Limits, SearchLimit{Account: a.account, SearchedRecent: a.recent})
 		}
 	}
 	slices.SortStableFunc(page.Messages, func(x, y Listed) int {

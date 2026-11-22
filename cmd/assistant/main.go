@@ -27,6 +27,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/email/gmail"
 	"github.com/easycraft/kleia/internal/modules/email/imap"
 	"github.com/easycraft/kleia/internal/modules/email/oauth"
+	"github.com/easycraft/kleia/internal/modules/email/outlook"
 	"github.com/easycraft/kleia/internal/modules/email/smtp"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
@@ -273,9 +274,9 @@ func register(wrap func(command.Handler) (*command.Command, error), tools *regis
 }
 
 // mailDeps are the email module's openers, by account kind: the IMAP
-// adapter reads, the SMTP adapter sends; the Gmail adapter does both, its
-// access tokens in the cache, its refresh token in the keychain, signed in
-// in the browser open opens (ADR 0020).
+// adapter reads, the SMTP adapter sends; the Gmail and the Outlook adapters
+// do both, their access tokens in the cache, their refresh token in the
+// keychain, signed in in the browser open opens (ADR 0020).
 func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oauth.Cache, open func(string) error) email.Deps {
 	d := email.Deps{
 		Settings: settings,
@@ -328,7 +329,60 @@ func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oa
 		return checkGmail(ctx, side, acc, tokens, oauth.ReadOnly(typed))
 	}
 	d.Connect[email.KindGmail] = gmail.Connect(google, open)
+	d.Open[email.KindOutlook] = func(acc email.Account) (email.Mailbox, error) {
+		src, err := outlookTokens(acc, tokens, secrets)
+		if err != nil {
+			return nil, err
+		}
+		return outlook.New(acc, src) //nolint:wrapcheck // the port's errors
+	}
+	d.OpenSender[email.KindOutlook] = func(acc email.Account) (email.Sender, error) {
+		src, err := outlookTokens(acc, tokens, secrets)
+		if err != nil {
+			return nil, err
+		}
+		return outlook.NewSender(acc, src) //nolint:wrapcheck // the port's errors
+	}
+	d.Check[email.KindOutlook] = func(ctx context.Context, side string, acc email.Account, typed ports.Secrets) error {
+		return checkOutlook(ctx, side, acc, tokens, oauth.ReadOnly(typed))
+	}
+	d.Connect[email.KindOutlook] = outlook.Connect(oauth.Microsoft, open)
 	return d
+}
+
+// outlookTokens is the token source of an outlook account, on the
+// Microsoft identity platform of its tenant.
+func outlookTokens(acc email.Account, tokens *oauth.Cache, store oauth.Store) (*oauth.Source, error) {
+	if acc.OAuth == nil {
+		return nil, fmt.Errorf("outlook: %w: not an OAuth account", email.ErrInvalidAccount)
+	}
+	src, err := tokens.Source(oauth.Microsoft(acc.OAuth.Tenant), acc, store)
+	if err != nil {
+		return nil, fmt.Errorf("outlook: %w", err)
+	}
+	return src, nil
+}
+
+// checkOutlook is the connection test of an outlook account: its inbox on
+// the reading side, the sending permission on the sending side. A refresh
+// token replaced during the test is not written back.
+func checkOutlook(ctx context.Context, side string, acc email.Account, tokens *oauth.Cache, store oauth.Store) error {
+	src, err := outlookTokens(acc, tokens, store)
+	if err != nil {
+		return err
+	}
+	if side == module.SideRead {
+		mb, err := outlook.New(acc, src)
+		if err != nil {
+			return fmt.Errorf("outlook: %w", err)
+		}
+		return mb.Check(ctx) //nolint:wrapcheck // the port's errors, wrapped by the adapter
+	}
+	s, err := outlook.NewSender(acc, src)
+	if err != nil {
+		return fmt.Errorf("outlook: %w", err)
+	}
+	return s.Check(ctx) //nolint:wrapcheck // the port's errors, wrapped by the adapter
 }
 
 // checkGmail is the connection test of a gmail account: its profile on the

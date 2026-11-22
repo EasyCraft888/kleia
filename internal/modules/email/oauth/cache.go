@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 
 	"golang.org/x/oauth2"
@@ -61,8 +62,14 @@ type Token struct {
 	Scopes []string
 }
 
-// Granted tells whether the token was granted scope.
-func (t Token) Granted(scope string) bool { return slices.Contains(t.Scopes, scope) }
+// Granted tells whether the token was granted scope, as asked or, for
+// Microsoft Graph, fully qualified under GraphResource; scopes compare
+// case-insensitively, as both providers treat them.
+func (t Token) Granted(scope string) bool {
+	return slices.ContainsFunc(t.Scopes, func(s string) bool {
+		return strings.EqualFold(s, scope) || strings.EqualFold(strings.TrimPrefix(strings.ToLower(s), GraphResource), scope)
+	})
+}
 
 // Source is the access tokens of one account, from the cache.
 type Source struct {
@@ -119,9 +126,13 @@ func (s *Source) Token(ctx context.Context) (Token, error) {
 	}
 	e.token, e.scopes = tok, granted
 	if tok.RefreshToken != "" && tok.RefreshToken != refresh {
-		if err := s.store.Set(ctx, s.acc.RefreshToken, tok.RefreshToken); err != nil {
+		switch err := s.store.Set(ctx, s.acc.RefreshToken, tok.RefreshToken); {
+		case errors.Is(err, errReadOnly):
+			// A connection test: the stored refresh token stays, and stays
+			// valid; the replaced one is forgotten, with no entry of its own.
+		case err != nil:
 			slog.Warn("oauth: the replaced refresh token was not saved", "ref", string(s.acc.RefreshToken))
-		} else {
+		default:
 			next := s.cache.entry(cacheKey(s.acc.RefreshToken, tok.RefreshToken))
 			if next != e {
 				next.mu.Lock()
@@ -135,9 +146,13 @@ func (s *Source) Token(ctx context.Context) (Token, error) {
 
 // ReadOnly is the keychain as the connection test of the settings sees it
 // (ports.Secrets): a refresh token replaced during the test is not written
-// back.
+// back. The access token stays cached under the stored refresh token, never
+// under the replaced one, which nothing holds.
 func ReadOnly(secrets ports.Secrets) Store { return readOnly{secrets} }
 
 type readOnly struct{ ports.Secrets }
 
-func (readOnly) Set(context.Context, ports.SecretRef, string) error { return nil }
+// errReadOnly: the store of a connection test writes nothing.
+var errReadOnly = errors.New("oauth: a connection test writes nothing")
+
+func (readOnly) Set(context.Context, ports.SecretRef, string) error { return errReadOnly }

@@ -119,6 +119,11 @@ The email module reads and sends with several accounts at once. Add them in
   reports, shown read-only, and the account can only be saved once signed
   in; **Sign in again** in its form renews the sign-in. The
   [Gmail](gmail.md) page explains how to create the client.
+- The kind **Outlook** reads and sends through Microsoft Graph, for an
+  Outlook.com or Microsoft 365 account: give the **Client ID** of your own
+  Microsoft Entra app, and a **Tenant** only if your organisation requires
+  one, then **Sign in with Microsoft**. There is no client secret. The
+  [Outlook](outlook.md) page explains how to register the app.
 - **Test the connection** checks the account as typed, before you save it:
   one line for the reading side (IMAP), one for the sending side (SMTP).
   It stores nothing and never sends an email; saving does not require it.
@@ -185,8 +190,8 @@ Bcc recipients, which only you see.
   is never created.
 - Some servers already keep a copy of what they send. Gmail does: set
   `savesSentCopy: true` (**The server saves sent emails**), or each email
-  appears twice in your Sent mail. An account of the kind **Gmail** needs
-  nothing: Kleia never saves a copy for it.
+  appears twice in your Sent mail. An account of the kind **Gmail** or
+  **Outlook** needs nothing: Kleia never saves a copy for it.
 
   ```yaml
   smtp:

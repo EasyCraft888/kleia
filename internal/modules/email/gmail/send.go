@@ -115,9 +115,11 @@ func (s *Sender) thread(ctx context.Context, id string) string {
 	return ""
 }
 
-// sendError classifies a failed send. An answer of the API is final: a
-// refused token, scope or message sent nothing. Without an answer, a request
-// already written may have been sent.
+// sendError classifies a failed send. A refusal of the API is final: a
+// refused token, scope or message sent nothing, nor did a throttled (429)
+// or unavailable (503) API, which is unreachable. Any other 5xx, a broken
+// connection or a cancelled context once the request is written may have
+// sent it: the outcome is unknown.
 func sendError(err error, written bool) error {
 	var se *statusError
 	if errors.As(err, &se) {
@@ -126,12 +128,16 @@ func sendError(err error, written bool) error {
 			return fmt.Errorf("%w: %w", email.ErrAuthFailed, err)
 		case se.status == http.StatusForbidden && insufficientScope(se):
 			return fmt.Errorf("%w: %w", email.ErrSendNotGranted, err)
-		case se.status == http.StatusTooManyRequests, se.status >= http.StatusInternalServerError:
+		case se.status == http.StatusTooManyRequests, se.status == http.StatusServiceUnavailable:
+			return fmt.Errorf("%w: %w", email.ErrUnreachable, err)
+		case se.status >= http.StatusInternalServerError && written:
+			return fmt.Errorf("%w: %w", email.ErrOutcomeUnknown, err)
+		case se.status >= http.StatusInternalServerError:
 			return fmt.Errorf("%w: %w", email.ErrUnreachable, err)
 		}
 		return fmt.Errorf("%w: %w", email.ErrSendRefused, err)
 	}
-	if written && !errors.Is(err, context.Canceled) {
+	if written {
 		return fmt.Errorf("%w: %w", email.ErrOutcomeUnknown, err)
 	}
 	return err

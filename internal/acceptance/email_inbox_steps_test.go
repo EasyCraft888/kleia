@@ -230,6 +230,9 @@ func (p *emailPanelWorld) service() (emailPanel, error) {
 	if err != nil {
 		return emailPanel{}, err
 	}
+	if deps, err = w.withOutlookAccounts(deps); err != nil {
+		return emailPanel{}, err
+	}
 	return newEmailPanel(deps)
 }
 

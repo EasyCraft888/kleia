@@ -9,6 +9,11 @@ Feature: Signing a Gmail account in from its form
   changing the client ID or closing the form discards it. An account
   already signed in shows its address and offers to sign in again.
 
+  The form of an Outlook account asks for the client ID of the app the user
+  registered in their own Microsoft Entra admin center, and no client
+  secret: Kleia is a public client there (E10-8). It offers "Sign in with
+  Microsoft".
+
   Background:
     Given the Emails module offers the kinds "imap_smtp" and "gmail", with the IMAP account "work" and the Gmail account "perso" signed in as "alice@gmail.test"
     And Google's sign-in, through the backend, answers with the address "alice.martin@gmail.test"
@@ -63,3 +68,13 @@ Feature: Signing a Gmail account in from its form
     And I edit the account "perso" with "Modifier"
     Then the form shows "Connecté en tant que alice@gmail.test"
     And it offers "Se reconnecter"
+
+  @E10-8
+  Scenario: an Outlook account signs in with Microsoft, with no client secret to type
+    Given the Emails module also offers the kind "outlook"
+    And Microsoft's sign-in, through the backend, answers with the address "alice@contoso.test"
+    And I opened the Emails page and started adding an "Outlook" account "office" with the client ID "kleia-entra"
+    When I click "Sign in with Microsoft"
+    Then the backend is asked to sign "office" in, of kind "outlook", with the client ID "kleia-entra" and no client secret
+    And the form shows "Signed in as alice@contoso.test"
+    And the form has no "Client secret" field

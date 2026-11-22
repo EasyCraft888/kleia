@@ -496,6 +496,24 @@
               "address": "Rempli par Google à la connexion : l’adresse du compte choisi dans le navigateur."
             }
           }
+        },
+        "outlook": {
+          "label": "Outlook",
+          "connect": "Se connecter avec Microsoft",
+          "connected": "Connecté en tant que {{address}}",
+          "signInAgain": "Se reconnecter",
+          "pick": "Compte à utiliser",
+          "fields": {
+            "clientId": "ID client",
+            "tenant": "Locataire",
+            "address": "Compte Microsoft",
+            "refreshtoken": "Jeton d’actualisation",
+            "help": {
+              "clientId": "L’ID d’application (client) de l’application inscrite dans votre centre d’administration Microsoft Entra. La page « Outlook » du guide, dans l’Aide, explique comment.",
+              "tenant": "Laissez « common » pour vous connecter avec n’importe quel compte Microsoft professionnel, scolaire ou personnel ; indiquez le locataire de votre organisation seulement s’il l’exige.",
+              "address": "Rempli par Microsoft à la connexion : l’adresse du compte choisi dans le navigateur."
+            }
+          }
         }
       },
       "accounts": {

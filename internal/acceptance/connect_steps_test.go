@@ -111,12 +111,12 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		if err := sameText("address offered", got, address); err != nil {
 			return err
 		}
-		for _, secret := range append(w.google().tokens(), "client-secret-1") {
+		for _, secret := range slices.Concat(w.google().tokens(), w.microsoft().tokens(), []string{"client-secret-1"}) {
 			if bytes.Contains(w.connected, []byte(secret)) {
 				return fmt.Errorf("the sign-in sent a secret to the interface: %s", w.connected)
 			}
 		}
-		return w.google().browserErrors()
+		return errors.Join(w.google().browserErrors(), w.microsoft().browserErrors())
 	})
 	sc.Step(`^the sign-in is refused with the code "([^"]+)"$`, func(code string) error {
 		_, err := world().refusal(code)

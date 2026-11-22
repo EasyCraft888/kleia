@@ -145,9 +145,11 @@ type accountsWorld struct {
 	// cancelSignIn cancels the pending sign-in, as closing the form does (E10-7).
 	cancelSignIn context.CancelFunc
 	page         *panelPage // the inbox as the user opened it last (E10-7)
+
+	microsoft func() *microsoftFake // Microsoft, faked on loopback (E10-8)
 }
 
-func initAccounts(sc *godog.ScenarioContext, google func() *googleFake) {
+func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsoft func() *microsoftFake) {
 	var w *accountsWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		dir, err := os.MkdirTemp("", "kleia-accounts")
@@ -156,10 +158,13 @@ func initAccounts(sc *godog.ScenarioContext, google func() *googleFake) {
 			keychain: &accountKeychain{values: map[ports.SecretRef]string{}},
 			users:    map[string]*imapmemserver.User{},
 			google:   google,
+
+			microsoft: microsoft,
 		}
 		return ctx, err
 	})
 	initConnect(sc, func() *accountsWorld { return w })
+	initConnectOutlook(sc, func() *accountsWorld { return w })
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		closeErr := errors.Join(w.imap.close(), w.smtp.close())
 		_ = os.RemoveAll(w.dir)
@@ -640,7 +645,8 @@ func (w *accountsWorld) refusal(code string) (*errcode.Error, error) {
 // The inbox and the tools, built on the current settings.
 
 // deps are the email module's dependencies; the gmail kind is wired when
-// the scenario set Google up (E10-7).
+// the scenario set Google up (E10-7), the outlook kind when it set
+// Microsoft up (E10-8).
 func (w *accountsWorld) deps() (email.Deps, error) {
 	d := email.Deps{
 		Settings: w.store.Current,
@@ -658,17 +664,29 @@ func (w *accountsWorld) deps() (email.Deps, error) {
 			},
 		},
 	}
-	g := w.google()
-	if !g.started() {
+	if g := w.google(); g.started() {
+		client, err := g.apiClient()
+		if err != nil {
+			return d, err
+		}
+		if d, err = withGmail(d, gmailRig{
+			authURL: g.authURL(), tokenURL: g.tokenURL(), apiBase: g.apiBase(), client: client,
+			store: w.keychain, open: g.open, cache: &w.cache,
+		}); err != nil {
+			return d, err
+		}
+	}
+	ms := w.microsoft()
+	if !ms.started() {
 		return d, nil
 	}
-	client, err := g.apiClient()
+	client, err := ms.graphClient()
 	if err != nil {
 		return d, err
 	}
-	return withGmail(d, gmailRig{
-		authURL: g.authURL(), tokenURL: g.tokenURL(), apiBase: g.apiBase(), client: client,
-		store: w.keychain, open: g.open, cache: &w.cache,
+	return withOutlook(d, outlookRig{
+		loginBase: ms.loginBase(), graphBase: ms.graphBase(), client: client,
+		store: w.keychain, open: ms.open, cache: &w.cache,
 	})
 }
 

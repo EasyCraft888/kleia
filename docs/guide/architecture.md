@@ -117,9 +117,9 @@ through `email.SentFolder`, the only port that writes to a mailbox
 rendered once by `email/compose` (`compose.Render`: the message as sent,
 its copy with the `Bcc` header, and its `Message-ID`), shared by the
 sending adapters; `email.Receipt.Copy` is that copy. SMTP submits the
-message without `Bcc`, its recipients in the envelope; the Gmail adapter
-submits the copy, because the API takes the recipients from the headers
-and removes `Bcc` before delivery. `email.send` saves it
+message without `Bcc`, its recipients in the envelope; the Gmail and the
+Outlook adapters submit the copy, because their API takes the recipients
+from the headers and removes `Bcc` before delivery. `email.send` saves it
 after a successful send, within `min(20 s, tool deadline − 2 s)`, unless
 the account's `smtp.savesSentCopy` says the server keeps its own; a failed
 copy keeps the call a success, tells the model `sentCopy: failed` with the
@@ -135,6 +135,22 @@ browser (loopback redirect, PKCE) and hands out its access tokens, cached
 in memory by `cmd/assistant`'s one `oauth.Cache`, renewed with the refresh
 token read from the keychain on every call, a replaced one written back
 ([ADR 0020](../adr/0020-oauth-sign-in-for-mail-providers.md)).
+`outlook` does both through Microsoft Graph v1.0 (`email/outlook`), with no
+copy saved either, since Exchange files what it sends in Sent Items: a
+public client of the user's own Microsoft Entra app (a client ID and a
+tenant, `common` by default, no client secret), signed in by the same
+`email/oauth` on the Microsoft identity platform (`oauth.Microsoft`,
+loopback redirect to `localhost`), which rotates the refresh token on
+every renewal. Every Graph request asks for immutable ids; a message is
+read as HTML, its text derived with `email.HTMLText`; a reply is given to
+`sendMail` as MIME, the only form that keeps `In-Reply-To` and
+`References`. Graph gives the 100 matches of a text search it ranks
+first by relevance, sorted newest first by the adapter, and cannot search
+by read state: an unread-only search keeps the unread messages among the
+100 most recent matches. The adapter says whenever Graph gave all 100
+through `email.LimitedSearch`;
+`email.search` then lists the account in its result's `limits`
+(`[{account, searchedRecent}]`).
 
 The security core governs the tool calls the model initiates. A module's
 panel is the user's own act: it reads through the module's use case

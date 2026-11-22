@@ -496,6 +496,24 @@
               "address": "Filled in by Google when you sign in: the address of the account you choose in the browser."
             }
           }
+        },
+        "outlook": {
+          "label": "Outlook",
+          "connect": "Sign in with Microsoft",
+          "connected": "Signed in as {{address}}",
+          "signInAgain": "Sign in again",
+          "pick": "Account to use",
+          "fields": {
+            "clientId": "Client ID",
+            "tenant": "Tenant",
+            "address": "Microsoft account",
+            "refreshtoken": "Refresh token",
+            "help": {
+              "clientId": "The application (client) ID of the app you registered in your Microsoft Entra admin center. The user guide page “Outlook”, in Help, explains how.",
+              "tenant": "Leave “common” to sign in with any work, school or personal Microsoft account; give your organisation’s tenant only if it requires one.",
+              "address": "Filled in by Microsoft when you sign in: the address of the account you choose in the browser."
+            }
+          }
         }
       },
       "accounts": {

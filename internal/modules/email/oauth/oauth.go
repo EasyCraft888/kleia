@@ -1,6 +1,6 @@
 // Package oauth signs the email accounts of an OAuth 2.0 provider in, and
 // keeps their access tokens (ADR 0020). It is shared by the adapters of
-// such providers (Gmail).
+// such providers (Gmail, Outlook).
 //
 // The sign-in opens the provider's consent page in the system browser and
 // waits for its redirection on a loopback listener, on a random port, with
@@ -23,6 +23,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -61,6 +62,54 @@ func Google() Provider {
 		Scopes:       []string{ScopeGmailRead, ScopeGmailSend},
 		AuthParams:   map[string]string{"access_type": "offline", "prompt": "consent"},
 		RedirectHost: "127.0.0.1",
+	}
+}
+
+// Microsoft Graph scopes (E10-8): a refresh token, the profile, reading
+// and sending. A token response may list them short, as asked, or fully
+// qualified, under GraphResource: Token.Granted accepts both.
+const (
+	ScopeOfflineAccess = "offline_access"
+	ScopeUserRead      = "User.Read"
+	ScopeMailRead      = "Mail.Read"
+	ScopeMailSend      = "Mail.Send"
+)
+
+// GraphResource prefixes a fully qualified Microsoft Graph scope.
+const GraphResource = "https://graph.microsoft.com/"
+
+// MicrosoftLogin is the Microsoft identity platform; the tenant follows it.
+const MicrosoftLogin = "https://login.microsoftonline.com"
+
+// DefaultTenant takes any work, school or personal Microsoft account.
+const DefaultTenant = "common"
+
+// tenantRe is the form of a tenant: a name, a domain or a GUID, starting
+// with a letter or a digit, so never "." nor "..".
+var tenantRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$`)
+
+// ValidTenant tells whether tenant has the form of a Microsoft tenant.
+func ValidTenant(tenant string) bool { return tenantRe.MatchString(tenant) }
+
+// Microsoft is the Microsoft identity platform (v2.0) of a tenant
+// (DefaultTenant when empty), asking for Graph's mail reading and sending
+// and a refresh token, for a public client: no client secret, a loopback
+// redirect to localhost. A tenant of another form gives a provider without
+// endpoints, which every sign-in and refresh fails on: it never becomes a
+// path of its own.
+func Microsoft(tenant string) Provider {
+	if tenant == "" {
+		tenant = DefaultTenant
+	}
+	base := MicrosoftLogin + "/" + url.PathEscape(tenant) + "/oauth2/v2.0/"
+	if !ValidTenant(tenant) {
+		return Provider{Scopes: []string{ScopeOfflineAccess, ScopeUserRead, ScopeMailRead, ScopeMailSend}, RedirectHost: "localhost"}
+	}
+	return Provider{
+		AuthURL:      base + "authorize",
+		TokenURL:     base + "token",
+		Scopes:       []string{ScopeOfflineAccess, ScopeUserRead, ScopeMailRead, ScopeMailSend},
+		RedirectHost: "localhost",
 	}
 }
 

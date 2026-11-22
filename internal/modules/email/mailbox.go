@@ -23,6 +23,17 @@ type Mailbox interface {
 	Headers(ctx context.Context, id MessageID) (Headers, error)
 }
 
+// LimitedSearch is a Mailbox whose search, for some criteria, scans only a
+// window of its matches: Outlook's search, since Graph gives only the
+// matches it ranks first and cannot search by read state. When that window
+// was full, other messages may match too, and email.search tells the model
+// so (its "limits").
+type LimitedSearch interface {
+	// SearchLimited is Search, and the size of the window it scanned when
+	// that window was full; 0 when the search reached every match.
+	SearchLimited(ctx context.Context, q SearchQuery) ([]Summary, int, error)
+}
+
 // Security is how the connection to the mail server is encrypted. The empty
 // value means SecurityTLS.
 type Security string
@@ -46,8 +57,8 @@ type Account struct {
 	// Address is the account's own mail address: the sender of what it
 	// sends, and the domain of its Message-IDs.
 	Address string
-	// OAuth is set for an account signed in with OAuth 2.0 (gmail, ADR
-	// 0020); nil otherwise.
+	// OAuth is set for an account signed in with OAuth 2.0 (gmail, outlook,
+	// ADR 0020); nil otherwise.
 	OAuth *OAuthAccount
 }
 
@@ -56,10 +67,11 @@ type Account struct {
 type OAuthAccount struct {
 	// ClientID is the user's own OAuth client.
 	ClientID string
-	// Tenant is the directory of a Microsoft account (E10-8); empty for
-	// Google.
+	// Tenant is the directory of a Microsoft account ("common" by
+	// default); empty for Google.
 	Tenant string
-	// ClientSecret and RefreshToken are keychain references.
+	// ClientSecret and RefreshToken are keychain references; a public
+	// client (outlook) has no ClientSecret.
 	ClientSecret, RefreshToken ports.SecretRef
 }
 

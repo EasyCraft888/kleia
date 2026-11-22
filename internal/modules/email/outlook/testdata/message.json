@@ -1,0 +1,15 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('alice%40contoso.test')/messages(id,from,toRecipients,ccRecipients,subject,receivedDateTime,body,hasAttachments)/$entity",
+  "@odata.etag": "W/\"CQAAABYAAAA\"",
+  "id": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_old=",
+  "subject": "Your invoice",
+  "receivedDateTime": "2026-11-19T15:30:00Z",
+  "hasAttachments": true,
+  "from": {"emailAddress": {"name": "Dana", "address": "dana@shop.test"}},
+  "toRecipients": [{"emailAddress": {"name": "Alice Martin", "address": "alice@contoso.test"}}],
+  "ccRecipients": [{"emailAddress": {"name": "", "address": "billing@shop.test"}}],
+  "body": {
+    "contentType": "html",
+    "content": "<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\"></head><body><div>Your invoice is attached.</div></body></html>"
+  }
+}

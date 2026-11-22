@@ -76,6 +76,12 @@ const readSchema = `{
 const listingNote = ` The result is {"messages": [{id, account, from, subject, date, seen, hasAttachments}], "errors": [{account, error}]}, ` +
 	`newest first; "errors" lists the accounts that did not answer. Read a message with email.read and its id.`
 
+// searchLimitsNote describes the limits of email.search (LimitedSearch).
+const searchLimitsNote = ` When an account can only search a window of its most recent matches (any search of an Outlook account: ` +
+	`the 100 matches it ranks first, or for an unread-only search its 100 most recent) ` +
+	`and that window was full, the result also has "limits": [{account, searchedRecent}]: that account searched only its ` +
+	`searchedRecent most recent matches, older ones may match too.`
+
 // Listing tools.
 
 type listTool struct{ in *Inbox }
@@ -109,7 +115,7 @@ func (searchTool) Spec() command.Spec {
 	return command.Spec{
 		Name: ToolSearch,
 		Description: "Search the messages of the user's email accounts. Give at least one of text, from, since, before, unread; " +
-			"messages match every criterion given." + listingNote,
+			"messages match every criterion given." + listingNote + searchLimitsNote,
 		InputSchema: json.RawMessage(searchSchema),
 	}
 }
@@ -162,6 +168,11 @@ type listedJSON struct {
 	HasAttachments bool   `json:"hasAttachments"`
 }
 
+type searchLimitJSON struct {
+	Account        string `json:"account"`
+	SearchedRecent int    `json:"searchedRecent"`
+}
+
 type accountErrorJSON struct {
 	Account string `json:"account"`
 	Error   string `json:"error"`
@@ -180,6 +191,7 @@ func listing(tool, named string, page Page, err error) (command.Output, error) {
 	out := struct {
 		Messages []listedJSON       `json:"messages"`
 		Errors   []accountErrorJSON `json:"errors,omitempty"`
+		Limits   []searchLimitJSON  `json:"limits,omitempty"`
 	}{Messages: make([]listedJSON, 0, len(page.Messages))}
 	for _, m := range page.Messages {
 		out.Messages = append(out.Messages, listedJSON{
@@ -189,6 +201,9 @@ func listing(tool, named string, page Page, err error) (command.Output, error) {
 	}
 	for _, e := range page.Errors {
 		out.Errors = append(out.Errors, accountErrorJSON{Account: e.Account, Error: Reason(e.Err)})
+	}
+	for _, l := range page.Limits {
+		out.Limits = append(out.Limits, searchLimitJSON(l))
 	}
 	return output(tool, out)
 }

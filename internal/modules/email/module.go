@@ -3,6 +3,7 @@ package email
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 
 	"github.com/easycraft/kleia/internal/modules/module"
 )
@@ -39,6 +40,38 @@ const gmailSchema = `{
 // and hides the refresh token (ADR 0021).
 const gmailUISchema = `{
   "ui:order": ["clientId", "clientsecret", "address", "refreshtoken"],
+  "address": {"ui:widget": "connect"},
+  "refreshtoken": {"ui:widget": "hidden"}
+}`
+
+// KindOutlook is an Outlook or Microsoft 365 account: read and sent through
+// Microsoft Graph, signed in with OAuth 2.0 on the Microsoft identity
+// platform in the system browser (ADR 0020). The address is the one Graph
+// reports at the sign-in (ADR 0021); the client ID is the user's own app,
+// registered in their Microsoft Entra admin center: a public client, with
+// no secret.
+const KindOutlook = "outlook"
+
+// outlookSchema is the schema of one outlook account: the user's app, its
+// tenant ("common": any work, school or personal account), and the address
+// the sign-in fills in. The refresh token is a secret: it lives in the
+// keychain, never in the file.
+const outlookSchema = `{
+  "type": "object",
+  "required": ["clientId", "address"],
+  "properties": {
+    "clientId": {"type": "string", "minLength": 1, "maxLength": 64},
+    "tenant": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$", "default": "common"},
+    "refreshtoken": {"type": "string", "format": "password"},
+    "address": {"type": "string", "format": "email"}
+  },
+  "additionalProperties": false
+}`
+
+// outlookUISchema places the sign-in step on the address, which it fills,
+// and hides the refresh token (ADR 0021).
+const outlookUISchema = `{
+  "ui:order": ["clientId", "tenant", "address", "refreshtoken"],
   "address": {"ui:widget": "connect"},
   "refreshtoken": {"ui:widget": "hidden"}
 }`
@@ -98,8 +131,12 @@ func (Module) Manifest() module.Manifest {
 		AccountKinds: map[string]json.RawMessage{
 			KindIMAPSMTP: json.RawMessage(imapSMTPSchema),
 			KindGmail:    json.RawMessage(gmailSchema),
+			KindOutlook:  json.RawMessage(outlookSchema),
 		},
-		AccountUISchemas: map[string]json.RawMessage{KindGmail: json.RawMessage(gmailUISchema)},
+		AccountUISchemas: map[string]json.RawMessage{
+			KindGmail:   json.RawMessage(gmailUISchema),
+			KindOutlook: json.RawMessage(outlookUISchema),
+		},
 	}
 }
 
@@ -139,6 +176,8 @@ func decodeAccount(kind, id string, cfg json.RawMessage) (endpoints, error) {
 		return decodeIMAPSMTP(id, cfg)
 	case KindGmail:
 		return decodeGmail(id, cfg)
+	case KindOutlook:
+		return decodeOutlook(id, cfg)
 	}
 	return endpoints{}, fmt.Errorf("%w: unknown kind %q", ErrInvalidAccount, kind)
 }
@@ -160,6 +199,40 @@ func decodeGmail(id string, cfg json.RawMessage) (endpoints, error) {
 	}}
 	return endpoints{imap: acc, smtp: acc, sent: sentCopy{byServer: true}}, nil
 }
+
+// decodeOutlook: one account reads and sends, through Microsoft Graph;
+// Exchange files what it sends in Sent Items itself (ADR 0017). A public
+// client: no client secret. The tenant defaults to "common".
+func decodeOutlook(id string, cfg json.RawMessage) (endpoints, error) {
+	var c struct {
+		ClientID string `json:"clientId"`
+		Tenant   string `json:"tenant"`
+		Address  string `json:"address"`
+	}
+	if err := json.Unmarshal(cfg, &c); err != nil {
+		return endpoints{}, fmt.Errorf("%w: %w", ErrInvalidAccount, err)
+	}
+	if c.Tenant == "" {
+		c.Tenant = defaultTenant
+	}
+	if !tenantRe.MatchString(c.Tenant) {
+		return endpoints{}, fmt.Errorf("%w: invalid tenant", ErrInvalidAccount)
+	}
+	acc := Account{Address: c.Address, OAuth: &OAuthAccount{
+		ClientID:     c.ClientID,
+		Tenant:       c.Tenant,
+		RefreshToken: module.AccountSecretRef(ID, id, "refreshtoken"),
+	}}
+	return endpoints{imap: acc, smtp: acc, sent: sentCopy{byServer: true}}, nil
+}
+
+// defaultTenant is the tenant of an outlook account that names none: any
+// work, school or personal Microsoft account.
+const defaultTenant = "common"
+
+// tenantRe is the form of a tenant, as the schema has it: starting with a
+// letter or a digit, so never "." nor "..", which would be a path.
+var tenantRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$`)
 
 // decodeIMAPSMTP turns a validated imap_smtp account into how to reach its
 // two servers, which share the username, the password and the address.

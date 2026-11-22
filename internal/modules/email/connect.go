@@ -55,7 +55,7 @@ func (c *AccountConnector) ConnectAccount(ctx context.Context, accountID, kind s
 	if err != nil {
 		return nil, err
 	}
-	if o := ends.imap.OAuth; o != nil {
+	if o := ends.imap.OAuth; o != nil && o.ClientSecret != "" {
 		if v, err := secrets.Get(ctx, o.ClientSecret); err != nil || v == "" {
 			//nolint:wrapcheck // a coded error of the settings, built here
 			return nil, errcode.New(errcode.SettingsInvalidConfig).WithFields([]errcode.FieldError{{

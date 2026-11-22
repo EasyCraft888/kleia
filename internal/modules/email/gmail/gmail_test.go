@@ -316,7 +316,9 @@ func TestSendErrorsAreNeverRetried(t *testing.T) {
 		{403, googleError("", "Delegation denied"), email.ErrSendRefused},
 		{400, nil, email.ErrSendRefused},
 		{429, nil, email.ErrUnreachable},
-		{500, nil, email.ErrUnreachable},
+		{503, nil, email.ErrUnreachable},
+		{500, nil, email.ErrOutcomeUnknown},
+		{504, nil, email.ErrOutcomeUnknown},
 	}
 	plain := draft
 	plain.InReplyTo, plain.References = "", nil
@@ -405,6 +407,32 @@ func TestSendAfterTheBodyIsWrittenIsOutcomeUnknown(t *testing.T) {
 	s, _ = NewSender(acc, allowed, WithBaseURL("https://"+addr), WithHTTPClient(a.Client()))
 	if _, err := s.Send(context.Background(), plain); !errors.Is(err, email.ErrUnreachable) {
 		t.Errorf("refused connection: %v", err)
+	}
+}
+
+func TestSendCancelledAfterTheBodyIsWrittenIsOutcomeUnknown(t *testing.T) {
+	got := make(chan struct{})
+	a := newAPI(t, func(_ http.ResponseWriter, r *http.Request) {
+		close(got)
+		<-r.Context().Done() // the request was read: no answer before the cancel
+	})
+	plain := draft
+	plain.InReplyTo, plain.References = "", nil
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		<-got
+		time.Sleep(20 * time.Millisecond)
+		cancel()
+	}()
+	s, _ := NewSender(acc, allowed, a.opts()...)
+	if _, err := s.Send(ctx, plain); !errors.Is(err, email.ErrOutcomeUnknown) {
+		t.Errorf("cancelled after the body: %v", err)
+	}
+	// Cancelled before anything is written: nothing was sent.
+	done, stop := context.WithCancel(context.Background())
+	stop()
+	if _, err := s.Send(done, plain); err == nil || errors.Is(err, email.ErrOutcomeUnknown) {
+		t.Errorf("cancelled before: %v", err)
 	}
 }
 

@@ -53,8 +53,9 @@ func initScenario(sc *godog.ScenarioContext) {
 	initCosts(sc)
 	initEmail(sc)
 	google := initGoogle(sc)
-	initEmailTools(sc, google)
-	initAccounts(sc, google)
+	microsoft := initMicrosoft(sc)
+	initEmailTools(sc, google, microsoft)
+	initAccounts(sc, google, microsoft)
 }
 
 func TestFeatures(t *testing.T) {

@@ -316,8 +316,11 @@ func (w *emailWorld) start(kind serverKind) error {
 		opts.InsecureAuth = true
 	}
 	w.listener = ln
-	w.server = imapserver.New(opts)
-	go func() { _ = w.server.Serve(ln) }()
+	// The goroutine serves its own server: a restart swaps w.server while
+	// the previous one is still being served.
+	srv := imapserver.New(opts)
+	w.server = srv
+	go func() { _ = srv.Serve(ln) }()
 
 	addr, ok := ln.Addr().(*net.TCPAddr)
 	if !ok {

@@ -444,10 +444,77 @@ func TestSourceRefusesANonOAuthAccount(t *testing.T) {
 		t.Errorf("no store: %v", err)
 	}
 	ro := ReadOnly(newStore())
-	if err := ro.Set(context.Background(), "x", "y"); err != nil {
+	if err := ro.Set(context.Background(), "x", "y"); !errors.Is(err, errReadOnly) {
 		t.Error(err)
 	}
 	if safeCode("Bad text!") != "no code" || safeCode("invalid_grant") != "invalid_grant" {
 		t.Error("safeCode")
+	}
+}
+
+func TestAConnectionTestKeepsTheStoredTokenAndCachesNothingRotated(t *testing.T) {
+	a := newAuth(t)
+	a.rotate = true
+	store := newStore()
+	cache := NewCache()
+	test, _ := cache.Source(a.provider(), account, ReadOnly(store))
+	tok, err := test.Token(context.Background())
+	if err != nil || tok.Access != "at-1" {
+		t.Fatalf("connection test: %+v, %v", tok, err)
+	}
+	if got := store.values[account.OAuth.RefreshToken]; got != "rt-0" {
+		t.Errorf("the keychain holds %q, want the stored rt-0", got)
+	}
+	if _, ok := cache.entries[cacheKey(account.OAuth.RefreshToken, "rt-1")]; ok {
+		t.Error("the cache holds an entry for the discarded rotated token")
+	}
+	// The saved account goes on with its stored token, from the cache.
+	saved, _ := cache.Source(a.provider(), account, store)
+	if tok, err := saved.Token(context.Background()); err != nil || tok.Access != "at-1" || a.refreshes != 1 {
+		t.Errorf("after the test: %+v, %v, %d refreshes", tok, err, a.refreshes)
+	}
+}
+
+func TestMicrosoftProvider(t *testing.T) {
+	p := Microsoft("")
+	if p.AuthURL != "https://login.microsoftonline.com/common/oauth2/v2.0/authorize" ||
+		p.TokenURL != "https://login.microsoftonline.com/common/oauth2/v2.0/token" {
+		t.Errorf("endpoints %s %s", p.AuthURL, p.TokenURL)
+	}
+	if p.RedirectHost != "localhost" || len(p.AuthParams) != 0 {
+		t.Errorf("redirect %s, params %v", p.RedirectHost, p.AuthParams)
+	}
+	for _, s := range []string{ScopeOfflineAccess, ScopeUserRead, ScopeMailRead, ScopeMailSend} {
+		if !strings.Contains(strings.Join(p.Scopes, " "), s) {
+			t.Errorf("no scope %s", s)
+		}
+	}
+	if q := Microsoft("contoso.onmicrosoft.com"); !strings.HasPrefix(q.TokenURL, MicrosoftLogin+"/contoso.onmicrosoft.com/") {
+		t.Errorf("tenant: %s", q.TokenURL)
+	}
+	short := Token{Scopes: []string{"User.Read", "Mail.Send"}}
+	long := Token{Scopes: []string{GraphResource + "Mail.Read", GraphResource + "Mail.Send"}}
+	if !short.Granted(ScopeMailSend) || !long.Granted(ScopeMailSend) || short.Granted(ScopeMailRead) {
+		t.Error("Granted: short or fully qualified")
+	}
+	if (Token{Scopes: []string{"https://evil.test/Mail.Send"}}).Granted(ScopeMailSend) {
+		t.Error("Granted: another resource")
+	}
+	cased := Token{Scopes: []string{"mail.send", "HTTPS://GRAPH.MICROSOFT.COM/MAIL.READ"}}
+	if !cased.Granted(ScopeMailSend) || !cased.Granted(ScopeMailRead) {
+		t.Error("Granted: scopes compare case-insensitively")
+	}
+	for _, bad := range []string{".", "..", "-x", ".common", "a/b", "a b", strings.Repeat("a", 65)} {
+		if ValidTenant(bad) {
+			t.Errorf("tenant %q is valid", bad)
+		}
+		if p := Microsoft(bad); p.AuthURL != "" || p.TokenURL != "" {
+			t.Errorf("tenant %q gives the endpoints %s %s", bad, p.AuthURL, p.TokenURL)
+		}
+	}
+	for _, good := range []string{"common", "organizations", "contoso.onmicrosoft.com", "9188040d-6c67-4c5b-b112-36a304b66dad"} {
+		if !ValidTenant(good) {
+			t.Errorf("tenant %q is invalid", good)
+		}
 	}
 }
