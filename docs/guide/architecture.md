@@ -683,6 +683,19 @@ refused with `ErrConversationNotFound`), opens a new conversation in the new
 mode and emits the `conversation:current` event with its id. A normal
 conversation stays persisted as it was; nothing is persisted retroactively.
 
+The interface (E15-6) is `frontend/src/features/incognito`: `useIncognito()`
+reads `State()` and follows `incognito:changed` (through `api/incognito.ts`,
+the only place that subscribes), so the indicator shows the frozen switches,
+never the settings. The feature exports `IncognitoControl` (header button,
+`aria-pressed`), `IncognitoIndicator` (a region that `app/` mounts through
+`Shell`'s `banner` on every screen; it also puts the `incognito` class on
+`<html>`, which `shared/ui/theme/theme.css` turns into tinted chrome in light
+and dark), `IncognitoAnnouncer` (an always-mounted polite live region) and
+`useFollowCurrentConversation`, which `App` uses to show the conversation
+announced by `conversation:current`. The three switches are edited in
+Settings › Incognito: `SettingsService.SaveIncognito` saves that section only
+and never touches the running mode.
+
 ## Skills
 
 A skill is a folder of instructions and text resources the assistant loads

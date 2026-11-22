@@ -354,7 +354,8 @@
       "modules": "Modules and plugins",
       "mcp": "MCP servers",
       "knowledge": "Semantic search",
-      "skills": "Skills"
+      "skills": "Skills",
+      "incognito": "Incognito"
     },
     "general": {
       "language": "Interface language",
@@ -549,6 +550,15 @@
       "succeeded": "Connection succeeded.",
       "removeQuestion": "Remove the account “{{id}}”?",
       "removeConsequence": "Its password is deleted from the system keychain. Messages of this account cited in your conversations will no longer open, even if you add an account with the same name again."
+    },
+    "incognito": {
+      "note": "A change applies the next time incognito is turned on.",
+      "auditLog": "Audit log",
+      "auditLogHint": "Tool calls are not recorded in the audit journal.",
+      "history": "History",
+      "historyHint": "The conversation is kept in memory only and lost when incognito ends.",
+      "logs": "Logs",
+      "logsHint": "Nothing is written to the application log."
     }
   },
   "modules": {
@@ -890,5 +900,19 @@
     "frameTitle": "Message content",
     "remoteNotLoaded": "Remote content is not loaded.",
     "truncated": "This message is too long: only its beginning is shown."
+  },
+  "incognito": {
+    "control": "Incognito mode",
+    "controlHint": "Turning incognito on or off starts a new conversation.",
+    "indicator": "Incognito indicator",
+    "on": "Incognito is on",
+    "announcements": "Incognito announcements",
+    "announceOn": "Incognito is on. A new conversation started.",
+    "announceOff": "Incognito is off. A new conversation started.",
+    "switch": {
+      "auditLog": "Audit log",
+      "history": "History",
+      "logs": "Logs"
+    }
   }
 }

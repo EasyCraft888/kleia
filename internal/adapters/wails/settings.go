@@ -48,6 +48,15 @@ type NotificationsView struct {
 	Sources map[string]bool `json:"sources"`
 }
 
+// IncognitoView are the three switches of the incognito mode (ADR 0030):
+// each one means "incognito disables this". A change applies the next time
+// incognito is turned on.
+type IncognitoView struct {
+	AuditLog bool `json:"auditLog"`
+	History  bool `json:"history"`
+	Logs     bool `json:"logs"`
+}
+
 // BudgetView is the monthly budget; a zero limit means no budget.
 type BudgetView struct {
 	MonthlyLimit float64 `json:"monthlyLimit"`
@@ -63,6 +72,7 @@ type SettingsView struct {
 	Notifications  NotificationsView `json:"notifications"`
 	Budget         BudgetView        `json:"budget"`
 	Language       string            `json:"language"`
+	Incognito      IncognitoView     `json:"incognito"`
 	// SafeMode: the configuration file is invalid; nothing is enabled.
 	SafeMode bool `json:"safeMode"`
 }
@@ -118,6 +128,7 @@ func (s *SettingsService) Get(ctx context.Context) SettingsView {
 		AllowedFolders: append([]string{}, cur.AllowedFolders...),
 		Notifications:  NotificationsView{Native: cur.Notifications.Native, Sources: map[string]bool{}},
 		Language:       cur.Language,
+		Incognito:      IncognitoView(cur.Incognito),
 		SafeMode:       cur.SafeMode,
 		Permissions:    []PermissionView{},
 	}
@@ -209,6 +220,14 @@ func (s *SettingsService) SaveNotifications(n NotificationsView) error {
 	for k, on := range n.Sources {
 		settings.Notifications.Sources[k] = on
 	}
+	return s.save(settings)
+}
+
+// SaveIncognito saves the switches of the incognito mode and nothing else.
+// The running mode is not touched: its switches were frozen at activation.
+func (s *SettingsService) SaveIncognito(v IncognitoView) error {
+	settings := s.store.Current()
+	settings.Incognito = ports.IncognitoSettings(v)
 	return s.save(settings)
 }
 

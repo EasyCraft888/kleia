@@ -354,7 +354,8 @@
       "modules": "Modules et plugins",
       "mcp": "Serveurs MCP",
       "knowledge": "Recherche sémantique",
-      "skills": "Skills"
+      "skills": "Skills",
+      "incognito": "Incognito"
     },
     "general": {
       "language": "Langue de l'interface",
@@ -549,6 +550,15 @@
       "succeeded": "Connexion réussie.",
       "removeQuestion": "Supprimer le compte « {{id}} » ?",
       "removeConsequence": "Son mot de passe est effacé du trousseau du système. Les messages de ce compte cités dans vos conversations ne s’ouvriront plus, même si vous ajoutez à nouveau un compte du même nom."
+    },
+    "incognito": {
+      "note": "Une modification s’applique la prochaine fois que le mode incognito est activé.",
+      "auditLog": "Journal d’audit",
+      "auditLogHint": "Les appels d’outils ne sont pas inscrits dans le journal d’audit.",
+      "history": "Historique",
+      "historyHint": "La conversation reste en mémoire seulement et est perdue quand l’incognito prend fin.",
+      "logs": "Journaux",
+      "logsHint": "Rien n’est écrit dans le journal de l’application."
     }
   },
   "modules": {
@@ -890,5 +900,19 @@
     "frameTitle": "Contenu du message",
     "remoteNotLoaded": "Le contenu distant n’est pas chargé.",
     "truncated": "Ce message est trop long : seul son début est affiché."
+  },
+  "incognito": {
+    "control": "Mode incognito",
+    "controlHint": "Activer ou désactiver le mode incognito démarre une nouvelle conversation.",
+    "indicator": "Indicateur du mode incognito",
+    "on": "Incognito activé",
+    "announcements": "Annonces du mode incognito",
+    "announceOn": "Incognito activé. Une nouvelle conversation a démarré.",
+    "announceOff": "Incognito désactivé. Une nouvelle conversation a démarré.",
+    "switch": {
+      "auditLog": "Journal d’audit",
+      "history": "Historique",
+      "logs": "Journaux"
+    }
   }
 }

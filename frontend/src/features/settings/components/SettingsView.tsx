@@ -14,6 +14,7 @@ import { useSettings } from '../model/useSettings'
 import { BudgetSection } from './BudgetSection'
 import { FoldersSection } from './FoldersSection'
 import { GeneralSection } from './GeneralSection'
+import { IncognitoSection } from './IncognitoSection'
 import { KnowledgeSection } from './KnowledgeSection'
 import { McpSection } from './McpSection'
 import { ModulePage } from './ModulePage'
@@ -28,6 +29,7 @@ export const SECTIONS = [
   'folders',
   'knowledge',
   'notifications',
+  'incognito',
   'budget',
   'mcp',
   'skills',
@@ -118,6 +120,11 @@ export function SettingsView({
             notifications={settings.notifications}
             onSave={(n) => run(() => saveSettings.notifications(n))}
           />
+        )
+        break
+      case 'incognito':
+        content = (
+          <IncognitoSection incognito={settings.incognito} onSave={(v) => run(() => saveSettings.incognito(v))} />
         )
         break
       case 'budget':
