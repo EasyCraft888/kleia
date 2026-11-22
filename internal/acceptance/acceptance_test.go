@@ -43,6 +43,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initConfig(sc)
 	initPersistence(sc)
 	initInterface(sc)
+	initBoundErrors(sc)
 	initChat(sc)
 	initValidation(sc)
 	initNotifications(sc)

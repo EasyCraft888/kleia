@@ -1485,9 +1485,14 @@ crosses the Wails boundary is a stable code of the catalogue
 `internal/errcode` with string parameters; the frontend maps it to the locale
 key `errors.<code>` (`frontend/src/shared/errors`).
 
-- A bound method returns its errors through `fail(err)`, and
-  `Options.MarshalError` sends `{ "code": …, "params": { … } }` as the cause
-  of the rejected call: the message itself is the code, never the Go text.
+- A bound method returns its errors through `fail(err)`, and `MarshalError`
+  sends `{ "code": …, "params": { … }, "fields": [ … ] }` as the cause of the
+  rejected call: the message itself is the code, never the Go text. Wails v3
+  applies a service's own `ServiceOptions.MarshalError` to its methods, not
+  the application's `Options.MarshalError`: every service is therefore bound
+  through `bindable` (`Services.Bound`), and
+  `TestEveryServiceIsBoundWithTheErrorMarshaller` fails on a service bound
+  without it (E7-15).
 - Events carry the same payload (`AgentEvent.error`).
 - `wails.Classify` gives known domain errors their code; any other error
   becomes `internal` and is logged on the Go side.

@@ -5,7 +5,6 @@ package wails
 import (
 	"fmt"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 )
 
@@ -13,7 +12,7 @@ import (
 // window and opens the notification's target (opened receives its id).
 func (d *Desktop) NativeNotifications(opened func(id string)) NativeNotifier {
 	service := notifications.New()
-	d.app.RegisterService(application.NewService(service))
+	d.app.RegisterService(bindable(service))
 	service.OnNotificationResponse(func(result notifications.NotificationResult) {
 		if result.Error != nil {
 			return

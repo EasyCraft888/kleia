@@ -54,72 +54,56 @@ type Services struct {
 
 // Bind binds the services to the frontend. It is called once, before Run.
 func (d *Desktop) Bind(s Services) {
-	if s.Preferences != nil {
-		d.app.RegisterService(application.NewService(s.Preferences))
+	for _, service := range s.Bound() {
+		d.app.RegisterService(service)
 	}
-	if s.Conversations != nil {
-		d.app.RegisterService(application.NewService(s.Conversations))
+}
+
+// Bound is the services Bind registers, the nil ones left out, each with
+// the error marshaller of the boundary (bindable).
+func (s Services) Bound() []application.Service {
+	var list []application.Service
+	list = appendBound(list, s.Preferences)
+	list = appendBound(list, s.Conversations)
+	list = appendBound(list, s.Chat)
+	list = appendBound(list, s.Models)
+	list = appendBound(list, s.Approvals)
+	list = appendBound(list, s.Notifications)
+	list = appendBound(list, s.Settings)
+	list = appendBound(list, s.Questions)
+	list = appendBound(list, s.Costs)
+	list = appendBound(list, s.Memory)
+	list = appendBound(list, s.WebSearch)
+	list = appendBound(list, s.Files)
+	list = appendBound(list, s.Tasks)
+	list = appendBound(list, s.Notes)
+	list = appendBound(list, s.MCP)
+	list = appendBound(list, s.Knowledge)
+	list = appendBound(list, s.Incognito)
+	list = appendBound(list, s.Skills)
+	list = appendBound(list, s.Email)
+	list = appendBound(list, s.Plugins)
+	list = appendBound(list, s.Speech)
+	list = appendBound(list, s.Dictation)
+	return list
+}
+
+// appendBound appends instance to list, bound with bindable, unless nil.
+func appendBound[T any](list []application.Service, instance *T) []application.Service {
+	if instance == nil {
+		return list
 	}
-	if s.Chat != nil {
-		d.app.RegisterService(application.NewService(s.Chat))
-	}
-	if s.Models != nil {
-		d.app.RegisterService(application.NewService(s.Models))
-	}
-	if s.Approvals != nil {
-		d.app.RegisterService(application.NewService(s.Approvals))
-	}
-	if s.Notifications != nil {
-		d.app.RegisterService(application.NewService(s.Notifications))
-	}
-	if s.Settings != nil {
-		d.app.RegisterService(application.NewService(s.Settings))
-	}
-	if s.Questions != nil {
-		d.app.RegisterService(application.NewService(s.Questions))
-	}
-	if s.Costs != nil {
-		d.app.RegisterService(application.NewService(s.Costs))
-	}
-	if s.Memory != nil {
-		d.app.RegisterService(application.NewService(s.Memory))
-	}
-	if s.WebSearch != nil {
-		d.app.RegisterService(application.NewService(s.WebSearch))
-	}
-	if s.Files != nil {
-		d.app.RegisterService(application.NewService(s.Files))
-	}
-	if s.Tasks != nil {
-		d.app.RegisterService(application.NewService(s.Tasks))
-	}
-	if s.Notes != nil {
-		d.app.RegisterService(application.NewService(s.Notes))
-	}
-	if s.MCP != nil {
-		d.app.RegisterService(application.NewService(s.MCP))
-	}
-	if s.Knowledge != nil {
-		d.app.RegisterService(application.NewService(s.Knowledge))
-	}
-	if s.Incognito != nil {
-		d.app.RegisterService(application.NewService(s.Incognito))
-	}
-	if s.Skills != nil {
-		d.app.RegisterService(application.NewService(s.Skills))
-	}
-	if s.Email != nil {
-		d.app.RegisterService(application.NewService(s.Email))
-	}
-	if s.Plugins != nil {
-		d.app.RegisterService(application.NewService(s.Plugins))
-	}
-	if s.Speech != nil {
-		d.app.RegisterService(application.NewService(s.Speech))
-	}
-	if s.Dictation != nil {
-		d.app.RegisterService(application.NewService(s.Dictation))
-	}
+	return append(list, bindable(instance))
+}
+
+// bindable is how every service is bound to the frontend: a failed call of
+// one of its methods is rejected with the ErrorPayload of MarshalError
+// (E7-15). Wails v3 marshals a method's error with its service's
+// ServiceOptions.MarshalError only, never with Options.MarshalError: a
+// service bound with application.NewService rejects with Wails' default
+// shape, which the frontend reads as internal.
+func bindable[T any](instance *T) application.Service {
+	return application.NewServiceWithOptions(instance, application.ServiceOptions{MarshalError: MarshalError})
 }
 
 // OpenURL opens url in the system browser: the consent page of an OAuth
@@ -201,6 +185,8 @@ func NewDesktop(frontend fs.FS, opts DesktopOptions) (*Desktop, error) {
 		Description: "Assistant de bureau",
 		Logger:      opts.Logger,
 		// A failed call carries an error code, never Go error text (E7-12).
+		// Wails applies each service's own marshaller to its methods: see
+		// bindable (E7-15).
 		MarshalError: MarshalError,
 		Assets: application.AssetOptions{
 			Handler:    application.AssetFileServerFS(dist),
