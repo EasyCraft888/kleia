@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { attached, blocked, chipWarning, flagged, toChip, toRef, undecided, withRefusal, type Chip } from './attachments'
+import { attached, blocked, chipWarning, flagged, readNatively, toChip, toRef, undecided, withRefusal, type Chip } from './attachments'
 import type { AttachResult } from '../api/chat'
 import type { Attachment } from './thread'
 import { useAttachments } from './useAttachments'
@@ -34,16 +34,34 @@ vi.mock('../api/chat', () => api)
 const image: Attachment = { id: 'i', name: 'a.png', mediaType: 'image/png', size: 3, kind: 'image', available: true }
 const text: Attachment = { id: 't', name: 'n.md', mediaType: 'text/plain', size: 3, kind: 'text', available: true }
 const pdf: Attachment = { id: 'p', name: 'r.pdf', mediaType: 'application/pdf', size: 3, kind: 'pdf', available: true }
+const office: Attachment = { id: 'o', name: 'l.docx', mediaType: 'application/octet-stream', size: 3, kind: 'office', available: true }
+const overflow = { size: 3000, limit: 1024, lines: 300, keptLines: 102 }
 
 describe('chip warnings', () => {
   it('flags a kind Kleia cannot send yet, then a kind the model cannot read', () => {
-    expect(chipWarning(pdf, ['image'])).toEqual({ reason: 'notSendable' })
-    // Every model reads a text file (E17-9).
+    expect(chipWarning(office, ['image'])).toEqual({ reason: 'notSendable' })
+    // Every model reads a text file (E17-9), and a PDF with text (E17-10).
     expect(chipWarning(text, [])).toBeUndefined()
+    expect(chipWarning(pdf, [])).toBeUndefined()
+    // A PDF without text, for a model that only reads its text.
+    expect(chipWarning({ ...pdf, noText: true }, [])).toEqual({ reason: 'noText' })
+    expect(chipWarning({ ...pdf, noText: true }, ['pdf'])).toBeUndefined()
+    expect(chipWarning({ ...pdf, noText: true }, undefined)).toBeUndefined()
     expect(chipWarning(image, [])).toEqual({ reason: 'modelCannotRead', kind: 'image' })
     expect(chipWarning(image, ['image'])).toBeUndefined()
     // Unknown capabilities: no warning, the send still checks.
     expect(chipWarning(image, undefined)).toBeUndefined()
+  })
+
+  it('drops the overflow of a PDF the model reads natively', () => {
+    const long: Chip = { key: '1', state: 'ready', attachment: { ...pdf, overflow, derived: { mode: 'truncated', lines: 102 } } }
+    const textChip: Chip = { key: '2', state: 'ready', attachment: { ...text, overflow } }
+    const chips = [long, textChip]
+    expect(readNatively(chips, [])).toBe(chips)
+    const native = readNatively(chips, ['pdf'])
+    expect(native[0]).toEqual({ key: '1', state: 'ready', attachment: pdf })
+    expect(native[1]).toBe(textChip)
+    expect(readNatively([{ key: '3', state: 'ready', attachment: pdf }], ['pdf'])[0]?.state).toBe('ready')
   })
 
   it('blocks sending while a file loads or a chip is flagged', () => {

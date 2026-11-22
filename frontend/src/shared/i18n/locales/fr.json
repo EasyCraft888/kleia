@@ -109,7 +109,13 @@
       "binary": "« {{name}} » contient des données binaires, pas du texte. Joignez un fichier texte, de code ou de données.",
       "over_budget": "« {{name}} » est trop long pour être envoyé en entier ({{size}} de texte, la limite est de {{limit}}). Choisissez de l’envoyer tronqué ou résumé, ou retirez-le.",
       "summary_missing": "Le résumé de « {{name}} » n’est pas prêt. Résumez-le à nouveau, ou envoyez-le tronqué.",
-      "summary_failed": "« {{name}} » n’a pas pu être résumé. Réessayez, ou envoyez-le tronqué."
+      "summary_failed": "« {{name}} » n’a pas pu être résumé. Réessayez, ou envoyez-le tronqué.",
+      "encrypted": "« {{name}} » est protégé par un mot de passe : Kleia ne l’ouvre pas. Retirez le mot de passe, ou joignez une autre copie.",
+      "no_text_layer": "Ce PDF ne contient pas de texte sélectionnable (« {{name}} ») : c’est sans doute un scan, et le modèle actuel ne lit que le texte des PDF. Choisissez un modèle qui lit les PDF, ou retirez-le.",
+      "document_unreadable": "Kleia n’a pas pu extraire le texte de « {{name}} » : le fichier est peut-être endommagé ou trop complexe. Choisissez un modèle qui lit les PDF, ou retirez-le.",
+      "too_many_pages": "« {{name}} » compte {{pages}} pages, plus que la limite de {{limit}} pages par PDF.",
+      "pdf_as_text": "{{model}} ne peut pas lire tous les PDF de cette requête comme des documents ({{names}}) : il en lit le texte extrait.",
+      "documents_omitted": "{{model}} ne lit pas les PDF, et aucun texte n’a pu être extrait de certains PDF précédents ({{names}}) : il n’en reçoit que le nom."
     }
   },
   "shell": {
@@ -204,6 +210,7 @@
       "attaching_one": "Ajout de {{count}} fichier…",
       "attaching_other": "Ajout de {{count}} fichiers…",
       "notSendable": "Ce type de fichier ne peut pas encore être envoyé",
+      "noText": "Ce PDF ne contient pas de texte sélectionnable",
       "modelCannotRead": {
         "image": "Ce modèle ne lit pas les images"
       },

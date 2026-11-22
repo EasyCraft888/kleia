@@ -38,6 +38,10 @@ type AttachmentInfo struct {
 	Overflow *TextOverflow `json:"overflow,omitempty"`
 	// Derived is how a sent text over the budget reached the model.
 	Derived *DerivedInfo `json:"derived,omitempty"`
+	// NoText is set, when the file is registered, for a PDF with no
+	// selectable text: a model that does not read PDFs natively cannot
+	// read it (E17-10).
+	NoText bool `json:"noText,omitempty"`
 }
 
 // TextOverflow is a text over the text budget: its decoded size and the
@@ -88,15 +92,18 @@ func derivedInfo(d *ports.AttachmentDerived) *DerivedInfo {
 }
 
 // registeredInfo is a file just registered, with its overflow when it is a
-// text over the text budget of the settings (the model's window is checked
-// at Send).
-func (s *ChatService) registeredInfo(p ports.AttachmentPart, data []byte) AttachmentInfo {
+// document whose text is over the text budget of the settings (the model's
+// window is checked at Send), and, for a PDF, whether it has no text.
+func (s *ChatService) registeredInfo(ctx context.Context, p ports.AttachmentPart, data []byte) AttachmentInfo {
 	info := attachmentInfo(p)
-	if p.Kind != ports.AttachmentText {
+	if !attachment.IsDocument(p.Kind) {
 		return info
 	}
-	text, ok := attachment.DecodeText(data, p.MediaType)
-	if !ok {
+	text, err := attachment.DocumentText(ctx, s.extractor, p, data)
+	if coded, ok := errcode.As(err); ok && coded.Code == errcode.AttachmentNoTextLayer {
+		info.NoText = true
+	}
+	if err != nil {
 		return info
 	}
 	if over, isOver := attachment.CheckText(text, attachment.TextBudget(s.limits(), 0)); isOver {
@@ -179,7 +186,7 @@ func (s *ChatService) attachPath(ctx context.Context, limits ports.AttachmentLim
 	if err != nil {
 		return ports.AttachmentPart{}, AttachmentInfo{}, fmt.Errorf("chat: %w", err)
 	}
-	return parts[0], s.registeredInfo(parts[0], f.Data), nil
+	return parts[0], s.registeredInfo(ctx, parts[0], f.Data), nil
 }
 
 // checkWith checks a file of size bytes added to the held attachments.
@@ -339,7 +346,7 @@ func (s *ChatService) AttachBytes(ctx context.Context, name, mediaType string, d
 		r.Error = payload(fmt.Errorf("chat: %w", err))
 		return r, nil
 	}
-	info := s.registeredInfo(parts[0], data)
+	info := s.registeredInfo(ctx, parts[0], data)
 	r.Attachment, r.Name = &info, parts[0].Name
 	return r, nil
 }

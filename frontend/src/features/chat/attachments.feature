@@ -81,16 +81,16 @@ Feature: Attach files from the composer
 
   Scenario: a kind Kleia cannot send yet blocks sending
     Given an open conversation whose model reads images
-    When I attach "report.pdf", pdf of 1200 bytes
-    Then the chip "report.pdf" warns "This file type can't be sent yet"
+    When I attach "letter.docx", office of 1200 bytes
+    Then the chip "letter.docx" warns "This file type can't be sent yet"
     And "Send" is disabled
 
   Scenario: the attachments are translated
     Given an open conversation whose model reads no images, in "fr"
-    When I attach "photo.png", image of 1000 bytes, and "report.pdf", pdf of 1200 bytes
+    When I attach "photo.png", image of 1000 bytes, and "letter.docx", office of 1200 bytes
     Then the "Joindre des fichiers" button is shown
     And the chip "photo.png" warns "Ce modèle ne lit pas les images"
-    And the chip "report.pdf" warns "Ce type de fichier ne peut pas encore être envoyé" as well
+    And the chip "letter.docx" warns "Ce type de fichier ne peut pas encore être envoyé" as well
     And each chip has a "Retirer" button named after its file
 
   Scenario: the attachments do not follow the user into another conversation

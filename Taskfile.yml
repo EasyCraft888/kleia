@@ -99,6 +99,20 @@ tasks:
     cmds:
       - go test ./internal/modules/providers/... -run Recorded -count=1 -v
 
+  anydoc:build:
+    desc: Rebuilds the embedded document extractor (anydoc compiled to WASI, ADR 0014); needs Rust (rustup), not run by check
+    dir: tools/anydoc-wasm
+    vars:
+      OUT: ../../internal/adapters/docextract
+      TARGET_DIR: '{{.CARGO_TARGET_DIR | default "target"}}'
+    cmds:
+      # rust-toolchain.toml pins the toolchain and the wasm32-wasip1 target.
+      - cargo build --locked --release --target wasm32-wasip1
+      - cp {{.TARGET_DIR}}/wasm32-wasip1/release/kleia-anydoc.wasm {{.OUT}}/anydoc.wasm
+      # -n: no name nor time in the header, the same bytes on every build.
+      - gzip -9 -n -f {{.OUT}}/anydoc.wasm
+      - cd {{.OUT}} && gzip -dc anydoc.wasm.gz | shasum -a 256 | sed 's/-$/anydoc.wasm/' > anydoc.wasm.sha256
+
   check:
     desc: Lint, tests et build (ce que lance la CI)
     cmds:

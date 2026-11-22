@@ -223,7 +223,7 @@ func (c fixedConverter) ToJPEG(context.Context, []byte) ([]byte, error) { return
 // services are wired.
 func (w *sendWorld) withConverter(c ports.ImageConverter) {
 	w.keeper = attachment.NewKeeper(w.db, w.blobs, func() ports.AttachmentLimits { return w.limits },
-		attachment.WithOnDelete(w.copies.Forget), attachment.WithImageConverter(c))
+		attachment.WithOnDelete(w.copies.Forget), attachment.WithImageConverter(c), attachment.WithTextExtractor(w.extractor))
 	w.manager = nil
 }
 
@@ -338,7 +338,8 @@ func (w *sendWorld) useAdapter(name string) error {
 		w.provider, transport.adapter, fixture = a, adapterAnthropic, filepath.Join(testdataDirs[adapterAnthropic], "text.sse")
 	default:
 		caps := openai.DefaultCapabilities()
-		caps.Images = true
+		// The model declares images and PDF documents.
+		caps.Images, caps.PDF = true, true
 		a, err := openai.New(vault, openai.Config{BaseURL: openai.LMStudioURL, Model: "local-vision", HTTPClient: client, Capabilities: &caps})
 		if err != nil {
 			return err
@@ -393,6 +394,16 @@ func sentBlock(block any) string {
 			return fmt.Sprint("image block of source ", src["type"])
 		}
 		return fmt.Sprint("image block ", src["media_type"])
+	case "document":
+		src, _ := b["source"].(map[string]any)
+		return fmt.Sprint("document block ", src["media_type"])
+	case "file":
+		f, _ := b["file"].(map[string]any)
+		data, _ := f["file_data"].(string)
+		if !strings.HasPrefix(data, "data:application/pdf;base64,") {
+			return fmt.Sprint("file part of data ", data[:min(len(data), 32)])
+		}
+		return fmt.Sprint("file part ", f["filename"])
 	case "image_url":
 		u, _ := b["image_url"].(map[string]any)
 		url, _ := u["url"].(string)

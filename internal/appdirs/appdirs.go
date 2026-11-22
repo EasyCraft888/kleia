@@ -22,6 +22,10 @@ type Dirs struct {
 	// Attachments holds the bytes of the files attached to messages,
 	// content-addressed (ADR 0014).
 	Attachments string
+	// CompiledWasm holds the WebAssembly modules Kleia embeds compiled to
+	// machine code (the document extractor, E17-10): code Kleia runs, so a
+	// protected zone.
+	CompiledWasm string
 }
 
 // Default renvoie les emplacements sous os.UserConfigDir.
@@ -44,7 +48,8 @@ func In(root string) Dirs {
 		Journal:  filepath.Join(data, "journal"),
 		// Inside Data, but listed on its own: the zone stays protected
 		// whatever becomes of Data.
-		Attachments: filepath.Join(data, "attachments"),
+		Attachments:  filepath.Join(data, "attachments"),
+		CompiledWasm: filepath.Join(data, "cache", "wasm"),
 	}
 }
 
@@ -56,5 +61,5 @@ func (d Dirs) ConfigFile() string {
 // Protected renvoie les emplacements interdits au module fichiers, quels que
 // soient les dossiers autorisés par l'utilisateur.
 func (d Dirs) Protected() []string {
-	return []string{d.Config, d.Data, d.Plugins, d.Database, d.Journal, d.Attachments}
+	return []string{d.Config, d.Data, d.Plugins, d.Database, d.Journal, d.Attachments, d.CompiledWasm}
 }

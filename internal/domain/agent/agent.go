@@ -74,7 +74,9 @@ type Agent struct {
 	blobs  Blobs
 	images *ImageCache
 	limits ports.AttachmentLimits
-	now    func() time.Time
+	// extractor reads the text of the PDFs a model does not read natively.
+	extractor ports.TextExtractor
+	now       func() time.Time
 }
 
 // Option règle un Agent à sa création.
@@ -131,7 +133,7 @@ func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string,
 		return errors.New("agent : conversation absente")
 	}
 	var usage ports.Usage
-	err := a.loop(ctx, conv, conversation.UserMessage(text, attachments...), newResolver(a.blobs, a.llm.Capabilities(), a.cfg.Model, a.images, a.limits), &usage)
+	err := a.loop(ctx, conv, conversation.UserMessage(text, attachments...), newResolver(a.blobs, a.llm.Capabilities(), a.cfg.Model, a.images, a.limits, a.extractor), &usage)
 	a.hub.emit(conv.ID, Finished{Usage: usage, Err: err})
 	return err
 }

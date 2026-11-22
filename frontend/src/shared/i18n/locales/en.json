@@ -109,7 +109,13 @@
       "binary": "“{{name}}” holds binary content, not text. Attach a text, code or data file.",
       "over_budget": "“{{name}}” is too long to send whole ({{size}} of text, the limit is {{limit}}). Choose to send it truncated or summarized, or remove it.",
       "summary_missing": "The summary of “{{name}}” isn’t ready. Summarize it again, or send it truncated.",
-      "summary_failed": "“{{name}}” couldn’t be summarized. Try again, or send it truncated."
+      "summary_failed": "“{{name}}” couldn’t be summarized. Try again, or send it truncated.",
+      "encrypted": "“{{name}}” is protected by a password: Kleia doesn’t open it. Remove the password, or attach another copy.",
+      "no_text_layer": "This PDF contains no selectable text (“{{name}}”): it is probably a scan, and the current model only reads the text of PDFs. Choose a model that reads PDFs, or remove it.",
+      "document_unreadable": "Kleia couldn’t extract the text of “{{name}}”: the file may be damaged or too complex. Choose a model that reads PDFs, or remove it.",
+      "too_many_pages": "“{{name}}” has {{pages}} pages, more than the limit of {{limit}} pages per PDF.",
+      "pdf_as_text": "{{model}} can’t read every PDF of this request as a document ({{names}}): it reads their extracted text instead.",
+      "documents_omitted": "{{model}} doesn’t read PDFs, and no text could be extracted from some earlier ones ({{names}}): they reach it as their file name only."
     }
   },
   "shell": {
@@ -204,6 +210,7 @@
       "attaching_one": "Attaching {{count}} file…",
       "attaching_other": "Attaching {{count}} files…",
       "notSendable": "This file type can't be sent yet",
+      "noText": "This PDF contains no selectable text",
       "modelCannotRead": {
         "image": "This model can't read images"
       },

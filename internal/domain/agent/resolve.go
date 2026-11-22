@@ -64,16 +64,20 @@ type resolver struct {
 	// trimTold: the user was told, once per Send.
 	trimmed  []string
 	trimTold bool
+	// extractor reads the text of a PDF the model does not read natively.
+	extractor ports.TextExtractor
+	// pdfs are the PDFs of the request and how the model reads them.
+	pdfs pdfPlan
 }
 
 // newResolver resolves for a model of these capabilities; images may be
 // nil (a cache for this Send only).
-func newResolver(b Blobs, caps ports.Capabilities, model string, images *ImageCache, limits ports.AttachmentLimits) *resolver {
+func newResolver(b Blobs, caps ports.Capabilities, model string, images *ImageCache, limits ports.AttachmentLimits, x ports.TextExtractor) *resolver {
 	if images == nil {
 		images = NewImageCache(DefaultImageCacheBytes)
 	}
 	return &resolver{
-		blobs: b, caps: caps, model: model, images: images,
+		blobs: b, caps: caps, model: model, images: images, extractor: x, pdfs: newPDFPlan(),
 		budget:  attachment.TextBudget(limits, caps.ContextWindow),
 		texts:   map[string]string{},
 		present: map[string]bool{}, prepared: map[imageKey]ports.ImagePart{},
@@ -88,10 +92,12 @@ func Label(name string) string { return "[image: " + name + "]" }
 // part resolves one part; anything but an attachment is returned as is. An
 // image becomes its label then an ImagePart, prepared for the model
 // (imageprep: downscaled, oriented, re-encoded without metadata); a text
-// becomes its content between <file> delimiters (text). Kleia gives no
-// other kind to a model yet: it fails with attachment.kind_not_supported
-// (E17-10 and E17-11 add them, per kind), never dropped silently. A blob no
-// longer stored is attachment.not_found.
+// becomes its content between <file> delimiters (text); a PDF its label
+// then a DocumentPart for a model that reads it natively, its extracted
+// text, with its page markers, between <file> delimiters otherwise. Kleia
+// gives no other kind to a model yet: it fails with
+// attachment.kind_not_supported (E17-11 adds Office documents), never
+// dropped silently. A blob no longer stored is attachment.not_found.
 func (r *resolver) part(ctx context.Context, p ports.Part) ([]ports.Part, error) {
 	att, ok := p.(ports.AttachmentPart)
 	if !ok {
@@ -99,6 +105,11 @@ func (r *resolver) part(ctx context.Context, p ports.Part) ([]ports.Part, error)
 	}
 	switch att.Kind {
 	case ports.AttachmentImage:
+	case ports.AttachmentPDF:
+		if r.pdfs.native(att) {
+			return r.document(ctx, att)
+		}
+		fallthrough
 	case ports.AttachmentText:
 		text, err := r.text(ctx, att)
 		if err != nil {
@@ -149,22 +160,30 @@ func (r *resolver) decoded(ctx context.Context, att ports.AttachmentPart) (strin
 	if err != nil {
 		return "", err
 	}
-	text, ok := attachment.DecodeText(data, att.MediaType)
-	if !ok {
-		return "", fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentBinary, "name", att.Name))
+	text, err := attachment.DocumentText(ctx, r.extractor, att, data)
+	if err != nil {
+		return "", fmt.Errorf("agent : %w", err)
 	}
 	r.texts[att.ID] = text
 	return text, nil
 }
 
-// settle applies the text budget to the text attachments of the new
-// message (attachment.Settle): over it, the user's choice is required, and
-// the head the model reads is recorded with the message, for its card.
+// settle applies the text budget to the documents of the new message the
+// model reads as text (attachment.Settle): over it, the user's choice is
+// required, and the head the model reads is recorded with the message, for
+// its card. A PDF the model reads natively is sent whole, whatever was
+// chosen.
 func (r *resolver) settle(ctx context.Context, parts []ports.Part) ([]ports.Part, error) {
 	out := slices.Clone(parts)
+	r.pdfs.plan(r.caps, [][]ports.Part{parts})
 	for i, p := range out {
 		att, ok := p.(ports.AttachmentPart)
-		if !ok || att.Kind != ports.AttachmentText {
+		if !ok || !attachment.IsDocument(att.Kind) {
+			continue
+		}
+		if r.pdfs.native(att) {
+			att.Derived = nil
+			out[i] = att
 			continue
 		}
 		if att.Derived != nil && att.Derived.Mode == ports.DerivedSummary {
@@ -278,6 +297,11 @@ func Missing(name string) string {
 // is kept for the notice. The oldest images over the model's limits are
 // left out (trim).
 func (r *resolver) messages(ctx context.Context, msgs []ports.Message) ([]ports.Message, error) {
+	all := make([][]ports.Part, len(msgs))
+	for i, m := range msgs {
+		all[i] = m.Parts
+	}
+	r.pdfs.plan(r.caps, all)
 	resolved := make([][]resolvedPart, len(msgs))
 	for i, m := range msgs {
 		resolved[i] = make([]resolvedPart, 0, len(m.Parts))
@@ -318,6 +342,9 @@ func (r *resolver) resolve(ctx context.Context, p ports.Part) (resolvedPart, err
 		// On its own line: adapters join the text parts of a message.
 		return resolvedPart{parts: []ports.Part{ports.TextPart{Text: "\n" + Missing(name) + "\n"}}}, nil
 	}
+	if text, ok := r.unextracted(p, err); ok {
+		return resolvedPart{parts: []ports.Part{ports.TextPart{Text: "\n" + text + "\n"}}}, nil
+	}
 	if err != nil {
 		return resolvedPart{}, err
 	}
@@ -342,7 +369,7 @@ func (r *resolver) notices() []Notice {
 		r.trimTold = true
 		out = append(out, trimmedNotice(r.model, r.trimmed))
 	}
-	return out
+	return append(out, r.pdfs.notices(r.model)...)
 }
 
 // notice tells, once per Send, which earlier attachments are gone.

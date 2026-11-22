@@ -69,6 +69,9 @@ type AttachmentLimits struct {
 	// pasted into the composer is attached as a text file instead of
 	// filling the field (E17-6).
 	PasteTextChars int
+	// MaxPDFPages is the page count a PDF may have: above it, it is refused
+	// when attached (E17-10).
+	MaxPDFPages int
 }
 
 // ImageConverter turns a photo of a format Kleia does not decode (HEIC,
@@ -80,3 +83,28 @@ type ImageConverter interface {
 
 // ErrConversionUnavailable reports a platform with no image converter.
 var ErrConversionUnavailable = errors.New("image conversion unavailable on this platform")
+
+// TextExtractor extracts the text of a document, locally: the text of a PDF
+// for a model that does not read PDFs natively (E17-10); Office documents
+// (E17-11) and OCR (E13-5) reuse it. mediaType is the type detected from
+// the bytes. A document that cannot be opened without a password is
+// ErrDocumentEncrypted; one the extractor cannot read (damaged, of a format
+// it does not take, over one of its resource limits) is
+// ErrDocumentUnreadable.
+type TextExtractor interface {
+	Extract(ctx context.Context, data []byte, mediaType string) (ExtractedText, error)
+}
+
+// ExtractedText is the text of a document: the text of each page, in
+// order, for a document made of pages (a page without a text layer, a
+// scanned one, is empty); the whole text otherwise.
+type ExtractedText struct {
+	Pages []string
+	Text  string
+}
+
+// The failures of a TextExtractor.
+var (
+	ErrDocumentEncrypted  = errors.New("document encrypted")
+	ErrDocumentUnreadable = errors.New("document unreadable")
+)

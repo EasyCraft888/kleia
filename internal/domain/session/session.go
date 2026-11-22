@@ -85,7 +85,10 @@ type Deps struct {
 	// Limits gives the attachment limits of the settings (the text
 	// budget); optional: the defaults.
 	Limits func() ports.AttachmentLimits
-	System string
+	// Extractor reads the text of the PDFs a model does not read natively
+	// (E17-10); nil: such a PDF is attachment.kind_not_supported.
+	Extractor ports.TextExtractor
+	System    string
 	// Changed is called once a conversation and its usage have been saved
 	// (list and costs refresh).
 	Changed func(ports.ConversationID)
@@ -236,7 +239,7 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 			m.d.Sink(id, e)
 		}
 	})
-	a, err := agent.New(llm, m.d.Tools, agent.Config{Model: model.Model, System: m.d.System}, agent.WithHub(hub), agent.WithBlobs(m.d.Blobs), agent.WithImageCache(m.images), agent.WithAttachmentLimits(m.limits()))
+	a, err := agent.New(llm, m.d.Tools, agent.Config{Model: model.Model, System: m.d.System}, agent.WithHub(hub), agent.WithBlobs(m.d.Blobs), agent.WithImageCache(m.images), agent.WithAttachmentLimits(m.limits()), agent.WithTextExtractor(m.d.Extractor))
 	if err != nil {
 		m.release(ctx, ids, false)
 		return fmt.Errorf("session : %w", err)

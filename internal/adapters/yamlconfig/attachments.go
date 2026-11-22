@@ -8,13 +8,15 @@ import (
 // attachmentsFile holds the limits on attachments (E17-1), in megabytes
 // (MiB) for sizes, and the text budget (E17-9) in kilobytes (KiB) of
 // decoded text, and the length in characters above which a pasted text is
-// attached as a file (E17-6). A missing key keeps its default.
+// attached as a file (E17-6), and the page limit of a PDF (E17-10). A
+// missing key keeps its default.
 type attachmentsFile struct {
 	MaxFileMB    *int `yaml:"max_file_mb,omitempty"`
 	MaxFiles     *int `yaml:"max_files,omitempty"`
 	MaxMessageMB *int `yaml:"max_message_mb,omitempty"`
 	MaxTextKB    *int `yaml:"max_text_kb,omitempty"`
 	PasteChars   *int `yaml:"paste_text_chars,omitempty"`
+	MaxPDFPages  *int `yaml:"max_pdf_pages,omitempty"`
 }
 
 const (
@@ -53,6 +55,9 @@ func (a *attachmentsFile) limits(add func(format string, args ...any)) ports.Att
 	if v, ok := positive("paste_text_chars", a.PasteChars); ok {
 		out.PasteTextChars = v
 	}
+	if v, ok := positive("max_pdf_pages", a.MaxPDFPages); ok {
+		out.MaxPDFPages = v
+	}
 	return out
 }
 
@@ -81,6 +86,10 @@ func attachmentsToFile(l ports.AttachmentLimits) *attachmentsFile {
 	if l.PasteTextChars > 0 && l.PasteTextChars != d.PasteTextChars {
 		v := l.PasteTextChars
 		f.PasteChars, set = &v, true
+	}
+	if l.MaxPDFPages > 0 && l.MaxPDFPages != d.MaxPDFPages {
+		v := l.MaxPDFPages
+		f.MaxPDFPages, set = &v, true
 	}
 	if !set {
 		return nil

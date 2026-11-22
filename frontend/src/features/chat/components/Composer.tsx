@@ -4,7 +4,7 @@ import { ErrorMessage, type AppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import { Textarea } from '@/shared/ui/textarea'
-import { attached, blocked, flagged, undecided, withRefusal } from '../model/attachments'
+import { attached, blocked, flagged, readNatively, undecided, withRefusal } from '../model/attachments'
 import type { Attachment } from '../model/thread'
 import { useAttachments } from '../model/useAttachments'
 import { usePaste } from '../model/usePaste'
@@ -71,7 +71,7 @@ export function Composer({ running, progress, scope, modelReads, conversationId,
   }, [text])
   const { onPaste, onFocus } = usePaste({ chips: held, paste, insert })
   const blockedHint = useId()
-  const chips = withRefusal(held, refusal)
+  const chips = withRefusal(readNatively(held, modelReads), refusal)
   const files = attached(chips)
   const isBlocked = blocked(chips, modelReads)
   const isFlagged = flagged(chips, modelReads)

@@ -4,10 +4,10 @@ import { toAttachment, type Attachment, type AttachmentKind } from './thread'
 
 /**
  * Kinds Kleia can send a model today: the others fail at send with
- * attachment.kind_not_supported (E17-2). PDF and office documents are added
- * by E17-10/11.
+ * attachment.kind_not_supported (E17-2). Office documents are added by
+ * E17-11.
  */
-export const SENDABLE_KINDS: ReadonlySet<AttachmentKind> = new Set<AttachmentKind>(['image', 'text'])
+export const SENDABLE_KINDS: ReadonlySet<AttachmentKind> = new Set<AttachmentKind>(['image', 'text', 'pdf'])
 
 /** Kinds a model must read natively (ModelEntry.capabilities.reads), with their warning. */
 export const NATIVE_ONLY = ['image'] as const
@@ -42,12 +42,14 @@ export type Chip =
   | { key: string; state: 'error'; name: string; error: AppError }
 
 /** Why an attached file cannot be sent as things stand. */
-export type ChipWarning = { reason: 'notSendable' } | { reason: 'modelCannotRead'; kind: NativeKind }
+export type ChipWarning = { reason: 'notSendable' } | { reason: 'modelCannotRead'; kind: NativeKind } | { reason: 'noText' }
 
 /**
  * The warning of an attachment: Kleia cannot send its kind yet, or the
  * selected model cannot read it (`reads`: the kinds it reads natively;
- * undefined: unknown, no warning).
+ * undefined: unknown, no warning): an image for a model without vision, a
+ * PDF with no selectable text for a model that only reads the text of PDFs
+ * (E17-10).
  */
 export function chipWarning(attachment: Attachment, reads: readonly string[] | undefined): ChipWarning | undefined {
   if (!SENDABLE_KINDS.has(attachment.kind)) {
@@ -56,7 +58,31 @@ export function chipWarning(attachment: Attachment, reads: readonly string[] | u
   if (reads !== undefined && isNativeOnly(attachment.kind) && !reads.includes(attachment.kind)) {
     return { reason: 'modelCannotRead', kind: attachment.kind }
   }
+  if (reads !== undefined && attachment.kind === 'pdf' && attachment.noText === true && !reads.includes('pdf')) {
+    return { reason: 'noText' }
+  }
   return undefined
+}
+
+/**
+ * The chips as the selected model reads them: a PDF it reads natively is
+ * sent whole, so the text budget does not apply to it (E17-10); a refused
+ * send can still report it over the budget (withRefusal), when it is over
+ * what the model reads natively in one request.
+ */
+export function readNatively(chips: readonly Chip[], reads: readonly string[] | undefined): readonly Chip[] {
+  if (reads?.includes('pdf') !== true) {
+    return chips
+  }
+  return chips.map((c) => {
+    if (c.state !== 'ready' || c.attachment.kind !== 'pdf' || (c.attachment.overflow === undefined && c.attachment.derived === undefined)) {
+      return c
+    }
+    const attachment = { ...c.attachment }
+    delete attachment.overflow
+    delete attachment.derived
+    return { ...c, attachment }
+  })
 }
 
 /** The chip of one file's outcome. */

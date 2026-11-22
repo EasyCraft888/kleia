@@ -51,6 +51,8 @@ export interface Attachment {
   overflow?: TextOverflow
   /** How a text over the budget reaches the model: its head, or its summary. */
   derived?: Derived
+  /** A PDF with no selectable text (E17-10): only a model that reads PDFs natively reads it. */
+  noText?: boolean
 }
 
 /** A text over the text budget: its decoded size and the budget in bytes, its lines and those that fit. */
@@ -181,6 +183,9 @@ export function toAttachment(a: AttachmentInfo): Attachment {
   const derived = toDerived(a.derived)
   if (derived !== undefined) {
     out.derived = derived
+  }
+  if (a.noText === true) {
+    out.noText = true
   }
   return out
 }

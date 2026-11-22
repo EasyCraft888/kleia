@@ -14,6 +14,7 @@ import (
 
 	"github.com/easycraft/kleia"
 	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
+	"github.com/easycraft/kleia/internal/adapters/docextract"
 	"github.com/easycraft/kleia/internal/adapters/imageconv"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
@@ -90,8 +91,19 @@ func run() error {
 	if err := copies.Sweep(); err != nil {
 		log.Printf("attachment copies sweep: %v", err)
 	}
+	// The text of the PDFs (E17-10): anydoc compiled to WASI, run under
+	// wazero; compiled in the background now, from its cache after the
+	// first start.
+	extractor := docextract.New(docextract.Options{CacheDir: dirs.CompiledWasm})
+	defer func() { _ = extractor.Close(context.WithoutCancel(ctx)) }()
+	go func() {
+		if err := extractor.Warm(ctx); err != nil {
+			log.Printf("document extractor: %v", err)
+		}
+	}()
 	attachments := attachment.NewKeeper(store, blobs, func() ports.AttachmentLimits { return config.Current().Attachments },
-		attachment.WithOnDelete(copies.Forget), attachment.WithImageConverter(imageconv.New()))
+		attachment.WithOnDelete(copies.Forget), attachment.WithImageConverter(imageconv.New()),
+		attachment.WithTextExtractor(extractor))
 	if err := attachments.Sweep(ctx, time.Now(), attachment.SweepGrace); err != nil {
 		log.Printf("attachments sweep: %v", err)
 	}
@@ -214,6 +226,7 @@ func run() error {
 		// with their attachment, and the budget of the settings.
 		Summaries: attachments,
 		Limits:    func() ports.AttachmentLimits { return config.Current().Attachments },
+		Extractor: extractor,
 		Changed: func(ports.ConversationID) {
 			desktop.Emit(wails.ConversationsChangedEvent)
 		},
@@ -227,7 +240,7 @@ func run() error {
 		Conversations: wails.NewConversationService(store, desktop.Emit),
 		Chat: wails.NewChatService(sessions, store, attachments, dirs.Protected(), config.Current,
 			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithFileDrops(desktop.FileDrops(), desktop.EmitData),
-			wails.WithBlobs(blobs),
+			wails.WithBlobs(blobs), wails.WithTextExtractor(extractor),
 			wails.WithOpener(desktop.FileOpener(), copies), wails.WithSaveDialog(desktop.SaveDialog())),
 		Models: wails.NewModelService(sessions, models, tracker, config.Current),
 		Costs:  wails.NewCostService(tracker, store, config.Current),

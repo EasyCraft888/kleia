@@ -82,6 +82,8 @@ type ChatService struct {
 	// The files dropped on the chat, until the composer claims them (E17-5).
 	drops    pendingDrops
 	dropEmit func(name string, data any)
+	// extractor reads the text of a PDF just attached (E17-10).
+	extractor ports.TextExtractor
 }
 
 // ChatOption completes a ChatService.
@@ -91,6 +93,12 @@ type ChatOption func(*ChatService)
 // the interface (PickingEvent); without it, PickFiles fails.
 func WithFilePicker(picker FilePicker, emit func(name string, data any)) ChatOption {
 	return func(s *ChatService) { s.picker, s.emit = picker, emit }
+}
+
+// WithTextExtractor reads the text of the PDFs the user attaches: their
+// chip says when the text is over the text budget, or when there is none.
+func WithTextExtractor(x ports.TextExtractor) ChatOption {
+	return func(s *ChatService) { s.extractor = x }
 }
 
 // NewChatService creates the service; attachments registers the attached

@@ -195,6 +195,13 @@ type contentPart struct {
 	Type     string    `json:"type"`
 	Text     string    `json:"text,omitempty"`
 	ImageURL *imageURL `json:"image_url,omitempty"`
+	File     *filePart `json:"file,omitempty"`
+}
+
+// filePart is a PDF sent inline, as OpenRouter and OpenAI take it.
+type filePart struct {
+	Filename string `json:"filename,omitempty"`
+	FileData string `json:"file_data"`
 }
 
 type imageURL struct {
@@ -287,21 +294,25 @@ func textOf(m ports.Message) string {
 }
 
 // userContent renvoie une chaîne, ou une liste de parties si le message
-// contient des images.
+// contient des images. A PDF read natively is a "file" part (E17-10).
 func userContent(m ports.Message) any {
 	var parts []contentPart
-	hasImage := false
+	hasMedia := false
 	for _, p := range m.Parts {
 		switch p := p.(type) {
 		case ports.TextPart:
 			parts = append(parts, contentPart{Type: "text", Text: external.Text(m, p.Text)})
 		case ports.ImagePart:
-			hasImage = true
+			hasMedia = true
 			uri := "data:" + p.MediaType + ";base64," + base64.StdEncoding.EncodeToString(p.Data)
 			parts = append(parts, contentPart{Type: "image_url", ImageURL: &imageURL{URL: uri}})
+		case ports.DocumentPart:
+			hasMedia = true
+			uri := "data:" + p.MediaType + ";base64," + base64.StdEncoding.EncodeToString(p.Data)
+			parts = append(parts, contentPart{Type: "file", File: &filePart{Filename: p.Name, FileData: uri}})
 		}
 	}
-	if !hasImage {
+	if !hasMedia {
 		return textOf(m)
 	}
 	return parts

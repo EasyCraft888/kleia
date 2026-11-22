@@ -107,6 +107,15 @@ type ImagePart struct {
 	Data      []byte
 }
 
+// DocumentPart is a PDF document a model reads natively (E17-10): the
+// agent resolves a PDF attachment into one, in the request only; it is
+// never stored.
+type DocumentPart struct {
+	Name      string
+	MediaType string
+	Data      []byte
+}
+
 // AttachmentPart is a file the user attached to a message. It carries the
 // metadata only: the bytes are in the AttachmentStore, under ID (the SHA-256
 // of the content). An attachment has the user's provenance (ADR 0014): it
@@ -178,6 +187,7 @@ func (ToolCallPart) isPart()   {}
 func (ToolResultPart) isPart() {}
 func (ImagePart) isPart()      {}
 func (AttachmentPart) isPart() {}
+func (DocumentPart) isPart()   {}
 
 // ToolSpec décrit un outil tel qu'il est présenté au modèle.
 type ToolSpec struct {
@@ -263,7 +273,12 @@ type Capabilities struct {
 	// MaxRequestImageBytes is the size all the images of one request may
 	// add up to, counted base64-encoded; zero: no budget.
 	MaxRequestImageBytes int64
-	ContextWindow        int
+	// MaxPDFPages and MaxPDFBytes are what the PDFs of one request may add
+	// up to, read natively: their pages, and their size before encoding;
+	// zero: no limit. The PDFs over them are read as extracted text.
+	MaxPDFPages   int
+	MaxPDFBytes   int64
+	ContextWindow int
 }
 
 // Reads tells whether the model reads an attachment kind natively. Only

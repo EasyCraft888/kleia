@@ -60,6 +60,9 @@ func attachContent(desc string) ([]byte, error) {
 	if data, ok := textContent(desc); ok {
 		return data, nil
 	}
+	if data, ok := pdfContent(desc); ok {
+		return data, nil
+	}
 	switch desc {
 	case "plain text":
 		return []byte("Meeting notes\n- budget Q3\n"), nil
@@ -532,6 +535,7 @@ func initAttachments(sc *godog.ScenarioContext) {
 		got := w.limits
 		got.MaxTextBytes = 0   // the text budget (E17-9) is checked on its own
 		got.PasteTextChars = 0 // and the threshold of pasted text (E17-6)
+		got.MaxPDFPages = 0    // and the page limit of a PDF (E17-10)
 		if got != want {
 			return fmt.Errorf("limits %+v, want %+v", w.limits, want)
 		}

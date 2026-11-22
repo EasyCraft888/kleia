@@ -33,6 +33,8 @@ type Keeper struct {
 	onDelete func(id string)
 	// converter turns HEIC photos into JPEG; nil: none.
 	converter ports.ImageConverter
+	// extractor reads the text of documents (PDF); nil: none.
+	extractor ports.TextExtractor
 	// forgotten is told the id of each attachment no one holds any more
 	// (OnForget); nil: no one listens.
 	forgotten func(id string)
@@ -119,19 +121,27 @@ func NewKeeper(convs ports.ConversationStore, blobs ports.AttachmentStore, limit
 // Register checks and stores the files the user attaches (Add, the files of
 // one call together), and holds them until a message that references them is
 // saved. It returns their parts, in order. A HEIC photo is converted to
-// JPEG first (WithImageConverter).
+// JPEG first (WithImageConverter); a PDF is opened for its page count
+// (WithTextExtractor).
 func (k *Keeper) Register(ctx context.Context, files ...File) ([]ports.AttachmentPart, error) {
 	files, err := k.convert(ctx, files)
 	if err != nil {
 		return nil, err
 	}
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	parts, err := Add(ctx, k.blobs, k.limits(), nil, files...)
+	limits := k.limits()
+	pages, err := k.inspect(ctx, limits, files)
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range parts {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	parts, err := Add(ctx, k.blobs, limits, nil, files...)
+	if err != nil {
+		return nil, err
+	}
+	for i, p := range parts {
+		p.Pages = pages[i]
+		parts[i] = p
 		h := k.held[p.ID]
 		if h == nil {
 			h = &holding{}

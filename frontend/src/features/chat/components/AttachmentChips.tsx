@@ -33,9 +33,14 @@ function Preview({ attachment }: { attachment: Attachment }) {
 
 function WarningText({ warning }: { warning: ChipWarning }) {
   const { t } = useTranslation()
-  return warning.reason === 'notSendable'
-    ? t('chat.attachments.notSendable')
-    : t(`chat.attachments.modelCannotRead.${warning.kind}`)
+  switch (warning.reason) {
+    case 'notSendable':
+      return t('chat.attachments.notSendable')
+    case 'noText':
+      return t('chat.attachments.noText')
+    case 'modelCannotRead':
+      return t(`chat.attachments.modelCannotRead.${warning.kind}`)
+  }
 }
 
 interface ChipFrameProps {
@@ -113,10 +118,13 @@ function ChipFrame({ name, flagged, busy = false, icon, detail, message, onRemov
   )
 }
 
-/** The size of a file, and its lines for a text. */
+/** The size of a file, and its pages for a document, its lines for a text. */
 function useDetail(attachment: Attachment): string {
   const { t, i18n } = useTranslation()
   const size = formatBytes(attachment.size, i18n.language)
+  if (attachment.pages !== undefined) {
+    return `${size} · ${t('chat.attachments.pages', { count: attachment.pages })}`
+  }
   if (attachment.lines === undefined) {
     return size
   }

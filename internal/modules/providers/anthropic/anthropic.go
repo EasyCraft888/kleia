@@ -88,6 +88,14 @@ const (
 	MaxRequestImageBytes = 24 << 20
 )
 
+// Limits of the Messages API on PDF documents: 100 pages per request;
+// MaxPDFBytes keeps them, base64-encoded, under the 32 MB of a whole
+// request. The PDFs over them are read as extracted text (E17-10).
+const (
+	MaxPDFPages = 100
+	MaxPDFBytes = 20 << 20
+)
+
 // ModelCapabilities renvoie les capacités d'un modèle Claude : tous les
 // modèles actuels gèrent les outils, les images et les documents PDF.
 func ModelCapabilities(model string) ports.Capabilities {
@@ -98,7 +106,8 @@ func ModelCapabilities(model string) ports.Capabilities {
 	return ports.Capabilities{
 		Tools: true, Images: true, PDF: true,
 		MaxImageBytes: MaxImageBytes, MaxImages: MaxImages, MaxImageSide: MaxImageSide,
-		MaxRequestImageBytes: MaxRequestImageBytes, ContextWindow: window,
+		MaxRequestImageBytes: MaxRequestImageBytes, MaxPDFPages: MaxPDFPages, MaxPDFBytes: MaxPDFBytes,
+		ContextWindow: window,
 	}
 }
 
@@ -347,6 +356,12 @@ func convertMessages(msgs []ports.Message) []sdk.BetaMessageParam {
 					Data:      base64.StdEncoding.EncodeToString(p.Data),
 					MediaType: sdk.BetaBase64ImageSourceMediaType(p.MediaType),
 				}))
+			case ports.DocumentPart:
+				doc := sdk.NewBetaDocumentBlock(sdk.BetaBase64PDFSourceParam{Data: base64.StdEncoding.EncodeToString(p.Data)})
+				if p.Name != "" {
+					doc.OfDocument.Title = param.NewOpt(p.Name)
+				}
+				blocks = append(blocks, doc)
 			case ports.ToolCallPart:
 				blocks = append(blocks, sdk.NewBetaToolUseBlock(p.ID, p.Args, toolname.Encode(p.Name)))
 			case ports.ToolResultPart:

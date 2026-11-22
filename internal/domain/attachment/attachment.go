@@ -32,7 +32,7 @@ const (
 func DefaultLimits() ports.AttachmentLimits {
 	return ports.AttachmentLimits{
 		MaxFileBytes: DefaultMaxFileBytes, MaxCount: DefaultMaxCount, MaxMessageBytes: DefaultMaxMessageBytes,
-		MaxTextBytes: DefaultMaxTextBytes, PasteTextChars: DefaultPasteTextChars,
+		MaxTextBytes: DefaultMaxTextBytes, PasteTextChars: DefaultPasteTextChars, MaxPDFPages: DefaultMaxPDFPages,
 	}
 }
 
@@ -57,6 +57,9 @@ func withDefaults(l ports.AttachmentLimits) ports.AttachmentLimits {
 	}
 	if l.PasteTextChars <= 0 {
 		l.PasteTextChars = d.PasteTextChars
+	}
+	if l.MaxPDFPages <= 0 {
+		l.MaxPDFPages = d.MaxPDFPages
 	}
 	return l
 }

@@ -109,9 +109,27 @@ the file, marked with its name. Their chip and card show their number of
 lines. A file holding binary data instead of text is refused when you
 attach it.
 
+Kleia takes PDF documents too. Their chip and card show their number of
+pages. A model that reads PDFs itself (Claude, and the models of other
+providers that say they do, see
+[Images and PDF documents a model reads](configuration.md#images-and-pdf-documents-a-model-reads))
+receives the document. Any other model, local ones included, receives its
+text, which Kleia extracts on your computer, page by page, each page marked
+with its number; a page without text (a scanned page) is marked as such. A
+PDF that is only scanned pages has no text to extract: its chip warns "This
+PDF contains no selectable text" while the selected model does not read
+PDFs, and **Send** stays disabled until you remove it or choose a model that
+reads PDFs (reading the text of scans is planned). A PDF protected by a
+password is refused when you attach it, and so is a PDF of more pages than
+the limit of [Attachment limits](configuration.md#attachment-limits). When a
+conversation holds more PDF pages than the model reads in one request, the
+oldest PDFs reach it as their extracted text, and a notice in the thread
+says which.
+
 A text file too long to send whole (over the text limit of
 [Attachment limits](configuration.md#attachment-limits), or over what the
-selected model can read at once) says "Too long to send whole" on its chip,
+selected model can read at once), or the text of a PDF too long for a model
+that does not read PDFs, says "Too long to send whole" on its chip,
 and **Send** waits until you choose, with the buttons of the chip:
 
 - **Send truncated** sends the beginning of the file, cut at the end of a
@@ -141,7 +159,9 @@ The attachments belong to the conversation you write in: opening another
 conversation or the settings removes them. A chip
 may warn you instead: "This model can't read images" when the selected model
 cannot see images, or "This file type can't be sent yet" for a kind of file
-Kleia cannot give a model yet (PDF and office documents, for now). **Send** stays disabled until you remove that
+Kleia cannot give a model yet (office documents, for now), or "This PDF
+contains no selectable text" for a scanned PDF and a model that only reads
+the text of PDFs. **Send** stays disabled until you remove that
 file or choose another model.
 
 Once sent, a message shows its attachments above its text. Images appear as

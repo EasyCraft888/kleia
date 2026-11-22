@@ -82,7 +82,8 @@ func TestUnresolvableAttachmentRefusesTheMessage(t *testing.T) {
 		{ports.AttachmentPart{ID: "gone", Name: "photo.png", Kind: ports.AttachmentImage}, errcode.AttachmentNotFound, map[string]string{"id": "gone"}},
 	} {
 		llm := llmtest.New(llmtest.Text("ok"))
-		a, _ := agent.New(llm, nil, agent.Config{}, agent.WithBlobs(memBlobs{}))
+		// The PDF is stored, but no extractor reads its text.
+		a, _ := agent.New(llm, nil, agent.Config{}, agent.WithBlobs(memBlobs{"p": []byte("%PDF-1.7")}))
 		conv := &ports.Conversation{}
 		err := a.Send(context.Background(), conv, "look", tc.part)
 		coded, ok := errcode.As(err)

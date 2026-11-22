@@ -199,6 +199,29 @@ const (
 	// AttachmentSummaryFailed: the summary of {name} could not be made (the
 	// model failed or answered nothing).
 	AttachmentSummaryFailed Code = "attachment.summary_failed"
+	// AttachmentEncrypted: the PDF {name} is protected by a password; Kleia
+	// does not open it.
+	AttachmentEncrypted Code = "attachment.encrypted"
+	// AttachmentNoTextLayer: the PDF {name} holds no selectable text (a
+	// scan), and the model does not read PDFs natively; OCR is E13-5.
+	AttachmentNoTextLayer Code = "attachment.no_text_layer"
+	// AttachmentDocumentUnreadable: Kleia could not extract the text of
+	// {name} (a damaged file, or one too complex), for a model that does
+	// not read it natively.
+	AttachmentDocumentUnreadable Code = "attachment.document_unreadable"
+	// AttachmentTooManyPages: the PDF {name} has {pages} pages, over the
+	// limit of {limit} pages of the settings.
+	AttachmentTooManyPages Code = "attachment.too_many_pages"
+	// AttachmentPDFAsText is a notice, not a failure: the PDFs {names}
+	// (comma-separated file names) are over what the model {model} reads
+	// natively in one request (pages or size): it reads their extracted
+	// text instead.
+	AttachmentPDFAsText Code = "attachment.pdf_as_text"
+	// AttachmentDocumentsOmitted is a notice, not a failure: the model
+	// {model} does not read PDFs natively and no text could be extracted
+	// from the earlier documents {names} (comma-separated file names); it
+	// gets their file name only.
+	AttachmentDocumentsOmitted Code = "attachment.documents_omitted"
 )
 
 // Catalogue returns every code, sorted.
@@ -221,6 +244,8 @@ func Catalogue() []Code {
 		AttachmentImageTooLarge, AttachmentImageUnreadable, AttachmentTooManyImages,
 		AttachmentImagesTooLarge, AttachmentImagesTrimmed, AttachmentConversionFailed,
 		AttachmentBinary, AttachmentOverBudget, AttachmentSummaryMissing, AttachmentSummaryFailed,
+		AttachmentEncrypted, AttachmentNoTextLayer, AttachmentDocumentUnreadable, AttachmentTooManyPages,
+		AttachmentPDFAsText, AttachmentDocumentsOmitted,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

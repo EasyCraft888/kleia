@@ -106,6 +106,9 @@ type sendWorld struct {
 	lastSummary string
 	// onRun is what the user does once a summary runs; nil: cancel it.
 	onRun func() error
+
+	// PDF documents (E17-10): the extractor of their text.
+	extractor ports.TextExtractor
 }
 
 func newSendWorld(ctx context.Context) (*sendWorld, error) {
@@ -121,7 +124,7 @@ func newSendWorld(ctx context.Context) (*sendWorld, error) {
 		root: root, disk: filepath.Join(root, "disk"), dirs: appdirs.In(filepath.Join(root, appdirs.Name)), temp: filepath.Join(root, "tmp"),
 		llm:      llmtest.New(),
 		contents: map[string][]byte{}, registered: map[string]wails.AttachmentInfo{}, strays: map[string]string{},
-		changed: make(chan ports.ConversationID, 16),
+		changed: make(chan ports.ConversationID, 16), extractor: fakeExtractor{},
 	}
 	for _, dir := range []string{w.disk, w.temp} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -146,7 +149,8 @@ func (w *sendWorld) start(ctx context.Context) error {
 		return err
 	}
 	w.db, w.blobs = db, attachmentfs.New(w.dirs.Attachments)
-	w.keeper = attachment.NewKeeper(db, w.blobs, func() ports.AttachmentLimits { return w.limits }, attachment.WithOnDelete(w.copies.Forget))
+	w.keeper = attachment.NewKeeper(db, w.blobs, func() ports.AttachmentLimits { return w.limits }, attachment.WithOnDelete(w.copies.Forget),
+		attachment.WithTextExtractor(w.extractor))
 	w.manager = nil
 	return nil
 }
@@ -159,7 +163,7 @@ func (w *sendWorld) services() error {
 	}
 	deps := session.Deps{
 		Store: w.db, Models: w.models(), Attachments: w.keeper, Blobs: w.blobs,
-		Summaries: w.keeper, Limits: func() ports.AttachmentLimits { return w.limits },
+		Summaries: w.keeper, Limits: func() ports.AttachmentLimits { return w.limits }, Extractor: w.extractor,
 		Sink: func(_ ports.ConversationID, e agent.Event) {
 			w.mu.Lock()
 			w.events = append(w.events, e)
@@ -180,7 +184,7 @@ func (w *sendWorld) services() error {
 	w.manager = m
 	w.chat = wails.NewChatService(m, w.db, w.keeper, w.dirs.Protected(), func() ports.Settings { return ports.Settings{Attachments: w.limits} },
 		wails.WithFilePicker(&w.picker, w.emitted), wails.WithFileDrops(&w.drops, w.emitted), wails.WithBlobs(w.blobs),
-		wails.WithOpener(&w.opener, w.copies), wails.WithSaveDialog(&w.saver))
+		wails.WithOpener(&w.opener, w.copies), wails.WithSaveDialog(&w.saver), wails.WithTextExtractor(w.extractor))
 	return nil
 }
 
@@ -824,4 +828,5 @@ func initSend(sc *godog.ScenarioContext) {
 	imageSteps(sc, func() *sendWorld { return w })
 	threadSteps(sc, func() *sendWorld { return w })
 	textSteps(sc, func() *sendWorld { return w })
+	pdfSteps(sc, func() *sendWorld { return w })
 }

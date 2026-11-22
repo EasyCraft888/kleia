@@ -42,3 +42,27 @@ func TestImageSideOfOpenAICompatibleServers(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 }
+
+// A PDF read natively is a file part holding a data: URL and its file name,
+// after its label (E17-10), as OpenRouter takes it.
+func TestPDFsAreSentAsFileParts(t *testing.T) {
+	s := newServer(t, http.StatusOK, "lmstudio_text.sse")
+	a, _ := openai.New(nil, openai.Config{BaseURL: s.URL})
+	collect(t, a, ports.Request{Messages: []ports.Message{{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{
+		ports.TextPart{Text: "Summarise it"},
+		ports.TextPart{Text: "[pdf: report.pdf]"},
+		ports.DocumentPart{Name: "report.pdf", MediaType: "application/pdf", Data: []byte("pdf-bytes")},
+	}}}})
+	raw, err := os.ReadFile("testdata/pdf_request.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want any
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.body["messages"]; !reflect.DeepEqual(got, want) {
+		b, _ := json.MarshalIndent(got, "", "  ")
+		t.Errorf("messages sent:\n%s", b)
+	}
+}

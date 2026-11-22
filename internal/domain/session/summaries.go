@@ -183,14 +183,18 @@ func (m *Manager) cancelSummaryOf(id string) bool {
 	return ok
 }
 
-// settleText refuses at once, before the request starts, a text
-// attachment over the text budget of the model with no choice made
-// (attachment.Settle): the interface keeps the message to send and asks
-// the user. The agent settles them again with the model it calls.
+// settleText refuses at once, before the request starts, a document the
+// model reads as text over the text budget of the model with no choice
+// made (attachment.Settle): the interface keeps the message to send and
+// asks the user. A PDF without text for a model that does not read PDFs
+// is refused as well (attachment.no_text_layer). The agent settles them
+// again with the model it calls (and the PDF limits of the request).
 func (m *Manager) settleText(ctx context.Context, llm ports.LLM, parts []ports.AttachmentPart) error {
-	budget := attachment.TextBudget(m.limits(), llm.Capabilities().ContextWindow)
+	caps := llm.Capabilities()
+	budget := attachment.TextBudget(m.limits(), caps.ContextWindow)
 	for _, p := range parts {
-		if p.Kind != ports.AttachmentText || (p.Derived != nil && p.Derived.Mode == ports.DerivedSummary) || m.d.Blobs == nil {
+		if !attachment.IsDocument(p.Kind) || (p.Kind == ports.AttachmentPDF && caps.PDF) ||
+			(p.Derived != nil && p.Derived.Mode == ports.DerivedSummary) || m.d.Blobs == nil {
 			continue
 		}
 		data, err := m.d.Blobs.Get(ctx, p.ID)
@@ -198,8 +202,12 @@ func (m *Manager) settleText(ctx context.Context, llm ports.LLM, parts []ports.A
 			// The agent reports a missing blob.
 			continue
 		}
-		text, ok := attachment.DecodeText(data, p.MediaType)
-		if !ok {
+		text, err := attachment.DocumentText(ctx, m.d.Extractor, p, data)
+		if coded, ok := errcode.As(err); ok && coded.Code == errcode.AttachmentNoTextLayer {
+			return fmt.Errorf("session : %w", err)
+		}
+		if err != nil {
+			// The agent reports it.
 			continue
 		}
 		if _, err := attachment.Settle(p, text, budget); err != nil {

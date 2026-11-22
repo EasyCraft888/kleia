@@ -30,9 +30,10 @@ func (k *Keeper) registered(ref ports.AttachmentRef) (*holding, error) {
 	return h, nil
 }
 
-// Text returns the decoded text of a registered text attachment: the
-// interface estimates its summary from it. An attachment registered by no
-// one is attachment.not_found, one that is not text attachment.binary.
+// Text returns the text of a registered document attachment, decoded or
+// extracted (DocumentText): the interface estimates its summary from it.
+// An attachment registered by no one is attachment.not_found, one that is
+// not a document attachment.binary.
 func (k *Keeper) Text(ctx context.Context, ref ports.AttachmentRef) (string, error) {
 	k.mu.Lock()
 	h, err := k.registered(ref)
@@ -48,7 +49,7 @@ func (k *Keeper) Text(ctx context.Context, ref ports.AttachmentRef) (string, err
 }
 
 func (k *Keeper) decode(ctx context.Context, part ports.AttachmentPart, name string) (string, error) {
-	if part.Kind != ports.AttachmentText {
+	if !IsDocument(part.Kind) {
 		return "", refuse(errcode.AttachmentBinary, "name", name)
 	}
 	data, err := k.blobs.Get(ctx, part.ID)
@@ -58,11 +59,8 @@ func (k *Keeper) decode(ctx context.Context, part ports.AttachmentPart, name str
 	if err != nil {
 		return "", fmt.Errorf("attachment: %w", err)
 	}
-	text, ok := DecodeText(data, part.MediaType)
-	if !ok {
-		return "", refuse(errcode.AttachmentBinary, "name", name)
-	}
-	return text, nil
+	part.Name = name
+	return DocumentText(ctx, k.extractor, part, data)
 }
 
 // Summarize makes, with fn, the summary of a registered text attachment

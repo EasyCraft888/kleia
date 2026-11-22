@@ -1,0 +1,28 @@
+# The document extractor Kleia embeds (ADR 0014): anydoc compiled to WASI,
+# run in-process under wazero by internal/adapters/docextract. Rebuild with
+# `task anydoc:build`; the built module is committed, gzip-compressed.
+[package]
+name = "kleia-anydoc"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[workspace]
+
+[[bin]]
+name = "kleia-anydoc"
+path = "src/main.rs"
+
+[dependencies]
+# Pinned to the v0.2.5 tag's commit.
+anydoc = { git = "https://github.com/firecrawl/anydoc", rev = "0a6a4fd29e5c0315972de348fa63de8e767f632e" }
+# anydoc's PDF engine, called directly for the text of each page.
+pdf-inspector = "1.14.2"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+strip = "symbols"
+panic = "abort"

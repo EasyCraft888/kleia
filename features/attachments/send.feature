@@ -159,7 +159,6 @@ Feature: Send and reload messages with attachments
 
     Examples:
       | name        | content          | kind   |
-      | report.pdf  | a PDF document   | pdf    |
       | letter.docx | a Word document  | office |
       | memo.mp3    | an MP3 recording | audio  |
       | demo.mp4    | an MP4 video     | video  |

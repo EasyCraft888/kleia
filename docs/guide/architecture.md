@@ -25,7 +25,7 @@ flowchart LR
   end
 
   subgraph impl["Implémentations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docextract"]
     modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
@@ -332,9 +332,11 @@ renamed after the time of the paste.
 opens another conversation or leaves the chat, and keeps them when a send is
 refused. In the frontend, the composer (`features/chat`,
 `model/attachments.ts`) warns on a chip, and blocks sending, when Kleia
-cannot send its kind yet (`SENDABLE_KINDS`: images and texts; E17-10 and
-E17-11 add theirs) or when the selected model does not read it natively (`NATIVE_ONLY`,
-against `ModelEntry.capabilities.reads` from `ModelService.Selection`). An
+cannot send its kind yet (`SENDABLE_KINDS`: images, texts and PDFs; E17-11
+adds office documents) or when the selected model does not read it natively (`NATIVE_ONLY`,
+against `ModelEntry.capabilities.reads` from `ModelService.Selection`), or
+cannot read a PDF without selectable text (`AttachmentInfo.noText`, for a
+model that does not read PDFs). An
 error's parameters are formatted through a table keyed by its code
 (`PARAM_FORMATS` in `shared/errors/appError.ts`): the sizes of
 `attachment.too_large`, `attachment.message_too_large` and
@@ -357,9 +359,10 @@ parts against the model on their metadata first
 and resolves the whole history before each model call, in a copy of the
 messages: an image `AttachmentPart` becomes its label then an `ImagePart`
 prepared for the model (see "Images sent to the model" below), a text its
-content between delimiters (see "Text files" below); any other kind fails
-with `attachment.kind_not_supported` (`kind`, `name`) until E17-10 and
-E17-11 give each kind its mapping; a missing blob of the new
+content between delimiters (see "Text files" below), a PDF a document or
+its extracted text (see "PDF documents" below); any other kind fails
+with `attachment.kind_not_supported` (`kind`, `name`) until E17-11 gives
+office documents their mapping; a missing blob of the new
 message fails with `attachment.not_found` (`id`). An earlier attachment whose
 blob is gone becomes, in the request only, the placeholder
 `[attachment: <name> — no longer available]` (`agent.Missing`), and the
@@ -544,6 +547,71 @@ anything but an image, `Content-Security-Policy: default-src 'none';
 sandbox`. Anything but a well-formed id of a stored blob is a 404; an id is
 never a path.
 
+### PDF documents
+
+A PDF reaches a model that reads PDFs (`Capabilities.PDF`) as itself: the
+agent resolves it to `[pdf: <name>]` (`agent.DocumentLabel`) then a
+`ports.DocumentPart{Name, MediaType, Data}`, the stored bytes as they are,
+in the request copy only. Anthropic sends a `document` block (base64 source,
+the name as `title`), an OpenAI-compatible server a `file` part
+(`{"filename", "file_data": "data:application/pdf;base64,…"}`), the form
+OpenRouter takes. A request's native PDFs fit `Capabilities.MaxPDFPages`
+and `MaxPDFBytes` together (Anthropic 100 pages, 20 MB before encoding; 0:
+no limit), counted from the newest part (`agent.pdfPlan`, once in `settle`
+for the new message, once per request for the whole history): an older one
+over them is read as text, and the agent emits once per Send the notice
+`attachment.pdf_as_text` (`model`, `names`). A PDF read natively is sent
+whole: `settle` drops a choice made over the text budget.
+
+Any other model reads its text: `attachment.DocumentText(ctx, extractor,
+part, data)` (the text of a text file; for a PDF, `ports.TextExtractor`,
+then `attachment.PagedText`: `[page 2 of 12]` before each page,
+`[page 3 of 12 — no selectable text]` for an empty one), then the pipeline
+of text files above (`FileText`, `Settle`, `Head`, summaries: `Keeper.Text`
+returns the extracted text). A PDF no page of which has text is
+`attachment.no_text_layer` (`name`), refused at send for such a model (in
+`session.Manager.Start` already); an extractor failure is
+`attachment.document_unreadable` (`name`). In the history, a PDF that gives
+no text becomes `[pdf: <name> — not shown, no text could be extracted and
+the current model can't read PDFs]` (`agent.Unextracted`), and the agent
+emits once the notice `attachment.documents_omitted` (`model`, `names`).
+The extracted text is never stored.
+
+`Keeper.Register` opens a PDF before its lock
+(`attachment.WithTextExtractor`): it stores its page count
+(`AttachmentPart.Pages`), refuses it when protected by a user password
+(`ports.ErrDocumentEncrypted` → `attachment.encrypted`, `name`) or over
+`AttachmentLimits.MaxPDFPages` (`attachments.max_pdf_pages`, 500 by default;
+`attachment.too_many_pages`: `name`, `pages`, `limit`), and keeps one the
+extractor cannot read (`ports.ErrDocumentUnreadable`), its page count
+unknown. `ChatService` (`wails.WithTextExtractor`) reports, when a PDF is
+registered, its text over the text budget (`AttachmentInfo.overflow`) and a
+PDF without text (`AttachmentInfo.noText`). In the frontend, `readNatively`
+removes the overflow and the choice of a PDF's chip while the selected model
+reads PDFs (a refused send can bring them back, `withRefusal`), and
+`chipWarning` warns "This PDF contains no selectable text"
+(`chat.attachments.noText`) for one that does not; the chip and the card
+show the page count.
+
+The extractor is `internal/adapters/docextract` (ADR 0014): anydoc compiled
+to WASI (`tools/anydoc-wasm`, rebuilt by `task anydoc:build`), embedded
+gzip-compressed with its SHA-256 (`anydoc.wasm.gz`, `anydoc.wasm.sha256`;
+`docextract.Module` checks it), run by wazero's compiler. `docextract.New(
+Options{CacheDir, MemoryBytes, Concurrency, Timeout, CacheBytes})`: the
+module is compiled once (`Warm`, called in the background by
+`cmd/assistant`; the compiled code is cached in `appdirs.Dirs.CompiledWasm`,
+a protected zone), each document runs in a fresh instance with stdin and
+stdout only (no file system, environment or network), under a memory cap
+(512 MB), a timeout (1 min) and a bound of two at once, cancelled with its
+context (`WithCloseOnContextDone`). The module writes a PDF's pages
+separated by form feeds, an empty page for one without a reliable text
+layer, and tells the outcome by its exit code (4 encrypted; any other
+failure, a trap included, is `ports.ErrDocumentUnreadable`). The texts of
+the last documents (16 MB) are kept in memory by the SHA-256 of their bytes:
+a PDF is extracted when attached, then for each request that sends it to a
+model that does not read PDFs. depguard keeps `github.com/tetratelabs/wazero`
+out of the domain and the core.
+
 ### Attachments in the thread
 
 `Open` tells, per attachment, whether its bytes are still stored
@@ -551,7 +619,7 @@ never a path.
 check that fails leaves it available, its action reports the failure). A
 part may carry `Pages` and `Duration` (stored as `pages` / `durationMs`;
 `AttachmentInfo.pages` / `durationSeconds`), shown when known; E17-10 fills
-`Pages`. In the frontend, `UserTurn` shows the attachments above the text
+`Pages` (see "PDF documents"). In the frontend, `UserTurn` shows the attachments above the text
 (`TurnAttachments`): the images as a grid of lazy thumbnails from the asset
 route that open `AttachmentLightbox` (the shared `Dialog`; previous / next,
 Left / Right), the other files as cards. The chat's Esc-to-stop ignores a
