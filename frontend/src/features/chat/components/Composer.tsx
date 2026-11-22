@@ -4,11 +4,13 @@ import { ErrorMessage, type AppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import { Textarea } from '@/shared/ui/textarea'
-import { attached, blocked, flagged, readNatively, undecided, withRefusal } from '../model/attachments'
+import { attached, blocked, flagged, readNatively, toRef, undecided, withRefusal } from '../model/attachments'
 import type { Attachment } from '../model/thread'
 import { useAttachments } from '../model/useAttachments'
+import { attachmentTokens, useEstimate } from '../model/useEstimate'
 import { usePaste } from '../model/usePaste'
 import { AttachmentChips } from './AttachmentChips'
+import { EstimateLine, WindowWarning } from './MessageEstimate'
 
 export interface ComposerProps {
   running: boolean
@@ -18,6 +20,8 @@ export interface ComposerProps {
   scope?: unknown
   /** Kinds the selected model reads natively (E17-3); undefined: unknown. */
   modelReads?: readonly string[] | undefined
+  /** The selected model, "provider/model": the message is estimated again when it changes (E17-15). */
+  model?: string | undefined
   /** The conversation written to ('' or undefined before its first message): its model estimates a summary. */
   conversationId?: string | undefined
   /** The refusal of the last send: a text over the model's budget gets its choices back. */
@@ -31,7 +35,7 @@ export interface ComposerProps {
  * Composer: attachments (E17-4), pasted ones included (E17-6), textarea,
  * hint bar, step indicator and Stop while working.
  */
-export function Composer({ running, progress, scope, modelReads, conversationId, refusal, onSend, onStop }: ComposerProps) {
+export function Composer({ running, progress, scope, modelReads, model, conversationId, refusal, onSend, onStop }: ComposerProps) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const { chips: held, failure, picking, pick, remove, paste, unpaste, send, ...overflow } = useAttachments(scope, conversationId ?? '')
@@ -77,6 +81,8 @@ export function Composer({ running, progress, scope, modelReads, conversationId,
   const isFlagged = flagged(chips, modelReads)
   const isUndecided = chips.some(undecided)
   const empty = text.trim() === '' && files.length === 0
+  const estimate = useEstimate(conversationId ?? '', text, files.map(toRef), model)
+  const showEstimate = estimate !== undefined && !running
 
   const submit = () => {
     if (running || empty || isBlocked) {
@@ -98,6 +104,7 @@ export function Composer({ running, progress, scope, modelReads, conversationId,
       <AttachmentChips
         chips={chips}
         reads={modelReads}
+        estimates={attachmentTokens(estimate)}
         actions={{
           onRemove: (key) => {
             remove(key)
@@ -122,6 +129,7 @@ export function Composer({ running, progress, scope, modelReads, conversationId,
           <ErrorMessage error={failure} />
         </p>
       )}
+      <WindowWarning shown={estimate?.exceedsWindow === true && !running} />
       <Textarea
         ref={field}
         aria-label={t('chat.label')}
@@ -175,16 +183,19 @@ export function Composer({ running, progress, scope, modelReads, conversationId,
             </Button>
           </>
         ) : (
-          <Button
-            size="sm"
-            variant="primary"
-            className="ml-auto"
-            disabled={empty || isBlocked}
-            aria-describedby={isFlagged || isUndecided ? blockedHint : undefined}
-            onClick={submit}
-          >
-            {t('chat.send')}
-          </Button>
+          <>
+            {showEstimate && <EstimateLine estimate={estimate} className="ml-auto" />}
+            <Button
+              size="sm"
+              variant="primary"
+              className={showEstimate ? '' : 'ml-auto'}
+              disabled={empty || isBlocked}
+              aria-describedby={isFlagged || isUndecided ? blockedHint : undefined}
+              onClick={submit}
+            >
+              {t('chat.send')}
+            </Button>
+          </>
         )}
       </div>
     </div>

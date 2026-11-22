@@ -117,16 +117,18 @@ func Add(ctx context.Context, store ports.AttachmentStore, limits ports.Attachme
 		part := ports.AttachmentPart{Name: f.Name, MediaType: mediaType, Size: size, Kind: kind}
 		switch kind {
 		case ports.AttachmentImage:
-			if err := checkImage(f.Name, f.Data); err != nil {
+			w, h, err := checkImage(f.Name, f.Data)
+			if err != nil {
 				return nil, err
 			}
+			part.Width, part.Height = w, h
 		case ports.AttachmentText:
 			text, ok := DecodeText(f.Data, mediaType)
 			if !ok {
 				// A UTF-16 byte order mark before binary content.
 				return nil, refuse(errcode.AttachmentBinary, "name", f.Name)
 			}
-			part.Lines = CountLines(text)
+			part.Lines, part.TextBytes = CountLines(text), int64(len(text))
 		default:
 		}
 		parts = append(parts, part)
@@ -189,19 +191,28 @@ func CheckMessage(limits ports.AttachmentLimits, parts []ports.AttachmentPart) e
 }
 
 // checkImage reads the header of an image: a decompression bomb or a
-// corrupt file is refused at once, not when the message is sent.
-func checkImage(name string, data []byte) error {
-	_, _, err := imageprep.Check(data)
+// corrupt file is refused at once, not when the message is sent. It
+// returns its size as displayed: a JPEG turned a quarter by its EXIF
+// orientation swaps its sides.
+func checkImage(name string, data []byte) (width, height int, err error) {
+	width, height, err = imageprep.Check(data)
 	var tooLarge *imageprep.TooLargeError
 	switch {
 	case errors.As(err, &tooLarge):
-		return refuse(errcode.AttachmentImageTooLarge, "name", name,
+		return 0, 0, refuse(errcode.AttachmentImageTooLarge, "name", name,
 			"width", strconv.Itoa(tooLarge.Width), "height", strconv.Itoa(tooLarge.Height))
 	case err != nil:
-		return refuse(errcode.AttachmentImageUnreadable, "name", name)
+		return 0, 0, refuse(errcode.AttachmentImageUnreadable, "name", name)
 	}
-	return nil
+	if imageprep.Orientation(data) >= quarterTurned {
+		width, height = height, width
+	}
+	return width, height, nil
 }
+
+// quarterTurned is the first EXIF orientation that turns an image a
+// quarter (5 to 8): its sides swap once oriented.
+const quarterTurned = 5
 
 // refuse is a refusal with its error code and parameters.
 func refuse(code errcode.Code, params ...string) error {

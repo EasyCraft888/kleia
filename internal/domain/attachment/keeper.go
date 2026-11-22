@@ -133,7 +133,7 @@ func (k *Keeper) Register(ctx context.Context, files ...File) ([]ports.Attachmen
 	if err := checkFiles(limits, files); err != nil {
 		return nil, err
 	}
-	pages, err := k.inspect(ctx, limits, files)
+	docs, err := k.inspect(ctx, limits, files)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +144,12 @@ func (k *Keeper) Register(ctx context.Context, files ...File) ([]ports.Attachmen
 		return nil, err
 	}
 	for i, p := range parts {
-		p.Pages = pages[i]
+		if docs[i].pages > 0 {
+			p.Pages = docs[i].pages
+		}
+		if docs[i].textBytes > 0 {
+			p.TextBytes = docs[i].textBytes
+		}
 		parts[i] = p
 		h := k.held[p.ID]
 		if h == nil {
@@ -254,6 +259,29 @@ func (k *Keeper) Claim(refs []ports.AttachmentRef) ([]ports.AttachmentPart, erro
 	if err := CheckMessage(k.limits(), parts); err != nil {
 		undo()
 		return nil, err
+	}
+	return parts, nil
+}
+
+// Peek returns the parts of registered attachments as Claim would, with
+// the user's choice for a text over the budget, without claiming them: the
+// composer estimates the message to come (E17-15). An id or a name
+// registered by no one is attachment.not_found; a summary not made yet is
+// attachment.summary_missing.
+func (k *Keeper) Peek(refs []ports.AttachmentRef) ([]ports.AttachmentPart, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	parts := make([]ports.AttachmentPart, 0, len(refs))
+	for _, ref := range refs {
+		h, err := k.registered(ref)
+		if err != nil {
+			return nil, err
+		}
+		part, err := h.chosen(ref)
+		if err != nil {
+			return nil, err
+		}
+		parts = append(parts, part)
 	}
 	return parts, nil
 }

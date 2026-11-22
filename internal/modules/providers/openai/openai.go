@@ -91,9 +91,12 @@ func (a *Adapter) Capabilities() ports.Capabilities {
 const MaxImageSide = 2048
 
 // DefaultCapabilities are the capabilities of a model whose server reports
-// nothing: tools, no native attachment, a window of DefaultContextWindow.
+// nothing: tools, no native attachment, a window of DefaultContextWindow,
+// images counted by the OpenAI rule (tiles; E17-15). A server that reports
+// its models (LM Studio, Ollama, OpenRouter) gets no rule: its images are
+// counted by the default one.
 func DefaultCapabilities() ports.Capabilities {
-	return ports.Capabilities{Tools: true, ContextWindow: DefaultContextWindow, MaxImageSide: MaxImageSide}
+	return ports.Capabilities{Tools: true, ContextWindow: DefaultContextWindow, MaxImageSide: MaxImageSide, ImageTokens: ports.ImageTokensTiles}
 }
 
 // Complete implémente ports.LLM.

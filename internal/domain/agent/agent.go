@@ -285,7 +285,11 @@ func (a *Agent) summarize(ctx context.Context, conv *ports.Conversation) error {
 	if a.sum == nil {
 		return nil
 	}
-	if _, err := a.sum.Maybe(ctx, conv, a.cfg.System); err != nil && ctx.Err() != nil {
+	var tools []ports.ToolSpec
+	if a.tools != nil && a.llm.Capabilities().Tools {
+		tools = a.tools.Tools()
+	}
+	if _, err := a.sum.Maybe(ctx, conv, a.cfg.System, tools...); err != nil && ctx.Err() != nil {
 		return fmt.Errorf("agent : %w", ctx.Err())
 	}
 	return nil

@@ -154,7 +154,7 @@ func (k *Keeper) keepSummary(ctx context.Context, ref ports.AttachmentRef, sum S
 	if err != nil {
 		return ports.AttachmentDerived{}, fmt.Errorf("attachment: %w", err)
 	}
-	d := ports.AttachmentDerived{Mode: ports.DerivedSummary, ID: id, Chunks: sum.Chunks}
+	d := ports.AttachmentDerived{Mode: ports.DerivedSummary, ID: id, Chunks: sum.Chunks, Bytes: int64(len(sum.Text))}
 	h := k.held[ref.ID]
 	if h != nil && h.summary == nil {
 		h.summary = &d

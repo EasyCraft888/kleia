@@ -57,6 +57,14 @@ func ReadDocument(ctx context.Context, x ports.TextExtractor, limits ports.Attac
 	if err != nil {
 		return Document{}, extractionFailure(ctx, p.Kind, p.Name, err)
 	}
+	return fromExtracted(limits, p, extracted)
+}
+
+// fromExtracted is the document a model reads of the extracted text of a
+// PDF or an Office file p: the Markdown of an Office file, its sheets cut
+// for a spreadsheet; the pages of a PDF after their markers, none with text
+// attachment.no_text_layer.
+func fromExtracted(limits ports.AttachmentLimits, p ports.AttachmentPart, extracted ports.ExtractedText) (Document, error) {
 	if p.Kind == ports.AttachmentOffice {
 		if !IsSpreadsheet(p.MediaType) {
 			return Document{Text: extracted.Text}, nil
@@ -127,19 +135,27 @@ func WithTextExtractor(x ports.TextExtractor) KeeperOption {
 	return func(k *Keeper) { k.extractor = x }
 }
 
+// inspected is what inspect reads of a document: its page count, and the
+// length of the text a model reads of it (page markers included for a PDF,
+// sheets cut for a spreadsheet); zero: not a document, or unknown.
+type inspected struct {
+	pages     int
+	textBytes int64
+}
+
 // inspect opens the documents among files, before anything is stored, and
-// returns the page count of each file (zero: not a PDF, or unknown). A
-// document protected by a password is attachment.encrypted, a PDF over the
-// page limit attachment.too_many_pages. A PDF the extractor cannot read is
-// kept, its page count unknown: a model that reads PDFs natively may still
-// read it; for one that does not, sending it fails with
+// returns the page count and the text length of each file. A document
+// protected by a password is attachment.encrypted, a PDF over the page
+// limit attachment.too_many_pages. A PDF the extractor cannot read is kept,
+// its page count unknown: a model that reads PDFs natively may still read
+// it; for one that does not, sending it fails with
 // attachment.document_unreadable. An Office document the extractor cannot
-// read is refused at once, attachment.office_unreadable: no model reads
-// one natively (E17-11).
-func (k *Keeper) inspect(ctx context.Context, limits ports.AttachmentLimits, files []File) ([]int, error) {
-	pages := make([]int, len(files))
+// read is refused at once, attachment.office_unreadable: no model reads one
+// natively (E17-11).
+func (k *Keeper) inspect(ctx context.Context, limits ports.AttachmentLimits, files []File) ([]inspected, error) {
+	out := make([]inspected, len(files))
 	if k.extractor == nil {
-		return pages, nil
+		return out, nil
 	}
 	limits = withDefaults(limits)
 	for i, f := range files {
@@ -155,11 +171,17 @@ func (k *Keeper) inspect(ctx context.Context, limits ports.AttachmentLimits, fil
 			}
 			return nil, failure
 		}
-		pages[i] = len(extracted.Pages)
-		if pages[i] > limits.MaxPDFPages {
+		pages := len(extracted.Pages)
+		if pages > limits.MaxPDFPages {
 			return nil, refuse(errcode.AttachmentTooManyPages, "name", f.Name,
-				"pages", strconv.Itoa(pages[i]), "limit", strconv.Itoa(limits.MaxPDFPages))
+				"pages", strconv.Itoa(pages), "limit", strconv.Itoa(limits.MaxPDFPages))
+		}
+		out[i] = inspected{pages: pages}
+		// The text a model reads, as ReadDocument gives it: it estimates the
+		// tokens of the file (E17-15).
+		if doc, err := fromExtracted(limits, ports.AttachmentPart{Name: f.Name, MediaType: mediaType, Kind: kind}, extracted); err == nil {
+			out[i].textBytes = int64(len(doc.Text))
 		}
 	}
-	return pages, nil
+	return out, nil
 }

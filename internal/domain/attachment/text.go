@@ -25,8 +25,11 @@ const (
 	mediaUTF16BE     = "text/plain; charset=utf-16be"
 )
 
-// charsPerToken is the rough estimate of the text a token holds.
-const charsPerToken = 4
+// CharsPerToken is the rough estimate of the text a token holds, in
+// bytes: every estimate of the tokens of a text uses it (E17-15).
+const CharsPerToken = 4
+
+const charsPerToken = CharsPerToken
 
 // contextShare is the share of a model's context window one text
 // attachment may take: the rest is headroom for the conversation, the
@@ -224,7 +227,7 @@ func CheckText(text string, budget int64) (Overflow, bool) {
 // kept as it is, a head gets the lines it keeps. Over the budget with no
 // choice, it is attachment.over_budget: the user chooses before sending.
 func Settle(p ports.AttachmentPart, text string, budget int64) (ports.AttachmentPart, error) {
-	p.Lines = CountLines(text)
+	p.Lines, p.TextBytes = CountLines(text), int64(len(text))
 	over, isOver := CheckText(text, budget)
 	switch {
 	case p.Derived != nil && p.Derived.Mode == ports.DerivedSummary:

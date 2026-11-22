@@ -32,6 +32,11 @@ type storedPart struct {
 	DurationMs int64 `json:"durationMs,omitempty"`
 	// Lines is the line count of a text attachment.
 	Lines int `json:"lines,omitempty"`
+	// Width and Height are the size of an image, TextBytes the length of
+	// the text of a document: they estimate their tokens (E17-15).
+	Width     int   `json:"width,omitempty"`
+	Height    int   `json:"height,omitempty"`
+	TextBytes int64 `json:"textBytes,omitempty"`
 	// Derived is what the model reads of a text attachment over the text
 	// budget; its id is a blob of the attachment store too.
 	Derived *storedDerived `json:"derived,omitempty"`
@@ -53,6 +58,7 @@ type storedDerived struct {
 	ID     string `json:"id,omitempty"`
 	Chunks int    `json:"chunks,omitempty"`
 	Lines  int    `json:"lines,omitempty"`
+	Bytes  int64  `json:"bytes,omitempty"`
 }
 
 const (
@@ -148,6 +154,7 @@ func storedAttachment(p ports.AttachmentPart) storedPart {
 		Type: partAttachment, ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: string(p.Kind),
 		Pages: p.Pages, DurationMs: p.Duration.Milliseconds(), Lines: p.Lines, Derived: storedDerivedOf(p.Derived),
 		Sheets: storedSheets(p.Sheets),
+		Width:  p.Width, Height: p.Height, TextBytes: p.TextBytes,
 	}
 }
 
@@ -177,14 +184,14 @@ func storedDerivedOf(d *ports.AttachmentDerived) *storedDerived {
 	if d == nil {
 		return nil
 	}
-	return &storedDerived{Mode: string(d.Mode), ID: d.ID, Chunks: d.Chunks, Lines: d.Lines}
+	return &storedDerived{Mode: string(d.Mode), ID: d.ID, Chunks: d.Chunks, Lines: d.Lines, Bytes: d.Bytes}
 }
 
 func (d *storedDerived) derived() *ports.AttachmentDerived {
 	if d == nil {
 		return nil
 	}
-	return &ports.AttachmentDerived{Mode: ports.DerivedMode(d.Mode), ID: d.ID, Chunks: d.Chunks, Lines: d.Lines}
+	return &ports.AttachmentDerived{Mode: ports.DerivedMode(d.Mode), ID: d.ID, Chunks: d.Chunks, Lines: d.Lines, Bytes: d.Bytes}
 }
 
 func (p storedPart) attachment() ports.AttachmentPart {
@@ -192,5 +199,6 @@ func (p storedPart) attachment() ports.AttachmentPart {
 		ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: ports.AttachmentKind(p.Kind),
 		Pages: p.Pages, Duration: time.Duration(p.DurationMs) * time.Millisecond, Lines: p.Lines, Derived: p.Derived.derived(),
 		Sheets: sheetCuts(p.Sheets),
+		Width:  p.Width, Height: p.Height, TextBytes: p.TextBytes,
 	}
 }

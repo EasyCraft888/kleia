@@ -656,6 +656,57 @@ name, one `## Slide n[: <title>]` section per slide, speaker notes after a
 `tools/anydoc-wasm/vendor/anydoc` (ignored by git and excluded from the
 crate's workspace), applies the patch, then builds.
 
+### Estimating a message
+
+One estimator counts the tokens of attachments, everywhere Kleia counts
+them (E17-15): `attachment.Estimator{Caps, Limits}`, in the domain, from
+the metadata of a part only. `Add` records the size of an image as
+displayed (`AttachmentPart.Width`, `Height`, its EXIF orientation applied)
+and the length of a decoded text (`TextBytes`); the Keeper records the
+length of the text a model reads of a PDF or an Office document (as
+`ReadDocument` gives it: page markers included, sheets cut) when it
+inspects it, so an office chip counts its text, not the size of its zip; `Settle` again when a document is sent, and a summary its length
+(`AttachmentDerived.Bytes`); the SQLite codec keeps them with the part. An
+image counts by the rule of the provider, `Capabilities.ImageTokens`, on
+its size once prepared (`imageprep.PreparedSize`, the model's
+`MaxImageSide`, then to `Capabilities.MaxImagePixels`, the pixel count a
+provider downscales to before counting, about 1.15 MP for Anthropic):
+`ports.ImageTokensArea` (width × height / 750, Anthropic, and any provider
+that sets no rule) or `ports.ImageTokensTiles` (85 + 170
+per 512-pixel tile, fitted in 2048 and the short side brought down to 768:
+the OpenAI-compatible adapter when its server reports nothing). A PDF the
+model reads natively, within its `MaxPDFPages` and `MaxPDFBytes`, counts
+`attachment.PDFPageTokens` (1,500) a page plus its text; over them it is
+sent, and counted, as text; any document read as text, its text (or its summary) within the
+text budget, at `attachment.CharsPerToken`. A size or a length unknown, in
+a message saved earlier, falls back on the size of the file.
+`summary.Estimate(msgs, est)` counts the messages with it, for the
+conversation summary and for the composer, and `summary.Overhead` the
+system prompt and the tools sent (none to a model without tools): the
+summary's threshold (`Summarizer.Maybe(ctx, conv, system, tools...)`, the
+attachment limits in `summary.Config.Limits`) counts what the composer
+counts. Summing the images and the native PDFs of one request in a single
+request budget is not done yet.
+
+`session.Manager.EstimateMessage(conv, text, refs)` estimates a message to
+come with the model of the conversation: the registered attachments are
+read with the user's choices (`Keeper.Peek`, as `Claim` does, without
+claiming them), the conversation as the model reads it (`summary.Context`,
+after its summary), its input cost from the price grid (`Usage.Price`, the
+message alone: the output is unknown before sending), and the window of the
+model. `ChatService.EstimateMessage(id, text, refs)` returns
+`wails.MessageEstimate{tokens, attachments[{id, name, tokens}],
+contextTokens, window, exceedsWindow, cost, priced, local, currency}`;
+`exceedsWindow` is set when the context and the message are over a known
+window, and never blocks the send; the composer hides the warning while an
+answer streams, in a polite live region that stays mounted. The composer asks again, 300 ms after
+the message, its refs or the selected model (its identity,
+`useModelSelection`) last changed (`useEstimate`, which keeps only the
+answer to its last request and forgets the estimate of a message emptied), shows each
+attachment's tokens on its chip and the total, with the cost of a priced
+remote model, in the metadata style of the usage line (E7-14), which keeps
+the provider's counts.
+
 ### Attachments in the thread
 
 `Open` tells, per attachment, whether its bytes are still stored

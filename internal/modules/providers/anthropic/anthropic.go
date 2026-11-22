@@ -81,7 +81,13 @@ var contextWindows = map[string]int{
 // image is downscaled by the API, at the same token cost);
 // MaxRequestImageBytes keeps the images of a request well under the
 // 32 MB of a whole request.
+//
+// MaxImagePixels: Anthropic's vision guide says an image over about 1.15
+// megapixels (about 1,600 tokens) is downscaled before it is counted
+// (1092×1092 at 1:1, 1568×735 at 1:2); the estimate of an image takes it
+// into account (E17-15).
 const (
+	MaxImagePixels       = 1_150_000
 	MaxImageBytes        = 5 << 20
 	MaxImages            = 100
 	MaxImageSide         = 1568
@@ -107,7 +113,7 @@ func ModelCapabilities(model string) ports.Capabilities {
 		Tools: true, Images: true, PDF: true,
 		MaxImageBytes: MaxImageBytes, MaxImages: MaxImages, MaxImageSide: MaxImageSide,
 		MaxRequestImageBytes: MaxRequestImageBytes, MaxPDFPages: MaxPDFPages, MaxPDFBytes: MaxPDFBytes,
-		ContextWindow: window,
+		ImageTokens: ports.ImageTokensArea, MaxImagePixels: MaxImagePixels, ContextWindow: window,
 	}
 }
 

@@ -1,25 +1,36 @@
 import { useEffect, useState } from 'react'
-import { modelReads, onConversationSaved } from '../api/chat'
+import { onConversationSaved, selectedModel } from '../api/chat'
+
+/** The selected model, as the composer needs it; both undefined while unknown. */
+export interface ModelSelection {
+  /** Kinds the model reads natively. */
+  reads: readonly string[] | undefined
+  /** Its identity, "provider/model" (E17-15). */
+  model: string | undefined
+}
+
+const UNKNOWN: ModelSelection = { reads: undefined, model: undefined }
 
 /**
- * Kinds the selected model of the conversation reads natively, refreshed
- * when the conversation or its model changes; undefined while unknown.
+ * The selected model of the conversation: the kinds it reads natively and
+ * its identity, refreshed when the conversation or its model changes;
+ * undefined while unknown.
  */
-export function useModelReads(conversationId: string | undefined): readonly string[] | undefined {
-  const [reads, setReads] = useState<readonly string[] | undefined>(undefined)
+export function useModelSelection(conversationId: string | undefined): ModelSelection {
+  const [selection, setSelection] = useState<ModelSelection>(UNKNOWN)
   useEffect(() => {
     let active = true
     const load = () => {
-      modelReads(conversationId)
-        .then((r) => {
+      selectedModel(conversationId)
+        .then((m) => {
           if (active) {
-            setReads(r)
+            setSelection(m === undefined ? UNKNOWN : { reads: m.reads, model: m.key })
           }
         })
         .catch(() => {
           // Unknown: no capability warning; the send still checks.
           if (active) {
-            setReads(undefined)
+            setSelection(UNKNOWN)
           }
         })
     }
@@ -30,5 +41,13 @@ export function useModelReads(conversationId: string | undefined): readonly stri
       off()
     }
   }, [conversationId])
-  return reads
+  return selection
+}
+
+/**
+ * Kinds the selected model of the conversation reads natively, refreshed
+ * when the conversation or its model changes; undefined while unknown.
+ */
+export function useModelReads(conversationId: string | undefined): readonly string[] | undefined {
+  return useModelSelection(conversationId).reads
 }

@@ -205,6 +205,15 @@
       "calls_other": "{{count}} model calls",
       "call": "Call {{n}}: {{line}}"
     },
+    "estimate": {
+      "tokens_one": "≈ {{tokens}} token",
+      "tokens_other": "≈ {{tokens}} tokens",
+      "withCost": "{{tokens}} · {{cost}}",
+      "cost": "≈ {{amount}}",
+      "costBelow": "< {{amount}}",
+      "hint": "Approximate, computed by Kleia before sending; the usage under the answer gives the provider's real counts. The cost is the estimated input cost of this message alone: the conversation sent with it and the answer are billed too.",
+      "exceedsWindow": "This message may exceed the model's context window"
+    },
     "attachments": {
       "attach": "Attach files",
       "dropHere": "Drop files to attach them",

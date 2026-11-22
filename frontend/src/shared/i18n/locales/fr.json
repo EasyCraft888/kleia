@@ -205,6 +205,15 @@
       "calls_other": "{{count}} appels au modèle",
       "call": "Appel {{n}} : {{line}}"
     },
+    "estimate": {
+      "tokens_one": "≈ {{tokens}} token",
+      "tokens_other": "≈ {{tokens}} tokens",
+      "withCost": "{{tokens}} · {{cost}}",
+      "cost": "≈ {{amount}}",
+      "costBelow": "< {{amount}}",
+      "hint": "Approximation calculée par Kleia avant l'envoi ; la consommation sous la réponse donne les chiffres réels du fournisseur. Le coût est le coût d'entrée estimé de ce seul message : la conversation envoyée avec lui et la réponse sont facturées en plus.",
+      "exceedsWindow": "Ce message risque de dépasser la fenêtre de contexte du modèle"
+    },
     "attachments": {
       "attach": "Joindre des fichiers",
       "dropHere": "Déposez les fichiers pour les joindre",

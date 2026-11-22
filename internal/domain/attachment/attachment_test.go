@@ -84,7 +84,7 @@ func TestAdd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := ports.AttachmentPart{ID: "# Notes", Name: "notes.md", MediaType: "text/plain; charset=utf-8", Size: 7, Kind: ports.AttachmentText, Lines: 1}
+	want := ports.AttachmentPart{ID: "# Notes", Name: "notes.md", MediaType: "text/plain; charset=utf-8", Size: 7, Kind: ports.AttachmentText, Lines: 1, TextBytes: 7}
 	if len(parts) != 1 || !reflect.DeepEqual(parts[0], want) {
 		t.Errorf("parts %+v", parts)
 	}

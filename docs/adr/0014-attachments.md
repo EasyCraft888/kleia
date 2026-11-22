@@ -35,7 +35,12 @@ written to a temporary file then renamed: it is whole or absent.
 
 The message keeps a `ports.AttachmentPart`, metadata only: the id (the
 hash), the original file name (for display), the media type, the size and a
-kind (`image`, `text`, `pdf`, `office`, `audio`, `video`). The SQLite codec
+kind (`image`, `text`, `pdf`, `office`, `audio`, `video`), and what Kleia
+measured of the content: the page count of a document, the line count of a
+text, the duration of a recording, and, to estimate its tokens (E17-15), the
+pixel size of an image (`width`, `height`, as displayed), the length of the
+text a model reads of a document (`textBytes`) and the length of a summary
+(`derived.bytes`). The SQLite codec
 stores it as such; a message saved earlier with an inline `ImagePart` still
 loads. The store is a port, `ports.AttachmentStore` (`Put`, `Get`, `Delete`, `List`),
 byte-level: it knows nothing of messages.

@@ -4,7 +4,7 @@ import { ErrorMessage, useErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { useChat } from '../model/useChat'
 import { useFileDrag } from '../model/useFileDrag'
-import { useModelReads } from '../model/useModelReads'
+import { useModelSelection } from '../model/useModelReads'
 import { resultView, type ResultViews } from '../model/resultViews'
 import { progress } from '../model/thread'
 import { AssistantTurn } from './AssistantTurn'
@@ -47,7 +47,7 @@ export function ChatView({
   const message = useErrorMessage()
   const { thread, failure, send, cancel, scope } = useChat(conversationId, createConversation, onConversationCreated)
   const questions = useQuestions(conversationId)
-  const reads = useModelReads(conversationId)
+  const { reads, model } = useModelSelection(conversationId)
   const dragging = useFileDrag()
   const end = useRef<HTMLDivElement>(null)
   const last = thread.turns.at(-1)
@@ -140,6 +140,7 @@ export function ChatView({
           progress={label}
           scope={scope}
           modelReads={reads}
+          model={model}
           conversationId={conversationId}
           refusal={failure}
           onSend={send}

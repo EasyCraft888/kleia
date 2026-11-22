@@ -185,6 +185,23 @@ contains no selectable text" for a scanned PDF and a model that only reads
 the text of PDFs. **Send** stays disabled until you remove that
 file or choose another model.
 
+Before you send, Kleia estimates what the message will weigh with the
+selected model. Each chip shows the tokens of its file, for example
+"≈ 1,200 tokens", and the bar under the field shows the total of the
+message, with its estimated cost for a paid model: "≈ 3,400 tokens ·
+≈ $0.01" ("< $0.01" below a cent). The estimate follows the message as you
+write it, the files you attach or remove, your choice on a file too long to
+send whole, and the model you select. It is approximate: an image counts by
+the rule of the model's provider on its size once shrunk for the model, a
+text or the text of a document by its length (or the length of its summary
+or of the part sent), a PDF the model reads itself by its pages. The cost is
+the input cost of this message alone: the conversation sent with it and the
+answer are billed too. A local model, or one missing from the price grid,
+shows no cost. The usage under each answer still gives the real counts of
+the provider. When the message and the conversation may not fit in what the
+model can read at once (its context window), a warning reads "This message
+may exceed the model's context window"; you can still send it.
+
 Once sent, a message shows its attachments above its text. Images appear as
 thumbnails: click one (or reach it with Tab and press Enter) to see the full
 image, with its name; **Previous image** and **Next image**, or the Left and

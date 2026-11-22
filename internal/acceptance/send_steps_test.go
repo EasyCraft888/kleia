@@ -831,4 +831,5 @@ func initSend(sc *godog.ScenarioContext) {
 	textSteps(sc, func() *sendWorld { return w })
 	pdfSteps(sc, func() *sendWorld { return w })
 	officeSteps(sc, func() *sendWorld { return w })
+	budgetSteps(sc, func() *sendWorld { return w })
 }

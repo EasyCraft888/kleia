@@ -172,3 +172,28 @@ func TestAnOfficeDocumentIsInspectedWhenRegistered(t *testing.T) {
 		t.Error("the row limit has a default")
 	}
 }
+
+// The text a model reads of an Office document is measured when it is
+// attached, its sheets cut: its tokens are estimated by its text, not by the
+// size of its zip (E17-15).
+func TestAnOfficeDocumentIsMeasuredByTheTextAModelReads(t *testing.T) {
+	ctx := context.Background()
+	sheet := "## S\n\n| A |\n| --- |\n" + strings.Repeat("| row of the sheet |\n", 40)
+	x := &scriptedExtractor{text: ports.ExtractedText{Text: sheet}}
+	limits := ports.AttachmentLimits{MaxSheetRows: 1}
+	k := attachment.NewKeeper(newMemConvs(), newLockedBlobs(time.Now()), func() ports.AttachmentLimits { return limits },
+		attachment.WithTextExtractor(x))
+	data := zipped(t, "[Content_Types].xml", "spreadsheetml.sheet.main")
+	parts, err := k.Register(ctx, attachment.File{Name: "s.xlsx", Data: data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := attachment.ReadDocument(ctx, x, limits, parts[0], data)
+	if err != nil || len(doc.Text) >= len(sheet) || parts[0].TextBytes != int64(len(doc.Text)) {
+		t.Fatalf("text bytes %d, want %d (%v)", parts[0].TextBytes, len(doc.Text), err)
+	}
+	est := attachment.Estimator{Caps: ports.Capabilities{ContextWindow: 200_000}}
+	if got := est.Tokens(parts[0]); got != attachment.TextTokens(int64(len(doc.Text))) {
+		t.Errorf("estimated %d tokens", got)
+	}
+}

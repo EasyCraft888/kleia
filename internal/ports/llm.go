@@ -133,6 +133,14 @@ type AttachmentPart struct {
 	Duration time.Duration
 	// Lines is the line count of a text file, once decoded; zero: unknown.
 	Lines int
+	// Width and Height are the pixel size of an image, as displayed (its
+	// EXIF orientation applied); zero: unknown. They estimate its tokens
+	// (E17-15).
+	Width, Height int
+	// TextBytes is the length of the text a model reads of a document read
+	// as text, decoded or extracted (page markers included), before any
+	// budget; zero: unknown. It estimates its tokens (E17-15).
+	TextBytes int64
 	// Derived is what the model reads in place of a text over the text
 	// budget, as the user chose it (E17-9); nil: the content itself.
 	Derived *AttachmentDerived
@@ -160,6 +168,8 @@ type AttachmentDerived struct {
 	Chunks int
 	// Lines is the number of lines of the head the model reads.
 	Lines int
+	// Bytes is the length of a summary; zero: unknown (E17-15).
+	Bytes int64
 }
 
 // DerivedMode is the form a text over the text budget takes.
@@ -287,10 +297,31 @@ type Capabilities struct {
 	// MaxPDFPages and MaxPDFBytes are what the PDFs of one request may add
 	// up to, read natively: their pages, and their size before encoding;
 	// zero: no limit. The PDFs over them are read as extracted text.
-	MaxPDFPages   int
-	MaxPDFBytes   int64
-	ContextWindow int
+	MaxPDFPages int
+	MaxPDFBytes int64
+	// ImageTokens is how the provider counts the input tokens of an image;
+	// empty: unknown, counted as ImageTokensArea (E17-15).
+	ImageTokens ImageTokenRule
+	// MaxImagePixels is the pixel count the provider downscales a larger
+	// image to before counting it; zero: none. It only estimates tokens:
+	// Kleia does not downscale to it (E17-15).
+	MaxImagePixels int
+	ContextWindow  int
 }
+
+// ImageTokenRule is the rule by which a provider counts the input tokens of
+// an image, from its size once prepared (attachment.ImageTokens).
+type ImageTokenRule string
+
+// The image token rules.
+const (
+	// ImageTokensArea: width × height / 750 (Anthropic).
+	ImageTokensArea ImageTokenRule = "area"
+	// ImageTokensTiles: 85 + 170 per tile of 512×512, once fitted in
+	// 2048×2048 and its short side brought down to 768 (OpenAI, high
+	// detail).
+	ImageTokensTiles ImageTokenRule = "tiles"
+)
 
 // Reads tells whether the model reads an attachment kind natively. Only
 // images and PDF documents can be read natively today; every other kind is

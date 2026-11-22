@@ -115,14 +115,30 @@ func TestDeleteOnClosedStore(t *testing.T) {
 // A text sent over the budget keeps its line count and how it reached the
 // model; a summary's blob is referenced like the bytes, and orphaned with
 // its conversation.
+func TestAttachmentsSavedBeforeTheirMeasurementsDecodeToZero(t *testing.T) {
+	// The shape of an attachment saved before E17-15.
+	raw := `[{"type":"attachment","id":"a","name":"a.jpg","mediaType":"image/jpeg","size":900,"kind":"image"},` +
+		`{"type":"attachment","id":"b","name":"b.log","kind":"text","lines":3,"derived":{"mode":"summary","id":"sum","chunks":1}}]`
+	got, err := decodeParts([]byte(raw))
+	if err != nil || len(got) != 2 {
+		t.Fatalf("parts %+v (%v)", got, err)
+	}
+	img, doc := got[0].(ports.AttachmentPart), got[1].(ports.AttachmentPart)
+	if img.Width != 0 || img.Height != 0 || img.TextBytes != 0 || doc.TextBytes != 0 || doc.Derived == nil || doc.Derived.Bytes != 0 {
+		t.Errorf("parts %+v, %+v", img, doc)
+	}
+}
+
 func TestDerivedAttachments(t *testing.T) {
 	want := []ports.Part{
 		ports.AttachmentPart{ID: "a", Name: "a.log", Kind: ports.AttachmentText, Lines: 300,
 			Derived: &ports.AttachmentDerived{Mode: ports.DerivedTruncated, Lines: 102}},
-		ports.AttachmentPart{ID: "b", Name: "b.log", Kind: ports.AttachmentText, Lines: 1500,
-			Derived: &ports.AttachmentDerived{Mode: ports.DerivedSummary, ID: "sum", Chunks: 8}},
-		ports.AttachmentPart{ID: "c", Name: "c.xlsx", Kind: ports.AttachmentOffice,
+		ports.AttachmentPart{ID: "b", Name: "b.log", Kind: ports.AttachmentText, Lines: 1500, TextBytes: 48213,
+			Derived: &ports.AttachmentDerived{Mode: ports.DerivedSummary, ID: "sum", Chunks: 8, Bytes: 1840}},
+		ports.AttachmentPart{ID: "c", Name: "c.xlsx", Kind: ports.AttachmentOffice, TextBytes: 91000,
 			Sheets: []ports.SheetCut{{Sheet: "Sales", Shown: 1000, Total: 5000}}},
+		// The measurements that estimate the tokens (E17-15).
+		ports.AttachmentPart{ID: "d", Name: "d.jpg", Kind: ports.AttachmentImage, Width: 4032, Height: 3024},
 	}
 	raw, err := encodeParts(want)
 	if err != nil {
@@ -146,12 +162,16 @@ func TestDerivedAttachments(t *testing.T) {
 	}
 	ids, err := s.AttachmentIDs(ctx)
 	slices.Sort(ids)
-	if err != nil || !slices.Equal(ids, []string{"a", "b", "c", "sum"}) {
+	if err != nil || !slices.Equal(ids, []string{"a", "b", "c", "d", "sum"}) {
 		t.Errorf("ids %v, %v", ids, err)
+	}
+	loaded, err := s.Load(ctx, "c")
+	if err != nil || len(loaded.Messages) != 1 || !reflect.DeepEqual(loaded.Messages[0].Parts, want) {
+		t.Fatalf("loaded %+v, want %+v (%v)", loaded.Messages, want, err)
 	}
 	orphans, err := s.Delete(ctx, "c")
 	slices.Sort(orphans)
-	if err != nil || !slices.Equal(orphans, []string{"a", "b", "c", "sum"}) {
+	if err != nil || !slices.Equal(orphans, []string{"a", "b", "c", "d", "sum"}) {
 		t.Errorf("orphans %v, %v", orphans, err)
 	}
 }

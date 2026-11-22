@@ -6,12 +6,13 @@ import type {
   AttachmentRef,
   AttachResult,
   ChatState,
+  MessageEstimate,
   SummaryEstimate,
 } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import { Code } from '@/bindings/github.com/easycraft/kleia/internal/errcode/models'
 import * as ModelService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice'
 
-export type { AgentEvent, AttachmentInfo, AttachmentRef, AttachResult, ChatState, SummaryEstimate }
+export type { AgentEvent, AttachmentInfo, AttachmentRef, AttachResult, ChatState, MessageEstimate, SummaryEstimate }
 
 export async function openChat(id: string): Promise<ChatState> {
   return ChatService.Open(id)
@@ -78,6 +79,17 @@ export async function removeAttachment(id: string, name: string): Promise<void> 
  */
 export async function estimateSummary(conversationId: string, id: string, name: string, selected = false): Promise<SummaryEstimate> {
   return ChatService.EstimateSummary(conversationId, id, name, selected)
+}
+
+/**
+ * Estimates the message being written with its registered attachments, as
+ * `sendMessage` would send them (E17-15), for the conversation ('' before its
+ * first message) and its model: the tokens of each attachment and of the
+ * message, its input cost, and whether it may exceed the context window.
+ * Nothing is sent.
+ */
+export async function estimateMessage(conversationId: string, text: string, attachments: AttachmentRef[]): Promise<MessageEstimate> {
+  return ChatService.EstimateMessage(conversationId, text, attachments)
 }
 
 /**
@@ -168,8 +180,22 @@ export function onPicking(listener: (picking: Picking) => void): () => void {
  * model.
  */
 export async function modelReads(conversationId: string | undefined): Promise<string[] | undefined> {
+  return (await selectedModel(conversationId))?.reads
+}
+
+/** The selected model of a conversation: its identity ("provider/model") and the kinds it reads natively. */
+export interface SelectedModel {
+  key: string
+  reads: string[]
+}
+
+/**
+ * The selected model of a conversation, as `modelReads`, with its identity:
+ * the composer estimates the message again when it changes (E17-15).
+ */
+export async function selectedModel(conversationId: string | undefined): Promise<SelectedModel | undefined> {
   const model = await ModelService.Selection(conversationId ?? '')
-  return model === null ? undefined : (model.capabilities.reads ?? [])
+  return model === null ? undefined : { key: `${model.provider}/${model.model}`, reads: model.capabilities.reads ?? [] }
 }
 
 /**

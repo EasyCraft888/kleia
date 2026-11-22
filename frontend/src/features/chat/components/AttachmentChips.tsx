@@ -8,8 +8,10 @@ import { truncateMiddle } from '@/shared/lib/text'
 import { Button } from '@/shared/ui/button'
 import { attachmentUrl } from '../api/chat'
 import { chipWarning, type Chip, type ChipWarning } from '../model/attachments'
+import { estimateKey } from '../model/useEstimate'
 import type { Attachment, TextOverflow } from '../model/thread'
 import { KIND_ICONS } from './kindIcons'
+import { useTokenCount } from './MessageEstimate'
 import { FOCUS_TARGET, OverflowAnnouncement, OverflowChoice } from './OverflowChoice'
 import { SheetNotes } from './SheetNotes'
 
@@ -50,6 +52,8 @@ interface ChipFrameProps {
   busy?: boolean
   icon: ReactNode
   detail?: ReactNode
+  /** The estimated tokens of the attachment (E17-15). */
+  estimate?: string | undefined
   message?: ReactNode
   onRemove?: () => void
   /**
@@ -80,7 +84,7 @@ function useStepFocus(phase: string | undefined) {
   return item
 }
 
-function ChipFrame({ name, flagged, busy = false, icon, detail, message, onRemove, phase, focusRemove = false }: ChipFrameProps) {
+function ChipFrame({ name, flagged, busy = false, icon, detail, estimate, message, onRemove, phase, focusRemove = false }: ChipFrameProps) {
   const { t } = useTranslation()
   const item = useStepFocus(phase)
   // No label on the item: its name, size and message are read as they are.
@@ -101,6 +105,7 @@ function ChipFrame({ name, flagged, busy = false, icon, detail, message, onRemov
           </span>
           {detail !== undefined && <span className="flex-none text-muted-foreground">{detail}</span>}
         </span>
+        {estimate !== undefined && <span className="font-mono text-[11px] text-muted-foreground">{estimate}</span>}
         {message !== undefined && <span className="text-primary">{message}</span>}
       </span>
       {onRemove !== undefined && (
@@ -168,10 +173,18 @@ function PasteAsText({ name, onClick }: { name: string; onClick: () => void }) {
   )
 }
 
-function ReadyChip({ chip, reads, actions }: { chip: Extract<Chip, { state: 'ready' }>; reads: readonly string[] | undefined; actions: ChipActions }) {
+interface ReadyChipProps {
+  chip: Extract<Chip, { state: 'ready' }>
+  reads: readonly string[] | undefined
+  tokens: number | undefined
+  actions: ChipActions
+}
+
+function ReadyChip({ chip, reads, tokens, actions }: ReadyChipProps) {
   const { attachment, summary, key } = chip
   const warning = chipWarning(attachment, reads)
   const detail = useDetail(attachment)
+  const tokenCount = useTokenCount()
   const remove = () => {
     actions.onRemove(key)
   }
@@ -239,6 +252,7 @@ function ReadyChip({ chip, reads, actions }: { chip: Extract<Chip, { state: 'rea
     flagged: warning !== undefined || choosing,
     icon: <Preview attachment={attachment} />,
     detail,
+    estimate: tokens === undefined ? undefined : tokenCount(tokens),
     message,
   }
   if (overflow !== undefined) {
@@ -251,7 +265,14 @@ function ReadyChip({ chip, reads, actions }: { chip: Extract<Chip, { state: 'rea
   return <ChipFrame {...frame} />
 }
 
-function ChipItem({ chip, reads, actions }: { chip: Chip; reads: readonly string[] | undefined; actions: ChipActions }) {
+interface ChipItemProps {
+  chip: Chip
+  reads: readonly string[] | undefined
+  estimates: ReadonlyMap<string, number>
+  actions: ChipActions
+}
+
+function ChipItem({ chip, reads, estimates, actions }: ChipItemProps) {
   const onRemove = () => {
     actions.onRemove(chip.key)
   }
@@ -276,7 +297,14 @@ function ChipItem({ chip, reads, actions }: { chip: Chip; reads: readonly string
         />
       )
     case 'ready':
-      return <ReadyChip chip={chip} reads={reads} actions={actions} />
+      return (
+        <ReadyChip
+          chip={chip}
+          reads={reads}
+          tokens={estimates.get(estimateKey(chip.attachment.id, chip.attachment.name))}
+          actions={actions}
+        />
+      )
   }
 }
 
@@ -284,15 +312,19 @@ export interface AttachmentChipsProps {
   chips: readonly Chip[]
   /** Kinds the selected model reads natively; undefined: unknown. */
   reads: readonly string[] | undefined
+  /** The estimated tokens of the attachments, by estimateKey (E17-15); none while unknown. */
+  estimates?: ReadonlyMap<string, number>
   actions: ChipActions
 }
+
+const NO_ESTIMATES: ReadonlyMap<string, number> = new Map()
 
 /**
  * The files of the message being written, above the text field: they wrap,
  * then scroll. A polite live region, always mounted, announces the files
  * being attached; a refusal is announced by its chip's alert.
  */
-export function AttachmentChips({ chips, reads, actions }: AttachmentChipsProps) {
+export function AttachmentChips({ chips, reads, estimates = NO_ESTIMATES, actions }: AttachmentChipsProps) {
   const { t } = useTranslation()
   const loading = chips.filter((c) => c.state === 'loading').length
   return (
@@ -306,7 +338,7 @@ export function AttachmentChips({ chips, reads, actions }: AttachmentChipsProps)
           className="flex max-h-[136px] flex-wrap gap-1.5 overflow-y-auto border-b p-2"
         >
           {chips.map((chip) => (
-            <ChipItem key={chip.key} chip={chip} reads={reads} actions={actions} />
+            <ChipItem key={chip.key} chip={chip} reads={reads} estimates={estimates} actions={actions} />
           ))}
         </ul>
       )}

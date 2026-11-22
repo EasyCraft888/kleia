@@ -33,6 +33,8 @@ func (h *held) Claim(refs []ports.AttachmentRef) ([]ports.AttachmentPart, error)
 	return out, nil
 }
 
+func (h *held) Peek(refs []ports.AttachmentRef) ([]ports.AttachmentPart, error) { return h.Claim(refs) }
+
 func (h *held) Release(_ context.Context, _ []ports.AttachmentRef, saved bool) {
 	h.released = append(h.released, saved)
 }

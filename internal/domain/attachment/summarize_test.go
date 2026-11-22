@@ -39,7 +39,7 @@ func TestSummarizeOnceAndClaimTheChoice(t *testing.T) {
 	}
 	calls := 0
 	d, err := k.Summarize(ctx, ref, summaryOf("summary", &calls))
-	want := ports.AttachmentDerived{Mode: ports.DerivedSummary, ID: "summary of a", Chunks: 2}
+	want := ports.AttachmentDerived{Mode: ports.DerivedSummary, ID: "summary of a", Chunks: 2, Bytes: 12}
 	if err != nil || d != want || !blobs.has("summary of a") {
 		t.Fatalf("summarize: %+v, %v", d, err)
 	}
@@ -246,5 +246,32 @@ func TestOnForget(t *testing.T) {
 	_ = k.Discard(ctx)
 	if fmt.Sprint(forgotten) != "[a b]" {
 		t.Errorf("forgotten %v", forgotten)
+	}
+}
+
+func TestPeekReadsTheChoicesWithoutClaiming(t *testing.T) {
+	ctx := context.Background()
+	k := attachment.NewKeeper(newMemConvs(), newLockedBlobs(time.Time{}), nil)
+	if _, err := k.Register(ctx, text("a.txt", "a")); err != nil {
+		t.Fatal(err)
+	}
+	summarized := ports.AttachmentRef{ID: "a", Name: "a.txt", Overflow: ports.OverflowSummarize}
+	if c := code(t, func() error { _, err := k.Peek([]ports.AttachmentRef{summarized}); return err }()); c.Code != errcode.AttachmentSummaryMissing {
+		t.Errorf("no summary: %v", c)
+	}
+	if c := code(t, func() error { _, err := k.Peek([]ports.AttachmentRef{{ID: "b", Name: "b.txt"}}); return err }()); c.Code != errcode.AttachmentNotFound {
+		t.Errorf("unknown: %v", c)
+	}
+	calls := 0
+	if _, err := k.Summarize(ctx, summarized, summaryOf("summary", &calls)); err != nil {
+		t.Fatal(err)
+	}
+	parts, err := k.Peek([]ports.AttachmentRef{summarized, {ID: "a", Name: "a.txt", Overflow: ports.OverflowTruncate}})
+	if err != nil || len(parts) != 2 || parts[0].Derived.Bytes != 12 || parts[1].Derived.Mode != ports.DerivedTruncated {
+		t.Fatalf("peek: %+v, %v", parts, err)
+	}
+	// Peeked twice, still claimable.
+	if _, err := k.Claim([]ports.AttachmentRef{summarized}); err != nil {
+		t.Errorf("claim after peek: %v", err)
 	}
 }

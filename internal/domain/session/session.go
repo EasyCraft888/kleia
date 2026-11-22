@@ -64,6 +64,9 @@ type Attachments interface {
 	// under its file name, checked against the limits; an id or a name
 	// registered by no one is attachment.not_found.
 	Claim(refs []ports.AttachmentRef) ([]ports.AttachmentPart, error)
+	// Peek returns them as Claim does, without claiming them: a message
+	// to come is estimated (E17-15).
+	Peek(refs []ports.AttachmentRef) ([]ports.AttachmentPart, error)
 	// Release ends a Claim; saved: the message referencing them is saved.
 	Release(ctx context.Context, refs []ports.AttachmentRef, saved bool)
 }

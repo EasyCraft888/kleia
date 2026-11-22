@@ -156,6 +156,13 @@ func Prepare(data []byte, limits Limits) (Image, error) {
 	return Image{}, &TooLargeError{Width: w, Height: h}
 }
 
+// PreparedSize is the size Prepare gives a w×h image within the limits,
+// before any downscaling for the byte limit: its long side at most
+// MaxSide.
+func PreparedSize(w, h int, limits Limits) (int, int) {
+	return fit(w, h, limits.withDefaults().MaxSide)
+}
+
 // fit returns the sides of a w×h image whose long side is at most side,
 // with its aspect ratio kept.
 func fit(w, h, side int) (int, int) {
