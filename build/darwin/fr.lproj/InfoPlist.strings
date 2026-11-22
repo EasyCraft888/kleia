@@ -1,0 +1,2 @@
+/* The French text of the macOS microphone permission (ADR 0039). */
+"NSMicrophoneUsageDescription" = "Kleia n’utilise le micro que pendant que vous dictez un message. Le son reste sur cet ordinateur et il est supprimé après la transcription.";

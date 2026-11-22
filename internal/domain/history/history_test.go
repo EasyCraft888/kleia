@@ -201,6 +201,10 @@ func (s *fakeStore) SavedSummary(context.Context, string) (*ports.AttachmentDeri
 	return nil, nil
 }
 
+func (s *fakeStore) SavedTranscript(context.Context, string) (*ports.AttachmentTranscript, error) {
+	return nil, nil
+}
+
 func (s *fakeStore) List(context.Context) ([]ports.ConversationSummary, error) {
 	var out []ports.ConversationSummary
 	for _, c := range s.convs {

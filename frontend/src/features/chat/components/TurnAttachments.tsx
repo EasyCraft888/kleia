@@ -1,4 +1,4 @@
-import { ImageOff } from 'lucide-react'
+import { FileText, ImageOff } from 'lucide-react'
 import { useState } from 'react'
 import { ErrorMessage, toAppError, type AppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
@@ -11,6 +11,7 @@ import { AttachmentLightbox } from './AttachmentLightbox'
 import { KIND_ICONS } from './kindIcons'
 import { DerivedNotice } from './OverflowChoice'
 import { SheetNotes } from './SheetNotes'
+import { TranscriptDialog } from './TranscriptDialog'
 
 /** Longest file name shown on a card, cut in the middle. */
 const NAME_MAX = 48
@@ -34,9 +35,11 @@ type Action = (conversationId: string, id: string) => Promise<void>
 interface FileCardProps {
   attachment: Attachment
   onAction: (action: Action) => void
+  /** Shows the transcript of an audio or a video (E17-13). */
+  onShowTranscript: () => void
 }
 
-function FileCard({ attachment, onAction }: FileCardProps) {
+function FileCard({ attachment, onAction, onShowTranscript }: FileCardProps) {
   const { t, i18n } = useTranslation()
   const Icon = KIND_ICONS[attachment.kind]
   const details = attachment.available
@@ -68,6 +71,17 @@ function FileCard({ attachment, onAction }: FileCardProps) {
         )}
         <SheetNotes sheets={attachment.sheets} />
       </span>
+      {(attachment.kind === 'audio' || attachment.kind === 'video') && attachment.available && (
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={t('chat.attachments.transcript.showFile', { name: attachment.name })}
+          onClick={onShowTranscript}
+        >
+          <FileText aria-hidden className="size-3.5" />
+          {t('chat.attachments.transcript.show')}
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="sm"
@@ -111,6 +125,7 @@ export function TurnAttachments({ conversationId, attachments }: TurnAttachments
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set())
   const [viewing, setViewing] = useState<number | undefined>()
   const [failure, setFailure] = useState<AppError | undefined>()
+  const [transcript, setTranscript] = useState<Attachment | undefined>()
   const images = attachments.filter((a) => a.kind === 'image')
   // The lightbox goes through the images whose bytes are stored.
   const shown = images.filter((a) => a.available)
@@ -169,7 +184,14 @@ export function TurnAttachments({ conversationId, attachments }: TurnAttachments
       {files.length > 0 && (
         <ul aria-label={t('chat.attachments.files')} className="flex flex-col gap-1.5">
           {files.map((file, position) => (
-            <FileCard key={`${String(position)}-${file.id}`} attachment={file} onAction={act(file.id)} />
+            <FileCard
+              key={`${String(position)}-${file.id}`}
+              attachment={file}
+              onAction={act(file.id)}
+              onShowTranscript={() => {
+                setTranscript(file)
+              }}
+            />
           ))}
         </ul>
       )}
@@ -179,6 +201,13 @@ export function TurnAttachments({ conversationId, attachments }: TurnAttachments
         </p>
       )}
       <AttachmentLightbox images={shown} index={viewing} onIndex={setViewing} onBroken={markBroken} broken={broken} />
+      <TranscriptDialog
+        conversationId={conversationId}
+        attachment={transcript}
+        onClose={() => {
+          setTranscript(undefined)
+        }}
+      />
     </div>
   )
 }

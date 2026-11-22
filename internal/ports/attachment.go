@@ -76,6 +76,9 @@ type AttachmentLimits struct {
 	// model reads: a longer sheet keeps its header row and its first rows,
 	// then a marker says how many were left out (E17-11).
 	MaxSheetRows int
+	// MaxAudioDuration is the longest audio or video transcribed: a longer
+	// one is refused (E17-13).
+	MaxAudioDuration time.Duration
 }
 
 // ImageConverter turns a photo of a format Kleia does not decode (HEIC,

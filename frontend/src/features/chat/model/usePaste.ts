@@ -9,7 +9,7 @@ import type { PastedFile } from './useAttachments'
 export const DEFAULT_PASTE_TEXT_CHARS = 5000
 
 /** The limits until Kleia tells its settings: the sizes are checked by Kleia when it is not known here. */
-const DEFAULT_LIMITS: ComposerLimits = { pasteTextChars: DEFAULT_PASTE_TEXT_CHARS, maxFileBytes: 0, maxMessageBytes: 0 }
+const DEFAULT_LIMITS: ComposerLimits = { pasteTextChars: DEFAULT_PASTE_TEXT_CHARS, maxFileBytes: 0, maxMessageBytes: 0, maxAudioSeconds: 0 }
 
 const TEXT_TYPE = 'text/plain; charset=utf-8'
 

@@ -85,6 +85,12 @@ func (s *Store) SavedSummary(context.Context, string) (*ports.AttachmentDerived,
 	return nil, nil
 }
 
+// SavedTranscript is always nil, as SavedSummary: an incognito conversation
+// never reuses a transcript across conversations.
+func (s *Store) SavedTranscript(context.Context, string) (*ports.AttachmentTranscript, error) {
+	return nil, nil
+}
+
 // List returns the conversations, pinned first, then the most recent.
 func (s *Store) List(_ context.Context) ([]ports.ConversationSummary, error) {
 	return s.summaries(func(ports.Conversation) bool { return true }), nil

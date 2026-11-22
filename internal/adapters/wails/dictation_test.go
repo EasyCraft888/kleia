@@ -1,0 +1,64 @@
+package wails_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/ports"
+	"github.com/easycraft/kleia/internal/ports/transcribertest"
+)
+
+// The acceptance scenarios (features/attachments/dictation.feature) cover
+// the codes; these are the edges they do not reach.
+func TestDictationEdges(t *testing.T) {
+	ctx := context.Background()
+	if _, err := wails.NewDictationService(nil, nil).Transcribe(ctx, []byte("sound")); !hasCode(err, errcode.TranscriptionUnavailable) {
+		t.Errorf("no transcriber: %v", err)
+	}
+	fake := &transcribertest.Fake{}
+	svc := wails.NewDictationService(fake, nil)
+	text, err := svc.Transcribe(ctx, []byte("sound"))
+	if err != nil || text != "Hello everyone Let us begin" {
+		t.Errorf("no settings: %q %v", text, err)
+	}
+	if r := fake.Requests(); len(r) != 1 || r[0].Language != "" || r[0].MaxDuration == 0 {
+		t.Errorf("request %+v", r)
+	}
+	// A language detected, not set, has no parameter.
+	fake.Fail(fmt.Errorf("whisper: %w", ports.ErrLanguageUnsupported))
+	_, err = svc.Transcribe(ctx, []byte("sound"))
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.TranscriptionLanguageUnsupported || len(c.Params) != 0 {
+		t.Errorf("detected language: %v", err)
+	}
+	fake.Fail(errors.New("whisper crashed"))
+	if _, err := svc.Transcribe(ctx, []byte("sound")); !hasCode(err, errcode.TranscriptionUnavailable) {
+		t.Errorf("any failure: %v", err)
+	}
+}
+
+func hasCode(err error, code errcode.Code) bool {
+	c, ok := errcode.As(err)
+	return ok && c.Code == code
+}
+
+// The main window allows the microphone only (ADR 0039).
+func TestMainWindowPermissions(t *testing.T) {
+	p := wails.MainWindowPermissions()
+	if p[application.PermissionMicrophone] != application.PermissionAllow {
+		t.Error("the microphone is not allowed")
+	}
+	for _, kind := range []application.PermissionType{
+		application.PermissionCamera, application.PermissionGeolocation,
+		application.PermissionNotifications, application.PermissionClipboardRead,
+	} {
+		if p[kind] != application.PermissionDeny {
+			t.Errorf("%d is not denied", kind)
+		}
+	}
+}

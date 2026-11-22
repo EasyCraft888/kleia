@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -121,7 +122,8 @@ func derivedInfo(d *ports.AttachmentDerived) *DerivedInfo {
 // spreadsheet the sheets cut to the row limit.
 func (s *ChatService) registeredInfo(ctx context.Context, p ports.AttachmentPart, data []byte) AttachmentInfo {
 	info := attachmentInfo(p)
-	if !attachment.IsDocument(p.Kind) {
+	if !attachment.IsDocument(p.Kind) || attachment.IsTranscribed(p.Kind) {
+		// An audio or a video is measured once transcribed (Transcribe).
 		return info
 	}
 	doc, err := attachment.ReadDocument(ctx, s.extractor, s.limits(), p, data)
@@ -380,16 +382,21 @@ func (s *ChatService) AttachBytes(ctx context.Context, name, mediaType string, d
 // AttachmentLimitsView is what the composer needs of the attachment
 // settings: the length, in characters, above which a pasted text is
 // attached as a text file instead of filling the field, and the sizes it
-// checks before reading a pasted file, in bytes (E17-6).
+// checks before reading a pasted file, in bytes (E17-6), and the longest
+// audio, in seconds, at which a dictation stops by itself (E17-14).
 type AttachmentLimitsView struct {
 	PasteTextChars  int   `json:"pasteTextChars"`
 	MaxFileBytes    int64 `json:"maxFileBytes"`
 	MaxMessageBytes int64 `json:"maxMessageBytes"`
+	MaxAudioSeconds int64 `json:"maxAudioSeconds"`
 }
 
 // AttachmentLimits returns the attachment settings the composer applies
 // itself, the defaults filled in.
 func (s *ChatService) AttachmentLimits() AttachmentLimitsView {
 	l := attachment.EffectiveLimits(s.limits())
-	return AttachmentLimitsView{PasteTextChars: l.PasteTextChars, MaxFileBytes: l.MaxFileBytes, MaxMessageBytes: l.MaxMessageBytes}
+	return AttachmentLimitsView{
+		PasteTextChars: l.PasteTextChars, MaxFileBytes: l.MaxFileBytes, MaxMessageBytes: l.MaxMessageBytes,
+		MaxAudioSeconds: int64(l.MaxAudioDuration / time.Second),
+	}
 }

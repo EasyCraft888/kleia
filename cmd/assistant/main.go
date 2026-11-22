@@ -19,10 +19,10 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/docextract"
 	"github.com/easycraft/kleia/internal/adapters/imageconv"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
-	"github.com/easycraft/kleia/internal/adapters/llamaserver"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/memstore"
 	"github.com/easycraft/kleia/internal/adapters/notesfs"
+	"github.com/easycraft/kleia/internal/adapters/procsup"
 	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
@@ -72,7 +72,7 @@ const webSearchTimeout = 30 * time.Second
 func main() {
 	// Kleia's executable doubles as the supervisor of the embedded
 	// llama-server: it never returns in that mode.
-	llamaserver.RunSupervisorIfAsked()
+	procsup.RunSupervisorIfAsked()
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
@@ -265,6 +265,14 @@ func run() error {
 	}()
 	semantic.indexer.Start(knowledgeCtx)
 
+	// Local transcription (E17-12): the transcripts of the audio and video
+	// attachments (E17-13); it downloads nothing until it is used, and the
+	// speech model only when the user asks for it.
+	transcriber, err := newTranscriber(dirs, config.Current)
+	if err != nil {
+		return err
+	}
+
 	// Built-in modules: their tools are wrapped once, and registered while
 	// the user's settings enable the module; the email accounts are reread
 	// on every call.
@@ -322,6 +330,8 @@ func run() error {
 		Summaries: attachments,
 		Limits:    func() ports.AttachmentLimits { return config.Current().Attachments },
 		Extractor: extractor,
+		// The transcripts of audio and video, made on the machine.
+		Transcriber: transcriber,
 		// The skills of the user (E18).
 		Skills: skillStore,
 		Changed: func(ports.ConversationID) {
@@ -384,6 +394,11 @@ func run() error {
 			available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
 		}),
 		Plugins: wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
+		// The speech model, downloaded only when the user asks for it.
+		Speech: wails.NewSpeechModelService(transcriber, desktop.EmitData),
+		// The dictation, on the same transcriber as the session: bytes in,
+		// text out, nothing kept.
+		Dictation: wails.NewDictationService(transcriber, config.Current),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

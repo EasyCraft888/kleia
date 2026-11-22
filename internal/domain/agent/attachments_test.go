@@ -69,7 +69,7 @@ func TestImageAttachmentsAreResolvedInOrder(t *testing.T) {
 	}
 }
 
-// A kind Kleia cannot give a model yet, or a blob no longer stored, refuses
+// A document no extractor reads, or a blob no longer stored, refuses
 // the message before it is added: an attachment is never dropped silently.
 func TestUnresolvableAttachmentRefusesTheMessage(t *testing.T) {
 	for _, tc := range []struct {

@@ -1,6 +1,19 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { attached, blocked, chipWarning, flagged, readNatively, toChip, toRef, undecided, withRefusal, type Chip } from './attachments'
+import {
+  attached,
+  blocked,
+  chipWarning,
+  flagged,
+  readNatively,
+  toChip,
+  toRef,
+  undecided,
+  untranscribed,
+  withRefusal,
+  type Chip,
+  type TranscriptionStep,
+} from './attachments'
 import type { AttachResult } from '../api/chat'
 import type { Attachment } from './thread'
 import { useAttachments } from './useAttachments'
@@ -39,8 +52,8 @@ const audio: Attachment = { id: 'a', name: 'm.mp3', mediaType: 'audio/mpeg', siz
 const overflow = { size: 3000, limit: 1024, lines: 300, keptLines: 102 }
 
 describe('chip warnings', () => {
-  it('flags a kind Kleia cannot send yet, then a kind the model cannot read', () => {
-    expect(chipWarning(audio, ['image'])).toEqual({ reason: 'notSendable' })
+  it('flags a kind the model cannot read; an audio is sent as its transcript', () => {
+    expect(chipWarning(audio, [])).toBeUndefined()
     // Every model reads a text file (E17-9), a PDF with text (E17-10) and an
     // Office document (E17-11).
     expect(chipWarning(office, [])).toBeUndefined()
@@ -54,6 +67,18 @@ describe('chip warnings', () => {
     expect(chipWarning(image, ['image'])).toBeUndefined()
     // Unknown capabilities: no warning, the send still checks.
     expect(chipWarning(image, undefined)).toBeUndefined()
+  })
+
+  it('waits for the transcript of an audio or a video', () => {
+    const chip = (transcription?: TranscriptionStep): Chip =>
+      transcription === undefined
+        ? { key: '1', state: 'ready', attachment: audio }
+        : { key: '1', state: 'ready', attachment: audio, transcription }
+    expect(blocked([chip()], [])).toBe(true)
+    expect(blocked([chip({ step: 'running', percent: 40 })], [])).toBe(true)
+    expect(blocked([chip({ step: 'modelMissing', size: 1 })], [])).toBe(true)
+    expect(blocked([chip({ step: 'done' })], [])).toBe(false)
+    expect(untranscribed({ key: '2', state: 'ready', attachment: text })).toBe(false)
   })
 
   it('drops the overflow of a PDF the model reads natively', () => {

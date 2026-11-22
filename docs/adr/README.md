@@ -40,5 +40,8 @@ déclare « remplacée ».
 | [0034](0034-wasm-host-abi.md) | Wasm host ABI | Accepted |
 | [0035](0035-plugin-signature-envelope.md) | Plugin signature envelope | Accepted |
 | [0036](0036-incognito-mode.md) | Incognito mode: suspending the recording, never the checks | Accepted (amends 0005 in part) |
+| [0037](0037-local-transcription.md) | Local transcription: whisper.cpp and an LGPL ffmpeg, fetched at first use | Proposed |
+| [0038](0038-audio-video-transcripts.md) | Audio and video attachments: the model reads a stored transcript | Proposed |
+| [0039](0039-dictation.md) | Dictation: captured by the webview, transcribed locally, nothing kept | Proposed |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.

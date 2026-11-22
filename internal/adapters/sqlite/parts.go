@@ -43,6 +43,29 @@ type storedPart struct {
 	// Sheets are the sheets of a spreadsheet the model read the first rows
 	// of (E17-11).
 	Sheets []storedSheetCut `json:"sheets,omitempty"`
+	// Transcript is the transcript of an audio or video attachment (E17-13);
+	// its id is a blob of the attachment store too.
+	Transcript *storedTranscript `json:"transcript,omitempty"`
+}
+
+// storedTranscript is a ports.AttachmentTranscript.
+type storedTranscript struct {
+	ID      string `json:"id"`
+	Decoder string `json:"decoder,omitempty"`
+}
+
+func storedTranscriptOf(t *ports.AttachmentTranscript) *storedTranscript {
+	if t == nil {
+		return nil
+	}
+	return &storedTranscript{ID: t.ID, Decoder: t.Decoder}
+}
+
+func (t *storedTranscript) transcript() *ports.AttachmentTranscript {
+	if t == nil || t.ID == "" {
+		return nil
+	}
+	return &ports.AttachmentTranscript{ID: t.ID, Decoder: t.Decoder}
 }
 
 // storedSheetCut is a ports.SheetCut.
@@ -153,8 +176,8 @@ func storedAttachment(p ports.AttachmentPart) storedPart {
 	return storedPart{
 		Type: partAttachment, ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: string(p.Kind),
 		Pages: p.Pages, DurationMs: p.Duration.Milliseconds(), Lines: p.Lines, Derived: storedDerivedOf(p.Derived),
-		Sheets: storedSheets(p.Sheets),
-		Width:  p.Width, Height: p.Height, TextBytes: p.TextBytes,
+		Sheets: storedSheets(p.Sheets), Transcript: storedTranscriptOf(p.Transcript),
+		Width: p.Width, Height: p.Height, TextBytes: p.TextBytes,
 	}
 }
 
@@ -198,7 +221,7 @@ func (p storedPart) attachment() ports.AttachmentPart {
 	return ports.AttachmentPart{
 		ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: ports.AttachmentKind(p.Kind),
 		Pages: p.Pages, Duration: time.Duration(p.DurationMs) * time.Millisecond, Lines: p.Lines, Derived: p.Derived.derived(),
-		Sheets: sheetCuts(p.Sheets),
-		Width:  p.Width, Height: p.Height, TextBytes: p.TextBytes,
+		Sheets: sheetCuts(p.Sheets), Transcript: p.Transcript.transcript(),
+		Width: p.Width, Height: p.Height, TextBytes: p.TextBytes,
 	}
 }

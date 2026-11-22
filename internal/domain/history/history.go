@@ -239,6 +239,11 @@ func (h *History) SavedSummary(ctx context.Context, id string) (*ports.Attachmen
 	return h.d.Persisted.SavedSummary(ctx, id) //nolint:wrapcheck // the store's own error
 }
 
+// SavedTranscript reads the persisted conversations only.
+func (h *History) SavedTranscript(ctx context.Context, id string) (*ports.AttachmentTranscript, error) {
+	return h.d.Persisted.SavedTranscript(ctx, id) //nolint:wrapcheck // the store's own error
+}
+
 // State is the state of the mode.
 func (h *History) State() ports.IncognitoState { return h.d.Mode.State() }
 

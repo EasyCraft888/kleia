@@ -175,3 +175,47 @@ func TestDerivedAttachments(t *testing.T) {
 		t.Errorf("orphans %v, %v", orphans, err)
 	}
 }
+
+// The transcript of an audio or video is kept with its attachment, its blob
+// referenced like the bytes; a row saved before E17-13 loads without one.
+func TestTranscribedAttachments(t *testing.T) {
+	old, err := decodeParts([]byte(`[{"type":"attachment","id":"a","name":"a.mp3","kind":"audio","durationMs":6000}]`))
+	if err != nil || len(old) != 1 || old[0].(ports.AttachmentPart).Transcript != nil {
+		t.Fatalf("old row %+v (%v)", old, err)
+	}
+	want := []ports.Part{
+		ports.AttachmentPart{ID: "a", Name: "a.mp3", Kind: ports.AttachmentAudio, Duration: 6 * time.Second, TextBytes: 40,
+			Transcript: &ports.AttachmentTranscript{ID: "tr", Decoder: "ffmpeg-downloaded"}},
+		ports.AttachmentPart{ID: "v", Name: "v.mp4", Kind: ports.AttachmentVideo},
+	}
+	s, _ := openTest(t)
+	ctx := context.Background()
+	c := ports.Conversation{ID: "c", Messages: []ports.Message{{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: want}}}
+	if err := s.Save(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.SavedTranscript(ctx, "a"); err != nil || got == nil || *got != *want[0].(ports.AttachmentPart).Transcript {
+		t.Errorf("saved transcript %+v, %v", got, err)
+	}
+	if got, err := s.SavedTranscript(ctx, "v"); err != nil || got != nil {
+		t.Errorf("no transcript: %+v, %v", got, err)
+	}
+	loaded, err := s.Load(ctx, "c")
+	if err != nil || !reflect.DeepEqual(loaded.Messages[0].Parts, want) {
+		t.Fatalf("loaded %+v (%v)", loaded.Messages, err)
+	}
+	ids, err := s.AttachmentIDs(ctx)
+	slices.Sort(ids)
+	if err != nil || !slices.Equal(ids, []string{"a", "tr", "v"}) {
+		t.Errorf("ids %v, %v", ids, err)
+	}
+	orphans, err := s.Delete(ctx, "c")
+	slices.Sort(orphans)
+	if err != nil || !slices.Equal(orphans, []string{"a", "tr", "v"}) {
+		t.Errorf("orphans %v, %v", orphans, err)
+	}
+	_ = s.Close()
+	if _, err := s.SavedTranscript(ctx, "a"); err == nil {
+		t.Error("no error on a closed store")
+	}
+}

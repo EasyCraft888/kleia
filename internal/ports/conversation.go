@@ -32,6 +32,10 @@ type ConversationStore interface {
 	// id (AttachmentPart.Derived of mode DerivedSummary), nil if none: the
 	// same file attached again is not summarized, nor billed, again.
 	SavedSummary(ctx context.Context, id string) (*AttachmentDerived, error)
+	// SavedTranscript returns the transcript a saved message keeps of the
+	// audio or video attachment id (AttachmentPart.Transcript), nil if
+	// none: the same file attached again is not transcribed again.
+	SavedTranscript(ctx context.Context, id string) (*AttachmentTranscript, error)
 }
 
 // ErrConversationNotFound signale une conversation inconnue.

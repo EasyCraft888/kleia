@@ -100,6 +100,7 @@ func Defaults() ports.Settings {
 		Notifications: ports.NotificationSettings{Native: true, Sources: map[string]bool{}},
 		Incognito:     ports.IncognitoSettings{AuditLog: true, History: true, Logs: true},
 		Attachments:   attachment.DefaultLimits(),
+		Transcription: ports.TranscriptionSettings{ModelSize: ports.DefaultTranscriptionModelSize},
 	}
 }
 
@@ -356,6 +357,7 @@ type file struct {
 	MCP               *mcpFile              `yaml:"mcp,omitempty"`
 	Attachments       *attachmentsFile      `yaml:"attachments,omitempty"`
 	Knowledge         *knowledgeFile        `yaml:"knowledge,omitempty"`
+	Transcription     *transcriptionFile    `yaml:"transcription,omitempty"`
 	Incognito         *incognitoFile        `yaml:"incognito,omitempty"`
 }
 
@@ -535,6 +537,7 @@ func (f *file) validate() (ports.Settings, []string) {
 	out.MCPServers, problems = f.MCP.servers(problems)
 	out.Attachments = f.Attachments.limits(add)
 	out.Knowledge, problems = f.Knowledge.knowledge(ids, problems)
+	out.Transcription = f.Transcription.settings(add)
 	out.Incognito = f.Incognito.incognito()
 	switch f.Language {
 	case "", "en", "fr":

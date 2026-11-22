@@ -17,7 +17,7 @@ const envParentMode = "LLAMASERVERTEST_PARENT"
 // RunParentIfAsked plays Kleia for StartParent: the test binary, started
 // again, starts the fake server through the supervisor (itself), prints
 // "ready", then waits to be killed. Call it in TestMain, after
-// llamaserver.RunSupervisorIfAsked.
+// procsup.RunSupervisorIfAsked.
 func RunParentIfAsked() {
 	pidFile := os.Getenv(envParentMode)
 	if pidFile == "" {

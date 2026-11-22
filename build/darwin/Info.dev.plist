@@ -31,5 +31,7 @@
 		<string>true</string>
 		<key>NSHumanReadableCopyright</key>
 		<string>(c) 2026, EasyCraft</string>
+		<key>NSMicrophoneUsageDescription</key>
+		<string>Kleia uses the microphone only while you dictate a message. The audio stays on this computer and is deleted after transcription.</string>
 	</dict>
 </plist>

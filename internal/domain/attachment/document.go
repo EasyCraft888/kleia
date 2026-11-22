@@ -17,9 +17,10 @@ const DefaultMaxPDFPages = 500
 // IsDocument tells the kinds a model reads as text when it does not read
 // them natively: through the text pipeline of E17-9 (budget, the user's
 // choice over it, <file> delimiters). An Office document is always read as
-// text: no model reads one natively (E17-11).
+// text: no model reads one natively (E17-11); an audio or a video is always
+// read as its transcript (E17-13, ReadPart).
 func IsDocument(kind ports.AttachmentKind) bool {
-	return kind == ports.AttachmentText || kind == ports.AttachmentPDF || kind == ports.AttachmentOffice
+	return kind == ports.AttachmentText || kind == ports.AttachmentPDF || kind == ports.AttachmentOffice || IsTranscribed(kind)
 }
 
 // Document is the text a model reads of a document attachment, and the

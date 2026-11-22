@@ -201,8 +201,9 @@ func (s *Store) SetPinned(ctx context.Context, id ports.ConversationID, pinned b
 }
 
 // attachmentRefs are the blobs the stored parts reference: the bytes of
-// each attachment ("ref"), and the derived text of one sent as its summary,
-// with the conversation of their message ("conv").
+// each attachment ("ref"), the derived text of one sent as its summary, and
+// the transcript of an audio or video, with the conversation of their
+// message ("conv").
 const attachmentRefs = `
 SELECT messages.conversation_id AS conv, json_extract(p.value, '$.id') AS ref
 FROM messages, json_each(messages.parts) AS p
@@ -210,7 +211,11 @@ WHERE json_extract(p.value, '$.type') = '` + partAttachment + `'
 UNION ALL
 SELECT messages.conversation_id, json_extract(p.value, '$.derived.id')
 FROM messages, json_each(messages.parts) AS p
-WHERE json_extract(p.value, '$.type') = '` + partAttachment + `' AND json_extract(p.value, '$.derived.id') IS NOT NULL`
+WHERE json_extract(p.value, '$.type') = '` + partAttachment + `' AND json_extract(p.value, '$.derived.id') IS NOT NULL
+UNION ALL
+SELECT messages.conversation_id, json_extract(p.value, '$.transcript.id')
+FROM messages, json_each(messages.parts) AS p
+WHERE json_extract(p.value, '$.type') = '` + partAttachment + `' AND json_extract(p.value, '$.transcript.id') IS NOT NULL`
 
 // attachmentIDs lists the distinct blobs the parts reference, among those a
 // condition on attachmentRefs selects (its "WHERE": conv, ref).
@@ -254,7 +259,7 @@ func (s *Store) Delete(ctx context.Context, id ports.ConversationID) ([]string, 
 }
 
 // AttachmentIDs returns the distinct ids of the attachments the saved
-// messages reference, derived texts (summaries) included.
+// messages reference, derived texts (summaries, transcripts) included.
 func (s *Store) AttachmentIDs(ctx context.Context) ([]string, error) {
 	ids, err := queryStrings(ctx, s.db, attachmentIDs+`1`)
 	if err != nil {
@@ -281,6 +286,26 @@ AND json_extract(p.value, '$.derived.mode') = '`+string(ports.DerivedSummary)+`'
 		return nil, fmt.Errorf("sqlite : summary of %s : %w", id, err)
 	}
 	return d.derived(), nil
+}
+
+// SavedTranscript returns the transcript a saved message keeps of the
+// attachment id, nil if none.
+func (s *Store) SavedTranscript(ctx context.Context, id string) (*ports.AttachmentTranscript, error) {
+	raws, err := queryStrings(ctx, s.db, `
+SELECT json_extract(p.value, '$.transcript') FROM messages, json_each(messages.parts) AS p
+WHERE json_extract(p.value, '$.type') = '`+partAttachment+`' AND json_extract(p.value, '$.id') = ?
+AND json_extract(p.value, '$.transcript.id') IS NOT NULL LIMIT 1`, id)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite : transcript of %s : %w", id, err)
+	}
+	if len(raws) == 0 {
+		return nil, nil
+	}
+	var t storedTranscript
+	if err := json.Unmarshal([]byte(raws[0]), &t); err != nil {
+		return nil, fmt.Errorf("sqlite : transcript of %s : %w", id, err)
+	}
+	return t.transcript(), nil
 }
 
 // querier is a *sql.DB or a *sql.Tx.

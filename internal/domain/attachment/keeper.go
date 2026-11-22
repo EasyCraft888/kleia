@@ -156,6 +156,11 @@ func (k *Keeper) Register(ctx context.Context, files ...File) ([]ports.Attachmen
 			h = &holding{}
 			k.held[p.ID] = h
 		}
+		if t := h.part.Transcript; t != nil {
+			// The same bytes registered again keep their transcript.
+			p.Transcript, p.Duration, p.TextBytes = t, h.part.Duration, h.part.TextBytes
+			parts[i] = p
+		}
 		h.part = p
 		h.regs = append(h.regs, &registration{name: p.Name})
 	}
@@ -207,12 +212,17 @@ func (k *Keeper) Unregister(ctx context.Context, id, name string) error {
 	return k.delete(ctx, k.unreferenced(referenced, append(derivedOf(h), id)...))
 }
 
-// derivedOf lists the derived blob of a holding, if any.
+// derivedOf lists the derived blobs of a holding: its summary, its
+// transcript.
 func derivedOf(h *holding) []string {
-	if h.summary == nil || h.summary.ID == "" {
-		return nil
+	var out []string
+	if h.summary != nil && h.summary.ID != "" {
+		out = append(out, h.summary.ID)
 	}
-	return []string{h.summary.ID}
+	if t := h.part.Transcript; t != nil && t.ID != "" {
+		out = append(out, t.ID)
+	}
+	return out
 }
 
 // unreferenced keeps the ids no saved message references and no one holds.
@@ -267,7 +277,8 @@ func (k *Keeper) Claim(refs []ports.AttachmentRef) ([]ports.AttachmentPart, erro
 // the user's choice for a text over the budget, without claiming them: the
 // composer estimates the message to come (E17-15). An id or a name
 // registered by no one is attachment.not_found; a summary not made yet is
-// attachment.summary_missing.
+// attachment.summary_missing, a transcript not made yet
+// attachment.transcript_missing.
 func (k *Keeper) Peek(refs []ports.AttachmentRef) ([]ports.AttachmentPart, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -288,9 +299,13 @@ func (k *Keeper) Peek(refs []ports.AttachmentRef) ([]ports.AttachmentPart, error
 
 // chosen is the part of a ref with the user's choice for a text over the
 // budget: its head (the lines are settled before sending), or the summary
-// made of these bytes, attachment.summary_missing when there is none.
+// made of these bytes, attachment.summary_missing when there is none. An
+// audio or a video not transcribed yet is attachment.transcript_missing.
 func (h *holding) chosen(ref ports.AttachmentRef) (ports.AttachmentPart, error) {
 	p := h.named(ref.Name)
+	if IsTranscribed(p.Kind) && p.Transcript == nil {
+		return p, refuse(errcode.AttachmentTranscriptMissing, "name", ref.Name)
+	}
 	switch ref.Overflow {
 	case "":
 	case ports.OverflowTruncate:
@@ -421,13 +436,13 @@ func (k *Keeper) Sweep(ctx context.Context, now time.Time, grace time.Duration) 
 }
 
 // isHeld tells whether a registration holds a blob: its bytes, or a
-// summary made of them.
+// summary or a transcript made of them.
 func (k *Keeper) isHeld(id string) bool {
 	if k.held[id] != nil {
 		return true
 	}
 	for _, h := range k.held {
-		if h.summary != nil && h.summary.ID == id {
+		if slices.Contains(derivedOf(h), id) {
 			return true
 		}
 	}

@@ -330,21 +330,13 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     And('{string} is enabled', sendEnabled)
   })
 
-  Scenario('a kind Kleia cannot send yet blocks sending', ({ Given, When, Then, And }) => {
-    Given('an open conversation whose model reads images', opensReading)
-    When('I attach {string}, {word} of {int} bytes', attachOne)
-    Then('the chip {string} warns {string}', warns)
-    And('{string} is disabled', sendDisabled)
-  })
-
   Scenario('the attachments are translated', ({ Given, When, Then, And }) => {
     Given('an open conversation whose model reads no images, in {string}', () => open([], 'fr'))
-    When('I attach {string}, {word} of {int} bytes, and {string}, {word} of {int} bytes', attachTwo)
+    When('I attach {string}, {word} of {int} bytes', attachOne)
     Then('the {string} button is shown', (_ctx, name: string) => {
       expect(screen.getByRole('button', { name })).toBeVisible()
     })
     And('the chip {string} warns {string}', warns)
-    And('the chip {string} warns {string} as well', warns)
     And('each chip has a {string} button named after its file', removeButtons)
   })
 

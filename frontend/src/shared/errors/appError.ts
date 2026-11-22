@@ -93,7 +93,10 @@ export function errorKey(code: string): string {
 export function errorMessage(translator: Translator, error: AppError): string {
   const key = errorKey(error.code)
   if (translator.exists(key)) {
-    return translator.t(key, localizedParams(translator, error.code, error.params))
+    const params = withCount(error.code, error.params, localizedParams(translator, error.code, error.params))
+    const missing = UNKNOWN_CONTEXT[error.code]
+    // The message without the parameter, when the backend could not give it.
+    return translator.t(key, missing !== undefined && error.params[missing] === undefined ? { ...params, context: 'unknown' } : params)
   }
   logger.error(`errors: no translation for the code "${error.code}"`, error.params)
   return translator.t('errors.unknown', { code: error.code })
@@ -114,6 +117,30 @@ const PARAM_FORMATS: Readonly<Record<string, Readonly<Record<string, ParamFormat
   'attachment.kind_not_supported': { kind: 'attachmentKind' },
   'attachment.unsupported_by_model': { kind: 'attachmentKind' },
   'attachment.over_budget': { size: 'bytes', limit: 'bytes' },
+  'transcription.model_missing': { size: 'bytes' },
+}
+
+/**
+ * The codes whose parameter may be missing (the language a speech model
+ * detected, E17-13): without it, the message of the "unknown" context
+ * (`errors.<code>§unknown`).
+ */
+const UNKNOWN_CONTEXT: Readonly<Record<string, string>> = {
+  'transcription.language_unsupported': 'language',
+}
+
+/**
+ * The codes whose message has plural forms (`errors.<code>_one`): the
+ * parameter that counts, given to i18next as its `count`, a number.
+ */
+const PLURAL_PARAMS: Readonly<Record<string, string>> = {
+  'dictation.too_long': 'limit',
+}
+
+function withCount(code: string, raw: Record<string, string>, params: Record<string, string>): Record<string, string | number> {
+  const name = PLURAL_PARAMS[code]
+  const count = name === undefined ? undefined : Number(raw[name])
+  return count === undefined || !Number.isFinite(count) ? params : { ...params, count }
 }
 
 function formatParam(translator: Translator, format: ParamFormat, value: string): string {
@@ -143,7 +170,7 @@ function localizedParams(translator: Translator, code: string, params: Record<st
 
 /** The part of i18next that maps codes to messages. */
 export interface Translator {
-  t: (key: string, params: Record<string, string>) => string
+  t: (key: string, params: Record<string, string | number>) => string
   exists: (key: string) => boolean
   /** The active locale, for the numbers of the parameters. */
   locale: string

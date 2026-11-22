@@ -25,11 +25,12 @@ import (
 
 	"github.com/easycraft/kleia/internal/adapters/embedmodel"
 	"github.com/easycraft/kleia/internal/adapters/llamaserver"
+	"github.com/easycraft/kleia/internal/adapters/procsup"
 )
 
 func main() {
 	// The executable supervises the server it starts, as Kleia does.
-	llamaserver.RunSupervisorIfAsked()
+	procsup.RunSupervisorIfAsked()
 	info := flag.Bool("info", false, "print the embedded manifest and exit")
 	model := flag.String("model", "", "GGUF embedding model to run")
 	models := flag.String("models", "", "folder where the pinned default model is downloaded and kept")

@@ -1,6 +1,8 @@
 package yamlconfig
 
 import (
+	"time"
+
 	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -9,7 +11,8 @@ import (
 // (MiB) for sizes, and the text budget (E17-9) in kilobytes (KiB) of
 // decoded text, and the length in characters above which a pasted text is
 // attached as a file (E17-6), and the page limit of a PDF (E17-10), and the
-// rows of a sheet the model reads (E17-11). A missing key keeps its default.
+// rows of a sheet the model reads (E17-11), and the duration limit of an
+// audio or a video in minutes (E17-13). A missing key keeps its default.
 type attachmentsFile struct {
 	MaxFileMB    *int `yaml:"max_file_mb,omitempty"`
 	MaxFiles     *int `yaml:"max_files,omitempty"`
@@ -18,6 +21,7 @@ type attachmentsFile struct {
 	PasteChars   *int `yaml:"paste_text_chars,omitempty"`
 	MaxPDFPages  *int `yaml:"max_pdf_pages,omitempty"`
 	MaxSheetRows *int `yaml:"max_sheet_rows,omitempty"`
+	MaxAudioMin  *int `yaml:"max_audio_minutes,omitempty"`
 }
 
 const (
@@ -62,6 +66,9 @@ func (a *attachmentsFile) limits(add func(format string, args ...any)) ports.Att
 	if v, ok := positive("max_sheet_rows", a.MaxSheetRows); ok {
 		out.MaxSheetRows = v
 	}
+	if v, ok := positive("max_audio_minutes", a.MaxAudioMin); ok {
+		out.MaxAudioDuration = time.Duration(v) * time.Minute
+	}
 	return out
 }
 
@@ -98,6 +105,10 @@ func attachmentsToFile(l ports.AttachmentLimits) *attachmentsFile {
 	if l.MaxSheetRows > 0 && l.MaxSheetRows != d.MaxSheetRows {
 		v := l.MaxSheetRows
 		f.MaxSheetRows, set = &v, true
+	}
+	if l.MaxAudioDuration > 0 && l.MaxAudioDuration != d.MaxAudioDuration {
+		v := int(max(l.MaxAudioDuration/time.Minute, 1))
+		f.MaxAudioMin, set = &v, true
 	}
 	if !set {
 		return nil

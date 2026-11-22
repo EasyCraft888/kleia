@@ -52,16 +52,21 @@ func (k *Keeper) decode(ctx context.Context, part ports.AttachmentPart, name str
 	if !IsDocument(part.Kind) {
 		return "", refuse(errcode.AttachmentBinary, "name", name)
 	}
-	data, err := k.blobs.Get(ctx, part.ID)
+	part.Name = name
+	doc, err := ReadPart(ctx, k.get, k.extractor, k.limits(), part)
+	return doc.Text, err
+}
+
+// get reads a blob; a missing one is attachment.not_found.
+func (k *Keeper) get(ctx context.Context, id string) ([]byte, error) {
+	data, err := k.blobs.Get(ctx, id)
 	if errors.Is(err, ports.ErrAttachmentNotFound) {
-		return "", fmt.Errorf("attachment: %w", errcode.Wrap(errcode.AttachmentNotFound, err, "id", part.ID))
+		return nil, fmt.Errorf("attachment: %w", errcode.Wrap(errcode.AttachmentNotFound, err, "id", id))
 	}
 	if err != nil {
-		return "", fmt.Errorf("attachment: %w", err)
+		return nil, fmt.Errorf("attachment: %w", err)
 	}
-	part.Name = name
-	doc, err := ReadDocument(ctx, k.extractor, k.limits(), part, data)
-	return doc.Text, err
+	return data, nil
 }
 
 // Summarize makes, with fn, the summary of a registered text attachment

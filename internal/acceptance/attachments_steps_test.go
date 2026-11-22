@@ -287,8 +287,16 @@ func (w *attachWorld) dbHolds(data []byte) (bool, error) {
 	return false, nil
 }
 
+// laterAttachSteps are the steps, on the attachments world, of a ticket
+// whose steps file stays out of the build (a build tag) until its
+// production code lands: the file adds them here from its init.
+var laterAttachSteps []func(sc *godog.ScenarioContext, world func() *attachWorld)
+
 func initAttachments(sc *godog.ScenarioContext) {
 	var w *attachWorld
+	for _, steps := range laterAttachSteps {
+		steps(sc, func() *attachWorld { return w })
+	}
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		w = nil
 		return ctx, nil
@@ -546,10 +554,11 @@ func initAttachments(sc *godog.ScenarioContext) {
 	sc.Step(`^the attachment limits are (\d+) MB per file, (\d+) files per message and (\d+) MB per message$`, func(file, count, message int) error {
 		want := ports.AttachmentLimits{MaxFileBytes: int64(file) << 20, MaxCount: count, MaxMessageBytes: int64(message) << 20}
 		got := w.limits
-		got.MaxTextBytes = 0   // the text budget (E17-9) is checked on its own
-		got.PasteTextChars = 0 // and the threshold of pasted text (E17-6)
-		got.MaxPDFPages = 0    // and the page limit of a PDF (E17-10)
-		got.MaxSheetRows = 0   // and the rows of a sheet (E17-11)
+		got.MaxTextBytes = 0     // the text budget (E17-9) is checked on its own
+		got.PasteTextChars = 0   // and the threshold of pasted text (E17-6)
+		got.MaxPDFPages = 0      // and the page limit of a PDF (E17-10)
+		got.MaxSheetRows = 0     // and the rows of a sheet (E17-11)
+		got.MaxAudioDuration = 0 // and the duration limit of audio and video (E17-13)
 		if got != want {
 			return fmt.Errorf("limits %+v, want %+v", w.limits, want)
 		}
