@@ -1,12 +1,12 @@
-# RAG local pour Kleia, dans l'esprit SQLite
+# Local RAG for Kleia, in the spirit of SQLite
 
-Objectif : une recherche sémantique sur les données de l'utilisateur (notes, mails, fichiers, mémoire), dans un fichier local, utilisable à 100 % sans fournisseur de LLM et sans rien que l'utilisateur doive installer ou lancer lui-même.
+Goal: semantic search over the user's data (notes, emails, files, memory), in a local file, usable 100% without an LLM provider and without anything the user has to install or start themselves.
 
-## Le constat
+## What we know
 
-- On utilise `modernc.org/sqlite` v1.62.0, la version de SQLite en pur Go.
-- Cette version contient le paquet `modernc.org/sqlite/vec`. Il embarque **sqlite-vec v0.1.9**, compilé en Go comme le reste. Vérifié dans le cache de modules : il existe pour darwin arm64/amd64, linux et windows, donc nos trois cibles desktop.
-- Il s'active avec une seule ligne :
+- We use `modernc.org/sqlite` v1.62.0, the pure-Go build of SQLite.
+- This version contains the `modernc.org/sqlite/vec` package. It embeds **sqlite-vec v0.1.9**, compiled to Go like the rest. Checked in the module cache: it exists for darwin arm64/amd64, linux and windows, so for our three desktop targets.
+- It is enabled with a single line:
 
   ```go
   import (
@@ -15,171 +15,171 @@ Objectif : une recherche sémantique sur les données de l'utilisateur (notes, m
   )
   ```
 
-  Toutes les connexions ont alors la table virtuelle `vec0` et les fonctions de distance.
-- On a déjà FTS5 pour la recherche plein texte (`internal/adapters/sqlite/search.go`). On a donc les deux moitiés d'une recherche hybride au même endroit.
+  Every connection then has the `vec0` virtual table and the distance functions.
+- We already have FTS5 for full-text search (`internal/adapters/sqlite/search.go`). So both halves of a hybrid search sit in the same place.
 
-## 1. Stockage : sqlite-vec dans l'adaptateur SQLite existant
+## 1. Storage: sqlite-vec in the existing SQLite adapter
 
 ```sql
 CREATE TABLE chunks (
     id          INTEGER PRIMARY KEY,
     source_kind TEXT,     -- note, email, file, memory...
-    source_ref  TEXT,     -- identifiant de la source
+    source_ref  TEXT,     -- identifier of the source
     text        TEXT,
-    model       TEXT,     -- modèle d'embedding utilisé
+    model       TEXT,     -- embedding model used
     created_at  INTEGER
 );
 CREATE VIRTUAL TABLE chunks_fts USING fts5(text, content='chunks', content_rowid='id');
-CREATE VIRTUAL TABLE chunks_vec USING vec0(embedding float[768]);  -- rowid = chunks.id ; 768 = taille native de Granite, réductible à 384
+CREATE VIRTUAL TABLE chunks_vec USING vec0(embedding float[768]);  -- rowid = chunks.id ; 768 = native size of Granite, reducible to 384
 ```
 
-- **Recherche hybride** en trois étapes : top-k vectoriel (`chunks_vec`), top-k BM25 (`chunks_fts`), puis une fusion RRF (Reciprocal Rank Fusion) faite en Go. Il n'y a pas de dépendance nouvelle ni de binaire en plus.
-- sqlite-vec 0.1.x fait une **recherche exhaustive**, sans index approché. Pour le corpus d'une seule personne (de l'ordre de 10⁴ à quelques 10⁵ morceaux), ça reste rapide, surtout en quantifiant en int8 ou en binaire. On ne passera à autre chose que si on mesure un vrai problème.
-- **Fichier séparé** `knowledge.db`. C'est une donnée dérivée qu'on peut reconstruire : on peut le supprimer ou le réindexer quand on change de modèle sans toucher aux conversations ni au journal.
+- **Hybrid search** in three steps: vector top-k (`chunks_vec`), BM25 top-k (`chunks_fts`), then an RRF (Reciprocal Rank Fusion) merge done in Go. No new dependency and no extra binary.
+- sqlite-vec 0.1.x does an **exhaustive search**, with no approximate index. For one person's corpus (in the order of 10⁴ to a few 10⁵ chunks) it stays fast, especially when quantizing to int8 or binary. We will only move to something else if we measure a real problem.
+- **Separate file** `knowledge.db`. It is derived data that can be rebuilt: it can be deleted or reindexed when the model changes, without touching the conversations or the journal.
 
-## 2. Les embeddings : c'est là que se joue le « local »
+## 2. Embeddings: this is where "local" is decided
 
-SQLite range les vecteurs, mais il faut un modèle pour les calculer. **Règle : l'embedding doit toujours pouvoir se faire à 100 % en local**, sans LM Studio, OpenRouter ni service cloud. Un fournisseur reste possible, mais c'est un choix de l'utilisateur, jamais une nécessité. Pour le mode local, Kleia livre et pilote lui-même le moteur et le modèle, sur darwin, linux et windows, en amd64 et arm64. Le moteur n'a pas à être en Go : la compilation croisée se fait déjà avec `CGO_ENABLED=1` (`build/docker/Dockerfile.cross`).
+SQLite stores the vectors, but a model is needed to compute them. **Rule: embedding must always be possible 100% locally**, without LM Studio, OpenRouter or any cloud service. A provider stays possible, but it is the user's choice, never a necessity. For the local mode, Kleia ships and drives the engine and the model itself, on darwin, linux and windows, in amd64 and arm64. The engine does not have to be in Go: cross-compilation already uses `CGO_ENABLED=1` (`build/docker/Dockerfile.cross`).
 
-On ajoute un port `Embedder` dans `internal/ports`, avec deux adaptateurs :
+We add an `Embedder` port in `internal/ports`, with two adapters:
 
-- **Le moteur local livré avec Kleia.** C'est le défaut, et il doit toujours suffire : Kleia marche à 100 % en local sans rien configurer.
-- **Un fournisseur compatible `/v1/embeddings`**, au choix de l'utilisateur (LM Studio, OpenRouter, autre). `llama-server` parle le même protocole, donc les deux adaptateurs partagent le même client HTTP.
+- **The local engine shipped with Kleia.** This is the default, and it must always be enough: Kleia works 100% locally without configuring anything.
+- **A provider compatible with `/v1/embeddings`**, chosen by the user (LM Studio, OpenRouter, other). `llama-server` speaks the same protocol, so both adapters share the same HTTP client.
 
-Deux conséquences du choix laissé à l'utilisateur :
+Two consequences of letting the user choose:
 
-- Changer d'embedder oblige à tout réindexer, puisque les vecteurs de deux modèles ne se comparent pas. L'interface doit l'annoncer avant de valider.
-- Avec un fournisseur distant, le contenu des fichiers indexés quitte la machine. L'interface doit le dire clairement au moment du choix.
+- Changing the embedder forces a full reindex, since the vectors of two models cannot be compared. The interface must say so before the user confirms.
+- With a remote provider, the content of the indexed files leaves the machine. The interface must say it clearly at the time of the choice.
 
-### Le moteur local : `llama-server` de llama.cpp, lancé par Kleia
+### The local engine: llama.cpp's `llama-server`, started by Kleia
 
-Kleia lance `llama-server --embeddings` comme processus enfant, lui parle en local, et l'arrête. L'utilisateur ne voit rien.
+Kleia starts `llama-server --embeddings` as a child process, talks to it locally, and stops it. The user sees nothing.
 
-**Le binaire est embarqué dans le nôtre.** Au build, le `llama-server` de la cible est inclus dans l'exécutable de Kleia (`go:embed`, un fichier par cible choisi par contrainte de build). Au premier besoin, Kleia l'écrit dans son dossier de données, vérifie son SHA-256 et le lance. Il n'y a donc pas de second binaire à signer dans la chaîne de build.
+**The binary is embedded in ours.** At build time, the target's `llama-server` is included in Kleia's executable (`go:embed`, one file per target chosen by a build constraint). On first need, Kleia writes it to its data folder, checks its SHA-256 and starts it. So there is no second binary to sign in the build chain.
 
-**Le processus ne tourne que quand il sert.** Kleia le démarre à la première demande d'embedding et l'arrête ensuite. Mieux vaut l'arrêter après un court délai d'inactivité (par exemple une minute) plutôt qu'après chaque appel : une indexation enchaîne des milliers d'appels, et plusieurs recherches de suite paieraient sinon le chargement du modèle à chaque fois. Le temps de démarrage à froid n'est pas mesuré ; c'est lui qui fixera le bon délai.
+**The process only runs when it is needed.** Kleia starts it on the first embedding request and stops it afterwards. It is better to stop it after a short idle delay (for example one minute) than after every call: an indexing run chains thousands of calls, and several searches in a row would otherwise pay for loading the model each time. The cold start time has not been measured; it will set the right delay.
 
-- **Licence MIT**, projet de référence pour l'inférence locale (v1.0.0 du 13 novembre 2026).
-- **Des binaires CPU officiels existent pour nos six cibles**, de 13 à 25 Mo chacun (build `b12359`) : macOS arm64 et x64, Windows x64 et arm64, Linux x64 et arm64. Des variantes Vulkan existent pour Windows et Linux.
-- **Rien n'est exposé au réseau** : `--host` accepte un chemin de socket UNIX (`.sock`), et `--api-key` protège l'accès. `--offline` interdit tout téléchargement par le serveur.
-- **Presque tous les modèles d'embedding** existent en GGUF, donc changer de modèle ne change pas le moteur.
-- L'adaptateur parle à `/v1/embeddings` ; le pooling et la normalisation se règlent par `--pooling` et `--embd-normalize`.
+- **MIT license**, the reference project for local inference (v1.0.0 of November 13, 2026).
+- **Official CPU binaries exist for our six targets**, from 13 to 25 MB each (build `b12359`): macOS arm64 and x64, Windows x64 and arm64, Linux x64 and arm64. Vulkan variants exist for Windows and Linux.
+- **Nothing is exposed to the network**: `--host` accepts a UNIX socket path (`.sock`), and `--api-key` protects access. `--offline` forbids any download by the server.
+- **Almost every embedding model** exists in GGUF, so changing the model does not change the engine.
+- The adapter talks to `/v1/embeddings`; pooling and normalization are set with `--pooling` and `--embd-normalize`.
 
-Ce que ça coûte, et ce qui reste à vérifier :
+What it costs, and what remains to be checked:
 
-- Un processus à piloter : démarrage à la demande, arrêt après inactivité, relance s'il tombe, pas de processus orphelin si Kleia plante.
-- **Le binaire extrait n'est pas signé par nous, et c'est le point le plus risqué.** Sur macOS arm64, un exécutable doit porter au moins une signature ad hoc pour démarrer ; il faut vérifier que le binaire officiel en a une. Sur Windows, un `.exe` non signé écrit puis lancé par une application ressemble à ce que les antivirus et SmartScreen surveillent. Si l'essai montre un blocage, deux sorties : signer quand même ce binaire avec notre certificat (une étape de CI), ou lier llama.cpp dans notre propre exécutable.
-- Non vérifié non plus : si `llama-server` a besoin de bibliothèques partagées à côté de lui. Dans ce cas, il faut embarquer et extraire plusieurs fichiers.
-- Les binaires sont publiés sur les builds de nuit (`bNNNNN`), pas sur la release `v1.0.0`. Il faut figer un build, le ré-héberger et vérifier son SHA-256.
-- Non vérifié : le socket UNIX sous Windows (sinon `127.0.0.1` avec `--api-key`), l'usage de Metal par le binaire macOS arm64, et le contenu exact des archives.
+- A process to drive: on-demand start, stop after idle, restart if it dies, no orphan process if Kleia crashes.
+- **The extracted binary is not signed by us, and this is the riskiest point.** On macOS arm64, an executable must carry at least an ad hoc signature to start; we must check that the official binary has one. On Windows, an unsigned `.exe` written then launched by an application looks like what antivirus software and SmartScreen watch for. If the trial shows a block, there are two ways out: sign this binary anyway with our certificate (a CI step), or link llama.cpp into our own executable.
+- Also unchecked: whether `llama-server` needs shared libraries next to it. If so, several files must be embedded and extracted.
+- The binaries are published on the nightly builds (`bNNNNN`), not on the `v1.0.0` release. We must pin a build, re-host it and verify its SHA-256.
+- Unchecked: the UNIX socket on Windows (otherwise `127.0.0.1` with `--api-key`), Metal usage by the macOS arm64 binary, and the exact content of the archives.
 
-### Les autres moteurs regardés
+### The other engines we looked at
 
-| Moteur | Verdict | Raison |
+| Engine | Verdict | Reason |
 |---|---|---|
-| [yzma](https://github.com/hybridgroup/yzma) : llama.cpp dans le processus, par purego | Plus tard, peut-être | Même moteur sans processus enfant. Mais l'API C de llama.cpp change souvent (la v1.0.0 retire 35 fonctions), et yzma ne liste ni macOS x64 ni Windows arm64 |
-| ONNX Runtime, par [onnxruntime_go](https://github.com/yalue/onnxruntime_go) (MIT, CGO) ou [hugot](https://github.com/knights-analytics/hugot) | Écarté pour l'instant | Sans doute le plus rapide sur CPU pour un encodeur. Mais il faut assembler trois pièces : la bibliothèque partagée (liée à une version précise), le binding, et un tokenizer. [daulet/tokenizers](https://github.com/daulet/tokenizers) n'a pas de bibliothèque précompilée pour Windows, et hugot n'est testé que sur linux/amd64. La liste des plateformes d'ONNX Runtime n'a pas pu être vérifiée |
-| [Transformers.js](https://github.com/huggingface/transformers.js) dans la webview (Apache-2.0, v4.3.2) | Écarté | WASM marche partout, mais l'embedding dépendrait d'une fenêtre ouverte, et les données de l'utilisateur passeraient par le frontend au lieu du cœur de sécurité |
-| [text-embeddings-inference](https://github.com/huggingface/text-embeddings-inference) (Hugging Face) | Écarté | Pas de binaire Windows |
-| fastembed-rs, candle | Écartés | Ce sont des bibliothèques Rust sans binaire publié : il faudrait écrire et compiler notre propre exécutable pour six cibles |
+| [yzma](https://github.com/hybridgroup/yzma): llama.cpp in the process, through purego | Later, maybe | Same engine without a child process. But llama.cpp's C API changes often (v1.0.0 removes 35 functions), and yzma lists neither macOS x64 nor Windows arm64 |
+| ONNX Runtime, through [onnxruntime_go](https://github.com/yalue/onnxruntime_go) (MIT, CGO) or [hugot](https://github.com/knights-analytics/hugot) | Dropped for now | Probably the fastest on CPU for an encoder. But three pieces must be assembled: the shared library (tied to a precise version), the binding, and a tokenizer. [daulet/tokenizers](https://github.com/daulet/tokenizers) has no prebuilt library for Windows, and hugot is only tested on linux/amd64. ONNX Runtime's platform list could not be verified |
+| [Transformers.js](https://github.com/huggingface/transformers.js) in the webview (Apache-2.0, v4.3.2) | Dropped | WASM works everywhere, but embedding would depend on an open window, and the user's data would go through the frontend instead of the security core |
+| [text-embeddings-inference](https://github.com/huggingface/text-embeddings-inference) (Hugging Face) | Dropped | No Windows binary |
+| fastembed-rs, candle | Dropped | These are Rust libraries with no published binary: we would have to write and build our own executable for six targets |
 
-### Le modèle
+### The model
 
-Les scores viennent des fiches des modèles. Ils ne sont pas comparables entre eux : ce ne sont pas les mêmes bancs d'essai.
+The scores come from the model cards. They cannot be compared with each other: they are not the same benchmarks.
 
-| Modèle | Licence | Taille | Dimensions | Entrée max | Score annoncé | Remarque |
+| Model | License | Size | Dimensions | Max input | Reported score | Note |
 |---|---|---|---|---|---|---|
-| [granite-embedding-311m-multilingual-r2](https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2) (IBM) | Apache-2.0 | 311 M | 768, réductible à 512, 384, 256, 128 | 32 768 tokens | 65,2 (recherche multilingue MTEB) | Français dans les 52 langues renforcées. Aucun préfixe à ajouter. Pas de GGUF officiel : conversion à faire nous-mêmes |
-| [harrier-oss-v1-270m](https://huggingface.co/microsoft/harrier-oss-v1-270m) (Microsoft) | MIT | 270 M | 640 | 32 768 tokens | 66,5 (MTEB v2 multilingue) | Français listé. La question doit porter une instruction. GGUF de la communauté seulement |
-| [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) | Apache-2.0 | 600 M | jusqu'à 1024, réductible | 32 000 tokens | 64,33 (MTEB multilingue) | Deux fois plus lourd |
-| [embeddinggemma-300m](https://huggingface.co/google/embeddinggemma-300m) (Google) | Conditions Gemma | 300 M | 768, réductible | 2 048 tokens | 61,15 (MTEB v2 multilingue) | **Écarté** : accès soumis à l'acceptation des conditions de Google, donc redistribution compliquée |
-| [bge-m3](https://huggingface.co/BAAI/bge-m3) | MIT | non indiquée | 1024 | 8 192 tokens | non chiffré sur la fiche | Aucun préfixe. Plus lourd |
-| multilingual-e5-small | MIT | petit | 384 | 512 tokens | non vérifié | L'ancien choix : léger, mais d'une génération antérieure |
+| [granite-embedding-311m-multilingual-r2](https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2) (IBM) | Apache-2.0 | 311 M | 768, reducible to 512, 384, 256, 128 | 32,768 tokens | 65.2 (MTEB multilingual retrieval) | French is among the 52 enhanced languages. No prefix to add. No official GGUF: we have to do the conversion ourselves |
+| [harrier-oss-v1-270m](https://huggingface.co/microsoft/harrier-oss-v1-270m) (Microsoft) | MIT | 270 M | 640 | 32,768 tokens | 66.5 (MTEB v2 multilingual) | French listed. The query must carry an instruction. Community GGUF only |
+| [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) | Apache-2.0 | 600 M | up to 1024, reducible | 32,000 tokens | 64.33 (MTEB multilingual) | Twice as heavy |
+| [embeddinggemma-300m](https://huggingface.co/google/embeddinggemma-300m) (Google) | Gemma terms | 300 M | 768, reducible | 2,048 tokens | 61.15 (MTEB v2 multilingual) | **Dropped**: access depends on accepting Google's terms, so redistribution is complicated |
+| [bge-m3](https://huggingface.co/BAAI/bge-m3) | MIT | not stated | 1024 | 8,192 tokens | no figure on the card | No prefix. Heavier |
+| multilingual-e5-small | MIT | small | 384 | 512 tokens | not verified | The previous choice: light, but from an earlier generation |
 
-**Choix : `granite-embedding-311m-multilingual-r2` en premier, `harrier-oss-v1-270m` en challenger.**
+**Choice: `granite-embedding-311m-multilingual-r2` first, `harrier-oss-v1-270m` as the challenger.**
 
-- Granite a la licence la plus simple pour un produit, cite le français, n'a pas de préfixe à gérer, et ses vecteurs se réduisent de 768 à 384 sans changer de modèle.
-- Harrier annonce un score un peu meilleur, mais sur un autre banc. Seul un essai sur un corpus FR/EN à nous peut les départager.
-- Pour les petites machines, IBM publie une version de 97 M en 384 dimensions (60,3 sur le même banc).
-- À vérifier d'abord : que la conversion de Granite en GGUF tourne bien dans `llama-server` (la fiche le dit, ce n'est pas testé).
+- Granite has the simplest license for a product, lists French, has no prefix to handle, and its vectors can be reduced from 768 to 384 without changing the model.
+- Harrier reports a slightly better score, but on another benchmark. Only a trial on our own FR/EN corpus can tell them apart.
+- For small machines, IBM publishes a 97 M version with 384 dimensions (60.3 on the same benchmark).
+- To check first: that Granite's GGUF conversion runs well in `llama-server` (the model card says so, it is not tested).
 
-Deux « int8 » existent et sont indépendants : celui des poids du modèle (quantification du GGUF) et celui des vecteurs rangés dans `vec0` (annexe).
+Two "int8" exist and are independent: the one of the model weights (GGUF quantization) and the one of the vectors stored in `vec0` (appendix).
 
-### Pistes en pur Go (repli)
+### Pure-Go options (fallback)
 
-Si on veut un jour se passer du processus enfant et de toute bibliothèque native. Ces pistes ne font tourner que de petits modèles comme `multilingual-e5-small`.
+If we ever want to do without the child process and any native library. These options only run small models such as `multilingual-e5-small`.
 
-| Bibliothèque | Principe | Pour | Contre |
+| Library | Principle | Pros | Cons |
 |---|---|---|---|
-| [rembed](https://github.com/rostamlabs/rembed) (Apache-2.0) | Transformeur en pur Go, lit les safetensors | Sorties validées contre PyTorch/ONNX pour `multilingual-e5-small`, `paraphrase-multilingual-MiniLM` et `embeddinggemma-300m`. Tokenizers en pur Go (WordPiece, SentencePiece, BPE). Charge un dossier local. Annonce la vitesse d'ONNX Runtime sur amd64 (AVX2) | Projet jeune : 12 étoiles, un seul auteur, v0.3.0. Rien n'est dit sur arm64, darwin ni windows |
-| [hugot](https://github.com/knights-analytics/hugot), backend Go (Apache-2.0) | Exécute un ONNX avec GoMLX | Projet suivi : 665 étoiles, v0.8.6 du 11 novembre 2026. Charge un dossier local, téléchargement désactivable (`NODOWNLOAD`) | Le backend Go est annoncé pour des petits modèles et des petits lots. Aucun modèle multilingue n'est cité comme testé. Testé seulement sur linux/amd64 |
-| [go-potion](https://github.com/trengrj/go-potion) (MIT) | Embeddings statiques (model2vec) : une moyenne de vecteurs de tokens, sans transformeur | Très rapide (des dizaines de milliers de vecteurs par seconde sur un cœur). Assembleur NEON et AVX2, plus un repli en Go | Qualité inférieure à un transformeur. Le modèle multilingue pèse 531 Mo. Pas de chargement depuis un dossier local documenté |
+| [rembed](https://github.com/rostamlabs/rembed) (Apache-2.0) | Pure-Go transformer, reads safetensors | Outputs validated against PyTorch/ONNX for `multilingual-e5-small`, `paraphrase-multilingual-MiniLM` and `embeddinggemma-300m`. Pure-Go tokenizers (WordPiece, SentencePiece, BPE). Loads a local folder. Claims ONNX Runtime speed on amd64 (AVX2) | Young project: 12 stars, a single author, v0.3.0. Nothing is said about arm64, darwin or windows |
+| [hugot](https://github.com/knights-analytics/hugot), Go backend (Apache-2.0) | Runs an ONNX with GoMLX | Maintained project: 665 stars, v0.8.6 of November 11, 2026. Loads a local folder, download can be disabled (`NODOWNLOAD`) | The Go backend is announced for small models and small batches. No multilingual model is cited as tested. Only tested on linux/amd64 |
+| [go-potion](https://github.com/trengrj/go-potion) (MIT) | Static embeddings (model2vec): an average of token vectors, no transformer | Very fast (tens of thousands of vectors per second on one core). NEON and AVX2 assembly, plus a Go fallback | Lower quality than a transformer. The multilingual model weighs 531 MB. No documented loading from a local folder |
 
-Écarté aussi : [go-sentex](https://github.com/edgetools/go-sentex) (un seul modèle, anglais).
+Also dropped: [go-sentex](https://github.com/edgetools/go-sentex) (a single model, English).
 
-Parmi elles, rembed est la plus crédible : c'est la seule à avoir validé des modèles multilingues.
+Among them, rembed is the most credible: it is the only one to have validated multilingual models.
 
-### La livraison du modèle
+### Delivering the model
 
-Le binaire `llama-server` (13 à 25 Mo compressé) est embarqué dans l'exécutable de Kleia. Le modèle pèse quelques centaines de Mo ; deux façons de le livrer, à trancher :
+The `llama-server` binary (13 to 25 MB compressed) is embedded in Kleia's executable. The model weighs a few hundred MB; there are two ways to deliver it, to be decided:
 
-- **Téléchargé au premier usage depuis Hugging Face**, par Kleia lui-même : révision figée, SHA-256 vérifié, puis `llama-server` tourne avec `--offline`. Hugging Face n'est ici qu'un hébergeur de fichiers, pas un fournisseur de LLM, et le fichier peut aussi être mis en miroir sur nos releases. L'installeur reste léger, mais il faut du réseau une fois.
-- **Dans l'installeur** : la recherche marche hors ligne dès le premier lancement, mais l'installeur grossit d'autant.
+- **Downloaded on first use from Hugging Face**, by Kleia itself: pinned revision, SHA-256 checked, then `llama-server` runs with `--offline`. Hugging Face is only a file host here, not an LLM provider, and the file can also be mirrored on our releases. The installer stays light, but the network is needed once.
+- **In the installer**: search works offline from the first launch, but the installer grows by as much.
 
-Pour Granite, il n'y a pas de GGUF officiel : dans les deux cas, c'est nous qui publions le fichier converti.
+For Granite there is no official GGUF: in both cases, we are the ones who publish the converted file.
 
-Il faut enregistrer le `model` et les dimensions avec chaque morceau. Changer de modèle oblige à tout réindexer.
+The `model` and the dimensions must be recorded with each chunk. Changing the model forces a full reindex.
 
-## 3. Place dans l'hexagone
+## 3. Place in the hexagon
 
-- `ports.Embedder` et `ports.KnowledgeIndex` (indexer / chercher / oublier une source), implémentés par `internal/adapters/sqlite`.
-- Un module `knowledge` qui expose l'outil `knowledge.search`. Il passe par le cœur de sécurité comme tous les outils (politique → Command → journal, ADR 0005).
-- L'ingestion des fichiers passe par `fsguard` : on n'indexe que les dossiers autorisés.
-- **L'utilisateur choisit dans l'interface ce qui est indexé** : une page de réglages où il ajoute et retire des fichiers et des dossiers, voit l'avancement de l'indexation, et choisit l'embedder (local ou fournisseur). Rien n'est indexé sans ce choix. Retirer un élément efface ses morceaux de l'index (voir le droit à l'oubli). Cette page suit les règles habituelles : textes dans les fichiers de langue `en` et `fr`, et page du guide utilisateur mise à jour.
-- L'indexation tourne en tâche de fond et reprend où elle s'est arrêtée : le calcul des embeddings est l'étape lente.
-- `memory.search` (le module `internal/modules/memory`, encore vide) peut utiliser le même index.
+- `ports.Embedder` and `ports.KnowledgeIndex` (index / search / forget a source), implemented by `internal/adapters/sqlite`.
+- A `knowledge` module that exposes the `knowledge.search` tool. It goes through the security core like every tool (policy → Command → journal, ADR 0005).
+- File ingestion goes through `fsguard`: only the allowed folders are indexed.
+- **The user chooses in the interface what is indexed**: a settings page where they add and remove files and folders, see the indexing progress, and choose the embedder (local or provider). Nothing is indexed without this choice. Removing an item erases its chunks from the index (see the right to be forgotten). This page follows the usual rules: texts in the `en` and `fr` locale files, and the user guide page updated.
+- Indexing runs as a background task and resumes where it stopped: computing the embeddings is the slow step.
+- `memory.search` (the `internal/modules/memory` module, still empty) can use the same index.
 
-## 4. Trois points de sécurité à ne pas rater
+## 4. Three security points not to miss
 
-- **Un fournisseur distant reçoit le contenu indexé.** Le mode local est le défaut. Passer à un fournisseur demande un choix explicite de l'utilisateur, avec un avertissement clair.
-- **Le contenu récupéré n'est pas fiable.** Les mails et les pages web sont un vecteur d'injection de prompt. Ce contenu doit déclencher le **bandeau de contamination** du design brief, comme une sortie d'outil.
-- **Droit à l'oubli.** Effacer une source (un mail supprimé, un dossier retiré des autorisations) doit aussi effacer ses morceaux dans l'index.
+- **A remote provider receives the indexed content.** The local mode is the default. Switching to a provider requires an explicit choice by the user, with a clear warning.
+- **Retrieved content is not trustworthy.** Emails and web pages are a prompt injection vector. This content must trigger the design brief's **taint banner**, like a tool output.
+- **Right to be forgotten.** Erasing a source (a deleted email, a folder removed from the allowed list) must also erase its chunks in the index.
 
-## 5. Prochaines étapes
+## 5. Next steps
 
-1. **Essai du moteur d'embedding** : convertir Granite en GGUF, le servir avec `llama-server --embeddings` lancé par un petit programme Go, d'abord sur macOS arm64 puis sur les cinq autres cibles. Le binaire est embarqué, extrait puis lancé, comme dans le produit : c'est là qu'on voit si macOS, SmartScreen ou un antivirus le bloquent. Mesurer le temps de démarrage à froid (il fixe le délai d'arrêt après inactivité), le débit d'indexation (morceaux par seconde, donc le temps pour 100k morceaux), la mémoire, et l'écart avec les vecteurs de référence Python. Vérifier au passage le socket UNIX sous Windows et l'usage de Metal.
-2. **Essai de qualité** : comparer Granite et Harrier sur un petit corpus FR/EN à nous (questions et passages attendus), en 768 puis en 384 dimensions.
-3. **Essai du stockage, deuxième passe** : l'essai sur des vecteurs aléatoires est fait (voir l'annexe). Le rejouer avec de vrais embeddings, variante binaire comprise.
-4. **ADR** : sqlite-vec avec modernc, port `Embedder` avec `llama-server` embarqué et lancé à la demande par défaut, fournisseur compatible `/v1/embeddings` en option, fichier d'index séparé. Ajouter une ligne dans `docs/adr/README.md` et une entrée dans la barre latérale `docs/.vitepress/config.mts`.
-5. **Épic RAG** dans le backlog (« Kleia – Backlog V0 »), découpé en tickets : port et adaptateur d'embeddings, embarquement et cycle de vie de `llama-server`, adaptateur fournisseur, livraison du modèle, page de réglages (choix des fichiers et de l'embedder), index SQLite hybride, ingestion (notes, mails, fichiers), outil `knowledge.search`, effacement des sources.
+1. **Embedding engine trial**: convert Granite to GGUF, serve it with `llama-server --embeddings` started by a small Go program, first on macOS arm64 then on the five other targets. The binary is embedded, extracted then started, as in the product: this is where we see whether macOS, SmartScreen or an antivirus blocks it. Measure the cold start time (it sets the idle-stop delay), the indexing throughput (chunks per second, hence the time for 100k chunks), the memory, and the gap with the Python reference vectors. Check along the way the UNIX socket on Windows and Metal usage.
+2. **Quality trial**: compare Granite and Harrier on a small FR/EN corpus of our own (questions and expected passages), at 768 then 384 dimensions.
+3. **Storage trial, second pass**: the trial on random vectors is done (see the appendix). Replay it with real embeddings, binary variant included.
+4. **ADR**: sqlite-vec with modernc, `Embedder` port with `llama-server` embedded and started on demand by default, `/v1/embeddings`-compatible provider as an option, separate index file. Add a row in `docs/adr/README.md` and an entry in the `docs/.vitepress/config.mts` sidebar.
+5. **RAG epic** in the backlog ("Kleia – Backlog V0"), split into tickets: embeddings port and adapter, embedding and lifecycle of `llama-server`, provider adapter, model delivery, settings page (choice of files and embedder), hybrid SQLite index, ingestion (notes, emails, files), `knowledge.search` tool, erasing sources.
 
-## Annexe : essai de performance (2026-11-21)
+## Appendix: performance trial (2026-11-21)
 
-Machine : Apple M4 Pro, Go 1.27.4, `modernc.org/sqlite` v1.62.0 + `modernc.org/sqlite/vec` (sqlite-vec 0.1.9). 100 000 vecteurs unitaires **aléatoires**, 20 requêtes top-10, rappel mesuré par rapport à une recherche exacte.
+Machine: Apple M4 Pro, Go 1.27.4, `modernc.org/sqlite` v1.62.0 + `modernc.org/sqlite/vec` (sqlite-vec 0.1.9). 100,000 **random** unit vectors, 20 top-10 queries, recall measured against an exact search.
 
-| Variante | Dim | Insertion | Fichier | Requête (moy.) | Rappel@10 |
+| Variant | Dim | Insert | File | Query (avg.) | Recall@10 |
 |---|---|---|---|---|---|
-| vec0 float32 cosinus | 768 | 9,4 s | 311 Mo | 141 ms | 1,00 |
-| vec0 int8 | 768 | 2,4 s | 79 Mo | 107 ms | 0,98 |
-| vec0 bit (binaire) | 768 | 1,0 s | 12 Mo | 3,9 ms | 0,06* |
-| vec0 float32 cosinus | 1024 | 18,2 s | 414 Mo | 190 ms | 1,00 |
-| vec0 int8 | 1024 | 2,0 s | 105 Mo | 127 ms | 0,96 |
-| vec0 bit (binaire) | 1024 | 1,1 s | 15 Mo | 6,3 ms | 0,07* |
-| bit + reclassement float32, 500 candidats | 768 | 3,0 s | 423 Mo | 115 ms | 0,48* |
-| Go pur en mémoire (référence, tri complet) | 768 | — | — | 112 ms | 1,00 |
+| vec0 float32 cosine | 768 | 9.4 s | 311 MB | 141 ms | 1.00 |
+| vec0 int8 | 768 | 2.4 s | 79 MB | 107 ms | 0.98 |
+| vec0 bit (binary) | 768 | 1.0 s | 12 MB | 3.9 ms | 0.06* |
+| vec0 float32 cosine | 1024 | 18.2 s | 414 MB | 190 ms | 1.00 |
+| vec0 int8 | 1024 | 2.0 s | 105 MB | 127 ms | 0.96 |
+| vec0 bit (binary) | 1024 | 1.1 s | 15 MB | 6.3 ms | 0.07* |
+| bit + float32 rerank, 500 candidates | 768 | 3.0 s | 423 MB | 115 ms | 0.48* |
+| Pure Go in memory (reference, full sort) | 768 | — | — | 112 ms | 1.00 |
 
-Le plan retient 768 dimensions (Granite), donc les lignes 768 s'appliquent directement. Réduire à 384 n'a pas été mesuré ; le coût étant linéaire, on attend environ la moitié du temps et de la taille.
+The plan keeps 768 dimensions (Granite), so the 768 rows apply directly. Reducing to 384 was not measured; since the cost is linear, we expect about half the time and size.
 
-\* Des vecteurs aléatoires sont le pire cas pour la quantification binaire. De vrais embeddings ont une structure et donnent un rappel bien meilleur. Il faut mesurer avec de vrais embeddings avant de conclure sur le binaire.
+\* Random vectors are the worst case for binary quantization. Real embeddings have structure and give a much better recall. We must measure with real embeddings before concluding on binary.
 
-**Lecture :**
-- **100k vecteurs : environ 100 à 190 ms par recherche exhaustive.** C'est acceptable pour un appel d'outil, quand le LLM met plusieurs secondes à répondre, mais trop lent pour une recherche à chaque frappe.
-- **Le coût est linéaire.** À 1M de morceaux, on passerait à 1 à 2 s. Il faudrait alors réduire le nombre de vecteurs parcourus : filtrer par type de source avant la recherche (partition keys / colonnes de métadonnées de vec0), ou faire un premier tri en binaire puis reclasser.
-- **int8 est le bon défaut** : fichier 4 fois plus petit, un peu plus rapide, et rappel de 0,96 à 0,98. Le gain de vitesse reste modeste parce que le C transpilé par modernc n'a pas de SIMD : il va à peu près à la vitesse d'une boucle Go.
-- **L'insertion n'est pas le goulot.** Calculer 100k embeddings avec le moteur local, sur CPU, prendra des minutes, voire des heures. L'indexation doit tourner en tâche de fond et pouvoir reprendre où elle s'est arrêtée.
-- **Le reclassement via une jointure SQL coûte cher** : il lit un blob par candidat. Si on adopte le binaire, il vaudra mieux reclasser en Go, à partir de vecteurs gardés en mémoire.
+**Reading:**
+- **100k vectors: about 100 to 190 ms per exhaustive search.** This is acceptable for a tool call, when the LLM takes several seconds to answer, but too slow for a search on every keystroke.
+- **The cost is linear.** At 1M chunks, we would go to 1 to 2 s. We would then have to reduce the number of vectors scanned: filter by source type before the search (partition keys / metadata columns of vec0), or do a first pass in binary then rerank.
+- **int8 is the right default**: a file 4 times smaller, a bit faster, and a recall of 0.96 to 0.98. The speed gain stays modest because the C transpiled by modernc has no SIMD: it runs at about the speed of a Go loop.
+- **Insertion is not the bottleneck.** Computing 100k embeddings with the local engine, on CPU, will take minutes, even hours. Indexing must run as a background task and be able to resume where it stopped.
+- **Reranking through an SQL join is expensive**: it reads one blob per candidate. If we adopt binary, it will be better to rerank in Go, from vectors kept in memory.
 
-Prochaine mesure utile : refaire le test binaire avec de vrais embeddings (le modèle livré avec Kleia) sur un corpus réel.
+Next useful measurement: redo the binary test with real embeddings (the model shipped with Kleia) on a real corpus.
 
 ## Sources
 
@@ -188,7 +188,7 @@ Prochaine mesure utile : refaire le test binaire avec de vrais embeddings (le mo
 - [viant/sqlite-vec](https://pkg.go.dev/github.com/viant/sqlite-vec@v0.1.1)
 - [go-again/sqlite](https://github.com/go-again/sqlite)
 - [sqlite-vec (asg017)](https://github.com/asg017/sqlite-vec)
-- [llama.cpp](https://github.com/ggml-org/llama.cpp) et [son serveur](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) and [its server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
 - [rembed](https://github.com/rostamlabs/rembed)
 - [hugot](https://github.com/knights-analytics/hugot)
 - [go-potion](https://github.com/trengrj/go-potion)

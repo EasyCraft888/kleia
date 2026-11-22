@@ -1,6 +1,6 @@
-// Package appdirs définit les emplacements des fichiers de l'application :
-// configuration, données, plugins, base et journal. Ces emplacements sont
-// codés dans le cœur et ne sont pas configurables.
+// Package appdirs defines the locations of the application's files:
+// configuration, data, plugins, database and journal. These locations are
+// hard-coded in the core and are not configurable.
 package appdirs
 
 import (
@@ -9,16 +9,16 @@ import (
 	"path/filepath"
 )
 
-// Name est le nom du dossier de l'application.
+// Name is the name of the application's folder.
 const Name = "Kleia"
 
-// Dirs regroupe les emplacements de l'application.
+// Dirs groups the application's locations.
 type Dirs struct {
-	Config   string // dossier de configuration (config.yaml)
-	Data     string // données locales
-	Plugins  string // plugins installés
-	Database string // base SQLite
-	Journal  string // journal des actions
+	Config   string // configuration folder (config.yaml)
+	Data     string // local data
+	Plugins  string // installed plugins
+	Database string // SQLite database
+	Journal  string // action journal
 	// Attachments holds the bytes of the files attached to messages,
 	// content-addressed (ADR 0030).
 	Attachments string
@@ -33,16 +33,16 @@ type Dirs struct {
 	Models string
 }
 
-// Default renvoie les emplacements sous os.UserConfigDir.
+// Default returns the locations under os.UserConfigDir.
 func Default() (Dirs, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {
-		return Dirs{}, fmt.Errorf("appdirs : %w", err)
+		return Dirs{}, fmt.Errorf("appdirs: %w", err)
 	}
 	return In(filepath.Join(base, Name)), nil
 }
 
-// In renvoie les emplacements sous un dossier racine (tests, mode portable).
+// In returns the locations under a root folder (tests, portable mode).
 func In(root string) Dirs {
 	data := filepath.Join(root, "data")
 	return Dirs{
@@ -60,13 +60,13 @@ func In(root string) Dirs {
 	}
 }
 
-// ConfigFile renvoie le chemin du fichier de configuration.
+// ConfigFile returns the path of the configuration file.
 func (d Dirs) ConfigFile() string {
 	return filepath.Join(d.Config, "config.yaml")
 }
 
-// Protected renvoie les emplacements interdits au module fichiers, quels que
-// soient les dossiers autorisés par l'utilisateur.
+// Protected returns the locations forbidden to the files module, whatever the
+// folders the user allows.
 func (d Dirs) Protected() []string {
 	return []string{d.Config, d.Data, d.Plugins, d.Database, d.Journal, d.Attachments, d.CompiledWasm, d.Knowledge, d.Models}
 }

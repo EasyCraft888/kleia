@@ -6,14 +6,14 @@ import (
 	"time"
 )
 
-// LLM est le port d'un fournisseur de modèle. Complete renvoie un flux
-// d'événements, fermé par l'adaptateur après un Done ou un Failure.
+// LLM is the port of a model provider. Complete returns a stream
+// of events, closed by the adapter after a Done or a Failure.
 type LLM interface {
 	Complete(ctx context.Context, req Request) (<-chan Event, error)
 	Capabilities() Capabilities
 }
 
-// Request est une requête neutre, indépendante du fournisseur.
+// Request is a neutral request, independent of the provider.
 type Request struct {
 	Model       string
 	System      string
@@ -23,21 +23,21 @@ type Request struct {
 	Temperature *float64
 }
 
-// Role indique l'auteur d'un message.
+// Role is the author of a message.
 type Role string
 
-// Rôles possibles d'un message.
+// Possible roles of a message.
 const (
 	RoleUser      Role = "user"
 	RoleAssistant Role = "assistant"
 	RoleTool      Role = "tool"
 )
 
-// Origin indique la provenance du contenu d'un message. Un contenu externe est
-// encapsulé par l'adaptateur et rend la conversation contaminée.
+// Origin is the provenance of a message's content. External content is
+// wrapped by the adapter and makes the conversation contaminated.
 type Origin string
 
-// Provenances possibles d'un message.
+// Possible provenances of a message.
 const (
 	OriginUser     Origin = "user"
 	OriginModel    Origin = "model"
@@ -45,7 +45,7 @@ const (
 	OriginExternal Origin = "external"
 )
 
-// Message est un message de l'historique, découpé en parties.
+// Message is a message of the history, split into parts.
 type Message struct {
 	Role   Role
 	Parts  []Part
@@ -76,24 +76,24 @@ type MessageUsage struct {
 	SkillTokens int
 }
 
-// Part est une partie de message. L'interface est fermée : seules les
-// variantes de ce package l'implémentent.
+// Part is a part of a message. The interface is closed: only the
+// variants of this package implement it.
 type Part interface{ isPart() }
 
-// TextPart est une partie texte.
+// TextPart is a text part.
 type TextPart struct {
 	Text string
 }
 
-// ToolCallPart est une demande d'appel d'outil émise par le modèle.
+// ToolCallPart is a tool call request issued by the model.
 type ToolCallPart struct {
 	ID   string
 	Name string
 	Args json.RawMessage
 }
 
-// ToolResultPart est le résultat d'un appel d'outil, renvoyé au modèle.
-// Untrusted est fixé par la Command, jamais par le handler de l'outil.
+// ToolResultPart is the result of a tool call, returned to the model.
+// Untrusted is set by the Command, never by the tool handler.
 type ToolResultPart struct {
 	CallID    string
 	Content   string
@@ -104,7 +104,7 @@ type ToolResultPart struct {
 	Data json.RawMessage
 }
 
-// ImagePart est une image jointe à un message.
+// ImagePart is an image attached to a message.
 type ImagePart struct {
 	MediaType string
 	Data      []byte
@@ -209,9 +209,9 @@ const (
 	AttachmentVideo  AttachmentKind = "video"
 )
 
-// ProviderPart transporte des données propres à un fournisseur (blocs de
-// raisonnement signés…), rejouées telles quelles par l'adaptateur qui les a
-// produites et ignorées par les autres.
+// ProviderPart carries provider-specific data (signed reasoning
+// blocks...), replayed as is by the adapter that produced
+// them and ignored by the others.
 type ProviderPart struct {
 	Provider string
 	Data     json.RawMessage
@@ -225,43 +225,43 @@ func (ImagePart) isPart()      {}
 func (AttachmentPart) isPart() {}
 func (DocumentPart) isPart()   {}
 
-// ToolSpec décrit un outil tel qu'il est présenté au modèle.
+// ToolSpec describes a tool as it is presented to the model.
 type ToolSpec struct {
 	Name        string
 	Description string
 	InputSchema json.RawMessage
 }
 
-// Event est un événement du flux renvoyé par Complete. L'interface est fermée.
+// Event is an event of the stream returned by Complete. The interface is closed.
 type Event interface{ isEvent() }
 
-// TextDelta est un morceau de texte, affiché au fil de l'eau.
+// TextDelta is a piece of text, displayed as it streams in.
 type TextDelta struct {
 	Text string
 }
 
-// ToolCall est une demande d'appel d'outil complète.
+// ToolCall is a complete tool call request.
 type ToolCall struct {
 	ID   string
 	Name string
 	Args json.RawMessage
 }
 
-// Done termine le flux normalement.
+// Done ends the stream normally.
 type Done struct {
 	Reason StopReason
 	Usage  Usage
 }
 
-// Failure termine le flux sur une erreur. Retryable indique qu'une nouvelle
-// tentative a des chances d'aboutir (réseau, limite de débit).
+// Failure ends the stream on an error. Retryable tells that a new
+// attempt has a chance to succeed (network, rate limit).
 type Failure struct {
 	Err       error
 	Retryable bool
 }
 
-// ProviderData transmet en fin de réponse des données propres au fournisseur,
-// à conserver dans le message sous forme de ProviderPart.
+// ProviderData passes provider-specific data at the end of a response,
+// to keep in the message as a ProviderPart.
 type ProviderData struct {
 	Provider string
 	Data     json.RawMessage
@@ -273,10 +273,10 @@ func (ToolCall) isEvent()     {}
 func (Done) isEvent()         {}
 func (Failure) isEvent()      {}
 
-// StopReason est la raison de l'arrêt de la génération.
+// StopReason is the reason generation stopped.
 type StopReason string
 
-// Raisons d'arrêt possibles.
+// Possible stop reasons.
 const (
 	StopEndTurn   StopReason = "end_turn"
 	StopToolUse   StopReason = "tool_use"
@@ -285,13 +285,13 @@ const (
 	StopRefusal   StopReason = "refusal"
 )
 
-// Usage est la consommation de tokens d'une requête.
+// Usage is the token consumption of a request.
 type Usage struct {
 	InputTokens  int
 	OutputTokens int
 }
 
-// Capabilities décrit ce que sait faire un modèle.
+// Capabilities describes what a model can do.
 type Capabilities struct {
 	Tools bool
 	// Images: the model reads images natively (ImagePart, AttachmentPart of

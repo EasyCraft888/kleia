@@ -64,7 +64,7 @@ Feature: Command and argument validation
     When the model calls the tool "files.write" with {"path": "a.md", "content": "x"}
     Then a validation is requested because of the configuration
     And the call ends with "invalid arguments"
-    And the model receives a message containing "arguments modifiés par l'utilisateur"
+    And the model receives a message containing "arguments edited by the user"
     And the tool "files.write" is not run
 
   @E2-3

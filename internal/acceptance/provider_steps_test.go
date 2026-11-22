@@ -268,7 +268,7 @@ func initProviders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the sent request contains "([^"]*)" (between the <contenu_externe> tags|without wrapping)$`,
+	sc.Step(`^the sent request contains "([^"]*)" (between the <external_content> tags|without wrapping)$`,
 		func(text, how string) error {
 			req, err := providers.lastRequest()
 			if err != nil {
@@ -279,7 +279,7 @@ func initProviders(sc *godog.ScenarioContext) {
 				if !strings.Contains(t, text) {
 					continue
 				}
-				wrapped := strings.HasPrefix(t, "<contenu_externe>") && strings.HasSuffix(t, "</contenu_externe>")
+				wrapped := strings.HasPrefix(t, "<external_content>") && strings.HasSuffix(t, "</external_content>")
 				if wrapped == (how != "without wrapping") {
 					return nil
 				}
@@ -292,11 +292,11 @@ func initProviders(sc *godog.ScenarioContext) {
 			return err
 		}
 		for _, t := range req.texts() {
-			if !strings.Contains(t, "contenu_externe") {
+			if !strings.Contains(t, "external_content") {
 				continue
 			}
-			if strings.Count(t, "<contenu_externe>") != 1 || strings.Count(t, "</contenu_externe>") != 1 ||
-				!strings.HasPrefix(t, "<contenu_externe>") || !strings.HasSuffix(t, "</contenu_externe>") {
+			if strings.Count(t, "<external_content>") != 1 || strings.Count(t, "</external_content>") != 1 ||
+				!strings.HasPrefix(t, "<external_content>") || !strings.HasSuffix(t, "</external_content>") {
 				return fmt.Errorf("wrapping bypassed: %q", t)
 			}
 		}
@@ -667,7 +667,7 @@ func (w *providerWorld) expectFailure(word, attempts string) error {
 	if f.Retryable != (word == "retryable") {
 		return fmt.Errorf("retryable failure: %v, expected %v: %w", f.Retryable, !f.Retryable, f.Err)
 	}
-	if attempts != "" && !strings.Contains(f.Err.Error(), "après "+attempts+" essais") {
+	if attempts != "" && !strings.Contains(f.Err.Error(), "after "+attempts+" attempts") {
 		return fmt.Errorf("expected a failure after %s attempts: %w", attempts, f.Err)
 	}
 	return nil

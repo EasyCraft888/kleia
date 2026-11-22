@@ -12,20 +12,19 @@ import (
 	"github.com/easycraft/kleia/internal/schemaform"
 )
 
-// compileSchema compile le schéma des arguments d'un outil : un objet, dans
-// le sous-ensemble des formulaires générés (ADR 0009), pour que l'utilisateur
-// puisse toujours modifier les arguments avant de les approuver. Les
-// références externes sont refusées : aucun schéma n'est chargé depuis le
-// disque ou le réseau.
+// compileSchema compiles the schema of a tool's arguments: an object, in the
+// subset of the generated forms (ADR 0009), so the user can always edit the
+// arguments before approving them. External references are refused: no schema
+// is loaded from disk or the network.
 func compileSchema(name string, raw json.RawMessage) (*jsonschema.Schema, error) {
 	schema, err := schemaform.Compile("tools/"+name, raw)
 	if err != nil {
-		return nil, fmt.Errorf("schéma invalide : %w", err)
+		return nil, fmt.Errorf("invalid schema: %w", err)
 	}
 	return schema, nil
 }
 
-// normalizeArgs remplace des arguments absents par un objet vide.
+// normalizeArgs replaces missing arguments with an empty object.
 func normalizeArgs(args json.RawMessage) json.RawMessage {
 	if len(bytes.TrimSpace(args)) == 0 {
 		return json.RawMessage(`{}`)
@@ -33,16 +32,16 @@ func normalizeArgs(args json.RawMessage) json.RawMessage {
 	return args
 }
 
-// validateArgs vérifie des arguments contre le schéma de l'outil. Les
-// erreurs sont structurées par champ (errcode.CommandInvalidArguments) ; leur
-// texte, renvoyé au modèle, les énumère.
+// validateArgs checks arguments against the tool's schema. The errors are
+// structured per field (errcode.CommandInvalidArguments); their text, returned
+// to the model, lists them.
 func validateArgs(schema *jsonschema.Schema, args json.RawMessage) error {
 	fields, err := schemaform.Validate(schema, args)
 	if err != nil {
-		return fmt.Errorf("arguments : %w", errcode.Wrap(errcode.CommandInvalidArguments, err))
+		return fmt.Errorf("arguments: %w", errcode.Wrap(errcode.CommandInvalidArguments, err))
 	}
 	if fields != nil {
-		return fmt.Errorf("arguments : %w", errcode.New(errcode.CommandInvalidArguments).WithFields(fields))
+		return fmt.Errorf("arguments: %w", errcode.New(errcode.CommandInvalidArguments).WithFields(fields))
 	}
 	return nil
 }

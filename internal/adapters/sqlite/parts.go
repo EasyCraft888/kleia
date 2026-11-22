@@ -9,8 +9,8 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// storedPart est la forme enregistrée d'une partie de message : une union
-// étiquetée par Type.
+// storedPart is the stored form of a message part: a union
+// tagged by Type.
 type storedPart struct {
 	Type      string          `json:"type"`
 	Text      string          `json:"text,omitempty"`
@@ -113,12 +113,12 @@ func encodeParts(parts []ports.Part) ([]byte, error) {
 		case ports.AttachmentPart:
 			out = append(out, storedAttachment(p))
 		default:
-			return nil, fmt.Errorf("partie de message inconnue : %T", p)
+			return nil, fmt.Errorf("unknown message part: %T", p)
 		}
 	}
 	b, err := json.Marshal(out)
 	if err != nil {
-		return nil, fmt.Errorf("parties : %w", err)
+		return nil, fmt.Errorf("parts: %w", err)
 	}
 	return b, nil
 }
@@ -126,7 +126,7 @@ func encodeParts(parts []ports.Part) ([]byte, error) {
 func decodeParts(data []byte) ([]ports.Part, error) {
 	var stored []storedPart
 	if err := json.Unmarshal(data, &stored); err != nil {
-		return nil, fmt.Errorf("parties : %w", err)
+		return nil, fmt.Errorf("parts: %w", err)
 	}
 	parts := make([]ports.Part, 0, len(stored))
 	for _, p := range stored {
@@ -144,14 +144,14 @@ func decodeParts(data []byte) ([]ports.Part, error) {
 		case partAttachment:
 			parts = append(parts, p.attachment())
 		default:
-			return nil, fmt.Errorf("partie de message inconnue : %q", p.Type)
+			return nil, fmt.Errorf("unknown message part: %q", p.Type)
 		}
 	}
 	return parts, nil
 }
 
-// searchableText renvoie le texte d'un message indexé par la recherche : les
-// textes et les résultats d'outils.
+// searchableText returns the text of a message indexed for search: the
+// texts and the tool results.
 func searchableText(m ports.Message) string {
 	var b strings.Builder
 	for _, p := range m.Parts {

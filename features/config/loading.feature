@@ -19,7 +19,7 @@ Feature: Loading the configuration
       """
     When the application loads the configuration
     Then loading reports an invalid configuration that mentions "permissions[0]"
-    And the message mentions "niveau invalide"
+    And the message mentions "invalid level"
     And the application starts in safe mode
 
   @E5-1
@@ -30,7 +30,7 @@ Feature: Loading the configuration
       permissions: [
       """
     When the application loads the configuration
-    Then loading reports an invalid configuration that mentions "syntaxe"
+    Then loading reports an invalid configuration that mentions "syntax"
     And the application starts in safe mode
 
   @E5-1

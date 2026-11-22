@@ -35,12 +35,12 @@ func TestRecordThenReplay(t *testing.T) {
 			t.Fatal(err)
 		}
 		if strings.Contains(string(data), "secret") {
-			t.Errorf("%s contient la clé", f)
+			t.Errorf("%s contains the key", f)
 		}
 	}
 
 	t.Setenv(cassette.RecordEnv, "")
-	srv.Close() // le rejeu n'accède pas au réseau
+	srv.Close() // replay does not access the network
 	req, _ = http.NewRequest(http.MethodPost, "http://injoignable.invalid/v1/chat/completions", nil)
 	resp, err = tr.RoundTrip(req)
 	if err != nil {
@@ -57,6 +57,6 @@ func TestMissingCassette(t *testing.T) {
 	tr := &cassette.Transport{Path: filepath.Join(t.TempDir(), "absente.cassette")}
 	req, _ := http.NewRequest(http.MethodGet, "http://x.invalid", nil)
 	if _, err := tr.RoundTrip(req); err == nil || !strings.Contains(err.Error(), cassette.RecordEnv) {
-		t.Errorf("erreur = %v", err)
+		t.Errorf("error = %v", err)
 	}
 }

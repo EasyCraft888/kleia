@@ -1,17 +1,16 @@
-// Package toolname traduit les noms d'outils du cœur (files.read) en noms
-// acceptés par les API des fournisseurs, qui n'autorisent que lettres,
-// chiffres, « _ » et « - ». Les noms du cœur ne contiennent jamais « - » :
-// la traduction est réversible.
+// Package toolname translates the core's tool names (files.read) into names
+// accepted by the providers' APIs, which only allow letters, digits, "_" and
+// "-". Core names never contain "-": the translation is reversible.
 package toolname
 
 import "strings"
 
-// Encode traduit un nom du cœur en nom pour l'API.
+// Encode translates a core name into an API name.
 func Encode(name string) string {
 	return strings.ReplaceAll(name, ".", "-")
 }
 
-// Decode traduit un nom reçu de l'API en nom du cœur.
+// Decode translates a name received from the API into a core name.
 func Decode(name string) string {
 	return strings.ReplaceAll(name, "-", ".")
 }

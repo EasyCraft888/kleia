@@ -35,7 +35,7 @@ Feature: External changes to the configuration
     Given the application watches the configuration
     When another program replaces "level: confirm" with "level: always" in the configuration file
     Then the change is reported as external
-    And the change cannot be applied because "niveau invalide"
+    And the change cannot be applied because "invalid level"
     And the configuration in force still sets "files.delete" to "confirm"
 
   # The confirmation window comes with E7-9.

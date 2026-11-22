@@ -7,15 +7,15 @@ import (
 	"strings"
 )
 
-// Config est le port de configuration : chargement et surveillance, pour
-// détecter les modifications faites hors de l'application.
+// Config is the configuration port: loading and watching, to
+// detect changes made outside the application.
 type Config interface {
 	Load(ctx context.Context) (Settings, error)
 	Watch(ctx context.Context) (<-chan ConfigChange, error)
 }
 
-// Settings est la configuration de l'utilisateur. Lecture seule pour le
-// domaine : chargée, validée puis figée.
+// Settings is the user's configuration. Read-only for the
+// domain: loaded, validated, then frozen.
 type Settings struct {
 	Providers    []ProviderConfig
 	DefaultModel string
@@ -28,8 +28,8 @@ type Settings struct {
 	AllowedFolders    []string
 	Notifications     NotificationSettings
 	Budget            *BudgetConfig
-	// Pricing est la grille de prix des modèles, modifiable par
-	// l'utilisateur : les tarifs changent.
+	// Pricing is the model price grid, editable by
+	// the user: prices change.
 	Pricing []PriceRule
 	// Language is the interface language override: "" follows the system
 	// language, otherwise a supported locale ("en", "fr").
@@ -47,13 +47,13 @@ type Settings struct {
 	// Incognito is the configuration of the incognito mode (E15): what it
 	// disables once the user turns it on.
 	Incognito IncognitoSettings
-	// SafeMode indique une configuration de secours : le fichier était
-	// invalide, rien n'est activé et tout est à confirmer.
+	// SafeMode flags a fallback configuration: the file was
+	// invalid, nothing is enabled and everything needs confirmation.
 	SafeMode bool
 }
 
-// Clone renvoie une copie profonde : la configuration chargée est figée, une
-// modification de la copie ne la touche pas.
+// Clone returns a deep copy: the loaded configuration is frozen, so
+// changing the copy does not touch it.
 func (s Settings) Clone() Settings {
 	out := s
 	out.Providers = make([]ProviderConfig, len(s.Providers))
@@ -102,16 +102,16 @@ func (s Settings) Clone() Settings {
 	return out
 }
 
-// ProviderConfig décrit un fournisseur de modèles. La clé n'y figure jamais :
-// seulement sa référence dans le coffre-fort.
+// ProviderConfig describes a model provider. The key never appears in it:
+// only its reference in the vault.
 type ProviderConfig struct {
 	ID      string
 	Kind    string // anthropic, openai
 	BaseURL string
 	APIKey  SecretRef
 	Models  []string
-	// Local indique un modèle exécuté sur la machine ou le réseau local
-	// (LM Studio…) : coût nul. Une adresse de bouclage est toujours locale.
+	// Local flags a model run on the machine or the local network
+	// (LM Studio...): zero cost. A loopback address is always local.
 	Local bool
 	// NativeAttachments, when set, are the attachment kinds (image, pdf)
 	// every model of the provider reads natively: it replaces what the
@@ -119,7 +119,7 @@ type ProviderConfig struct {
 	NativeAttachments []AttachmentKind
 }
 
-// ModuleConfig est la configuration d'un module intégré.
+// ModuleConfig is the configuration of a built-in module.
 type ModuleConfig struct {
 	Enabled bool
 	Config  json.RawMessage
@@ -139,50 +139,50 @@ type AccountConfig struct {
 	Config json.RawMessage
 }
 
-// PluginConfig est la configuration d'un plugin installé.
+// PluginConfig is the configuration of an installed plugin.
 type PluginConfig struct {
 	Enabled      bool
 	Config       json.RawMessage
-	Capabilities []string // capacités acceptées par l'utilisateur
+	Capabilities []string // capabilities accepted by the user
 	// AcceptedKey is the standard base64 of the public key the user accepted
 	// for this plugin. Empty means it was not accepted. It sits beside
 	// Capabilities, not inside Config (ADR 0032).
 	AcceptedKey string
 }
 
-// PermissionLevel est le niveau de validation d'un outil. Seul l'utilisateur
-// le fixe.
+// PermissionLevel is the validation level of a tool. Only the user
+// sets it.
 type PermissionLevel string
 
-// Niveaux de validation possibles.
+// Possible validation levels.
 const (
 	LevelAuto      PermissionLevel = "auto"
 	LevelConfirm   PermissionLevel = "confirm"
 	LevelForbidden PermissionLevel = "forbidden"
 )
 
-// PermissionRule associe un outil (files.delete) ou un motif (files.*, *) à
-// un niveau de validation.
+// PermissionRule maps a tool (files.delete) or a pattern (files.*, *) to
+// a validation level.
 type PermissionRule struct {
 	Pattern string
 	Level   PermissionLevel
 }
 
-// NotificationSettings règle les notifications.
+// NotificationSettings configures notifications.
 type NotificationSettings struct {
 	Native  bool
-	Sources map[string]bool // source → activée
+	Sources map[string]bool // source -> enabled
 }
 
-// BudgetConfig fixe un budget mensuel de consommation.
+// BudgetConfig sets a monthly consumption budget.
 type BudgetConfig struct {
 	MonthlyLimit float64
 	Currency     string
 }
 
-// PriceRule donne le prix d'un modèle, en unités de la devise du budget par
-// million de tokens. Model vaut un nom exact, un préfixe suivi de « * »
-// (claude-*) ou « * ».
+// PriceRule gives the price of a model, in units of the budget currency per
+// million tokens. Model is an exact name, a prefix followed by "*"
+// (claude-*) or "*".
 type PriceRule struct {
 	Provider   string
 	Model      string
@@ -190,15 +190,15 @@ type PriceRule struct {
 	OutputPerM float64
 }
 
-// ConfigChange signale une nouvelle version de la configuration. External
-// indique une modification faite hors de l'application, jamais appliquée
-// sans confirmation.
+// ConfigChange signals a new version of the configuration. External
+// flags a change made outside the application, never applied
+// without confirmation.
 type ConfigChange struct {
 	Previous Settings
 	Current  Settings
 	External bool
-	Diff     string   // différences du fichier, à montrer à l'utilisateur
-	Problems []string // fichier modifié invalide : la modification ne peut pas être appliquée
+	Diff     string   // file differences, to show to the user
+	Problems []string // the modified file is invalid: the change cannot be applied
 }
 
 // KnowledgeSettings is the semantic search of the user (E16). Nothing is

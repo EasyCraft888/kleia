@@ -34,12 +34,12 @@ func TestDiscoverOpenRouter(t *testing.T) {
 		a, _ := openai.New(nil, openai.Config{BaseURL: srv.URL + "/api/v1", Model: model})
 		got, err := a.Discover(context.Background())
 		if err != nil || got != want || a.Capabilities() != want {
-			t.Errorf("%s : %+v, %v", model, got, err)
+			t.Errorf("%s: %+v, %v", model, got, err)
 		}
 	}
 	a, _ := openai.New(nil, openai.Config{BaseURL: srv.URL + "/api/v1", Model: "inconnu"})
 	if _, err := a.Discover(context.Background()); !errors.Is(err, openai.ErrModelNotFound) {
-		t.Errorf("modèle inconnu : %v", err)
+		t.Errorf("unknown model: %v", err)
 	}
 }
 
@@ -61,7 +61,7 @@ func TestDiscoverLMStudio(t *testing.T) {
 	} {
 		a, _ := openai.New(nil, openai.Config{BaseURL: srv.URL + "/v1", Model: model})
 		if got, err := a.Discover(context.Background()); err != nil || got != want {
-			t.Errorf("%s : %+v, %v", model, got, err)
+			t.Errorf("%s: %+v, %v", model, got, err)
 		}
 	}
 }

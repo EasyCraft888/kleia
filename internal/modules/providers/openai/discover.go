@@ -15,9 +15,9 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// ErrModelNotFound est renvoyée par Discover quand le serveur ne connaît pas
-// le modèle.
-var ErrModelNotFound = errors.New("openai : modèle inconnu du serveur")
+// ErrModelNotFound is returned by Discover when the server does not know the
+// model.
+var ErrModelNotFound = errors.New("openai: model unknown to the server")
 
 // ErrNotReported is returned by Discover when the server lists the model
 // but says nothing about what it can do (the OpenAI API, the /v1/models of
@@ -35,10 +35,10 @@ const (
 	FlavorModels   Flavor = "models"   // GET /models, OpenRouter's format
 )
 
-// Discover interroge le serveur pour connaître les capacités du modèle
-// configuré, et les retient pour Capabilities. Trois formats sont reconnus :
-// l'API REST de LM Studio (/api/v0/models/{modèle}), celle d'Ollama
-// (/api/show) et la liste des modèles d'OpenRouter (/models).
+// Discover queries the server for the capabilities of the configured model,
+// and keeps them for Capabilities. Three formats are recognized: LM Studio's
+// REST API (/api/v0/models/{model}), Ollama's (/api/show) and OpenRouter's
+// model list (/models).
 func (a *Adapter) Discover(ctx context.Context) (ports.Capabilities, error) {
 	caps, _, err := a.DiscoverFlavor(ctx, "")
 	return caps, err
@@ -49,7 +49,7 @@ func (a *Adapter) Discover(ctx context.Context) (ports.Capabilities, error) {
 // API that answered (a success or ErrNotReported), "" otherwise.
 func (a *Adapter) DiscoverFlavor(ctx context.Context, flavor Flavor) (ports.Capabilities, Flavor, error) {
 	if a.cfg.Model == "" {
-		return ports.Capabilities{}, "", errors.New("openai : aucun modèle configuré")
+		return ports.Capabilities{}, "", errors.New("openai: no model configured")
 	}
 	probes := []struct {
 		flavor Flavor
@@ -90,7 +90,7 @@ func (a *Adapter) fetch(ctx context.Context, method, rawURL string, body []byte,
 	}
 	req, err := http.NewRequestWithContext(ctx, method, rawURL, reader)
 	if err != nil {
-		return fmt.Errorf("openai : %w", err)
+		return fmt.Errorf("openai: %w", err)
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -98,13 +98,13 @@ func (a *Adapter) fetch(ctx context.Context, method, rawURL string, body []byte,
 	if a.cfg.APIKey != "" {
 		key, err := a.secrets.Get(ctx, a.cfg.APIKey)
 		if err != nil {
-			return fmt.Errorf("openai : lecture de la clé : %w", err)
+			return fmt.Errorf("openai: reading the key: %w", err)
 		}
 		req.Header.Set("Authorization", "Bearer "+key)
 	}
 	resp, err := a.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("openai : %w", err)
+		return fmt.Errorf("openai: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusNotFound {
@@ -114,12 +114,12 @@ func (a *Adapter) fetch(ctx context.Context, method, rawURL string, body []byte,
 		return &StatusError{Status: resp.StatusCode}
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return fmt.Errorf("openai : réponse illisible : %w", err)
+		return fmt.Errorf("openai: unreadable response: %w", err)
 	}
 	return nil
 }
 
-// discoverLMStudio lit /api/v0/models/{modèle}, à côté de /v1.
+// discoverLMStudio reads /api/v0/models/{model}, next to /v1.
 func (a *Adapter) discoverLMStudio(ctx context.Context) (ports.Capabilities, error) {
 	var m struct {
 		ID               string   `json:"id"`
@@ -174,7 +174,7 @@ func ollamaContext(info map[string]any) int {
 	return 0
 }
 
-// discoverModels lit la liste /models au format d'OpenRouter.
+// discoverModels reads the /models list in OpenRouter's format.
 func (a *Adapter) discoverModels(ctx context.Context) (ports.Capabilities, error) {
 	var list struct {
 		Data []struct {

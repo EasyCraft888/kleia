@@ -13,10 +13,10 @@ import (
 	"github.com/easycraft/kleia/internal/ports/llmtest"
 )
 
-// long renvoie un texte d'environ n tokens.
+// long returns a text of about n tokens.
 func long(n int) string { return strings.Repeat("abcd", n) }
 
-// history construit des échanges : question, appel d'outil, résultat, réponse.
+// history builds exchanges: question, tool call, result, answer.
 func history(exchanges, tokens int) []ports.Message {
 	var msgs []ports.Message
 	for i := range exchanges {
@@ -25,7 +25,7 @@ func history(exchanges, tokens int) []ports.Message {
 			conversation.UserMessage("question "+id+" "+long(tokens)),
 			ports.Message{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.ToolCallPart{ID: id, Name: "files.read", Args: []byte(`{}`)}}},
 			ports.Message{Role: ports.RoleTool, Origin: ports.OriginTool, Parts: []ports.Part{ports.ToolResultPart{CallID: id, Content: long(tokens)}}},
-			ports.Message{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.TextPart{Text: "réponse " + id}}},
+			ports.Message{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.TextPart{Text: "answer " + id}}},
 		)
 	}
 	return msgs
@@ -46,7 +46,7 @@ func TestBelowThresholdNothingHappens(t *testing.T) {
 	conv := &ports.Conversation{Messages: history(3, 100)}
 	done, err := s.Maybe(context.Background(), conv, "")
 	if err != nil || done || conv.Summary != nil || len(llm.Requests()) != 0 {
-		t.Fatalf("résumé inutile : %v, %v, %+v", done, err, conv.Summary)
+		t.Fatalf("useless summary: %v, %v, %+v", done, err, conv.Summary)
 	}
 }
 
@@ -55,17 +55,17 @@ func TestOldMessagesAreSummarizedRecentKept(t *testing.T) {
 	conv := &ports.Conversation{Messages: history(6, 150)} // ~1900 tokens, seuil 1400
 	done, err := s.Maybe(context.Background(), conv, "")
 	if err != nil || !done {
-		t.Fatalf("pas de résumé : %v", err)
+		t.Fatalf("no summary: %v", err)
 	}
 	cut := conv.Summary.Covers
 	if cut <= 0 || cut >= len(conv.Messages) {
 		t.Fatalf("Covers = %d", cut)
 	}
 	if first := conv.Messages[cut]; first.Role != ports.RoleUser || first.Origin != ports.OriginUser {
-		t.Errorf("la coupure sépare un échange : premier message conservé %+v", first)
+		t.Errorf("the cut splits an exchange: first message kept %+v", first)
 	}
 	if len(conv.Messages) != 24 {
-		t.Errorf("l'historique complet doit être conservé : %d messages", len(conv.Messages))
+		t.Errorf("the full history must be kept: %d messages", len(conv.Messages))
 	}
 
 	ctxMsgs := summary.Context(conv)
@@ -73,11 +73,11 @@ func TestOldMessagesAreSummarizedRecentKept(t *testing.T) {
 		t.Fatalf("contexte : %d messages", len(ctxMsgs))
 	}
 	if !strings.Contains(conversation.Text(ctxMsgs[0]), "L'utilisateur a lu a, b et c.") {
-		t.Errorf("résumé absent du contexte : %+v", ctxMsgs[0])
+		t.Errorf("summary missing from the context: %+v", ctxMsgs[0])
 	}
 	for i, m := range ctxMsgs[1:] {
 		if conversation.Text(m) != conversation.Text(conv.Messages[cut+i]) || len(m.Parts) != len(conv.Messages[cut+i].Parts) {
-			t.Fatalf("message récent %d modifié", i)
+			t.Fatalf("recent message %d modified", i)
 		}
 	}
 	if summary.Estimate(ctxMsgs, attachment.Estimator{}) >= summary.Estimate(conv.Messages, attachment.Estimator{}) {
@@ -86,12 +86,12 @@ func TestOldMessagesAreSummarizedRecentKept(t *testing.T) {
 
 	req, _ := llm.LastRequest()
 	if req.Model != "petit" || len(req.Tools) != 0 || !strings.Contains(conversation.Text(req.Messages[0]), "question a") {
-		t.Errorf("requête de résumé = %+v", req)
+		t.Errorf("summary request = %+v", req)
 	}
 }
 
 func TestContaminationIsPreserved(t *testing.T) {
-	s, llm := newSummarizer(t, 2000, llmtest.Text("Résumé."))
+	s, llm := newSummarizer(t, 2000, llmtest.Text("Summary."))
 	conv := &ports.Conversation{Messages: history(6, 150), Contaminated: true}
 	if _, err := s.Maybe(context.Background(), conv, ""); err != nil {
 		t.Fatal(err)
@@ -100,15 +100,15 @@ func TestContaminationIsPreserved(t *testing.T) {
 		t.Fatal("contamination perdue")
 	}
 	if head := summary.Context(conv)[0]; head.Origin != ports.OriginExternal {
-		t.Errorf("résumé d'une conversation contaminée : origine %s", head.Origin)
+		t.Errorf("summary of a contaminated conversation: origin %s", head.Origin)
 	}
 	if req, _ := llm.LastRequest(); req.Messages[0].Origin != ports.OriginExternal {
-		t.Errorf("transcription envoyée comme fiable : %s", req.Messages[0].Origin)
+		t.Errorf("transcript sent as trusted: %s", req.Messages[0].Origin)
 	}
 }
 
 func TestSummaryIsIncremental(t *testing.T) {
-	s, llm := newSummarizer(t, 2000, llmtest.Text("Premier résumé."), llmtest.Text("Second résumé."))
+	s, llm := newSummarizer(t, 2000, llmtest.Text("First summary."), llmtest.Text("Second summary."))
 	conv := &ports.Conversation{Messages: history(6, 150)}
 	if _, err := s.Maybe(context.Background(), conv, ""); err != nil {
 		t.Fatal(err)
@@ -116,35 +116,35 @@ func TestSummaryIsIncremental(t *testing.T) {
 	first := conv.Summary.Covers
 	conv.Messages = append(conv.Messages, history(6, 150)...)
 	if done, err := s.Maybe(context.Background(), conv, ""); err != nil || !done {
-		t.Fatalf("second résumé : %v, %v", done, err)
+		t.Fatalf("second summary: %v, %v", done, err)
 	}
-	if conv.Summary.Covers <= first || conv.Summary.Text != "Second résumé." {
-		t.Errorf("résumé = %+v", conv.Summary)
+	if conv.Summary.Covers <= first || conv.Summary.Text != "Second summary." {
+		t.Errorf("summary = %+v", conv.Summary)
 	}
-	if req, _ := llm.LastRequest(); !strings.Contains(conversation.Text(req.Messages[0]), "Premier résumé.") {
-		t.Error("le résumé précédent n'est pas repris")
+	if req, _ := llm.LastRequest(); !strings.Contains(conversation.Text(req.Messages[0]), "First summary.") {
+		t.Error("the previous summary is not carried over")
 	}
 }
 
 func TestFailureLeavesConversationUntouched(t *testing.T) {
-	s, _ := newSummarizer(t, 2000, llmtest.Fail(errors.New("réseau"), true))
+	s, _ := newSummarizer(t, 2000, llmtest.Fail(errors.New("network"), true))
 	conv := &ports.Conversation{Messages: history(6, 150)}
 	if _, err := s.Maybe(context.Background(), conv, ""); err == nil {
 		t.Fatal("erreur attendue")
 	}
 	if conv.Summary != nil {
-		t.Error("résumé partiel enregistré")
+		t.Error("partial summary recorded")
 	}
 }
 
 func TestLastExchangeAlwaysKept(t *testing.T) {
-	s, _ := newSummarizer(t, 2000, llmtest.Text("Résumé."))
-	conv := &ports.Conversation{Messages: history(3, 400)} // chaque échange dépasse la réserve
+	s, _ := newSummarizer(t, 2000, llmtest.Text("Summary."))
+	conv := &ports.Conversation{Messages: history(3, 400)} // each exchange exceeds the reserve
 	if _, err := s.Maybe(context.Background(), conv, ""); err != nil {
 		t.Fatal(err)
 	}
 	if conv.Summary == nil || conv.Summary.Covers != 8 {
-		t.Errorf("résumé = %+v, attendu Covers = 8 (dernier échange entier)", conv.Summary)
+		t.Errorf("summary = %+v, want Covers = 8 (last exchange whole)", conv.Summary)
 	}
 }
 
@@ -152,7 +152,7 @@ func TestLastExchangeAlwaysKept(t *testing.T) {
 // summary request is the same with or without it, and the estimate too.
 func TestToolResultDataIsNotSent(t *testing.T) {
 	request := func(data []byte) (ports.Request, int) {
-		s, llm := newSummarizer(t, 2000, llmtest.Text("Résumé."))
+		s, llm := newSummarizer(t, 2000, llmtest.Text("Summary."))
 		msgs := history(6, 150)
 		for i, m := range msgs {
 			if m.Role == ports.RoleTool {

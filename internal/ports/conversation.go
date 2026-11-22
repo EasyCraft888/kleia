@@ -6,18 +6,18 @@ import (
 	"time"
 )
 
-// ConversationStore est le port de persistance des conversations.
+// ConversationStore is the conversation persistence port.
 type ConversationStore interface {
 	Save(ctx context.Context, c Conversation) error
-	// Load renvoie ErrConversationNotFound si la conversation n'existe pas.
+	// Load returns ErrConversationNotFound if the conversation does not exist.
 	Load(ctx context.Context, id ConversationID) (Conversation, error)
-	// List renvoie les conversations, épinglées d'abord, puis les plus
-	// récentes.
+	// List returns the conversations, pinned first, then the most
+	// recent.
 	List(ctx context.Context) ([]ConversationSummary, error)
-	// Search cherche dans les titres et les messages ; les résultats sont
-	// triés par pertinence.
+	// Search looks in titles and messages; results are
+	// sorted by relevance.
 	Search(ctx context.Context, query string) ([]ConversationSummary, error)
-	// SetPinned épingle ou désépingle une conversation.
+	// SetPinned pins or unpins a conversation.
 	SetPinned(ctx context.Context, id ConversationID, pinned bool) error
 	// Delete removes a conversation and its messages. It returns the ids of
 	// the attachments the conversation referenced that no remaining message
@@ -38,14 +38,14 @@ type ConversationStore interface {
 	SavedTranscript(ctx context.Context, id string) (*AttachmentTranscript, error)
 }
 
-// ErrConversationNotFound signale une conversation inconnue.
+// ErrConversationNotFound signals an unknown conversation.
 var ErrConversationNotFound = errors.New("conversation introuvable")
 
-// ConversationID identifie une conversation.
+// ConversationID identifies a conversation.
 type ConversationID string
 
-// Conversation est une conversation complète. L'état contaminé est persisté :
-// une conversation rouverte reste contaminée.
+// Conversation is a complete conversation. The contaminated state is persisted:
+// a reopened conversation stays contaminated.
 type Conversation struct {
 	ID           ConversationID
 	Title        string
@@ -58,14 +58,14 @@ type Conversation struct {
 	UpdatedAt    time.Time
 }
 
-// Summary est le résumé des anciens messages d'une longue conversation.
+// Summary is the summary of the older messages of a long conversation.
 type Summary struct {
 	Text      string
-	Covers    int // nombre de messages résumés, depuis le début
+	Covers    int // number of summarized messages, from the start
 	CreatedAt time.Time
 }
 
-// ConversationSummary est une entrée de liste ou de résultat de recherche.
+// ConversationSummary is an entry of a list or search result.
 type ConversationSummary struct {
 	ID           ConversationID
 	Title        string

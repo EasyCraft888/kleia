@@ -2,27 +2,27 @@ package policy
 
 import "github.com/easycraft/kleia/internal/ports"
 
-// Call décrit un appel d'outil à résoudre.
+// Call describes a tool call to resolve.
 type Call struct {
 	Tool         string
-	SideEffect   bool // l'outil modifie quelque chose hors de la conversation
-	Contaminated bool // la conversation contient du contenu non fiable
+	SideEffect   bool // the tool changes something outside the conversation
+	Contaminated bool // the conversation holds untrusted content
 	// OnceOnly: the tool allows "once" approvals only (command.Spec.OnceOnly).
 	OnceOnly bool
 }
 
-// Resolution est le niveau effectif d'un appel.
+// Resolution is the effective level of a call.
 type Resolution struct {
 	Level   ports.PermissionLevel
-	Pattern string               // règle appliquée, vide pour le niveau par défaut
-	Reason  ports.ApprovalReason // cause de la confirmation, si Level vaut confirm
-	Scopes  []ports.Scope        // portées proposées à l'utilisateur, si Level vaut confirm
+	Pattern string               // rule applied, empty for the default level
+	Reason  ports.ApprovalReason // cause of the confirmation, if Level is confirm
+	Scopes  []ports.Scope        // scopes offered to the user, if Level is confirm
 }
 
-// Resolve applique la configuration puis la règle de contamination : dans une
-// conversation contaminée, un outil à effet de bord est « à confirmer » même
-// si la configuration le dit automatique, et seule la portée « une fois » est
-// proposée. Un outil interdit le reste dans tous les cas. A once-only tool is
+// Resolve applies the configuration then the contamination rule: in a
+// contaminated conversation, a tool with a side effect is "to confirm" even
+// if the configuration says automatic, and only the "once" scope is
+// offered. A forbidden tool stays so in every case. A once-only tool is
 // offered the scope "once" only, in every conversation.
 func (p *Policy) Resolve(c Call) Resolution {
 	match := p.Level(c.Tool)

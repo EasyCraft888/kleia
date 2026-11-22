@@ -7,7 +7,7 @@ import (
 	"github.com/easycraft/kleia/internal/command/commandtest"
 )
 
-// env enrichit commandtest.Env de raccourcis propres à ces tests.
+// env enriches commandtest.Env with shortcuts specific to these tests.
 type env struct {
 	*commandtest.Env
 	core     *command.Core
@@ -22,7 +22,7 @@ func newEnv(t *testing.T, deps command.Deps, rules ...string) *env {
 	return &env{Env: e, core: e.Core, approver: e.Approver, journal: e.Journal, log: e.Log}
 }
 
-// newCore crée un cœur où tous les outils sont automatiques.
+// newCore creates a core where every tool is automatic.
 func newCore(t *testing.T) *command.Core {
 	t.Helper()
 	return newEnv(t, command.Deps{}, "*", "auto").core

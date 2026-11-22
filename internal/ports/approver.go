@@ -5,32 +5,32 @@ import (
 	"encoding/json"
 )
 
-// Approver est le port de validation, appelé avant toute action « à
-// confirmer ». Sans réponse (erreur, contexte annulé), la demande vaut refus :
-// jamais de validation automatique par expiration.
+// Approver is the validation port, called before any action that
+// needs confirmation. With no answer (error, cancelled context), the request is a refusal:
+// never an automatic approval on timeout.
 type Approver interface {
 	Approve(ctx context.Context, req ApprovalRequest) (Decision, error)
 }
 
-// ApprovalID identifie une demande de validation.
+// ApprovalID identifies a validation request.
 type ApprovalID string
 
-// ViewType désigne la vue dédiée à une demande (brouillon d'email,
-// suppression de fichiers…). Vide : vue générique.
+// ViewType names the view dedicated to a request (email draft,
+// file deletion...). Empty: generic view.
 type ViewType string
 
-// ApprovalReason est la cause d'une demande de validation.
+// ApprovalReason is the cause of a validation request.
 type ApprovalReason string
 
-// Causes possibles d'une demande de validation.
+// Possible causes of a validation request.
 const (
-	// ReasonPolicy : la configuration de l'utilisateur demande une confirmation.
+	// ReasonPolicy: the user's configuration asks for a confirmation.
 	ReasonPolicy ApprovalReason = "policy"
-	// ReasonContaminated : la session contient du contenu non fiable.
+	// ReasonContaminated: the session contains untrusted content.
 	ReasonContaminated ApprovalReason = "contaminated"
 )
 
-// ApprovalRequest est une demande de validation présentée à l'utilisateur.
+// ApprovalRequest is a validation request presented to the user.
 type ApprovalRequest struct {
 	ID           ApprovalID
 	Tool         string
@@ -38,7 +38,7 @@ type ApprovalRequest struct {
 	View         ViewType
 	Chain        []Caller
 	Reason       ApprovalReason
-	Scopes       []Scope // portées proposées ; « une fois » seulement si contaminée
+	Scopes       []Scope // offered scopes; "once" only if contaminated
 	Conversation ConversationID
 	// Schema is the tool's InputSchema: without a dedicated view, the user
 	// edits the arguments in a form generated from it (ADR 0009).
@@ -48,37 +48,37 @@ type ApprovalRequest struct {
 	Details map[string]string
 }
 
-// Verdict est la réponse de l'utilisateur.
+// Verdict is the user's answer.
 type Verdict string
 
-// Verdicts possibles.
+// Possible verdicts.
 const (
 	VerdictApproved Verdict = "approved"
 	VerdictRejected Verdict = "rejected"
 )
 
-// Scope est la portée d'une approbation. Il n'existe pas de portée « toujours » :
-// un changement permanent se fait dans les réglages.
+// Scope is the scope of an approval. There is no "always" scope:
+// a permanent change is made in the settings.
 type Scope string
 
-// Portées possibles d'une approbation.
+// Possible scopes of an approval.
 const (
 	ScopeOnce    Scope = "once"
 	ScopeSession Scope = "session"
 )
 
-// Decision est la décision de l'utilisateur.
+// Decision is the user's decision.
 type Decision struct {
 	Verdict    Verdict
-	EditedArgs json.RawMessage // arguments modifiés, revalidés contre le schéma
-	Note       string          // explication renvoyée au modèle en cas de refus
+	EditedArgs json.RawMessage // edited arguments, revalidated against the schema
+	Note       string          // explanation returned to the model on refusal
 	Scope      Scope
 }
 
-// CallerKind est la nature d'un maillon de la chaîne d'appel.
+// CallerKind is the nature of a link in the call chain.
 type CallerKind string
 
-// Natures possibles d'un appelant.
+// Possible kinds of caller.
 const (
 	CallerAgent  CallerKind = "agent"
 	CallerPlugin CallerKind = "plugin"
@@ -88,7 +88,7 @@ const (
 	CallerUser CallerKind = "user"
 )
 
-// Caller est un maillon de la chaîne d'appel (agent → plugin docker → …).
+// Caller is a link in the call chain (agent -> docker plugin -> ...).
 type Caller struct {
 	Kind CallerKind
 	ID   string

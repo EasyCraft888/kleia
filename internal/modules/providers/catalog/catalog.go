@@ -24,7 +24,7 @@ import (
 )
 
 // ErrUnknownProvider is returned for a provider absent from the settings.
-var ErrUnknownProvider = errors.New("catalog : fournisseur inconnu")
+var ErrUnknownProvider = errors.New("catalog: fournisseur inconnu")
 
 // Catalog implements session.Models from the current settings.
 type Catalog struct {
@@ -205,7 +205,7 @@ func (c *Catalog) provider(id string) (ports.ProviderConfig, bool) {
 func (c *Catalog) LLM(providerID, model string) (ports.LLM, error) {
 	p, ok := c.provider(providerID)
 	if !ok {
-		return nil, fmt.Errorf("%w : %s", ErrUnknownProvider, providerID)
+		return nil, fmt.Errorf("%w: %s", ErrUnknownProvider, providerID)
 	}
 	k := key(providerID, model)
 	c.mu.Lock()
@@ -241,17 +241,17 @@ func build(p ports.ProviderConfig, model string, secrets ports.Secrets) (ports.L
 	case "anthropic":
 		a, err := anthropic.New(secrets, anthropic.Config{APIKey: p.APIKey, Model: model, BaseURL: p.BaseURL})
 		if err != nil {
-			return nil, fmt.Errorf("catalog : %s : %w", p.ID, err)
+			return nil, fmt.Errorf("catalog: %s: %w", p.ID, err)
 		}
 		return a, nil
 	case "openai":
 		a, err := openai.New(secrets, openai.Config{BaseURL: p.BaseURL, APIKey: p.APIKey, Model: model})
 		if err != nil {
-			return nil, fmt.Errorf("catalog : %s : %w", p.ID, err)
+			return nil, fmt.Errorf("catalog: %s: %w", p.ID, err)
 		}
 		return a, nil
 	default:
-		return nil, fmt.Errorf("catalog : %s : type %q inconnu", p.ID, p.Kind)
+		return nil, fmt.Errorf("catalog: %s: type %q inconnu", p.ID, p.Kind)
 	}
 }
 

@@ -12,11 +12,11 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Réponses réelles de l'API Anthropic, enregistrées dans testdata/recorded :
+// Real responses of the Anthropic API, recorded in testdata/recorded:
 //
 //	KLEIA_RECORD=1 ANTHROPIC_API_KEY=… go test ./internal/modules/providers/anthropic -run Recorded
 //
-// Sans KLEIA_RECORD, les cassettes sont rejouées sans réseau.
+// Without KLEIA_RECORD, the cassettes are replayed without a network.
 const recordedModel = "claude-haiku-5-5"
 
 func recordedAdapter(t *testing.T, name string) *anthropic.Adapter {
@@ -26,7 +26,7 @@ func recordedAdapter(t *testing.T, name string) *anthropic.Adapter {
 	if cassette.Recording() {
 		key = os.Getenv("ANTHROPIC_API_KEY")
 		if key == "" {
-			t.Skip("ANTHROPIC_API_KEY absente : enregistrement impossible")
+			t.Skip("ANTHROPIC_API_KEY missing: recording impossible")
 		}
 	} else if _, err := os.Stat(path); err != nil {
 		t.Skipf("cassette %s absente : enregistrer avec %s=1", path, cassette.RecordEnv)
@@ -53,7 +53,7 @@ func TestRecordedText(t *testing.T) {
 		case ports.Done:
 			done = e
 		case ports.Failure:
-			t.Fatalf("échec : %v", e.Err)
+			t.Fatalf("failure: %v", e.Err)
 		}
 	}
 	if text == "" || done.Reason != ports.StopEndTurn {
@@ -77,7 +77,7 @@ func TestRecordedToolCall(t *testing.T) {
 		case ports.ToolCall:
 			call = &e
 		case ports.Failure:
-			t.Fatalf("échec : %v", e.Err)
+			t.Fatalf("failure: %v", e.Err)
 		}
 	}
 	if call == nil || call.Name != "files.read" {

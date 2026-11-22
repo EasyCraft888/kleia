@@ -37,17 +37,17 @@ func settings(id string, enabled bool, cfg string) ports.Settings {
 func TestDefaultConfiguration(t *testing.T) {
 	st := module.Resolve([]module.Module{files}, settings("", false, ""))[0]
 	if !st.Enabled || st.Problem != "" || string(st.Config) != `{"max_size_mb": 10}` {
-		t.Errorf("état = %+v", st)
+		t.Errorf("state = %+v", st)
 	}
 }
 
 func TestValidUserConfiguration(t *testing.T) {
 	st := module.Resolve([]module.Module{files}, settings("files", true, `{"max_size_mb": 50, "index_content": true}`))[0]
 	if !st.Enabled || st.Problem != "" || !strings.Contains(string(st.Config), "50") {
-		t.Errorf("état = %+v", st)
+		t.Errorf("state = %+v", st)
 	}
 	if st := module.Resolve([]module.Module{files}, settings("files", false, ``))[0]; st.Enabled || st.Problem != "" {
-		t.Errorf("désactivé par l'utilisateur : %+v", st)
+		t.Errorf("disabled by the user: %+v", st)
 	}
 }
 
@@ -60,10 +60,10 @@ func TestInvalidConfigurationDisablesModule(t *testing.T) {
 	for cfg, field := range cases {
 		st := module.Resolve([]module.Module{files}, settings("files", true, cfg))[0]
 		if st.Enabled {
-			t.Errorf("%s : module actif malgré une configuration non conforme", cfg)
+			t.Errorf("%s: module enabled despite a non-conforming configuration", cfg)
 		}
-		if !strings.Contains(st.Problem, "module files désactivé") || !strings.Contains(st.Problem, "modules.files.config") || !strings.Contains(st.Problem, field) {
-			t.Errorf("%s : message peu clair : %q", cfg, st.Problem)
+		if !strings.Contains(st.Problem, "module files disabled") || !strings.Contains(st.Problem, "modules.files.config") || !strings.Contains(st.Problem, field) {
+			t.Errorf("%s: message peu clair: %q", cfg, st.Problem)
 		}
 	}
 }
@@ -75,12 +75,12 @@ func TestEachModuleMustDeclareSchema(t *testing.T) {
 	for _, st := range module.Resolve([]module.Module{noSchema, badSchema, badID, files}, settings("", false, "")) {
 		if st.ID == "files" {
 			if !st.Enabled {
-				t.Error("un module défaillant ne doit pas désactiver les autres")
+				t.Error("a failing module must not disable the others")
 			}
 			continue
 		}
 		if st.Enabled || st.Problem == "" {
-			t.Errorf("%s : %+v", st.ID, st)
+			t.Errorf("%s: %+v", st.ID, st)
 		}
 	}
 }

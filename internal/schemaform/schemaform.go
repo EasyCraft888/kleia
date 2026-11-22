@@ -36,7 +36,7 @@ func unsupported(path, keyword string) error {
 	if path == "" {
 		path = "/"
 	}
-	return fmt.Errorf("schemaform : %w", errcode.New(errcode.FormUnsupportedSchema, "path", path, "keyword", keyword))
+	return fmt.Errorf("schemaform: %w", errcode.New(errcode.FormUnsupportedSchema, "path", path, "keyword", keyword))
 }
 
 // CheckSubset refuses a schema outside the supported subset: an object of
@@ -156,7 +156,7 @@ func Compile(name string, raw json.RawMessage) (*jsonschema.Schema, error) {
 	}
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
 	if err != nil {
-		return nil, fmt.Errorf("schemaform : %w", err)
+		return nil, fmt.Errorf("schemaform: %w", err)
 	}
 	c := jsonschema.NewCompiler()
 	c.UseLoader(jsonschema.SchemeURLLoader{})
@@ -164,17 +164,17 @@ func Compile(name string, raw json.RawMessage) (*jsonschema.Schema, error) {
 	c.AssertFormat()
 	url := "mem://forms/" + name + ".json"
 	if err := c.AddResource(url, doc); err != nil {
-		return nil, fmt.Errorf("schemaform : %w", err)
+		return nil, fmt.Errorf("schemaform: %w", err)
 	}
 	s, err := c.Compile(url)
 	if err != nil {
-		return nil, fmt.Errorf("schemaform : %w", err)
+		return nil, fmt.Errorf("schemaform: %w", err)
 	}
 	return s, nil
 }
 
 // ErrInvalidJSON is returned for a value that is not JSON.
-var ErrInvalidJSON = errors.New("schemaform : JSON invalide")
+var ErrInvalidJSON = errors.New("schemaform: JSON invalide")
 
 // Validate checks a value against a compiled schema. It returns the
 // per-field errors (nil: valid).
@@ -187,7 +187,7 @@ func Validate(schema *jsonschema.Schema, value json.RawMessage) ([]errcode.Field
 	}
 	v, err := jsonschema.UnmarshalJSON(bytes.NewReader(value))
 	if err != nil {
-		return nil, fmt.Errorf("schemaform : %w", err)
+		return nil, fmt.Errorf("schemaform: %w", err)
 	}
 	err = schema.Validate(v)
 	if err == nil {
@@ -195,7 +195,7 @@ func Validate(schema *jsonschema.Schema, value json.RawMessage) ([]errcode.Field
 	}
 	var verr *jsonschema.ValidationError
 	if !errors.As(err, &verr) {
-		return nil, fmt.Errorf("schemaform : %w", err)
+		return nil, fmt.Errorf("schemaform: %w", err)
 	}
 	return Fields(verr), nil
 }

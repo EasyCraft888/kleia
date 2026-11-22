@@ -6,30 +6,30 @@ import (
 	"time"
 )
 
-// Journal est le port du journal des actions.
+// Journal is the port of the action journal.
 type Journal interface {
 	Record(ctx context.Context, e JournalEntry) error
 }
 
-// DecisionKind est la décision de validation d'un appel d'outil.
+// DecisionKind is the validation decision on a tool call.
 type DecisionKind string
 
-// Décisions possibles.
+// Possible decisions.
 const (
 	DecisionAuto      DecisionKind = "auto"
 	DecisionApproved  DecisionKind = "approved"
 	DecisionRejected  DecisionKind = "rejected"
 	DecisionForbidden DecisionKind = "forbidden"
-	// DecisionNone : l'appel a été arrêté avant la résolution de la permission
-	// (arguments invalides).
+	// DecisionNone: the call was stopped before the permission was resolved
+	// (invalid arguments).
 	DecisionNone DecisionKind = "none"
 )
 
-// Outcome est l'issue d'un appel d'outil, distincte de la décision : un appel
-// approuvé peut échouer.
+// Outcome is the result of a tool call, distinct from the decision: an
+// approved call can fail.
 type Outcome string
 
-// Issues possibles.
+// Possible outcomes.
 const (
 	OutcomeSuccess   Outcome = "success"
 	OutcomeError     Outcome = "error"
@@ -38,8 +38,8 @@ const (
 	OutcomeNotRun    Outcome = "not_run"
 )
 
-// JournalEntry est une entrée du journal : métadonnées seulement, sauf Detail
-// renseigné en mode débogage.
+// JournalEntry is a journal entry: metadata only, except Detail, which is
+// filled in debug mode.
 type JournalEntry struct {
 	At           time.Time
 	Conversation ConversationID

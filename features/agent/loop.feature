@@ -63,7 +63,7 @@ Feature: Agent loop
     When the user writes "Delete a.md"
     Then at turn 2, the model receives the following results:
       | tool         | outcome | content                                         |
-      | files.delete | error   | interdit par la configuration de l'utilisateur |
+      | files.delete | error   | tool forbidden by the user's configuration |
     And the tool "files.delete" is not run
     And the assistant answers "I am not allowed to do it."
 
@@ -89,8 +89,8 @@ Feature: Agent loop
     Given the model requests "files.list" at every turn, without ever concluding
     And the maximum number of turns is <limit>
     When the user writes "Tidy up my files"
-    Then the request stops with the message "<calls> tours sans réponse finale du modèle"
-    And the request stops with the message "interrompue pour éviter une boucle infinie"
+    Then the request stops with the message "<calls> turns without a final answer from the model"
+    And the request stops with the message "interrupted to avoid an infinite loop"
     And the model was called <calls> times
     And the tool "files.list" was run <calls> times
 

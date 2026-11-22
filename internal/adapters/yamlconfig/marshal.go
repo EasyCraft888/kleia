@@ -10,7 +10,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Marshal écrit une configuration au format du fichier.
+// Marshal writes a configuration in the file format.
 func Marshal(s ports.Settings) ([]byte, error) {
 	f := file{Version: Version, DefaultModel: s.DefaultModel, AllowedFolders: s.AllowedFolders, Language: s.Language, TrustedPluginKeys: s.TrustedPluginKeys}
 	for _, p := range s.Providers {
@@ -28,7 +28,7 @@ func Marshal(s ports.Settings) ([]byte, error) {
 			m := s.Modules[id]
 			cfg, err := fromJSON(m.Config)
 			if err != nil {
-				return nil, fmt.Errorf("yamlconfig : modules.%s : %w", id, err)
+				return nil, fmt.Errorf("yamlconfig: modules.%s: %w", id, err)
 			}
 			enabled := m.Enabled
 			mf := moduleFile{Enabled: &enabled, Config: cfg}
@@ -36,7 +36,7 @@ func Marshal(s ports.Settings) ([]byte, error) {
 				a := m.Accounts[accID]
 				accCfg, err := fromJSON(a.Config)
 				if err != nil {
-					return nil, fmt.Errorf("yamlconfig : modules.%s.accounts.%s : %w", id, accID, err)
+					return nil, fmt.Errorf("yamlconfig: modules.%s.accounts.%s: %w", id, accID, err)
 				}
 				if mf.Accounts == nil {
 					mf.Accounts = map[string]accountFile{}
@@ -52,7 +52,7 @@ func Marshal(s ports.Settings) ([]byte, error) {
 			p := s.Plugins[id]
 			cfg, err := fromJSON(p.Config)
 			if err != nil {
-				return nil, fmt.Errorf("yamlconfig : plugins.%s : %w", id, err)
+				return nil, fmt.Errorf("yamlconfig: plugins.%s: %w", id, err)
 			}
 			f.Plugins[id] = pluginFile{Enabled: p.Enabled, Config: cfg, Capabilities: p.Capabilities, AcceptedKey: p.AcceptedKey}
 		}
@@ -72,7 +72,7 @@ func Marshal(s ports.Settings) ([]byte, error) {
 	f.Incognito = incognitoToFile(s.Incognito)
 	data, err := yaml.Marshal(f)
 	if err != nil {
-		return nil, fmt.Errorf("yamlconfig : %w", err)
+		return nil, fmt.Errorf("yamlconfig: %w", err)
 	}
 	return data, nil
 }
@@ -83,7 +83,7 @@ func fromJSON(raw json.RawMessage) (map[string]any, error) {
 	}
 	var m map[string]any
 	if err := json.Unmarshal(raw, &m); err != nil {
-		return nil, fmt.Errorf("configuration illisible : %w", err)
+		return nil, fmt.Errorf("unreadable configuration: %w", err)
 	}
 	return m, nil
 }

@@ -1,2 +1,2 @@
-// Package notes implémente le module notes.
+// Package notes implements the notes module.
 package notes

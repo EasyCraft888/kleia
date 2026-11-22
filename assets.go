@@ -1,9 +1,9 @@
-// Package kleia embarque les ressources du frontend compilé.
+// Package kleia embeds the compiled frontend resources.
 package kleia
 
 import "embed"
 
-// Frontend contient frontend/dist, produit par le build du frontend.
+// Frontend holds frontend/dist, produced by the frontend build.
 //
 //go:embed all:frontend/dist
 var Frontend embed.FS

@@ -36,7 +36,7 @@ func native(p ports.Part) (ports.AttachmentKind, string, bool) {
 func checkParts(parts []ports.Part, caps ports.Capabilities, model string) error {
 	for _, p := range parts {
 		if kind, _, ok := native(p); ok && !caps.Reads(kind) {
-			return fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentUnsupportedByModel, "kind", string(kind), "model", model))
+			return fmt.Errorf("agent: %w", errcode.New(errcode.AttachmentUnsupportedByModel, "kind", string(kind), "model", model))
 		}
 	}
 	return nil

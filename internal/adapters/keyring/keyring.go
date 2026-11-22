@@ -1,9 +1,9 @@
-// Package keyring implémente le port Secrets avec le coffre-fort du système
+// Package keyring implements the Secrets port with the operating system's
 // (Trousseau macOS, Gestionnaire d'identification Windows, Secret Service sous
-// Linux), avec une variable d'environnement en secours.
+// Linux), with an environment variable as a fallback.
 //
-// Les valeurs ne sont jamais écrites dans un fichier, ni reproduites dans un
-// message d'erreur ou un journal : seules les références le sont.
+// Values are never written to a file, nor reproduced in an error
+// message or a journal: only the references are.
 package keyring
 
 import (
@@ -19,47 +19,47 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Service est le nom sous lequel les secrets sont rangés dans le coffre-fort.
+// Service is the name under which secrets are stored in the keyring.
 const Service = "Kleia"
 
-// ErrNotFound est renvoyée quand un secret n'est ni dans le coffre-fort ni
-// dans l'environnement. It is the port sentinel ports.ErrSecretNotFound.
+// ErrNotFound is returned when a secret is neither in the keyring nor
+// the environment. It is the port sentinel ports.ErrSecretNotFound.
 var ErrNotFound = ports.ErrSecretNotFound
 
 var nonAlnum = regexp.MustCompile(`[^A-Z0-9]+`)
 
-// Aliases associe des références à des variables d'environnement usuelles.
+// Aliases maps references to usual environment variables.
 var Aliases = map[ports.SecretRef]string{
 	"provider/anthropic":  "ANTHROPIC_API_KEY",
 	"provider/openai":     "OPENAI_API_KEY",
 	"provider/openrouter": "OPENROUTER_API_KEY",
 }
 
-// EnvName renvoie la variable d'environnement de secours d'une référence :
+// EnvName returns the fallback environment variable of a reference:
 // provider/anthropic → KLEIA_SECRET_PROVIDER_ANTHROPIC.
 func EnvName(ref ports.SecretRef) string {
 	return "KLEIA_SECRET_" + strings.Trim(nonAlnum.ReplaceAllString(strings.ToUpper(string(ref)), "_"), "_")
 }
 
-// Store est le coffre-fort.
+// Store is the keyring.
 type Store struct {
 	lookupEnv func(string) (string, bool)
 }
 
-// New crée le coffre-fort.
+// New creates the keyring.
 func New() *Store {
 	return &Store{lookupEnv: os.LookupEnv}
 }
 
 func check(ref ports.SecretRef) error {
 	if !ref.Valid() {
-		return fmt.Errorf("keyring : référence invalide %q", ref)
+		return fmt.Errorf("keyring: invalid reference %q", ref)
 	}
 	return nil
 }
 
-// Get implémente ports.Secrets : coffre-fort d'abord, puis KLEIA_SECRET_…,
-// puis la variable usuelle du fournisseur (ANTHROPIC_API_KEY…).
+// Get implements ports.Secrets: keyring first, then KLEIA_SECRET_…,
+// then the provider's usual variable (ANTHROPIC_API_KEY…).
 func (s *Store) Get(_ context.Context, ref ports.SecretRef) (string, error) {
 	if err := check(ref); err != nil {
 		return "", err
@@ -77,47 +77,47 @@ func (s *Store) Get(_ context.Context, ref ports.SecretRef) (string, error) {
 		}
 	}
 	if err != nil && !errors.Is(err, gokeyring.ErrNotFound) {
-		// Coffre-fort indisponible (Linux sans Secret Service…) : le message
-		// ne contient que la référence.
-		return "", fmt.Errorf("keyring : %s : coffre-fort indisponible et variable %s absente : %w", ref, EnvName(ref), ErrNotFound)
+		// Keyring unavailable (Linux without Secret Service…): the message
+		// contains only the reference.
+		return "", fmt.Errorf("keyring: %s: keychain unavailable and variable %s absente: %w", ref, EnvName(ref), ErrNotFound)
 	}
-	return "", fmt.Errorf("keyring : %s : %w", ref, ErrNotFound)
+	return "", fmt.Errorf("keyring: %s: %w", ref, ErrNotFound)
 }
 
-// Set enregistre un secret dans le coffre-fort.
+// Set stores a secret in the keyring.
 func (s *Store) Set(_ context.Context, ref ports.SecretRef, value string) error {
 	if err := check(ref); err != nil {
 		return err
 	}
 	if value == "" {
-		return errors.New("keyring : valeur vide")
+		return errors.New("keyring: valeur vide")
 	}
 	if err := gokeyring.Set(Service, string(ref), value); err != nil {
-		return fmt.Errorf("keyring : enregistrement de %s : %s", ref, redact(err.Error(), value))
+		return fmt.Errorf("keyring: storing %s: %s", ref, redact(err.Error(), value))
 	}
 	return nil
 }
 
-// Delete supprime un secret du coffre-fort. Un secret absent n'est pas une
-// erreur.
+// Delete removes a secret from the keyring. A missing secret is not an
+// error.
 func (s *Store) Delete(_ context.Context, ref ports.SecretRef) error {
 	if err := check(ref); err != nil {
 		return err
 	}
 	if err := gokeyring.Delete(Service, string(ref)); err != nil && !errors.Is(err, gokeyring.ErrNotFound) {
-		return fmt.Errorf("keyring : suppression de %s : %w", ref, err)
+		return fmt.Errorf("keyring: suppression de %s: %w", ref, err)
 	}
 	return nil
 }
 
-// Has indique si un secret est disponible, sans le renvoyer (affichage masqué
-// dans les réglages).
+// Has tells whether a secret is available, without returning it (masked display
+// in the settings).
 func (s *Store) Has(ctx context.Context, ref ports.SecretRef) bool {
 	_, err := s.Get(ctx, ref)
 	return err == nil
 }
 
-// Mask renvoie une version affichable d'un secret : ses 4 derniers caractères.
+// Mask returns a displayable version of a secret: its last 4 characters.
 func Mask(value string) string {
 	if len(value) <= 8 {
 		return "••••"

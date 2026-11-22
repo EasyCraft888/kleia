@@ -60,7 +60,7 @@ func (r *recorder) kinds() []string {
 	return out
 }
 
-// streamEnv branche le Hub entre le cœur et un Approver scénarisé.
+// streamEnv wires the Hub between the core and a scripted Approver.
 func streamEnv(t *testing.T, rules []string, handlers ...*commandtest.Handler) (*registry.Registry, *agent.Hub, *recorder, *commandtest.Approver) {
 	t.Helper()
 	rec := &recorder{}
@@ -90,7 +90,7 @@ func streamEnv(t *testing.T, rules []string, handlers ...*commandtest.Handler) (
 func TestEventsAreEmittedInOrder(t *testing.T) {
 	reg, hub, rec, _ := streamEnv(t, []string{"files.read", "auto", "files.delete", "confirm"},
 		handler("email.read", command.ReadOnly, command.Untrusted, "mail"),
-		handler("files.delete", command.SideEffect, command.Trusted, "supprimé"))
+		handler("files.delete", command.SideEffect, command.Trusted, "deleted"))
 	llm := llmtest.New(
 		llmtest.Calls("Je ", llmtest.Call("1", "email.read", `{}`), llmtest.Call("2", "files.delete", `{}`)),
 		llmtest.Text("C'est ", "fait."),
@@ -108,17 +108,17 @@ func TestEventsAreEmittedInOrder(t *testing.T) {
 		"done:10",
 	}
 	if got := rec.kinds(); !slices.Equal(got, want) {
-		t.Errorf("événements :\n%v\nattendu :\n%v", got, want)
+		t.Errorf("events:\n%v\nwant:\n%v", got, want)
 	}
 }
 
 func TestRejectedApprovalAndFailureEvents(t *testing.T) {
 	reg, hub, rec, approver := streamEnv(t, []string{"files.delete", "confirm"},
-		handler("files.delete", command.SideEffect, command.Trusted, "supprimé"))
+		handler("files.delete", command.SideEffect, command.Trusted, "deleted"))
 	approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
-		return ports.Decision{}, errors.New("fenêtre fermée")
+		return ports.Decision{}, errors.New("window closed")
 	}
-	boom := errors.New("réseau")
+	boom := errors.New("network")
 	llm := llmtest.New(llmtest.Calls("", llmtest.Call("1", "files.delete", `{}`)), llmtest.Fail(boom, true))
 	a, _ := agent.New(llm, reg, agent.Config{}, agent.WithHub(hub))
 	if err := a.Send(context.Background(), &ports.Conversation{ID: "c"}, "go"); !errors.Is(err, boom) {
@@ -126,7 +126,7 @@ func TestRejectedApprovalAndFailureEvents(t *testing.T) {
 	}
 	want := []string{"call:files.delete", "approval:files.delete", "resolved:rejected", "finished:files.delete:rejected", "done:error"}
 	if got := rec.kinds(); !slices.Equal(got, want) {
-		t.Errorf("événements = %v, attendu %v", got, want)
+		t.Errorf("events = %v, want %v", got, want)
 	}
 }
 

@@ -36,15 +36,15 @@ func TestUsageTotals(t *testing.T) {
 			t.Fatal(err)
 		}
 		if totals(got) != want {
-			t.Errorf("%s : %v\nattendu %s", g, got, want)
+			t.Errorf("%s: %v\nwant %s", g, got, want)
 		}
 	}
 	got, _ := s.UsageTotals(ctx, ports.UsageQuery{Group: ports.GroupMonth, From: day(1, 0), To: day(21, 0)})
 	if totals(got) != "[{2026-11 150 15 1 0}]" {
-		t.Errorf("période : %v", got)
+		t.Errorf("period: %v", got)
 	}
 	if _, err := s.UsageTotals(ctx, ports.UsageQuery{Group: "semaine"}); err == nil {
-		t.Error("regroupement inconnu accepté")
+		t.Error("unknown grouping accepted")
 	}
 }
 

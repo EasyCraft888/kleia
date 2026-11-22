@@ -7,7 +7,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// UserMessage crée un message de l'utilisateur, suivi de ses pièces jointes.
+// UserMessage creates a user message, followed by its attachments.
 // A message holding attachments may have no text (or only spaces): it then
 // has no text part (providers refuse an empty one).
 func UserMessage(text string, attachments ...ports.Part) ports.Message {
@@ -19,8 +19,8 @@ func UserMessage(text string, attachments ...ports.Part) ports.Message {
 	return ports.Message{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: parts}
 }
 
-// Append ajoute un message à l'historique et met à jour la date de
-// modification.
+// Append adds a message to the history and updates the modification
+// date.
 func Append(c *ports.Conversation, m ports.Message, now time.Time) {
 	if m.At.IsZero() {
 		m.At = now
@@ -32,7 +32,7 @@ func Append(c *ports.Conversation, m ports.Message, now time.Time) {
 	c.UpdatedAt = now
 }
 
-// Text renvoie le texte d'un message, parties texte concaténées.
+// Text returns the text of a message, text parts concatenated.
 func Text(m ports.Message) string {
 	var b strings.Builder
 	for _, p := range m.Parts {
@@ -43,15 +43,15 @@ func Text(m ports.Message) string {
 	return b.String()
 }
 
-// MarkContaminated marque la conversation contaminée : elle contient du
-// contenu non fiable. Le marquage est définitif : aucune fonction ne le lève,
-// et il est persisté avec la conversation.
+// MarkContaminated marks the conversation as contaminated: it holds
+// untrusted content. The mark is permanent: no function lifts it, and it is
+// persisted with the conversation.
 func MarkContaminated(c *ports.Conversation) {
 	c.Contaminated = true
 }
 
-// ToolMessage regroupe les résultats d'un tour d'appels d'outils. Le message
-// est d'origine externe dès qu'un résultat est non fiable.
+// ToolMessage groups the results of a turn of tool calls. The message is of
+// external origin as soon as a result is untrusted.
 func ToolMessage(results []ports.ToolResultPart) ports.Message {
 	m := ports.Message{Role: ports.RoleTool, Origin: ports.OriginTool, Parts: make([]ports.Part, 0, len(results))}
 	for _, r := range results {

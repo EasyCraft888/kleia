@@ -2,9 +2,9 @@ package yamlconfig
 
 import "strings"
 
-// Diff renvoie les différences ligne à ligne entre deux textes : « - » pour une
-// ligne retirée, « + » pour une ligne ajoutée, « ␣ » pour une ligne inchangée
-// (seules les lignes proches d'un changement sont gardées).
+// Diff returns the line-by-line differences between two texts: "-" for a
+// removed line, "+" for an added line, "␣" for an unchanged line
+// (only the lines close to a change are kept).
 func Diff(before, after string) string {
 	a, b := lines(before), lines(after)
 	// Plus longue sous-suite commune (fichiers de configuration : petits).

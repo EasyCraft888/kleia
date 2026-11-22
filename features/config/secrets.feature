@@ -54,7 +54,7 @@ Feature: Secrets
   Scenario: the application refuses to write a plain-text key in the file
     When the application saves a provider "anthropic" whose key is "sk-ant-api03-TEST-KEY-0123456789"
     Then saving is refused
-    And the message mentions "coffre-fort"
+    And the message mentions "keychain"
     And the message does not contain "TEST-KEY"
     And the configuration file does not contain the text "sk-ant-api03-TEST-KEY-0123456789"
 
@@ -69,7 +69,7 @@ Feature: Secrets
           api_key: sk-ant-api03-TEST-KEY-0123456789
       """
     When the application loads the configuration
-    Then loading reports an invalid configuration that mentions "clé d'API est écrite en clair"
+    Then loading reports an invalid configuration that mentions "an API key is written in clear text"
     And the message does not contain "TEST-KEY"
     And the application starts in safe mode
 

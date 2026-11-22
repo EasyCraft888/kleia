@@ -50,7 +50,7 @@ func (m *Manager) EstimateMessage(ctx context.Context, conv ports.ConversationID
 	if conv != "" {
 		var err error
 		if c, err = m.d.Store.Load(ctx, conv); err != nil {
-			return MessageEstimate{}, fmt.Errorf("session : %w", err)
+			return MessageEstimate{}, fmt.Errorf("session: %w", err)
 		}
 	}
 	model, err := m.model(&c)
@@ -59,7 +59,7 @@ func (m *Manager) EstimateMessage(ctx context.Context, conv ports.ConversationID
 	}
 	llm, err := m.d.Models.LLM(model.Provider, model.Model)
 	if err != nil {
-		return MessageEstimate{}, fmt.Errorf("session : %w", errcode.Wrap(errcode.ModelNotConfigured, err))
+		return MessageEstimate{}, fmt.Errorf("session: %w", errcode.Wrap(errcode.ModelNotConfigured, err))
 	}
 	parts, err := m.peek(refs)
 	if err != nil {
@@ -95,11 +95,11 @@ func (m *Manager) peek(refs []ports.AttachmentRef) ([]ports.AttachmentPart, erro
 		return nil, nil
 	}
 	if m.d.Attachments == nil {
-		return nil, fmt.Errorf("session : %w", errcode.New(errcode.AttachmentNotFound, "id", refs[0].ID))
+		return nil, fmt.Errorf("session: %w", errcode.New(errcode.AttachmentNotFound, "id", refs[0].ID))
 	}
 	parts, err := m.d.Attachments.Peek(refs)
 	if err != nil {
-		return nil, fmt.Errorf("session : %w", err)
+		return nil, fmt.Errorf("session: %w", err)
 	}
 	return parts, nil
 }

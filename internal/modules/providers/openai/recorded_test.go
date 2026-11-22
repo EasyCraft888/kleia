@@ -12,11 +12,11 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Réponses réelles d'OpenRouter, enregistrées dans testdata/recorded :
+// Real responses of OpenRouter, recorded in testdata/recorded:
 //
 //	KLEIA_RECORD=1 OPENROUTER_API_KEY=… go test ./internal/modules/providers/openai -run Recorded
 //
-// Sans KLEIA_RECORD, les cassettes sont rejouées sans réseau.
+// Without KLEIA_RECORD, the cassettes are replayed without a network.
 const recordedModel = "anthropic/claude-haiku-5-5"
 
 func recordedAdapter(t *testing.T, name string) *openai.Adapter {
@@ -53,7 +53,7 @@ func TestRecordedText(t *testing.T) {
 		case ports.Done:
 			done = e
 		case ports.Failure:
-			t.Fatalf("échec : %v", e.Err)
+			t.Fatalf("failure: %v", e.Err)
 		}
 	}
 	if text == "" || done.Reason != ports.StopEndTurn || done.Usage.OutputTokens == 0 {
@@ -77,7 +77,7 @@ func TestRecordedToolCall(t *testing.T) {
 		case ports.ToolCall:
 			call = &e
 		case ports.Failure:
-			t.Fatalf("échec : %v", e.Err)
+			t.Fatalf("failure: %v", e.Err)
 		}
 	}
 	if call == nil || call.Name != "files.read" {

@@ -43,11 +43,11 @@ func checkNewImages(parts []ports.Part, caps ports.Capabilities, model string) e
 		}
 	}
 	if caps.MaxImages > 0 && count > caps.MaxImages {
-		return fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentTooManyImages,
+		return fmt.Errorf("agent: %w", errcode.New(errcode.AttachmentTooManyImages,
 			"count", strconv.Itoa(count), "limit", strconv.Itoa(caps.MaxImages), "model", model))
 	}
 	if caps.MaxRequestImageBytes > 0 && size > caps.MaxRequestImageBytes {
-		return fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentImagesTooLarge,
+		return fmt.Errorf("agent: %w", errcode.New(errcode.AttachmentImagesTooLarge,
 			"size", strconv.FormatInt(size, 10), "limit", strconv.FormatInt(caps.MaxRequestImageBytes, 10), "model", model))
 	}
 	return nil

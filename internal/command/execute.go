@@ -23,39 +23,39 @@ const InvalidWarning = "command.invalid_warning"
 // warningCode is the form of a warning: "<module>.<code>", lowercase.
 var warningCode = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`)
 
-// Execute exécute l'outil. Les étapes se déroulent toujours dans cet ordre :
+// Execute runs the tool. The steps always happen in this order:
 //
-//  1. intégrité : une Command non construite par le cœur refuse de s'exécuter ;
-//  2. validation des arguments contre le schéma ;
-//  3. résolution de la permission (contamination comprise) ;
-//  4. interdit : refus immédiat ;
+//  1. integrity: a Command not built by the core refuses to run;
+//  2. validation of the arguments against the schema;
+//  3. permission resolution (contamination included);
+//  4. forbidden: immediate refusal;
 //  5. preparation: a handler that implements Preparer completes its
 //     arguments, which are revalidated (ADR 0021);
-//  6. à confirmer : appel de l'Approver, arguments modifiés revalidés,
-//     fixed arguments unchanged (Spec.Fixed, ADR 0023) ;
-//  7. exécution du handler, avec délai maximum et annulation transmise ;
-//  8. journal, quelle que soit l'issue ;
-//  9. marquage du résultat non fiable, par la Command ; le handler peut
-//     seulement le relever (Output.External).
+//  6. confirm: call to the Approver, edited arguments revalidated,
+//     fixed arguments unchanged (Spec.Fixed, ADR 0023);
+//  7. handler execution, with a maximum delay and the cancellation passed on;
+//  8. journal, whatever the outcome;
+//  9. marking of the untrusted result, by the Command; the handler can only
+//     raise it (Output.External).
 //
-// Le Result décrit toujours l'issue à renvoyer au modèle : un refus, un échec
-// ou un dépassement de délai ne sont pas des erreurs. L'erreur n'est non nulle
-// que si la Command est invalide, si l'utilisateur a annulé (ctx), ou si le
-// journal n'a pas pu être écrit.
+// The Result always describes the outcome to return to the model: a refusal, a
+// failure or a timeout are not errors. The error is non-nil only if the
+// Command is invalid, if the user cancelled (ctx), or if the journal could
+// not be written.
 func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMessage) (Result, error) {
-	// 1. Intégrité.
+	// 1. Integrity.
 	if !c.Valid() {
 		return Result{Status: StatusFailed, Decision: ports.DecisionNone, Note: ErrInvalidCommand.Error()}, ErrInvalidCommand
 	}
 	proposed := normalizeArgs(args)
 	run := &execution{cmd: c, inv: inv, args: proposed, proposed: proposed, start: time.Now(), decision: ports.DecisionNone}
 	res, err := run.steps(ctx)
-	// 8. Journal, quelle que soit l'issue.
+	// 8. Journal, whatever the outcome.
 	if jerr := run.record(ctx, res); jerr != nil {
 		err = errors.Join(err, jerr)
 	}
-	// 9. Marquage du résultat non fiable. Le handler peut seulement relever
-	// la marque (Output.External), jamais l'abaisser (ADR 0012).
+	// 9. Marking of the untrusted result. The handler can only raise the mark
+	// (Output.External), never lower it (ADR 0012).
 	res.Untrusted = run.ran && (c.effects.Output == Untrusted || res.Output.External)
 	if run.ran && run.edited {
 		res.Edited = editedNote(run.args, run.proposed, c.spec.Fixed)
@@ -64,7 +64,7 @@ func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMess
 	return res, err
 }
 
-// execution porte l'état d'un appel pendant son déroulé.
+// execution carries the state of a call while it runs.
 type execution struct {
 	cmd      *Command
 	inv      Invocation
@@ -73,18 +73,18 @@ type execution struct {
 	details  map[string]string // prepared for the approval window, never journaled
 	start    time.Time
 	decision ports.DecisionKind
-	ran      bool // le handler a été appelé
+	ran      bool // the handler was called
 	edited   bool // the user changed the arguments before approving
 }
 
 func (e *execution) steps(ctx context.Context) (Result, error) {
 	c := e.cmd
-	// 2. Validation des arguments, avant toute autre étape.
+	// 2. Argument validation, before any other step.
 	if err := c.validate(e.args); err != nil {
 		return issue(StatusInvalidArgs, err)
 	}
 
-	// 3. Résolution de la permission.
+	// 3. Permission resolution.
 	resolution := c.core.Policy().Resolve(policy.Call{
 		Tool:         c.spec.Name,
 		SideEffect:   c.effects.Impact == SideEffect,
@@ -94,13 +94,13 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 
 	switch resolution.Level {
 	case ports.LevelForbidden:
-		// 4. Interdit.
+		// 4. Forbidden.
 		e.decision = ports.DecisionForbidden
-		return Result{Status: StatusForbidden, Note: "outil interdit par la configuration de l'utilisateur"}, nil
+		return Result{Status: StatusForbidden, Note: "tool forbidden by the user's configuration"}, nil
 	case ports.LevelConfirm, ports.LevelAuto:
 	default:
 		e.decision = ports.DecisionForbidden
-		return Result{Status: StatusForbidden, Note: "niveau de validation inconnu"}, nil
+		return Result{Status: StatusForbidden, Note: "unknown approval level"}, nil
 	}
 
 	// 5. Preparation, on both the confirm and the auto path.
@@ -109,7 +109,7 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 	}
 
 	if resolution.Level == ports.LevelConfirm {
-		// 6. À confirmer.
+		// 6. Confirm.
 		if res, err := e.confirm(ctx, resolution); res != nil {
 			return *res, err
 		}
@@ -117,7 +117,7 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 		e.decision = ports.DecisionAuto
 	}
 
-	// 7. Exécution.
+	// 7. Execution.
 	return e.run(ctx)
 }
 
@@ -153,8 +153,8 @@ func (e *execution) prepare(ctx context.Context) (res *Result) {
 	return nil
 }
 
-// confirm demande la décision de l'utilisateur. Un résultat non nil arrête
-// l'appel (refus, arguments modifiés invalides, annulation).
+// confirm asks for the user's decision. A non-nil result stops the call
+// (refusal, invalid edited arguments, cancellation).
 func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (*Result, error) {
 	c := e.cmd
 	grantable := !e.inv.Contaminated && !c.spec.OnceOnly && resolution.Reason == ports.ReasonPolicy
@@ -181,15 +181,15 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		return &res, err
 	}
 	if err != nil {
-		// Sans réponse, la demande vaut refus.
+		// Without an answer, the request counts as a refusal.
 		e.decision = ports.DecisionRejected
-		return stop(StatusRejected, "validation sans réponse : "+err.Error())
+		return stop(StatusRejected, "approval without an answer: "+err.Error())
 	}
 	if decision.Verdict != ports.VerdictApproved {
 		e.decision = ports.DecisionRejected
-		note := "refusé par l'utilisateur"
+		note := "refused by the user"
 		if decision.Note != "" {
-			note += " : " + decision.Note
+			note += ": " + decision.Note
 		}
 		return &Result{Status: StatusRejected, Note: note}, nil
 	}
@@ -198,7 +198,7 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 	if len(decision.EditedArgs) > 0 {
 		edited := normalizeArgs(decision.EditedArgs)
 		if err := c.validate(edited); err != nil {
-			return stop(StatusInvalidArgs, "arguments modifiés par l'utilisateur : "+err.Error())
+			return stop(StatusInvalidArgs, "arguments edited by the user: "+err.Error())
 		}
 		changed, fixed := compareEdited(e.args, edited, c.spec.Fixed)
 		if fixed != "" {
@@ -217,9 +217,9 @@ type runResult struct {
 	err error
 }
 
-// run appelle le handler avec le délai maximum. L'appel rend la main dès
-// l'annulation ou l'expiration du délai, même si le handler ne respecte pas
-// son contexte.
+// run calls the handler with the maximum delay. The call returns as soon as
+// the context is cancelled or the delay expires, even if the handler ignores
+// its context.
 func (e *execution) run(ctx context.Context) (Result, error) {
 	limit := e.cmd.core.timeout
 	if e.cmd.spec.Timeout > 0 {
@@ -233,7 +233,7 @@ func (e *execution) run(ctx context.Context) (Result, error) {
 	go func() {
 		defer func() {
 			if p := recover(); p != nil {
-				done <- runResult{err: fmt.Errorf("panique dans l'outil : %v", p)}
+				done <- runResult{err: fmt.Errorf("panic in the tool: %v", p)}
 			}
 		}()
 		out, err := e.cmd.handler.Run(runCtx, e.args)
@@ -268,11 +268,11 @@ func (e *execution) timeout() (Result, error) {
 	if e.cmd.spec.Timeout > 0 {
 		limit = e.cmd.spec.Timeout
 	}
-	return Result{Status: StatusTimeout, Note: fmt.Sprintf("délai maximum dépassé (%s)", limit)}, nil
+	return Result{Status: StatusTimeout, Note: fmt.Sprintf("maximum delay exceeded (%s)", limit)}, nil
 }
 
-// record écrit l'entrée du journal. Le contexte de l'appel peut être annulé :
-// l'entrée est écrite quand même.
+// record writes the journal entry. The call's context may be cancelled: the
+// entry is written anyway.
 func (e *execution) record(ctx context.Context, res Result) error {
 	// Incognito with the audit switch in effect: nothing is recorded, and the
 	// entry is not even built (ADR 0036). The checks above are unaffected.
@@ -305,7 +305,7 @@ func (e *execution) record(ctx context.Context, res Result) error {
 		}
 	}
 	if err := e.cmd.core.journal.Record(context.WithoutCancel(ctx), entry); err != nil {
-		return fmt.Errorf("command : journal : %w", err)
+		return fmt.Errorf("command: journal: %w", err)
 	}
 	return nil
 }
@@ -358,11 +358,11 @@ func warnings(in []string) []string {
 func compactJSON(raw json.RawMessage) ([]byte, error) {
 	var v any
 	if err := json.Unmarshal(raw, &v); err != nil {
-		return nil, fmt.Errorf("arguments illisibles : %w", err)
+		return nil, fmt.Errorf("unreadable arguments: %w", err)
 	}
 	b, err := json.Marshal(v)
 	if err != nil {
-		return nil, fmt.Errorf("arguments illisibles : %w", err)
+		return nil, fmt.Errorf("unreadable arguments: %w", err)
 	}
 	return b, nil
 }
@@ -373,19 +373,19 @@ func newApprovalID() ports.ApprovalID {
 	return ports.ApprovalID(hex.EncodeToString(b[:]))
 }
 
-// stop arrête un appel avant l'exécution du handler, avec une issue renvoyée
-// au modèle.
+// stop halts a call before the handler runs, with an outcome returned to the
+// model.
 func stop(status Status, note string) (*Result, error) {
 	return &Result{Status: status, Note: note}, nil
 }
 
-// cancelled signale l'annulation par l'utilisateur.
+// cancelled reports the cancellation by the user.
 func cancelled(ctx context.Context) (Result, error) {
-	return Result{Status: StatusCancelled, Note: "annulé par l'utilisateur"}, fmt.Errorf("command : %w", ctx.Err())
+	return Result{Status: StatusCancelled, Note: "cancelled by the user"}, fmt.Errorf("command: %w", ctx.Err())
 }
 
-// issue transforme une erreur de l'appel en résultat renvoyé au modèle : ce
-// n'est pas une erreur d'exécution de la Command.
+// issue turns an error of the call into a result returned to the model: it is
+// not an execution error of the Command.
 func issue(status Status, err error) (Result, error) {
 	return Result{Status: status, Note: err.Error()}, nil
 }

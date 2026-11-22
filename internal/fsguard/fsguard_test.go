@@ -12,7 +12,7 @@ import (
 	"github.com/easycraft/kleia/internal/fsguard"
 )
 
-// layout : un dossier autorisé qui contient les dossiers de l'application.
+// layout: an allowed folder that contains the application's folders.
 func layout(t *testing.T) (home string, dirs appdirs.Dirs, g *fsguard.Guard) {
 	t.Helper()
 	home = t.TempDir()
@@ -38,17 +38,17 @@ func TestAllowedPaths(t *testing.T) {
 	home, _, g := layout(t)
 	for _, p := range []string{
 		filepath.Join(home, "docs", "a.txt"),
-		filepath.Join(home, "docs", "nouveau", "c.txt"), // création
-		"docs/a.txt", // relatif au dossier autorisé
+		filepath.Join(home, "docs", "new", "c.txt"), // creation
+		"docs/a.txt", // relative to the allowed folder
 		filepath.Join(home, "docs", "..", "docs", "a.txt"),
 	} {
 		got, err := g.Check(p, fsguard.Write)
 		if err != nil {
-			t.Errorf("%s refusé : %v", p, err)
+			t.Errorf("%s refused: %v", p, err)
 			continue
 		}
 		if !filepath.IsAbs(got) || strings.Contains(got, "..") {
-			t.Errorf("%s : chemin non résolu %s", p, got)
+			t.Errorf("%s: path not resolved %s", p, got)
 		}
 	}
 }
@@ -64,19 +64,19 @@ func TestProtectedZonesInsideAllowedFolder(t *testing.T) {
 		"Library/Kleia/config.yaml",
 	} {
 		if _, err := g.Check(p, fsguard.Read); !errors.Is(err, fsguard.ErrProtected) {
-			t.Errorf("%s : %v", p, err)
+			t.Errorf("%s: %v", p, err)
 		}
 	}
-	// Supprimer ou déplacer un dossier qui contient une zone protégée.
+	// Delete or move a folder that contains a protected zone.
 	if _, err := g.Check(filepath.Join(home, "Library"), fsguard.Write); !errors.Is(err, fsguard.ErrProtected) {
-		t.Errorf("dossier parent : %v", err)
+		t.Errorf("dossier parent: %v", err)
 	}
 	if _, err := g.Check(filepath.Join(home, "Library"), fsguard.Read); err != nil {
-		t.Errorf("lister le dossier parent : %v", err)
+		t.Errorf("listing the parent folder: %v", err)
 	}
 	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
 		if _, err := g.Check(strings.ToUpper(dirs.ConfigFile()), fsguard.Read); err == nil {
-			t.Error("casse différente acceptée")
+			t.Error("different case accepted")
 		}
 	}
 }
@@ -108,7 +108,7 @@ func TestSymlinksAreResolved(t *testing.T) {
 	}
 	for p, want := range cases {
 		if _, err := g.Check(p, fsguard.Read); !errors.Is(err, want) {
-			t.Errorf("%s : %v, attendu %v", p, err, want)
+			t.Errorf("%s: %v, attendu %v", p, err, want)
 		}
 	}
 }

@@ -8,7 +8,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Env regroupe un cœur et ses doublures.
+// Env groups a core and its doubles.
 type Env struct {
 	Core     *command.Core
 	Approver *Approver
@@ -16,9 +16,9 @@ type Env struct {
 	Log      *Log
 }
 
-// NewEnv crée un cœur dont la politique suit les paires motif, niveau
-// (ex. "files.*", "auto"). Approver et Journal de deps sont remplacés par des
-// doublures qui partagent le même Log.
+// NewEnv creates a core whose policy follows the pattern, level pairs
+// (e.g. "files.*", "auto"). The Approver and Journal of deps are replaced by
+// doubles that share the same Log.
 func NewEnv(tb testing.TB, deps command.Deps, rules ...string) *Env {
 	tb.Helper()
 	p, err := policy.New(Rules(rules...))
@@ -36,7 +36,7 @@ func NewEnv(tb testing.TB, deps command.Deps, rules ...string) *Env {
 	return e
 }
 
-// Rules construit des règles à partir de paires motif, niveau.
+// Rules builds rules from pattern, level pairs.
 func Rules(pairs ...string) []ports.PermissionRule {
 	var out []ports.PermissionRule
 	for i := 0; i+1 < len(pairs); i += 2 {
@@ -45,7 +45,7 @@ func Rules(pairs ...string) []ports.PermissionRule {
 	return out
 }
 
-// Wrap enveloppe un handler, ou fait échouer le test.
+// Wrap wraps a handler, or fails the test.
 func (e *Env) Wrap(tb testing.TB, h command.Handler) *command.Command {
 	tb.Helper()
 	cmd, err := e.Core.Wrap(h)

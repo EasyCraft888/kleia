@@ -10,7 +10,7 @@ import (
 
 var _ ports.UsageLedger = (*Store)(nil)
 
-// RecordUsage enregistre la consommation d'un échange avec un modèle.
+// RecordUsage records the consumption of an exchange with a model.
 func (s *Store) RecordUsage(ctx context.Context, r ports.UsageRecord) error {
 	if _, err := s.db.ExecContext(ctx, `
 INSERT INTO usage (at, day, conversation, provider, model, local, input_tokens, output_tokens, cost, priced)
@@ -18,7 +18,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.At.UnixNano(), r.At.Format("2006-01-02"), string(r.Conversation), r.Provider, r.Model, r.Local,
 		r.InputTokens, r.OutputTokens, r.Cost, r.Priced,
 	); err != nil {
-		return fmt.Errorf("sqlite : consommation : %w", err)
+		return fmt.Errorf("sqlite: consommation: %w", err)
 	}
 	return nil
 }
@@ -39,12 +39,12 @@ var groups = map[ports.UsageGroup]groupSpec{
 	ports.GroupConversationModel: {key: "conversation", detailed: true},
 }
 
-// UsageTotals renvoie la consommation regroupée sur [From, To), par clé
+// UsageTotals returns the consumption grouped over [From, To), by key
 // croissante.
 func (s *Store) UsageTotals(ctx context.Context, q ports.UsageQuery) ([]ports.UsageTotal, error) {
 	g, ok := groups[q.Group]
 	if !ok {
-		return nil, fmt.Errorf("sqlite : regroupement inconnu : %q", q.Group)
+		return nil, fmt.Errorf("sqlite: unknown grouping: %q", q.Group)
 	}
 	from, to := int64(math.MinInt64), int64(math.MaxInt64)
 	if !q.From.IsZero() {
@@ -62,19 +62,19 @@ func (s *Store) UsageTotals(ctx context.Context, q ports.UsageQuery) ([]ports.Us
 SELECT `+g.key+` AS k, `+detail+`, SUM(input_tokens), SUM(output_tokens), SUM(cost), SUM(1 - priced)
 FROM usage WHERE at >= ? AND at < ? GROUP BY `+by+` ORDER BY `+by, from, to)
 	if err != nil {
-		return nil, fmt.Errorf("sqlite : totaux : %w", err)
+		return nil, fmt.Errorf("sqlite: totaux: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var out []ports.UsageTotal
 	for rows.Next() {
 		var t ports.UsageTotal
 		if err := rows.Scan(&t.Key, &t.Provider, &t.Model, &t.InputTokens, &t.OutputTokens, &t.Cost, &t.Unpriced); err != nil {
-			return nil, fmt.Errorf("sqlite : totaux : %w", err)
+			return nil, fmt.Errorf("sqlite: totaux: %w", err)
 		}
 		out = append(out, t)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("sqlite : totaux : %w", err)
+		return nil, fmt.Errorf("sqlite: totaux: %w", err)
 	}
 	return out, nil
 }

@@ -1,10 +1,10 @@
-// Package yamlconfig implémente le port Config avec un fichier YAML placé dans
-// le dossier de configuration de l'utilisateur (os.UserConfigDir).
+// Package yamlconfig implements the Config port with a YAML file placed in
+// the user's configuration folder (os.UserConfigDir).
 //
-// Le fichier est lu strictement (clé inconnue = erreur) puis validé. Un fichier
-// invalide n'empêche pas le démarrage : Load renvoie une configuration de
-// secours (mode sûr) accompagnée d'une InvalidError qui explique chaque
-// problème. La configuration chargée est figée : Load renvoie toujours une
+// The file is read strictly (unknown key = error) then validated. An
+// invalid file does not prevent startup: Load returns a fallback
+// configuration (safe mode) along with an InvalidError that explains each
+// problem. The loaded configuration is frozen: Load always returns a
 // copie.
 package yamlconfig
 
@@ -30,39 +30,39 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Version est la version du format de fichier.
+// Version is the version of the file format.
 const Version = 1
 
 var (
-	// plainKey repère une clé d'API écrite en clair dans le fichier.
+	// plainKey spots an API key written in plain text in the file.
 	plainKey = regexp.MustCompile(`\b(sk-[A-Za-z0-9_-]{16,}|sk_[A-Za-z0-9]{16,}|AIza[A-Za-z0-9_-]{30,})`)
 )
 
-// InvalidError décrit un fichier de configuration invalide. Elle ne contient
-// jamais la valeur d'un secret.
+// InvalidError describes an invalid configuration file. It does not contain
+// the value of a secret, ever.
 type InvalidError struct {
 	Path     string
 	Problems []string
 }
 
 func (e *InvalidError) Error() string {
-	return fmt.Sprintf("configuration invalide (%s) :\n- %s", e.Path, strings.Join(e.Problems, "\n- "))
+	return fmt.Sprintf("invalid configuration (%s):\n- %s", e.Path, strings.Join(e.Problems, "\n- "))
 }
 
-// ErrNoPendingChange est renvoyée par Approve et Reject sans modification en
+// ErrNoPendingChange is returned by Approve and Reject without a pending
 // attente.
-var ErrNoPendingChange = errors.New("yamlconfig : aucune modification externe en attente")
+var ErrNoPendingChange = errors.New("yamlconfig: no pending external change")
 
-// DefaultPollInterval est l'intervalle de surveillance du fichier.
+// DefaultPollInterval is the file watching interval.
 const DefaultPollInterval = 2 * time.Second
 
-// Store lit et écrit la configuration.
+// Store reads and writes the configuration.
 //
-// À côté du fichier, un instantané conserve la dernière version approuvée,
-// c'est-à-dire écrite par l'application (Save) ou confirmée par l'utilisateur
-// (Approve). Une modification faite hors de l'application n'est jamais
-// appliquée en silence : la version approuvée reste en vigueur, et la
-// modification attend une confirmation (Pending, Watch).
+// Next to the file, a snapshot keeps the last approved version,
+// that is, written by the application (Save) or confirmed by the user
+// (Approve). A change made outside the application is never
+// applied silently: the approved version stays in force, and the
+// change awaits confirmation (Pending, Watch).
 type Store struct {
 	path     string
 	snapshot string
@@ -70,29 +70,29 @@ type Store struct {
 
 	mu       sync.Mutex
 	last     ports.Settings
-	approved []byte // contenu approuvé ; nil : aucun
+	approved []byte // contenu approved content; nil: none
 	pending  *ports.ConfigChange
-	proposed []byte // contenu du fichier en attente
+	proposed []byte // content of the pending file
 }
 
-// New crée un Store pour le fichier donné (appdirs.Dirs.ConfigFile()).
-// L'instantané approuvé est rangé à côté, dans la zone protégée.
+// New creates a Store for the given file (appdirs.Dirs.ConfigFile()).
+// The approved snapshot is stored next to it, in the protected area.
 func New(path string) *Store {
 	return &Store{path: path, snapshot: path + ".approved", interval: DefaultPollInterval}
 }
 
-// SetPollInterval règle l'intervalle de surveillance (avant Watch).
+// SetPollInterval sets the watching interval (before Watch).
 func (s *Store) SetPollInterval(d time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.interval = d
 }
 
-// Path renvoie le chemin du fichier.
+// Path returns the path of the file.
 func (s *Store) Path() string { return s.path }
 
-// Defaults renvoie la configuration d'une première installation : aucun
-// fournisseur, tout est à confirmer.
+// Defaults returns the configuration of a first install: no
+// provider, everything is to be confirmed.
 func Defaults() ports.Settings {
 	return ports.Settings{
 		Modules:       map[string]ports.ModuleConfig{},
@@ -104,8 +104,8 @@ func Defaults() ports.Settings {
 	}
 }
 
-// SafeSettings renvoie la configuration du mode sûr : rien d'activé, aucun
-// dossier autorisé, tout est à confirmer, notifications natives coupées.
+// SafeSettings returns the safe-mode configuration: nothing enabled, no
+// allowed folder, everything to be confirmed, native notifications off.
 func SafeSettings() ports.Settings {
 	s := Defaults()
 	s.Notifications.Native = false
@@ -114,20 +114,20 @@ func SafeSettings() ports.Settings {
 }
 
 func readOptional(path string) ([]byte, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // chemin fixé par le cœur (appdirs), jamais par l'agent
+	data, err := os.ReadFile(path) //nolint:gosec // path set by the core (appdirs), never by the agent
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("lecture de %s : %w", path, err)
+		return nil, fmt.Errorf("reading %s: %w", path, err)
 	}
 	return data, nil
 }
 
-// Load implémente ports.Config. Il renvoie la version approuvée ; une
-// modification externe est mise en attente (Pending) sans être appliquée.
-// Sans version approuvée valide et avec un fichier invalide, Load renvoie la
-// configuration du mode sûr et une *InvalidError.
+// Load implements ports.Config. It returns the approved version; an
+// external change is put on hold (Pending) without being applied.
+// Without a valid approved version and with an invalid file, Load returns the
+// safe-mode configuration and an *InvalidError.
 func (s *Store) Load(_ context.Context) (ports.Settings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -156,7 +156,7 @@ func (s *Store) Load(_ context.Context) (ports.Settings, error) {
 	change := s.change(current)
 	s.pending, s.proposed = &change, current
 	if approved == nil && len(change.Problems) > 0 {
-		// Premier démarrage avec un fichier invalide : mode sûr.
+		// First start with an invalid file: safe mode.
 		return s.keep(SafeSettings()), &InvalidError{Path: s.path, Problems: change.Problems}
 	}
 	return base.Clone(), nil
@@ -182,14 +182,14 @@ func (s *Store) keep(settings ports.Settings) ports.Settings {
 	return settings.Clone()
 }
 
-// Current renvoie une copie de la configuration en vigueur.
+// Current returns a copy of the configuration in force.
 func (s *Store) Current() ports.Settings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.last.Clone()
 }
 
-// Pending renvoie la modification externe en attente de confirmation.
+// Pending returns the external change awaiting confirmation.
 func (s *Store) Pending() (ports.ConfigChange, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -201,8 +201,8 @@ func (s *Store) Pending() (ports.ConfigChange, bool) {
 	return c, true
 }
 
-// Approve applique la modification externe en attente, après confirmation de
-// l'utilisateur. Une modification invalide ne peut pas être appliquée.
+// Approve applies the pending external change, after confirmation by
+// the user. An invalid change cannot be applied.
 func (s *Store) Approve() (ports.Settings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -214,7 +214,7 @@ func (s *Store) Approve() (ports.Settings, error) {
 	}
 	if s.proposed == nil {
 		if err := os.Remove(s.snapshot); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return ports.Settings{}, fmt.Errorf("yamlconfig : %w", err)
+			return ports.Settings{}, fmt.Errorf("yamlconfig: %w", err)
 		}
 	} else if err := writeAtomic(s.snapshot, s.proposed); err != nil {
 		return ports.Settings{}, err
@@ -225,8 +225,8 @@ func (s *Store) Approve() (ports.Settings, error) {
 	return settings, nil
 }
 
-// Reject écarte la modification externe : le fichier reprend la version
-// approuvée.
+// Reject discards the external change: the file goes back to the
+// approved version.
 func (s *Store) Reject() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -235,7 +235,7 @@ func (s *Store) Reject() error {
 	}
 	if s.approved == nil {
 		if err := os.Remove(s.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("yamlconfig : %w", err)
+			return fmt.Errorf("yamlconfig: %w", err)
 		}
 	} else if err := writeAtomic(s.path, s.approved); err != nil {
 		return err
@@ -244,8 +244,8 @@ func (s *Store) Reject() error {
 	return nil
 }
 
-// Save écrit une configuration modifiée depuis l'application (réglages) : le
-// fichier et la version approuvée sont mis à jour ensemble.
+// Save writes a configuration modified from the application (settings): the
+// file and the approved version are updated together.
 func (s *Store) Save(settings ports.Settings) error {
 	data, err := Marshal(settings)
 	if err != nil {
@@ -267,8 +267,8 @@ func (s *Store) Save(settings ports.Settings) error {
 	return nil
 }
 
-// Watch implémente ports.Config : il surveille le fichier et signale chaque
-// modification externe (non appliquée), y compris celle trouvée au démarrage.
+// Watch implements ports.Config: it watches the file and reports each
+// external change (not applied), including one found at startup.
 func (s *Store) Watch(ctx context.Context) (<-chan ports.ConfigChange, error) {
 	ch := make(chan ports.ConfigChange, 1)
 	s.mu.Lock()
@@ -312,34 +312,34 @@ func (s *Store) Watch(ctx context.Context) (<-chan ports.ConfigChange, error) {
 	return ch, nil
 }
 
-// writeAtomic écrit un fichier en le remplaçant d'un coup.
+// writeAtomic writes a file by replacing it in one go.
 func writeAtomic(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("yamlconfig : %w", err)
+		return fmt.Errorf("yamlconfig: %w", err)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*")
 	if err != nil {
-		return fmt.Errorf("yamlconfig : %w", err)
+		return fmt.Errorf("yamlconfig: %w", err)
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
 	if _, err := tmp.Write(data); err != nil {
 		_ = tmp.Close()
-		return fmt.Errorf("yamlconfig : %w", err)
+		return fmt.Errorf("yamlconfig: %w", err)
 	}
 	if err := tmp.Chmod(0o600); err != nil {
 		_ = tmp.Close()
-		return fmt.Errorf("yamlconfig : %w", err)
+		return fmt.Errorf("yamlconfig: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("yamlconfig : %w", err)
+		return fmt.Errorf("yamlconfig: %w", err)
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
-		return fmt.Errorf("yamlconfig : %w", err)
+		return fmt.Errorf("yamlconfig: %w", err)
 	}
 	return nil
 }
 
-// Format du fichier.
+// File format.
 
 type file struct {
 	Version           int                   `yaml:"version"`
@@ -418,19 +418,19 @@ type budgetFile struct {
 	Currency     string  `yaml:"currency,omitempty"`
 }
 
-// Parse lit et valide un fichier de configuration. Les problèmes sont décrits
-// en clair, sans jamais reproduire la valeur d'un secret.
+// Parse reads and validates a configuration file. Problems are described
+// in plain text, without ever reproducing the value of a secret.
 func Parse(data []byte) (ports.Settings, []string) {
 	if loc := plainKey.FindIndex(data); loc != nil {
 		line := bytes.Count(data[:loc[0]], []byte("\n")) + 1
 		return ports.Settings{}, []string{fmt.Sprintf(
-			"ligne %d : une clé d'API est écrite en clair ; elle doit être enregistrée dans le coffre-fort depuis les réglages, et le fichier ne doit contenir que sa référence (ex. provider/anthropic)", line)}
+			"line %d: an API key is written in clear text; it must be stored in the keychain from the settings, and the file must hold only its reference (ex. provider/anthropic)", line)}
 	}
 	var f file
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
-		return ports.Settings{}, []string{"syntaxe : " + strings.TrimPrefix(err.Error(), "yaml: ")}
+		return ports.Settings{}, []string{"syntax: " + strings.TrimPrefix(err.Error(), "yaml: ")}
 	}
 	return f.validate()
 }
@@ -440,7 +440,7 @@ func (f *file) validate() (ports.Settings, []string) {
 	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 
 	if f.Version != 0 && f.Version != Version {
-		add("version %d non gérée (attendu %d)", f.Version, Version)
+		add("version %d not supported (expected %d)", f.Version, Version)
 	}
 	out := Defaults()
 	out.DefaultModel = f.DefaultModel
@@ -450,22 +450,22 @@ func (f *file) validate() (ports.Settings, []string) {
 		where := fmt.Sprintf("providers[%d]", i)
 		switch {
 		case p.ID == "":
-			add("%s : identifiant (id) manquant", where)
+			add("%s: id is missing", where)
 		case ids[p.ID]:
-			add("%s : identifiant %q en double", where, p.ID)
+			add("%s: duplicate id %q", where, p.ID)
 		}
 		ids[p.ID] = true
 		switch p.Kind {
 		case "anthropic":
 		case "openai":
 			if p.BaseURL == "" {
-				add("%s (%s) : base_url manquante pour un fournisseur compatible OpenAI", where, p.ID)
+				add("%s (%s): base_url is missing for an OpenAI-compatible provider", where, p.ID)
 			}
 		default:
-			add("%s (%s) : kind %q inconnu (anthropic ou openai)", where, p.ID, p.Kind)
+			add("%s (%s): unknown kind %q (anthropic or openai)", where, p.ID, p.Kind)
 		}
 		if p.APIKey != "" && !ports.SecretRef(p.APIKey).Valid() {
-			add("%s (%s) : api_key doit être une référence vers le coffre-fort (ex. provider/%s), jamais la clé elle-même", where, p.ID, p.ID)
+			add("%s (%s): api_key must be a reference to the keyring (e.g. provider/%s), never the key itself", where, p.ID, p.ID)
 		}
 		out.Providers = append(out.Providers, ports.ProviderConfig{
 			ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, APIKey: ports.SecretRef(p.APIKey), Models: p.Models, Local: p.Local,
@@ -478,16 +478,16 @@ func (f *file) validate() (ports.Settings, []string) {
 	for i, r := range f.Permissions {
 		out.Permissions = append(out.Permissions, ports.PermissionRule{Pattern: r.Pattern, Level: ports.PermissionLevel(r.Level)})
 		if _, err := policy.New(out.Permissions[i : i+1]); err != nil {
-			add("permissions[%d] : %s", i, strings.TrimPrefix(err.Error(), "politique : "))
+			add("permissions[%d]: %s", i, strings.TrimPrefix(err.Error(), "policy: "))
 		}
 	}
 	if _, err := policy.New(out.Permissions); err != nil && len(problems) == 0 {
-		add("permissions : %s", strings.TrimPrefix(err.Error(), "politique : "))
+		add("permissions: %s", strings.TrimPrefix(err.Error(), "policy: "))
 	}
 
 	for i, folder := range f.AllowedFolders {
 		if strings.TrimSpace(folder) == "" {
-			add("allowed_folders[%d] : chemin vide", i)
+			add("allowed_folders[%d]: empty path", i)
 		}
 	}
 	out.AllowedFolders = f.AllowedFolders
@@ -496,7 +496,7 @@ func (f *file) validate() (ports.Settings, []string) {
 	for id, m := range f.Modules {
 		raw, err := toJSON(m.Config)
 		if err != nil {
-			add("modules.%s.config : %v", id, err)
+			add("modules.%s.config: %v", id, err)
 		}
 		enabled := m.Enabled == nil || *m.Enabled
 		out.Modules[id] = ports.ModuleConfig{Enabled: enabled, Config: raw, Accounts: accounts(id, m.Accounts, add)}
@@ -504,7 +504,7 @@ func (f *file) validate() (ports.Settings, []string) {
 	for id, p := range f.Plugins {
 		raw, err := toJSON(p.Config)
 		if err != nil {
-			add("plugins.%s.config : %v", id, err)
+			add("plugins.%s.config: %v", id, err)
 		}
 		out.Plugins[id] = ports.PluginConfig{Enabled: p.Enabled, Config: raw, Capabilities: p.Capabilities, AcceptedKey: p.AcceptedKey}
 	}
@@ -518,19 +518,19 @@ func (f *file) validate() (ports.Settings, []string) {
 	}
 	if b := f.Budget; b != nil {
 		if b.MonthlyLimit < 0 {
-			add("budget.monthly_limit : doit être positif")
+			add("budget.monthly_limit: must be positive")
 		}
 		out.Budget = &ports.BudgetConfig{MonthlyLimit: b.MonthlyLimit, Currency: b.Currency}
 	}
 	for i, p := range f.Pricing {
 		where := fmt.Sprintf("pricing[%d]", i)
 		if p.Provider == "" || p.Model == "" {
-			add("%s : fournisseur (provider) et modèle (model) obligatoires", where)
+			add("%s: provider and model are required", where)
 		} else if p.Provider != "*" && !ids[p.Provider] {
-			add("%s : fournisseur %q inconnu", where, p.Provider)
+			add("%s: unknown provider %q", where, p.Provider)
 		}
 		if p.Input < 0 || p.Output < 0 {
-			add("%s : les prix doivent être positifs", where)
+			add("%s: prices must be positive", where)
 		}
 		out.Pricing = append(out.Pricing, ports.PriceRule{Provider: p.Provider, Model: p.Model, InputPerM: p.Input, OutputPerM: p.Output})
 	}
@@ -543,7 +543,7 @@ func (f *file) validate() (ports.Settings, []string) {
 	case "", "en", "fr":
 		out.Language = f.Language
 	default:
-		add("language : %q non gérée (en ou fr ; absente : langue du système)", f.Language)
+		add("language: %q not supported (en or fr; absent: system language)", f.Language)
 	}
 	return out, problems
 }
@@ -556,7 +556,7 @@ func accounts(moduleID string, in map[string]accountFile, add func(string, ...an
 	for id, a := range in {
 		raw, err := toJSON(a.Config)
 		if err != nil {
-			add("modules.%s.accounts.%s.config : %v", moduleID, id, err)
+			add("modules.%s.accounts.%s.config: %v", moduleID, id, err)
 		}
 		out[id] = ports.AccountConfig{Kind: a.Kind, Stamp: a.Stamp, Config: raw}
 	}
@@ -569,7 +569,7 @@ func toJSON(v map[string]any) (json.RawMessage, error) {
 	}
 	b, err := json.Marshal(v)
 	if err != nil {
-		return nil, fmt.Errorf("valeur non convertible : %w", err)
+		return nil, fmt.Errorf("value cannot be converted: %w", err)
 	}
 	return b, nil
 }

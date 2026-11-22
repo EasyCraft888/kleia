@@ -1,2 +1,2 @@
-// Package wails expose les services au frontend et implémente Approver et Notifier.
+// Package wails exposes the services to the frontend and implements Approver and Notifier.
 package wails

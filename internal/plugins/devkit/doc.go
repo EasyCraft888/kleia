@@ -1,2 +1,2 @@
-// Package devkit fournit l'éditeur local et la compilation des plugins Go et TypeScript.
+// Package devkit provides the local editor and the build of Go and TypeScript plugins.
 package devkit

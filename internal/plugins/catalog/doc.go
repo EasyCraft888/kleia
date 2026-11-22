@@ -1,2 +1,2 @@
-// Package catalog est le client du registre distant de plugins.
+// Package catalog is the client of the remote plugin registry.
 package catalog

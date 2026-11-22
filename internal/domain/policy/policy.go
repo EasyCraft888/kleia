@@ -9,45 +9,45 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// DefaultLevel est le niveau d'un outil qu'aucune règle ne vise.
+// DefaultLevel is the level of a tool that no rule targets.
 const DefaultLevel = ports.LevelConfirm
 
-// pattern : nom d'outil exact (files.delete), motif (files.*, docker.images.*)
-// ou joker universel (*).
+// pattern: exact tool name (files.delete), pattern (files.*, docker.images.*)
+// or universal wildcard (*).
 var pattern = regexp.MustCompile(`^(\*|[a-z0-9_]+(\.[a-z0-9_]+)*\.\*|[a-z0-9_]+(\.[a-z0-9_]+)+)$`)
 
-// Match est le niveau retenu pour un outil et la règle qui l'a fixé.
+// Match is the level kept for a tool and the rule that set it.
 type Match struct {
 	Level   ports.PermissionLevel
-	Pattern string // vide : aucune règle, niveau par défaut
+	Pattern string // empty: no rule, default level
 }
 
 type wildcard struct {
-	prefix  string // « files. » pour files.*, vide pour *
+	prefix  string // "files." for files.*, empty for *
 	pattern string
 	level   ports.PermissionLevel
 }
 
-// Policy est un ensemble de règles validé et figé. Une Policy nil applique le
-// niveau par défaut à tous les outils.
+// Policy is a validated, frozen set of rules. A nil Policy applies the
+// default level to every tool.
 type Policy struct {
 	exact     map[string]ports.PermissionLevel
-	wildcards []wildcard // du préfixe le plus long au plus court
+	wildcards []wildcard // from the longest prefix to the shortest
 }
 
-// New valide les règles de l'utilisateur et construit la politique.
+// New validates the user's rules and builds the policy.
 func New(rules []ports.PermissionRule) (*Policy, error) {
 	p := &Policy{exact: make(map[string]ports.PermissionLevel)}
 	seen := make(map[string]bool, len(rules))
 	for _, r := range rules {
 		if !pattern.MatchString(r.Pattern) {
-			return nil, fmt.Errorf("politique : motif invalide %q", r.Pattern)
+			return nil, fmt.Errorf("policy: invalid pattern %q", r.Pattern)
 		}
 		if !validLevel(r.Level) {
-			return nil, fmt.Errorf("politique : niveau invalide %q pour %q", r.Level, r.Pattern)
+			return nil, fmt.Errorf("policy: invalid level %q for %q", r.Level, r.Pattern)
 		}
 		if seen[r.Pattern] {
-			return nil, fmt.Errorf("politique : règle en double pour %q", r.Pattern)
+			return nil, fmt.Errorf("policy: duplicate rule for %q", r.Pattern)
 		}
 		seen[r.Pattern] = true
 		if prefix, ok := strings.CutSuffix(r.Pattern, "*"); ok {
@@ -71,8 +71,8 @@ func validLevel(l ports.PermissionLevel) bool {
 	}
 }
 
-// Level renvoie le niveau configuré pour un outil, sans tenir compte de l'état
-// de la conversation.
+// Level returns the level configured for a tool, ignoring the state of the
+// conversation.
 func (p *Policy) Level(tool string) Match {
 	if p == nil {
 		return Match{Level: DefaultLevel}
@@ -88,8 +88,8 @@ func (p *Policy) Level(tool string) Match {
 	return Match{Level: DefaultLevel}
 }
 
-// Forbidden indique si un outil est interdit par la configuration. Un outil
-// interdit n'est jamais proposé au modèle.
+// Forbidden reports whether a tool is forbidden by the configuration. A
+// forbidden tool is never offered to the model.
 func (p *Policy) Forbidden(tool string) bool {
 	return p.Level(tool).Level == ports.LevelForbidden
 }

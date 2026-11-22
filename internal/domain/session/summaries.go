@@ -28,7 +28,7 @@ type Summaries interface {
 
 // ErrUsageNotRecorded is joined to a summary made whose usage could not be
 // recorded: the summary is done, the boundary logs it.
-var ErrUsageNotRecorded = errors.New("session : usage of a summary not recorded")
+var ErrUsageNotRecorded = errors.New("session: usage of a summary not recorded")
 
 // SummaryPlan is what summarizing a text attachment takes, shown before the
 // user confirms it: the model that summarizes, the calls, and the
@@ -59,20 +59,20 @@ func (m *Manager) summaryModel(ctx context.Context, conv ports.ConversationID, s
 			return ModelInfo{}, nil, err
 		}
 		if !ok {
-			return ModelInfo{}, nil, fmt.Errorf("session : %w", errcode.New(errcode.ModelNotConfigured))
+			return ModelInfo{}, nil, fmt.Errorf("session: %w", errcode.New(errcode.ModelNotConfigured))
 		}
 		info = selected
 	}
 	llm, err := m.d.Models.LLM(info.Provider, info.Model.Model)
 	if err != nil {
-		return ModelInfo{}, nil, fmt.Errorf("session : %w", errcode.Wrap(errcode.ModelNotConfigured, err))
+		return ModelInfo{}, nil, fmt.Errorf("session: %w", errcode.Wrap(errcode.ModelNotConfigured, err))
 	}
 	return info, llm, nil
 }
 
 func (m *Manager) summaries() (Summaries, error) {
 	if m.d.Summaries == nil {
-		return nil, errors.New("session : no summaries")
+		return nil, errors.New("session: no summaries")
 	}
 	return m.d.Summaries, nil
 }
@@ -91,7 +91,7 @@ func (m *Manager) PlanSummary(ctx context.Context, conv ports.ConversationID, re
 	}
 	text, err := sums.Text(ctx, ref)
 	if err != nil {
-		return SummaryPlan{}, fmt.Errorf("session : %w", err)
+		return SummaryPlan{}, fmt.Errorf("session: %w", err)
 	}
 	plan := SummaryPlan{Model: info, DocumentEstimate: summary.EstimateDocument(text, summary.ChunkBytesFor(llm.Capabilities().ContextWindow))}
 	plan.Priced = info.Local
@@ -131,7 +131,7 @@ func (m *Manager) Summarize(ctx context.Context, conv ports.ConversationID, ref 
 	m.mu.Lock()
 	if _, busy := m.summarizing[key]; busy {
 		m.mu.Unlock()
-		return ports.AttachmentDerived{}, fmt.Errorf("session : %w", errcode.New(errcode.AgentBusy))
+		return ports.AttachmentDerived{}, fmt.Errorf("session: %w", errcode.New(errcode.AgentBusy))
 	}
 	m.summarizing[key] = cancel
 	m.mu.Unlock()
@@ -148,13 +148,13 @@ func (m *Manager) Summarize(ctx context.Context, conv ports.ConversationID, ref 
 		})
 		calls = doc.Calls
 		if err != nil {
-			return attachment.Summary{}, fmt.Errorf("session : %w", err)
+			return attachment.Summary{}, fmt.Errorf("session: %w", err)
 		}
 		return attachment.Summary{Text: doc.Text, Chunks: doc.Chunks}, nil
 	})
 	recErr := m.record(ctx, conv, info, calls)
 	if err != nil {
-		return ports.AttachmentDerived{}, fmt.Errorf("session : %w", err)
+		return ports.AttachmentDerived{}, fmt.Errorf("session: %w", err)
 	}
 	return derived, recErr
 }
@@ -167,7 +167,7 @@ func (m *Manager) record(ctx context.Context, conv ports.ConversationID, info Mo
 	}
 	for _, u := range calls {
 		if err := m.d.Usage.Record(context.WithoutCancel(ctx), conv, info.Provider, info.Model.Model, u); err != nil {
-			return errors.Join(ErrUsageNotRecorded, fmt.Errorf("session : %w", err))
+			return errors.Join(ErrUsageNotRecorded, fmt.Errorf("session: %w", err))
 		}
 	}
 	return nil
@@ -203,14 +203,14 @@ func (m *Manager) settleText(ctx context.Context, llm ports.LLM, parts []ports.A
 		}
 		doc, err := attachment.ReadPart(ctx, m.d.Blobs.Get, m.d.Extractor, m.limits(), p)
 		if coded, ok := errcode.As(err); ok && coded.Code == errcode.AttachmentNoTextLayer {
-			return fmt.Errorf("session : %w", err)
+			return fmt.Errorf("session: %w", err)
 		}
 		if err != nil {
 			// The agent reports it (a missing blob, an unreadable file).
 			continue
 		}
 		if _, err := attachment.Settle(p, doc.Text, budget); err != nil {
-			return fmt.Errorf("session : %w", err)
+			return fmt.Errorf("session: %w", err)
 		}
 	}
 	return nil

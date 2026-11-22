@@ -192,8 +192,8 @@ the security core — no policy, no journal, no contamination of a
 conversation. The email HTML it shows is rendered sandboxed
 ([ADR 0022](../adr/0022-untrusted-email-html.md)).
 
-
-et l'[ADR 0005 – Modèle Command](../adr/0005-modele-command.md).
+See [Agent loop](../design/specifications.md#agent-loop)
+and [ADR 0005 – Command model](../adr/0005-command-model.md).
 
 ## Files module
 
@@ -1466,9 +1466,6 @@ matter gives `name`, `description`, and optionally `version` and
   of the index plus the skills loaded so far; the chat shows it in the
   usage line. Incognito mode (E15) has no special case: a load is a tool
   call like any other.
-
-See [Agent loop](../design/specifications.md#agent-loop)
-and [ADR 0005 – Command model](../adr/0005-command-model.md).
 
 ## Feature-based frontend
 

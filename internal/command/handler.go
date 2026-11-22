@@ -9,21 +9,20 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Handler est la logique métier d'un outil, écrite par un module ou relayée
-// vers un plugin. Il ne déclare aucun niveau de validation : seul
-// l'utilisateur le fixe.
+// Handler is the business logic of a tool, written by a module or relayed to
+// a plugin. It declares no approval level: only the user sets it.
 type Handler interface {
 	Spec() Spec
 	Effects() Effects
 	Run(ctx context.Context, args json.RawMessage) (Output, error)
 }
 
-// Spec décrit un outil.
+// Spec describes a tool.
 type Spec struct {
-	Name        string          // préfixé par le module ou le plugin : files.delete
-	Description string          // description présentée au modèle
-	InputSchema json.RawMessage // schéma JSON des arguments
-	View        ports.ViewType  // vue dédiée dans la fenêtre de validation
+	Name        string          // prefixed by the module or the plugin: files.delete
+	Description string          // description presented to the model
+	InputSchema json.RawMessage // JSON schema of the arguments
+	View        ports.ViewType  // dedicated view in the approval window
 	// Timeout overrides the core's maximum duration of a call (zero: the
 	// core's). A tool that waits for the user (ask_user) needs more.
 	Timeout time.Duration
@@ -38,13 +37,13 @@ type Spec struct {
 	Fixed []string
 }
 
-// ToolSpec renvoie la description de l'outil telle que présentée au modèle.
+// ToolSpec returns the tool's description as presented to the model.
 func (s Spec) ToolSpec() ports.ToolSpec {
 	return ports.ToolSpec{Name: s.Name, Description: s.Description, InputSchema: s.InputSchema}
 }
 
-// Impact indique si un outil modifie quelque chose hors de la conversation.
-// La valeur zéro est invalide : un outil doit déclarer explicitement son impact.
+// Impact tells whether a tool changes something outside the conversation.
+// The zero value is invalid: a tool must explicitly declare its impact.
 // A request that leaves the machine (a web search) is a SideEffect.
 type Impact int
 
@@ -55,19 +54,19 @@ const (
 	SideEffect
 )
 
-// Trust indique si la sortie d'un outil est fiable. La valeur zéro est
-// invalide : un outil doit déclarer explicitement la fiabilité de sa sortie.
+// Trust tells whether a tool's output is trustworthy. The zero value is
+// invalid: a tool must explicitly declare the trustworthiness of its output.
 type Trust int
 
-// Niveaux de fiabilité possibles.
+// Possible trust levels.
 const (
 	_ Trust = iota
 	Trusted
 	Untrusted
 )
 
-// Effects est la déclaration des effets d'un outil, figée à la construction de
-// la Command.
+// Effects is the declaration of a tool's effects, frozen when the Command is
+// built.
 type Effects struct {
 	Impact Impact
 	Output Trust
@@ -77,11 +76,11 @@ func (e Effects) valid() bool {
 	return (e.Impact == ReadOnly || e.Impact == SideEffect) && (e.Output == Trusted || e.Output == Untrusted)
 }
 
-// Output est la sortie d'un handler. C'est la Command qui marque le résultat
-// non fiable, à partir des effets déclarés.
+// Output is a handler's output. The Command marks the result as untrusted,
+// based on the declared effects.
 type Output struct {
-	Text string          // contenu renvoyé au modèle
-	Data json.RawMessage // données structurées pour la vue, facultatives
+	Text string          // content returned to the model
+	Data json.RawMessage // structured data for the view, optional
 	// Warnings are codes ("<module>.<code>", e.g. "email.sent_copy_failed")
 	// journaled with a successful call; never shown to the model, which the
 	// handler's own Text tells (ADR 0025).

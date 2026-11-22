@@ -1,7 +1,7 @@
-// Package module définit le contrat commun des modules intégrés : chacun
-// déclare un manifeste avec le schéma JSON de sa configuration. Une
-// configuration non conforme désactive le module, avec un message clair, sans
-// empêcher le reste de l'application de démarrer.
+// Package module defines the common contract of the built-in modules: each
+// declares a manifest with the JSON schema of its configuration. A
+// non-conforming configuration disables the module, with a clear message,
+// without preventing the rest of the application from starting.
 package module
 
 import (
@@ -23,17 +23,17 @@ import (
 
 var moduleID = regexp.MustCompile(`^[a-z0-9_]+$`)
 
-// Manifest décrit un module.
+// Manifest describes a module.
 type Manifest struct {
-	ID            string          // préfixe de ses outils (files → files.read)
-	Version       string          // version du module
-	Description   string          // affichée dans les réglages
-	ConfigSchema  json.RawMessage // schéma JSON de la configuration (objet, sous-ensemble de l'ADR 0009)
-	DefaultConfig json.RawMessage // configuration par défaut, conforme au schéma
+	ID            string          // prefix of its tools (files → files.read)
+	Version       string          // module version
+	Description   string          // shown in the settings
+	ConfigSchema  json.RawMessage // JSON schema of the configuration (object, subset of ADR 0009)
+	DefaultConfig json.RawMessage // default configuration, conforming to the schema
 	// UISchema holds optional presentation hints of the generated form
 	// (order, widget, placeholder, help), ADR 0009.
 	UISchema json.RawMessage
-	// EnabledByDefault active le module quand la configuration ne le cite pas.
+	// EnabledByDefault enables the module when the configuration does not mention it.
 	EnabledByDefault bool
 	// AccountKinds maps each account kind of the module (imap_smtp) to the
 	// JSON Schema of one account, in the ADR 0009 subset (ADR 0019).
@@ -52,17 +52,17 @@ func SecretRef(id, pointer string) ports.SecretRef {
 	return ports.SecretRef("module/" + id + "/" + strings.ReplaceAll(strings.Trim(pointer, "/"), "/", "."))
 }
 
-// Module est un module intégré.
+// Module is a built-in module.
 type Module interface {
 	Manifest() Manifest
 }
 
-// Status est l'état d'un module après lecture de la configuration.
+// Status is the state of a module after reading the configuration.
 type Status struct {
 	ID      string
 	Enabled bool
-	Config  json.RawMessage // configuration retenue (validée)
-	Problem string          // raison de la désactivation forcée, en clair (journal)
+	Config  json.RawMessage // retained configuration (validated)
+	Problem string          // reason for the forced deactivation, in plain text (journal)
 	// Error is the same reason as a code, with per-field errors for the
 	// settings form (E7-10).
 	Error *errcode.Error
@@ -70,7 +70,7 @@ type Status struct {
 	Accounts []AccountStatus
 }
 
-// Resolve détermine l'état de chaque module à partir de la configuration de
+// Resolve determines the state of each module from the configuration of
 // l'utilisateur.
 func Resolve(modules []Module, settings ports.Settings) []Status {
 	out := make([]Status, 0, len(modules))
@@ -83,12 +83,12 @@ func Resolve(modules []Module, settings ports.Settings) []Status {
 func resolve(man Manifest, settings ports.Settings) Status {
 	st := Status{ID: man.ID}
 	if !moduleID.MatchString(man.ID) {
-		st.Problem = fmt.Sprintf("module %q : identifiant invalide", man.ID)
+		st.Problem = fmt.Sprintf("module %q: invalid identifier", man.ID)
 		return st
 	}
 	schema, err := compile(man)
 	if err != nil {
-		st.Problem = fmt.Sprintf("module %s désactivé : schéma de configuration invalide (%v)", man.ID, err)
+		st.Problem = fmt.Sprintf("module %s disabled: invalid configuration schema (%v)", man.ID, err)
 		if coded, ok := errcode.As(err); ok {
 			st.Error = coded
 		} else {
@@ -109,7 +109,7 @@ func resolve(man Manifest, settings ports.Settings) Status {
 		cfg = json.RawMessage(`{}`)
 	}
 	if err := validate(schema, cfg); err != nil {
-		st.Problem = fmt.Sprintf("module %s désactivé : configuration non conforme dans modules.%s.config : %s", man.ID, man.ID, err)
+		st.Problem = fmt.Sprintf("module %s disabled: non-conforming configuration in modules.%s.config: %s", man.ID, man.ID, err)
 		fields, _ := schemaform.Validate(schema, cfg)
 		st.Error = errcode.Wrap(errcode.SettingsInvalidConfig, err).WithFields(fields)
 		return st
@@ -130,25 +130,25 @@ func resolve(man Manifest, settings ports.Settings) Status {
 
 func compile(man Manifest) (*jsonschema.Schema, error) {
 	if len(man.ConfigSchema) == 0 {
-		return nil, errors.New("schéma absent")
+		return nil, errors.New("schema missing")
 	}
 	// Generated forms only support a subset of JSON Schema (ADR 0009).
 	if err := schemaform.CheckSubset(man.ConfigSchema); err != nil {
-		return nil, fmt.Errorf("hors du sous-ensemble des formulaires : %w", err)
+		return nil, fmt.Errorf("hors du sous-ensemble des formulaires: %w", err)
 	}
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(man.ConfigSchema))
 	if err != nil {
-		return nil, fmt.Errorf("schéma illisible : %w", err)
+		return nil, fmt.Errorf("unreadable schema: %w", err)
 	}
 	c := jsonschema.NewCompiler()
 	c.UseLoader(jsonschema.SchemeURLLoader{})
 	url := "mem://modules/" + man.ID + ".json"
 	if err := c.AddResource(url, doc); err != nil {
-		return nil, fmt.Errorf("schéma : %w", err)
+		return nil, fmt.Errorf("schema: %w", err)
 	}
 	s, err := c.Compile(url)
 	if err != nil {
-		return nil, fmt.Errorf("schéma : %w", err)
+		return nil, fmt.Errorf("schema: %w", err)
 	}
 	return s, nil
 }
@@ -156,19 +156,19 @@ func compile(man Manifest) (*jsonschema.Schema, error) {
 func validate(schema *jsonschema.Schema, cfg json.RawMessage) error {
 	value, err := jsonschema.UnmarshalJSON(bytes.NewReader(cfg))
 	if err != nil {
-		return fmt.Errorf("JSON illisible : %w", err)
+		return fmt.Errorf("JSON illisible: %w", err)
 	}
 	if err := schema.Validate(value); err != nil {
 		var verr *jsonschema.ValidationError
 		if errors.As(err, &verr) {
 			return errors.New(describe(verr))
 		}
-		return fmt.Errorf("validation : %w", err)
+		return fmt.Errorf("validation: %w", err)
 	}
 	return nil
 }
 
-// describe résume les erreurs de validation : « champ : problème ».
+// describe summarizes the validation errors: "field: problem".
 func describe(verr *jsonschema.ValidationError) string {
 	printer := message.NewPrinter(language.English)
 	var msgs []string
@@ -196,7 +196,7 @@ func Validate(man Manifest, cfg json.RawMessage) ([]errcode.FieldError, error) {
 	}
 	fields, err := schemaform.Validate(schema, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("module %s : %w", man.ID, err)
+		return nil, fmt.Errorf("module %s: %w", man.ID, err)
 	}
 	return fields, nil
 }

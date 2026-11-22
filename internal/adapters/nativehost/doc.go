@@ -1,2 +1,2 @@
-// Package nativehost exécute les plugins privilégiés en sous-processus.
+// Package nativehost runs privileged plugins as subprocesses.
 package nativehost

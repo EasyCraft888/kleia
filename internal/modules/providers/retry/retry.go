@@ -1,9 +1,10 @@
-// Package retry enveloppe un port LLM pour réessayer les échecs passagers
-// (réseau, limite de débit, surcharge) avec un délai croissant et un nombre
-// d'essais borné.
+// Package retry wraps an LLM port to retry transient failures (network, rate
+// limit, overload) with an increasing delay and a bounded number of
+// attempts.
 //
-// Seul un échec survenu avant tout contenu est réessayé : une réponse déjà
-// commencée n'est jamais rejouée, pour ne pas dupliquer le texte affiché.
+// Only a failure that occurs before any content is retried: a response that
+// has already started is never replayed, so the displayed text is not
+// duplicated.
 package retry
 
 import (
@@ -16,35 +17,35 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Valeurs par défaut.
+// Defaults.
 const (
 	DefaultMaxAttempts = 4
 	DefaultBaseDelay   = time.Second
 	DefaultMaxDelay    = 30 * time.Second
 )
 
-// Hinted est implémentée par les erreurs qui portent le délai demandé par le
-// fournisseur (en-tête Retry-After).
+// Hinted is implemented by the errors that carry the delay requested by the
+// provider (Retry-After header).
 type Hinted interface {
 	RetryAfter() (time.Duration, bool)
 }
 
-// Config règle les reprises.
+// Config tunes the retries.
 type Config struct {
-	MaxAttempts int           // essais au total, premier compris ; zéro : DefaultMaxAttempts
-	BaseDelay   time.Duration // délai avant le 2e essai, doublé ensuite ; zéro : DefaultBaseDelay
-	MaxDelay    time.Duration // plafond ; zéro : DefaultMaxDelay
-	// Sleep attend d ou l'annulation ; remplaçable dans les tests.
+	MaxAttempts int           // attempts in total, first included; zero: DefaultMaxAttempts
+	BaseDelay   time.Duration // delay before the 2nd attempt, doubled afterwards; zero: DefaultBaseDelay
+	MaxDelay    time.Duration // cap; zero: DefaultMaxDelay
+	// Sleep waits for d or cancellation; replaceable in tests.
 	Sleep func(ctx context.Context, d time.Duration) error
 }
 
-// LLM est un port LLM avec reprises.
+// LLM is an LLM port with retries.
 type LLM struct {
 	inner ports.LLM
 	cfg   Config
 }
 
-// Wrap enveloppe un port LLM.
+// Wrap wraps an LLM port.
 func Wrap(inner ports.LLM, cfg Config) *LLM {
 	if cfg.MaxAttempts <= 0 {
 		cfg.MaxAttempts = DefaultMaxAttempts
@@ -61,27 +62,27 @@ func Wrap(inner ports.LLM, cfg Config) *LLM {
 	return &LLM{inner: inner, cfg: cfg}
 }
 
-// Capabilities implémente ports.LLM.
+// Capabilities implements ports.LLM.
 func (l *LLM) Capabilities() ports.Capabilities {
 	return l.inner.Capabilities()
 }
 
-// Delay renvoie le délai avant l'essai n+1 (n ≥ 1) : délai de base doublé à
-// chaque essai, avec une part aléatoire, plafonné.
+// Delay returns the delay before attempt n+1 (n ≥ 1): base delay doubled at
+// each attempt, with a random share, capped.
 func (l *LLM) Delay(n int) time.Duration {
 	d := l.cfg.BaseDelay << (n - 1)
 	if d <= 0 || d > l.cfg.MaxDelay {
 		d = l.cfg.MaxDelay
 	}
-	// Entre 75 % et 100 % du délai, pour étaler les reprises.
-	return d - time.Duration(rand.Int64N(int64(d)/4+1)) //nolint:gosec // simple étalement des reprises, sans enjeu de sécurité
+	// Between 75% and 100% of the delay, to spread out the retries.
+	return d - time.Duration(rand.Int64N(int64(d)/4+1)) //nolint:gosec // simply spreads out the retries, no security concern
 }
 
-// Complete implémente ports.LLM.
+// Complete implements ports.LLM.
 func (l *LLM) Complete(ctx context.Context, req ports.Request) (<-chan ports.Event, error) {
 	first, err := l.inner.Complete(ctx, req)
 	if err != nil {
-		return nil, fmt.Errorf("retry : %w", err)
+		return nil, fmt.Errorf("retry: %w", err)
 	}
 	out := make(chan ports.Event)
 	go func() {
@@ -94,7 +95,7 @@ func (l *LLM) Complete(ctx context.Context, req ports.Request) (<-chan ports.Eve
 			}
 			if started || !failure.Retryable || attempt >= l.cfg.MaxAttempts {
 				if attempt > 1 {
-					failure.Err = fmt.Errorf("après %d essais : %w", attempt, failure.Err)
+					failure.Err = fmt.Errorf("after %d attempts: %w", attempt, failure.Err)
 				}
 				send(ctx, out, *failure)
 				return
@@ -111,7 +112,7 @@ func (l *LLM) Complete(ctx context.Context, req ports.Request) (<-chan ports.Eve
 			}
 			next, err := l.inner.Complete(ctx, req)
 			if err != nil {
-				send(ctx, out, ports.Failure{Err: fmt.Errorf("retry : %w", err)})
+				send(ctx, out, ports.Failure{Err: fmt.Errorf("retry: %w", err)})
 				return
 			}
 			events = next
@@ -120,9 +121,9 @@ func (l *LLM) Complete(ctx context.Context, req ports.Request) (<-chan ports.Eve
 	return out, nil
 }
 
-// forward transmet les événements jusqu'à la fin du flux. Un Failure n'est pas
-// transmis : il est renvoyé, avec l'indication qu'un contenu a déjà été émis.
-// ok est faux si le contexte est annulé.
+// forward relays the events until the end of the stream. A Failure is not
+// relayed: it is returned, with the indication of whether content has already
+// been emitted. ok is false if the context is cancelled.
 func forward(ctx context.Context, in <-chan ports.Event, out chan<- ports.Event) (failure *ports.Failure, started, ok bool) {
 	for e := range in {
 		if f, isFailure := e.(ports.Failure); isFailure {
@@ -155,6 +156,6 @@ func sleep(ctx context.Context, d time.Duration) error {
 	case <-t.C:
 		return nil
 	case <-ctx.Done():
-		return fmt.Errorf("retry : %w", ctx.Err())
+		return fmt.Errorf("retry: %w", ctx.Err())
 	}
 }

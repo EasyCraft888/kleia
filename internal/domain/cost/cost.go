@@ -1,5 +1,5 @@
-// Package cost calcule le coût de la consommation de tokens depuis la grille
-// de prix de l'utilisateur, l'enregistre et surveille le budget mensuel.
+// Package cost computes the cost of token consumption from the user's price
+// grid, records it and watches the monthly budget.
 package cost
 
 import (
@@ -16,12 +16,12 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// WarningRatio est la part du budget au-delà de laquelle il est signalé comme
-// bientôt atteint.
+// WarningRatio is the share of the budget beyond which it is reported as
+// about to be reached.
 const WarningRatio = 0.8
 
-// IsLocal indique un fournisseur exécuté sur la machine ou le réseau local :
-// déclaré comme tel, ou joint par une adresse de bouclage.
+// IsLocal reports a provider running on the machine or the local network:
+// declared as such, or reached through a loopback address.
 func IsLocal(p ports.ProviderConfig) bool {
 	if p.Local {
 		return true
@@ -41,9 +41,9 @@ func IsLocal(p ports.ProviderConfig) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// Price cherche le prix d'un modèle dans la grille : la règle la plus précise
-// l'emporte (nom exact, puis préfixe le plus long, puis « * » ; fournisseur
-// nommé avant « * »).
+// Price looks up the price of a model in the grid: the most specific rule
+// wins (exact name, then longest prefix, then "*"; named provider before
+// "*").
 func Price(rules []ports.PriceRule, provider, model string) (ports.PriceRule, bool) {
 	best, bestScore := ports.PriceRule{}, -1
 	for _, r := range rules {
@@ -72,8 +72,8 @@ func Price(rules []ports.PriceRule, provider, model string) (ports.PriceRule, bo
 	return best, bestScore >= 0
 }
 
-// Compute renvoie le coût d'une consommation et s'il est connu. Un modèle
-// local coûte zéro ; un modèle distant absent de la grille a un coût inconnu.
+// Compute returns the cost of a consumption and whether it is known. A local
+// model costs zero; a remote model absent from the grid has an unknown cost.
 func Compute(settings ports.Settings, providerID, model string, u ports.Usage) (cost float64, priced bool) {
 	for _, p := range settings.Providers {
 		if p.ID == providerID && IsLocal(p) {
@@ -87,47 +87,47 @@ func Compute(settings ports.Settings, providerID, model string, u ports.Usage) (
 	return (float64(u.InputTokens)*r.InputPerM + float64(u.OutputTokens)*r.OutputPerM) / 1e6, true
 }
 
-// BudgetState est l'état du budget du mois.
+// BudgetState is the state of the month's budget.
 type BudgetState string
 
-// États possibles du budget.
+// Possible budget states.
 const (
-	BudgetNone     BudgetState = "none" // aucun budget fixé
+	BudgetNone     BudgetState = "none" // no budget set
 	BudgetOK       BudgetState = "ok"
-	BudgetWarning  BudgetState = "warning" // au-delà de WarningRatio
+	BudgetWarning  BudgetState = "warning" // beyond WarningRatio
 	BudgetExceeded BudgetState = "exceeded"
 )
 
-// Budget est l'état du budget du mois en cours.
+// Budget is the state of the current month's budget.
 type Budget struct {
 	State    BudgetState
 	Limit    float64
 	Spent    float64
 	Currency string
-	Month    string // AAAA-MM
+	Month    string // YYYY-MM
 	Unpriced int    // model calls whose cost is unknown, not in Spent
 }
 
-// Tracker enregistre la consommation et alerte au dépassement du budget.
+// Tracker records consumption and alerts when the budget is exceeded.
 type Tracker struct {
 	ledger   ports.UsageLedger
 	settings func() ports.Settings
-	notifier ports.Notifier // facultatif
+	notifier ports.Notifier // optional
 	now      func() time.Time
 	mode     ports.Incognito                 // optional: incognito anonymises the records
 	isIncog  func(ports.ConversationID) bool // optional: conversations known as incognito
 
 	mu      sync.Mutex
-	alerted string // mois déjà alerté (AAAA-MM)
+	alerted string // month already alerted (YYYY-MM)
 }
 
-// Option règle un Tracker.
+// Option configures a Tracker.
 type Option func(*Tracker)
 
-// WithClock remplace l'horloge (tests).
+// WithClock replaces the clock (tests).
 func WithClock(now func() time.Time) Option { return func(t *Tracker) { t.now = now } }
 
-// WithNotifier alerte par le Notifier au dépassement du budget.
+// WithNotifier alerts through the Notifier when the budget is exceeded.
 func WithNotifier(n ports.Notifier) Option { return func(t *Tracker) { t.notifier = n } }
 
 // WithIncognito anonymises the usage recorded while incognito is on: the
@@ -143,10 +143,10 @@ func WithIncognitoConversation(is func(ports.ConversationID) bool) Option {
 	return func(t *Tracker) { t.isIncog = is }
 }
 
-// NewTracker crée un Tracker. settings renvoie la configuration en vigueur.
+// NewTracker creates a Tracker. settings returns the configuration in force.
 func NewTracker(ledger ports.UsageLedger, settings func() ports.Settings, opts ...Option) (*Tracker, error) {
 	if ledger == nil || settings == nil {
-		return nil, errors.New("cost : registre ou configuration absents")
+		return nil, errors.New("cost: registry or settings missing")
 	}
 	t := &Tracker{ledger: ledger, settings: settings, now: time.Now}
 	for _, o := range opts {
@@ -168,9 +168,9 @@ func (t *Tracker) Price(providerID, model string, u ports.Usage) (cost float64, 
 	return cost, priced, local
 }
 
-// Record enregistre la consommation d'un échange avec un modèle, puis vérifie
-// le budget : la première fois qu'il est dépassé dans le mois, une alerte est
-// envoyée.
+// Record records the consumption of an exchange with a model, then checks
+// the budget: the first time it is exceeded in the month, an alert is
+// sent.
 func (t *Tracker) Record(ctx context.Context, conv ports.ConversationID, providerID, model string, u ports.Usage) error {
 	if u.InputTokens == 0 && u.OutputTokens == 0 {
 		return nil
@@ -190,7 +190,7 @@ func (t *Tracker) Record(ctx context.Context, conv ports.ConversationID, provide
 		At: t.now(), Conversation: conv, Provider: providerID, Model: model, Local: local,
 		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Cost: c, Priced: priced,
 	}); err != nil {
-		return fmt.Errorf("cost : %w", err)
+		return fmt.Errorf("cost: %w", err)
 	}
 	return t.checkBudget(ctx)
 }
@@ -207,7 +207,7 @@ func (t *Tracker) checkBudget(ctx context.Context) error {
 	if already || t.notifier == nil {
 		return nil
 	}
-	// Montants seulement : rien de sensible sur l'écran verrouillé.
+	// Amounts only: nothing sensitive on the lock screen.
 	n := ports.Notification{
 		Source: "budget",
 		Code:   ports.NotifyBudgetExceeded,
@@ -215,19 +215,19 @@ func (t *Tracker) checkBudget(ctx context.Context) error {
 		Target: ports.NotificationTarget{View: "costs"},
 	}
 	if err := t.notifier.Notify(ctx, n); err != nil {
-		return fmt.Errorf("cost : alerte de budget : %w", err)
+		return fmt.Errorf("cost: budget alert: %w", err)
 	}
 	return nil
 }
 
-// Budget renvoie l'état du budget du mois en cours.
+// Budget returns the state of the current month's budget.
 func (t *Tracker) Budget(ctx context.Context) (Budget, error) {
 	now := t.now()
 	month := now.Format("2006-01")
 	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 	totals, err := t.ledger.UsageTotals(ctx, ports.UsageQuery{Group: ports.GroupMonth, From: start, To: start.AddDate(0, 1, 0)})
 	if err != nil {
-		return Budget{State: BudgetNone, Month: month}, fmt.Errorf("cost : %w", err)
+		return Budget{State: BudgetNone, Month: month}, fmt.Errorf("cost: %w", err)
 	}
 	var spent float64
 	var unpriced int
@@ -263,11 +263,11 @@ func state(limit, spent float64) BudgetState {
 	}
 }
 
-// Totals renvoie la consommation regroupée.
+// Totals returns the grouped consumption.
 func (t *Tracker) Totals(ctx context.Context, q ports.UsageQuery) ([]ports.UsageTotal, error) {
 	out, err := t.ledger.UsageTotals(ctx, q)
 	if err != nil {
-		return nil, fmt.Errorf("cost : %w", err)
+		return nil, fmt.Errorf("cost: %w", err)
 	}
 	return out, nil
 }

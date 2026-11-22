@@ -61,8 +61,8 @@ func write(t *testing.T, content string) *yamlconfig.Store {
 	return yamlconfig.New(dirs.ConfigFile())
 }
 
-// loadApproved charge le fichier puis confirme la modification externe,
-// comme le ferait l'utilisateur au premier démarrage.
+// loadApproved loads the file then confirms the external change,
+// as the user would on first start.
 func loadApproved(t *testing.T, store *yamlconfig.Store) ports.Settings {
 	t.Helper()
 	if _, err := store.Load(context.Background()); err != nil {
@@ -106,31 +106,31 @@ func TestMissingFileGivesDefaults(t *testing.T) {
 
 func TestInvalidFileStartsInSafeMode(t *testing.T) {
 	cases := map[string]struct{ content, want string }{
-		"syntaxe":         {"providers: [\n", "syntaxe"},
-		"clé inconnue":    {"providerz: []\n", "providerz"},
-		"type de fourn.":  {"providers:\n  - id: x\n    kind: mistral\n", `kind "mistral" inconnu`},
-		"url manquante":   {"providers:\n  - id: lm\n    kind: openai\n", "base_url manquante"},
-		"id en double":    {"providers:\n  - {id: a, kind: anthropic}\n  - {id: a, kind: anthropic}\n", "en double"},
-		"motif invalide":  {"permissions:\n  - {pattern: 'files*', level: auto}\n", "permissions[0]"},
-		"niveau invalide": {"permissions:\n  - {pattern: files.delete, level: toujours}\n", "niveau invalide"},
+		"syntax":          {"providers: [\n", "syntax"},
+		"unknown key":     {"providerz: []\n", "providerz"},
+		"provider type":   {"providers:\n  - id: x\n    kind: mistral\n", `unknown kind "mistral"`},
+		"missing url":     {"providers:\n  - id: lm\n    kind: openai\n", "base_url is missing"},
+		"duplicate id":    {"providers:\n  - {id: a, kind: anthropic}\n  - {id: a, kind: anthropic}\n", "duplicate id"},
+		"invalid pattern": {"permissions:\n  - {pattern: 'files*', level: auto}\n", "permissions[0]"},
+		"invalid level":   {"permissions:\n  - {pattern: files.delete, level: always}\n", "invalid level"},
 		"version":         {"version: 9\n", "version 9"},
-		"budget négatif":  {"budget: {monthly_limit: -1}\n", "positif"},
-		"prix négatif":    {"providers:\n  - {id: a, kind: anthropic}\npricing:\n  - {provider: a, model: x, input: -1, output: 1}\n", "prix doivent être positifs"},
-		"prix orphelin":   {"pricing:\n  - {provider: b, model: x, input: 1, output: 1}\n", `fournisseur "b" inconnu`},
-		"référence clé":   {"providers:\n  - {id: a, kind: anthropic, api_key: 'ma clé'}\n", "référence vers le coffre-fort"},
+		"negative budget": {"budget: {monthly_limit: -1}\n", "positive"},
+		"negative price":  {"providers:\n  - {id: a, kind: anthropic}\npricing:\n  - {provider: a, model: x, input: -1, output: 1}\n", "prices must be positive"},
+		"orphan price":    {"pricing:\n  - {provider: b, model: x, input: 1, output: 1}\n", `unknown provider "b"`},
+		"key reference":   {"providers:\n  - {id: a, kind: anthropic, api_key: 'my key'}\n", "reference to the keyring"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			s, err := write(t, c.content).Load(context.Background())
 			var invalid *yamlconfig.InvalidError
 			if !errors.As(err, &invalid) {
-				t.Fatalf("erreur = %v", err)
+				t.Fatalf("error = %v", err)
 			}
 			if !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "config.yaml") {
-				t.Errorf("message peu clair : %v", err)
+				t.Errorf("unclear message: %v", err)
 			}
 			if !s.SafeMode || len(s.Providers) != 0 || len(s.AllowedFolders) != 0 || len(s.Permissions) != 0 {
-				t.Errorf("mode sûr attendu : %+v", s)
+				t.Errorf("safe mode expected: %+v", s)
 			}
 		})
 	}
@@ -139,18 +139,18 @@ func TestInvalidFileStartsInSafeMode(t *testing.T) {
 func TestPlainKeyIsRefusedWithoutBeingRepeated(t *testing.T) {
 	key := "sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 	_, err := write(t, "providers:\n  - id: a\n    kind: anthropic\n    api_key: "+key+"\n").Load(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "ligne 4") || !strings.Contains(err.Error(), "en clair") {
-		t.Fatalf("erreur = %v", err)
+	if err == nil || !strings.Contains(err.Error(), "line 4") || !strings.Contains(err.Error(), "clear text") {
+		t.Fatalf("error = %v", err)
 	}
 	if strings.Contains(err.Error(), key) || strings.Contains(err.Error(), "ABCDEFGH") {
-		t.Error("le message reproduit la clé")
+		t.Error("the message reproduces the key")
 	}
 }
 
 func TestSettingsAreFrozen(t *testing.T) {
 	store := write(t, valid)
 	s := loadApproved(t, store)
-	s.Providers[0].ID = "modifié"
+	s.Providers[0].ID = "modified"
 	s.Permissions[0].Level = ports.LevelForbidden
 	s.Modules["files"] = ports.ModuleConfig{}
 	s.AllowedFolders[0] = "/"
@@ -159,7 +159,7 @@ func TestSettingsAreFrozen(t *testing.T) {
 	again := store.Current()
 	if again.Providers[0].ID != "anthropic" || again.Permissions[0].Level != ports.LevelAuto ||
 		!again.Modules["files"].Enabled || again.AllowedFolders[0] != "~/Documents" || again.Budget.MonthlyLimit != 20 || again.Pricing[0].InputPerM != 3 {
-		t.Errorf("la configuration chargée a été modifiée : %+v", again)
+		t.Errorf("the loaded configuration was modified: %+v", again)
 	}
 }
 
@@ -170,6 +170,6 @@ func TestFileLivesInUserConfigDir(t *testing.T) {
 	}
 	base, _ := os.UserConfigDir()
 	if got := yamlconfig.New(dirs.ConfigFile()).Path(); filepath.Dir(filepath.Dir(got)) != base {
-		t.Errorf("fichier hors de os.UserConfigDir : %s", got)
+		t.Errorf("file outside os.UserConfigDir: %s", got)
 	}
 }

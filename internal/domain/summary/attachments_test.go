@@ -23,7 +23,7 @@ func TestAttachmentsAreEstimatedAndNamedInTheTranscript(t *testing.T) {
 		t.Errorf("a text attachment of 4000 bytes estimated %d tokens", n)
 	}
 
-	s, llm := newSummarizer(t, 2000, llmtest.Text("Résumé."))
+	s, llm := newSummarizer(t, 2000, llmtest.Text("Summary."))
 	conv := &ports.Conversation{Messages: append([]ports.Message{doc}, history(6, 150)...)}
 	if _, err := s.Maybe(context.Background(), conv, ""); err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestTheToolsCountTowardTheThreshold(t *testing.T) {
 	}
 	tools := []ports.ToolSpec{{Name: "notes_read", Description: strings.Repeat("d", (2800-used+10)*4)}}
 
-	s, llm := newSummarizer(t, 4000, llmtest.Text("Résumé."))
+	s, llm := newSummarizer(t, 4000, llmtest.Text("Summary."))
 	conv := &ports.Conversation{Messages: msgs}
 	if done, err := s.Maybe(context.Background(), conv, ""); err != nil || done {
 		t.Fatalf("without the tools: %v, %v", done, err)

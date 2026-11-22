@@ -29,27 +29,27 @@ func TestRegisterRefusesDuplicates(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := r.Register(env.Wrap(t, commandtest.NewHandler("notes.read"))); err == nil {
-		t.Error("nom en double accepté")
+		t.Error("duplicate name accepted")
 	}
-	// Doublon dans un même lot : rien n'est enregistré.
+	// Duplicate within one batch: nothing is registered.
 	b := env.Wrap(t, commandtest.NewHandler("notes.write"))
 	if err := r.Register(b, env.Wrap(t, commandtest.NewHandler("notes.write"))); err == nil {
-		t.Error("doublon dans un lot accepté")
+		t.Error("duplicate in a batch accepted")
 	}
 	if got := r.Names(); !slices.Equal(got, []string{"notes.read"}) {
-		t.Errorf("outils = %v", got)
+		t.Errorf("tools = %v", got)
 	}
 }
 
 func TestRegisterRefusesInvalidCommands(t *testing.T) {
 	r := registry.New()
-	for name, cmd := range map[string]*command.Command{"nil": nil, "valeur zéro": {}} {
+	for name, cmd := range map[string]*command.Command{"nil": nil, "zero value": {}} {
 		if err := r.Register(cmd); err == nil {
-			t.Errorf("%s : commande invalide acceptée", name)
+			t.Errorf("%s: invalid command accepted", name)
 		}
 	}
 	if len(r.Names()) != 0 {
-		t.Error("le registre doit rester vide")
+		t.Error("the registry must stay empty")
 	}
 }
 
@@ -62,17 +62,17 @@ func TestForbiddenToolsNeverListed(t *testing.T) {
 		}
 	}
 	if got, want := names(r.Tools()), []string{"files.read", "notes.read"}; !slices.Equal(got, want) {
-		t.Errorf("outils proposés = %v, attendu %v", got, want)
+		t.Errorf("tools offered = %v, want %v", got, want)
 	}
 
-	// La liste suit la politique en vigueur.
+	// The list follows the current policy.
 	p, err := policy.New(commandtest.Rules("notes.*", "forbidden"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	env.Core.SetPolicy(p)
 	if got, want := names(r.Tools()), []string{"email.read", "email.send", "files.delete", "files.read"}; !slices.Equal(got, want) {
-		t.Errorf("après changement de politique : %v, attendu %v", got, want)
+		t.Errorf("after policy change: %v, want %v", got, want)
 	}
 }
 
@@ -86,7 +86,7 @@ func TestToolSpecSentToModel(t *testing.T) {
 	}
 	tools := r.Tools()
 	if len(tools) != 1 || tools[0].Description == "" || string(tools[0].InputSchema) != h.Schema {
-		t.Errorf("outils = %+v", tools)
+		t.Errorf("tools = %+v", tools)
 	}
 }
 
@@ -99,15 +99,15 @@ func TestExecuteRoutesThroughCommand(t *testing.T) {
 	}
 	res, err := r.Execute(context.Background(), command.Invocation{Conversation: "c"}, ports.ToolCall{ID: "1", Name: "notes.read", Args: json.RawMessage(`{}`)})
 	if err != nil || res.Status != command.StatusSuccess || len(h.Calls()) != 1 {
-		t.Fatalf("résultat = %+v, %v", res, err)
+		t.Fatalf("result = %+v, %v", res, err)
 	}
 	if len(env.Journal.Entries()) != 1 {
-		t.Error("l'appel n'est pas passé par la Command (pas de journal)")
+		t.Error("the call did not go through the Command (no journal)")
 	}
 
 	res, err = r.Execute(context.Background(), command.Invocation{}, ports.ToolCall{Name: "notes.unknown"})
 	if err != nil || res.Status != command.StatusUnknownTool {
-		t.Errorf("outil inconnu : %+v, %v", res, err)
+		t.Errorf("unknown tool: %+v, %v", res, err)
 	}
 }
 
@@ -120,9 +120,9 @@ func TestUnregisterPrefix(t *testing.T) {
 		}
 	}
 	if n := r.UnregisterPrefix("docker"); n != 2 {
-		t.Errorf("%d outils retirés", n)
+		t.Errorf("%d tools removed", n)
 	}
 	if got := r.Names(); !slices.Equal(got, []string{"dockerfile.lint"}) {
-		t.Errorf("outils restants = %v", got)
+		t.Errorf("remaining tools = %v", got)
 	}
 }

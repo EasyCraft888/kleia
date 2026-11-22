@@ -67,7 +67,7 @@ Feature: Full run of a Command
     Given the tool "files.read" takes longer than the timeout
     When the model calls the tool "files.read"
     Then the call ends with "timed out"
-    And the model receives a message containing "délai maximum dépassé"
+    And the model receives a message containing "maximum delay exceeded"
 
   @E2-6
   Scenario: cancellation by the user interrupts the running tool

@@ -5,14 +5,14 @@ import (
 	"time"
 )
 
-// UsageLedger est le port d'enregistrement de la consommation de tokens.
+// UsageLedger is the token consumption recording port.
 type UsageLedger interface {
 	RecordUsage(ctx context.Context, r UsageRecord) error
-	// UsageTotals renvoie la consommation regroupée, sur [From, To).
+	// UsageTotals returns the grouped consumption, over [From, To).
 	UsageTotals(ctx context.Context, q UsageQuery) ([]UsageTotal, error)
 }
 
-// UsageRecord est la consommation d'un échange avec un modèle.
+// UsageRecord is the consumption of one exchange with a model.
 type UsageRecord struct {
 	At           time.Time
 	Conversation ConversationID
@@ -21,18 +21,18 @@ type UsageRecord struct {
 	Local        bool
 	InputTokens  int
 	OutputTokens int
-	Cost         float64 // calculé depuis la grille au moment de l'échange
-	Priced       bool    // faux : modèle distant absent de la grille, coût inconnu
+	Cost         float64 // computed from the grid at the time of the exchange
+	Priced       bool    // false: remote model absent from the grid, unknown cost
 }
 
-// UsageGroup est le regroupement d'un total.
+// UsageGroup is the grouping of a total.
 type UsageGroup string
 
-// Regroupements possibles.
+// Possible groupings.
 const (
 	GroupConversation UsageGroup = "conversation"
-	GroupDay          UsageGroup = "day"   // AAAA-MM-JJ, heure locale de l'échange
-	GroupMonth        UsageGroup = "month" // AAAA-MM
+	GroupDay          UsageGroup = "day"   // YYYY-MM-DD, local time of the exchange
+	GroupMonth        UsageGroup = "month" // YYYY-MM
 	GroupProvider     UsageGroup = "provider"
 	GroupModel        UsageGroup = "model"
 	// GroupConversationModel groups by conversation, provider and model: Key
@@ -40,15 +40,15 @@ const (
 	GroupConversationModel UsageGroup = "conversation_model"
 )
 
-// UsageQuery sélectionne une période et un regroupement. Des bornes nulles ne
-// limitent pas la période.
+// UsageQuery selects a period and a grouping. Null bounds do not
+// limit the period.
 type UsageQuery struct {
 	Group UsageGroup
 	From  time.Time
 	To    time.Time
 }
 
-// UsageTotal est la consommation d'un groupe.
+// UsageTotal is the consumption of a group.
 type UsageTotal struct {
 	Key string
 	// Provider and Model are set only for GroupConversationModel.
@@ -57,5 +57,5 @@ type UsageTotal struct {
 	InputTokens  int
 	OutputTokens int
 	Cost         float64
-	Unpriced     int // échanges dont le coût est inconnu
+	Unpriced     int // exchanges whose cost is unknown
 }

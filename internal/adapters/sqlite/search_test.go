@@ -40,26 +40,26 @@ func TestSearchTitlesAndMessages(t *testing.T) {
 	}
 	cases := map[string][]string{
 		"comité":           {"titre", "message"},
-		"COMITE":           {"titre", "message"}, // sans casse ni accents
-		"comi":             {"titre", "message"}, // préfixe, au fil de la frappe
-		"claire comité":    {"message"},          // tous les mots
+		"COMITE":           {"titre", "message"}, // ignoring case and accents
+		"comi":             {"titre", "message"}, // prefix, as you type
+		"claire comité":    {"message"},          // all the words
 		"hôtel":            {"autre"},
 		"introuvable":      nil,
-		`"comité" OR NEAR`: nil, // syntaxe FTS5 non interprétée
+		`"comité" OR NEAR`: nil, // FTS5 syntax not interpreted
 		"tâches":           {"titre"},
 	}
 	for q, want := range cases {
 		got, err := s.Search(ctx, q)
 		if err != nil {
-			t.Fatalf("%q : %v", q, err)
+			t.Fatalf("%q: %v", q, err)
 		}
 		if fmt.Sprint(ids(got)) != fmt.Sprint(want) && (len(want) != 0 || len(got) != 0) {
-			t.Errorf("%q : %v, attendu %v", q, ids(got), want)
+			t.Errorf("%q: %v, want %v", q, ids(got), want)
 		}
 	}
 	got, _ := s.Search(ctx, "claire")
 	if len(got) != 1 || got[0].Snippet == "" {
-		t.Errorf("extrait absent : %+v", got)
+		t.Errorf("excerpt missing: %+v", got)
 	}
 }
 
@@ -67,7 +67,7 @@ func TestSearchRanksByRelevance(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
 	at := time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)
-	// La plus récente est la moins pertinente.
+	// The most recent is the least relevant.
 	for _, c := range []ports.Conversation{
 		textConv("faible", "Divers", at.Add(time.Hour), "Un long message qui parle de beaucoup de choses et une seule fois de budget parmi d'autres sujets variés"),
 		textConv("forte", "Budget", at, "budget budget"),
@@ -81,7 +81,7 @@ func TestSearchRanksByRelevance(t *testing.T) {
 		t.Fatal(err)
 	}
 	if fmt.Sprint(ids(got)) != "[forte faible]" {
-		t.Fatalf("ordre = %v, attendu [forte faible]", ids(got))
+		t.Fatalf("order = %v, want [strong weak]", ids(got))
 	}
 }
 
@@ -102,7 +102,7 @@ func TestSearchFollowsUpdates(t *testing.T) {
 	for q, want := range map[string]int{"ancien": 0, "nouveau": 1, "zèbre": 0, "girafe": 1} {
 		got, err := s.Search(ctx, q)
 		if err != nil || len(got) != want {
-			t.Errorf("%q : %d résultats, %v ; attendu %d", q, len(got), err, want)
+			t.Errorf("%q: %d results, %v; want %d", q, len(got), err, want)
 		}
 	}
 }
@@ -119,10 +119,10 @@ func TestSearchEmptyQueryLists(t *testing.T) {
 	}
 }
 
-// Critère d'acceptation : moins de 200 ms sur 10 000 messages.
+// Acceptance criterion: under 200 ms over 10,000 messages.
 func TestSearchTenThousandMessagesUnder200ms(t *testing.T) {
 	if raceEnabled {
-		t.Skip("durée non significative sous le détecteur de concurrence")
+		t.Skip("duration not meaningful under the race detector")
 	}
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -134,16 +134,16 @@ func TestSearchTenThousandMessagesUnder200ms(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(got) == 0 {
-		t.Fatal("aucun résultat")
+		t.Fatal("no result")
 	}
 	if elapsed > 200*time.Millisecond {
-		t.Fatalf("recherche en %v sur 10 000 messages, attendu moins de 200 ms", elapsed)
+		t.Fatalf("search took %v over 10,000 messages, want under 200 ms", elapsed)
 	}
 }
 
 var vocabulary = []string{"comité", "budget", "facture", "Altis", "Claire", "relance", "réunion", "contrat", "livraison", "prestataire", "planning", "rapport"}
 
-// fillMessages crée convs conversations de perConv messages.
+// fillMessages creates convs conversations of perConv messages.
 func fillMessages(t testing.TB, s *Store, convs, perConv int) {
 	t.Helper()
 	ctx := context.Background()
@@ -151,7 +151,7 @@ func fillMessages(t testing.TB, s *Store, convs, perConv int) {
 	for i := range convs {
 		c := ports.Conversation{ID: ports.ConversationID(fmt.Sprintf("c%03d", i)), Title: fmt.Sprintf("Conversation %d %s", i, vocabulary[i%len(vocabulary)]), CreatedAt: at, UpdatedAt: at.Add(time.Duration(i) * time.Minute)}
 		for j := range perConv {
-			text := fmt.Sprintf("Message %d : point sur %s et %s, voir %s avant la %s", j, vocabulary[(i+j)%len(vocabulary)], vocabulary[(i*j+3)%len(vocabulary)], vocabulary[(j+5)%len(vocabulary)], vocabulary[(i+2*j)%len(vocabulary)])
+			text := fmt.Sprintf("Message %d: point sur %s et %s, voir %s avant la %s", j, vocabulary[(i+j)%len(vocabulary)], vocabulary[(i*j+3)%len(vocabulary)], vocabulary[(j+5)%len(vocabulary)], vocabulary[(i+2*j)%len(vocabulary)])
 			c.Messages = append(c.Messages, ports.Message{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.TextPart{Text: text}}})
 		}
 		if err := s.Save(ctx, c); err != nil {

@@ -12,14 +12,14 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Durées de conservation par défaut du journal.
+// Default retention periods of the journal.
 const (
-	DefaultRetention       = 90 * 24 * time.Hour // métadonnées
-	DefaultDetailRetention = 30 * 24 * time.Hour // contenu complet (mode débogage)
+	DefaultRetention       = 90 * 24 * time.Hour // metadata
+	DefaultDetailRetention = 30 * 24 * time.Hour // full content (debug mode)
 	purgeInterval          = time.Hour
 )
 
-// journalMigrations : le journal a sa propre base, à part des conversations.
+// journalMigrations: the journal has its own database, separate from the conversations.
 var journalMigrations = []migration{
 	{name: "journal", sql: `
 CREATE TABLE journal (
@@ -43,24 +43,24 @@ ALTER TABLE journal ADD COLUMN warnings TEXT NOT NULL DEFAULT '';
 `},
 }
 
-// JournalOptions règle le journal.
+// JournalOptions configures the journal.
 type JournalOptions struct {
-	// Debug conserve le contenu complet des appels (Detail). Hors mode
-	// débogage, seules les métadonnées sont enregistrées, même si l'appelant
-	// fournit un détail.
+	// Debug keeps the full content of calls (Detail). Outside
+	// debug mode, only metadata is recorded, even if the caller
+	// provides a detail.
 	Debug bool
-	// Retention : durée de conservation des entrées ; zéro : DefaultRetention.
+	// Retention: how long entries are kept; zero: DefaultRetention.
 	Retention time.Duration
-	// DetailRetention : durée de conservation du contenu complet ; zéro :
+	// DetailRetention: how long the full content is kept; zero:
 	// DefaultDetailRetention.
 	DetailRetention time.Duration
 	// Now remplace l'horloge (tests) ; nil : time.Now.
 	Now func() time.Time
 }
 
-// Journal est le journal des actions, dans sa propre base SQLite. Les entrées
-// au-delà de la durée de conservation sont purgées automatiquement : à
-// l'ouverture, puis au plus une fois par heure lors d'un enregistrement.
+// Journal is the action journal, in its own SQLite database. Entries
+// past the retention period are purged automatically: at
+// opening, then at most once an hour when recording.
 type Journal struct {
 	db   *sql.DB
 	opts JournalOptions
@@ -71,7 +71,7 @@ type Journal struct {
 
 var _ ports.Journal = (*Journal)(nil)
 
-// OpenJournal ouvre (ou crée) le journal et purge les entrées périmées.
+// OpenJournal opens (or creates) the journal and purges expired entries.
 func OpenJournal(ctx context.Context, path string, opts JournalOptions) (*Journal, error) {
 	if opts.Retention <= 0 {
 		opts.Retention = DefaultRetention
@@ -100,12 +100,12 @@ func OpenJournal(ctx context.Context, path string, opts JournalOptions) (*Journa
 // Close ferme le journal.
 func (j *Journal) Close() error {
 	if err := j.db.Close(); err != nil {
-		return fmt.Errorf("sqlite : fermeture du journal : %w", err)
+		return fmt.Errorf("sqlite: fermeture du journal: %w", err)
 	}
 	return nil
 }
 
-// Record enregistre une entrée.
+// Record records an entry.
 func (j *Journal) Record(ctx context.Context, e ports.JournalEntry) error {
 	var detail sql.NullString
 	if j.opts.Debug && len(e.Detail) > 0 {
@@ -121,7 +121,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		at.UnixNano(), string(e.Conversation), encodeChain(e.Chain), e.Tool, e.ArgsDigest,
 		string(e.Decision), string(e.Outcome), int64(e.Duration), strings.Join(e.Warnings, ","), detail,
 	); err != nil {
-		return fmt.Errorf("sqlite : journal : %w", err)
+		return fmt.Errorf("sqlite: journal: %w", err)
 	}
 	return j.maybePurge(ctx)
 }
@@ -136,16 +136,16 @@ func (j *Journal) maybePurge(ctx context.Context) error {
 	return j.Purge(ctx)
 }
 
-// Purge supprime les entrées au-delà de la durée de conservation et efface le
-// contenu complet au-delà de sa propre durée.
+// Purge deletes entries past the retention period and erases the
+// full content past its own period.
 func (j *Journal) Purge(ctx context.Context) error {
 	now := j.opts.Now()
 	if _, err := j.db.ExecContext(ctx, `DELETE FROM journal WHERE at < ?`, now.Add(-j.opts.Retention).UnixNano()); err != nil {
-		return fmt.Errorf("sqlite : purge du journal : %w", err)
+		return fmt.Errorf("sqlite: purging the journal: %w", err)
 	}
 	if _, err := j.db.ExecContext(ctx, `UPDATE journal SET detail = NULL WHERE detail IS NOT NULL AND at < ?`,
 		now.Add(-j.opts.DetailRetention).UnixNano()); err != nil {
-		return fmt.Errorf("sqlite : purge du journal : %w", err)
+		return fmt.Errorf("sqlite: purging the journal: %w", err)
 	}
 	j.mu.Lock()
 	j.lastPurge = now
@@ -153,8 +153,8 @@ func (j *Journal) Purge(ctx context.Context) error {
 	return nil
 }
 
-// Entries renvoie les entrées, des plus récentes aux plus anciennes. conv
-// vide : toutes les conversations ; limit nul : aucune limite.
+// Entries returns the entries, from most recent to oldest. conv
+// empty: all conversations; zero limit: no limit.
 func (j *Journal) Entries(ctx context.Context, conv ports.ConversationID, limit int) ([]ports.JournalEntry, error) {
 	if limit <= 0 {
 		limit = -1
@@ -163,7 +163,7 @@ func (j *Journal) Entries(ctx context.Context, conv ports.ConversationID, limit 
 SELECT at, conversation, chain, tool, args_digest, decision, outcome, duration_ns, warnings, detail FROM journal
 WHERE ?1 = '' OR conversation = ?1 ORDER BY at DESC, id DESC LIMIT ?2`, string(conv), limit)
 	if err != nil {
-		return nil, fmt.Errorf("sqlite : lecture du journal : %w", err)
+		return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var out []ports.JournalEntry
@@ -173,7 +173,7 @@ WHERE ?1 = '' OR conversation = ?1 ORDER BY at DESC, id DESC LIMIT ?2`, string(c
 		var conversation, chain, decision, outcome, warnings string
 		var detail sql.NullString
 		if err := rows.Scan(&at, &conversation, &chain, &e.Tool, &e.ArgsDigest, &decision, &outcome, &dur, &warnings, &detail); err != nil {
-			return nil, fmt.Errorf("sqlite : lecture du journal : %w", err)
+			return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
 		}
 		e.At, e.Duration = time.Unix(0, at), time.Duration(dur)
 		e.Conversation, e.Chain = ports.ConversationID(conversation), decodeChain(chain)
@@ -187,12 +187,12 @@ WHERE ?1 = '' OR conversation = ?1 ORDER BY at DESC, id DESC LIMIT ?2`, string(c
 		out = append(out, e)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("sqlite : lecture du journal : %w", err)
+		return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
 	}
 	return out, nil
 }
 
-// encodeChain écrit la chaîne d'appel sous la forme « agent:agent > plugin:docker ».
+// encodeChain writes the call chain in the form "agent:agent > plugin:docker".
 func encodeChain(chain []ports.Caller) string {
 	parts := make([]string, len(chain))
 	for i, c := range chain {

@@ -7,13 +7,13 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Log enregistre l'ordre des étapes observées par les doublures.
+// Log records the order of the steps observed by the doubles.
 type Log struct {
 	mu    sync.Mutex
 	steps []string
 }
 
-// Add ajoute une étape.
+// Add appends a step.
 func (l *Log) Add(step string) {
 	if l == nil {
 		return
@@ -23,15 +23,15 @@ func (l *Log) Add(step string) {
 	l.steps = append(l.steps, step)
 }
 
-// Steps renvoie les étapes dans l'ordre.
+// Steps returns the steps in order.
 func (l *Log) Steps() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return append([]string(nil), l.steps...)
 }
 
-// Approver est un Approver scénarisé. Decide, si renseignée, fixe la décision ;
-// sinon tout est approuvé une fois.
+// Approver is a scripted Approver. Decide, if set, fixes the decision;
+// otherwise everything is approved once.
 type Approver struct {
 	Decide func(ctx context.Context, req ports.ApprovalRequest) (ports.Decision, error)
 	Log    *Log
@@ -39,7 +39,7 @@ type Approver struct {
 	reqs   []ports.ApprovalRequest
 }
 
-// Approve implémente ports.Approver.
+// Approve implements ports.Approver.
 func (a *Approver) Approve(ctx context.Context, req ports.ApprovalRequest) (ports.Decision, error) {
 	a.mu.Lock()
 	a.reqs = append(a.reqs, req)
@@ -51,15 +51,15 @@ func (a *Approver) Approve(ctx context.Context, req ports.ApprovalRequest) (port
 	return ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeOnce}, nil
 }
 
-// Requests renvoie les demandes reçues.
+// Requests returns the requests received.
 func (a *Approver) Requests() []ports.ApprovalRequest {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return append([]ports.ApprovalRequest(nil), a.reqs...)
 }
 
-// Journal est un journal en mémoire. Err, si renseignée, est renvoyée par
-// chaque Record.
+// Journal is an in-memory journal. Err, if set, is returned by
+// each Record.
 type Journal struct {
 	Err     error
 	Log     *Log
@@ -67,7 +67,7 @@ type Journal struct {
 	entries []ports.JournalEntry
 }
 
-// Record implémente ports.Journal.
+// Record implements ports.Journal.
 func (j *Journal) Record(_ context.Context, e ports.JournalEntry) error {
 	j.mu.Lock()
 	j.entries = append(j.entries, e)
@@ -76,7 +76,7 @@ func (j *Journal) Record(_ context.Context, e ports.JournalEntry) error {
 	return j.Err
 }
 
-// Entries renvoie les entrées enregistrées.
+// Entries returns the entries recorded.
 func (j *Journal) Entries() []ports.JournalEntry {
 	j.mu.Lock()
 	defer j.mu.Unlock()

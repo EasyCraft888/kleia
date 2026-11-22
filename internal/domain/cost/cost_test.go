@@ -11,7 +11,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// ledger est un registre en mémoire, regroupé par mois seulement.
+// ledger is an in-memory ledger, grouped by month only.
 type ledger struct{ records []ports.UsageRecord }
 
 func (l *ledger) RecordUsage(_ context.Context, r ports.UsageRecord) error {
@@ -61,23 +61,23 @@ func TestComputeFromGrid(t *testing.T) {
 		provider, model string
 		want            float64
 	}{
-		{"anthropic", "claude-sonnet-5-5", 3 + 1.5}, // préfixe
-		{"anthropic", "claude-opus-5", 15 + 7.5},    // préfixe le plus long
-		{"anthropic", "claude-opus-5-5", 5 + 2.5},   // nom exact
-		{"openrouter", "mistral-large", 1 + 0.2},    // règle générale
-		{"lmstudio", "qwen-3-32b", 0},               // local : coût nul malgré la grille
-		{"nas", "gemma", 0},                         // déclaré local
+		{"anthropic", "claude-sonnet-5-5", 3 + 1.5}, // prefix
+		{"anthropic", "claude-opus-5", 15 + 7.5},    // longest prefix
+		{"anthropic", "claude-opus-5-5", 5 + 2.5},   // exact name
+		{"openrouter", "mistral-large", 1 + 0.2},    // general rule
+		{"lmstudio", "qwen-3-32b", 0},               // local: zero cost despite the grid
+		{"nas", "gemma", 0},                         // declared local
 	}
 	for _, c := range cases {
 		got, priced := cost.Compute(settings(), c.provider, c.model, u)
 		if !priced || math.Abs(got-c.want) > 1e-9 {
-			t.Errorf("%s/%s : %v (connu : %v), attendu %v", c.provider, c.model, got, priced, c.want)
+			t.Errorf("%s/%s: %v (connu: %v), attendu %v", c.provider, c.model, got, priced, c.want)
 		}
 	}
 	s := settings()
 	s.Pricing = nil
 	if _, priced := cost.Compute(s, "anthropic", "claude-x", u); priced {
-		t.Error("un modèle distant hors grille doit avoir un coût inconnu")
+		t.Error("a remote model outside the grid must have an unknown cost")
 	}
 }
 
@@ -87,7 +87,7 @@ func TestIsLocal(t *testing.T) {
 		"https://openrouter.ai/api/v1": false, "": false,
 	} {
 		if got := cost.IsLocal(ports.ProviderConfig{BaseURL: url}); got != want {
-			t.Errorf("%q : %v, attendu %v", url, got, want)
+			t.Errorf("%q: %v, attendu %v", url, got, want)
 		}
 	}
 }
@@ -112,7 +112,7 @@ func TestBudgetAlertOncePerMonth(t *testing.T) {
 	now := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
 	tr, _ := cost.NewTracker(l, settings, cost.WithNotifier(n), cost.WithClock(func() time.Time { return now }))
 	ctx := context.Background()
-	big := ports.Usage{InputTokens: 1_000_000} // 3 € avec claude-sonnet
+	big := ports.Usage{InputTokens: 1_000_000} // 3 EUR with claude-sonnet
 	record := func() {
 		t.Helper()
 		if err := tr.Record(ctx, "c1", "anthropic", "claude-sonnet-5-5", big); err != nil {
@@ -123,17 +123,17 @@ func TestBudgetAlertOncePerMonth(t *testing.T) {
 	record()
 	record()
 	if b, _ := tr.Budget(ctx); b.State != cost.BudgetOK || len(n.got) != 0 {
-		t.Fatalf("6 € sur 10 : état %s, %d alertes", b.State, len(n.got))
+		t.Fatalf("6 of 10: state %s, %d alerts", b.State, len(n.got))
 	}
 	record()
 	if b, _ := tr.Budget(ctx); b.State != cost.BudgetWarning {
-		t.Fatalf("9 € sur 10 : état %s", b.State)
+		t.Fatalf("9 of 10: state %s", b.State)
 	}
 	record()
 	record()
 	b, _ := tr.Budget(ctx)
 	if b.State != cost.BudgetExceeded || len(n.got) != 1 {
-		t.Fatalf("15 € sur 10 : état %s, %d alertes (attendu une seule)", b.State, len(n.got))
+		t.Fatalf("15 of 10: state %s, %d alerts (expected exactly one)", b.State, len(n.got))
 	}
 	alert := n.got[0]
 	if alert.Source != "budget" || alert.Target.View != "costs" || alert.Code != ports.NotifyBudgetExceeded ||
@@ -141,7 +141,7 @@ func TestBudgetAlertOncePerMonth(t *testing.T) {
 		t.Errorf("alerte = %+v", alert)
 	}
 
-	// Le mois suivant, le compteur repart de zéro.
+	// The next month, the counter restarts from zero.
 	now = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	if b, _ := tr.Budget(ctx); b.State != cost.BudgetOK || b.Spent != 0 || b.Month != "2026-12" {
 		t.Fatalf("nouveau mois : %+v", b)
@@ -150,7 +150,7 @@ func TestBudgetAlertOncePerMonth(t *testing.T) {
 		record()
 	}
 	if len(n.got) != 2 {
-		t.Fatalf("%d alertes, attendu une nouvelle alerte en décembre", len(n.got))
+		t.Fatalf("%d alerts, expected a new alert in December", len(n.got))
 	}
 }
 

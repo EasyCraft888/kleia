@@ -1,7 +1,7 @@
-// Package openai implémente le port LLM pour les API compatibles OpenAI
-// (Chat Completions en streaming) : l'API OpenAI, OpenRouter, LM Studio et
-// Ollama en local, ou tout serveur qui expose /chat/completions. Seule l'URL
-// de base change.
+// Package openai implements the LLM port for OpenAI-compatible APIs (Chat
+// Completions in streaming): the OpenAI API, OpenRouter, LM Studio and
+// Ollama locally, or any server that exposes /chat/completions. Only the
+// base URL changes.
 package openai
 
 import (
@@ -25,14 +25,14 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Valeurs par défaut.
+// Defaults.
 const (
 	Provider             = "openai"
 	DefaultContextWindow = 32_768
 	maxErrorBody         = 4096
 )
 
-// URL de base des fournisseurs connus.
+// Base URLs of the known providers.
 const (
 	APIURL        = "https://api.openai.com/v1"
 	OpenRouterURL = "https://openrouter.ai/api/v1"
@@ -40,17 +40,17 @@ const (
 	OllamaURL     = "http://localhost:11434/v1"
 )
 
-// Config règle l'adaptateur.
+// Config tunes the adapter.
 type Config struct {
-	BaseURL string          // ex. OpenRouterURL, LMStudioURL
-	APIKey  ports.SecretRef // vide : aucune authentification (LM Studio)
-	Model   string          // modèle par défaut si la requête n'en précise pas
-	// Capabilities du modèle ; zéro : outils gérés, fenêtre de DefaultContextWindow.
+	BaseURL string          // e.g. OpenRouterURL, LMStudioURL
+	APIKey  ports.SecretRef // empty: no authentication (LM Studio)
+	Model   string          // default model if the request does not specify one
+	// Capabilities of the model; zero: tools supported, window of DefaultContextWindow.
 	Capabilities *ports.Capabilities
 	HTTPClient   *http.Client
 }
 
-// Adapter est l'adaptateur compatible OpenAI.
+// Adapter is the OpenAI-compatible adapter.
 type Adapter struct {
 	secrets    ports.Secrets
 	cfg        Config
@@ -58,13 +58,13 @@ type Adapter struct {
 	discovered atomic.Pointer[ports.Capabilities]
 }
 
-// New crée l'adaptateur.
+// New creates the adapter.
 func New(secrets ports.Secrets, cfg Config) (*Adapter, error) {
 	if cfg.BaseURL == "" {
-		return nil, errors.New("openai : URL de base absente")
+		return nil, errors.New("openai: URL de base absente")
 	}
 	if cfg.APIKey != "" && secrets == nil {
-		return nil, errors.New("openai : coffre-fort absent")
+		return nil, errors.New("openai: coffre-fort absent")
 	}
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
 	client := cfg.HTTPClient
@@ -74,7 +74,7 @@ func New(secrets ports.Secrets, cfg Config) (*Adapter, error) {
 	return &Adapter{secrets: secrets, cfg: cfg, client: client}, nil
 }
 
-// Capabilities implémente ports.LLM.
+// Capabilities implements ports.LLM.
 func (a *Adapter) Capabilities() ports.Capabilities {
 	if c := a.discovered.Load(); c != nil {
 		return *c
@@ -99,22 +99,22 @@ func DefaultCapabilities() ports.Capabilities {
 	return ports.Capabilities{Tools: true, ContextWindow: DefaultContextWindow, MaxImageSide: MaxImageSide, ImageTokens: ports.ImageTokensTiles}
 }
 
-// Complete implémente ports.LLM.
+// Complete implements ports.LLM.
 func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports.Event, error) {
 	body, err := json.Marshal(a.request(req))
 	if err != nil {
-		return nil, fmt.Errorf("openai : requête : %w", err)
+		return nil, fmt.Errorf("openai: request: %w", err)
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, a.cfg.BaseURL+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
-		return nil, fmt.Errorf("openai : requête : %w", err)
+		return nil, fmt.Errorf("openai: request: %w", err)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream")
 	if a.cfg.APIKey != "" {
 		key, err := a.secrets.Get(ctx, a.cfg.APIKey)
 		if err != nil {
-			return nil, fmt.Errorf("openai : lecture de la clé : %w", err)
+			return nil, fmt.Errorf("openai: reading the key: %w", err)
 		}
 		httpReq.Header.Set("Authorization", "Bearer "+key)
 	}
@@ -132,7 +132,7 @@ func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports
 		}
 		resp, err := a.client.Do(httpReq)
 		if err != nil {
-			send(ports.Failure{Err: fmt.Errorf("openai : %w", err), Retryable: ctx.Err() == nil})
+			send(ports.Failure{Err: fmt.Errorf("openai: %w", err), Retryable: ctx.Err() == nil})
 			return
 		}
 		defer func() { _ = resp.Body.Close() }()
@@ -146,14 +146,14 @@ func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports
 	return out, nil
 }
 
-// StatusError est une réponse HTTP en erreur du fournisseur.
+// StatusError is an HTTP error response from the provider.
 type StatusError struct {
 	Status int
 	Body   string
-	After  time.Duration // délai demandé par l'en-tête Retry-After, s'il est présent
+	After  time.Duration // delay requested by the Retry-After header, if present
 }
 
-// RetryAfter renvoie le délai demandé par le fournisseur.
+// RetryAfter returns the delay requested by the provider.
 func (e *StatusError) RetryAfter() (time.Duration, bool) {
 	return e.After, e.After > 0
 }
@@ -171,7 +171,7 @@ func statusFailure(status int, body []byte, retryAfter string) ports.Failure {
 	return ports.Failure{Err: err, Retryable: retryable}
 }
 
-// Format des messages de l'API.
+// Format of the API messages.
 
 type chatRequest struct {
 	Model         string         `json:"model,omitempty"`
@@ -189,7 +189,7 @@ type streamOptions struct {
 
 type chatMessage struct {
 	Role       string     `json:"role"`
-	Content    any        `json:"content"` // chaîne ou liste de parties
+	Content    any        `json:"content"` // string or list of parts
 	ToolCalls  []toolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 }
@@ -296,8 +296,8 @@ func textOf(m ports.Message) string {
 	return external.Text(m, b.String())
 }
 
-// userContent renvoie une chaîne, ou une liste de parties si le message
-// contient des images. A PDF read natively is a "file" part (E17-10).
+// userContent returns a string, or a list of parts if the message contains
+// images. A PDF read natively is a "file" part (E17-10).
 func userContent(m ports.Message) any {
 	var parts []contentPart
 	hasMedia := false
@@ -321,7 +321,7 @@ func userContent(m ports.Message) any {
 	return parts
 }
 
-// Lecture du flux.
+// Reading the stream.
 
 type chunk struct {
 	Choices []struct {
@@ -354,7 +354,7 @@ func readStream(body io.Reader, send func(ports.Event) bool) {
 		line := scanner.Text()
 		data, ok := strings.CutPrefix(line, "data:")
 		if !ok {
-			continue // commentaires (« : OPENROUTER PROCESSING »), lignes vides, event:
+			continue // comments (": OPENROUTER PROCESSING"), blank lines, event:
 		}
 		data = strings.TrimSpace(data)
 		if data == "[DONE]" {
@@ -362,11 +362,11 @@ func readStream(body io.Reader, send func(ports.Event) bool) {
 		}
 		var c chunk
 		if err := json.Unmarshal([]byte(data), &c); err != nil {
-			send(ports.Failure{Err: fmt.Errorf("openai : flux illisible : %w", err)})
+			send(ports.Failure{Err: fmt.Errorf("openai: flux illisible: %w", err)})
 			return
 		}
 		if c.Error != nil {
-			send(ports.Failure{Err: fmt.Errorf("openai : %s", c.Error.Message), Retryable: true})
+			send(ports.Failure{Err: fmt.Errorf("openai: %s", c.Error.Message), Retryable: true})
 			return
 		}
 		if c.Usage != nil {
@@ -401,7 +401,7 @@ func readStream(body io.Reader, send func(ports.Event) bool) {
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		send(ports.Failure{Err: fmt.Errorf("openai : flux interrompu : %w", err), Retryable: true})
+		send(ports.Failure{Err: fmt.Errorf("openai: flux interrompu: %w", err), Retryable: true})
 		return
 	}
 	indexes := make([]int, 0, len(calls))
@@ -416,7 +416,7 @@ func readStream(body io.Reader, send func(ports.Event) bool) {
 			args = "{}"
 		}
 		if p.id == "" {
-			p.id = fmt.Sprintf("call_%d", i) // certains serveurs locaux n'en fournissent pas
+			p.id = fmt.Sprintf("call_%d", i) // some local servers do not provide one
 		}
 		if !send(ports.ToolCall{ID: p.id, Name: toolname.Decode(p.name), Args: json.RawMessage(args)}) {
 			return

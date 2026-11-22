@@ -1,5 +1,5 @@
-// Command assistant est la racine de composition : elle assemble les ports,
-// les adaptateurs et les modules. C'est le seul package autorisé à le faire.
+// Command assistant is the composition root: it assembles the ports,
+// the adapters and the modules. It is the only package allowed to do so.
 package main
 
 import (

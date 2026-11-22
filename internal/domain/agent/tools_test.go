@@ -15,7 +15,7 @@ import (
 	"github.com/easycraft/kleia/internal/registry"
 )
 
-// toolEnv relie un vrai registre et un vrai cœur à des handlers espions.
+// toolEnv links a real registry and a real core to spy handlers.
 type toolEnv struct {
 	*commandtest.Env
 	registry *registry.Registry
@@ -63,52 +63,52 @@ func TestToolCallsAreExecutedAndResultsReinjected(t *testing.T) {
 	)
 	llm := llmtest.New(
 		llmtest.Calls("Je regarde.", llmtest.Call("c1", "files.read", `{"path":"a.txt"}`), llmtest.Call("c2", "notes.read", `{}`)),
-		llmtest.Text("Voici le résumé."),
+		llmtest.Text("Here is the summary."),
 	)
 	a, err := agent.New(llm, env.registry, agent.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	conv := &ports.Conversation{ID: "conv"}
-	if err := a.Send(context.Background(), conv, "Résume a.txt et ma note"); err != nil {
+	if err := a.Send(context.Background(), conv, "Summarise a.txt and my note"); err != nil {
 		t.Fatal(err)
 	}
 
-	// utilisateur, assistant (texte + 2 appels), résultats, réponse finale.
+	// user, assistant (text + 2 calls), results, final answer.
 	if len(conv.Messages) != 4 {
 		t.Fatalf("%d messages", len(conv.Messages))
 	}
 	if calls := conv.Messages[1].Parts; len(calls) != 3 {
-		t.Errorf("message assistant : %d parties", len(calls))
+		t.Errorf("message assistant: %d parties", len(calls))
 	}
 	results := toolResults(t, conv.Messages[2])
 	if len(results) != 2 || results[0].CallID != "c1" || results[0].Content != "contenu de a.txt" || results[1].CallID != "c2" || results[0].IsError {
-		t.Errorf("résultats = %+v", results)
+		t.Errorf("results = %+v", results)
 	}
-	if conversation.Text(conv.Messages[3]) != "Voici le résumé." {
-		t.Errorf("réponse finale = %+v", conv.Messages[3])
+	if conversation.Text(conv.Messages[3]) != "Here is the summary." {
+		t.Errorf("final answer = %+v", conv.Messages[3])
 	}
 
-	// Les outils sont proposés au modèle et les résultats lui sont renvoyés.
+	// The tools are offered to the model and the results are sent back to it.
 	reqs := llm.Requests()
 	if len(reqs) != 2 || len(reqs[0].Tools) != 2 || len(reqs[1].Messages) != 3 {
-		t.Fatalf("requêtes = %+v", reqs)
+		t.Fatalf("requests = %+v", reqs)
 	}
 	for name, h := range env.handlers {
 		if len(h.Calls()) != 1 {
-			t.Errorf("%s exécuté %d fois", name, len(h.Calls()))
+			t.Errorf("%s run %d times", name, len(h.Calls()))
 		}
 	}
 	if len(env.Journal.Entries()) != 2 {
-		t.Error("les appels ne sont pas passés par les Command")
+		t.Error("the calls did not go through the Commands")
 	}
 }
 
 func TestRefusalIsSentBackWithoutStopping(t *testing.T) {
 	env := newToolEnv(t, command.Deps{}, []string{"files.delete", "confirm"},
-		handler("files.delete", command.SideEffect, command.Trusted, "supprimé"))
+		handler("files.delete", command.SideEffect, command.Trusted, "deleted"))
 	env.Approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
-		return ports.Decision{Verdict: ports.VerdictRejected, Note: "garde-le, archive-le plutôt"}, nil
+		return ports.Decision{Verdict: ports.VerdictRejected, Note: "keep it, archive it instead"}, nil
 	}
 	llm := llmtest.New(
 		llmtest.Calls("", llmtest.Call("c1", "files.delete", `{"path":"a.txt"}`)),
@@ -120,20 +120,20 @@ func TestRefusalIsSentBackWithoutStopping(t *testing.T) {
 		t.Fatal(err)
 	}
 	results := toolResults(t, conv.Messages[2])
-	if len(results) != 1 || !results[0].IsError || !strings.Contains(results[0].Content, "archive-le plutôt") {
-		t.Errorf("résultat = %+v", results)
+	if len(results) != 1 || !results[0].IsError || !strings.Contains(results[0].Content, "archive it instead") {
+		t.Errorf("result = %+v", results)
 	}
 	if len(env.handlers["files.delete"].Calls()) != 0 {
-		t.Error("outil refusé exécuté")
+		t.Error("refused tool was run")
 	}
 	if llm.Remaining() != 0 || len(conv.Messages) != 4 {
-		t.Errorf("la boucle s'est arrêtée après le refus (%d messages)", len(conv.Messages))
+		t.Errorf("the loop stopped after the refusal (%d messages)", len(conv.Messages))
 	}
 }
 
 func TestUnknownAndForbiddenToolsDoNotStopLoop(t *testing.T) {
 	env := newToolEnv(t, command.Deps{}, []string{"email.send", "forbidden"},
-		handler("email.send", command.SideEffect, command.Trusted, "envoyé"))
+		handler("email.send", command.SideEffect, command.Trusted, "sent"))
 	llm := llmtest.New(
 		llmtest.Calls("", llmtest.Call("c1", "email.send", `{}`), llmtest.Call("c2", "web.hack", `{}`)),
 		llmtest.Text("Impossible."),
@@ -145,10 +145,10 @@ func TestUnknownAndForbiddenToolsDoNotStopLoop(t *testing.T) {
 	}
 	results := toolResults(t, conv.Messages[2])
 	if len(results) != 2 || !results[0].IsError || !results[1].IsError {
-		t.Errorf("résultats = %+v", results)
+		t.Errorf("results = %+v", results)
 	}
 	if req, _ := llm.LastRequest(); len(req.Tools) != 0 {
-		t.Errorf("outil interdit proposé : %+v", req.Tools)
+		t.Errorf("forbidden tool offered: %+v", req.Tools)
 	}
 }
 
@@ -166,10 +166,10 @@ func TestModelWithoutToolsReceivesNoTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !signaled {
-		t.Error("l'interface n'est pas prévenue que le modèle ne gère pas les outils")
+		t.Error("the interface was not told that the model does not handle tools")
 	}
 	if req, _ := llm.LastRequest(); req.Tools != nil {
-		t.Errorf("outils envoyés à un modèle sans outils : %+v", req.Tools)
+		t.Errorf("tools sent to a model without tools: %+v", req.Tools)
 	}
 }
 

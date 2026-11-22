@@ -9,15 +9,15 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Les interfaces fermées n'ont qu'une méthode non exportée : aucun type hors
-// du package ne peut les implémenter.
+// Closed interfaces have a single unexported method: no type outside
+// the package can implement them.
 func TestClosedInterfaces(t *testing.T) {
 	for _, typ := range []reflect.Type{reflect.TypeFor[ports.Part](), reflect.TypeFor[ports.Event]()} {
 		if typ.NumMethod() != 1 {
-			t.Fatalf("%s : %d méthodes, attendu 1", typ, typ.NumMethod())
+			t.Fatalf("%s: %d methods, want 1", typ, typ.NumMethod())
 		}
 		if m := typ.Method(0); m.IsExported() {
-			t.Errorf("%s : la méthode %s est exportée, l'interface n'est pas fermée", typ, m.Name)
+			t.Errorf("%s: method %s is exported, the interface is not closed", typ, m.Name)
 		}
 	}
 }
@@ -49,12 +49,12 @@ func TestPorts(t *testing.T) {
 	}
 	for name, typ := range want {
 		if typ.Kind() != reflect.Interface || typ.NumMethod() == 0 {
-			t.Errorf("le port %s doit être une interface non vide", name)
+			t.Errorf("port %s must be a non-empty interface", name)
 		}
 	}
 }
 
-// Les ports ne dépendent que de la bibliothèque standard.
+// The ports depend only on the standard library.
 func TestNoInternalImports(t *testing.T) {
 	pkg, err := build.ImportDir(".", 0)
 	if err != nil {
@@ -62,7 +62,7 @@ func TestNoInternalImports(t *testing.T) {
 	}
 	for _, imp := range pkg.Imports {
 		if strings.Contains(imp, ".") {
-			t.Errorf("import interdit dans ports : %s", imp)
+			t.Errorf("import interdit dans ports: %s", imp)
 		}
 	}
 }

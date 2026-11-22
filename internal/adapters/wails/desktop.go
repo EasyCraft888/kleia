@@ -12,11 +12,11 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/icons"
 )
 
-// AppName est le nom affiché de l'application.
+// AppName is the display name of the application.
 const AppName = "Kleia"
 
-// Desktop regroupe l'application Wails, sa fenêtre principale et son icône
-// dans la barre système.
+// Desktop groups the Wails application, its main window and its icon
+// in the system tray.
 type Desktop struct {
 	app    *application.App
 	window *application.WebviewWindow
@@ -185,15 +185,15 @@ type DesktopOptions struct {
 	Logger *slog.Logger
 }
 
-// NewDesktop crée l'application, la fenêtre principale et l'icône de la barre
-// système. frontend doit contenir le build du frontend (index.html à la racine).
+// NewDesktop creates the application, the main window and the tray
+// icon. frontend must contain the frontend build (index.html at the root).
 // The services are bound afterwards with Bind.
 // opts.Logger receives the Wails system messages: the composition root passes the
 // application logger, which honours the logs switch of incognito (E15-4).
 func NewDesktop(frontend fs.FS, opts DesktopOptions) (*Desktop, error) {
 	dist, err := fs.Sub(frontend, "frontend/dist")
 	if err != nil {
-		return nil, fmt.Errorf("ressources du frontend : %w", err)
+		return nil, fmt.Errorf("frontend resources: %w", err)
 	}
 
 	app := application.New(application.Options{
@@ -208,7 +208,7 @@ func NewDesktop(frontend fs.FS, opts DesktopOptions) (*Desktop, error) {
 		},
 		OnShutdown: opts.OnShutdown,
 		Mac: application.MacOptions{
-			// L'application reste active dans la barre système quand la fenêtre est masquée.
+			// The application stays active in the system tray when the window is hidden.
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
 	})
@@ -229,7 +229,7 @@ func NewDesktop(frontend fs.FS, opts DesktopOptions) (*Desktop, error) {
 		Permissions: MainWindowPermissions(),
 	})
 
-	// Fermer la fenêtre la masque : l'application reste dans la barre système.
+	// Closing the window hides it: the application stays in the system tray.
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		window.Hide()
 		e.Cancel()
@@ -272,7 +272,7 @@ func (d *Desktop) newTray() *application.SystemTray {
 	return tray
 }
 
-// ToggleWindow affiche la fenêtre principale si elle est masquée, et la masque sinon.
+// ToggleWindow shows the main window if it is hidden, and hides it otherwise.
 func (d *Desktop) ToggleWindow() {
 	if d.window.IsVisible() {
 		d.window.Hide()
@@ -281,10 +281,10 @@ func (d *Desktop) ToggleWindow() {
 	d.window.Show().Focus()
 }
 
-// Run lance la boucle d'événements et bloque jusqu'à la fermeture de l'application.
+// Run starts the event loop and blocks until the application is closed.
 func (d *Desktop) Run() error {
 	if err := d.app.Run(); err != nil {
-		return fmt.Errorf("exécution de l'application : %w", err)
+		return fmt.Errorf("running the application: %w", err)
 	}
 	return nil
 }

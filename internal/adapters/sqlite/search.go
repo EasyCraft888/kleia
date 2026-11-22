@@ -9,14 +9,14 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// titleWeight multiplie le score d'un titre trouvé : un titre qui correspond
-// passe avant un message qui correspond aussi bien.
+// titleWeight multiplies the score of a matching title: a title that matches
+// ranks ahead of a message that matches equally well.
 const titleWeight = 3.0
 
-// Search cherche dans les titres et les messages. Chaque mot de la requête
-// doit être présent ; le dernier peut n'être que le début d'un mot (recherche
-// au fil de la frappe). Les résultats sont triés par pertinence (BM25), avec
-// un extrait du meilleur message. Une requête vide renvoie la liste.
+// Search searches titles and messages. Every word of the query
+// must be present; the last one may be only the start of a word (search
+// as you type). Results are sorted by relevance (BM25), with
+// an excerpt of the best message. An empty query returns the list.
 func (s *Store) Search(ctx context.Context, query string) ([]ports.ConversationSummary, error) {
 	match := matchExpression(query)
 	if match == "" {
@@ -42,14 +42,14 @@ FROM best JOIN conversations c ON c.id = best.cid
 ORDER BY best.score, c.updated_at DESC
 LIMIT 100`, match, titleWeight)
 	if err != nil {
-		return nil, fmt.Errorf("sqlite : recherche : %w", err)
+		return nil, fmt.Errorf("sqlite: recherche: %w", err)
 	}
 	return scanSummaries(rows, true)
 }
 
-// matchExpression traduit la saisie de l'utilisateur en expression FTS5 sûre :
-// chaque mot entre guillemets, le dernier en préfixe. La syntaxe FTS5 de la
-// saisie (opérateurs, guillemets) n'est jamais interprétée.
+// matchExpression turns the user's input into a safe FTS5 expression:
+// each word quoted, the last one as a prefix. The FTS5 syntax of the
+// input (operators, quotes) is never interpreted.
 func matchExpression(query string) string {
 	words := strings.FieldsFunc(query, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 	if len(words) == 0 {

@@ -1,7 +1,7 @@
-// Package ports déclare les ports du domaine : LLM, Approver,
+// Package ports declares the domain ports: LLM, Approver,
 // ConversationStore, Journal, Secrets, Config, Notifier, Questioner,
-// UsageLedger, WebSearch, Embedder et KnowledgeIndex, ainsi que leurs types. Il ne dépend d'aucune implémentation.
+// UsageLedger, WebSearch, Embedder and KnowledgeIndex, along with their types. It depends on no implementation.
 //
-// Les outils n'ont pas de port : côté domaine, ce sont des Command construites
-// par le cœur (package command), pour qu'aucun chemin ne contourne la sécurité.
+// Tools have no port: on the domain side, they are Commands built
+// by the core (package command), so that no path bypasses security.
 package ports

@@ -1,10 +1,10 @@
-// Package fsguard contrôle les chemins demandés par le module fichiers.
+// Package fsguard checks the paths requested by the files module.
 //
-// Un chemin n'est accepté que s'il se trouve dans un dossier autorisé par
-// l'utilisateur, et jamais dans une zone protégée (configuration, plugins,
-// base, journal : liste codée dans le cœur, non configurable), même si cette
-// zone est à l'intérieur d'un dossier autorisé. Les chemins relatifs, « .. »,
-// « ~ » et les liens symboliques sont résolus avant le contrôle.
+// A path is accepted only if it lies in a folder allowed by the user, and
+// never in a protected zone (configuration, plugins, database, journal: a list
+// hard-coded in the core, not configurable), even if that zone is inside an
+// allowed folder. Relative paths, "..", "~" and symbolic links are resolved
+// before the check.
 package fsguard
 
 import (
@@ -17,65 +17,65 @@ import (
 	"strings"
 )
 
-// Erreurs de contrôle.
+// Check errors.
 var (
-	ErrOutside   = errors.New("chemin hors des dossiers autorisés")
-	ErrProtected = errors.New("chemin dans une zone protégée de l'application")
-	ErrNoFolder  = errors.New("aucun dossier autorisé")
+	ErrOutside   = errors.New("path outside the allowed folders")
+	ErrProtected = errors.New("path in a protected zone of the application")
+	ErrNoFolder  = errors.New("no allowed folder")
 )
 
-// Access est la nature de l'accès demandé.
+// Access is the kind of access requested.
 type Access int
 
-// Accès possibles.
+// Possible accesses.
 const (
 	Read Access = iota
-	// Write couvre création, modification, déplacement et suppression : un
-	// dossier qui contient une zone protégée est aussi refusé.
+	// Write covers creation, modification, move and deletion: a folder that
+	// contains a protected zone is also refused.
 	Write
 )
 
-// Guard contrôle les chemins.
+// Guard checks paths.
 type Guard struct {
 	allowed   []string
 	protected []string
 }
 
-// New crée un garde. Les dossiers sont résolus (liens symboliques compris) une
-// fois pour toutes.
+// New creates a guard. The folders are resolved (symbolic links included) once
+// and for all.
 func New(allowed, protected []string) (*Guard, error) {
 	g := &Guard{}
 	for _, p := range allowed {
 		r, err := resolve(p, "")
 		if err != nil {
-			return nil, fmt.Errorf("fsguard : dossier autorisé %q : %w", p, err)
+			return nil, fmt.Errorf("fsguard: allowed folder %q: %w", p, err)
 		}
 		g.allowed = append(g.allowed, r)
 	}
 	for _, p := range protected {
 		r, err := resolve(p, "")
 		if err != nil {
-			return nil, fmt.Errorf("fsguard : zone protégée %q : %w", p, err)
+			return nil, fmt.Errorf("fsguard: protected zone %q: %w", p, err)
 		}
 		g.protected = append(g.protected, r)
 	}
 	return g, nil
 }
 
-// Check résout un chemin et vérifie qu'il est accessible. Un chemin relatif
-// est relatif au premier dossier autorisé. Il renvoie le chemin résolu, à
-// utiliser pour l'accès réel.
+// Check resolves a path and verifies it is accessible. A relative path is
+// relative to the first allowed folder. It returns the resolved path, to use
+// for the real access.
 func (g *Guard) Check(path string, access Access) (string, error) {
 	if len(g.allowed) == 0 {
 		return "", ErrNoFolder
 	}
 	resolved, err := resolve(path, g.allowed[0])
 	if err != nil {
-		return "", fmt.Errorf("fsguard : %w", err)
+		return "", fmt.Errorf("fsguard: %w", err)
 	}
 	for _, p := range g.protected {
 		if within(resolved, p) || (access == Write && within(p, resolved)) {
-			return "", fmt.Errorf("fsguard : %s : %w", path, ErrProtected)
+			return "", fmt.Errorf("fsguard: %s: %w", path, ErrProtected)
 		}
 	}
 	for _, a := range g.allowed {
@@ -83,7 +83,7 @@ func (g *Guard) Check(path string, access Access) (string, error) {
 			return resolved, nil
 		}
 	}
-	return "", fmt.Errorf("fsguard : %s : %w", path, ErrOutside)
+	return "", fmt.Errorf("fsguard: %s: %w", path, ErrOutside)
 }
 
 // OutsideProtected resolves a path the user chose outside of any allowed
@@ -93,31 +93,31 @@ func (g *Guard) Check(path string, access Access) (string, error) {
 func OutsideProtected(path string, protected []string) (string, error) {
 	resolved, err := resolve(path, "")
 	if err != nil {
-		return "", fmt.Errorf("fsguard : %w", err)
+		return "", fmt.Errorf("fsguard: %w", err)
 	}
 	for _, p := range protected {
 		zone, err := resolve(p, "")
 		if err != nil {
-			return "", fmt.Errorf("fsguard : zone protégée %q : %w", p, err)
+			return "", fmt.Errorf("fsguard: protected zone %q: %w", p, err)
 		}
 		if within(resolved, zone) {
-			return "", fmt.Errorf("fsguard : %s : %w", path, ErrProtected)
+			return "", fmt.Errorf("fsguard: %s: %w", path, ErrProtected)
 		}
 	}
 	return resolved, nil
 }
 
-// resolve rend un chemin absolu, nettoyé, sans lien symbolique. Pour un chemin
-// qui n'existe pas encore (création), le plus long préfixe existant est résolu
-// et le reste lui est ajouté.
+// resolve returns an absolute, cleaned path without symbolic links. For a path
+// that does not exist yet (creation), the longest existing prefix is resolved
+// and the rest is appended to it.
 func resolve(path, base string) (string, error) {
 	if path == "" {
-		return "", errors.New("chemin vide")
+		return "", errors.New("empty path")
 	}
 	if path == "~" || strings.HasPrefix(path, "~/") || strings.HasPrefix(path, `~\`) {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return "", fmt.Errorf("dossier personnel : %w", err)
+			return "", fmt.Errorf("dossier personnel: %w", err)
 		}
 		path = filepath.Join(home, path[1:])
 	}
@@ -125,7 +125,7 @@ func resolve(path, base string) (string, error) {
 		if base == "" {
 			abs, err := filepath.Abs(path)
 			if err != nil {
-				return "", fmt.Errorf("chemin absolu : %w", err)
+				return "", fmt.Errorf("absolute path: %w", err)
 			}
 			path = abs
 		} else {
@@ -141,7 +141,7 @@ func resolve(path, base string) (string, error) {
 			return filepath.Join(real, rest), nil
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
-			return "", fmt.Errorf("résolution : %w", err)
+			return "", fmt.Errorf("resolution: %w", err)
 		}
 		parent := filepath.Dir(existing)
 		if parent == existing {
@@ -152,7 +152,7 @@ func resolve(path, base string) (string, error) {
 	}
 }
 
-// within indique si path est dir ou se trouve dessous.
+// within reports whether path is dir or lies below it.
 func within(path, dir string) bool {
 	rel, err := filepath.Rel(fold(dir), fold(path))
 	if err != nil {
@@ -161,7 +161,7 @@ func within(path, dir string) bool {
 	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
-// fold ignore la casse sur les systèmes de fichiers qui l'ignorent par défaut.
+// fold ignores case on file systems that ignore it by default.
 func fold(p string) string {
 	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
 		return strings.ToLower(p)

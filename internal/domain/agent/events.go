@@ -11,32 +11,32 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Event est un événement de la boucle, émis vers l'interface dans l'ordre où
-// il se produit. L'interface est fermée.
+// Event is an event of the loop, emitted to the interface in the order it
+// occurs. The interface is closed.
 type Event interface{ isAgentEvent() }
 
-// TextDelta est un morceau de la réponse du modèle, au fil de l'eau.
+// TextDelta is a chunk of the model's answer, as it streams.
 type TextDelta struct {
 	Text string
 }
 
-// ToolCallStarted signale le début d'un appel d'outil.
+// ToolCallStarted signals the start of a tool call.
 type ToolCallStarted struct {
 	Call ports.ToolCall
 }
 
-// ApprovalRequested signale qu'une validation de l'utilisateur est attendue.
+// ApprovalRequested signals that a validation by the user is awaited.
 type ApprovalRequested struct {
 	Request ports.ApprovalRequest
 }
 
-// ApprovalResolved signale la réponse de l'utilisateur (ou son absence).
+// ApprovalResolved signals the user's answer (or the lack of one).
 type ApprovalResolved struct {
 	ID      ports.ApprovalID
 	Verdict ports.Verdict
 }
 
-// ToolCallFinished signale la fin d'un appel d'outil.
+// ToolCallFinished signals the end of a tool call.
 type ToolCallFinished struct {
 	CallID    string
 	Name      string
@@ -52,11 +52,11 @@ type ToolCallFinished struct {
 	Data json.RawMessage
 }
 
-// ToolsUnavailable signale que le modèle ne gère pas les appels d'outils :
-// la requête part sans outils.
+// ToolsUnavailable signals that the model does not handle tool calls:
+// the request goes out without tools.
 type ToolsUnavailable struct{}
 
-// Contaminated signale que la conversation vient d'être contaminée.
+// Contaminated signals that the conversation has just been contaminated.
 type Contaminated struct{}
 
 // Notice tells the user something about the conversation that is not an
@@ -67,7 +67,7 @@ type Notice struct {
 	Params map[string]string
 }
 
-// Finished termine le traitement d'un message. Err est nul en cas de succès.
+// Finished ends the processing of a message. Err is nil on success.
 type Finished struct {
 	Usage ports.Usage
 	Err   error
@@ -83,17 +83,17 @@ func (Notice) isAgentEvent()            {}
 func (ToolsUnavailable) isAgentEvent()  {}
 func (Finished) isAgentEvent()          {}
 
-// Sink reçoit les événements d'une conversation. Il est appelé depuis la
-// goroutine de Send, dans l'ordre : il doit rendre la main rapidement.
+// Sink receives the events of a conversation. It is called from the
+// goroutine of Send, in order: it must return quickly.
 type Sink func(conv ports.ConversationID, e Event)
 
-// Hub diffuse les événements de la boucle et des validations vers un Sink
-// (l'interface). Un Hub nil n'émet rien.
+// Hub broadcasts the events of the loop and of the validations to a Sink
+// (the interface). A nil Hub emits nothing.
 type Hub struct {
 	sink Sink
 }
 
-// NewHub crée un Hub.
+// NewHub creates a Hub.
 func NewHub(sink Sink) *Hub {
 	return &Hub{sink: sink}
 }
@@ -105,8 +105,8 @@ func (h *Hub) emit(conv ports.ConversationID, e Event) {
 	h.sink(conv, e)
 }
 
-// Approver enveloppe l'Approver de l'interface pour émettre les événements de
-// validation à leur place dans le flux.
+// Approver wraps the interface's Approver to emit the validation events at
+// their place in the stream.
 func (h *Hub) Approver(inner ports.Approver) ports.Approver {
 	return &relayApprover{hub: h, inner: inner}
 }
@@ -125,7 +125,7 @@ func (r *relayApprover) Approve(ctx context.Context, req ports.ApprovalRequest) 
 	}
 	r.hub.emit(req.Conversation, ApprovalResolved{ID: req.ID, Verdict: verdict})
 	if err != nil {
-		return d, fmt.Errorf("validation : %w", err)
+		return d, fmt.Errorf("validation: %w", err)
 	}
 	return d, nil
 }

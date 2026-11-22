@@ -126,7 +126,7 @@ func (r *resolver) part(ctx context.Context, p ports.Part) ([]ports.Part, error)
 		// On its own lines: adapters join the text parts of a message.
 		return []ports.Part{ports.TextPart{Text: "\n" + text + "\n"}}, nil
 	default:
-		return nil, fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentKindNotSupported, "kind", string(att.Kind), "name", att.Name))
+		return nil, fmt.Errorf("agent: %w", errcode.New(errcode.AttachmentKindNotSupported, "kind", string(att.Kind), "name", att.Name))
 	}
 	img, err := r.image(ctx, att)
 	if err != nil {
@@ -172,7 +172,7 @@ func (r *resolver) decoded(ctx context.Context, att ports.AttachmentPart) (attac
 	}
 	doc, err := attachment.ReadPart(ctx, r.bytes, r.extractor, r.attLimits, att)
 	if err != nil {
-		return attachment.Document{}, fmt.Errorf("agent : %w", err)
+		return attachment.Document{}, fmt.Errorf("agent: %w", err)
 	}
 	r.texts[att.ID] = doc
 	return doc, nil
@@ -213,7 +213,7 @@ func (r *resolver) settle(ctx context.Context, parts []ports.Part) ([]ports.Part
 		}
 		settled, err := attachment.Settle(att, doc.Text, r.budget)
 		if err != nil {
-			return nil, fmt.Errorf("agent : %w", err)
+			return nil, fmt.Errorf("agent: %w", err)
 		}
 		// The card tells which sheets the model read the first rows of.
 		settled.Sheets = doc.Sheets
@@ -245,10 +245,10 @@ func (r *resolver) image(ctx context.Context, att ports.AttachmentPart) (ports.I
 	var tooLarge *imageprep.TooLargeError
 	switch {
 	case errors.As(err, &tooLarge):
-		return ports.ImagePart{}, fmt.Errorf("agent : %w", errcode.Wrap(errcode.AttachmentImageTooLarge, err,
+		return ports.ImagePart{}, fmt.Errorf("agent: %w", errcode.Wrap(errcode.AttachmentImageTooLarge, err,
 			"name", att.Name, "width", strconv.Itoa(tooLarge.Width), "height", strconv.Itoa(tooLarge.Height)))
 	case err != nil:
-		return ports.ImagePart{}, fmt.Errorf("agent : %w", errcode.Wrap(errcode.AttachmentImageUnreadable, err, "name", att.Name))
+		return ports.ImagePart{}, fmt.Errorf("agent: %w", errcode.Wrap(errcode.AttachmentImageUnreadable, err, "name", att.Name))
 	}
 	img := ports.ImagePart{MediaType: prepared.MediaType, Data: prepared.Data}
 	r.images.put(key, img)
@@ -263,14 +263,14 @@ func (r *resolver) stored(ctx context.Context, id string) error {
 		return nil
 	}
 	if r.blobs == nil {
-		return fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentNotFound, "id", id))
+		return fmt.Errorf("agent: %w", errcode.New(errcode.AttachmentNotFound, "id", id))
 	}
 	has, err := r.blobs.Has(ctx, id)
 	if err != nil {
-		return fmt.Errorf("agent : attachment %s : %w", id, err)
+		return fmt.Errorf("agent: attachment %s: %w", id, err)
 	}
 	if !has {
-		return fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentNotFound, "id", id))
+		return fmt.Errorf("agent: %w", errcode.New(errcode.AttachmentNotFound, "id", id))
 	}
 	r.present[id] = true
 	return nil
@@ -278,14 +278,14 @@ func (r *resolver) stored(ctx context.Context, id string) error {
 
 func (r *resolver) bytes(ctx context.Context, id string) ([]byte, error) {
 	if r.blobs == nil {
-		return nil, fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentNotFound, "id", id))
+		return nil, fmt.Errorf("agent: %w", errcode.New(errcode.AttachmentNotFound, "id", id))
 	}
 	data, err := r.blobs.Get(ctx, id)
 	if errors.Is(err, ports.ErrAttachmentNotFound) {
-		return nil, fmt.Errorf("agent : %w", errcode.Wrap(errcode.AttachmentNotFound, err, "id", id))
+		return nil, fmt.Errorf("agent: %w", errcode.Wrap(errcode.AttachmentNotFound, err, "id", id))
 	}
 	if err != nil {
-		return nil, fmt.Errorf("agent : attachment %s : %w", id, err)
+		return nil, fmt.Errorf("agent: attachment %s: %w", id, err)
 	}
 	r.present[id] = true
 	return data, nil

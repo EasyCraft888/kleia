@@ -215,7 +215,7 @@ func (s *summarizer) call(system, text string) (string, error) {
 // when its stream gave any, is returned even then: they are billed.
 func SummarizeDocument(ctx context.Context, llm ports.LLM, req DocumentRequest) (Document, error) {
 	if llm == nil {
-		return Document{}, errors.New("summary : LLM absent")
+		return Document{}, errors.New("summary: LLM absent")
 	}
 	size := req.ChunkBytes
 	if size <= 0 {
@@ -314,7 +314,7 @@ func complete(ctx context.Context, llm ports.LLM, model, system, text string) (s
 		}},
 	})
 	if err != nil {
-		return "", ports.Usage{}, fmt.Errorf("summary : %w", err)
+		return "", ports.Usage{}, fmt.Errorf("summary: %w", err)
 	}
 	var out strings.Builder
 	var usage ports.Usage
@@ -325,15 +325,15 @@ func complete(ctx context.Context, llm ports.LLM, model, system, text string) (s
 		case ports.Done:
 			usage = e.Usage
 		case ports.Failure:
-			return "", usage, fmt.Errorf("summary : %w", e.Err)
+			return "", usage, fmt.Errorf("summary: %w", e.Err)
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return "", usage, fmt.Errorf("summary : %w", err)
+		return "", usage, fmt.Errorf("summary: %w", err)
 	}
 	answer := strings.TrimSpace(out.String())
 	if answer == "" {
-		return "", usage, errors.New("summary : empty summary")
+		return "", usage, errors.New("summary: empty summary")
 	}
 	return answer, usage, nil
 }

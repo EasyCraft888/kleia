@@ -1,5 +1,4 @@
-// Package agent contient la boucle de l'agent : envoi de l'historique et des
-// outils au modèle, exécution des appels d'outils demandés, renvoi des
-// résultats, jusqu'à une réponse texte. Elle ne dépend d'aucun fournisseur ni
-// de l'interface.
+// Package agent holds the agent loop: sending the history and the tools to
+// the model, running the tool calls it asks for, returning the results,
+// until a text answer. It depends on no provider nor on the interface.
 package agent

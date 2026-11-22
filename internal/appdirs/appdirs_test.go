@@ -20,11 +20,11 @@ func TestDefaultUnderUserConfigDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	if d.ConfigFile() != filepath.Join(base, "Kleia", "config.yaml") {
-		t.Errorf("fichier = %s", d.ConfigFile())
+		t.Errorf("file = %s", d.ConfigFile())
 	}
 	for _, p := range d.Protected() {
 		if !strings.HasPrefix(p, filepath.Join(base, "Kleia")) {
-			t.Errorf("%s hors du dossier de l'application", p)
+			t.Errorf("%s outside the application folder", p)
 		}
 	}
 }

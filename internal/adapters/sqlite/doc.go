@@ -1,6 +1,6 @@
-// Package sqlite stocke les conversations, le journal et les coûts dans SQLite.
+// Package sqlite stores conversations, the journal and costs in SQLite.
 //
-// Le pilote est modernc.org/sqlite, écrit en Go : pas de cgo, la compilation
-// croisée reste possible. Chaque base a ses migrations versionnées, appliquées
-// à l'ouverture.
+// The driver is modernc.org/sqlite, written in Go: no cgo, cross
+// compilation remains possible. Each database has its own versioned migrations, applied
+// on opening.
 package sqlite

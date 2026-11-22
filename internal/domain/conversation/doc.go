@@ -1,3 +1,3 @@
-// Package conversation manipule l'historique d'une conversation : messages en
-// parties, provenance et état contaminé.
+// Package conversation handles a conversation's history: messages in
+// parts, provenance and contaminated state.
 package conversation

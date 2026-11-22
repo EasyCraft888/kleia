@@ -16,24 +16,24 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Tools est l'accès aux outils : le registre du cœur, dont chaque exécution
-// passe par une Command.
+// Tools is the access to the tools: the core's registry, each execution of
+// which goes through a Command.
 type Tools interface {
 	Tools() []ports.ToolSpec
 	Execute(ctx context.Context, inv command.Invocation, call ports.ToolCall) (command.Result, error)
 }
 
-// DefaultMaxTurns est le nombre maximum d'appels au modèle par message de
-// l'utilisateur, si Config n'en fixe pas.
+// DefaultMaxTurns is the maximum number of model calls per user message,
+// if Config sets none.
 const DefaultMaxTurns = 20
 
-// ErrTurnLimit est renvoyée quand la boucle atteint la limite de tours sans
-// réponse finale du modèle.
-var ErrTurnLimit = errors.New("limite de tours atteinte")
+// ErrTurnLimit is returned when the loop reaches the turn limit without a
+// final answer from the model.
+var ErrTurnLimit = errors.New("turn limit reached")
 
 // ErrModel is attached to the errors returned by the model provider (call or
 // stream failure), so the interface can tell them apart.
-var ErrModel = errors.New("agent : échec du modèle")
+var ErrModel = errors.New("agent: model failure")
 
 // modelError wraps a provider error with ErrModel.
 type modelError struct {
@@ -41,34 +41,34 @@ type modelError struct {
 	err error
 }
 
-func (e *modelError) Error() string   { return "agent : " + e.op + " : " + e.err.Error() }
+func (e *modelError) Error() string   { return "agent: " + e.op + ": " + e.err.Error() }
 func (e *modelError) Unwrap() []error { return []error{ErrModel, e.err} }
 
-// TurnLimitError précise la limite atteinte.
+// TurnLimitError states the limit reached.
 type TurnLimitError struct {
 	Max int
 }
 
 func (e *TurnLimitError) Error() string {
-	return fmt.Sprintf("agent : %d tours sans réponse finale du modèle, la demande a été interrompue pour éviter une boucle infinie", e.Max)
+	return fmt.Sprintf("agent: %d turns without a final answer from the model, the request was interrupted to avoid an infinite loop", e.Max)
 }
 
-// Is rattache l'erreur à ErrTurnLimit.
+// Is ties the error to ErrTurnLimit.
 func (e *TurnLimitError) Is(target error) bool { return target == ErrTurnLimit }
 
-// Config règle la boucle de l'agent.
+// Config configures the agent loop.
 type Config struct {
 	Model       string
 	System      string
 	MaxTokens   int
 	Temperature *float64
-	MaxTurns    int // appels au modèle par message ; zéro : DefaultMaxTurns
+	MaxTurns    int // model calls per message; zero: DefaultMaxTurns
 	// SkillTokens estimates the tokens of the skill index in System (E18-9).
 	SkillTokens int
 }
 
-// Agent exécute la boucle de l'agent. Un même Agent sert plusieurs
-// conversations ; une conversation ne doit recevoir qu'un Send à la fois.
+// Agent runs the agent loop. One Agent serves several conversations; a
+// conversation must receive only one Send at a time.
 type Agent struct {
 	llm    ports.LLM
 	tools  Tools
@@ -83,25 +83,25 @@ type Agent struct {
 	now       func() time.Time
 }
 
-// Option règle un Agent à sa création.
+// Option configures an Agent at creation.
 type Option func(*Agent)
 
-// WithSummarizer résume les anciens messages des longues conversations avant
-// chaque appel au modèle.
+// WithSummarizer summarises the old messages of long conversations before
+// each model call.
 func WithSummarizer(s *summary.Summarizer) Option {
 	return func(a *Agent) { a.sum = s }
 }
 
-// WithHub diffuse les événements de la boucle par le Hub.
+// WithHub broadcasts the loop's events through the Hub.
 func WithHub(h *Hub) Option {
 	return func(a *Agent) { a.hub = h }
 }
 
-// New crée un agent. tools peut être nil : le modèle ne reçoit alors aucun
-// outil.
+// New creates an agent. tools may be nil: the model then receives no
+// tool.
 func New(llm ports.LLM, tools Tools, cfg Config, opts ...Option) (*Agent, error) {
 	if llm == nil {
-		return nil, errors.New("agent : LLM absent")
+		return nil, errors.New("agent: LLM missing")
 	}
 	if cfg.MaxTurns <= 0 {
 		cfg.MaxTurns = DefaultMaxTurns
@@ -113,8 +113,8 @@ func New(llm ports.LLM, tools Tools, cfg Config, opts ...Option) (*Agent, error)
 	return a, nil
 }
 
-// Send ajoute le message de l'utilisateur à la conversation et fait tourner la
-// boucle jusqu'à la réponse du modèle, ajoutée elle aussi à l'historique.
+// Send adds the user's message to the conversation and runs the loop until
+// the model's answer, which is added to the history too.
 // attachments are the parts the user joined to the message (ImagePart,
 // AttachmentPart), in the order the user attached them: one the model cannot
 // read refuses the message with errcode.AttachmentUnsupportedByModel, more
@@ -129,9 +129,9 @@ func New(llm ports.LLM, tools Tools, cfg Config, opts ...Option) (*Agent, error)
 // errcode.AttachmentOverBudget. A message with attachments may have no
 // text.
 //
-// L'annulation de ctx interrompt l'appel au modèle ou l'outil en cours ; Send
-// renvoie alors une erreur rattachée à context.Canceled. Au-delà de
-// Config.MaxTurns appels au modèle, Send renvoie une TurnLimitError.
+// Cancelling ctx interrupts the model call or the tool in progress; Send
+// then returns an error tied to context.Canceled. Beyond Config.MaxTurns
+// model calls, Send returns a TurnLimitError.
 func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string, attachments ...ports.Part) error {
 	return a.SendParts(ctx, conv, text, attachments)
 }
@@ -149,7 +149,7 @@ func (a *Agent) SendWith(ctx context.Context, conv *ports.Conversation, text str
 // user's message with its attachments, then the calls the user asked for.
 func (a *Agent) SendParts(ctx context.Context, conv *ports.Conversation, text string, attachments []ports.Part, preload ...ports.ToolCall) error {
 	if conv == nil {
-		return errors.New("agent : conversation absente")
+		return errors.New("agent: conversation missing")
 	}
 	var usage ports.Usage
 	res := newResolver(a.blobs, a.llm.Capabilities(), a.cfg.Model, a.images, a.limits, a.extractor)
@@ -222,17 +222,17 @@ func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, msg ports.Me
 	}
 }
 
-// runTools exécute les appels d'outils d'un tour, dans l'ordre, et ajoute
-// leurs résultats à l'historique en un seul message. Un refus ou un échec est
-// un résultat comme un autre, renvoyé au modèle. En cas d'erreur (annulation,
-// journal indisponible), les appels restants sont marqués non exécutés pour
-// que l'historique reste valide, puis la boucle s'arrête.
+// runTools runs the tool calls of a turn, in order, and adds their results
+// to the history in a single message. A refusal or a failure is a result
+// like any other, returned to the model. On error (cancellation, journal
+// unavailable), the remaining calls are marked not executed so that the
+// history stays valid, then the loop stops.
 func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []ports.ToolCall, caller ports.Caller) error {
 	results := make([]ports.ToolResultPart, 0, len(calls))
 	var stop error
 	for _, call := range calls {
 		if stop != nil {
-			results = append(results, ports.ToolResultPart{CallID: call.ID, Content: "non exécuté : tour interrompu", IsError: true})
+			results = append(results, ports.ToolResultPart{CallID: call.ID, Content: "not executed: turn interrupted", IsError: true})
 			continue
 		}
 		a.hub.emit(conv.ID, ToolCallStarted{Call: call})
@@ -250,13 +250,13 @@ func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []
 			Untrusted: res.Untrusted,
 			Data:      data,
 		})
-		// Contamination immédiate : l'appel suivant du même tour la voit déjà.
+		// Immediate contamination: the next call of the same turn already sees it.
 		if res.Untrusted && !conv.Contaminated {
 			conversation.MarkContaminated(conv)
 			a.hub.emit(conv.ID, Contaminated{})
 		}
 		if err != nil {
-			stop = fmt.Errorf("agent : outil %s : %w", call.Name, err)
+			stop = fmt.Errorf("agent: tool %s: %w", call.Name, err)
 		}
 	}
 	conversation.Append(conv, conversation.ToolMessage(results), a.now())
@@ -274,7 +274,7 @@ func viewData(res command.Result) json.RawMessage {
 
 func (a *Agent) execute(ctx context.Context, conv *ports.Conversation, call ports.ToolCall, caller ports.Caller) (command.Result, error) {
 	if a.tools == nil {
-		return command.Result{Status: command.StatusUnknownTool, Note: "aucun outil disponible"}, nil
+		return command.Result{Status: command.StatusUnknownTool, Note: "no tool available"}, nil
 	}
 	inv := command.Invocation{
 		Conversation: conv.ID,
@@ -291,7 +291,7 @@ func (a *Agent) execute(ctx context.Context, conv *ports.Conversation, call port
 	}
 	res, err := a.tools.Execute(ctx, inv, call)
 	if err != nil {
-		return res, fmt.Errorf("exécution : %w", err)
+		return res, fmt.Errorf("execution: %w", err)
 	}
 	return res, nil
 }
@@ -343,8 +343,8 @@ func (a *Agent) request(ctx context.Context, conv *ports.Conversation, res *reso
 	}, nil
 }
 
-// summarize résume la conversation si nécessaire. Un échec du résumé n'arrête
-// pas la boucle (le contexte complet est envoyé), sauf annulation.
+// summarize summarises the conversation if needed. A summary failure does
+// not stop the loop (the full context is sent), except on cancellation.
 func (a *Agent) summarize(ctx context.Context, conv *ports.Conversation) error {
 	if a.sum == nil {
 		return nil
@@ -354,12 +354,12 @@ func (a *Agent) summarize(ctx context.Context, conv *ports.Conversation) error {
 		tools = a.tools.Tools()
 	}
 	if _, err := a.sum.Maybe(ctx, conv, a.cfg.System, tools...); err != nil && ctx.Err() != nil {
-		return fmt.Errorf("agent : %w", ctx.Err())
+		return fmt.Errorf("agent: %w", ctx.Err())
 	}
 	return nil
 }
 
-// reply est la réponse complète du modèle à une requête.
+// reply is the model's complete answer to a request.
 type reply struct {
 	text     strings.Builder
 	calls    []ports.ToolCall
@@ -385,11 +385,11 @@ func (r *reply) message() ports.Message {
 	return m
 }
 
-// complete appelle le modèle et lit le flux jusqu'à sa fin.
+// complete calls the model and reads the stream to its end.
 func (a *Agent) complete(ctx context.Context, conv ports.ConversationID, req ports.Request) (*reply, error) {
 	events, err := a.llm.Complete(ctx, req)
 	if err != nil {
-		return nil, &modelError{op: "appel du modèle", err: err}
+		return nil, &modelError{op: "model call", err: err}
 	}
 	r := &reply{}
 	for e := range events {
@@ -404,11 +404,11 @@ func (a *Agent) complete(ctx context.Context, conv ports.ConversationID, req por
 		case ports.Done:
 			r.done = e
 		case ports.Failure:
-			return nil, &modelError{op: "réponse du modèle", err: e.Err}
+			return nil, &modelError{op: "model response", err: e.Err}
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("agent : %w", err)
+		return nil, fmt.Errorf("agent: %w", err)
 	}
 	return r, nil
 }

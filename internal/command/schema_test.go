@@ -37,31 +37,31 @@ func TestInvalidArgsRejectedBeforeRun(t *testing.T) {
 				t.Fatal(err)
 			}
 			if res.Status != command.StatusInvalidArgs || res.Note == "" {
-				t.Errorf("résultat = %+v", res)
+				t.Errorf("result = %+v", res)
 			}
 		})
 	}
 	if n := len(h.Calls()); n != 0 {
-		t.Fatalf("handler appelé %d fois avec des arguments invalides", n)
+		t.Fatalf("handler called %d times with invalid arguments", n)
 	}
 	res, err := cmd.Execute(context.Background(), command.Invocation{}, []byte(`{"path":"a.txt"}`))
 	if err != nil || res.Status != command.StatusSuccess {
-		t.Fatalf("arguments valides refusés : %+v, %v", res, err)
+		t.Fatalf("valid arguments refused: %+v, %v", res, err)
 	}
 }
 
 func TestWrapRejectsInvalidSchema(t *testing.T) {
 	for name, schema := range map[string]string{
-		"pas un objet":      `{"type": "string"}`,
-		"JSON invalide":     `{"type":`,
-		"mot-clé mal typé":  `{"type": "object", "required": "path"}`,
-		"référence externe": `{"type": "object", "$ref": "https://example.com/s.json"}`,
+		"not an object":       `{"type": "string"}`,
+		"JSON invalide":       `{"type":`,
+		"badly typed keyword": `{"type": "object", "required": "path"}`,
+		"external reference":  `{"type": "object", "$ref": "https://example.com/s.json"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := commandtest.NewHandler("test.a")
 			h.Schema = schema
 			if _, err := newCore(t).Wrap(h); err == nil {
-				t.Error("schéma invalide accepté")
+				t.Error("invalid schema accepted")
 			}
 		})
 	}

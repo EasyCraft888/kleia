@@ -11,16 +11,16 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// AgentEventName est le nom de l'événement Wails qui transporte le flux de
-// la boucle de l'agent vers le frontend.
+// AgentEventName is the name of the Wails event that carries the stream of
+// the agent loop to the frontend.
 const AgentEventName = "agent:event"
 
 func init() {
-	// Enregistré pour que le générateur de bindings produise le type TypeScript.
+	// Registered so that the bindings generator produces the TypeScript type.
 	application.RegisterEvent[AgentEvent](AgentEventName)
 }
 
-// AgentEvent est la forme sérialisée d'un événement de la boucle.
+// AgentEvent is the serialized form of a loop event.
 type AgentEvent struct {
 	Conversation string         `json:"conversation"`
 	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_resolved, tool_call_finished, contaminated, tools_unavailable, notice, finished
@@ -34,7 +34,7 @@ type AgentEvent struct {
 	Notice *ErrorPayload `json:"notice,omitempty"`
 }
 
-// ToolCallEvent décrit un appel d'outil.
+// ToolCallEvent describes a tool call.
 type ToolCallEvent struct {
 	ID         string          `json:"id"`
 	Name       string          `json:"name"`
@@ -52,7 +52,7 @@ type ToolCallEvent struct {
 	Data json.RawMessage `json:"data,omitempty"`
 }
 
-// ApprovalEvent décrit une demande de validation ou sa réponse.
+// ApprovalEvent describes an approval request or its answer.
 type ApprovalEvent struct {
 	ID      string          `json:"id"`
 	Tool    string          `json:"tool,omitempty"`
@@ -70,13 +70,13 @@ type ApprovalEvent struct {
 	Details map[string]string `json:"details,omitempty"`
 }
 
-// UsageEvent est la consommation de tokens d'un message.
+// UsageEvent is the token consumption of a message.
 type UsageEvent struct {
 	InputTokens  int `json:"inputTokens"`
 	OutputTokens int `json:"outputTokens"`
 }
 
-// NewAgentEvent convertit un événement de la boucle.
+// NewAgentEvent converts a loop event.
 func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 	out := AgentEvent{Conversation: string(conv)}
 	switch e := e.(type) {
@@ -119,7 +119,7 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 	return out
 }
 
-// AgentSink renvoie le Sink qui émet le flux de la boucle vers le frontend.
+// AgentSink returns the Sink that emits the loop stream to the frontend.
 func (d *Desktop) AgentSink() agent.Sink {
 	return func(conv ports.ConversationID, e agent.Event) {
 		d.app.Event.Emit(AgentEventName, NewAgentEvent(conv, e))

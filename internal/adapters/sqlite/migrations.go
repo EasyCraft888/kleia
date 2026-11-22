@@ -1,6 +1,6 @@
 package sqlite
 
-// migrations de la base principale (conversations, coûts), dans l'ordre.
+// migrations of the main database (conversations, costs), in order.
 var migrations = []migration{
 	{name: "conversations", sql: `
 CREATE TABLE conversations (
@@ -30,8 +30,8 @@ CREATE TABLE messages (
 `},
 	{name: "recherche plein texte", sql: `
 -- Index plein texte des titres et des messages, sans accents ni casse :
--- « comite » trouve « Comité ». Les tables d'index ne stockent pas le texte
--- (contenu externe) et sont tenues à jour par des déclencheurs.
+-- "comite" finds "Comité". The index tables do not store the text
+-- (external content) and are kept up to date by triggers.
 CREATE VIRTUAL TABLE conversations_fts USING fts5(
 	title, content = 'conversations', content_rowid = 'rowid', tokenize = 'unicode61 remove_diacritics 2'
 );
@@ -68,7 +68,7 @@ INSERT INTO messages_fts (messages_fts) VALUES ('rebuild');
 CREATE TABLE usage (
 	id            INTEGER PRIMARY KEY,
 	at            INTEGER NOT NULL,
-	day           TEXT    NOT NULL, -- AAAA-MM-JJ, heure locale de l'échange
+	day           TEXT    NOT NULL, -- YYYY-MM-DD, local time of the exchange
 	conversation  TEXT    NOT NULL DEFAULT '',
 	provider      TEXT    NOT NULL,
 	model         TEXT    NOT NULL,

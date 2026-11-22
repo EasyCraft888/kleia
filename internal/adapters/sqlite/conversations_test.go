@@ -66,19 +66,19 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 func assertSame(t *testing.T, got, want ports.Conversation) {
 	t.Helper()
 	if !got.CreatedAt.Equal(want.CreatedAt) || !got.UpdatedAt.Equal(want.UpdatedAt) {
-		t.Errorf("dates = %v/%v, attendu %v/%v", got.CreatedAt, got.UpdatedAt, want.CreatedAt, want.UpdatedAt)
+		t.Errorf("dates = %v/%v, want %v/%v", got.CreatedAt, got.UpdatedAt, want.CreatedAt, want.UpdatedAt)
 	}
 	if (got.Summary == nil) != (want.Summary == nil) {
-		t.Fatalf("résumé = %+v, attendu %+v", got.Summary, want.Summary)
+		t.Fatalf("summary = %+v, want %+v", got.Summary, want.Summary)
 	}
 	if want.Summary != nil {
 		if got.Summary.Text != want.Summary.Text || got.Summary.Covers != want.Summary.Covers || !got.Summary.CreatedAt.Equal(want.Summary.CreatedAt) {
-			t.Errorf("résumé = %+v, attendu %+v", got.Summary, want.Summary)
+			t.Errorf("summary = %+v, want %+v", got.Summary, want.Summary)
 		}
 	}
 	got.CreatedAt, got.UpdatedAt, got.Summary = want.CreatedAt, want.UpdatedAt, want.Summary
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("conversation rechargée :\n%+v\nattendu :\n%+v", got, want)
+		t.Errorf("reloaded conversation:\n%+v\nwant:\n%+v", got, want)
 	}
 }
 
@@ -101,12 +101,12 @@ func TestReopenedDatabaseKeepsEverything(t *testing.T) {
 	}
 	assertSame(t, got, want)
 	if !got.Contaminated {
-		t.Error("une conversation rouverte doit rester contaminée")
+		t.Error("a reopened conversation must stay tainted")
 	}
 }
 
-// Une conversation contaminée le reste, même si une sauvegarde ultérieure
-// oublie le marquage.
+// A tainted conversation stays so, even if a later save
+// forgets the marking.
 func TestContaminationIsSticky(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -120,7 +120,7 @@ func TestContaminationIsSticky(t *testing.T) {
 	}
 	got, _ := s.Load(ctx, c.ID)
 	if !got.Contaminated {
-		t.Error("le marquage contaminé a été levé")
+		t.Error("the tainted marking was lifted")
 	}
 }
 
@@ -138,7 +138,7 @@ func TestSaveAppendsAndTruncates(t *testing.T) {
 	}
 	got, _ := s.Load(ctx, c.ID)
 	if len(got.Messages) != 5 || got.Summary != nil {
-		t.Fatalf("%d messages, résumé %v ; attendu 5 et aucun", len(got.Messages), got.Summary)
+		t.Fatalf("%d messages, summary %v; want 5 and none", len(got.Messages), got.Summary)
 	}
 	c.Messages = c.Messages[:1]
 	if err := s.Save(ctx, c); err != nil {
@@ -146,17 +146,17 @@ func TestSaveAppendsAndTruncates(t *testing.T) {
 	}
 	got, _ = s.Load(ctx, c.ID)
 	if len(got.Messages) != 1 {
-		t.Fatalf("%d messages, attendu 1", len(got.Messages))
+		t.Fatalf("%d messages, want 1", len(got.Messages))
 	}
 }
 
 func TestLoadUnknown(t *testing.T) {
 	s, _ := openTest(t)
 	if _, err := s.Load(context.Background(), "absent"); !errors.Is(err, ports.ErrConversationNotFound) {
-		t.Fatalf("erreur = %v, attendu ErrConversationNotFound", err)
+		t.Fatalf("error = %v, want ErrConversationNotFound", err)
 	}
 	if err := s.SetPinned(context.Background(), "absent", true); !errors.Is(err, ports.ErrConversationNotFound) {
-		t.Fatalf("erreur = %v, attendu ErrConversationNotFound", err)
+		t.Fatalf("error = %v, want ErrConversationNotFound", err)
 	}
 }
 
@@ -173,7 +173,7 @@ func TestListPinnedFirst(t *testing.T) {
 	if err := s.SetPinned(ctx, "a", true); err != nil {
 		t.Fatal(err)
 	}
-	// Une nouvelle sauvegarde ne désépingle pas.
+	// A new save does not unpin.
 	if err := s.Save(ctx, ports.Conversation{ID: "a", Title: "a", CreatedAt: base, UpdatedAt: base}); err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestListPinnedFirst(t *testing.T) {
 		ids = append(ids, c.ID)
 	}
 	if !reflect.DeepEqual(ids, []ports.ConversationID{"a", "c", "b"}) || !list[0].Pinned {
-		t.Fatalf("ordre = %v (épinglée : %v), attendu [a c b]", ids, list[0].Pinned)
+		t.Fatalf("order = %v (pinned: %v), want [a c b]", ids, list[0].Pinned)
 	}
 }
 
@@ -195,31 +195,31 @@ func TestMigrationsAreVersioned(t *testing.T) {
 	ctx := context.Background()
 	v, err := schemaVersion(ctx, s.db)
 	if err != nil || v != len(migrations) {
-		t.Fatalf("version = %d, %v ; attendu %d", v, err, len(migrations))
+		t.Fatalf("version = %d, %v; want %d", v, err, len(migrations))
 	}
 	_ = s.Close()
 
-	// Réouverture : rien n'est rejoué.
+	// Reopening: nothing is replayed.
 	s2, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var n int
 	if err := s2.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil || n != len(migrations) {
-		t.Fatalf("%d migrations enregistrées, %v ; attendu %d", n, err, len(migrations))
+		t.Fatalf("%d migrations recorded, %v; want %d", n, err, len(migrations))
 	}
-	// Base d'une version future : refusée, intacte.
+	// Database from a future version: refused, untouched.
 	if _, err := s2.db.ExecContext(ctx, `INSERT INTO schema_migrations VALUES (?, 'future', 0)`, len(migrations)+1); err != nil {
 		t.Fatal(err)
 	}
 	_ = s2.Close()
 	if _, err := Open(ctx, path); !errors.Is(err, ErrTooRecent) {
-		t.Fatalf("erreur = %v, attendu ErrTooRecent", err)
+		t.Fatalf("error = %v, want ErrTooRecent", err)
 	}
 }
 
-// Une migration ajoutée s'applique à une base existante, sans toucher aux
-// précédentes.
+// An added migration applies to an existing database, without touching the
+// previous ones.
 func TestNewMigrationAppliesOnExistingBase(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "m.db")
@@ -239,17 +239,17 @@ func TestNewMigrationAppliesOnExistingBase(t *testing.T) {
 	defer func() { _ = db.Close() }()
 	var x, y int
 	if err := db.QueryRowContext(ctx, `SELECT x, y FROM a`).Scan(&x, &y); err != nil || x != 1 || y != 2 {
-		t.Fatalf("ligne = %d, %d, %v", x, y, err)
+		t.Fatalf("row = %d, %d, %v", x, y, err)
 	}
 }
 
-// Une migration en échec est annulée en entier.
+// A failing migration is rolled back entirely.
 func TestFailedMigrationRollsBack(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "m.db")
-	bad := []migration{{name: "cassée", sql: `CREATE TABLE ok (x INTEGER); CREATE TABLE ok (x INTEGER);`}}
+	bad := []migration{{name: "broken", sql: `CREATE TABLE ok (x INTEGER); CREATE TABLE ok (x INTEGER);`}}
 	if _, err := open(ctx, path, bad); err == nil {
-		t.Fatal("la migration aurait dû échouer")
+		t.Fatal("the migration should have failed")
 	}
 	db, err := open(ctx, path, nil)
 	if err != nil {
@@ -259,6 +259,6 @@ func TestFailedMigrationRollsBack(t *testing.T) {
 	var n int
 	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE name = 'ok'`).Scan(&n)
 	if v, _ := schemaVersion(ctx, db); v != 0 || n != 0 {
-		t.Fatalf("version %d, table créée : %v", v, n == 1)
+		t.Fatalf("version %d, table created: %v", v, n == 1)
 	}
 }

@@ -126,7 +126,7 @@ type Manager struct {
 // New creates a Manager.
 func New(d Deps) (*Manager, error) {
 	if d.Store == nil || d.Models == nil {
-		return nil, errors.New("session : store et modèles obligatoires")
+		return nil, errors.New("session: store and models required")
 	}
 	if d.Now == nil {
 		d.Now = time.Now
@@ -182,11 +182,11 @@ func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text strin
 // model is called, the user as the caller, through the security core.
 func (m *Manager) StartWithSkill(ctx context.Context, id ports.ConversationID, text, skillName string, refs ...ports.AttachmentRef) (<-chan error, error) {
 	if strings.TrimSpace(text) == "" && len(refs) == 0 {
-		return nil, fmt.Errorf("session : %w", errcode.New(errcode.CommandInvalidArguments))
+		return nil, fmt.Errorf("session: %w", errcode.New(errcode.CommandInvalidArguments))
 	}
 	conv, err := m.d.Store.Load(ctx, id)
 	if err != nil {
-		return nil, fmt.Errorf("session : %w", err)
+		return nil, fmt.Errorf("session: %w", err)
 	}
 	model, err := m.model(&conv)
 	if err != nil {
@@ -194,7 +194,7 @@ func (m *Manager) StartWithSkill(ctx context.Context, id ports.ConversationID, t
 	}
 	llm, err := m.d.Models.LLM(model.Provider, model.Model)
 	if err != nil {
-		return nil, fmt.Errorf("session : %w", errcode.Wrap(errcode.ModelNotConfigured, err))
+		return nil, fmt.Errorf("session: %w", errcode.Wrap(errcode.ModelNotConfigured, err))
 	}
 
 	// Claimed before m.mu: the Keeper's lock (a large registration) never
@@ -211,7 +211,7 @@ func (m *Manager) StartWithSkill(ctx context.Context, id ports.ConversationID, t
 	if _, busy := m.running[id]; busy {
 		m.mu.Unlock()
 		m.release(ctx, refs, false)
-		return nil, fmt.Errorf("session : %w", errcode.New(errcode.AgentBusy))
+		return nil, fmt.Errorf("session: %w", errcode.New(errcode.AgentBusy))
 	}
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	m.running[id] = cancel
@@ -239,11 +239,11 @@ func (m *Manager) claim(refs []ports.AttachmentRef) ([]ports.AttachmentPart, err
 		return nil, nil
 	}
 	if m.d.Attachments == nil {
-		return nil, fmt.Errorf("session : %w", errcode.New(errcode.AttachmentNotFound, "id", refs[0].ID))
+		return nil, fmt.Errorf("session: %w", errcode.New(errcode.AttachmentNotFound, "id", refs[0].ID))
 	}
 	parts, err := m.d.Attachments.Claim(refs)
 	if err != nil {
-		return nil, fmt.Errorf("session : %w", err)
+		return nil, fmt.Errorf("session: %w", err)
 	}
 	return parts, nil
 }
@@ -256,7 +256,7 @@ func (m *Manager) model(conv *ports.Conversation) (Model, error) {
 	}
 	def, ok := m.d.Models.Default()
 	if !ok {
-		return Model{}, fmt.Errorf("session : %w", errcode.New(errcode.ModelNotConfigured))
+		return Model{}, fmt.Errorf("session: %w", errcode.New(errcode.ModelNotConfigured))
 	}
 	conv.Provider, conv.Model = def.Provider, def.Model
 	return def, nil
@@ -285,7 +285,7 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	a, err := agent.New(llm, tools, agent.Config{Model: model.Model, System: system, SkillTokens: skill.Tokens(index)}, agent.WithHub(hub), agent.WithBlobs(m.d.Blobs), agent.WithImageCache(m.images), agent.WithAttachmentLimits(m.limits()), agent.WithTextExtractor(m.d.Extractor))
 	if err != nil {
 		m.release(ctx, ids, false)
-		return fmt.Errorf("session : %w", err)
+		return fmt.Errorf("session: %w", err)
 	}
 	parts := make([]ports.Part, len(msg.attachments))
 	for i, p := range msg.attachments {
@@ -296,7 +296,7 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 		args, err := json.Marshal(map[string]string{"name": msg.skill})
 		if err != nil {
 			m.release(ctx, ids, false)
-			return fmt.Errorf("session : %w", err)
+			return fmt.Errorf("session: %w", err)
 		}
 		preload = append(preload, ports.ToolCall{ID: "skill-" + msg.skill, Name: skill.LoadTool, Args: args})
 	}
@@ -309,12 +309,12 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	saveCtx := context.WithoutCancel(ctx)
 	if err := m.d.Store.Save(saveCtx, *conv); err != nil {
 		m.release(ctx, ids, false)
-		return errors.Join(sendErr, fmt.Errorf("session : %w", err))
+		return errors.Join(sendErr, fmt.Errorf("session: %w", err))
 	}
 	// Saved: the database references the attachments from now on.
 	m.release(ctx, ids, added)
 	if sendErr != nil {
-		sendErr = fmt.Errorf("session : %w", sendErr)
+		sendErr = fmt.Errorf("session: %w", sendErr)
 	}
 	// One ledger row per model call: the costs of the messages add up to the
 	// conversation's total. Usage is recorded before Changed: a listener
@@ -324,7 +324,7 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	if m.d.Usage != nil {
 		for _, u := range calls {
 			if err := m.d.Usage.Record(saveCtx, conv.ID, model.Provider, model.Model, u); err != nil {
-				sendErr = errors.Join(sendErr, fmt.Errorf("session : %w", err))
+				sendErr = errors.Join(sendErr, fmt.Errorf("session: %w", err))
 				break
 			}
 		}
@@ -370,11 +370,11 @@ func (w without) Tools() []ports.ToolSpec {
 
 func (w without) Execute(ctx context.Context, inv command.Invocation, call ports.ToolCall) (command.Result, error) {
 	if call.Name == w.name {
-		return command.Result{Status: command.StatusUnknownTool, Decision: ports.DecisionNone, Note: "outil inconnu : " + call.Name}, nil
+		return command.Result{Status: command.StatusUnknownTool, Decision: ports.DecisionNone, Note: "unknown tool: " + call.Name}, nil
 	}
 	res, err := w.tools.Execute(ctx, inv, call)
 	if err != nil {
-		return res, fmt.Errorf("session : %w", err)
+		return res, fmt.Errorf("session: %w", err)
 	}
 	return res, nil
 }
@@ -413,7 +413,7 @@ func (m *Manager) Selection(ctx context.Context, id ports.ConversationID) (Model
 	if id != "" {
 		conv, err := m.d.Store.Load(ctx, id)
 		if err != nil {
-			return ModelInfo{}, false, fmt.Errorf("session : %w", err)
+			return ModelInfo{}, false, fmt.Errorf("session: %w", err)
 		}
 		model = Model{Provider: conv.Provider, Model: conv.Model}
 	}
@@ -443,16 +443,16 @@ func (m *Manager) SetModel(ctx context.Context, id ports.ConversationID, model M
 		known = known || a.Model == model
 	}
 	if !known {
-		return fmt.Errorf("session : %w", errcode.New(errcode.ModelNotConfigured))
+		return fmt.Errorf("session: %w", errcode.New(errcode.ModelNotConfigured))
 	}
 	conv, err := m.d.Store.Load(ctx, id)
 	if err != nil {
-		return fmt.Errorf("session : %w", err)
+		return fmt.Errorf("session: %w", err)
 	}
 	previous := Model{Provider: conv.Provider, Model: conv.Model}
 	conv.Provider, conv.Model = model.Provider, model.Model
 	if err := m.d.Store.Save(ctx, conv); err != nil {
-		return fmt.Errorf("session : %w", err)
+		return fmt.Errorf("session: %w", err)
 	}
 	m.d.Changed(id)
 	if previous != model {

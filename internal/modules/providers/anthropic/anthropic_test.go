@@ -21,12 +21,12 @@ type secrets map[ports.SecretRef]string
 func (s secrets) Get(_ context.Context, ref ports.SecretRef) (string, error) {
 	v, ok := s[ref]
 	if !ok {
-		return "", errors.New("secret absent")
+		return "", errors.New("secret missing")
 	}
 	return v, nil
 }
 
-// server rejoue une réponse et enregistre la requête reçue.
+// server replays a response and records the request received.
 type server struct {
 	*httptest.Server
 	mu      sync.Mutex
@@ -61,7 +61,7 @@ func (s *server) request(t *testing.T) map[string]any {
 	defer s.mu.Unlock()
 	var m map[string]any
 	if err := json.Unmarshal(s.body, &m); err != nil {
-		t.Fatalf("requête illisible : %v\n%s", err, s.body)
+		t.Fatalf("unreadable request: %v\n%s", err, s.body)
 	}
 	return m
 }
@@ -107,24 +107,24 @@ func TestStreamsText(t *testing.T) {
 	s := newServer(t, http.StatusOK, fixture(t, "text.sse"))
 	events := collect(t, newAdapter(t, s, anthropic.Config{}), ports.Request{Messages: []ports.Message{userText("Salut")}})
 	if len(events) != 4 {
-		t.Fatalf("événements = %#v", events)
+		t.Fatalf("events = %#v", events)
 	}
 	if events[0] != (ports.TextDelta{Text: "Bonjour"}) || events[1] != (ports.TextDelta{Text: ", que puis-je faire ?"}) {
 		t.Errorf("texte = %#v", events[:2])
 	}
 	if pd, ok := events[2].(ports.ProviderData); !ok || pd.Provider != anthropic.Provider {
-		t.Errorf("données fournisseur = %#v", events[2])
+		t.Errorf("provider data = %#v", events[2])
 	}
 	done, ok := events[3].(ports.Done)
 	if !ok || done.Reason != ports.StopEndTurn || done.Usage.InputTokens != 12 || done.Usage.OutputTokens != 7 {
 		t.Errorf("fin = %#v", events[3])
 	}
 	if s.headers.Get("X-Api-Key") != "sk-test" && s.headers.Get("Authorization") != "Bearer sk-test" {
-		t.Errorf("clé lue dans le coffre-fort non envoyée : %v", s.headers)
+		t.Errorf("key read from the vault not sent: %v", s.headers)
 	}
 	req := s.request(t)
 	if req["model"] != anthropic.DefaultModel || req["stream"] != true || req["max_tokens"] != float64(anthropic.DefaultMaxTokens) {
-		t.Errorf("requête = %v", req)
+		t.Errorf("request = %v", req)
 	}
 }
 
@@ -155,12 +155,12 @@ func TestToolUseAndProviderData(t *testing.T) {
 		t.Errorf("fin = %+v", done)
 	}
 	if !strings.Contains(string(data.Data), "c2lnbmF0dXJl") || !strings.Contains(string(data.Data), `"thinking"`) {
-		t.Errorf("le bloc de raisonnement signé n'est pas conservé : %s", data.Data)
+		t.Errorf("the signed reasoning block is not kept: %s", data.Data)
 	}
 }
 
 func TestRequestTranslation(t *testing.T) {
-	// Tour précédent rejoué : réponse d'origine de l'API.
+	// Previous turn replayed: original API response.
 	first := newServer(t, http.StatusOK, fixture(t, "tool_use.sse"))
 	var replay ports.ProviderData
 	for _, e := range collect(t, newAdapter(t, first, anthropic.Config{}), ports.Request{Messages: []ports.Message{userText("Lis a.txt")}}) {
@@ -174,7 +174,7 @@ func TestRequestTranslation(t *testing.T) {
 	collect(t, a, ports.Request{
 		System: "Tu es une assistante.",
 		Tools: []ports.ToolSpec{{
-			Name: "files.read", Description: "Lit un fichier",
+			Name: "files.read", Description: "Reads a file",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}`),
 		}},
 		Messages: []ports.Message{
@@ -192,7 +192,7 @@ func TestRequestTranslation(t *testing.T) {
 
 	system := req["system"].([]any)[0].(map[string]any)
 	if system["text"] != "Tu es une assistante." {
-		t.Errorf("système = %v", req["system"])
+		t.Errorf("system = %v", req["system"])
 	}
 	tool := req["tools"].([]any)[0].(map[string]any)
 	schema := tool["input_schema"].(map[string]any)
@@ -203,17 +203,17 @@ func TestRequestTranslation(t *testing.T) {
 		t.Errorf("effort = %v", req["output_config"])
 	}
 	if req["fallbacks"] != "default" || !strings.Contains(s.headers.Get("Anthropic-Beta"), "server-side-fallback-2026-07-01") {
-		t.Errorf("bascule de modèle absente : %v / %q", req["fallbacks"], s.headers.Get("Anthropic-Beta"))
+		t.Errorf("model fallback missing: %v / %q", req["fallbacks"], s.headers.Get("Anthropic-Beta"))
 	}
 
 	msgs := req["messages"].([]any)
 	if len(msgs) != 3 {
-		t.Fatalf("%d messages, attendu 3 (résultat d'outil et question fusionnés) : %v", len(msgs), msgs)
+		t.Fatalf("%d messages, expected 3 (tool result and question merged): %v", len(msgs), msgs)
 	}
 	assistant := msgs[1].(map[string]any)
 	content := assistant["content"].([]any)
 	if assistant["role"] != "assistant" || len(content) != 3 || content[0].(map[string]any)["type"] != "thinking" {
-		t.Errorf("message assistant non rejoué à l'identique : %v", assistant)
+		t.Errorf("assistant message not replayed identically: %v", assistant)
 	}
 	user := msgs[2].(map[string]any)["content"].([]any)
 	if len(user) != 2 || user[0].(map[string]any)["type"] != "tool_result" || user[1].(map[string]any)["type"] != "text" {
@@ -225,7 +225,7 @@ func TestNoFallbackForOtherModels(t *testing.T) {
 	s := newServer(t, http.StatusOK, fixture(t, "text.sse"))
 	collect(t, newAdapter(t, s, anthropic.Config{Model: "claude-haiku-5-5"}), ports.Request{Messages: []ports.Message{userText("?")}})
 	if _, ok := s.request(t)["fallbacks"]; ok {
-		t.Error("bascule envoyée à un modèle qui ne la gère pas")
+		t.Error("fallback sent to a model that does not support it")
 	}
 }
 
@@ -244,11 +244,11 @@ func TestErrors(t *testing.T) {
 		s := newServer(t, c.status, `{"type":"error","error":{"type":"x","message":"y"}}`)
 		events := collect(t, newAdapter(t, s, anthropic.Config{}), ports.Request{Messages: []ports.Message{userText("?")}})
 		if len(events) != 1 {
-			t.Fatalf("%d : événements = %#v", c.status, events)
+			t.Fatalf("%d: events = %#v", c.status, events)
 		}
 		f, ok := events[0].(ports.Failure)
 		if !ok || f.Retryable != c.retryable {
-			t.Errorf("%d : %#v", c.status, events[0])
+			t.Errorf("%d: %#v", c.status, events[0])
 		}
 	}
 }
@@ -259,10 +259,10 @@ func TestMissingSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := a.Complete(context.Background(), ports.Request{}); err == nil {
-		t.Error("requête envoyée sans clé")
+		t.Error("request sent without a key")
 	}
 	if _, err := anthropic.New(nil, anthropic.Config{}); err == nil {
-		t.Error("adaptateur créé sans coffre-fort")
+		t.Error("adapter created without a vault")
 	}
 }
 
@@ -278,17 +278,17 @@ func TestExternalContentIsWrapped(t *testing.T) {
 		},
 	})
 	req := s.request(t)
-	if sys := req["system"].([]any)[0].(map[string]any)["text"].(string); !strings.HasPrefix(sys, "S\n\n") || !strings.Contains(sys, "contenu_externe") {
-		t.Errorf("système = %q", sys)
+	if sys := req["system"].([]any)[0].(map[string]any)["text"].(string); !strings.HasPrefix(sys, "S\n\n") || !strings.Contains(sys, "external_content") {
+		t.Errorf("system = %q", sys)
 	}
 	msgs := req["messages"].([]any)
 	first := msgs[0].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
-	if !strings.HasPrefix(first, "<contenu_externe>") {
-		t.Errorf("résumé externe non encapsulé : %q", first)
+	if !strings.HasPrefix(first, "<external_content>") {
+		t.Errorf("external summary not wrapped: %q", first)
 	}
 	result := msgs[2].(map[string]any)["content"].([]any)[0].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
-	if !strings.HasPrefix(result, "<contenu_externe>") {
-		t.Errorf("résultat non fiable non encapsulé : %q", result)
+	if !strings.HasPrefix(result, "<external_content>") {
+		t.Errorf("untrusted result not wrapped: %q", result)
 	}
 }
 

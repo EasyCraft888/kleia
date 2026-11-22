@@ -18,7 +18,7 @@ import (
 	"github.com/easycraft/kleia/internal/registry"
 )
 
-// Tests de non-contournement : aucun outil ne s'exécute hors de sa Command.
+// Non-bypass tests: no tool runs outside its Command.
 
 type tool struct {
 	name   string
@@ -35,7 +35,7 @@ var tools = []tool{
 	{"docker.list_containers", command.ReadOnly},
 }
 
-// rules : un outil de chaque niveau, et docker.* sans règle (à confirmer).
+// rules: one tool of each level, and docker.* with no rule (to confirm).
 var rules = []string{
 	"files.*", "auto",
 	"files.delete", "confirm",
@@ -62,9 +62,9 @@ func setup(t *testing.T) (*registry.Registry, *commandtest.Env, map[string]*comm
 	return r, env, handlers
 }
 
-// Pour chaque outil enregistré, l'exécution suit le déroulé de la Command :
-// l'Approver est consulté pour un outil à confirmer, un outil interdit ne
-// s'exécute pas, et chaque appel est journalisé après l'exécution.
+// For each registered tool, execution follows the Command's flow: the
+// Approver is consulted for a tool to confirm, a forbidden tool does not run,
+// and each call is journaled after execution.
 func TestEveryRegisteredToolRunsThroughCommand(t *testing.T) {
 	for _, contaminated := range []bool{false, true} {
 		r, env, handlers := setup(t)
@@ -88,44 +88,44 @@ func TestEveryRegisteredToolRunsThroughCommand(t *testing.T) {
 				want = []string{"run:" + name, "journal"}
 			}
 			if !slices.Equal(steps, want) {
-				t.Errorf("%s (contaminée = %v, %s) : étapes %v, attendu %v", name, contaminated, level, steps, want)
+				t.Errorf("%s (contaminated = %v, %s): steps %v, want %v", name, contaminated, level, steps, want)
 			}
 			if level == ports.LevelForbidden && res.Status != command.StatusForbidden {
-				t.Errorf("%s : outil interdit exécuté (%s)", name, res.Status)
+				t.Errorf("%s: forbidden tool executed (%s)", name, res.Status)
 			}
 		}
 	}
 }
 
-// Un outil interdit n'est jamais proposé au modèle, et s'il est appelé quand
-// même, il est refusé et journalisé sans être exécuté.
+// A forbidden tool is never offered to the model, and if it is called anyway,
+// it is refused and journaled without being executed.
 func TestForbiddenToolCalledAnywayIsRefused(t *testing.T) {
 	r, env, handlers := setup(t)
 	if slices.Contains(names(r.Tools()), "email.send") {
-		t.Fatal("outil interdit proposé au modèle")
+		t.Fatal("forbidden tool offered to the model")
 	}
 	for _, contaminated := range []bool{false, true} {
 		res, err := r.Execute(context.Background(), command.Invocation{Contaminated: contaminated},
 			ports.ToolCall{ID: "x", Name: "email.send", Args: json.RawMessage(`{"to":"a@b.c"}`)})
 		if err != nil || res.Status != command.StatusForbidden || res.Decision != ports.DecisionForbidden {
-			t.Errorf("résultat = %+v, %v", res, err)
+			t.Errorf("result = %+v, %v", res, err)
 		}
 	}
 	if n := len(handlers["email.send"].Calls()); n != 0 {
-		t.Fatalf("outil interdit exécuté %d fois", n)
+		t.Fatalf("forbidden tool executed %d times", n)
 	}
 	if n := len(env.Approver.Requests()); n != 0 {
-		t.Errorf("l'Approver ne doit pas être consulté pour un outil interdit (%d demandes)", n)
+		t.Errorf("the Approver must not be consulted for a forbidden tool (%d requests)", n)
 	}
 	for _, e := range env.Journal.Entries() {
 		if e.Tool != "email.send" || e.Decision != ports.DecisionForbidden || e.Outcome != ports.OutcomeNotRun {
-			t.Errorf("entrée = %+v", e)
+			t.Errorf("entry = %+v", e)
 		}
 	}
 }
 
-// Le registre n'expose jamais un Handler : aucune de ses méthodes ne renvoie un
-// type qui permettrait d'appeler Run directement.
+// The registry never exposes a Handler: none of its methods returns a
+// type that would allow calling Run directly.
 func TestRegistryNeverExposesHandlers(t *testing.T) {
 	handler := reflect.TypeFor[command.Handler]()
 	typ := reflect.TypeFor[*registry.Registry]()
@@ -134,18 +134,18 @@ func TestRegistryNeverExposesHandlers(t *testing.T) {
 		for j := range m.Type.NumOut() {
 			out := m.Type.Out(j)
 			if out == handler || (out.Kind() == reflect.Slice && out.Elem() == handler) {
-				t.Errorf("Registry.%s expose un command.Handler", m.Name)
+				t.Errorf("Registry.%s exposes a command.Handler", m.Name)
 			}
 		}
 	}
 }
 
-// Analyse statique : en dehors du package command, aucun code de production
-// n'appelle la méthode Run d'un Handler, ni par l'interface ni par un type
-// concret qui l'implémente.
+// Static analysis: outside the command package, no production code
+// calls the Run method of a Handler, neither through the interface nor through a
+// concrete type that implements it.
 func TestNoHandlerRunOutsideCommand(t *testing.T) {
 	if testing.Short() {
-		t.Skip("analyse du code source")
+		t.Skip("source code analysis")
 	}
 	cfg := &packages.Config{
 		Mode: packages.NeedName | packages.NeedTypes | packages.NeedTypesInfo | packages.NeedSyntax | packages.NeedImports | packages.NeedDeps,
@@ -171,7 +171,7 @@ func TestNoHandlerRunOutsideCommand(t *testing.T) {
 	checked := 0
 	for _, p := range pkgs {
 		for _, e := range p.Errors {
-			t.Errorf("%s : %v", p.PkgPath, e)
+			t.Errorf("%s: %v", p.PkgPath, e)
 		}
 		if p.PkgPath == commandPath || p.TypesInfo == nil {
 			continue
@@ -189,14 +189,14 @@ func TestNoHandlerRunOutsideCommand(t *testing.T) {
 				}
 				recv := selection.Recv()
 				if types.Implements(recv, iface) || types.Implements(types.NewPointer(recv), iface) {
-					t.Errorf("%s : appel direct de Handler.Run hors du package command", p.Fset.Position(sel.Pos()))
+					t.Errorf("%s: direct call to Handler.Run outside the command package", p.Fset.Position(sel.Pos()))
 				}
 				return true
 			})
 		}
 	}
 	if checked == 0 {
-		t.Fatal("aucun package analysé")
+		t.Fatal("no package analysed")
 	}
 }
 

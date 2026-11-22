@@ -19,10 +19,10 @@ func TestClassify(t *testing.T) {
 		code   errcode.Code
 		params map[string]string
 	}{
-		{fmt.Errorf("agent : %w", context.Canceled), errcode.Cancelled, nil},
+		{fmt.Errorf("agent: %w", context.Canceled), errcode.Cancelled, nil},
 		{&agent.TurnLimitError{Max: 7}, errcode.AgentTurnLimit, map[string]string{"max": "7"}},
-		{fmt.Errorf("x : %w", agent.ErrModel), errcode.ModelFailed, nil},
-		{fmt.Errorf("load : %w", ports.ErrConversationNotFound), errcode.ConversationNotFound, nil},
+		{fmt.Errorf("x: %w", agent.ErrModel), errcode.ModelFailed, nil},
+		{fmt.Errorf("load: %w", ports.ErrConversationNotFound), errcode.ConversationNotFound, nil},
 		{fmt.Errorf("delete: %w", ports.ErrMemoryNotFound), errcode.MemoryNotFound, nil},
 		{fmt.Errorf("embed: %w", ports.ErrEmbeddingUnauthorized), errcode.KnowledgeEmbedderUnauthorized, nil},
 		{fmt.Errorf("embed: %w", ports.ErrEmbeddingMismatch), errcode.KnowledgeEmbedderUnavailable, nil},

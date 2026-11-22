@@ -13,8 +13,8 @@ forget the mark, nor clear it.
 The declaration is per tool, but for some tools trust depends on the content
 of one call. `files.read` reads the user's own documents, which are trusted,
 and also files downloaded from the Internet, which are external content and
-may carry a prompt injection (specifications: "lecture de fichiers
-téléchargés"). Only the handler can tell, by looking at the file (the system's
+may carry a prompt injection (specifications: "reading downloaded
+files"). Only the handler can tell, by looking at the file (the system's
 download marker, the Downloads folder). Declaring the whole tool `Untrusted`
 would taint every conversation that reads a local note; declaring it
 `Trusted` would let a downloaded file in unmarked.

@@ -1,7 +1,6 @@
-// Package registry agrège les outils des modules et des plugins actifs.
+// Package registry aggregates the tools of the active modules and plugins.
 //
-// Il n'accepte que des *command.Command construites par le cœur : un outil ne
-// s'exécute qu'à travers sa Command. Les noms sont uniques, et les outils
-// interdits par l'utilisateur n'apparaissent jamais dans la liste envoyée au
-// modèle.
+// It only accepts *command.Command values built by the core: a tool only runs
+// through its Command. Names are unique, and tools forbidden by the user never
+// appear in the list sent to the model.
 package registry

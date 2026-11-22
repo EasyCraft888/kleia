@@ -17,7 +17,7 @@ import (
 )
 
 func TestErrorTextIsCodeAndParams(t *testing.T) {
-	err := errcode.Wrap(errcode.AgentTurnLimit, errors.New("détails internes"), "max", "20")
+	err := errcode.Wrap(errcode.AgentTurnLimit, errors.New("internal details"), "max", "20")
 	if err.Error() != "agent.turn_limit max=20" {
 		t.Errorf("Error() = %q", err.Error())
 	}

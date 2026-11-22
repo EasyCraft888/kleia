@@ -1,9 +1,9 @@
-// Package command est le noyau de sécurité qui exécute les outils.
+// Package command is the security core that runs the tools.
 //
-// Un module ou un plugin n'écrit que sa logique métier, sous la forme d'un
-// Handler. Le cœur l'enveloppe dans une Command, aux champs non exportés,
-// obtenue uniquement par Core.Wrap : toute exécution passe par
-// Command.Execute, qui applique la politique de validation, l'Approver, le
-// journal, le délai maximum et le marquage des résultats non fiables. Aucun
-// chemin ne permet d'appeler le Handler sans elle.
+// A module or a plugin writes only its business logic, in the form of a
+// Handler. The core wraps it in a Command, with unexported fields, obtained
+// only through Core.Wrap: every execution goes through Command.Execute, which
+// applies the approval policy, the Approver, the journal, the maximum delay
+// and the marking of untrusted results. No path allows calling the Handler
+// without it.
 package command

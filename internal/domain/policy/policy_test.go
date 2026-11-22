@@ -36,12 +36,12 @@ func TestMostSpecificRuleWins(t *testing.T) {
 		{"files.trash.empty", ports.LevelForbidden, "files.trash.*"},
 		{"email.send", ports.LevelConfirm, "email.send"},
 		{"email.read", ports.LevelForbidden, "*"},
-		{"filesystem.read", ports.LevelForbidden, "*"}, // files.* ne vise pas filesystem.*
+		{"filesystem.read", ports.LevelForbidden, "*"}, // files.* does not target filesystem.*
 	}
 	for _, c := range cases {
 		got := p.Level(c.tool)
 		if got.Level != c.level || got.Pattern != c.pattern {
-			t.Errorf("%s : %+v, attendu %s par %q", c.tool, got, c.level, c.pattern)
+			t.Errorf("%s: %+v, want %s by %q", c.tool, got, c.level, c.pattern)
 		}
 	}
 }
@@ -51,7 +51,7 @@ func TestRuleOrderDoesNotMatter(t *testing.T) {
 	b, _ := policy.New(rules("files.delete", "forbidden", "files.*", "auto"))
 	for _, tool := range []string{"files.delete", "files.read"} {
 		if a.Level(tool) != b.Level(tool) {
-			t.Errorf("%s : résultat dépendant de l'ordre des règles", tool)
+			t.Errorf("%s: result depends on the order of the rules", tool)
 		}
 	}
 }
@@ -63,41 +63,41 @@ func TestToolWithoutRuleIsConfirm(t *testing.T) {
 	}
 	for _, tool := range []string{"docker.list_containers", "notes.create"} {
 		if got := p.Level(tool); got.Level != ports.LevelConfirm || got.Pattern != "" {
-			t.Errorf("%s : %+v, attendu confirm sans règle", tool, got)
+			t.Errorf("%s: %+v, want confirm without a rule", tool, got)
 		}
 	}
 	var none *policy.Policy
 	if got := none.Level("files.delete"); got.Level != ports.LevelConfirm {
-		t.Errorf("politique nil : %+v", got)
+		t.Errorf("nil policy: %+v", got)
 	}
 	empty, _ := policy.New(nil)
 	if got := empty.Level("files.delete"); got.Level != ports.LevelConfirm {
-		t.Errorf("politique vide : %+v", got)
+		t.Errorf("empty policy: %+v", got)
 	}
 }
 
 func TestForbidden(t *testing.T) {
 	p, _ := policy.New(rules("email.*", "forbidden", "email.read", "auto"))
 	if !p.Forbidden("email.send") || p.Forbidden("email.read") || p.Forbidden("files.read") {
-		t.Error("Forbidden incohérent avec Level")
+		t.Error("Forbidden inconsistent with Level")
 	}
 }
 
 func TestInvalidRulesRejected(t *testing.T) {
 	cases := map[string][]ports.PermissionRule{
-		"motif vide":       rules("", "auto"),
-		"joker au milieu":  rules("files.*.read", "auto"),
-		"joker sans point": rules("files*", "auto"),
-		"nom sans préfixe": rules("delete", "auto"),
-		"majuscules":       rules("Files.delete", "auto"),
-		"niveau inconnu":   rules("files.delete", "always"),
-		"niveau vide":      rules("files.delete", ""),
-		"règle en double":  rules("files.*", "auto", "files.*", "confirm"),
+		"empty pattern":          rules("", "auto"),
+		"wildcard in the middle": rules("files.*.read", "auto"),
+		"wildcard without dot":   rules("files*", "auto"),
+		"name without prefix":    rules("delete", "auto"),
+		"uppercase":              rules("Files.delete", "auto"),
+		"unknown level":          rules("files.delete", "always"),
+		"empty level":            rules("files.delete", ""),
+		"duplicate rule":         rules("files.*", "auto", "files.*", "confirm"),
 	}
 	for name, r := range cases {
 		t.Run(name, func(t *testing.T) {
 			if _, err := policy.New(r); err == nil {
-				t.Error("règle invalide acceptée")
+				t.Error("invalid rule accepted")
 			}
 		})
 	}

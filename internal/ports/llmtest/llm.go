@@ -1,6 +1,6 @@
-// Package llmtest fournit un faux LLM scénarisé pour les tests du domaine :
-// un scénario décrit, tour par tour, ce que le modèle répond (texte, appels
-// d'outils, erreurs), et le faux LLM enregistre les requêtes reçues.
+// Package llmtest provides a scripted fake LLM for domain tests:
+// a scenario describes, turn by turn, what the model answers (text, tool
+// calls, errors), and the fake LLM records the requests it receives.
 package llmtest
 
 import (
@@ -14,20 +14,20 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// ErrScenarioExhausted est renvoyée par Complete quand le scénario n'a plus de
-// tour à jouer.
-var ErrScenarioExhausted = errors.New("llmtest : scénario épuisé")
+// ErrScenarioExhausted is returned by Complete when the scenario has no more
+// turns to play.
+var ErrScenarioExhausted = errors.New("llmtest: scenario exhausted")
 
-// Turn est la réponse du modèle à une requête.
+// Turn is the model's answer to a request.
 type Turn struct {
-	Events []ports.Event // émis dans l'ordre
-	Err    error         // renvoyée par Complete, sans flux
-	// Block suspend le flux après les événements jusqu'à l'annulation du
-	// contexte, puis le termine par Done{StopCancelled}.
+	Events []ports.Event // emitted in order
+	Err    error         // returned by Complete, without a stream
+	// Block suspends the stream after the events until the context is
+	// cancelled, then ends it with Done{StopCancelled}.
 	Block bool
 }
 
-// Text est un tour qui répond par du texte, découpé en morceaux.
+// Text is a turn that answers with text, split into chunks.
 func Text(chunks ...string) Turn {
 	events := make([]ports.Event, 0, len(chunks)+1)
 	for _, c := range chunks {
@@ -36,8 +36,8 @@ func Text(chunks ...string) Turn {
 	return Turn{Events: append(events, ports.Done{Reason: ports.StopEndTurn, Usage: ports.Usage{InputTokens: 10, OutputTokens: 5}})}
 }
 
-// Calls est un tour qui demande un ou plusieurs appels d'outils, précédés
-// d'un texte facultatif.
+// Calls is a turn that requests one or more tool calls, preceded
+// by an optional text.
 func Calls(text string, calls ...ports.ToolCall) Turn {
 	var events []ports.Event
 	if text != "" {
@@ -49,27 +49,27 @@ func Calls(text string, calls ...ports.ToolCall) Turn {
 	return Turn{Events: append(events, ports.Done{Reason: ports.StopToolUse, Usage: ports.Usage{InputTokens: 10, OutputTokens: 5}})}
 }
 
-// Call construit un appel d'outil.
+// Call builds a tool call.
 func Call(id, name, args string) ports.ToolCall {
 	return ports.ToolCall{ID: id, Name: name, Args: json.RawMessage(args)}
 }
 
-// Fail est un tour dont le flux se termine sur une erreur.
+// Fail is a turn whose stream ends on an error.
 func Fail(err error, retryable bool) Turn {
 	return Turn{Events: []ports.Event{ports.Failure{Err: err, Retryable: retryable}}}
 }
 
-// Refuse est un tour où Complete échoue immédiatement.
+// Refuse is a turn where Complete fails immediately.
 func Refuse(err error) Turn {
 	return Turn{Err: err}
 }
 
-// Hang est un tour qui émet ses événements puis attend l'annulation.
+// Hang is a turn that emits its events then waits for cancellation.
 func Hang(events ...ports.Event) Turn {
 	return Turn{Events: events, Block: true}
 }
 
-// LLM est un faux LLM scénarisé, sûr pour un usage concurrent.
+// LLM is a scripted fake LLM, safe for concurrent use.
 type LLM struct {
 	mu       sync.Mutex
 	turns    []Turn
@@ -77,13 +77,13 @@ type LLM struct {
 	caps     ports.Capabilities
 }
 
-// New crée un faux LLM qui joue les tours dans l'ordre. Par défaut, il gère
-// les outils et les images, avec une fenêtre de contexte de 200 000 tokens.
+// New creates a fake LLM that plays the turns in order. By default, it handles
+// tools and images, with a context window of 200,000 tokens.
 func New(turns ...Turn) *LLM {
 	return &LLM{turns: turns, caps: ports.Capabilities{Tools: true, Images: true, ContextWindow: 200_000}}
 }
 
-// WithCapabilities remplace les capacités annoncées.
+// WithCapabilities replaces the announced capabilities.
 func (l *LLM) WithCapabilities(c ports.Capabilities) *LLM {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -91,21 +91,21 @@ func (l *LLM) WithCapabilities(c ports.Capabilities) *LLM {
 	return l
 }
 
-// Push ajoute des tours à la fin du scénario.
+// Push appends turns to the end of the scenario.
 func (l *LLM) Push(turns ...Turn) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.turns = append(l.turns, turns...)
 }
 
-// Capabilities implémente ports.LLM.
+// Capabilities implements ports.LLM.
 func (l *LLM) Capabilities() ports.Capabilities {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.caps
 }
 
-// Complete implémente ports.LLM.
+// Complete implements ports.LLM.
 func (l *LLM) Complete(ctx context.Context, req ports.Request) (<-chan ports.Event, error) {
 	l.mu.Lock()
 	l.requests = append(l.requests, clone(req))
@@ -118,7 +118,7 @@ func (l *LLM) Complete(ctx context.Context, req ports.Request) (<-chan ports.Eve
 	l.mu.Unlock()
 
 	if turn.Err != nil {
-		return nil, fmt.Errorf("llmtest : %w", turn.Err)
+		return nil, fmt.Errorf("llmtest: %w", turn.Err)
 	}
 	out := make(chan ports.Event)
 	go func() {
@@ -141,14 +141,14 @@ func (l *LLM) Complete(ctx context.Context, req ports.Request) (<-chan ports.Eve
 	return out, nil
 }
 
-// Requests renvoie une copie des requêtes reçues.
+// Requests returns a copy of the requests received.
 func (l *LLM) Requests() []ports.Request {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return slices.Clone(l.requests)
 }
 
-// LastRequest renvoie la dernière requête reçue.
+// LastRequest returns the last request received.
 func (l *LLM) LastRequest() (ports.Request, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -158,15 +158,15 @@ func (l *LLM) LastRequest() (ports.Request, bool) {
 	return l.requests[len(l.requests)-1], true
 }
 
-// Remaining renvoie le nombre de tours restant à jouer.
+// Remaining returns the number of turns left to play.
 func (l *LLM) Remaining() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return len(l.turns)
 }
 
-// clone copie les tranches de la requête, pour que les modifications
-// ultérieures de l'historique par l'appelant n'altèrent pas l'enregistrement.
+// clone copies the slices of the request, so that later changes
+// to the history by the caller do not alter the recording.
 func clone(req ports.Request) ports.Request {
 	req.Messages = slices.Clone(req.Messages)
 	for i := range req.Messages {

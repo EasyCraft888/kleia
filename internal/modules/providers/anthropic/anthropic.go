@@ -1,9 +1,9 @@
-// Package anthropic implémente le port LLM pour l'API Messages d'Anthropic,
-// avec le SDK officiel, en streaming.
+// Package anthropic implements the LLM port for Anthropic's Messages API,
+// with the official SDK, in streaming.
 //
-// Le format neutre du domaine est traduit dans les deux sens. Les blocs propres
-// à Anthropic (raisonnement signé, bascule de modèle…) sont conservés dans un
-// ports.ProviderPart et rejoués tels quels au tour suivant.
+// The domain's neutral format is translated both ways. Anthropic-specific
+// blocks (signed reasoning, model fallback…) are kept in a
+// ports.ProviderPart and replayed as is on the next turn.
 package anthropic
 
 import (
@@ -25,7 +25,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Valeurs par défaut.
+// Defaults.
 const (
 	Provider             = "anthropic"
 	DefaultModel         = "claude-opus-5-5"
@@ -33,32 +33,32 @@ const (
 	DefaultContextWindow = 1_000_000
 )
 
-// fallbackModels acceptent les bascules côté serveur en cas de refus.
+// fallbackModels accept the server-side fallbacks when a model refuses.
 var fallbackModels = []string{"claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"}
 
-// Config règle l'adaptateur.
+// Config tunes the adapter.
 type Config struct {
-	APIKey     ports.SecretRef   // référence de la clé dans le coffre-fort
-	Model      string            // modèle par défaut si la requête n'en précise pas
-	BaseURL    string            // vide : API publique
-	Effort     string            // low, medium, high, xhigh, max ; vide : défaut du modèle
-	HTTPClient option.HTTPClient // facultatif (tests, proxy)
-	// NoFallback désactive la bascule côté serveur vers un autre modèle quand
-	// le modèle demandé refuse de répondre.
+	APIKey     ports.SecretRef   // reference of the key in the vault
+	Model      string            // default model if the request does not specify one
+	BaseURL    string            // empty: public API
+	Effort     string            // low, medium, high, xhigh, max; empty: model default
+	HTTPClient option.HTTPClient // optional (tests, proxy)
+	// NoFallback disables the server-side fallback to another model when the
+	// requested model refuses to answer.
 	NoFallback bool
 }
 
-// Adapter est l'adaptateur Anthropic.
+// Adapter is the Anthropic adapter.
 type Adapter struct {
 	secrets ports.Secrets
 	cfg     Config
 }
 
-// New crée l'adaptateur. La clé est lue dans le coffre-fort à chaque requête,
-// jamais conservée.
+// New creates the adapter. The key is read from the vault on each request,
+// never kept.
 func New(secrets ports.Secrets, cfg Config) (*Adapter, error) {
 	if secrets == nil || cfg.APIKey == "" {
-		return nil, errors.New("anthropic : coffre-fort ou référence de clé absent")
+		return nil, errors.New("anthropic: vault or key reference missing")
 	}
 	if cfg.Model == "" {
 		cfg.Model = DefaultModel
@@ -66,12 +66,12 @@ func New(secrets ports.Secrets, cfg Config) (*Adapter, error) {
 	return &Adapter{secrets: secrets, cfg: cfg}, nil
 }
 
-// Capabilities implémente ports.LLM, pour le modèle configuré.
+// Capabilities implements ports.LLM, for the configured model.
 func (a *Adapter) Capabilities() ports.Capabilities {
 	return ModelCapabilities(a.cfg.Model)
 }
 
-// contextWindows des modèles dont la fenêtre diffère de DefaultContextWindow.
+// contextWindows of the models whose window differs from DefaultContextWindow.
 var contextWindows = map[string]int{
 	"claude-haiku-4-5": 200_000,
 }
@@ -102,8 +102,8 @@ const (
 	MaxPDFBytes = 20 << 20
 )
 
-// ModelCapabilities renvoie les capacités d'un modèle Claude : tous les
-// modèles actuels gèrent les outils, les images et les documents PDF.
+// ModelCapabilities returns the capabilities of a Claude model: all current
+// models support tools, images and PDF documents.
 func ModelCapabilities(model string) ports.Capabilities {
 	window := DefaultContextWindow
 	if w, ok := contextWindows[model]; ok {
@@ -117,11 +117,11 @@ func ModelCapabilities(model string) ports.Capabilities {
 	}
 }
 
-// Complete implémente ports.LLM.
+// Complete implements ports.LLM.
 func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports.Event, error) {
 	key, err := a.secrets.Get(ctx, a.cfg.APIKey)
 	if err != nil {
-		return nil, fmt.Errorf("anthropic : lecture de la clé : %w", err)
+		return nil, fmt.Errorf("anthropic: reading the key: %w", err)
 	}
 	params, err := a.params(req)
 	if err != nil {
@@ -153,7 +153,7 @@ func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports
 		for stream.Next() {
 			ev := stream.Current()
 			if err := msg.Accumulate(ev); err != nil {
-				send(ports.Failure{Err: fmt.Errorf("anthropic : flux : %w", err)})
+				send(ports.Failure{Err: fmt.Errorf("anthropic: flux: %w", err)})
 				return
 			}
 			if delta, ok := ev.AsAny().(sdk.BetaRawContentBlockDeltaEvent); ok {
@@ -177,8 +177,8 @@ func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports
 	return out, nil
 }
 
-// finalEvents produit, en fin de flux, les appels d'outils, les données
-// propres au fournisseur et la fin.
+// finalEvents produces, at the end of the stream, the tool calls, the
+// provider-specific data and the end.
 func finalEvents(msg sdk.BetaMessage) []ports.Event {
 	var events []ports.Event
 	for _, block := range msg.Content {
@@ -212,23 +212,23 @@ func stopReason(r sdk.BetaStopReason) ports.StopReason {
 	}
 }
 
-// APIError est une erreur de l'API, avec le délai demandé par l'en-tête
-// Retry-After s'il est présent.
+// APIError is an API error, with the delay requested by the Retry-After
+// header if present.
 type APIError struct {
 	Err   error
 	After time.Duration
 }
 
-func (e *APIError) Error() string { return "anthropic : " + e.Err.Error() }
+func (e *APIError) Error() string { return "anthropic: " + e.Err.Error() }
 
-// Unwrap renvoie l'erreur du SDK.
+// Unwrap returns the SDK error.
 func (e *APIError) Unwrap() error { return e.Err }
 
-// RetryAfter renvoie le délai demandé par le fournisseur.
+// RetryAfter returns the delay requested by the provider.
 func (e *APIError) RetryAfter() (time.Duration, bool) { return e.After, e.After > 0 }
 
-// failure classe une erreur : réseau, limite de débit et surcharge permettent
-// de réessayer.
+// failure classifies an error: network, rate limit and overload allow a
+// retry.
 func failure(err error) ports.Failure {
 	var apiErr *sdk.Error
 	if errors.As(err, &apiErr) {
@@ -242,13 +242,13 @@ func failure(err error) ports.Failure {
 		return ports.Failure{Err: wrapped, Retryable: retryable}
 	}
 	if errors.Is(err, context.Canceled) {
-		return ports.Failure{Err: fmt.Errorf("anthropic : %w", err)}
+		return ports.Failure{Err: fmt.Errorf("anthropic: %w", err)}
 	}
-	// Erreur de connexion ou flux interrompu.
-	return ports.Failure{Err: fmt.Errorf("anthropic : %w", err), Retryable: true}
+	// Connection error or interrupted stream.
+	return ports.Failure{Err: fmt.Errorf("anthropic: %w", err), Retryable: true}
 }
 
-// params traduit la requête neutre.
+// params translates the neutral request.
 func (a *Adapter) params(req ports.Request) (sdk.BetaMessageNewParams, error) {
 	model := req.Model
 	if model == "" {
@@ -263,14 +263,14 @@ func (a *Adapter) params(req ports.Request) (sdk.BetaMessageNewParams, error) {
 		Model:     model,
 		MaxTokens: int64(maxTokens),
 		Messages:  messages,
-		// Mise en cache automatique du préfixe stable (outils, système, historique).
+		// Automatic caching of the stable prefix (tools, system, history).
 		CacheControl: sdk.NewBetaCacheControlEphemeralParam(),
 	}
 	if system := external.System(req.System, req.Messages); system != "" {
 		p.System = []sdk.BetaTextBlockParam{{Text: system}}
 	}
-	// req.Temperature est ignorée : l'API actuelle refuse les paramètres
-	// d'échantillonnage ; l'effort (Config.Effort) les remplace.
+	// req.Temperature is ignored: the current API rejects sampling
+	// parameters; the effort (Config.Effort) replaces them.
 	if a.cfg.Effort != "" {
 		p.OutputConfig = sdk.BetaOutputConfigParam{Effort: sdk.BetaOutputConfigEffort(a.cfg.Effort)}
 	}
@@ -291,7 +291,7 @@ func (a *Adapter) params(req ports.Request) (sdk.BetaMessageNewParams, error) {
 func convertTool(t ports.ToolSpec) (sdk.BetaToolParam, error) {
 	var schema map[string]any
 	if err := json.Unmarshal(t.InputSchema, &schema); err != nil {
-		return sdk.BetaToolParam{}, fmt.Errorf("anthropic : schéma de %s : %w", t.Name, err)
+		return sdk.BetaToolParam{}, fmt.Errorf("anthropic: schema of %s: %w", t.Name, err)
 	}
 	in := sdk.BetaToolInputSchemaParam{Properties: schema["properties"], ExtraFields: map[string]any{}}
 	if req, ok := schema["required"].([]any); ok {
@@ -310,14 +310,14 @@ func convertTool(t ports.ToolSpec) (sdk.BetaToolParam, error) {
 		Name:        toolname.Encode(t.Name),
 		Description: param.NewOpt(t.Description),
 		InputSchema: in,
-		// Les arguments arrivent au fil de l'eau ; la Command les valide
-		// contre le schéma avant toute exécution.
+		// The arguments arrive as they stream; the Command validates them
+		// against the schema before any execution.
 		EagerInputStreaming: param.NewOpt(true),
 	}, nil
 }
 
-// convertMessages traduit l'historique. Les résultats d'outils deviennent des
-// messages user, et les messages consécutifs d'un même rôle sont fusionnés.
+// convertMessages translates the history. Tool results become user
+// messages, and consecutive messages of the same role are merged.
 func convertMessages(msgs []ports.Message) []sdk.BetaMessageParam {
 	var out []sdk.BetaMessageParam
 	appendBlocks := func(role ports.Role, blocks []sdk.BetaContentBlockParamUnion) {
@@ -373,7 +373,7 @@ func convertMessages(msgs []ports.Message) []sdk.BetaMessageParam {
 			case ports.ToolResultPart:
 				blocks = append(blocks, sdk.NewBetaToolResultBlock(p.CallID, external.Result(m, p), p.IsError))
 			case ports.ProviderPart:
-				// Données d'un autre fournisseur, ou hors d'un message assistant : ignorées.
+				// Data from another provider, or outside an assistant message: ignored.
 			}
 		}
 		appendBlocks(m.Role, blocks)
@@ -381,7 +381,7 @@ func convertMessages(msgs []ports.Message) []sdk.BetaMessageParam {
 	return out
 }
 
-// providerData renvoie le message assistant d'origine, tel que reçu de l'API.
+// providerData returns the original assistant message, as received from the API.
 func providerData(m ports.Message) (json.RawMessage, bool) {
 	for _, p := range m.Parts {
 		if pp, ok := p.(ports.ProviderPart); ok && pp.Provider == Provider && len(pp.Data) > 0 {

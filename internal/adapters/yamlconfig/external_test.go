@@ -19,7 +19,7 @@ func TestFirstStartWithFileIsNotAppliedSilently(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(s.Providers) != 0 || len(s.Permissions) != 0 {
-		t.Fatalf("fichier appliqué sans confirmation : %+v", s)
+		t.Fatalf("file applied without confirmation: %+v", s)
 	}
 	change, ok := store.Pending()
 	if !ok || !change.External || !strings.Contains(change.Diff, "+ default_model: claude-opus-5-5") || len(change.Current.Providers) != 2 {
@@ -27,15 +27,15 @@ func TestFirstStartWithFileIsNotAppliedSilently(t *testing.T) {
 	}
 	applied, err := store.Approve()
 	if err != nil || len(applied.Providers) != 2 {
-		t.Fatalf("après confirmation : %+v, %v", applied, err)
+		t.Fatalf("after confirmation: %+v, %v", applied, err)
 	}
-	// Redémarrage : plus rien en attente.
+	// Restart: nothing pending anymore.
 	again := yamlconfig.New(store.Path())
 	if s, _ := again.Load(context.Background()); len(s.Providers) != 2 {
-		t.Errorf("configuration approuvée perdue : %+v", s)
+		t.Errorf("approved configuration lost: %+v", s)
 	}
 	if _, ok := again.Pending(); ok {
-		t.Error("modification déjà approuvée encore en attente")
+		t.Error("already approved change still pending")
 	}
 }
 
@@ -51,7 +51,7 @@ func TestExternalEditAfterSave(t *testing.T) {
 	}
 	saved, _ := os.ReadFile(store.Path())
 
-	// Un autre programme rend la suppression automatique.
+	// Another program makes the deletion automatic.
 	edited := strings.Replace(string(saved), "level: confirm", "level: auto", 1)
 	if err := os.WriteFile(store.Path(), []byte(edited), 0o600); err != nil {
 		t.Fatal(err)
@@ -62,20 +62,20 @@ func TestExternalEditAfterSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	if s.Permissions[0].Level != ports.LevelConfirm {
-		t.Fatal("modification externe appliquée en silence")
+		t.Fatal("external change applied silently")
 	}
 	change, ok := restarted.Pending()
 	if !ok || !strings.Contains(change.Diff, "-       level: confirm") || !strings.Contains(change.Diff, "+       level: auto") {
-		t.Fatalf("différences = %q", change.Diff)
+		t.Fatalf("differences = %q", change.Diff)
 	}
 	if err := restarted.Reject(); err != nil {
 		t.Fatal(err)
 	}
 	if restored, _ := os.ReadFile(store.Path()); string(restored) != string(saved) {
-		t.Error("le fichier n'a pas repris la version approuvée")
+		t.Error("the file did not go back to the approved version")
 	}
 	if _, err := restarted.Approve(); !errors.Is(err, yamlconfig.ErrNoPendingChange) {
-		t.Errorf("Approve après Reject : %v", err)
+		t.Errorf("Approve after Reject: %v", err)
 	}
 }
 
@@ -88,15 +88,15 @@ func TestInvalidExternalEditKeepsApprovedSettings(t *testing.T) {
 	restarted := yamlconfig.New(store.Path())
 	s, err := restarted.Load(context.Background())
 	if err != nil || s.SafeMode || len(s.Providers) != 2 {
-		t.Fatalf("la version approuvée doit rester en vigueur : %+v, %v", s, err)
+		t.Fatalf("the approved version must stay in force: %+v, %v", s, err)
 	}
 	change, _ := restarted.Pending()
 	if len(change.Problems) == 0 {
-		t.Fatal("problèmes non signalés")
+		t.Fatal("problems not reported")
 	}
 	var invalid *yamlconfig.InvalidError
 	if _, err := restarted.Approve(); !errors.As(err, &invalid) {
-		t.Errorf("modification invalide appliquée : %v", err)
+		t.Errorf("invalid change applied: %v", err)
 	}
 }
 
@@ -119,10 +119,10 @@ func TestWatchReportsRuntimeEdits(t *testing.T) {
 			t.Errorf("changement = %+v", c)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("modification non détectée")
+		t.Fatal("change not detected")
 	}
 	if store.Current().AllowedFolders[0] != "~/Documents" {
-		t.Error("modification appliquée sans confirmation")
+		t.Error("change applied without confirmation")
 	}
 }
 
@@ -139,12 +139,12 @@ func TestSaveRoundTrip(t *testing.T) {
 		t.Fatalf("%+v, %v", got, err)
 	}
 	if _, ok := restarted.Pending(); ok {
-		t.Error("une modification faite par l'application ne doit pas être en attente")
+		t.Error("a change made by the application must not be pending")
 	}
 	bad := s
 	bad.Permissions = []ports.PermissionRule{{Pattern: "x*", Level: "auto"}}
 	if err := store.Save(bad); err == nil {
-		t.Error("configuration invalide enregistrée")
+		t.Error("invalid configuration saved")
 	}
 }
 
@@ -154,6 +154,6 @@ func TestDiff(t *testing.T) {
 		t.Errorf("diff = %q", d)
 	}
 	if yamlconfig.Diff("x\n", "x\n") != "" {
-		t.Error("diff de deux textes identiques non vide")
+		t.Error("diff of two identical texts is not empty")
 	}
 }

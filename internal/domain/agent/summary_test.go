@@ -13,7 +13,7 @@ import (
 )
 
 func TestLongConversationIsSummarizedBeforeCall(t *testing.T) {
-	llm := llmtest.New(llmtest.Text("Résumé des échanges."), llmtest.Text("Réponse.")).
+	llm := llmtest.New(llmtest.Text("Summary of the exchanges."), llmtest.Text("Answer.")).
 		WithCapabilities(ports.Capabilities{ContextWindow: 1000})
 	sum, err := summary.New(llm, summary.Config{})
 	if err != nil {
@@ -29,14 +29,14 @@ func TestLongConversationIsSummarizedBeforeCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	if conv.Summary == nil || !conv.Contaminated {
-		t.Fatalf("résumé = %+v, contaminée = %v", conv.Summary, conv.Contaminated)
+		t.Fatalf("summary = %+v, contaminated = %v", conv.Summary, conv.Contaminated)
 	}
 	req, _ := llm.LastRequest()
-	if !strings.Contains(conversation.Text(req.Messages[0]), "Résumé des échanges.") {
-		t.Errorf("le modèle ne reçoit pas le résumé : %+v", req.Messages[0])
+	if !strings.Contains(conversation.Text(req.Messages[0]), "Summary of the exchanges.") {
+		t.Errorf("the model does not receive the summary: %+v", req.Messages[0])
 	}
 	if last := req.Messages[len(req.Messages)-1]; conversation.Text(last) != "Et maintenant ?" {
-		t.Errorf("dernier message envoyé = %+v", last)
+		t.Errorf("last message sent = %+v", last)
 	}
 	if len(req.Messages) >= len(conv.Messages) {
 		t.Error("contexte non raccourci")

@@ -2,7 +2,7 @@ package ports
 
 import "context"
 
-// Notifier est le port des notifications (natives et centre interne).
+// Notifier is the notification port (native and in-app center).
 type Notifier interface {
 	Notify(ctx context.Context, n Notification) error
 }
@@ -27,17 +27,17 @@ func NotificationCodes() []string {
 	return []string{NotifyBudgetExceeded, NotifyValidationPending, NotifyPluginFailed}
 }
 
-// Notification est une notification : un code et ses paramètres, jamais de
-// texte (E7-12). Les paramètres ne contiennent rien de sensible : ils
-// peuvent s'afficher sur l'écran verrouillé.
+// Notification is a notification: a code and its parameters, never
+// text (E7-12). The parameters hold nothing sensitive: they
+// can be shown on the lock screen.
 type Notification struct {
-	Source string // module, plugin ou cœur à l'origine de la notification
+	Source string // module, plugin or core that originated the notification
 	Code   string
 	Params map[string]string
 	Target NotificationTarget
 }
 
-// NotificationTarget est la destination d'un clic sur la notification.
+// NotificationTarget is the destination of a click on the notification.
 type NotificationTarget struct {
 	Conversation ConversationID
 	View         string

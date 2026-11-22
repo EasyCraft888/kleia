@@ -23,7 +23,7 @@ func inv() command.Invocation {
 	return command.Invocation{Conversation: "conv-1", Chain: agentChain}
 }
 
-// handler crée un handler espion qui note son exécution dans le log.
+// handler creates a spy handler that records its execution in the log.
 func (e *env) handler(name string, impact command.Impact, trust command.Trust) *commandtest.Handler {
 	h := commandtest.NewHandler(name)
 	h.Impact, h.Trust = impact, trust
@@ -36,7 +36,7 @@ func execute(t *testing.T, cmd *command.Command, i command.Invocation, args stri
 	t.Helper()
 	res, err := cmd.Execute(context.Background(), i, json.RawMessage(args))
 	if err != nil {
-		t.Fatalf("erreur inattendue : %v", err)
+		t.Fatalf("unexpected error: %v", err)
 	}
 	return res
 }
@@ -45,7 +45,7 @@ func (e *env) lastEntry(t *testing.T) ports.JournalEntry {
 	t.Helper()
 	entries := e.journal.Entries()
 	if len(entries) == 0 {
-		t.Fatal("aucune entrée de journal")
+		t.Fatal("no journal entry")
 	}
 	return entries[len(entries)-1]
 }
@@ -56,20 +56,20 @@ func TestStepsRunInOrder(t *testing.T) {
 
 	res := execute(t, cmd, inv(), `{"path":"a.txt"}`)
 	if res.Status != command.StatusSuccess || res.Decision != ports.DecisionApproved {
-		t.Fatalf("résultat = %+v", res)
+		t.Fatalf("result = %+v", res)
 	}
 	if got, want := e.log.Steps(), []string{"approve", "run", "journal"}; !slices.Equal(got, want) {
-		t.Errorf("étapes = %v, attendu %v", got, want)
+		t.Errorf("steps = %v, want %v", got, want)
 	}
 	entry := e.lastEntry(t)
 	if entry.Tool != "files.delete" || entry.Decision != ports.DecisionApproved || entry.Outcome != ports.OutcomeSuccess ||
 		entry.Conversation != "conv-1" || !slices.Equal(entry.Chain, agentChain) || entry.ArgsDigest != sha(`{"path":"a.txt"}`) {
-		t.Errorf("entrée de journal = %+v", entry)
+		t.Errorf("journal entry = %+v", entry)
 	}
 }
 
 func TestInvalidArgsStopBeforePolicy(t *testing.T) {
-	// L'outil est interdit, mais la validation des arguments passe avant.
+	// The tool is forbidden, but argument validation comes first.
 	e := newEnv(t, command.Deps{}, "files.delete", "forbidden")
 	cmd := e.wrap(t, e.handler("files.delete", command.SideEffect, command.Trusted))
 
@@ -78,10 +78,10 @@ func TestInvalidArgsStopBeforePolicy(t *testing.T) {
 		t.Fatalf("statut = %s", res.Status)
 	}
 	if got := e.log.Steps(); !slices.Equal(got, []string{"journal"}) {
-		t.Errorf("étapes = %v : seul le journal doit être écrit", got)
+		t.Errorf("steps = %v: only the journal must be written", got)
 	}
 	if entry := e.lastEntry(t); entry.Decision != ports.DecisionNone || entry.Outcome != ports.OutcomeNotRun {
-		t.Errorf("entrée = %+v", entry)
+		t.Errorf("entry = %+v", entry)
 	}
 }
 
@@ -91,56 +91,56 @@ func TestForbiddenRefusedAndJournaled(t *testing.T) {
 
 	res := execute(t, cmd, inv(), `{"path":"a"}`)
 	if res.Status != command.StatusForbidden || res.Decision != ports.DecisionForbidden {
-		t.Fatalf("résultat = %+v", res)
+		t.Fatalf("result = %+v", res)
 	}
 	if got := e.log.Steps(); !slices.Equal(got, []string{"journal"}) {
-		t.Errorf("étapes = %v", got)
+		t.Errorf("steps = %v", got)
 	}
 	if entry := e.lastEntry(t); entry.Decision != ports.DecisionForbidden || entry.Outcome != ports.OutcomeNotRun {
-		t.Errorf("entrée = %+v", entry)
+		t.Errorf("entry = %+v", entry)
 	}
 }
 
 func TestRejectionReturnsNote(t *testing.T) {
 	e := newEnv(t, command.Deps{}, "email.send", "confirm")
 	e.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
-		return ports.Decision{Verdict: ports.VerdictRejected, Note: "pas à ce destinataire"}, nil
+		return ports.Decision{Verdict: ports.VerdictRejected, Note: "not to this recipient"}, nil
 	}
 	cmd := e.wrap(t, e.handler("email.send", command.SideEffect, command.Trusted))
 
 	res := execute(t, cmd, inv(), `{"path":"a"}`)
-	if res.Status != command.StatusRejected || !strings.Contains(res.Note, "pas à ce destinataire") {
-		t.Fatalf("résultat = %+v", res)
+	if res.Status != command.StatusRejected || !strings.Contains(res.Note, "not to this recipient") {
+		t.Fatalf("result = %+v", res)
 	}
-	if !strings.Contains(res.Text(), "pas à ce destinataire") {
-		t.Errorf("la note n'est pas transmise au modèle : %q", res.Text())
+	if !strings.Contains(res.Text(), "not to this recipient") {
+		t.Errorf("the note is not passed to the model: %q", res.Text())
 	}
 	if got := e.log.Steps(); !slices.Equal(got, []string{"approve", "journal"}) {
-		t.Errorf("étapes = %v", got)
+		t.Errorf("steps = %v", got)
 	}
 	if entry := e.lastEntry(t); entry.Decision != ports.DecisionRejected || entry.Outcome != ports.OutcomeNotRun {
-		t.Errorf("entrée = %+v", entry)
+		t.Errorf("entry = %+v", entry)
 	}
 }
 
 func TestNoAnswerMeansRejection(t *testing.T) {
 	e := newEnv(t, command.Deps{}, "email.send", "confirm")
 	e.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
-		return ports.Decision{}, errors.New("fenêtre fermée")
+		return ports.Decision{}, errors.New("window closed")
 	}
 	h := e.handler("email.send", command.SideEffect, command.Trusted)
 	res := execute(t, e.wrap(t, h), inv(), `{"path":"a"}`)
 	if res.Status != command.StatusRejected || len(h.Calls()) != 0 {
-		t.Fatalf("résultat = %+v, appels = %d", res, len(h.Calls()))
+		t.Fatalf("result = %+v, appels = %d", res, len(h.Calls()))
 	}
 
-	// Une décision vide (ni approuvée ni refusée) vaut refus.
+	// An empty decision (neither approved nor refused) counts as a refusal.
 	e.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
 		return ports.Decision{}, nil
 	}
 	res = execute(t, e.wrap(t, h), inv(), `{"path":"a"}`)
 	if res.Status != command.StatusRejected || len(h.Calls()) != 0 {
-		t.Fatalf("décision vide : %+v", res)
+		t.Fatalf("empty decision: %+v", res)
 	}
 }
 
@@ -153,10 +153,10 @@ func TestEditedArgsAreRevalidated(t *testing.T) {
 		return ports.Decision{Verdict: ports.VerdictApproved, EditedArgs: json.RawMessage(`{"path":"b.txt"}`)}, nil
 	}
 	if res := execute(t, cmd, inv(), `{"path":"a.txt"}`); res.Status != command.StatusSuccess {
-		t.Fatalf("résultat = %+v", res)
+		t.Fatalf("result = %+v", res)
 	}
 	if calls := h.Calls(); len(calls) != 1 || string(calls[0]) != `{"path":"b.txt"}` {
-		t.Fatalf("le handler doit recevoir la version modifiée : %s", calls)
+		t.Fatalf("the handler must receive the edited version: %s", calls)
 	}
 
 	e.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
@@ -164,10 +164,10 @@ func TestEditedArgsAreRevalidated(t *testing.T) {
 	}
 	res := execute(t, cmd, inv(), `{"path":"a.txt"}`)
 	if res.Status != command.StatusInvalidArgs || len(h.Calls()) != 1 {
-		t.Fatalf("arguments modifiés invalides exécutés : %+v", res)
+		t.Fatalf("invalid edited arguments executed: %+v", res)
 	}
 	if entry := e.lastEntry(t); entry.Decision != ports.DecisionApproved || entry.Outcome != ports.OutcomeNotRun {
-		t.Errorf("entrée = %+v", entry)
+		t.Errorf("entry = %+v", entry)
 	}
 }
 
@@ -198,10 +198,10 @@ func TestContaminatedSessionConfirmsSideEffects(t *testing.T) {
 	contaminated.Contaminated = true
 
 	if res := execute(t, read, contaminated, `{"path":"a"}`); res.Decision != ports.DecisionAuto {
-		t.Errorf("lecture en session contaminée : %+v", res)
+		t.Errorf("read in contaminated session: %+v", res)
 	}
 	if res := execute(t, write, contaminated, `{"path":"a"}`); res.Decision != ports.DecisionApproved {
-		t.Errorf("écriture en session contaminée : %+v", res)
+		t.Errorf("write in contaminated session: %+v", res)
 	}
 	reqs := e.approver.Requests()
 	if len(reqs) != 1 || reqs[0].Reason != ports.ReasonContaminated || !slices.Equal(reqs[0].Scopes, []ports.Scope{ports.ScopeOnce}) {
@@ -219,28 +219,28 @@ func TestSessionScope(t *testing.T) {
 	execute(t, cmd, inv(), `{"path":"a"}`)
 	execute(t, cmd, inv(), `{"path":"b"}`)
 	if n := len(e.approver.Requests()); n != 1 {
-		t.Fatalf("approbation « session » ignorée : %d demandes", n)
+		t.Fatalf("\"session\" approval ignored: %d requests", n)
 	}
 
 	other := inv()
 	other.Conversation = "conv-2"
 	execute(t, cmd, other, `{"path":"a"}`)
 	if n := len(e.approver.Requests()); n != 2 {
-		t.Fatalf("approbation valable dans une autre conversation : %d demandes", n)
+		t.Fatalf("approval valid in another conversation: %d requests", n)
 	}
 
 	contaminated := inv()
 	contaminated.Contaminated = true
 	execute(t, cmd, contaminated, `{"path":"a"}`)
 	if n := len(e.approver.Requests()); n != 3 {
-		t.Fatalf("approbation « session » appliquée en session contaminée : %d demandes", n)
+		t.Fatalf("\"session\" approval applied in contaminated session: %d requests", n)
 	}
 
 	p, _ := policy.New([]ports.PermissionRule{{Pattern: "files.delete", Level: ports.LevelConfirm}})
 	e.core.SetPolicy(p)
 	execute(t, cmd, inv(), `{"path":"a"}`)
 	if n := len(e.approver.Requests()); n != 4 {
-		t.Fatalf("approbations conservées après changement de politique : %d demandes", n)
+		t.Fatalf("approvals kept after policy change: %d requests", n)
 	}
 }
 
@@ -255,7 +255,7 @@ func TestContaminatedSessionNeverGrantsSession(t *testing.T) {
 	execute(t, cmd, contaminated, `{"path":"a"}`)
 	execute(t, cmd, contaminated, `{"path":"a"}`)
 	if n := len(e.approver.Requests()); n != 2 {
-		t.Fatalf("portée « session » acceptée en session contaminée : %d demandes", n)
+		t.Fatalf("\"session\" scope accepted in contaminated session: %d requests", n)
 	}
 }
 
@@ -274,10 +274,10 @@ func TestTimeout(t *testing.T) {
 		t.Fatalf("statut = %s", res.Status)
 	}
 	if elapsed := time.Since(start); elapsed > time.Second {
-		t.Errorf("délai non respecté : %s", elapsed)
+		t.Errorf("timeout not respected: %s", elapsed)
 	}
 	if entry := e.lastEntry(t); entry.Outcome != ports.OutcomeTimeout {
-		t.Errorf("entrée = %+v", entry)
+		t.Errorf("entry = %+v", entry)
 	}
 }
 
@@ -287,15 +287,15 @@ func TestCancellationDuringRun(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	h.Fn = func(runCtx context.Context, _ json.RawMessage) (command.Output, error) {
 		cancel()
-		<-runCtx.Done() // l'annulation est transmise au handler
+		<-runCtx.Done() // the cancellation is passed on to the handler
 		return command.Output{}, runCtx.Err()
 	}
 	res, err := e.wrap(t, h).Execute(ctx, inv(), json.RawMessage(`{"path":"a"}`))
 	if !errors.Is(err, context.Canceled) || res.Status != command.StatusCancelled {
-		t.Fatalf("résultat = %+v, %v", res, err)
+		t.Fatalf("result = %+v, %v", res, err)
 	}
 	if entry := e.lastEntry(t); entry.Outcome != ports.OutcomeCancelled {
-		t.Errorf("entrée = %+v", entry)
+		t.Errorf("entry = %+v", entry)
 	}
 }
 
@@ -310,10 +310,10 @@ func TestCancellationDuringApproval(t *testing.T) {
 	h := e.handler("email.send", command.SideEffect, command.Trusted)
 	res, err := e.wrap(t, h).Execute(ctx, inv(), json.RawMessage(`{"path":"a"}`))
 	if !errors.Is(err, context.Canceled) || res.Status != command.StatusCancelled || len(h.Calls()) != 0 {
-		t.Fatalf("résultat = %+v, %v, appels = %d", res, err, len(h.Calls()))
+		t.Fatalf("result = %+v, %v, calls = %d", res, err, len(h.Calls()))
 	}
 	if len(e.journal.Entries()) != 1 {
-		t.Error("annulation non journalisée")
+		t.Error("cancellation not journaled")
 	}
 }
 
@@ -330,10 +330,10 @@ func TestHandlerFailures(t *testing.T) {
 	for _, h := range []*commandtest.Handler{failing, panicking} {
 		res := execute(t, e.wrap(t, h), inv(), `{"path":"a"}`)
 		if res.Status != command.StatusFailed || res.Note == "" {
-			t.Errorf("%s : %+v", h.Name, res)
+			t.Errorf("%s: %+v", h.Name, res)
 		}
 		if entry := e.lastEntry(t); entry.Outcome != ports.OutcomeError || entry.Decision != ports.DecisionAuto {
-			t.Errorf("%s : entrée = %+v", h.Name, entry)
+			t.Errorf("%s: entry = %+v", h.Name, entry)
 		}
 	}
 }
@@ -345,13 +345,13 @@ func TestUntrustedMarkedByCommand(t *testing.T) {
 	notRun := e.wrap(t, e.handler("email.forbidden", command.ReadOnly, command.Untrusted))
 
 	if res := execute(t, email, inv(), `{"path":"a"}`); !res.Untrusted {
-		t.Error("sortie non fiable non marquée")
+		t.Error("untrusted output not marked")
 	}
 	if res := execute(t, notes, inv(), `{"path":"a"}`); res.Untrusted {
-		t.Error("sortie fiable marquée non fiable")
+		t.Error("trusted output marked untrusted")
 	}
 	if res := execute(t, notRun, inv(), `{"path":"a"}`); res.Untrusted {
-		t.Error("un outil non exécuté ne contamine pas")
+		t.Error("a tool that did not run does not contaminate")
 	}
 }
 
@@ -392,11 +392,11 @@ func TestHandlerCanOnlyRaiseTheUntrustedMark(t *testing.T) {
 
 func TestJournalFailureIsReported(t *testing.T) {
 	e := newEnv(t, command.Deps{}, "*", "auto")
-	e.journal.Err = errors.New("base verrouillée")
+	e.journal.Err = errors.New("database locked")
 	res, err := e.wrap(t, e.handler("notes.read", command.ReadOnly, command.Trusted)).
 		Execute(context.Background(), inv(), json.RawMessage(`{"path":"a"}`))
 	if err == nil || res.Status != command.StatusSuccess {
-		t.Fatalf("résultat = %+v, %v", res, err)
+		t.Fatalf("result = %+v, %v", res, err)
 	}
 }
 
@@ -406,7 +406,7 @@ func TestDebugDetail(t *testing.T) {
 		execute(t, e.wrap(t, e.handler("notes.read", command.ReadOnly, command.Trusted)), inv(), `{"path":"secret.md"}`)
 		detail := e.lastEntry(t).Detail
 		if debug != (len(detail) > 0) {
-			t.Errorf("débogage = %v, détail = %s", debug, detail)
+			t.Errorf("debug = %v, detail = %s", debug, detail)
 		}
 	}
 }
@@ -478,7 +478,7 @@ func TestWarningsAreJournaledAsCodes(t *testing.T) {
 
 func TestNewCoreRequiresDependencies(t *testing.T) {
 	if _, err := command.NewCore(command.Deps{}); err == nil {
-		t.Error("cœur sans Approver ni Journal accepté")
+		t.Error("core without Approver or Journal accepted")
 	}
 }
 

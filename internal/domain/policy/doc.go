@@ -1,9 +1,8 @@
-// Package policy résout le niveau de validation d'un outil à partir des règles
-// de l'utilisateur.
+// Package policy resolves the validation level of a tool from the user's
+// rules.
 //
-// Une règle vise un outil (files.delete) ou un motif (files.*, *). La règle la
-// plus spécifique l'emporte : nom exact, puis motif au préfixe le plus long. Un
-// outil sans règle est « à confirmer ». Les règles ne viennent que de la
-// configuration de l'utilisateur : ni un module ni un plugin ne peut fixer de
-// niveau.
+// A rule targets a tool (files.delete) or a pattern (files.*, *). The most
+// specific rule wins: exact name, then pattern with the longest prefix. A
+// tool without a rule is "to confirm". Rules come only from the user's
+// configuration: neither a module nor a plugin can set a level.
 package policy

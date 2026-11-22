@@ -34,38 +34,38 @@ func TestEachMessageCarriesItsOrigin(t *testing.T) {
 		}
 	}
 	if r := toolResults(t, conv.Messages[4]); !r[0].Untrusted {
-		t.Error("résultat non fiable non signalé")
+		t.Error("untrusted result not flagged")
 	}
 }
 
 func TestUntrustedResultContaminatesForGood(t *testing.T) {
 	env := newToolEnv(t, command.Deps{}, []string{"*", "auto"},
 		handler("email.read", command.ReadOnly, command.Untrusted, "contenu externe"),
-		handler("files.write", command.SideEffect, command.Trusted, "écrit"))
+		handler("files.write", command.SideEffect, command.Trusted, "written"))
 	llm := llmtest.New(
-		// Même tour : la lecture contamine, l'écriture qui suit doit être confirmée.
+		// Same turn: the read contaminates, the write that follows must be confirmed.
 		llmtest.Calls("", llmtest.Call("c1", "email.read", `{}`), llmtest.Call("c2", "files.write", `{}`)),
 		llmtest.Text("ok"),
-		// Message suivant : la conversation reste contaminée.
+		// Next message: the conversation stays contaminated.
 		llmtest.Calls("", llmtest.Call("c3", "files.write", `{}`)),
 		llmtest.Text("ok"),
 	)
 	a, _ := agent.New(llm, env.registry, agent.Config{})
 	conv := &ports.Conversation{ID: "c"}
 	if conv.Contaminated {
-		t.Fatal("conversation neuve contaminée")
+		t.Fatal("new conversation contaminated")
 	}
-	if err := a.Send(context.Background(), conv, "Lis puis écris"); err != nil {
+	if err := a.Send(context.Background(), conv, "Read then write"); err != nil {
 		t.Fatal(err)
 	}
 	if !conv.Contaminated {
-		t.Fatal("conversation non contaminée après un résultat non fiable")
+		t.Fatal("conversation not contaminated after an untrusted result")
 	}
-	if err := a.Send(context.Background(), conv, "Écris encore"); err != nil {
+	if err := a.Send(context.Background(), conv, "Write again"); err != nil {
 		t.Fatal(err)
 	}
 	if !conv.Contaminated {
-		t.Fatal("contamination levée")
+		t.Fatal("contamination lifted")
 	}
 	reqs := env.Approver.Requests()
 	if len(reqs) != 2 {
@@ -79,11 +79,11 @@ func TestUntrustedResultContaminatesForGood(t *testing.T) {
 }
 
 func TestReopenedContaminatedConversation(t *testing.T) {
-	env := newToolEnv(t, command.Deps{}, []string{"*", "auto"}, handler("files.write", command.SideEffect, command.Trusted, "écrit"))
+	env := newToolEnv(t, command.Deps{}, []string{"*", "auto"}, handler("files.write", command.SideEffect, command.Trusted, "written"))
 	llm := llmtest.New(llmtest.Calls("", llmtest.Call("c1", "files.write", `{}`)), llmtest.Text("ok"))
 	a, _ := agent.New(llm, env.registry, agent.Config{})
-	conv := &ports.Conversation{ID: "c", Contaminated: true} // rechargée depuis le stockage
-	if err := a.Send(context.Background(), conv, "Écris"); err != nil {
+	conv := &ports.Conversation{ID: "c", Contaminated: true} // reloaded from storage
+	if err := a.Send(context.Background(), conv, "Write"); err != nil {
 		t.Fatal(err)
 	}
 	if reqs := env.Approver.Requests(); len(reqs) != 1 || reqs[0].Reason != ports.ReasonContaminated {

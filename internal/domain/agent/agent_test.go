@@ -30,7 +30,7 @@ func TestUserMessageProducesTextReply(t *testing.T) {
 		t.Errorf("message utilisateur = %+v", user)
 	}
 	if assistant.Role != ports.RoleAssistant || assistant.Origin != ports.OriginModel || conversation.Text(assistant) != "Bonjour, que puis-je faire ?" {
-		t.Errorf("réponse = %+v", assistant)
+		t.Errorf("answer = %+v", assistant)
 	}
 	if conv.CreatedAt.IsZero() || conv.UpdatedAt.Before(conv.CreatedAt) {
 		t.Errorf("dates = %v, %v", conv.CreatedAt, conv.UpdatedAt)
@@ -38,7 +38,7 @@ func TestUserMessageProducesTextReply(t *testing.T) {
 
 	req, _ := llm.LastRequest()
 	if req.Model != "m" || req.System != "Tu es une assistante." || len(req.Messages) != 1 {
-		t.Errorf("requête = %+v", req)
+		t.Errorf("request = %+v", req)
 	}
 }
 
@@ -50,12 +50,12 @@ func TestHistoryIsSentOnNextMessage(t *testing.T) {
 	_ = a.Send(context.Background(), conv, "2")
 	req, _ := llm.LastRequest()
 	if len(req.Messages) != 3 || len(conv.Messages) != 4 {
-		t.Errorf("requête : %d messages, historique : %d", len(req.Messages), len(conv.Messages))
+		t.Errorf("request: %d messages, history: %d", len(req.Messages), len(conv.Messages))
 	}
 }
 
 func TestModelFailureIsReported(t *testing.T) {
-	boom := errors.New("réseau")
+	boom := errors.New("network")
 	for name, turn := range map[string]llmtest.Turn{"flux": llmtest.Fail(boom, true), "appel": llmtest.Refuse(boom)} {
 		t.Run(name, func(t *testing.T) {
 			a, _ := agent.New(llmtest.New(turn), nil, agent.Config{})
@@ -64,7 +64,7 @@ func TestModelFailureIsReported(t *testing.T) {
 				t.Fatalf("erreur = %v", err)
 			}
 			if len(conv.Messages) != 1 {
-				t.Errorf("seul le message de l'utilisateur doit rester : %d messages", len(conv.Messages))
+				t.Errorf("seul le message de l'utilisateur doit rester: %d messages", len(conv.Messages))
 			}
 		})
 	}

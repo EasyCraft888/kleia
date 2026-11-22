@@ -31,7 +31,7 @@ func (m *Manager) Transcribe(ctx context.Context, ref ports.AttachmentRef, langu
 		return ports.AttachmentPart{}, err
 	}
 	if m.d.Transcriber == nil {
-		return ports.AttachmentPart{}, fmt.Errorf("session : %w", errcode.New(errcode.TranscriptionUnavailable))
+		return ports.AttachmentPart{}, fmt.Errorf("session: %w", errcode.New(errcode.TranscriptionUnavailable))
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -39,7 +39,7 @@ func (m *Manager) Transcribe(ctx context.Context, ref ports.AttachmentRef, langu
 	m.mu.Lock()
 	if _, busy := m.transcribing[key]; busy {
 		m.mu.Unlock()
-		return ports.AttachmentPart{}, fmt.Errorf("session : %w", errcode.New(errcode.AgentBusy))
+		return ports.AttachmentPart{}, fmt.Errorf("session: %w", errcode.New(errcode.AgentBusy))
 	}
 	m.transcribing[key] = cancel
 	m.mu.Unlock()
@@ -56,12 +56,12 @@ func (m *Manager) Transcribe(ctx context.Context, ref ports.AttachmentRef, langu
 		case err == nil:
 			return t, nil
 		case ctx.Err() != nil:
-			return t, fmt.Errorf("session : %w", ctx.Err())
+			return t, fmt.Errorf("session: %w", ctx.Err())
 		}
 		return t, transcriptionFailure(err, ref.Name, language, limit)
 	})
 	if err != nil {
-		return ports.AttachmentPart{}, fmt.Errorf("session : %w", err)
+		return ports.AttachmentPart{}, fmt.Errorf("session: %w", err)
 	}
 	return part, nil
 }
@@ -87,7 +87,7 @@ func transcriptionFailure(err error, name, language string, limit time.Duration)
 		// The runtime unavailable, or any failure of it.
 		coded = errcode.Wrap(errcode.TranscriptionUnavailable, err)
 	}
-	return fmt.Errorf("session : %w", coded)
+	return fmt.Errorf("session: %w", coded)
 }
 
 // CancelTranscription stops the transcription being made of the bytes of a
