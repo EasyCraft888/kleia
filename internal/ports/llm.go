@@ -216,7 +216,40 @@ type Usage struct {
 
 // Capabilities décrit ce que sait faire un modèle.
 type Capabilities struct {
-	Tools         bool
-	Images        bool
+	Tools bool
+	// Images: the model reads images natively (ImagePart, AttachmentPart of
+	// kind image).
+	Images bool
+	// PDF: the model reads PDF documents natively, pages included.
+	PDF bool
+	// MaxImageBytes is the size limit of one image, in bytes; zero: unknown.
+	MaxImageBytes int64
+	// MaxImages is the number of images one request may hold; zero: unknown.
+	MaxImages     int
 	ContextWindow int
+}
+
+// Reads tells whether the model reads an attachment kind natively. Only
+// images and PDF documents can be read natively today; every other kind is
+// turned into text before it reaches the model.
+func (c Capabilities) Reads(kind AttachmentKind) bool {
+	switch kind {
+	case AttachmentImage:
+		return c.Images
+	case AttachmentPDF:
+		return c.PDF
+	default:
+		return false
+	}
+}
+
+// NativeKinds lists the attachment kinds the model reads natively.
+func (c Capabilities) NativeKinds() []AttachmentKind {
+	var out []AttachmentKind
+	for _, k := range []AttachmentKind{AttachmentImage, AttachmentPDF} {
+		if c.Reads(k) {
+			out = append(out, k)
+		}
+	}
+	return out
 }

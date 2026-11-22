@@ -76,14 +76,25 @@ var contextWindows = map[string]int{
 	"claude-haiku-4-5": 200_000,
 }
 
+// Limits of the Messages API on images: 5 MB per image, 100 images per
+// request.
+const (
+	MaxImageBytes = 5 << 20
+	MaxImages     = 100
+)
+
 // ModelCapabilities renvoie les capacités d'un modèle Claude : tous les
-// modèles actuels gèrent les outils et les images.
+// modèles actuels gèrent les outils, les images et les documents PDF.
 func ModelCapabilities(model string) ports.Capabilities {
 	window := DefaultContextWindow
 	if w, ok := contextWindows[model]; ok {
 		window = w
 	}
-	return ports.Capabilities{Tools: true, Images: true, ContextWindow: window}
+	return ports.Capabilities{
+		Tools: true, Images: true, PDF: true,
+		MaxImageBytes: MaxImageBytes, MaxImages: MaxImages,
+		ContextWindow: window,
+	}
 }
 
 // Complete implémente ports.LLM.

@@ -45,6 +45,29 @@ providers:
 - À défaut, la clé peut venir d'une variable d'environnement dérivée de la
   référence : `provider/anthropic` devient `KLEIA_SECRET_PROVIDER_ANTHROPIC`.
 
+### Images and PDF documents a model reads
+
+Kleia knows which models read images and PDF documents themselves: Claude
+models do, and LM Studio, Ollama and OpenRouter tell Kleia for each of their
+models. Some servers say nothing (the OpenAI API, for one): Kleia then
+assumes the model reads neither. Declare what the models of such a provider
+read with `native_attachments`:
+
+```yaml
+  - id: openai
+    kind: openai
+    base_url: https://api.openai.com/v1
+    api_key: provider/openai
+    models: [gpt-4o]
+    native_attachments: [image, pdf]   # or [] for none
+```
+
+The setting applies to every model of the provider and replaces what the
+server reports. An image sent to a model that cannot read images is refused,
+and nothing is sent. If you switch a conversation that holds images to such a
+model, Kleia tells you once: the model then gets the names of the earlier
+images, not the images themselves.
+
 ## Règles de validation
 
 ```yaml

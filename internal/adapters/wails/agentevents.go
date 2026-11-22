@@ -23,12 +23,15 @@ func init() {
 // AgentEvent est la forme sérialisée d'un événement de la boucle.
 type AgentEvent struct {
 	Conversation string         `json:"conversation"`
-	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_resolved, tool_call_finished, contaminated, tools_unavailable, finished
+	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_resolved, tool_call_finished, contaminated, tools_unavailable, notice, finished
 	Text         string         `json:"text,omitempty"`
 	ToolCall     *ToolCallEvent `json:"toolCall,omitempty"`
 	Approval     *ApprovalEvent `json:"approval,omitempty"`
 	Usage        *UsageEvent    `json:"usage,omitempty"`
 	Error        *ErrorPayload  `json:"error,omitempty"`
+	// Notice is the code and parameters of a notice (kind notice): the
+	// frontend maps the code to the locale key errors.<code>.
+	Notice *ErrorPayload `json:"notice,omitempty"`
 }
 
 // ToolCallEvent décrit un appel d'outil.
@@ -102,6 +105,9 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 		out.Kind = "contaminated"
 	case agent.ToolsUnavailable:
 		out.Kind = "tools_unavailable"
+	case agent.Notice:
+		out.Kind = "notice"
+		out.Notice = &ErrorPayload{Code: e.Code, Params: e.Params}
 	case agent.Finished:
 		out.Kind = "finished"
 		out.Usage = &UsageEvent{InputTokens: e.Usage.InputTokens, OutputTokens: e.Usage.OutputTokens}

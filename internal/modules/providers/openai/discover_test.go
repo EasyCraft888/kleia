@@ -2,10 +2,13 @@ package openai_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/modules/providers/openai"
@@ -60,5 +63,75 @@ func TestDiscoverLMStudio(t *testing.T) {
 		if got, err := a.Discover(context.Background()); err != nil || got != want {
 			t.Errorf("%s : %+v, %v", model, got, err)
 		}
+	}
+}
+
+// fixtureServer answers the discovery requests from the hand-written
+// fixtures of testdata/discovery, as the given server would.
+func fixtureServer(t *testing.T, kind string) *httptest.Server {
+	t.Helper()
+	read := func(name string) []byte {
+		b, err := os.ReadFile(filepath.Join("testdata", "discovery", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case kind == "ollama" && r.Method == http.MethodPost && r.URL.Path == "/api/show":
+			var req struct{ Model string }
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			var shows map[string]json.RawMessage
+			_ = json.Unmarshal(read("ollama_show.json"), &shows)
+			if m, ok := shows[req.Model]; ok {
+				_, _ = w.Write(m)
+				return
+			}
+			http.NotFound(w, r)
+		case (kind == "openrouter" || kind == "openai") && r.URL.Path == "/v1/models":
+			_, _ = w.Write(read(kind + "_models.json"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestDiscoverAttachmentKinds(t *testing.T) {
+	cases := []struct {
+		kind, model string
+		want        ports.Capabilities
+	}{
+		{"ollama", "llava", ports.Capabilities{Images: true, ContextWindow: 4096}},
+		{"ollama", "llama3.2", ports.Capabilities{Tools: true, ContextWindow: 131072}},
+		{"openrouter", "google/gemini-2.5-flash", ports.Capabilities{Tools: true, Images: true, PDF: true, ContextWindow: 1048576}},
+		{"openrouter", "openai/gpt-5-mini", ports.Capabilities{Tools: true, Images: true, ContextWindow: 400000}},
+	}
+	for _, c := range cases {
+		srv := fixtureServer(t, c.kind)
+		a, _ := openai.New(nil, openai.Config{BaseURL: srv.URL + "/v1", Model: c.model})
+		if got, err := a.Discover(context.Background()); err != nil || got != c.want {
+			t.Errorf("%s %s: %+v, %v", c.kind, c.model, got, err)
+		}
+	}
+}
+
+// A server that lists the model without saying what it can do keeps the
+// defaults: a provider setting declares what it reads.
+func TestDiscoverNotReported(t *testing.T) {
+	srv := fixtureServer(t, "openai")
+	a, _ := openai.New(nil, openai.Config{BaseURL: srv.URL + "/v1", Model: "gpt-5-mini"})
+	if _, err := a.Discover(context.Background()); !errors.Is(err, openai.ErrNotReported) {
+		t.Errorf("%v", err)
+	}
+	if got := a.Capabilities(); got != openai.DefaultCapabilities() {
+		t.Errorf("%+v", got)
+	}
+	ollama := fixtureServer(t, "ollama")
+	b, _ := openai.New(nil, openai.Config{BaseURL: ollama.URL + "/v1", Model: "missing"})
+	if _, err := b.Discover(context.Background()); !errors.Is(err, openai.ErrModelNotFound) {
+		t.Errorf("missing model: %v", err)
 	}
 }

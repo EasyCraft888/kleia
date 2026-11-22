@@ -14,7 +14,10 @@ import (
 func Marshal(s ports.Settings) ([]byte, error) {
 	f := file{Version: Version, DefaultModel: s.DefaultModel, AllowedFolders: s.AllowedFolders, Language: s.Language}
 	for _, p := range s.Providers {
-		f.Providers = append(f.Providers, providerFile{ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, APIKey: string(p.APIKey), Models: p.Models, Local: p.Local})
+		f.Providers = append(f.Providers, providerFile{
+			ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, APIKey: string(p.APIKey), Models: p.Models, Local: p.Local,
+			NativeAttachments: nativeAttachmentsToFile(p.NativeAttachments),
+		})
 	}
 	for _, r := range s.Permissions {
 		f.Permissions = append(f.Permissions, permissionFile{Pattern: r.Pattern, Level: string(r.Level)})

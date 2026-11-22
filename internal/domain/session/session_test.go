@@ -51,6 +51,7 @@ func (m models) Available() []session.ModelInfo {
 		{Model: session.Model{Provider: "lmstudio", Model: "qwen3-32b"}, Local: true},
 	}
 }
+func (models) Discover(context.Context, session.Model) {}
 func (m models) Default() (session.Model, bool) {
 	if m.def == nil {
 		return session.Model{}, false

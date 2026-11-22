@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -58,6 +59,14 @@ type ToolsUnavailable struct{}
 // Contaminated signale que la conversation vient d'être contaminée.
 type Contaminated struct{}
 
+// Notice tells the user something about the conversation that is not an
+// error, as a code and its parameters (e.g. errcode.AttachmentImagesOmitted
+// when the conversation switches to a model without image support).
+type Notice struct {
+	Code   errcode.Code
+	Params map[string]string
+}
+
 // Finished termine le traitement d'un message. Err est nul en cas de succès.
 type Finished struct {
 	Usage ports.Usage
@@ -70,6 +79,7 @@ func (ApprovalRequested) isAgentEvent() {}
 func (ApprovalResolved) isAgentEvent()  {}
 func (ToolCallFinished) isAgentEvent()  {}
 func (Contaminated) isAgentEvent()      {}
+func (Notice) isAgentEvent()            {}
 func (ToolsUnavailable) isAgentEvent()  {}
 func (Finished) isAgentEvent()          {}
 

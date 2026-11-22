@@ -66,3 +66,34 @@ func attachmentsToFile(l ports.AttachmentLimits) *attachmentsFile {
 	}
 	return &f
 }
+
+// nativeAttachments reads the native_attachments of a provider: the kinds a
+// model can read natively, image and pdf. nil when the key is absent (the
+// server's report applies); an empty list declares that no kind is read.
+func nativeAttachments(kinds *[]string, unknown func(kind string)) []ports.AttachmentKind {
+	if kinds == nil {
+		return nil
+	}
+	out := []ports.AttachmentKind{}
+	for _, k := range *kinds {
+		switch kind := ports.AttachmentKind(k); kind {
+		case ports.AttachmentImage, ports.AttachmentPDF:
+			out = append(out, kind)
+		default:
+			unknown(k)
+		}
+	}
+	return out
+}
+
+// nativeAttachmentsToFile writes the native_attachments of a provider.
+func nativeAttachmentsToFile(kinds []ports.AttachmentKind) *[]string {
+	if kinds == nil {
+		return nil
+	}
+	out := []string{}
+	for _, k := range kinds {
+		out = append(out, string(k))
+	}
+	return &out
+}

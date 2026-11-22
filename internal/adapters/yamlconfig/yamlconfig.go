@@ -362,6 +362,9 @@ type providerFile struct {
 	APIKey  string   `yaml:"api_key,omitempty"`
 	Models  []string `yaml:"models,omitempty"`
 	Local   bool     `yaml:"local,omitempty"`
+	// NativeAttachments declares the attachment kinds (image, pdf) the
+	// provider's models read natively, for a server that reports nothing.
+	NativeAttachments *[]string `yaml:"native_attachments,omitempty"`
 }
 
 type moduleFile struct {
@@ -448,6 +451,9 @@ func (f *file) validate() (ports.Settings, []string) {
 		}
 		out.Providers = append(out.Providers, ports.ProviderConfig{
 			ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, APIKey: ports.SecretRef(p.APIKey), Models: p.Models, Local: p.Local,
+			NativeAttachments: nativeAttachments(p.NativeAttachments, func(kind string) {
+				add("%s (%s): native_attachments: unknown kind %q (image or pdf)", where, p.ID, kind)
+			}),
 		})
 	}
 

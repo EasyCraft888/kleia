@@ -17,8 +17,11 @@ export interface Chat {
  * message when none is open; `onCreated` lets the parent open it, and the
  * thread being streamed is kept.
  */
-function keepError(thread: Thread): Pick<Thread, 'error'> {
-  return thread.error === undefined ? {} : { error: thread.error }
+function keepError(thread: Thread): Pick<Thread, 'error' | 'notice'> {
+  return {
+    ...(thread.error === undefined ? {} : { error: thread.error }),
+    ...(thread.notice === undefined ? {} : { notice: thread.notice }),
+  }
 }
 
 export function useChat(

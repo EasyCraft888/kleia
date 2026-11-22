@@ -107,22 +107,28 @@ func New(llm ports.LLM, tools Tools, cfg Config, opts ...Option) (*Agent, error)
 
 // Send ajoute le message de l'utilisateur à la conversation et fait tourner la
 // boucle jusqu'à la réponse du modèle, ajoutée elle aussi à l'historique.
+// attachments are the parts the user joined to the message (ImagePart,
+// AttachmentPart): one the model cannot read refuses the message with
+// errcode.AttachmentUnsupportedByModel before it is added.
 //
 // L'annulation de ctx interrompt l'appel au modèle ou l'outil en cours ; Send
 // renvoie alors une erreur rattachée à context.Canceled. Au-delà de
 // Config.MaxTurns appels au modèle, Send renvoie une TurnLimitError.
-func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string) error {
+func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string, attachments ...ports.Part) error {
 	if conv == nil {
 		return errors.New("agent : conversation absente")
 	}
 	var usage ports.Usage
-	err := a.loop(ctx, conv, text, &usage)
+	err := a.loop(ctx, conv, conversation.UserMessage(text, attachments...), &usage)
 	a.hub.emit(conv.ID, Finished{Usage: usage, Err: err})
 	return err
 }
 
-func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, text string, usage *ports.Usage) error {
-	conversation.Append(conv, conversation.UserMessage(text), a.now())
+func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, msg ports.Message, usage *ports.Usage) error {
+	if err := checkParts(msg.Parts, a.llm.Capabilities(), a.cfg.Model); err != nil {
+		return err
+	}
+	conversation.Append(conv, msg, a.now())
 	if a.tools != nil && !a.llm.Capabilities().Tools {
 		a.hub.emit(conv.ID, ToolsUnavailable{})
 	}
@@ -224,7 +230,7 @@ func (a *Agent) request(conv *ports.Conversation) ports.Request {
 		Tools:       tools,
 		Model:       a.cfg.Model,
 		System:      a.cfg.System,
-		Messages:    summary.Context(conv),
+		Messages:    omitUnreadable(summary.Context(conv), a.llm.Capabilities()),
 		MaxTokens:   a.cfg.MaxTokens,
 		Temperature: a.cfg.Temperature,
 	}

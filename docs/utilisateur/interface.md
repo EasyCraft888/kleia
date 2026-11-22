@@ -69,7 +69,9 @@ where it runs: **Remote** (the request leaves your computer) or **Local ·
 LM Studio** (it stays on your machine or local network). Click it to choose
 another model, grouped by provider; the next message uses it. A new
 conversation starts with the default model of the
-[configuration](configuration.md).
+[configuration](configuration.md). If the conversation holds images and you
+switch to a model that can't read images, a notice in the thread tells you
+once that this model gets only the file names of the earlier images.
 
 On the right, the conversation's usage: tokens and cost, in the currency of
 your budget (euros by default). A local model costs nothing; a model missing

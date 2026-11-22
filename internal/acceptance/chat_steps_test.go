@@ -27,6 +27,7 @@ func (fixedModels) Available() []session.ModelInfo {
 		{Model: session.Model{Provider: "anthropic", Model: "claude-opus-5-5"}},
 	}
 }
+func (fixedModels) Discover(context.Context, session.Model) {}
 func (fixedModels) Default() (session.Model, bool) {
 	return session.Model{Provider: "anthropic", Model: "claude-sonnet-5-5"}, true
 }

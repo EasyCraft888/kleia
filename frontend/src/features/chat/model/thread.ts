@@ -51,6 +51,8 @@ export interface Thread {
   currency?: string
   /** Finished in error, cancellation included. */
   error?: ThreadError
+  /** Notice about the conversation (a code, not an error), until the next message (E17-3). */
+  notice?: ThreadError
 }
 
 export const EMPTY: Thread = { turns: [], running: false, tainted: false }
@@ -109,17 +111,30 @@ export function fromState(state: ChatState): Thread {
   }
 }
 
+function params(raw: Record<string, string | undefined> | null | undefined): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(raw ?? {})) {
+    out[key] = value ?? ''
+  }
+  return out
+}
+
 function withoutError(thread: Thread): Omit<Thread, 'error'> {
   const rest: Omit<Thread, 'error'> = { turns: thread.turns, running: thread.running, tainted: thread.tainted }
   if (thread.currency !== undefined) {
     rest.currency = thread.currency
+  }
+  if (thread.notice !== undefined) {
+    rest.notice = thread.notice
   }
   return rest
 }
 
 /** Adds the user's message and an empty assistant turn, before the answer. */
 export function sent(thread: Thread, text: string, at: Date): Thread {
+  // The notice was told: the next message clears it.
   const rest: Omit<Thread, 'error'> = { ...withoutError(thread), running: true }
+  delete rest.notice
   return {
     ...rest,
     turns: [...thread.turns, { role: 'user', text, at, toolCalls: [] }, { role: 'assistant', text: '', toolCalls: [] }],
@@ -222,16 +237,14 @@ export function apply(thread: Thread, event: AgentEvent, now: number = Date.now(
     }
     case 'contaminated':
       return { ...thread, tainted: true }
+    case 'notice':
+      return event.notice == null ? thread : { ...thread, notice: { code: event.notice.code, params: params(event.notice.params) } }
     case 'finished': {
       const rest: Omit<Thread, 'error'> = { ...withoutError(thread), running: false }
       if (event.error == null) {
         return rest
       }
-      const params: Record<string, string> = {}
-      for (const [key, value] of Object.entries(event.error.params ?? {})) {
-        params[key] = value ?? ''
-      }
-      return { ...rest, error: { code: event.error.code, params } }
+      return { ...rest, error: { code: event.error.code, params: params(event.error.params) } }
     }
     default:
       return thread

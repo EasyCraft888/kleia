@@ -8,12 +8,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/domain/summary"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -29,12 +31,18 @@ type ModelInfo struct {
 	Model
 	// Local: the model runs on this machine or the local network (no cost).
 	Local bool
+	// Capabilities are what the model can do, attachments it reads natively
+	// included (E17-3); what is known so far for a server not asked yet.
+	Capabilities ports.Capabilities
 }
 
 // Models gives access to the configured models.
 type Models interface {
 	// Available lists the models of every provider, in the settings order.
 	Available() []ModelInfo
+	// Discover asks the provider what the model can do, when it has to be
+	// asked; best effort, the capabilities known so far stay otherwise.
+	Discover(ctx context.Context, model Model)
 	// LLM returns the port of a provider, ready to serve the given model.
 	LLM(provider, model string) (ports.LLM, error)
 	// Default returns the default model, false if none is configured.
@@ -159,6 +167,8 @@ func (m *Manager) model(conv *ports.Conversation) (Model, error) {
 }
 
 func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, text string) error {
+	// What the model reads (attachments, tools) is known before the call.
+	m.d.Models.Discover(ctx, model)
 	first := len(conv.Messages)
 	hub := agent.NewHub(func(id ports.ConversationID, e agent.Event) {
 		if m.d.Sink != nil {
@@ -260,12 +270,36 @@ func (m *Manager) SetModel(ctx context.Context, id ports.ConversationID, model M
 	if err != nil {
 		return fmt.Errorf("session : %w", err)
 	}
+	previous := Model{Provider: conv.Provider, Model: conv.Model}
 	conv.Provider, conv.Model = model.Provider, model.Model
 	if err := m.d.Store.Save(ctx, conv); err != nil {
 		return fmt.Errorf("session : %w", err)
 	}
 	m.d.Changed(id)
+	if previous != model {
+		m.d.Models.Discover(ctx, model)
+		m.noticeOmitted(&conv, model)
+	}
 	return nil
+}
+
+// noticeOmitted tells the user, once at the switch, that the new model
+// cannot read the earlier images of the conversation: the agent gives it
+// their file name instead.
+func (m *Manager) noticeOmitted(conv *ports.Conversation, model Model) {
+	unreadable := agent.Unreadable(summary.Context(conv), m.info(model).Capabilities)
+	if len(unreadable) == 0 || m.d.Sink == nil {
+		return
+	}
+	var names []string
+	for _, n := range unreadable {
+		if n != "" {
+			names = append(names, n)
+		}
+	}
+	m.d.Sink(conv.ID, agent.Notice{Code: errcode.AttachmentImagesOmitted, Params: map[string]string{
+		"model": model.Model, "count": strconv.Itoa(len(unreadable)), "names": strings.Join(names, ", "),
+	}})
 }
 
 // price completes the usage of the assistant messages added by the run with

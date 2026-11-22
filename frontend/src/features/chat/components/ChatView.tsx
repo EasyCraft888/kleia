@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { ErrorMessage } from '@/shared/errors'
+import { ErrorMessage, useErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { useChat } from '../model/useChat'
 import { resultView, type ResultViews } from '../model/resultViews'
@@ -37,6 +37,7 @@ export function ChatView({
   onShowSources,
 }: ChatViewProps) {
   const { t } = useTranslation()
+  const message = useErrorMessage()
   const { thread, failure, send, cancel } = useChat(conversationId, createConversation, onConversationCreated)
   const questions = useQuestions(conversationId)
   const end = useRef<HTMLDivElement>(null)
@@ -90,6 +91,11 @@ export function ChatView({
           {questions.map((q) => (
             <QuestionCard key={q.id} question={q} />
           ))}
+          {thread.notice !== undefined && (
+            <p role="status" className="max-w-[640px] text-[13px] text-muted-foreground">
+              {message(thread.notice)}
+            </p>
+          )}
           {thread.error !== undefined &&
             (thread.error.code === 'cancelled' ? (
               <p className="max-w-[640px] text-muted-foreground">{t('chat.stopped')}</p>

@@ -9,6 +9,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -35,6 +36,8 @@ func TestNewAgentEvent(t *testing.T) {
 			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"3","name":"websearch.search","status":"success","decision":"auto","result":"No results.","data":{"results":[]}}}`},
 		{agent.Contaminated{}, `{"conversation":"c","kind":"contaminated"}`},
 		{agent.ToolsUnavailable{}, `{"conversation":"c","kind":"tools_unavailable"}`},
+		{agent.Notice{Code: errcode.AttachmentImagesOmitted, Params: map[string]string{"model": "qwen3-8b"}},
+			`{"conversation":"c","kind":"notice","notice":{"code":"attachment.images_omitted","params":{"model":"qwen3-8b"}}}`},
 		{agent.Finished{Usage: ports.Usage{InputTokens: 3, OutputTokens: 4}, Err: errors.New("réseau")},
 			`{"conversation":"c","kind":"finished","usage":{"inputTokens":3,"outputTokens":4},"error":{"code":"internal"}}`},
 		{agent.Finished{Err: &agent.TurnLimitError{Max: 20}},

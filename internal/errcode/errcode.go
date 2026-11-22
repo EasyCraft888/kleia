@@ -141,6 +141,14 @@ const (
 	// AttachmentUnresolved: the attachment {name} cannot be given to the
 	// model yet; nothing was sent.
 	AttachmentUnresolved Code = "attachment.unresolved"
+	// AttachmentUnsupportedByModel: the model {model} cannot read an
+	// attachment of kind {kind} (image…); the message was not sent.
+	AttachmentUnsupportedByModel Code = "attachment.unsupported_by_model"
+	// AttachmentImagesOmitted is a notice, not a failure: the conversation
+	// switched to the model {model}, which cannot read images; the {count}
+	// earlier images ({names}, comma-separated file names) reach it as their
+	// file name only.
+	AttachmentImagesOmitted Code = "attachment.images_omitted"
 )
 
 // Catalogue returns every code, sorted.
@@ -157,7 +165,7 @@ func Catalogue() []Code {
 		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
 		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret,
 		AttachmentTooLarge, AttachmentTooMany, AttachmentMessageTooLarge, AttachmentUnsupportedType,
-		AttachmentNotFound, AttachmentUnresolved,
+		AttachmentNotFound, AttachmentUnresolved, AttachmentUnsupportedByModel, AttachmentImagesOmitted,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

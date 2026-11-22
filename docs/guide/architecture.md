@@ -239,6 +239,43 @@ request holding one is refused before the model is called
 (`attachment.unresolved`): a provider adapter never receives an
 `AttachmentPart`, and an attachment is never dropped silently.
 
+### What the model reads natively
+
+`ports.Capabilities` says which attachment kinds a model reads natively
+(`Images`, `PDF`; `Reads(kind)`, `NativeKinds()`) and, when known, its image
+limits (`MaxImageBytes`, `MaxImages`; zero: unknown). Anthropic models are
+declared (images and PDF, 5 MB per image, 100 images per request). For an
+OpenAI-compatible provider, `catalog.Discover` asks the server, in turn, as
+LM Studio (`/api/v0/models/{model}`: `type: vlm` reads images), Ollama
+(`POST /api/show`: capability `vision`) and OpenRouter (`/models`:
+`input_modalities` `image` and `file`); a model listed without any of these
+fields (the OpenAI API) is "not reported" and keeps the defaults (tools, no
+native attachment). A success, a "not reported" or a model the server does
+not know is kept while the provider points at the same server; a server out
+of reach keeps the defaults for `catalog.DiscoveryRetry` (30 s) before it is
+asked again. Concurrent discoveries of a model share one request, and the
+other models of a server are asked only through the API it answered with. The provider setting `native_attachments` (`[image, pdf]`, or `[]`),
+when present, replaces the attachment kinds the server reports. The catalog
+serves each model with the capabilities it knows at the time of the call;
+`session.ModelInfo` and the Wails `ModelEntry` carry them to the interface
+(`capabilities: {reads, maxImageBytes, maxImages}`). The model list, the
+selection and each run discover first.
+
+Only images need native support today (`agent.nativeOnly`, a table by kind):
+every other kind becomes text any model reads (E17-9 to E17-11; E17-10
+decides when a PDF goes native). Before a new message is added, the agent
+checks its parts (an `ImagePart` or an image `AttachmentPart`) against the
+model: one it cannot read refuses the message with
+`attachment.unsupported_by_model` (`kind`, `model`), before the
+`attachment.unresolved` guard, and nothing is sent. In the history, an image
+the model cannot read is replaced, in the request only, by a model-facing
+placeholder naming the file (`[image: holiday.jpg — not shown, the current
+model can't read images]`); the conversation keeps the image. When a
+conversation that holds such images switches model (`session.SetModel`), the
+user is told once, at the switch, by an `agent.Notice` with the code
+`attachment.images_omitted` (`model`, `count`, `names`), sent to the
+interface as an `agent:event` of kind `notice`.
+
 `internal/adapters/attachmentfs` keeps one file per blob in
 `appdirs.Dirs.Attachments` (`attachments/` under `Data`, listed in
 `Protected()`: the files module never reads nor writes it), fanned out by the

@@ -1,6 +1,7 @@
 package yamlconfig_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,5 +50,25 @@ func TestAttachmentLimitsRoundTrip(t *testing.T) {
 	back, problems := yamlconfig.Parse(data)
 	if len(problems) > 0 || back.Attachments != s.Attachments {
 		t.Errorf("read back %+v, problems %v\n%s", back.Attachments, problems, data)
+	}
+}
+
+// native_attachments reads back the same: absent, empty (no kind) or set.
+func TestNativeAttachmentsRoundTrip(t *testing.T) {
+	for _, kinds := range [][]ports.AttachmentKind{nil, {}, {ports.AttachmentImage, ports.AttachmentPDF}} {
+		s := yamlconfig.Defaults()
+		s.Providers = []ports.ProviderConfig{{ID: "ollama", Kind: "openai", BaseURL: "http://localhost:11434/v1", NativeAttachments: kinds}}
+		data, err := yamlconfig.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		back, problems := yamlconfig.Parse(data)
+		got := back.Providers[0].NativeAttachments
+		if len(problems) > 0 || (got == nil) != (kinds == nil) || !slices.Equal(got, kinds) {
+			t.Errorf("%v read back %v, problems %v\n%s", kinds, got, problems, data)
+		}
+		if clone := back.Clone().Providers[0].NativeAttachments; (clone == nil) != (kinds == nil) {
+			t.Errorf("%v cloned as %v", kinds, clone)
+		}
 	}
 }

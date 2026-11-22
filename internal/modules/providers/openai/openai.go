@@ -82,6 +82,12 @@ func (a *Adapter) Capabilities() ports.Capabilities {
 	if a.cfg.Capabilities != nil {
 		return *a.cfg.Capabilities
 	}
+	return DefaultCapabilities()
+}
+
+// DefaultCapabilities are the capabilities of a model whose server reports
+// nothing: tools, no native attachment, a window of DefaultContextWindow.
+func DefaultCapabilities() ports.Capabilities {
 	return ports.Capabilities{Tools: true, ContextWindow: DefaultContextWindow}
 }
 
