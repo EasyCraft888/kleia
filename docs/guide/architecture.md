@@ -20,7 +20,7 @@ flowchart LR
 
   subgraph coeur["Cœur"]
     domain["internal/domain<br/>agent · conversation · policy · summary"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · Embedder"]
     noyau["internal/command · internal/registry<br/>noyau de sécurité"]
   end
 
@@ -243,6 +243,25 @@ restarts the changed servers only), and every status change emits
 `mcp:changed`. Its refusals are codes (`mcp.invalid_server` with the
 `field`, `mcp.duplicate_server`, `mcp.unknown_server`,
 `mcp.missing_secret`, `settings.keychain_unavailable`).
+
+## Semantic search
+
+Epic E16 lets the assistant search the user's files by meaning
+([ADR 0014](../adr/0014-local-semantic-search.md)).
+
+`ports.Embedder` turns a batch of texts into vectors: `Embed(ctx, purpose,
+texts)` returns one vector per text, in order, and `Model()` names the model
+and the size of its vectors. The purpose (`EmbedDocument` or `EmbedQuery`)
+lets an embedder add the model's query or document prompt. Failures are
+the port's sentinels (`ErrEmbeddingUnavailable`, `ErrEmbeddingUnauthorized`,
+`ErrEmbeddingRateLimited`, `ErrEmbeddingMismatch`), tested with
+`errors.Is`. Vectors of two models are never compared: a change of model
+means a full reindex.
+
+`internal/ports/embeddertest` is the deterministic fake of the tests: a
+normalised bag of hashed words (lowercased, accents removed), so texts that
+share words are close and a search over fake vectors behaves like a crude
+semantic search.
 
 ## Frontend par features
 

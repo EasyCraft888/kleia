@@ -269,11 +269,8 @@ func (s *SettingsService) SaveProviderURL(id, raw string) error {
 	if err != nil {
 		return err
 	}
-	base, err := normalizeBaseURL(raw)
-	if err != nil {
-		return fail(err)
-	}
-	if p.Kind == "openai" && base == "" {
+	base, ok := normalizeBaseURL(raw)
+	if !ok || (p.Kind == "openai" && base == "") {
 		return fail(errcode.New(errcode.SettingsInvalidURL))
 	}
 	p.BaseURL = base
@@ -283,18 +280,19 @@ func (s *SettingsService) SaveProviderURL(id, raw string) error {
 // normalizeBaseURL accepts an absolute http or https URL, or an empty
 // string. A trailing slash and a fragment are dropped. Credentials in the
 // URL are refused: they would be written into the configuration file.
-func normalizeBaseURL(raw string) (string, error) {
+// ok is false for a refused URL.
+func normalizeBaseURL(raw string) (base string, ok bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return "", nil
+		return "", true
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
-		return "", errcode.New(errcode.SettingsInvalidURL)
+		return "", false
 	}
 	u.Fragment = ""
 	u.Path = strings.TrimRight(u.Path, "/")
-	return u.String(), nil
+	return u.String(), true
 }
 
 // SaveProviderKey writes a provider's API key to the system keychain; the
