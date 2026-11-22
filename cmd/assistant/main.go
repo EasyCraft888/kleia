@@ -216,7 +216,9 @@ func run() error {
 		// The notes view: direct actions of the user on the notes folder.
 		Notes: wails.NewNotesService(noteStore, notesChanged),
 		// The MCP servers section: a change starts or stops the server at once.
-		MCP:           wails.NewMCPService(config, secrets, mcpServers),
+		MCP: wails.NewMCPService(config, secrets, mcpServers),
+		// The semantic search section: each change saves and starts a pass.
+		Knowledge:     semantic.service(config, desktop.PickFilesAndFolders),
 		Approvals:     approvals,
 		Notifications: center,
 		Questions:     questions,

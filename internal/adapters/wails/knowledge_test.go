@@ -1,0 +1,153 @@
+package wails_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/modules/knowledge"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+func newKnowledgeService(t *testing.T, indexed []ports.KnowledgeSource, pick func() ([]string, error)) (*wails.KnowledgeService, *yamlconfig.Store, *int) {
+	t.Helper()
+	store := yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml"))
+	if _, err := store.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s := store.Current()
+	s.Providers = []ports.ProviderConfig{
+		{ID: "anthropic", Kind: "anthropic"},
+		{ID: "openai", Kind: "openai", BaseURL: "https://api.openai.com/v1", APIKey: "provider/openai"},
+		{ID: "lmstudio", Kind: "openai", BaseURL: "http://localhost:1234/v1"},
+	}
+	if err := store.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	applied := 0
+	return wails.NewKnowledgeService(wails.KnowledgeDeps{
+		Store:    store,
+		Applied:  func(ports.Settings) { applied++ },
+		Indexed:  func(context.Context) ([]ports.KnowledgeSource, error) { return indexed, nil },
+		Progress: func() knowledge.Progress { return knowledge.Progress{State: knowledge.Indexing, Files: 3, Done: 1} },
+		Model: func() wails.KnowledgeModelView {
+			return wails.KnowledgeModelView{ID: "granite", Size: 10, Runtime: true}
+		},
+		Pick: pick,
+	}), store, &applied
+}
+
+func TestKnowledgeSourcesAddListRemove(t *testing.T) {
+	root := t.TempDir()
+	notes := filepath.Join(root, "Notes")
+	_ = os.MkdirAll(notes, 0o700)
+	plan := filepath.Join(root, "plan.md")
+	_ = os.WriteFile(plan, []byte("x"), 0o600)
+	gone := filepath.Join(root, "gone")
+	indexed := []ports.KnowledgeSource{
+		{KnowledgeRef: ports.KnowledgeRef{Kind: "file", Ref: filepath.Join(notes, "a.md")}, Chunks: 2},
+		{KnowledgeRef: ports.KnowledgeRef{Kind: "file", Ref: filepath.Join(notes, "sub", "b.md")}, Chunks: 3},
+		{KnowledgeRef: ports.KnowledgeRef{Kind: "file", Ref: plan}, Chunks: 1},
+		{KnowledgeRef: ports.KnowledgeRef{Kind: "file", Ref: filepath.Join(root, "Notes2", "c.md")}, Chunks: 9},
+	}
+	svc, store, applied := newKnowledgeService(t, indexed, nil)
+	if err := svc.AddSources([]string{notes, plan, gone, notes}); err != nil {
+		t.Fatal(err)
+	}
+	if *applied != 1 || len(store.Current().Knowledge.Sources) != 3 {
+		t.Fatalf("applied %d, sources %v", *applied, store.Current().Knowledge.Sources)
+	}
+	v, err := svc.Get(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []wails.KnowledgeSourceView{
+		{Path: notes, Kind: "folder", Files: 2, Chunks: 5},
+		{Path: plan, Kind: "file", Files: 1, Chunks: 1},
+		{Path: gone, Kind: "missing"},
+	}
+	for i, w := range want {
+		if v.Sources[i] != w {
+			t.Errorf("source %d: %+v, want %+v", i, v.Sources[i], w)
+		}
+	}
+	if len(v.Providers) != 2 || v.Providers[0] != (wails.KnowledgeProviderView{ID: "openai", Remote: true}) || v.Providers[1].Remote {
+		t.Errorf("providers %+v", v.Providers)
+	}
+	if v.Progress.Files != 3 || !v.Model.Runtime || v.Embedder.Provider != "" {
+		t.Errorf("view %+v", v)
+	}
+	if err := svc.RemoveSource(gone); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.Current().Knowledge.Sources) != 2 || *applied != 2 {
+		t.Fatalf("after remove: %v", store.Current().Knowledge.Sources)
+	}
+	err = svc.AddSources([]string{"relative/path"})
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.KnowledgeInvalidSource || c.Params["path"] != "relative/path" {
+		t.Fatalf("relative path: %v", err)
+	}
+}
+
+func TestKnowledgeEmbedderChoice(t *testing.T) {
+	svc, store, applied := newKnowledgeService(t, nil, nil)
+	if err := svc.SetEmbedder(wails.KnowledgeEmbedderView{Provider: "openai", Model: " text-embedding-3-small ", Dimensions: 1536}); err != nil {
+		t.Fatal(err)
+	}
+	if e := store.Current().Knowledge.Embedder; e != (ports.KnowledgeEmbedder{Provider: "openai", Model: "text-embedding-3-small", Dimensions: 1536}) || *applied != 1 {
+		t.Fatalf("embedder %+v", e)
+	}
+	if err := svc.SetEmbedder(wails.KnowledgeEmbedderView{Provider: "openai", Model: "ignored"}); err == nil {
+		t.Fatal("no dimensions accepted")
+	} else if c, _ := errcode.As(err); c.Code != errcode.KnowledgeInvalidEmbedder || len(c.Fields) != 1 || c.Fields[0].InstancePath != "/dimensions" {
+		t.Fatalf("no dimensions: %+v", c)
+	}
+	for _, id := range []string{"anthropic", "gone"} {
+		err := svc.SetEmbedder(wails.KnowledgeEmbedderView{Provider: id, Model: "m", Dimensions: 4})
+		if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsUnknownProvider {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+	if err := svc.SetEmbedder(wails.KnowledgeEmbedderView{Model: "anything"}); err != nil || !store.Current().Knowledge.Embedder.Local() {
+		t.Fatalf("back to local: %v %+v", err, store.Current().Knowledge.Embedder)
+	}
+}
+
+func TestKnowledgeChoose(t *testing.T) {
+	svc, _, _ := newKnowledgeService(t, nil, nil)
+	if paths, err := svc.Choose(); err != nil || len(paths) != 0 {
+		t.Fatalf("no window: %v %v", paths, err)
+	}
+	svc, _, _ = newKnowledgeService(t, nil, func() ([]string, error) { return nil, nil })
+	if paths, err := svc.Choose(); err != nil || paths == nil {
+		t.Fatalf("cancelled: %v %v", paths, err)
+	}
+	svc, _, _ = newKnowledgeService(t, nil, func() ([]string, error) { return []string{"/a"}, nil })
+	if paths, _ := svc.Choose(); len(paths) != 1 {
+		t.Fatalf("picked %v", paths)
+	}
+	svc, _, _ = newKnowledgeService(t, nil, func() ([]string, error) { return nil, errors.New("no display") })
+	if _, err := svc.Choose(); err == nil {
+		t.Fatal("picker failure hidden")
+	}
+}
+
+func TestKnowledgeIndexFailure(t *testing.T) {
+	store := yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml"))
+	_, _ = store.Load(context.Background())
+	svc := wails.NewKnowledgeService(wails.KnowledgeDeps{
+		Store:   store,
+		Indexed: func(context.Context) ([]ports.KnowledgeSource, error) { return nil, errors.New("closed") },
+	})
+	if _, err := svc.Get(context.Background()); err == nil {
+		t.Fatal("index failure hidden")
+	}
+	if err := svc.RemoveSource("/x"); err != nil {
+		t.Fatal(err)
+	}
+}

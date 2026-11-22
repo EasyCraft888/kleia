@@ -434,6 +434,24 @@ have written, so a result taints the conversation and shows the
 contamination banner. `knowledge.Defaults()` makes it Automatic under the
 user's rules: it reads only what the user chose to index, like `files.read`.
 
+### Settings section
+
+`KnowledgeService` (`internal/adapters/wails`) is the "Semantic search"
+section of the settings: `Get` (the sources with their kind — folder, file
+or missing — and what the index holds of each, the embedder, the
+OpenAI-compatible providers and whether they are remote, the progress, the
+local model and whether the build embeds the engine), `Choose` (the native
+picker of files and folders, `Desktop.PickFilesAndFolders`), `AddSources`,
+`RemoveSource` and `SetEmbedder`. Each change is saved to the configuration
+file and asks the indexer for a pass. Its refusals are codes:
+`knowledge.invalid_source` (`path`), `knowledge.invalid_embedder` (per
+field), `settings.unknown_provider`.
+
+The section of the interface (`features/settings`, `KnowledgeSection`)
+follows the `knowledge:progress` and `knowledge:model` events, warns when
+the chosen provider is remote, and asks to confirm a change of engine, which
+reindexes everything.
+
 ## Frontend par features
 
 `frontend/src` est découpé en `app/` (shell et composition), `features/<nom>/`

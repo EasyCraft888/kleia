@@ -38,6 +38,7 @@ type Services struct {
 	Tasks         *TasksService
 	Notes         *NotesService
 	MCP           *MCPService
+	Knowledge     *KnowledgeService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -86,6 +87,9 @@ func (d *Desktop) Bind(s Services) {
 	}
 	if s.MCP != nil {
 		d.app.RegisterService(application.NewService(s.MCP))
+	}
+	if s.Knowledge != nil {
+		d.app.RegisterService(application.NewService(s.Knowledge))
 	}
 }
 
@@ -180,4 +184,17 @@ func (d *Desktop) Run() error {
 		return fmt.Errorf("exécution de l'application : %w", err)
 	}
 	return nil
+}
+
+// PickFilesAndFolders opens the native picker of files and folders, several
+// at once; nothing when the user cancels.
+func (d *Desktop) PickFilesAndFolders() ([]string, error) {
+	paths, err := d.app.Dialog.OpenFile().
+		CanChooseFiles(true).CanChooseDirectories(true).
+		AttachToWindow(d.window).
+		PromptForMultipleSelection()
+	if err != nil {
+		return nil, fmt.Errorf("picker: %w", err)
+	}
+	return paths, nil
 }

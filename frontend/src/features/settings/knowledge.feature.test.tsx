@@ -1,0 +1,285 @@
+import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { expect, vi } from 'vitest'
+import { SettingsView } from './components/SettingsView'
+
+interface Source {
+  path: string
+  kind: string
+  files: number
+  chunks: number
+}
+
+const backend = vi.hoisted(() => {
+  const state = {
+    sources: [] as Source[],
+    providers: [] as { id: string; remote: boolean }[],
+    embedder: { provider: '', model: '', dimensions: 0 },
+    picked: [] as string[],
+    calls: [] as [string, unknown[]][],
+    listeners: new Map<string, (event: { data: unknown }) => void>(),
+  }
+  const record =
+    (name: string) =>
+    (...args: unknown[]) => {
+      state.calls.push([name, args])
+      return Promise.resolve()
+    }
+  return {
+    state,
+    knowledge: {
+      Get: () =>
+        Promise.resolve({
+          sources: state.sources,
+          providers: state.providers,
+          embedder: state.embedder,
+          progress: { state: 'idle', files: 13, done: 13 },
+          model: { id: 'granite', size: 347_018_080, present: false, runtime: true },
+        }),
+      Choose: () => Promise.resolve(state.picked),
+      AddSources: record('add'),
+      RemoveSource: record('remove'),
+      SetEmbedder: record('setEmbedder'),
+    },
+    settings: {
+      Get: () =>
+        Promise.resolve({
+          providers: [],
+          defaultModel: '',
+          permissions: [],
+          allowedFolders: [],
+          notifications: { native: true, sources: {} },
+          budget: { monthlyLimit: 0, currency: 'EUR' },
+          language: '',
+          safeMode: false,
+        }),
+      Modules: () => Promise.resolve([]),
+    },
+    models: { List: () => Promise.resolve([]) },
+  }
+})
+
+vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/knowledgeservice', () => backend.knowledge)
+vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/settingsservice', () => backend.settings)
+vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice', () => backend.models)
+vi.mock('@wailsio/runtime', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  Events: {
+    On: (name: string, listener: (event: { data: unknown }) => void) => {
+      backend.state.listeners.set(name, listener)
+      return () => backend.state.listeners.delete(name)
+    },
+  },
+}))
+
+const feature = await loadFeature('./knowledge.feature')
+
+const REMOTE = 'The content of your indexed files is sent to'
+
+const calls = (name: string) => backend.state.calls.filter(([n]) => n === name).map(([, args]) => args)
+
+function emit(name: string, data: unknown) {
+  const listener = backend.state.listeners.get(name)
+  if (listener === undefined) {
+    throw new Error(`nobody listens to ${name}`)
+  }
+  act(() => {
+    listener({ data })
+  })
+}
+
+async function openSection() {
+  const name = 'Semantic search'
+  render(<SettingsView />)
+  const nav = await screen.findByRole('navigation', { name: 'Settings sections' })
+  await userEvent.click(within(nav).getByRole('button', { name }))
+  await screen.findByRole('heading', { level: 2, name })
+  await screen.findByRole('heading', { level: 3, name: 'Indexed files and folders' })
+}
+
+function sourceRow(path: string): HTMLElement {
+  const row = screen.getByText(path).closest('li')
+  if (row === null) {
+    throw new Error(`no source ${path}`)
+  }
+  return row
+}
+
+describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
+  BeforeEachScenario(() => {
+    backend.state.calls = []
+    backend.state.picked = []
+    backend.state.embedder = { provider: '', model: '', dimensions: 0 }
+  })
+
+  Background(({ Given, And }) => {
+    Given('the indexed sources:', (_ctx, table: Record<keyof Source, string>[]) => {
+      backend.state.sources = table.map((r) => ({ ...r, files: Number(r.files), chunks: Number(r.chunks) }))
+    })
+    And('the configured providers "openai" (remote) and "lmstudio" (local)', () => {
+      backend.state.providers = [
+        { id: 'openai', remote: true },
+        { id: 'lmstudio', remote: false },
+      ]
+    })
+  })
+
+  Scenario('the sources are listed with their state', ({ When, Then, And }) => {
+    When('I open the section "Semantic search"', openSection)
+    Then('the source "/Users/me/Notes" shows "12 files, 48 passages"', () => {
+      expect(within(sourceRow('/Users/me/Notes')).getByText('12 files, 48 passages')).toBeVisible()
+    })
+    And('the source "/Users/me/plan.md" shows "1 file, 3 passages"', () => {
+      expect(within(sourceRow('/Users/me/plan.md')).getByText('1 file, 3 passages')).toBeVisible()
+    })
+    And('the source "/Users/me/Old" shows "Not found"', () => {
+      expect(within(sourceRow('/Users/me/Old')).getByText('Not found')).toBeVisible()
+    })
+  })
+
+  Scenario('add files and folders with the native picker', ({ Given, When, And, Then }) => {
+    Given('the picker returns "/Users/me/Projects" and "/Users/me/todo.txt"', () => {
+      backend.state.picked = ['/Users/me/Projects', '/Users/me/todo.txt']
+    })
+    When('I open the section "Semantic search"', openSection)
+    And('I click "Add files or folders"', async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Add files or folders' }))
+    })
+    Then('the sources "/Users/me/Projects" and "/Users/me/todo.txt" are added', async () => {
+      await waitFor(() => {
+        expect(calls('add')).toEqual([[['/Users/me/Projects', '/Users/me/todo.txt']]])
+      })
+    })
+  })
+
+  Scenario('remove a source', ({ When, And, Then }) => {
+    When('I open the section "Semantic search"', openSection)
+    And('I click "Remove /Users/me/Old"', async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Remove /Users/me/Old' }))
+    })
+    Then('the source "/Users/me/Old" is removed', async () => {
+      await waitFor(() => {
+        expect(calls('remove')).toEqual([['/Users/me/Old']])
+      })
+    })
+  })
+
+  Scenario('the indexing progress is shown as it changes', ({ When, And, Then }) => {
+    When('I open the section "Semantic search"', openSection)
+    And('the indexer reports 3 of 13 files, now on "/Users/me/Notes/budget.md"', () => {
+      emit('knowledge:progress', { state: 'indexing', files: 13, done: 3, current: '/Users/me/Notes/budget.md' })
+    })
+    Then('the section shows "Indexing: 3 of 13 files."', () => {
+      expect(screen.getByText('Indexing: 3 of 13 files.')).toBeVisible()
+    })
+    And('the section shows "Now: /Users/me/Notes/budget.md"', () => {
+      expect(screen.getByText('Now: /Users/me/Notes/budget.md')).toBeVisible()
+    })
+  })
+
+  Scenario('a failed indexing shows the translated error', ({ When, And, Then }) => {
+    When('I open the section "Semantic search"', openSection)
+    And('the indexer fails with the code "knowledge.embedder_unauthorized"', () => {
+      emit('knowledge:progress', { state: 'failed', files: 13, done: 3, error: 'knowledge.embedder_unauthorized' })
+    })
+    Then('the section shows "Indexing stopped."', async () => {
+      expect(await screen.findByText('Indexing stopped.')).toBeVisible()
+    })
+    And('the section shows "The embedding provider refused the API key."', () => {
+      expect(screen.getByText('The embedding provider refused the API key.')).toBeVisible()
+    })
+  })
+
+  Scenario('the model download is visible with its progress', ({ When, Then }) => {
+    When('I open the section "Semantic search"', openSection)
+    Then('the section shows "The search model (347 MB) is downloaded on first use."', () => {
+      expect(screen.getByText('The search model (347 MB) is downloaded on first use.')).toBeVisible()
+    })
+    When('the model download reaches 173500000 of 347000000 bytes', () => {
+      emit('knowledge:model', { done: 173_500_000, total: 347_000_000 })
+    })
+    Then('the section shows "Downloading the search model: 50 % of 347 MB."', () => {
+      expect(screen.getByText('Downloading the search model: 50 % of 347 MB.')).toBeVisible()
+    })
+  })
+
+  const chooseProvider = async (provider: string, model: string, size: string) => {
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Provider' }), provider)
+    const modelBox = screen.getByRole('textbox', { name: 'Model' })
+    await userEvent.clear(modelBox)
+    await userEvent.type(modelBox, model)
+    const sizeBox = screen.getByRole('spinbutton', { name: 'Vector size' })
+    await userEvent.clear(sizeBox)
+    await userEvent.type(sizeBox, size)
+  }
+
+  Scenario(
+    'choosing a remote provider warns, and changing the engine announces a full reindex',
+    ({ When, And, Then }) => {
+      When('I open the section "Semantic search"', openSection)
+      And('I choose "With a provider"', async () => {
+        await userEvent.click(screen.getByRole('radio', { name: 'With a provider' }))
+      })
+      And('I choose the provider "openai", the model "text-embedding-3-small" and the size 1536', async () => {
+        await chooseProvider('openai', 'text-embedding-3-small', '1536')
+      })
+      Then('the section shows "The content of your indexed files is sent to openai."', () => {
+        expect(screen.getByRole('alert')).toHaveTextContent(`${REMOTE} openai.`)
+      })
+      When('I click "Change the engine"', async () => {
+        await userEvent.click(screen.getByRole('button', { name: 'Change the engine' }))
+      })
+      Then('the dialog "Index everything again?" asks for a confirmation', () => {
+        expect(screen.getByRole('dialog', { name: 'Index everything again?' })).toBeVisible()
+      })
+      And('the embedder is not saved yet', () => {
+        expect(calls('setEmbedder')).toEqual([])
+      })
+      When('I click "Change and reindex"', async () => {
+        await userEvent.click(screen.getByRole('button', { name: 'Change and reindex' }))
+      })
+      Then('the embedder "openai" / "text-embedding-3-small" / 1536 is saved', async () => {
+        await waitFor(() => {
+          expect(calls('setEmbedder')).toEqual([
+            [{ provider: 'openai', model: 'text-embedding-3-small', dimensions: 1536 }],
+          ])
+        })
+      })
+    },
+  )
+
+  Scenario('a local provider does not warn', ({ When, And, Then }) => {
+    When('I open the section "Semantic search"', openSection)
+    And('I choose "With a provider"', async () => {
+      await userEvent.click(screen.getByRole('radio', { name: 'With a provider' }))
+    })
+    And('I choose the provider "lmstudio", the model "nomic-embed-text" and the size 768', async () => {
+      await chooseProvider('lmstudio', 'nomic-embed-text', '768')
+    })
+    Then('the section does not warn that content leaves the computer', () => {
+      expect(screen.queryByText(new RegExp(REMOTE))).toBeNull()
+    })
+  })
+
+  Scenario('going back to the local engine is confirmed too', ({ Given, When, And, Then }) => {
+    Given('the embedder is "openai" / "text-embedding-3-small" / 1536', () => {
+      backend.state.embedder = { provider: 'openai', model: 'text-embedding-3-small', dimensions: 1536 }
+    })
+    When('I open the section "Semantic search"', openSection)
+    And('I choose "On this computer (recommended)"', async () => {
+      await userEvent.click(screen.getByRole('radio', { name: 'On this computer (recommended)' }))
+    })
+    And('I click "Change the engine"', async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Change the engine' }))
+    })
+    And('I click "Change and reindex"', async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Change and reindex' }))
+    })
+    Then('the embedder "" / "" / 0 is saved', async () => {
+      await waitFor(() => {
+        expect(calls('setEmbedder')).toEqual([[{ provider: '', model: '', dimensions: 0 }]])
+      })
+    })
+  })
+})

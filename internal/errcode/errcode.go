@@ -84,6 +84,11 @@ const (
 	// KnowledgeEmbedderRateLimited: the embedding provider's rate limit is
 	// reached.
 	KnowledgeEmbedderRateLimited Code = "knowledge.embedder_rate_limited"
+	// KnowledgeInvalidSource: the source {path} is not an absolute path.
+	KnowledgeInvalidSource Code = "knowledge.invalid_source"
+	// KnowledgeInvalidEmbedder: a provider's embedder needs a model and its
+	// dimensions; the errors are per field.
+	KnowledgeInvalidEmbedder Code = "knowledge.invalid_embedder"
 	// MemoryNotFound: the memory {id} does not exist.
 	MemoryNotFound Code = "memory.not_found"
 	// FilesNoFolder: no folder is allowed, so no file can be opened.
@@ -152,7 +157,7 @@ func Catalogue() []Code {
 		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
 		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret,
 		KnowledgeRuntimeMissing, KnowledgeModelDownloadFailed, KnowledgeEmbedderUnavailable,
-		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited,
+		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

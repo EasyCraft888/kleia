@@ -90,7 +90,9 @@
       "model_download_failed": "Le modèle de recherche n'a pas pu être téléchargé. Vérifiez votre connexion et réessayez.",
       "embedder_unavailable": "Le moteur d'embeddings ne répond pas. Réessayez dans un instant.",
       "embedder_unauthorized": "Le fournisseur d'embeddings a refusé la clé d'API.",
-      "embedder_rate_limited": "La limite de requêtes du fournisseur d'embeddings est atteinte. Réessayez plus tard."
+      "embedder_rate_limited": "La limite de requêtes du fournisseur d'embeddings est atteinte. Réessayez plus tard.",
+      "invalid_source": "« {{path}} » n'est pas le chemin complet d'un fichier ou d'un dossier.",
+      "invalid_embedder": "Indiquez le modèle du fournisseur et la taille de ses vecteurs."
     }
   },
   "shell": {
@@ -304,7 +306,8 @@
       "notifications": "Notifications",
       "budget": "Budget",
       "modules": "Modules et plugins",
-      "mcp": "Serveurs MCP"
+      "mcp": "Serveurs MCP",
+      "knowledge": "Recherche sémantique"
     },
     "general": {
       "language": "Langue de l'interface",
@@ -437,6 +440,45 @@
         "failed": "En échec",
         "crashed": "Arrêté"
       }
+    },
+    "knowledge": {
+      "description": "Kleia indexe les fichiers et dossiers que vous choisissez ici, pour que l'assistant puisse y chercher par le sens, pas seulement par mot-clé. Seuls les fichiers texte et Markdown sont lus ; rien d'autre n'est indexé.",
+      "sources": "Fichiers et dossiers indexés",
+      "empty": "Rien n'est encore indexé.",
+      "add": "Ajouter des fichiers ou des dossiers",
+      "remove": "Retirer {{path}}",
+      "missing": "Introuvable",
+      "indexed_one": "{{count}} fichier, {{chunks}} passages",
+      "indexed_other": "{{count}} fichiers, {{chunks}} passages",
+      "status": "Indexation",
+      "progress": {
+        "idle": "À jour : {{done}} fichiers sur {{files}}.",
+        "indexing": "Indexation : {{done}} fichiers sur {{files}}.",
+        "current": "En cours : {{path}}",
+        "failed": "L'indexation s'est arrêtée."
+      },
+      "model": {
+        "present": "Modèle de recherche téléchargé ({{size}} Mo).",
+        "absent": "Le modèle de recherche ({{size}} Mo) est téléchargé à la première utilisation.",
+        "downloading": "Téléchargement du modèle de recherche : {{percent}} % de {{total}} Mo.",
+        "noRuntime": "Cette version de Kleia n'a pas de moteur de recherche local : choisissez un fournisseur ci-dessous."
+      },
+      "embedder": {
+        "title": "Moteur d'embeddings",
+        "local": "Sur cet ordinateur (recommandé)",
+        "localHint": "Rien ne quitte votre ordinateur.",
+        "provider": "Avec un fournisseur",
+        "noProvider": "Aucun fournisseur compatible : ajoutez OpenAI, OpenRouter, LM Studio ou Ollama dans Fournisseurs de modèles.",
+        "providerLabel": "Fournisseur",
+        "model": "Modèle",
+        "dimensions": "Taille des vecteurs",
+        "remote": "Le contenu de vos fichiers indexés est envoyé à {{provider}}.",
+        "save": "Changer de moteur",
+        "confirmTitle": "Tout indexer à nouveau ?",
+        "confirmDescription": "Les vecteurs de deux moteurs ne se comparent pas : chaque fichier indexé est de nouveau traité par le nouveau moteur. Les recherches trouvent moins de choses en attendant.",
+        "confirm": "Changer et réindexer",
+        "cancel": "Annuler"
+      }
     }
   },
   "modules": {
@@ -448,6 +490,9 @@
     },
     "memory": {
       "name": "Mémoire"
+    },
+    "knowledge": {
+      "name": "Recherche sémantique"
     }
   },
   "form": {

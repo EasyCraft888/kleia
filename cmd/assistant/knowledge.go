@@ -26,6 +26,7 @@ type knowledgeEngine struct {
 	local   *embedder.Local
 	indexer *knowledge.Indexer
 	current func() (ports.Embedder, error)
+	models  *embedmodel.Downloader
 }
 
 func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.Settings, secrets ports.Secrets,
@@ -50,8 +51,9 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		return embedder.Select(embedder.Choice{Provider: e.Provider, Model: e.Model, Dimensions: e.Dimensions},
 			s.Providers, local, secrets, nil)
 	}
+	models := embedmodel.New(dirs.Models, nil)
 	local = embedder.NewLocal(embedder.LocalOptions{
-		Models: embedmodel.New(dirs.Models, nil),
+		Models: models,
 		Runtime: func() (string, error) {
 			return llamaserver.Install(llamaserver.Payload(), filepath.Join(dirs.Data, "runtime"))
 		},
@@ -67,7 +69,25 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		Code:      embedder.Code,
 		Changed:   func(p knowledge.Progress) { emit(wails.KnowledgeProgressEvent, p) },
 	})
-	return &knowledgeEngine{index: index, local: local, indexer: indexer, current: current}, nil
+	return &knowledgeEngine{index: index, local: local, indexer: indexer, current: current, models: models}, nil
+}
+
+// service is the "Semantic search" section of the settings.
+func (k *knowledgeEngine) service(store wails.SettingsStore, pick func() ([]string, error)) *wails.KnowledgeService {
+	_, runtimeErr := llamaserver.ReadManifest(llamaserver.Payload())
+	return wails.NewKnowledgeService(wails.KnowledgeDeps{
+		Store:    store,
+		Applied:  func(ports.Settings) { k.indexer.Trigger() },
+		Indexed:  k.index.Sources,
+		Progress: k.indexer.Progress,
+		Model: func() wails.KnowledgeModelView {
+			return wails.KnowledgeModelView{
+				ID: embedmodel.Granite.ID, Size: embedmodel.Granite.Size,
+				Present: k.models.Present(embedmodel.Granite), Runtime: runtimeErr == nil,
+			}
+		},
+		Pick: pick,
+	})
 }
 
 // search is the knowledge.search tool, on the same index and embedder.
