@@ -404,7 +404,9 @@ model's failing with `ErrEmbeddingMismatch`, 401/403 →
   chunk, `--pooling` when the model says so) and adds the model's query or
   document prompt. A build without the runtime fails with
   `ErrRuntimeMissing`, a failed download with `ErrModelDownload`; both are
-  also `ErrEmbeddingUnavailable`.
+  also `ErrEmbeddingUnavailable`. No lock is held across the download:
+  `Running` and `Close` do not wait for it, and `Close` ends the calls in
+  progress, after which `Embed` fails with `llamaserver.ErrClosed`.
 - `Provider` calls an `openai` provider of the settings (OpenAI,
   OpenRouter, LM Studio, Ollama), its key read from `ports.Secrets` at each
   request. Its model is named `<provider>/<model>`: the same model name on

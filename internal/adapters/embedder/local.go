@@ -48,6 +48,10 @@ type LocalOptions struct {
 // llama-server, started on demand. It works with no configuration.
 type Local struct {
 	opts LocalOptions
+	// life ends on Close: the calls in progress, a model download included,
+	// stop with it.
+	life context.Context
+	end  context.CancelFunc
 
 	mu     sync.Mutex
 	server *llamaserver.Server
@@ -64,7 +68,8 @@ func NewLocal(opts LocalOptions) *Local {
 	if opts.Client == nil {
 		opts.Client = &Client{}
 	}
-	return &Local{opts: opts}
+	life, end := context.WithCancel(context.Background())
+	return &Local{opts: opts, life: life, end: end}
 }
 
 // Model returns the local model and the size of its vectors.
@@ -78,6 +83,9 @@ func (l *Local) Embed(ctx context.Context, purpose ports.EmbedPurpose, texts []s
 	if len(texts) == 0 {
 		return nil, nil
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(l.life, cancel)()
 	server, err := l.ensureServer(ctx)
 	if err != nil {
 		return nil, err
@@ -95,15 +103,18 @@ func (l *Local) Embed(ctx context.Context, purpose ports.EmbedPurpose, texts []s
 	}, withPrefix(texts, prefix(l.opts.Model, purpose)))
 }
 
-// ensureServer downloads the model once, then builds the server on it.
+// ensureServer downloads the model once, then builds the server on it. The
+// download holds no lock: Running and Close do not wait for it, and each
+// caller waits for it with its own ctx.
 func (l *Local) ensureServer(ctx context.Context) (*llamaserver.Server, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.server != nil {
-		return l.server, nil
+	if server, err := l.current(); server != nil || err != nil {
+		return server, err
 	}
 	path, err := l.opts.Models.Ensure(ctx, l.opts.Model, l.opts.Progress)
 	if err != nil {
+		if l.life.Err() != nil {
+			return nil, closedError()
+		}
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("embedder: %w", ctx.Err())
 		}
@@ -117,11 +128,33 @@ func (l *Local) ensureServer(ctx context.Context) (*llamaserver.Server, error) {
 	if l.opts.Model.Pooling != "" {
 		args = append(args, "--pooling", l.opts.Model.Pooling)
 	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.life.Err() != nil {
+		return nil, closedError()
+	}
+	if l.server != nil {
+		return l.server, nil // built by a caller whose download ended first
+	}
 	l.server = llamaserver.New(llamaserver.Options{
 		Executable: l.opts.Runtime, Args: args, Supervisor: l.opts.Supervisor,
 		IdleTimeout: l.opts.IdleTimeout, StartTimeout: l.opts.StartTimeout, Env: l.opts.Env,
 	})
 	return l.server, nil
+}
+
+// current returns the server once built, or why there is none after Close.
+func (l *Local) current() (*llamaserver.Server, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.life.Err() != nil {
+		return nil, closedError()
+	}
+	return l.server, nil
+}
+
+func closedError() error {
+	return fmt.Errorf("embedder: local server: %w: %w", ports.ErrEmbeddingUnavailable, llamaserver.ErrClosed)
 }
 
 // Running tells whether the local server runs.
@@ -131,14 +164,17 @@ func (l *Local) Running() bool {
 	return l.server != nil && l.server.Running()
 }
 
-// Close stops the local server.
+// Close stops the local server, and the calls in progress: a model
+// download stops once no caller waits for it.
 func (l *Local) Close() error {
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.server == nil {
+	l.end()
+	server := l.server
+	l.mu.Unlock()
+	if server == nil {
 		return nil
 	}
-	if err := l.server.Close(); err != nil {
+	if err := server.Close(); err != nil {
 		return fmt.Errorf("embedder: %w", err)
 	}
 	return nil

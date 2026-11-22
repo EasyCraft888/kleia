@@ -135,3 +135,83 @@ func TestLocalFailures(t *testing.T) {
 		t.Fatalf("cancelled: %v", err)
 	}
 }
+
+// promptly fails the test if call takes longer than a second.
+func promptly(t *testing.T, what string, call func() error) error {
+	t.Helper()
+	got := make(chan error, 1)
+	go func() { got <- call() }()
+	select {
+	case err := <-got:
+		return err
+	case <-time.After(time.Second):
+		t.Fatalf("%s: still waiting after a second", what)
+		return nil
+	}
+}
+
+// downloading starts an Embed whose model download stalls, and returns its
+// result once it ends.
+func downloading(t *testing.T, env *localEnv, l *embedder.Local) <-chan error {
+	t.Helper()
+	env.models.StallAfter(1000)
+	done := make(chan error, 1)
+	go func() {
+		_, err := l.Embed(context.Background(), ports.EmbedDocument, []string{"x"})
+		done <- err
+	}()
+	part := filepath.Join(env.dir, "models", env.spec.File+".part")
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if info, err := os.Stat(part); err == nil && info.Size() == 1000 {
+			return done
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the download did not start")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestLocalCallersDoNotWaitForTheDownloadOfOthers(t *testing.T) {
+	env := newLocalEnv(t)
+	l := embedder.NewLocal(env.opts)
+	defer func() { _ = l.Close() }()
+	first := downloading(t, env, l)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := promptly(t, "cancelled search", func() error {
+		_, err := l.Embed(ctx, ports.EmbedQuery, []string{"budget"})
+		return err
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled search: %v", err)
+	}
+	if running := l.Running(); running {
+		t.Fatal("running during the download")
+	}
+	env.models.Resume()
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLocalCloseDoesNotWaitForTheDownload(t *testing.T) {
+	env := newLocalEnv(t)
+	l := embedder.NewLocal(env.opts)
+	pending := downloading(t, env, l)
+	if err := promptly(t, "Close", l.Close); err != nil {
+		t.Fatal(err)
+	}
+	// The call that waited for the download stops with Kleia.
+	if err := promptly(t, "pending Embed", func() error { return <-pending }); !errors.Is(err, llamaserver.ErrClosed) ||
+		!errors.Is(err, ports.ErrEmbeddingUnavailable) {
+		t.Fatalf("pending Embed: %v", err)
+	}
+	if _, err := l.Embed(context.Background(), ports.EmbedDocument, []string{"x"}); !errors.Is(err, llamaserver.ErrClosed) {
+		t.Fatalf("Embed after Close: %v", err)
+	}
+	if l.Running() {
+		t.Error("running after Close")
+	}
+}
