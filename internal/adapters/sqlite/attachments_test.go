@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -16,7 +17,8 @@ import (
 func TestAttachmentPartRoundTrip(t *testing.T) {
 	want := []ports.Part{ports.AttachmentPart{
 		ID: strings.Repeat("ab", 32), Name: "report.pdf", MediaType: "application/pdf", Size: 1234, Kind: ports.AttachmentPDF,
-	}}
+		Pages: 12,
+	}, ports.AttachmentPart{ID: strings.Repeat("cd", 32), Name: "talk.mp3", Kind: ports.AttachmentAudio, Duration: 3*time.Minute + 5*time.Second}}
 	raw, err := encodeParts(want)
 	if err != nil {
 		t.Fatal(err)

@@ -118,6 +118,10 @@ type AttachmentPart struct {
 	MediaType string // detected from the content, never from the name
 	Size      int64  // in bytes
 	Kind      AttachmentKind
+	// Pages is the page count of a document; zero: unknown.
+	Pages int
+	// Duration is the length of an audio or video file; zero: unknown.
+	Duration time.Duration
 }
 
 // AttachmentKind is the family of an attachment, derived from its media type.

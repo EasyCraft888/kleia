@@ -83,7 +83,14 @@ func run() error {
 	// startup, the blobs no message references are swept; at quit, those
 	// registered and never sent are deleted.
 	blobs := attachmentfs.New(dirs.Attachments)
-	attachments := attachment.NewKeeper(store, blobs, func() ports.AttachmentLimits { return config.Current().Attachments })
+	// The copies of the attachments the user opens (E17-7): those a crashed
+	// session left are swept, one goes with its blob, all at quit.
+	copies := wails.NewAttachmentCopies("")
+	if err := copies.Sweep(); err != nil {
+		log.Printf("attachment copies sweep: %v", err)
+	}
+	attachments := attachment.NewKeeper(store, blobs, func() ports.AttachmentLimits { return config.Current().Attachments },
+		attachment.WithOnDelete(copies.Forget))
 	if err := attachments.Sweep(ctx, time.Now(), attachment.SweepGrace); err != nil {
 		log.Printf("attachments sweep: %v", err)
 	}
@@ -94,6 +101,9 @@ func run() error {
 		OnShutdown: func() {
 			if err := attachments.Discard(context.WithoutCancel(ctx)); err != nil {
 				log.Printf("attachments: %v", err)
+			}
+			if err := copies.Remove(); err != nil {
+				log.Printf("attachment copies: %v", err)
 			}
 		},
 	})
@@ -210,9 +220,11 @@ func run() error {
 	desktop.Bind(wails.Services{
 		Preferences:   wails.NewPreferencesService(config),
 		Conversations: wails.NewConversationService(store, desktop.Emit),
-		Chat:          wails.NewChatService(sessions, store, attachments, dirs.Protected(), config.Current, wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData)),
-		Models:        wails.NewModelService(sessions, models, tracker, config.Current),
-		Costs:         wails.NewCostService(tracker, store, config.Current),
+		Chat: wails.NewChatService(sessions, store, attachments, dirs.Protected(), config.Current,
+			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithBlobs(blobs),
+			wails.WithOpener(desktop.FileOpener(), copies), wails.WithSaveDialog(desktop.SaveDialog())),
+		Models: wails.NewModelService(sessions, models, tracker, config.Current),
+		Costs:  wails.NewCostService(tracker, store, config.Current),
 		// The preview of a file the user clicks: same folder rules as the
 		// module, outside the agent loop.
 		Files: wails.NewFilesService(filesDeps),

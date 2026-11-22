@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -143,5 +144,31 @@ func TestList(t *testing.T) {
 	cancel()
 	if _, err := s.List(cancelled); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled: %v", err)
+	}
+}
+
+func TestHas(t *testing.T) {
+	s := attachmentfs.New(filepath.Join(t.TempDir(), "attachments"))
+	ctx := context.Background()
+	id, err := s.Put(ctx, []byte("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		id   string
+		want bool
+	}{{id, true}, {strings.Repeat("0", 64), false}, {"../../config.yaml", false}} {
+		if got, err := s.Has(ctx, c.id); err != nil || got != c.want {
+			t.Errorf("Has(%s) = %v, %v", c.id, got, err)
+		}
+	}
+	_ = s.Delete(ctx, id)
+	if got, _ := s.Has(ctx, id); got {
+		t.Error("deleted blob still there")
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := s.Has(cancelled, id); err == nil {
+		t.Error("cancelled context")
 	}
 }

@@ -57,6 +57,23 @@ cannot see images, or "This file type can't be sent yet" for a kind of file
 Kleia cannot give a model yet. **Send** stays disabled until you remove that
 file or choose another model.
 
+Once sent, a message shows its attachments above its text. Images appear as
+thumbnails: click one (or reach it with Tab and press Enter) to see the full
+image, with its name; **Previous image** and **Next image**, or the Left and
+Right arrow keys, go through the images of the same message, and Esc closes
+the view without stopping the assistant. Other files appear as cards, with
+the icon of their kind, their name, their size, and their page count or
+duration when Kleia knows it. **Open** opens a copy of the file, under its
+original name, in the application your system uses for that kind of file;
+the copies are deleted when you quit Kleia. When a file's name does not
+match its content (a text file named `run.command`, for example), Kleia
+adds the right extension (`run.command.txt`), so opening a file never runs
+it as a program. **Save as…** asks where to save
+the file, with its original name proposed; Kleia never saves into its own
+folders. The attachments are shown again when you reopen the conversation;
+one whose file Kleia no longer has reads "File no longer available", and
+cannot be opened or saved.
+
 While the assistant works, the bar under the field shows its current step
 (for example "Step 2 · drafting") and a **Stop** button: click it or press
 Esc to stop at once. What was already written is kept.

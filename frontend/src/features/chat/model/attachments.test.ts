@@ -20,8 +20,8 @@ const api = vi.hoisted(() => {
 
 vi.mock('../api/chat', () => api)
 
-const image: Attachment = { id: 'i', name: 'a.png', mediaType: 'image/png', size: 3, kind: 'image' }
-const text: Attachment = { id: 't', name: 'n.md', mediaType: 'text/plain', size: 3, kind: 'text' }
+const image: Attachment = { id: 'i', name: 'a.png', mediaType: 'image/png', size: 3, kind: 'image', available: true }
+const text: Attachment = { id: 't', name: 'n.md', mediaType: 'text/plain', size: 3, kind: 'text', available: true }
 
 describe('chip warnings', () => {
   it('flags a kind Kleia cannot send yet, then a kind the model cannot read', () => {

@@ -39,6 +39,12 @@ export interface Attachment {
   mediaType: string
   size: number
   kind: AttachmentKind
+  /** False when its bytes are no longer stored (E17-7). */
+  available: boolean
+  /** Page count of a document, when known. */
+  pages?: number
+  /** Length of an audio or video file, in seconds, when known. */
+  durationSeconds?: number
 }
 
 export interface Turn {
@@ -130,10 +136,25 @@ export function fromState(state: ChatState): Thread {
 
 const KINDS: readonly AttachmentKind[] = ['image', 'text', 'pdf', 'office', 'audio', 'video']
 
+function positive(n: unknown): number | undefined {
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : undefined
+}
+
 export function toAttachment(a: AttachmentInfo): Attachment {
   // An unknown kind (a newer backend) shows as a plain file.
   const kind = KINDS.find((k) => k === a.kind) ?? 'text'
-  return { id: a.id, name: a.name, mediaType: a.mediaType, size: a.size, kind }
+  // Only an explicit false is a missing blob: a registered attachment is there.
+  const available = (a.available as unknown) !== false
+  const out: Attachment = { id: a.id, name: a.name, mediaType: a.mediaType, size: a.size, kind, available }
+  const pages = positive(a.pages)
+  if (pages !== undefined) {
+    out.pages = Math.round(pages)
+  }
+  const duration = positive(a.durationSeconds)
+  if (duration !== undefined) {
+    out.durationSeconds = duration
+  }
+  return out
 }
 
 function params(raw: Record<string, string | undefined> | null | undefined): Record<string, string> {

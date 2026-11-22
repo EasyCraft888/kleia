@@ -83,8 +83,8 @@ describe('thread', () => {
   })
 
   it('carries the attachments of a reopened conversation, in order (E17-2)', () => {
-    const pdf = { id: 'p', name: 'report.pdf', mediaType: 'application/pdf', size: 1200, kind: 'pdf' }
-    const png = { id: 'i', name: 'photo.png', mediaType: 'image/png', size: 300, kind: 'image' }
+    const pdf = { id: 'p', name: 'report.pdf', mediaType: 'application/pdf', size: 1200, kind: 'pdf', available: true }
+    const png = { id: 'i', name: 'photo.png', mediaType: 'image/png', size: 300, kind: 'image', available: true }
     const t = fromState({
       id: 'c',
       title: 'report.pdf',
@@ -105,7 +105,7 @@ describe('thread', () => {
   })
 
   it('keeps the attachments of a message being sent', () => {
-    const png = { id: 'i', name: 'photo.png', mediaType: 'image/png', size: 300, kind: 'image' as const }
+    const png = { id: 'i', name: 'photo.png', mediaType: 'image/png', size: 300, kind: 'image' as const, available: true }
     expect(sent(EMPTY, '', new Date(), [png]).turns[0]?.attachments).toEqual([png])
     expect(sent(EMPTY, 'hi', new Date()).turns[0]?.attachments).toBeUndefined()
   })
@@ -117,8 +117,32 @@ describe('thread', () => {
       tainted: false,
       running: false,
       currency: 'EUR',
-      messages: [{ role: 'user', text: '', attachments: [{ id: 'x', name: 'x.3d', mediaType: 'model/3d', size: 1, kind: 'model' }] }],
+      messages: [{ role: 'user', text: '', attachments: [{ id: 'x', name: 'x.3d', mediaType: 'model/3d', size: 1, kind: 'model', available: true }] }],
     })
     expect(t.turns[0]?.attachments?.[0]?.kind).toBe('text')
+  })
+
+  it('tells a missing blob, and the page count and duration when known (E17-7)', () => {
+    const t = fromState({
+      id: 'c',
+      title: '',
+      tainted: false,
+      running: false,
+      currency: 'EUR',
+      messages: [
+        {
+          role: 'user',
+          text: '',
+          attachments: [
+            { id: 'p', name: 'r.pdf', mediaType: 'application/pdf', size: 1, kind: 'pdf', available: false, pages: 12 },
+            { id: 'a', name: 't.mp3', mediaType: 'audio/mpeg', size: 1, kind: 'audio', available: true, durationSeconds: 65.5, pages: 0 },
+          ],
+        },
+      ],
+    })
+    expect(t.turns[0]?.attachments).toEqual([
+      { id: 'p', name: 'r.pdf', mediaType: 'application/pdf', size: 1, kind: 'pdf', available: false, pages: 12 },
+      { id: 'a', name: 't.mp3', mediaType: 'audio/mpeg', size: 1, kind: 'audio', available: true, durationSeconds: 65.5 },
+    ])
   })
 })

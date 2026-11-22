@@ -157,6 +157,15 @@ const (
 	// earlier attachments ({names}, comma-separated file names) are no
 	// longer stored; the model is told they are no longer available.
 	AttachmentMissingOmitted Code = "attachment.missing_omitted"
+	// AttachmentOpenFailed: the copy of the attachment {name} could not be
+	// written or opened with the system's default application.
+	AttachmentOpenFailed Code = "attachment.open_failed"
+	// AttachmentSaveFailed: the attachment {name} could not be written where
+	// the user chose to save it.
+	AttachmentSaveFailed Code = "attachment.save_failed"
+	// AttachmentSaveProtected: the user chose to save the attachment {name}
+	// in one of Kleia's own folders.
+	AttachmentSaveProtected Code = "attachment.save_protected"
 )
 
 // Catalogue returns every code, sorted.
@@ -175,6 +184,7 @@ func Catalogue() []Code {
 		AttachmentTooLarge, AttachmentTooMany, AttachmentMessageTooLarge, AttachmentUnsupportedType,
 		AttachmentNotFound, AttachmentKindNotSupported, AttachmentIsDirectory, AttachmentUnreadable,
 		AttachmentUnsupportedByModel, AttachmentImagesOmitted, AttachmentMissingOmitted,
+		AttachmentOpenFailed, AttachmentSaveFailed, AttachmentSaveProtected,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

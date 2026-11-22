@@ -37,6 +37,22 @@ export async function pickFiles(batch: string, accepted: string[]): Promise<Atta
   return (await ChatService.PickFiles(batch, accepted)) ?? []
 }
 
+/**
+ * Opens a copy of an attachment, under its original name, with the system's
+ * default application (E17-7).
+ */
+export async function openAttachment(conversationId: string, id: string): Promise<void> {
+  await ChatService.OpenAttachment(conversationId, id)
+}
+
+/**
+ * Asks where to save an attachment of the conversation, in the native
+ * dialog, and writes it there; cancelled: nothing.
+ */
+export async function saveAttachment(conversationId: string, id: string): Promise<void> {
+  await ChatService.SaveAttachment(conversationId, id)
+}
+
 /** Frees an attachment removed from the composer before sending: its bytes are deleted. */
 export async function removeAttachment(id: string): Promise<void> {
   await ChatService.RemoveAttachment(id)

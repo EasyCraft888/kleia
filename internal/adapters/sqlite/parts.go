@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -26,6 +27,9 @@ type storedPart struct {
 	Raw       json.RawMessage `json:"raw,omitempty"`
 	Size      int64           `json:"size,omitempty"`
 	Kind      string          `json:"kind,omitempty"`
+	Pages     int             `json:"pages,omitempty"`
+	// DurationMs is the length of an audio or video attachment.
+	DurationMs int64 `json:"durationMs,omitempty"`
 }
 
 const (
@@ -55,7 +59,7 @@ func encodeParts(parts []ports.Part) ([]byte, error) {
 		case ports.ProviderPart:
 			out = append(out, storedPart{Type: partProvider, Provider: p.Provider, Raw: p.Data})
 		case ports.AttachmentPart:
-			out = append(out, storedPart{Type: partAttachment, ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: string(p.Kind)})
+			out = append(out, storedAttachment(p))
 		default:
 			return nil, fmt.Errorf("partie de message inconnue : %T", p)
 		}
@@ -86,7 +90,7 @@ func decodeParts(data []byte) ([]ports.Part, error) {
 		case partProvider:
 			parts = append(parts, ports.ProviderPart{Provider: p.Provider, Data: p.Raw})
 		case partAttachment:
-			parts = append(parts, ports.AttachmentPart{ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: ports.AttachmentKind(p.Kind)})
+			parts = append(parts, p.attachment())
 		default:
 			return nil, fmt.Errorf("partie de message inconnue : %q", p.Type)
 		}
@@ -114,4 +118,18 @@ func searchableText(m ports.Message) string {
 		b.WriteString(s)
 	}
 	return b.String()
+}
+
+func storedAttachment(p ports.AttachmentPart) storedPart {
+	return storedPart{
+		Type: partAttachment, ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: string(p.Kind),
+		Pages: p.Pages, DurationMs: p.Duration.Milliseconds(),
+	}
+}
+
+func (p storedPart) attachment() ports.AttachmentPart {
+	return ports.AttachmentPart{
+		ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: ports.AttachmentKind(p.Kind),
+		Pages: p.Pages, Duration: time.Duration(p.DurationMs) * time.Millisecond,
+	}
 }

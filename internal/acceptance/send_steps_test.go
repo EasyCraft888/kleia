@@ -77,6 +77,15 @@ type sendWorld struct {
 
 	picker  scriptedPicker // the native file dialog (E17-4)
 	picking []wails.Picking
+
+	// Open and Save as (E17-7).
+	opener    recordingOpener
+	saver     scriptedSaveDialog
+	temp      string // the system's temporary folder
+	copies    *wails.AttachmentCopies
+	target    string // the id an action is on
+	actionErr error
+	stale     string // copies folder of an earlier session
 }
 
 func newSendWorld(ctx context.Context) (*sendWorld, error) {
@@ -89,14 +98,17 @@ func newSendWorld(ctx context.Context) (*sendWorld, error) {
 		return nil, err
 	}
 	w := &sendWorld{
-		root: root, disk: filepath.Join(root, "disk"), dirs: appdirs.In(filepath.Join(root, appdirs.Name)),
+		root: root, disk: filepath.Join(root, "disk"), dirs: appdirs.In(filepath.Join(root, appdirs.Name)), temp: filepath.Join(root, "tmp"),
 		llm:      llmtest.New(),
 		contents: map[string][]byte{}, registered: map[string]wails.AttachmentInfo{}, strays: map[string]string{},
 		changed: make(chan ports.ConversationID, 16),
 	}
-	if err := os.MkdirAll(w.disk, 0o700); err != nil {
-		return nil, err
+	for _, dir := range []string{w.disk, w.temp} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
 	}
+	w.copies = wails.NewAttachmentCopies(w.temp)
 	if err := w.start(ctx); err != nil {
 		return nil, err
 	}
@@ -114,7 +126,7 @@ func (w *sendWorld) start(ctx context.Context) error {
 		return err
 	}
 	w.db, w.blobs = db, attachmentfs.New(w.dirs.Attachments)
-	w.keeper = attachment.NewKeeper(db, w.blobs, func() ports.AttachmentLimits { return w.limits })
+	w.keeper = attachment.NewKeeper(db, w.blobs, func() ports.AttachmentLimits { return w.limits }, attachment.WithOnDelete(w.copies.Forget))
 	w.manager = nil
 	return nil
 }
@@ -143,7 +155,8 @@ func (w *sendWorld) services() error {
 	}
 	w.manager = m
 	w.chat = wails.NewChatService(m, w.db, w.keeper, w.dirs.Protected(), func() ports.Settings { return ports.Settings{Attachments: w.limits} },
-		wails.WithFilePicker(&w.picker, w.emitted))
+		wails.WithFilePicker(&w.picker, w.emitted), wails.WithBlobs(w.blobs),
+		wails.WithOpener(&w.opener, w.copies), wails.WithSaveDialog(&w.saver))
 	return nil
 }
 
@@ -666,7 +679,7 @@ func initSend(sc *godog.ScenarioContext) {
 	sc.Step(`^the user's turn "([^"]*)" shows the attachment "([^"]+)" of kind "([^"]+)", media type "([^"]+)", with its size and id$`,
 		func(text, name, kind, mediaType string) error {
 			data := w.contents[name]
-			want := wails.AttachmentInfo{ID: sha(data), Name: name, MediaType: mediaType, Size: int64(len(data)), Kind: kind}
+			want := wails.AttachmentInfo{ID: sha(data), Name: name, MediaType: mediaType, Size: int64(len(data)), Kind: kind, Available: true}
 			for _, m := range w.opened.Messages {
 				if m.Role == "user" && m.Text == text && len(m.Attachments) == 1 && m.Attachments[0] == want {
 					return nil
@@ -729,12 +742,20 @@ func initSend(sc *godog.ScenarioContext) {
 
 	// The life of the blobs.
 	sc.Step(`^the app quits$`, func(ctx context.Context) error {
-		return w.keeper.Discard(ctx)
+		if err := w.keeper.Discard(ctx); err != nil {
+			return err
+		}
+		return w.copies.Remove()
 	})
 	sc.Step(`^the attachments folder holds an unreferenced blob stored (.+ ago)$`, func(ctx context.Context, age string) error {
 		return w.stray(ctx, age)
 	})
 	sc.Step(`^Kleia starts again$`, func(ctx context.Context) error {
+		// A new session, as cmd/assistant starts one.
+		w.copies = wails.NewAttachmentCopies(w.temp)
+		if err := w.copies.Sweep(); err != nil {
+			return err
+		}
 		if err := w.restart(ctx); err != nil {
 			return err
 		}
@@ -764,4 +785,5 @@ func initSend(sc *godog.ScenarioContext) {
 		return w.blobs.Delete(ctx, w.registered[name].ID)
 	})
 	pickSteps(sc, func() *sendWorld { return w })
+	threadSteps(sc, func() *sendWorld { return w })
 }

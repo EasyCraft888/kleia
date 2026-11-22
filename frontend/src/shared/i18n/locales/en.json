@@ -96,7 +96,10 @@
       "unreadable": "“{{name}}” can’t be read. Check that the file still exists and that Kleia may open it.",
       "unsupported_by_model": "{{model}} can’t read this attachment ({{kind}}). Choose a model that reads it, or remove it. Nothing was sent.",
       "images_omitted": "{{model}} can’t read images: the earlier images of this conversation reach it as their file name only.",
-      "missing_omitted": "Some earlier attachments of this conversation are no longer stored ({{names}}): the model is told they are no longer available."
+      "missing_omitted": "Some earlier attachments of this conversation are no longer stored ({{names}}): the model is told they are no longer available.",
+      "open_failed": "“{{name}}” couldn’t be opened. Check that an application on this computer opens this kind of file.",
+      "save_failed": "“{{name}}” couldn’t be saved there. Choose another folder, or check that it is writable.",
+      "save_protected": "Kleia can't save into its own folders. Choose another folder."
     }
   },
   "shell": {
@@ -193,7 +196,24 @@
       "modelCannotRead": {
         "image": "This model can't read images"
       },
-      "blocked": "Remove the flagged files or choose another model to send."
+      "blocked": "Remove the flagged files or choose another model to send.",
+      "images": "Images",
+      "files": "Files",
+      "openImage": "Open image {{name}}",
+      "open": "Open",
+      "saveAs": "Save as…",
+      "unavailable": "File no longer available",
+      "pages_one": "{{count}} page",
+      "pages_other": "{{count}} pages",
+      "openFile": "Open {{name}}",
+      "saveFile": "Save as… {{name}}",
+      "lightbox": {
+        "close": "Close",
+        "previous": "Previous image",
+        "next": "Next image",
+        "position": "{{n}} of {{total}}",
+        "announce": "{{name}}, {{n}} of {{total}}"
+      }
     }
   },
   "attachmentKinds": {

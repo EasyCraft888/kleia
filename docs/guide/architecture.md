@@ -326,6 +326,60 @@ anything but an image, `Content-Security-Policy: default-src 'none';
 sandbox`. Anything but a well-formed id of a stored blob is a 404; an id is
 never a path.
 
+### Attachments in the thread
+
+`Open` tells, per attachment, whether its bytes are still stored
+(`AttachmentInfo.available`, one `AttachmentStore.Has` per distinct id; a
+check that fails leaves it available, its action reports the failure). A
+part may carry `Pages` and `Duration` (stored as `pages` / `durationMs`;
+`AttachmentInfo.pages` / `durationSeconds`), shown when known; E17-10 fills
+`Pages`. In the frontend, `UserTurn` shows the attachments above the text
+(`TurnAttachments`): the images as a grid of lazy thumbnails from the asset
+route that open `AttachmentLightbox` (the shared `Dialog`; previous / next,
+Left / Right), the other files as cards. The chat's Esc-to-stop ignores a
+key pressed while a dialog is open, so Esc only closes the lightbox. A
+missing blob, or a thumbnail whose image fails to load, reads "File no
+longer available".
+
+A card's actions are the user's own, not tool calls: they go neither
+through the security core nor to the journal, as attaching does not.
+`ChatService.OpenAttachment(conversationID, id)` and
+`SaveAttachment(conversationID, id)` look the id up in that conversation
+(`ConversationStore.Load`, the latest message holding it), else among the
+attachments registered for the message being written (`Keeper.Held`, the
+composer); an id of another conversation, or whose blob is gone, is
+`attachment.not_found` (`id`).
+
+The name of a copy is `wails.SafeFileName(name, mediaType)`: last element
+only, no control or format character (bidi override, zero-width, BOM), no
+reserved character, no leading dot, not a Windows device name (also before
+the first dot), at most 120 bytes. Its extension is kept only when it is one
+of the detected media type's (an allowlist: documents and source code that
+open in an editor for text, `.png`, `.pdf`, the OOXML and ODF ones…);
+otherwise the type's own is appended, so a text file named `run.command`
+is copied as `run.command.txt` and opening it never runs a script. Save as
+proposes the same name.
+
+`OpenAttachment` writes the copy, mode 0600, to `wails.AttachmentCopies`
+(one folder per session, `os.MkdirTemp` under the system's temporary
+folder, a subfolder per id) and opens it with the default application
+(`wails.FileOpener`, Wails' `Browser.OpenFile` through
+`Desktop.FileOpener()`); a failure is `attachment.open_failed` (`name`). A
+copy goes with its blob: the Keeper tells each blob it deletes
+(`attachment.WithOnDelete`, a callback wired in `cmd/assistant` to
+`AttachmentCopies.Forget`), whichever path deletes it (a removed chip, a
+deleted conversation, the startup sweep). The copies folder is removed at
+quit (`OnShutdown`), and `AttachmentCopies.Sweep` removes at startup the
+`kleia-attachments-*` folders a crashed session left.
+
+`SaveAttachment` opens the native save dialog from Go (`wails.SaveDialog`,
+`Desktop.SaveDialog()`) with the safe name proposed, then writes the bytes
+atomically where the user chose, with the mode of the file it replaces or
+0644; a cancelled dialog does nothing. The user chose the place, so the
+allowed folders of the files module do not apply, but Kleia's protected
+zones do (`attachment.save_protected`, `name`); a failed write is
+`attachment.save_failed` (`name`).
+
 ### What the model reads natively
 
 `ports.Capabilities` says which attachment kinds a model reads natively

@@ -79,7 +79,7 @@ export function ChatView({
           {thread.turns.length === 0 && <p className="text-muted-foreground">{t('shell.emptyConversation')}</p>}
           {thread.turns.map((turn, i) =>
             turn.role === 'user' ? (
-              <UserTurn key={i} turn={turn} />
+              <UserTurn key={i} turn={turn} conversationId={conversationId ?? ''} />
             ) : (
               <AssistantTurn
                 key={i}

@@ -213,3 +213,25 @@ func (p dialogPicker) PickFiles(context.Context) ([]string, error) {
 	}
 	return paths, nil
 }
+
+// FileOpener returns the system's default application, through Wails
+// (open on macOS, xdg-open on Linux, the shell on Windows).
+func (d *Desktop) FileOpener() FileOpener { return d.app.Browser }
+
+// SaveDialog returns the native dialog where the user chooses where to save
+// an attachment, over the main window.
+func (d *Desktop) SaveDialog() SaveDialog { return dialogSaver{d} }
+
+type dialogSaver struct{ d *Desktop }
+
+func (s dialogSaver) SaveFile(_ context.Context, name string) (string, error) {
+	path, err := s.d.app.Dialog.SaveFile().
+		SetFilename(name).
+		CanCreateDirectories(true).
+		AttachToWindow(s.d.window).
+		PromptForSingleSelection()
+	if err != nil {
+		return "", fmt.Errorf("save dialog: %w", err)
+	}
+	return path, nil
+}

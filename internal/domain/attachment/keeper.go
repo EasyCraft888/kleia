@@ -29,8 +29,21 @@ type Keeper struct {
 	blobs  ports.AttachmentStore
 	limits func() ports.AttachmentLimits
 
+	// onDelete is told each blob deleted (the copies of the interface).
+	onDelete func(id string)
+
 	mu   sync.Mutex
 	held map[string]*holding
+}
+
+// KeeperOption completes a Keeper.
+type KeeperOption func(*Keeper)
+
+// WithOnDelete calls fn with the id of each blob the Keeper deletes, under
+// its lock: what was derived from the blob (a copy the user opened) goes
+// with it. fn must not call the Keeper.
+func WithOnDelete(fn func(id string)) KeeperOption {
+	return func(k *Keeper) { k.onDelete = fn }
 }
 
 // holding is a registered attachment: refs registrations not sent yet, of
@@ -43,11 +56,15 @@ type holding struct {
 
 // NewKeeper returns a Keeper; limits gives the current attachment limits
 // (nil: the defaults).
-func NewKeeper(convs ports.ConversationStore, blobs ports.AttachmentStore, limits func() ports.AttachmentLimits) *Keeper {
+func NewKeeper(convs ports.ConversationStore, blobs ports.AttachmentStore, limits func() ports.AttachmentLimits, opts ...KeeperOption) *Keeper {
 	if limits == nil {
 		limits = DefaultLimits
 	}
-	return &Keeper{convs: convs, blobs: blobs, limits: limits, held: map[string]*holding{}}
+	k := &Keeper{convs: convs, blobs: blobs, limits: limits, held: map[string]*holding{}}
+	for _, opt := range opts {
+		opt(k)
+	}
+	return k
 }
 
 // Register checks and stores the files the user attaches (Add, the files of
@@ -260,6 +277,10 @@ func (k *Keeper) delete(ctx context.Context, ids []string) error {
 	for _, blob := range ids {
 		if err := k.blobs.Delete(ctx, blob); err != nil {
 			errs = append(errs, fmt.Errorf("attachment %s: %w", blob, err))
+			continue
+		}
+		if k.onDelete != nil {
+			k.onDelete(blob)
 		}
 	}
 	if len(errs) > 0 {

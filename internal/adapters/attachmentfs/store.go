@@ -89,6 +89,26 @@ func (s *Store) Get(ctx context.Context, id string) ([]byte, error) {
 	return data, nil
 }
 
+// Has implements ports.AttachmentStore: one Stat, the bytes are not read.
+// A malformed id is not stored.
+func (s *Store) Has(ctx context.Context, id string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, fmt.Errorf("attachmentfs: %w", err)
+	}
+	path, err := s.path(id)
+	if err != nil {
+		return false, nil //nolint:nilerr // a malformed id names no blob
+	}
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("attachmentfs: %w", err)
+	}
+	return info.Mode().IsRegular(), nil
+}
+
 // Delete implements ports.AttachmentStore. A missing blob is not an error.
 func (s *Store) Delete(ctx context.Context, id string) error {
 	if err := ctx.Err(); err != nil {

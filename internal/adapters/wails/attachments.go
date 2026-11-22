@@ -24,6 +24,13 @@ type AttachmentInfo struct {
 	MediaType string `json:"mediaType"`
 	Size      int64  `json:"size"`
 	Kind      string `json:"kind"` // image, text, pdf, office, audio, video
+	// Available: the bytes are stored. A registered attachment is; one of an
+	// opened conversation whose blob is gone is not (E17-7).
+	Available bool `json:"available"`
+	// Pages is the page count of a document, when known.
+	Pages int `json:"pages,omitempty"`
+	// DurationSeconds is the length of an audio or video file, when known.
+	DurationSeconds float64 `json:"durationSeconds,omitempty"`
 }
 
 // Registrar registers the attachments of a message to come, gives the
@@ -43,7 +50,10 @@ var pastedExtensions = map[string]string{
 }
 
 func attachmentInfo(p ports.AttachmentPart) AttachmentInfo {
-	return AttachmentInfo{ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: string(p.Kind)}
+	return AttachmentInfo{
+		ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: string(p.Kind), Available: true,
+		Pages: p.Pages, DurationSeconds: p.Duration.Seconds(),
+	}
 }
 
 func attachmentInfos(parts []ports.AttachmentPart) []AttachmentInfo {

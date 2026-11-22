@@ -96,7 +96,10 @@
       "unreadable": "« {{name}} » ne peut pas être lu. Vérifiez que le fichier existe toujours et que Kleia peut l’ouvrir.",
       "unsupported_by_model": "{{model}} ne sait pas lire cette pièce jointe ({{kind}}). Choisissez un modèle qui la lit, ou retirez-la. Rien n’a été envoyé.",
       "images_omitted": "{{model}} ne sait pas lire les images : les images précédentes de cette conversation ne lui parviennent que par leur nom de fichier.",
-      "missing_omitted": "Des pièces jointes précédentes de cette conversation ne sont plus enregistrées ({{names}}) : le modèle est prévenu qu’elles ne sont plus disponibles."
+      "missing_omitted": "Des pièces jointes précédentes de cette conversation ne sont plus enregistrées ({{names}}) : le modèle est prévenu qu’elles ne sont plus disponibles.",
+      "open_failed": "« {{name}} » n’a pas pu être ouvert. Vérifiez qu’une application de cet ordinateur ouvre ce type de fichier.",
+      "save_failed": "« {{name}} » n’a pas pu être enregistré à cet endroit. Choisissez un autre dossier, ou vérifiez qu’il est accessible en écriture.",
+      "save_protected": "Kleia ne peut pas enregistrer dans ses propres dossiers. Choisissez un autre dossier."
     }
   },
   "shell": {
@@ -193,7 +196,24 @@
       "modelCannotRead": {
         "image": "Ce modèle ne lit pas les images"
       },
-      "blocked": "Retirez les fichiers signalés ou choisissez un autre modèle pour envoyer."
+      "blocked": "Retirez les fichiers signalés ou choisissez un autre modèle pour envoyer.",
+      "images": "Images",
+      "files": "Fichiers",
+      "openImage": "Ouvrir l’image {{name}}",
+      "open": "Ouvrir",
+      "saveAs": "Enregistrer sous…",
+      "unavailable": "Fichier indisponible",
+      "pages_one": "{{count}} page",
+      "pages_other": "{{count}} pages",
+      "openFile": "Ouvrir {{name}}",
+      "saveFile": "Enregistrer sous… {{name}}",
+      "lightbox": {
+        "close": "Fermer",
+        "previous": "Image précédente",
+        "next": "Image suivante",
+        "position": "{{n}} sur {{total}}",
+        "announce": "{{name}}, {{n}} sur {{total}}"
+      }
     }
   },
   "attachmentKinds": {

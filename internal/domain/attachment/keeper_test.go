@@ -43,6 +43,13 @@ func (m *lockedBlobs) Get(_ context.Context, id string) ([]byte, error) {
 	return b, nil
 }
 
+func (m *lockedBlobs) Has(_ context.Context, id string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.blobs[id]
+	return ok, nil
+}
+
 func (m *lockedBlobs) Delete(_ context.Context, id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -388,5 +395,37 @@ func TestUnregisterWhileClaimed(t *testing.T) {
 	k.Release(ctx, []string{"b"}, false)
 	if !blobs.has("b") {
 		t.Error("deleted without knowing the references")
+	}
+}
+
+// Each blob the Keeper deletes is told, whichever path deletes it: the
+// removal of a chip, a deleted conversation, the startup sweep.
+func TestOnDelete(t *testing.T) {
+	ctx := context.Background()
+	convs, blobs := newMemConvs(), newLockedBlobs(time.Now().Add(-2*time.Hour))
+	var deleted []string
+	k := attachment.NewKeeper(convs, blobs, nil, attachment.WithOnDelete(func(id string) { deleted = append(deleted, id) }))
+	for _, f := range []attachment.File{text("chip.txt", "chip"), text("conv.txt", "conv")} {
+		if _, err := k.Register(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := k.Unregister(ctx, "chip"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Claim([]string{"conv"}); err != nil {
+		t.Fatal(err)
+	}
+	convs.save("A", "conv")
+	k.Release(ctx, []string{"conv"}, true)
+	if err := k.DeleteConversation(ctx, "A"); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = blobs.Put(ctx, []byte("stray"))
+	if err := k.Sweep(ctx, time.Now(), attachment.SweepGrace); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(deleted, []string{"chip", "conv", "stray"}) {
+		t.Errorf("deleted %v", deleted)
 	}
 }

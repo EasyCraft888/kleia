@@ -74,6 +74,10 @@ type ChatService struct {
 	settings    func() ports.Settings
 	picker      FilePicker
 	emit        func(name string, data any)
+	blobs       AttachmentBlobs
+	opener      FileOpener
+	copies      *AttachmentCopies
+	saveDialog  SaveDialog
 }
 
 // ChatOption completes a ChatService.
@@ -106,15 +110,18 @@ func (s *ChatService) currency() string {
 	return DefaultCurrency
 }
 
-// Open returns a conversation with its messages.
+// Open returns a conversation with its messages; each attachment says
+// whether its bytes are still stored.
 func (s *ChatService) Open(ctx context.Context, id string) (ChatState, error) {
 	c, err := s.store.Load(ctx, ports.ConversationID(id))
 	if err != nil {
 		return ChatState{}, fail(withID(err, id))
 	}
+	msgs := Transcript(c.Messages)
+	s.markAvailable(ctx, msgs)
 	return ChatState{
 		ID: id, Title: c.Title, Tainted: c.Contaminated, Running: s.sessions.Running(c.ID),
-		Provider: c.Provider, Model: c.Model, Messages: Transcript(c.Messages), Currency: s.currency(),
+		Provider: c.Provider, Model: c.Model, Messages: msgs, Currency: s.currency(),
 	}, nil
 }
 

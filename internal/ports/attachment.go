@@ -15,6 +15,8 @@ type AttachmentStore interface {
 	// Get returns the bytes of a blob; ErrAttachmentNotFound if there is
 	// none with that id.
 	Get(ctx context.Context, id string) ([]byte, error)
+	// Has tells whether a blob is stored, without reading it.
+	Has(ctx context.Context, id string) (bool, error)
 	// Delete removes a blob; deleting a missing blob is not an error.
 	Delete(ctx context.Context, id string) error
 	// List returns every stored blob, in no particular order (the sweep of

@@ -1,16 +1,4 @@
-import {
-  CircleAlert,
-  File,
-  FileAudio,
-  FileImage,
-  FileText,
-  FileType2,
-  FileVideo,
-  LoaderCircle,
-  TriangleAlert,
-  X,
-  type LucideIcon,
-} from 'lucide-react'
+import { CircleAlert, LoaderCircle, TriangleAlert, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
@@ -20,19 +8,11 @@ import { truncateMiddle } from '@/shared/lib/text'
 import { Button } from '@/shared/ui/button'
 import { attachmentUrl } from '../api/chat'
 import { chipWarning, type Chip, type ChipWarning } from '../model/attachments'
-import type { Attachment, AttachmentKind } from '../model/thread'
+import type { Attachment } from '../model/thread'
+import { KIND_ICONS } from './kindIcons'
 
 /** Longest file name shown in a chip, cut in the middle. */
 const NAME_MAX = 28
-
-const KIND_ICONS: Record<AttachmentKind, LucideIcon> = {
-  image: FileImage,
-  text: FileText,
-  pdf: FileType2,
-  office: File,
-  audio: FileAudio,
-  video: FileVideo,
-}
 
 function Preview({ attachment }: { attachment: Attachment }) {
   if (attachment.kind === 'image') {

@@ -34,6 +34,11 @@ func (m *memBlobs) Get(_ context.Context, id string) ([]byte, error) {
 	return b, nil
 }
 
+func (m *memBlobs) Has(_ context.Context, id string) (bool, error) {
+	_, ok := m.blobs[id]
+	return ok, nil
+}
+
 func (m *memBlobs) List(context.Context) ([]ports.StoredBlob, error) {
 	var out []ports.StoredBlob
 	for id := range m.blobs {
