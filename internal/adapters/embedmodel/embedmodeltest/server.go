@@ -1,6 +1,6 @@
 // Package embedmodeltest serves a model file over HTTP for the tests: Range
-// requests, an interruption after a number of bytes, a server that ignores
-// ranges, and the requests it received.
+// requests, an interruption after a number of bytes, a stall, a server that
+// ignores ranges, and the requests it received.
 package embedmodeltest
 
 import (
@@ -23,6 +23,8 @@ type Server struct {
 
 	mu          sync.Mutex
 	cutAfter    int64 // > 0: the next response stops after this many bytes
+	stallAfter  int64 // > 0: the next response stalls after this many bytes
+	resume      chan struct{}
 	ignoreRange bool
 	status      int
 	ranges      []string // the Range header of each request, "" for none
@@ -52,6 +54,31 @@ func (s *Server) CutAfter(n int64) {
 	s.cutAfter = n
 }
 
+// StallAfter makes the next response send n bytes, then nothing until
+// Resume, or until the client leaves.
+func (s *Server) StallAfter(n int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stallAfter = n
+	s.resume = make(chan struct{})
+}
+
+// Resume lets a stalled response send the rest of the file.
+func (s *Server) Resume() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.resume != nil {
+		close(s.resume)
+		s.resume = nil
+	}
+}
+
+// Close resumes a stalled response, then stops the server.
+func (s *Server) Close() {
+	s.Resume()
+	s.Server.Close()
+}
+
 // IgnoreRange makes the server answer every request with the whole file.
 func (s *Server) IgnoreRange() {
 	s.mu.Lock()
@@ -77,7 +104,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.ranges = append(s.ranges, r.Header.Get("Range"))
 	cut, ignore, status := s.cutAfter, s.ignoreRange, s.status
-	s.cutAfter = 0
+	stall, resume := s.stallAfter, s.resume
+	s.cutAfter, s.stallAfter = 0, 0
 	s.mu.Unlock()
 	if status != 0 {
 		http.Error(w, http.StatusText(status), status)
@@ -94,6 +122,20 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			f.Flush()
 		}
 		panic(http.ErrAbortHandler) // drops the connection mid-body
+	}
+	if stall > 0 {
+		w.Header().Set("Content-Length", strconv.Itoa(len(s.Content)))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(s.Content[:stall])
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		select {
+		case <-resume:
+			_, _ = w.Write(s.Content[stall:])
+		case <-r.Context().Done():
+		}
+		return
 	}
 	http.ServeContent(w, r, "model.gguf", time.Time{}, bytes.NewReader(s.Content))
 }

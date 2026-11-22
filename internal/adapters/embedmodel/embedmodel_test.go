@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/embedmodel"
 	"github.com/easycraft/kleia/internal/adapters/embedmodel/embedmodeltest"
@@ -189,5 +190,119 @@ func TestGraniteIsPinned(t *testing.T) {
 	if !strings.Contains(g.URL, "/resolve/4413a1d4c63ed0aeda030202ad982a613a91f9ea/") || len(g.SHA256) != 64 ||
 		g.Dimensions != 768 || g.Size <= 0 || g.File == "" || g.ID == "" {
 		t.Errorf("spec %+v", g)
+	}
+}
+
+// within fails the test if ensure takes longer than d.
+func within(t *testing.T, d time.Duration, what string, ensure func() error) error {
+	t.Helper()
+	got := make(chan error, 1)
+	go func() { got <- ensure() }()
+	select {
+	case err := <-got:
+		return err
+	case <-time.After(d):
+		t.Fatalf("%s: still waiting after %s", what, d)
+		return nil
+	}
+}
+
+// waitPart waits until the partial file holds n bytes.
+func waitPart(t *testing.T, d *embedmodel.Downloader, spec embedmodel.Spec, n int64) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if info, err := os.Stat(d.Path(spec) + ".part"); err == nil && info.Size() == n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no partial file of %d bytes", n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestAStalledDownloadFailsAndResumes(t *testing.T) {
+	srv := embedmodeltest.New(content())
+	defer srv.Close()
+	dir := t.TempDir()
+	spec := srv.Spec()
+	srv.StallAfter(500_000)
+	d := embedmodel.New(dir, nil)
+	d.SetIdleTimeout(200 * time.Millisecond)
+	err := within(t, 5*time.Second, "stalled download", func() error {
+		_, err := d.Ensure(context.Background(), spec, nil)
+		return err
+	})
+	if !errors.Is(err, embedmodel.ErrUnavailable) || errors.Is(err, context.Canceled) {
+		t.Fatalf("stalled download: %v", err)
+	}
+	if _, err := d.Ensure(context.Background(), spec, nil); err != nil {
+		t.Fatal(err)
+	}
+	if r := srv.Ranges(); len(r) != 2 || r[1] != "bytes=500000-" {
+		t.Fatalf("ranges %q", r)
+	}
+}
+
+func TestAWaiterThatLeavesDoesNotStopTheDownload(t *testing.T) {
+	srv := embedmodeltest.New(content())
+	defer srv.Close()
+	spec := srv.Spec()
+	srv.StallAfter(500_000)
+	d := embedmodel.New(t.TempDir(), nil)
+	first := make(chan error, 1)
+	go func() {
+		_, err := d.Ensure(context.Background(), spec, nil)
+		first <- err
+	}()
+	waitPart(t, d, spec, 500_000)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := within(t, time.Second, "cancelled waiter", func() error {
+		_, err := d.Ensure(ctx, spec, nil)
+		return err
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled waiter: %v", err)
+	}
+	// One that joins and leaves while the download runs does not stop it.
+	ctx, cancel = context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := d.Ensure(ctx, spec, nil); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("waiter that leaves: %v", err)
+	}
+	srv.Resume()
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	if n := len(srv.Ranges()); n != 1 {
+		t.Errorf("%d requests", n)
+	}
+}
+
+func TestADownloadEveryCallerLeftStopsAndResumes(t *testing.T) {
+	srv := embedmodeltest.New(content())
+	defer srv.Close()
+	spec := srv.Spec()
+	srv.StallAfter(500_000)
+	d := embedmodel.New(t.TempDir(), nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	left := make(chan error, 1)
+	go func() {
+		_, err := d.Ensure(ctx, spec, nil)
+		left <- err
+	}()
+	waitPart(t, d, spec, 500_000)
+	cancel()
+	if err := <-left; !errors.Is(err, context.Canceled) {
+		t.Fatalf("caller that left: %v", err)
+	}
+	// The next caller waits for the stopped download, then resumes it.
+	if _, err := d.Ensure(context.Background(), spec, nil); err != nil {
+		t.Fatal(err)
+	}
+	if r := srv.Ranges(); len(r) != 2 || r[1] != "bytes=500000-" {
+		t.Fatalf("ranges %q", r)
 	}
 }

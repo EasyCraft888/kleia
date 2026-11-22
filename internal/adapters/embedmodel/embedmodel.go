@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -63,6 +64,14 @@ var (
 	ErrCorrupted = errors.New("embedmodel: checksum mismatch")
 )
 
+// DefaultIdleTimeout is how long a download waits for its next bytes
+// before it fails: a stalled connection fails with ErrUnavailable, and the
+// next Ensure resumes from what arrived.
+const DefaultIdleTimeout = 60 * time.Second
+
+// errStalled is a download that received nothing for the idle timeout.
+var errStalled = errors.New("embedmodel: no data received")
+
 // Progress is the state of a download.
 type Progress struct {
 	Done  int64 // bytes on disk
@@ -70,14 +79,26 @@ type Progress struct {
 }
 
 // Downloader keeps the models of a folder. It is safe for concurrent use:
-// one download at a time, and a file checked once is trusted for the life
-// of the Downloader.
+// one download per file, shared by every caller of Ensure, and a file
+// checked once is trusted for the life of the Downloader.
 type Downloader struct {
 	dir    string
 	client *http.Client
+	idle   time.Duration
 
 	mu      sync.Mutex
-	checked map[string]bool // paths verified by this Downloader
+	checked map[string]bool    // paths verified by this Downloader
+	flights map[string]*flight // downloads in progress, by path
+}
+
+// flight is a download in progress. It runs under its own context, so that
+// a caller who leaves does not stop it for the others; it stops when the
+// last one leaves.
+type flight struct {
+	done    chan struct{}
+	err     error // set before done is closed
+	waiters int   // callers waiting; 0 once all left, under Downloader.mu
+	cancel  context.CancelFunc
 }
 
 // New returns a downloader into dir; nil client is a client without a
@@ -89,8 +110,12 @@ func New(dir string, client *http.Client) *Downloader {
 			ResponseHeaderTimeout: 30 * time.Second,
 		}}
 	}
-	return &Downloader{dir: dir, client: client, checked: map[string]bool{}}
+	return &Downloader{dir: dir, client: client, idle: DefaultIdleTimeout,
+		checked: map[string]bool{}, flights: map[string]*flight{}}
 }
+
+// SetIdleTimeout changes DefaultIdleTimeout; call it before any Ensure.
+func (d *Downloader) SetIdleTimeout(t time.Duration) { d.idle = t }
 
 // Path is where the model's file lives once downloaded.
 func (d *Downloader) Path(s Spec) string { return filepath.Join(d.dir, s.File) }
@@ -103,36 +128,96 @@ func (d *Downloader) Present(s Spec) bool {
 
 // Ensure returns the path of the model's file, downloading it first if it
 // is missing, and checking it once. progress, if set, is called as bytes
-// arrive (and once at the start of a resumed download).
+// arrive (and once at the start of a resumed download); a caller that joins
+// a download in progress does not receive its progress.
+//
+// Ensure returns when ctx ends, without waiting for the download: the
+// download goes on for the other callers, and stops when none is left.
 func (d *Downloader) Ensure(ctx context.Context, s Spec, progress func(Progress)) (string, error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return "", fmt.Errorf("embedmodel: %w", err)
+	}
 	path := d.Path(s)
+	d.mu.Lock()
 	if d.checked[path] {
+		d.mu.Unlock()
 		return path, nil
 	}
+	f := d.flights[path]
+	if f == nil || f.waiters == 0 {
+		// None, or one every caller left, which is stopping: this one
+		// starts once it has, and resumes from its partial file.
+		f = d.launch(s, progress, f)
+	}
+	f.waiters++
+	d.mu.Unlock()
+	select {
+	case <-f.done:
+		if f.err != nil {
+			return "", f.err
+		}
+		return path, nil
+	case <-ctx.Done():
+		d.mu.Lock()
+		f.waiters--
+		if f.waiters == 0 {
+			f.cancel()
+		}
+		d.mu.Unlock()
+		return "", fmt.Errorf("embedmodel: %w", ctx.Err())
+	}
+}
+
+// launch starts a download of s, after prev if there is one. Called with
+// d.mu held.
+func (d *Downloader) launch(s Spec, progress func(Progress), prev *flight) *flight {
+	path := d.Path(s)
+	ctx, cancel := context.WithCancel(context.Background())
+	f := &flight{done: make(chan struct{}), cancel: cancel}
+	d.flights[path] = f
+	go func() {
+		defer cancel()
+		if prev != nil {
+			<-prev.done // one writer of the partial file at a time
+		}
+		err := d.fetch(ctx, s, progress)
+		d.mu.Lock()
+		if err == nil {
+			d.checked[path] = true
+		}
+		if d.flights[path] == f {
+			delete(d.flights, path)
+		}
+		f.err = err
+		d.mu.Unlock()
+		close(f.done)
+	}()
+	return f
+}
+
+// fetch checks the file in place, or downloads it.
+func (d *Downloader) fetch(ctx context.Context, s Spec, progress func(Progress)) error {
+	path := d.Path(s)
 	if _, err := os.Stat(path); err == nil {
 		sum, err := fileSum(path)
 		if err == nil && sum == s.SHA256 {
-			d.checked[path] = true
-			return path, nil
+			return nil
 		}
 		// A file in place that does not match: never used, downloaded again.
 		if err := os.Remove(path); err != nil {
-			return "", fmt.Errorf("embedmodel: removing a corrupted model: %w", err)
+			return fmt.Errorf("embedmodel: removing a corrupted model: %w", err)
 		}
 	}
 	if err := os.MkdirAll(d.dir, 0o700); err != nil {
-		return "", fmt.Errorf("embedmodel: %w", err)
+		return fmt.Errorf("embedmodel: %w", err)
 	}
 	if err := d.download(ctx, s, path+".part", progress); err != nil {
-		return "", err
+		return err
 	}
 	if err := os.Rename(path+".part", path); err != nil {
-		return "", fmt.Errorf("embedmodel: %w", err)
+		return fmt.Errorf("embedmodel: %w", err)
 	}
-	d.checked[path] = true
-	return path, nil
+	return nil
 }
 
 // download completes part, resuming from its size, then checks it. A
@@ -154,6 +239,8 @@ func (d *Downloader) download(ctx context.Context, s Spec, part string, progress
 		}
 	}
 	if offset < s.Size {
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.URL, nil)
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrUnavailable, err)
@@ -183,7 +270,14 @@ func (d *Downloader) download(ctx context.Context, s Spec, part string, progress
 		}
 		report(offset)
 		w := &progressWriter{done: offset, report: report}
-		_, copyErr := io.Copy(io.MultiWriter(f, h, w), io.LimitReader(resp.Body, s.Size-offset+1))
+		body := newIdleReader(resp.Body, d.idle, cancel)
+		_, copyErr := io.Copy(io.MultiWriter(f, h, w), io.LimitReader(body, s.Size-offset+1))
+		body.stop()
+		if copyErr != nil && body.stalled.Load() {
+			// Not the caller's cancellation: a failure, and the next Ensure
+			// resumes from what arrived.
+			copyErr = errStalled
+		}
 		closeErr := f.Close()
 		if w.done != w.last {
 			report(w.done)
@@ -227,6 +321,33 @@ func fileSum(path string) (string, error) {
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
+
+// idleReader cancels its request when no byte arrives for idle.
+type idleReader struct {
+	r       io.Reader
+	idle    time.Duration
+	timer   *time.Timer
+	stalled atomic.Bool
+}
+
+func newIdleReader(r io.Reader, idle time.Duration, cancel context.CancelFunc) *idleReader {
+	ir := &idleReader{r: r, idle: idle}
+	ir.timer = time.AfterFunc(idle, func() {
+		ir.stalled.Store(true)
+		cancel()
+	})
+	return ir
+}
+
+func (ir *idleReader) Read(b []byte) (int, error) {
+	n, err := ir.r.Read(b)
+	if n > 0 {
+		ir.timer.Reset(ir.idle)
+	}
+	return n, err //nolint:wrapcheck // an io.Reader returns io.EOF as is
+}
+
+func (ir *idleReader) stop() { ir.timer.Stop() }
 
 // progressWriter reports the bytes written, at most every 256 KiB.
 type progressWriter struct {

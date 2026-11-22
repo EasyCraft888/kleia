@@ -377,7 +377,13 @@ its SHA-256 and size, 768 dimensions, no prefix.
   `ErrUnavailable`;
 - a file in place is checked once per `Downloader`; one that does not match
   is deleted and downloaded again. A partial or corrupted file is never
-  used.
+  used;
+- the download runs under its own context, shared by every caller of
+  `Ensure` for that file: each waits with its own `ctx` and returns when it
+  ends; the download stops only once every caller left, and the next
+  `Ensure` resumes it. A response that sends nothing for `DefaultIdleTimeout`
+  (60 s) fails with `ErrUnavailable`, and the next `Ensure` resumes from the
+  `.part`.
 
 Tests serve the file locally (`embedmodeltest`); the real download is the
 `@reseau` scenario.
