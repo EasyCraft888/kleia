@@ -716,6 +716,7 @@
     "otherModels": "+{{n}}",
     "otherModelsLabel_one": "et {{count}} autre modèle",
     "otherModelsLabel_other": "et {{count}} autres modèles",
+    "incognito": "Navigation privée",
     "deleted": "Conversation supprimée",
     "empty": "Aucune consommation ce mois-ci",
     "monthCost": "{{amount}} · {{month}}"

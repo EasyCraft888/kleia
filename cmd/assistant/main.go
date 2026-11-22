@@ -110,7 +110,11 @@ func run() error {
 	var center *wails.NotificationCenter
 	center = wails.NewNotificationCenter(desktop.EmitData, desktop.NativeNotifications(func(id string) { center.Opened(id) }), config.Current)
 
-	tracker, err := cost.NewTracker(store, config.Current, cost.WithNotifier(center))
+	// The incognito conversation predicate comes from the history router
+	// built below; the tracker reads it lazily.
+	var convs *history.History
+	tracker, err := cost.NewTracker(store, config.Current, cost.WithNotifier(center), cost.WithIncognito(incog),
+		cost.WithIncognitoConversation(func(id ports.ConversationID) bool { return convs != nil && convs.IsIncognito(id) }))
 	if err != nil {
 		return fmt.Errorf("costs: %w", err)
 	}
@@ -132,7 +136,7 @@ func run() error {
 	}
 	// Conversations go through the history switch: incognito ones stay in
 	// memory (ADR 0030). Everything that reads conversations uses it.
-	convs, err := history.New(history.Deps{
+	convs, err = history.New(history.Deps{
 		Persisted: store,
 		Memory:    memstore.New(),
 		Mode:      incog,

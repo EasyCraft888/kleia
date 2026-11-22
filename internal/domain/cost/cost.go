@@ -114,6 +114,8 @@ type Tracker struct {
 	settings func() ports.Settings
 	notifier ports.Notifier // facultatif
 	now      func() time.Time
+	mode     ports.Incognito                 // optional: incognito anonymises the records
+	isIncog  func(ports.ConversationID) bool // optional: conversations known as incognito
 
 	mu      sync.Mutex
 	alerted string // mois déjà alerté (AAAA-MM)
@@ -127,6 +129,19 @@ func WithClock(now func() time.Time) Option { return func(t *Tracker) { t.now = 
 
 // WithNotifier alerte par le Notifier au dépassement du budget.
 func WithNotifier(n ports.Notifier) Option { return func(t *Tracker) { t.notifier = n } }
+
+// WithIncognito anonymises the usage recorded while incognito is on: the
+// record keeps its provider, model, tokens, cost and time but no conversation
+// (E15-5, ADR 0030). There is no switch: the budget needs the spending, the
+// conversation is what must not be traced.
+func WithIncognito(m ports.Incognito) Option { return func(t *Tracker) { t.mode = m } }
+
+// WithIncognitoConversation also anonymises the record of a conversation
+// known as incognito, including a late one from a turn cancelled when
+// incognito was turned off.
+func WithIncognitoConversation(is func(ports.ConversationID) bool) Option {
+	return func(t *Tracker) { t.isIncog = is }
+}
 
 // NewTracker crée un Tracker. settings renvoie la configuration en vigueur.
 func NewTracker(ledger ports.UsageLedger, settings func() ports.Settings, opts ...Option) (*Tracker, error) {
@@ -159,6 +174,9 @@ func (t *Tracker) Price(providerID, model string, u ports.Usage) (cost float64, 
 func (t *Tracker) Record(ctx context.Context, conv ports.ConversationID, providerID, model string, u ports.Usage) error {
 	if u.InputTokens == 0 && u.OutputTokens == 0 {
 		return nil
+	}
+	if (t.mode != nil && t.mode.State().Active) || (t.isIncog != nil && t.isIncog(conv)) {
+		conv = ""
 	}
 	s := t.settings()
 	c, priced := Compute(s, providerID, model, u)

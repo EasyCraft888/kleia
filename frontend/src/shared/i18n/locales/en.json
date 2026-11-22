@@ -716,6 +716,7 @@
     "otherModels": "+{{n}}",
     "otherModelsLabel_one": "and {{count}} other model",
     "otherModelsLabel_other": "and {{count}} other models",
+    "incognito": "Incognito",
     "deleted": "Deleted conversation",
     "empty": "No usage this month",
     "monthCost": "{{amount}} · {{month}}"

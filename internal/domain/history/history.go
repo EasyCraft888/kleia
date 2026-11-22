@@ -164,6 +164,14 @@ func (h *History) discardAll() {
 	}
 }
 
+// IsIncognito tells whether the conversation is an incognito one, current or
+// already discarded.
+func (h *History) IsIncognito(id ports.ConversationID) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.incognito[id] || h.discarded[id]
+}
+
 // Save routes by the owner recorded at creation; a discarded incognito
 // conversation is never brought back.
 func (h *History) Save(ctx context.Context, c ports.Conversation) error {

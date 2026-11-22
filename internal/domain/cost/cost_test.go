@@ -162,3 +162,34 @@ func TestNoBudget(t *testing.T) {
 		t.Fatalf("%+v, %v", b, err)
 	}
 }
+
+type fakeMode struct{ ports.Incognito }
+
+func (fakeMode) State() ports.IncognitoState { return ports.IncognitoState{Active: true} }
+
+func TestRecordAnonymisesIncognito(t *testing.T) {
+	u := ports.Usage{InputTokens: 10}
+	cases := map[string]struct {
+		opts []cost.Option
+		conv ports.ConversationID
+		want ports.ConversationID
+	}{
+		"incognito on":          {[]cost.Option{cost.WithIncognito(fakeMode{})}, "c1", ""},
+		"late incognito record": {[]cost.Option{cost.WithIncognitoConversation(func(id ports.ConversationID) bool { return id == "c1" })}, "c1", ""},
+		"other conversation":    {[]cost.Option{cost.WithIncognitoConversation(func(id ports.ConversationID) bool { return id == "c1" })}, "c2", "c2"},
+		"no option":             {nil, "c1", "c1"},
+	}
+	for name, tc := range cases {
+		l := &ledger{}
+		tr, err := cost.NewTracker(l, settings, tc.opts...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tr.Record(context.Background(), tc.conv, "anthropic", "claude-sonnet", u); err != nil {
+			t.Fatal(err)
+		}
+		if got := l.records[0].Conversation; got != tc.want {
+			t.Errorf("%s: conversation %q, want %q", name, got, tc.want)
+		}
+	}
+}

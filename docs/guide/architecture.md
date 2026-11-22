@@ -654,8 +654,18 @@ On the frontend, `shared/logging` is the only writer to the console (ESLint
 `no-console`); `features/incognito/api` follows the `incognito:changed` event
 (and reads the state at startup) and silences it.
 
-Usage is still recorded while incognito is on, with no conversation ID
-(E15-5).
+Usage is still recorded while incognito is on (E15-5), and there is no cost
+switch: the budget needs the spending. `cost.Tracker.Record` is the single
+place where it is anonymised: with `cost.WithIncognito` (the same instance as
+everywhere) and incognito on, the conversation is set to "" before
+`ledger.RecordUsage`; provider, model, tokens, cost and time are unchanged, and
+the budget check and its notification still run. `cost.WithIncognitoConversation`
+(backed by `history.IsIncognito`, true for current and discarded incognito
+conversations) anonymises a late record of a turn cancelled when incognito was
+turned off. SQLite is untouched: the empty key groups into one
+`ConversationCost{ID: ""}`, which `wails.CostService` sends as
+`incognito: true` with no id, no title and never `deleted`. Only the monthly
+budget exists; there is no daily budget.
 
 The history switch (E15-3) is `internal/domain/history`, the
 `ports.ConversationStore` everything uses (sessions, the Wails services),

@@ -203,3 +203,18 @@ func (s *fakeStore) SetPinned(_ context.Context, id ports.ConversationID, _ bool
 	_, err := s.Load(context.Background(), id)
 	return err
 }
+
+func TestIsIncognito(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	normal, _ := w.h.Open(ctx)
+	_ = w.h.Activate(ctx)
+	inc := w.h.Current()
+	if w.h.IsIncognito(normal) || !w.h.IsIncognito(inc) {
+		t.Fatal("normal and incognito conversations are mixed up")
+	}
+	_ = w.h.Deactivate(ctx)
+	if !w.h.IsIncognito(inc) || w.h.IsIncognito(normal) {
+		t.Fatal("a discarded incognito conversation must stay known")
+	}
+}
