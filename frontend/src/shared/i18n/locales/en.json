@@ -53,6 +53,13 @@
     "question": {
       "not_found": "This question is no longer pending.",
       "invalid_answer": "The answer is invalid: check the highlighted fields."
+    },
+    "plugin": {
+      "invalid_archive": "This plugin archive is invalid.",
+      "unsupported_type": "Plugins of type “{{type}}” are not supported.",
+      "ui_unsupported": "This plugin includes an interface, which is not supported.",
+      "capability_unavailable": "This plugin requires the capability “{{capability}}”, which is not available.",
+      "network_unavailable": "This plugin asks for network access, which is not available."
     }
   },
   "shell": {
