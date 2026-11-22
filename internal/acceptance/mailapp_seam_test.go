@@ -54,22 +54,26 @@ var errMailAppNotWired = errors.New("E10-9: the apple_mail account kind is not w
 // it exists).
 const appleMailKind = "apple_mail"
 
-// mailAppRig is Apple Mail as the scenario fakes it, and what Kleia is
-// given to reach it.
+// mailAppRig is the mail app as the scenario fakes it (Apple Mail, or
+// classic Outlook from E10-12), and what Kleia is given to reach it.
 type mailAppRig struct {
 	mail *appleMailFake
-	// installed is the detection of cmd/assistant: whether Mail.app is on
-	// this Mac. It reads the fake's state, never runs a script.
+	// kind is the account kind of the app the scenario installed.
+	kind string
+	// installed is the detection of cmd/assistant: whether the app is on
+	// this computer. It reads the fake's state, never runs a script.
 	installed func() bool
 }
 
-// withMailApp adds the apple_mail kind to the email module's
-// dependencies, wired as cmd/assistant wires it, on the fake.
+// withMailApp adds the kind of the scenario's mail app to the email
+// module's dependencies, wired as cmd/assistant wires it, on the fake; the
+// other mail-app kind is not available on this computer.
 func withMailApp(d email.Deps, rig mailAppRig) (email.Deps, error) {
-	if rig.mail == nil || rig.installed == nil {
-		return d, errors.New("the Apple Mail rig is incomplete")
+	if rig.mail == nil || rig.installed == nil || rig.kind == "" {
+		return d, errors.New("the mail app rig is incomplete")
 	}
-	bridge := fakeBridge{mail: rig.mail}
+	kind := rig.kind
+	bridge := fakeBridge{mail: rig.mail, kind: kind}
 	d.Open = maps.Clone(d.Open)
 	d.OpenSender = maps.Clone(d.OpenSender)
 	d.Connect = maps.Clone(d.Connect)
@@ -90,28 +94,30 @@ func withMailApp(d email.Deps, rig mailAppRig) (email.Deps, error) {
 	if d.Available == nil {
 		d.Available = map[string]func() bool{}
 	}
-	d.Open[email.KindAppleMail] = func(acc email.Account) (email.Mailbox, error) {
-		return mailapp.New(acc, bridge, email.KindAppleMail)
+	d.Open[kind] = func(acc email.Account) (email.Mailbox, error) {
+		return mailapp.New(acc, bridge, kind)
 	}
-	d.OpenSender[email.KindAppleMail] = func(acc email.Account) (email.Sender, error) {
-		return mailapp.NewSender(acc, bridge, email.KindAppleMail)
+	d.OpenSender[kind] = func(acc email.Account) (email.Sender, error) {
+		return mailapp.NewSender(acc, bridge, kind)
 	}
-	d.Connect[email.KindAppleMail] = mailapp.Connect(bridge, email.KindAppleMail)
-	d.Check[email.KindAppleMail] = func(ctx context.Context, side string, acc email.Account, _ ports.Secrets) error {
+	d.Connect[kind] = mailapp.Connect(bridge, kind)
+	d.Check[kind] = func(ctx context.Context, side string, acc email.Account, _ ports.Secrets) error {
 		if side == module.SideRead {
-			mb, err := mailapp.New(acc, bridge, email.KindAppleMail)
+			mb, err := mailapp.New(acc, bridge, kind)
 			if err != nil {
 				return err
 			}
 			return mb.Check(ctx)
 		}
-		s, err := mailapp.NewSender(acc, bridge, email.KindAppleMail)
+		s, err := mailapp.NewSender(acc, bridge, kind)
 		if err != nil {
 			return err
 		}
 		return s.Check(ctx)
 	}
-	d.Available[email.KindAppleMail] = rig.installed
+	for _, k := range mailApps {
+		d.Available[k] = func() bool { return k == kind && rig.installed() }
+	}
 	return d, nil
 }
 
@@ -130,10 +136,15 @@ func (c accountsCatalog) KindAvailable(moduleID string) func(kind string) bool {
 	return email.KindAvailable(d)
 }
 
-// fakeBridge is the automation bridge on the fake Apple Mail: each script
+// fakeBridge is the automation bridge on the fake mail app: each script
 // is the fake's operation it stands for, its argument read and its answer
-// printed as the embedded script does.
-type fakeBridge struct{ mail *appleMailFake }
+// printed as the embedded script does. It runs the scripts of its kind
+// only: classic Outlook's (outlookScripts) stand for the same operations
+// as Apple Mail's, on the same JSON contract.
+type fakeBridge struct {
+	mail *appleMailFake
+	kind string
+}
 
 // inboxName is the name the fake gives every account's inbox.
 const inboxName = "INBOX"
@@ -178,7 +189,11 @@ func (b fakeBridge) Run(_ context.Context, s mailapp.Script, in any, out any) er
 	if args.Mailbox != "" && !strings.EqualFold(args.Mailbox, inboxName) {
 		return mailapp.ErrMailboxMissing
 	}
-	data, err := b.answer(s, args, body.Text)
+	op, err := b.op(s)
+	if err != nil {
+		return err
+	}
+	data, err := b.answer(op, args, body.Text)
 	if err != nil {
 		return appleError(err)
 	}
@@ -189,9 +204,22 @@ func (b fakeBridge) Run(_ context.Context, s mailapp.Script, in any, out any) er
 	return mailapp.Decode(printed, out)
 }
 
+// op is the Apple Mail script the script s of the bridge's kind stands
+// for; a script of the other app fails the run.
+func (b fakeBridge) op(s mailapp.Script) (mailapp.Script, error) {
+	op, outlook := outlookScripts[s]
+	switch {
+	case b.kind == outlookClassicKind && outlook:
+		return op, nil
+	case b.kind == appleMailKind && !outlook:
+		return s, nil
+	}
+	return "", fmt.Errorf("%w: the %s app was asked to run the script %q", errMailAppNotWired, b.kind, s)
+}
+
 // answer is what the script s prints as data, from the fake's operation.
 func (b fakeBridge) answer(s mailapp.Script, in bridgeIn, text string) (any, error) {
-	switch s {
+	switch s { //nolint:exhaustive // s is an Apple Mail operation: op maps classic Outlook's scripts onto them
 	case mailapp.AppleAccounts:
 		all, err := b.mail.Accounts()
 		out := make([]map[string]any, 0, len(all))

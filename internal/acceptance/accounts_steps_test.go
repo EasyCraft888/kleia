@@ -652,8 +652,8 @@ func (w *accountsWorld) refusal(code string) (*errcode.Error, error) {
 
 // deps are the email module's dependencies; the gmail kind is wired when
 // the scenario set Google up (E10-7), the outlook kind when it set
-// Microsoft up (E10-8), the apple_mail kind when it set Apple Mail up
-// (E10-9).
+// Microsoft up (E10-8), the apple_mail or outlook_classic kind when it set
+// Apple Mail (E10-9) or classic Outlook (E10-12) up.
 func (w *accountsWorld) deps() (email.Deps, error) {
 	d := email.Deps{
 		Settings: w.store.Current,
@@ -696,7 +696,7 @@ func (w *accountsWorld) deps() (email.Deps, error) {
 		}
 	}
 	if m := w.mail(); m.started() {
-		return withMailApp(d, mailAppRig{mail: m, installed: m.isInstalled})
+		return withMailApp(d, mailAppRig{mail: m, kind: m.installedKind(), installed: m.isInstalled})
 	}
 	return d, nil
 }

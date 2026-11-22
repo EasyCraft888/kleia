@@ -102,6 +102,26 @@ const appleMailUISchema = `{
   "appAccount": {"ui:widget": "hidden"}
 }`
 
+// KindOutlookClassic is one account of classic Outlook, the desktop app of
+// Windows, read and sent through its COM automation (ADR 0022). The account
+// is picked among those Outlook reports and stored by the StoreID of its
+// delivery store, never its name; there is no secret.
+const KindOutlookClassic = "outlook_classic"
+
+// outlookClassicSchema is apple_mail's but for the account's id: a
+// StoreID, hexadecimal, which may run to thousands of digits (that of a
+// data file holds its path, that of an Exchange mailbox its DN). Its UI
+// schema is apple_mail's.
+const outlookClassicSchema = `{
+  "type": "object",
+  "required": ["appAccount", "address"],
+  "properties": {
+    "appAccount": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^[0-9A-Fa-f]+$"},
+    "address": {"type": "string", "format": "email"}
+  },
+  "additionalProperties": false
+}`
+
 // imapSMTPSchema is the schema of one imap_smtp account (ADR 0009 subset):
 // one address, one username and one password shared by the IMAP and the
 // SMTP server. The password is a secret: it lives in the keychain, never in
@@ -155,15 +175,17 @@ func (Module) Manifest() module.Manifest {
 		Version:      "0.1.0",
 		ConfigSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`),
 		AccountKinds: map[string]json.RawMessage{
-			KindIMAPSMTP:  json.RawMessage(imapSMTPSchema),
-			KindGmail:     json.RawMessage(gmailSchema),
-			KindOutlook:   json.RawMessage(outlookSchema),
-			KindAppleMail: json.RawMessage(appleMailSchema),
+			KindIMAPSMTP:       json.RawMessage(imapSMTPSchema),
+			KindGmail:          json.RawMessage(gmailSchema),
+			KindOutlook:        json.RawMessage(outlookSchema),
+			KindAppleMail:      json.RawMessage(appleMailSchema),
+			KindOutlookClassic: json.RawMessage(outlookClassicSchema),
 		},
 		AccountUISchemas: map[string]json.RawMessage{
-			KindGmail:     json.RawMessage(gmailUISchema),
-			KindOutlook:   json.RawMessage(outlookUISchema),
-			KindAppleMail: json.RawMessage(appleMailUISchema),
+			KindGmail:          json.RawMessage(gmailUISchema),
+			KindOutlook:        json.RawMessage(outlookUISchema),
+			KindAppleMail:      json.RawMessage(appleMailUISchema),
+			KindOutlookClassic: json.RawMessage(appleMailUISchema),
 		},
 	}
 }
@@ -206,7 +228,7 @@ func decodeAccount(kind, id string, cfg json.RawMessage) (endpoints, error) {
 		return decodeGmail(id, cfg)
 	case KindOutlook:
 		return decodeOutlook(id, cfg)
-	case KindAppleMail:
+	case KindAppleMail, KindOutlookClassic:
 		return decodeAppleMail(cfg)
 	}
 	return endpoints{}, fmt.Errorf("%w: unknown kind %q", ErrInvalidAccount, kind)
@@ -256,8 +278,9 @@ func decodeOutlook(id string, cfg json.RawMessage) (endpoints, error) {
 	return endpoints{imap: acc, smtp: acc, sent: sentCopy{byServer: true}}, nil
 }
 
-// decodeAppleMail: one account reads and sends, through the mail app, which
-// files what it sends in its Sent mailbox itself (ADR 0022).
+// decodeAppleMail: one account reads and sends, through the mail app (Apple
+// Mail, classic Outlook), which files what it sends in its Sent mailbox
+// itself (ADR 0022).
 func decodeAppleMail(cfg json.RawMessage) (endpoints, error) {
 	var c struct {
 		AppAccount string `json:"appAccount"`

@@ -33,20 +33,23 @@ type summary struct {
 	Attachments bool   `json:"attachments"`
 }
 
-func (s summary) toEmail() (email.Summary, bool) {
-	if !valid(s.ID) || !valid(s.Mailbox) {
+func (s summary) toEmail(f ids) (email.Summary, bool) {
+	id, ok := f.encode(s.Mailbox, s.ID)
+	if !ok {
 		return email.Summary{}, false
 	}
 	return email.Summary{
-		ID: encodeID(s.Mailbox, s.ID), From: address(s.From), Subject: s.Subject,
+		ID: id, From: address(s.From), Subject: s.Subject,
 		Date: date(s.Date), Seen: s.Read, HasAttachments: s.Attachments,
 	}, true
 }
 
-func summaries(in []summary) []email.Summary {
+// summaries are the messages a script reported, but those whose id cannot
+// be one.
+func summaries(in []summary, f ids) []email.Summary {
 	out := make([]email.Summary, 0, len(in))
 	for _, s := range in {
-		if e, ok := s.toEmail(); ok {
+		if e, ok := s.toEmail(f); ok {
 			out = append(out, e)
 		}
 	}
@@ -90,7 +93,7 @@ func (m *Mailbox) List(ctx context.Context, q email.Query) ([]email.Summary, err
 	if err := m.run(ctx, m.s.list, in, &out); err != nil {
 		return nil, readError(err, q.Mailbox)
 	}
-	return summaries(out.Messages), nil
+	return summaries(out.Messages, m.s.ids), nil
 }
 
 // Search implements email.Mailbox: the messages matching every criterion
@@ -131,7 +134,7 @@ func (m *Mailbox) SearchLimited(ctx context.Context, q email.SearchQuery) ([]ema
 	if err := m.run(ctx, m.s.search, in, &out); err != nil {
 		return nil, 0, readError(err, q.Mailbox)
 	}
-	found := summaries(out.Messages)
+	found := summaries(out.Messages, m.s.ids)
 	if len(found) > limit {
 		found = found[:limit]
 	}
@@ -166,9 +169,10 @@ func recipients(in []recipient) []email.Address {
 }
 
 // Get implements email.Mailbox: the message's text as the app gives it,
-// its HTML from its source, its attachments described, never saved.
+// its HTML as the app gives it or else from its source, its attachments
+// described, never saved.
 func (m *Mailbox) Get(ctx context.Context, id email.MessageID) (email.Message, error) {
-	ref, err := decodeID(id)
+	ref, err := m.s.ids.decode(id)
 	if err != nil {
 		return email.Message{}, err
 	}
@@ -185,6 +189,7 @@ func (m *Mailbox) Get(ctx context.Context, id email.MessageID) (email.Message, e
 		Subject         string      `json:"subject"`
 		Date            string      `json:"date"`
 		Text            string      `json:"text"`
+		HTML            string      `json:"html"`
 		Source          string      `json:"source"`
 		SourceTruncated bool        `json:"sourceTruncated"`
 		Attachments     []struct {
@@ -202,7 +207,11 @@ func (m *Mailbox) Get(ctx context.Context, id email.MessageID) (email.Message, e
 	}
 	var textCut, htmlCut bool
 	msg.Text, textCut = cut(out.Text)
-	msg.HTML, htmlCut = cut(htmlOf(out.Source))
+	html := out.HTML
+	if html == "" {
+		html = htmlOf(out.Source)
+	}
+	msg.HTML, htmlCut = cut(html)
 	msg.Truncated = textCut || htmlCut || (out.SourceTruncated && msg.HTML != "")
 	for _, a := range out.Attachments {
 		msg.Attachments = append(msg.Attachments, email.Attachment{Name: a.Name, ContentType: a.Type, Size: a.Size})
@@ -251,7 +260,7 @@ func cut(s string) (string, bool) {
 // Headers implements email.Mailbox: what a reply needs, no body; the ids
 // from the message's headers as the app gives them.
 func (m *Mailbox) Headers(ctx context.Context, id email.MessageID) (email.Headers, error) {
-	ref, err := decodeID(id)
+	ref, err := m.s.ids.decode(id)
 	if err != nil {
 		return email.Headers{}, err
 	}

@@ -1,6 +1,7 @@
 package acceptance_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -40,9 +41,19 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 		if err != nil {
 			return err
 		}
-		return m.install(rows)
+		return m.install(appleMailKind, rows)
 	})
-	sc.Step(`^the Apple Mail inbox of "([^"]+)" holds the messages:$`, func(address string, table *godog.Table) error {
+	sc.Step(`^classic Outlook is installed on this Windows computer and holds the accounts:$`, func(table *godog.Table) error {
+		rows, err := tableRows(table)
+		if err != nil {
+			return err
+		}
+		return m.install(outlookClassicKind, rows)
+	})
+	sc.Step(`^the (Apple Mail|classic Outlook) inbox of "([^"]+)" holds the messages:$`, func(app, address string, table *godog.Table) error {
+		if err := m.is(app); err != nil {
+			return err
+		}
 		rows, err := tableRows(table)
 		if err != nil {
 			return err
@@ -58,13 +69,19 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 		}
 		return nil
 	})
-	sc.Step(`^the Apple Mail inbox of "([^"]+)" holds the message "([^"]+)"$`, func(address, subject string) error {
+	sc.Step(`^the (Apple Mail|classic Outlook) inbox of "([^"]+)" holds the message "([^"]+)"$`, func(app, address, subject string) error {
+		if err := m.is(app); err != nil {
+			return err
+		}
 		return m.hold(address, &appleMessage{
 			from: "Apple <no-reply@apple.test>", subject: subject, date: referenceDate.Add(-time.Hour),
 		})
 	})
-	sc.Step(`^the Apple Mail inbox of "([^"]+)" also holds (\d+) read messages "([^"]+)", received before "([^"]+)", and the message "([^"]+)", received before them$`,
-		func(address string, n int, subject, after, older string) error {
+	sc.Step(`^the (Apple Mail|classic Outlook) inbox of "([^"]+)" also holds (\d+) read messages "([^"]+)", received before "([^"]+)", and the message "([^"]+)", received before them$`,
+		func(app, address string, n int, subject, after, older string) error {
+			if err := m.is(app); err != nil {
+				return err
+			}
 			newest, err := m.message(after)
 			if err != nil {
 				return err
@@ -82,7 +99,10 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 				date: newest.date.Add(-time.Duration(n+1) * time.Minute),
 			})
 		})
-	sc.Step(`^the Apple Mail message "([^"]+)" carries the headers:$`, func(subject string, table *godog.Table) error {
+	sc.Step(`^the (Apple Mail|classic Outlook) message "([^"]+)" carries the headers:$`, func(app, subject string, table *godog.Table) error {
+		if err := m.is(app); err != nil {
+			return err
+		}
 		msg, err := m.message(subject)
 		if err != nil {
 			return err
@@ -100,7 +120,7 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 			case "References":
 				msg.references = r["value"]
 			default:
-				return fmt.Errorf("the fake Apple Mail message cannot carry the header %q", r["header"])
+				return fmt.Errorf("the fake %s message cannot carry the header %q", app, r["header"])
 			}
 		}
 		return nil
@@ -108,7 +128,20 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 
 	// What happened to Apple Mail.
 	sc.Step(`^macOS refuses Kleia the control of Apple Mail$`, func() { m.set(func() { m.denied = true }) })
-	sc.Step(`^Apple Mail is no longer available on this computer$`, func() { m.set(func() { m.installed = false }) })
+	sc.Step(`^the user denies Kleia access in Outlook's programmatic-access warning$`, func() error {
+		if err := m.is("classic Outlook"); err != nil {
+			return err
+		}
+		m.set(func() { m.denied = true })
+		return nil
+	})
+	sc.Step(`^(Apple Mail|classic Outlook) is no longer available on this computer$`, func(app string) error {
+		if err := m.is(app); err != nil {
+			return err
+		}
+		m.set(func() { m.installed = false })
+		return nil
+	})
 	sc.Step(`^the Mail account "([^"]+)" was removed from Apple Mail$`, func(name string) error {
 		a, err := m.account(name)
 		if err != nil {
@@ -119,17 +152,20 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 	})
 
 	// What Apple Mail did.
-	sc.Step(`^Apple Mail sent one new message from the Mail account "([^"]+)" to "([^"]+)", about "([^"]+)", reading "([^"]+)"$`,
-		func(name, to, subject, text string) error {
+	sc.Step(`^(Apple Mail|classic Outlook) sent one new message from the (?:Mail|Outlook) account "([^"]+)" to "([^"]+)", about "([^"]+)", reading "([^"]+)"$`,
+		func(app, name, to, subject, text string) error {
+			if err := m.is(app); err != nil {
+				return err
+			}
 			out, err := m.sentOne(name)
 			if err != nil {
 				return err
 			}
 			if out.replyTo != "" {
-				return fmt.Errorf("Apple Mail sent a reply to %s, expected a new message", out.replyTo)
+				return fmt.Errorf("%s sent a reply to %s, expected a new message", app, out.replyTo)
 			}
 			if len(out.cc) != 0 || len(out.bcc) != 0 {
-				return fmt.Errorf("Apple Mail also sent the message to cc %q and bcc %q", out.cc, out.bcc)
+				return fmt.Errorf("%s also sent the message to cc %q and bcc %q", app, out.cc, out.bcc)
 			}
 			return errors.Join(
 				sameText("recipients", strings.Join(out.to, ", "), to),
@@ -153,20 +189,43 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 				sameText("text", strings.TrimSpace(out.text), text),
 			)...)
 		})
-	sc.Step(`^Apple Mail sent nothing$`, func() error {
+	sc.Step(`^classic Outlook sent one reply, made with its own Reply, to the message "([^"]+)" of the Outlook account "([^"]+)", to "([^"]+)", reading "([^"]+)"$`,
+		func(messageID, name, to, text string) error {
+			if err := m.is("classic Outlook"); err != nil {
+				return err
+			}
+			out, err := m.sentOne(name)
+			if err != nil {
+				return err
+			}
+			return errors.Join(
+				m.repliedThrough(sendScript(outlookClassicKind), messageID),
+				sameText("original replied to", out.replyTo, messageID),
+				sameText("recipients", strings.Join(out.to, ", "), to),
+				sameText("text", strings.TrimSpace(out.text), text),
+			)
+		})
+	sc.Step(`^(Apple Mail|classic Outlook) sent nothing$`, func(app string) error {
+		if err := m.is(app); err != nil {
+			return err
+		}
 		if _, sent := m.snapshot(); len(sent) != 0 {
-			return fmt.Errorf("Apple Mail sent %d message(s): %+v", len(sent), sent)
+			return fmt.Errorf("%s sent %d message(s): %+v", app, len(sent), sent)
 		}
 		return nil
 	})
-	sc.Step(`^Apple Mail was asked for its accounts only$`, func() error {
+	sc.Step(`^(Apple Mail|classic Outlook) was asked for its accounts only$`, func(app string) error {
+		if err := m.is(app); err != nil {
+			return err
+		}
+		want := accountsScript(mailApps[app])
 		runs, _ := m.snapshot()
 		if len(runs) == 0 {
-			return errors.New("Apple Mail was asked nothing")
+			return fmt.Errorf("%s was asked nothing", app)
 		}
 		for _, r := range runs {
-			if r.script != "appleAccounts" {
-				return fmt.Errorf("Apple Mail was asked to run %q with %s, expected only appleAccounts: %q", r.script, r.in, scripts(runs))
+			if r.script != want {
+				return fmt.Errorf("%s was asked to run %q with %s, expected only %s: %q", app, r.script, r.in, want, scripts(runs))
 			}
 		}
 		return nil
@@ -191,11 +250,32 @@ func (m *appleMailFake) sentOne(name string) (appleOutgoing, error) {
 	return sent[0], nil
 }
 
+// repliedThrough checks that the app's own reply went through the script
+// named, given the Message-ID of the original as data.
+func (m *appleMailFake) repliedThrough(script, messageID string) error {
+	runs, _ := m.snapshot()
+	for _, r := range runs {
+		var in struct {
+			ReplyTo string `json:"replyTo"`
+		}
+		if r.script == script && json.Unmarshal(r.in, &in) == nil && in.ReplyTo == messageID {
+			return nil
+		}
+	}
+	return fmt.Errorf("no run of %s replied to %s: %q", script, messageID, scripts(runs))
+}
+
 // started tells whether the scenario set Apple Mail up.
 func (m *appleMailFake) started() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.installed || len(m.accounts) != 0
+}
+
+func (m *appleMailFake) installedKind() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.kind
 }
 
 func (m *appleMailFake) isInstalled() bool {
@@ -214,24 +294,32 @@ func scripts(runs []appleRun) []string {
 
 // The tools and the panel on an Apple Mail account.
 
-// mailAppAccount is an Apple Mail account of the tools' settings.
+// mailAppAccount is an account of a mail app (Apple Mail, classic Outlook)
+// of the tools' settings.
 type mailAppAccount struct {
-	id, appAccount, address string
+	id, kind, appAccount, address string
 }
 
 func initMailApp(sc *godog.ScenarioContext, world func() *emailToolsWorld, mail func() *appleMailFake) {
-	sc.Step(`^the Apple Mail account "([^"]+)" was added from the settings for the Mail account of "([^"]+)"$`, func(id, address string) error {
+	sc.Step(`^the (Apple Mail|classic Outlook) account "([^"]+)" was added from the settings for the (?:Mail|Outlook) account of "([^"]+)"$`, func(app, id, address string) error {
+		if err := mail().is(app); err != nil {
+			return err
+		}
 		a, err := mail().account(address)
 		if err != nil {
 			return err
 		}
 		w := world()
-		w.mailApp = append(w.mailApp, mailAppAccount{id: id, appAccount: a.id, address: a.address})
+		w.mailApp = append(w.mailApp, mailAppAccount{id: id, kind: mailApps[app], appAccount: a.id, address: a.address})
 		return nil
 	})
-	sc.Step(`^the message "([^"]+)" is deleted from Apple Mail while the user approves the reply$`, func(subject string) {
+	sc.Step(`^the message "([^"]+)" is deleted from (Apple Mail|classic Outlook) while the user approves the reply$`, func(subject, app string) error {
+		if err := mail().is(app); err != nil {
+			return err
+		}
 		w := world()
 		w.reply.atApproval = append(w.reply.atApproval, func() error { return mail().remove(subject) })
+		return nil
 	})
 	sc.Step(`^the model is told it searched only the (\d+) most recent messages of the account "([^"]+)"$`, func(n int, id string) error {
 		limits, err := world().searchLimits()
@@ -286,23 +374,24 @@ func initMailApp(sc *godog.ScenarioContext, world func() *emailToolsWorld, mail 
 	})
 }
 
-// mailAppSettings adds the Apple Mail accounts to the tools' settings, as
-// Save writes them to config.yaml: the Mail account's id and its address.
+// mailAppSettings adds the accounts of the mail app to the tools'
+// settings, as Save writes them to config.yaml: the app's id of the
+// account and its address.
 func (w *emailToolsWorld) mailAppSettings(accounts map[string]ports.AccountConfig) {
 	for _, a := range w.mailApp {
 		cfg, _ := json.Marshal(map[string]string{"appAccount": a.appAccount, "address": a.address})
-		accounts[a.id] = ports.AccountConfig{Kind: appleMailKind, Config: cfg}
+		accounts[a.id] = ports.AccountConfig{Kind: a.kind, Config: cfg}
 	}
 }
 
-// withMailAppAccounts wires the apple_mail kind when the scenario has an
-// Apple Mail account; the dependencies are unchanged otherwise.
+// withMailAppAccounts wires the kind of the mail app when the scenario has
+// an account of it; the dependencies are unchanged otherwise.
 func (w *emailToolsWorld) withMailAppAccounts(d email.Deps) (email.Deps, error) {
 	if len(w.mailApp) == 0 {
 		return d, nil
 	}
 	m := w.mail()
-	return withMailApp(d, mailAppRig{mail: m, installed: m.isInstalled})
+	return withMailApp(d, mailAppRig{mail: m, kind: m.installedKind(), installed: m.isInstalled})
 }
 
 // The settings.
@@ -316,26 +405,36 @@ type mailAppPage struct {
 }
 
 func initConnectMail(sc *godog.ScenarioContext, world func() *accountsWorld) {
-	connected := func(id string) error {
+	connected := func(app, id string) error {
 		w := world()
-		w.connectMail(id)
+		if err := w.mail().is(app); err != nil {
+			return err
+		}
+		w.connectMail(id, mailApps[app])
 		if w.err != nil {
 			return fmt.Errorf("the connection of %q was refused: %s", id, described(w.err))
 		}
 		return nil
 	}
-	sc.Step(`^the user connects, from the settings, the Apple Mail account "([^"]+)"$`, func(id string) { world().connectMail(id) })
-	sc.Step(`^the user connected, from the settings, the Apple Mail account "([^"]+)"$`, connected)
-	sc.Step(`^the user saves the Apple Mail account "([^"]+)" with the Mail account of "([^"]+)" picked$`, func(id, address string) error {
-		return world().saveMail(id, address)
+	sc.Step(`^the user connects, from the settings, the (Apple Mail|classic Outlook) account "([^"]+)"$`, func(app, id string) error {
+		w := world()
+		if err := w.mail().is(app); err != nil {
+			return err
+		}
+		w.connectMail(id, mailApps[app])
+		return nil
 	})
-	sc.Step(`^the user connected and saved, from the settings, the Apple Mail account "([^"]+)" with the Mail account of "([^"]+)"$`,
-		func(id, address string) error {
-			if err := connected(id); err != nil {
+	sc.Step(`^the user connected, from the settings, the (Apple Mail|classic Outlook) account "([^"]+)"$`, connected)
+	sc.Step(`^the user saves the (Apple Mail|classic Outlook) account "([^"]+)" with the (?:Mail|Outlook) account of "([^"]+)" picked$`, func(app, id, address string) error {
+		return world().saveMail(id, mailApps[app], address)
+	})
+	sc.Step(`^the user connected and saved, from the settings, the (Apple Mail|classic Outlook) account "([^"]+)" with the (?:Mail|Outlook) account of "([^"]+)"$`,
+		func(app, id, address string) error {
+			if err := connected(app, id); err != nil {
 				return err
 			}
 			w := world()
-			if err := w.saveMail(id, address); err != nil {
+			if err := w.saveMail(id, mailApps[app], address); err != nil {
 				return err
 			}
 			if w.err != nil {
@@ -355,11 +454,13 @@ func initConnectMail(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		return nil
 	})
 
-	sc.Step(`^the connection offers the Mail accounts, in order:$`, func(table *godog.Table) error {
+	sc.Step(`^the connection offers the (?:Mail|Outlook) accounts, in order:$`, func(table *godog.Table) error {
 		return world().expectMailIdentities(table)
 	})
-	sc.Step(`^the configuration file gives the Apple Mail account "([^"]+)" the id "([^"]+)" and the address "([^"]+)", and nothing else$`,
-		func(id, appAccount, address string) error { return world().expectMailAccount(id, appAccount, address) })
+	sc.Step(`^the configuration file gives the (Apple Mail|classic Outlook) account "([^"]+)" the (?:store )?id "([^"]+)" and the address "([^"]+)", and nothing else$`,
+		func(app, id, appAccount, address string) error {
+			return world().expectMailAccount(id, mailApps[app], appAccount, address)
+		})
 	sc.Step(`^the settings offer the kind "([^"]+)" for a new account, but not the kind "([^"]+)"$`, func(offered, hidden string) error {
 		kinds, _, err := world().emailPage()
 		if err != nil {
@@ -389,25 +490,29 @@ func initConnectMail(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		}
 		return fmt.Errorf("the settings list no account %q: %+v", id, accounts)
 	})
-	sc.Step(`^opening the settings asked Apple Mail nothing$`, func() error {
+	sc.Step(`^opening the settings asked (Apple Mail|classic Outlook) nothing$`, func(app string) error {
 		w := world()
+		if err := w.mail().is(app); err != nil {
+			return err
+		}
 		runs, _ := w.mail().snapshot()
 		if asked := runs[w.mailApp.runsSoFar:]; len(asked) != 0 {
-			return fmt.Errorf("opening the settings asked Apple Mail to run %q", scripts(asked))
+			return fmt.Errorf("opening the settings asked %s to run %q", app, scripts(asked))
 		}
 		return nil
 	})
 }
 
-// connectMail calls the settings' connect step, as the account form does
-// when the user clicks "Connect to Mail": nothing typed. What it returns is
+// connectMail calls the settings' connect step for an account of kind, as
+// the account form does when the user clicks "Connect to Mail" (or
+// "Connect to Outlook"): nothing typed. What it returns is
 // kept as the JSON the interface receives.
-func (w *accountsWorld) connectMail(id string) {
+func (w *accountsWorld) connectMail(id, kind string) {
 	w.remember()
 	w.connected = nil
 	ctx, cancel := context.WithTimeout(context.Background(), signInTimeout)
 	defer cancel()
-	out, err := settingsCall(w.service, "ConnectAccount", ctx, email.ID, id, appleMailKind, json.RawMessage(`{}`))
+	out, err := settingsCall(w.service, "ConnectAccount", ctx, email.ID, id, kind, json.RawMessage(`{}`))
 	w.err = err
 	if err != nil {
 		return
@@ -440,7 +545,7 @@ func (w *accountsWorld) mailIdentities() (connectView, error) {
 
 // saveMail saves the account form as the picker fills it with the Mail
 // account picked: the fields of that identity, nothing typed.
-func (w *accountsWorld) saveMail(id, address string) error {
+func (w *accountsWorld) saveMail(id, kind, address string) error {
 	v, err := w.mailIdentities()
 	if err != nil {
 		return err
@@ -454,7 +559,7 @@ func (w *accountsWorld) saveMail(id, address string) error {
 			return fmt.Errorf("the identity of %s: %w", address, err)
 		}
 		w.remember()
-		_, w.err = settingsCall(w.service, "AddAccount", context.Background(), email.ID, id, appleMailKind, json.RawMessage(cfg))
+		_, w.err = settingsCall(w.service, "AddAccount", context.Background(), email.ID, id, kind, json.RawMessage(cfg))
 		return nil
 	}
 	return fmt.Errorf("the connection offers no Mail account %q to pick: %s", address, w.connected)
@@ -482,13 +587,13 @@ func (w *accountsWorld) expectMailIdentities(table *godog.Table) error {
 		errs = append(errs,
 			sameText(row+" address", ident.Address, r["address"]),
 			sameText(row+" address field", fmt.Sprint(ident.Config["address"]), r["address"]),
-			sameText(row+" appAccount field", fmt.Sprint(ident.Config["appAccount"]), r["id"]),
+			sameText(row+" appAccount field", fmt.Sprint(ident.Config["appAccount"]), cmp.Or(r["id"], r["store id"])),
 		)
 	}
 	return errors.Join(errs...)
 }
 
-func (w *accountsWorld) expectMailAccount(id, appAccount, address string) error {
+func (w *accountsWorld) expectMailAccount(id, kind, appAccount, address string) error {
 	accounts, err := w.savedAccounts()
 	if err != nil {
 		return err
@@ -505,7 +610,7 @@ func (w *accountsWorld) expectMailAccount(id, appAccount, address string) error 
 		return fmt.Errorf("config.yaml gives the account %q the fields %q, expected only address and appAccount", id, keys)
 	}
 	return errors.Join(
-		sameText("kind", a.Kind, appleMailKind),
+		sameText("kind", a.Kind, kind),
 		sameText("appAccount", fmt.Sprint(cfg["appAccount"]), appAccount),
 		sameText("address", fmt.Sprint(cfg["address"]), address),
 	)

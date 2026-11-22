@@ -1,24 +1,29 @@
 // Package mailapp is the adapter of the email.Mailbox and email.Sender
 // ports over a mail app installed on the machine, through the app's
-// automation interface (ADR 0022): Apple Mail on macOS, through JXA.
+// automation interface (ADR 0022): Apple Mail on macOS, through JXA, and
+// classic Outlook on Windows, through its COM object model from PowerShell.
 //
 // Kleia reaches the app through one Bridge port that runs a closed set of
-// scripts embedded in the binary (Script). A script is given one argument,
-// a JSON document, and prints one JSON document: {"ok": true, "data": …}
-// or {"error": "<code>"}. Its arguments are data, never script text: no
+// scripts embedded in the binary (Script). A script is given one JSON
+// document, and prints one JSON document: {"ok": true, "data": …} or
+// {"error": "<code>"}. Its arguments are data, never script text: no
 // script is templated, none evaluates anything. OSAScript is the bridge of
-// macOS, over /usr/bin/osascript.
+// macOS, over /usr/bin/osascript, the JSON one argument; PowerShell the
+// bridge of Windows, over the powershell.exe of the system directory, the
+// JSON on its standard input.
 //
-// The adapter is the same for every app: a kind (email.KindAppleMail) is
-// the set of its scripts, which share one JSON contract, documented at the
-// top of each script. A kind is offered where Detect finds its app, which
-// never asks the app anything: only the user's "Connect" click does, and
-// with it the permission prompt of the OS.
+// The adapter is the same for every app: a kind (email.KindAppleMail,
+// email.KindOutlookClassic) is the set of its scripts, which share one JSON
+// contract, documented at the top of each script, and the form of its
+// message ids. A kind is offered where Detect finds its app, which never
+// asks the app anything: only the user's "Connect" click does, and with it
+// the permission prompt of the OS, or Outlook's programmatic-access
+// warning.
 //
 // The adapter only looks: no script sets a read mark, moves or deletes a
 // message. It reads the account's inbox newest first, a message as its
-// text and its source (its HTML derived from it), its attachments from
-// their metadata. A search scans the SearchWindow most recent messages of
+// text and its HTML (derived from its source when the app gives only that),
+// its attachments from their metadata. A search scans the SearchWindow most recent messages of
 // the mailbox, and says so when the mailbox holds more
 // (email.LimitedSearch). Sending makes a new message in the app and sends
 // it, once; a reply goes through the app's own reply to the original,
@@ -52,8 +57,18 @@ const (
 	AppleSend     Script = "appleSend"
 )
 
+// The scripts of classic Outlook (PowerShell over COM).
+const (
+	OutlookAccounts Script = "outlookAccounts"
+	OutlookList     Script = "outlookList"
+	OutlookSearch   Script = "outlookSearch"
+	OutlookGet      Script = "outlookGet"
+	OutlookHeaders  Script = "outlookHeaders"
+	OutlookSend     Script = "outlookSend"
+)
+
 // Bridge runs an embedded script of a mail app: in is marshalled to JSON,
-// the script's only argument, and its data decoded into out (nil to
+// the script's only input, and its data decoded into out (nil to
 // discard it). The errors are this package's: the app's codes
 // (ErrAutomationDenied, ErrAppUnavailable, ErrAppAccountMissing,
 // ErrNotFound, ErrMailboxMissing, email.ErrOutcomeUnknown,
@@ -63,7 +78,7 @@ type Bridge interface {
 }
 
 // MaxPayload bounds the JSON given to a script: an argument of the
-// command line.
+// command line for osascript, the standard input for PowerShell.
 const MaxPayload = 256 << 10
 
 // SearchWindow is how many of the most recent messages of a mailbox a

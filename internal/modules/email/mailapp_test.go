@@ -50,6 +50,33 @@ func TestAppleMailKind(t *testing.T) {
 	}
 }
 
+// TestOutlookClassicTakesTheLongStoreIDsOutlookGives: a classic Outlook
+// account is stored by a StoreID, hexadecimal and up to 4096 digits (that
+// of a data file holds its path, that of an Exchange mailbox its DN); its
+// form is apple_mail's.
+func TestOutlookClassicTakesTheLongStoreIDsOutlookGives(t *testing.T) {
+	man := email.Module{}.Manifest()
+	account := func(id string) json.RawMessage {
+		return json.RawMessage(`{"appAccount":"` + id + `","address":"alice@corp.test"}`)
+	}
+	for _, id := range []string{"0000000038A1BB10", strings.Repeat("0a", 300), strings.Repeat("B1", 2000), strings.Repeat("F", 4096)} {
+		if fields, err := module.ValidateAccount(man, email.KindOutlookClassic, account(id)); err != nil || fields != nil {
+			t.Errorf("a StoreID of %d digits: %v, %v", len(id), fields, err)
+		}
+	}
+	for _, id := range []string{"", strings.Repeat("F", 4097), "00AB' OR 1=1", strings.Repeat("G", 600)} {
+		if fields, err := module.ValidateAccount(man, email.KindOutlookClassic, account(id)); err != nil || len(fields) == 0 {
+			t.Errorf("a StoreID %.20q of %d chars was accepted: %v", id, len(id), err)
+		}
+	}
+	if fields, err := module.ValidateAccount(man, email.KindAppleMail, account(strings.Repeat("0a", 300))); err != nil || len(fields) == 0 {
+		t.Errorf("an Apple Mail id over 512 was accepted: %v", err)
+	}
+	if fields := module.AccountConnectFields(man, email.KindOutlookClassic); strings.Join(fields, ",") != "address,appAccount" {
+		t.Errorf("connect fields %q", fields)
+	}
+}
+
 // appWorld is a world whose accounts are of a mail app kind, available as
 // installed says.
 func appWorld(installed *bool) (*world, email.Deps) {

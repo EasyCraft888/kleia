@@ -72,7 +72,7 @@
       "sign_in_denied": "La connexion de « {{account}} » a été refusée, ou n’autorise pas la lecture des e-mails.",
       "sign_in_timeout": "La connexion de « {{account}} » n’a pas abouti à temps. Réessayez.",
       "send_not_granted": "« {{account}} » n’a pas l’autorisation d’envoyer des e-mails. Reconnectez-le depuis ses réglages en autorisant l’envoi.",
-      "automation_denied": "macOS n’autorise pas Kleia à contrôler Mail pour « {{account}} ». Autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Mail sous Kleia.",
+      "automation_denied": "Kleia n’a pas été autorisé à contrôler l’app de messagerie de « {{account}} ». Sur un Mac, autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Mail sous Kleia. Avec Outlook classique, choisissez Autoriser dans l’avertissement d’Outlook quand Kleia réessaie.",
       "app_unavailable": "L’app de messagerie de « {{account}} » n’est pas disponible sur cet ordinateur.",
       "app_account_missing": "L’app de messagerie ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages."
     }
@@ -530,6 +530,21 @@
             "appAccount": "Identifiant du compte Mail",
             "help": {
               "address": "Rempli à la connexion à Mail : l’adresse du compte Mail choisi."
+            }
+          }
+        },
+        "outlook_classic": {
+          "label": "Outlook (classique, Windows)",
+          "connect": "Se connecter à Outlook",
+          "permission": "Outlook peut avertir qu’un programme tente d’y accéder : choisissez Autoriser pour que Kleia puisse lire et envoyer votre courrier",
+          "connected": "Connecté au compte Outlook {{address}}",
+          "signInAgain": "Se reconnecter à Outlook",
+          "pick": "Compte Outlook à utiliser",
+          "fields": {
+            "address": "Compte Outlook",
+            "appAccount": "Identifiant du compte Outlook",
+            "help": {
+              "address": "Rempli à la connexion à Outlook : l’adresse du compte Outlook choisi."
             }
           }
         }

@@ -1,0 +1,6 @@
+{"ok": true, "data": {"messages": [
+  {"id": "00000000A1B2C3D4E5F60718293A4B5C6D7E8F900700", "mailbox": "Inbox", "from": "\"Bob\" <bob@example.test>", "subject": "Lunch on Friday", "date": "2026-11-20T10:00:00Z", "read": false, "attachments": false},
+  {"id": "00000000A1B2C3D4E5F60718293A4B5C6D7E8F900701", "mailbox": "Inbox", "from": "\"Doe, Dana\" <dana@shop.test>", "subject": "Your invoice", "date": "2026-11-19T15:30:00Z", "read": false, "attachments": true},
+  {"id": "not an EntryID", "mailbox": "Inbox", "from": "x@example.test", "subject": "Odd id", "date": "2026-11-19T15:00:00Z", "read": true, "attachments": false},
+  {"id": "00000000A1B2C3D4E5F60718293A4B5C6D7E8F900702", "mailbox": "Inbox", "from": "IT <it@corp.test>", "subject": "Password policy", "date": "2026-11-18T08:00:00Z", "read": true, "attachments": false}
+]}}

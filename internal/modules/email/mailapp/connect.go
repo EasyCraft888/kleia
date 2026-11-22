@@ -28,7 +28,7 @@ func Connect(b Bridge, kind string) email.ConnectFunc {
 		var out []module.Identity
 		for _, a := range all {
 			address := firstAddress(a.Addresses)
-			if !valid(a.ID) || address == "" {
+			if !s.account(a.ID) || address == "" {
 				continue
 			}
 			id, _ := json.Marshal(a.ID)      // a string always marshals

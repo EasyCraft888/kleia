@@ -159,18 +159,30 @@ gives the account, and no secret. The adapter reaches the app through a
 given their arguments as one JSON document, never as script text:
 `mailapp.OSAScript` runs the JXA scripts with `/usr/bin/osascript`, the
 JSON as one argument of the command line. A kind is the set of its
-scripts on one JSON contract, so another app (classic Outlook on Windows,
-E10-12) adds its scripts, its bridge, its detector and its kind.
+scripts on one JSON contract and the form of its message ids.
+`outlook_classic` does the same through classic Outlook on Windows, its
+COM object model driven by PowerShell scripts (`scripts/outlook/*.ps1`):
+`mailapp.PowerShell` runs `powershell.exe -NoProfile -NonInteractive
+-ExecutionPolicy Bypass -File <private copy>` from the Windows directory
+the system gives (never `PATH`), without a console window, the JSON on its
+standard input. The account is stored by the StoreID of its delivery
+store (hexadecimal, up to 4096 digits: that of a data file holds its
+path), a message id is its EntryID (`{e}`), a search restricts the inbox
+with a DASL filter whose values are quoted literals, a reply goes through
+`MailItem.Reply()` to the original found by `PR_INTERNET_MESSAGE_ID`.
 `mailapp.Detect` tells which kinds are available on this computer, from
-the OS and where the app is installed, without asking the app; `cmd/assistant`
+the OS and where the app is installed (Mail.app), or its COM class
+registered (`HKCR\Outlook.Application\CLSID`, read with
+`golang.org/x/sys/windows/registry` in the package's only Windows file),
+without asking the app; `cmd/assistant`
 gives it to `email.Deps.Available`, the settings offer only the kinds
 available for a new account (`AccountKindView.Available`), and an account
 of a kind not available fails with `email.app_unavailable`. A search scans
 the 500 most recent messages of the mailbox and says so through
 `email.LimitedSearch` when the mailbox holds more; a reply goes through the
 app's own reply to the original found by its Message-ID; a permission
-refused by macOS, the app gone and the account removed from the app have
-their own codes (`email.automation_denied`, `email.app_unavailable`,
+refused by macOS or in Outlook's programmatic-access warning, the app gone
+and the account removed from the app have their own codes (`email.automation_denied`, `email.app_unavailable`,
 `email.app_account_missing`).
 
 The security core governs the tool calls the model initiates. A module's

@@ -127,8 +127,10 @@ The email module reads and sends with several accounts at once. Add them in
 - On a Mac where Apple Mail is installed, the kind **Apple Mail** reads and
   sends through Mail itself: **Connect to Mail**, allow Kleia to control
   Mail when macOS asks, then pick one of the accounts of Mail. There is
-  nothing to type and no secret. The [Apple Mail](mail-app.md) page
-  explains it.
+  nothing to type and no secret. On Windows where classic Outlook is
+  installed, the kind **Outlook (classic, Windows)** does the same through
+  Outlook: **Connect to Outlook**, then pick one of its accounts. The
+  [Apple Mail and classic Outlook](mail-app.md) page explains both.
 - **Test the connection** checks the account as typed, before you save it:
   one line for the reading side (IMAP), one for the sending side (SMTP).
   It stores nothing and never sends an email; saving does not require it.
@@ -196,7 +198,8 @@ Bcc recipients, which only you see.
 - Some servers already keep a copy of what they send. Gmail does: set
   `savesSentCopy: true` (**The server saves sent emails**), or each email
   appears twice in your Sent mail. An account of the kind **Gmail**,
-  **Outlook** or **Apple Mail** needs nothing: Kleia never saves a copy for it.
+  **Outlook**, **Apple Mail** or **Outlook (classic, Windows)** needs
+  nothing: Kleia never saves a copy for it.
 
   ```yaml
   smtp:

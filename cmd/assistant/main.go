@@ -356,18 +356,28 @@ func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oa
 		return checkOutlook(ctx, side, acc, tokens, oauth.ReadOnly(typed))
 	}
 	d.Connect[email.KindOutlook] = outlook.Connect(oauth.Microsoft, open)
-	withMailApps(&d, mailapp.OSAScript{}, mailapp.Detect)
+	withMailApps(&d, map[string]mailapp.Bridge{
+		email.KindAppleMail:      mailapp.OSAScript{},
+		email.KindOutlookClassic: mailapp.PowerShell{},
+	}, mailapp.Detect)
 	return d
 }
 
 // withMailApps adds the kinds of the mail apps installed on the machine,
-// reached through bridge (ADR 0022). A kind is available where detect
-// finds its app; detecting never asks the app anything.
-func withMailApps(d *email.Deps, bridge mailapp.Bridge, detect func() map[string]bool) {
+// each reached through its bridge (ADR 0022): Apple Mail through
+// osascript, classic Outlook through PowerShell. A kind is available where
+// detect finds its app; detecting never asks the app anything.
+func withMailApps(d *email.Deps, bridges map[string]mailapp.Bridge, detect func() map[string]bool) {
 	if d.Available == nil {
 		d.Available = map[string]func() bool{}
 	}
-	kind := email.KindAppleMail
+	for kind, bridge := range bridges {
+		withMailApp(d, kind, bridge, detect)
+	}
+}
+
+// withMailApp adds one kind of mail app, reached through bridge.
+func withMailApp(d *email.Deps, kind string, bridge mailapp.Bridge, detect func() map[string]bool) {
 	d.Open[kind] = func(acc email.Account) (email.Mailbox, error) {
 		return mailapp.New(acc, bridge, kind) //nolint:wrapcheck // the port's errors
 	}

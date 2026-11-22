@@ -1,0 +1,7 @@
+{"ok": true, "data": {
+  "from": "\"Bob\" <bob@example.test>",
+  "subject": "Lunch on Friday",
+  "date": "2026-11-20T10:00:00Z",
+  "messageId": "<lunch-3@example.test>",
+  "headers": "Received: from mx.example.test by corp.test; Fri, 20 Nov 2026 10:00:01 +0000\r\nFrom: Bob <bob@example.test>\r\nSubject: Lunch on Friday\r\nMessage-ID: <lunch-3@example.test>\r\nIn-Reply-To: <lunch-2@example.test>\r\nReferences: <lunch-1@example.test>\r\n <lunch-2@example.test>\r\n\r\n"
+}}

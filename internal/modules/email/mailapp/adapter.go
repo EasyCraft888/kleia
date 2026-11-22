@@ -13,9 +13,11 @@ import (
 )
 
 // scripts are the scripts of one kind: its app's automation, all on one
-// JSON contract.
+// JSON contract, the form of its message ids and of its accounts' ids.
 type scripts struct {
 	accounts, list, search, get, headers, send Script
+	ids                                        ids
+	account                                    func(string) bool
 }
 
 // kinds are the kinds this package reads and sends through, by account
@@ -23,7 +25,13 @@ type scripts struct {
 var kinds = map[string]scripts{
 	email.KindAppleMail: {
 		accounts: AppleAccounts, list: AppleList, search: AppleSearch,
-		get: AppleGet, headers: AppleHeaders, send: AppleSend,
+		get: AppleGet, headers: AppleHeaders, send: AppleSend, ids: appleIDs{},
+		account: valid,
+	},
+	email.KindOutlookClassic: {
+		accounts: OutlookAccounts, list: OutlookList, search: OutlookSearch,
+		get: OutlookGet, headers: OutlookHeaders, send: OutlookSend, ids: outlookIDs{},
+		account: storeID,
 	},
 }
 

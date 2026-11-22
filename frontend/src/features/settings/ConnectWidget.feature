@@ -21,6 +21,11 @@ Feature: Signing a Gmail account in from its form
   allow Kleia again. A kind not available on this computer is not offered
   for a new account.
 
+  The form of a classic Outlook account, on Windows, asks for nothing to
+  type either (E10-12). It explains, next to "Connect to Outlook", that
+  Outlook may warn that a program is trying to access it, and that Kleia
+  needs the user to allow it; nothing is asked of Outlook before the click.
+
   Background:
     Given the Emails module offers the kinds "imap_smtp" and "gmail", with the IMAP account "work" and the Gmail account "perso" signed in as "alice@gmail.test"
     And Google's sign-in, through the backend, answers with the address "alice.martin@gmail.test"
@@ -117,3 +122,12 @@ Feature: Signing a Gmail account in from its form
     And I start adding an account
     Then the kinds offered are "Mail server (IMAP and SMTP)" and "Gmail", not "Apple Mail"
     And the account "mac" is still listed
+
+  @E10-12
+  Scenario: in French, a classic Outlook account explains Outlook's programmatic-access warning next to the button that connects to Outlook
+    Given the Emails module also offers the kind "outlook_classic"
+    And the Emails page is shown in "fr"
+    When I start adding, in French, a classic Outlook account "pc"
+    Then the form shows, in French, that Outlook may warn that a program is trying to access it
+    And it offers, in French, the button "Connect to Outlook"
+    And the backend was not asked to connect yet

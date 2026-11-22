@@ -41,6 +41,36 @@ var _ Bridge = OSAScript{}
 
 // Run implements Bridge.
 func (o OSAScript) Run(ctx context.Context, s Script, in any, out any) error {
+	return run(ctx, func(ctx context.Context) (*exec.Cmd, func(), error) { return o.command(ctx, s, in) }, osaError, out)
+}
+
+// command builds the run of s with in: the interpreter, its language, the
+// script's private copy and the JSON, one argument each. cleanup removes
+// the copy.
+func (o OSAScript) command(ctx context.Context, s Script, in any) (*exec.Cmd, func(), error) {
+	src, payload, err := prepare(s, in)
+	if err != nil {
+		return nil, nil, err
+	}
+	file, cleanup, err := privateCopy(src, "kleia-mailapp-*.js")
+	if err != nil {
+		return nil, nil, err
+	}
+	path := o.path
+	if path == "" {
+		path = osascriptPath
+	}
+	// The interpreter is fixed, the script one of the embedded set, the
+	// payload one argument, never interpreted by a shell.
+	cmd := exec.CommandContext(ctx, path, "-l", "JavaScript", file, string(payload)) //nolint:gosec // see above
+	cmd.WaitDelay = time.Second
+	return cmd, cleanup, nil
+}
+
+// run runs the command build makes, bounded by ctx or else DefaultTimeout,
+// and decodes what it printed into out; a run that printed nothing, or
+// failed, is classified by failure, from the interpreter's errors.
+func run(ctx context.Context, build func(context.Context) (*exec.Cmd, func(), error), failure func(stderr []byte, runErr error) error, out any) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("mailapp: %w", err)
 	}
@@ -49,7 +79,7 @@ func (o OSAScript) Run(ctx context.Context, s Script, in any, out any) error {
 		ctx, cancel = context.WithTimeout(ctx, DefaultTimeout)
 		defer cancel()
 	}
-	cmd, cleanup, err := o.command(ctx, s, in)
+	cmd, cleanup, err := build(ctx)
 	if err != nil {
 		return err
 	}
@@ -65,15 +95,13 @@ func (o OSAScript) Run(ctx context.Context, s Script, in any, out any) error {
 		return errors.New("mailapp: the script printed too much")
 	}
 	if runErr != nil || len(bytes.TrimSpace(stdout.buf.Bytes())) == 0 {
-		return osaError(stderr.buf.Bytes(), runErr)
+		return failure(stderr.buf.Bytes(), runErr)
 	}
 	return Decode(stdout.buf.Bytes(), out)
 }
 
-// command builds the run of s with in: the interpreter, its language, the
-// script's private copy and the JSON, one argument each. cleanup removes
-// the copy.
-func (o OSAScript) command(ctx context.Context, s Script, in any) (*exec.Cmd, func(), error) {
+// prepare is the text of s and in as JSON, no larger than MaxPayload.
+func prepare(s Script, in any) ([]byte, []byte, error) {
 	src, err := Source(s)
 	if err != nil {
 		return nil, nil, err
@@ -85,9 +113,15 @@ func (o OSAScript) command(ctx context.Context, s Script, in any) (*exec.Cmd, fu
 	if len(payload) > MaxPayload {
 		return nil, nil, ErrPayloadTooLarge
 	}
-	f, err := os.CreateTemp("", "kleia-mailapp-*.js") // mode 0600
+	return src, payload, nil
+}
+
+// privateCopy writes src to a new temporary file of the pattern, mode
+// 0600, and returns its path; cleanup removes it.
+func privateCopy(src []byte, pattern string) (string, func(), error) {
+	f, err := os.CreateTemp("", pattern) // mode 0600
 	if err != nil {
-		return nil, nil, fmt.Errorf("mailapp: %w", err)
+		return "", nil, fmt.Errorf("mailapp: %w", err)
 	}
 	cleanup := func() { _ = os.Remove(f.Name()) }
 	_, err = f.Write(src)
@@ -96,17 +130,9 @@ func (o OSAScript) command(ctx context.Context, s Script, in any) (*exec.Cmd, fu
 	}
 	if err != nil {
 		cleanup()
-		return nil, nil, fmt.Errorf("mailapp: %w", err)
+		return "", nil, fmt.Errorf("mailapp: %w", err)
 	}
-	path := o.path
-	if path == "" {
-		path = osascriptPath
-	}
-	// The interpreter is fixed, the script one of the embedded set, the
-	// payload one argument, never interpreted by a shell.
-	cmd := exec.CommandContext(ctx, path, "-l", "JavaScript", f.Name(), string(payload)) //nolint:gosec // see above
-	cmd.WaitDelay = time.Second
-	return cmd, cleanup, nil
+	return f.Name(), cleanup, nil
 }
 
 // osaNumberRe is the error number osascript ends its message with.

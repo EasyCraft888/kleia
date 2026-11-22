@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +22,9 @@ const helperEnv = "KLEIA_MAILAPP_HELPER"
 func TestMain(m *testing.M) {
 	if mode := os.Getenv(helperEnv); mode != "" {
 		os.Exit(helper(mode, os.Args[1:]))
+	}
+	if mode := os.Getenv(psHelperEnv); mode != "" {
+		os.Exit(psHelper(mode, os.Args[1:]))
 	}
 	os.Exit(m.Run())
 }
@@ -182,16 +186,22 @@ func (f fakeInfo) IsDir() bool { return f.dir }
 
 func TestDetectNeverAsksTheApp(t *testing.T) {
 	var asked []string
-	stat := func(dir bool, err error) func(string) (fs.FileInfo, error) {
-		return func(p string) (fs.FileInfo, error) {
-			asked = append(asked, p)
-			return fakeInfo{dir: dir}, err
+	stat := func(dir bool, err error) probes {
+		return probes{
+			stat: func(p string) (fs.FileInfo, error) {
+				asked = append(asked, p)
+				return fakeInfo{dir: dir}, err
+			},
+			registered: func(id string) bool {
+				asked = append(asked, id)
+				return false
+			},
 		}
 	}
-	if got := detect("darwin", stat(true, nil)); !got[email.KindAppleMail] {
+	if got := detect("darwin", stat(true, nil)); !got[email.KindAppleMail] || got[email.KindOutlookClassic] {
 		t.Errorf("mac with Mail: %v", got)
 	}
-	if asked[0] != "/System/Applications/Mail.app" {
+	if len(asked) != 1 || asked[0] != "/System/Applications/Mail.app" {
 		t.Errorf("looked at %q", asked)
 	}
 	if got := detect("darwin", stat(false, nil)); got[email.KindAppleMail] {
@@ -201,17 +211,50 @@ func TestDetectNeverAsksTheApp(t *testing.T) {
 		t.Errorf("no Mail: %v", got)
 	}
 	asked = nil
-	for _, goos := range []string{"linux", "windows"} {
-		if got := detect(goos, stat(true, nil)); got[email.KindAppleMail] {
-			t.Errorf("%s: %v", goos, got)
-		}
+	if got := detect("linux", stat(true, nil)); got[email.KindAppleMail] || got[email.KindOutlookClassic] {
+		t.Errorf("linux: %v", got)
 	}
 	if len(asked) != 0 {
-		t.Errorf("looked at %q off macOS", asked)
+		t.Errorf("looked at %q on Linux", asked)
 	}
 	first := Detect()
 	first[email.KindAppleMail] = !first[email.KindAppleMail]
 	if Detect()[email.KindAppleMail] == first[email.KindAppleMail] {
 		t.Error("Detect hands out its own map")
+	}
+}
+
+func TestDetectFindsClassicOutlookByItsCOMClassOnly(t *testing.T) {
+	var asked []string
+	on := func(registered bool) probes {
+		return probes{
+			stat: func(p string) (fs.FileInfo, error) {
+				asked = append(asked, p)
+				return fakeInfo{dir: true}, nil
+			},
+			registered: func(id string) bool {
+				asked = append(asked, id)
+				return registered
+			},
+		}
+	}
+	if got := detect("windows", on(true)); !got[email.KindOutlookClassic] || got[email.KindAppleMail] {
+		t.Errorf("Windows with classic Outlook: %v", got)
+	}
+	if len(asked) != 1 || asked[0] != "Outlook.Application" {
+		t.Errorf("looked at %q", asked)
+	}
+	if got := detect("windows", on(false)); got[email.KindOutlookClassic] {
+		t.Errorf("Windows without classic Outlook (or with New Outlook only): %v", got)
+	}
+	asked = nil
+	if got := detect("darwin", on(true)); got[email.KindOutlookClassic] {
+		t.Errorf("a registered class off Windows: %v", got)
+	}
+	if len(asked) != 1 || asked[0] != "/System/Applications/Mail.app" {
+		t.Errorf("looked at %q on macOS", asked)
+	}
+	if comRegistered("Outlook.Application") && runtime.GOOS != "windows" {
+		t.Error("a COM class off Windows")
 	}
 }

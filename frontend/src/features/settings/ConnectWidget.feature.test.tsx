@@ -89,9 +89,15 @@ const mailAccounts: Record<string, string> = {
   'alice@home.test': '9A4F6E21-7C3B-4D58-A0E2-6B9C1D3F5E87',
 }
 
+// The outlook_classic kind as the backend sends it (E10-12 framing): the
+// same fields as apple_mail; the hidden appAccount is the StoreID of the
+// Outlook account's delivery store.
+const outlookClassicKind = appleMailKind
+
 const kinds: Record<string, unknown> = {
   outlook: outlookKind,
   apple_mail: appleMailKind,
+  outlook_classic: outlookClassicKind,
 }
 
 interface Identity {
@@ -268,6 +274,13 @@ const offerKind = (_ctx: unknown, kind: string) => {
 /** A text of the apple_mail kind, in a locale. */
 const appleMail = (locale: 'en' | 'fr', name: string) => {
   const key = `modules.email.kinds.apple_mail.${name}`
+  expect(i18n.exists(key, { lng: locale })).toBe(true)
+  return i18n.getFixedT(locale)(key)
+}
+
+/** A text of the outlook_classic kind, in a locale. */
+const outlookClassic = (locale: 'en' | 'fr', name: string) => {
+  const key = `modules.email.kinds.outlook_classic.${name}`
   expect(i18n.exists(key, { lng: locale })).toBe(true)
   return i18n.getFixedT(locale)(key)
 }
@@ -666,6 +679,53 @@ describeFeature(feature, ({ Background, Scenario }) => {
         await userEvent.keyboard('{Escape}')
         await userEvent.click(button('Cancel'))
         expect(row(id)).toBeVisible()
+      })
+    },
+  )
+
+  Scenario(
+    "in French, a classic Outlook account explains Outlook's programmatic-access warning next to the button that connects to Outlook",
+    ({ Given, When, And, Then }) => {
+      Given('the Emails module also offers the kind {string}', offerKind)
+      And('the Emails page is shown in {string}', async (_ctx, locale: string) => {
+        if (!isLocale(locale)) {
+          throw new Error(`unknown locale ${locale}`)
+        }
+        renderInLocale(<SettingsView initialSection="modules" />, locale)
+        await waitFor(() => accounts('Comptes'))
+      })
+      When('I start adding, in French, a classic Outlook account {string}', async (_ctx, id: string) => {
+        await userEvent.click(
+          within(accounts('Comptes')).getByRole('button', {
+            name: 'Ajouter un compte',
+          }),
+        )
+        const picker = within(form()).getByRole('combobox', { name: 'Type' })
+        picker.focus()
+        await userEvent.keyboard('{Enter}')
+        await userEvent.click(
+          await screen.findByRole('option', {
+            name: outlookClassic('fr', 'label'),
+          }),
+        )
+        await userEvent.type(within(form()).getByLabelText('Nom'), id)
+      })
+      Then('the form shows, in French, that Outlook may warn that a program is trying to access it', async () => {
+        const sentence = outlookClassic('fr', 'permission')
+        const english = outlookClassic('en', 'permission')
+        expect(english).toContain('Outlook')
+        expect(sentence).toContain('Outlook')
+        expect(sentence).not.toBe(english)
+        expect(await within(form()).findByText(sentence)).toBeVisible()
+      })
+      And('it offers, in French, the button {string}', (_ctx, english: string) => {
+        expect(outlookClassic('en', 'connect')).toBe(english)
+        const french = outlookClassic('fr', 'connect')
+        expect(french).not.toBe(english)
+        expect(button(french)).toBeEnabled()
+      })
+      And('the backend was not asked to connect yet', () => {
+        expect(calls('ConnectAccount')).toHaveLength(0)
       })
     },
   )

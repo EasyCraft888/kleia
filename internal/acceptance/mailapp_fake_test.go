@@ -23,10 +23,15 @@ import (
 // reply to the original found by its Message-ID inside that window. None
 // of them changes a message (no read mark, no move, no deletion): only the
 // scenario does, through the steps.
+//
+// The same fake stands for classic Outlook on Windows (E10-12): the
+// scenario installs one mail app or the other (kind), and the bridge runs
+// that app's scripts only, on the same operations.
 type appleMailFake struct {
 	mu        sync.Mutex
-	installed bool // Mail.app is on this Mac (the bridge's detection)
-	denied    bool // macOS refuses Kleia the control of Mail (OSA error -1743)
+	kind      string // the account kind of the app installed: apple_mail or outlook_classic
+	installed bool   // the app is on this computer (the bridge's detection)
+	denied    bool   // the OS (Apple Mail, OSA error -1743) or the app (Outlook's programmatic-access warning) refuses Kleia the control of it
 	accounts  []*appleAccount
 	nextID    int
 
@@ -98,17 +103,43 @@ func newAppleMailFake() *appleMailFake { return &appleMailFake{nextID: 1000} }
 
 // The scenario's side.
 
-func (m *appleMailFake) install(rows []map[string]string) error {
+// install puts the mail app of kind on this computer, with its accounts:
+// their id is the column "id" (Apple Mail) or "store id" (classic Outlook).
+func (m *appleMailFake) install(kind string, rows []map[string]string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.installed = true
+	if m.kind != "" && m.kind != kind {
+		return fmt.Errorf("the scenario already installed the %s app", m.kind)
+	}
+	m.kind, m.installed = kind, true
 	for _, r := range rows {
-		if r["id"] == "" || r["address"] == "" {
-			return fmt.Errorf("a Mail account needs an id and an address: %v", r)
+		id := cmp.Or(r["id"], r["store id"])
+		if id == "" || r["address"] == "" {
+			return fmt.Errorf("an account of the mail app needs an id and an address: %v", r)
 		}
-		m.accounts = append(m.accounts, &appleAccount{id: r["id"], name: r["name"], address: r["address"]})
+		m.accounts = append(m.accounts, &appleAccount{id: id, name: r["name"], address: r["address"]})
 	}
 	return nil
+}
+
+// is checks that the app the step names is the one the scenario installed.
+func (m *appleMailFake) is(app string) error {
+	kind, ok := mailApps[app]
+	if !ok {
+		return fmt.Errorf("no mail app %q", app)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.kind != kind {
+		return fmt.Errorf("the step names %s, but the scenario installed %q", app, m.kind)
+	}
+	return nil
+}
+
+// mailApps are the mail apps the steps name, by their account kind.
+var mailApps = map[string]string{
+	"Apple Mail":      appleMailKind,
+	"classic Outlook": outlookClassicKind,
 }
 
 // account finds a Mail account by its address, its name or its id, as the

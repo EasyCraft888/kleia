@@ -10,6 +10,7 @@ import (
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
 	"github.com/easycraft/kleia/internal/modules/email"
+	"github.com/easycraft/kleia/internal/modules/email/mailapp"
 	"github.com/easycraft/kleia/internal/modules/email/mailapp/mailapptest"
 	"github.com/easycraft/kleia/internal/modules/email/oauth"
 	"github.com/easycraft/kleia/internal/modules/module"
@@ -167,8 +168,28 @@ func TestMailAppsAreWiredOnTheBridgeAndTheDetection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if d.Open[email.KindOutlookClassic] == nil || d.Available[email.KindOutlookClassic] == nil || d.Connect[email.KindOutlookClassic] == nil {
+		t.Fatal("outlook_classic is not wired")
+	}
 	installed := false
-	withMailApps(&d, b, func() map[string]bool { return map[string]bool{email.KindAppleMail: installed} })
+	withMailApps(&d, map[string]mailapp.Bridge{email.KindAppleMail: b, email.KindOutlookClassic: b},
+		func() map[string]bool { return map[string]bool{email.KindAppleMail: installed} })
+	if email.KindAvailable(d)(email.KindOutlookClassic) {
+		t.Error("classic Outlook is available where it is not detected")
+	}
+	pc := email.Account{Address: "alice@corp.test", App: &email.AppAccount{AccountID: "0000000038A1BB1005E5101AA1BB08002B2A56C2"}}
+	if mb, err := d.Open[email.KindOutlookClassic](pc); err != nil || mb == nil {
+		t.Errorf("open outlook_classic: %v", err)
+	}
+	if ids, err := d.Connect[email.KindOutlookClassic](context.Background(), "pc", email.Account{}, nil); err != nil || len(ids) != 1 {
+		t.Errorf("connect outlook_classic %+v, %v", ids, err)
+	}
+	if runs := b.Runs(); len(runs) != 1 || runs[0].Script != mailapp.OutlookAccounts {
+		t.Errorf("runs %+v", runs)
+	}
+	b, _ = mailapptest.FromDir("../../internal/modules/email/mailapp/testdata")
+	withMailApps(&d, map[string]mailapp.Bridge{email.KindAppleMail: b, email.KindOutlookClassic: b},
+		func() map[string]bool { return map[string]bool{email.KindAppleMail: installed} })
 	if email.KindAvailable(d)(email.KindAppleMail) {
 		t.Error("available where it is not installed")
 	}
