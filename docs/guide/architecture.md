@@ -151,6 +151,13 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | secure connection to the mail server failed (`email.ErrTLS`) | `email.tls` | `account` |
 | message gone from the server (`email.ErrMessageNotFound`) | `email.message_not_found` | |
 | malformed message id or reference (`email.ErrInvalidMessageID`, `email.ErrInvalidRef`) | `email.invalid_message_id` | |
+| account name outside lowercase letters, digits and `_` | `settings.account_id_invalid` | `id` |
+| account name longer than 32 characters | `settings.account_id_too_long` | `id`, `max` |
+| account name already taken | `settings.account_exists` | `id` |
+| account edited but not configured | `settings.unknown_account` | `module`, `id` |
+| account kind not declared by the module | `settings.unknown_account_kind` | `kind` |
+| module whose accounts have no connection test | `settings.account_test_unsupported` | `module` |
+| system keychain refused to store or delete a secret | `settings.keychain_unavailable` | |
 | anything else | `internal` | |
 
 A new code is added to `internal/errcode`, to `Catalogue()` and to both
@@ -176,15 +183,39 @@ view, are forms generated from JSON Schema
   ajv (`Ajv2020`), the `@rjsf/shadcn` theme with our `shared/ui` widgets.
   ajv and backend errors share the locale keys `form.error.<keyword>`.
 - A secret field (`"format": "password"`) is saved to the keychain under
-  `module/<id>/<field>` and never written to `config.yaml`.
+  `module/<id>/<pointer>`, the `/` of a nested pointer written `.`
+  (`/smtp/password` → `module/<id>/smtp.password`), and never written to
+  `config.yaml`.
 - A module may declare account kinds
   ([ADR 0012](../adr/0012-module-accounts.md)): each account of
   `modules.<id>.accounts.<accountId>` is validated against the schema of its
   kind, and its secret field, a top-level property named with lowercase letters and
   digits, lives under `module/<id>/accounts/<accountId>/<field>`. An invalid
   account disables only itself.
+- `wails.SettingsService` adds, edits and removes accounts for any module
+  with account kinds (`AddAccount`, `UpdateAccount`, `DeleteAccount`).
+  Saving validates the account against its kind (`module.ValidateAccount`),
+  writes the typed secrets to the keychain first, then the account, secrets
+  removed, to `config.yaml`: a keychain that refuses leaves the file as it
+  was. An empty secret keeps the stored one. Removing deletes the secrets of
+  every kind first, then the account. `AddAccount` gives the account its
+  stamp ([ADR 0012](../adr/0012-module-accounts.md)); it is kept on update.
+- The connection test (`TestAccount`) checks the account as typed, before
+  it is saved. The module's `module.AccountTester` comes from the catalogue
+  (`ModuleCatalog.Tester`, nil for a module without one); it sees the typed
+  secrets through an in-memory overlay of the keychain that never writes.
+  It is the user's own act, not a tool call: neither approved nor
+  journaled. The email module's tester checks the reading (IMAP: login,
+  `EXAMINE INBOX`) and the sending side (SMTP: `AUTH`, never `MAIL`) in
+  parallel, each within `email.CheckTimeout` (20 s).
+- A change of the settings reaches the module at once: the email use cases
+  reread the settings on every call, and `cmd/assistant` registers a
+  module's tools when it is switched on and unregisters them
+  (`registry.UnregisterPrefix`) when it is switched off.
 - Built-in module labels are locale keys `modules.<id>.fields.<field>`;
-  plugin labels are shown as their manifest gives them.
+  the fields of an account kind use `modules.<id>.kinds.<kind>.fields.<field>`
+  and its name `modules.<id>.kinds.<kind>.label`. Plugin labels are shown as
+  their manifest gives them.
 
 ## Organisation du dépôt
 

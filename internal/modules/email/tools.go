@@ -183,7 +183,7 @@ func listing(tool, named string, page Page, err error) (command.Output, error) {
 	}{Messages: make([]listedJSON, 0, len(page.Messages))}
 	for _, m := range page.Messages {
 		out.Messages = append(out.Messages, listedJSON{
-			ID: Ref(m.Account, m.ID), Account: m.Account, From: formatAddress(m.From),
+			ID: m.Ref(), Account: m.Account, From: formatAddress(m.From),
 			Subject: m.Subject, Date: formatDate(m.Date), Seen: m.Seen, HasAttachments: m.HasAttachments,
 		})
 	}

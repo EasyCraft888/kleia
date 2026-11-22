@@ -1,1 +1,1 @@
-export { InboxPanel } from './components/InboxPanel'
+export { InboxPanel, type InboxPanelProps } from './components/InboxPanel'

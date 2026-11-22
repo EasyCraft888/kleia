@@ -1,0 +1,9 @@
+package email
+
+import "time"
+
+// WithCheckTimeout shortens the per-side deadline of the connection test.
+func (t *AccountTester) WithCheckTimeout(d time.Duration) *AccountTester {
+	t.timeout = d
+	return t
+}

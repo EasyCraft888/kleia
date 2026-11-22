@@ -274,12 +274,69 @@ func TestGetByReference(t *testing.T) {
 }
 
 func TestRef(t *testing.T) {
-	ref := email.Ref("work", "v1.7:9.SU5CT1g")
-	account, id, err := email.ParseRef(ref)
-	if err != nil || account != "work" || id != "v1.7:9.SU5CT1g" {
-		t.Fatalf("ParseRef(%q) = %q, %q, %v", ref, account, id, err)
+	ref := email.Ref("work", "", "v1.7:9.SU5CT1g")
+	account, stamp, id, err := email.ParseRef(ref)
+	if err != nil || account != "work" || stamp != "" || id != "v1.7:9.SU5CT1g" {
+		t.Fatalf("ParseRef(%q) = %q, %q, %q, %v", ref, account, stamp, id, err)
 	}
 	if ref != "work:v1.7:9.SU5CT1g" {
 		t.Errorf("ref = %q", ref)
+	}
+	// The stamp is cut from the part before the first ":", never from the
+	// message id, which holds dots of its own.
+	ref = email.Ref("work", "0123456789abcdef", "v1.1.1.SU5CT1g")
+	account, stamp, id, err = email.ParseRef(ref)
+	if err != nil || account != "work" || stamp != "0123456789abcdef" || id != "v1.1.1.SU5CT1g" {
+		t.Fatalf("ParseRef(%q) = %q, %q, %q, %v", ref, account, stamp, id, err)
+	}
+	if ref != "work.0123456789abcdef:v1.1.1.SU5CT1g" {
+		t.Errorf("ref = %q", ref)
+	}
+	for _, bad := range []string{"work.:x", ".abc:x"} {
+		if _, _, _, err := email.ParseRef(bad); !errors.Is(err, email.ErrInvalidRef) {
+			t.Errorf("ParseRef(%q) = %v", bad, err)
+		}
+	}
+}
+
+// TestStampedReferences: a stamped account lists its messages under
+// "<account>.<stamp>:<id>"; a reference whose stamp is not the account's,
+// on either side, is an unknown account (ADR 0012).
+func TestStampedReferences(t *testing.T) {
+	box := &fakeBox{
+		summaries: []email.Summary{summary("v1.1.1.SU5CT1g", 1)},
+		messages:  map[email.MessageID]email.Message{"v1.1.1.SU5CT1g": {Subject: "hi"}},
+	}
+	w := newWorld(map[string]*fakeBox{"work": box})
+	stamp := "0123456789abcdef"
+	stamped := func() ports.Settings {
+		s := w.settings()
+		acc := s.Modules[email.ID].Accounts["work"]
+		acc.Stamp = stamp
+		s.Modules[email.ID].Accounts["work"] = acc
+		return s
+	}
+	d := w.deps()
+	d.Settings = stamped
+	in := email.NewInbox(d)
+	page, err := in.List(context.Background(), email.InboxQuery{})
+	if err != nil || len(page.Messages) != 1 {
+		t.Fatalf("page = %+v, err %v", page, err)
+	}
+	ref := page.Messages[0].Ref()
+	if ref != "work."+stamp+":v1.1.1.SU5CT1g" {
+		t.Fatalf("ref = %q", ref)
+	}
+	if msg, err := in.Get(context.Background(), ref); err != nil || msg.Subject != "hi" {
+		t.Fatalf("msg = %+v, err %v", msg, err)
+	}
+	for _, other := range []string{"work.fedcba9876543210:v1.1.1.SU5CT1g", "work:v1.1.1.SU5CT1g"} {
+		if _, err := in.Get(context.Background(), other); !errors.Is(err, email.ErrUnknownAccount) {
+			t.Errorf("%q: err = %v, want an unknown account", other, err)
+		}
+	}
+	// An account written by hand has no stamp: a stamped ref is not its own.
+	if _, err := email.NewInbox(w.deps()).Get(context.Background(), ref); !errors.Is(err, email.ErrUnknownAccount) {
+		t.Errorf("stamped ref on an unstamped account: err = %v", err)
 	}
 }

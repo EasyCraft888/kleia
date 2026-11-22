@@ -27,11 +27,18 @@ type ModuleView struct {
 	Secrets map[string]bool `json:"secrets,omitempty"`
 	// Error tells why the module is disabled (schema or configuration).
 	Error *ErrorPayload `json:"error,omitempty"`
+	// AccountKinds are the module's account kinds, by name (ADR 0012).
+	AccountKinds map[string]AccountKindView `json:"accountKinds,omitempty"`
+	// Accounts are the module's accounts, sorted by id.
+	Accounts []AccountView `json:"accounts,omitempty"`
 }
 
 // ModuleCatalog lists the built-in modules.
 type ModuleCatalog interface {
 	Manifests() []module.Manifest
+	// Tester is the connection test of the module's accounts; nil when they
+	// have none.
+	Tester(moduleID string) module.AccountTester
 }
 
 func (s *SettingsService) manifests() []module.Manifest {
@@ -39,6 +46,13 @@ func (s *SettingsService) manifests() []module.Manifest {
 		return nil
 	}
 	return s.modules.Manifests()
+}
+
+func (s *SettingsService) tester(moduleID string) module.AccountTester {
+	if s.modules == nil {
+		return nil
+	}
+	return s.modules.Tester(moduleID)
 }
 
 // secretRef is the keychain reference of a module's secret field.
@@ -60,9 +74,7 @@ func (s *SettingsService) Modules(ctx context.Context) []ModuleView {
 		if len(bytes.TrimSpace(cfg)) == 0 {
 			cfg = man.DefaultConfig
 		}
-		if len(bytes.TrimSpace(cfg)) == 0 {
-			cfg = json.RawMessage(`{}`)
-		}
+		cfg = withoutSecrets(cfg, schemaform.Secrets(man.ConfigSchema))
 		v := ModuleView{
 			ID: man.ID, Version: man.Version, Description: man.Description, Schema: man.ConfigSchema,
 			UISchema: man.UISchema, Config: cfg, Enabled: st.Enabled,
@@ -75,6 +87,8 @@ func (s *SettingsService) Modules(ctx context.Context) []ModuleView {
 		if st.Error != nil {
 			v.Error = payload(st.Error)
 		}
+		v.AccountKinds = accountKindViews(man)
+		v.Accounts = s.accountViews(ctx, man, st, settings.Modules[man.ID].Accounts)
 		for _, p := range schemaform.Secrets(man.ConfigSchema) {
 			if v.Secrets == nil {
 				v.Secrets = map[string]bool{}

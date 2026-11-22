@@ -101,7 +101,11 @@ type ModuleConfig struct {
 // configuration as validated against the kind's schema. Secret fields are
 // never in it.
 type AccountConfig struct {
-	Kind   string
+	Kind string
+	// Stamp tells this account apart from an earlier one of the same id: it
+	// is set when the settings add the account and kept on update; an
+	// account written by hand has none (ADR 0012).
+	Stamp  string
 	Config json.RawMessage
 }
 

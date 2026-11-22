@@ -1,5 +1,9 @@
 import type { ModelEntry } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import type {
+  AccountCheckView,
+  AccountKindView,
+  AccountTestView,
+  AccountView,
   BudgetView,
   ModuleView,
   NotificationsView,
@@ -10,7 +14,19 @@ import type {
 import * as ModelService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice'
 import * as SettingsService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/settingsservice'
 
-export type { BudgetView, ModelEntry, ModuleView, NotificationsView, PermissionView, ProviderView, SettingsView }
+export type {
+  AccountCheckView,
+  AccountKindView,
+  AccountTestView,
+  AccountView,
+  BudgetView,
+  ModelEntry,
+  ModuleView,
+  NotificationsView,
+  PermissionView,
+  ProviderView,
+  SettingsView,
+}
 
 export async function loadSettings(): Promise<SettingsView> {
   return SettingsService.Get()
@@ -37,4 +53,19 @@ export async function listModules(): Promise<ModuleView[]> {
 
 export async function saveModuleConfig(id: string, config: unknown, enabled: boolean): Promise<void> {
   await SettingsService.SaveModuleConfig(id, config, enabled)
+}
+
+/** The accounts of a module (ADR 0012): the config is sent as typed. */
+export const accountsApi = {
+  add: async (module: string, id: string, kind: string, config: unknown): Promise<void> => {
+    await SettingsService.AddAccount(module, id, kind, config)
+  },
+  update: async (module: string, id: string, config: unknown): Promise<void> => {
+    await SettingsService.UpdateAccount(module, id, config)
+  },
+  remove: async (module: string, id: string): Promise<void> => {
+    await SettingsService.DeleteAccount(module, id)
+  },
+  test: async (module: string, id: string, kind: string, config: unknown): Promise<AccountCheckView[]> =>
+    (await SettingsService.TestAccount(module, id, kind, config)).checks ?? [],
 }

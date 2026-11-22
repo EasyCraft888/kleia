@@ -15,7 +15,7 @@ type EmailAddress struct {
 }
 
 // InboxItem is a message as the inbox lists it. ID is the reference to read
-// it with: "<account>:<message>".
+// it with: "<account>[.<stamp>]:<message>" (ADR 0012).
 type InboxItem struct {
 	ID             string       `json:"id"`
 	Account        string       `json:"account"`
@@ -90,7 +90,7 @@ func (s *EmailService) List(ctx context.Context, limit int) (InboxPage, error) {
 	}
 	for _, m := range page.Messages {
 		out.Messages = append(out.Messages, InboxItem{
-			ID: email.Ref(m.Account, m.ID), Account: m.Account, From: emailAddress(m.From),
+			ID: m.Ref(), Account: m.Account, From: emailAddress(m.From),
 			Subject: m.Subject, Date: emailDate(m.Date), Seen: m.Seen, HasAttachments: m.HasAttachments,
 		})
 	}
@@ -104,7 +104,7 @@ func (s *EmailService) List(ctx context.Context, limit int) (InboxPage, error) {
 func (s *EmailService) Get(ctx context.Context, id string) (MessageView, error) {
 	ctx, cancel := context.WithTimeout(ctx, command.DefaultTimeout)
 	defer cancel()
-	account, _, _ := email.ParseRef(id) // a malformed id is refused by Get
+	account, _, _, _ := email.ParseRef(id) // a malformed id is refused by Get
 	m, err := s.inbox.Get(ctx, id)
 	if err != nil {
 		return MessageView{}, emailFail(account, err)

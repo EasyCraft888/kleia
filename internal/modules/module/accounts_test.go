@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -123,5 +124,76 @@ func TestAcceptedSecretFieldsBuildValidRefs(t *testing.T) {
 				t.Errorf("invalid ref %q", ref)
 			}
 		}
+	}
+}
+
+// TestAccountStamp: a valid stamp is carried to the status, a malformed one
+// disables the account alone (ADR 0012).
+func TestAccountStamp(t *testing.T) {
+	good := json.RawMessage(`{"username":"a","imap":{"host":"h"}}`)
+	st := module.Resolve([]module.Module{mail}, withAccounts(map[string]ports.AccountConfig{
+		"bad":     {Kind: "imap_smtp", Stamp: "NOT-HEX", Config: good},
+		"by_hand": {Kind: "imap_smtp", Config: good},
+		"work":    {Kind: "imap_smtp", Stamp: "0123456789abcdef", Config: good},
+	}))[0]
+	got := map[string]module.AccountStatus{}
+	for _, a := range st.Accounts {
+		got[a.ID] = a
+	}
+	if a := got["work"]; !a.Enabled() || a.Stamp != "0123456789abcdef" {
+		t.Errorf("work: %+v", a)
+	}
+	if a := got["by_hand"]; !a.Enabled() || a.Stamp != "" {
+		t.Errorf("by_hand: %+v", a)
+	}
+	if a := got["bad"]; a.Enabled() || a.Error.Code != errcode.SettingsInvalidConfig {
+		t.Errorf("bad: %+v", a)
+	}
+}
+
+// TestValidateAccount: the settings check a typed account against its kind,
+// secrets included, without any network.
+func TestValidateAccount(t *testing.T) {
+	man := mail.Manifest()
+	fields, err := module.ValidateAccount(man, "imap_smtp", json.RawMessage(`{"username":"a","password":"p","imap":{"host":"h"}}`))
+	if err != nil || fields != nil {
+		t.Fatalf("valid account: %v, %v", fields, err)
+	}
+	fields, err = module.ValidateAccount(man, "imap_smtp", json.RawMessage(`{"password":"p","imap":{}}`))
+	if err != nil || len(fields) == 0 {
+		t.Fatalf("invalid account: %v, %v", fields, err)
+	}
+	for _, f := range fields {
+		if f.Keyword != "required" {
+			t.Errorf("field error %+v, want required", f)
+		}
+	}
+	if fields, err := module.ValidateAccount(man, "imap_smtp", nil); err != nil || len(fields) == 0 {
+		t.Errorf("empty account: %v, %v", fields, err)
+	}
+	if _, err := module.ValidateAccount(man, "pigeon", json.RawMessage(`{}`)); err == nil {
+		t.Error("an unknown kind was accepted")
+	}
+	if _, err := module.ValidateAccount(man, "imap_smtp", json.RawMessage(`{`)); err == nil {
+		t.Error("unreadable JSON was accepted")
+	}
+	broken := man
+	broken.AccountKinds = map[string]json.RawMessage{"imap_smtp": json.RawMessage(`{"type":"array"}`)}
+	if _, err := module.ValidateAccount(broken, "imap_smtp", json.RawMessage(`{}`)); err == nil {
+		t.Error("a kind outside the subset was accepted")
+	}
+}
+
+func TestAccountIDAndSecrets(t *testing.T) {
+	for id, want := range map[string]bool{"work": true, "a_1": true, "": false, "Work": false, "a-b": false, "abcdefghijabcdefghijabcdefghijabc": false} {
+		if module.ValidAccountID(id) != want {
+			t.Errorf("ValidAccountID(%q) = %v", id, !want)
+		}
+	}
+	if got := module.AccountSecrets(mail.Manifest(), "imap_smtp"); len(got) != 1 || got[0] != "/password" {
+		t.Errorf("secrets = %v", got)
+	}
+	if got := module.AccountSecrets(mail.Manifest(), "pigeon"); got != nil {
+		t.Errorf("secrets of an unknown kind = %v", got)
 	}
 }

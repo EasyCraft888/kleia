@@ -9,7 +9,13 @@ import { EmptyState } from './EmptyState'
 import { InboxList } from './InboxList'
 import { MessageView } from './MessageView'
 
-function Inbox({ inbox, onOpen }: { inbox: InboxState; onOpen: (id: string) => void }) {
+interface InboxProps {
+  inbox: InboxState
+  onOpen: (id: string) => void
+  onOpenSettings: (() => void) | undefined
+}
+
+function Inbox({ inbox, onOpen, onOpenSettings }: InboxProps) {
   const { t } = useTranslation()
   const { page, failure, loading, refresh } = inbox
   const messages = page?.messages ?? []
@@ -18,7 +24,7 @@ function Inbox({ inbox, onOpen }: { inbox: InboxState; onOpen: (id: string) => v
   if (failure !== undefined) {
     content =
       toAppError(failure).code === 'email.no_account' ? (
-        <EmptyState />
+        <EmptyState onOpenSettings={onOpenSettings} />
       ) : (
         <div className="p-4">
           <ErrorMessage error={failure} />
@@ -58,7 +64,12 @@ function Inbox({ inbox, onOpen }: { inbox: InboxState; onOpen: (id: string) => v
  * reading view of a message. Reading here never brings the email into a
  * conversation, and never marks it read.
  */
-export function InboxPanel() {
+export interface InboxPanelProps {
+  /** Opens Settings › Modules › Emails, where accounts are added. */
+  onOpenSettings?: () => void
+}
+
+export function InboxPanel({ onOpenSettings }: InboxPanelProps = {}) {
   // The inbox is kept while a message is open: going back shows it again.
   const inbox = useInbox()
   const [opened, setOpened] = useState<string | undefined>(undefined)
@@ -72,5 +83,5 @@ export function InboxPanel() {
       />
     )
   }
-  return <Inbox inbox={inbox} onOpen={setOpened} />
+  return <Inbox inbox={inbox} onOpen={setOpened} onOpenSettings={onOpenSettings} />
 }

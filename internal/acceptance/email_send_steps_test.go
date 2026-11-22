@@ -442,6 +442,8 @@ type smtpServer struct {
 	users    map[string]string
 	refused  map[string]bool
 	received []smtpDelivery
+	authed   []string // the users that authenticated, in order (E10-6)
+	mailFrom int      // MAIL FROM commands received, accepted or not (E10-6)
 }
 
 // smtpDelivery is one accepted message: envelope and raw data.
@@ -529,11 +531,17 @@ func (s *smtpSession) Auth(string) (sasl.Server, error) {
 			return gosmtp.ErrAuthFailed
 		}
 		s.user = username
+		s.srv.mu.Lock()
+		s.srv.authed = append(s.srv.authed, username)
+		s.srv.mu.Unlock()
 		return nil
 	}), nil
 }
 
 func (s *smtpSession) Mail(from string, _ *gosmtp.MailOptions) error {
+	s.srv.mu.Lock()
+	s.srv.mailFrom++
+	s.srv.mu.Unlock()
 	if s.user == "" {
 		return gosmtp.ErrAuthRequired
 	}

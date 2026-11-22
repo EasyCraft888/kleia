@@ -32,13 +32,15 @@ export type Section = (typeof SECTIONS)[number]
 
 export interface SettingsViewProps {
   initialSection?: Section
+  /** The module page shown first in the modules section. */
+  initialModule?: string
 }
 
 /** Settings screen: secondary navigation and the current section. */
-export function SettingsView({ initialSection = 'general' }: SettingsViewProps) {
+export function SettingsView({ initialSection = 'general', initialModule }: SettingsViewProps) {
   const { t, i18n } = useTranslation()
   const [section, setSection] = useState<Section>(initialSection)
-  const [moduleId, setModuleId] = useState<string | undefined>(undefined)
+  const [moduleId, setModuleId] = useState<string | undefined>(initialModule)
   const { settings, models, modules, failure, run, reload } = useSettings()
   const current = modules.find((m) => m.id === moduleId) ?? modules[0]
   const moduleName = (id: string) => {
@@ -118,6 +120,7 @@ export function SettingsView({ initialSection = 'general' }: SettingsViewProps) 
                   return error
                 }
               }}
+              onAccountsChanged={reload}
             />
           )
         break

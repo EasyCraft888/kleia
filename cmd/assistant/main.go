@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/easycraft/kleia"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
@@ -113,14 +114,17 @@ func run() error {
 	if err := tools.Register(askUser); err != nil {
 		return fmt.Errorf("tools: %w", err)
 	}
-	// Built-in modules: their tools are registered when the module resolves
-	// enabled at startup; their accounts are reread on every call.
+	// Built-in modules: their tools are registered while the module resolves
+	// enabled, at startup and on every change of the settings; their
+	// accounts are reread on every call.
 	modules := []module.Module{email.Module{}}
 	mail := mailDeps(config.Current, secrets)
-	if enabled(modules, config.Current(), email.ID) {
-		if err := register(core, tools, email.Tools(mail)); err != nil {
-			return err
-		}
+	switches := &moduleTools{
+		wrap: core.Wrap, tools: tools, modules: modules,
+		handlers: map[string]func() []command.Handler{email.ID: func() []command.Handler { return email.Tools(mail) }},
+	}
+	if err := switches.sync(config.Current()); err != nil {
+		return err
 	}
 
 	models := catalog.New(config.Current, secrets)
@@ -157,7 +161,11 @@ func run() error {
 			if p, err := corePolicy(s.Permissions); err == nil {
 				core.SetPolicy(p)
 			}
-		}, catalogue(modules)),
+			// A module switched off loses its tools on the next turn.
+			if err := switches.sync(s); err != nil {
+				log.Printf("modules: %v", err)
+			}
+		}, catalogue{modules: modules, testers: map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)}}),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)
@@ -177,40 +185,78 @@ func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 	return p, nil
 }
 
-// catalogue lists the built-in modules for the settings.
-type catalogue []module.Module
+// catalogue lists the built-in modules for the settings, with the
+// connection test of their accounts.
+type catalogue struct {
+	modules []module.Module
+	testers map[string]module.AccountTester
+}
 
 func (c catalogue) Manifests() []module.Manifest {
-	out := make([]module.Manifest, 0, len(c))
-	for _, m := range c {
+	out := make([]module.Manifest, 0, len(c.modules))
+	for _, m := range c.modules {
 		out = append(out, m.Manifest())
 	}
 	return out
 }
 
-// enabled tells whether the module id resolves enabled.
-func enabled(modules []module.Module, settings ports.Settings, id string) bool {
-	for _, st := range module.Resolve(modules, settings) {
-		if st.ID == id {
-			if st.Problem != "" {
-				log.Printf("%s", st.Problem)
+func (c catalogue) Tester(moduleID string) module.AccountTester {
+	return c.testers[moduleID]
+}
+
+// moduleTools keeps the tools of the built-in modules registered while the
+// module resolves enabled: registered once when it is switched on, removed
+// when it is switched off.
+type moduleTools struct {
+	wrap     func(command.Handler) (*command.Command, error)
+	tools    *registry.Registry
+	modules  []module.Module
+	handlers map[string]func() []command.Handler // by module id
+
+	mu sync.Mutex
+	on map[string]bool
+}
+
+// sync registers or unregisters each module's tools from the settings.
+func (m *moduleTools) sync(settings ports.Settings) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.on == nil {
+		m.on = map[string]bool{}
+	}
+	for _, st := range module.Resolve(m.modules, settings) {
+		handlers, ok := m.handlers[st.ID]
+		switch {
+		case !ok:
+		case st.Enabled && !m.on[st.ID]:
+			if err := register(m.wrap, m.tools, handlers()); err != nil {
+				m.tools.UnregisterPrefix(st.ID)
+				return err
 			}
-			return st.Enabled
+			m.on[st.ID] = true
+		case !st.Enabled && m.on[st.ID]:
+			m.tools.UnregisterPrefix(st.ID)
+			m.on[st.ID] = false
+		}
+		if !st.Enabled && st.Problem != "" {
+			log.Printf("%s", st.Problem)
 		}
 	}
-	return false
+	return nil
 }
 
 // register wraps the handlers by the security core and registers them.
-func register(core *command.Core, tools *registry.Registry, handlers []command.Handler) error {
+func register(wrap func(command.Handler) (*command.Command, error), tools *registry.Registry, handlers []command.Handler) error {
+	cmds := make([]*command.Command, 0, len(handlers))
 	for _, h := range handlers {
-		cmd, err := core.Wrap(h)
+		cmd, err := wrap(h)
 		if err != nil {
 			return fmt.Errorf("tool %s: %w", h.Spec().Name, err)
 		}
-		if err := tools.Register(cmd); err != nil {
-			return fmt.Errorf("tools: %w", err)
-		}
+		cmds = append(cmds, cmd)
+	}
+	if err := tools.Register(cmds...); err != nil {
+		return fmt.Errorf("tools: %w", err)
 	}
 	return nil
 }
@@ -238,5 +284,24 @@ func mailDeps(settings func() ports.Settings, secrets ports.Secrets) email.Deps 
 				return s, nil
 			},
 		},
+		Check: map[string]email.CheckFunc{email.KindIMAPSMTP: checkIMAPSMTP},
 	}
+}
+
+// checkIMAPSMTP is the connection test of an imap_smtp account: the IMAP
+// adapter on the reading side, the SMTP adapter on the sending side, on the
+// secrets the settings give.
+func checkIMAPSMTP(ctx context.Context, side string, acc email.Account, secrets ports.Secrets) error {
+	if side == module.SideRead {
+		mb, err := imap.New(acc, secrets)
+		if err != nil {
+			return fmt.Errorf("imap: %w", err)
+		}
+		return mb.Check(ctx) //nolint:wrapcheck // the port's errors, wrapped by the adapter
+	}
+	s, err := smtp.New(acc, secrets)
+	if err != nil {
+		return fmt.Errorf("smtp: %w", err)
+	}
+	return s.Check(ctx) //nolint:wrapcheck // the port's errors, wrapped by the adapter
 }

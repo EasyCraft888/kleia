@@ -15,6 +15,7 @@ modules:
     accounts:
       work:
         kind: imap_smtp
+        stamp: 0123456789abcdef
         config:
           username: alice@work.test
           imap: {host: imap.work.test, port: 993, security: tls}
@@ -59,7 +60,7 @@ func TestAccountsRoundTrip(t *testing.T) {
 		t.Fatalf("problems after a round trip: %v\n%s", problems, data)
 	}
 	got := again.Modules["email"].Accounts
-	if len(got) != 2 || got["work"].Kind != "imap_smtp" {
+	if len(got) != 2 || got["work"].Kind != "imap_smtp" || got["work"].Stamp != "0123456789abcdef" || got["home"].Stamp != "" {
 		t.Fatalf("accounts after a round trip = %+v", got)
 	}
 	var a, b any

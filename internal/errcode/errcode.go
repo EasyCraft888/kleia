@@ -56,6 +56,21 @@ const (
 	// SettingsInvalidConfig: a module or plugin configuration does not match
 	// its schema; the errors are per field.
 	SettingsInvalidConfig Code = "settings.invalid_config"
+	// SettingsAccountIDInvalid: the account name {id} holds something other
+	// than lowercase letters, digits and "_" (ADR 0012).
+	SettingsAccountIDInvalid Code = "settings.account_id_invalid"
+	// SettingsAccountIDTooLong: the account name {id} is longer than {max}
+	// characters.
+	SettingsAccountIDTooLong Code = "settings.account_id_too_long"
+	// SettingsAccountExists: an account named {id} already exists.
+	SettingsAccountExists Code = "settings.account_exists"
+	// SettingsUnknownAccount: the module {module} has no account {id}.
+	SettingsUnknownAccount Code = "settings.unknown_account"
+	// SettingsUnknownAccountKind: the account kind {kind} does not exist.
+	SettingsUnknownAccountKind Code = "settings.unknown_account_kind"
+	// SettingsAccountTestUnsupported: the accounts of the module {module}
+	// have no connection test.
+	SettingsAccountTestUnsupported Code = "settings.account_test_unsupported"
 	// FormUnsupportedSchema: the schema {path} uses {keyword}, outside the
 	// supported subset of generated forms (ADR 0009).
 	FormUnsupportedSchema Code = "form.unsupported_schema"
@@ -96,6 +111,8 @@ func Catalogue() []Code {
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
+		SettingsAccountIDInvalid, SettingsAccountIDTooLong, SettingsAccountExists, SettingsUnknownAccount,
+		SettingsUnknownAccountKind, SettingsAccountTestUnsupported,
 		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth,
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
 		EmailMessageNotFound, EmailInvalidMessageID,

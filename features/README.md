@@ -16,6 +16,7 @@ are still in French (`# language: fr`) until epic E14 translates them.
 | `fournisseurs/` | LLM adapters, replayed from `testdata/` |
 | `config/` | configuration, secrets, forbidden zones |
 | `email/` | email module: IMAP connection security, listing and reading (E10-1); read and search tools over several accounts, through the agent (E10-2); sending through SMTP after the user's approval, once only (E10-3); the Emails panel's inbox and reading view, outside the security core (E10-4); the editable draft in the approval window, revalidated, the account fixed and the edit reported to the model (E10-5) |
+| `settings/` | settings screen: email accounts added, edited, tested and removed, passwords in the keychain only, changes applied without a restart, a re-created account not answering to its old references (E10-6) |
 
 Each scenario carries the tag of the ticket it checks (`@E2-5`). Tags
 excluded by default: `@wip`, `@coffre-systeme`, `@reseau`.

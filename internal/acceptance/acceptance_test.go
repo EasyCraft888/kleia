@@ -53,6 +53,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initCosts(sc)
 	initEmail(sc)
 	initEmailTools(sc)
+	initAccounts(sc)
 }
 
 func TestFeatures(t *testing.T) {

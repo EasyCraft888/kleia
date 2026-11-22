@@ -40,6 +40,8 @@ export function App() {
   const [activeId, setActive] = useState<string | undefined>(undefined)
   // The central area shows the chat, or the settings.
   const [screen, setScreen] = useState<'chat' | 'settings'>('chat')
+  // The module page the settings open on, when a panel points to it.
+  const [settingsModule, setSettingsModule] = useState<string | undefined>(undefined)
   const setActiveId = useCallback((id: string | undefined) => {
     setActive(id)
     setScreen('chat')
@@ -85,6 +87,7 @@ export function App() {
 
   const open = (next: SidebarView) => {
     if (next.kind === 'settings') {
+      setSettingsModule(undefined)
       setScreen('settings')
       return
     }
@@ -111,7 +114,16 @@ export function App() {
       case 'module':
         panel = (
           <SidePanel icon={MODULE_ICONS[view.id]} title={t(`shell.module.${view.id}`)} onClose={close}>
-            {view.id === 'emails' ? <InboxPanel /> : <Empty />}
+            {view.id === 'emails' ? (
+              <InboxPanel
+                onOpenSettings={() => {
+                  setSettingsModule('email')
+                  setScreen('settings')
+                }}
+              />
+            ) : (
+              <Empty />
+            )}
           </SidePanel>
         )
         break
@@ -180,7 +192,10 @@ export function App() {
         }}
       >
         {screen === 'settings' ? (
-          <SettingsView />
+          <SettingsView
+            key={settingsModule ?? ''}
+            {...(settingsModule === undefined ? {} : { initialSection: 'modules', initialModule: settingsModule })}
+          />
         ) : (
           <ChatView
             conversationId={activeId}

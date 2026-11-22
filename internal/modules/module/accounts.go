@@ -2,6 +2,7 @@ package module
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,17 @@ import (
 // accountName is the pattern of an account id and of a kind name (ADR 0012).
 var accountName = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 
+// accountStamp is the pattern of an account stamp: 16 lowercase hex
+// characters (ADR 0012).
+var accountStamp = regexp.MustCompile(`^[0-9a-f]{16}$`)
+
+// MaxAccountIDLength is the longest account id (ADR 0012).
+const MaxAccountIDLength = 32
+
+// ValidAccountID tells whether id may name an account: lowercase letters,
+// digits and "_", 1 to MaxAccountIDLength characters (ADR 0012).
+func ValidAccountID(id string) bool { return accountName.MatchString(id) }
+
 // secretField is the pointer of an account's secret field: a top-level
 // property, lowercase letters and digits only: its keychain reference must be
 // a valid ports.SecretRef (lowercase), and its environment variable must not
@@ -28,8 +40,11 @@ var secretField = regexp.MustCompile(`^/[a-z0-9]+$`)
 // AccountStatus is the state of one account after reading the settings. An
 // account with an Error is disabled on its own; the module stays enabled.
 type AccountStatus struct {
-	ID     string
-	Kind   string
+	ID   string
+	Kind string
+	// Stamp tells the account apart from an earlier one of the same id;
+	// empty for an account written by hand (ADR 0012).
+	Stamp  string
 	Config json.RawMessage // validated configuration, secret fields absent
 	Error  *errcode.Error
 }
@@ -88,7 +103,7 @@ func resolveAccounts(kinds map[string]kind, accounts map[string]ports.AccountCon
 	out := make([]AccountStatus, 0, len(ids))
 	for _, id := range ids {
 		acc := accounts[id]
-		st := AccountStatus{ID: id, Kind: acc.Kind}
+		st := AccountStatus{ID: id, Kind: acc.Kind, Stamp: acc.Stamp}
 		cfg, err := resolveAccount(kinds, id, acc)
 		if err != nil {
 			st.Error = err
@@ -105,11 +120,15 @@ var (
 	errAccountKind    = errors.New("unknown account kind")
 	errAccountSecret  = errors.New("a secret field is written in the configuration file")
 	errAccountInvalid = errors.New("the account does not match its kind")
+	errAccountStamp   = errors.New("invalid account stamp")
 )
 
 func resolveAccount(kinds map[string]kind, id string, acc ports.AccountConfig) (json.RawMessage, *errcode.Error) {
 	if !accountName.MatchString(id) {
 		return nil, errcode.Wrap(errcode.SettingsInvalidConfig, errAccountID, "account", id)
+	}
+	if acc.Stamp != "" && !accountStamp.MatchString(acc.Stamp) {
+		return nil, errcode.Wrap(errcode.SettingsInvalidConfig, errAccountStamp, "account", id)
 	}
 	k, ok := kinds[acc.Kind]
 	if !ok {
@@ -137,4 +156,58 @@ func resolveAccount(kinds map[string]kind, id string, acc ports.AccountConfig) (
 		}
 	}
 	return cfg, nil
+}
+
+// AccountSecrets returns the secret fields (JSON pointers, "/password") of
+// an account kind of the manifest; nil for an unknown kind.
+func AccountSecrets(man Manifest, kind string) []string {
+	raw, ok := man.AccountKinds[kind]
+	if !ok {
+		return nil
+	}
+	return schemaform.Secrets(raw)
+}
+
+// ValidateAccount checks an account's configuration, its secrets included,
+// against its kind (the settings form, before saving or testing). It
+// returns the per-field errors, nil when valid; an unknown kind or a kind
+// outside the forms' subset is an error.
+func ValidateAccount(man Manifest, kind string, cfg json.RawMessage) ([]errcode.FieldError, error) {
+	raw, ok := man.AccountKinds[kind]
+	if !ok {
+		return nil, fmt.Errorf("module %s: %w %q", man.ID, errAccountKind, kind)
+	}
+	schema, err := schemaform.Compile(man.ID+"/accounts/"+kind, raw)
+	if err != nil {
+		return nil, fmt.Errorf("module %s, kind %s: %w", man.ID, kind, err)
+	}
+	if len(bytes.TrimSpace(cfg)) == 0 {
+		cfg = json.RawMessage(`{}`)
+	}
+	fields, err := schemaform.Validate(schema, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("module %s, kind %s: %w", man.ID, kind, err)
+	}
+	return fields, nil
+}
+
+// Sides of an account the connection test checks.
+const (
+	SideRead = "read" // the mailbox (IMAP)
+	SideSend = "send" // the sending side (SMTP)
+)
+
+// AccountCheck is the result of the connection test on one side of an
+// account: Err is nil when it succeeded.
+type AccountCheck struct {
+	Side string
+	Err  *errcode.Error
+}
+
+// AccountTester tests an account as typed in the settings, before it is
+// saved: it connects and logs in, stores nothing and changes nothing on the
+// server. secrets holds the account's secrets under their keychain
+// references (AccountSecretRef).
+type AccountTester interface {
+	TestAccount(ctx context.Context, accountID, kind string, config json.RawMessage, secrets ports.Secrets) ([]AccountCheck, error)
 }

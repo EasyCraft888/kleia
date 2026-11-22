@@ -22,6 +22,9 @@ type Deps struct {
 	Open map[string]func(Account) (Mailbox, error)
 	// OpenSender opens the sending side of an account, by account kind.
 	OpenSender map[string]func(Account) (Sender, error)
+	// Check checks one side of an account for the connection test of the
+	// settings, by account kind.
+	Check map[string]CheckFunc
 }
 
 // Errors of the use cases.
@@ -34,20 +37,29 @@ var (
 	ErrInvalidRef = errors.New("email: invalid message reference")
 )
 
-// Ref is the reference of a message across accounts: "<account>:<id>"
-// (ADR 0012).
-func Ref(account string, id MessageID) string {
+// Ref is the reference of a message across accounts (ADR 0012):
+// "<account>.<stamp>:<id>" for an account added from the settings, which
+// carries a stamp, "<account>:<id>" for one written by hand.
+func Ref(account, stamp string, id MessageID) string {
+	if stamp != "" {
+		account += "." + stamp
+	}
 	return account + ":" + string(id)
 }
 
-// ParseRef splits a reference on its first ":". The message id is the
-// provider's, opaque: it is never parsed here.
-func ParseRef(ref string) (string, MessageID, error) {
-	account, id, ok := strings.Cut(ref, ":")
-	if !ok || account == "" || id == "" {
-		return "", "", ErrInvalidRef
+// ParseRef splits a reference on its first ":", then the part before it on
+// its first ".": the message id is the provider's, opaque, and may hold
+// both; it is never parsed here.
+func ParseRef(ref string) (account, stamp string, id MessageID, err error) {
+	head, rest, ok := strings.Cut(ref, ":")
+	if !ok || head == "" || rest == "" {
+		return "", "", "", ErrInvalidRef
 	}
-	return account, MessageID(id), nil
+	account, stamp, stamped := strings.Cut(head, ".")
+	if account == "" || (stamped && stamp == "") {
+		return "", "", "", ErrInvalidRef
+	}
+	return account, stamp, MessageID(rest), nil
 }
 
 // InboxQuery selects the messages Inbox.List returns.
@@ -63,8 +75,13 @@ type InboxQuery struct {
 // Listed is a message as listed across accounts.
 type Listed struct {
 	Account string
+	// Stamp is the account's stamp, part of the message's reference.
+	Stamp string
 	Summary
 }
+
+// Ref is the message's reference across accounts.
+func (l Listed) Ref() string { return Ref(l.Account, l.Stamp, l.ID) }
 
 // AccountError is the failure of one account during a listing.
 type AccountError struct {
@@ -97,10 +114,11 @@ func NewInbox(d Deps) *Inbox {
 
 // account is an enabled account, ready to open.
 type account struct {
-	id   string
-	kind string
-	acc  Account // the mailbox
-	smtp Account // the sending side
+	id    string
+	kind  string
+	stamp string
+	acc   Account // the mailbox
+	smtp  Account // the sending side
 }
 
 // accounts resolves the enabled accounts from the current settings, sorted
@@ -123,7 +141,7 @@ func (in *Inbox) accounts() ([]account, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, account{id: a.ID, kind: a.Kind, acc: ends.imap, smtp: ends.smtp})
+		out = append(out, account{id: a.ID, kind: a.Kind, stamp: a.Stamp, acc: ends.imap, smtp: ends.smtp})
 	}
 	if len(out) == 0 {
 		return nil, ErrNoAccount
@@ -176,9 +194,11 @@ func (in *Inbox) Search(ctx context.Context, accountID string, q SearchQuery) (P
 	})
 }
 
-// Get reads one message by its reference.
+// Get reads one message by its reference. A reference whose stamp is not
+// the account's names an earlier account of the same id: it is an unknown
+// account (ADR 0012).
 func (in *Inbox) Get(ctx context.Context, ref string) (Message, error) {
-	name, id, err := ParseRef(ref)
+	name, stamp, id, err := ParseRef(ref)
 	if err != nil {
 		return Message{}, err
 	}
@@ -190,6 +210,9 @@ func (in *Inbox) Get(ctx context.Context, ref string) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
+	if picked[0].stamp != stamp {
+		return Message{}, fmt.Errorf("%w %q: the reference is from an earlier account of that name", ErrUnknownAccount, name)
+	}
 	mb, err := in.open(picked[0])
 	if err != nil {
 		return Message{}, err
@@ -199,6 +222,7 @@ func (in *Inbox) Get(ctx context.Context, ref string) (Message, error) {
 
 type answer struct {
 	account string
+	stamp   string
 	found   []Summary
 	err     error
 }
@@ -222,7 +246,7 @@ func (in *Inbox) collect(name string, limit int, query func(Mailbox, int) ([]Sum
 	var wg sync.WaitGroup
 	for i, a := range picked {
 		wg.Go(func() {
-			answers[i].account = a.id
+			answers[i].account, answers[i].stamp = a.id, a.stamp
 			mb, err := in.open(a)
 			if err != nil {
 				answers[i].err = err
@@ -245,7 +269,7 @@ func merge(answers []answer, limit int) Page {
 			continue
 		}
 		for _, s := range a.found {
-			page.Messages = append(page.Messages, Listed{Account: a.account, Summary: s})
+			page.Messages = append(page.Messages, Listed{Account: a.account, Stamp: a.stamp, Summary: s})
 		}
 	}
 	slices.SortStableFunc(page.Messages, func(x, y Listed) int {

@@ -102,9 +102,32 @@ pricing:
 
 ## Email accounts
 
-The email module reads and sends with several accounts at once. Each
-account has an id of your choice (lowercase letters, digits and `_`, at most
-32 characters), which never changes: it appears in your conversations.
+The email module reads and sends with several accounts at once. Add them in
+**Settings › Modules › Emails**, under **Accounts**:
+
+- **Add an account** opens a form. Its **Name** is the account's id, of
+  your choice: lowercase letters, digits and `_`, at most 32 characters. It
+  appears in your conversations and **never changes**: to rename an account,
+  remove it and add it again. The other fields are the account's username,
+  password, email address, and its IMAP (reading) and SMTP (sending)
+  servers, with the usual ports by default.
+- **Test the connection** checks the account as typed, before you save it:
+  one line for the reading side (IMAP), one for the sending side (SMTP).
+  It stores nothing and never sends an email; saving does not require it.
+- **Edit** changes an account. Its name stays as it is; its password is
+  shown as stored in the keychain, and is kept unless you **Replace** it.
+- **Remove** asks for a confirmation, then deletes the account and its
+  password from the system keychain. Messages of that account cited in
+  your conversations no longer open, even if you add an account with the
+  same name again: it is a new account.
+
+Every change reaches the inbox and the assistant at once, without a
+restart. Adding an account does not switch the module on: use the
+**Enabled** switch of the page. Switching the module off removes its tools
+from the assistant at once; switching it on brings them back.
+
+The accounts are saved in the configuration file, which you can also edit
+by hand:
 
 ```yaml
 modules:
@@ -137,6 +160,8 @@ modules:
   environment variable `KLEIA_SECRET_MODULE_EMAIL_ACCOUNTS_WORK_PASSWORD`.
 - An account whose settings are invalid is ignored on its own; the other
   accounts keep working.
+- An account added from the settings also has a `stamp`, written by Kleia:
+  leave it as it is. An account written by hand has none.
 
 ## The settings screen
 
@@ -161,7 +186,10 @@ permissions change; every change is saved to the file and applies at once.
   what the module declares: a row per setting with its type ("number ·
   days", "secret · keychain"…). Mistakes are shown under the field as you
   type, and again if the save is refused. A secret is saved to the system
-  keychain, never to the file; **Replace** changes it.
+  keychain, never to the file; **Replace** changes it. A module with
+  accounts lists them below its settings, to add, edit, test and remove
+  (see [Email accounts](#email-accounts)). Switching a module off removes
+  its tools from the assistant at once.
 
 ## Interface language
 

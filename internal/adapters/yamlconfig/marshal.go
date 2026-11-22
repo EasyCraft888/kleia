@@ -38,7 +38,7 @@ func Marshal(s ports.Settings) ([]byte, error) {
 				if mf.Accounts == nil {
 					mf.Accounts = map[string]accountFile{}
 				}
-				mf.Accounts[accID] = accountFile{Kind: a.Kind, Config: accCfg}
+				mf.Accounts[accID] = accountFile{Kind: a.Kind, Stamp: a.Stamp, Config: accCfg}
 			}
 			f.Modules[id] = mf
 		}

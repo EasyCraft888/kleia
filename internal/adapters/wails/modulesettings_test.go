@@ -15,6 +15,8 @@ type manifests []module.Manifest
 
 func (m manifests) Manifests() []module.Manifest { return m }
 
+func (manifests) Tester(string) module.AccountTester { return nil }
+
 var docker = module.Manifest{
 	ID: "docker", Version: "1.2.0",
 	ConfigSchema: json.RawMessage(`{"type":"object","required":["host","token"],"properties":{
@@ -82,5 +84,21 @@ func TestSavingAModuleKeepsItsAccounts(t *testing.T) {
 	got := store.Current().Modules["email"]
 	if got.Enabled || got.Accounts["work"].Kind != "imap_smtp" || !strings.Contains(string(got.Accounts["work"].Config), `"a"`) {
 		t.Errorf("module = %+v", got)
+	}
+}
+
+// TestModuleViewHidesHandWrittenSecrets: a module secret written by hand in
+// config.yaml never reaches the webview.
+func TestModuleViewHidesHandWrittenSecrets(t *testing.T) {
+	ctx := context.Background()
+	svc, store, _, _ := newSettingsWith(t, manifests{docker})
+	s := store.Current()
+	s.Modules = map[string]ports.ModuleConfig{"docker": {Enabled: true, Config: json.RawMessage(`{"host":"tcp://x","token":"hand-written"}`)}}
+	if err := store.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	cfg := string(svc.Modules(ctx)[0].Config)
+	if strings.Contains(cfg, "hand-written") || !strings.Contains(cfg, "tcp://x") {
+		t.Errorf("module config sent to the webview: %s", cfg)
 	}
 }

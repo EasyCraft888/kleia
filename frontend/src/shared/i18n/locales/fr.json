@@ -34,7 +34,13 @@
       "unknown_provider": "Le fournisseur « {{id}} » n'est pas configuré.",
       "keychain_unavailable": "Le trousseau du système a refusé la clé.",
       "invalid_config": "La configuration est invalide : vérifiez les champs signalés.",
-      "unknown_module": "Le module « {{id}} » n'existe pas."
+      "unknown_module": "Le module « {{id}} » n'existe pas.",
+      "account_id_invalid": "Lettres minuscules, chiffres et _ uniquement.",
+      "account_id_too_long": "{{max}} caractères au plus.",
+      "account_exists": "Un compte nommé « {{id}} » existe déjà.",
+      "unknown_account": "Le module « {{module}} » n’a pas de compte « {{id}} ».",
+      "unknown_account_kind": "Le type de compte « {{kind}} » n’existe pas.",
+      "account_test_unsupported": "Les comptes du module « {{module}} » ne peuvent pas être testés."
     },
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides."
@@ -364,6 +370,26 @@
       "save": "Enregistrer",
       "cancel": "Annuler",
       "version": "Version {{version}}"
+    },
+    "accounts": {
+      "title": "Comptes",
+      "empty": "Aucun compte pour l’instant.",
+      "add": "Ajouter un compte",
+      "edit": "Modifier",
+      "remove": "Supprimer",
+      "addTitle": "Ajouter un compte",
+      "editTitle": "Modifier le compte « {{id}} »",
+      "name": "Nom",
+      "nameHint": "Lettres minuscules, chiffres et _, {{max}} caractères au plus. Il apparaît dans vos conversations.",
+      "nameFixed": "Ce nom apparaît dans vos conversations et ne pourra plus être changé ; pour renommer, supprimez le compte puis ajoutez-le à nouveau.",
+      "kind": "Type",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "test": "Tester la connexion",
+      "testing": "Test en cours…",
+      "succeeded": "Connexion réussie.",
+      "removeQuestion": "Supprimer le compte « {{id}} » ?",
+      "removeConsequence": "Son mot de passe est effacé du trousseau du système. Les messages de ce compte cités dans vos conversations ne s’ouvriront plus, même si vous ajoutez à nouveau un compte du même nom."
     }
   },
   "form": {
@@ -428,7 +454,28 @@
   },
   "modules": {
     "email": {
-      "name": "E-mails"
+      "name": "E-mails",
+      "kinds": {
+        "imap_smtp": {
+          "label": "Serveur de messagerie (IMAP et SMTP)",
+          "fields": {
+            "username": "Identifiant",
+            "password": "Mot de passe",
+            "address": "Adresse e-mail",
+            "imap": "IMAP",
+            "smtp": "SMTP",
+            "host": "Serveur",
+            "port": "Port",
+            "security": "Sécurité"
+          }
+        }
+      },
+      "accounts": {
+        "checks": {
+          "read": "Lecture (IMAP)",
+          "send": "Envoi (SMTP)"
+        }
+      }
     }
   },
   "email": {
@@ -438,7 +485,8 @@
     "hasAttachments": "Pièces jointes",
     "empty": "La boîte de réception est vide.",
     "noAccount": "Aucun compte e-mail n’est configuré.",
-    "noAccountHint": "Ajoutez un compte au module e-mail dans config.yaml : la page « {{page}} » du guide utilisateur, dans l’Aide, explique comment.",
+    "noAccountHint": "Ajoutez un compte dans Réglages › Modules › E-mails. La page « {{page}} » du guide utilisateur, dans l’Aide, donne les détails.",
+    "openSettings": "Ouvrir les réglages e-mail",
     "configurationPage": "Configuration",
     "someFailed": "Certains comptes n’ont pas répondu.",
     "allFailed": "Aucun compte n’a répondu.",
