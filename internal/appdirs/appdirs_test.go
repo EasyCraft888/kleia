@@ -27,3 +27,18 @@ func TestDefaultUnderUserConfigDir(t *testing.T) {
 		}
 	}
 }
+
+// The knowledge index and the models live in the data folder and are
+// protected zones.
+func TestKnowledgeAndModelsAreProtected(t *testing.T) {
+	d := appdirs.In(filepath.FromSlash("/root/Kleia"))
+	if d.Knowledge != filepath.FromSlash("/root/Kleia/data/knowledge.db") || d.Models != filepath.FromSlash("/root/Kleia/data/models") {
+		t.Fatalf("knowledge %s, models %s", d.Knowledge, d.Models)
+	}
+	protected := strings.Join(d.Protected(), "\n")
+	for _, p := range []string{d.Knowledge, d.Models} {
+		if !strings.Contains(protected, p) {
+			t.Errorf("%s is not protected", p)
+		}
+	}
+}

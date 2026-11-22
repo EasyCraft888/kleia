@@ -20,7 +20,7 @@ flowchart LR
 
   subgraph coeur["Cœur"]
     domain["internal/domain<br/>agent · conversation · policy · summary"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · Embedder"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · Embedder<br/>KnowledgeIndex"]
     noyau["internal/command · internal/registry<br/>noyau de sécurité"]
   end
 
@@ -262,6 +262,34 @@ means a full reindex.
 normalised bag of hashed words (lowercased, accents removed), so texts that
 share words are close and a search over fake vectors behaves like a crude
 semantic search.
+
+`ports.KnowledgeIndex` keeps the chunks of the indexed sources and their
+vectors. A source is a `KnowledgeRef` (kind `file` and an absolute path
+today; notes, emails and memories later) with the fingerprint of its
+content. `Upsert` replaces every chunk of a source in one transaction,
+`Forget` removes them, `Sources` lists them with their chunk counts, and
+`Search` returns the best chunks of a query (text and/or vector).
+
+`internal/adapters/sqlite` implements it in its own database,
+`appdirs.Dirs.Knowledge` (`knowledge.db` in the data folder), opened by
+`OpenKnowledge` with its own versioned migrations:
+
+- `knowledge_sources` and `knowledge_chunks` (text, position, model and
+  dimensions of the vector); `knowledge_fts`, an FTS5 index with the
+  tokenizer of the conversation search (`unicode61 remove_diacritics 2`);
+- `chunks_vec`, a sqlite-vec `vec0` table of `int8` vectors (quantised from
+  unit float32 vectors, `vec_quantize_int8(…, 'unit')`). Its size depends on
+  the model, so `SetModel` creates it: a new model empties the index and
+  returns `rebuild = true`. Vectors of another size are refused with
+  `ports.ErrKnowledgeModelMismatch`;
+- a search takes up to four times the limit (at least 20) from the vector
+  search and from BM25, then merges them with Reciprocal Rank Fusion
+  (k = 60). The keyword query is built from the words of the input, each one
+  quoted and joined with `OR`: the FTS5 syntax of the input is never
+  interpreted.
+
+The knowledge index and `appdirs.Dirs.Models` (the downloaded models) are
+protected zones.
 
 ## Frontend par features
 
