@@ -34,8 +34,9 @@ const (
 )
 
 // Account is how to reach one mail server of an account: its mailbox (IMAP)
-// or its sending side (SMTP). The password is a reference to the secret
-// store, never the password itself.
+// or its sending side (SMTP), or the provider of an OAuth account. The
+// password and the tokens are references to the secret store, never the
+// secrets themselves.
 type Account struct {
 	Host     string
 	Port     int
@@ -45,6 +46,21 @@ type Account struct {
 	// Address is the account's own mail address: the sender of what it
 	// sends, and the domain of its Message-IDs.
 	Address string
+	// OAuth is set for an account signed in with OAuth 2.0 (gmail, ADR
+	// 0020); nil otherwise.
+	OAuth *OAuthAccount
+}
+
+// OAuthAccount is the OAuth 2.0 client of an account and the keychain
+// references of its secrets (ADR 0020).
+type OAuthAccount struct {
+	// ClientID is the user's own OAuth client.
+	ClientID string
+	// Tenant is the directory of a Microsoft account (E10-8); empty for
+	// Google.
+	Tenant string
+	// ClientSecret and RefreshToken are keychain references.
+	ClientSecret, RefreshToken ports.SecretRef
 }
 
 // Query selects the messages List returns.

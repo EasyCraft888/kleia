@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
 	"github.com/easycraft/kleia/internal/modules/email"
+	"github.com/easycraft/kleia/internal/modules/email/oauth"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
@@ -85,5 +87,43 @@ func TestCheckIMAPSMTPRefusesAnInvalidAccount(t *testing.T) {
 		if err := checkIMAPSMTP(context.Background(), side, email.Account{}, nil); err == nil {
 			t.Errorf("%s: an empty account was checked", side)
 		}
+	}
+}
+
+// emptyKeychain holds no secret.
+type emptyKeychain struct{}
+
+func (emptyKeychain) Get(context.Context, ports.SecretRef) (string, error) {
+	return "", ports.ErrSecretNotFound
+}
+
+func TestCheckGmail(t *testing.T) {
+	cache := oauth.NewCache()
+	signedOut := email.Account{Address: "a@gmail.test", OAuth: &email.OAuthAccount{
+		ClientID: "c", RefreshToken: "module/email/accounts/a/refreshtoken",
+	}}
+	for _, side := range []string{module.SideRead, module.SideSend} {
+		// No refresh token stored: refused before reaching Google.
+		if err := checkGmail(context.Background(), side, signedOut, cache, oauth.ReadOnly(emptyKeychain{})); !errors.Is(err, email.ErrAuthFailed) {
+			t.Errorf("%s: %v", side, err)
+		}
+		if err := checkGmail(context.Background(), side, email.Account{}, cache, oauth.ReadOnly(emptyKeychain{})); !errors.Is(err, email.ErrInvalidAccount) {
+			t.Errorf("%s: not an OAuth account: %v", side, err)
+		}
+	}
+	d := mailDeps(nil, nil, cache, func(string) error { return nil })
+	for _, kind := range []string{email.KindIMAPSMTP, email.KindGmail} {
+		if d.Open[kind] == nil || d.OpenSender[kind] == nil || d.Check[kind] == nil {
+			t.Errorf("%s is not wired", kind)
+		}
+	}
+	if d.Connect[email.KindGmail] == nil {
+		t.Error("no sign-in for gmail")
+	}
+	if _, err := d.Open[email.KindGmail](email.Account{}); err == nil {
+		t.Error("a gmail mailbox without OAuth")
+	}
+	if _, err := d.OpenSender[email.KindGmail](email.Account{}); err == nil {
+		t.Error("a gmail sender without OAuth")
 	}
 }

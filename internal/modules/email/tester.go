@@ -43,10 +43,10 @@ func NewAccountTester(d Deps) *AccountTester {
 // the account's keychain reference.
 func (t *AccountTester) TestAccount(ctx context.Context, accountID, kind string, config json.RawMessage, secrets ports.Secrets) ([]module.AccountCheck, error) {
 	check := t.check[kind]
-	if check == nil || kind != KindIMAPSMTP {
+	if check == nil {
 		return nil, fmt.Errorf("%w: no connection test for the kind %s", ErrInvalidAccount, kind)
 	}
-	ends, err := decodeAccount(accountID, config)
+	ends, err := decodeAccount(kind, accountID, config)
 	if err != nil {
 		return nil, err
 	}

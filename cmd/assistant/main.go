@@ -24,7 +24,9 @@ import (
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/email"
+	"github.com/easycraft/kleia/internal/modules/email/gmail"
 	"github.com/easycraft/kleia/internal/modules/email/imap"
+	"github.com/easycraft/kleia/internal/modules/email/oauth"
 	"github.com/easycraft/kleia/internal/modules/email/smtp"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
@@ -118,7 +120,7 @@ func run() error {
 	// enabled, at startup and on every change of the settings; their
 	// accounts are reread on every call.
 	modules := []module.Module{email.Module{}}
-	mail := mailDeps(config.Current, secrets)
+	mail := mailDeps(config.Current, secrets, oauth.NewCache(), desktop.OpenURL)
 	switches := &moduleTools{
 		wrap: core.Wrap, tools: tools, modules: modules,
 		handlers: map[string]func() []command.Handler{email.ID: func() []command.Handler { return email.Tools(mail) }},
@@ -165,7 +167,11 @@ func run() error {
 			if err := switches.sync(s); err != nil {
 				log.Printf("modules: %v", err)
 			}
-		}, catalogue{modules: modules, testers: map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)}}),
+		}, catalogue{
+			modules:    modules,
+			testers:    map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)},
+			connectors: map[string]module.AccountConnector{email.ID: email.NewAccountConnector(mail)},
+		}),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)
@@ -186,10 +192,11 @@ func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 }
 
 // catalogue lists the built-in modules for the settings, with the
-// connection test of their accounts.
+// connection test and the connect step of their accounts.
 type catalogue struct {
-	modules []module.Module
-	testers map[string]module.AccountTester
+	modules    []module.Module
+	testers    map[string]module.AccountTester
+	connectors map[string]module.AccountConnector
 }
 
 func (c catalogue) Manifests() []module.Manifest {
@@ -202,6 +209,10 @@ func (c catalogue) Manifests() []module.Manifest {
 
 func (c catalogue) Tester(moduleID string) module.AccountTester {
 	return c.testers[moduleID]
+}
+
+func (c catalogue) Connector(moduleID string) module.AccountConnector {
+	return c.connectors[moduleID]
 }
 
 // moduleTools keeps the tools of the built-in modules registered while the
@@ -262,9 +273,11 @@ func register(wrap func(command.Handler) (*command.Command, error), tools *regis
 }
 
 // mailDeps are the email module's openers, by account kind: the IMAP
-// adapter reads, the SMTP adapter sends.
-func mailDeps(settings func() ports.Settings, secrets ports.Secrets) email.Deps {
-	return email.Deps{
+// adapter reads, the SMTP adapter sends; the Gmail adapter does both, its
+// access tokens in the cache, its refresh token in the keychain, signed in
+// in the browser open opens (ADR 0020).
+func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oauth.Cache, open func(string) error) email.Deps {
+	d := email.Deps{
 		Settings: settings,
 		Open: map[string]func(email.Account) (email.Mailbox, error){
 			email.KindIMAPSMTP: func(acc email.Account) (email.Mailbox, error) {
@@ -294,7 +307,50 @@ func mailDeps(settings func() ports.Settings, secrets ports.Secrets) email.Deps 
 				return f, nil
 			},
 		},
+		Connect: map[string]email.ConnectFunc{},
 	}
+	google := oauth.Google()
+	d.Open[email.KindGmail] = func(acc email.Account) (email.Mailbox, error) {
+		src, err := tokens.Source(google, acc, secrets)
+		if err != nil {
+			return nil, fmt.Errorf("gmail: %w", err)
+		}
+		return gmail.New(acc, src) //nolint:wrapcheck // the port's errors
+	}
+	d.OpenSender[email.KindGmail] = func(acc email.Account) (email.Sender, error) {
+		src, err := tokens.Source(google, acc, secrets)
+		if err != nil {
+			return nil, fmt.Errorf("gmail: %w", err)
+		}
+		return gmail.NewSender(acc, src) //nolint:wrapcheck // the port's errors
+	}
+	d.Check[email.KindGmail] = func(ctx context.Context, side string, acc email.Account, typed ports.Secrets) error {
+		return checkGmail(ctx, side, acc, tokens, oauth.ReadOnly(typed))
+	}
+	d.Connect[email.KindGmail] = gmail.Connect(google, open)
+	return d
+}
+
+// checkGmail is the connection test of a gmail account: its profile on the
+// reading side, the sending scope on the sending side. A refresh token
+// replaced during the test is not written back.
+func checkGmail(ctx context.Context, side string, acc email.Account, tokens *oauth.Cache, store oauth.Store) error {
+	src, err := tokens.Source(oauth.Google(), acc, store)
+	if err != nil {
+		return fmt.Errorf("gmail: %w", err)
+	}
+	if side == module.SideRead {
+		mb, err := gmail.New(acc, src)
+		if err != nil {
+			return fmt.Errorf("gmail: %w", err)
+		}
+		return mb.Check(ctx) //nolint:wrapcheck // the port's errors, wrapped by the adapter
+	}
+	s, err := gmail.NewSender(acc, src)
+	if err != nil {
+		return fmt.Errorf("gmail: %w", err)
+	}
+	return s.Check(ctx) //nolint:wrapcheck // the port's errors, wrapped by the adapter
 }
 
 // checkIMAPSMTP is the connection test of an imap_smtp account: the IMAP

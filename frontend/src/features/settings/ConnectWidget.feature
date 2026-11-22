@@ -1,0 +1,65 @@
+# language: en
+@E10-7
+Feature: Signing a Gmail account in from its form
+  The form of a Gmail account asks for the client ID and the client secret
+  the user created in their own Google Cloud console, then offers "Sign in
+  with Google" (ADR 0021). The address is the one Google reports: it is
+  shown, never typed. The account cannot be saved before it is signed in.
+  A sign-in belongs to the form and to the client it was made with:
+  changing the client ID or closing the form discards it. An account
+  already signed in shows its address and offers to sign in again.
+
+  Background:
+    Given the Emails module offers the kinds "imap_smtp" and "gmail", with the IMAP account "work" and the Gmail account "perso" signed in as "alice@gmail.test"
+    And Google's sign-in, through the backend, answers with the address "alice.martin@gmail.test"
+
+  Scenario: a new Gmail account signs in, shows its address read-only, then is saved
+    When I open the Emails page
+    And I start adding a "Gmail" account "home" with the client ID "kleia-desktop" and the client secret "client-secret-1"
+    Then "Save" is disabled
+    And no address can be typed
+    When I click "Sign in with Google"
+    Then the backend is asked to sign "home" in, of kind "gmail", with the client ID "kleia-desktop" and the client secret "client-secret-1"
+    And the form shows "Signed in as alice.martin@gmail.test"
+    And the address shown cannot be edited
+    When I save the account
+    Then the account "home" of kind "gmail" is sent to the backend with the client ID "kleia-desktop" and the address "alice.martin@gmail.test"
+
+  Scenario: a refused sign-in shows its error, and the button can be clicked again
+    Given Google's sign-in, through the backend, fails with "email.sign_in_denied"
+    When I open the Emails page
+    And I start adding a "Gmail" account "home" with the client ID "kleia-desktop" and the client secret "client-secret-1"
+    And I click "Sign in with Google"
+    Then the error of "email.sign_in_denied" for the account "home" is shown
+    And "Sign in with Google" is enabled
+    And "Save" is disabled
+
+  Scenario: changing the client ID after signing in discards the sign-in
+    When I open the Emails page
+    And I start adding a "Gmail" account "home" with the client ID "kleia-desktop" and the client secret "client-secret-1"
+    And I click "Sign in with Google"
+    And I change the client ID to "other-client"
+    Then the form no longer shows "Signed in as alice.martin@gmail.test"
+    And the backend is told to discard the sign-in of "home"
+    And "Save" is disabled
+
+  Scenario: closing the form after signing in discards the sign-in
+    When I open the Emails page
+    And I start adding a "Gmail" account "home" with the client ID "kleia-desktop" and the client secret "client-secret-1"
+    And I click "Sign in with Google"
+    And I close the form with "Cancel"
+    Then the backend is told to discard the sign-in of "home"
+    And no account was saved
+
+  Scenario: a Gmail account already signed in shows its address and offers to sign in again
+    When I open the Emails page
+    And I edit the account "perso"
+    Then the form shows "Signed in as alice@gmail.test"
+    And it offers "Sign in again"
+    And "Save" is enabled
+
+  Scenario: the sign-in of a Gmail account is shown in French
+    When the Emails page is shown in "fr"
+    And I edit the account "perso" with "Modifier"
+    Then the form shows "Connecté en tant que alice@gmail.test"
+    And it offers "Se reconnecter"

@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -114,7 +113,7 @@ func accountKindViews(man module.Manifest) map[string]AccountKindView {
 	}
 	out := make(map[string]AccountKindView, len(man.AccountKinds))
 	for kind, schema := range man.AccountKinds {
-		out[kind] = AccountKindView{Schema: schema}
+		out[kind] = AccountKindView{Schema: schema, UISchema: man.AccountUISchemas[kind]}
 	}
 	return out
 }
@@ -154,8 +153,10 @@ type typedAccount struct {
 }
 
 // readAccount splits the form's configuration: a typed secret wins, an
-// empty one keeps the stored one when keepStored.
-func (s *SettingsService) readAccount(ctx context.Context, man module.Manifest, id, kind string, config json.RawMessage, keepStored bool) (typedAccount, error) {
+// empty one keeps the stored one when keepStored. The fields in
+// allowMissing may be absent though required: the connect step fills them
+// in (ADR 0021).
+func (s *SettingsService) readAccount(ctx context.Context, man module.Manifest, id, kind string, config json.RawMessage, keepStored bool, allowMissing ...string) (typedAccount, error) {
 	a := typedAccount{
 		values: map[string]any{}, secrets: map[ports.SecretRef]string{},
 		typed: map[ports.SecretRef]string{}, fields: map[string]ports.SecretRef{},
@@ -189,7 +190,10 @@ func (s *SettingsService) readAccount(ctx context.Context, man module.Manifest, 
 	if err != nil {
 		return a, fail(errcode.Wrap(errcode.SettingsInvalidConfig, err))
 	}
-	if fields != nil {
+	fields = slices.DeleteFunc(fields, func(f errcode.FieldError) bool {
+		return f.Keyword == "required" && slices.Contains(allowMissing, f.Params["missingProperty"])
+	})
+	if len(fields) > 0 {
 		return a, fail(errcode.New(errcode.SettingsInvalidConfig).WithFields(fields))
 	}
 	return a, nil
@@ -283,11 +287,18 @@ func (s *SettingsService) AddAccount(ctx context.Context, moduleID, id, kind str
 	if err != nil {
 		return err
 	}
+	if err := s.connected(ctx, man, id, kind, a, nil); err != nil {
+		return err
+	}
 	stamp, err := newStamp()
 	if err != nil {
 		return fail(err)
 	}
-	return s.saveAccount(ctx, moduleID, id, ports.AccountConfig{Kind: kind, Stamp: stamp}, a)
+	if err := s.saveAccount(ctx, moduleID, id, ports.AccountConfig{Kind: kind, Stamp: stamp}, a); err != nil {
+		return err
+	}
+	s.connections.drop(moduleID, id)
+	return nil
 }
 
 // UpdateAccount replaces an account's configuration; its kind and its
@@ -305,7 +316,14 @@ func (s *SettingsService) UpdateAccount(ctx context.Context, moduleID, id string
 	if err != nil {
 		return err
 	}
-	return s.saveAccount(ctx, moduleID, id, ports.AccountConfig{Kind: acc.Kind, Stamp: acc.Stamp}, a)
+	if err := s.connected(ctx, man, id, acc.Kind, a, &acc); err != nil {
+		return err
+	}
+	if err := s.saveAccount(ctx, moduleID, id, ports.AccountConfig{Kind: acc.Kind, Stamp: acc.Stamp}, a); err != nil {
+		return err
+	}
+	s.connections.drop(moduleID, id)
+	return nil
 }
 
 // DeleteAccount removes an account: its secrets, of every kind, from the
@@ -359,6 +377,16 @@ func (s *SettingsService) TestAccount(ctx context.Context, moduleID, id, kind st
 	if err != nil {
 		return AccountTestView{}, err
 	}
+	// The secrets of a sign-in not saved yet are tested as typed.
+	if p, ok := s.connections.get(moduleID, id, kind); ok {
+		for _, ident := range p.identities {
+			for ref, v := range ident.secrets {
+				if _, typed := a.secrets[ref]; !typed {
+					a.secrets[ref] = v
+				}
+			}
+		}
+	}
 	if fields := a.missingSecrets(); fields != nil {
 		return AccountTestView{}, fail(errcode.New(errcode.SettingsInvalidConfig).WithFields(fields))
 	}
@@ -381,7 +409,7 @@ func (s *SettingsService) TestAccount(ctx context.Context, moduleID, id, kind st
 	return out, nil
 }
 
-var errSecretAbsent = errors.New("settings: no secret for this account")
+var errSecretAbsent = fmt.Errorf("settings: no secret for this account: %w", ports.ErrSecretNotFound)
 
 // overlay is the keychain as the connection test sees it: the account's
 // secrets as typed (or stored), the rest delegated. It never writes.

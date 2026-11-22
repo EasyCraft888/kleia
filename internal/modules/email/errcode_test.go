@@ -24,6 +24,9 @@ func TestErrorCodeMapsTheSentinels(t *testing.T) {
 		{fmt.Errorf("imap: %w", email.ErrMessageNotFound), errcode.EmailMessageNotFound, false},
 		{fmt.Errorf("imap: %w", email.ErrInvalidMessageID), errcode.EmailInvalidMessageID, false},
 		{email.ErrInvalidRef, errcode.EmailInvalidMessageID, false},
+		{fmt.Errorf("oauth: %w", email.ErrSignInDenied), errcode.EmailSignInDenied, true},
+		{email.ErrSignInTimeout, errcode.EmailSignInTimeout, true},
+		{fmt.Errorf("gmail: %w", email.ErrSendNotGranted), errcode.EmailSendNotGranted, true},
 	}
 	for _, c := range cases {
 		got := email.ErrorCode("work", c.err)

@@ -14,6 +14,35 @@ const ID = "email"
 // to read and over SMTP to send, with one username and one password.
 const KindIMAPSMTP = "imap_smtp"
 
+// KindGmail is a Gmail account: read and sent through the Gmail API, signed
+// in with OAuth 2.0 in the system browser (ADR 0020). The address is the one
+// Google reports at the sign-in (ADR 0021); the client ID and secret are the
+// user's own, from their Google Cloud console.
+const KindGmail = "gmail"
+
+// gmailSchema is the schema of one gmail account: the user's OAuth client,
+// and the address the sign-in fills in. The client secret and the refresh
+// token are secrets: they live in the keychain, never in the file.
+const gmailSchema = `{
+  "type": "object",
+  "required": ["clientId", "address"],
+  "properties": {
+    "clientId": {"type": "string", "minLength": 1, "maxLength": 256},
+    "clientsecret": {"type": "string", "format": "password"},
+    "refreshtoken": {"type": "string", "format": "password"},
+    "address": {"type": "string", "format": "email"}
+  },
+  "additionalProperties": false
+}`
+
+// gmailUISchema places the sign-in step on the address, which it fills,
+// and hides the refresh token (ADR 0021).
+const gmailUISchema = `{
+  "ui:order": ["clientId", "clientsecret", "address", "refreshtoken"],
+  "address": {"ui:widget": "connect"},
+  "refreshtoken": {"ui:widget": "hidden"}
+}`
+
 // imapSMTPSchema is the schema of one imap_smtp account (ADR 0009 subset):
 // one address, one username and one password shared by the IMAP and the
 // SMTP server. The password is a secret: it lives in the keychain, never in
@@ -66,7 +95,11 @@ func (Module) Manifest() module.Manifest {
 		ID:           ID,
 		Version:      "0.1.0",
 		ConfigSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`),
-		AccountKinds: map[string]json.RawMessage{KindIMAPSMTP: json.RawMessage(imapSMTPSchema)},
+		AccountKinds: map[string]json.RawMessage{
+			KindIMAPSMTP: json.RawMessage(imapSMTPSchema),
+			KindGmail:    json.RawMessage(gmailSchema),
+		},
+		AccountUISchemas: map[string]json.RawMessage{KindGmail: json.RawMessage(gmailUISchema)},
 	}
 }
 
@@ -98,9 +131,39 @@ type sentCopy struct {
 	byServer bool
 }
 
-// decodeAccount turns a validated imap_smtp account into how to reach its
+// decodeAccount turns a validated account into how to reach its mailbox
+// and its sending side, by kind; an unknown kind is ErrInvalidAccount.
+func decodeAccount(kind, id string, cfg json.RawMessage) (endpoints, error) {
+	switch kind {
+	case KindIMAPSMTP:
+		return decodeIMAPSMTP(id, cfg)
+	case KindGmail:
+		return decodeGmail(id, cfg)
+	}
+	return endpoints{}, fmt.Errorf("%w: unknown kind %q", ErrInvalidAccount, kind)
+}
+
+// decodeGmail: one account reads and sends, through the Gmail API, which
+// files what it sends in the Sent folder itself (ADR 0017).
+func decodeGmail(id string, cfg json.RawMessage) (endpoints, error) {
+	var c struct {
+		ClientID string `json:"clientId"`
+		Address  string `json:"address"`
+	}
+	if err := json.Unmarshal(cfg, &c); err != nil {
+		return endpoints{}, fmt.Errorf("%w: %w", ErrInvalidAccount, err)
+	}
+	acc := Account{Address: c.Address, OAuth: &OAuthAccount{
+		ClientID:     c.ClientID,
+		ClientSecret: module.AccountSecretRef(ID, id, "clientsecret"),
+		RefreshToken: module.AccountSecretRef(ID, id, "refreshtoken"),
+	}}
+	return endpoints{imap: acc, smtp: acc, sent: sentCopy{byServer: true}}, nil
+}
+
+// decodeIMAPSMTP turns a validated imap_smtp account into how to reach its
 // two servers, which share the username, the password and the address.
-func decodeAccount(id string, cfg json.RawMessage) (endpoints, error) {
+func decodeIMAPSMTP(id string, cfg json.RawMessage) (endpoints, error) {
 	var c struct {
 		Username string `json:"username"`
 		Address  string `json:"address"`

@@ -5,6 +5,8 @@ import type {
   AccountTestView,
   AccountView,
   BudgetView,
+  ConnectView,
+  IdentityView,
   ModuleView,
   NotificationsView,
   PermissionView,
@@ -20,6 +22,8 @@ export type {
   AccountTestView,
   AccountView,
   BudgetView,
+  ConnectView,
+  IdentityView,
   ModelEntry,
   ModuleView,
   NotificationsView,
@@ -68,4 +72,17 @@ export const accountsApi = {
   },
   test: async (module: string, id: string, kind: string, config: unknown): Promise<AccountCheckView[]> =>
     (await SettingsService.TestAccount(module, id, kind, config)).checks ?? [],
+  /**
+   * Signs the account in as typed (ADR 0021); cancelling the call cancels
+   * the sign-in in the backend.
+   */
+  connect: (module: string, id: string, kind: string, config: unknown): Cancellable<ConnectView> =>
+    SettingsService.ConnectAccount(module, id, kind, config),
+  /** Drops the sign-in of an account not saved yet. */
+  discard: async (module: string, id: string): Promise<void> => {
+    await SettingsService.DiscardConnection(module, id)
+  },
 }
+
+/** A binding call that can be cancelled. */
+export type Cancellable<T> = Promise<T> & { cancel: () => void }

@@ -25,5 +25,7 @@ déclare « remplacée ».
 | [0017](0017-sent-copy.md) | Copy of sent mail to the Sent folder | Accepted |
 | [0018](0018-tool-warnings-in-the-journal.md) | Tool warnings in the journal | Accepted |
 | [0019](0019-reply-threading.md) | Replies: one bounded read before approval | Accepted |
+| [0020](0020-oauth-sign-in-for-mail-providers.md) | OAuth 2.0 sign-in for mail providers | Accepted |
+| [0021](0021-account-connection-in-settings.md) | Connecting an account in the settings | Accepted |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.

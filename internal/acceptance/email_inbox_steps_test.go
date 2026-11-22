@@ -104,6 +104,7 @@ func initEmailPanel(sc *godog.ScenarioContext, tools func() *emailToolsWorld) {
 	var p *emailPanelWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		p = &emailPanelWorld{tools: tools}
+		tools().panel = p
 		return ctx, nil
 	})
 
@@ -222,10 +223,14 @@ func initEmailPanel(sc *godog.ScenarioContext, tools func() *emailToolsWorld) {
 // service assembles the panel's backend on the scenario's settings.
 func (p *emailPanelWorld) service() (emailPanel, error) {
 	w := p.tools()
-	return newEmailPanel(email.Deps{
+	deps, err := w.withGmailAccounts(email.Deps{
 		Settings: w.settings,
 		Open:     map[string]func(email.Account) (email.Mailbox, error){emailAccountKind: w.open},
 	})
+	if err != nil {
+		return emailPanel{}, err
+	}
+	return newEmailPanel(deps)
 }
 
 func (p *emailPanelWorld) open(ctx context.Context) error {

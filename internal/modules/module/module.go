@@ -38,6 +38,10 @@ type Manifest struct {
 	// AccountKinds maps each account kind of the module (imap_smtp) to the
 	// JSON Schema of one account, in the ADR 0009 subset (ADR 0012).
 	AccountKinds map[string]json.RawMessage
+	// AccountUISchemas holds the optional presentation hints of an account
+	// kind's form, by kind (ADR 0009); a "connect" widget places the
+	// kind's connect step (ADR 0021).
+	AccountUISchemas map[string]json.RawMessage
 }
 
 // Module est un module intégré.

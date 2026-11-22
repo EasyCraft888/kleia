@@ -13,6 +13,7 @@ require (
 	github.com/wailsapp/wails/v3 v3.1.0
 	github.com/zalando/go-keyring v0.2.8
 	go.yaml.in/yaml/v3 v3.0.6
+	golang.org/x/oauth2 v0.35.0
 	golang.org/x/text v0.42.0
 	golang.org/x/tools v0.53.0
 	modernc.org/sqlite v1.62.0

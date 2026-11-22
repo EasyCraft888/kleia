@@ -94,6 +94,8 @@ export default withMermaid(
               { text: '0017 – Copy to the Sent folder', link: '/adr/0017-sent-copy' },
               { text: '0018 – Tool warnings in the journal', link: '/adr/0018-tool-warnings-in-the-journal' },
               { text: '0019 – Replies: one bounded read before approval', link: '/adr/0019-reply-threading' },
+              { text: '0020 – OAuth 2.0 sign-in for mail providers', link: '/adr/0020-oauth-sign-in-for-mail-providers' },
+              { text: '0021 – Connecting an account in the settings', link: '/adr/0021-account-connection-in-settings' },
             ],
           },
         ],

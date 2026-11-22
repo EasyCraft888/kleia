@@ -41,6 +41,14 @@ type ModuleCatalog interface {
 	Tester(moduleID string) module.AccountTester
 }
 
+// ConnectorCatalog is a ModuleCatalog whose modules may have a connect
+// step for their accounts (ADR 0021).
+type ConnectorCatalog interface {
+	// Connector is the connect step of the module's accounts; nil when
+	// they have none.
+	Connector(moduleID string) module.AccountConnector
+}
+
 func (s *SettingsService) manifests() []module.Manifest {
 	if s.modules == nil {
 		return nil

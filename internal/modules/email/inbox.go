@@ -29,6 +29,9 @@ type Deps struct {
 	// account kind, with the fallback name used when the server marks no
 	// mailbox \Sent (ADR 0017).
 	OpenSentFolder map[string]func(acc Account, fallback string) (SentFolder, error)
+	// Connect signs an account in from the settings, by account kind (ADR
+	// 0021): it returns the identities the provider reports.
+	Connect map[string]ConnectFunc
 }
 
 // Errors of the use cases.
@@ -139,10 +142,10 @@ func (in *Inbox) accounts() ([]account, error) {
 	}
 	var out []account
 	for _, a := range st.Accounts {
-		if !a.Enabled() || a.Kind != KindIMAPSMTP {
+		if !a.Enabled() {
 			continue
 		}
-		ends, err := decodeAccount(a.ID, a.Config)
+		ends, err := decodeAccount(a.Kind, a.ID, a.Config)
 		if err != nil {
 			continue
 		}

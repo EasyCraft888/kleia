@@ -25,6 +25,7 @@ import (
 	gosmtp "github.com/emersion/go-smtp"
 
 	"github.com/easycraft/kleia/internal/modules/email"
+	"github.com/easycraft/kleia/internal/modules/email/compose"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -120,9 +121,9 @@ func (s *Sender) Send(ctx context.Context, d email.Draft) (email.Receipt, error)
 	if err != nil {
 		return email.Receipt{}, err
 	}
-	msg, copied, id, err := compose(d, s.now())
+	msg, err := compose.Render(d, s.now())
 	if err != nil {
-		return email.Receipt{}, err
+		return email.Receipt{}, fmt.Errorf("smtp: %w", err)
 	}
 	password, err := s.secrets.Get(ctx, s.acc.Password)
 	if err != nil {
@@ -137,11 +138,11 @@ func (s *Sender) Send(ctx context.Context, d email.Draft) (email.Receipt, error)
 	if err := c.Auth(sasl.NewPlainClient("", s.acc.Username, password)); err != nil {
 		return email.Receipt{}, authFailure(ctx, err)
 	}
-	if err := s.transfer(ctx, c, rcpt, msg); err != nil {
+	if err := s.transfer(ctx, c, rcpt, msg.Sent); err != nil {
 		return email.Receipt{}, err
 	}
 	_ = c.Quit() // the message is accepted: the end of the session is not an error
-	return email.Receipt{MessageIDHeader: id, Copy: copied}, nil
+	return email.Receipt{MessageIDHeader: msg.MessageIDHeader, Copy: msg.Copy}, nil
 }
 
 // check validates the draft and returns its envelope. The sender is the

@@ -138,9 +138,16 @@ type accountsWorld struct {
 	err     error           // what the settings refused with
 	tested  json.RawMessage // what the connection test returned, as JSON
 	earlier *panelPage      // the inbox as the user opened it before the action
+
+	google    func() *googleFake // Google, faked on loopback (E10-7)
+	cache     any                // Kleia's token cache, kept for the scenario (E10-7)
+	connected json.RawMessage    // what the sign-in returned, as JSON (E10-7)
+	// cancelSignIn cancels the pending sign-in, as closing the form does (E10-7).
+	cancelSignIn context.CancelFunc
+	page         *panelPage // the inbox as the user opened it last (E10-7)
 }
 
-func initAccounts(sc *godog.ScenarioContext) {
+func initAccounts(sc *godog.ScenarioContext, google func() *googleFake) {
 	var w *accountsWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		dir, err := os.MkdirTemp("", "kleia-accounts")
@@ -148,9 +155,11 @@ func initAccounts(sc *godog.ScenarioContext) {
 			dir:      dir,
 			keychain: &accountKeychain{values: map[ports.SecretRef]string{}},
 			users:    map[string]*imapmemserver.User{},
+			google:   google,
 		}
 		return ctx, err
 	})
+	initConnect(sc, func() *accountsWorld { return w })
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		closeErr := errors.Join(w.imap.close(), w.smtp.close())
 		_ = os.RemoveAll(w.dir)
@@ -312,7 +321,11 @@ func initAccounts(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		if _, err := w.panel().Get(ctx, ref); err != nil {
+		panel, err := w.panel()
+		if err != nil {
+			return err
+		}
+		if _, err := panel.Get(ctx, ref); err != nil {
 			return fmt.Errorf("opening %q (%s) was refused: %s", subject, ref, described(err))
 		}
 		return nil
@@ -322,7 +335,11 @@ func initAccounts(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		_, err = w.panel().Get(ctx, ref)
+		panel, err := w.panel()
+		if err != nil {
+			return err
+		}
+		_, err = panel.Get(ctx, ref)
 		if err == nil {
 			return fmt.Errorf("%q (%s) still opens", subject, ref)
 		}
@@ -495,18 +512,19 @@ func (w *accountsWorld) test(id, username, password string) error {
 }
 
 // settingsCall calls a method of wails.SettingsService by name, its error
-// last. The account methods are E10-6's (AddAccount, UpdateAccount,
-// DeleteAccount, TestAccount): reaching them by name lets these steps
-// compile before they exist, and fail on their absence. An argument whose
+// last, if it returns anything. The account methods are E10-6's (AddAccount,
+// UpdateAccount, DeleteAccount, TestAccount) and E10-7's (ConnectAccount,
+// DiscardConnection): reaching them by name lets these steps compile before
+// they exist, and fail on their absence. An argument whose
 // type differs from the parameter's (config as json.RawMessage, map or any)
 // goes through JSON, as Wails sends it.
 func settingsCall(svc *wails.SettingsService, name string, args ...any) ([]any, error) {
 	m := reflect.ValueOf(svc).MethodByName(name)
 	if !m.IsValid() {
-		return nil, fmt.Errorf("wails.SettingsService has no method %s (E10-6)", name)
+		return nil, fmt.Errorf("wails.SettingsService has no method %s", name)
 	}
 	t := m.Type()
-	if t.NumIn() != len(args) || t.NumOut() == 0 || t.Out(t.NumOut()-1) != reflect.TypeFor[error]() {
+	if t.NumIn() != len(args) || (t.NumOut() != 0 && t.Out(t.NumOut()-1) != reflect.TypeFor[error]()) {
 		return nil, fmt.Errorf("wails.SettingsService.%s is %s, the scenarios call it with %d arguments and expect an error last", name, t, len(args))
 	}
 	in := make([]reflect.Value, len(args))
@@ -527,6 +545,9 @@ func settingsCall(svc *wails.SettingsService, name string, args ...any) ([]any, 
 		in[i] = p.Elem()
 	}
 	res := m.Call(in)
+	if len(res) == 0 {
+		return nil, nil
+	}
 	out := make([]any, 0, len(res)-1)
 	for _, r := range res[:len(res)-1] {
 		out = append(out, r.Interface())
@@ -618,8 +639,10 @@ func (w *accountsWorld) refusal(code string) (*errcode.Error, error) {
 
 // The inbox and the tools, built on the current settings.
 
-func (w *accountsWorld) deps() email.Deps {
-	return email.Deps{
+// deps are the email module's dependencies; the gmail kind is wired when
+// the scenario set Google up (E10-7).
+func (w *accountsWorld) deps() (email.Deps, error) {
+	d := email.Deps{
 		Settings: w.store.Current,
 		Open: map[string]func(email.Account) (email.Mailbox, error){
 			email.KindIMAPSMTP: func(acc email.Account) (email.Mailbox, error) {
@@ -635,14 +658,34 @@ func (w *accountsWorld) deps() email.Deps {
 			},
 		},
 	}
+	g := w.google()
+	if !g.started() {
+		return d, nil
+	}
+	client, err := g.apiClient()
+	if err != nil {
+		return d, err
+	}
+	return withGmail(d, gmailRig{
+		authURL: g.authURL(), tokenURL: g.tokenURL(), apiBase: g.apiBase(), client: client,
+		store: w.keychain, open: g.open, cache: &w.cache,
+	})
 }
 
-func (w *accountsWorld) panel() *wails.EmailService {
-	return wails.NewEmailService(email.NewInbox(w.deps()))
+func (w *accountsWorld) panel() (*wails.EmailService, error) {
+	d, err := w.deps()
+	if err != nil {
+		return nil, err
+	}
+	return wails.NewEmailService(email.NewInbox(d)), nil
 }
 
 func (w *accountsWorld) openInbox(ctx context.Context) (panelPage, error) {
-	out, err := w.panel().List(ctx, inboxPanelLimit)
+	panel, err := w.panel()
+	if err != nil {
+		return panelPage{}, err
+	}
+	out, err := panel.List(ctx, inboxPanelLimit)
 	if err != nil {
 		return panelPage{}, fmt.Errorf("the inbox was refused: %s", described(err))
 	}
@@ -687,7 +730,11 @@ func (w *accountsWorld) expectToolCode(ctx context.Context, tool, subject, code 
 	if err != nil {
 		return err
 	}
-	for _, h := range email.Tools(w.deps()) {
+	d, err := w.deps()
+	if err != nil {
+		return err
+	}
+	for _, h := range email.Tools(d) {
 		if h.Spec().Name != tool {
 			continue
 		}

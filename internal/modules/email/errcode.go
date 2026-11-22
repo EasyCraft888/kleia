@@ -20,6 +20,12 @@ func ErrorCode(account string, err error) *errcode.Error {
 		return errcode.Wrap(errcode.EmailUnknownAccount, err, "account", account)
 	case errors.Is(err, ErrAuthFailed):
 		return errcode.Wrap(errcode.EmailAuthFailed, err, "account", account)
+	case errors.Is(err, ErrSignInDenied):
+		return errcode.Wrap(errcode.EmailSignInDenied, err, "account", account)
+	case errors.Is(err, ErrSignInTimeout):
+		return errcode.Wrap(errcode.EmailSignInTimeout, err, "account", account)
+	case errors.Is(err, ErrSendNotGranted):
+		return errcode.Wrap(errcode.EmailSendNotGranted, err, "account", account)
 	case errors.Is(err, ErrTLS):
 		return errcode.Wrap(errcode.EmailTLS, err, "account", account)
 	case errors.Is(err, ErrUnreachable):

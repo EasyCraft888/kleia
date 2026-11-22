@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/policy"
@@ -83,6 +84,8 @@ type SettingsService struct {
 	secrets SecretStore
 	applied func(ports.Settings)
 	modules ModuleCatalog
+	// connections are the sign-ins not saved yet (ADR 0021).
+	connections *connections
 }
 
 // NewSettingsService creates the service. applied is called with the saved
@@ -92,7 +95,7 @@ func NewSettingsService(store SettingsStore, secrets SecretStore, applied func(p
 	if applied == nil {
 		applied = func(ports.Settings) {}
 	}
-	return &SettingsService{store: store, secrets: secrets, applied: applied, modules: modules}
+	return &SettingsService{store: store, secrets: secrets, applied: applied, modules: modules, connections: newConnections(time.Now)}
 }
 
 // Mask hides a secret: its prefix ("sk-ant-") and its last 4 characters.

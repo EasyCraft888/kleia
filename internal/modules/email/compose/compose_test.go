@@ -1,4 +1,4 @@
-package smtp
+package compose_test
 
 import (
 	"bytes"
@@ -10,7 +10,14 @@ import (
 	"github.com/emersion/go-message/mail"
 
 	"github.com/easycraft/kleia/internal/modules/email"
+	"github.com/easycraft/kleia/internal/modules/email/compose"
 )
+
+// render is compose.Render, as the tests read it.
+func render(d email.Draft, date time.Time) (sent, copied []byte, id string, err error) {
+	r, err := compose.Render(d, date)
+	return r.Sent, r.Copy, r.MessageIDHeader, err
+}
 
 // TestComposeCopyIsTheSentMessagePlusBcc: both renders share the
 // Message-ID, the Date, every header and the body, byte for byte; only the
@@ -22,7 +29,7 @@ func TestComposeCopyIsTheSentMessagePlusBcc(t *testing.T) {
 		Bcc:     []email.Address{{Email: "dave@example.test"}, {Email: "erin@example.test"}},
 		Subject: "Lunch at the café", Text: "See you at the café on Friday — Alice\n" + strings.Repeat("long line ", 20),
 	}
-	sent, copied, id, err := compose(d, time.Date(2026, 11, 21, 8, 0, 0, 0, time.UTC))
+	sent, copied, id, err := render(d, time.Date(2026, 11, 21, 8, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +49,7 @@ func TestComposeCopyIsTheSentMessagePlusBcc(t *testing.T) {
 
 	// Without Bcc, the copy is the sent message.
 	d.Bcc = nil
-	sent, copied, _, err = compose(d, time.Now())
+	sent, copied, _, err = render(d, time.Now())
 	if err != nil || !bytes.Equal(sent, copied) {
 		t.Errorf("without Bcc: %v\ncopy:\n%s\nsent:\n%s", err, copied, sent)
 	}
@@ -62,7 +69,7 @@ func TestComposeThreading(t *testing.T) {
 		Bcc: []email.Address{{Email: "dave@example.test"}}, Subject: "Re: Lunch", Text: "Yes.",
 		InReplyTo: refs[len(refs)-1], References: refs,
 	}
-	sent, copied, _, err := compose(d, time.Now())
+	sent, copied, _, err := render(d, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +99,7 @@ func TestComposeThreading(t *testing.T) {
 
 	// A new email has neither.
 	d.InReplyTo, d.References = "", nil
-	sent, _, _, err = compose(d, time.Now())
+	sent, _, _, err = render(d, time.Now())
 	if err != nil || bytes.Contains(sent, []byte("In-Reply-To")) || bytes.Contains(sent, []byte("References")) {
 		t.Errorf("new email: %v\n%s", err, sent)
 	}

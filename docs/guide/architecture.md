@@ -113,13 +113,28 @@ and `Headers`, what a reply needs of its original: sender, subject, date
 and ids, never the body), which never changes the server, sends through
 `email.Sender`, and saves the copy of what it sent
 through `email.SentFolder`, the only port that writes to a mailbox
-([ADR 0017](../adr/0017-sent-copy.md)). The SMTP adapter composes the
-message once and returns, in `email.Receipt.Copy`, the copy: the message
-as sent plus its `Bcc` header. `email.send` saves it after a successful
-send, within `min(20 s, tool deadline − 2 s)`, unless the account's
-`smtp.savesSentCopy` says the server keeps its own; a failed copy keeps the
-call a success, tells the model `sentCopy: failed` with the reason, and
-journals `email.sent_copy_failed`.
+([ADR 0017](../adr/0017-sent-copy.md)). Every outgoing message is
+rendered once by `email/compose` (`compose.Render`: the message as sent,
+its copy with the `Bcc` header, and its `Message-ID`), shared by the
+sending adapters; `email.Receipt.Copy` is that copy. SMTP submits the
+message without `Bcc`, its recipients in the envelope; the Gmail adapter
+submits the copy, because the API takes the recipients from the headers
+and removes `Bcc` before delivery. `email.send` saves it
+after a successful send, within `min(20 s, tool deadline − 2 s)`, unless
+the account's `smtp.savesSentCopy` says the server keeps its own; a failed
+copy keeps the call a success, tells the model `sentCopy: failed` with the
+reason, and journals `email.sent_copy_failed`.
+
+An account kind maps to its adapters in `email.Deps`, by kind:
+`imap_smtp` reads with the IMAP adapter and sends with the SMTP one;
+`gmail` does both through the Gmail REST API (`email/gmail`), with no copy
+saved, since Gmail files what it sends. A Gmail account carries
+`email.Account.OAuth` (its client ID and the keychain references of its
+client secret and refresh token): `email/oauth` signs it in in the system
+browser (loopback redirect, PKCE) and hands out its access tokens, cached
+in memory by `cmd/assistant`'s one `oauth.Cache`, renewed with the refresh
+token read from the keychain on every call, a replaced one written back
+([ADR 0020](../adr/0020-oauth-sign-in-for-mail-providers.md)).
 
 The security core governs the tool calls the model initiates. A module's
 panel is the user's own act: it reads through the module's use case
@@ -185,6 +200,10 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | account edited but not configured | `settings.unknown_account` | `module`, `id` |
 | account kind not declared by the module | `settings.unknown_account_kind` | `kind` |
 | module whose accounts have no connection test | `settings.account_test_unsupported` | `module` |
+| account of a connectable kind saved without a sign-in of its own | `settings.sign_in_required` | `id` |
+| sign-in refused, or without the reading of the mail (`email.ErrSignInDenied`) | `email.sign_in_denied` | `account` |
+| sign-in not completed in 5 minutes (`email.ErrSignInTimeout`) | `email.sign_in_timeout` | `account` |
+| account not granted sending (`email.ErrSendNotGranted`) | `email.send_not_granted` | `account` |
 | system keychain refused to store or delete a secret | `settings.keychain_unavailable` | |
 | anything else | `internal` | |
 
@@ -236,6 +255,27 @@ view, are forms generated from JSON Schema
   journaled. The email module's tester checks the reading (IMAP: login,
   `EXAMINE INBOX`) and the sending side (SMTP: `AUTH`, never `MAIL`) in
   parallel, each within `email.CheckTimeout` (20 s).
+- An account kind may have a connect step
+  ([ADR 0021](../adr/0021-account-connection-in-settings.md)): its
+  `module.Manifest.AccountUISchemas` gives its identity field the widget
+  `connect` and its token fields the widget `hidden`
+  (`module.AccountConnectFields`). `ConnectAccount` validates the form as
+  typed, those fields aside, and calls the module's
+  `module.AccountConnector` (`ConnectorCatalog.Connector`) with the typed
+  secrets; the identities it reports (address, fields filled in, secrets)
+  are kept in memory under the module, the account and the kind, replaced
+  by a new sign-in, dropped on Save, on `DiscardConnection` and after 10
+  minutes; their secrets never reach the interface. Saving a connectable
+  kind requires its configuration, secrets removed, to be a pending
+  identity's, whose secrets are then saved as typed, or an existing account
+  unchanged with its token stored; anything else is
+  `settings.sign_in_required` and nothing is written. The connection test
+  sees the pending secrets. On the frontend, `SchemaForm` takes the
+  feature's extra `widgets`; the settings' `ConnectWidget` shows the
+  address read-only, the sign-in button and its error, and Save stays
+  disabled until signed in. The sign-in is the user's own act in the
+  settings, outside the security core like the connection test; the tool
+  calls on the account still go through it.
 - A change of the settings reaches the module at once: the email use cases
   reread the settings on every call, and `cmd/assistant` registers a
   module's tools when it is switched on and unregisters them

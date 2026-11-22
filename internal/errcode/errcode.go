@@ -101,6 +101,16 @@ const (
 	EmailMessageNotFound Code = "email.message_not_found"
 	// EmailInvalidMessageID: the message id is malformed.
 	EmailInvalidMessageID Code = "email.invalid_message_id"
+	// EmailSignInDenied: the sign-in of {account} was refused, or did not
+	// grant the reading of the mail (ADR 0020).
+	EmailSignInDenied Code = "email.sign_in_denied"
+	// EmailSignInTimeout: the sign-in of {account} did not complete in time.
+	EmailSignInTimeout Code = "email.sign_in_timeout"
+	// EmailSendNotGranted: {account} was not granted sending.
+	EmailSendNotGranted Code = "email.send_not_granted"
+	// SettingsSignInRequired: the account {id} must be signed in from its
+	// form before it is saved (ADR 0021).
+	SettingsSignInRequired Code = "settings.sign_in_required"
 )
 
 // Catalogue returns every code, sorted.
@@ -112,10 +122,10 @@ func Catalogue() []Code {
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		SettingsAccountIDInvalid, SettingsAccountIDTooLong, SettingsAccountExists, SettingsUnknownAccount,
-		SettingsUnknownAccountKind, SettingsAccountTestUnsupported,
+		SettingsUnknownAccountKind, SettingsAccountTestUnsupported, SettingsSignInRequired,
 		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth,
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
-		EmailMessageNotFound, EmailInvalidMessageID,
+		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

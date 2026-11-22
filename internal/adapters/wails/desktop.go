@@ -69,6 +69,15 @@ func (d *Desktop) Bind(s Services) {
 	}
 }
 
+// OpenURL opens url in the system browser: the consent page of an OAuth
+// sign-in (ADR 0020).
+func (d *Desktop) OpenURL(url string) error {
+	if err := d.app.Browser.OpenURL(url); err != nil {
+		return fmt.Errorf("open the browser: %w", err)
+	}
+	return nil
+}
+
 // Emit sends an event without data to the frontend.
 func (d *Desktop) Emit(name string) {
 	d.app.Event.Emit(name)

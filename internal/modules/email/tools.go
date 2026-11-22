@@ -279,7 +279,7 @@ func toolError(tool string, err error) error {
 var reasons = []error{
 	ErrNoAccount, ErrUnknownAccount, ErrInvalidAccount, ErrAuthFailed, ErrUnreachable, ErrTLS,
 	ErrMessageNotFound, ErrInvalidMessageID, ErrInvalidQuery, ErrInvalidRef,
-	ErrAccountRequired, ErrSendRefused, ErrInvalidDraft, ErrOutcomeUnknown, ErrCannotReply,
+	ErrAccountRequired, ErrSendRefused, ErrInvalidDraft, ErrOutcomeUnknown, ErrCannotReply, ErrSendNotGranted,
 	context.DeadlineExceeded, context.Canceled,
 }
 

@@ -40,7 +40,8 @@
       "account_exists": "Un compte nommé « {{id}} » existe déjà.",
       "unknown_account": "Le module « {{module}} » n’a pas de compte « {{id}} ».",
       "unknown_account_kind": "Le type de compte « {{kind}} » n’existe pas.",
-      "account_test_unsupported": "Les comptes du module « {{module}} » ne peuvent pas être testés."
+      "account_test_unsupported": "Les comptes du module « {{module}} » ne peuvent pas être testés.",
+      "sign_in_required": "Connectez le compte « {{id}} » avant de l’enregistrer."
     },
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides."
@@ -67,7 +68,10 @@
       "auth_failed": "Le serveur de messagerie de « {{account}} » a refusé les identifiants.",
       "tls": "La connexion sécurisée au serveur de messagerie de « {{account}} » a échoué.",
       "message_not_found": "Ce message n’existe plus sur le serveur.",
-      "invalid_message_id": "Cette référence de message n’est pas valide."
+      "invalid_message_id": "Cette référence de message n’est pas valide.",
+      "sign_in_denied": "La connexion de « {{account}} » a été refusée, ou n’autorise pas la lecture des e-mails.",
+      "sign_in_timeout": "La connexion de « {{account}} » n’a pas abouti à temps. Réessayez.",
+      "send_not_granted": "« {{account}} » n’a pas l’autorisation d’envoyer des e-mails. Reconnectez-le depuis ses réglages en autorisant l’envoi."
     }
   },
   "shell": {
@@ -473,6 +477,23 @@
             "help": {
               "sentMailbox": "Là où une copie de chaque e-mail envoyé est enregistrée quand le serveur ne désigne aucun dossier comme Envoyés. Le nom doit correspondre exactement ; le dossier n'est jamais créé.",
               "savesSentCopy": "À activer quand le serveur de messagerie garde déjà une copie de ce qu'il envoie, comme Gmail : Kleia n'en enregistre alors aucune, pour éviter un doublon."
+            }
+          }
+        },
+        "gmail": {
+          "label": "Gmail",
+          "connect": "Se connecter avec Google",
+          "connected": "Connecté en tant que {{address}}",
+          "signInAgain": "Se reconnecter",
+          "pick": "Compte à utiliser",
+          "fields": {
+            "clientId": "ID client",
+            "clientsecret": "Code secret du client",
+            "address": "Compte Google",
+            "refreshtoken": "Jeton d’actualisation",
+            "help": {
+              "clientId": "L’ID du client OAuth « Application de bureau » créé dans votre console Google Cloud. La page « Gmail » du guide, dans l’Aide, explique comment.",
+              "address": "Rempli par Google à la connexion : l’adresse du compte choisi dans le navigateur."
             }
           }
         }

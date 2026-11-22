@@ -87,15 +87,21 @@ type emailToolsWorld struct {
 	conv      ports.Conversation
 	finished  []agent.ToolCallFinished
 	sendErr   error
+
+	google func() *googleFake // Google, faked on loopback (E10-7)
+	gmail  gmailTools         // the Gmail accounts (E10-7)
+	panel  *emailPanelWorld   // the email panel's side of the world (E10-4)
 }
 
-func initEmailTools(sc *godog.ScenarioContext) {
+func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake) {
 	var w *emailToolsWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		w = &emailToolsWorld{
 			secrets:  fakeSecrets{},
 			decision: ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeOnce},
 			journal:  &commandtest.Journal{Log: &commandtest.Log{}},
+			google:   google,
+			gmail:    gmailTools{keychain: &accountKeychain{values: map[ports.SecretRef]string{}}},
 		}
 		w.approver = &commandtest.Approver{Log: &commandtest.Log{}, Decide: w.decide}
 		return ctx, nil
@@ -108,6 +114,7 @@ func initEmailTools(sc *godog.ScenarioContext) {
 	initEmailDraft(sc, func() *emailToolsWorld { return w })
 	initEmailSent(sc, func() *emailToolsWorld { return w })
 	initEmailReply(sc, func() *emailToolsWorld { return w })
+	initGmail(sc, func() *emailToolsWorld { return w }, google)
 
 	// Settings and accounts.
 	sc.Step(`^the email module is enabled$`, func() { w.enabled = true })
@@ -406,6 +413,7 @@ func (w *emailToolsWorld) settings() ports.Settings {
 		})
 		accounts[a.id] = ports.AccountConfig{Kind: emailAccountKind, Config: cfg}
 	}
+	w.gmailSettings(accounts)
 	return ports.Settings{
 		Modules: map[string]ports.ModuleConfig{
 			"email": {Enabled: w.enabled, Config: json.RawMessage(`{}`), Accounts: accounts},
@@ -453,11 +461,15 @@ func (w *emailToolsWorld) send(ctx context.Context, text string) error {
 		return fmt.Errorf("core: %w", err)
 	}
 	tools := registry.New()
-	handlers := email.Tools(w.withSentFolder(email.Deps{
+	deps, err := w.withGmailAccounts(w.withSentFolder(email.Deps{
 		Settings:   w.settings,
 		Open:       map[string]func(email.Account) (email.Mailbox, error){emailAccountKind: w.open},
 		OpenSender: map[string]func(email.Account) (email.Sender, error){emailAccountKind: w.openSender},
 	}))
+	if err != nil {
+		return err
+	}
+	handlers := email.Tools(deps)
 	for _, h := range handlers {
 		cmd, err := core.Wrap(h)
 		if err != nil {

@@ -211,3 +211,69 @@ type AccountCheck struct {
 type AccountTester interface {
 	TestAccount(ctx context.Context, accountID, kind string, config json.RawMessage, secrets ports.Secrets) ([]AccountCheck, error)
 }
+
+// Identity is an account as a provider reports it at the connect step
+// (ADR 0021): its address, the fields of the configuration the connection
+// fills in, and the secrets to store, by secret field name. The secrets
+// never reach the interface.
+type Identity struct {
+	Address string
+	Config  map[string]json.RawMessage
+	Secrets map[string]string
+}
+
+// AccountConnector is the connect step of a module's accounts, in the
+// settings (ADR 0021): it signs the account in as typed, before it is
+// saved, and returns the identities the provider reports. It stores
+// nothing. secrets holds the account's secrets under their keychain
+// references (AccountSecretRef).
+type AccountConnector interface {
+	ConnectAccount(ctx context.Context, accountID, kind string, config json.RawMessage, secrets ports.Secrets) ([]Identity, error)
+}
+
+// Presentation hints of an account kind's connect step (ADR 0021).
+const (
+	WidgetConnect = "connect" // the field the connection fills in, where the step is placed
+	WidgetHidden  = "hidden"  // a field the connection fills in, never shown
+)
+
+// AccountConnectFields are the top-level fields of an account kind that its
+// connect step fills in: those its UISchema presents with the "connect" or
+// the "hidden" widget. It is nil for a kind with no "connect" widget: one
+// without a connect step.
+func AccountConnectFields(man Manifest, kind string) []string {
+	var ui map[string]json.RawMessage
+	if json.Unmarshal(man.AccountUISchemas[kind], &ui) != nil {
+		return nil
+	}
+	var out []string
+	connectable := false
+	for _, name := range sortedKeys(ui) {
+		var hint struct {
+			Widget string `json:"ui:widget"`
+		}
+		if strings.HasPrefix(name, "ui:") || json.Unmarshal(ui[name], &hint) != nil {
+			continue
+		}
+		switch hint.Widget {
+		case WidgetConnect:
+			connectable = true
+			out = append(out, name)
+		case WidgetHidden:
+			out = append(out, name)
+		}
+	}
+	if !connectable {
+		return nil
+	}
+	return out
+}
+
+func sortedKeys(m map[string]json.RawMessage) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
