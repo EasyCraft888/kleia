@@ -92,7 +92,9 @@
       "missing_manifest": "This is not a skill: it has no SKILL.md file at its root.",
       "invalid_manifest": "The skill is invalid: check its {{field}}.",
       "invalid_file": "The file “{{path}}” cannot be part of a skill: only text files (.md, .txt, .json, .yaml, .yml, .csv, .tsv) are allowed.",
-      "too_large": "The skill is too large ({{limit}} limit exceeded)."
+      "too_large": "The skill is too large ({{limit}} limit exceeded).",
+      "disabled": "The skill “{{name}}” is disabled.",
+      "unknown_resource": "The skill “{{name}}” has no file “{{path}}”."
     }
   },
   "shell": {

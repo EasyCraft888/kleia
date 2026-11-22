@@ -13,7 +13,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/domain/skill"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -57,6 +59,10 @@ type Deps struct {
 	Tools  agent.Tools // optional
 	Sink   agent.Sink  // events to the interface; optional
 	System string
+	// Skills are the user's skills (E18, optional): the enabled ones are
+	// listed in the system prompt at each message, and the skills.load tool
+	// is offered only while one is enabled.
+	Skills ports.SkillStore
 	// Changed is called once a conversation and its usage have been saved
 	// (list and costs refresh).
 	Changed func(ports.ConversationID)
@@ -165,7 +171,8 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 			m.d.Sink(id, e)
 		}
 	})
-	a, err := agent.New(llm, m.d.Tools, agent.Config{Model: model.Model, System: m.d.System}, agent.WithHub(hub))
+	system, tools := m.skills(ctx)
+	a, err := agent.New(llm, tools, agent.Config{Model: model.Model, System: system}, agent.WithHub(hub))
 	if err != nil {
 		return fmt.Errorf("session : %w", err)
 	}
@@ -195,6 +202,52 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	}
 	m.d.Changed(conv.ID)
 	return sendErr
+}
+
+// skills returns the system prompt and the tools of a message: the index of
+// the enabled skills is added to the prompt; with none (or no readable
+// store), the prompt is unchanged and skills.load is not offered.
+func (m *Manager) skills(ctx context.Context) (string, agent.Tools) {
+	if m.d.Skills == nil {
+		return m.d.System, m.d.Tools
+	}
+	list, err := m.d.Skills.List(ctx)
+	if err != nil {
+		list = nil
+	}
+	system := skill.WithIndex(m.d.System, list)
+	if system == m.d.System && m.d.Tools != nil {
+		return system, without{m.d.Tools, skill.LoadTool}
+	}
+	return system, m.d.Tools
+}
+
+// without hides one tool: it is neither offered to the model nor run.
+type without struct {
+	tools agent.Tools
+	name  string
+}
+
+func (w without) Tools() []ports.ToolSpec {
+	all := w.tools.Tools()
+	out := make([]ports.ToolSpec, 0, len(all))
+	for _, t := range all {
+		if t.Name != w.name {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func (w without) Execute(ctx context.Context, inv command.Invocation, call ports.ToolCall) (command.Result, error) {
+	if call.Name == w.name {
+		return command.Result{Status: command.StatusUnknownTool, Decision: ports.DecisionNone, Note: "outil inconnu : " + call.Name}, nil
+	}
+	res, err := w.tools.Execute(ctx, inv, call)
+	if err != nil {
+		return res, fmt.Errorf("session : %w", err)
+	}
+	return res, nil
 }
 
 // Cancel stops the running request of a conversation, immediately. It

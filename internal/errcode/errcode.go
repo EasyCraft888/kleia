@@ -143,6 +143,11 @@ const (
 	// SkillsTooLarge: the skill exceeds the limit {limit} (instructions,
 	// file, files, total, depth); {path} names the file when one is at fault.
 	SkillsTooLarge Code = "skills.too_large"
+	// SkillsDisabled: the skill {name} is disabled; the assistant cannot
+	// load it.
+	SkillsDisabled Code = "skills.disabled"
+	// SkillsUnknownResource: the skill {name} has no resource {path}.
+	SkillsUnknownResource Code = "skills.unknown_resource"
 )
 
 // Catalogue returns every code, sorted.
@@ -159,7 +164,7 @@ func Catalogue() []Code {
 		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
 		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret,
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
-		SkillsInvalidFile, SkillsTooLarge,
+		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

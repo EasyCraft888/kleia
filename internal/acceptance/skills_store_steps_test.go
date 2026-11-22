@@ -13,6 +13,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/appdirs"
+	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -24,6 +25,9 @@ type skillsWorld struct {
 	app   appdirs.Dirs
 	store *skillfs.Store
 	err   error // outcome of the last store call
+
+	agent      skillsAgent       // the agent side (E18-3 and later)
+	extraTools []command.Handler // other tools of the registry
 }
 
 func newSkillsWorld() (*skillsWorld, error) {
@@ -106,6 +110,12 @@ func initSkillsStore(sc *godog.ScenarioContext) {
 	})
 	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
 		if w != nil {
+			if w.agent.manager != nil {
+				w.agent.manager.Cancel(skillsConversation)
+			}
+			if w.agent.store != nil {
+				_ = w.agent.store.Close()
+			}
 			_ = os.RemoveAll(w.root)
 		}
 		return ctx, err
@@ -113,6 +123,7 @@ func initSkillsStore(sc *godog.ScenarioContext) {
 	world := func() *skillsWorld { return w }
 	initSkillsStoreWhen(sc, world)
 	initSkillsStoreThen(sc, world)
+	initSkillsAgent(sc, world)
 }
 
 func initSkillsStoreWhen(sc *godog.ScenarioContext, world func() *skillsWorld) {

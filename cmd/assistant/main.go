@@ -16,6 +16,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/notesfs"
+	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
@@ -32,6 +33,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/notes"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
+	"github.com/easycraft/kleia/internal/modules/skills"
 	"github.com/easycraft/kleia/internal/modules/todo"
 	"github.com/easycraft/kleia/internal/modules/websearch"
 	"github.com/easycraft/kleia/internal/modules/websearch/tavily"
@@ -149,6 +151,14 @@ func run() error {
 		return fmt.Errorf("notes: %w", err)
 	}
 
+	// Skills (E18, ADR 0017): folders of instructions in the data folder. The
+	// session lists the enabled ones in the system prompt at each message;
+	// skills.load reads one, through the security core.
+	skillStore := skillfs.New(skillfs.Deps{Dir: filepath.Join(dirs.Data, skillfs.FolderName)})
+	if err := registerTools(core, tools, []command.Handler{skills.New(skillStore)}); err != nil {
+		return fmt.Errorf("skills: %w", err)
+	}
+
 	secrets := keyring.New()
 	// Built-in modules: their tools are wrapped once, and registered while
 	// the user's settings enable the module.
@@ -176,6 +186,7 @@ func run() error {
 		Tools:  tools,
 		Sink:   desktop.AgentSink(),
 		System: systemPrompt,
+		Skills: skillStore,
 		Changed: func(ports.ConversationID) {
 			desktop.Emit(wails.ConversationsChangedEvent)
 		},
@@ -304,7 +315,8 @@ func registerTools(core *command.Core, tools *registry.Registry, handlers []comm
 // tainted conversation, a memory save still asks, ADR 0005); in the allowed
 // folders, reading, creating and moving run on their own while deleting asks
 // the user (files.Defaults); every task and note tool runs on its own
-// (todo.Defaults, notes.Defaults).
+// (todo.Defaults, notes.Defaults), and so does loading a skill
+// (skills.Defaults).
 func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 	defaults := append([]ports.PermissionRule{
 		{Pattern: askuser.Name, Level: ports.LevelAuto},
@@ -313,6 +325,7 @@ func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 	}, files.Defaults()...)
 	defaults = append(defaults, todo.Defaults()...)
 	defaults = append(defaults, notes.Defaults()...)
+	defaults = append(defaults, skills.Defaults()...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)

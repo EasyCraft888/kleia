@@ -92,7 +92,9 @@
       "missing_manifest": "Ce n’est pas un skill : il n’a pas de fichier SKILL.md à sa racine.",
       "invalid_manifest": "Le skill est invalide : vérifiez son champ {{field}}.",
       "invalid_file": "Le fichier « {{path}} » ne peut pas faire partie d’un skill : seuls les fichiers texte (.md, .txt, .json, .yaml, .yml, .csv, .tsv) sont acceptés.",
-      "too_large": "Le skill est trop volumineux (limite {{limit}} dépassée)."
+      "too_large": "Le skill est trop volumineux (limite {{limit}} dépassée).",
+      "disabled": "Le skill « {{name}} » est désactivé.",
+      "unknown_resource": "Le skill « {{name}} » n’a pas de fichier « {{path}} »."
     }
   },
   "shell": {
