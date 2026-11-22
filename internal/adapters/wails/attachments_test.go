@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -409,7 +410,7 @@ func TestTranscriptCarriesAttachments(t *testing.T) {
 	got := wails.Transcript([]ports.Message{{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{att}}})
 	// Available until Open checks the store (E17-7).
 	want := wails.AttachmentInfo{ID: "p", Name: "report.pdf", MediaType: "application/pdf", Size: 12, Kind: "pdf", Available: true}
-	if len(got) != 1 || got[0].Text != "" || len(got[0].Attachments) != 1 || got[0].Attachments[0] != want {
+	if len(got) != 1 || got[0].Text != "" || len(got[0].Attachments) != 1 || !reflect.DeepEqual(got[0].Attachments[0], want) {
 		t.Errorf("%+v", got)
 	}
 }

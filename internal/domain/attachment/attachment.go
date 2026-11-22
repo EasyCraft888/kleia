@@ -33,6 +33,7 @@ func DefaultLimits() ports.AttachmentLimits {
 	return ports.AttachmentLimits{
 		MaxFileBytes: DefaultMaxFileBytes, MaxCount: DefaultMaxCount, MaxMessageBytes: DefaultMaxMessageBytes,
 		MaxTextBytes: DefaultMaxTextBytes, PasteTextChars: DefaultPasteTextChars, MaxPDFPages: DefaultMaxPDFPages,
+		MaxSheetRows: DefaultMaxSheetRows,
 	}
 }
 
@@ -61,6 +62,9 @@ func withDefaults(l ports.AttachmentLimits) ports.AttachmentLimits {
 	if l.MaxPDFPages <= 0 {
 		l.MaxPDFPages = d.MaxPDFPages
 	}
+	if l.MaxSheetRows <= 0 {
+		l.MaxSheetRows = d.MaxSheetRows
+	}
 	return l
 }
 
@@ -84,7 +88,9 @@ type File struct {
 //   - a file over the per-file limit is attachment.too_large;
 //   - a content of none of the kinds Kleia takes is
 //     attachment.unsupported_type, a binary one (no known format, and not
-//     text once decoded) attachment.binary;
+//     text once decoded) attachment.binary, a legacy Office document (.doc,
+//     .xls, .ppt) attachment.legacy_office and an encrypted Word, Excel or
+//     PowerPoint document attachment.encrypted;
 //   - an image whose header Kleia cannot decode is
 //     attachment.image_unreadable, one of more than imageprep.MaxPixels
 //     pixels attachment.image_too_large (read from the header only);
@@ -99,6 +105,9 @@ func Add(ctx context.Context, store ports.AttachmentStore, limits ports.Attachme
 			return nil, err
 		}
 		mediaType, kind, ok := Detect(f.Data)
+		if err := refuseOffice(f.Name, mediaType); err != nil {
+			return nil, err
+		}
 		switch {
 		case !ok && mediaType == mediaUnknown:
 			return nil, refuse(errcode.AttachmentBinary, "name", f.Name)
@@ -135,6 +144,16 @@ func Add(ctx context.Context, store ports.AttachmentStore, limits ports.Attachme
 		parts[i].ID = id
 	}
 	return parts, nil
+}
+
+// checkFiles checks the sizes and the count of files before their bytes are
+// looked at: the checks of Add that need no content.
+func checkFiles(limits ports.AttachmentLimits, files []File) error {
+	parts := make([]ports.AttachmentPart, len(files))
+	for i, f := range files {
+		parts[i] = ports.AttachmentPart{Name: f.Name, Size: int64(len(f.Data))}
+	}
+	return CheckMessage(limits, parts)
 }
 
 // CheckSize refuses a file over the per-file limit (attachment.too_large),

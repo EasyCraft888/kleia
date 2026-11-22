@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -63,7 +64,7 @@ func TestImageAttachmentsAreResolvedInOrder(t *testing.T) {
 		}
 	}
 	// No text: the message has no empty text part, and keeps its attachments.
-	if parts := conv.Messages[2].Parts; len(parts) != 2 || parts[0] != ports.Part(first) || parts[1] != ports.Part(second) {
+	if parts := conv.Messages[2].Parts; len(parts) != 2 || !reflect.DeepEqual(parts[0], ports.Part(first)) || !reflect.DeepEqual(parts[1], ports.Part(second)) {
 		t.Errorf("stored parts %+v", parts)
 	}
 }
@@ -82,8 +83,9 @@ func TestUnresolvableAttachmentRefusesTheMessage(t *testing.T) {
 		{ports.AttachmentPart{ID: "gone", Name: "photo.png", Kind: ports.AttachmentImage}, errcode.AttachmentNotFound, map[string]string{"id": "gone"}},
 	} {
 		llm := llmtest.New(llmtest.Text("ok"))
-		// The PDF is stored, but no extractor reads its text.
-		a, _ := agent.New(llm, nil, agent.Config{}, agent.WithBlobs(memBlobs{"p": []byte("%PDF-1.7")}))
+		// The PDF and the Word document are stored, but no extractor reads
+		// their text.
+		a, _ := agent.New(llm, nil, agent.Config{}, agent.WithBlobs(memBlobs{"p": []byte("%PDF-1.7"), "o": []byte("PK\x03\x04")}))
 		conv := &ports.Conversation{}
 		err := a.Send(context.Background(), conv, "look", tc.part)
 		coded, ok := errcode.As(err)
@@ -143,13 +145,13 @@ func TestHistoryAttachmentGoneIsAPlaceholder(t *testing.T) {
 		t.Fatalf("%d requests", len(reqs))
 	}
 	placeholder := ports.TextPart{Text: "\n[attachment: old.png — no longer available]\n"}
-	if parts := reqs[1].Messages[0].Parts; len(parts) != 2 || parts[0] != ports.Part(placeholder) {
+	if parts := reqs[1].Messages[0].Parts; len(parts) != 2 || !reflect.DeepEqual(parts[0], ports.Part(placeholder)) {
 		t.Errorf("parts %q", parts)
 	}
 	if len(notices) != 1 || notices[0].Code != errcode.AttachmentMissingOmitted || notices[0].Params["names"] != "old.png" {
 		t.Errorf("notices %+v", notices)
 	}
-	if conv.Messages[0].Parts[0] != ports.Part(old) {
+	if !reflect.DeepEqual(conv.Messages[0].Parts[0], ports.Part(old)) {
 		t.Error("the conversation lost its attachment")
 	}
 }
@@ -220,7 +222,7 @@ func TestEarlierImagesBecomePlaceholders(t *testing.T) {
 	if fmt.Sprint(parts) != fmt.Sprint(want) {
 		t.Errorf("parts %q", parts)
 	}
-	if conv.Messages[0].Parts[1] != ports.Part(att) {
+	if !reflect.DeepEqual(conv.Messages[0].Parts[1], ports.Part(att)) {
 		t.Error("the conversation lost its attachment")
 	}
 	if got := agent.Placeholder(ports.AttachmentAudio, "memo.mp3"); got != "[audio: memo.mp3 — not shown, the current model can't read audio files]" {

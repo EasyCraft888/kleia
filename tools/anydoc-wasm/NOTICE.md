@@ -9,6 +9,9 @@ licence. The list is the output of
 
 ## anydoc
 
+Built from the commit of its v0.2.5 tag with Kleia's changes,
+`patches/anydoc.patch` (the shape of sheets, slides and speaker notes).
+
 MIT License
 
 Copyright (c) 2026 Sideguide Technologies Inc.

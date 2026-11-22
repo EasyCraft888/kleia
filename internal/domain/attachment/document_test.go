@@ -33,29 +33,35 @@ func codeOf(err error) string {
 	return fmt.Sprint(err)
 }
 
+// docText is the text ReadDocument returns, with the default limits.
+func docText(ctx context.Context, x ports.TextExtractor, p ports.AttachmentPart, data []byte) (string, error) {
+	doc, err := attachment.ReadDocument(ctx, x, ports.AttachmentLimits{}, p, data)
+	return doc.Text, err
+}
+
 func TestTheTextOfADocument(t *testing.T) {
 	ctx := context.Background()
 	textPart := ports.AttachmentPart{Name: "notes.txt", MediaType: "text/plain; charset=utf-8", Kind: ports.AttachmentText}
-	if got, err := attachment.DocumentText(ctx, nil, textPart, []byte("hello\n")); err != nil || got != "hello\n" {
+	if got, err := docText(ctx, nil, textPart, []byte("hello\n")); err != nil || got != "hello\n" {
 		t.Errorf("text: %q, %v", got, err)
 	}
-	if _, err := attachment.DocumentText(ctx, nil, textPart, []byte("\x00\x01\x02")); codeOf(err) != "attachment.binary map[name:notes.txt]" {
+	if _, err := docText(ctx, nil, textPart, []byte("\x00\x01\x02")); codeOf(err) != "attachment.binary map[name:notes.txt]" {
 		t.Errorf("binary: %v", err)
 	}
-	office := ports.AttachmentPart{Name: "letter.docx", Kind: ports.AttachmentOffice}
-	if _, err := attachment.DocumentText(ctx, &scriptedExtractor{}, office, nil); codeOf(err) != "attachment.kind_not_supported map[kind:office name:letter.docx]" {
-		t.Errorf("office: %v", err)
+	audio := ports.AttachmentPart{Name: "memo.mp3", Kind: ports.AttachmentAudio}
+	if _, err := docText(ctx, &scriptedExtractor{}, audio, nil); codeOf(err) != "attachment.kind_not_supported map[kind:audio name:memo.mp3]" {
+		t.Errorf("audio: %v", err)
 	}
-	if _, err := attachment.DocumentText(ctx, nil, pdfPart, nil); codeOf(err) != "attachment.kind_not_supported map[kind:pdf name:report.pdf]" {
+	if _, err := docText(ctx, nil, pdfPart, nil); codeOf(err) != "attachment.kind_not_supported map[kind:pdf name:report.pdf]" {
 		t.Errorf("no extractor: %v", err)
 	}
 	pages := &scriptedExtractor{text: ports.ExtractedText{Pages: []string{" One. ", "", "Three."}}}
 	want := "[page 1 of 3]\nOne.\n\n[page 2 of 3 — no selectable text]\n\n[page 3 of 3]\nThree.\n"
-	if got, err := attachment.DocumentText(ctx, pages, pdfPart, nil); err != nil || got != want {
+	if got, err := docText(ctx, pages, pdfPart, nil); err != nil || got != want {
 		t.Errorf("pages: %q, %v", got, err)
 	}
 	whole := &scriptedExtractor{text: ports.ExtractedText{Text: "# Title\n"}}
-	if got, err := attachment.DocumentText(ctx, whole, pdfPart, nil); err != nil || got != "# Title\n" {
+	if got, err := docText(ctx, whole, pdfPart, nil); err != nil || got != "# Title\n" {
 		t.Errorf("whole: %q, %v", got, err)
 	}
 }
@@ -71,13 +77,13 @@ func TestTheFailuresOfAnExtraction(t *testing.T) {
 		{&scriptedExtractor{err: ports.ErrDocumentUnreadable}, "attachment.document_unreadable map[name:report.pdf]"},
 		{&scriptedExtractor{err: errors.New("wasm error: unreachable")}, "attachment.document_unreadable map[name:report.pdf]"},
 	} {
-		if _, err := attachment.DocumentText(ctx, tc.x, pdfPart, nil); codeOf(err) != tc.want {
+		if _, err := docText(ctx, tc.x, pdfPart, nil); codeOf(err) != tc.want {
 			t.Errorf("%v: %v, want %s", tc.x.err, err, tc.want)
 		}
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	_, err := attachment.DocumentText(cancelled, &scriptedExtractor{err: ports.ErrDocumentUnreadable}, pdfPart, nil)
+	_, err := docText(cancelled, &scriptedExtractor{err: ports.ErrDocumentUnreadable}, pdfPart, nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("a cancellation is returned as is: %v", err)
 	}

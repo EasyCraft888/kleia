@@ -49,8 +49,10 @@ type resolver struct {
 	images *ImageCache
 	// budget is the text budget of one text attachment for this model.
 	budget int64
-	// texts are the texts decoded during this Send, by blob.
-	texts map[string]string
+	// texts are the documents read during this Send, by blob.
+	texts map[string]attachment.Document
+	// attLimits are the attachment limits: the rows of a sheet.
+	attLimits ports.AttachmentLimits
 	// present are the blobs known to be stored during this Send.
 	present map[string]bool
 	// prepared are the images prepared during this Send, whatever the
@@ -68,6 +70,10 @@ type resolver struct {
 	extractor ports.TextExtractor
 	// pdfs are the PDFs of the request and how the model reads them.
 	pdfs pdfPlan
+	// offices names the earlier office documents the model gets no text
+	// of; officesTold: the user was told, once per Send.
+	offices     []string
+	officesTold bool
 }
 
 // newResolver resolves for a model of these capabilities; images may be
@@ -78,8 +84,8 @@ func newResolver(b Blobs, caps ports.Capabilities, model string, images *ImageCa
 	}
 	return &resolver{
 		blobs: b, caps: caps, model: model, images: images, extractor: x, pdfs: newPDFPlan(),
-		budget:  attachment.TextBudget(limits, caps.ContextWindow),
-		texts:   map[string]string{},
+		budget: attachment.TextBudget(limits, caps.ContextWindow),
+		texts:  map[string]attachment.Document{}, attLimits: limits,
 		present: map[string]bool{}, prepared: map[imageKey]ports.ImagePart{},
 		limits: imageprep.Limits{MaxSide: caps.MaxImageSide, MaxBytes: caps.MaxImageBytes},
 	}
@@ -94,10 +100,11 @@ func Label(name string) string { return "[image: " + name + "]" }
 // (imageprep: downscaled, oriented, re-encoded without metadata); a text
 // becomes its content between <file> delimiters (text); a PDF its label
 // then a DocumentPart for a model that reads it natively, its extracted
-// text, with its page markers, between <file> delimiters otherwise. Kleia
-// gives no other kind to a model yet: it fails with
-// attachment.kind_not_supported (E17-11 adds Office documents), never
-// dropped silently. A blob no longer stored is attachment.not_found.
+// text, with its page markers, between <file> delimiters otherwise; an
+// Office document its text extracted as Markdown, between <file>
+// delimiters (E17-11). Kleia gives no other kind to a model yet: it fails
+// with attachment.kind_not_supported, never dropped silently. A blob no
+// longer stored is attachment.not_found.
 func (r *resolver) part(ctx context.Context, p ports.Part) ([]ports.Part, error) {
 	att, ok := p.(ports.AttachmentPart)
 	if !ok {
@@ -110,7 +117,7 @@ func (r *resolver) part(ctx context.Context, p ports.Part) ([]ports.Part, error)
 			return r.document(ctx, att)
 		}
 		fallthrough
-	case ports.AttachmentText:
+	case ports.AttachmentText, ports.AttachmentOffice:
 		text, err := r.text(ctx, att)
 		if err != nil {
 			return nil, err
@@ -140,10 +147,11 @@ func (r *resolver) text(ctx context.Context, att ports.AttachmentPart) (string, 
 		}
 		return attachment.SummaryText(att.Name, string(data), d.Chunks), nil
 	}
-	text, err := r.decoded(ctx, att)
+	doc, err := r.decoded(ctx, att)
 	if err != nil {
 		return "", err
 	}
+	text := doc.Text
 	if int64(len(text)) <= r.budget {
 		return attachment.FileText(att.Name, text), nil
 	}
@@ -151,21 +159,22 @@ func (r *resolver) text(ctx context.Context, att ports.AttachmentPart) (string, 
 	return attachment.TruncatedText(att.Name, head, kept, attachment.CountLines(text)), nil
 }
 
-// decoded returns the decoded text of a text attachment, once per Send.
-func (r *resolver) decoded(ctx context.Context, att ports.AttachmentPart) (string, error) {
-	if text, ok := r.texts[att.ID]; ok {
-		return text, nil
+// decoded returns the text of a document attachment, decoded or
+// extracted, once per Send.
+func (r *resolver) decoded(ctx context.Context, att ports.AttachmentPart) (attachment.Document, error) {
+	if doc, ok := r.texts[att.ID]; ok {
+		return doc, nil
 	}
 	data, err := r.bytes(ctx, att.ID)
 	if err != nil {
-		return "", err
+		return attachment.Document{}, err
 	}
-	text, err := attachment.DocumentText(ctx, r.extractor, att, data)
+	doc, err := attachment.ReadDocument(ctx, r.extractor, r.attLimits, att, data)
 	if err != nil {
-		return "", fmt.Errorf("agent : %w", err)
+		return attachment.Document{}, fmt.Errorf("agent : %w", err)
 	}
-	r.texts[att.ID] = text
-	return text, nil
+	r.texts[att.ID] = doc
+	return doc, nil
 }
 
 // settle applies the text budget to the documents of the new message the
@@ -187,16 +196,26 @@ func (r *resolver) settle(ctx context.Context, parts []ports.Part) ([]ports.Part
 			continue
 		}
 		if att.Derived != nil && att.Derived.Mode == ports.DerivedSummary {
+			// The summary was made from the capped text: the card still
+			// tells which sheets were cut.
+			if attachment.IsSpreadsheet(att.MediaType) {
+				if doc, err := r.decoded(ctx, att); err == nil {
+					att.Sheets = doc.Sheets
+					out[i] = att
+				}
+			}
 			continue
 		}
-		text, err := r.decoded(ctx, att)
+		doc, err := r.decoded(ctx, att)
 		if err != nil {
 			return nil, err
 		}
-		settled, err := attachment.Settle(att, text, r.budget)
+		settled, err := attachment.Settle(att, doc.Text, r.budget)
 		if err != nil {
 			return nil, fmt.Errorf("agent : %w", err)
 		}
+		// The card tells which sheets the model read the first rows of.
+		settled.Sheets = doc.Sheets
 		out[i] = settled
 	}
 	return out, nil
@@ -369,7 +388,12 @@ func (r *resolver) notices() []Notice {
 		r.trimTold = true
 		out = append(out, trimmedNotice(r.model, r.trimmed))
 	}
-	return append(out, r.pdfs.notices(r.model)...)
+	out = append(out, r.pdfs.notices(r.model)...)
+	if !r.officesTold && len(r.offices) > 0 {
+		r.officesTold = true
+		out = append(out, Notice{Code: errcode.AttachmentOfficeOmitted, Params: map[string]string{"names": strings.Join(r.offices, ", ")}})
+	}
+	return out
 }
 
 // notice tells, once per Send, which earlier attachments are gone.

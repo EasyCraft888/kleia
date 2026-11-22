@@ -3,11 +3,10 @@ import type { AttachmentRef, AttachResult, SummaryEstimate } from '../api/chat'
 import { toAttachment, type Attachment, type AttachmentKind } from './thread'
 
 /**
- * Kinds Kleia can send a model today: the others fail at send with
- * attachment.kind_not_supported (E17-2). Office documents are added by
- * E17-11.
+ * Kinds Kleia can send a model today: the others (audio, video) fail at
+ * send with attachment.kind_not_supported (E17-2).
  */
-export const SENDABLE_KINDS: ReadonlySet<AttachmentKind> = new Set<AttachmentKind>(['image', 'text', 'pdf'])
+export const SENDABLE_KINDS: ReadonlySet<AttachmentKind> = new Set<AttachmentKind>(['image', 'text', 'pdf', 'office'])
 
 /** Kinds a model must read natively (ModelEntry.capabilities.reads), with their warning. */
 export const NATIVE_ONLY = ['image'] as const

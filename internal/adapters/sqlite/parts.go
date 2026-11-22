@@ -35,6 +35,16 @@ type storedPart struct {
 	// Derived is what the model reads of a text attachment over the text
 	// budget; its id is a blob of the attachment store too.
 	Derived *storedDerived `json:"derived,omitempty"`
+	// Sheets are the sheets of a spreadsheet the model read the first rows
+	// of (E17-11).
+	Sheets []storedSheetCut `json:"sheets,omitempty"`
+}
+
+// storedSheetCut is a ports.SheetCut.
+type storedSheetCut struct {
+	Sheet string `json:"sheet"`
+	Shown int    `json:"shown"`
+	Total int    `json:"total"`
 }
 
 // storedDerived is a ports.AttachmentDerived.
@@ -137,7 +147,30 @@ func storedAttachment(p ports.AttachmentPart) storedPart {
 	return storedPart{
 		Type: partAttachment, ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: string(p.Kind),
 		Pages: p.Pages, DurationMs: p.Duration.Milliseconds(), Lines: p.Lines, Derived: storedDerivedOf(p.Derived),
+		Sheets: storedSheets(p.Sheets),
 	}
+}
+
+func storedSheets(cuts []ports.SheetCut) []storedSheetCut {
+	if len(cuts) == 0 {
+		return nil
+	}
+	out := make([]storedSheetCut, len(cuts))
+	for i, c := range cuts {
+		out[i] = storedSheetCut(c)
+	}
+	return out
+}
+
+func sheetCuts(stored []storedSheetCut) []ports.SheetCut {
+	if len(stored) == 0 {
+		return nil
+	}
+	out := make([]ports.SheetCut, len(stored))
+	for i, c := range stored {
+		out[i] = ports.SheetCut(c)
+	}
+	return out
 }
 
 func storedDerivedOf(d *ports.AttachmentDerived) *storedDerived {
@@ -158,5 +191,6 @@ func (p storedPart) attachment() ports.AttachmentPart {
 	return ports.AttachmentPart{
 		ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: ports.AttachmentKind(p.Kind),
 		Pages: p.Pages, Duration: time.Duration(p.DurationMs) * time.Millisecond, Lines: p.Lines, Derived: p.Derived.derived(),
+		Sheets: sheetCuts(p.Sheets),
 	}
 }

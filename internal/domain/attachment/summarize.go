@@ -31,7 +31,7 @@ func (k *Keeper) registered(ref ports.AttachmentRef) (*holding, error) {
 }
 
 // Text returns the text of a registered document attachment, decoded or
-// extracted (DocumentText): the interface estimates its summary from it.
+// extracted (ReadDocument): the interface estimates its summary from it.
 // An attachment registered by no one is attachment.not_found, one that is
 // not a document attachment.binary.
 func (k *Keeper) Text(ctx context.Context, ref ports.AttachmentRef) (string, error) {
@@ -60,7 +60,8 @@ func (k *Keeper) decode(ctx context.Context, part ports.AttachmentPart, name str
 		return "", fmt.Errorf("attachment: %w", err)
 	}
 	part.Name = name
-	return DocumentText(ctx, k.extractor, part, data)
+	doc, err := ReadDocument(ctx, k.extractor, k.limits(), part, data)
+	return doc.Text, err
 }
 
 // Summarize makes, with fn, the summary of a registered text attachment

@@ -28,6 +28,13 @@ func Unextracted(name string) string {
 	return fmt.Sprintf("[pdf: %s — not shown, no text could be extracted and the current model can't read PDFs]", name)
 }
 
+// UnextractedOffice is the text the model reads in place of an earlier
+// Office document whose text Kleia can no longer extract (the extractor
+// changed, or is missing): it was read when the message was sent.
+func UnextractedOffice(name string) string {
+	return fmt.Sprintf("[office: %s — not shown, no text could be extracted]", name)
+}
+
 // document resolves a PDF the model reads natively: its label, then its
 // bytes as they are.
 func (r *resolver) document(ctx context.Context, att ports.AttachmentPart) ([]ports.Part, error) {
@@ -42,11 +49,12 @@ func (r *resolver) document(ctx context.Context, att ports.AttachmentPart) ([]po
 }
 
 // unextracted tells whether err is the failure to extract the text of an
-// earlier PDF, and returns its placeholder (Unextracted): the history never
-// refuses a request, the new message was refused instead.
+// earlier PDF or Office document, and returns its placeholder (Unextracted,
+// UnextractedOffice): the history never refuses a request, the new message
+// was refused instead.
 func (r *resolver) unextracted(p ports.Part, err error) (string, bool) {
 	att, ok := p.(ports.AttachmentPart)
-	if !ok || att.Kind != ports.AttachmentPDF {
+	if !ok || (att.Kind != ports.AttachmentPDF && att.Kind != ports.AttachmentOffice) {
 		return "", false
 	}
 	coded, ok := errcode.As(err)
@@ -55,9 +63,15 @@ func (r *resolver) unextracted(p ports.Part, err error) (string, bool) {
 	}
 	switch coded.Code {
 	case errcode.AttachmentNoTextLayer, errcode.AttachmentDocumentUnreadable, errcode.AttachmentEncrypted,
-		errcode.AttachmentKindNotSupported:
+		errcode.AttachmentKindNotSupported, errcode.AttachmentOfficeUnreadable:
 	default:
 		return "", false
+	}
+	if att.Kind == ports.AttachmentOffice {
+		if !slices.Contains(r.offices, att.Name) {
+			r.offices = append(r.offices, att.Name)
+		}
+		return UnextractedOffice(att.Name), true
 	}
 	r.pdfs.omit(att.Name)
 	return Unextracted(att.Name), true

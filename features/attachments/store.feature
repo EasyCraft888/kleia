@@ -104,6 +104,13 @@ Feature: Attachment model and store
     Given the settings file sets the text budget to 64 KB
     Then the text budget is 64 KB
 
+  @E17-11
+  Scenario: the row limit of a sheet is a setting, of 1000 rows by default
+    Given the settings file says nothing about attachments
+    Then the row limit of a sheet is 1000 rows
+    Given the settings file sets the row limit of a sheet to 50 rows
+    Then the row limit of a sheet is 50 rows
+
   Scenario: a file over the size limit per file is refused with its size and the limit
     Given the settings file limits attachments to 2 MB per file, 3 files per message and 3 MB per message
     When the user attaches a text file of 3 MB to one message

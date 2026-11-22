@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -168,7 +169,7 @@ func TestEarlierImagesOverTheLimitsAreTrimmed(t *testing.T) {
 			fmt.Sprint(notices[0].Params) != "map[count:1 model:vision names:a.png]" {
 			t.Errorf("%s: notices %+v", name, notices)
 		}
-		if conv.Messages[0].Parts[1] != ports.Part(image1("a", "a.png")) {
+		if !reflect.DeepEqual(conv.Messages[0].Parts[1], ports.Part(image1("a", "a.png"))) {
 			t.Errorf("%s: the conversation lost its image", name)
 		}
 	}

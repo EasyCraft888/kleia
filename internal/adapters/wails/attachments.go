@@ -42,6 +42,29 @@ type AttachmentInfo struct {
 	// selectable text: a model that does not read PDFs natively cannot
 	// read it (E17-10).
 	NoText bool `json:"noText,omitempty"`
+	// Sheets are the sheets of a spreadsheet the model reads the first rows
+	// of only (E17-11): known when the file is registered, and kept with a
+	// sent message.
+	Sheets []SheetCutInfo `json:"sheets,omitempty"`
+}
+
+// SheetCutInfo is a sheet cut to the row limit: the model reads shown of
+// its total rows.
+type SheetCutInfo struct {
+	Sheet string `json:"sheet"`
+	Shown int    `json:"shown"`
+	Total int    `json:"total"`
+}
+
+func sheetCuts(cuts []ports.SheetCut) []SheetCutInfo {
+	if len(cuts) == 0 {
+		return nil
+	}
+	out := make([]SheetCutInfo, len(cuts))
+	for i, c := range cuts {
+		out[i] = SheetCutInfo{Sheet: c.Sheet, Shown: c.Shown, Total: c.Total}
+	}
+	return out
 }
 
 // TextOverflow is a text over the text budget: its decoded size and the
@@ -81,6 +104,7 @@ func attachmentInfo(p ports.AttachmentPart) AttachmentInfo {
 	return AttachmentInfo{
 		ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: string(p.Kind), Available: true,
 		Pages: p.Pages, DurationSeconds: p.Duration.Seconds(), Lines: p.Lines, Derived: derivedInfo(p.Derived),
+		Sheets: sheetCuts(p.Sheets),
 	}
 }
 
@@ -93,20 +117,22 @@ func derivedInfo(d *ports.AttachmentDerived) *DerivedInfo {
 
 // registeredInfo is a file just registered, with its overflow when it is a
 // document whose text is over the text budget of the settings (the model's
-// window is checked at Send), and, for a PDF, whether it has no text.
+// window is checked at Send), and, for a PDF, whether it has no text, for a
+// spreadsheet the sheets cut to the row limit.
 func (s *ChatService) registeredInfo(ctx context.Context, p ports.AttachmentPart, data []byte) AttachmentInfo {
 	info := attachmentInfo(p)
 	if !attachment.IsDocument(p.Kind) {
 		return info
 	}
-	text, err := attachment.DocumentText(ctx, s.extractor, p, data)
+	doc, err := attachment.ReadDocument(ctx, s.extractor, s.limits(), p, data)
 	if coded, ok := errcode.As(err); ok && coded.Code == errcode.AttachmentNoTextLayer {
 		info.NoText = true
 	}
 	if err != nil {
 		return info
 	}
-	if over, isOver := attachment.CheckText(text, attachment.TextBudget(s.limits(), 0)); isOver {
+	info.Sheets = sheetCuts(doc.Sheets)
+	if over, isOver := attachment.CheckText(doc.Text, attachment.TextBudget(s.limits(), 0)); isOver {
 		info.Overflow = &TextOverflow{Size: over.Size, Limit: over.Limit, Lines: over.Lines, KeptLines: over.KeptLines}
 	}
 	return info

@@ -115,7 +115,10 @@
       "document_unreadable": "Kleia n’a pas pu extraire le texte de « {{name}} » : le fichier est peut-être endommagé ou trop complexe. Choisissez un modèle qui lit les PDF, ou retirez-le.",
       "too_many_pages": "« {{name}} » compte {{pages}} pages, plus que la limite de {{limit}} pages par PDF.",
       "pdf_as_text": "{{model}} ne peut pas lire tous les PDF de cette requête comme des documents ({{names}}) : il en lit le texte extrait.",
-      "documents_omitted": "{{model}} ne lit pas les PDF, et aucun texte n’a pu être extrait de certains PDF précédents ({{names}}) : il n’en reçoit que le nom."
+      "documents_omitted": "{{model}} ne lit pas les PDF, et aucun texte n’a pu être extrait de certains PDF précédents ({{names}}) : il n’en reçoit que le nom.",
+      "legacy_office": "« {{name}} » est un ancien fichier .{{format}} : Kleia ne lit pas ce format. Enregistrez-le au format .{{format}}x dans son application, puis joignez-le à nouveau.",
+      "office_omitted": "Aucun texte n’a pu être extrait de certains documents bureautiques précédents ({{names}}) : le modèle n’en reçoit que le nom.",
+      "office_unreadable": "Kleia n’a pas pu extraire le texte de « {{name}} » : le fichier est peut-être endommagé, trop volumineux une fois décompressé, ou trop complexe. Enregistrez-le à nouveau dans son application, ou retirez-le."
     }
   },
   "shell": {
@@ -211,6 +214,7 @@
       "attaching_other": "Ajout de {{count}} fichiers…",
       "notSendable": "Ce type de fichier ne peut pas encore être envoyé",
       "noText": "Ce PDF ne contient pas de texte sélectionnable",
+      "sheetTruncated": "Feuille « {{sheet}} » : le modèle en lit les {{shown}} premières lignes sur {{total}}",
       "modelCannotRead": {
         "image": "Ce modèle ne lit pas les images"
       },

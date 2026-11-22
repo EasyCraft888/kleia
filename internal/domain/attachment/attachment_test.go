@@ -3,6 +3,7 @@ package attachment_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/domain/attachment"
@@ -84,7 +85,7 @@ func TestAdd(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := ports.AttachmentPart{ID: "# Notes", Name: "notes.md", MediaType: "text/plain; charset=utf-8", Size: 7, Kind: ports.AttachmentText, Lines: 1}
-	if len(parts) != 1 || parts[0] != want {
+	if len(parts) != 1 || !reflect.DeepEqual(parts[0], want) {
 		t.Errorf("parts %+v", parts)
 	}
 }

@@ -136,6 +136,17 @@ type AttachmentPart struct {
 	// Derived is what the model reads in place of a text over the text
 	// budget, as the user chose it (E17-9); nil: the content itself.
 	Derived *AttachmentDerived
+	// Sheets are the sheets of a spreadsheet cut to the row limit when the
+	// model read it (E17-11); nil: none was cut.
+	Sheets []SheetCut
+}
+
+// SheetCut is a sheet of a spreadsheet the model reads the first rows of:
+// Shown of its Total rows, its header row aside.
+type SheetCut struct {
+	Sheet string
+	Shown int
+	Total int
 }
 
 // AttachmentDerived is how a text attachment over the text budget reaches

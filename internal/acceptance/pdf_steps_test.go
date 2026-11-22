@@ -47,10 +47,14 @@ func pdfContent(desc string) ([]byte, bool) {
 }
 
 // fakeExtractor reads the PDFs of the scenarios: page i holds "Text of
-// page i.", a scanned page nothing. Any other content is unreadable.
+// page i.", a scanned page nothing; and their office documents
+// (fakeOffice). Any other content is unreadable.
 type fakeExtractor struct{}
 
 func (fakeExtractor) Extract(_ context.Context, data []byte, _ string) (ports.ExtractedText, error) {
+	if text, ok, err := fakeOffice(data); ok {
+		return text, err
+	}
 	_, line, ok := bytes.Cut(data, []byte(pdfHeader+" "))
 	if !ok {
 		return ports.ExtractedText{}, ports.ErrDocumentUnreadable
@@ -193,11 +197,15 @@ func pdfSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 	})
 	sc.Step(`^the model reads "([^"]+)", then "([^"]+)" truncated to its first (\d+) lines with the marker "([^"]+)"$`, func(text, name string, kept int, marker string) error {
 		w := world()
-		n, err := pdfPages(w.contents[name])
+		full, err := officeFullText(w.contents[name])
 		if err != nil {
-			return err
+			n, perr := pdfPages(w.contents[name])
+			if perr != nil {
+				return errors.Join(err, perr)
+			}
+			full = pagedText(n)
 		}
-		lines := strings.SplitAfter(pagedText(n), "\n")
+		lines := strings.SplitAfter(full, "\n")
 		if len(lines) < kept {
 			return errors.New("fewer lines than kept")
 		}

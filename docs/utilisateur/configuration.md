@@ -196,6 +196,7 @@ attachments:
   max_text_kb: 200     # text of one file sent to the model, in KB (default 200)
   paste_text_chars: 5000  # a longer pasted text is attached as a file (default 5000)
   max_pdf_pages: 500   # pages of one PDF (default 500)
+  max_sheet_rows: 1000 # rows of one spreadsheet sheet sent to the model (default 1000)
 ```
 
 A MB here is 1,048,576 bytes (1024 × 1024), and Kleia shows the limits in
@@ -212,7 +213,13 @@ the field (see
 [Writing to the assistant](interface.md#writing-to-the-assistant)). A PDF of
 more pages than `max_pdf_pages` is refused when you attach it; the text
 limit applies to the text Kleia extracts from a PDF for a model that does
-not read PDFs itself. Kleia recognises a
+not read PDFs itself, and to the text of an office document. A sheet of a
+spreadsheet with more rows than `max_sheet_rows` is not refused: the model
+reads its header row and its first rows, and is told the rest is missing;
+the chip and the card of the file say which sheets were cut. A sheet too
+large for Kleia to read at all, over about half a million cells (for
+example 40,000 rows of 15 columns), is refused when you attach it, whatever
+`max_sheet_rows` says: export the part you need to a smaller file. Kleia recognises a
 file by its content, not by its name: renaming a file does not change how it
 is read. Deleting a conversation deletes the copies of its files that no
 other conversation uses.

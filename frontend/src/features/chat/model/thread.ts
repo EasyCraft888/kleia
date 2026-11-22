@@ -53,6 +53,15 @@ export interface Attachment {
   derived?: Derived
   /** A PDF with no selectable text (E17-10): only a model that reads PDFs natively reads it. */
   noText?: boolean
+  /** The sheets of a spreadsheet cut to the row limit (E17-11): the model reads their first rows. */
+  sheets?: SheetCut[]
+}
+
+/** A sheet the model reads `shown` of the `total` rows of, its header row aside. */
+export interface SheetCut {
+  sheet: string
+  shown: number
+  total: number
 }
 
 /** A text over the text budget: its decoded size and the budget in bytes, its lines and those that fit. */
@@ -186,6 +195,10 @@ export function toAttachment(a: AttachmentInfo): Attachment {
   }
   if (a.noText === true) {
     out.noText = true
+  }
+  const sheets = (a.sheets ?? []).filter((s) => positive(s.shown) !== undefined && positive(s.total) !== undefined)
+  if (sheets.length > 0) {
+    out.sheets = sheets.map((s) => ({ sheet: s.sheet, shown: s.shown, total: s.total }))
   }
   return out
 }

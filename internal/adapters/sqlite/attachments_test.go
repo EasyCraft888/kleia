@@ -121,6 +121,8 @@ func TestDerivedAttachments(t *testing.T) {
 			Derived: &ports.AttachmentDerived{Mode: ports.DerivedTruncated, Lines: 102}},
 		ports.AttachmentPart{ID: "b", Name: "b.log", Kind: ports.AttachmentText, Lines: 1500,
 			Derived: &ports.AttachmentDerived{Mode: ports.DerivedSummary, ID: "sum", Chunks: 8}},
+		ports.AttachmentPart{ID: "c", Name: "c.xlsx", Kind: ports.AttachmentOffice,
+			Sheets: []ports.SheetCut{{Sheet: "Sales", Shown: 1000, Total: 5000}}},
 	}
 	raw, err := encodeParts(want)
 	if err != nil {
@@ -144,12 +146,12 @@ func TestDerivedAttachments(t *testing.T) {
 	}
 	ids, err := s.AttachmentIDs(ctx)
 	slices.Sort(ids)
-	if err != nil || !slices.Equal(ids, []string{"a", "b", "sum"}) {
+	if err != nil || !slices.Equal(ids, []string{"a", "b", "c", "sum"}) {
 		t.Errorf("ids %v, %v", ids, err)
 	}
 	orphans, err := s.Delete(ctx, "c")
 	slices.Sort(orphans)
-	if err != nil || !slices.Equal(orphans, []string{"a", "b", "sum"}) {
+	if err != nil || !slices.Equal(orphans, []string{"a", "b", "c", "sum"}) {
 		t.Errorf("orphans %v, %v", orphans, err)
 	}
 }

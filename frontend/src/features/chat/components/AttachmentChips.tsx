@@ -11,6 +11,7 @@ import { chipWarning, type Chip, type ChipWarning } from '../model/attachments'
 import type { Attachment, TextOverflow } from '../model/thread'
 import { KIND_ICONS } from './kindIcons'
 import { FOCUS_TARGET, OverflowAnnouncement, OverflowChoice } from './OverflowChoice'
+import { SheetNotes } from './SheetNotes'
 
 /** Longest file name shown in a chip, cut in the middle. */
 const NAME_MAX = 28
@@ -210,6 +211,14 @@ function ReadyChip({ chip, reads, actions }: { chip: Extract<Chip, { state: 'rea
           },
         }}
       />
+    )
+  }
+  if (attachment.sheets !== undefined) {
+    message = (
+      <>
+        {message}
+        <SheetNotes sheets={attachment.sheets} />
+      </>
     )
   }
   if (chip.pasted !== undefined) {

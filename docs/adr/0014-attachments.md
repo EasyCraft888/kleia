@@ -215,7 +215,9 @@ empty; any other format as one Markdown text; the outcome as a typed exit
 code (encrypted, malformed, unsupported, resource limit). The module is
 committed built, gzip-compressed (2.9 MB; 6.9 MB once decompressed), with
 its SHA-256, and embedded (`go:embed`) in
-`internal/adapters/docextract`; `task anydoc:build` rebuilds it (it needs
+`internal/adapters/docextract`; `task anydoc:build` rebuilds it, the paths
+of the build machine remapped (`--remap-path-prefix`: no user name or local
+folder in the module; it needs
 Rust, CI does not: a test checks the embedded module against its checksum,
 and the adapter refuses to compile a module that does not match). The
 adapter runs it with wazero's compiler (pure Go, no cgo): no file system, no
@@ -226,6 +228,55 @@ to machine code takes seconds once; wazero keeps the result in
 `appdirs.Dirs.CompiledWasm` (`data/cache/wasm`), a protected zone because
 Kleia runs that code, and the application compiles it in the background
 at startup.
+
+**Office documents are always read as text, extracted by the same module
+(E17-11).** No provider reads a DOCX, XLSX, PPTX, ODT, ODS or ODP natively:
+every model reads its text, extracted as Markdown (`ExtractedText.Text`),
+between `<file>` delimiters and through the pipeline of text files (the
+budget, the user's choice over it, summaries). A document keeps its
+headings, lists and tables; a spreadsheet is one `## <sheet name>` heading
+and one table per visible sheet, of the values the application cached, never
+the formulas (a formula with no cached value is an empty cell); a
+presentation is one `## Slide n` or `## Slide n: <title>` section per slide,
+its text, then its speaker notes after a `Notes:` line. anydoc v0.2.5 writes
+a single sheet without its name, slides without any boundary (a slide with
+no title merges into the previous one) and speaker notes as a quote: the
+wrapper crate builds anydoc with a small patch,
+`tools/anydoc-wasm/patches/anydoc.patch` (`task anydoc:build` checks out the
+pinned commit into `tools/anydoc-wasm/vendor`, ignored, and applies it),
+rather than re-render anydoc's document model, whose renderer is private.
+A sheet longer than `attachments.max_sheet_rows` (1000 rows by default) is
+cut in the domain (`attachment.CapSheets`, on the Markdown): its header row
+and its first rows, then `[sheet "Sales" truncated: 1000 of 5000 rows]`; the
+sheets cut are kept with the message (`AttachmentPart.Sheets`, what the
+model read when it was sent) and shown on the chip and the card. The row
+limit cannot lift anydoc's own limits: anydoc reads a whole sheet part into
+a tree before Kleia sees any row, and refuses a part of more than two
+million XML nodes, so a sheet of more than about half a million cells (for
+example 40,000 rows of 15 columns, or 200,000 rows of 4) is too large to
+read and is refused when attached (`attachment.office_unreadable`); cutting
+rows while anydoc parses would mean rewriting its XML reader, which we do
+not. A document
+is opened when it is attached: one the extractor cannot read is refused at
+once (`attachment.office_unreadable`: no model could read it), one with a
+password too (`attachment.encrypted`; an encrypted OOXML document is a
+Compound File holding an `EncryptedPackage` stream, recognised by the
+detector). The legacy binary formats (.doc, .xls, .ppt: Compound Files,
+told apart by the names of their streams) are refused with
+`attachment.legacy_office` {name, format}, asking to save them as .docx,
+.xlsx or .pptx; anydoc reads them, but less faithfully, and they are the
+formats of old macro viruses. Nothing in a document runs: anydoc only
+parses XML and binary records, macro-enabled packages (.docm, .xlsm, .pptm,
+recognised by the content type of their main part, and ODF packages
+holding `Basic/` or `Scripts/` entries, recognised by the names of their
+first entries) are refused as
+`attachment.unsupported_type`, so that Kleia never hands back, through Open,
+a file that could run code, and embedded objects and pictures are not read
+(an OLE object is named, `Embedded object: Excel.Sheet.12`, never
+extracted). Decompression bombs are stopped by anydoc's archive limits (an
+entry declaring more than 128 MB, 512 MB in all, two million XML nodes per
+part) and, below them, by the memory cap of the instance: either way the
+document is unreadable, and Kleia goes on.
 
 Alternatives: pure-Go PDF libraries (`ledongthuc/pdf` and its forks) are
 the preference of the ticket, but the spike found their text far poorer
@@ -274,12 +325,22 @@ treat it as they treat the bytes.
   several long files in the context window is refined by E17-15, as is the
   estimate of a summary.
 - `ports.TextExtractor` turns a PDF into text for the models that cannot
-  read it (E17-10); office documents (E17-11) and OCR (E13-5) reuse it. A
+  read it (E17-10) and an office document into text for every model
+  (E17-11); OCR (E13-5) reuses it. A
   `Transcriber` port is planned to turn audio (and the sound of a video)
   into text.
 - The PDF limits of a request are counted per request for the PDFs only;
   their share of the request with the images and the context window is
-  refined by E17-15. The page limit refuses a PDF; it never cuts one.
+  refined by E17-15. The page limit refuses a PDF; it never cuts one. The
+  row limit cuts a sheet, never refuses it; a sheet too large for anydoc's
+  limits is refused instead.
+- The text of an earlier spreadsheet is extracted again for each request,
+  cut to the current `max_sheet_rows`: changing the setting changes what
+  the model reads of earlier messages, while their card keeps the cut of
+  when they were sent.
+- The patch of anydoc is ours to carry: a new version of anydoc is a
+  rebuild, the patch applied again (or dropped once anydoc writes the same
+  shapes), and a review.
 - The wasm module is code Kleia did not write: its source and its
   dependencies are pinned, its licences listed in
   `tools/anydoc-wasm/NOTICE.md`, and rebuilding it is a reviewed change. The

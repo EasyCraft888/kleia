@@ -126,10 +126,31 @@ conversation holds more PDF pages than the model reads in one request, the
 oldest PDFs reach it as their extracted text, and a notice in the thread
 says which.
 
+Kleia takes office documents too: Word (.docx), Excel (.xlsx), PowerPoint
+(.pptx) and their OpenDocument equivalents (.odt, .ods, .odp). No office
+suite is needed: Kleia extracts their text on your computer, and every
+model, local ones included, receives it, marked with the file's name. A
+document keeps its headings, lists and tables; a spreadsheet becomes one
+table per sheet, under the sheet's name, holding the values you see, not
+the formulas; a presentation becomes one section per slide, with its
+title, its text and its speaker notes. Pictures and embedded objects are
+not read, and nothing in a document ever runs: files with macros (.docm,
+.xlsm, .pptm, and OpenDocument files holding macros) are refused. A sheet longer than the row limit of
+[Attachment limits](configuration.md#attachment-limits) reaches the model
+cut, its header row and its first rows kept; the chip and the card say so,
+for example "Sheet “Sales”: the model reads the first 1,000 of 5,000 rows".
+A sheet too large to read (over about half a million cells, for example
+40,000 rows of 15 columns) is refused when you attach it.
+The old formats (.doc, .xls, .ppt) are refused when you attach them: open
+the file in its application, save it as .docx, .xlsx or .pptx, and attach
+the new copy. So is a document protected by a password, or one Kleia
+cannot read.
+
 A text file too long to send whole (over the text limit of
 [Attachment limits](configuration.md#attachment-limits), or over what the
-selected model can read at once), or the text of a PDF too long for a model
-that does not read PDFs, says "Too long to send whole" on its chip,
+selected model can read at once), the text of a PDF too long for a model
+that does not read PDFs, or the text of an office document too long, says
+"Too long to send whole" on its chip,
 and **Send** waits until you choose, with the buttons of the chip:
 
 - **Send truncated** sends the beginning of the file, cut at the end of a
@@ -159,7 +180,7 @@ The attachments belong to the conversation you write in: opening another
 conversation or the settings removes them. A chip
 may warn you instead: "This model can't read images" when the selected model
 cannot see images, or "This file type can't be sent yet" for a kind of file
-Kleia cannot give a model yet (office documents, for now), or "This PDF
+Kleia cannot give a model yet (audio and video, for now), or "This PDF
 contains no selectable text" for a scanned PDF and a model that only reads
 the text of PDFs. **Send** stays disabled until you remove that
 file or choose another model.

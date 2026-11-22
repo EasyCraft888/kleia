@@ -199,8 +199,8 @@ const (
 	// AttachmentSummaryFailed: the summary of {name} could not be made (the
 	// model failed or answered nothing).
 	AttachmentSummaryFailed Code = "attachment.summary_failed"
-	// AttachmentEncrypted: the PDF {name} is protected by a password; Kleia
-	// does not open it.
+	// AttachmentEncrypted: the document {name} (a PDF, an Office document)
+	// is protected by a password; Kleia does not open it.
 	AttachmentEncrypted Code = "attachment.encrypted"
 	// AttachmentNoTextLayer: the PDF {name} holds no selectable text (a
 	// scan), and the model does not read PDFs natively; OCR is E13-5.
@@ -222,6 +222,18 @@ const (
 	// from the earlier documents {names} (comma-separated file names); it
 	// gets their file name only.
 	AttachmentDocumentsOmitted Code = "attachment.documents_omitted"
+	// AttachmentLegacyOffice: {name} is a legacy Office document of the
+	// {format} format (doc, xls, ppt): Kleia reads the newer format only,
+	// the user saves it again as docx, xlsx or pptx (E17-11).
+	AttachmentLegacyOffice Code = "attachment.legacy_office"
+	// AttachmentOfficeUnreadable: Kleia could not extract the text of the
+	// Office document {name} (damaged, too large once uncompressed, too
+	// complex).
+	AttachmentOfficeUnreadable Code = "attachment.office_unreadable"
+	// AttachmentOfficeOmitted is a notice, not a failure: no text could be
+	// extracted any more from the earlier office documents {names}
+	// (comma-separated file names); the model gets their file name only.
+	AttachmentOfficeOmitted Code = "attachment.office_omitted"
 )
 
 // Catalogue returns every code, sorted.
@@ -245,7 +257,8 @@ func Catalogue() []Code {
 		AttachmentImagesTooLarge, AttachmentImagesTrimmed, AttachmentConversionFailed,
 		AttachmentBinary, AttachmentOverBudget, AttachmentSummaryMissing, AttachmentSummaryFailed,
 		AttachmentEncrypted, AttachmentNoTextLayer, AttachmentDocumentUnreadable, AttachmentTooManyPages,
-		AttachmentPDFAsText, AttachmentDocumentsOmitted,
+		AttachmentPDFAsText, AttachmentDocumentsOmitted, AttachmentLegacyOffice, AttachmentOfficeUnreadable,
+		AttachmentOfficeOmitted,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

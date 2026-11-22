@@ -72,6 +72,10 @@ type AttachmentLimits struct {
 	// MaxPDFPages is the page count a PDF may have: above it, it is refused
 	// when attached (E17-10).
 	MaxPDFPages int
+	// MaxSheetRows is the number of rows of one sheet of a spreadsheet the
+	// model reads: a longer sheet keeps its header row and its first rows,
+	// then a marker says how many were left out (E17-11).
+	MaxSheetRows int
 }
 
 // ImageConverter turns a photo of a format Kleia does not decode (HEIC,

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/llmtest"
 )
@@ -61,4 +62,58 @@ func TestAnEarlierPDFWithoutExtractorIsAPlaceholder(t *testing.T) {
 	if got := userText(t, req, 0); len(got) != 2 || got[1] != agent.Unextracted("r.pdf") {
 		t.Errorf("%q", got)
 	}
+}
+
+// An earlier Office document whose text cannot be extracted any more
+// reaches the model as its placeholder; a new one is refused instead, and
+// a sheet cut to the row limit is recorded with the message (E17-11).
+func TestOfficeDocuments(t *testing.T) {
+	blobs := memBlobs{"o": []byte("PK\x03\x04"), "s": []byte("PK\x03\x04s")}
+	llm := llmtest.New(llmtest.Text("ok")).WithCapabilities(ports.Capabilities{ContextWindow: 100_000})
+	var notices []agent.Notice
+	hub := agent.NewHub(func(_ ports.ConversationID, e agent.Event) {
+		if n, ok := e.(agent.Notice); ok {
+			notices = append(notices, n)
+		}
+	})
+	a, _ := agent.New(llm, nil, agent.Config{}, agent.WithBlobs(blobs), agent.WithHub(hub))
+	docx := ports.AttachmentPart{ID: "o", Name: "l.docx", Kind: ports.AttachmentOffice,
+		MediaType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+	conv := &ports.Conversation{Messages: []ports.Message{{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.TextPart{Text: "Read"}, docx}}}}
+	if err := a.Send(context.Background(), conv, "And now?"); err != nil {
+		t.Fatal(err)
+	}
+	req, _ := llm.LastRequest()
+	if got := userText(t, req, 0); len(got) != 2 || got[1] != agent.UnextractedOffice("l.docx") {
+		t.Errorf("%q", got)
+	}
+	if len(notices) != 1 || notices[0].Code != errcode.AttachmentOfficeOmitted || notices[0].Params["names"] != "l.docx" {
+		t.Errorf("notices %+v", notices)
+	}
+
+	llm = llmtest.New(llmtest.Text("ok")).WithCapabilities(ports.Capabilities{ContextWindow: 100_000})
+	a, _ = agent.New(llm, nil, agent.Config{}, agent.WithBlobs(blobs), agent.WithTextExtractor(sheetOf("## S\n\n| A |\n| --- |\n| 1 |\n| 2 |\n")),
+		agent.WithAttachmentLimits(ports.AttachmentLimits{MaxSheetRows: 1}))
+	xlsx := ports.AttachmentPart{ID: "s", Name: "s.xlsx", Kind: ports.AttachmentOffice,
+		MediaType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+	conv = &ports.Conversation{}
+	if err := a.Send(context.Background(), conv, "Sum", xlsx); err != nil {
+		t.Fatal(err)
+	}
+	req, _ = llm.LastRequest()
+	want := "<file name=\"s.xlsx\">\n## S\n\n| A |\n| --- |\n| 1 |\n\n[sheet \"S\" truncated: 1 of 2 rows]\n</file>"
+	if got := userText(t, req, 0); len(got) != 2 || got[1] != want {
+		t.Errorf("%q", got)
+	}
+	stored := conv.Messages[0].Parts[1].(ports.AttachmentPart)
+	if len(stored.Sheets) != 1 || stored.Sheets[0] != (ports.SheetCut{Sheet: "S", Shown: 1, Total: 2}) {
+		t.Errorf("stored %+v", stored)
+	}
+}
+
+// sheetOf extracts the same text from every document.
+type sheetOf string
+
+func (s sheetOf) Extract(context.Context, []byte, string) (ports.ExtractedText, error) {
+	return ports.ExtractedText{Text: string(s)}, nil
 }

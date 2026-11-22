@@ -8,8 +8,8 @@ import (
 // attachmentsFile holds the limits on attachments (E17-1), in megabytes
 // (MiB) for sizes, and the text budget (E17-9) in kilobytes (KiB) of
 // decoded text, and the length in characters above which a pasted text is
-// attached as a file (E17-6), and the page limit of a PDF (E17-10). A
-// missing key keeps its default.
+// attached as a file (E17-6), and the page limit of a PDF (E17-10), and the
+// rows of a sheet the model reads (E17-11). A missing key keeps its default.
 type attachmentsFile struct {
 	MaxFileMB    *int `yaml:"max_file_mb,omitempty"`
 	MaxFiles     *int `yaml:"max_files,omitempty"`
@@ -17,6 +17,7 @@ type attachmentsFile struct {
 	MaxTextKB    *int `yaml:"max_text_kb,omitempty"`
 	PasteChars   *int `yaml:"paste_text_chars,omitempty"`
 	MaxPDFPages  *int `yaml:"max_pdf_pages,omitempty"`
+	MaxSheetRows *int `yaml:"max_sheet_rows,omitempty"`
 }
 
 const (
@@ -58,6 +59,9 @@ func (a *attachmentsFile) limits(add func(format string, args ...any)) ports.Att
 	if v, ok := positive("max_pdf_pages", a.MaxPDFPages); ok {
 		out.MaxPDFPages = v
 	}
+	if v, ok := positive("max_sheet_rows", a.MaxSheetRows); ok {
+		out.MaxSheetRows = v
+	}
 	return out
 }
 
@@ -90,6 +94,10 @@ func attachmentsToFile(l ports.AttachmentLimits) *attachmentsFile {
 	if l.MaxPDFPages > 0 && l.MaxPDFPages != d.MaxPDFPages {
 		v := l.MaxPDFPages
 		f.MaxPDFPages, set = &v, true
+	}
+	if l.MaxSheetRows > 0 && l.MaxSheetRows != d.MaxSheetRows {
+		v := l.MaxSheetRows
+		f.MaxSheetRows, set = &v, true
 	}
 	if !set {
 		return nil

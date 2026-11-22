@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 
@@ -62,6 +63,9 @@ func attachContent(desc string) ([]byte, error) {
 	}
 	if data, ok := pdfContent(desc); ok {
 		return data, nil
+	}
+	if data, ok, err := officeContent(desc); ok {
+		return data, err
 	}
 	switch desc {
 	case "plain text":
@@ -390,7 +394,7 @@ func initAttachments(sc *godog.ScenarioContext) {
 		want := ports.AttachmentPart{ID: sha(data), Name: name, MediaType: "application/pdf", Size: int64(len(data)), Kind: ports.AttachmentKind(kind)}
 		for _, m := range w.reopened.Messages {
 			for _, p := range m.Parts {
-				if p == ports.Part(want) {
+				if reflect.DeepEqual(p, ports.Part(want)) {
 					return nil
 				}
 			}
@@ -524,6 +528,15 @@ func initAttachments(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	sc.Step(`^the settings file sets the row limit of a sheet to (\d+) rows$`, func(rows int) error {
+		return w.parseSettings(fmt.Sprintf("version: 1\nattachments:\n  max_sheet_rows: %d\n", rows))
+	})
+	sc.Step(`^the row limit of a sheet is (\d+) rows$`, func(rows int) error {
+		if w.limits.MaxSheetRows != rows {
+			return fmt.Errorf("row limit %d", w.limits.MaxSheetRows)
+		}
+		return nil
+	})
 	sc.Step(`^the text budget is (\d+) KB$`, func(kb int) error {
 		if w.limits.MaxTextBytes != int64(kb)<<10 {
 			return fmt.Errorf("text budget %d bytes", w.limits.MaxTextBytes)
@@ -536,6 +549,7 @@ func initAttachments(sc *godog.ScenarioContext) {
 		got.MaxTextBytes = 0   // the text budget (E17-9) is checked on its own
 		got.PasteTextChars = 0 // and the threshold of pasted text (E17-6)
 		got.MaxPDFPages = 0    // and the page limit of a PDF (E17-10)
+		got.MaxSheetRows = 0   // and the rows of a sheet (E17-11)
 		if got != want {
 			return fmt.Errorf("limits %+v, want %+v", w.limits, want)
 		}

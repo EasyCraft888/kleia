@@ -66,6 +66,12 @@ var ooxml = []struct{ marker, mediaType string }{
 	{"wordprocessingml.document.main", mediaDocx},
 	{"spreadsheetml.sheet.main", mediaXlsx},
 	{"presentationml.presentation.main", mediaPptx},
+	// Macro-enabled documents are recognised to be refused by name
+	// (attachment.unsupported_type): Kleia never takes a file that could
+	// run code when the user opens it again from the conversation (E17-11).
+	{"ms-word.document.macroEnabled.main", "application/vnd.ms-word.document.macroEnabled.12"},
+	{"ms-excel.sheet.macroEnabled.main", "application/vnd.ms-excel.sheet.macroEnabled.12"},
+	{"ms-powerpoint.presentation.macroEnabled.main", "application/vnd.ms-powerpoint.presentation.macroEnabled.12"},
 }
 
 // Detect finds the media type of an attachment from its bytes, never from
@@ -109,6 +115,8 @@ func sniff(data []byte) string {
 	switch {
 	case hasAt(data, 0, "PK\x03\x04"):
 		return office(data)
+	case hasAt(data, 0, oleMagic):
+		return ole(data)
 	case hasAt(data, 4, "ftyp"):
 		return isoMedia(data)
 	case hasAt(data, 0, "\x1a\x45\xdf\xa3"):
@@ -149,7 +157,7 @@ func office(data []byte) string {
 		t := strings.TrimSpace(entry(first))
 		for _, known := range odf {
 			if t == known {
-				return known
+				return odfMacros(r.File, known)
 			}
 		}
 		return mediaZip
@@ -171,6 +179,25 @@ func office(data []byte) string {
 	}
 	return mediaZip
 }
+
+// odfMacros returns the media type of an ODF package, refused
+// (macroEnabled) when the names of its first entries hold macros: Basic or
+// script libraries. Only names are read, never content (E17-11).
+func odfMacros(files []*zip.File, mediaType string) string {
+	for i, f := range files {
+		if i == maxZipEntries {
+			break
+		}
+		if strings.HasPrefix(f.Name, "Basic/") || strings.HasPrefix(f.Name, "Scripts/") {
+			return mediaType + odfMacroSuffix
+		}
+	}
+	return mediaType
+}
+
+// odfMacroSuffix marks the media type of an ODF package holding macros,
+// which KindOf does not take.
+const odfMacroSuffix = ".macroEnabled"
 
 func entry(f *zip.File) string {
 	rc, err := f.Open()

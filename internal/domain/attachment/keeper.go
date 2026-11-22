@@ -129,6 +129,10 @@ func (k *Keeper) Register(ctx context.Context, files ...File) ([]ports.Attachmen
 		return nil, err
 	}
 	limits := k.limits()
+	// The sizes and the count first: an oversized file is never opened.
+	if err := checkFiles(limits, files); err != nil {
+		return nil, err
+	}
 	pages, err := k.inspect(ctx, limits, files)
 	if err != nil {
 		return nil, err

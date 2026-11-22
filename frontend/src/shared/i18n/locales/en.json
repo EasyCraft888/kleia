@@ -115,7 +115,10 @@
       "document_unreadable": "Kleia couldn’t extract the text of “{{name}}”: the file may be damaged or too complex. Choose a model that reads PDFs, or remove it.",
       "too_many_pages": "“{{name}}” has {{pages}} pages, more than the limit of {{limit}} pages per PDF.",
       "pdf_as_text": "{{model}} can’t read every PDF of this request as a document ({{names}}): it reads their extracted text instead.",
-      "documents_omitted": "{{model}} doesn’t read PDFs, and no text could be extracted from some earlier ones ({{names}}): they reach it as their file name only."
+      "documents_omitted": "{{model}} doesn’t read PDFs, and no text could be extracted from some earlier ones ({{names}}): they reach it as their file name only.",
+      "legacy_office": "“{{name}}” is an old .{{format}} file: Kleia doesn’t read this format. Save it as .{{format}}x in its application, then attach it again.",
+      "office_omitted": "No text could be extracted from some earlier office documents ({{names}}): they reach the model as their file name only.",
+      "office_unreadable": "Kleia couldn’t extract the text of “{{name}}”: the file may be damaged, too large once uncompressed, or too complex. Save it again in its application, or remove it."
     }
   },
   "shell": {
@@ -211,6 +214,7 @@
       "attaching_other": "Attaching {{count}} files…",
       "notSendable": "This file type can't be sent yet",
       "noText": "This PDF contains no selectable text",
+      "sheetTruncated": "Sheet “{{sheet}}”: the model reads the first {{shown}} of {{total}} rows",
       "modelCannotRead": {
         "image": "This model can't read images"
       },

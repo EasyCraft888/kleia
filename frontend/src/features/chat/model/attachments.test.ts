@@ -35,12 +35,15 @@ const image: Attachment = { id: 'i', name: 'a.png', mediaType: 'image/png', size
 const text: Attachment = { id: 't', name: 'n.md', mediaType: 'text/plain', size: 3, kind: 'text', available: true }
 const pdf: Attachment = { id: 'p', name: 'r.pdf', mediaType: 'application/pdf', size: 3, kind: 'pdf', available: true }
 const office: Attachment = { id: 'o', name: 'l.docx', mediaType: 'application/octet-stream', size: 3, kind: 'office', available: true }
+const audio: Attachment = { id: 'a', name: 'm.mp3', mediaType: 'audio/mpeg', size: 3, kind: 'audio', available: true }
 const overflow = { size: 3000, limit: 1024, lines: 300, keptLines: 102 }
 
 describe('chip warnings', () => {
   it('flags a kind Kleia cannot send yet, then a kind the model cannot read', () => {
-    expect(chipWarning(office, ['image'])).toEqual({ reason: 'notSendable' })
-    // Every model reads a text file (E17-9), and a PDF with text (E17-10).
+    expect(chipWarning(audio, ['image'])).toEqual({ reason: 'notSendable' })
+    // Every model reads a text file (E17-9), a PDF with text (E17-10) and an
+    // Office document (E17-11).
+    expect(chipWarning(office, [])).toBeUndefined()
     expect(chipWarning(text, [])).toBeUndefined()
     expect(chipWarning(pdf, [])).toBeUndefined()
     // A PDF without text, for a model that only reads its text.

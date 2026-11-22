@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { apply, EMPTY, fromState, progress, sent, toolStatus } from './thread'
+import { apply, EMPTY, fromState, progress, sent, toAttachment, toolStatus } from './thread'
 
 const ev = (kind: string, extra: object = {}) => ({ conversation: 'c', kind, ...extra })
 
@@ -144,5 +144,16 @@ describe('thread', () => {
       { id: 'p', name: 'r.pdf', mediaType: 'application/pdf', size: 1, kind: 'pdf', available: false, pages: 12 },
       { id: 'a', name: 't.mp3', mediaType: 'audio/mpeg', size: 1, kind: 'audio', available: true, durationSeconds: 65.5 },
     ])
+  })
+})
+
+describe('toAttachment', () => {
+  it('keeps the cut sheets of a spreadsheet, and only valid ones (E17-11)', () => {
+    const info = { id: 's', name: 's.xlsx', mediaType: 'application/zip', size: 3, kind: 'office', available: true }
+    expect(toAttachment({ ...info, sheets: [{ sheet: 'Sales', shown: 1000, total: 5000 }, { sheet: 'Bad', shown: 0, total: 2 }] }).sheets).toEqual([
+      { sheet: 'Sales', shown: 1000, total: 5000 },
+    ])
+    expect(toAttachment({ ...info, sheets: null }).sheets).toBeUndefined()
+    expect(toAttachment({ ...info, sheets: [{ sheet: 'Bad', shown: 3, total: -1 }] }).sheets).toBeUndefined()
   })
 })

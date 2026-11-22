@@ -229,7 +229,15 @@ the first entry, stored, and one of the three known types. The limits are
 `attachment.message_too_large`, with the size and the limit in bytes; a
 recognised format Kleia does not take is `attachment.unsupported_type`, and
 binary content (no known format, not text once decoded) `attachment.binary`
-(`name`), when it is attached.
+(`name`), when it is attached. A Compound File (OLE2) is told by the names
+of its streams: a legacy .doc, .xls or .ppt is `attachment.legacy_office`
+(`name`, `format`), an encrypted OOXML document `attachment.encrypted`; a
+macro-enabled package (.docm, .xlsm, .pptm) is detected by its main part's
+content type, an ODF package holding macros by `Basic/` or `Scripts/`
+entry names (media type suffixed `.macroEnabled`), both refused as
+`attachment.unsupported_type` (E17-11). A `.doc`, `.xls` or `.ppt` name
+gives the format of a legacy refusal; the stream names do otherwise. The
+sizes and the count of the files are checked before any is opened.
 
 `attachment.Keeper` is the only path that stores or deletes blobs, under
 one lock. `Register` checks and stores the files of one registration
@@ -332,8 +340,8 @@ renamed after the time of the paste.
 opens another conversation or leaves the chat, and keeps them when a send is
 refused. In the frontend, the composer (`features/chat`,
 `model/attachments.ts`) warns on a chip, and blocks sending, when Kleia
-cannot send its kind yet (`SENDABLE_KINDS`: images, texts and PDFs; E17-11
-adds office documents) or when the selected model does not read it natively (`NATIVE_ONLY`,
+cannot send its kind yet (`SENDABLE_KINDS`: images, texts, PDFs and office
+documents) or when the selected model does not read it natively (`NATIVE_ONLY`,
 against `ModelEntry.capabilities.reads` from `ModelService.Selection`), or
 cannot read a PDF without selectable text (`AttachmentInfo.noText`, for a
 model that does not read PDFs). An
@@ -360,9 +368,10 @@ and resolves the whole history before each model call, in a copy of the
 messages: an image `AttachmentPart` becomes its label then an `ImagePart`
 prepared for the model (see "Images sent to the model" below), a text its
 content between delimiters (see "Text files" below), a PDF a document or
-its extracted text (see "PDF documents" below); any other kind fails
-with `attachment.kind_not_supported` (`kind`, `name`) until E17-11 gives
-office documents their mapping; a missing blob of the new
+its extracted text (see "PDF documents" below), an office document its
+extracted text (see "Office documents" below); any other kind (audio,
+video) fails with `attachment.kind_not_supported` (`kind`, `name`); a
+missing blob of the new
 message fails with `attachment.not_found` (`id`). An earlier attachment whose
 blob is gone becomes, in the request only, the placeholder
 `[attachment: <name> — no longer available]` (`agent.Missing`), and the
@@ -563,8 +572,8 @@ over them is read as text, and the agent emits once per Send the notice
 `attachment.pdf_as_text` (`model`, `names`). A PDF read natively is sent
 whole: `settle` drops a choice made over the text budget.
 
-Any other model reads its text: `attachment.DocumentText(ctx, extractor,
-part, data)` (the text of a text file; for a PDF, `ports.TextExtractor`,
+Any other model reads its text: `attachment.ReadDocument(ctx, extractor,
+limits, part, data)` (the text of a text file; for a PDF, `ports.TextExtractor`,
 then `attachment.PagedText`: `[page 2 of 12]` before each page,
 `[page 3 of 12 — no selectable text]` for an empty one), then the pipeline
 of text files above (`FileText`, `Settle`, `Head`, summaries: `Keeper.Text`
@@ -611,6 +620,41 @@ the last documents (16 MB) are kept in memory by the SHA-256 of their bytes:
 a PDF is extracted when attached, then for each request that sends it to a
 model that does not read PDFs. depguard keeps `github.com/tetratelabs/wazero`
 out of the domain and the core.
+
+### Office documents
+
+DOCX, XLSX, PPTX, ODT, ODS and ODP (kind `office`) reach every model as
+their text: no provider reads them natively. `attachment.ReadDocument`
+returns the module's Markdown (`ExtractedText.Text`) and, for a spreadsheet
+(`attachment.IsSpreadsheet`), cuts each sheet to
+`AttachmentLimits.MaxSheetRows` (`attachments.max_sheet_rows`, 1000 by
+default) with `attachment.CapSheets`: on the Markdown, each `## <sheet>`
+heading then one table, the header row and the first rows kept, then the
+marker `[sheet "Sales" truncated: 1000 of 5000 rows]`
+(`attachment.SheetMarker`); it returns the sheets cut
+(`attachment.Document{Text, Sheets []ports.SheetCut}`). The text then goes
+through the pipeline of text files (`<file>` delimiters, `Settle`, the
+choice over the budget, summaries). The agent's `settle` records the sheets
+cut with the new message (`AttachmentPart.Sheets`, codec `sheets`), and
+`AttachmentInfo.sheets` (`{sheet, shown, total}`) carries them to the
+interface when the file is registered (`registeredInfo`) and in the thread;
+the chip and the card show one line per sheet (`SheetNotes`,
+`chat.attachments.sheetTruncated`), a notice that does not block the send.
+`Keeper.Register` opens an office document before its lock, like a PDF: a
+password is `attachment.encrypted`, any other failure
+`attachment.office_unreadable` (`name`), refused at once. In the history,
+one that gives no text becomes `[office: <name> — not shown, no text could
+be extracted]` (`agent.UnextractedOffice`), and the agent emits once the
+notice `attachment.office_omitted` (`names`). A sheet over anydoc's limit
+of two million XML nodes per part (about half a million cells) cannot be
+read at all: `attachment.office_unreadable` when attached (ADR 0014).
+
+The module writes the shapes ADR 0014 describes thanks to a patch of
+anydoc (`tools/anydoc-wasm/patches/anydoc.patch`): every sheet under its
+name, one `## Slide n[: <title>]` section per slide, speaker notes after a
+`Notes:` line. `task anydoc:build` fetches the pinned commit into
+`tools/anydoc-wasm/vendor/anydoc` (ignored by git and excluded from the
+crate's workspace), applies the patch, then builds.
 
 ### Attachments in the thread
 

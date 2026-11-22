@@ -10,6 +10,7 @@ import type { Attachment } from '../model/thread'
 import { AttachmentLightbox } from './AttachmentLightbox'
 import { KIND_ICONS } from './kindIcons'
 import { DerivedNotice } from './OverflowChoice'
+import { SheetNotes } from './SheetNotes'
 
 /** Longest file name shown on a card, cut in the middle. */
 const NAME_MAX = 48
@@ -65,6 +66,7 @@ function FileCard({ attachment, onAction }: FileCardProps) {
             <DerivedNotice attachment={attachment} />
           </span>
         )}
+        <SheetNotes sheets={attachment.sheets} />
       </span>
       <Button
         variant="ghost"

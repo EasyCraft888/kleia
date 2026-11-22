@@ -202,7 +202,7 @@ func (m *Manager) settleText(ctx context.Context, llm ports.LLM, parts []ports.A
 			// The agent reports a missing blob.
 			continue
 		}
-		text, err := attachment.DocumentText(ctx, m.d.Extractor, p, data)
+		doc, err := attachment.ReadDocument(ctx, m.d.Extractor, m.limits(), p, data)
 		if coded, ok := errcode.As(err); ok && coded.Code == errcode.AttachmentNoTextLayer {
 			return fmt.Errorf("session : %w", err)
 		}
@@ -210,7 +210,7 @@ func (m *Manager) settleText(ctx context.Context, llm ports.LLM, parts []ports.A
 			// The agent reports it.
 			continue
 		}
-		if _, err := attachment.Settle(p, text, budget); err != nil {
+		if _, err := attachment.Settle(p, doc.Text, budget); err != nil {
 			return fmt.Errorf("session : %w", err)
 		}
 	}

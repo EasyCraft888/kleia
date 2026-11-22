@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
@@ -719,7 +720,7 @@ func initSend(sc *godog.ScenarioContext) {
 			data := w.contents[name]
 			want := wails.AttachmentInfo{ID: sha(data), Name: name, MediaType: mediaType, Size: int64(len(data)), Kind: kind, Available: true}
 			for _, m := range w.opened.Messages {
-				if m.Role == "user" && m.Text == text && len(m.Attachments) == 1 && m.Attachments[0] == want {
+				if m.Role == "user" && m.Text == text && len(m.Attachments) == 1 && reflect.DeepEqual(m.Attachments[0], want) {
 					return nil
 				}
 			}
@@ -829,4 +830,5 @@ func initSend(sc *godog.ScenarioContext) {
 	threadSteps(sc, func() *sendWorld { return w })
 	textSteps(sc, func() *sendWorld { return w })
 	pdfSteps(sc, func() *sendWorld { return w })
+	officeSteps(sc, func() *sendWorld { return w })
 }
