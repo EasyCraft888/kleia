@@ -53,6 +53,15 @@
     "question": {
       "not_found": "This question is no longer pending.",
       "invalid_answer": "The answer is invalid: check the highlighted fields."
+    },
+    "email": {
+      "no_account": "No email account is configured.",
+      "unknown_account": "The email account “{{account}}” is not configured.",
+      "unreachable": "The mail server of “{{account}}” does not answer.",
+      "auth_failed": "The mail server of “{{account}}” refused the credentials.",
+      "tls": "The secure connection to the mail server of “{{account}}” failed.",
+      "message_not_found": "This message no longer exists on the server.",
+      "invalid_message_id": "This message reference is not valid."
     }
   },
   "shell": {
@@ -416,5 +425,27 @@
     "email": {
       "name": "Emails"
     }
+  },
+  "email": {
+    "refresh": "Refresh",
+    "back": "Back",
+    "unread": "Unread",
+    "hasAttachments": "Has attachments",
+    "empty": "The inbox is empty.",
+    "noAccount": "No email account is configured.",
+    "noAccountHint": "Add an account to the email module in config.yaml: the user guide page “{{page}}”, in Help, explains how.",
+    "configurationPage": "Configuration",
+    "someFailed": "Some accounts did not answer.",
+    "allFailed": "No account answered.",
+    "accountFailure": "{{account}}: {{error}}",
+    "from": "From",
+    "to": "To",
+    "cc": "Cc",
+    "date": "Date",
+    "account": "Account",
+    "attachments": "Attachments",
+    "frameTitle": "Message content",
+    "remoteNotLoaded": "Remote content is not loaded.",
+    "truncated": "This message is too long: only its beginning is shown."
   }
 }

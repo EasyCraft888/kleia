@@ -20,5 +20,6 @@ déclare « remplacée ».
 | [0012](0012-module-accounts.md) | Module accounts | Accepted |
 | [0013](0013-smtp-library.md) | go-smtp for the SMTP adapter | Accepted |
 | [0014](0014-tool-preparation.md) | Tool preparation before approval | Accepted |
+| [0015](0015-untrusted-email-html.md) | Rendering untrusted email HTML | Accepted |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.

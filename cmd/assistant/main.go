@@ -145,6 +145,9 @@ func run() error {
 		Chat:          wails.NewChatService(sessions, store, config.Current),
 		Models:        wails.NewModelService(sessions, models, tracker, config.Current),
 		Costs:         wails.NewCostService(tracker, store, config.Current),
+		// The email panel reads through the module's use case, outside the
+		// security core; with the module disabled it answers email.no_account.
+		Email:         wails.NewEmailService(email.NewInbox(mail)),
 		Approvals:     approvals,
 		Notifications: center,
 		// The settings are the only way to change the permissions; a change

@@ -10,6 +10,7 @@ import {
 } from '@/features/conversations'
 import { ChatView } from '@/features/chat'
 import { CostsPanel, useMonthCost } from '@/features/costs'
+import { InboxPanel } from '@/features/email'
 import { HelpPanel, parseHelpTarget } from '@/features/help'
 import { ModelHeader } from '@/features/models'
 import { Notifications, type NotificationEntry } from '@/features/notifications'
@@ -110,7 +111,7 @@ export function App() {
       case 'module':
         panel = (
           <SidePanel icon={MODULE_ICONS[view.id]} title={t(`shell.module.${view.id}`)} onClose={close}>
-            <Empty />
+            {view.id === 'emails' ? <InboxPanel /> : <Empty />}
           </SidePanel>
         )
         break

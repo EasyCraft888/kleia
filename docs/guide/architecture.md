@@ -82,6 +82,13 @@ never prepared. A tool may also restrict its approvals to "once"
 (`Spec.OnceOnly`): no "for this session" grant ever covers it
 ([ADR 0014](../adr/0014-tool-preparation.md)).
 
+The security core governs the tool calls the model initiates. A module's
+panel is the user's own act: it reads through the module's use case
+(`email.Inbox` for the Emails panel, bound as `wails.EmailService`), outside
+the security core — no policy, no journal, no contamination of a
+conversation. The email HTML it shows is rendered sandboxed
+([ADR 0015](../adr/0015-untrusted-email-html.md)).
+
 Voir [Boucle de l'agent](../conception/specifications.md#boucle-de-l-agent)
 et l'[ADR 0005 – Modèle Command](../adr/0005-modele-command.md).
 
@@ -109,6 +116,9 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 - Events carry the same payload (`AgentEvent.error`).
 - `wails.Classify` gives known domain errors their code; any other error
   becomes `internal` and is logged on the Go side.
+- The email errors are mapped by `email.ErrorCode(account, err)`, shared by
+  every email service; in the inbox, each failing account is reported by its
+  payload beside the others' messages.
 - The catalogue is exported to TypeScript as the `Code` enum of the
   generated bindings. `TestCatalogueIsTranslated` fails when a code has no
   `en` or `fr` translation; an unknown code shows a generic message with the
@@ -123,6 +133,13 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | unsupported interface language | `settings.unsupported_language` | `language` |
 | settings rejected on save (`yamlconfig.InvalidError`) | `settings.invalid` | |
 | malformed month (costs screen) | `costs.invalid_month` | `month` |
+| no enabled email account (`email.ErrNoAccount`) | `email.no_account` | |
+| email account not configured (`email.ErrUnknownAccount`) | `email.unknown_account` | `account` |
+| mail server unreachable (`email.ErrUnreachable`) | `email.unreachable` | `account` |
+| mail server refused the credentials (`email.ErrAuthFailed`) | `email.auth_failed` | `account` |
+| secure connection to the mail server failed (`email.ErrTLS`) | `email.tls` | `account` |
+| message gone from the server (`email.ErrMessageNotFound`) | `email.message_not_found` | |
+| malformed message id or reference (`email.ErrInvalidMessageID`, `email.ErrInvalidRef`) | `email.invalid_message_id` | |
 | anything else | `internal` | |
 
 A new code is added to `internal/errcode`, to `Catalogue()` and to both

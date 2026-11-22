@@ -95,6 +95,7 @@ func initEmailTools(sc *godog.ScenarioContext) {
 		return ctx, errors.Join(w.server.close(), w.smtp.close())
 	})
 	initEmailSend(sc, func() *emailToolsWorld { return w })
+	initEmailPanel(sc, func() *emailToolsWorld { return w })
 
 	// Settings and accounts.
 	sc.Step(`^the email module is enabled$`, func() { w.enabled = true })

@@ -53,6 +53,15 @@
     "question": {
       "not_found": "Cette question n'est plus en attente.",
       "invalid_answer": "La réponse est invalide : vérifiez les champs signalés."
+    },
+    "email": {
+      "no_account": "Aucun compte e-mail n’est configuré.",
+      "unknown_account": "Le compte e-mail « {{account}} » n’est pas configuré.",
+      "unreachable": "Le serveur de messagerie de « {{account}} » ne répond pas.",
+      "auth_failed": "Le serveur de messagerie de « {{account}} » a refusé les identifiants.",
+      "tls": "La connexion sécurisée au serveur de messagerie de « {{account}} » a échoué.",
+      "message_not_found": "Ce message n’existe plus sur le serveur.",
+      "invalid_message_id": "Cette référence de message n’est pas valide."
     }
   },
   "shell": {
@@ -416,5 +425,27 @@
     "email": {
       "name": "E-mails"
     }
+  },
+  "email": {
+    "refresh": "Actualiser",
+    "back": "Retour",
+    "unread": "Non lu",
+    "hasAttachments": "Pièces jointes",
+    "empty": "La boîte de réception est vide.",
+    "noAccount": "Aucun compte e-mail n’est configuré.",
+    "noAccountHint": "Ajoutez un compte au module e-mail dans config.yaml : la page « {{page}} » du guide utilisateur, dans l’Aide, explique comment.",
+    "configurationPage": "Configuration",
+    "someFailed": "Certains comptes n’ont pas répondu.",
+    "allFailed": "Aucun compte n’a répondu.",
+    "accountFailure": "{{account}} : {{error}}",
+    "from": "De",
+    "to": "À",
+    "cc": "Cc",
+    "date": "Date",
+    "account": "Compte",
+    "attachments": "Pièces jointes",
+    "frameTitle": "Contenu du message",
+    "remoteNotLoaded": "Le contenu distant n’est pas chargé.",
+    "truncated": "Ce message est trop long : seul son début est affiché."
   }
 }

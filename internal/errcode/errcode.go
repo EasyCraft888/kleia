@@ -72,6 +72,20 @@ const (
 	ToolUnknown Code = "tool.unknown"
 	// CostsInvalidMonth: the month {month} is not written YYYY-MM.
 	CostsInvalidMonth Code = "costs.invalid_month"
+	// EmailNoAccount: no enabled email account is configured.
+	EmailNoAccount Code = "email.no_account"
+	// EmailUnknownAccount: the account {account} is not an enabled account.
+	EmailUnknownAccount Code = "email.unknown_account"
+	// EmailUnreachable: the mail server of {account} does not answer.
+	EmailUnreachable Code = "email.unreachable"
+	// EmailAuthFailed: the mail server of {account} refused the credentials.
+	EmailAuthFailed Code = "email.auth_failed"
+	// EmailTLS: the secure connection to the mail server of {account} failed.
+	EmailTLS Code = "email.tls"
+	// EmailMessageNotFound: the message no longer exists on the server.
+	EmailMessageNotFound Code = "email.message_not_found"
+	// EmailInvalidMessageID: the message id is malformed.
+	EmailInvalidMessageID Code = "email.invalid_message_id"
 )
 
 // Catalogue returns every code, sorted.
@@ -83,6 +97,8 @@ func Catalogue() []Code {
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth,
+		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
+		EmailMessageNotFound, EmailInvalidMessageID,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes
