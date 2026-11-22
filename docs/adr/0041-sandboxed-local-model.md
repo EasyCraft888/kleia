@@ -31,8 +31,10 @@ that the supervisor, the chat provider and the settings share one contract.
   token (empty here: the socket is the access control) and `Stop`. The fake is
   `ports/sandboxtest`.
 - **Endpoint.** A unix socket whose path Kleia chooses (the server is given a
-  `--host` path ending in `.sock`). The profile denies the network outright,
-  so the process cannot listen on or reach a TCP port.
+  `--host` path ending in `.sock`). The profile allows no outbound or inbound
+  network of any kind; the single exception is binding a unix socket inside
+  the scratch directory, because the server must listen on it. The process
+  cannot listen on or reach a TCP port.
 - **Lifetime.** The process is reference-counted by conversation: a
   conversation pinned to the sandboxed model takes a reference, the process
   stops when the last one leaves. No idle timer.

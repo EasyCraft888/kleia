@@ -23,6 +23,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/memstore"
 	"github.com/easycraft/kleia/internal/adapters/notesfs"
 	"github.com/easycraft/kleia/internal/adapters/procsup"
+	"github.com/easycraft/kleia/internal/adapters/sandbox"
 	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
@@ -217,6 +218,9 @@ func run() error {
 	}
 	// Files module (E8): always registered, no settings page yet. The guard
 	// reads the allowed folders of the current settings on each call.
+	// The sandbox for a local model process (ADR 0041); the chat provider
+	// that uses it arrives with E20-3.
+	var _ ports.Sandbox = sandbox.New(dirs.Protected())
 	filesDeps := filesDeps(config.Current, dirs)
 	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)

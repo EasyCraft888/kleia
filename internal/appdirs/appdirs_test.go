@@ -61,3 +61,15 @@ func TestKnowledgeAndModelsAreProtected(t *testing.T) {
 		}
 	}
 }
+
+// The sandbox's scratch folders live in the data folder and are a protected
+// zone (ADR 0041).
+func TestSandboxIsProtected(t *testing.T) {
+	d := appdirs.In(filepath.FromSlash("/root/Kleia"))
+	if d.Sandbox != filepath.FromSlash("/root/Kleia/data/sandbox") {
+		t.Fatalf("sandbox in %s", d.Sandbox)
+	}
+	if !slices.Contains(d.Protected(), d.Sandbox) {
+		t.Errorf("%s not protected: %v", d.Sandbox, d.Protected())
+	}
+}

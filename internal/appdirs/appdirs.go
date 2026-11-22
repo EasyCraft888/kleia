@@ -31,6 +31,9 @@ type Dirs struct {
 	Knowledge string
 	// Models holds the downloaded embedding models.
 	Models string
+	// Sandbox holds the scratch folders of sandboxed processes (ADR 0041):
+	// the only place they may write, and a zone no tool may touch.
+	Sandbox string
 }
 
 // Default returns the locations under os.UserConfigDir.
@@ -57,6 +60,7 @@ func In(root string) Dirs {
 		CompiledWasm: filepath.Join(data, "cache", "wasm"),
 		Knowledge:    filepath.Join(data, "knowledge.db"),
 		Models:       filepath.Join(data, "models"),
+		Sandbox:      filepath.Join(data, "sandbox"),
 	}
 }
 
@@ -68,5 +72,5 @@ func (d Dirs) ConfigFile() string {
 // Protected returns the locations forbidden to the files module, whatever the
 // folders the user allows.
 func (d Dirs) Protected() []string {
-	return []string{d.Config, d.Data, d.Plugins, d.Database, d.Journal, d.Attachments, d.CompiledWasm, d.Knowledge, d.Models}
+	return []string{d.Config, d.Data, d.Plugins, d.Database, d.Journal, d.Attachments, d.CompiledWasm, d.Knowledge, d.Models, d.Sandbox}
 }

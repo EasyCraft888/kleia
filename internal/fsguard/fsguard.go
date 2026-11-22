@@ -91,6 +91,13 @@ func (g *Guard) Check(path string, access Access) (string, error) {
 // ErrProtected, when it is in a protected zone. It returns the resolved
 // path, to use for the actual access.
 func OutsideProtected(path string, protected []string) (string, error) {
+	return CheckProtected(path, protected)
+}
+
+// CheckProtected resolves path (home, "..", symbolic links) and returns the
+// resolved path, or ErrProtected when it lies in or equals a protected zone.
+// An empty list protects nothing.
+func CheckProtected(path string, protected []string) (string, error) {
 	resolved, err := resolve(path, "")
 	if err != nil {
 		return "", fmt.Errorf("fsguard: %w", err)

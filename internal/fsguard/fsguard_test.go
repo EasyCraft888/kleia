@@ -145,3 +145,51 @@ func TestOutsideProtected(t *testing.T) {
 		t.Error("an empty path")
 	}
 }
+
+// CheckProtected refuses a path in a protected zone, resolving links first,
+// and returns the resolved path otherwise (the sandbox's model path, E20-2).
+func TestCheckProtected(t *testing.T) {
+	root := t.TempDir()
+	zone := filepath.Join(root, "zone")
+	free := filepath.Join(root, "free")
+	for _, d := range []string{zone, free} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inside := filepath.Join(zone, "w.gguf")
+	outside := filepath.Join(free, "w.gguf")
+	for _, f := range []string{inside, outside} {
+		if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	protected := []string{zone}
+
+	if _, err := fsguard.CheckProtected(inside, protected); !errors.Is(err, fsguard.ErrProtected) {
+		t.Errorf("inside the zone: %v, want ErrProtected", err)
+	}
+	if _, err := fsguard.CheckProtected(zone, protected); !errors.Is(err, fsguard.ErrProtected) {
+		t.Errorf("the zone itself: %v, want ErrProtected", err)
+	}
+	if _, err := fsguard.CheckProtected(filepath.Join(zone, "..", "zone", "w.gguf"), protected); !errors.Is(err, fsguard.ErrProtected) {
+		t.Errorf("with ..: %v, want ErrProtected", err)
+	}
+	link := filepath.Join(free, "link.gguf")
+	if err := os.Symlink(inside, link); err == nil {
+		if _, err := fsguard.CheckProtected(link, protected); !errors.Is(err, fsguard.ErrProtected) {
+			t.Errorf("through a link: %v, want ErrProtected", err)
+		}
+	}
+	got, err := fsguard.CheckProtected(outside, protected)
+	if err != nil {
+		t.Fatalf("outside the zone: %v", err)
+	}
+	want, _ := filepath.EvalSymlinks(outside)
+	if got != want {
+		t.Errorf("resolved path %s, want %s", got, want)
+	}
+	if _, err := fsguard.CheckProtected(outside, nil); err != nil {
+		t.Errorf("no zone: %v", err)
+	}
+}
