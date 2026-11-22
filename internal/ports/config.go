@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 )
 
 // Config est le port de configuration : chargement et surveillance, pour
@@ -16,14 +17,17 @@ type Config interface {
 // Settings est la configuration de l'utilisateur. Lecture seule pour le
 // domaine : chargée, validée puis figée.
 type Settings struct {
-	Providers      []ProviderConfig
-	DefaultModel   string
-	Modules        map[string]ModuleConfig
-	Plugins        map[string]PluginConfig
-	Permissions    []PermissionRule
-	AllowedFolders []string
-	Notifications  NotificationSettings
-	Budget         *BudgetConfig
+	Providers    []ProviderConfig
+	DefaultModel string
+	Modules      map[string]ModuleConfig
+	Plugins      map[string]PluginConfig
+	// TrustedPluginKeys lists the standard base64 public keys the user
+	// trusts for every plugin. Comparison is by decoded key bytes (ADR 0035).
+	TrustedPluginKeys []string
+	Permissions       []PermissionRule
+	AllowedFolders    []string
+	Notifications     NotificationSettings
+	Budget            *BudgetConfig
 	// Pricing est la grille de prix des modèles, modifiable par
 	// l'utilisateur : les tarifs changent.
 	Pricing []PriceRule
@@ -69,8 +73,10 @@ func (s Settings) Clone() Settings {
 	for k, p := range s.Plugins {
 		p.Config = append(json.RawMessage(nil), p.Config...)
 		p.Capabilities = append([]string(nil), p.Capabilities...)
+		p.AcceptedKey = strings.Clone(p.AcceptedKey)
 		out.Plugins[k] = p
 	}
+	out.TrustedPluginKeys = append([]string(nil), s.TrustedPluginKeys...)
 	out.Permissions = append([]PermissionRule(nil), s.Permissions...)
 	out.AllowedFolders = append([]string(nil), s.AllowedFolders...)
 	out.Notifications.Sources = make(map[string]bool, len(s.Notifications.Sources))
@@ -132,6 +138,10 @@ type PluginConfig struct {
 	Enabled      bool
 	Config       json.RawMessage
 	Capabilities []string // capacités acceptées par l'utilisateur
+	// AcceptedKey is the standard base64 of the public key the user accepted
+	// for this plugin. Empty means it was not accepted. It sits beside
+	// Capabilities, not inside Config (ADR 0032).
+	AcceptedKey string
 }
 
 // PermissionLevel est le niveau de validation d'un outil. Seul l'utilisateur

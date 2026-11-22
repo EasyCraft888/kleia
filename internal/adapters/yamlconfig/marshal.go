@@ -12,7 +12,7 @@ import (
 
 // Marshal écrit une configuration au format du fichier.
 func Marshal(s ports.Settings) ([]byte, error) {
-	f := file{Version: Version, DefaultModel: s.DefaultModel, AllowedFolders: s.AllowedFolders, Language: s.Language}
+	f := file{Version: Version, DefaultModel: s.DefaultModel, AllowedFolders: s.AllowedFolders, Language: s.Language, TrustedPluginKeys: s.TrustedPluginKeys}
 	for _, p := range s.Providers {
 		f.Providers = append(f.Providers, providerFile{
 			ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, APIKey: string(p.APIKey), Models: p.Models, Local: p.Local,
@@ -54,7 +54,7 @@ func Marshal(s ports.Settings) ([]byte, error) {
 			if err != nil {
 				return nil, fmt.Errorf("yamlconfig : plugins.%s : %w", id, err)
 			}
-			f.Plugins[id] = pluginFile{Enabled: p.Enabled, Config: cfg, Capabilities: p.Capabilities}
+			f.Plugins[id] = pluginFile{Enabled: p.Enabled, Config: cfg, Capabilities: p.Capabilities, AcceptedKey: p.AcceptedKey}
 		}
 	}
 	native := s.Notifications.Native

@@ -61,6 +61,14 @@
       "not_found": "This question is no longer pending.",
       "invalid_answer": "The answer is invalid: check the highlighted fields."
     },
+    "plugin": {
+      "invalid_archive": "This plugin archive is invalid.",
+      "unsupported_type": "Plugins of type “{{type}}” are not supported.",
+      "ui_unsupported": "This plugin includes an interface, which is not supported.",
+      "capability_unavailable": "This plugin requires the capability “{{capability}}”, which is not available.",
+      "network_unavailable": "This plugin asks for network access, which is not available.",
+      "invalid_signature": "This plugin's signature is invalid."
+    },
     "memory": {
       "not_found": "This memory no longer exists."
     },
@@ -451,6 +459,12 @@
           "body": "{{tool}} is waiting for your answer",
           "native": "An action is waiting for your validation."
         }
+      },
+      "plugin": {
+        "failed": {
+          "title": "Plugin stopped",
+          "body": "{{id}} stopped after three failed starts."
+        }
       }
     },
     "unknown": "Notification ({{code}})"
@@ -467,6 +481,7 @@
       "folders": "Allowed folders",
       "notifications": "Notifications",
       "budget": "Budget",
+      "plugins": "Plugins",
       "modules": "Modules and plugins",
       "mcp": "MCP servers",
       "knowledge": "Semantic search",
@@ -551,6 +566,22 @@
       "currency": "Currency",
       "none": "No budget",
       "save": "Save the budget"
+    },
+    "plugins": {
+      "description": "Install a plugin from a zip you already have.",
+      "empty": "No plugin installed.",
+      "install": "Install a plugin",
+      "enabled": "Enabled",
+      "dialogTitle": "Install this plugin",
+      "dialogDescription": "These tools stay to confirm until you change Permissions.",
+      "tools": "Tools",
+      "moduleTools": "Module tools",
+      "accept": "Accept",
+      "cancel": "Cancel",
+      "badge": {
+        "local": "local, not reviewed",
+        "unknown": "unknown author"
+      }
     },
     "modules": {
       "empty": "No module or plugin to configure yet.",

@@ -43,6 +43,7 @@ type Services struct {
 	MCP           *MCPService
 	Knowledge     *KnowledgeService
 	Skills        *SkillsService
+	Plugins       *PluginService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -101,6 +102,9 @@ func (d *Desktop) Bind(s Services) {
 	if s.Email != nil {
 		d.app.RegisterService(application.NewService(s.Email))
 	}
+	if s.Plugins != nil {
+		d.app.RegisterService(application.NewService(s.Plugins))
+	}
 }
 
 // OpenURL opens url in the system browser: the consent page of an OAuth
@@ -123,6 +127,20 @@ func (d *Desktop) PickSkillSource() (string, error) {
 		PromptForSingleSelection()
 	if err != nil {
 		return "", fmt.Errorf("picker: %w", err)
+	}
+	return path, nil
+}
+
+// ChooseZip asks for one zip archive. An empty path means the dialog was
+// dismissed. The filter name is a file type.
+func (d *Desktop) ChooseZip() (string, error) {
+	path, err := d.app.Dialog.OpenFile().
+		AddFilter("zip", "*.zip").
+		CanChooseFiles(true).
+		AttachToWindow(d.window).
+		PromptForSingleSelection()
+	if err != nil {
+		return "", fmt.Errorf("desktop: choose archive: %w", err)
 	}
 	return path, nil
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/adapters/wasmhost"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
 	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/command"
@@ -50,6 +51,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/todo"
 	"github.com/easycraft/kleia/internal/modules/websearch"
 	"github.com/easycraft/kleia/internal/modules/websearch/tavily"
+	"github.com/easycraft/kleia/internal/plugins/installer"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
 )
@@ -251,6 +253,27 @@ func run() error {
 	mcpServers.Start(ctx, config.Current().MCPServers)
 	defer mcpServers.Stop()
 
+	// Accept starts the one plugin the user just agreed to. Launch does
+	// not start the plugins already marked enabled.
+	plug, err := installer.New(installer.Deps{
+		Dirs:     dirs,
+		Keys:     secrets,
+		Host:     wasmhost.NewHost(),
+		Registry: tools,
+		Core:     core,
+	})
+	if err != nil {
+		return fmt.Errorf("plugins: %w", err)
+	}
+	apply := func(s ports.Settings) {
+		if p, err := corePolicy(s.Permissions); err == nil {
+			core.SetPolicy(p)
+		}
+		if err := modules.Apply(s); err != nil {
+			log.Printf("modules: %v", err)
+		}
+		semantic.settingsSaved(s)
+	}
 	models := catalog.New(config.Current, secrets)
 	sessions, err := session.New(session.Deps{
 		Store:  store,
@@ -317,20 +340,13 @@ func run() error {
 		// The settings are the only way to change the permissions and the
 		// modules; a change applies to the security core and the registry at
 		// once, from the next message.
-		Settings: wails.NewSettingsService(config, semantic.watchKeys(secrets), func(s ports.Settings) {
-			if p, err := corePolicy(s.Permissions); err == nil {
-				core.SetPolicy(p)
-			}
-			if err := modules.Apply(s); err != nil {
-				log.Printf("modules: %v", err)
-			}
-			semantic.settingsSaved(s)
-		}, catalogue{
+		Settings: wails.NewSettingsService(config, semantic.watchKeys(secrets), apply, catalogue{
 			Catalog:    modules,
 			testers:    map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)},
 			connectors: map[string]module.AccountConnector{email.ID: email.NewAccountConnector(mail)},
 			available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
 		}),
+		Plugins: wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

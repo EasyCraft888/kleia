@@ -15,6 +15,7 @@ are still in French (`# language: fr`) until epic E14 translates them.
 | `agent/` | agent loop, event stream, summary |
 | `fournisseurs/` | LLM adapters, replayed from `testdata/` |
 | `config/` | configuration, secrets, forbidden zones |
+| `plugins/` | plugin archive format, signatures, Wasm host functions, lifecycle |
 | `websearch/` | web search port and Tavily adapter, module, result data |
 | `files/` | files module: search, read, create, move, delete, allowed folders, files view (result data, preview) |
 | `tasks/` | tasks module: add, list, edit, complete, delete, the hand-editable task file, tasks view (direct actions, change notification) |

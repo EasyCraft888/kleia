@@ -61,6 +61,14 @@
       "not_found": "Cette question n'est plus en attente.",
       "invalid_answer": "La réponse est invalide : vérifiez les champs signalés."
     },
+    "plugin": {
+      "invalid_archive": "Cette archive de plugin est invalide.",
+      "unsupported_type": "Les plugins de type « {{type}} » ne sont pas pris en charge.",
+      "ui_unsupported": "Ce plugin contient une interface, qui n'est pas prise en charge.",
+      "capability_unavailable": "Ce plugin demande la capacité « {{capability}} », qui n'est pas disponible.",
+      "network_unavailable": "Ce plugin demande un accès réseau, qui n'est pas disponible.",
+      "invalid_signature": "La signature de ce plugin est invalide."
+    },
     "memory": {
       "not_found": "Ce souvenir n'existe plus."
     },
@@ -451,6 +459,12 @@
           "body": "{{tool}} attend votre réponse",
           "native": "Une action attend votre validation."
         }
+      },
+      "plugin": {
+        "failed": {
+          "title": "Plugin arrêté",
+          "body": "{{id}} s'est arrêté après trois échecs."
+        }
       }
     },
     "unknown": "Notification ({{code}})"
@@ -467,6 +481,7 @@
       "folders": "Dossiers autorisés",
       "notifications": "Notifications",
       "budget": "Budget",
+      "plugins": "Plugins",
       "modules": "Modules et plugins",
       "mcp": "Serveurs MCP",
       "knowledge": "Recherche sémantique",
@@ -551,6 +566,22 @@
       "currency": "Devise",
       "none": "Aucun budget",
       "save": "Enregistrer le budget"
+    },
+    "plugins": {
+      "description": "Installez un plugin depuis une archive zip que vous avez déjà.",
+      "empty": "Aucun plugin installé.",
+      "install": "Installer un plugin",
+      "enabled": "Activé",
+      "dialogTitle": "Installer ce plugin",
+      "dialogDescription": "Ces outils restent à confirmer tant que vous ne changez pas les permissions.",
+      "tools": "Outils",
+      "moduleTools": "Outils de module",
+      "accept": "Accepter",
+      "cancel": "Annuler",
+      "badge": {
+        "local": "local, non relu",
+        "unknown": "auteur inconnu"
+      }
     },
     "modules": {
       "empty": "Aucun module ni plugin à régler pour l'instant.",
