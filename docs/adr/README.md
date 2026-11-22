@@ -19,5 +19,6 @@ déclare « remplacée ».
 | [0011](0011-structured-tool-results.md) | Structured tool results for views | Accepted |
 | [0012](0012-handler-raises-untrusted-mark.md) | A handler can raise the untrusted mark, never lower it | Accepted (supplements 0005) |
 | [0013](0013-mcp-client.md) | MCP client: the official Go SDK, and MCP tools are never trusted | Accepted (supplements 0004) |
+| [0017](0017-skills.md) | Skills: Agent Skills folders, instructions only | Accepted |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.
