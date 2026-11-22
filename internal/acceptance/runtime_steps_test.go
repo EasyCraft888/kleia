@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing/fstest"
@@ -331,10 +330,9 @@ func initRuntime(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	// On Windows, a job object killed by the system replaces the supervisor:
+	// the same steps check it.
 	sc.Step(`^Kleia runs the server through its supervisor$`, func() error {
-		if runtime.GOOS == "windows" {
-			return godog.ErrSkip // a job object, killed by the system, replaces the supervisor
-		}
 		w, err := world()
 		if err != nil {
 			return err

@@ -103,7 +103,8 @@ func (s *Server) Acquire(ctx context.Context) (ep Endpoint, release func(), err 
 		s.idle = nil
 	}
 	if s.proc != nil && s.proc.exited() {
-		s.proc = nil // crashed, or stopped by the idle delay: start again
+		s.proc.cleanup() // what the platform attached (a job handle) goes with it
+		s.proc = nil     // crashed, or stopped by the idle delay: start again
 	}
 	if s.proc == nil {
 		p, err := s.start(ctx)
