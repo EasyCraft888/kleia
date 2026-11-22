@@ -58,6 +58,7 @@ export default withMermaid(
             items: [
               { text: 'Spécifications fonctionnelles', link: '/conception/specifications' },
               { text: 'Design brief', link: '/conception/design-brief' },
+              { text: 'Schedules', link: '/conception/schedules' },
             ],
           },
         ],
