@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kleia — the executive assistant that stays on your machine</title>
+    <meta
+      name="description"
+      content="Kleia is a desktop executive assistant for your email, tasks, notes, files and web research. The model, the knowledge base and the plugins can all run locally, in sandboxes: nothing leaves your computer unless you choose it."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta property="og:title" content="Kleia — the executive assistant that stays on your machine" />
+    <meta
+      property="og:description"
+      content="Local model, local knowledge base, sandboxed plugins, incognito mode. Nothing leaves your computer unless you choose it, and nothing acts without your rules."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="preload" href="fonts/archivo-variable.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="nav">
+      <div class="wrap nav__in">
+        <a class="wordmark" href="#top" aria-label="Kleia, home">Kleia<span aria-hidden="true">.</span></a>
+        <nav aria-label="Sections">
+          <a href="#local">Local</a>
+          <a href="#protected">Protected</a>
+          <a href="#control">Control</a>
+          <a href="#work">What it does</a>
+          <a href="#models">Models</a>
+          <a href="#extend">Extend</a>
+        </nav>
+        <a class="btn btn--quiet nav__cta" href="#status">Get Kleia</a>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- Hero ------------------------------------------------------------>
+      <section class="hero" id="top">
+        <div class="wrap hero__grid">
+          <div class="hero__copy">
+            <p class="eyebrow">Desktop assistant · macOS, Windows, Linux</p>
+            <h1>The executive assistant that <em>stays</em> on your machine.</h1>
+            <p class="lede">
+              Kleia reads and drafts your email, keeps your tasks and notes, knows your documents
+              and searches the web. The model, the knowledge base and the plugins can all run
+              locally, each in its own sandbox. Nothing leaves your computer unless you choose it,
+              and nothing acts without rules you set.
+            </p>
+            <div class="hero__actions">
+              <a class="btn btn--primary" href="#local">See what stays local</a>
+              <a class="btn btn--quiet" href="#status">Get Kleia</a>
+            </div>
+            <ul class="hero__facts">
+              <li>Local model, local knowledge base, sandboxed plugins</li>
+              <li>Incognito mode: no history, no journal, no logs</li>
+              <li>No account, no telemetry, no server of ours</li>
+            </ul>
+          </div>
+
+          <figure class="hero__shot">
+            <div class="dialog" role="img" aria-label="Kleia's validation dialog asking to approve an email before it is sent">
+              <div class="dialog__head">
+                <p class="dialog__title">Send an email to Julien Morel</p>
+                <p class="dialog__by"><span class="chip">Assistant</span> asks for your approval before this action.</p>
+              </div>
+              <p class="dialog__reason"><code>email.send</code> is set to <strong>Ask</strong>.</p>
+              <dl class="draft">
+                <div><dt>From</dt><dd class="draft__ro">claire@northwind.example</dd></div>
+                <div><dt>To</dt><dd><span class="field">julien.morel@atelier-morel.example</span></dd></div>
+                <div><dt>Subject</dt><dd><span class="field">Re: Q4 budget review</span></dd></div>
+                <div>
+                  <dt>Message</dt>
+                  <dd>
+                    <span class="field field--body">Hi Julien,<br />Thursday at 10:00 works for me. I've attached the
+                      revised figures; the travel line is the only one that moved.<br />Claire</span>
+                  </dd>
+                </div>
+              </dl>
+              <div class="dialog__scope">
+                <span class="dialog__label">Scope</span>
+                <span class="seg seg--on">Once</span>
+              </div>
+              <div class="dialog__foot">
+                <span class="kbd">⌘↵ approve · Esc refuse</span>
+                <span class="dialog__btns">
+                  <span class="fakebtn">Refuse</span>
+                  <span class="fakebtn fakebtn--primary">Approve and send</span>
+                </span>
+              </div>
+            </div>
+            <figcaption>
+              Nothing goes out without you. You can edit the draft before approving; an email
+              approval never covers more than one email.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- Local by design -------------------------------------------------->
+      <section class="band band--tint" id="local">
+        <div class="wrap split">
+          <header class="split__label">
+            <p class="eyebrow">Local by design</p>
+            <h2>Everything can run on your machine. Going out is a door you open.</h2>
+            <p class="aside">
+              The whole chain can stay on your computer, each part isolated from the others. With
+              every door closed, Kleia works with no connection at all.
+            </p>
+          </header>
+          <div class="split__body">
+            <figure class="machine">
+              <div class="machine__box">
+                <p class="machine__name">Your computer</p>
+                <div class="machine__grid">
+                  <article class="cell cell--core">
+                    <p class="tag">Security core</p>
+                    <h3>Every action passes here</h3>
+                    <p>Your rules, your approval, then the journal. No path around it.</p>
+                  </article>
+                  <article class="cell">
+                    <p class="tag tag--box">Sandbox · no network</p>
+                    <h3>Local model</h3>
+                    <p>
+                      Kleia starts the model itself, in a jail with no outbound connection and no
+                      view of your files. It only sees what Kleia writes in.
+                    </p>
+                  </article>
+                  <article class="cell">
+                    <p class="tag tag--box">Local index</p>
+                    <h3>Knowledge base</h3>
+                    <p>
+                      The files and folders you choose, indexed by an engine that runs here.
+                      Nothing else is ever read.
+                    </p>
+                  </article>
+                  <article class="cell">
+                    <p class="tag tag--box">Sandbox · WebAssembly</p>
+                    <h3>Plugins</h3>
+                    <p>
+                      No file and no network access by default: only the capabilities you accepted
+                      at install.
+                    </p>
+                  </article>
+                  <article class="cell">
+                    <p class="tag tag--box">Sandbox · closed frame</p>
+                    <h3>Generated interfaces</h3>
+                    <p>
+                      Interfaces the assistant builds on the fly run in an isolated frame, with no
+                      access to the app.
+                    </p>
+                  </article>
+                  <article class="cell">
+                    <p class="tag">Plain files</p>
+                    <h3>Your data</h3>
+                    <p>
+                      Tasks, notes, memories and history: Markdown files and a local database,
+                      behind your lock.
+                    </p>
+                  </article>
+                </div>
+              </div>
+              <ul class="doors" aria-label="The only ways out, each one your choice">
+                <li>
+                  <p class="tag tag--door">Door · closed by default</p>
+                  <h3>Remote model</h3>
+                  <p>Only if you pick one. The header then says <strong>Remote</strong>.</p>
+                </li>
+                <li>
+                  <p class="tag tag--door">Door · closed by default</p>
+                  <h3>Web search</h3>
+                  <p>Off until you turn it on. Only the query goes out.</p>
+                </li>
+                <li>
+                  <p class="tag tag--door">Door · your accounts</p>
+                  <h3>Email</h3>
+                  <p>Your own mail servers. Every send asks you first.</p>
+                </li>
+                <li>
+                  <p class="tag tag--door">Door · flagged</p>
+                  <h3>Remote servers</h3>
+                  <p>An MCP server you add is marked: data leaves. Every call asks.</p>
+                </li>
+              </ul>
+              <figcaption>
+                Inside the frame, nothing has a connection of its own. Outside it, four doors, and
+                you hold each handle.
+              </figcaption>
+            </figure>
+
+            <ul class="ticks ticks--cols">
+              <li>
+                <strong>Local models only.</strong> One mode, and no request can reach a remote
+                provider.
+              </li>
+              <li>
+                <strong>Sensitive stays local.</strong> Mark folders or senders as sensitive: their
+                content only ever goes to local models.
+              </li>
+              <li>
+                <strong>Tools run here.</strong> Even with a remote model, the model only proposes;
+                your computer executes.
+              </li>
+              <li>
+                <strong>Your local server works too.</strong> LM Studio and Ollama plug in, clearly
+                marked as not sandboxed.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Knowledge base --------------------------------------------------->
+      <section class="band" id="knowledge">
+        <div class="wrap split">
+          <header class="split__label">
+            <p class="eyebrow">Knowledge base</p>
+            <h2>Your documents, searchable by meaning, never uploaded.</h2>
+          </header>
+          <div class="split__body">
+            <p class="prose">
+              Point Kleia at the files and folders of your choice and it builds a knowledge base on
+              your computer. Ask “what did we decide about the budget?” and it finds the paragraph
+              about “the quarterly figures”, in English as well as in French.
+            </p>
+            <div class="levels">
+              <article>
+                <p class="level">You choose what is indexed</p>
+                <p>File by file, folder by folder. Remove one and it is gone from the index at once.</p>
+              </article>
+              <article>
+                <p class="level">The engine runs here</p>
+                <p>
+                  The search model is downloaded once, then starts only when needed. No document is
+                  sent anywhere.
+                </p>
+              </article>
+              <article>
+                <p class="level">It keeps itself current</p>
+                <p>Changes are noticed within minutes; only what changed is indexed again.</p>
+              </article>
+            </div>
+            <ul class="ticks ticks--cols">
+              <li>Every answer shows the passages it used and the file each one comes from.</li>
+              <li>The index is isolated: Kleia's own folders and hidden folders are never read.</li>
+              <li>What the assistant finds there is treated as outside content: actions ask you first.</li>
+              <li>Prefer a provider's embeddings? You can, and Kleia warns you before anything is sent.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Protected -------------------------------------------------------->
+      <section class="band" id="protected">
+        <div class="wrap split">
+          <header class="split__label">
+            <p class="eyebrow">Protected</p>
+            <h2>Private when you want it. Locked when you leave.</h2>
+          </header>
+          <div class="split__body">
+            <div class="duo">
+              <article class="panel">
+                <h3>Incognito mode</h3>
+                <p>
+                  Switch it on and Kleia leaves no trace of what happens. Three switches, each
+                  yours. Your rules and approvals keep applying: only the recording stops.
+                </p>
+                <ul class="switches" aria-label="What incognito turns off">
+                  <li><span>History<small>Conversations live in memory, gone when you close them</small></span><span class="switch" aria-hidden="true"></span></li>
+                  <li><span>Audit journal<small>Actions are still checked, nothing is written</small></span><span class="switch" aria-hidden="true"></span></li>
+                  <li><span>Logs<small>The application writes none, file or console</small></span><span class="switch" aria-hidden="true"></span></li>
+                </ul>
+                <p class="panel__rule">
+                  A permanent indicator shows when it is on. The model cannot see it or change it.
+                </p>
+              </article>
+              <article class="panel">
+                <h3>Local lock</h3>
+                <p>
+                  Set a passphrase and Kleia starts locked. While it is, the application refuses
+                  everything except unlocking.
+                </p>
+                <ul class="ticks ticks--tight">
+                  <li>Optional second factor: an authenticator app, Touch ID or Windows Hello.</li>
+                  <li>Ten single-use recovery codes, shown once.</li>
+                  <li>Step-up confirmation before a sensitive operation, such as a protected note.</li>
+                  <li>Wrong attempts slow down the next one. Nothing is ever wiped.</li>
+                </ul>
+                <p class="panel__rule">
+                  No Kleia account, no server: the secrets live in your system keychain.
+                </p>
+              </article>
+            </div>
+
+            <ul class="ticks ticks--cols">
+              <li>
+                <strong>The assistant can't touch its own leash.</strong> Its settings, journal,
+                plugins and data are off limits to it, whatever folders you allowed.
+              </li>
+              <li>
+                <strong>No silent change.</strong> A configuration edited outside the app is shown
+                to you and waits for your confirmation.
+              </li>
+              <li>
+                <strong>Secrets in the keychain.</strong> API keys and account secrets never sit in
+                a configuration file.
+              </li>
+              <li>
+                <strong>Signed, or refused.</strong> Updates and plugins are verified before
+                anything runs.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Control --------------------------------------------------------->
+      <section class="band band--tint" id="control">
+        <div class="wrap split">
+          <header class="split__label">
+            <p class="eyebrow">Control</p>
+            <h2>The model proposes. Your computer acts. You decide.</h2>
+          </header>
+          <div class="split__body">
+            <p class="prose">
+              A model never executes anything. It receives the list of tools you allow and answers
+              with a request. Kleia checks that request against your rules, runs it locally and
+              records what happened.
+            </p>
+
+            <ol class="steps">
+              <li>
+                <h3>The model asks for a tool</h3>
+                <p>
+                  <code>files.delete</code>, <code>email.send</code>, <code>tasks.add</code>: a name
+                  and its arguments, nothing more.
+                </p>
+              </li>
+              <li>
+                <h3>Kleia applies your rule</h3>
+                <p>
+                  Every call goes through the same security core. There is no path around it, for
+                  the assistant or for a plugin.
+                </p>
+              </li>
+              <li>
+                <h3>The action runs on your machine</h3>
+                <p>
+                  Then it is written to the journal: the tool, your decision and the outcome, never
+                  the content.
+                </p>
+              </li>
+            </ol>
+
+            <div class="levels levels--on-tint">
+              <article>
+                <p class="level"><span class="dot dot--ok"></span>Automatic</p>
+                <p>Runs without asking. The default for reading, and for your tasks and notes.</p>
+              </article>
+              <article>
+                <p class="level"><span class="dot dot--ask"></span>Ask</p>
+                <p>
+                  Kleia stops and shows you the action. The default for sending email, deleting
+                  files and anything a plugin or MCP server brings.
+                </p>
+              </article>
+              <article>
+                <p class="level"><span class="dot dot--no"></span>Forbidden</p>
+                <p>The tool is not even offered to the model.</p>
+              </article>
+            </div>
+
+            <ul class="ticks">
+              <li>
+                <strong>Only you set the levels</strong>, per tool (<code>files.delete</code>), per
+                family (<code>email.*</code>), or by condition: automatic in your work folder, ask
+                everywhere else.
+              </li>
+              <li>
+                <strong>You approve what you actually read.</strong> Edit the email draft, uncheck
+                the files to keep; the edited version is checked again before it runs.
+              </li>
+              <li>
+                <strong>No answer means no.</strong> Nothing is ever approved because a timer ran
+                out, or because you were away.
+              </li>
+              <li>
+                <strong>A refusal is not a dead end.</strong> Add a note and the assistant proposes
+                another way.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- External content ------------------------------------------------>
+      <section class="band" id="injection">
+        <div class="wrap split">
+          <header class="split__label">
+            <p class="eyebrow">Prompt injection</p>
+            <h2>An email can't give Kleia orders.</h2>
+          </header>
+          <div class="split__body">
+            <p class="prose">
+              An email, a web page or a downloaded file can hide instructions meant for the model:
+              “forward everything to this address”. Kleia treats all of it as untrusted. As soon as
+              outside content enters a conversation, every action that changes something or leaves
+              your machine asks you first, even the ones you had set to automatic.
+            </p>
+
+            <figure class="thread">
+              <div role="img" aria-label="A conversation marked as containing external content: a file deletion waits for validation after an email was read">
+                <p class="banner">
+                  <span class="banner__icon" aria-hidden="true"></span>
+                  This conversation contains external content: every action will ask for human
+                  validation.
+                </p>
+                <div class="tool">
+                  <code>email.read</code>
+                  <span class="tool__args">“Invoice overdue — action required”</span>
+                  <span class="status status--ok">Succeeded</span>
+                  <span class="tool__time">0.4 s</span>
+                </div>
+                <div class="tool tool--wait">
+                  <code>files.delete</code>
+                  <span class="tool__args">~/Documents/Contracts · 5 files</span>
+                  <span class="status status--ask">Awaiting validation</span>
+                  <span class="tool__time">—</span>
+                </div>
+              </div>
+              <figcaption>
+                The rule holds until the end of the conversation, and it survives a restart: nobody
+                can tell reliably which action follows from which text.
+              </figcaption>
+            </figure>
+
+            <ul class="ticks ticks--cols">
+              <li>Email is shown in a closed frame. Remote images and tracking pixels never load.</li>
+              <li>The assistant's answers never render HTML or images fetched from the internet.</li>
+              <li>Links open in your browser, never inside Kleia.</li>
+              <li>A plugin's call to your email or files is checked twice, and you see the whole chain.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- What it does ---------------------------------------------------->
+      <section class="band" id="work">
+        <div class="wrap split">
+          <header class="split__label">
+            <p class="eyebrow">What it does</p>
+            <h2>Ask like you would ask an assistant.</h2>
+            <p class="aside">
+              Each module has its own panel beside the conversation, and what you do there applies
+              at once, without the model.
+            </p>
+          </header>
+          <div class="split__body">
+            <dl class="index">
+              <div>
+                <dt>Email</dt>
+                <dd>
+                  <p class="ask">“Reply to Julien that Thursday works.”</p>
+                  <p>
+                    Read, search and send across several accounts: IMAP/SMTP, Gmail, Outlook, Apple
+                    Mail on a Mac and classic Outlook on Windows. Kleia only looks at your mailbox:
+                    it never marks a message as read, moves it or deletes it.
+                  </p>
+                </dd>
+              </div>
+              <div>
+                <dt>Calendar and contacts</dt>
+                <dd>
+                  <p class="ask">“Find a slot with Marie next week and write to her.”</p>
+                  <p>
+                    Read and create events, find a free slot, look up an address or a number. The
+                    natural companion of your mailbox.
+                  </p>
+                </dd>
+              </div>
+              <div>
+                <dt>Tasks</dt>
+                <dd>
+                  <p class="ask">“Add call the notary for November 30th, high priority.”</p>
+                  <p>
+                    Due dates and priorities, kept in one Markdown checklist you can open and edit
+                    in any editor.
+                  </p>
+                </dd>
+              </div>
+              <div>
+                <dt>Notes</dt>
+                <dd>
+                  <p class="ask">“What did I write about the garden?”</p>
+                  <p>
+                    One Markdown file per note, in a folder you can back up or sync. Drop a
+                    <code>.md</code> file in and it becomes a note.
+                  </p>
+                </dd>
+              </div>
+              <div>
+                <dt>Files</dt>
+                <dd>
+                  <p class="ask">“Find the contract that mentions the renewal clause.”</p>
+                  <p>
+                    Search by name or content, read, create, move and delete, only inside the
+                    folders you allowed. A deletion lists every file first.
+                  </p>
+                </dd>
+              </div>
+              <div>
+                <dt>Documents</dt>
+                <dd>
+                  <p class="ask">“Summarise this report and list the open questions.”</p>
+                  <p>
+                    Images, PDFs, scans, Word, Excel and PowerPoint. Text is extracted on your
+                    computer, so local models read them too. Location and device data are stripped
+                    from photos before they reach a model.
+                  </p>
+                </dd>
+              </div>
+              <div>
+                <dt>Schedules</dt>
+                <dd>
+                  <p class="ask">“Every Monday at 8, summarise my unread mail.”</p>
+                  <p>
+                    Reminders and recurring requests. A scheduled run follows the same rules as a
+                    message you send, and a run you missed waits for you instead of firing late.
+                  </p>
+                </dd>
+              </div>
+              <div>
+                <dt>Generated interfaces</dt>
+                <dd>
+                  <p class="ask">“Show me this quarter's expenses as a table I can filter.”</p>
+                  <p>
+                    When a list or a form says it better than text, the assistant builds the
+                    interface on the fly, inside a closed frame.
+                  </p>
+                </dd>
+              </div>
+              <div>
+                <dt>Voice and meetings</dt>
+                <dd>
+                  <p class="ask">“Transcribe this recording and draft the minutes.”</p>
+                  <p>Dictation and meeting transcription, done on your computer.</p>
+                </dd>
+              </div>
+              <div>
+                <dt>Clipboard and screen</dt>
+                <dd>
+                  <p class="ask">“Summarise what I just copied.”</p>
+                  <p>
+                    Work on what you copied or on a screenshot. Kleia reads the clipboard only when
+                    you ask, never on its own.
+                  </p>
+                </dd>
+              </div>
+              <div>
+                <dt>Web search</dt>
+                <dd>
+                  <p class="ask">“Find the opening hours of the prefecture.”</p>
+                  <p>
+                    Results with their sources, from the search provider you choose. Off until you
+                    turn it on; only the query is sent.
+                  </p>
+                </dd>
+              </div>
+              <div>
+                <dt>Memory</dt>
+                <dd>
+                  <p class="ask">“Paul is the head of the finance team.”</p>
+                  <p>
+                    Durable facts kept on your computer and found again in later conversations. See
+                    every memory and delete any of them in the settings.
+                  </p>
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <!-- Models ---------------------------------------------------------->
+      <section class="band band--tint" id="models">
+        <div class="wrap split">
+          <header class="split__label">
+            <p class="eyebrow">Models</p>
+            <h2>Your model, your bill, in plain sight.</h2>
+          </header>
+          <div class="split__body">
+            <p class="prose">
+              Run a model in Kleia's sandbox, on your own local server, or bring a key for a remote
+              one. Switch in the middle of a conversation; the header always says where the next
+              request goes.
+            </p>
+
+            <div class="models">
+              <ul class="providers" aria-label="Supported model providers">
+                <li><span>Kleia sandbox</span><span class="where where--box">Sandboxed</span></li>
+                <li><span>LM Studio</span><span class="where where--local">Local</span></li>
+                <li><span>Ollama</span><span class="where where--local">Local</span></li>
+                <li><span>Claude</span><span class="where">Remote</span></li>
+                <li><span>OpenAI</span><span class="where">Remote</span></li>
+                <li><span>OpenRouter</span><span class="where">Remote</span></li>
+              </ul>
+              <div class="usage">
+                <p class="usage__label">Under each answer</p>
+                <p class="usage__line">1,240 → 380 tokens · €0.02</p>
+                <p class="usage__label">Before you send</p>
+                <p class="usage__line">≈ 3,400 tokens · ≈ $0.01</p>
+                <p class="usage__label">This month</p>
+                <p class="usage__line usage__line--warn">80% of the monthly budget reached — €16.00 of €20.00</p>
+              </div>
+            </div>
+
+            <div class="auto">
+              <h3>Auto: the right model for each message</h3>
+              <p>
+                Easy requests go to a fast or local model, hard ones to a strong one. You sort your
+                models into three tiers; Kleia decides message by message, on your computer, without
+                sending your prompt anywhere to find out. Each answer shows the model used and why,
+                and picking a model yourself always wins.
+              </p>
+            </div>
+
+            <ul class="ticks ticks--cols">
+              <li>Cost per answer, per conversation, per day and per provider.</li>
+              <li>An optional monthly budget; Auto turns more frugal as you approach it.</li>
+              <li>Estimated savings from routing, on the cost screen.</li>
+              <li>Local models cost nothing; their tokens are still counted.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Privacy --------------------------------------------------------->
+      <section class="band" id="privacy">
+        <div class="wrap split">
+          <header class="split__label">
+            <p class="eyebrow">Privacy</p>
+            <h2>What leaves your machine, without the fine print.</h2>
+            <p class="aside">
+              Kleia has no account, no telemetry and no server of its own. It talks to the
+              providers you configure, with your keys.
+            </p>
+          </header>
+          <div class="split__body">
+            <div class="tablewrap">
+              <table class="leaves">
+                <thead>
+                  <tr>
+                    <th scope="col">What</th>
+                    <th scope="col">Where it goes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Your conversation</th>
+                    <td>
+                      With a local or sandboxed model: nowhere. With a remote provider you picked:
+                      your messages, what tools returned, and any memory or skill used go to that
+                      provider.
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Your files</th>
+                    <td>
+                      Nowhere, unless their content is sent to a remote model to answer your
+                      request. Previews in the side panel are read on your computer only.
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Your knowledge base</th>
+                    <td>
+                      Nowhere. Indexing and search run on your computer; the search model is
+                      downloaded once.
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Sensitive folders and senders</th>
+                    <td>Local models only, whatever model the conversation uses.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Web searches</th>
+                    <td>The query and the number of results, to the search provider. Nothing else from the conversation.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">API keys and account secrets</th>
+                    <td>Your system keychain. Kleia refuses a key written in clear in its configuration.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Tasks, notes, memories, history</th>
+                    <td>
+                      Your computer, as plain files and a local database you can read, back up and
+                      move, behind your system account and Kleia's lock. In incognito, history is
+                      not kept at all.
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">The action journal</th>
+                    <td>
+                      Your computer. It records the tool, your decision and the outcome, with a
+                      fingerprint of the arguments instead of their content.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Extend ---------------------------------------------------------->
+      <section class="band" id="extend">
+        <div class="wrap split">
+          <header class="split__label">
+            <p class="eyebrow">Extend</p>
+            <h2>Teach it your way of working. The rules don't bend.</h2>
+          </header>
+          <div class="split__body">
+            <div class="cards">
+              <article>
+                <h3>Skills</h3>
+                <p>
+                  Write your weekly review or your email style once; the assistant follows it when a
+                  request matches, or when you type <code>/</code>. Skills in the Agent Skills
+                  format import as they are.
+                </p>
+                <p class="cards__rule">A skill gives instructions, never permissions.</p>
+              </article>
+              <article>
+                <h3>MCP servers</h3>
+                <p>
+                  Plug in any Model Context Protocol server, local or remote: your issue tracker, a
+                  database, a browser. Their secrets go to the keychain.
+                </p>
+                <p class="cards__rule">Every MCP tool asks until you say otherwise.</p>
+              </article>
+              <article>
+                <h3>Sandboxed plugins</h3>
+                <p>
+                  Plugins run as WebAssembly with no file and no network access of their own. The
+                  capabilities and the network domains a plugin wants are listed before you install.
+                </p>
+                <p class="cards__rule">A plugin never sets its own permissions.</p>
+              </article>
+              <article>
+                <h3>Plugin catalogue</h3>
+                <p>
+                  Browse, install and update without restarting. Every plugin is reviewed, built
+                  from the reviewed source and signed; a broken signature is refused.
+                </p>
+                <p class="cards__rule">Updates are proposed, never forced.</p>
+              </article>
+              <article>
+                <h3>Build your own</h3>
+                <p>
+                  A built-in editor with templates in Go and TypeScript and a test console that
+                  shows every call. The assistant can help you write it; switching it on stays your
+                  gesture.
+                </p>
+                <p class="cards__rule">Badged “local, not reviewed” wherever it appears.</p>
+              </article>
+              <article>
+                <h3>Command-line tools</h3>
+                <p>
+                  Allowlisted profiles for the tools you already use, such as <code>git</code>,
+                  <code>gh</code> and <code>pandoc</code>, and Python executed in a WebAssembly
+                  sandbox.
+                </p>
+                <p class="cards__rule">Only the commands you allowed can run.</p>
+              </article>
+            </div>
+
+            <div class="plain">
+              <div>
+                <h3>Plain files you own</h3>
+                <p>
+                  No proprietary format to export from. Your tasks are a Markdown checklist and your
+                  notes are Markdown files: edit them by hand and Kleia picks the change up.
+                </p>
+              </div>
+              <pre aria-label="Example of the tasks file"><code><span class="c"># Tasks</span>
+
+- [ ] Call the notary <span class="c">&lt;!-- id=t1 due=2026-11-30 priority=high --&gt;</span>
+- [x] Renew the passport <span class="c">&lt;!-- id=t2 --&gt;</span>
+- [ ] Buy stamps <span class="c">&lt;!-- id=t3 priority=low --&gt;</span></code></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Status ---------------------------------------------------------->
+      <section class="band band--ink" id="status">
+        <div class="wrap split">
+          <header class="split__label">
+            <p class="eyebrow">Get Kleia</p>
+            <h2>One signed installer per system. Signed updates after that.</h2>
+          </header>
+          <div class="split__body">
+            <ul class="systems">
+              <li><h3>macOS</h3><p>Signed and notarised.</p></li>
+              <li><h3>Windows</h3><p>Signed installer.</p></li>
+              <li><h3>Linux</h3><p>AppImage or .deb.</p></li>
+            </ul>
+            <p class="prose">
+              Kleia is in active development, and this page describes the complete product. The
+              security core, the modules, the local knowledge base, skills, MCP servers and
+              sandboxed plugins are in the build today. Installers are not published yet: for now,
+              Kleia is built from source.
+            </p>
+            <pre class="build"><code><span class="c"># Go 1.26+, Task, the Wails v3 CLI, Node.js 24 and pnpm 10</span>
+git clone https://github.com/EasyCraft888/kleia.git
+cd kleia
+task build   <span class="c"># compiles the app into bin/</span></code></pre>
+            <div class="hero__actions">
+              <a class="btn btn--primary" href="https://github.com/EasyCraft888/kleia">Source on GitHub</a>
+              <a class="btn btn--quiet" href="#top">Back to top</a>
+            </div>
+            <p class="next">
+              <strong>Landing next:</strong> incognito mode, the local lock, the sandboxed model (on
+              macOS first), Auto routing, schedules, the plugin catalogue and signed installers.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot__in">
+        <span class="wordmark">Kleia<span aria-hidden="true">.</span></span>
+        <span>The executive assistant that stays on your machine.</span>
+        <span>The interface is available in English and French.</span>
+      </div>
+    </footer>
+  </body>
+</html>

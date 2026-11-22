@@ -50,6 +50,7 @@ fusionnée.
 | `internal/plugins` | catalogue, installation, signature, cycle de vie |
 | `pkg/sdk`, `sdk-ts` | SDK publics des auteurs de plugins |
 | `frontend` | interface React |
+| `landing` | static product landing page, no build step (open `landing/index.html`) |
 | `docs` | site VitePress : guide, spécifications, design brief et ADR (`docs/adr`) |
 
 Règle centrale : le domaine n'importe que les ports, jamais les adaptateurs.
