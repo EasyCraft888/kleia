@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"sync"
 	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/embedder"
@@ -27,6 +29,53 @@ type knowledgeEngine struct {
 	indexer *knowledge.Indexer
 	current func() (ports.Embedder, error)
 	models  *embedmodel.Downloader
+
+	mu   sync.Mutex
+	last knowledgeInputs // what the last pass was started from
+}
+
+// knowledgeInputs is what a pass depends on in the settings: the sources,
+// the embedder, and the provider the embedder runs on (its address, its key).
+type knowledgeInputs struct {
+	knowledge ports.KnowledgeSettings
+	provider  *ports.ProviderConfig
+}
+
+func inputsOf(s ports.Settings) knowledgeInputs {
+	in := knowledgeInputs{knowledge: s.Knowledge}
+	for i := range s.Providers {
+		if p := s.Providers[i]; p.ID == s.Knowledge.Embedder.Provider {
+			in.provider = &p
+		}
+	}
+	return in
+}
+
+// settingsSaved starts a new pass when a save of the settings changed what
+// the indexer depends on; any other save (a permission, a module) leaves the
+// running pass and the model download alone.
+func (k *knowledgeEngine) settingsSaved(s ports.Settings) {
+	if k.remember(s) {
+		k.indexer.Trigger()
+	}
+}
+
+// knowledgeSaved starts a new pass after every action of the "Semantic
+// search" section, changed or not: choosing the same engine again after a
+// failure retries.
+func (k *knowledgeEngine) knowledgeSaved(s ports.Settings) {
+	k.remember(s)
+	k.indexer.Trigger()
+}
+
+// remember keeps what s gives the indexer and tells whether it changed.
+func (k *knowledgeEngine) remember(s ports.Settings) bool {
+	in := inputsOf(s)
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	changed := !reflect.DeepEqual(in, k.last)
+	k.last = in
+	return changed
 }
 
 func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.Settings, secrets ports.Secrets,
@@ -69,7 +118,10 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		Code:      embedder.Code,
 		Changed:   func(p knowledge.Progress) { emit(wails.KnowledgeProgressEvent, p) },
 	})
-	return &knowledgeEngine{index: index, local: local, indexer: indexer, current: current, models: models}, nil
+	return &knowledgeEngine{
+		index: index, local: local, indexer: indexer, current: current, models: models,
+		last: inputsOf(settings()),
+	}, nil
 }
 
 // service is the "Semantic search" section of the settings.
@@ -77,7 +129,7 @@ func (k *knowledgeEngine) service(store wails.SettingsStore, pick func() ([]stri
 	_, runtimeErr := llamaserver.ReadManifest(llamaserver.Payload())
 	return wails.NewKnowledgeService(wails.KnowledgeDeps{
 		Store:    store,
-		Applied:  func(ports.Settings) { k.indexer.Trigger() },
+		Applied:  k.knowledgeSaved,
 		Indexed:  k.index.Sources,
 		Progress: k.indexer.Progress,
 		Model: func() wails.KnowledgeModelView {

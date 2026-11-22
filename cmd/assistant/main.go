@@ -241,7 +241,7 @@ func run() error {
 			if err := modules.Apply(s); err != nil {
 				log.Printf("modules: %v", err)
 			}
-			semantic.indexer.Trigger()
+			semantic.settingsSaved(s)
 		}, modules),
 	})
 	if err := desktop.Run(); err != nil {
