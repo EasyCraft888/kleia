@@ -14,6 +14,7 @@ import (
 
 	"github.com/easycraft/kleia"
 	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
+	"github.com/easycraft/kleia/internal/adapters/imageconv"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/notesfs"
@@ -90,7 +91,7 @@ func run() error {
 		log.Printf("attachment copies sweep: %v", err)
 	}
 	attachments := attachment.NewKeeper(store, blobs, func() ports.AttachmentLimits { return config.Current().Attachments },
-		attachment.WithOnDelete(copies.Forget))
+		attachment.WithOnDelete(copies.Forget), attachment.WithImageConverter(imageconv.New()))
 	if err := attachments.Sweep(ctx, time.Now(), attachment.SweepGrace); err != nil {
 		log.Printf("attachments sweep: %v", err)
 	}

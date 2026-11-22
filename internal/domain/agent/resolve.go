@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/easycraft/kleia/internal/domain/attachment/imageprep"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -14,6 +16,7 @@ import (
 // Blobs reads the bytes of an attachment (ports.AttachmentStore).
 type Blobs interface {
 	Get(ctx context.Context, id string) ([]byte, error)
+	Has(ctx context.Context, id string) (bool, error)
 }
 
 // WithBlobs gives the agent the attachment store: before each model call,
@@ -22,43 +25,128 @@ func WithBlobs(b Blobs) Option {
 	return func(a *Agent) { a.blobs = b }
 }
 
+// WithImageCache keeps the images prepared for the model across Sends: the
+// history is resolved on every request, an image is prepared once.
+func WithImageCache(c *ImageCache) Option {
+	return func(a *Agent) { a.images = c }
+}
+
 // resolver turns attachments into the parts a provider adapter takes, for
-// one Send: a blob is read once however many turns the loop makes.
+// one Send: an image is prepared once however many turns the loop makes.
 type resolver struct {
-	blobs Blobs
-	cache map[string][]byte
+	blobs  Blobs
+	caps   ports.Capabilities
+	model  string
+	limits imageprep.Limits
+	images *ImageCache
+	// present are the blobs known to be stored during this Send.
+	present map[string]bool
+	// prepared are the images prepared during this Send, whatever the
+	// shared cache keeps: an image is prepared once per Send at most.
+	prepared map[imageKey]ports.ImagePart
 	// missing names the earlier attachments whose blob is gone; told: the
 	// user was told, once per Send.
 	missing []string
 	told    bool
+	// trimmed names the earlier images left out over the model's limits;
+	// trimTold: the user was told, once per Send.
+	trimmed  []string
+	trimTold bool
 }
 
-func newResolver(b Blobs) *resolver { return &resolver{blobs: b, cache: map[string][]byte{}} }
+// newResolver resolves for a model of these capabilities; images may be
+// nil (a cache for this Send only).
+func newResolver(b Blobs, caps ports.Capabilities, model string, images *ImageCache) *resolver {
+	if images == nil {
+		images = NewImageCache(DefaultImageCacheBytes)
+	}
+	return &resolver{
+		blobs: b, caps: caps, model: model, images: images,
+		present: map[string]bool{}, prepared: map[imageKey]ports.ImagePart{},
+		limits: imageprep.Limits{MaxSide: caps.MaxImageSide, MaxBytes: caps.MaxImageBytes},
+	}
+}
+
+// Label is the text the model reads before an image: the file name, for it
+// to refer to the image.
+func Label(name string) string { return "[image: " + name + "]" }
 
 // part resolves one part; anything but an attachment is returned as is. An
-// image becomes an ImagePart with its bytes (E17-8 adds downscaling and the
-// file-name label). Kleia gives no other kind to a model yet: it fails with
+// image becomes its label then an ImagePart, prepared for the model
+// (imageprep: downscaled, oriented, re-encoded without metadata). Kleia
+// gives no other kind to a model yet: it fails with
 // attachment.kind_not_supported (E17-9 to E17-11 add them, per kind), never
 // dropped silently. A blob no longer stored is attachment.not_found.
-func (r *resolver) part(ctx context.Context, p ports.Part) (ports.Part, error) {
+func (r *resolver) part(ctx context.Context, p ports.Part) ([]ports.Part, error) {
 	att, ok := p.(ports.AttachmentPart)
 	if !ok {
-		return p, nil
+		return []ports.Part{p}, nil
 	}
 	if att.Kind != ports.AttachmentImage {
 		return nil, fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentKindNotSupported, "kind", string(att.Kind), "name", att.Name))
 	}
-	data, err := r.bytes(ctx, att.ID)
+	img, err := r.image(ctx, att)
 	if err != nil {
 		return nil, err
 	}
-	return ports.ImagePart{MediaType: att.MediaType, Data: data}, nil
+	return []ports.Part{ports.TextPart{Text: Label(att.Name)}, img}, nil
+}
+
+// image returns an image attachment prepared for the model: from the cache
+// while its blob is stored, prepared from its bytes otherwise. The bytes of
+// the blob are not kept.
+func (r *resolver) image(ctx context.Context, att ports.AttachmentPart) (ports.ImagePart, error) {
+	key := imageKey{id: att.ID, limits: r.limits}
+	if img, ok := r.prepared[key]; ok {
+		return img, nil
+	}
+	if img, ok := r.images.get(key); ok {
+		if err := r.stored(ctx, att.ID); err != nil {
+			return ports.ImagePart{}, err
+		}
+		r.prepared[key] = img
+		return img, nil
+	}
+	data, err := r.bytes(ctx, att.ID)
+	if err != nil {
+		return ports.ImagePart{}, err
+	}
+	prepared, err := imageprep.Prepare(data, r.limits)
+	var tooLarge *imageprep.TooLargeError
+	switch {
+	case errors.As(err, &tooLarge):
+		return ports.ImagePart{}, fmt.Errorf("agent : %w", errcode.Wrap(errcode.AttachmentImageTooLarge, err,
+			"name", att.Name, "width", strconv.Itoa(tooLarge.Width), "height", strconv.Itoa(tooLarge.Height)))
+	case err != nil:
+		return ports.ImagePart{}, fmt.Errorf("agent : %w", errcode.Wrap(errcode.AttachmentImageUnreadable, err, "name", att.Name))
+	}
+	img := ports.ImagePart{MediaType: prepared.MediaType, Data: prepared.Data}
+	r.images.put(key, img)
+	r.prepared[key] = img
+	return img, nil
+}
+
+// stored checks, once per Send, that the blob of a cached image is still
+// stored: an attachment deleted since is not sent from the cache.
+func (r *resolver) stored(ctx context.Context, id string) error {
+	if r.present[id] {
+		return nil
+	}
+	if r.blobs == nil {
+		return fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentNotFound, "id", id))
+	}
+	has, err := r.blobs.Has(ctx, id)
+	if err != nil {
+		return fmt.Errorf("agent : attachment %s : %w", id, err)
+	}
+	if !has {
+		return fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentNotFound, "id", id))
+	}
+	r.present[id] = true
+	return nil
 }
 
 func (r *resolver) bytes(ctx context.Context, id string) ([]byte, error) {
-	if data, ok := r.cache[id]; ok {
-		return data, nil
-	}
 	if r.blobs == nil {
 		return nil, fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentNotFound, "id", id))
 	}
@@ -69,19 +157,19 @@ func (r *resolver) bytes(ctx context.Context, id string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("agent : attachment %s : %w", id, err)
 	}
-	r.cache[id] = data
+	r.present[id] = true
 	return data, nil
 }
 
 // parts resolves the parts of a message, in their order.
 func (r *resolver) parts(ctx context.Context, parts []ports.Part) ([]ports.Part, error) {
-	out := make([]ports.Part, len(parts))
-	for i, p := range parts {
+	out := make([]ports.Part, 0, len(parts))
+	for _, p := range parts {
 		resolved, err := r.part(ctx, p)
 		if err != nil {
 			return nil, err
 		}
-		out[i] = resolved
+		out = append(out, resolved...)
 	}
 	return out, nil
 }
@@ -96,30 +184,74 @@ func Missing(name string) string {
 // request; the messages of the conversation keep their AttachmentParts. The
 // new message was resolved before it was added, so a blob missing here is
 // an earlier one: the model reads its placeholder (Missing) and the name
-// is kept for the notice.
+// is kept for the notice. The oldest images over the model's limits are
+// left out (trim).
 func (r *resolver) messages(ctx context.Context, msgs []ports.Message) ([]ports.Message, error) {
-	out := make([]ports.Message, len(msgs))
+	resolved := make([][]resolvedPart, len(msgs))
 	for i, m := range msgs {
-		parts := make([]ports.Part, len(m.Parts))
-		for j, p := range m.Parts {
-			resolved, err := r.part(ctx, p)
-			if coded, ok := errcode.As(err); ok && coded.Code == errcode.AttachmentNotFound {
-				name := p.(ports.AttachmentPart).Name
-				if !slices.Contains(r.missing, name) {
-					r.missing = append(r.missing, name)
-				}
-				// On its own line: adapters join the text parts of a message.
-				resolved, err = ports.TextPart{Text: "\n" + Missing(name) + "\n"}, nil
-			}
+		resolved[i] = make([]resolvedPart, 0, len(m.Parts))
+		for _, p := range m.Parts {
+			rp, err := r.resolve(ctx, p)
 			if err != nil {
 				return nil, err
 			}
-			parts[j] = resolved
+			resolved[i] = append(resolved[i], rp)
+		}
+	}
+	for _, name := range trim(resolved, r.caps) {
+		if !slices.Contains(r.trimmed, name) {
+			r.trimmed = append(r.trimmed, name)
+		}
+	}
+	out := make([]ports.Message, len(msgs))
+	for i, m := range msgs {
+		parts := make([]ports.Part, 0, len(m.Parts))
+		for _, rp := range resolved[i] {
+			parts = append(parts, rp.parts...)
 		}
 		m.Parts = parts
 		out[i] = m
 	}
 	return out, nil
+}
+
+// resolve resolves one part of the history, a missing blob as its
+// placeholder.
+func (r *resolver) resolve(ctx context.Context, p ports.Part) (resolvedPart, error) {
+	parts, err := r.part(ctx, p)
+	if coded, ok := errcode.As(err); ok && coded.Code == errcode.AttachmentNotFound {
+		name := p.(ports.AttachmentPart).Name
+		if !slices.Contains(r.missing, name) {
+			r.missing = append(r.missing, name)
+		}
+		// On its own line: adapters join the text parts of a message.
+		return resolvedPart{parts: []ports.Part{ports.TextPart{Text: "\n" + Missing(name) + "\n"}}}, nil
+	}
+	if err != nil {
+		return resolvedPart{}, err
+	}
+	rp := resolvedPart{parts: parts}
+	if img, ok := parts[len(parts)-1].(ports.ImagePart); ok {
+		rp.image = &img
+		if att, ok := p.(ports.AttachmentPart); ok {
+			rp.name = att.Name
+		}
+	}
+	return rp, nil
+}
+
+// notices tells, once per Send, which earlier attachments are gone and
+// which earlier images were left out.
+func (r *resolver) notices() []Notice {
+	var out []Notice
+	if n, ok := r.notice(); ok {
+		out = append(out, n)
+	}
+	if !r.trimTold && len(r.trimmed) > 0 {
+		r.trimTold = true
+		out = append(out, trimmedNotice(r.model, r.trimmed))
+	}
+	return out
 }
 
 // notice tells, once per Send, which earlier attachments are gone.

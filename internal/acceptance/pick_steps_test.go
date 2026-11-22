@@ -143,7 +143,7 @@ func pickSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		if !ok {
 			return fmt.Errorf("%s is not registered", name)
 		}
-		if err := w.chat.RemoveAttachment(ctx, info.ID); err != nil {
+		if err := w.chat.RemoveAttachment(ctx, info.ID, name); err != nil {
 			if c, ok := errcode.As(err); ok {
 				return fmt.Errorf("remove: %s", c.Code)
 			}

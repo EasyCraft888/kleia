@@ -125,12 +125,25 @@ func (s *ChatService) Open(ctx context.Context, id string) (ChatState, error) {
 	}, nil
 }
 
-// Send sends the user's message with the attachments registered under
-// attachments (PickFiles, AttachPaths, AttachBytes), in that order; the text may be
-// empty when there is at least one attachment. The answer streams through
-// agent:event. It returns as soon as the request has started.
-func (s *ChatService) Send(ctx context.Context, id, text string, attachments []string) error {
-	if _, err := s.sessions.Start(ctx, ports.ConversationID(id), text, attachments...); err != nil {
+// AttachmentRef names an attachment of the message to send: the id of its
+// bytes and the name of the file, as registered. The same bytes attached as
+// two files are two refs with one id.
+type AttachmentRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Send sends the user's message with the attachments registered
+// (PickFiles, AttachPaths, AttachBytes), named by attachments in the order
+// the user attached them; the text may be empty when there is at least one
+// attachment. The answer streams through agent:event. It returns as soon as
+// the request has started.
+func (s *ChatService) Send(ctx context.Context, id, text string, attachments []AttachmentRef) error {
+	refs := make([]ports.AttachmentRef, len(attachments))
+	for i, a := range attachments {
+		refs[i] = ports.AttachmentRef{ID: a.ID, Name: a.Name}
+	}
+	if _, err := s.sessions.Start(ctx, ports.ConversationID(id), text, refs...); err != nil {
 		return fail(withID(err, id))
 	}
 	return nil

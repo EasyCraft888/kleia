@@ -1,7 +1,10 @@
 package session_test
 
 import (
+	"bytes"
 	"context"
+	"image"
+	"image/png"
 	"testing"
 	"time"
 
@@ -17,9 +20,10 @@ type held struct {
 	released []bool
 }
 
-func (h *held) Claim(ids []string) ([]ports.AttachmentPart, error) {
+func (h *held) Claim(refs []ports.AttachmentRef) ([]ports.AttachmentPart, error) {
 	var out []ports.AttachmentPart
-	for _, id := range ids {
+	for _, ref := range refs {
+		id := ref.ID
 		p, ok := h.parts[id]
 		if !ok {
 			return nil, errcode.New(errcode.AttachmentNotFound, "id", id)
@@ -29,13 +33,28 @@ func (h *held) Claim(ids []string) ([]ports.AttachmentPart, error) {
 	return out, nil
 }
 
-func (h *held) Release(_ context.Context, _ []string, saved bool) {
+func (h *held) Release(_ context.Context, _ []ports.AttachmentRef, saved bool) {
 	h.released = append(h.released, saved)
 }
 
 type blobs map[string][]byte
 
 func (b blobs) Get(_ context.Context, id string) ([]byte, error) { return b[id], nil }
+
+func (b blobs) Has(_ context.Context, id string) (bool, error) {
+	_, ok := b[id]
+	return ok, nil
+}
+
+// tinyPNG is a decodable 1×1 PNG.
+func tinyPNG(t *testing.T) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewNRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
 
 func withAttachments(t *testing.T, caps *ports.Capabilities, turns ...llmtest.Turn) (*session.Manager, *memStore, *held, *llmtest.LLM) {
 	t.Helper()
@@ -51,7 +70,7 @@ func withAttachments(t *testing.T, caps *ports.Capabilities, turns ...llmtest.Tu
 		"p": {ID: "p", Name: "cat.png", MediaType: "image/png", Size: 3, Kind: ports.AttachmentImage},
 	}}
 	m, err := session.New(session.Deps{
-		Store: store, Attachments: h, Blobs: blobs{"p": []byte("png")},
+		Store: store, Attachments: h, Blobs: blobs{"p": tinyPNG(t)},
 		Models: models{llm: llm, def: &session.Model{Provider: "anthropic", Model: "claude-sonnet-5-5"}},
 	})
 	if err != nil {
@@ -65,7 +84,7 @@ func withAttachments(t *testing.T, caps *ports.Capabilities, turns ...llmtest.Tu
 // released as saved.
 func TestSendAttachmentsWithoutText(t *testing.T) {
 	m, store, h, llm := withAttachments(t, nil)
-	done, err := m.Start(context.Background(), "c", "  \n", "p")
+	done, err := m.Start(context.Background(), "c", "  \n", ports.AttachmentRef{ID: "p", Name: "cat.png"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +99,7 @@ func TestSendAttachmentsWithoutText(t *testing.T) {
 		t.Errorf("parts %+v", c.Messages[0].Parts)
 	}
 	req, _ := llm.LastRequest()
-	if img, ok := req.Messages[0].Parts[0].(ports.ImagePart); !ok || string(img.Data) != "png" || len(req.Messages[0].Parts) != 1 {
+	if img, ok := req.Messages[0].Parts[1].(ports.ImagePart); !ok || img.MediaType != "image/png" || len(req.Messages[0].Parts) != 2 {
 		t.Errorf("request %+v", req.Messages)
 	}
 	if len(h.released) != 1 || !h.released[0] {
@@ -91,7 +110,7 @@ func TestSendAttachmentsWithoutText(t *testing.T) {
 // A refused message keeps its attachments registered, for another try.
 func TestRefusedAttachmentsStayRegistered(t *testing.T) {
 	m, store, h, _ := withAttachments(t, &ports.Capabilities{Tools: true})
-	done, err := m.Start(context.Background(), "c", "look", "p")
+	done, err := m.Start(context.Background(), "c", "look", ports.AttachmentRef{ID: "p", Name: "cat.png"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +124,7 @@ func TestRefusedAttachmentsStayRegistered(t *testing.T) {
 
 func TestStartRefusesUnknownAttachments(t *testing.T) {
 	m, _, h, llm := withAttachments(t, nil)
-	if _, err := m.Start(context.Background(), "c", "look", "nope"); !isCode(err, errcode.AttachmentNotFound) {
+	if _, err := m.Start(context.Background(), "c", "look", ports.AttachmentRef{ID: "nope", Name: "cat.png"}); !isCode(err, errcode.AttachmentNotFound) {
 		t.Errorf("unknown id: %v", err)
 	}
 	if _, err := m.Start(context.Background(), "c", " "); !isCode(err, errcode.CommandInvalidArguments) {
@@ -115,7 +134,7 @@ func TestStartRefusesUnknownAttachments(t *testing.T) {
 		t.Error("something ran")
 	}
 	bare, _, _, _ := setup(t, llmtest.New(llmtest.Text("ok")))
-	if _, err := bare.Start(context.Background(), "c", "look", "p"); !isCode(err, errcode.AttachmentNotFound) {
+	if _, err := bare.Start(context.Background(), "c", "look", ports.AttachmentRef{ID: "p", Name: "cat.png"}); !isCode(err, errcode.AttachmentNotFound) {
 		t.Errorf("without attachments: %v", err)
 	}
 }
@@ -140,7 +159,7 @@ func TestBusyConversationReleasesTheAttachments(t *testing.T) {
 	for !m.Running("c") {
 		time.Sleep(time.Millisecond)
 	}
-	if _, err := m.Start(context.Background(), "c", "look", "p"); !isCode(err, errcode.AgentBusy) {
+	if _, err := m.Start(context.Background(), "c", "look", ports.AttachmentRef{ID: "p", Name: "cat.png"}); !isCode(err, errcode.AgentBusy) {
 		t.Errorf("busy: %v", err)
 	}
 	if len(h.released) != 1 || h.released[0] {

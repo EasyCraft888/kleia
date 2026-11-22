@@ -166,6 +166,26 @@ const (
 	// AttachmentSaveProtected: the user chose to save the attachment {name}
 	// in one of Kleia's own folders.
 	AttachmentSaveProtected Code = "attachment.save_protected"
+	// AttachmentImageTooLarge: the image {name} is {width}×{height} pixels,
+	// more than Kleia decodes, or cannot be made small enough for the model.
+	AttachmentImageTooLarge Code = "attachment.image_too_large"
+	// AttachmentImageUnreadable: the image {name} is corrupt or of a format
+	// Kleia cannot decode.
+	AttachmentImageUnreadable Code = "attachment.image_unreadable"
+	// AttachmentTooManyImages: the message holds {count} images, over the
+	// limit of {limit} per request of the model {model}; nothing was sent.
+	AttachmentTooManyImages Code = "attachment.too_many_images"
+	// AttachmentImagesTooLarge: the images of the message add up to {size}
+	// bytes once prepared, over the {limit} bytes per request of the model
+	// {model}; nothing was sent.
+	AttachmentImagesTooLarge Code = "attachment.images_too_large"
+	// AttachmentImagesTrimmed is a notice, not a failure: the {count}
+	// earlier images ({names}, comma-separated file names) are over the
+	// image limits of the model {model}; it gets their file name only.
+	AttachmentImagesTrimmed Code = "attachment.images_trimmed"
+	// AttachmentConversionFailed: the photo {name} could not be converted to
+	// JPEG.
+	AttachmentConversionFailed Code = "attachment.conversion_failed"
 )
 
 // Catalogue returns every code, sorted.
@@ -185,6 +205,8 @@ func Catalogue() []Code {
 		AttachmentNotFound, AttachmentKindNotSupported, AttachmentIsDirectory, AttachmentUnreadable,
 		AttachmentUnsupportedByModel, AttachmentImagesOmitted, AttachmentMissingOmitted,
 		AttachmentOpenFailed, AttachmentSaveFailed, AttachmentSaveProtected,
+		AttachmentImageTooLarge, AttachmentImageUnreadable, AttachmentTooManyImages,
+		AttachmentImagesTooLarge, AttachmentImagesTrimmed, AttachmentConversionFailed,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

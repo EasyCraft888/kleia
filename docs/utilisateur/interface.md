@@ -48,6 +48,21 @@ message: see [Attachment limits](configuration.md#attachment-limits)) shows
 why on its own chip; the other files stay attached. **Remove** (the cross on
 a chip) takes a file off the message before you send it.
 
+Kleia takes PNG, JPEG, WebP and GIF images (only the first frame of an
+animated GIF is sent). On macOS, a HEIC or HEIF photo (an iPhone photo, for
+one) is converted to JPEG when you attach it, and named with `.jpg`; on other
+systems it is refused. An image so large Kleia cannot open it safely (more
+than 40 million pixels) is refused when you attach it. Before an image goes
+to the model, Kleia turns it the right way up, shrinks it to the size the
+model takes, and removes its metadata (the place it was taken, the device):
+the model never receives them, and the file you attached stays as it was.
+The model sees each image after its file name, so you can talk about
+"holiday.jpg". A message with more images than the model takes at once, or
+images too large together, is refused, and nothing is sent. When a long
+conversation holds more images than the model takes in one request, the
+oldest reach it as their file name only, and a notice in the thread says
+which.
+
 You can send attachments without any text. Sending empties the chips; if
 the message cannot be sent, they stay, so you can try again or remove them.
 The attachments belong to the conversation you write in: opening another

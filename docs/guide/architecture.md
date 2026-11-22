@@ -230,8 +230,10 @@ content of no known kind is `attachment.unsupported_type`.
 
 `attachment.Keeper` is the only path that stores or deletes blobs, under
 one lock. `Register` checks and stores the files of one registration
-(`Add`) and holds them in memory; `Claim` returns the held parts of a
-message, in the order of the ids, checked with `CheckMessage`; `Release`
+(`Add`) and holds them in memory, one registration per file under its
+name; `Claim(refs)` returns the held parts of a message, in the order of
+its `ports.AttachmentRef`s (`{ID, Name}`), each under its name, checked
+with `CheckMessage`; `Release`
 ends it once the message is saved (the registrations are spent) or refused
 (they stay, for another try). `DeleteConversation` deletes the conversation
 through `ConversationStore.Delete`, which returns, in the same transaction,
@@ -244,11 +246,17 @@ stored blobs (`AttachmentStore.List`, with their stored time) that no
 message references, once older than `attachment.SweepGrace` (1 h): a crash
 between the store and the save leaves nothing behind. `Held(ids)` gives the
 parts still registered among ids (the composer's, to check a new file
-against them); `Unregister(id)` ends one registration when the user removes
-the attachment before sending, and deletes its blob once no one holds it
-and no saved message references it; a blob in a message being sent stays
-held until its `Release(ctx, ids, saved)`, which deletes it then if the
-message was not saved (a failure leaves it to the sweep).
+against them); `Unregister(id, name)` ends the first registration of
+that file when the user removes it before sending, and deletes its blob
+once no one holds it and no saved message references it; a registration
+in a message being sent is marked removed and stays held until its
+`Release(ctx, refs, saved)`, which deletes the blob then if the message was
+not saved (a failure leaves it to the sweep). The same bytes attached as
+two files are one blob with two registrations: a ref claims one
+registration of its id under its name (an id, or a name, registered by no
+one, or already claimed, is `attachment.not_found`), so two messages sent
+at once with the same bytes keep their own names, and `Release(saved)`
+spends the claimed name.
 
 ### Sending attachments
 
@@ -277,7 +285,7 @@ that cannot be read, or is not a regular file (a FIFO is never opened),
 `AttachBytes(name, mediaType, data)` for a paste (the declared type only
 names unnamed bytes, `pasted.png`; the content decides), which returns its
 `AttachmentInfo` (`id`, `name`, `mediaType`, `size`, `kind`).
-`RemoveAttachment(id)` frees an attachment removed from the composer
+`RemoveAttachment(id, name)` frees the file removed from the composer
 (`Keeper.Unregister`); the composer frees its attachments when the user
 opens another conversation or leaves the chat, and keeps them when a send is
 refused. In the frontend, the composer (`features/chat`,
@@ -287,13 +295,14 @@ theirs) or when the selected model does not read it natively (`NATIVE_ONLY`,
 against `ModelEntry.capabilities.reads` from `ModelService.Selection`). An
 error's parameters are formatted through a table keyed by its code
 (`PARAM_FORMATS` in `shared/errors/appError.ts`): the sizes of
-`attachment.too_large` and `attachment.message_too_large` in binary units
+`attachment.too_large`, `attachment.message_too_large` and
+`attachment.images_too_large` in binary units
 ("32 MB", as the settings write them), a `kind` through
 `attachmentKinds.<kind>`, never raw.
-`Send(id, text, attachments)` takes the ids in the order the user attached
-them; the text may be empty (or only spaces: the message then has no text
+`Send(id, text, attachments)` takes `wails.AttachmentRef{id, name}`s
+(TS `{id, name}[]`) in the order the user attached them; the text may be empty (or only spaces: the message then has no text
 part) when there is one attachment at least.
-`session.Manager.Start(ctx, id, text, ids...)` claims them from
+`session.Manager.Start(ctx, id, text, refs...)` claims them from
 `session.Deps.Attachments` (the Keeper) before taking its own lock, and
 gives them back if the conversation is busy; titles a conversation whose first
 message has no text after its first attachment, and releases them after
@@ -304,8 +313,9 @@ The agent (`agent.WithBlobs`, the attachment store) checks a new message's
 parts against the model on their metadata first
 (`attachment.unsupported_by_model`), then resolves them before adding it,
 and resolves the whole history before each model call, in a copy of the
-messages: an image `AttachmentPart` becomes an `ImagePart` with its bytes;
-any other kind fails with `attachment.kind_not_supported` (`kind`, `name`)
+messages: an image `AttachmentPart` becomes its label then an `ImagePart`
+prepared for the model (see "Images sent to the model" below); any other
+kind fails with `attachment.kind_not_supported` (`kind`, `name`)
 until E17-9 to E17-11 give each kind its mapping; a missing blob of the new
 message fails with `attachment.not_found` (`id`). An earlier attachment whose
 blob is gone becomes, in the request only, the placeholder
@@ -313,6 +323,68 @@ blob is gone becomes, in the request only, the placeholder
 agent emits one `agent.Notice` per Send with the code
 `attachment.missing_omitted` (`names`). A provider adapter never receives an
 `AttachmentPart`, and an attachment is never dropped silently.
+
+### Images sent to the model
+
+Kleia decodes PNG, JPEG, GIF and WebP (`golang.org/x/image/webp`, pure Go).
+`Add` reads the header of an image (`imageprep.Check`, `image.DecodeConfig`)
+when it is attached: one it cannot decode is `attachment.image_unreadable`
+(`name`), one of more than `imageprep.MaxPixels` (40 MP) pixels
+`attachment.image_too_large` (`name`, `width`, `height`), before any byte is
+decoded, so a decompression bomb never is. A HEIC or HEIF photo
+(`image/heic` for `Detect`) is converted to JPEG by `Keeper.Register`, before
+its lock, through the `ports.ImageConverter` port
+(`attachment.WithImageConverter`): the blob is the JPEG, named after the
+photo with `.jpg` (`attachment.JPEGName`), so the WebView shows its
+thumbnail and every model reads it. The adapter `internal/adapters/imageconv`
+runs `/usr/bin/sips -s format jpeg` on macOS, on a private temporary copy,
+without a shell, with a timeout (30 s, `WaitDelay` 2 s), the last 4 KB of
+its error output kept in the error, and a bounded read of the result; a
+conversion that fails or times out is `attachment.conversion_failed`
+(`name`). Elsewhere `imageconv.Unavailable` fails with
+`ports.ErrConversionUnavailable` and the photo is
+`attachment.unsupported_type`. AVIF stays refused.
+
+Before each request, the agent prepares each image with
+`internal/domain/attachment/imageprep` (pure computation): `Prepare` decodes
+it (a GIF's first frame), downscales it with Catmull-Rom so its long side is
+at most `Capabilities.MaxImageSide` (Anthropic 1568, OpenAI-compatible
+servers 2048, `imageprep.DefaultMaxSide` 2048 when unknown), its aspect
+ratio kept, applies its EXIF orientation (read from a JPEG's APP1 segment
+only, by a bounded parser of our own, `imageprep.Orientation`; the EXIF of
+a PNG or a WebP is not read), and always
+re-encodes it: JPEG (quality 85) for a JPEG or an opaque WebP, PNG for a
+PNG, a GIF or a WebP with transparency. The encoders write no metadata, so
+no EXIF (location, device) reaches the model; the stored blob is never
+changed. Over `Capabilities.MaxImageBytes` (5 MB for Anthropic;
+`imageprep.DefaultMaxBytes`, 20 MB, when unknown), counted base64-encoded as
+it is sent, an opaque PNG becomes JPEG, then the JPEG quality goes down to
+55, then the sides shrink by a quarter, ten encodings at most (the image is
+scaled and oriented once per size, only re-encoded as the quality goes
+down); what still does not fit is `attachment.image_too_large`, a corrupt
+body `attachment.image_unreadable`. At most `imageprep.MaxDecodes` (2)
+images are prepared at once, process-wide. The model reads `[image: <name>]`
+(`agent.Label`) before each image, so it can refer to it, in the order the
+user attached them. A request has two image budgets: `Capabilities.MaxImages`
+(Anthropic 100) and `Capabilities.MaxRequestImageBytes`, the prepared
+images counted base64-encoded (Anthropic 24 MB, under its 32 MB per
+request; 0: none). A new message whose images alone break one is refused
+before it is added: `attachment.too_many_images` (`count`, `limit`,
+`model`) or `attachment.images_too_large` (`size`, `limit`, `model`).
+Otherwise the agent keeps, from the newest, the images within both budgets
+and replaces the older ones, label included, by
+`[image: <name> — not shown, over the model's image limit]`
+(`agent.OverLimit`), in the request copy only, and emits once per Send the
+notice `attachment.images_trimmed` (`model`, `count`, `names`): a
+conversation is never stuck, and a text-only message always goes through.
+The prepared images are kept across requests in an `agent.ImageCache`
+(least recently used out, 64 MB, keyed by blob id and limits,
+`agent.WithImageCache`; one per `session.Manager`), holding the prepared
+bytes only; a cached image is sent only while its blob is still stored
+(`Blobs.Has`). Within one Send, an image is prepared once at most, whatever
+the cache keeps. Anthropic receives an image block (base64 source with
+its media type), an OpenAI-compatible server an `image_url` part with a
+`data:<type>;base64,` URL.
 
 `ChatMessage.attachments` carries the metadata of a user turn's attachments,
 so `Open` shows them in a reopened conversation (`Turn.attachments` in the

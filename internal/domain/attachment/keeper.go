@@ -31,6 +31,8 @@ type Keeper struct {
 
 	// onDelete is told each blob deleted (the copies of the interface).
 	onDelete func(id string)
+	// converter turns HEIC photos into JPEG; nil: none.
+	converter ports.ImageConverter
 
 	mu   sync.Mutex
 	held map[string]*holding
@@ -46,12 +48,36 @@ func WithOnDelete(fn func(id string)) KeeperOption {
 	return func(k *Keeper) { k.onDelete = fn }
 }
 
-// holding is a registered attachment: refs registrations not sent yet, of
-// which claimed are in a message being sent.
+// holding is a registered attachment: its registrations, one per file the
+// user attached with these bytes, under that file's name.
 type holding struct {
-	part    ports.AttachmentPart
-	refs    int
-	claimed int
+	part ports.AttachmentPart
+	regs []*registration
+}
+
+// registration is one file attached with the bytes of a holding. claimed:
+// in a message being sent; removed: the user removed it while it was.
+type registration struct {
+	name    string
+	claimed bool
+	removed bool
+}
+
+// find returns the first registration under name that matches.
+func (h *holding) find(name string, match func(*registration) bool) int {
+	return slices.IndexFunc(h.regs, func(r *registration) bool { return r.name == name && match(r) })
+}
+
+func (h *holding) drop(i int) { h.regs = slices.Delete(h.regs, i, i+1) }
+
+func (h *holding) claimed() bool {
+	return slices.ContainsFunc(h.regs, func(r *registration) bool { return r.claimed })
+}
+
+func (h *holding) named(name string) ports.AttachmentPart {
+	p := h.part
+	p.Name = name
+	return p
 }
 
 // NewKeeper returns a Keeper; limits gives the current attachment limits
@@ -69,8 +95,13 @@ func NewKeeper(convs ports.ConversationStore, blobs ports.AttachmentStore, limit
 
 // Register checks and stores the files the user attaches (Add, the files of
 // one call together), and holds them until a message that references them is
-// saved. It returns their parts, in order.
+// saved. It returns their parts, in order. A HEIC photo is converted to
+// JPEG first (WithImageConverter).
 func (k *Keeper) Register(ctx context.Context, files ...File) ([]ports.AttachmentPart, error) {
+	files, err := k.convert(ctx, files)
+	if err != nil {
+		return nil, err
+	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	parts, err := Add(ctx, k.blobs, k.limits(), nil, files...)
@@ -83,9 +114,8 @@ func (k *Keeper) Register(ctx context.Context, files ...File) ([]ports.Attachmen
 			h = &holding{}
 			k.held[p.ID] = h
 		}
-		// The same bytes registered under another name: the latest name.
 		h.part = p
-		h.refs++
+		h.regs = append(h.regs, &registration{name: p.Name})
 	}
 	return parts, nil
 }
@@ -99,26 +129,32 @@ func (k *Keeper) Held(ids []string) []ports.AttachmentPart {
 	parts := make([]ports.AttachmentPart, 0, len(ids))
 	for _, id := range ids {
 		if h := k.held[id]; h != nil {
-			parts = append(parts, h.part)
+			parts = append(parts, h.named(h.regs[0].name))
 		}
 	}
 	return parts
 }
 
-// Unregister ends one registration of id: the user removed the attachment
-// before sending. Once no one holds it, its blob is deleted unless a saved
-// message references it; a blob in a message being sent stays held until
-// its Release. An id registered by no one is a no-op. A failure of a store
-// is returned as is.
-func (k *Keeper) Unregister(ctx context.Context, id string) error {
+// Unregister ends the first registration of id under name: the user
+// removed that file before sending. Once no one holds the bytes, their blob
+// is deleted unless a saved message references it; a registration in a
+// message being sent is marked removed and ends with its Release. An id or
+// a name registered by no one is a no-op. A failure of a store is returned
+// as is.
+func (k *Keeper) Unregister(ctx context.Context, id, name string) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	h := k.held[id]
 	if h == nil {
 		return nil
 	}
-	h.refs--
-	if h.refs > 0 || h.claimed > 0 {
+	if i := h.find(name, func(r *registration) bool { return !r.claimed }); i >= 0 {
+		h.drop(i)
+	} else if i := h.find(name, func(r *registration) bool { return !r.removed }); i >= 0 {
+		h.regs[i].removed = true
+		return nil
+	}
+	if len(h.regs) > 0 {
 		return nil
 	}
 	delete(k.held, id)
@@ -133,53 +169,72 @@ func (k *Keeper) Unregister(ctx context.Context, id string) error {
 }
 
 // Claim returns the parts of registered attachments for a message, in the
-// order of ids, and checks the message against the limits (CheckMessage).
-// An id registered by no one is attachment.not_found. The attachments stay
-// held until Release.
-func (k *Keeper) Claim(ids []string) ([]ports.AttachmentPart, error) {
+// order of refs, each under its file name, and checks the message against
+// the limits (CheckMessage). Each ref claims one registration of its id
+// under its name, so the same bytes attached as two files, or sent by two
+// messages at once, keep the name of each. An id, or a name, registered by
+// no one (or already claimed) is attachment.not_found. The attachments
+// stay held until Release.
+func (k *Keeper) Claim(refs []ports.AttachmentRef) ([]ports.AttachmentPart, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	parts := make([]ports.AttachmentPart, 0, len(ids))
-	for _, id := range ids {
-		h := k.held[id]
-		if h == nil {
-			return nil, fmt.Errorf("attachment: %w", errcode.New(errcode.AttachmentNotFound, "id", id))
+	parts := make([]ports.AttachmentPart, 0, len(refs))
+	var claimed []*registration
+	undo := func() {
+		for _, r := range claimed {
+			r.claimed = false
 		}
-		parts = append(parts, h.part)
+	}
+	for _, ref := range refs {
+		h := k.held[ref.ID]
+		i := -1
+		if h != nil {
+			i = h.find(ref.Name, func(r *registration) bool { return !r.claimed && !r.removed })
+		}
+		if i < 0 {
+			undo()
+			return nil, fmt.Errorf("attachment: %w", errcode.New(errcode.AttachmentNotFound, "id", ref.ID))
+		}
+		h.regs[i].claimed = true
+		claimed = append(claimed, h.regs[i])
+		parts = append(parts, h.named(ref.Name))
 	}
 	if err := CheckMessage(k.limits(), parts); err != nil {
+		undo()
 		return nil, err
-	}
-	for _, id := range ids {
-		k.held[id].claimed++
 	}
 	return parts, nil
 }
 
-// Release ends a Claim. saved: the message referencing the ids is saved, so
+// Release ends a Claim. saved: the message referencing refs is saved, so
 // the registrations are spent and the database holds the references;
 // otherwise (refused, not saved) they stay registered, for the user to send
-// again or remove. A blob the user removed while it was claimed
-// (Unregister) and that no one holds any more is deleted, unless a saved
-// message references it; a failure to delete it leaves it to the startup
-// sweep.
-func (k *Keeper) Release(ctx context.Context, ids []string, saved bool) {
+// again or remove. A registration the user removed while it was claimed
+// ends here; once no one holds the bytes of a message not saved, their
+// blob is deleted unless a saved message references it; a failure to
+// delete it leaves it to the startup sweep.
+func (k *Keeper) Release(ctx context.Context, refs []ports.AttachmentRef, saved bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	var abandoned []string
-	for _, id := range ids {
-		h := k.held[id]
+	for _, ref := range refs {
+		h := k.held[ref.ID]
 		if h == nil {
 			continue
 		}
-		h.claimed = max(h.claimed-1, 0)
-		if saved {
-			h.refs--
+		i := h.find(ref.Name, func(r *registration) bool { return r.claimed })
+		if i < 0 {
+			continue
 		}
-		if h.refs <= 0 && h.claimed == 0 {
-			delete(k.held, id)
+		if saved || h.regs[i].removed {
+			h.drop(i)
+		} else {
+			h.regs[i].claimed = false
+		}
+		if len(h.regs) == 0 {
+			delete(k.held, ref.ID)
 			if !saved {
-				abandoned = append(abandoned, id)
+				abandoned = append(abandoned, ref.ID)
 			}
 		}
 	}
@@ -224,7 +279,7 @@ func (k *Keeper) Discard(ctx context.Context) error {
 	}
 	var unsent []string
 	for id, h := range k.held {
-		if h.claimed == 0 {
+		if !h.claimed() {
 			delete(k.held, id)
 			if !referenced[id] {
 				unsent = append(unsent, id)

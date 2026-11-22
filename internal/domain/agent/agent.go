@@ -66,13 +66,14 @@ type Config struct {
 // Agent exécute la boucle de l'agent. Un même Agent sert plusieurs
 // conversations ; une conversation ne doit recevoir qu'un Send à la fois.
 type Agent struct {
-	llm   ports.LLM
-	tools Tools
-	cfg   Config
-	hub   *Hub
-	sum   *summary.Summarizer
-	blobs Blobs
-	now   func() time.Time
+	llm    ports.LLM
+	tools  Tools
+	cfg    Config
+	hub    *Hub
+	sum    *summary.Summarizer
+	blobs  Blobs
+	images *ImageCache
+	now    func() time.Time
 }
 
 // Option règle un Agent à sa création.
@@ -109,9 +110,14 @@ func New(llm ports.LLM, tools Tools, cfg Config, opts ...Option) (*Agent, error)
 // boucle jusqu'à la réponse du modèle, ajoutée elle aussi à l'historique.
 // attachments are the parts the user joined to the message (ImagePart,
 // AttachmentPart), in the order the user attached them: one the model cannot
-// read refuses the message with errcode.AttachmentUnsupportedByModel, and
-// one Kleia cannot give the model with errcode.AttachmentKindNotSupported or
-// errcode.AttachmentNotFound, before it is added. A message with
+// read refuses the message with errcode.AttachmentUnsupportedByModel, more
+// images than the model takes in one request with
+// errcode.AttachmentTooManyImages or errcode.AttachmentImagesTooLarge (the
+// new message alone; earlier images over the limits are left out of the
+// request, with an errcode.AttachmentImagesTrimmed notice), and
+// one Kleia cannot give the model with errcode.AttachmentKindNotSupported,
+// errcode.AttachmentNotFound, errcode.AttachmentImageTooLarge or
+// errcode.AttachmentImageUnreadable, before it is added. A message with
 // attachments may have no text.
 //
 // L'annulation de ctx interrompt l'appel au modèle ou l'outil en cours ; Send
@@ -122,7 +128,7 @@ func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string,
 		return errors.New("agent : conversation absente")
 	}
 	var usage ports.Usage
-	err := a.loop(ctx, conv, conversation.UserMessage(text, attachments...), newResolver(a.blobs), &usage)
+	err := a.loop(ctx, conv, conversation.UserMessage(text, attachments...), newResolver(a.blobs, a.llm.Capabilities(), a.cfg.Model, a.images), &usage)
 	a.hub.emit(conv.ID, Finished{Usage: usage, Err: err})
 	return err
 }
@@ -130,10 +136,15 @@ func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string,
 func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, msg ports.Message, res *resolver, usage *ports.Usage) error {
 	// The capabilities on the metadata first, then the bytes: a refused
 	// message is not added.
-	if err := checkParts(msg.Parts, a.llm.Capabilities(), a.cfg.Model); err != nil {
+	caps := a.llm.Capabilities()
+	if err := checkParts(msg.Parts, caps, a.cfg.Model); err != nil {
 		return err
 	}
-	if _, err := res.parts(ctx, msg.Parts); err != nil {
+	resolved, err := res.parts(ctx, msg.Parts)
+	if err != nil {
+		return err
+	}
+	if err := checkNewImages(resolved, caps, a.cfg.Model); err != nil {
 		return err
 	}
 	conversation.Append(conv, msg, a.now())
@@ -245,7 +256,7 @@ func (a *Agent) request(ctx context.Context, conv *ports.Conversation, res *reso
 	if err != nil {
 		return ports.Request{}, err
 	}
-	if n, ok := res.notice(); ok {
+	for _, n := range res.notices() {
 		a.hub.emit(conv.ID, n)
 	}
 	return ports.Request{

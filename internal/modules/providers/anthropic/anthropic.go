@@ -77,10 +77,15 @@ var contextWindows = map[string]int{
 }
 
 // Limits of the Messages API on images: 5 MB per image, 100 images per
-// request.
+// request; MaxImageSide is the long side Anthropic recommends (a larger
+// image is downscaled by the API, at the same token cost);
+// MaxRequestImageBytes keeps the images of a request well under the
+// 32 MB of a whole request.
 const (
-	MaxImageBytes = 5 << 20
-	MaxImages     = 100
+	MaxImageBytes        = 5 << 20
+	MaxImages            = 100
+	MaxImageSide         = 1568
+	MaxRequestImageBytes = 24 << 20
 )
 
 // ModelCapabilities renvoie les capacités d'un modèle Claude : tous les
@@ -92,8 +97,8 @@ func ModelCapabilities(model string) ports.Capabilities {
 	}
 	return ports.Capabilities{
 		Tools: true, Images: true, PDF: true,
-		MaxImageBytes: MaxImageBytes, MaxImages: MaxImages,
-		ContextWindow: window,
+		MaxImageBytes: MaxImageBytes, MaxImages: MaxImages, MaxImageSide: MaxImageSide,
+		MaxRequestImageBytes: MaxRequestImageBytes, ContextWindow: window,
 	}
 }
 

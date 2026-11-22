@@ -38,7 +38,7 @@ type AttachmentInfo struct {
 type Registrar interface {
 	Register(ctx context.Context, files ...attachment.File) ([]ports.AttachmentPart, error)
 	Held(ids []string) []ports.AttachmentPart
-	Unregister(ctx context.Context, id string) error
+	Unregister(ctx context.Context, id, name string) error
 }
 
 // pastedName names bytes the interface gave without a name, with the
@@ -203,14 +203,15 @@ func (s *ChatService) PickFiles(ctx context.Context, batch string, accepted []st
 	return s.AttachPaths(ctx, paths, accepted)
 }
 
-// RemoveAttachment frees an attachment the user removed from the composer
-// before sending: its bytes are deleted once nothing holds or references
-// them. An id registered by no one is a no-op.
-func (s *ChatService) RemoveAttachment(ctx context.Context, id string) error {
+// RemoveAttachment frees the attachment the user removed from the
+// composer before sending, by its id and its file name (the same bytes may
+// be attached as two files): its bytes are deleted once nothing holds or
+// references them. An id or a name registered by no one is a no-op.
+func (s *ChatService) RemoveAttachment(ctx context.Context, id, name string) error {
 	if s.attachments == nil {
 		return fail(errors.New("chat: no attachment registrar"))
 	}
-	if err := s.attachments.Unregister(ctx, id); err != nil {
+	if err := s.attachments.Unregister(ctx, id, name); err != nil {
 		return fail(fmt.Errorf("chat: %w", err))
 	}
 	return nil

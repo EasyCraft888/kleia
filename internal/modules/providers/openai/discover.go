@@ -63,6 +63,7 @@ func (a *Adapter) DiscoverFlavor(ctx context.Context, flavor Flavor) (ports.Capa
 		var caps ports.Capabilities
 		caps, err = p.probe(ctx)
 		if err == nil {
+			caps.MaxImageSide = MaxImageSide
 			a.discovered.Store(&caps)
 			return caps, p.flavor, nil
 		}

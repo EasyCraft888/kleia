@@ -28,8 +28,8 @@ func TestDiscoverOpenRouter(t *testing.T) {
 	}))
 	defer srv.Close()
 	for model, want := range map[string]ports.Capabilities{
-		"anthropic/claude-opus-5-5": {Tools: true, Images: true, ContextWindow: 1_000_000},
-		"meta/llama-tiny":           {Tools: false, Images: false, ContextWindow: 8192},
+		"anthropic/claude-opus-5-5": {Tools: true, Images: true, ContextWindow: 1_000_000, MaxImageSide: openai.MaxImageSide},
+		"meta/llama-tiny":           {Tools: false, Images: false, ContextWindow: 8192, MaxImageSide: openai.MaxImageSide},
 	} {
 		a, _ := openai.New(nil, openai.Config{BaseURL: srv.URL + "/api/v1", Model: model})
 		got, err := a.Discover(context.Background())
@@ -56,8 +56,8 @@ func TestDiscoverLMStudio(t *testing.T) {
 	}))
 	defer srv.Close()
 	for model, want := range map[string]ports.Capabilities{
-		"qwen3-8b":     {Tools: true, ContextWindow: 32768},
-		"gemma-vision": {Images: true, ContextWindow: 8192},
+		"qwen3-8b":     {Tools: true, ContextWindow: 32768, MaxImageSide: openai.MaxImageSide},
+		"gemma-vision": {Images: true, ContextWindow: 8192, MaxImageSide: openai.MaxImageSide},
 	} {
 		a, _ := openai.New(nil, openai.Config{BaseURL: srv.URL + "/v1", Model: model})
 		if got, err := a.Discover(context.Background()); err != nil || got != want {
@@ -104,10 +104,10 @@ func TestDiscoverAttachmentKinds(t *testing.T) {
 		kind, model string
 		want        ports.Capabilities
 	}{
-		{"ollama", "llava", ports.Capabilities{Images: true, ContextWindow: 4096}},
-		{"ollama", "llama3.2", ports.Capabilities{Tools: true, ContextWindow: 131072}},
-		{"openrouter", "google/gemini-2.5-flash", ports.Capabilities{Tools: true, Images: true, PDF: true, ContextWindow: 1048576}},
-		{"openrouter", "openai/gpt-5-mini", ports.Capabilities{Tools: true, Images: true, ContextWindow: 400000}},
+		{"ollama", "llava", ports.Capabilities{Images: true, ContextWindow: 4096, MaxImageSide: openai.MaxImageSide}},
+		{"ollama", "llama3.2", ports.Capabilities{Tools: true, ContextWindow: 131072, MaxImageSide: openai.MaxImageSide}},
+		{"openrouter", "google/gemini-2.5-flash", ports.Capabilities{Tools: true, Images: true, PDF: true, ContextWindow: 1048576, MaxImageSide: openai.MaxImageSide}},
+		{"openrouter", "openai/gpt-5-mini", ports.Capabilities{Tools: true, Images: true, ContextWindow: 400000, MaxImageSide: openai.MaxImageSide}},
 	}
 	for _, c := range cases {
 		srv := fixtureServer(t, c.kind)

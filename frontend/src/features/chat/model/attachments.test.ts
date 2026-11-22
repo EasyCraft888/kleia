@@ -167,7 +167,10 @@ describe('useAttachments', () => {
       finish(false)
       await Promise.resolve()
     })
-    expect(api.removeAttachment.mock.calls).toEqual([['i'], ['t']])
+    expect(api.removeAttachment.mock.calls).toEqual([
+      ['i', 'a.png'],
+      ['t', 'n.md'],
+    ])
     // A pick that ends after the user left is freed, never shown.
     let picked: (r: unknown[]) => void = () => undefined
     api.pickFiles.mockReturnValueOnce(
@@ -185,7 +188,7 @@ describe('useAttachments', () => {
       await Promise.resolve()
     })
     expect(result.current.chips).toHaveLength(0)
-    expect(api.removeAttachment).toHaveBeenLastCalledWith('i')
+    expect(api.removeAttachment).toHaveBeenLastCalledWith('i', 'a.png')
     unmount()
   })
 })

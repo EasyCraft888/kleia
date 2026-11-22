@@ -85,10 +85,15 @@ func (a *Adapter) Capabilities() ports.Capabilities {
 	return DefaultCapabilities()
 }
 
+// MaxImageSide is the long side an image is downscaled to for an
+// OpenAI-compatible server: what the OpenAI API keeps of an image in high
+// detail; local servers take it too.
+const MaxImageSide = 2048
+
 // DefaultCapabilities are the capabilities of a model whose server reports
 // nothing: tools, no native attachment, a window of DefaultContextWindow.
 func DefaultCapabilities() ports.Capabilities {
-	return ports.Capabilities{Tools: true, ContextWindow: DefaultContextWindow}
+	return ports.Capabilities{Tools: true, ContextWindow: DefaultContextWindow, MaxImageSide: MaxImageSide}
 }
 
 // Complete implémente ports.LLM.

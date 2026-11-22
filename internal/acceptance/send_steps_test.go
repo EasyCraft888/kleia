@@ -24,6 +24,7 @@ import (
 	"github.com/easycraft/kleia/internal/command/commandtest"
 	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/attachment"
+	"github.com/easycraft/kleia/internal/domain/attachment/imageprep"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
@@ -86,6 +87,11 @@ type sendWorld struct {
 	target    string // the id an action is on
 	actionErr error
 	stale     string // copies folder of an earlier session
+
+	// Images (E17-8).
+	provider  ports.LLM        // a real adapter serving the model; nil: llm
+	transport *replayTransport // the provider's replaying transport
+	converted []byte           // what the HEIC converter returns
 }
 
 func newSendWorld(ctx context.Context) (*sendWorld, error) {
@@ -138,7 +144,7 @@ func (w *sendWorld) services() error {
 		return nil
 	}
 	deps := session.Deps{
-		Store: w.db, Models: fixedModels{llm: w.llm}, Attachments: w.keeper, Blobs: w.blobs,
+		Store: w.db, Models: fixedModels{llm: w.model()}, Attachments: w.keeper, Blobs: w.blobs,
 		Sink: func(_ ports.ConversationID, e agent.Event) {
 			w.mu.Lock()
 			w.events = append(w.events, e)
@@ -260,7 +266,7 @@ func (w *sendWorld) ids(names ...string) ([]string, error) {
 
 // send sends through the interface's ChatService and waits for the saved
 // conversation; sendErr is the refusal at once, or the outcome of the run.
-func (w *sendWorld) send(ctx context.Context, conv ports.ConversationID, text string, ids []string) error {
+func (w *sendWorld) send(ctx context.Context, conv ports.ConversationID, text string, ids []wails.AttachmentRef) error {
 	if err := w.services(); err != nil {
 		return err
 	}
@@ -273,7 +279,8 @@ func (w *sendWorld) send(ctx context.Context, conv ports.ConversationID, text st
 	}
 	select {
 	case <-w.changed:
-	case <-time.After(2 * time.Second):
+	// Preparing a large image is slow under the race detector.
+	case <-time.After(10 * time.Second):
 		return errors.New("the request did not end")
 	}
 	w.mu.Lock()
@@ -291,7 +298,13 @@ func (w *sendWorld) sendNames(ctx context.Context, conv ports.ConversationID, te
 	if err != nil {
 		return err
 	}
-	return w.send(ctx, conv, text, ids)
+	refs := make([]wails.AttachmentRef, 0, len(ids))
+	for _, n := range names {
+		if n != "" {
+			refs = append(refs, wails.AttachmentRef{ID: w.registered[n].ID, Name: n})
+		}
+	}
+	return w.send(ctx, conv, text, refs)
 }
 
 func (w *sendWorld) blobPath(id string) string { return filepath.Join(w.dirs.Attachments, id[:2], id) }
@@ -321,7 +334,8 @@ func (w *sendWorld) lastUserParts() ([]ports.Part, error) {
 var quotedName = regexp.MustCompile(`"([^"]+)"`)
 
 // expectParts checks the parts the model received: the text if any, then
-// the images of the named files, in order.
+// the images of the named files, in order, each after its label (E17-8)
+// and prepared for the model.
 func (w *sendWorld) expectParts(text, images string) error {
 	got, err := w.lastUserParts()
 	if err != nil {
@@ -332,8 +346,11 @@ func (w *sendWorld) expectParts(text, images string) error {
 		want = append(want, ports.TextPart{Text: text})
 	}
 	for _, m := range quotedName.FindAllStringSubmatch(images, -1) {
-		mediaType, _, _ := attachment.Detect(w.contents[m[1]])
-		want = append(want, ports.ImagePart{MediaType: mediaType, Data: w.contents[m[1]]})
+		img, err := imageprep.Prepare(w.contents[m[1]], w.imageLimits())
+		if err != nil {
+			return err
+		}
+		want = append(want, ports.TextPart{Text: agent.Label(m[1])}, ports.ImagePart{MediaType: img.MediaType, Data: img.Data})
 	}
 	if fmt.Sprintf("%q", got) != fmt.Sprintf("%q", want) {
 		return fmt.Errorf("the model received %q, want %q", got, want)
@@ -541,7 +558,7 @@ func initSend(sc *godog.ScenarioContext) {
 		return nil
 	})
 	sc.Step(`^the user sends "([^"]*)" with the attachment id "([^"]+)"$`, func(ctx context.Context, text, id string) error {
-		return w.send(ctx, sendConv, text, []string{id})
+		return w.send(ctx, sendConv, text, []wails.AttachmentRef{{ID: id, Name: "photo.png"}})
 	})
 	sc.Step(`^the model receives the text "([^"]+)", then (.+)$`, func(text, images string) error {
 		return w.expectParts(text, images)
@@ -785,5 +802,6 @@ func initSend(sc *godog.ScenarioContext) {
 		return w.blobs.Delete(ctx, w.registered[name].ID)
 	})
 	pickSteps(sc, func() *sendWorld { return w })
+	imageSteps(sc, func() *sendWorld { return w })
 	threadSteps(sc, func() *sendWorld { return w })
 }

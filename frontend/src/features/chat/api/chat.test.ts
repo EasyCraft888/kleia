@@ -32,11 +32,16 @@ describe('chat api: attachments (E17-2)', () => {
     vi.clearAllMocks()
   })
 
-  it('sends the attachment ids in order, none by default', async () => {
-    await sendMessage('c1', '', ['b', 'a'])
+  it('sends the attachments in order, by id and name, none by default', async () => {
+    const refs = [
+      { id: 'b', name: 'b.png' },
+      { id: 'b', name: 'copy.png' },
+      { id: 'a', name: 'a.png' },
+    ]
+    await sendMessage('c1', '', refs)
     await sendMessage('c1', 'hi')
     expect(service.Send.mock.calls).toEqual([
-      ['c1', '', ['b', 'a']],
+      ['c1', '', refs],
       ['c1', 'hi', []],
     ])
   })
@@ -69,9 +74,9 @@ describe('chat api: the composer (E17-4)', () => {
     expect(service.PickFiles).toHaveBeenCalledWith('b1', ['a'])
   })
 
-  it('removes an attachment by id', async () => {
-    await removeAttachment('a1')
-    expect(service.RemoveAttachment).toHaveBeenCalledWith('a1')
+  it('removes an attachment by id and name', async () => {
+    await removeAttachment('a1', 'copy.png')
+    expect(service.RemoveAttachment).toHaveBeenCalledWith('a1', 'copy.png')
   })
 
   it('keeps only well-formed picking events', () => {

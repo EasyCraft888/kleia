@@ -1,8 +1,11 @@
 package wails_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,7 +22,16 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-var pngBytes = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR kleia png")
+// pngBytes is the header of a real 2×2 PNG (signature and IHDR, 33
+// bytes, under the 64-byte limit of the tests): an image attachment is
+// checked from its header when it is registered (E17-8).
+var pngBytes = func() []byte {
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewNRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		panic(err)
+	}
+	return b.Bytes()[:33]
+}()
 
 // protectedZone is Kleia's own folder in the tests of chatWithAttachments.
 var protectedZone string
@@ -445,17 +457,17 @@ func TestRemoveAttachment(t *testing.T) {
 		t.Fatalf("%+v, %v", results, err)
 	}
 	id := results[0].Attachment.ID
-	if err := svc.RemoveAttachment(ctx, id); err != nil {
+	if err := svc.RemoveAttachment(ctx, id, "photo.png"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := blobs.Get(ctx, id); !errors.Is(err, ports.ErrAttachmentNotFound) {
 		t.Errorf("the blob of a removed attachment: %v", err)
 	}
-	if err := svc.RemoveAttachment(ctx, id); err != nil {
+	if err := svc.RemoveAttachment(ctx, id, "photo.png"); err != nil {
 		t.Errorf("removed twice: %v", err)
 	}
 	bare := wails.NewChatService(nil, nil, nil, nil, nil)
-	if code, _ := sentCodeParams(t, bare.RemoveAttachment(ctx, id)); code != "internal" {
+	if code, _ := sentCodeParams(t, bare.RemoveAttachment(ctx, id, "photo.png")); code != "internal" {
 		t.Errorf("without registrar: %s", code)
 	}
 }

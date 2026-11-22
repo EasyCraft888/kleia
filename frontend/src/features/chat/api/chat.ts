@@ -3,19 +3,24 @@ import * as ChatService from '@/bindings/github.com/easycraft/kleia/internal/ada
 import type {
   AgentEvent,
   AttachmentInfo,
+  AttachmentRef,
   AttachResult,
   ChatState,
 } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import * as ModelService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice'
 
-export type { AgentEvent, AttachmentInfo, AttachResult, ChatState }
+export type { AgentEvent, AttachmentInfo, AttachmentRef, AttachResult, ChatState }
 
 export async function openChat(id: string): Promise<ChatState> {
   return ChatService.Open(id)
 }
 
-/** Sends a message with the attachments registered under `attachments`, in that order (E17-2). */
-export async function sendMessage(id: string, text: string, attachments: string[] = []): Promise<void> {
+/**
+ * Sends a message with its registered attachments, in that order (E17-2):
+ * each by its id and its file name, as the same bytes may be attached as two
+ * files (E17-8).
+ */
+export async function sendMessage(id: string, text: string, attachments: AttachmentRef[] = []): Promise<void> {
   await ChatService.Send(id, text, attachments)
 }
 
@@ -53,9 +58,12 @@ export async function saveAttachment(conversationId: string, id: string): Promis
   await ChatService.SaveAttachment(conversationId, id)
 }
 
-/** Frees an attachment removed from the composer before sending: its bytes are deleted. */
-export async function removeAttachment(id: string): Promise<void> {
-  await ChatService.RemoveAttachment(id)
+/**
+ * Frees an attachment removed from the composer before sending, by its id and
+ * its file name: its bytes are deleted once no other file holds them.
+ */
+export async function removeAttachment(id: string, name: string): Promise<void> {
+  await ChatService.RemoveAttachment(id, name)
 }
 
 /** The files picked in a `pickFiles` call, before they are registered. */

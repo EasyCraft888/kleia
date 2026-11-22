@@ -99,7 +99,13 @@
       "missing_omitted": "Some earlier attachments of this conversation are no longer stored ({{names}}): the model is told they are no longer available.",
       "open_failed": "“{{name}}” couldn’t be opened. Check that an application on this computer opens this kind of file.",
       "save_failed": "“{{name}}” couldn’t be saved there. Choose another folder, or check that it is writable.",
-      "save_protected": "Kleia can't save into its own folders. Choose another folder."
+      "save_protected": "Kleia can't save into its own folders. Choose another folder.",
+      "image_too_large": "“{{name}}” is too large an image ({{width}} × {{height}} pixels): reduce it and attach it again.",
+      "image_unreadable": "“{{name}}” can’t be read as an image: the file may be damaged.",
+      "too_many_images": "This message holds {{count}} images, more than {{model}} takes in one request ({{limit}}). Remove some to send it. Nothing was sent.",
+      "images_too_large": "The images of this message are too large together for {{model}} ({{size}}, the limit is {{limit}} per request). Remove some to send it. Nothing was sent.",
+      "images_trimmed": "{{model}} can’t take every image of this conversation in one request: the {{count}} oldest ({{names}}) reach it as their file name only.",
+      "conversion_failed": "“{{name}}” couldn’t be converted to JPEG. Convert it yourself, or attach another photo."
     }
   },
   "shell": {

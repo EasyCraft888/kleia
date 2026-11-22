@@ -26,12 +26,20 @@ func (m memBlobs) Get(_ context.Context, id string) ([]byte, error) {
 	return nil, ports.ErrAttachmentNotFound
 }
 
-// Image attachments reach the model as images with their bytes, in the
-// order the user attached them, earlier ones included; the conversation
-// keeps the attachment parts.
+func (m memBlobs) Has(_ context.Context, id string) (bool, error) {
+	if id == "broken" {
+		return false, errors.New("disk failure")
+	}
+	_, ok := m[id]
+	return ok, nil
+}
+
+// Image attachments reach the model as their label then their prepared
+// image, in the order the user attached them, earlier ones included; the
+// conversation keeps the attachment parts.
 func TestImageAttachmentsAreResolvedInOrder(t *testing.T) {
 	llm := llmtest.New(llmtest.Text("ok"), llmtest.Text("ok"))
-	blobs := memBlobs{"a": []byte("png-a"), "b": []byte("jpeg-b"), "old": []byte("old")}
+	blobs := memBlobs{"a": pngOf(t, 4, 3), "b": jpegOf(t, 5, 2), "old": pngOf(t, 2, 2)}
 	a, _ := agent.New(llm, nil, agent.Config{}, agent.WithBlobs(blobs))
 	old := ports.AttachmentPart{ID: "old", Name: "old.png", MediaType: "image/png", Kind: ports.AttachmentImage}
 	conv := &ports.Conversation{Messages: []ports.Message{
@@ -44,17 +52,14 @@ func TestImageAttachmentsAreResolvedInOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	req, _ := llm.LastRequest()
-	want := []ports.Message{
-		{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.ImagePart{MediaType: "image/png", Data: []byte("old")}}},
-		{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.TextPart{Text: "seen"}}},
-		{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{
-			ports.ImagePart{MediaType: "image/png", Data: []byte("png-a")},
-			ports.ImagePart{MediaType: "image/jpeg", Data: []byte("jpeg-b")},
-		}},
+	want := [][]string{
+		{"text [image: old.png]", "image/png 2×2"},
+		{"text seen"},
+		{"text [image: a.png]", "image/png 4×3", "text [image: b.jpg]", "image/jpeg 5×2"},
 	}
 	for i := range want {
-		if fmt.Sprint(req.Messages[i].Parts) != fmt.Sprint(want[i].Parts) {
-			t.Errorf("message %d: %v, want %v", i, req.Messages[i].Parts, want[i].Parts)
+		if got := describe(t, req.Messages[i].Parts); fmt.Sprint(got) != fmt.Sprint(want[i]) {
+			t.Errorf("message %d: %v, want %v", i, got, want[i])
 		}
 	}
 	// No text: the message has no empty text part, and keeps its attachments.
@@ -95,6 +100,16 @@ func TestAttachmentWithoutStore(t *testing.T) {
 	a, _ := agent.New(llmtest.New(llmtest.Text("ok")), nil, agent.Config{})
 	if coded, ok := errcode.As(a.Send(context.Background(), &ports.Conversation{}, "", img)); !ok || coded.Code != errcode.AttachmentNotFound {
 		t.Errorf("no store: %v", coded)
+	}
+	cache := agent.NewImageCache(agent.DefaultImageCacheBytes)
+	a, _ = agent.New(llmtest.New(llmtest.Text("ok"), llmtest.Text("ok")), nil, agent.Config{}, agent.WithBlobs(memBlobs{"x": pngOf(t, 2, 2)}), agent.WithImageCache(cache))
+	if err := a.Send(context.Background(), &ports.Conversation{}, "", img); err != nil {
+		t.Fatal(err)
+	}
+	// Cached, but without a store to tell it is still there.
+	a, _ = agent.New(llmtest.New(llmtest.Text("ok")), nil, agent.Config{}, agent.WithImageCache(cache))
+	if coded, ok := errcode.As(a.Send(context.Background(), &ports.Conversation{}, "", img)); !ok || coded.Code != errcode.AttachmentNotFound {
+		t.Errorf("cached, no store: %v", coded)
 	}
 	a, _ = agent.New(llmtest.New(llmtest.Text("ok")), nil, agent.Config{}, agent.WithBlobs(memBlobs{}))
 	img.ID = "broken"

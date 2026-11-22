@@ -9,11 +9,13 @@ package attachment
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
 
+	"github.com/easycraft/kleia/internal/domain/attachment/imageprep"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -71,6 +73,9 @@ type File struct {
 //   - a file over the per-file limit is attachment.too_large;
 //   - a content of none of the kinds Kleia takes is
 //     attachment.unsupported_type;
+//   - an image whose header Kleia cannot decode is
+//     attachment.image_unreadable, one of more than imageprep.MaxPixels
+//     pixels attachment.image_too_large (read from the header only);
 //   - more files than the limit is attachment.too_many;
 //   - a total over the per-message limit is attachment.message_too_large.
 func Add(ctx context.Context, store ports.AttachmentStore, limits ports.AttachmentLimits, accepted []ports.AttachmentPart, files ...File) ([]ports.AttachmentPart, error) {
@@ -84,6 +89,11 @@ func Add(ctx context.Context, store ports.AttachmentStore, limits ports.Attachme
 		mediaType, kind, ok := Detect(f.Data)
 		if !ok {
 			return nil, refuse(errcode.AttachmentUnsupportedType, "name", f.Name, "mediaType", mediaType)
+		}
+		if kind == ports.AttachmentImage {
+			if err := checkImage(f.Name, f.Data); err != nil {
+				return nil, err
+			}
 		}
 		parts = append(parts, ports.AttachmentPart{Name: f.Name, MediaType: mediaType, Size: size, Kind: kind})
 	}
@@ -130,6 +140,21 @@ func CheckMessage(limits ports.AttachmentLimits, parts []ports.AttachmentPart) e
 	}
 	if total > limits.MaxMessageBytes {
 		return refuse(errcode.AttachmentMessageTooLarge, "size", itoa(total), "limit", itoa(limits.MaxMessageBytes))
+	}
+	return nil
+}
+
+// checkImage reads the header of an image: a decompression bomb or a
+// corrupt file is refused at once, not when the message is sent.
+func checkImage(name string, data []byte) error {
+	_, _, err := imageprep.Check(data)
+	var tooLarge *imageprep.TooLargeError
+	switch {
+	case errors.As(err, &tooLarge):
+		return refuse(errcode.AttachmentImageTooLarge, "name", name,
+			"width", strconv.Itoa(tooLarge.Width), "height", strconv.Itoa(tooLarge.Height))
+	case err != nil:
+		return refuse(errcode.AttachmentImageUnreadable, "name", name)
 	}
 	return nil
 }

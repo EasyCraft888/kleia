@@ -53,13 +53,11 @@ func attachContent(desc string) ([]byte, error) {
 	for _, article := range []string{"the same ", "the ", "an ", "a "} {
 		desc = strings.TrimPrefix(desc, article)
 	}
+	// Images are real ones (E17-8): the agent decodes them.
+	if data, ok, err := imageContent(desc); ok {
+		return data, err
+	}
 	switch desc {
-	case "PNG image":
-		return []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR kleia png"), nil
-	case "JPEG image":
-		return []byte("\xff\xd8\xff\xe0\x00\x10JFIF kleia jpeg"), nil
-	case "WebP image":
-		return []byte("RIFF\x24\x00\x00\x00WEBPVP8 kleia webp"), nil
 	case "plain text":
 		return []byte("Meeting notes\n- budget Q3\n"), nil
 	case "Go source code":

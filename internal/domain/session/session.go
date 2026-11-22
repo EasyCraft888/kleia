@@ -60,11 +60,12 @@ type Usage interface {
 // Attachments are the attachments the user registered for a message not
 // sent yet (attachment.Keeper).
 type Attachments interface {
-	// Claim returns the registered attachments of the ids, in order, checked
-	// against the limits; an unknown id is attachment.not_found.
-	Claim(ids []string) ([]ports.AttachmentPart, error)
+	// Claim returns the registered attachments of the refs, in order, each
+	// under its file name, checked against the limits; an id or a name
+	// registered by no one is attachment.not_found.
+	Claim(refs []ports.AttachmentRef) ([]ports.AttachmentPart, error)
 	// Release ends a Claim; saved: the message referencing them is saved.
-	Release(ctx context.Context, ids []string, saved bool)
+	Release(ctx context.Context, refs []ports.AttachmentRef, saved bool)
 }
 
 // Deps are the dependencies of a Manager.
@@ -90,6 +91,8 @@ type Manager struct {
 	d       Deps
 	mu      sync.Mutex
 	running map[ports.ConversationID]context.CancelFunc
+	// images are the images prepared for the models, kept across requests.
+	images *agent.ImageCache
 }
 
 // New creates a Manager.
@@ -103,7 +106,7 @@ func New(d Deps) (*Manager, error) {
 	if d.Changed == nil {
 		d.Changed = func(ports.ConversationID) {}
 	}
-	return &Manager{d: d, running: map[ports.ConversationID]context.CancelFunc{}}, nil
+	return &Manager{d: d, running: map[ports.ConversationID]context.CancelFunc{}, images: agent.NewImageCache(agent.DefaultImageCacheBytes)}, nil
 }
 
 // TitleLength is the maximum length of a title taken from the first message.
@@ -124,13 +127,13 @@ func Title(text string, attachments ...ports.AttachmentPart) string {
 	return strings.TrimSpace(string(r[:TitleLength-1])) + "…"
 }
 
-// Start sends the user's message, with the attachments registered under
-// attachmentIDs in that order, and runs the agent in the background. A
+// Start sends the user's message, with the registered attachments of refs
+// (id and file name) in that order, and runs the agent in the background. A
 // message needs a text or at least one attachment. It returns at once; the
 // returned channel receives the outcome (nil, or an error with a code). A
 // conversation already running is refused with errcode.AgentBusy.
-func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text string, attachmentIDs ...string) (<-chan error, error) {
-	if strings.TrimSpace(text) == "" && len(attachmentIDs) == 0 {
+func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text string, refs ...ports.AttachmentRef) (<-chan error, error) {
+	if strings.TrimSpace(text) == "" && len(refs) == 0 {
 		return nil, fmt.Errorf("session : %w", errcode.New(errcode.CommandInvalidArguments))
 	}
 	conv, err := m.d.Store.Load(ctx, id)
@@ -148,14 +151,14 @@ func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text strin
 
 	// Claimed before m.mu: the Keeper's lock (a large registration) never
 	// blocks Cancel or the other conversations.
-	attachments, err := m.claim(attachmentIDs)
+	attachments, err := m.claim(refs)
 	if err != nil {
 		return nil, err
 	}
 	m.mu.Lock()
 	if _, busy := m.running[id]; busy {
 		m.mu.Unlock()
-		m.release(ctx, attachmentIDs, false)
+		m.release(ctx, refs, false)
 		return nil, fmt.Errorf("session : %w", errcode.New(errcode.AgentBusy))
 	}
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -168,7 +171,7 @@ func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text strin
 	done := make(chan error, 1)
 	go func() {
 		defer cancel()
-		err := m.run(runCtx, &conv, llm, model, text, attachmentIDs, attachments)
+		err := m.run(runCtx, &conv, llm, model, text, refs, attachments)
 		m.mu.Lock()
 		delete(m.running, id)
 		m.mu.Unlock()
@@ -179,14 +182,14 @@ func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text strin
 }
 
 // claim takes the registered attachments of a message.
-func (m *Manager) claim(ids []string) ([]ports.AttachmentPart, error) {
-	if len(ids) == 0 {
+func (m *Manager) claim(refs []ports.AttachmentRef) ([]ports.AttachmentPart, error) {
+	if len(refs) == 0 {
 		return nil, nil
 	}
 	if m.d.Attachments == nil {
-		return nil, fmt.Errorf("session : %w", errcode.New(errcode.AttachmentNotFound, "id", ids[0]))
+		return nil, fmt.Errorf("session : %w", errcode.New(errcode.AttachmentNotFound, "id", refs[0].ID))
 	}
-	parts, err := m.d.Attachments.Claim(ids)
+	parts, err := m.d.Attachments.Claim(refs)
 	if err != nil {
 		return nil, fmt.Errorf("session : %w", err)
 	}
@@ -207,7 +210,7 @@ func (m *Manager) model(conv *ports.Conversation) (Model, error) {
 	return def, nil
 }
 
-func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, text string, ids []string, attachments []ports.AttachmentPart) error {
+func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, text string, ids []ports.AttachmentRef, attachments []ports.AttachmentPart) error {
 	// What the model reads (attachments, tools) is known before the call.
 	m.d.Models.Discover(ctx, model)
 	first := len(conv.Messages)
@@ -216,7 +219,7 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 			m.d.Sink(id, e)
 		}
 	})
-	a, err := agent.New(llm, m.d.Tools, agent.Config{Model: model.Model, System: m.d.System}, agent.WithHub(hub), agent.WithBlobs(m.d.Blobs))
+	a, err := agent.New(llm, m.d.Tools, agent.Config{Model: model.Model, System: m.d.System}, agent.WithHub(hub), agent.WithBlobs(m.d.Blobs), agent.WithImageCache(m.images))
 	if err != nil {
 		m.release(ctx, ids, false)
 		return fmt.Errorf("session : %w", err)
@@ -258,7 +261,7 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	return sendErr
 }
 
-func (m *Manager) release(ctx context.Context, ids []string, saved bool) {
+func (m *Manager) release(ctx context.Context, ids []ports.AttachmentRef, saved bool) {
 	if len(ids) > 0 && m.d.Attachments != nil {
 		// Released even when the request was cancelled.
 		m.d.Attachments.Release(context.WithoutCancel(ctx), ids, saved)

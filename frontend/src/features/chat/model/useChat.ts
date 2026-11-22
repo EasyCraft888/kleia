@@ -128,7 +128,7 @@ export function useChat(
           sendMessage(
             id,
             text,
-            attachments.map((a) => a.id),
+            attachments.map((a) => ({ id: a.id, name: a.name })),
           ),
         )
         .then(

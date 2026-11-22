@@ -109,6 +109,7 @@ type ParamFormat = 'bytes' | 'attachmentKind'
 const PARAM_FORMATS: Readonly<Record<string, Readonly<Record<string, ParamFormat>>>> = {
   'attachment.too_large': { size: 'bytes', limit: 'bytes' },
   'attachment.message_too_large': { size: 'bytes', limit: 'bytes' },
+  'attachment.images_too_large': { size: 'bytes', limit: 'bytes' },
   'attachment.kind_not_supported': { kind: 'attachmentKind' },
   'attachment.unsupported_by_model': { kind: 'attachmentKind' },
 }

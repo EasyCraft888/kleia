@@ -229,8 +229,14 @@ type Capabilities struct {
 	// MaxImageBytes is the size limit of one image, in bytes; zero: unknown.
 	MaxImageBytes int64
 	// MaxImages is the number of images one request may hold; zero: unknown.
-	MaxImages     int
-	ContextWindow int
+	MaxImages int
+	// MaxImageSide is the long side, in pixels, an image is downscaled to
+	// before it is sent; zero: unknown (the agent's default applies).
+	MaxImageSide int
+	// MaxRequestImageBytes is the size all the images of one request may
+	// add up to, counted base64-encoded; zero: no budget.
+	MaxRequestImageBytes int64
+	ContextWindow        int
 }
 
 // Reads tells whether the model reads an attachment kind natively. Only

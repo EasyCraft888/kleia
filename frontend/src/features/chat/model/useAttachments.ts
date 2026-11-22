@@ -24,7 +24,7 @@ export interface Attachments {
 function free(attachments: readonly Attachment[]): void {
   for (const a of attachments) {
     // Best effort: a registration left behind is deleted when Kleia quits.
-    removeAttachment(a.id).catch(() => undefined)
+    removeAttachment(a.id, a.name).catch(() => undefined)
   }
 }
 
@@ -109,7 +109,7 @@ export function useAttachments(scope: unknown): Attachments {
     const chip = chipsRef.current.find((c) => c.key === key)
     setChips((previous) => previous.filter((c) => c.key !== key))
     if (chip?.state === 'ready') {
-      removeAttachment(chip.attachment.id).catch(setFailure)
+      removeAttachment(chip.attachment.id, chip.attachment.name).catch(setFailure)
     }
   }, [])
 

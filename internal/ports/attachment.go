@@ -34,6 +34,14 @@ type StoredBlob struct {
 // ErrAttachmentNotFound reports an unknown attachment id.
 var ErrAttachmentNotFound = errors.New("attachment not found")
 
+// AttachmentRef names one attachment of a message to send: the id of its
+// bytes and the name of the file the user attached. The same bytes
+// attached as two files are two refs with one id.
+type AttachmentRef struct {
+	ID   string
+	Name string
+}
+
 // AttachmentLimits are the limits on attachments, in the settings. A zero
 // field takes its default value.
 type AttachmentLimits struct {
@@ -41,3 +49,13 @@ type AttachmentLimits struct {
 	MaxCount        int   // per message
 	MaxMessageBytes int64 // all the files of a message together
 }
+
+// ImageConverter turns a photo of a format Kleia does not decode (HEIC,
+// HEIF) into a JPEG, where the platform has a converter (sips on macOS).
+// ToJPEG fails with ErrConversionUnavailable on a platform without one.
+type ImageConverter interface {
+	ToJPEG(ctx context.Context, data []byte) ([]byte, error)
+}
+
+// ErrConversionUnavailable reports a platform with no image converter.
+var ErrConversionUnavailable = errors.New("image conversion unavailable on this platform")

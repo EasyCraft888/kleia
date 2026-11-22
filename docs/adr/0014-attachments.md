@@ -85,6 +85,26 @@ earlier attachment whose blob is gone is not dropped either: the model reads
 a placeholder naming it (`[attachment: <name> — no longer available]`) and
 the user is told once per message (`attachment.missing_omitted`).
 
+**Images are prepared for the model, never sent as stored.** Before each
+request an image is decoded, downscaled to the provider's long side and
+byte limits (on `ports.Capabilities`, filled by each adapter) with its
+aspect ratio kept, its EXIF orientation applied, and re-encoded: the bytes
+sent carry no metadata (location, device), and the stored original is
+unchanged. The model reads the file name before each image. A new message
+whose images alone break the model's limits per request (count, or bytes
+once prepared) is refused with a code; otherwise the oldest earlier images
+over them are left out of the request, each replaced by a placeholder
+naming it, and the user is told once: a conversation is never stuck by its
+history, and the stored conversation keeps every image. The processing is pure Go in the domain (stdlib decoders and
+`golang.org/x/image` for WebP and scaling, no cgo), with an EXIF orientation
+parser of our own rather than a dependency. An image of more than 40 MP is
+refused from its header when it is attached. A HEIC/HEIF photo, which no
+pure-Go decoder reads reliably, is converted to JPEG when it is attached,
+where the platform has a converter (`sips` on macOS, behind
+`ports.ImageConverter`), and stored as that JPEG so every view and model
+reads it; elsewhere it is refused, and a conversion that fails has its own
+code.
+
 **A blob is held from its registration to the save of its message.** One
 lock in the domain (`attachment.Keeper`) covers registering a blob until the
 message that references it is saved, and deleting a conversation until its
