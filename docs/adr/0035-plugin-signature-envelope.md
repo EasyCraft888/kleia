@@ -6,7 +6,7 @@
 ## Context
 
 [ADR 0033](0033-plugin-archive.md) fixes the zip a plugin is distributed
-as. [ADR 0003](0003-plugins-wasm.md) says a published archive carries a
+as. [ADR 0003](0003-wasm-plugins.md) says a published archive carries a
 signature. Install has to tell a plugin built on this machine from a
 plugin someone else signed, and it has to do that before the module is
 started. The private key that signs local plugins must not land in

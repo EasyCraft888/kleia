@@ -29,7 +29,7 @@ conversation is highlighted.
   messages are searched. Choose a result to open it.
 - **Pin, rename**: hover a conversation and open its **…** menu.
 - A shield icon next to a title means the conversation contains external
-  content (see [External content](contenu-externe.md)).
+  content (see [External content](external-content.md)).
 
 ## Writing to the assistant
 
@@ -298,7 +298,7 @@ When a tool brings external content into a conversation (an email, a web
 page), a banner appears under the conversation header: from then on, every
 action asks for your validation. The banner stays, even when you reopen the
 conversation. Its **Sources** link opens
-[External content](contenu-externe.md).
+[External content](external-content.md).
 
 ## Model and usage
 

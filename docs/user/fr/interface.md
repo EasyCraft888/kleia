@@ -1,0 +1,451 @@
+# La fenêtre
+
+La fenêtre de Kleia a trois colonnes.
+
+- **La barre latérale**, à gauche : la cloche de notifications, le bouton pour
+  démarrer une nouvelle conversation, le champ de recherche, vos
+  conversations, les modules (Tâches, Notes, Emails, Fichiers, Recherche web),
+  vos plugins, et en bas Coûts, Réglages et Aide.
+- **La conversation**, au centre : ce que vous écrivez à l'assistante et ses
+  réponses.
+- **Le panneau latéral**, à droite : le module (par exemple vos
+  [tâches](tasks.md#le-panneau-des-taches) ou vos
+  [notes](notes.md#le-panneau-des-notes)) ou l'aide que vous avez ouverte.
+  Faites glisser son bord gauche pour le redimensionner ; fermez-le avec la
+  croix de son en-tête et rouvrez-le avec le bouton « Panneau latéral » de
+  l'en-tête de la conversation. Il ne recouvre jamais la conversation.
+
+La fenêtre suit le thème clair ou sombre de votre système, et sa langue (voir
+[Configuration](configuration.md#langue-de-l-interface)).
+
+## Conversations
+
+La barre latérale liste vos conversations : **Épinglées** d'abord, puis
+**Récentes**, avec l'heure du dernier message (ou le jour : hier, lun…). La
+conversation ouverte est mise en évidence.
+
+- **Nouvelle conversation** : le bouton **+** en haut de la barre latérale.
+- **Recherche** : cliquez sur « Rechercher » ou appuyez sur ⌘K (Ctrl+K) et
+  saisissez votre recherche ; les titres et les messages sont parcourus.
+  Choisissez un résultat pour l'ouvrir.
+- **Épingler, renommer** : survolez une conversation et ouvrez son menu **…**.
+- Une icône de bouclier à côté d'un titre signifie que la conversation contient
+  du contenu externe (voir [Contenu externe](external-content.md)).
+
+## Écrire à l'assistante
+
+Écrivez dans le champ en bas de la conversation et appuyez sur Entrée
+(Maj+Entrée pour un retour à la ligne). Si aucune conversation n'est ouverte,
+une est créée ; son titre est la première ligne de votre message. La réponse
+s'affiche au fur et à mesure qu'elle est écrite.
+
+Pour joindre des fichiers, cliquez sur le bouton trombone (**Joindre des
+fichiers**) sous le champ, ou atteignez-le avec Tab et appuyez sur Entrée : la
+boîte de dialogue de fichiers de votre système s'ouvre, et vous pouvez choisir
+plusieurs fichiers à la fois. Chaque fichier apparaît au-dessus du champ sous
+forme de pastille, avec une vignette pour une image ou une icône pour son type,
+son nom et sa taille. Une pastille affiche un indicateur de chargement pendant
+que Kleia copie le fichier. Un fichier que Kleia refuse (un type non pris en
+charge, un fichier au-delà d'une limite, trop de fichiers pour un seul
+message : voir
+[Limites des pièces jointes](configuration.md#limites-des-pieces-jointes))
+indique pourquoi sur sa propre pastille ; les autres fichiers restent joints.
+**Retirer** (la croix d'une pastille) enlève un fichier du message avant que
+vous l'envoyiez.
+
+Vous pouvez aussi faire glisser des fichiers depuis le Finder, l'Explorateur ou
+votre gestionnaire de fichiers vers la fenêtre de Kleia pendant qu'une
+conversation est affichée : un cadre en pointillés indique **Déposez les
+fichiers pour les joindre** au-dessus de la conversation, et les fichiers que
+vous déposez rejoignent le champ sous forme de pastilles, exactement comme si
+vous les aviez choisis, avec les mêmes limites et les mêmes refus. Un dossier
+est refusé avec un message ; déposez plutôt les fichiers qu'il contient.
+Déposer n'envoie jamais rien, même pendant que l'assistante répond : les
+fichiers attendent dans le champ jusqu'à ce que vous envoyiez votre prochain
+message. Dans une conversation vide, la conversation est créée à l'envoi. Faire
+glisser du texte ou un lien à l'intérieur de Kleia n'affiche aucun cadre, et
+déposer des fichiers sur un autre écran, comme les réglages, ne fait rien.
+
+Vous pouvez aussi coller dans le champ (Cmd+V sur macOS, Ctrl+V ailleurs, ou
+**Coller** dans le menu Édition) :
+
+- une image du presse-papiers, une capture d'écran par exemple, est jointe sous
+  forme de PNG nommé d'après l'heure à laquelle vous collez, « Image collée
+  14:05.png » ; plusieurs images collées en même temps sont numérotées, « Image
+  collée 14:05 (2).png » ;
+- les fichiers que vous avez copiés dans le Finder, l'Explorateur ou votre
+  gestionnaire de fichiers sont joints sous leurs noms, avec les mêmes limites
+  et les mêmes refus que les fichiers que vous choisissez ;
+- un texte de plus de 5 000 caractères (le réglage `paste_text_chars` des
+  [Limites des pièces jointes](configuration.md#limites-des-pieces-jointes))
+  est joint sous forme du fichier texte « Texte collé.txt » au lieu de remplir
+  le champ. Sa pastille a un bouton **Coller comme texte** qui retire le
+  fichier et saisit le texte dans le champ, là où se trouvait le curseur (à la
+  fin si vous ne l'avez jamais placé). Un texte plus court se colle dans le
+  champ comme d'habitude.
+
+Quand vous collez une image avec du texte, l'image est jointe et le texte suit
+la même règle. Les cellules copiées depuis un tableur, ou le texte copié depuis
+un document (Numbers, Excel, Word, Pages…), se collent sous forme de texte,
+sans l'image d'eux-mêmes que ces applications ajoutent. Les fichiers collés
+affichent immédiatement un indicateur de chargement et **Envoyer** les attend ;
+un fichier au-delà de la limite par fichier est refusé sans être lu. Le texte
+que Kleia saisit pour vous (le texte à côté d'une image collée, **Coller comme
+texte**) peut être annulé avec Cmd+Z (Ctrl+Z). Deux fichiers d'un même message
+ne portent jamais le même nom : un second texte collé s'appelle « Texte collé
+(2).txt ». Kleia ne lit le presse-papiers que lorsque vous collez : elle ne le
+consulte jamais d'elle-même.
+
+Kleia accepte les images PNG, JPEG, WebP et GIF (seule la première image d'un
+GIF animé est envoyée). Sur macOS, une photo HEIC ou HEIF (une photo d'iPhone,
+par exemple) est convertie en JPEG quand vous la joignez, et nommée avec
+`.jpg` ; sur les autres systèmes, elle est refusée. Une image si grande que
+Kleia ne peut pas l'ouvrir en toute sécurité (plus de 40 millions de pixels)
+est refusée quand vous la joignez. Avant qu'une image parte vers le modèle,
+Kleia la remet à l'endroit, la réduit à la taille que le modèle accepte, et
+supprime ses métadonnées (le lieu de la prise de vue, l'appareil) : le modèle
+ne les reçoit jamais, et le fichier que vous avez joint reste tel qu'il était.
+Le modèle voit chaque image après son nom de fichier, ce qui vous permet de
+parler de « vacances.jpg ». Un message qui contient plus d'images que le modèle
+n'en accepte à la fois, ou des images trop volumineuses ensemble, est refusé, et
+rien n'est envoyé. Quand une longue conversation contient plus d'images que le
+modèle n'en accepte dans une requête, les plus anciennes lui parviennent
+sous forme de nom de fichier seulement, et un avis dans le fil indique
+lesquelles.
+
+Kleia accepte aussi les fichiers de texte, de code et de données : texte brut,
+Markdown, code source, CSV et TSV, JSON, YAML, XML, HTML (envoyé sous forme de
+source, jamais affiché comme une page) et journaux, y compris colorés, en
+UTF-8, UTF-16 ou Windows-1252. Tous les modèles les lisent, y compris les
+modèles locaux : le modèle reçoit le contenu du fichier, marqué de son nom.
+Leur pastille et leur carte affichent leur nombre de lignes. Un fichier qui
+contient des données binaires au lieu de texte est refusé quand vous le
+joignez.
+
+Kleia accepte aussi les documents PDF. Leur pastille et leur carte affichent
+leur nombre de pages. Un modèle qui lit lui-même les PDF (Claude, et les
+modèles d'autres fournisseurs qui indiquent le faire, voir
+[Images et documents PDF lus par un modèle](configuration.md#images-et-documents-pdf-lus-par-un-modele))
+reçoit le document. Tout autre modèle, y compris les modèles locaux, reçoit son
+texte, que Kleia extrait sur votre ordinateur, page par page, chaque page étant
+marquée de son numéro ; une page sans texte (une page numérisée) est marquée
+comme telle. Un PDF constitué uniquement de pages numérisées n'a aucun texte à
+extraire : sa pastille avertit « Ce PDF ne contient pas de texte
+sélectionnable » tant que le modèle choisi ne lit pas les PDF, et **Envoyer**
+reste désactivé jusqu'à ce que vous le retiriez ou choisissiez un modèle qui
+lit les PDF (la lecture du texte des numérisations est prévue). Un PDF protégé
+par un mot de passe est refusé quand vous le joignez, de même qu'un PDF de plus
+de pages que la limite des
+[Limites des pièces jointes](configuration.md#limites-des-pieces-jointes).
+Quand une conversation contient plus de pages PDF que le modèle n'en lit dans
+une requête, les PDF les plus anciens lui parviennent sous forme de texte
+extrait, et un avis dans le fil indique lesquels.
+
+Kleia accepte aussi les documents bureautiques : Word (.docx), Excel (.xlsx),
+PowerPoint (.pptx) et leurs équivalents OpenDocument (.odt, .ods, .odp). Aucune
+suite bureautique n'est nécessaire : Kleia en extrait le texte sur votre
+ordinateur, et tous les modèles, y compris les modèles locaux, le reçoivent,
+marqué du nom du fichier. Un document conserve ses titres, ses listes et ses
+tableaux ; un classeur devient un tableau par feuille, sous le nom de la
+feuille, contenant les valeurs que vous voyez, pas les formules ; une
+présentation devient une section par diapositive, avec son titre, son texte et
+ses notes de l'orateur. Les images et les objets incorporés ne sont pas lus, et
+rien dans un document ne s'exécute jamais : les fichiers contenant des macros
+(.docm, .xlsm, .pptm, et les fichiers OpenDocument contenant des macros) sont
+refusés. Une feuille plus longue que la limite de lignes des
+[Limites des pièces jointes](configuration.md#limites-des-pieces-jointes)
+parvient au modèle tronquée, avec sa ligne d'en-tête et ses premières lignes
+conservées ; la pastille et la carte l'indiquent, par exemple « Feuille
+« Ventes » : le modèle en lit les 1 000 premières lignes sur 5 000 ». Une
+feuille trop grande pour être lue (plus d'environ un demi-million de cellules,
+par exemple 40 000 lignes de 15 colonnes) est refusée quand vous la joignez.
+Les anciens formats (.doc, .xls, .ppt) sont refusés quand vous les joignez :
+ouvrez le fichier dans son application, enregistrez-le en .docx, .xlsx ou
+.pptx, et joignez la nouvelle copie. Il en va de même d'un document protégé par
+un mot de passe, ou que Kleia ne peut pas lire.
+
+Kleia accepte aussi les enregistrements audio et les vidéos : MP3, M4A, WAV,
+OGG, FLAC, WebM, MP4 et MOV. Aucun modèle ne reçoit le son : Kleia le
+transcrit sur votre ordinateur, et le modèle reçoit la transcription, marquée
+du nom du fichier, une ligne par séquence de parole, chacune précédée de son
+horodatage (« [00:02:05] Commençons »). D'une vidéo, seul le son est transcrit.
+La transcription démarre dès que vous joignez le fichier : sa pastille affiche
+sa progression (« Transcription… 40 % ») et un bouton **Annuler**, puis la
+durée du fichier (« 3:05 ») une fois terminée. **Envoyer** attend que chaque
+enregistrement et chaque vidéo soit transcrit, ou retiré. Une transcription qui
+s'arrête garde sa pastille, avec la raison : un fichier plus long que la limite
+de durée des
+[Limites des pièces jointes](configuration.md#limites-des-pieces-jointes) (60
+minutes par défaut), un fichier dont le son ne peut pas être lu (un fichier
+endommagé, une vidéo sans son), une langue que le modèle vocal ne connaît pas.
+**Réessayer** est là quand un nouvel essai peut aider : après **Annuler**, ou
+quand la transcription n'a pas pu s'exécuter sur cet ordinateur. La première
+fois, le modèle vocal n'est pas encore sur votre ordinateur : la pastille
+propose **Télécharger le modèle vocal**, avec la taille restant à télécharger
+(« 466 Mo »). Rien n'est téléchargé tant que vous ne le choisissez pas ; le
+téléchargement affiche sa progression et un bouton **Annuler** sur chaque
+pastille qui l'attend, et leurs transcriptions démarrent une fois qu'il est
+terminé (voir [Transcription](configuration.md#transcription) pour la langue et
+la taille du modèle). La transcription est conservée avec la conversation : la
+rouvrir, ou joindre de nouveau le même fichier, ne la retranscrit jamais. La
+carte d'un enregistrement ou d'une vidéo envoyé affiche sa durée et un bouton
+**Afficher la transcription**, qui ouvre la transcription, ligne par ligne, en
+lecture seule. Une transcription est un texte comme les autres : trop longue
+pour être envoyée en entier, vous choisissez ce qu'il faut envoyer, comme
+ci-dessous.
+
+Un fichier texte trop long pour être envoyé en entier (au-delà de la limite de
+texte des
+[Limites des pièces jointes](configuration.md#limites-des-pieces-jointes), ou
+au-delà de ce que le modèle choisi peut lire à la fois), le texte d'un PDF trop
+long pour un modèle qui ne lit pas les PDF, ou le texte d'un document
+bureautique trop long, indique « Trop long pour être envoyé en entier » sur sa
+pastille, et **Envoyer** attend que vous choisissiez, avec les boutons de la
+pastille :
+
+- **Envoyer tronqué** envoie le début du fichier, coupé à la fin d'une ligne,
+  et le modèle est informé que le reste manque. La pastille, puis la carte du
+  message envoyé, l'indiquent, par exemple « Tronqué à 2 000 lignes ».
+- **Résumer** fait résumer le fichier, partie par partie, par votre modèle
+  local quand il y en a un de configuré, sinon par le modèle choisi. La
+  pastille affiche d'abord une estimation : le modèle et son fournisseur,
+  environ combien de tokens en entrée, et le coût pour un modèle payant (« coût
+  inconnu » pour un modèle absent de la grille tarifaire) ; choisissez de
+  nouveau **Résumer** pour confirmer, ou **Retour**. Si votre modèle local
+  échoue, la pastille propose **Résumer avec** le modèle de la conversation,
+  avec sa propre estimation à confirmer : Kleia ne change jamais de modèle sans
+  vous demander. Pendant que le résumé est en cours, la pastille affiche sa
+  progression (« Résumé en cours… 3/8 ») et un bouton **Annuler**. Une fois
+  terminé, la pastille indique « Résumé » ; le modèle reçoit le résumé, marqué
+  comme tel, et la carte du message envoyé indique « Résumé ». Le résumé est
+  conservé avec la conversation : la rouvrir, ou joindre de nouveau le même
+  fichier, ne le résume jamais de nouveau. Un résumé encore en cours quand vous
+  retirez le fichier ou ouvrez une autre conversation est annulé. Son coût
+  apparaît dans [Coûts](#couts) comme n'importe quelle autre requête.
+- **Retirer** enlève le fichier du message.
+
+Vous pouvez envoyer des pièces jointes sans aucun texte. Envoyer vide les
+pastilles ; si le message ne peut pas être envoyé, elles restent, pour que vous
+puissiez réessayer ou les retirer. Les pièces jointes appartiennent à la
+conversation dans laquelle vous écrivez : ouvrir une autre conversation ou les
+réglages les retire. Une pastille peut vous avertir à la place : « Ce modèle ne
+lit pas les images » quand le modèle choisi ne voit pas les images, ou « Ce PDF
+ne contient pas de texte sélectionnable » pour un PDF numérisé et un modèle qui
+ne lit que le texte des PDF. **Envoyer** reste désactivé jusqu'à ce que vous
+retiriez ce fichier ou choisissiez un autre modèle.
+
+Avant d'envoyer, Kleia estime ce que pèsera le message avec le modèle choisi.
+Chaque pastille affiche les tokens de son fichier, par exemple « ≈ 1 200
+tokens », et la barre sous le champ affiche le total du message, avec son coût
+estimé pour un modèle payant : « ≈ 3 400 tokens · ≈ 0,01 $ » (« < 0,01 $ » en
+dessous d'un centime). L'estimation suit le message au fur et à mesure que vous
+l'écrivez, les fichiers que vous joignez ou retirez, votre choix sur un fichier
+trop long pour être envoyé en entier, et le modèle que vous choisissez. Elle
+est approximative : une image compte selon la règle du fournisseur du modèle
+sur sa taille une fois réduite pour le modèle, un texte ou le texte d'un
+document selon sa longueur (ou la longueur de son résumé ou de la partie
+envoyée), un PDF que le modèle lit lui-même selon ses pages. Le coût est le
+coût en entrée de ce seul message : la conversation envoyée avec lui et la
+réponse sont facturées aussi. Un modèle local, ou un modèle absent de la grille
+tarifaire, n'affiche aucun coût. La consommation sous chaque réponse donne
+toujours les décomptes réels du fournisseur. Quand le message et la
+conversation risquent de ne pas tenir dans ce que le modèle peut lire à la fois
+(sa fenêtre de contexte), un avertissement indique « Ce message risque de
+dépasser la fenêtre de contexte du modèle » ; vous pouvez tout de même
+l'envoyer.
+
+Une fois envoyé, un message affiche ses pièces jointes au-dessus de son texte.
+Les images apparaissent sous forme de vignettes : cliquez sur l'une (ou
+atteignez-la avec Tab et appuyez sur Entrée) pour voir l'image entière, avec
+son nom ; **Image précédente** et **Image suivante**, ou les flèches gauche et
+droite, parcourent les images du même message, et Échap ferme la vue sans
+arrêter l'assistante. Les autres fichiers apparaissent sous forme de cartes,
+avec l'icône de leur type, leur nom, leur taille, et leur nombre de pages, de
+lignes ou leur durée quand Kleia les connaît. **Ouvrir** ouvre une copie du
+fichier, sous son nom d'origine, dans l'application que votre système utilise
+pour ce type de fichier ; les copies sont supprimées quand vous quittez Kleia.
+Quand le nom d'un fichier ne correspond pas à son contenu (un fichier texte
+nommé `run.command`, par exemple), Kleia ajoute la bonne extension
+(`run.command.txt`), si bien qu'ouvrir un fichier ne l'exécute jamais comme un
+programme. **Enregistrer sous…** demande où enregistrer le fichier, avec son
+nom d'origine proposé ; Kleia n'enregistre jamais dans ses propres dossiers.
+Les pièces jointes sont affichées de nouveau quand vous rouvrez la
+conversation ; celle dont Kleia n'a plus le fichier indique « Fichier
+indisponible », et ne peut être ni ouverte ni enregistrée.
+
+Pendant que l'assistante travaille, la barre sous le champ affiche son étape
+en cours (par exemple « Étape 2 · rédaction ») et un bouton **Arrêter** :
+cliquez dessus ou appuyez sur Échap pour arrêter immédiatement. Ce qui était
+déjà écrit est conservé.
+
+Vous pouvez dicter au lieu de taper : cliquez sur le bouton microphone
+(**Dicter**) sous le champ, à côté du trombone. La zone de saisie affiche
+« Enregistrement » et le temps écoulé, par exemple « 0:07 », avec son propre
+bouton **Arrêter** (**Arrêter la dictée**, distinct de celui de l'assistante).
+Cliquez sur **Arrêter** : Kleia transcrit sur votre ordinateur ce que vous avez
+dit et le saisit dans le champ là où se trouvait le curseur, à la place du
+texte que vous aviez sélectionné, après une espace si nécessaire. Rien n'est
+envoyé : relisez, modifiez, puis envoyez comme n'importe quel message, ou
+annulez avec Cmd+Z (Ctrl+Z). Appuyez sur Échap pour annuler une dictée, pendant
+que vous parlez ou pendant que Kleia la transcrit : rien n'est saisi, et
+l'assistante continue de répondre ; un second Échap arrête l'assistante. Vous
+pouvez dicter pendant que l'assistante répond, une dictée à la fois. Une dictée
+dure au plus autant qu'un enregistrement peut durer (`max_audio_minutes`, 60
+minutes par défaut, voir
+[Limites des pièces jointes](configuration.md#limites-des-pieces-jointes)) :
+à la limite, l'enregistrement s'arrête de lui-même, est transcrit, et la zone
+de saisie indique « Dictée arrêtée à la limite de 60 minutes ». Quand rien n'a
+été dit, la zone de saisie indique « Aucune parole n'a été entendue » et ne
+saisit rien. Ouvrir une autre conversation annule une dictée.
+L'enregistrement ne quitte jamais votre ordinateur et est supprimé une fois
+transcrit ; Kleia n'utilise le microphone que pendant que vous dictez.
+
+La première fois, votre système demande si Kleia peut utiliser le microphone.
+Si vous avez refusé, la zone de saisie indique où l'autoriser : sur macOS, dans
+Réglages Système → Confidentialité et sécurité → Micro, activez Kleia ; sur
+Windows, dans Paramètres → Confidentialité et sécurité → Microphone, autorisez
+les applications de bureau à l'utiliser ; sur Linux, dans les réglages de son
+ou de confidentialité de votre bureau. Cliquez ensuite de nouveau sur
+**Dicter**. Sans microphone, ou avec un microphone qu'une autre application
+utilise, la zone de saisie le dit. La première fois que vous dictez, le modèle
+vocal peut ne pas encore être sur votre ordinateur : au lieu d'enregistrer, la
+zone de saisie propose **Télécharger le modèle vocal**, avec sa taille, puis
+affiche la progression du téléchargement ; une fois terminé, cliquez de nouveau
+sur **Dicter** (voir [Transcription](configuration.md#transcription)).
+
+## Notifications
+
+La cloche en haut de la barre latérale indique combien d'actions attendent votre
+validation. Cliquez dessus pour ouvrir le centre de notifications : les
+validations en attente (**Examiner** ouvre la conversation), les alertes de
+budget (**Voir les coûts**), et les autres nouvelles. Filtrez sur
+**Validations**, ou **Tout marquer comme lu**.
+
+Quand Kleia est en arrière-plan, une notification système vous indique qu'une
+action attend ; elle n'affiche jamais le contenu de l'action. Cliquez dessus
+pour revenir à la conversation. Les notifications système peuvent être
+désactivées dans la configuration (`notifications: { native: false }`).
+
+## Bandeau de contenu externe
+
+Quand un outil apporte du contenu externe dans une conversation (un email, une
+page web), un bandeau apparaît sous l'en-tête de la conversation : dès lors,
+chaque action demande votre validation. Le bandeau reste, même quand vous
+rouvrez la conversation. Son lien **Sources** ouvre
+[Contenu externe](external-content.md).
+
+## Modèle et consommation
+
+L'en-tête de la conversation affiche le modèle que la conversation utilise,
+toujours avec l'endroit où il s'exécute : **Distant** (la requête quitte votre
+ordinateur) ou **Local · LM Studio** (elle reste sur votre machine ou votre
+réseau local). Cliquez dessus pour choisir un autre modèle, regroupé par
+fournisseur ; le message suivant l'utilise. Une nouvelle conversation démarre
+avec le modèle par défaut de la [configuration](configuration.md). Si la
+conversation contient des images et que vous passez à un modèle qui ne lit pas
+les images, un avis dans le fil vous indique une fois que ce modèle ne reçoit
+que les noms de fichier des images précédentes.
+
+À droite, la consommation de la conversation : tokens et coût, dans la devise
+de votre budget (l'euro par défaut). Un modèle local ne coûte rien ; un modèle
+absent de la grille tarifaire affiche « coût inconnu ».
+
+Sous chaque réponse, une ligne discrète indique ce qu'elle a coûté : tokens en
+entrée → en sortie et le montant, par exemple « 1 240 → 380 tokens · 0,02 € ».
+Quand l'assistante a appelé le modèle plusieurs fois pour une réponse (pour
+utiliser des outils), la ligne affiche la somme ; cliquez sur « 2 appels au
+modèle » pour voir chaque appel. Le coût est celui calculé au moment où la
+réponse a été écrite : modifier la grille tarifaire plus tard ne le change pas.
+Les réponses écrites avant cette version n'affichent aucune ligne de coût.
+
+## Coûts
+
+**Coûts**, en bas de la barre latérale, affiche à côté le montant dépensé ce
+mois-ci. Cliquez dessus (ou sur **Voir les coûts** dans une alerte de budget)
+pour ouvrir les coûts dans le panneau latéral, sur le mois en cours. Les
+flèches à côté du mois vont au mois précédent ou suivant ; vous ne pouvez pas
+dépasser le mois en cours.
+
+Pour le mois, le panneau affiche :
+
+- **le total** : coût et tokens de chaque appel au modèle ;
+- **le budget**, sur le mois en cours uniquement, quand il est presque atteint
+  (80 % ou plus) ou dépassé, par exemple « 80 % du budget mensuel atteint —
+  16,00 € sur 20,00 € ». Un mois passé n'affiche aucune ligne de budget ;
+- **une barre par jour**, celle d'aujourd'hui dans la couleur d'accent ;
+- **le total de chaque fournisseur** ;
+- **une ligne par conversation**, la plus chère d'abord : son titre, le modèle
+  qui a coûté le plus et son fournisseur, « +2 » quand elle a utilisé deux
+  autres modèles, ses tokens et son coût. Une conversation qui n'existe plus est
+  affichée comme « Conversation supprimée ». Les coûts affichés sous ses
+  réponses s'additionnent pour donner sa ligne.
+
+Les montants sont dans la devise de votre budget (l'euro par défaut). Un appel
+au modèle avec un modèle absent de la grille tarifaire compte ses tokens mais
+affiche « coût inconnu » ; le total indique alors « hors consommation au coût
+inconnu (1) », avec le nombre de ces appels au modèle (une réponse qui a
+utilisé des outils peut en faire plusieurs). Un mois sans aucune consommation
+indique « Aucune consommation ce mois-ci ».
+
+## Emails
+
+**Emails**, dans la barre latérale, ouvre votre boîte de réception dans le
+panneau latéral : les 50 messages les plus récents de la boîte de réception de
+chaque compte activé, fusionnés du plus récent au plus ancien. Chaque message
+affiche son expéditeur, son objet, sa date et son compte ; un message non lu est
+marqué **Non lu**. La liste est chargée quand vous ouvrez le panneau ;
+**Actualiser** la recharge.
+
+Cliquez sur un message pour le lire : son expéditeur, ses destinataires, sa date
+et son compte, ses pièces jointes (nom et taille ; elles ne sont pas
+téléchargées), puis son contenu. **Retour** ramène à la liste. Lire un message
+dans le panneau ne le marque jamais comme lu sur le serveur, et ne l'amène
+jamais dans une conversation : pour travailler sur un email avec l'assistante,
+demandez-le-lui dans une conversation.
+
+Un email est un contenu non fiable. Sa mise en forme est affichée dans un cadre
+fermé : rien de ce qu'il contient ne s'exécute, ses liens ne peuvent pas être
+suivis (survolez-en un pour voir son adresse), et le contenu distant — images,
+styles, pixels espions — n'est jamais chargé. Un message sans mise en forme est
+affiché en texte brut.
+
+Quand un compte ne répond pas, un bandeau le nomme et les messages des autres
+comptes sont listés. Quand aucun compte ne répond, le panneau le dit ;
+vérifiez votre connexion et cliquez sur **Actualiser**. Sans aucun compte
+email, le panneau vous invite à en ajouter un : voir
+[Comptes email](configuration.md#comptes-email).
+
+## Questions de l'assistante
+
+Quand l'assistante a besoin d'une information que vous seul avez, elle la
+demande dans la conversation avec un petit formulaire, sous sa réponse, et
+attend. Le formulaire indique qui demande : l'assistante, ou un plugin qu'elle
+a appelé. Remplissez-le et cliquez sur **Envoyer**, ou **Refuser** ; les
+erreurs sont affichées sous le champ. Arrêter l'assistante (Arrêter, Échap)
+annule la question. Une question ne demande jamais un mot de passe ni une clé.
+
+Dans une conversation avec du contenu externe, un avertissement vous rappelle
+que la question peut venir de ce contenu : ne saisissez rien que vous ne
+partageriez pas.
+
+## Appels d'outils
+
+Chaque action de l'assistante apparaît dans sa réponse sous forme de bloc : l'outil
+(`tasks.list`, ou `docker → email.send` quand un plugin l'appelle), un aperçu
+de ses arguments, son statut et le temps qu'il a pris.
+
+| Statut | Signification |
+| --- | --- |
+| En cours | l'outil travaille (son temps est décompté en direct) |
+| En attente de validation | l'action attend votre réponse (voir [Valider les actions](validation.md)) |
+| Réussi | l'outil s'est exécuté |
+| Refusé | vous avez refusé l'action, ou vos réglages l'interdisent |
+| Erreur | l'outil a échoué ; ouvrez le bloc pour voir pourquoi |
+
+Cliquez sur un bloc terminé pour voir ses arguments et son résultat.
+
+## Clavier
+
+Chaque contrôle peut être atteint avec Tab et activé avec Entrée ou Espace. Le
+contrôle ayant le focus est entouré de la couleur d'accent. Le bord du panneau
+latéral peut être déplacé avec les flèches une fois qu'il a le focus.

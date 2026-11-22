@@ -352,7 +352,7 @@ export function App() {
             resultViews={resultViews}
             skills={enabledSkills}
             onShowSources={() => {
-              open({ kind: "help", target: "contenu-externe" });
+              open({ kind: "help", target: "external-content" });
             }}
           />
         )}

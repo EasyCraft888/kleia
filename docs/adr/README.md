@@ -11,7 +11,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0003](0003-wasm-plugins.md) | WebAssembly as the default plugin format | Accepted |
 | [0004](0004-mcp-rather-than-grpc.md) | MCP rather than gRPC for the plugin protocol | Accepted |
 | [0005](0005-command-model.md) | Command model for tool execution | Accepted (amended by 0021, 0025) |
-| [0006](0006-embedded-user-documentation.md) | Embedded user documentation and Markdown rendering | Accepted |
+| [0006](0006-embedded-user-documentation.md) | Embedded user documentation and Markdown rendering | Accepted (amended in part by 0040) |
 | [0007](0007-test-strategy.md) | Test strategy and Gherkin scenarios | Accepted (language superseded by 0008) |
 | [0008](0008-english-repository-language.md) | English as the repository language | Accepted |
 | [0009](0009-generated-forms-json-schema.md) | Generated forms from JSON Schema | Accepted |
@@ -43,5 +43,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0037](0037-local-transcription.md) | Local transcription: whisper.cpp and an LGPL ffmpeg, fetched at first use | Proposed |
 | [0038](0038-audio-video-transcripts.md) | Audio and video attachments: the model reads a stored transcript | Proposed |
 | [0039](0039-dictation.md) | Dictation: captured by the webview, transcribed locally, nothing kept | Proposed |
+| [0040](0040-user-guide-language-and-layout.md) | User guide: English source, French translation | Accepted (amends 0006 in part) |
 
 To add a decision, copy an existing record with the next number.

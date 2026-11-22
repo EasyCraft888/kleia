@@ -1,14 +1,18 @@
-import { readFileSync } from 'node:fs'
 import { defineConfig, type DefaultTheme } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
-import sommaire from '../utilisateur/sommaire.json' with { type: 'json' }
+import { existsSync, readFileSync } from 'node:fs'
+import toc from '../user/toc.json' with { type: 'json' }
 
-// User guide: same order and same titles as the in-app help.
-function guideUtilisateur(): DefaultTheme.SidebarItem[] {
-  return sommaire.pages.map((slug) => {
-    const source = readFileSync(new URL(`../utilisateur/${slug}.md`, import.meta.url), 'utf8')
-    const titre = /^# (.+)$/m.exec(source)?.[1] ?? slug
-    return { text: titre, link: slug === 'index' ? '/utilisateur/' : `/utilisateur/${slug}` }
+// User guide: same order and same titles as the in-app help. English is the
+// source (docs/user); docs/user/fr holds the French translation, and a page
+// without translation links to its English page (ADR 0040).
+function guideSidebar(locale: 'en' | 'fr'): DefaultTheme.SidebarItem[] {
+  return toc.pages.map((slug) => {
+    const translated = locale === 'fr' && existsSync(new URL(`../user/fr/${slug}.md`, import.meta.url))
+    const dir = translated ? 'user/fr' : 'user'
+    const source = readFileSync(new URL(`../${dir}/${slug}.md`, import.meta.url), 'utf8')
+    const title = /^# (.+)$/m.exec(source)?.[1] ?? slug
+    return { text: title, link: slug === 'index' ? `/${dir}/` : `/${dir}/${slug}` }
   })
 }
 
@@ -32,7 +36,7 @@ export default withMermaid(
 
     themeConfig: {
       nav: [
-        { text: 'User guide', link: '/utilisateur/', activeMatch: '/utilisateur/' },
+        { text: 'User guide', link: '/user/', activeMatch: '/user/' },
         { text: 'Development', link: '/guide/getting-started', activeMatch: '/guide/' },
         { text: 'Design', link: '/design/specifications', activeMatch: '/design/' },
         { text: 'ADR', link: '/adr/', activeMatch: '/adr/' },
@@ -40,7 +44,14 @@ export default withMermaid(
       ],
 
       sidebar: {
-        '/utilisateur/': [{ text: 'User guide', items: guideUtilisateur() }],
+        '/user/fr/': [
+          { text: 'Guide utilisateur (français)', items: guideSidebar('fr') },
+          { text: 'English', items: [{ text: 'User guide', link: '/user/' }] },
+        ],
+        '/user/': [
+          { text: 'User guide', items: guideSidebar('en') },
+          { text: 'Français', items: [{ text: 'Guide utilisateur', link: '/user/fr/' }] },
+        ],
         '/guide/': [
           {
             text: 'Developer guide',
@@ -114,6 +125,7 @@ export default withMermaid(
               { text: '0037 – Local transcription', link: '/adr/0037-local-transcription' },
               { text: '0038 – Audio and video transcripts', link: '/adr/0038-audio-video-transcripts' },
               { text: '0039 – Dictation', link: '/adr/0039-dictation' },
+              { text: '0040 – User guide language and layout', link: '/adr/0040-user-guide-language-and-layout' },
             ],
           },
         ],

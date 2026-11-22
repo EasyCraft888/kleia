@@ -48,7 +48,7 @@ what the model reads, and stay safe when the data comes from third parties.
   `http`/`https` links are clickable, opened in the system browser.
 - The journal never records `Data`, not even in debug mode: it keeps the
   metadata (and the text in debug mode) as before
-  ([ADR 0005](0005-modele-command.md)).
+  ([ADR 0005](0005-command-model.md)).
 
 ## Consequences
 

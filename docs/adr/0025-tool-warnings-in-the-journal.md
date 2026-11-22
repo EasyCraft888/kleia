@@ -2,11 +2,11 @@
 
 - Status: accepted
 - Date: 2026-11-22
-- Amends: [ADR 0005](0005-modele-command.md) (what the journal records)
+- Amends: [ADR 0005](0005-command-model.md) (what the journal records)
 
 ## Context
 
-The journal ([ADR 0005](0005-modele-command.md)) records every tool call:
+The journal ([ADR 0005](0005-command-model.md)) records every tool call:
 metadata only, the full content in debug mode alone. Two gaps showed with
 the email module.
 

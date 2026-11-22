@@ -1,31 +1,30 @@
-# Bienvenue dans Kleia
+# Welcome to Kleia
 
-Kleia est une assistante de direction qui travaille sur votre ordinateur :
-elle prend des notes, tient vos listes de tâches, lit et prépare vos emails,
-range vos fichiers et cherche sur le web.
+Kleia is an executive assistant that works on your computer: it takes notes,
+keeps your task lists, reads and prepares your emails, organises your files
+and searches the web.
 
-## Comment Kleia agit
+## How Kleia acts
 
-Kleia s'appuie sur un modèle d'IA (Claude, OpenAI, un modèle via OpenRouter ou
-un modèle local avec LM Studio ou Ollama). Le modèle ne fait que **proposer** des actions :
-c'est l'application, sur votre machine, qui les exécute.
+Kleia relies on an AI model (Claude, OpenAI, a model through OpenRouter, or a
+local model with LM Studio or Ollama). The model only **proposes** actions:
+it is the application, on your machine, that runs them.
 
-- Vos fichiers ne quittent votre ordinateur que si leur contenu est envoyé au
-  modèle pour répondre à votre demande.
-- Avec un modèle local, rien ne sort de votre machine.
+- Your files leave your computer only if their content is sent to the model
+  to answer your request.
+- With a local model, nothing leaves your machine.
 
-## Vous gardez la main
+## You stay in control
 
-Chaque action passe par la politique de validation que **vous** fixez :
-certaines s'exécutent seules, d'autres attendent votre accord, d'autres sont
-interdites. Voir [Valider les actions](validation.md).
+Every action goes through the validation policy that **you** set: some run on
+their own, others wait for your approval, others are forbidden. See
+[Validating actions](validation.md).
 
-Quand une conversation contient du contenu venu de l'extérieur (un email, une
-page web), Kleia redouble de prudence. Voir
-[Contenu externe](contenu-externe.md).
+When a conversation contains content that came from outside (an email, a web
+page), Kleia takes extra care. See [External content](external-content.md).
 
-## Pour commencer
+## Getting started
 
-1. Choisissez un fournisseur de modèle et enregistrez sa clé :
-   [Configuration](configuration.md#fournisseurs-de-modeles).
-2. Écrivez votre demande dans la conversation, comme à une assistante.
+1. Choose a model provider and save its key:
+   [Configuration](configuration.md#model-providers).
+2. Write your request in the conversation, as you would to an assistant.

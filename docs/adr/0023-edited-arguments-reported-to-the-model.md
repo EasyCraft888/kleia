@@ -6,7 +6,7 @@
 ## Context
 
 The approval window lets the user edit a tool's arguments before approving
-(`Decision.EditedArgs`, [ADR 0005](0005-modele-command.md)): the generated
+(`Decision.EditedArgs`, [ADR 0005](0005-command-model.md)): the generated
 form of a tool without a dedicated view ([ADR 0009](0009-generated-forms-json-schema.md)),
 the files left to delete, and since E10-5 the email draft — recipients,
 subject and body. The Command revalidates the edited arguments against the

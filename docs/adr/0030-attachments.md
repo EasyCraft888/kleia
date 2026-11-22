@@ -17,7 +17,7 @@ in the database row). Attachments raise four questions:
   the conversation shows and replays what the user actually sent.
 - **Trust.** The core marks external content (a web page, an email, a
   downloaded file read by a tool) untrusted, and an untrusted result taints
-  the conversation ([ADR 0005](0005-modele-command.md),
+  the conversation ([ADR 0005](0005-command-model.md),
   [ADR 0012](0012-handler-raises-untrusted-mark.md)). Is an attachment
   external content?
 - **Size.** A document can be far larger than a model's context.

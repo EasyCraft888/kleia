@@ -2,11 +2,11 @@
 
 - Status: accepted
 - Date: 2026-11-21
-- Supplements: [ADR 0005](0005-modele-command.md)
+- Supplements: [ADR 0005](0005-command-model.md)
 
 ## Context
 
-[ADR 0005](0005-modele-command.md) has the `Command` mark a result untrusted
+[ADR 0005](0005-command-model.md) has the `Command` mark a result untrusted
 from the tool's declared `Effects`, "never the handler": a module cannot
 forget the mark, nor clear it.
 

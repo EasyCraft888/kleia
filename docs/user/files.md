@@ -1,7 +1,7 @@
 # Files
 
 The assistant works on your files only inside the folders you allowed in
-the [configuration](configuration.md#dossiers-autorises). Kleia's own
+the [configuration](configuration.md#allowed-folders). Kleia's own
 folders (settings, journal, conversations) are never opened, even when they
 lie inside an allowed folder.
 
@@ -26,7 +26,7 @@ text, in a monospace font:
   size of the whole file;
 - a file downloaded from the Internet carries the **Downloaded · untrusted**
   badge. Its content is external: reading it marks the conversation (see
-  [External content](contenu-externe.md#downloaded-files)).
+  [External content](external-content.md#downloaded-files)).
 
 Files are always shown as text: a file that contains web page markup or
 formatting is displayed as is, never interpreted.

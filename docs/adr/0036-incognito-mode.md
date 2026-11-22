@@ -2,12 +2,12 @@
 
 - Status: accepted
 - Date: 2026-11-22
-- Amends: [ADR 0005](0005-modele-command.md) (in part)
+- Amends: [ADR 0005](0005-command-model.md) (in part)
 
 ## Context
 
 E15 lets the user switch Kleia into an incognito mode that leaves no trace.
-[ADR 0005](0005-modele-command.md) makes every tool call go through
+[ADR 0005](0005-command-model.md) makes every tool call go through
 policy → Command → journal, and the journal is written for each call. The
 mode needs the recording step to be skippable without weakening the rest.
 

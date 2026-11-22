@@ -1,10 +1,10 @@
 {
-  "$comment": "Ordre des pages du guide utilisateur, partagé par le site VitePress et l'aide intégrée à l'application. Le titre de chaque page est son titre de niveau 1.",
+  "$comment": "Order of the user guide pages, shared by the VitePress site and the help embedded in the application, in every language (English pages in docs/user, French translations in docs/user/fr). The title of each page is its level-1 heading.",
   "pages": [
     "index",
     "interface",
     "validation",
-    "contenu-externe",
+    "external-content",
     "web-search",
     "memory",
     "files",

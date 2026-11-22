@@ -1,0 +1,408 @@
+# Configuration
+
+Les réglages de Kleia sont dans un fichier `config.yaml`, dans le dossier de
+configuration de votre système :
+
+| Système | Dossier |
+| --- | --- |
+| macOS | `~/Library/Application Support/Kleia` |
+| Windows | `%AppData%\Kleia` |
+| Linux | `~/.config/Kleia` |
+
+Kleia détecte les modifications du fichier pendant qu'elle tourne. Si le
+fichier est invalide, elle démarre en **mode sûr** : aucun fournisseur, aucun
+dossier autorisé, les règles de validation prudentes par défaut, et un message
+indique l'erreur.
+
+## Fournisseurs de modèles
+
+```yaml
+default_model: claude-opus-5-5
+providers:
+  - id: anthropic
+    kind: anthropic
+    api_key: provider/anthropic
+    models: [claude-opus-5-5]
+  - id: openai
+    kind: openai
+    base_url: https://api.openai.com/v1
+    api_key: provider/openai
+    models: [gpt-4o]
+  - id: lmstudio
+    kind: openai
+    base_url: http://localhost:1234/v1
+  - id: ollama
+    kind: openai
+    base_url: http://localhost:11434/v1
+    local: true
+```
+
+- `kind: anthropic` pour Claude, `kind: openai` pour OpenAI, OpenRouter,
+  LM Studio et Ollama (avec `base_url`).
+- `api_key` n'est **pas** la clé : c'est une référence vers le coffre-fort de
+  votre système (Trousseau sur macOS, Gestionnaire d'identifiants sur Windows,
+  Secret Service sur Linux). Kleia refuse une clé écrite en clair.
+- À défaut, la clé peut venir d'une variable d'environnement dérivée de la
+  référence : `provider/anthropic` devient `KLEIA_SECRET_PROVIDER_ANTHROPIC`.
+
+### Images et documents PDF lus par un modèle
+
+Kleia sait quels modèles lisent eux-mêmes les images et les documents PDF :
+les modèles Claude le font, et LM Studio, Ollama et OpenRouter l'indiquent à
+Kleia pour chacun de leurs modèles. Certains serveurs ne disent rien (l'API
+OpenAI, par exemple) : Kleia suppose alors que le modèle ne lit ni l'un ni
+l'autre. Déclarez ce que lisent les modèles d'un tel fournisseur avec
+`native_attachments` :
+
+```yaml
+  - id: openai
+    kind: openai
+    base_url: https://api.openai.com/v1
+    api_key: provider/openai
+    models: [gpt-4o]
+    native_attachments: [image, pdf]   # ou [] pour aucun
+```
+
+Ce réglage s'applique à tous les modèles du fournisseur et remplace ce que
+rapporte le serveur. Une image envoyée à un modèle qui ne sait pas lire les
+images est refusée, et rien n'est envoyé. Si vous basculez vers un tel modèle
+une conversation qui contient des images, Kleia vous le signale une fois : le
+modèle reçoit alors les noms des images précédentes, pas les images
+elles-mêmes.
+
+## Règles de validation
+
+```yaml
+permissions:
+  - pattern: "files.*"
+    level: auto
+  - pattern: files.delete
+    level: confirm
+```
+
+`level` vaut `auto`, `confirm` ou `forbidden`. Voir
+[Valider les actions](validation.md).
+
+## Dossiers autorisés
+
+```yaml
+allowed_folders: [~/Documents]
+```
+
+Kleia ne lit et n'écrit que dans ces dossiers. Certaines zones sensibles du
+système restent interdites quoi que dise le fichier.
+
+L'assistante peut chercher dans ces dossiers, par nom de fichier ou par
+contenu, y lire des fichiers texte, créer des fichiers, déplacer ou renommer
+des fichiers et des dossiers, et supprimer des fichiers et des dossiers vides.
+Un changement des dossiers autorisés s'applique immédiatement, même dans une
+conversation déjà ouverte. Un chemin extérieur à ces dossiers, ou situé dans
+les propres dossiers de Kleia (configuration, données, plugins, journal), est
+refusé, y compris via `..`, `~` ou un raccourci (lien symbolique) pointant
+ailleurs ; l'assistante est informée de la raison. Elle ne peut ni modifier,
+ni déplacer, ni supprimer un dossier qui contient les propres dossiers de
+Kleia, ni un dossier autorisé lui-même. Sans dossier autorisé, elle ne peut
+lire ni modifier aucun fichier.
+
+L'assistante ne remplace jamais un fichier existant sauf si elle demande
+explicitement à l'écraser, et un déplacement ne remplace jamais rien. Un
+fichier est soit entièrement écrit, soit laissé tel qu'il était. Une
+suppression est définitive (les fichiers ne vont pas à la corbeille), et un
+dossier qui n'est pas vide n'est pas supprimé.
+
+Par défaut, créer et déplacer des fichiers s'exécute sans vous demander, et
+supprimer attend votre approbation dans la
+[fenêtre de validation](validation.md#la-fenetre-de-validation), qui liste
+chaque fichier et dossier qui disparaîtrait. Une
+[règle](#regles-de-validation) de votre cru change cela : une règle sur
+`files.delete`, ou sur `files.*`, remplace le comportement par défaut (avec
+`files.*` réglé sur `auto`, la suppression ne demande plus rien). Dans une
+conversation contenant du contenu externe, toute modification demande votre
+approbation.
+
+## Budget
+
+```yaml
+budget:
+  monthly_limit: 20
+  currency: EUR
+```
+
+Kleia compte les tokens de chaque échange avec un modèle, par conversation,
+fournisseur et modèle. Le coût est calculé depuis la grille de prix
+ci-dessous. Une notification vous alerte la première fois que le budget du mois
+est dépassé ; elle ne contient que les montants.
+
+## Prix des modèles
+
+Les tarifs changent : la grille est à vous de la tenir à jour. Les prix sont
+exprimés dans la devise du budget, **par million de tokens**.
+
+```yaml
+pricing:
+  - {provider: anthropic, model: "claude-opus-*", input: 5, output: 25}
+  - {provider: anthropic, model: "claude-*", input: 3, output: 15}
+  - {provider: "*", model: "*", input: 1, output: 2}
+```
+
+- `model` est un nom exact, un début de nom suivi de `*`, ou `*` ; la règle la
+  plus précise l'emporte.
+- Un modèle absent de la grille est compté, mais son coût est signalé comme
+  inconnu.
+- Les modèles locaux ne coûtent rien : un fournisseur joint par `localhost`
+  l'est automatiquement ; pour un serveur de votre réseau, ajoutez
+  `local: true` au fournisseur. Leurs tokens restent comptés.
+
+## Comptes email
+
+Le module email lit et envoie avec plusieurs comptes à la fois. Ajoutez-les
+dans **Réglages › Modules › E-mails**, sous **Comptes** :
+
+- **Ajouter un compte** ouvre un formulaire. Son **Nom** est l'identifiant du
+  compte, à votre choix : lettres minuscules, chiffres et `_`, 32 caractères
+  au plus. Il apparaît dans vos conversations et **ne change jamais** : pour
+  renommer un compte, supprimez-le puis ajoutez-le à nouveau. Les autres
+  champs sont l'identifiant, le mot de passe et l'adresse email du compte,
+  ainsi que ses serveurs IMAP (lecture) et SMTP (envoi), avec les ports
+  habituels par défaut.
+- **Dossier des envoyés** et **Le serveur enregistre les e-mails envoyés**
+  déterminent où va la copie de chaque email que vous envoyez (voir
+  [Copie des emails envoyés](#copie-des-emails-envoyes)).
+- Le type **Gmail** lit et envoie plutôt via l'API Gmail : indiquez l'**ID
+  client** et le **Code secret du client** de votre propre client Google, puis
+  **Se connecter avec Google** dans votre navigateur. L'adresse est celle que
+  Google indique, affichée en lecture seule, et le compte ne peut être
+  enregistré qu'une fois connecté ; **Se reconnecter** dans son formulaire
+  renouvelle la connexion. La page [Gmail](gmail.md) explique comment créer le
+  client.
+- Le type **Outlook** lit et envoie via Microsoft Graph, pour un compte
+  Outlook.com ou Microsoft 365 : indiquez l'**ID client** de votre propre
+  application Microsoft Entra, et un **Locataire** seulement si votre
+  organisation l'exige, puis **Se connecter avec Microsoft**. Il n'y a pas de
+  code secret du client. La page [Outlook](outlook.md) explique comment
+  inscrire l'application.
+- Sur un Mac où Apple Mail est installé, le type **Apple Mail** lit et envoie
+  via Mail lui-même : **Se connecter à Mail**, autorisez Kleia à contrôler
+  Mail quand macOS le demande, puis choisissez l'un des comptes de Mail. Il n'y
+  a rien à saisir et aucun secret. Sur Windows où Outlook classique est
+  installé, le type **Outlook (classic, Windows)** fait de même via Outlook :
+  **Se connecter à Outlook**, puis choisissez l'un de ses comptes. La page
+  [Apple Mail et Outlook classique](mail-app.md) explique les deux.
+- **Tester la connexion** vérifie le compte tel que saisi, avant de
+  l'enregistrer : une ligne pour la lecture (IMAP), une pour l'envoi (SMTP).
+  Cela ne stocke rien et n'envoie jamais d'email ; l'enregistrement ne
+  l'exige pas.
+- **Modifier** change un compte. Son nom reste tel quel ; son mot de passe est
+  affiché tel qu'il est stocké dans le trousseau, et il est conservé sauf si
+  vous le **Remplacez**.
+- **Supprimer** demande une confirmation, puis efface le compte et son mot de
+  passe du trousseau du système. Les messages de ce compte cités dans vos
+  conversations ne s'ouvrent plus, même si vous ajoutez à nouveau un compte du
+  même nom : c'est un nouveau compte.
+
+Chaque modification atteint la boîte de réception et l'assistante
+immédiatement, sans redémarrage. Ajouter un compte n'active pas le module :
+utilisez l'interrupteur **Activé** de la page. Désactiver le module retire
+aussitôt ses outils de l'assistante ; le réactiver les rétablit.
+
+Les comptes sont enregistrés dans le fichier de configuration, que vous
+pouvez aussi modifier à la main :
+
+```yaml
+modules:
+  email:
+    enabled: true
+    accounts:
+      work:
+        kind: imap_smtp
+        config:
+          username: alice@example.com
+          address: alice@example.com   # l'expéditeur des emails que vous envoyez
+          imap:
+            host: imap.example.com
+            port: 993
+            security: tls   # ou starttls
+            sentMailbox: Sent   # où va la copie quand le serveur ne désigne aucun dossier Envoyés
+          smtp:
+            host: smtp.example.com
+            port: 465
+            security: tls   # ou starttls (souvent le port 587)
+            savesSentCopy: false   # true quand le serveur garde sa propre copie (Gmail)
+```
+
+- `address` et la section `smtp` sont obligatoires : l'adresse est
+  l'expéditeur de chaque email envoyé depuis le compte, et le serveur SMTP
+  utilise les mêmes identifiant et mot de passe que le serveur IMAP. La
+  connexion est toujours chiffrée ; il n'existe pas d'option en clair.
+
+- Le mot de passe n'est jamais dans le fichier (un compte qui en a un est
+  ignoré) : il est dans le trousseau du système sous
+  `module/email/accounts/work/password`. À défaut, il peut venir de la
+  variable d'environnement `KLEIA_SECRET_MODULE_EMAIL_ACCOUNTS_WORK_PASSWORD`.
+- Un compte dont les réglages sont invalides est ignoré seul ; les autres
+  comptes continuent de fonctionner.
+- Un compte ajouté depuis les réglages porte aussi un `stamp`, écrit par
+  Kleia : laissez-le tel quel. Un compte écrit à la main n'en a pas.
+
+### Copie des emails envoyés
+
+Une fois un email envoyé, Kleia en enregistre une copie, marquée comme lue,
+dans le dossier Envoyés du compte sur le serveur IMAP : l'email tel qu'il est
+parti, plus ses destinataires en Cci, que vous seul voyez.
+
+- Le dossier Envoyés est celui que votre serveur désigne comme tel. Un
+  serveur qui n'en désigne aucun reçoit le dossier nommé par `sentMailbox`
+  (**Dossier des envoyés** ; `Sent` par défaut), comparé exactement, majuscules
+  et accents compris. Un dossier absent n'est jamais créé.
+- Certains serveurs gardent déjà une copie de ce qu'ils envoient. Gmail le
+  fait : réglez `savesSentCopy: true` (**Le serveur enregistre les e-mails
+  envoyés**), sinon chaque email apparaît deux fois dans vos envoyés. Un
+  compte de type **Gmail**, **Outlook**, **Apple Mail** ou **Outlook (classic,
+  Windows)** n'a besoin de rien : Kleia n'en enregistre jamais de copie.
+
+  ```yaml
+  smtp:
+    host: smtp.gmail.com
+    port: 465
+    security: tls
+    savesSentCopy: true
+  ```
+
+- Si la copie ne peut pas être enregistrée (dossier absent, serveur plein ou
+  injoignable), l'email est tout de même envoyé : l'assistante vous dit que la
+  copie a échoué, et pourquoi.
+
+## L'écran des réglages
+
+**Réglages**, en bas de la barre latérale, ouvre les réglages au centre de la
+fenêtre. C'est le seul endroit, avec ce fichier, où les permissions changent ;
+chaque modification est enregistrée dans le fichier et s'applique
+immédiatement.
+
+- **Général** : la langue de l'interface (système, anglais, français).
+- **Fournisseurs et modèles** : le modèle par défaut, et une carte par
+  fournisseur (Anthropic, OpenAI, OpenRouter, LM Studio, Ollama). Une clé d'API
+  est enregistrée dans le trousseau du système ; seule sa fin est affichée
+  ensuite (`sk-ant-••••7f3a`). L'adresse part de celle, habituelle, du
+  fournisseur (`http://localhost:11434/v1` pour Ollama) ; changez-la quand le
+  serveur est ailleurs. Listez les modèles que vous voulez utiliser, un par
+  ligne.
+- **Permissions** : pour chaque outil ou motif, Automatique, À confirmer ou
+  Interdit. La règle la plus précise l'emporte ; dans une conversation
+  contenant du contenu externe, toute action qui modifie quelque chose ou sort
+  de votre machine demande une validation, quelle que soit la règle (voir
+  [Contenu externe](external-content.md)).
+- **Dossiers autorisés**, **Notifications**, **Budget** : les mêmes réglages
+  que dans le fichier ci-dessous.
+- **Serveurs MCP** : les serveurs MCP qui donnent plus d'outils à
+  l'assistante, leur état et leurs outils ; voir [Serveurs MCP](mcp.md).
+- **Modules et plugins** : une page par module ou plugin, générée à partir de
+  ce que le module déclare : une ligne par réglage avec son type (« nombre ·
+  jours », « secret · trousseau »…). Les erreurs s'affichent sous le champ
+  pendant la saisie, et de nouveau si l'enregistrement est refusé. Un secret
+  est enregistré dans le trousseau du système, jamais dans le fichier ;
+  **Remplacer** le change. Un module avec des comptes les liste sous ses
+  réglages, pour les ajouter, les modifier, les tester et les supprimer (voir
+  [Comptes email](#comptes-email)). La page **Mémoire** liste aussi les
+  souvenirs que Kleia a enregistrés, pour les supprimer (voir
+  [Mémoire](memory.md)). Désactiver un module retire aussitôt ses outils de
+  l'assistante.
+
+## Langue de l'interface
+
+Kleia est disponible en anglais et en français. Elle suit la langue de votre
+système ; pour en choisir une autre, indiquez-la dans le fichier :
+
+```yaml
+language: fr   # ou en ; supprimez la ligne pour suivre le système
+```
+
+## Limites des pièces jointes
+
+Les fichiers que vous joignez à un message sont copiés dans le dossier de
+données de Kleia, de sorte que la conversation les conserve même si vous
+déplacez ou modifiez l'original. Ces limites s'appliquent, chacune avec une
+valeur par défaut :
+
+```yaml
+attachments:
+  max_file_mb: 32      # taille d'un fichier, en Mo (défaut 32)
+  max_files: 10        # fichiers par message (défaut 10)
+  max_message_mb: 64   # tous les fichiers d'un message ensemble, en Mo (défaut 64)
+  max_text_kb: 200     # texte d'un fichier envoyé au modèle, en Ko (défaut 200)
+  paste_text_chars: 5000  # un texte collé plus long est joint comme fichier (défaut 5000)
+  max_pdf_pages: 500   # pages d'un PDF (défaut 500)
+  max_sheet_rows: 1000 # lignes d'une feuille de tableur envoyées au modèle (défaut 1000)
+  max_audio_minutes: 60 # durée d'un enregistrement ou d'une vidéo transcrits, en minutes (défaut 60) ; limite aussi une dictée
+```
+
+Un Mo vaut ici 1 048 576 octets (1024 × 1024), et Kleia affiche les limites
+dans la même unité. Omettez une ligne pour garder sa valeur par défaut. Un
+fichier ou un message qui dépasse une limite est refusé, et Kleia vous dit
+laquelle a été dépassée. La limite de texte (`max_text_kb`, un Ko valant
+1 024 octets) est la plus grande quantité de texte d'un fichier que Kleia
+envoie au modèle, comptée une fois le fichier lu comme du texte ; elle est
+abaissée pour un modèle qui ne peut pas lire autant d'un coup (la moitié de ce
+qu'il lit en une requête). Un fichier texte qui la dépasse n'est pas refusé :
+vous choisissez de l'envoyer tronqué ou résumé, ou de le retirer (voir
+[Écrire à l'assistante](interface.md#ecrire-a-l-assistante)). Un texte que vous
+collez dans le champ et qui dépasse `paste_text_chars` caractères est joint
+comme fichier texte au lieu de remplir le champ (voir
+[Écrire à l'assistante](interface.md#ecrire-a-l-assistante)). Un PDF de plus de
+`max_pdf_pages` pages est refusé quand vous le joignez ; la limite de texte
+s'applique au texte que Kleia extrait d'un PDF pour un modèle qui ne lit pas
+lui-même les PDF, et au texte d'un document bureautique. Une feuille de
+tableur de plus de `max_sheet_rows` lignes n'est pas refusée : le modèle lit sa
+ligne d'en-tête et ses premières lignes, et est informé que le reste manque ;
+la pastille et la carte du fichier indiquent quelles feuilles ont été
+tronquées. Une feuille trop grande pour que Kleia puisse la lire du tout, au-delà
+d'environ un demi-million de cellules (par exemple 40 000 lignes de 15
+colonnes), est refusée quand vous la joignez, quoi que dise `max_sheet_rows` :
+exportez la partie dont vous avez besoin vers un fichier plus petit. Un
+enregistrement ou une vidéo plus long que `max_audio_minutes` est refusé quand
+Kleia le transcrit, avec la limite ; pour une vidéo, seul son son est
+transcrit, et la limite de taille par fichier s'applique comme à tout fichier.
+La même limite borne aussi une dictée : l'enregistrement s'arrête de lui-même
+quand il l'atteint (voir
+[Écrire à l'assistante](interface.md#ecrire-a-l-assistante)). Kleia reconnaît un
+fichier à son contenu, non à son nom : renommer un fichier ne change pas la
+façon dont il est lu. Supprimer une conversation supprime les copies de ses
+fichiers qu'aucune autre conversation n'utilise.
+
+## Transcription
+
+Kleia transcrit la parole sur cet ordinateur : aucun son n'est jamais envoyé
+ailleurs. La section `transcription` règle la manière de faire :
+
+```yaml
+transcription:
+  language: fr        # code ISO 639-1 de la parole ; omettez-le pour la détecter
+  model_size: small   # base, small (par défaut) ou medium
+```
+
+Un modèle plus grand est plus précis et plus lent, et prend plus d'espace
+disque. Le modèle de parole n'est téléchargé que lorsque vous l'acceptez,
+jamais de lui-même : la pastille du premier enregistrement que vous joignez le
+propose (voir [Écrire à l'assistante](interface.md#ecrire-a-l-assistante)). Une
+`language` qui n'est pas un code ISO 639-1 à deux lettres, ou une `model_size`
+autre que `base`, `small` ou `medium`, est signalée quand Kleia lit le
+fichier.
+
+## Recherche sémantique
+
+La section `knowledge` liste ce que Kleia indexe pour la recherche par le sens,
+et quel moteur calcule les embeddings. Rien n'est indexé tant que vous
+n'ajoutez pas de source.
+
+```yaml
+knowledge:
+  sources: [/Users/me/Notes, /Users/me/plan.md]  # chemins absolus, fichiers ou dossiers
+  # Sans embedder : le moteur local, sur cet ordinateur (par défaut).
+  embedder: {provider: openai, model: text-embedding-3-small, dimensions: 1536}
+  idle_seconds: 60  # le moteur local s'arrête après ce délai sans requête
+```
+
+Seuls les fichiers texte et Markdown sont indexés (`.md`, `.markdown`, `.txt`,
+`.text`, jusqu'à 2 Mo) ; les dossiers cachés et les propres dossiers de Kleia
+sont ignorés. Un fournisseur reçoit le contenu des fichiers indexés. Changer
+d'embedder réindexe tout.

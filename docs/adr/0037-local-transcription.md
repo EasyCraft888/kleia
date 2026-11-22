@@ -74,7 +74,7 @@ visible in what was stored.
 
 **Not a tool call.** Transcription is an application operation, run when the
 user attaches a file or dictates, not something the agent invokes; it does not
-go through the Command model of [ADR 0005](0005-modele-command.md). The
+go through the Command model of [ADR 0005](0005-command-model.md). The
 formats are recognised from the file's content (the magic numbers of
 [ADR 0030](0030-attachments.md)), never from its name.
 

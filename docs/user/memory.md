@@ -50,7 +50,7 @@ Both tools, `memory.save` and `memory.search`, are Automatic: they run
 without asking you. You can change this in **Settings › Permissions** (see
 [Validate actions](validation.md)).
 
-In a conversation that contains [external content](contenu-externe.md) — an
+In a conversation that contains [external content](external-content.md) — an
 email, a web page, search results — a text written by someone else could try
 to make the model remember something false. There, every save asks for your
 confirmation, for that call only, and shows the text that would be

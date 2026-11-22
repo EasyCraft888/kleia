@@ -2,11 +2,11 @@
 
 - Status: accepted
 - Date: 2026-11-22
-- Supplements: [ADR 0004](0004-mcp-plutot-que-grpc.md)
+- Supplements: [ADR 0004](0004-mcp-rather-than-grpc.md)
 
 ## Context
 
-[ADR 0004](0004-mcp-plutot-que-grpc.md) makes MCP the protocol of plugins
+[ADR 0004](0004-mcp-rather-than-grpc.md) makes MCP the protocol of plugins
 and plans an adapter, `internal/adapters/mcpclient`, for the MCP servers the
 user declares. E8-8 delivers it: a local server started as a subprocess
 (stdio) or a remote one (Streamable HTTP), whose tools are offered to the
@@ -56,12 +56,12 @@ by `internal/adapters/mcpclient` (and its tests). The core (`command`,
 `Impact: SideEffect` and `Output: Untrusted`. No module default applies to
 them: with no rule of the user, every call asks for validation, and every
 result taints the conversation
-([ADR 0005](0005-modele-command.md), [ADR 0012](0012-handler-raises-untrusted-mark.md)).
+([ADR 0005](0005-command-model.md), [ADR 0012](0012-handler-raises-untrusted-mark.md)).
 Tool annotations of the server (`readOnlyHint`…) are ignored: they are
 claims, not guarantees.
 
 **Local servers** are privileged plugins in the sense of
-[ADR 0003](0003-plugins-wasm.md): the program the user declares runs with the
+[ADR 0003](0003-wasm-plugins.md): the program the user declares runs with the
 user's rights. It gets only its own variables plus the few a program needs
 to run (`PATH`, `HOME`, the locale, the temporary folder…), never the rest
 of Kleia's environment, which may hold `KLEIA_SECRET_…` or

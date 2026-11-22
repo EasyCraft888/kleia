@@ -58,7 +58,7 @@ expand the tool block to read them.
 The passages are content of files, which anyone may have written: once the
 assistant has read them, the conversation is marked as containing external
 content, and every action with an effect asks you first. See
-[External content](contenu-externe.md).
+[External content](external-content.md).
 
 You can turn the tool off in **Settings › Modules and plugins › Semantic search**, or
 change its rule in **Permissions**.

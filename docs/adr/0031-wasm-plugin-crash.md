@@ -5,7 +5,7 @@
 
 ## Context
 
-[ADR 0003](0003-plugins-wasm.md) runs plugins in-process.
+[ADR 0003](0003-wasm-plugins.md) runs plugins in-process.
 [ADR 0034](0034-wasm-host-abi.md) says a cancelled or timed-out call is
 not a crash, and that the sandbox may replace the instance on cancel.
 The supervisor still has to decide when a plugin has failed, what it

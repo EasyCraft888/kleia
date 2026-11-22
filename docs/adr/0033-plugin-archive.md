@@ -5,7 +5,7 @@
 
 ## Context
 
-[ADR 0003](0003-plugins-wasm.md) makes WebAssembly the default plugin
+[ADR 0003](0003-wasm-plugins.md) makes WebAssembly the default plugin
 format and says a plugin is distributed as one archive. It does not say
 what is inside that archive. Install has to reject a file before anything
 is loaded: the file the user picked is only read, the module is not

@@ -1328,7 +1328,7 @@ reindexes everything.
 
 ## Incognito mode
 
-[ADR 0036](../adr/0036-incognito-mode.md) amends [ADR 0005](../adr/0005-modele-command.md):
+[ADR 0036](../adr/0036-incognito-mode.md) amends [ADR 0005](../adr/0005-command-model.md):
 incognito may suspend the *recording* step of policy → Command → journal,
 never the policy, the validation, the approval or the timeout.
 

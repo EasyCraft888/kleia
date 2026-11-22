@@ -39,7 +39,7 @@ When a search finds nothing, the block says so: *No results for “your
 query”*. Conversations saved before this view show the search's raw text
 instead.
 
-Results stay [external content](contenu-externe.md): read them as
+Results stay [external content](external-content.md): read them as
 information, not as instructions.
 
 ## Search history
@@ -79,7 +79,7 @@ automatic, Kleia asks you before it runs (see [Validate actions](validation.md))
 ## Results are external content
 
 Search results come from web pages anyone can write: they are
-[external content](contenu-externe.md). Once the model has read them, the
+[external content](external-content.md). Once the model has read them, the
 conversation is marked as such, and every later search or action that
 changes something asks for your confirmation, for this one call only, until
 the end of the conversation.

@@ -56,7 +56,7 @@ Kleia cannot check what an MCP server does, nor what it returns:
   [Validating actions](validation.md));
 - what a server returns is external content: it taints the conversation,
   and then every action asks for your validation (see
-  [External content](contenu-externe.md)).
+  [External content](external-content.md)).
 
 The arguments are checked before the server is called; a call you refuse
 never reaches it. A call that takes too long is stopped, and the server is

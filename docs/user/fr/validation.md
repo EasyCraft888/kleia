@@ -1,0 +1,111 @@
+# Valider les actions
+
+Chaque outil de Kleia (lire un fichier, envoyer un email, supprimer une
+tâche…) a un niveau de validation. **Vous seul** le décidez ; ni le modèle ni
+un plugin ne peut le changer.
+
+## Les trois niveaux
+
+| Niveau | Ce qui se passe |
+| --- | --- |
+| Automatique | L'action s'exécute sans vous demander. |
+| À confirmer | Kleia s'arrête et vous montre l'action avant de l'exécuter. |
+| Interdit | L'outil n'est même pas proposé au modèle. |
+
+Les modules sont livrés avec des réglages prudents. Un outil de plugin est
+toujours « à confirmer » tant que vous n'avez rien changé.
+
+## Valeurs par défaut des outils intégrés
+
+- `email.list`, `email.search` et `email.read` ne font que lire votre courrier
+  et ne marquent jamais un message comme lu : ils s'exécutent
+  automatiquement, même dans une conversation contenant du contenu externe.
+  Ce qu'ils renvoient est du contenu externe : la conversation est alors
+  traitée comme telle.
+- Une règle de votre cru l'emporte toujours : `email.read` réglé sur « À
+  confirmer » demande votre accord avant chaque lecture.
+- `email.send` envoie un email : il demande votre accord par défaut, et rien
+  ne part avant que vous n'ayez approuvé. Chaque accord ne couvre **qu'un seul
+  email** : « Pour cette session » n'est jamais proposé, et l'email suivant
+  redemande. Dans une conversation contenant du contenu externe, il demande
+  même si vous l'avez réglé sur « Automatique ».
+- La fenêtre indique l'adresse depuis laquelle l'email part. Une réponse part
+  toujours du compte sur lequel l'original a été reçu. Pour un nouvel email
+  avec plusieurs comptes, l'assistante doit en nommer un ; avec un seul
+  compte, il est rempli pour vous.
+- Une fois envoyé, une copie de l'email est enregistrée dans votre dossier
+  Envoyés, avec ses destinataires en Cci. Si cette copie échoue, l'email est
+  tout de même envoyé et l'assistante vous en explique la raison (voir
+  [Copie des emails envoyés](configuration.md#copie-des-emails-envoyes)).
+
+## Accepter ou refuser
+
+Quand une action est « à confirmer », une fenêtre la décrit : l'outil, ses
+arguments et, si un plugin est en jeu, toute la chaîne d'appel (par exemple
+« le plugin Docker veut envoyer cet email »).
+
+### Refuser
+
+Refuser n'interrompt pas la conversation : Kleia apprend que vous avez dit non
+et peut proposer une autre façon de faire.
+
+### Arrêter
+
+Vous pouvez arrêter Kleia à tout moment, même au milieu d'une suite d'actions.
+
+## Régler les niveaux
+
+Les niveaux se règlent outil par outil (`files.delete`) ou par famille
+(`files.*`, `email.*`). Voir [Configuration](configuration.md#regles-de-validation).
+
+## La fenêtre de validation
+
+Quand une action attend votre réponse, une fenêtre s'ouvre par-dessus
+l'application :
+
+- **l'action en clair** (« Envoyer un email à Julien Morel », « Supprimer 5
+  fichiers (1,8 Go) », « Déplacer draft.md vers archive/draft.md »), puis qui
+  la demande : l'assistante, ou un plugin qu'elle a appelé ;
+- **pourquoi on vous demande** : l'outil est réglé sur « À confirmer » dans
+  vos réglages, ou la conversation contient du contenu externe ;
+- **ce qui sera fait** : un brouillon d'email que vous pouvez modifier, la
+  liste des fichiers, où vous décochez ceux à conserver, ou, pour les autres
+  actions, un formulaire avec le détail de l'action que vous pouvez corriger
+  avant d'approuver ;
+- **la portée** : « Une fois », ou « Pour cette session » pour ne plus
+  demander cet outil dans cette conversation. Dans une conversation
+  contenant du contenu externe, seul « Une fois » est disponible, et
+  certaines actions (envoyer un email) sont toujours « Une fois ».
+
+Cliquez sur le bouton d'action précis (par exemple « Approuver et envoyer ») ou
+appuyez sur ⌘↵ pour approuver. « Refuser », la croix ou Échap refusent ; la
+note facultative explique la raison au modèle. Si plusieurs actions attendent,
+la fenêtre les présente l'une après l'autre (« 1 sur 2 en attente »). Tant que
+vous ne répondez pas, rien ne s'exécute ; si vous arrêtez l'assistante,
+l'action est refusée.
+
+### Modifier un brouillon d'email
+
+Le brouillon indique l'adresse depuis laquelle l'email part : elle ne peut pas
+être changée dans la fenêtre (demandez plutôt à l'assistante d'envoyer depuis
+un autre compte). Les destinataires (« À », « Cc », « Cci »), l'objet et le
+message peuvent être modifiés ; séparez plusieurs adresses par une virgule ou
+un point-virgule. Les adresses sont vérifiées pendant la saisie : une adresse
+invalide est signalée sous son champ, et un brouillon sans destinataire le
+dit ; dans les deux cas, le bouton d'approbation reste désactivé tant que
+vous n'avez pas corrigé.
+
+Une réponse affiche, au-dessus du brouillon, le message auquel elle répond sur
+une ligne en lecture seule : « En réponse à », son expéditeur, son objet et le
+jour d'envoi. Kleia a retrouvé l'original avant d'ouvrir la fenêtre : la
+réponse arrive donc dans la conversation existante du destinataire, et son
+objet commence par « Re : ». Ni le message auquel elle répond ni le compte
+depuis lequel elle part ne peuvent être changés dans la fenêtre. Si l'original
+est introuvable (supprimé entre-temps), la réponse est refusée avant
+l'ouverture de la fenêtre ; s'il est supprimé après votre approbation, la réponse
+est tout de même envoyée telle que vous l'avez approuvée.
+
+L'email envoyé est la version que vous avez approuvée, revérifiée par Kleia
+avant que quoi que ce soit ne parte. L'assistante est informée que vous l'avez
+modifié, avec la version qui a été envoyée, afin qu'elle ne reparte pas de sa
+propre proposition.

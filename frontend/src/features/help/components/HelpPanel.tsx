@@ -2,43 +2,47 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { Markdown } from '@/shared/ui/markdown'
 import { openExternal } from '../api/openExternal'
-import { findPage, HOME, pages, resolveHelpLink, type HelpTarget } from '../model/pages'
+import { findPage, guideLocale, HOME, pagesFor, resolveHelpLink, resolveSection, type HelpTarget } from '../model/pages'
 import './help.css'
 
 export interface HelpPanelProps {
   /**
-   * Page ouverte au montage. Pour ouvrir une autre page depuis l'extérieur
-   * (aide contextuelle), remonter le panneau avec une nouvelle `key`.
+   * Page opened on mount. To open another page from outside (contextual
+   * help), remount the panel with a new `key`. A section is an anchor of
+   * the English source; it is mapped to the active language.
    */
   initialTarget?: HelpTarget
 }
 
-/** Guide utilisateur : sommaire et page courante. */
+/** User guide in the interface language (English as a fallback): contents and current page. */
 export function HelpPanel({ initialTarget = { page: HOME } }: HelpPanelProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = guideLocale(i18n.language)
+  const pages = pagesFor(locale)
   const [target, setTarget] = useState<HelpTarget>(initialTarget)
   const contentRef = useRef<HTMLElement>(null)
-  const page = findPage(target.page) ?? findPage(HOME)
+  const page = findPage(target.page, locale) ?? findPage(HOME, locale)
 
   useEffect(() => {
     const container = contentRef.current
     if (container === null) {
       return
     }
-    const section = target.section === undefined ? null : container.querySelector(`#${CSS.escape(target.section)}`)
+    const id = target.section === undefined || page === undefined ? undefined : resolveSection(page, target.section)
+    const section = id === undefined ? null : container.querySelector(`#${CSS.escape(id)}`)
     if (section === null) {
       container.scrollTop = 0
     } else {
       section.scrollIntoView({ block: 'start' })
     }
-  }, [target])
+  }, [target, page])
 
   if (page === undefined) {
     return null
   }
 
   const openLink = (href: string) => {
-    const link = resolveHelpLink(page.slug, href)
+    const link = resolveHelpLink(page.slug, href, locale)
     switch (link.kind) {
       case 'page':
         setTarget(link.target)

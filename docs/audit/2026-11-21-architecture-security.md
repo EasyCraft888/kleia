@@ -6,7 +6,7 @@ This page is a frozen snapshot. A later audit adds a new dated page and a row in
 
 ## Verdict
 
-The security kernel is real and matches [ADR 0005](../adr/0005-modele-command.md). The default permission is confirm, a bad policy fails closed to confirm, forbidden tools are withheld and still refused, arguments are validated again after an edit, and a journal failure fails the call. The running app cannot yet send mail or touch files, so the live risk is privacy: plaintext history, and the full conversation going to whatever model URL is configured. The three high findings are defects in that kernel that become exploitable the day a side-effect tool or a plugin is registered. Fix them before those modules land.
+The security kernel is real and matches [ADR 0005](../adr/0005-command-model.md). The default permission is confirm, a bad policy fails closed to confirm, forbidden tools are withheld and still refused, arguments are validated again after an edit, and a journal failure fails the call. The running app cannot yet send mail or touch files, so the live risk is privacy: plaintext history, and the full conversation going to whatever model URL is configured. The three high findings are defects in that kernel that become exploitable the day a side-effect tool or a plugin is registered. Fix them before those modules land.
 
 | | |
 | --- | --- |
@@ -52,7 +52,7 @@ Treat a timed-out call as still in flight: do not return a retryable failure unt
 
 High · Agent control · Ship-blocker for plugins, MCP, and unreviewed modules.
 
-`command.Handler.Effects`, [ADR 0003](../adr/0003-plugins-wasm.md), specifications.
+`command.Handler.Effects`, [ADR 0003](../adr/0003-wasm-plugins.md), specifications.
 
 The core freezes `Impact` and `Output` at `Wrap` time and will not let the handler flip them per call. It does not check that the declaration matches the host capabilities the tool actually receives. A plugin that declares `ReadOnly` and `Trusted` stays automatic in a contaminated conversation and does not taint it. The spec says the opposite for the two untrusted cases: Wasm output trust should be deduced from capabilities, and a remote MCP server should always be a side effect with untrusted output. Those packages are still `doc.go` stubs. User-pasted text also stays trusted: only an untrusted tool result sets `Contaminated`. The banner, the once-only scope, and the external-content tags therefore never arm in the app that ships today, because the only registered tool is `core.ask_user`, which is `ReadOnly` and `Trusted` and defaults to automatic.
 
@@ -82,7 +82,7 @@ Treat a provider as local only when the host is loopback or a private address th
 
 Medium · Agent control · Design note, not implemented.
 
-[docs/conception/queues-cron-cache.md](../conception/queues-cron-cache.md).
+[docs/design/queues-cron-cache.md](../design/queues-cron-cache.md).
 
 The queue plan tells the worker to call `registry.Execute` with `Contaminated` set to false and an empty conversation. A scheduled job that reads mail and then sends mail would skip the taint rule that the interactive loop enforces. Headless confirms are parked for a later UI approval, which is sound. The taint flag is the part that must not ship as written.
 

@@ -12,8 +12,8 @@ export default defineConfig({
     host: '127.0.0.1',
     port: Number(process.env['WAILS_VITE_PORT']) || 9245,
     strictPort: true,
-    // Le guide utilisateur est lu dans docs/utilisateur, hors du frontend (ADR 0006).
-    fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../docs/utilisateur'] },
+    // The user guide is read from docs/user, outside the frontend (ADR 0006).
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../docs/user'] },
   },
   plugins: [react(), tailwindcss(), wails('./src/bindings')],
 })

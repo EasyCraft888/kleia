@@ -5,10 +5,10 @@
 
 ## Context
 
-[ADR 0003](0003-plugins-wasm.md) runs plugins as WebAssembly and says the
+[ADR 0003](0003-wasm-plugins.md) runs plugins as WebAssembly and says the
 only host functions a module receives are the ones the user accepted.
-[ADR 0004](0004-mcp-plutot-que-grpc.md) carries MCP on those functions.
-[ADR 0005](0005-modele-command.md) says every plugin tool call, and every
+[ADR 0004](0004-mcp-rather-than-grpc.md) carries MCP on those functions.
+[ADR 0005](0005-command-model.md) says every plugin tool call, and every
 module tool call a plugin makes, goes through `Command` before the other
 side runs.
 

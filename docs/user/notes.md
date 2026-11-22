@@ -12,8 +12,8 @@ It does not delete notes: delete the file yourself if you want to.
 
 The assistant works on your notes on its own, without asking for your
 validation, unless you changed that rule in the
-[configuration](configuration.md#regles-de-validation). After it has read
-content from outside (see [External content](contenu-externe.md)), every
+[configuration](configuration.md#validation-rules). After it has read
+content from outside (see [External content](external-content.md)), every
 change asks for your validation first.
 
 ## The notes panel

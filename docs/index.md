@@ -8,7 +8,7 @@ hero:
   actions:
     - theme: brand
       text: User guide
-      link: /utilisateur/
+      link: /user/
     - theme: alt
       text: Develop
       link: /guide/getting-started

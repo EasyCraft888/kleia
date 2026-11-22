@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-22
-- Amends: [ADR 0005](0005-modele-command.md) (order of `Execute`)
+- Amends: [ADR 0005](0005-command-model.md) (order of `Execute`)
 
 ## Context
 

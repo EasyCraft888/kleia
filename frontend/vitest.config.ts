@@ -6,10 +6,10 @@ export default defineConfig({
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
-  // Le guide utilisateur est lu dans docs/utilisateur, hors du frontend (ADR 0006).
-  // Les projets n'héritent pas de l'autorisation implicite de la racine.
+  // The user guide is read from docs/user, outside the frontend (ADR 0006).
+  // Projects do not inherit the root's implicit allowance.
   server: {
-    fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../docs/utilisateur'] },
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../docs/user'] },
   },
   test: {
     // Enforced by `pnpm run test:coverage` (and so by `task test`). Raise the
@@ -30,7 +30,7 @@ export default defineConfig({
     },
     projects: [
       {
-        // Règles ESLint maison : pur Node, pas de DOM.
+        // Custom ESLint rules: plain Node, no DOM.
         extends: true,
         test: {
           name: 'eslint-rules',
@@ -39,7 +39,7 @@ export default defineConfig({
         },
       },
       {
-        // Interface React : DOM simulé par jsdom, matchers de Testing Library.
+        // React interface: DOM simulated by jsdom, Testing Library matchers.
         extends: true,
         test: {
           name: 'interface',

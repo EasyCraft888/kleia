@@ -91,7 +91,7 @@ content leaves the machine.
 
 **Security.** Only the sources the user picks are indexed, each path checked
 by `fsguard`. `knowledge.search` is a Command built by the core like any
-tool ([ADR 0005](0005-modele-command.md)): read-only, and its output is
+tool ([ADR 0005](0005-command-model.md)): read-only, and its output is
 untrusted, so a result taints the conversation. Removing a source deletes its
 chunks and vectors.
 

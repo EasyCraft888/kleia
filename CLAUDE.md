@@ -80,9 +80,11 @@ pnpm --dir frontend test   # frontend tests only
 
 ## Docs
 
-- A change to the interface updates its user-guide page (`docs/utilisateur/`,
-  order in `sommaire.json`, rules in
-  [contributing](docs/guide/contributing.md#writing-the-user-guide)).
+- A change to the interface updates its user-guide page: English source in
+  `docs/user/`, French translation in `docs/user/fr/` (a page without
+  translation falls back to English), order in `docs/user/toc.json`; adding a
+  page = English page + French page + toc entry. Rules in
+  [contributing](docs/guide/contributing.md#writing-the-user-guide).
 - A new architecture decision is a new ADR + a row in `docs/adr/README.md` +
   an entry in the `docs/.vitepress/config.mts` sidebar.
 - VitePress interprets double curly braces everywhere except fenced code

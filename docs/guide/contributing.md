@@ -165,18 +165,30 @@ record declares it "superseded".
 
 ## Writing the user guide
 
-The user guide (`docs/utilisateur/`) is published on this site **and**
-embedded in the application, which renders it with its own components (see
-[ADR 0006](../adr/0006-embedded-user-documentation.md)). Hence
-stricter rules than for the rest of the site:
+The user guide is published on this site **and** embedded in the
+application, which renders it with its own components (see
+[ADR 0006](../adr/0006-embedded-user-documentation.md) and
+[ADR 0040](../adr/0040-user-guide-language-and-layout.md)). Hence stricter
+rules than for the rest of the site:
 
+- the English pages in `docs/user/` are the source; the French translation
+  sits in `docs/user/fr/` with the same file names. The help shows the
+  interface language and falls back to English for a page without a French
+  translation;
 - a page starts with its `#` title, with no front matter and no Vue
   component;
-- a new page is added to `docs/utilisateur/sommaire.json`, which sets the
-  order in the application as well as in the sidebar;
-- links point to `page.md` or `page.md#section`; the frontend tests check that
-  the page and the section exist;
-- every ticket that changes the interface updates the relevant help page.
+- a new page is an English page, its French page and an entry in
+  `docs/user/toc.json`, which sets the order in the application as well as in
+  the sidebars;
+- links point to `page.md` or `page.md#section`; in a French page they use
+  the anchors of the French headings (a heading's slug changes with its
+  text). The frontend tests check, in both languages, that the page and the
+  section exist;
+- keep the headings of a translation in the same order and number as the
+  English page: contextual help opens a section by its English anchor and
+  maps it to the heading at the same position;
+- every ticket that changes the interface updates the relevant help page, in
+  both languages.
 
 To open the help on a section from a feature, `app/` mounts `HelpPanel` with
-`initialTarget={parseHelpTarget('validation#refuser')}`.
+`initialTarget={parseHelpTarget('validation#refusing')}`.

@@ -1,20 +1,19 @@
 # Configuration
 
-Les réglages de Kleia sont dans un fichier `config.yaml`, dans le dossier de
-configuration de votre système :
+Kleia's settings live in a `config.yaml` file, in your system's configuration
+folder:
 
-| Système | Dossier |
+| System | Folder |
 | --- | --- |
 | macOS | `~/Library/Application Support/Kleia` |
 | Windows | `%AppData%\Kleia` |
 | Linux | `~/.config/Kleia` |
 
-Kleia détecte les modifications du fichier pendant qu'elle tourne. Si le
-fichier est invalide, elle démarre en **mode sûr** : aucun fournisseur, aucun
-dossier autorisé, les règles de validation prudentes par défaut, et un message
-indique l'erreur.
+Kleia detects changes to the file while it runs. If the file is invalid, it
+starts in **safe mode**: no provider, no allowed folder, the cautious default
+validation rules, and a message shows the error.
 
-## Fournisseurs de modèles
+## Model providers
 
 ```yaml
 default_model: claude-opus-5-5
@@ -37,13 +36,14 @@ providers:
     local: true
 ```
 
-- `kind: anthropic` pour Claude, `kind: openai` pour OpenAI, OpenRouter,
-  LM Studio et Ollama (avec `base_url`).
-- `api_key` n'est **pas** la clé : c'est une référence vers le coffre-fort de
-  votre système (Trousseau sur macOS, Gestionnaire d'identifiants sur Windows,
-  Secret Service sur Linux). Kleia refuse une clé écrite en clair.
-- À défaut, la clé peut venir d'une variable d'environnement dérivée de la
-  référence : `provider/anthropic` devient `KLEIA_SECRET_PROVIDER_ANTHROPIC`.
+- `kind: anthropic` for Claude, `kind: openai` for OpenAI, OpenRouter,
+  LM Studio and Ollama (with `base_url`).
+- `api_key` is **not** the key: it is a reference to your system's vault
+  (Keychain on macOS, Credential Manager on Windows, Secret Service on
+  Linux). Kleia refuses a key written in plain text.
+- Failing that, the key can come from an environment variable derived from
+  the reference: `provider/anthropic` becomes
+  `KLEIA_SECRET_PROVIDER_ANTHROPIC`.
 
 ### Images and PDF documents a model reads
 
@@ -68,7 +68,7 @@ and nothing is sent. If you switch a conversation that holds images to such a
 model, Kleia tells you once: the model then gets the names of the earlier
 images, not the images themselves.
 
-## Règles de validation
+## Validation rules
 
 ```yaml
 permissions:
@@ -78,17 +78,17 @@ permissions:
     level: confirm
 ```
 
-`level` vaut `auto`, `confirm` ou `forbidden`. Voir
-[Valider les actions](validation.md).
+`level` is `auto`, `confirm` or `forbidden`. See
+[Validating actions](validation.md).
 
-## Dossiers autorisés
+## Allowed folders
 
 ```yaml
 allowed_folders: [~/Documents]
 ```
 
-Kleia ne lit et n'écrit que dans ces dossiers. Certaines zones sensibles du
-système restent interdites quoi que dise le fichier.
+Kleia reads and writes only in these folders. Some sensitive areas of the
+system stay off limits whatever the file says.
 
 The assistant can search these folders, by file name or by content, read
 text files in them, create files, move or rename files and folders, and
@@ -108,7 +108,7 @@ the trash), and a folder that is not empty is not deleted.
 By default, creating and moving files run without asking you, and deleting
 waits for your approval in the [validation dialog](validation.md#the-validation-dialog),
 which lists every file and folder that would disappear. A
-[rule](#regles-de-validation) of yours changes this: a rule on `files.delete`,
+[rule](#validation-rules) of yours changes this: a rule on `files.delete`,
 or on `files.*`, replaces the default (with `files.*` set to `auto`, deleting
 no longer asks). In a conversation with external content, every change asks
 for your approval.
@@ -121,15 +121,15 @@ budget:
   currency: EUR
 ```
 
-Kleia compte les tokens de chaque échange avec un modèle, par conversation,
-fournisseur et modèle. Le coût est calculé depuis la grille de prix
-ci-dessous. Une notification vous alerte la première fois que le budget du mois
-est dépassé ; elle ne contient que les montants.
+Kleia counts the tokens of every exchange with a model, per conversation,
+provider and model. The cost is computed from the price grid below. A
+notification warns you the first time the month's budget is exceeded; it
+contains only the amounts.
 
-## Prix des modèles
+## Model prices
 
-Les tarifs changent : la grille est à vous de la tenir à jour. Les prix sont
-exprimés dans la devise du budget, **par million de tokens**.
+Rates change: keeping the grid up to date is up to you. Prices are expressed
+in the budget's currency, **per million tokens**.
 
 ```yaml
 pricing:
@@ -138,13 +138,13 @@ pricing:
   - {provider: "*", model: "*", input: 1, output: 2}
 ```
 
-- `model` est un nom exact, un début de nom suivi de `*`, ou `*` ; la règle la
-  plus précise l'emporte.
-- Un modèle absent de la grille est compté, mais son coût est signalé comme
-  inconnu.
-- Les modèles locaux ne coûtent rien : un fournisseur joint par `localhost`
-  l'est automatiquement ; pour un serveur de votre réseau, ajoutez
-  `local: true` au fournisseur. Leurs tokens restent comptés.
+- `model` is an exact name, a name prefix followed by `*`, or `*`; the most
+  specific rule wins.
+- A model missing from the grid is counted, but its cost is reported as
+  unknown.
+- Local models cost nothing: a provider reached through `localhost` is one
+  automatically; for a server on your network, add `local: true` to the
+  provider. Their tokens are still counted.
 
 ## Email accounts
 
@@ -274,7 +274,7 @@ permissions change; every change is saved to the file and applies at once.
 - **Permissions**: for each tool or pattern, Automatic, Ask or Forbidden.
   The most specific rule wins; in a conversation with external content,
   any action that changes something or leaves your machine asks for
-  validation, whatever the rule (see [External content](contenu-externe.md)).
+  validation, whatever the rule (see [External content](external-content.md)).
 - **Allowed folders**, **Notifications**, **Budget**: the same settings as
   in the file below.
 - **MCP servers**: the MCP servers that give the assistant more tools,

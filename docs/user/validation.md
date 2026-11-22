@@ -1,19 +1,19 @@
-# Valider les actions
+# Validating actions
 
-Chaque outil de Kleia (lire un fichier, envoyer un email, supprimer une
-tâche…) a un niveau de validation. **Vous seul** le décidez ; ni le modèle ni
-un plugin ne peut le changer.
+Every Kleia tool (reading a file, sending an email, deleting a task…) has a
+validation level. **Only you** decide it; neither the model nor a plugin can
+change it.
 
-## Les trois niveaux
+## The three levels
 
-| Niveau | Ce qui se passe |
+| Level | What happens |
 | --- | --- |
-| Automatique | L'action s'exécute sans vous demander. |
-| À confirmer | Kleia s'arrête et vous montre l'action avant de l'exécuter. |
-| Interdit | L'outil n'est même pas proposé au modèle. |
+| Automatic | The action runs without asking you. |
+| Ask | Kleia stops and shows you the action before running it. |
+| Forbidden | The tool is not even offered to the model. |
 
-Les modules sont livrés avec des réglages prudents. Un outil de plugin est
-toujours « à confirmer » tant que vous n'avez rien changé.
+Modules ship with cautious settings. A plugin tool is always "Ask" until you
+change something.
 
 ## Defaults of the built-in tools
 
@@ -35,25 +35,25 @@ toujours « à confirmer » tant que vous n'avez rien changé.
   recipients. If that copy fails, the email is still sent and the assistant
   tells you why (see [Copy of sent emails](configuration.md#copy-of-sent-emails)).
 
-## Accepter ou refuser
+## Approving or refusing
 
-Quand une action est « à confirmer », une fenêtre la décrit : l'outil, ses
-arguments et, si un plugin est en jeu, toute la chaîne d'appel (par exemple
-« le plugin Docker veut envoyer cet email »).
+When an action is set to "Ask", a window describes it: the tool, its
+arguments and, if a plugin is involved, the whole call chain (for example
+"the Docker plugin wants to send this email").
 
-### Refuser
+### Refusing
 
-Refuser n'interrompt pas la conversation : Kleia apprend que vous avez dit non
-et peut proposer une autre façon de faire.
+Refusing does not end the conversation: Kleia learns that you said no and
+can suggest another way of doing it.
 
-### Arrêter
+### Stopping
 
-Vous pouvez arrêter Kleia à tout moment, même au milieu d'une suite d'actions.
+You can stop Kleia at any time, even in the middle of a series of actions.
 
-## Régler les niveaux
+## Setting the levels
 
-Les niveaux se règlent outil par outil (`files.delete`) ou par famille
-(`files.*`, `email.*`). Voir [Configuration](configuration.md#regles-de-validation).
+Levels are set tool by tool (`files.delete`) or by family (`files.*`,
+`email.*`). See [Configuration](configuration.md#validation-rules).
 
 ## The validation dialog
 
