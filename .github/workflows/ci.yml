@@ -18,11 +18,19 @@ env:
 
 jobs:
   check:
-    name: check (${{ matrix.os }})
+    name: check (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        include:
+          # Blacksmith runners, same size as the GitHub-hosted labels they
+          # replace. https://docs.blacksmith.sh/blacksmith-runners/overview
+          - name: ubuntu-24.04
+            os: blacksmith-4vcpu-ubuntu-2404
+          - name: macos-latest
+            os: blacksmith-6vcpu-macos-latest
+          - name: windows-latest
+            os: blacksmith-4vcpu-windows-2025
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -73,7 +81,7 @@ jobs:
 
   docs:
     name: docs
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v7
         with:
@@ -102,7 +110,7 @@ jobs:
     name: ci-ok
     if: always()
     needs: [check, docs]
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - name: Toutes les vérifications ont réussi
         run: |
