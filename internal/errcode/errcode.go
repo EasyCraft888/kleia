@@ -87,6 +87,9 @@ const (
 	// PluginNetworkUnavailable: the plugin declares network domains, and
 	// this epic has no network host function.
 	PluginNetworkUnavailable Code = "plugin.network_unavailable"
+	// PluginInvalidSignature: the detached signature does not verify the
+	// archive (ADR 0015). The archive is not re-signed.
+	PluginInvalidSignature Code = "plugin.invalid_signature"
 )
 
 // Catalogue returns every code, sorted.
@@ -99,7 +102,7 @@ func Catalogue() []Code {
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
-		PluginCapabilityUnavailable, PluginNetworkUnavailable,
+		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

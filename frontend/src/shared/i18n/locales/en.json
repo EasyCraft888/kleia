@@ -59,7 +59,8 @@
       "unsupported_type": "Plugins of type “{{type}}” are not supported.",
       "ui_unsupported": "This plugin includes an interface, which is not supported.",
       "capability_unavailable": "This plugin requires the capability “{{capability}}”, which is not available.",
-      "network_unavailable": "This plugin asks for network access, which is not available."
+      "network_unavailable": "This plugin asks for network access, which is not available.",
+      "invalid_signature": "This plugin's signature is invalid."
     }
   },
   "shell": {

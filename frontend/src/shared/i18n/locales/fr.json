@@ -59,7 +59,8 @@
       "unsupported_type": "Les plugins de type « {{type}} » ne sont pas pris en charge.",
       "ui_unsupported": "Ce plugin contient une interface, qui n'est pas prise en charge.",
       "capability_unavailable": "Ce plugin demande la capacité « {{capability}} », qui n'est pas disponible.",
-      "network_unavailable": "Ce plugin demande un accès réseau, qui n'est pas disponible."
+      "network_unavailable": "Ce plugin demande un accès réseau, qui n'est pas disponible.",
+      "invalid_signature": "La signature de ce plugin est invalide."
     }
   },
   "shell": {
