@@ -69,6 +69,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initKnowledgeSearch(sc)
 	initKnowledgeSettings(sc)
 	initTargets(sc)
+	initSkillsStore(sc)
 }
 
 func TestFeatures(t *testing.T) {

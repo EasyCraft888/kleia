@@ -2,6 +2,7 @@ package wails
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -269,8 +270,11 @@ func (s *SettingsService) SaveProviderURL(id, raw string) error {
 	if err != nil {
 		return err
 	}
-	base, ok := normalizeBaseURL(raw)
-	if !ok || (p.Kind == "openai" && base == "") {
+	base, err := normalizeBaseURL(raw)
+	if err != nil {
+		return fail(err)
+	}
+	if p.Kind == "openai" && base == "" {
 		return fail(errcode.New(errcode.SettingsInvalidURL))
 	}
 	p.BaseURL = base
@@ -280,19 +284,18 @@ func (s *SettingsService) SaveProviderURL(id, raw string) error {
 // normalizeBaseURL accepts an absolute http or https URL, or an empty
 // string. A trailing slash and a fragment are dropped. Credentials in the
 // URL are refused: they would be written into the configuration file.
-// ok is false for a refused URL.
-func normalizeBaseURL(raw string) (base string, ok bool) {
+func normalizeBaseURL(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return "", true
+		return "", nil
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
-		return "", false
+		return "", fmt.Errorf("settings: %w", errcode.New(errcode.SettingsInvalidURL))
 	}
 	u.Fragment = ""
 	u.Path = strings.TrimRight(u.Path, "/")
-	return u.String(), true
+	return u.String(), nil
 }
 
 // SaveProviderKey writes a provider's API key to the system keychain; the

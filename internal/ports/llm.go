@@ -71,6 +71,9 @@ type MessageUsage struct {
 	Priced bool
 	// Local: the model runs locally (cost zero).
 	Local bool
+	// SkillTokens estimates the tokens of skills in the call's request: the
+	// index and the skills loaded so far (E18-9); included in InputTokens.
+	SkillTokens int
 }
 
 // Part est une partie de message. L'interface est fermée : seules les

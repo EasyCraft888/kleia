@@ -16,6 +16,7 @@ import { ModelHeader } from '@/features/models'
 import { NotesPanel, noteResultViews, type LeaveGuard, type NoteRequest } from '@/features/notes'
 import { Notifications, type NotificationEntry } from '@/features/notifications'
 import { SettingsView, useLanguagePreference } from '@/features/settings'
+import { SkillsSection, skillResultViews, useEnabledSkills } from '@/features/skills'
 import { TasksPanel, taskResultViews } from '@/features/tasks'
 import { Validations } from '@/features/validation'
 import { useTranslation } from '@/shared/i18n'
@@ -45,6 +46,8 @@ export function App() {
   const [lastView, setLastView] = useState<PanelView>({ kind: 'help' })
   const { conversations } = useConversations()
   const monthCost = useMonthCost()
+  // The enabled skills, offered by "/" in the composer (E18-8).
+  const enabledSkills = useEnabledSkills()
   const [activeId, setActive] = useState<string | undefined>(undefined)
   // The central area shows the chat, or the settings.
   const [screen, setScreen] = useState<'chat' | 'settings'>('chat')
@@ -126,6 +129,8 @@ export function App() {
       // The web search results (E9-3, ADR 0011) need the query of the call.
       'websearch.search': (_data: unknown, call: ToolCall) => renderToolResult(call),
       ...taskResultViews(),
+      // Which skill a load used (E18-8).
+      ...skillResultViews(),
       ...noteResultViews({
         onOpen: (id) => {
           setNoteRequest((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }))
@@ -259,13 +264,14 @@ export function App() {
         }}
       >
         {screen === 'settings' ? (
-          <SettingsView renderModuleExtra={renderModuleExtra} />
+          <SettingsView renderModuleExtra={renderModuleExtra} renderSkills={() => <SkillsSection />} />
         ) : (
           <ChatView
             conversationId={activeId}
             createConversation={createConversationId}
             onConversationCreated={setActiveId}
             resultViews={resultViews}
+            skills={enabledSkills}
             onShowSources={() => {
               open({ kind: 'help', target: 'contenu-externe' })
             }}

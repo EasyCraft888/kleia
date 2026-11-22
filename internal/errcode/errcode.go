@@ -141,6 +141,34 @@ const (
 	MCPUnknownServer Code = "mcp.unknown_server"
 	// MCPMissingSecret: the secret variable {name} has no value.
 	MCPMissingSecret Code = "mcp.missing_secret" //nolint:gosec // G101: an error code, not a credential
+	// SkillsNotFound: no skill is named {name} (any more).
+	SkillsNotFound Code = "skills.not_found"
+	// SkillsDuplicate: a skill is already named {name}.
+	SkillsDuplicate Code = "skills.duplicate"
+	// SkillsInvalidName: the name {name} is not 1 to 64 lowercase letters,
+	// digits and single hyphens, or is not the name of its folder.
+	SkillsInvalidName Code = "skills.invalid_name"
+	// SkillsMissingManifest: the skill has no SKILL.md at its root.
+	SkillsMissingManifest Code = "skills.missing_manifest"
+	// SkillsInvalidManifest: the field {field} of SKILL.md is missing or
+	// invalid (front_matter, name, description, version, allowed-tools,
+	// instructions).
+	SkillsInvalidManifest Code = "skills.invalid_manifest"
+	// SkillsInvalidFile: the file {path} is not allowed in a skill (not a
+	// text file of an allowed type, a link, a path outside the skill).
+	SkillsInvalidFile Code = "skills.invalid_file"
+	// SkillsTooLarge: the skill exceeds the limit {limit} (instructions,
+	// file, files, total, depth); {path} names the file when one is at fault.
+	SkillsTooLarge Code = "skills.too_large"
+	// SkillsDisabled: the skill {name} is disabled; the assistant cannot
+	// load it.
+	SkillsDisabled Code = "skills.disabled"
+	// SkillsUnknownResource: the skill {name} has no resource {path}.
+	SkillsUnknownResource Code = "skills.unknown_resource"
+	// SkillsContextExceeded: the skill {name} needs about {tokens} tokens,
+	// more than the {remaining} left in the model's context window; it is
+	// not loaded rather than truncated.
+	SkillsContextExceeded Code = "skills.context_exceeded"
 )
 
 // Catalogue returns every code, sorted.
@@ -158,6 +186,9 @@ func Catalogue() []Code {
 		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret,
 		KnowledgeRuntimeMissing, KnowledgeModelDownloadFailed, KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
+		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
+		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
+		SkillsContextExceeded,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

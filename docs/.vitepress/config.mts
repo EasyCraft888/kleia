@@ -67,6 +67,7 @@ export default withMermaid(
             items: [
               { text: 'Index', link: '/audit/' },
               { text: '2026-11-21 – Architecture and security', link: '/audit/2026-11-21-architecture-security' },
+              { text: '2026-11-21 – UX and UI', link: '/audit/2026-11-21-ux-ui' },
             ],
           },
         ],
@@ -89,6 +90,7 @@ export default withMermaid(
               { text: '0012 – Handler raises the untrusted mark', link: '/adr/0012-handler-raises-untrusted-mark' },
               { text: '0013 – MCP client', link: '/adr/0013-mcp-client' },
               { text: '0014 – Local semantic search', link: '/adr/0014-local-semantic-search' },
+              { text: '0017 – Skills', link: '/adr/0017-skills' },
             ],
           },
         ],

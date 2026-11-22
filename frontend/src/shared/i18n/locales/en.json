@@ -93,6 +93,18 @@
       "embedder_rate_limited": "The embedding provider's rate limit is reached. Try again later.",
       "invalid_source": "“{{path}}” is not a full path to a file or folder.",
       "invalid_embedder": "Give the model of the provider and the size of its vectors."
+    },
+    "skills": {
+      "not_found": "The skill “{{name}}” no longer exists.",
+      "duplicate": "A skill is already named “{{name}}”.",
+      "invalid_name": "“{{name}}” is not a valid skill name: use 1 to 64 lowercase letters, digits and hyphens.",
+      "missing_manifest": "This is not a skill: it has no SKILL.md file at its root.",
+      "invalid_manifest": "The skill is invalid: check its {{field}}.",
+      "invalid_file": "The file “{{path}}” cannot be part of a skill: only text files (.md, .txt, .json, .yaml, .yml, .csv, .tsv) are allowed.",
+      "too_large": "The skill is too large ({{limit}} limit exceeded).",
+      "disabled": "The skill “{{name}}” is disabled.",
+      "unknown_resource": "The skill “{{name}}” has no file “{{path}}”.",
+      "context_exceeded": "The skill “{{name}}” needs about {{tokens}} tokens, more than the {{remaining}} left in the model’s context: it was not loaded."
     }
   },
   "shell": {
@@ -177,7 +189,13 @@
       "usage": "Usage of this answer",
       "calls_one": "{{count}} model call",
       "calls_other": "{{count}} model calls",
-      "call": "Call {{n}}: {{line}}"
+      "call": "Call {{n}}: {{line}}",
+      "skills": "~{{tokens}} skill tokens"
+    },
+    "skills": {
+      "menu": "Skills",
+      "chip": "Skill {{name}}",
+      "remove": "Remove the skill {{name}}"
     }
   },
   "tool": {
@@ -307,7 +325,8 @@
       "budget": "Budget",
       "modules": "Modules and plugins",
       "mcp": "MCP servers",
-      "knowledge": "Semantic search"
+      "knowledge": "Semantic search",
+      "skills": "Skills"
     },
     "general": {
       "language": "Interface language",
@@ -649,6 +668,60 @@
     "conflict": {
       "reload": "Reload",
       "keep": "Keep editing"
+    }
+  },
+  "skills": {
+    "hint": "Skills are instructions you give Kleia for a kind of task: a weekly review, a way of writing emails, a meeting-notes format. The assistant reads an enabled skill when a request matches it. A skill never gives the assistant more rights: your permissions still apply.",
+    "empty": {
+      "title": "No skills yet",
+      "body": "Write a skill to teach Kleia one of your routines, or import one written elsewhere."
+    },
+    "origin": {
+      "created": "Created",
+      "imported": "Imported",
+      "importedFrom": "Imported from {{source}} on {{date}}"
+    },
+    "enable": "Enable the skill {{name}}",
+    "delete": "Delete",
+    "deleteOne": "Delete the skill {{name}}",
+    "allowedTools": "Tools it expects: {{tools}} (this grants no permission)",
+    "confirm": {
+      "title": "Delete this skill?",
+      "permanent": "Its folder is deleted for good.",
+      "cancel": "Cancel"
+    },
+    "create": "Create a skill",
+    "editOne": "Edit the skill {{name}}",
+    "editor": {
+      "createTitle": "New skill",
+      "editTitle": "Edit the skill",
+      "name": "Name",
+      "nameHint": "Lowercase letters, digits and hyphens, e.g. weekly-review.",
+      "description": "Description",
+      "descriptionHint": "What the skill does and when to use it: the assistant decides from this.",
+      "version": "Version (optional)",
+      "instructions": "Instructions",
+      "files": "Resource files",
+      "noFiles": "No file. Add text files the instructions refer to (templates, lists).",
+      "addFiles": "Add files",
+      "removeFile": "Remove the file {{path}}",
+      "cancel": "Cancel",
+      "save": "Save"
+    },
+    "importOne": "Import a skill",
+    "import": {
+      "title": "Import this skill?",
+      "from": "From {{source}}",
+      "instructions": "Instructions",
+      "files": "Files",
+      "warning": "The skill is added disabled. Read its instructions: once enabled, they are treated as external content, so actions that change something ask you while the assistant uses it.",
+      "cancel": "Cancel",
+      "confirm": "Import"
+    },
+    "loaded": {
+      "skill": "Used the skill {{name}}",
+      "resource": "Read {{path}} of the skill {{name}}",
+      "imported": "(imported: external content)"
     }
   }
 }

@@ -93,6 +93,18 @@
       "embedder_rate_limited": "La limite de requêtes du fournisseur d'embeddings est atteinte. Réessayez plus tard.",
       "invalid_source": "« {{path}} » n'est pas le chemin complet d'un fichier ou d'un dossier.",
       "invalid_embedder": "Indiquez le modèle du fournisseur et la taille de ses vecteurs."
+    },
+    "skills": {
+      "not_found": "Le skill « {{name}} » n’existe plus.",
+      "duplicate": "Un skill s’appelle déjà « {{name}} ».",
+      "invalid_name": "« {{name}} » n’est pas un nom de skill valide : utilisez de 1 à 64 lettres minuscules, chiffres et tirets.",
+      "missing_manifest": "Ce n’est pas un skill : il n’a pas de fichier SKILL.md à sa racine.",
+      "invalid_manifest": "Le skill est invalide : vérifiez son champ {{field}}.",
+      "invalid_file": "Le fichier « {{path}} » ne peut pas faire partie d’un skill : seuls les fichiers texte (.md, .txt, .json, .yaml, .yml, .csv, .tsv) sont acceptés.",
+      "too_large": "Le skill est trop volumineux (limite {{limit}} dépassée).",
+      "disabled": "Le skill « {{name}} » est désactivé.",
+      "unknown_resource": "Le skill « {{name}} » n’a pas de fichier « {{path}} ».",
+      "context_exceeded": "Le skill « {{name}} » demande environ {{tokens}} tokens, plus que les {{remaining}} qui restent dans le contexte du modèle : il n’a pas été chargé."
     }
   },
   "shell": {
@@ -177,7 +189,13 @@
       "usage": "Consommation de cette réponse",
       "calls_one": "{{count}} appel au modèle",
       "calls_other": "{{count}} appels au modèle",
-      "call": "Appel {{n}} : {{line}}"
+      "call": "Appel {{n}} : {{line}}",
+      "skills": "~{{tokens}} tokens de skills"
+    },
+    "skills": {
+      "menu": "Skills",
+      "chip": "Skill {{name}}",
+      "remove": "Retirer le skill {{name}}"
     }
   },
   "tool": {
@@ -307,7 +325,8 @@
       "budget": "Budget",
       "modules": "Modules et plugins",
       "mcp": "Serveurs MCP",
-      "knowledge": "Recherche sémantique"
+      "knowledge": "Recherche sémantique",
+      "skills": "Skills"
     },
     "general": {
       "language": "Langue de l'interface",
@@ -649,6 +668,60 @@
     "conflict": {
       "reload": "Recharger",
       "keep": "Continuer la saisie"
+    }
+  },
+  "skills": {
+    "hint": "Les skills sont des instructions que vous donnez à Kleia pour un type de tâche : une revue hebdomadaire, une façon d’écrire vos e-mails, un format de compte rendu. L’assistant lit un skill activé quand une demande lui correspond. Un skill ne donne jamais plus de droits à l’assistant : vos permissions s’appliquent toujours.",
+    "empty": {
+      "title": "Aucun skill pour le moment",
+      "body": "Écrivez un skill pour apprendre à Kleia l’une de vos routines, ou importez-en un écrit ailleurs."
+    },
+    "origin": {
+      "created": "Créé",
+      "imported": "Importé",
+      "importedFrom": "Importé depuis {{source}} le {{date}}"
+    },
+    "enable": "Activer le skill {{name}}",
+    "delete": "Supprimer",
+    "deleteOne": "Supprimer le skill {{name}}",
+    "allowedTools": "Outils attendus : {{tools}} (aucune permission accordée)",
+    "confirm": {
+      "title": "Supprimer ce skill ?",
+      "permanent": "Son dossier est supprimé définitivement.",
+      "cancel": "Annuler"
+    },
+    "create": "Créer un skill",
+    "editOne": "Modifier le skill {{name}}",
+    "editor": {
+      "createTitle": "Nouveau skill",
+      "editTitle": "Modifier le skill",
+      "name": "Nom",
+      "nameHint": "Lettres minuscules, chiffres et tirets, par exemple weekly-review.",
+      "description": "Description",
+      "descriptionHint": "Ce que fait le skill et quand l’utiliser : l’assistant décide d’après elle.",
+      "version": "Version (facultative)",
+      "instructions": "Instructions",
+      "files": "Fichiers de ressources",
+      "noFiles": "Aucun fichier. Ajoutez des fichiers texte auxquels les instructions renvoient (modèles, listes).",
+      "addFiles": "Ajouter des fichiers",
+      "removeFile": "Retirer le fichier {{path}}",
+      "cancel": "Annuler",
+      "save": "Enregistrer"
+    },
+    "importOne": "Importer un skill",
+    "import": {
+      "title": "Importer ce skill ?",
+      "from": "Depuis {{source}}",
+      "instructions": "Instructions",
+      "files": "Fichiers",
+      "warning": "Le skill est ajouté désactivé. Lisez ses instructions : une fois activé, elles sont traitées comme un contenu externe, donc les actions qui modifient quelque chose vous sont demandées quand l’assistant l’utilise.",
+      "cancel": "Annuler",
+      "confirm": "Importer"
+    },
+    "loaded": {
+      "skill": "Skill {{name}} utilisé",
+      "resource": "Lecture de {{path}} du skill {{name}}",
+      "imported": "(importé : contenu externe)"
     }
   }
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/llamaserver"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/notesfs"
+	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
@@ -34,6 +35,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/notes"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
+	"github.com/easycraft/kleia/internal/modules/skills"
 	"github.com/easycraft/kleia/internal/modules/todo"
 	"github.com/easycraft/kleia/internal/modules/websearch"
 	"github.com/easycraft/kleia/internal/modules/websearch/tavily"
@@ -154,6 +156,17 @@ func run() error {
 		return fmt.Errorf("notes: %w", err)
 	}
 
+	// Skills (E18, ADR 0017): folders of instructions in the data folder. The
+	// session lists the enabled ones in the system prompt at each message;
+	// skills.load reads one, through the security core.
+	skillStore := skillfs.New(skillfs.Deps{
+		Dir:     filepath.Join(dirs.Data, skillfs.FolderName),
+		Changed: func() { desktop.Emit(wails.SkillsChangedEvent) },
+	})
+	if err := registerTools(core, tools, []command.Handler{skills.New(skillStore)}); err != nil {
+		return fmt.Errorf("skills: %w", err)
+	}
+
 	secrets := keyring.New()
 	// Semantic search (E16): the indexer runs in the background until Kleia
 	// stops; a change of the settings asks for a pass at once.
@@ -194,6 +207,7 @@ func run() error {
 		Tools:  tools,
 		Sink:   desktop.AgentSink(),
 		System: systemPrompt,
+		Skills: skillStore,
 		Changed: func(ports.ConversationID) {
 			desktop.Emit(wails.ConversationsChangedEvent)
 		},
@@ -218,7 +232,9 @@ func run() error {
 		// The MCP servers section: a change starts or stops the server at once.
 		MCP: wails.NewMCPService(config, secrets, mcpServers),
 		// The semantic search section: each change saves and starts a pass.
-		Knowledge:     semantic.service(config, desktop.PickFilesAndFolders),
+		Knowledge: semantic.service(config, desktop.PickFilesAndFolders),
+		// The Skills section: direct actions of the user on the skills folder.
+		Skills:        wails.NewSkillsService(skillStore),
 		Approvals:     approvals,
 		Notifications: center,
 		Questions:     questions,
@@ -332,8 +348,9 @@ func registerTools(core *command.Core, tools *registry.Registry, handlers []comm
 // tainted conversation, a memory save still asks, ADR 0005); in the allowed
 // folders, reading, creating and moving run on their own while deleting asks
 // the user (files.Defaults); every task and note tool runs on its own
-// (todo.Defaults, notes.Defaults), and so does the knowledge search
-// (knowledge.Defaults: read-only, its result still taints the conversation).
+// (todo.Defaults, notes.Defaults), and so do the knowledge search
+// (knowledge.Defaults: read-only, its result still taints the conversation)
+// and loading a skill (skills.Defaults).
 func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 	defaults := append([]ports.PermissionRule{
 		{Pattern: askuser.Name, Level: ports.LevelAuto},
@@ -343,6 +360,7 @@ func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 	defaults = append(defaults, todo.Defaults()...)
 	defaults = append(defaults, notes.Defaults()...)
 	defaults = append(defaults, knowledge.Defaults()...)
+	defaults = append(defaults, skills.Defaults()...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)

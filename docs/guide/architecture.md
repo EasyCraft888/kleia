@@ -492,6 +492,58 @@ The section of the interface (`features/settings`, `KnowledgeSection`)
 follows the `knowledge:progress` and `knowledge:model` events, warns when
 the chosen provider is remote, and asks to confirm a change of engine, which
 reindexes everything.
+## Skills
+
+A skill is a folder of instructions and text resources the assistant loads
+on demand ([ADR 0017](../adr/0017-skills.md)): a `SKILL.md` whose YAML front
+matter gives `name`, `description`, and optionally `version` and
+`allowed-tools`, then the instructions in Markdown.
+
+- `internal/domain/skill` is the format: `Parse` checks the files of a
+  skill (names, front matter, allowed resource types, limits) and returns
+  it, or an error code: `skills.invalid_name` (`name`),
+  `skills.missing_manifest`, `skills.invalid_manifest` (`field`),
+  `skills.invalid_file` (`path`), `skills.too_large` (`limit`, `path`). It
+  reads no disk.
+- `ports.SkillStore` (`List`, `Get`, `Create`, `Update`, `Delete`,
+  `SetEnabled`) is the port; its refusals add `skills.not_found` and
+  `skills.duplicate` (`name`).
+- `internal/adapters/skillfs` keeps one folder per skill in `skills/`
+  under `appdirs.Dirs.Data` (a protected zone of the files module), and
+  Kleia's state (`enabled`, `origin`, `source`, `imported_at`) in
+  `skills/state.json`, never in the user's `SKILL.md`. Every call rereads
+  the folder; a folder that breaks the format is not listed; a folder
+  without state counts as imported and disabled. A skill is written to a
+  hidden temporary folder then renamed, and an update swaps the old folder
+  for the new one (a new name in the manifest renames it).
+- At each message, `session.Manager` lists the skills and adds
+  `skill.WithIndex` to the system prompt: one line per enabled skill, its
+  name and description (on one line; an imported one is marked). With no
+  enabled skill the prompt is unchanged and the tool `skills.load` is hidden
+  from the model (neither offered nor run).
+- `skills.load` (`internal/modules/skills`, a core tool wrapped by the
+  security core, `ReadOnly`, automatic by `skills.Defaults()` under the
+  user's rules) returns the instructions and the resource paths of an
+  enabled skill, or one resource (`resource`). Refusals are codes in the
+  result: `skills.not_found`, `skills.disabled` (`name`),
+  `skills.unknown_resource` (`name`, `path`). `Output.Data` is
+  `{name, resource?, origin}`. The journal entry's arguments name the skill.
+- Provenance: a skill created in Kleia is trusted; loading an imported one
+  sets `Output.External` (ADR 0012), so the conversation is tainted and
+  side-effect tools ask again. `allowed-tools` changes no rule.
+- A skill invoked from the composer (`ChatService.Send(id, text, skill)`)
+  is preloaded: `session.StartWithSkill` → `agent.SendWith` runs
+  `skills.load` right after the user's message, before the model is
+  called, with `ports.CallerUser` as the caller, and adds the call and its
+  result to the history like a call of the model.
+- Budget: the agent passes each tool call what remains of the model's
+  context window (`skill.WithBudget`, estimated like the summary, four
+  characters per token); `skills.load` refuses a text larger than that
+  with `skills.context_exceeded` (`name`, `tokens`, `remaining`).
+  `ports.MessageUsage.SkillTokens` records, per model call, the estimate
+  of the index plus the skills loaded so far; the chat shows it in the
+  usage line. Incognito mode (E15) has no special case: a load is a tool
+  call like any other.
 
 ## Frontend par features
 

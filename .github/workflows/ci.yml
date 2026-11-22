@@ -18,11 +18,19 @@ env:
 
 jobs:
   check:
-    name: check (${{ matrix.os }})
+    name: check (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        include:
+          # Blacksmith runners, same size as the GitHub-hosted labels they
+          # replace. https://docs.blacksmith.sh/blacksmith-runners/overview
+          - name: ubuntu-24.04
+            os: blacksmith-4vcpu-ubuntu-2404
+          - name: macos-latest
+            os: blacksmith-6vcpu-macos-latest
+          - name: windows-latest
+            os: blacksmith-4vcpu-windows-2025
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -76,7 +84,7 @@ jobs:
   # scenarios run, network ones (@reseau) included.
   llama-targets:
     name: llama-server targets
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v7
 
@@ -112,14 +120,24 @@ jobs:
       - name: Scenarios of the six targets (@E16-9)
         run: go test ./internal/acceptance/ -run TestFeatures -count=1 -v -godog.tags='@E16-9'
 
-  # E16-9: on each available system, the embedded llama-server starts and
-  # answers an embedding request (tag llamareal), with the pinned model.
+  # E16-9: on each system the Blacksmith runners offer, the embedded
+  # llama-server starts and answers an embedding request (tag llamareal),
+  # with the pinned model. darwin_amd64 and windows_arm64 have no runner:
+  # llama-targets still builds and checks their payload.
   embedded-runtime:
-    name: embedded runtime (${{ matrix.os }})
+    name: embedded runtime (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
+        include:
+          - name: linux-amd64
+            os: blacksmith-4vcpu-ubuntu-2404
+          - name: linux-arm64
+            os: blacksmith-4vcpu-ubuntu-2404-arm
+          - name: darwin-arm64
+            os: blacksmith-6vcpu-macos-latest
+          - name: windows-amd64
+            os: blacksmith-4vcpu-windows-2025
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -152,7 +170,7 @@ jobs:
 
   docs:
     name: docs
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v7
         with:
@@ -181,7 +199,7 @@ jobs:
     name: ci-ok
     if: always()
     needs: [check, docs, llama-targets, embedded-runtime]
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - name: Toutes les vérifications ont réussi
         run: |
