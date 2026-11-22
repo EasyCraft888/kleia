@@ -9,10 +9,11 @@ export interface Chat {
   /** Error of the last call (send, open), shown under the composer. */
   failure: AppError | undefined
   /**
-   * Sends the text with the attachments of the composer, in order (E17-4);
-   * resolves to whether the request started (false: the failure is shown).
+   * Sends the text with the attachments of the composer, in order (E17-4),
+   * and the skill invoked from the composer, if any (E18-8); resolves to
+   * whether the request started (false: the failure is shown).
    */
-  send: (text: string, attachments?: Attachment[]) => Promise<boolean>
+  send: (text: string, attachments?: Attachment[], skill?: string) => Promise<boolean>
   /** Changes when the user opens another conversation, not when the first message creates one. */
   scope: number
   cancel: () => void
@@ -112,7 +113,7 @@ export function useChat(
   )
 
   const send = useCallback(
-    (text: string, attachments: Attachment[] = []) => {
+    (text: string, attachments: Attachment[] = [], skill = '') => {
       setFailure(undefined)
       setThread((previous) => sent(previous, text, new Date(), attachments))
       const target =
@@ -130,6 +131,7 @@ export function useChat(
             id,
             text,
             attachments.map(toRef),
+            skill,
           ),
         )
         .then(

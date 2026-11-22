@@ -299,7 +299,7 @@ func (w *sendWorld) send(ctx context.Context, conv ports.ConversationID, text st
 		w.llm.Push(llmtest.Text("Done."))
 	}
 	w.scripted = false
-	if w.sendErr = w.chat.Send(ctx, string(conv), text, ids); w.sendErr != nil {
+	if w.sendErr = w.chat.Send(ctx, string(conv), text, "", ids); w.sendErr != nil {
 		return nil
 	}
 	select {

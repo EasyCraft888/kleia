@@ -11,7 +11,7 @@ Feature: Send and reload messages with attachments
   error code, never dropped silently; an earlier attachment whose bytes are
   gone reaches the model as a placeholder, and the user is told.
 
-  An attachment has the user's provenance (ADR 0014): the message stays the
+  An attachment has the user's provenance (ADR 0030): the message stays the
   user's, the conversation is never marked as holding external content, and
   automatic tools stay automatic. A reopened conversation shows its
   attachments; their bytes reach the WebView only through Kleia's local

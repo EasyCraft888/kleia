@@ -424,7 +424,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     })
     Then('the message is sent to the new conversation with the attachment {string}', async (_ctx, name: string) => {
       await waitFor(() => {
-        expect(backend.calls.sent).toEqual([['c9', '', [{ id: `id-${name}`, name }]]])
+        expect(backend.calls.sent).toEqual([['c9', '', '', [{ id: `id-${name}`, name }]]])
       })
     })
   })

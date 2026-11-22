@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/domain/summary"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -76,7 +77,10 @@ func (m *Manager) EstimateMessage(ctx context.Context, conv ports.ConversationID
 		e.Attachments[i] = est.Tokens(p)
 	}
 	e.Tokens = summary.Estimate([]ports.Message{msg}, est)
-	e.Context = summary.Estimate(summary.Context(&c), est) + summary.Overhead(m.d.System, m.toolSpecs(caps))
+	// The prompt and the tools as the agent gets them: the skill index
+	// included (E18).
+	system, tools, _ := m.skills(ctx)
+	e.Context = summary.Estimate(summary.Context(&c), est) + summary.Overhead(system, toolSpecs(tools, caps))
 	e.Priced, e.Local = e.Model.Local, e.Model.Local
 	if m.d.Usage != nil {
 		var priced bool
@@ -102,9 +106,9 @@ func (m *Manager) peek(refs []ports.AttachmentRef) ([]ports.AttachmentPart, erro
 
 // toolSpecs are the tools sent with a request to a model of caps: none to
 // a model without tools, as the agent does.
-func (m *Manager) toolSpecs(caps ports.Capabilities) []ports.ToolSpec {
-	if m.d.Tools == nil || !caps.Tools {
+func toolSpecs(tools agent.Tools, caps ports.Capabilities) []ports.ToolSpec {
+	if tools == nil || !caps.Tools {
 		return nil
 	}
-	return m.d.Tools.Tools()
+	return tools.Tools()
 }

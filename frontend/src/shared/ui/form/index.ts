@@ -1,2 +1,3 @@
-export type { FieldError } from './errors'
+export { keywordMessage, type FieldError } from './errors'
 export { SchemaForm, type SchemaFormProps } from './SchemaForm'
+export { validateArgs } from './validator'

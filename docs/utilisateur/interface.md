@@ -292,6 +292,30 @@ unknown"; the total then reads "excludes usage with unknown cost (1)", with
 the number of such model calls (an answer that used tools can make several). A month without any usage reads "No usage this
 month".
 
+## Emails
+
+**Emails**, in the sidebar, opens your inbox in the side panel: the 50 most
+recent messages of the inbox of every enabled account, merged newest first.
+Each message shows its sender, its subject, its date and its account; an
+unread message is marked **Unread**. The list is loaded when you open the
+panel; **Refresh** loads it again.
+
+Click a message to read it: its sender, recipients, date and account, its
+attachments (name and size; they are not downloaded), then its content.
+**Back** returns to the list. Reading a message in the panel never marks it
+as read on the server, and never brings it into a conversation: to work on
+an email with the assistant, ask it in a conversation.
+
+An email is untrusted content. Its formatting is shown in a closed frame:
+nothing in it runs, its links cannot be followed (hover one to see its
+address), and remote content — images, styles, tracking pixels — is never
+loaded. A message without formatting is shown as plain text.
+
+When an account does not answer, a banner names it and the other accounts'
+messages are listed. When no account answers, the panel says so; check your
+connection and click **Refresh**. Without any email account, the panel tells
+you to add one: see [Email accounts](configuration.md#email-accounts).
+
 ## Questions from the assistant
 
 When the assistant needs information only you have, it asks in the

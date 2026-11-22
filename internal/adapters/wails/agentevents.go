@@ -65,6 +65,9 @@ type ApprovalEvent struct {
 	// Schema is the tool's InputSchema, for the generated form of a tool
 	// without a dedicated view.
 	Schema json.RawMessage `json:"schema,omitempty"`
+	// Details are what the tool resolved for the user to see (the sender
+	// address of an email draft).
+	Details map[string]string `json:"details,omitempty"`
 }
 
 // UsageEvent est la consommation de tokens d'un message.
@@ -145,7 +148,7 @@ func ToolErrorCode(s command.Status) (errcode.Code, bool) {
 // approvalEvent describes a validation request for the interface: codes and
 // data only; the frontend builds the sentences.
 func approvalEvent(r ports.ApprovalRequest) ApprovalEvent {
-	a := ApprovalEvent{ID: string(r.ID), Tool: r.Tool, Args: r.Args, View: string(r.View), Reason: string(r.Reason), Schema: r.Schema}
+	a := ApprovalEvent{ID: string(r.ID), Tool: r.Tool, Args: r.Args, View: string(r.View), Reason: string(r.Reason), Schema: r.Schema, Details: r.Details}
 	for _, c := range r.Chain {
 		a.Chain = append(a.Chain, string(c.Kind)+":"+c.ID)
 	}

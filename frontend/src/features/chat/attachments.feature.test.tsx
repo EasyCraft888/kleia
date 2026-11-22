@@ -279,7 +279,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
     Then('the message is sent with no text and the attachment {string}', async (_ctx, name: string) => {
       await waitFor(() => {
-        expect(backend.calls.sent).toEqual([['c1', '', [{ id: `id-${name}`, name }]]])
+        expect(backend.calls.sent).toEqual([['c1', '', '', [{ id: `id-${name}`, name }]]])
       })
     })
     And('the composer shows no attachment', noChips)
@@ -395,7 +395,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       'the message is sent to the new conversation with no text and the attachment {string}',
       async (_ctx, name: string) => {
         await waitFor(() => {
-          expect(backend.calls.sent).toEqual([['c9', '', [{ id: `id-${name}`, name }]]])
+          expect(backend.calls.sent).toEqual([['c9', '', '', [{ id: `id-${name}`, name }]]])
         })
       },
     )

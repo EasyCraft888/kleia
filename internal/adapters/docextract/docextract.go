@@ -1,5 +1,5 @@
 // Package docextract extracts the text of documents with anydoc (Firecrawl,
-// MIT) compiled to WASI and run in-process under wazero (ADR 0014): no
+// MIT) compiled to WASI and run in-process under wazero (ADR 0030): no
 // process, no network, no file system. The module is embedded, gzip
 // compressed, with its SHA-256; tools/anydoc-wasm holds its source and
 // `task anydoc:build` rebuilds it.

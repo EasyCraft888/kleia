@@ -1,5 +1,5 @@
 // Package imageprep turns an attached image into what a vision model
-// accepts (ADR 0014): decoded from PNG, JPEG, GIF (first frame) or WebP,
+// accepts (ADR 0030): decoded from PNG, JPEG, GIF (first frame) or WebP,
 // downscaled to the provider's long side and byte limits with its aspect
 // ratio kept, its EXIF orientation applied, then always re-encoded, so no
 // metadata (location, device) reaches the model. Pure computation: no I/O,

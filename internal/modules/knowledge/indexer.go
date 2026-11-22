@@ -1,0 +1,391 @@
+// Package knowledge is the semantic search module (E16): a background
+// indexer of the files and folders the user chose, and the knowledge.search
+// tool over the index.
+//
+// Every path goes through fsguard: the guard's allowed roots are the user's
+// sources, its protected zones those of the application, so a source that
+// contains Kleia's own folders never indexes them, and a symbolic link
+// cannot lead outside the sources.
+package knowledge
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/fsguard"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// ID is the module, and the prefix of its tools.
+const ID = "knowledge"
+
+// Defaults of the indexer.
+const (
+	// DefaultBatch is the number of chunks per embedding request.
+	DefaultBatch = 16
+	// DefaultMaxFileSize: a larger file is not indexed.
+	DefaultMaxFileSize = 2 << 20
+	// DefaultRescan is the delay between two passes when nothing asks
+	// for one: a file changed by hand is seen within it.
+	DefaultRescan = 5 * time.Minute
+)
+
+// extensions are the files indexed: text and Markdown.
+var extensions = []string{".md", ".markdown", ".txt", ".text"}
+
+// State of the indexer.
+type State string
+
+// States of the indexer.
+const (
+	Idle     State = "idle"
+	Indexing State = "indexing"
+	Failed   State = "failed"
+)
+
+// Progress is the state of the indexer, as the interface shows it.
+type Progress struct {
+	State State `json:"state"`
+	// Files is the number of files of the sources, Done how many are
+	// up to date in the index.
+	Files int `json:"files"`
+	Done  int `json:"done"`
+	// Current is the file being embedded.
+	Current string `json:"current,omitempty"`
+	// Error is the code of the failure that stopped the last pass.
+	Error errcode.Code `json:"error,omitempty"`
+}
+
+// Deps are what the indexer needs; the composition root provides them.
+type Deps struct {
+	Index ports.KnowledgeIndex
+	// Embedder returns the embedder of the current settings, or why there
+	// is none (a provider no longer in the settings).
+	Embedder func() (ports.Embedder, error)
+	// Sources returns the files and folders the user chose.
+	Sources func() []string
+	// Protected are the protected zones of the application.
+	Protected []string
+	// Code maps an embedding failure to its error code.
+	Code func(error) errcode.Code
+	// Changed, if set, receives every progress.
+	Changed func(Progress)
+	// Batch, MaxFileSize and Rescan: zero is the default.
+	Batch       int
+	MaxFileSize int64
+	Rescan      time.Duration
+}
+
+// Indexer keeps the index in sync with the user's sources. A pass embeds
+// the files whose content changed since they were indexed (a SHA-256 of the
+// content), each one stored as soon as it is embedded: a pass stopped by a
+// restart resumes with the files left. Files no longer in the sources,
+// deleted or in a source the user removed, are forgotten first.
+type Indexer struct {
+	deps    Deps
+	trigger chan struct{}
+
+	run      sync.Mutex // one pass at a time
+	mu       sync.Mutex
+	progress Progress
+	stop     context.CancelFunc // cancels the running pass, if any
+}
+
+// New returns an idle indexer.
+func New(d Deps) *Indexer {
+	if d.Batch <= 0 {
+		d.Batch = DefaultBatch
+	}
+	if d.MaxFileSize <= 0 {
+		d.MaxFileSize = DefaultMaxFileSize
+	}
+	if d.Rescan <= 0 {
+		d.Rescan = DefaultRescan
+	}
+	if d.Code == nil {
+		d.Code = func(error) errcode.Code { return errcode.KnowledgeEmbedderUnavailable }
+	}
+	return &Indexer{deps: d, trigger: make(chan struct{}, 1), progress: Progress{State: Idle}}
+}
+
+// Progress returns the current state.
+func (ix *Indexer) Progress() Progress {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	return ix.progress
+}
+
+func (ix *Indexer) set(p Progress) {
+	ix.mu.Lock()
+	ix.progress = p
+	ix.mu.Unlock()
+	if ix.deps.Changed != nil {
+		ix.deps.Changed(p)
+	}
+}
+
+// Trigger asks for a pass as soon as possible (the sources or the embedder
+// changed). It cancels the running pass, which read the old settings: a
+// source the user removed is not read any further, and no more text is sent
+// to an embedder the user switched away from. Every file embedded so far is
+// stored, so the next pass, with the new settings, loses nothing.
+func (ix *Indexer) Trigger() {
+	ix.mu.Lock()
+	if ix.stop != nil {
+		ix.stop()
+	}
+	ix.mu.Unlock()
+	select {
+	case ix.trigger <- struct{}{}:
+	default:
+	}
+}
+
+// Start runs passes in the background until ctx ends: one at once, then
+// one on each Trigger, or after the rescan delay.
+func (ix *Indexer) Start(ctx context.Context) {
+	go func() {
+		for {
+			// A pass cancelled by Trigger is not a failure: the next one
+			// starts at once.
+			if err := ix.Run(ctx); err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled) {
+				slog.Warn("knowledge: indexing failed", "err", err)
+			}
+			timer := time.NewTimer(ix.deps.Rescan)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-ix.trigger:
+				timer.Stop()
+			case <-timer.C:
+			}
+		}
+	}()
+}
+
+// file is a file of the sources.
+type file struct {
+	ref  string // the path under the source, as the user sees it
+	real string // the path resolved by the guard, to read
+}
+
+// Run makes one pass, until ctx ends or Trigger cancels it.
+func (ix *Indexer) Run(ctx context.Context) error {
+	ix.run.Lock()
+	defer ix.run.Unlock()
+	// The pass is cancellable before it reads the settings: a Trigger that
+	// comes earlier finds no pass to cancel, and this one reads the new
+	// settings.
+	ctx, cancel := context.WithCancel(ctx)
+	ix.mu.Lock()
+	ix.stop = cancel
+	ix.mu.Unlock()
+	defer func() {
+		ix.mu.Lock()
+		ix.stop = nil
+		ix.mu.Unlock()
+		cancel()
+	}()
+	emb, err := ix.deps.Embedder()
+	if err != nil {
+		return ix.fail(ctx, Progress{}, fmt.Errorf("knowledge: embedder: %w", err))
+	}
+	if _, err := ix.deps.Index.SetModel(ctx, emb.Model()); err != nil {
+		return ix.fail(ctx, Progress{}, fmt.Errorf("knowledge: model: %w", err))
+	}
+	files := ix.collect()
+	indexed, err := ix.deps.Index.Sources(ctx)
+	if err != nil {
+		return ix.fail(ctx, Progress{}, fmt.Errorf("knowledge: sources: %w", err))
+	}
+	// Forget first: what the user removed leaves the index before anything
+	// is embedded.
+	wanted := map[string]bool{}
+	for _, f := range files {
+		wanted[f.ref] = true
+	}
+	fingerprints := map[string]string{}
+	for _, s := range indexed {
+		if s.Kind != ports.KnowledgeFile {
+			continue
+		}
+		if !wanted[s.Ref] {
+			if err := ix.deps.Index.Forget(ctx, s.KnowledgeRef); err != nil {
+				return ix.fail(ctx, Progress{}, fmt.Errorf("knowledge: forget %s: %w", s.Ref, err))
+			}
+			continue
+		}
+		fingerprints[s.Ref] = s.Fingerprint
+	}
+
+	p := Progress{State: Indexing, Files: len(files)}
+	ix.set(p)
+	for _, f := range files {
+		if err := ctx.Err(); err != nil {
+			ix.set(Progress{State: Idle, Files: p.Files, Done: p.Done})
+			return fmt.Errorf("knowledge: %w", err)
+		}
+		text, ok := ix.read(f.real)
+		if !ok {
+			// Not indexable (too large, not text): nothing to wait for, and
+			// what an earlier version left is forgotten.
+			if _, was := fingerprints[f.ref]; was {
+				if err := ix.deps.Index.Forget(ctx, ports.KnowledgeRef{Kind: ports.KnowledgeFile, Ref: f.ref}); err != nil {
+					return ix.fail(ctx, p, fmt.Errorf("knowledge: forget %s: %w", f.ref, err))
+				}
+			}
+			p.Done++
+			continue
+		}
+		sum := sha256.Sum256([]byte(text))
+		fp := hex.EncodeToString(sum[:])
+		if fingerprints[f.ref] == fp {
+			p.Done++
+			continue
+		}
+		p.Current = f.ref
+		ix.set(p)
+		chunks, err := ix.embed(ctx, emb, Chunk(text))
+		if err == nil {
+			// The settings may have changed during the embedding: what the
+			// old ones produced is not stored.
+			err = ctx.Err()
+		}
+		if err != nil {
+			return ix.fail(ctx, p, err)
+		}
+		src := ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: ports.KnowledgeFile, Ref: f.ref}, Fingerprint: fp}
+		if err := ix.deps.Index.Upsert(ctx, src, chunks); err != nil {
+			return ix.fail(ctx, p, fmt.Errorf("knowledge: store %s: %w", f.ref, err))
+		}
+		p.Done++
+		p.Current = ""
+		ix.set(p)
+	}
+	ix.set(Progress{State: Idle, Files: p.Files, Done: p.Done})
+	return nil
+}
+
+// fail ends a pass. A pass cancelled (shutdown, Trigger) is not failed,
+// whatever error its cancellation caused.
+func (ix *Indexer) fail(ctx context.Context, p Progress, err error) error {
+	if ctx.Err() != nil && !errors.Is(err, ctx.Err()) {
+		err = fmt.Errorf("%w (%w)", ctx.Err(), err)
+	}
+	p.State, p.Current, p.Error = Failed, "", ix.deps.Code(err)
+	if errors.Is(err, context.Canceled) {
+		p.State, p.Error = Idle, ""
+	}
+	ix.set(p)
+	return err
+}
+
+// embed embeds the chunks of a file in batches.
+func (ix *Indexer) embed(ctx context.Context, emb ports.Embedder, texts []string) ([]ports.KnowledgeChunk, error) {
+	out := make([]ports.KnowledgeChunk, 0, len(texts))
+	for start := 0; start < len(texts); start += ix.deps.Batch {
+		batch := texts[start:min(start+ix.deps.Batch, len(texts))]
+		vectors, err := emb.Embed(ctx, ports.EmbedDocument, batch)
+		if err != nil {
+			return nil, fmt.Errorf("knowledge: embed: %w", err)
+		}
+		if len(vectors) != len(batch) {
+			return nil, fmt.Errorf("knowledge: %d vectors for %d chunks: %w", len(vectors), len(batch), ports.ErrEmbeddingMismatch)
+		}
+		for i, t := range batch {
+			out = append(out, ports.KnowledgeChunk{Text: t, Vector: vectors[i]})
+		}
+	}
+	return out, nil
+}
+
+// collect lists the text and Markdown files of the sources, through the
+// guard: never in a protected zone, never through a link that leads outside
+// the sources. Hidden folders (.git…) are skipped.
+func (ix *Indexer) collect() []file {
+	sources := ix.deps.Sources()
+	if len(sources) == 0 {
+		return nil
+	}
+	guard, err := fsguard.New(sources, ix.deps.Protected)
+	if err != nil {
+		slog.Warn("knowledge: sources", "err", err)
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []file
+	add := func(ref string) {
+		if !indexable(ref) {
+			return
+		}
+		real, err := guard.Check(ref, fsguard.Read)
+		if err != nil || seen[real] {
+			return
+		}
+		if info, err := os.Stat(real); err != nil || !info.Mode().IsRegular() {
+			return
+		}
+		seen[real] = true
+		out = append(out, file{ref: ref, real: real})
+	}
+	for _, src := range sources {
+		info, err := os.Stat(src)
+		if err != nil {
+			continue // a source that is gone: its files are forgotten
+		}
+		if !info.IsDir() {
+			add(src)
+			continue
+		}
+		_ = filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil //nolint:nilerr // an unreadable entry is skipped, the walk goes on
+			}
+			if d.IsDir() {
+				if path != src && strings.HasPrefix(d.Name(), ".") {
+					return filepath.SkipDir
+				}
+				if _, err := guard.Check(path, fsguard.Read); err != nil {
+					return filepath.SkipDir // a protected zone
+				}
+				return nil
+			}
+			add(path)
+			return nil
+		})
+	}
+	slices.SortFunc(out, func(a, b file) int { return strings.Compare(a.ref, b.ref) })
+	return out
+}
+
+func indexable(path string) bool {
+	return slices.Contains(extensions, strings.ToLower(filepath.Ext(path)))
+}
+
+// read returns the text of a file, or false for a file too large, not
+// readable or not UTF-8 text.
+func (ix *Indexer) read(path string) (string, bool) {
+	info, err := os.Stat(path)
+	if err != nil || info.Size() > ix.deps.MaxFileSize {
+		return "", false
+	}
+	data, err := os.ReadFile(path) //nolint:gosec // checked by the guard
+	if err != nil || !utf8.Valid(data) || slices.Contains(data, 0) {
+		return "", false
+	}
+	return string(data), true
+}

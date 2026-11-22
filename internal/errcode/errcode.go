@@ -56,6 +56,21 @@ const (
 	// SettingsInvalidConfig: a module or plugin configuration does not match
 	// its schema; the errors are per field.
 	SettingsInvalidConfig Code = "settings.invalid_config"
+	// SettingsAccountIDInvalid: the account name {id} holds something other
+	// than lowercase letters, digits and "_" (ADR 0019).
+	SettingsAccountIDInvalid Code = "settings.account_id_invalid"
+	// SettingsAccountIDTooLong: the account name {id} is longer than {max}
+	// characters.
+	SettingsAccountIDTooLong Code = "settings.account_id_too_long"
+	// SettingsAccountExists: an account named {id} already exists.
+	SettingsAccountExists Code = "settings.account_exists"
+	// SettingsUnknownAccount: the module {module} has no account {id}.
+	SettingsUnknownAccount Code = "settings.unknown_account"
+	// SettingsUnknownAccountKind: the account kind {kind} does not exist.
+	SettingsUnknownAccountKind Code = "settings.unknown_account_kind"
+	// SettingsAccountTestUnsupported: the accounts of the module {module}
+	// have no connection test.
+	SettingsAccountTestUnsupported Code = "settings.account_test_unsupported"
 	// FormUnsupportedSchema: the schema {path} uses {keyword}, outside the
 	// supported subset of generated forms (ADR 0009).
 	FormUnsupportedSchema Code = "form.unsupported_schema"
@@ -72,6 +87,23 @@ const (
 	ToolUnknown Code = "tool.unknown"
 	// CostsInvalidMonth: the month {month} is not written YYYY-MM.
 	CostsInvalidMonth Code = "costs.invalid_month"
+	// KnowledgeRuntimeMissing: this build has no local embedding engine.
+	KnowledgeRuntimeMissing Code = "knowledge.runtime_missing"
+	// KnowledgeModelDownloadFailed: the embedding model could not be
+	// downloaded, or did not match its checksum.
+	KnowledgeModelDownloadFailed Code = "knowledge.model_download_failed"
+	// KnowledgeEmbedderUnavailable: the embedder cannot answer.
+	KnowledgeEmbedderUnavailable Code = "knowledge.embedder_unavailable"
+	// KnowledgeEmbedderUnauthorized: the embedding provider refused the key.
+	KnowledgeEmbedderUnauthorized Code = "knowledge.embedder_unauthorized"
+	// KnowledgeEmbedderRateLimited: the embedding provider's rate limit is
+	// reached.
+	KnowledgeEmbedderRateLimited Code = "knowledge.embedder_rate_limited"
+	// KnowledgeInvalidSource: the source {path} is not an absolute path.
+	KnowledgeInvalidSource Code = "knowledge.invalid_source"
+	// KnowledgeInvalidEmbedder: a provider's embedder needs a model and its
+	// dimensions; the errors are per field.
+	KnowledgeInvalidEmbedder Code = "knowledge.invalid_embedder"
 	// MemoryNotFound: the memory {id} does not exist.
 	MemoryNotFound Code = "memory.not_found"
 	// FilesNoFolder: no folder is allowed, so no file can be opened.
@@ -234,6 +266,67 @@ const (
 	// extracted any more from the earlier office documents {names}
 	// (comma-separated file names); the model gets their file name only.
 	AttachmentOfficeOmitted Code = "attachment.office_omitted"
+	// EmailNoAccount: no enabled email account is configured.
+	EmailNoAccount Code = "email.no_account"
+	// EmailUnknownAccount: the account {account} is not an enabled account.
+	EmailUnknownAccount Code = "email.unknown_account"
+	// EmailUnreachable: the mail server of {account} does not answer.
+	EmailUnreachable Code = "email.unreachable"
+	// EmailAuthFailed: the mail server of {account} refused the credentials.
+	EmailAuthFailed Code = "email.auth_failed"
+	// EmailTLS: the secure connection to the mail server of {account} failed.
+	EmailTLS Code = "email.tls"
+	// EmailMessageNotFound: the message no longer exists on the server.
+	EmailMessageNotFound Code = "email.message_not_found"
+	// EmailInvalidMessageID: the message id is malformed.
+	EmailInvalidMessageID Code = "email.invalid_message_id"
+	// EmailSignInDenied: the sign-in of {account} was refused, or did not
+	// grant the reading of the mail (ADR 0027).
+	EmailSignInDenied Code = "email.sign_in_denied"
+	// EmailSignInTimeout: the sign-in of {account} did not complete in time.
+	EmailSignInTimeout Code = "email.sign_in_timeout"
+	// EmailSendNotGranted: {account} was not granted sending.
+	EmailSendNotGranted Code = "email.send_not_granted"
+	// EmailAutomationDenied: the system does not allow Kleia to control the
+	// mail app of {account} (ADR 0029).
+	EmailAutomationDenied Code = "email.automation_denied"
+	// EmailAppUnavailable: the mail app of {account} is not available on
+	// this computer.
+	EmailAppUnavailable Code = "email.app_unavailable"
+	// EmailAppAccountMissing: the mail app no longer holds the account
+	// behind {account}.
+	EmailAppAccountMissing Code = "email.app_account_missing"
+	// SettingsSignInRequired: the account {id} must be signed in from its
+	// form before it is saved (ADR 0028).
+	SettingsSignInRequired Code = "settings.sign_in_required"
+	// SkillsNotFound: no skill is named {name} (any more).
+	SkillsNotFound Code = "skills.not_found"
+	// SkillsDuplicate: a skill is already named {name}.
+	SkillsDuplicate Code = "skills.duplicate"
+	// SkillsInvalidName: the name {name} is not 1 to 64 lowercase letters,
+	// digits and single hyphens, or is not the name of its folder.
+	SkillsInvalidName Code = "skills.invalid_name"
+	// SkillsMissingManifest: the skill has no SKILL.md at its root.
+	SkillsMissingManifest Code = "skills.missing_manifest"
+	// SkillsInvalidManifest: the field {field} of SKILL.md is missing or
+	// invalid (front_matter, name, description, version, allowed-tools,
+	// instructions).
+	SkillsInvalidManifest Code = "skills.invalid_manifest"
+	// SkillsInvalidFile: the file {path} is not allowed in a skill (not a
+	// text file of an allowed type, a link, a path outside the skill).
+	SkillsInvalidFile Code = "skills.invalid_file"
+	// SkillsTooLarge: the skill exceeds the limit {limit} (instructions,
+	// file, files, total, depth); {path} names the file when one is at fault.
+	SkillsTooLarge Code = "skills.too_large"
+	// SkillsDisabled: the skill {name} is disabled; the assistant cannot
+	// load it.
+	SkillsDisabled Code = "skills.disabled"
+	// SkillsUnknownResource: the skill {name} has no resource {path}.
+	SkillsUnknownResource Code = "skills.unknown_resource"
+	// SkillsContextExceeded: the skill {name} needs about {tokens} tokens,
+	// more than the {remaining} left in the model's context window; it is
+	// not loaded rather than truncated.
+	SkillsContextExceeded Code = "skills.context_exceeded"
 )
 
 // Catalogue returns every code, sorted.
@@ -244,6 +337,8 @@ func Catalogue() []Code {
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
+		SettingsAccountIDInvalid, SettingsAccountIDTooLong, SettingsAccountExists, SettingsUnknownAccount,
+		SettingsUnknownAccountKind, SettingsAccountTestUnsupported, SettingsSignInRequired,
 		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth, MemoryNotFound,
 		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
 		TasksNotFound, TasksInvalid, NotesNotFound, NotesInvalid, NotesConflict,
@@ -259,6 +354,14 @@ func Catalogue() []Code {
 		AttachmentEncrypted, AttachmentNoTextLayer, AttachmentDocumentUnreadable, AttachmentTooManyPages,
 		AttachmentPDFAsText, AttachmentDocumentsOmitted, AttachmentLegacyOffice, AttachmentOfficeUnreadable,
 		AttachmentOfficeOmitted,
+		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
+		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
+		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing,
+		KnowledgeRuntimeMissing, KnowledgeModelDownloadFailed, KnowledgeEmbedderUnavailable,
+		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
+		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
+		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
+		SkillsContextExceeded,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

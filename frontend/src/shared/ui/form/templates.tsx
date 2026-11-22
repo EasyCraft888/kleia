@@ -31,6 +31,7 @@ export function FieldTemplate(props: FieldTemplateProps) {
   const context = props.registry.formContext as SchemaFormContext | undefined
   const name = props.fieldPathId.path.at(-1)
   const label = context?.label(String(name ?? ''), props.label) ?? props.label
+  const help = context?.help?.(String(name ?? ''))
   const unit: unknown = props.uiSchema?.['ui:options']?.['unit']
   const kind = tr(`form.type.${typeKind(props)}`)
   const hint =
@@ -49,7 +50,14 @@ export function FieldTemplate(props: FieldTemplateProps) {
       <div className="flex min-w-0 flex-col gap-1">
         {props.children}
         {props.schema.type !== 'boolean' && typeof props.schema.description === 'string' && (
-          <span className="text-[12px] text-muted-foreground">{props.schema.description}</span>
+          <span id={`${props.id}__description`} className="text-[12px] text-muted-foreground">
+            {props.schema.description}
+          </span>
+        )}
+        {help !== undefined && (
+          <span id={`${props.id}__help`} className="text-[12px] text-muted-foreground">
+            {help}
+          </span>
         )}
         <div id={`${props.id}__error`}>
           {errors.map((e, i) => (

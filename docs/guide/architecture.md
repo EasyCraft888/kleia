@@ -20,7 +20,7 @@ flowchart LR
 
   subgraph coeur["Cœur"]
     domain["internal/domain<br/>agent · conversation · policy · summary<br/>attachment"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex"]
     noyau["internal/command · internal/registry<br/>noyau de sécurité"]
   end
 
@@ -73,6 +73,124 @@ sequenceDiagram
   end
   A-->>U: réponse
 ```
+
+Between the policy and the approval, a handler that implements
+`command.Preparer` completes its arguments (`email.send` fills in the only
+enabled account), so the approval window shows what will really run; the
+prepared arguments are revalidated against the schema. A forbidden tool is
+never prepared. The preparation is read-only: settings and secrets, plus
+at most one bounded lookup through a module's read port — a reply's
+`email.send` reads the original's headers once, within
+`email.ReplyLookupTimeout` (15 s), to write its threading
+([ADR 0026](../adr/0026-reply-threading.md)). A tool may also restrict its
+approvals to "once" (`Spec.OnceOnly`): no "for this session" grant ever
+covers it ([ADR 0021](../adr/0021-tool-preparation.md)).
+
+The preparation may also return details the window shows beside the
+arguments (`Prepared.Details`, carried by `ApprovalRequest.Details`: the
+sender address of an email draft, the original a reply answers); they are
+neither run nor journaled. The user may edit the arguments before
+approving: the edited ones are revalidated against the schema, and a tool
+may declare top-level arguments the user cannot change (`Spec.Fixed`;
+`email.send` fixes `account`, `inReplyTo` and `thread`) — an
+approval that changes one is refused with `invalid_args` and nothing runs.
+When the tool ran with arguments that differ in value from the proposal,
+the Command marks the result `Edited` and the model is told, with the
+arguments the tool ran with ([ADR 0023](../adr/0023-edited-arguments-reported-to-the-model.md)),
+minus the fixed ones its call did not hold, which `Prepare` filled in
+([ADR 0026](../adr/0026-reply-threading.md)).
+
+The journal step records metadata only
+([ADR 0025](../adr/0025-tool-warnings-in-the-journal.md)): `ArgsDigest` is
+`sha256:` and the hex SHA-256 of the executed arguments in canonical JSON,
+never their content, and a successful call keeps the warning codes its
+handler returned (`command.Output.Warnings`, `<module>.<code>`; anything
+else becomes `command.invalid_warning`). The core does not add the warnings
+to the model's text: the handler's own result tells it.
+
+The email module reads through `email.Mailbox` (`List`, `Search`, `Get`,
+and `Headers`, what a reply needs of its original: sender, subject, date
+and ids, never the body), which never changes the server, sends through
+`email.Sender`, and saves the copy of what it sent
+through `email.SentFolder`, the only port that writes to a mailbox
+([ADR 0024](../adr/0024-sent-copy.md)). Every outgoing message is
+rendered once by `email/compose` (`compose.Render`: the message as sent,
+its copy with the `Bcc` header, and its `Message-ID`), shared by the
+sending adapters; `email.Receipt.Copy` is that copy. SMTP submits the
+message without `Bcc`, its recipients in the envelope; the Gmail and the
+Outlook adapters submit the copy, because their API takes the recipients
+from the headers and removes `Bcc` before delivery. `email.send` saves it
+after a successful send, within `min(20 s, tool deadline − 2 s)`, unless
+the account's `smtp.savesSentCopy` says the server keeps its own; a failed
+copy keeps the call a success, tells the model `sentCopy: failed` with the
+reason, and journals `email.sent_copy_failed`.
+
+An account kind maps to its adapters in `email.Deps`, by kind:
+`imap_smtp` reads with the IMAP adapter and sends with the SMTP one;
+`gmail` does both through the Gmail REST API (`email/gmail`), with no copy
+saved, since Gmail files what it sends. A Gmail account carries
+`email.Account.OAuth` (its client ID and the keychain references of its
+client secret and refresh token): `email/oauth` signs it in in the system
+browser (loopback redirect, PKCE) and hands out its access tokens, cached
+in memory by `cmd/assistant`'s one `oauth.Cache`, renewed with the refresh
+token read from the keychain on every call, a replaced one written back
+([ADR 0027](../adr/0027-oauth-sign-in-for-mail-providers.md)).
+`outlook` does both through Microsoft Graph v1.0 (`email/outlook`), with no
+copy saved either, since Exchange files what it sends in Sent Items: a
+public client of the user's own Microsoft Entra app (a client ID and a
+tenant, `common` by default, no client secret), signed in by the same
+`email/oauth` on the Microsoft identity platform (`oauth.Microsoft`,
+loopback redirect to `localhost`), which rotates the refresh token on
+every renewal. Every Graph request asks for immutable ids; a message is
+read as HTML, its text derived with `email.HTMLText`; a reply is given to
+`sendMail` as MIME, the only form that keeps `In-Reply-To` and
+`References`. Graph gives the 100 matches of a text search it ranks
+first by relevance, sorted newest first by the adapter, and cannot search
+by read state: an unread-only search keeps the unread messages among the
+100 most recent matches. The adapter says whenever Graph gave all 100
+through `email.LimitedSearch`;
+`email.search` then lists the account in its result's `limits`
+(`[{account, searchedRecent}]`).
+`apple_mail` does both through Apple Mail (`email/mailapp`,
+[ADR 0029](../adr/0029-mail-app-automation.md)), with no copy saved: Mail
+files what it sends. An account carries `email.Account.App`, the id Mail
+gives the account, and no secret. The adapter reaches the app through a
+`mailapp.Bridge` that runs a closed set of scripts embedded in the binary,
+given their arguments as one JSON document, never as script text:
+`mailapp.OSAScript` runs the JXA scripts with `/usr/bin/osascript`, the
+JSON as one argument of the command line. A kind is the set of its
+scripts on one JSON contract and the form of its message ids.
+`outlook_classic` does the same through classic Outlook on Windows, its
+COM object model driven by PowerShell scripts (`scripts/outlook/*.ps1`):
+`mailapp.PowerShell` runs `powershell.exe -NoProfile -NonInteractive
+-ExecutionPolicy Bypass -File <private copy>` from the Windows directory
+the system gives (never `PATH`), without a console window, the JSON on its
+standard input. The account is stored by the StoreID of its delivery
+store (hexadecimal, up to 4096 digits: that of a data file holds its
+path), a message id is its EntryID (`{e}`), a search restricts the inbox
+with a DASL filter whose values are quoted literals, a reply goes through
+`MailItem.Reply()` to the original found by `PR_INTERNET_MESSAGE_ID`.
+`mailapp.Detect` tells which kinds are available on this computer, from
+the OS and where the app is installed (Mail.app), or its COM class
+registered (`HKCR\Outlook.Application\CLSID`, read with
+`golang.org/x/sys/windows/registry` in the package's only Windows file),
+without asking the app; `cmd/assistant`
+gives it to `email.Deps.Available`, the settings offer only the kinds
+available for a new account (`AccountKindView.Available`), and an account
+of a kind not available fails with `email.app_unavailable`. A search scans
+the 500 most recent messages of the mailbox and says so through
+`email.LimitedSearch` when the mailbox holds more; a reply goes through the
+app's own reply to the original found by its Message-ID; a permission
+refused by macOS or in Outlook's programmatic-access warning, the app gone
+and the account removed from the app have their own codes (`email.automation_denied`, `email.app_unavailable`,
+`email.app_account_missing`).
+
+The security core governs the tool calls the model initiates. A module's
+panel is the user's own act: it reads through the module's use case
+(`email.Inbox` for the Emails panel, bound as `wails.EmailService`), outside
+the security core — no policy, no journal, no contamination of a
+conversation. The email HTML it shows is rendered sandboxed
+([ADR 0022](../adr/0022-untrusted-email-html.md)).
 
 Voir [Boucle de l'agent](../conception/specifications.md#boucle-de-l-agent)
 et l'[ADR 0005 – Modèle Command](../adr/0005-modele-command.md).
@@ -208,7 +326,7 @@ A file the user attaches to a message is a `ports.AttachmentPart`: its id,
 the original file name, the media type, the size and a kind (`image`,
 `text`, `pdf`, `office`, `audio`, `video`). The bytes are never in the
 message: they are in a `ports.AttachmentStore`, content-addressed by the hex
-SHA-256 of the bytes ([ADR 0014](../adr/0014-attachments.md)). The SQLite
+SHA-256 of the bytes ([ADR 0030](../adr/0030-attachments.md)). The SQLite
 codec stores the part as metadata only (`"type": "attachment"`); a message
 saved earlier with an inline `ImagePart` still loads.
 
@@ -602,7 +720,7 @@ reads PDFs (a refused send can bring them back, `withRefusal`), and
 (`chat.attachments.noText`) for one that does not; the chip and the card
 show the page count.
 
-The extractor is `internal/adapters/docextract` (ADR 0014): anydoc compiled
+The extractor is `internal/adapters/docextract` (ADR 0030): anydoc compiled
 to WASI (`tools/anydoc-wasm`, rebuilt by `task anydoc:build`), embedded
 gzip-compressed with its SHA-256 (`anydoc.wasm.gz`, `anydoc.wasm.sha256`;
 `docextract.Module` checks it), run by wazero's compiler. `docextract.New(
@@ -647,9 +765,9 @@ one that gives no text becomes `[office: <name> — not shown, no text could
 be extracted]` (`agent.UnextractedOffice`), and the agent emits once the
 notice `attachment.office_omitted` (`names`). A sheet over anydoc's limit
 of two million XML nodes per part (about half a million cells) cannot be
-read at all: `attachment.office_unreadable` when attached (ADR 0014).
+read at all: `attachment.office_unreadable` when attached (ADR 0030).
 
-The module writes the shapes ADR 0014 describes thanks to a patch of
+The module writes the shapes ADR 0030 describes thanks to a patch of
 anydoc (`tools/anydoc-wasm/patches/anydoc.patch`): every sheet under its
 name, one `## Slide n[: <title>]` section per slide, speaker notes after a
 `Notes:` line. `task anydoc:build` fetches the pinned commit into
@@ -851,6 +969,307 @@ restarts the changed servers only), and every status change emits
 `field`, `mcp.duplicate_server`, `mcp.unknown_server`,
 `mcp.missing_secret`, `settings.keychain_unavailable`).
 
+## Semantic search
+
+Epic E16 lets the assistant search the user's files by meaning
+([ADR 0014](../adr/0014-local-semantic-search.md)).
+
+`ports.Embedder` turns a batch of texts into vectors: `Embed(ctx, purpose,
+texts)` returns one vector per text, in order, and `Model()` names the model
+and the size of its vectors. The purpose (`EmbedDocument` or `EmbedQuery`)
+lets an embedder add the model's query or document prompt. Failures are
+the port's sentinels (`ErrEmbeddingUnavailable`, `ErrEmbeddingUnauthorized`,
+`ErrEmbeddingRateLimited`, `ErrEmbeddingMismatch`), tested with
+`errors.Is`. Vectors of two models are never compared: a change of model
+means a full reindex.
+
+`internal/ports/embeddertest` is the deterministic fake of the tests: a
+normalised bag of hashed words (lowercased, accents removed), so texts that
+share words are close and a search over fake vectors behaves like a crude
+semantic search.
+
+`ports.KnowledgeIndex` keeps the chunks of the indexed sources and their
+vectors. A source is a `KnowledgeRef` (kind `file` and an absolute path
+today; notes, emails and memories later) with the fingerprint of its
+content. `Upsert` replaces every chunk of a source in one transaction,
+`Forget` removes them, `Sources` lists them with their chunk counts, and
+`Search` returns the best chunks of a query (text and/or vector).
+
+`internal/adapters/sqlite` implements it in its own database,
+`appdirs.Dirs.Knowledge` (`knowledge.db` in the data folder), opened by
+`OpenKnowledge` with its own versioned migrations:
+
+- `knowledge_sources` and `knowledge_chunks` (text, position, model and
+  dimensions of the vector); `knowledge_fts`, an FTS5 index with the
+  tokenizer of the conversation search (`unicode61 remove_diacritics 2`);
+- `chunks_vec`, a sqlite-vec `vec0` table of `int8` vectors (quantised from
+  unit float32 vectors, `vec_quantize_int8(…, 'unit')`). Its size depends on
+  the model, so `SetModel` creates it: a new model empties the index and
+  returns `rebuild = true`. Vectors of another size are refused with
+  `ports.ErrKnowledgeModelMismatch`;
+- a search takes up to four times the limit (at least 20) from the vector
+  search and from BM25, then merges them with Reciprocal Rank Fusion
+  (k = 60). The keyword query is built from the words of the input, each one
+  quoted and joined with `OR`: the FTS5 syntax of the input is never
+  interpreted.
+
+The knowledge index and `appdirs.Dirs.Models` (the downloaded models) are
+protected zones.
+
+### Embedded llama-server
+
+`internal/adapters/llamaserver` runs the local embedding engine,
+`llama-server` from llama.cpp, pinned to build `b12620` (`Build`,
+`Releases`).
+
+- **Payload.** `task llama:fetch` (a dependency of `task build`) runs
+  `tools/fetchllama` for the target: it downloads the official CPU archive
+  (cached in the user's cache folder), checks its SHA-256, and `Pack` keeps
+  `llama-server`, its shared libraries (the `ggml-cpu-*` backends included,
+  loaded at run time) and the license. It writes
+  `payload/<goos>_<goarch>/runtime.tar.gz` and `manifest.json` (SHA-256 of
+  every file, symbolic links), ignored by git and embedded by the
+  `payload_<goos>_<goarch>.go` file of the target. A build without them
+  compiles: `Install` then returns `ErrRuntimeMissing`.
+- **Installation.** `Install(Payload(), dataDir/runtime)` extracts the
+  archive into `runtime/<build>/` through a temporary folder renamed once
+  every file matches the manifest; it runs before each start, so a modified
+  file is extracted again.
+- **Lifecycle.** `Server.Acquire` starts the server on the first request and
+  returns its `Endpoint`; the last `release` arms the idle delay
+  (`DefaultIdleTimeout`, one minute), after which the process stops. The
+  server listens on `127.0.0.1` on a free port, with `--offline`
+  `--embeddings` `--no-webui`; its random key goes through `LLAMA_API_KEY`,
+  never the command line, and it gets only a few variables of Kleia's
+  environment. Ready means `/health` answers 200 (503 while the model loads),
+  within `StartTimeout`. A process that exited is noticed on the next
+  `Acquire`, which starts a new one.
+- **No orphan.** On macOS and Linux the server runs under a supervisor:
+  Kleia's own executable re-run in supervisor mode (`RunSupervisorIfAsked`,
+  first call of `main`), which kills the server as soon as its parent
+  changes (Kleia is gone, crash included) and forwards a stop. Both are in
+  their own process group, killed together after a 5 s grace. On Windows the
+  server is put in a job object with `KILL_ON_JOB_CLOSE`.
+- **Tests** run `llamaservertest/fakeserver`, a fake with the same flags,
+  `/health` and `/v1/embeddings` (vectors of `embeddertest`), never the real
+  binary.
+- **Six targets.** `cmd/llamacheck` is the smallest program that embeds the
+  runtime, in pure Go: `task llama:targets` fetches the payload of each of
+  the six targets, cross-compiles llamacheck for it and checks the
+  executable embeds that payload (`fetchllama -verify`). On a real machine,
+  `llamacheck -models <dir>` downloads the pinned model, extracts the
+  runtime, starts the server and embeds two sentences; the tag `llamareal`
+  (`TestRealServer`, `KLEIA_TEST_MODEL`) does the same as a Go test. CI runs
+  the first in the `llama-targets` job and the others in `embedded-runtime`,
+  on every runner GitHub offers (Linux, macOS and Windows, x64 and arm64).
+
+#### Signing the embedded runtime (for E12)
+
+- **macOS.** The official binaries carry an ad-hoc signature, enough for
+  arm64. Kleia writes the extracted files itself, so they have no
+  quarantine attribute and Gatekeeper does not check them; the first start
+  of a newly extracted executable takes a few more seconds (a one-time scan).
+  The runtime is data inside Kleia's executable (a `tar.gz` in a Go
+  variable), not code of the bundle, so notarizing Kleia does not need it to
+  be signed. A hardened runtime does not limit a child process: library
+  validation applies to the libraries Kleia loads itself, not to the
+  server's. Nothing is required; signing the extracted files with Kleia's
+  Developer ID would only remove the one-time scan.
+- **Windows.** SmartScreen checks files that carry a Mark of the Web and are
+  opened from the shell; a file Kleia writes and starts carries none.
+  Antivirus software, however, may flag an unsigned executable written then
+  started by an application. E12-2 should sign `llama-server.exe` and its
+  DLLs with Kleia's certificate in the release pipeline, between
+  `fetchllama` and `Pack` (the manifest's SHA-256 is computed after the
+  signature), and test the result against Defender.
+- **Linux.** Nothing to sign.
+
+### Embedding model
+
+`internal/adapters/embedmodel` downloads the local model on first use.
+`embedmodel.Granite` pins it in the code: the Q8_0 GGUF of
+`granite-embedding-311m-multilingual-r2` at a fixed Hugging Face revision,
+its SHA-256 and size, 768 dimensions, no prefix.
+
+`Downloader.Ensure` returns the path of the model in `appdirs.Dirs.Models`:
+
+- a missing file is downloaded into `<file>.part`; a `.part` left by an
+  interruption is resumed with a `Range` request (a server that answers 200
+  instead restarts from the start), and progress (`Done`/`Total`) is
+  reported to the caller as bytes arrive;
+- the file is moved into place only once its SHA-256 matches; a mismatch
+  deletes it (`ErrCorrupted`), a network failure or a non-2xx status is
+  `ErrUnavailable`;
+- a file in place is checked once per `Downloader`; one that does not match
+  is deleted and downloaded again. A partial or corrupted file is never
+  used;
+- the download runs under its own context, shared by every caller of
+  `Ensure` for that file: each waits with its own `ctx` and returns when it
+  ends; the download stops only once every caller left, and the next
+  `Ensure` resumes it. A response that sends nothing for `DefaultIdleTimeout`
+  (60 s) fails with `ErrUnavailable`, and the next `Ensure` resumes from the
+  `.part`.
+
+Tests serve the file locally (`embedmodeltest`); the real download is the
+`@reseau` scenario.
+
+### Embedders
+
+`internal/adapters/embedder` implements `ports.Embedder` twice over one
+`Client` of the OpenAI-compatible `/v1/embeddings` endpoint: batches of 32
+texts, vectors put back in the order of their `index` and scaled to unit
+length (the index quantises unit vectors), a count or a size other than the
+model's failing with `ErrEmbeddingMismatch`, 401/403 →
+`ErrEmbeddingUnauthorized`, 429 → `ErrEmbeddingRateLimited`, anything else →
+`ErrEmbeddingUnavailable`.
+
+- `Local` is the default and needs no configuration: on the first `Embed`
+  it downloads the model (`embedmodel.Downloader`, progress reported), then
+  builds a `llamaserver.Server` on it (`--model`, a batch large enough for a
+  chunk, `--pooling` when the model says so) and adds the model's query or
+  document prompt. A build without the runtime fails with
+  `ErrRuntimeMissing`, a failed download with `ErrModelDownload`; both are
+  also `ErrEmbeddingUnavailable`. No lock is held across the download:
+  `Running` and `Close` do not wait for it, and `Close` ends the calls in
+  progress, after which `Embed` fails with `llamaserver.ErrClosed`.
+- `Provider` calls an `openai` provider of the settings (OpenAI,
+  OpenRouter, LM Studio, Ollama), its key read from `ports.Secrets` at each
+  request. Its model is named `<provider>/<model>`: the same model name on
+  two providers is two models for the index.
+- `Select(choice, providers, local, …)` returns the local embedder for the
+  zero `Choice`, else the provider it names (`settings.unknown_provider`
+  when it is gone).
+- `Code(err)` maps a failure to its code (`knowledge.runtime_missing`,
+  `knowledge.model_download_failed`, `knowledge.embedder_unauthorized`,
+  `knowledge.embedder_rate_limited`, `knowledge.embedder_unavailable`); the
+  Wails classification uses it.
+
+Real responses of `llama-server` (the same protocol as the providers, no
+billed request) are recorded in `testdata/recorded` and replayed.
+
+### Indexer
+
+The user's choices are `ports.Settings.Knowledge` (`knowledge` in the YAML
+file): `Sources` (absolute files and folders), `Embedder` (a provider, a
+model and its dimensions; zero is local) and `IdleSeconds`.
+
+`internal/modules/knowledge` runs the `Indexer`. A pass:
+
+1. gets the embedder of the settings (`Deps.Embedder`; a provider no longer
+   in the settings fails the pass instead of switching models) and calls
+   `SetModel`: a new model empties the index, so everything is embedded
+   again;
+2. lists the `.md`, `.markdown`, `.txt` and `.text` files of the sources
+   through a guard whose allowed roots are the sources and whose protected
+   zones are the application's (`fsguard`): Kleia's folders inside a source
+   are skipped, so are hidden folders, and a link cannot lead outside;
+3. forgets first every indexed file no longer listed (deleted, or in a
+   source the user removed), and a file that became too large or binary;
+4. embeds, in batches of 16 chunks, each file whose SHA-256 differs from the
+   fingerprint in the index, and stores it at once (`Upsert`): a pass
+   stopped by a restart resumes with the files left.
+
+`Chunk` keeps paragraphs together up to 1,200 characters, starts a chunk at
+each Markdown heading and cuts a longer paragraph at a space. Every change
+of `Progress` (`idle`, `indexing` with the current file, `failed` with an
+error code) is emitted as `knowledge:progress`; the model download as
+`knowledge:model`. `Start` runs a pass at once, then on `Trigger` (every
+change of the settings) or every five minutes. `Trigger` cancels the running
+pass, which read the old settings: a removed source is not read further and
+nothing more is sent to an embedder the user left; what the old embedder
+returns after the change is not stored, and the next pass starts at once. The composition root
+(`cmd/assistant/knowledge.go`) assembles the index, the local embedder, the
+guard's protected zones and the events, and stops the indexer before it
+closes the index.
+
+### knowledge.search
+
+`knowledge.NewSearch` is the `knowledge.search` tool (`query`, optional
+`limit` up to 20, default 5), wrapped by `Core.Wrap` and registered by the
+built-in catalog as the `knowledge` module, on by default. It embeds the
+query (`EmbedQuery`) with the embedder of the settings and searches the
+index by vector and keyword; if the query cannot be embedded, or the index
+is being rebuilt for another model, it searches by keyword only and says
+so. The model reads numbered passages under their file
+(`1. /path/file.md (passage 2)`); `Output.Data` is `knowledge.Results`
+(`query`, `results[]` with `kind`, `source`, `chunk`, `text`, `score`) for
+the result view. An empty index tells the model where the user adds sources.
+
+It is `ReadOnly` and `Untrusted`: the passages are file content anyone may
+have written, so a result taints the conversation and shows the
+contamination banner. `knowledge.Defaults()` makes it Automatic under the
+user's rules: it reads only what the user chose to index, like `files.read`.
+
+### Settings section
+
+`KnowledgeService` (`internal/adapters/wails`) is the "Semantic search"
+section of the settings: `Get` (the sources with their kind — folder, file
+or missing — and what the index holds of each, the embedder, the
+OpenAI-compatible providers and whether they are remote, the progress, the
+local model and whether the build embeds the engine), `Choose` (the native
+picker of files and folders, `Desktop.PickFilesAndFolders`), `AddSources`,
+`RemoveSource` and `SetEmbedder`. Each change is saved to the configuration
+file and asks the indexer for a pass. Its refusals are codes:
+`knowledge.invalid_source` (`path`), `knowledge.invalid_embedder` (per
+field), `settings.unknown_provider`.
+
+The section of the interface (`features/settings`, `KnowledgeSection`)
+follows the `knowledge:progress` and `knowledge:model` events, warns when
+the chosen provider is remote, and asks to confirm a change of engine, which
+reindexes everything.
+## Skills
+
+A skill is a folder of instructions and text resources the assistant loads
+on demand ([ADR 0017](../adr/0017-skills.md)): a `SKILL.md` whose YAML front
+matter gives `name`, `description`, and optionally `version` and
+`allowed-tools`, then the instructions in Markdown.
+
+- `internal/domain/skill` is the format: `Parse` checks the files of a
+  skill (names, front matter, allowed resource types, limits) and returns
+  it, or an error code: `skills.invalid_name` (`name`),
+  `skills.missing_manifest`, `skills.invalid_manifest` (`field`),
+  `skills.invalid_file` (`path`), `skills.too_large` (`limit`, `path`). It
+  reads no disk.
+- `ports.SkillStore` (`List`, `Get`, `Create`, `Update`, `Delete`,
+  `SetEnabled`) is the port; its refusals add `skills.not_found` and
+  `skills.duplicate` (`name`).
+- `internal/adapters/skillfs` keeps one folder per skill in `skills/`
+  under `appdirs.Dirs.Data` (a protected zone of the files module), and
+  Kleia's state (`enabled`, `origin`, `source`, `imported_at`) in
+  `skills/state.json`, never in the user's `SKILL.md`. Every call rereads
+  the folder; a folder that breaks the format is not listed; a folder
+  without state counts as imported and disabled. A skill is written to a
+  hidden temporary folder then renamed, and an update swaps the old folder
+  for the new one (a new name in the manifest renames it).
+- At each message, `session.Manager` lists the skills and adds
+  `skill.WithIndex` to the system prompt: one line per enabled skill, its
+  name and description (on one line; an imported one is marked). With no
+  enabled skill the prompt is unchanged and the tool `skills.load` is hidden
+  from the model (neither offered nor run).
+- `skills.load` (`internal/modules/skills`, a core tool wrapped by the
+  security core, `ReadOnly`, automatic by `skills.Defaults()` under the
+  user's rules) returns the instructions and the resource paths of an
+  enabled skill, or one resource (`resource`). Refusals are codes in the
+  result: `skills.not_found`, `skills.disabled` (`name`),
+  `skills.unknown_resource` (`name`, `path`). `Output.Data` is
+  `{name, resource?, origin}`. The journal entry's arguments name the skill.
+- Provenance: a skill created in Kleia is trusted; loading an imported one
+  sets `Output.External` (ADR 0012), so the conversation is tainted and
+  side-effect tools ask again. `allowed-tools` changes no rule.
+- A skill invoked from the composer (`ChatService.Send(id, text, skill)`)
+  is preloaded: `session.StartWithSkill` → `agent.SendWith` runs
+  `skills.load` right after the user's message, before the model is
+  called, with `ports.CallerUser` as the caller, and adds the call and its
+  result to the history like a call of the model.
+- Budget: the agent passes each tool call what remains of the model's
+  context window (`skill.WithBudget`, estimated like the summary, four
+  characters per token); `skills.load` refuses a text larger than that
+  with `skills.context_exceeded` (`name`, `tokens`, `remaining`).
+  `ports.MessageUsage.SkillTokens` records, per model call, the estimate
+  of the index plus the skills loaded so far; the chat shows it in the
+  usage line. Incognito mode (E15) has no special case: a load is a tool
+  call like any other.
+
 ## Frontend par features
 
 `frontend/src` est découpé en `app/` (shell et composition), `features/<nom>/`
@@ -875,6 +1294,9 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 - Events carry the same payload (`AgentEvent.error`).
 - `wails.Classify` gives known domain errors their code; any other error
   becomes `internal` and is logged on the Go side.
+- The email errors are mapped by `email.ErrorCode(account, err)`, shared by
+  every email service; in the inbox, each failing account is reported by its
+  payload beside the others' messages.
 - The catalogue is exported to TypeScript as the `Code` enum of the
   generated bindings. `TestCatalogueIsTranslated` fails when a code has no
   `en` or `fr` translation; an unknown code shows a generic message with the
@@ -890,6 +1312,24 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | unsupported interface language | `settings.unsupported_language` | `language` |
 | settings rejected on save (`yamlconfig.InvalidError`) | `settings.invalid` | |
 | malformed month (costs screen) | `costs.invalid_month` | `month` |
+| no enabled email account (`email.ErrNoAccount`) | `email.no_account` | |
+| email account not configured (`email.ErrUnknownAccount`) | `email.unknown_account` | `account` |
+| mail server unreachable (`email.ErrUnreachable`) | `email.unreachable` | `account` |
+| mail server refused the credentials (`email.ErrAuthFailed`) | `email.auth_failed` | `account` |
+| secure connection to the mail server failed (`email.ErrTLS`) | `email.tls` | `account` |
+| message gone from the server (`email.ErrMessageNotFound`) | `email.message_not_found` | |
+| malformed message id or reference (`email.ErrInvalidMessageID`, `email.ErrInvalidRef`) | `email.invalid_message_id` | |
+| account name outside lowercase letters, digits and `_` | `settings.account_id_invalid` | `id` |
+| account name longer than 32 characters | `settings.account_id_too_long` | `id`, `max` |
+| account name already taken | `settings.account_exists` | `id` |
+| account edited but not configured | `settings.unknown_account` | `module`, `id` |
+| account kind not declared by the module | `settings.unknown_account_kind` | `kind` |
+| module whose accounts have no connection test | `settings.account_test_unsupported` | `module` |
+| account of a connectable kind saved without a sign-in of its own | `settings.sign_in_required` | `id` |
+| sign-in refused, or without the reading of the mail (`email.ErrSignInDenied`) | `email.sign_in_denied` | `account` |
+| sign-in not completed in 5 minutes (`email.ErrSignInTimeout`) | `email.sign_in_timeout` | `account` |
+| account not granted sending (`email.ErrSendNotGranted`) | `email.send_not_granted` | `account` |
+| system keychain refused to store or delete a secret | `settings.keychain_unavailable` | |
 | file preview refused: no allowed folder, outside them, protected zone (`fsguard`) | `files.no_folder`, `files.outside_folders`, `files.protected_zone` | |
 | file preview: missing file, not a text file | `files.not_found`, `files.not_text` | |
 | tasks view: unknown id (`todo.ErrUnknown`) | `tasks.not_found` | `id` |
@@ -925,9 +1365,62 @@ view, are forms generated from JSON Schema
   ajv (`Ajv2020`), the `@rjsf/shadcn` theme with our `shared/ui` widgets.
   ajv and backend errors share the locale keys `form.error.<keyword>`.
 - A secret field (`"format": "password"`) is saved to the keychain under
-  `module/<id>/<field>` and never written to `config.yaml`.
+  `module/<id>/<pointer>`, the `/` of a nested pointer written `.`
+  (`/smtp/password` → `module/<id>/smtp.password`), and never written to
+  `config.yaml`.
+- A module may declare account kinds
+  ([ADR 0019](../adr/0019-module-accounts.md)): each account of
+  `modules.<id>.accounts.<accountId>` is validated against the schema of its
+  kind, and its secret field, a top-level property named with lowercase letters and
+  digits, lives under `module/<id>/accounts/<accountId>/<field>`. An invalid
+  account disables only itself.
+- `wails.SettingsService` adds, edits and removes accounts for any module
+  with account kinds (`AddAccount`, `UpdateAccount`, `DeleteAccount`).
+  Saving validates the account against its kind (`module.ValidateAccount`),
+  writes the typed secrets to the keychain first, then the account, secrets
+  removed, to `config.yaml`: a keychain that refuses leaves the file as it
+  was. An empty secret keeps the stored one. Removing deletes the secrets of
+  every kind first, then the account. `AddAccount` gives the account its
+  stamp ([ADR 0019](../adr/0019-module-accounts.md)); it is kept on update.
+- The connection test (`TestAccount`) checks the account as typed, before
+  it is saved. The module's `module.AccountTester` comes from the catalogue
+  (`ModuleCatalog.Tester`, nil for a module without one); it sees the typed
+  secrets through an in-memory overlay of the keychain that never writes.
+  It is the user's own act, not a tool call: neither approved nor
+  journaled. The email module's tester checks the reading (IMAP: login,
+  `EXAMINE INBOX`) and the sending side (SMTP: `AUTH`, never `MAIL`) in
+  parallel, each within `email.CheckTimeout` (20 s).
+- An account kind may have a connect step
+  ([ADR 0028](../adr/0028-account-connection-in-settings.md)): its
+  `module.Manifest.AccountUISchemas` gives its identity field the widget
+  `connect` and its token fields the widget `hidden`
+  (`module.AccountConnectFields`). `ConnectAccount` validates the form as
+  typed, those fields aside, and calls the module's
+  `module.AccountConnector` (`ConnectorCatalog.Connector`) with the typed
+  secrets; the identities it reports (address, fields filled in, secrets)
+  are kept in memory under the module, the account and the kind, replaced
+  by a new sign-in, dropped on Save, on `DiscardConnection` and after 10
+  minutes; their secrets never reach the interface. Saving a connectable
+  kind requires its configuration, secrets removed, to be a pending
+  identity's, whose secrets are then saved as typed, or an existing account
+  unchanged with its token stored; anything else is
+  `settings.sign_in_required` and nothing is written. The connection test
+  sees the pending secrets. On the frontend, `SchemaForm` takes the
+  feature's extra `widgets`; the settings' `ConnectWidget` shows the
+  address read-only, the sign-in button and its error, and Save stays
+  disabled until signed in. The sign-in is the user's own act in the
+  settings, outside the security core like the connection test; the tool
+  calls on the account still go through it.
+- A change of the settings reaches the module at once: the email use cases
+  reread the settings on every call, and the email module's tools are
+  registered and unregistered with the other built-in modules
+  (`builtin.Catalog.Apply`, below).
 - Built-in module labels are locale keys `modules.<id>.fields.<field>`;
-  plugin labels are shown as their manifest gives them.
+  the fields of an account kind use `modules.<id>.kinds.<kind>.fields.<field>`
+  and its name `modules.<id>.kinds.<kind>.label`. The help shown under a
+  field, when it exists, is `<prefix>.help.<field>` beside its label
+  (`modules.email.kinds.imap_smtp.fields.help.savesSentCopy`). Plugin labels
+  are shown as their manifest gives them.
 - Built-in modules are listed by `internal/modules/builtin`: enabling or
   disabling one in the settings registers or unregisters its tools at once
   (`Catalog.Apply`), from the next message, without a restart.

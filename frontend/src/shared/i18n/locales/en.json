@@ -34,7 +34,14 @@
       "unknown_provider": "The provider “{{id}}” is not configured.",
       "keychain_unavailable": "The system keychain refused the key.",
       "invalid_config": "The configuration is invalid: check the highlighted fields.",
-      "unknown_module": "The module “{{id}}” does not exist."
+      "unknown_module": "The module “{{id}}” does not exist.",
+      "account_id_invalid": "Lowercase letters, digits and _ only.",
+      "account_id_too_long": "At most {{max}} characters.",
+      "account_exists": "An account named “{{id}}” already exists.",
+      "unknown_account": "The module “{{module}}” has no account “{{id}}”.",
+      "unknown_account_kind": "The account kind “{{kind}}” does not exist.",
+      "account_test_unsupported": "The accounts of the module “{{module}}” cannot be tested.",
+      "sign_in_required": "Sign the account “{{id}}” in before saving it."
     },
     "command": {
       "invalid_arguments": "The tool arguments are invalid."
@@ -119,6 +126,42 @@
       "legacy_office": "“{{name}}” is an old .{{format}} file: Kleia doesn’t read this format. Save it as .{{format}}x in its application, then attach it again.",
       "office_omitted": "No text could be extracted from some earlier office documents ({{names}}): they reach the model as their file name only.",
       "office_unreadable": "Kleia couldn’t extract the text of “{{name}}”: the file may be damaged, too large once uncompressed, or too complex. Save it again in its application, or remove it."
+    },
+    "knowledge": {
+      "runtime_missing": "This build of Kleia has no local search engine. Choose a provider for the embeddings, or use an official build.",
+      "model_download_failed": "The search model could not be downloaded. Check your connection and try again.",
+      "embedder_unavailable": "The embedding engine is not answering. Try again in a moment.",
+      "embedder_unauthorized": "The embedding provider refused the API key.",
+      "embedder_rate_limited": "The embedding provider's rate limit is reached. Try again later.",
+      "invalid_source": "“{{path}}” is not a full path to a file or folder.",
+      "invalid_embedder": "Give the model of the provider and the size of its vectors."
+    },
+    "skills": {
+      "not_found": "The skill “{{name}}” no longer exists.",
+      "duplicate": "A skill is already named “{{name}}”.",
+      "invalid_name": "“{{name}}” is not a valid skill name: use 1 to 64 lowercase letters, digits and hyphens.",
+      "missing_manifest": "This is not a skill: it has no SKILL.md file at its root.",
+      "invalid_manifest": "The skill is invalid: check its {{field}}.",
+      "invalid_file": "The file “{{path}}” cannot be part of a skill: only text files (.md, .txt, .json, .yaml, .yml, .csv, .tsv) are allowed.",
+      "too_large": "The skill is too large ({{limit}} limit exceeded).",
+      "disabled": "The skill “{{name}}” is disabled.",
+      "unknown_resource": "The skill “{{name}}” has no file “{{path}}”.",
+      "context_exceeded": "The skill “{{name}}” needs about {{tokens}} tokens, more than the {{remaining}} left in the model’s context: it was not loaded."
+    },
+    "email": {
+      "no_account": "No email account is configured.",
+      "unknown_account": "The email account “{{account}}” is not configured.",
+      "unreachable": "The mail server of “{{account}}” does not answer.",
+      "auth_failed": "The mail server of “{{account}}” refused the credentials.",
+      "tls": "The secure connection to the mail server of “{{account}}” failed.",
+      "message_not_found": "This message no longer exists on the server.",
+      "invalid_message_id": "This message reference is not valid.",
+      "sign_in_denied": "The sign-in of “{{account}}” was refused, or did not allow reading the mail.",
+      "sign_in_timeout": "The sign-in of “{{account}}” did not complete in time. Try again.",
+      "send_not_granted": "“{{account}}” was not allowed to send emails. Sign it in again from its settings and allow sending.",
+      "automation_denied": "Kleia was not allowed to control the mail app of “{{account}}”. On a Mac, allow it again in System Settings › Privacy & Security › Automation: turn on Mail under Kleia. With classic Outlook, choose Allow in Outlook’s warning when Kleia tries again.",
+      "app_unavailable": "The mail app of “{{account}}” is not available on this computer.",
+      "app_account_missing": "The mail app no longer holds the account behind “{{account}}”. Connect it again from its settings."
     }
   },
   "shell": {
@@ -203,7 +246,8 @@
       "usage": "Usage of this answer",
       "calls_one": "{{count}} model call",
       "calls_other": "{{count}} model calls",
-      "call": "Call {{n}}: {{line}}"
+      "call": "Call {{n}}: {{line}}",
+      "skills": "~{{tokens}} skill tokens"
     },
     "estimate": {
       "tokens_one": "≈ {{tokens}} token",
@@ -277,6 +321,11 @@
         "position": "{{n}} of {{total}}",
         "announce": "{{name}}, {{n}} of {{total}}"
       }
+    },
+    "skills": {
+      "menu": "Skills",
+      "chip": "Skill {{name}}",
+      "remove": "Remove the skill {{name}}"
     }
   },
   "attachmentKinds": {
@@ -365,7 +414,13 @@
       }
     },
     "kept_one": "{{count}} file kept",
-    "kept_other": "{{count}} files kept"
+    "kept_other": "{{count}} files kept",
+    "from": "From",
+    "cc": "Cc",
+    "bcc": "Bcc",
+    "recipientsHint": "Separate addresses with a comma or a semicolon.",
+    "noRecipient": "The email has no recipient: add at least one address.",
+    "replyTo": "In reply to {{original}}"
   },
   "notifications": {
     "title": "Notifications",
@@ -413,7 +468,9 @@
       "notifications": "Notifications",
       "budget": "Budget",
       "modules": "Modules and plugins",
-      "mcp": "MCP servers"
+      "mcp": "MCP servers",
+      "knowledge": "Semantic search",
+      "skills": "Skills"
     },
     "general": {
       "language": "Interface language",
@@ -546,6 +603,68 @@
         "failed": "Failed",
         "crashed": "Stopped"
       }
+    },
+    "knowledge": {
+      "description": "Kleia indexes the files and folders you choose here, so the assistant can search them by meaning, not only by keyword. Only text and Markdown files are read; nothing else is indexed.",
+      "sources": "Indexed files and folders",
+      "empty": "Nothing is indexed yet.",
+      "add": "Add files or folders",
+      "remove": "Remove {{path}}",
+      "missing": "Not found",
+      "indexed": "{{files}}, {{passages}}",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files",
+      "passages_one": "{{count}} passage",
+      "passages_other": "{{count}} passages",
+      "status": "Indexing",
+      "progress": {
+        "idle": "Up to date: {{done}} of {{files}} files.",
+        "indexing": "Indexing: {{done}} of {{files}} files.",
+        "current": "Now: {{path}}",
+        "failed": "Indexing stopped."
+      },
+      "model": {
+        "present": "Search model downloaded ({{size}} MB).",
+        "absent": "The search model ({{size}} MB) is downloaded on first use.",
+        "downloading": "Downloading the search model: {{percent}} % of {{total}} MB.",
+        "noRuntime": "This build of Kleia has no local search engine: choose a provider below."
+      },
+      "embedder": {
+        "title": "Embedding engine",
+        "local": "On this computer (recommended)",
+        "localHint": "Nothing leaves your computer.",
+        "provider": "With a provider",
+        "noProvider": "No compatible provider: add OpenAI, OpenRouter, LM Studio or Ollama in Model providers.",
+        "providerLabel": "Provider",
+        "model": "Model",
+        "dimensions": "Vector size",
+        "remote": "The content of your indexed files is sent to {{provider}}.",
+        "save": "Change the engine",
+        "confirmTitle": "Index everything again?",
+        "confirmDescription": "Vectors of two engines cannot be compared: every indexed file is embedded again with the new engine. Searches find less until it is done.",
+        "confirm": "Change and reindex",
+        "cancel": "Cancel"
+      }
+    },
+    "accounts": {
+      "title": "Accounts",
+      "empty": "No account yet.",
+      "add": "Add an account",
+      "edit": "Edit",
+      "remove": "Remove",
+      "addTitle": "Add an account",
+      "editTitle": "Edit the account “{{id}}”",
+      "name": "Name",
+      "nameHint": "Lowercase letters, digits and _, at most {{max}} characters. It appears in your conversations.",
+      "nameFixed": "This name appears in your conversations and cannot be changed later; to rename, remove the account and add it again.",
+      "kind": "Kind",
+      "save": "Save",
+      "cancel": "Cancel",
+      "test": "Test the connection",
+      "testing": "Testing…",
+      "succeeded": "Connection succeeded.",
+      "removeQuestion": "Remove the account “{{id}}”?",
+      "removeConsequence": "Its password is deleted from the system keychain. Messages of this account cited in your conversations will no longer open, even if you add an account with the same name again."
     }
   },
   "modules": {
@@ -557,6 +676,104 @@
     },
     "memory": {
       "name": "Memory"
+    },
+    "knowledge": {
+      "name": "Semantic search"
+    },
+    "email": {
+      "name": "Emails",
+      "kinds": {
+        "imap_smtp": {
+          "label": "Mail server (IMAP and SMTP)",
+          "fields": {
+            "username": "Username",
+            "password": "Password",
+            "address": "Email address",
+            "imap": "IMAP",
+            "smtp": "SMTP",
+            "host": "Host",
+            "port": "Port",
+            "security": "Security",
+            "sentMailbox": "Sent folder",
+            "savesSentCopy": "The server saves sent emails",
+            "help": {
+              "sentMailbox": "Where a copy of each email sent is saved when the server marks no folder as Sent. The name must match exactly; the folder is never created.",
+              "savesSentCopy": "Turn on when the mail server already keeps a copy of what it sends, as Gmail does: Kleia then saves none, so it is not saved twice."
+            }
+          }
+        },
+        "gmail": {
+          "label": "Gmail",
+          "connect": "Sign in with Google",
+          "connected": "Signed in as {{address}}",
+          "signInAgain": "Sign in again",
+          "pick": "Account to use",
+          "fields": {
+            "clientId": "Client ID",
+            "clientsecret": "Client secret",
+            "address": "Google account",
+            "refreshtoken": "Refresh token",
+            "help": {
+              "clientId": "The client ID of the “Desktop app” OAuth client you created in your Google Cloud console. The user guide page “Gmail”, in Help, explains how.",
+              "address": "Filled in by Google when you sign in: the address of the account you choose in the browser."
+            }
+          }
+        },
+        "outlook": {
+          "label": "Outlook",
+          "connect": "Sign in with Microsoft",
+          "connected": "Signed in as {{address}}",
+          "signInAgain": "Sign in again",
+          "pick": "Account to use",
+          "fields": {
+            "clientId": "Client ID",
+            "tenant": "Tenant",
+            "address": "Microsoft account",
+            "refreshtoken": "Refresh token",
+            "help": {
+              "clientId": "The application (client) ID of the app you registered in your Microsoft Entra admin center. The user guide page “Outlook”, in Help, explains how.",
+              "tenant": "Leave “common” to sign in with any work, school or personal Microsoft account; give your organisation’s tenant only if it requires one.",
+              "address": "Filled in by Microsoft when you sign in: the address of the account you choose in the browser."
+            }
+          }
+        },
+        "apple_mail": {
+          "label": "Apple Mail",
+          "connect": "Connect to Mail",
+          "permission": "Mail will open and macOS will ask whether Kleia may control it",
+          "connected": "Connected to the Mail account {{address}}",
+          "signInAgain": "Connect to Mail again",
+          "pick": "Mail account to use",
+          "fields": {
+            "address": "Mail account",
+            "appAccount": "Mail account id",
+            "help": {
+              "address": "Filled in when you connect to Mail: the address of the Mail account you pick."
+            }
+          }
+        },
+        "outlook_classic": {
+          "label": "Outlook (classic, Windows)",
+          "connect": "Connect to Outlook",
+          "permission": "Outlook may warn that a program is trying to access it: choose Allow so that Kleia can read and send your mail",
+          "connected": "Connected to the Outlook account {{address}}",
+          "signInAgain": "Connect to Outlook again",
+          "pick": "Outlook account to use",
+          "fields": {
+            "address": "Outlook account",
+            "appAccount": "Outlook account id",
+            "help": {
+              "address": "Filled in when you connect to Outlook: the address of the Outlook account you pick."
+            }
+          }
+        }
+      },
+      "accounts": {
+        "checks": {
+          "read": "Reading (IMAP)",
+          "send": "Sending (SMTP)"
+        }
+      }
     }
   },
   "form": {
@@ -711,5 +928,82 @@
       "reload": "Reload",
       "keep": "Keep editing"
     }
+  },
+  "skills": {
+    "hint": "Skills are instructions you give Kleia for a kind of task: a weekly review, a way of writing emails, a meeting-notes format. The assistant reads an enabled skill when a request matches it. A skill never gives the assistant more rights: your permissions still apply.",
+    "empty": {
+      "title": "No skills yet",
+      "body": "Write a skill to teach Kleia one of your routines, or import one written elsewhere."
+    },
+    "origin": {
+      "created": "Created",
+      "imported": "Imported",
+      "importedFrom": "Imported from {{source}} on {{date}}"
+    },
+    "enable": "Enable the skill {{name}}",
+    "delete": "Delete",
+    "deleteOne": "Delete the skill {{name}}",
+    "allowedTools": "Tools it expects: {{tools}} (this grants no permission)",
+    "confirm": {
+      "title": "Delete this skill?",
+      "permanent": "Its folder is deleted for good.",
+      "cancel": "Cancel"
+    },
+    "create": "Create a skill",
+    "editOne": "Edit the skill {{name}}",
+    "editor": {
+      "createTitle": "New skill",
+      "editTitle": "Edit the skill",
+      "name": "Name",
+      "nameHint": "Lowercase letters, digits and hyphens, e.g. weekly-review.",
+      "description": "Description",
+      "descriptionHint": "What the skill does and when to use it: the assistant decides from this.",
+      "version": "Version (optional)",
+      "instructions": "Instructions",
+      "files": "Resource files",
+      "noFiles": "No file. Add text files the instructions refer to (templates, lists).",
+      "addFiles": "Add files",
+      "removeFile": "Remove the file {{path}}",
+      "cancel": "Cancel",
+      "save": "Save"
+    },
+    "importOne": "Import a skill",
+    "import": {
+      "title": "Import this skill?",
+      "from": "From {{source}}",
+      "instructions": "Instructions",
+      "files": "Files",
+      "warning": "The skill is added disabled. Read its instructions: once enabled, they are treated as external content, so actions that change something ask you while the assistant uses it.",
+      "cancel": "Cancel",
+      "confirm": "Import"
+    },
+    "loaded": {
+      "skill": "Used the skill {{name}}",
+      "resource": "Read {{path}} of the skill {{name}}",
+      "imported": "(imported: external content)"
+    }
+  },
+  "email": {
+    "refresh": "Refresh",
+    "back": "Back",
+    "unread": "Unread",
+    "hasAttachments": "Has attachments",
+    "empty": "The inbox is empty.",
+    "noAccount": "No email account is configured.",
+    "noAccountHint": "Add an account in Settings › Modules › Emails. The user guide page “{{page}}”, in Help, explains the details.",
+    "openSettings": "Open the email settings",
+    "configurationPage": "Configuration",
+    "someFailed": "Some accounts did not answer.",
+    "allFailed": "No account answered.",
+    "accountFailure": "{{account}}: {{error}}",
+    "from": "From",
+    "to": "To",
+    "cc": "Cc",
+    "date": "Date",
+    "account": "Account",
+    "attachments": "Attachments",
+    "frameTitle": "Message content",
+    "remoteNotLoaded": "Remote content is not loaded.",
+    "truncated": "This message is too long: only its beginning is shown."
   }
 }

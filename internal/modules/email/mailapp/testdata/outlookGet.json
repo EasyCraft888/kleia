@@ -1,0 +1,17 @@
+{"ok": true, "data": {
+  "id": "00000000A1B2C3D4E5F60718293A4B5C6D7E8F900701",
+  "from": "\"Doe, Dana\" <dana@shop.test>",
+  "to": [{"name": "Alice", "address": "alice@corp.test"}],
+  "cc": [{"name": "Accounts", "address": "accounts@corp.test"}],
+  "subject": "Your invoice",
+  "date": "2026-11-19T15:30:00Z",
+  "read": false,
+  "text": "Your invoice is attached.\r\n",
+  "html": "<html><body><p>Your invoice: 12 écus.</p></body></html>",
+  "source": "",
+  "sourceTruncated": false,
+  "attachments": [
+    {"name": "invoice.pdf", "type": "application/pdf", "size": 52311},
+    {"name": "logo.png", "type": "", "size": 2048}
+  ]
+}}

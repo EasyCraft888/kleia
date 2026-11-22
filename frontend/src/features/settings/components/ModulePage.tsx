@@ -6,17 +6,20 @@ import { SchemaForm } from '@/shared/ui/form'
 import { Label } from '@/shared/ui/label'
 import { Switch } from '@/shared/ui/switch'
 import type { ModuleView } from '../api/settings'
+import { AccountsSection } from './AccountsSection'
 
 export interface ModulePageProps {
   module: ModuleView
   /** Saves; resolves to the error (with per-field errors), if any. */
   onSave: (config: unknown, enabled: boolean) => Promise<unknown>
+  /** Called once an account of the module was added, edited or removed. */
+  onAccountsChanged: () => void
   /** Shown below the generated form: what the module adds to its page. */
   children?: ReactNode
 }
 
 /** Settings page of a module, generated from its schema (screen 2d). */
-export function ModulePage({ module, onSave, children }: ModulePageProps) {
+export function ModulePage({ module, onSave, onAccountsChanged, children }: ModulePageProps) {
   const { t } = useTranslation()
   const [config, setConfig] = useState<unknown>(module.config as unknown)
   const [enabled, setEnabled] = useState(module.enabled)
@@ -66,6 +69,9 @@ export function ModulePage({ module, onSave, children }: ModulePageProps) {
           {t('settings.modules.cancel')}
         </Button>
       </div>
+      {Object.keys(module.accountKinds ?? {}).length > 0 && (
+        <AccountsSection module={module} onChanged={onAccountsChanged} />
+      )}
       {children}
     </div>
   )

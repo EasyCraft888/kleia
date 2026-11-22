@@ -53,8 +53,8 @@ describe('chat api: attachments (E17-2)', () => {
     await sendMessage('c1', '', refs)
     await sendMessage('c1', 'hi')
     expect(service.Send.mock.calls).toEqual([
-      ['c1', '', refs],
-      ['c1', 'hi', []],
+      ['c1', '', '', refs],
+      ['c1', 'hi', '', []],
     ])
   })
 

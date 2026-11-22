@@ -43,6 +43,9 @@ type ApprovalRequest struct {
 	// Schema is the tool's InputSchema: without a dedicated view, the user
 	// edits the arguments in a form generated from it (ADR 0009).
 	Schema json.RawMessage
+	// Details are what the tool resolved for the user to see, beyond the
+	// arguments (the sender address of an email). Shown, never journaled.
+	Details map[string]string
 }
 
 // Verdict est la réponse de l'utilisateur.
@@ -80,6 +83,9 @@ const (
 	CallerAgent  CallerKind = "agent"
 	CallerPlugin CallerKind = "plugin"
 	CallerModule CallerKind = "module"
+	// CallerUser: the user asked for the call directly (a skill invoked
+	// from the composer, E18-8).
+	CallerUser CallerKind = "user"
 )
 
 // Caller est un maillon de la chaîne d'appel (agent → plugin docker → …).

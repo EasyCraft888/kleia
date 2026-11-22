@@ -651,13 +651,14 @@ func (w *configWorld) layout() error {
 		return err
 	}
 	docs := filepath.Join(w.allowed, "docs")
-	for _, d := range []string{w.dirs.Data, w.dirs.Plugins, w.dirs.Journal, docs} {
+	for _, d := range []string{w.dirs.Data, w.dirs.Plugins, w.dirs.Journal, w.dirs.Models, docs} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return fmt.Errorf("création de %s : %w", d, err)
 		}
 	}
 	for _, f := range []string{
-		w.dirs.ConfigFile(), w.dirs.Database,
+		w.dirs.ConfigFile(), w.dirs.Database, w.dirs.Knowledge,
+		filepath.Join(w.dirs.Models, "model.gguf"),
 		filepath.Join(w.dirs.Plugins, "meteo.wasm"),
 		filepath.Join(w.dirs.Journal, "actions.log"),
 		filepath.Join(docs, "notes.txt"),
@@ -681,6 +682,9 @@ func (w *configWorld) zone(name string) (string, error) {
 		"base":          w.dirs.Database,
 		"journal":       w.dirs.Journal,
 		"document":      filepath.Join(w.allowed, "docs", "notes.txt"),
+		// E16-2: the knowledge index and the downloaded models.
+		"knowledge index": w.dirs.Knowledge,
+		"models":          filepath.Join(w.dirs.Models, "model.gguf"),
 	}
 	p, ok := zones[name]
 	if !ok {

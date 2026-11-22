@@ -17,8 +17,10 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/docextract"
 	"github.com/easycraft/kleia/internal/adapters/imageconv"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
+	"github.com/easycraft/kleia/internal/adapters/llamaserver"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/notesfs"
+	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
@@ -31,11 +33,20 @@ import (
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/builtin"
+	"github.com/easycraft/kleia/internal/modules/email"
+	"github.com/easycraft/kleia/internal/modules/email/gmail"
+	"github.com/easycraft/kleia/internal/modules/email/imap"
+	"github.com/easycraft/kleia/internal/modules/email/mailapp"
+	"github.com/easycraft/kleia/internal/modules/email/oauth"
+	"github.com/easycraft/kleia/internal/modules/email/outlook"
+	"github.com/easycraft/kleia/internal/modules/email/smtp"
 	"github.com/easycraft/kleia/internal/modules/files"
+	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/modules/memory"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/notes"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
+	"github.com/easycraft/kleia/internal/modules/skills"
 	"github.com/easycraft/kleia/internal/modules/todo"
 	"github.com/easycraft/kleia/internal/modules/websearch"
 	"github.com/easycraft/kleia/internal/modules/websearch/tavily"
@@ -52,6 +63,9 @@ const systemPrompt = "You are Kleia, an executive assistant running on the user'
 const webSearchTimeout = 30 * time.Second
 
 func main() {
+	// Kleia's executable doubles as the supervisor of the embedded
+	// llama-server: it never returns in that mode.
+	llamaserver.RunSupervisorIfAsked()
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
@@ -81,7 +95,7 @@ func run() error {
 	defer func() { _ = store.Close() }()
 
 	// Attachments (E17): the bytes in a content-addressed store, held from
-	// their registration to the save of their message (ADR 0014). At
+	// their registration to the save of their message (ADR 0030). At
 	// startup, the blobs no message references are swept; at quit, those
 	// registered and never sent are deleted.
 	blobs := attachmentfs.New(dirs.Attachments)
@@ -156,6 +170,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("security core: %w", err)
 	}
+	secrets := keyring.New()
 	tools := registry.New()
 	// Core tools, always registered.
 	questions := wails.NewQuestionService(desktop.Emit)
@@ -192,10 +207,35 @@ func run() error {
 		return fmt.Errorf("notes: %w", err)
 	}
 
-	secrets := keyring.New()
+	// Skills (E18, ADR 0017): folders of instructions in the data folder. The
+	// session lists the enabled ones in the system prompt at each message;
+	// skills.load reads one, through the security core.
+	skillStore := skillfs.New(skillfs.Deps{
+		Dir:     filepath.Join(dirs.Data, skillfs.FolderName),
+		Changed: func() { desktop.Emit(wails.SkillsChangedEvent) },
+	})
+	if err := registerTools(core, tools, []command.Handler{skills.New(skillStore)}); err != nil {
+		return fmt.Errorf("skills: %w", err)
+	}
+
+	// Semantic search (E16): the indexer runs in the background until Kleia
+	// stops; a change of the settings asks for a pass at once.
+	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, desktop.EmitData)
+	if err != nil {
+		return err
+	}
+	knowledgeCtx, stopKnowledge := context.WithCancel(ctx)
+	defer func() {
+		stopKnowledge() // the pass in flight stops before the index closes
+		semantic.Close()
+	}()
+	semantic.indexer.Start(knowledgeCtx)
+
 	// Built-in modules: their tools are wrapped once, and registered while
-	// the user's settings enable the module.
-	modules, err := builtinModules(core, tools, secrets, store)
+	// the user's settings enable the module; the email accounts are reread
+	// on every call.
+	mail := mailDeps(config.Current, secrets, oauth.NewCache(), desktop.OpenURL)
+	modules, err := builtinModules(core, tools, secrets, store, mail, semantic.search())
 	if err != nil {
 		return err
 	}
@@ -227,6 +267,8 @@ func run() error {
 		Summaries: attachments,
 		Limits:    func() ports.AttachmentLimits { return config.Current().Attachments },
 		Extractor: extractor,
+		// The skills of the user (E18).
+		Skills: skillStore,
 		Changed: func(ports.ConversationID) {
 			desktop.Emit(wails.ConversationsChangedEvent)
 		},
@@ -244,6 +286,9 @@ func run() error {
 			wails.WithOpener(desktop.FileOpener(), copies), wails.WithSaveDialog(desktop.SaveDialog())),
 		Models: wails.NewModelService(sessions, models, tracker, config.Current),
 		Costs:  wails.NewCostService(tracker, store, config.Current),
+		// The email panel reads through the module's use case, outside the
+		// security core; with the module disabled it answers email.no_account.
+		Email: wails.NewEmailService(email.NewInbox(mail)),
 		// The preview of a file the user clicks: same folder rules as the
 		// module, outside the agent loop.
 		Files: wails.NewFilesService(filesDeps),
@@ -252,7 +297,11 @@ func run() error {
 		// The notes view: direct actions of the user on the notes folder.
 		Notes: wails.NewNotesService(noteStore, notesChanged),
 		// The MCP servers section: a change starts or stops the server at once.
-		MCP:           wails.NewMCPService(config, secrets, mcpServers),
+		MCP: wails.NewMCPService(config, secrets, mcpServers),
+		// The semantic search section: each change saves and starts a pass.
+		Knowledge: semantic.service(config, desktop.PickFilesAndFolders),
+		// The Skills section: direct actions of the user on the skills folder.
+		Skills:        wails.NewSkillsService(skillStore),
 		Approvals:     approvals,
 		Notifications: center,
 		Questions:     questions,
@@ -268,14 +317,20 @@ func run() error {
 		// The settings are the only way to change the permissions and the
 		// modules; a change applies to the security core and the registry at
 		// once, from the next message.
-		Settings: wails.NewSettingsService(config, secrets, func(s ports.Settings) {
+		Settings: wails.NewSettingsService(config, semantic.watchKeys(secrets), func(s ports.Settings) {
 			if p, err := corePolicy(s.Permissions); err == nil {
 				core.SetPolicy(p)
 			}
 			if err := modules.Apply(s); err != nil {
 				log.Printf("modules: %v", err)
 			}
-		}, modules),
+			semantic.settingsSaved(s)
+		}, catalogue{
+			Catalog:    modules,
+			testers:    map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)},
+			connectors: map[string]module.AccountConnector{email.ID: email.NewAccountConnector(mail)},
+			available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
+		}),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)
@@ -290,7 +345,9 @@ func (x manifestOf) Manifest() module.Manifest { return x.m }
 
 // builtinModules wraps the tools of the built-in modules with the security
 // core, in a catalog that registers them in tools.
-func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.Secrets, memories ports.MemoryStore) (*builtin.Catalog, error) {
+func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.Secrets, memories ports.MemoryStore,
+	mail email.Deps, knowledgeSearch command.Handler,
+) (*builtin.Catalog, error) {
 	provider, err := tavily.New(secrets, tavily.Config{
 		APIKey:     module.SecretRef(websearch.ID, websearch.APIKeyPointer),
 		HTTPClient: &http.Client{Timeout: webSearchTimeout},
@@ -302,17 +359,23 @@ func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", websearch.Name, err)
 	}
-	var remember []*command.Command
-	for _, h := range memory.New(memories, time.Now) {
-		cmd, err := core.Wrap(h)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", h.Spec().Name, err)
-		}
-		remember = append(remember, cmd)
+	remember, err := wrapAll(core, memory.New(memories, time.Now))
+	if err != nil {
+		return nil, err
+	}
+	mailTools, err := wrapAll(core, email.Tools(mail))
+	if err != nil {
+		return nil, err
+	}
+	semantic, err := core.Wrap(knowledgeSearch)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", knowledge.SearchName, err)
 	}
 	return builtin.New(tools,
 		builtin.Module{Manifest: websearch.Manifest(), Commands: []*command.Command{search}},
 		builtin.Module{Manifest: memory.Manifest(), Commands: remember},
+		builtin.Module{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
+		builtin.Module{Manifest: email.Module{}.Manifest(), Commands: mailTools},
 	), nil
 }
 
@@ -338,18 +401,27 @@ func registerFiles(core *command.Core, tools *registry.Registry, deps files.Deps
 
 // registerTools wraps the tools of a module and registers them.
 func registerTools(core *command.Core, tools *registry.Registry, handlers []command.Handler) error {
-	cmds := make([]*command.Command, 0, len(handlers))
-	for _, h := range handlers {
-		cmd, err := core.Wrap(h)
-		if err != nil {
-			return fmt.Errorf("%s: %w", h.Spec().Name, err)
-		}
-		cmds = append(cmds, cmd)
+	cmds, err := wrapAll(core, handlers)
+	if err != nil {
+		return err
 	}
 	if err := tools.Register(cmds...); err != nil {
 		return fmt.Errorf("tools: %w", err)
 	}
 	return nil
+}
+
+// wrapAll wraps handlers by the security core.
+func wrapAll(core *command.Core, handlers []command.Handler) ([]*command.Command, error) {
+	cmds := make([]*command.Command, 0, len(handlers))
+	for _, h := range handlers {
+		cmd, err := core.Wrap(h)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", h.Spec().Name, err)
+		}
+		cmds = append(cmds, cmd)
+	}
+	return cmds, nil
 }
 
 // corePolicy is the user's policy plus the defaults of the core tools, unless
@@ -358,7 +430,9 @@ func registerTools(core *command.Core, tools *registry.Registry, handlers []comm
 // tainted conversation, a memory save still asks, ADR 0005); in the allowed
 // folders, reading, creating and moving run on their own while deleting asks
 // the user (files.Defaults); every task and note tool runs on its own
-// (todo.Defaults, notes.Defaults).
+// (todo.Defaults, notes.Defaults), and so do the knowledge search
+// (knowledge.Defaults: read-only, its result still taints the conversation),
+// loading a skill (skills.Defaults) and reading mail (email.DefaultRules).
 func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 	defaults := append([]ports.PermissionRule{
 		{Pattern: askuser.Name, Level: ports.LevelAuto},
@@ -367,9 +441,230 @@ func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 	}, files.Defaults()...)
 	defaults = append(defaults, todo.Defaults()...)
 	defaults = append(defaults, notes.Defaults()...)
+	defaults = append(defaults, knowledge.Defaults()...)
+	defaults = append(defaults, skills.Defaults()...)
+	defaults = append(defaults, email.DefaultRules...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)
 	}
 	return p, nil
+}
+
+// catalogue lists the built-in modules for the settings, with the
+// connection test and the connect step of their accounts.
+type catalogue struct {
+	*builtin.Catalog
+	testers    map[string]module.AccountTester
+	connectors map[string]module.AccountConnector
+	available  map[string]func(kind string) bool
+}
+
+func (c catalogue) Tester(moduleID string) module.AccountTester {
+	return c.testers[moduleID]
+}
+
+func (c catalogue) Connector(moduleID string) module.AccountConnector {
+	return c.connectors[moduleID]
+}
+
+// KindAvailable is whether a kind of the module can be used on this
+// computer (ADR 0029); it never reaches an app.
+func (c catalogue) KindAvailable(moduleID string) func(kind string) bool {
+	return c.available[moduleID]
+}
+
+// mailDeps are the email module's openers, by account kind: the IMAP
+// adapter reads, the SMTP adapter sends; the Gmail and the Outlook adapters
+// do both, their access tokens in the cache, their refresh token in the
+// keychain, signed in in the browser open opens (ADR 0027).
+func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oauth.Cache, open func(string) error) email.Deps {
+	d := email.Deps{
+		Settings: settings,
+		Open: map[string]func(email.Account) (email.Mailbox, error){
+			email.KindIMAPSMTP: func(acc email.Account) (email.Mailbox, error) {
+				mb, err := imap.New(acc, secrets)
+				if err != nil {
+					return nil, fmt.Errorf("imap: %w", err)
+				}
+				return mb, nil
+			},
+		},
+		OpenSender: map[string]func(email.Account) (email.Sender, error){
+			email.KindIMAPSMTP: func(acc email.Account) (email.Sender, error) {
+				s, err := smtp.New(acc, secrets)
+				if err != nil {
+					return nil, fmt.Errorf("smtp: %w", err)
+				}
+				return s, nil
+			},
+		},
+		Check: map[string]email.CheckFunc{email.KindIMAPSMTP: checkIMAPSMTP},
+		OpenSentFolder: map[string]func(email.Account, string) (email.SentFolder, error){
+			email.KindIMAPSMTP: func(acc email.Account, fallback string) (email.SentFolder, error) {
+				f, err := imap.NewSentFolder(acc, secrets, fallback)
+				if err != nil {
+					return nil, fmt.Errorf("imap: %w", err)
+				}
+				return f, nil
+			},
+		},
+		Connect: map[string]email.ConnectFunc{},
+	}
+	google := oauth.Google()
+	d.Open[email.KindGmail] = func(acc email.Account) (email.Mailbox, error) {
+		src, err := tokens.Source(google, acc, secrets)
+		if err != nil {
+			return nil, fmt.Errorf("gmail: %w", err)
+		}
+		return gmail.New(acc, src) //nolint:wrapcheck // the port's errors
+	}
+	d.OpenSender[email.KindGmail] = func(acc email.Account) (email.Sender, error) {
+		src, err := tokens.Source(google, acc, secrets)
+		if err != nil {
+			return nil, fmt.Errorf("gmail: %w", err)
+		}
+		return gmail.NewSender(acc, src) //nolint:wrapcheck // the port's errors
+	}
+	d.Check[email.KindGmail] = func(ctx context.Context, side string, acc email.Account, typed ports.Secrets) error {
+		return checkGmail(ctx, side, acc, tokens, oauth.ReadOnly(typed))
+	}
+	d.Connect[email.KindGmail] = gmail.Connect(google, open)
+	d.Open[email.KindOutlook] = func(acc email.Account) (email.Mailbox, error) {
+		src, err := outlookTokens(acc, tokens, secrets)
+		if err != nil {
+			return nil, err
+		}
+		return outlook.New(acc, src) //nolint:wrapcheck // the port's errors
+	}
+	d.OpenSender[email.KindOutlook] = func(acc email.Account) (email.Sender, error) {
+		src, err := outlookTokens(acc, tokens, secrets)
+		if err != nil {
+			return nil, err
+		}
+		return outlook.NewSender(acc, src) //nolint:wrapcheck // the port's errors
+	}
+	d.Check[email.KindOutlook] = func(ctx context.Context, side string, acc email.Account, typed ports.Secrets) error {
+		return checkOutlook(ctx, side, acc, tokens, oauth.ReadOnly(typed))
+	}
+	d.Connect[email.KindOutlook] = outlook.Connect(oauth.Microsoft, open)
+	withMailApps(&d, map[string]mailapp.Bridge{
+		email.KindAppleMail:      mailapp.OSAScript{},
+		email.KindOutlookClassic: mailapp.PowerShell{},
+	}, mailapp.Detect)
+	return d
+}
+
+// withMailApps adds the kinds of the mail apps installed on the machine,
+// each reached through its bridge (ADR 0029): Apple Mail through
+// osascript, classic Outlook through PowerShell. A kind is available where
+// detect finds its app; detecting never asks the app anything.
+func withMailApps(d *email.Deps, bridges map[string]mailapp.Bridge, detect func() map[string]bool) {
+	if d.Available == nil {
+		d.Available = map[string]func() bool{}
+	}
+	for kind, bridge := range bridges {
+		withMailApp(d, kind, bridge, detect)
+	}
+}
+
+// withMailApp adds one kind of mail app, reached through bridge.
+func withMailApp(d *email.Deps, kind string, bridge mailapp.Bridge, detect func() map[string]bool) {
+	d.Open[kind] = func(acc email.Account) (email.Mailbox, error) {
+		return mailapp.New(acc, bridge, kind) //nolint:wrapcheck // the port's errors
+	}
+	d.OpenSender[kind] = func(acc email.Account) (email.Sender, error) {
+		return mailapp.NewSender(acc, bridge, kind) //nolint:wrapcheck // the port's errors
+	}
+	d.Check[kind] = func(ctx context.Context, side string, acc email.Account, _ ports.Secrets) error {
+		if side == module.SideRead {
+			mb, err := mailapp.New(acc, bridge, kind)
+			if err != nil {
+				return fmt.Errorf("mailapp: %w", err)
+			}
+			return mb.Check(ctx) //nolint:wrapcheck // the port's errors
+		}
+		s, err := mailapp.NewSender(acc, bridge, kind)
+		if err != nil {
+			return fmt.Errorf("mailapp: %w", err)
+		}
+		return s.Check(ctx) //nolint:wrapcheck // the port's errors
+	}
+	d.Connect[kind] = mailapp.Connect(bridge, kind)
+	d.Available[kind] = func() bool { return detect()[kind] }
+}
+
+// outlookTokens is the token source of an outlook account, on the
+// Microsoft identity platform of its tenant.
+func outlookTokens(acc email.Account, tokens *oauth.Cache, store oauth.Store) (*oauth.Source, error) {
+	if acc.OAuth == nil {
+		return nil, fmt.Errorf("outlook: %w: not an OAuth account", email.ErrInvalidAccount)
+	}
+	src, err := tokens.Source(oauth.Microsoft(acc.OAuth.Tenant), acc, store)
+	if err != nil {
+		return nil, fmt.Errorf("outlook: %w", err)
+	}
+	return src, nil
+}
+
+// checkOutlook is the connection test of an outlook account: its inbox on
+// the reading side, the sending permission on the sending side. A refresh
+// token replaced during the test is not written back.
+func checkOutlook(ctx context.Context, side string, acc email.Account, tokens *oauth.Cache, store oauth.Store) error {
+	src, err := outlookTokens(acc, tokens, store)
+	if err != nil {
+		return err
+	}
+	if side == module.SideRead {
+		mb, err := outlook.New(acc, src)
+		if err != nil {
+			return fmt.Errorf("outlook: %w", err)
+		}
+		return mb.Check(ctx) //nolint:wrapcheck // the port's errors, wrapped by the adapter
+	}
+	s, err := outlook.NewSender(acc, src)
+	if err != nil {
+		return fmt.Errorf("outlook: %w", err)
+	}
+	return s.Check(ctx) //nolint:wrapcheck // the port's errors, wrapped by the adapter
+}
+
+// checkGmail is the connection test of a gmail account: its profile on the
+// reading side, the sending scope on the sending side. A refresh token
+// replaced during the test is not written back.
+func checkGmail(ctx context.Context, side string, acc email.Account, tokens *oauth.Cache, store oauth.Store) error {
+	src, err := tokens.Source(oauth.Google(), acc, store)
+	if err != nil {
+		return fmt.Errorf("gmail: %w", err)
+	}
+	if side == module.SideRead {
+		mb, err := gmail.New(acc, src)
+		if err != nil {
+			return fmt.Errorf("gmail: %w", err)
+		}
+		return mb.Check(ctx) //nolint:wrapcheck // the port's errors, wrapped by the adapter
+	}
+	s, err := gmail.NewSender(acc, src)
+	if err != nil {
+		return fmt.Errorf("gmail: %w", err)
+	}
+	return s.Check(ctx) //nolint:wrapcheck // the port's errors, wrapped by the adapter
+}
+
+// checkIMAPSMTP is the connection test of an imap_smtp account: the IMAP
+// adapter on the reading side, the SMTP adapter on the sending side, on the
+// secrets the settings give.
+func checkIMAPSMTP(ctx context.Context, side string, acc email.Account, secrets ports.Secrets) error {
+	if side == module.SideRead {
+		mb, err := imap.New(acc, secrets)
+		if err != nil {
+			return fmt.Errorf("imap: %w", err)
+		}
+		return mb.Check(ctx) //nolint:wrapcheck // the port's errors, wrapped by the adapter
+	}
+	s, err := smtp.New(acc, secrets)
+	if err != nil {
+		return fmt.Errorf("smtp: %w", err)
+	}
+	return s.Check(ctx) //nolint:wrapcheck // the port's errors, wrapped by the adapter
 }

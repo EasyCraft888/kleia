@@ -34,7 +34,7 @@ func TestRegisteredTextOverflow(t *testing.T) {
 
 func TestSendRefusesAnUnknownChoice(t *testing.T) {
 	svc := wails.NewChatService(nil, nil, nil, nil, nil)
-	err := svc.Send(context.Background(), "c", "hi", []wails.AttachmentRef{{ID: "a", Name: "a.txt", Overflow: "half"}})
+	err := svc.Send(context.Background(), "c", "hi", "", []wails.AttachmentRef{{ID: "a", Name: "a.txt", Overflow: "half"}})
 	if code, _ := sentCodeParams(t, err); code != "command.invalid_arguments" {
 		t.Errorf("code %s", code)
 	}

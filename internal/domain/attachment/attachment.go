@@ -1,5 +1,5 @@
 // Package attachment holds the rules of the files the user attaches to a
-// message (ADR 0014): the media type is detected from the bytes, the limits
+// message (ADR 0030): the media type is detected from the bytes, the limits
 // of the settings are checked, the bytes go to the AttachmentStore and the
 // message keeps an AttachmentPart, metadata only. The Keeper holds the
 // attachments registered for a message until it is saved, and deletes the
@@ -69,7 +69,7 @@ func withDefaults(l ports.AttachmentLimits) ports.AttachmentLimits {
 }
 
 // validID is the only form of an attachment id: the hex SHA-256 of its
-// bytes (ADR 0014). An id is never trusted as a path.
+// bytes (ADR 0030). An id is never trusted as a path.
 var validID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // IsID tells whether id has the form of an attachment id.

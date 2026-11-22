@@ -9,7 +9,7 @@ import { resultView, type ResultViews } from '../model/resultViews'
 import { progress } from '../model/thread'
 import { AssistantTurn } from './AssistantTurn'
 import { useQuestions } from '../model/useQuestions'
-import { Composer } from './Composer'
+import { Composer, type SkillOption } from './Composer'
 import { QuestionCard } from './QuestionCard'
 import { TaintBanner } from './TaintBanner'
 import { ToolCallBlock } from './ToolCallBlock'
@@ -25,6 +25,8 @@ export interface ChatViewProps {
   resultViews?: ResultViews
   /** "Sources" of the taint banner: explains where external content comes from. */
   onShowSources: () => void
+  /** The enabled skills, offered by "/" in the composer (E18-8). */
+  skills?: readonly SkillOption[]
 }
 
 function isDialogOpen(): boolean {
@@ -42,6 +44,7 @@ export function ChatView({
   onConversationCreated,
   resultViews,
   onShowSources,
+  skills,
 }: ChatViewProps) {
   const { t } = useTranslation()
   const message = useErrorMessage()
@@ -143,6 +146,7 @@ export function ChatView({
           model={model}
           conversationId={conversationId}
           refusal={failure}
+          skills={skills ?? []}
           onSend={send}
           onStop={cancel}
         />

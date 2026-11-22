@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/domain/conversation"
+	"github.com/easycraft/kleia/internal/domain/skill"
 	"github.com/easycraft/kleia/internal/domain/summary"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -61,6 +63,8 @@ type Config struct {
 	MaxTokens   int
 	Temperature *float64
 	MaxTurns    int // appels au modèle par message ; zéro : DefaultMaxTurns
+	// SkillTokens estimates the tokens of the skill index in System (E18-9).
+	SkillTokens int
 }
 
 // Agent exécute la boucle de l'agent. Un même Agent sert plusieurs
@@ -129,16 +133,32 @@ func New(llm ports.LLM, tools Tools, cfg Config, opts ...Option) (*Agent, error)
 // renvoie alors une erreur rattachée à context.Canceled. Au-delà de
 // Config.MaxTurns appels au modèle, Send renvoie une TurnLimitError.
 func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string, attachments ...ports.Part) error {
+	return a.SendParts(ctx, conv, text, attachments)
+}
+
+// SendWith is Send, with tool calls the user asked for (a skill invoked
+// from the composer, E18-8): they run through the tools, the user as the
+// caller, right after the user's message and before the model is called;
+// the call and its result join the history like a call of the model, so
+// every provider reads the same messages.
+func (a *Agent) SendWith(ctx context.Context, conv *ports.Conversation, text string, preload ...ports.ToolCall) error {
+	return a.SendParts(ctx, conv, text, nil, preload...)
+}
+
+// SendParts is Send with its attachments and SendWith's tool calls: the
+// user's message with its attachments, then the calls the user asked for.
+func (a *Agent) SendParts(ctx context.Context, conv *ports.Conversation, text string, attachments []ports.Part, preload ...ports.ToolCall) error {
 	if conv == nil {
 		return errors.New("agent : conversation absente")
 	}
 	var usage ports.Usage
-	err := a.loop(ctx, conv, conversation.UserMessage(text, attachments...), newResolver(a.blobs, a.llm.Capabilities(), a.cfg.Model, a.images, a.limits, a.extractor), &usage)
+	res := newResolver(a.blobs, a.llm.Capabilities(), a.cfg.Model, a.images, a.limits, a.extractor)
+	err := a.loop(ctx, conv, conversation.UserMessage(text, attachments...), preload, res, &usage)
 	a.hub.emit(conv.ID, Finished{Usage: usage, Err: err})
 	return err
 }
 
-func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, msg ports.Message, res *resolver, usage *ports.Usage) error {
+func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, msg ports.Message, preload []ports.ToolCall, res *resolver, usage *ports.Usage) error {
 	// The capabilities on the metadata first, then the bytes: a refused
 	// message is not added.
 	caps := a.llm.Capabilities()
@@ -158,6 +178,16 @@ func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, msg ports.Me
 		return err
 	}
 	conversation.Append(conv, msg, a.now())
+	if len(preload) > 0 {
+		parts := make([]ports.Part, 0, len(preload))
+		for _, c := range preload {
+			parts = append(parts, ports.ToolCallPart(c))
+		}
+		conversation.Append(conv, ports.Message{Role: ports.RoleAssistant, Origin: ports.OriginUser, Parts: parts}, a.now())
+		if err := a.runTools(ctx, conv, preload, ports.Caller{Kind: ports.CallerUser, ID: "user"}); err != nil {
+			return err
+		}
+	}
 	if a.tools != nil && !a.llm.Capabilities().Tools {
 		a.hub.emit(conv.ID, ToolsUnavailable{})
 	}
@@ -178,11 +208,15 @@ func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, msg ports.Me
 		}
 		usage.InputTokens += reply.done.Usage.InputTokens
 		usage.OutputTokens += reply.done.Usage.OutputTokens
-		conversation.Append(conv, reply.message(), a.now())
+		msg := reply.message()
+		if msg.Usage != nil {
+			msg.Usage.SkillTokens = a.cfg.SkillTokens + loadedSkills(conv)
+		}
+		conversation.Append(conv, msg, a.now())
 		if len(reply.calls) == 0 {
 			return nil
 		}
-		if err := a.runTools(ctx, conv, reply.calls); err != nil {
+		if err := a.runTools(ctx, conv, reply.calls, ports.Caller{Kind: ports.CallerAgent, ID: "agent"}); err != nil {
 			return err
 		}
 	}
@@ -193,7 +227,7 @@ func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, msg ports.Me
 // un résultat comme un autre, renvoyé au modèle. En cas d'erreur (annulation,
 // journal indisponible), les appels restants sont marqués non exécutés pour
 // que l'historique reste valide, puis la boucle s'arrête.
-func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []ports.ToolCall) error {
+func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []ports.ToolCall, caller ports.Caller) error {
 	results := make([]ports.ToolResultPart, 0, len(calls))
 	var stop error
 	for _, call := range calls {
@@ -203,7 +237,7 @@ func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []
 		}
 		a.hub.emit(conv.ID, ToolCallStarted{Call: call})
 		start := time.Now()
-		res, err := a.execute(ctx, conv, call)
+		res, err := a.execute(ctx, conv, call, caller)
 		data := viewData(res)
 		a.hub.emit(conv.ID, ToolCallFinished{
 			CallID: call.ID, Name: call.Name, Status: res.Status, Decision: res.Decision,
@@ -238,20 +272,50 @@ func viewData(res command.Result) json.RawMessage {
 	return res.Output.Data
 }
 
-func (a *Agent) execute(ctx context.Context, conv *ports.Conversation, call ports.ToolCall) (command.Result, error) {
+func (a *Agent) execute(ctx context.Context, conv *ports.Conversation, call ports.ToolCall, caller ports.Caller) (command.Result, error) {
 	if a.tools == nil {
 		return command.Result{Status: command.StatusUnknownTool, Note: "aucun outil disponible"}, nil
 	}
 	inv := command.Invocation{
 		Conversation: conv.ID,
-		Chain:        []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}},
+		Chain:        []ports.Caller{caller},
 		Contaminated: conv.Contaminated,
+	}
+	// A tool learns what remains of the context window (a skill too large
+	// for it is refused, E18-9). Attachments count as the estimator of the
+	// model counts them (E17-15).
+	if caps := a.llm.Capabilities(); caps.ContextWindow > 0 {
+		est := attachment.Estimator{Caps: caps, Limits: a.limits}
+		used := summary.Estimate(summary.Context(conv), est) + skill.Tokens(a.cfg.System)
+		ctx = skill.WithBudget(ctx, max(caps.ContextWindow-used, 0))
 	}
 	res, err := a.tools.Execute(ctx, inv, call)
 	if err != nil {
 		return res, fmt.Errorf("exécution : %w", err)
 	}
 	return res, nil
+}
+
+// loadedSkills estimates the tokens of the skills loaded in the context sent
+// to the model: the successful results of skills.load.
+func loadedSkills(conv *ports.Conversation) int {
+	loads := map[string]bool{}
+	n := 0
+	for _, m := range summary.Context(conv) {
+		for _, p := range m.Parts {
+			switch p := p.(type) {
+			case ports.ToolCallPart:
+				if p.Name == skill.LoadTool {
+					loads[p.ID] = true
+				}
+			case ports.ToolResultPart:
+				if loads[p.CallID] && !p.IsError {
+					n += skill.Tokens(p.Content)
+				}
+			}
+		}
+	}
+	return n
 }
 
 // request builds the model request: the history, earlier images the model

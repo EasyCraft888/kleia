@@ -1,4 +1,4 @@
-# 0014 – Attachments: a content-addressed copy, with the user's provenance
+# 0030 – Attachments: a content-addressed copy, with the user's provenance
 
 - Status: accepted
 - Date: 2026-11-22

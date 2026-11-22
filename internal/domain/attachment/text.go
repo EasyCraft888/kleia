@@ -243,7 +243,7 @@ func Settle(p ports.AttachmentPart, text string, budget int64) (ports.Attachment
 		"lines", strconv.Itoa(over.Lines), "keptLines", strconv.Itoa(over.KeptLines))
 }
 
-// The text the model reads for a text attachment (ADR 0014): the content
+// The text the model reads for a text attachment (ADR 0030): the content
 // between <file> delimiters naming the file. It is user content, never
 // wrapped as external content; a "</file" in the content is neutralised so
 // a file cannot close its own delimiter.

@@ -102,7 +102,7 @@ func IsSpreadsheet(mediaType string) bool {
 
 // CapSheets cuts each sheet of the Markdown of a spreadsheet to maxRows
 // rows: every sheet is a "## <name>" heading then one table (the shape the
-// extractor writes, ADR 0014). A longer table keeps its header row and its
+// extractor writes, ADR 0030). A longer table keeps its header row and its
 // first maxRows rows, followed by a marker the model reads,
 // `[sheet "Sales" truncated: 1000 of 5000 rows]`; the cut sheets are
 // returned in order. A text of no such table is returned as is.

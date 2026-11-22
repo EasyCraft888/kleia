@@ -349,7 +349,7 @@ func readPicked(p pickedFile, limits ports.AttachmentLimits) (attachment.File, e
 // and the total size include them. A refusal is reported in the result,
 // with the codes of the attachment rules, as a failure to store the bytes
 // is (internal). The declared type is not trusted:
-// the content decides the media type and the kind (ADR 0014); the declared
+// the content decides the media type and the kind (ADR 0030); the declared
 // type only names bytes that come without a name ("pasted.png"). The
 // interface names what it pastes ("Pasted image 14:05.png").
 func (s *ChatService) AttachBytes(ctx context.Context, name, mediaType string, data []byte, accepted []string) (AttachResult, error) {

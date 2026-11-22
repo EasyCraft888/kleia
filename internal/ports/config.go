@@ -34,6 +34,9 @@ type Settings struct {
 	MCPServers []MCPServerConfig
 	// Attachments are the limits on the files attached to a message.
 	Attachments AttachmentLimits
+	// Knowledge is the semantic search: what is indexed, and by which
+	// embedder (E16).
+	Knowledge KnowledgeSettings
 	// SafeMode indique une configuration de secours : le fichier était
 	// invalide, rien n'est activé et tout est à confirmer.
 	SafeMode bool
@@ -52,6 +55,14 @@ func (s Settings) Clone() Settings {
 	out.Modules = make(map[string]ModuleConfig, len(s.Modules))
 	for k, m := range s.Modules {
 		m.Config = append(json.RawMessage(nil), m.Config...)
+		if m.Accounts != nil {
+			accounts := make(map[string]AccountConfig, len(m.Accounts))
+			for id, a := range m.Accounts {
+				a.Config = append(json.RawMessage(nil), a.Config...)
+				accounts[id] = a
+			}
+			m.Accounts = accounts
+		}
 		out.Modules[k] = m
 	}
 	out.Plugins = make(map[string]PluginConfig, len(s.Plugins))
@@ -71,6 +82,7 @@ func (s Settings) Clone() Settings {
 		out.Budget = &b
 	}
 	out.Pricing = append([]PriceRule(nil), s.Pricing...)
+	out.Knowledge.Sources = append([]string(nil), s.Knowledge.Sources...)
 	out.MCPServers = nil
 	for _, m := range s.MCPServers {
 		out.MCPServers = append(out.MCPServers, m.Clone())
@@ -99,6 +111,20 @@ type ProviderConfig struct {
 type ModuleConfig struct {
 	Enabled bool
 	Config  json.RawMessage
+	// Accounts are the module's accounts, by id (ADR 0019).
+	Accounts map[string]AccountConfig
+}
+
+// AccountConfig is one account of a module (ADR 0019): its kind, and its
+// configuration as validated against the kind's schema. Secret fields are
+// never in it.
+type AccountConfig struct {
+	Kind string
+	// Stamp tells this account apart from an earlier one of the same id: it
+	// is set when the settings add the account and kept on update; an
+	// account written by hand has none (ADR 0019).
+	Stamp  string
+	Config json.RawMessage
 }
 
 // PluginConfig est la configuration d'un plugin installé.
@@ -158,3 +184,26 @@ type ConfigChange struct {
 	Diff     string   // différences du fichier, à montrer à l'utilisateur
 	Problems []string // fichier modifié invalide : la modification ne peut pas être appliquée
 }
+
+// KnowledgeSettings is the semantic search of the user (E16). Nothing is
+// indexed but the sources the user chose.
+type KnowledgeSettings struct {
+	// Sources are the absolute paths of the files and folders to index.
+	Sources []string
+	// Embedder is the chosen embedder; the zero value is the local one.
+	Embedder KnowledgeEmbedder
+	// IdleSeconds is the idle delay of the local engine; zero is the
+	// default (one minute).
+	IdleSeconds int
+}
+
+// KnowledgeEmbedder is the embedder of the semantic search: an embedding
+// model of a provider of the settings, or, with no provider, the local one.
+type KnowledgeEmbedder struct {
+	Provider   string
+	Model      string
+	Dimensions int
+}
+
+// Local tells whether the local embedder is chosen.
+func (e KnowledgeEmbedder) Local() bool { return e.Provider == "" }

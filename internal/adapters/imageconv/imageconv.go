@@ -1,7 +1,7 @@
 // Package imageconv converts the photos Kleia does not decode (HEIC, HEIF)
 // to JPEG with the platform's converter: sips, a system binary of macOS.
 // Elsewhere there is none, and conversion fails with
-// ports.ErrConversionUnavailable (ADR 0014).
+// ports.ErrConversionUnavailable (ADR 0030).
 package imageconv
 
 import (

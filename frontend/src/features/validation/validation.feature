@@ -54,6 +54,63 @@ Feature: Validation dialog
     When I change the field "title" to "Send the agenda to Claire" and click "Approve"
     Then the validation is answered "approved" with the edited title "Send the agenda to Claire"
 
+  @E10-5
+  Scenario: the recipients, subject and body of an email draft are edited before approving
+    Given a pending email draft from "alice.martin@work.test" to "bob@example.test", with the subject "Lunch" and the body "See you on Friday."
+    When I edit the draft as follows and click "Approve and send":
+      | field   | value                                  |
+      | To      | carol@example.test; dave@example.test  |
+      | Cc      | erin@example.test                      |
+      | Bcc     | frank@example.test                     |
+      | Subject | Lunch on Saturday                      |
+      | Message | See you on Saturday.                   |
+    Then the validation is answered "approved" with the edited email:
+      """
+      {"account": "work", "to": ["carol@example.test", "dave@example.test"], "cc": ["erin@example.test"], "bcc": ["frank@example.test"], "subject": "Lunch on Saturday", "body": "See you on Saturday."}
+      """
+
+  @E10-5
+  Scenario: an invalid address is pointed out and blocks the approval
+    Given a pending email draft from "alice.martin@work.test" to "bob@example.test", with the subject "Lunch" and the body "See you on Friday."
+    When I change the field "To" of the draft to "bob@example.test, not-an-address"
+    Then the field "To" is marked invalid with the message "Not a valid email."
+    And "Approve and send" is disabled
+
+  @E10-5
+  Scenario: a draft without any recipient cannot be approved
+    Given a pending email draft from "alice.martin@work.test" to "bob@example.test", with the subject "Lunch" and the body "See you on Friday."
+    When I clear the field "To" of the draft
+    Then the draft says it has no recipient
+    And "Approve and send" is disabled
+
+  @E10-5
+  Scenario: the sender address is shown and cannot be edited
+    Given a pending email draft from "alice.martin@work.test" to "bob@example.test", with the subject "Lunch" and the body "See you on Friday."
+    Then the draft shows "From" "alice.martin@work.test", read-only
+    And the fields "To", "Cc", "Bcc", "Subject" and "Message" can be edited
+
+  @E10-5
+  Scenario: the email draft is translated
+    Given a pending email draft from "alice.martin@work.test" to "bob@example.test", shown in "fr"
+    Then the draft shows "De" "alice.martin@work.test", read-only
+    And the fields "À", "Cc", "Cci", "Objet" and "Message" can be edited
+
+  @E10-10
+  Scenario: a reply draft shows, read-only, the message it answers
+    Given a pending email reply to "Bob Martin" about "Lunch on Friday", received 2026-11-20T12:00:00Z
+    Then the draft shows the read-only line "In reply to Bob Martin — Lunch on Friday — Nov 20, 2026"
+
+  @E10-10
+  Scenario: the original's sender and subject are shown as plain text
+    Given a pending email reply to "<b>Bob</b>" about "[Lunch](https://evil.test) on **Friday**", received 2026-11-20T12:00:00Z
+    Then the draft shows the read-only line "In reply to <b>Bob</b> — [Lunch](https://evil.test) on **Friday** — Nov 20, 2026"
+    And the draft shows no link
+
+  @E10-10
+  Scenario: the reply line is translated
+    Given a pending email reply to "Bob Martin" about "Lunch on Friday", received 2026-11-20T12:00:00Z, shown in "fr"
+    Then the draft shows the read-only line "En réponse à Bob Martin — Lunch on Friday — 20 nov. 2026"
+
   @E8-2
   Scenario: a deletion asked by the files module lists its paths
     Given a pending deletion of the paths "notes/meeting.txt" and "old"

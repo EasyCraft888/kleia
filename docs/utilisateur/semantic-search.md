@@ -1,0 +1,64 @@
+# Semantic search
+
+With semantic search, the assistant searches your own notes and documents by
+meaning, not only by keyword: asking “what did we decide about the budget?”
+finds the paragraph about “the quarterly figures”, in French as well as in
+English. You choose what is indexed; nothing else is ever read.
+
+## Choose what is indexed
+
+Open **Settings › Semantic search** and click **Add files or folders**: pick
+one or more files and folders in the window that opens. Kleia indexes them in
+the background; each one shows how many files and passages it holds, or
+**Not found** when it no longer exists.
+
+Only text and Markdown files are read (`.md`, `.markdown`, `.txt`, `.text`,
+up to 2 MB each). Inside a folder, hidden folders (`.git`…) and Kleia's own
+folders are skipped.
+
+Kleia notices a change within a few minutes and indexes only the files whose
+content changed. Indexing resumes where it stopped after a restart.
+
+To stop indexing a file or a folder, click its bin. Kleia stops reading it
+at once, even in the middle of indexing, and what it held is removed from
+the index: the assistant can no longer find it. A file you delete is removed
+from the index when Kleia notices the change.
+
+## Follow the indexing
+
+The **Indexing** block shows how many files are up to date and the file
+being read. If indexing stops, the reason is shown (a provider that refuses
+its key, a search engine that is not answering…); it starts again by itself
+a few minutes later, or as soon as you change the settings.
+
+## The search engine
+
+By default, the search runs **on this computer**: nothing leaves it. The
+first time something is indexed, Kleia downloads its search model (about
+350 MB) once; the download shows its progress. The engine then starts only
+while it is needed and stops after a minute without request.
+
+You can choose **With a provider** instead: an OpenAI, OpenRouter, LM Studio
+or Ollama provider you configured in **Model providers**, with the name of
+its embedding model and the size of its vectors. With a remote provider
+(OpenAI, OpenRouter), the content of every indexed file is sent to it: the
+section warns you before you confirm.
+
+Changing the engine indexes everything again, because the results of two
+engines cannot be compared. Kleia asks you to confirm first; searches find
+less until it is done.
+
+## How the assistant uses it
+
+The assistant calls the `knowledge.search` tool when your files may help.
+It runs on its own, without asking you, because it only reads what you
+chose to index. Each result is a passage with the file it comes from;
+expand the tool block to read them.
+
+The passages are content of files, which anyone may have written: once the
+assistant has read them, the conversation is marked as containing external
+content, and every action with an effect asks you first. See
+[External content](contenu-externe.md).
+
+You can turn the tool off in **Settings › Modules and plugins › Semantic search**, or
+change its rule in **Permissions**.

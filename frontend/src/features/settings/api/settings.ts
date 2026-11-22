@@ -1,6 +1,12 @@
 import type { ModelEntry } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import type {
+  AccountCheckView,
+  AccountKindView,
+  AccountTestView,
+  AccountView,
   BudgetView,
+  ConnectView,
+  IdentityView,
   ModuleView,
   NotificationsView,
   PermissionView,
@@ -10,7 +16,21 @@ import type {
 import * as ModelService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice'
 import * as SettingsService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/settingsservice'
 
-export type { BudgetView, ModelEntry, ModuleView, NotificationsView, PermissionView, ProviderView, SettingsView }
+export type {
+  AccountCheckView,
+  AccountKindView,
+  AccountTestView,
+  AccountView,
+  BudgetView,
+  ConnectView,
+  IdentityView,
+  ModelEntry,
+  ModuleView,
+  NotificationsView,
+  PermissionView,
+  ProviderView,
+  SettingsView,
+}
 
 export async function loadSettings(): Promise<SettingsView> {
   return SettingsService.Get()
@@ -38,3 +58,31 @@ export async function listModules(): Promise<ModuleView[]> {
 export async function saveModuleConfig(id: string, config: unknown, enabled: boolean): Promise<void> {
   await SettingsService.SaveModuleConfig(id, config, enabled)
 }
+
+/** The accounts of a module (ADR 0019): the config is sent as typed. */
+export const accountsApi = {
+  add: async (module: string, id: string, kind: string, config: unknown): Promise<void> => {
+    await SettingsService.AddAccount(module, id, kind, config)
+  },
+  update: async (module: string, id: string, config: unknown): Promise<void> => {
+    await SettingsService.UpdateAccount(module, id, config)
+  },
+  remove: async (module: string, id: string): Promise<void> => {
+    await SettingsService.DeleteAccount(module, id)
+  },
+  test: async (module: string, id: string, kind: string, config: unknown): Promise<AccountCheckView[]> =>
+    (await SettingsService.TestAccount(module, id, kind, config)).checks ?? [],
+  /**
+   * Signs the account in as typed (ADR 0028); cancelling the call cancels
+   * the sign-in in the backend.
+   */
+  connect: (module: string, id: string, kind: string, config: unknown): Cancellable<ConnectView> =>
+    SettingsService.ConnectAccount(module, id, kind, config),
+  /** Drops the sign-in of an account not saved yet. */
+  discard: async (module: string, id: string): Promise<void> => {
+    await SettingsService.DiscardConnection(module, id)
+  },
+}
+
+/** A binding call that can be cancelled. */
+export type Cancellable<T> = Promise<T> & { cancel: () => void }

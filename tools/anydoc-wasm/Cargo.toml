@@ -1,4 +1,4 @@
-# The document extractor Kleia embeds (ADR 0014): anydoc compiled to WASI,
+# The document extractor Kleia embeds (ADR 0030): anydoc compiled to WASI,
 # run in-process under wazero by internal/adapters/docextract. Rebuild with
 # `task anydoc:build`; the built module is committed, gzip-compressed.
 [package]
@@ -19,7 +19,7 @@ path = "src/main.rs"
 [dependencies]
 # anydoc v0.2.5 (tag commit 0a6a4fd29e5c0315972de348fa63de8e767f632e),
 # checked out and patched with patches/anydoc.patch by `task anydoc:build`
-# (ADR 0014): one section per slide, speaker notes after "Notes:", every
+# (ADR 0030): one section per slide, speaker notes after "Notes:", every
 # sheet under its name.
 anydoc = { path = "vendor/anydoc" }
 # anydoc's PDF engine, called directly for the text of each page.

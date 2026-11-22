@@ -1,7 +1,8 @@
-import { Paperclip, Square } from 'lucide-react'
+import { Paperclip, Sparkles, Square, X } from 'lucide-react'
 import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ErrorMessage, type AppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
+import { cn } from '@/shared/lib/cn'
 import { Button } from '@/shared/ui/button'
 import { Textarea } from '@/shared/ui/textarea'
 import { attached, blocked, flagged, readNatively, toRef, undecided, withRefusal } from '../model/attachments'
@@ -11,6 +12,12 @@ import { attachmentTokens, useEstimate } from '../model/useEstimate'
 import { usePaste } from '../model/usePaste'
 import { AttachmentChips } from './AttachmentChips'
 import { EstimateLine, WindowWarning } from './MessageEstimate'
+
+/** A skill the user can invoke from the composer (an enabled one). */
+export interface SkillOption {
+  name: string
+  description: string
+}
 
 export interface ComposerProps {
   running: boolean
@@ -26,18 +33,44 @@ export interface ComposerProps {
   conversationId?: string | undefined
   /** The refusal of the last send: a text over the model's budget gets its choices back. */
   refusal?: AppError | undefined
-  /** Resolves to whether the message went; the attachments are kept when it did not. */
-  onSend: (text: string, attachments: Attachment[]) => Promise<boolean>
+  /** The enabled skills, offered when the message starts with "/" (E18-8). */
+  skills?: readonly SkillOption[]
+  /**
+   * Resolves to whether the message went; the attachments are kept when it
+   * did not. skill is the skill chosen for this message, if any.
+   */
+  onSend: (text: string, attachments: Attachment[], skill?: string) => Promise<boolean>
   onStop: () => void
 }
 
+/** A "/" at the start, then the beginning of a name: the skill menu. */
+const SLASH = /^\/([a-z0-9-]*)$/
+
 /**
  * Composer: attachments (E17-4), pasted ones included (E17-6), textarea,
- * hint bar, step indicator and Stop while working.
+ * hint bar, step indicator and Stop while working. Typing "/" lists the
+ * enabled skills, filtered as the user types; the one chosen shows as a chip
+ * and is loaded for the message. Anything else, "/unknown" included, is sent
+ * as plain text.
  */
-export function Composer({ running, progress, scope, modelReads, model, conversationId, refusal, onSend, onStop }: ComposerProps) {
+export function Composer({ running, progress, scope, modelReads, model, conversationId, refusal, skills = [], onSend, onStop }: ComposerProps) {
   const { t } = useTranslation()
+  const ids = useId()
   const [text, setText] = useState('')
+  const [skill, setSkill] = useState<string | undefined>(undefined)
+  const [active, setActive] = useState(0)
+  const [dismissed, setDismissed] = useState<string | undefined>(undefined)
+
+  const query = skill === undefined && text !== dismissed ? SLASH.exec(text)?.[1] : undefined
+  const matches = query === undefined ? [] : skills.filter((s) => s.name.startsWith(query))
+  const open = matches.length > 0
+  const highlighted = Math.min(active, matches.length - 1)
+
+  const choose = (name: string) => {
+    setSkill(name)
+    setText('')
+    setActive(0)
+  }
   const { chips: held, failure, picking, pick, remove, paste, unpaste, send, ...overflow } = useAttachments(scope, conversationId ?? '')
   const attachButton = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -63,7 +96,7 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
     const current = el.value
     cursor.current = start + value.length
     setText(current.slice(0, start) + value + current.slice(end))
-  }, [])
+  }, [setText])
   useLayoutEffect(() => {
     const el = field.current
     if (cursor.current === undefined || el === null) {
@@ -89,10 +122,41 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
       return
     }
     const message = text.trim()
+    const chosen = skill
     setText('')
-    send((attachments) => onSend(message, attachments))
+    setSkill(undefined)
+    send((attachments) => onSend(message, attachments, chosen))
   }
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (open) {
+      const choice = matches[highlighted]
+      switch (event.key) {
+        case 'ArrowDown':
+          event.preventDefault()
+          setActive((highlighted + 1) % matches.length)
+          return
+        case 'ArrowUp':
+          event.preventDefault()
+          setActive((highlighted - 1 + matches.length) % matches.length)
+          return
+        case 'Enter':
+        case 'Tab':
+          if (choice !== undefined && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            choose(choice.name)
+          }
+          return
+        case 'Escape':
+          event.preventDefault()
+          event.stopPropagation()
+          setDismissed(text)
+          return
+      }
+    }
+    if (event.key === 'Backspace' && text === '' && skill !== undefined) {
+      setSkill(undefined)
+      return
+    }
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
       submit()
@@ -100,7 +164,32 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
   }
 
   return (
-    <div className="max-w-[640px] rounded-md border bg-card">
+    <div className="relative max-w-[640px] rounded-md border bg-card">
+      {open && (
+        <ul
+          id={`${ids}-skills`}
+          role="listbox"
+          aria-label={t('chat.skills.menu')}
+          className="absolute bottom-full left-0 mb-1 max-h-60 w-full overflow-y-auto rounded-md border bg-card p-1 shadow-md"
+        >
+          {matches.map((s, i) => (
+            <li
+              key={s.name}
+              id={`${ids}-skill-${s.name}`}
+              role="option"
+              aria-selected={i === highlighted}
+              className={cn('flex cursor-pointer flex-col rounded-sm px-2 py-1.5', i === highlighted && 'bg-selected')}
+              onMouseDown={(event) => {
+                event.preventDefault()
+                choose(s.name)
+              }}
+            >
+              <span className="font-mono text-[13px]">/{s.name}</span>
+              <span className="truncate text-[12px] text-muted-foreground">{s.description}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <AttachmentChips
         chips={chips}
         reads={modelReads}
@@ -130,13 +219,36 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
         </p>
       )}
       <WindowWarning shown={estimate?.exceedsWindow === true && !running} />
+      {skill !== undefined && (
+        <div className="flex px-3 pt-2">
+          <span className="inline-flex items-center gap-1 rounded-[5px] bg-brand-100 px-1.5 text-[12px] leading-[20px] font-medium text-brand-800">
+            <Sparkles aria-hidden className="size-3" />
+            {t('chat.skills.chip', { name: skill })}
+            <button
+              type="button"
+              className="cursor-pointer"
+              aria-label={t('chat.skills.remove', { name: skill })}
+              onClick={() => {
+                setSkill(undefined)
+              }}
+            >
+              <X aria-hidden className="size-3" />
+            </button>
+          </span>
+        </div>
+      )}
       <Textarea
         ref={field}
         aria-label={t('chat.label')}
         placeholder={t('chat.placeholder')}
         value={text}
+        role={open ? 'combobox' : undefined}
+        aria-expanded={open ? true : undefined}
+        aria-controls={open ? `${ids}-skills` : undefined}
+        aria-activedescendant={open ? `${ids}-skill-${matches[highlighted]?.name ?? ''}` : undefined}
         onChange={(event) => {
           setText(event.target.value)
+          setActive(0)
         }}
         onKeyDown={onKeyDown}
         onPaste={onPaste}

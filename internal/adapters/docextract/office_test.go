@@ -14,7 +14,7 @@ import (
 )
 
 // The six Office formats are extracted by the real module, as Markdown
-// (ADR 0014): headings, lists and tables for a document, one "## <sheet>"
+// (ADR 0030): headings, lists and tables for a document, one "## <sheet>"
 // table per sheet of values for a spreadsheet, one "## Slide n: <title>"
 // section with its notes after "Notes:" for a presentation.
 func TestOfficeDocumentsAreExtractedAsMarkdown(t *testing.T) {

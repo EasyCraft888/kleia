@@ -8,9 +8,14 @@
     "web-search",
     "memory",
     "files",
+    "semantic-search",
     "tasks",
     "notes",
     "mcp",
-    "configuration"
+    "skills",
+    "configuration",
+    "gmail",
+    "outlook",
+    "mail-app"
   ]
 }

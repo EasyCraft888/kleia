@@ -7,7 +7,7 @@ import (
 )
 
 // AttachmentStore keeps the bytes of the attachments, content-addressed: the
-// id of a blob is the hex SHA-256 of its bytes (ADR 0014). Storing the same
+// id of a blob is the hex SHA-256 of its bytes (ADR 0030). Storing the same
 // bytes twice keeps one blob and returns the same id.
 type AttachmentStore interface {
 	// Put stores the bytes and returns their id.
@@ -46,7 +46,7 @@ type AttachmentRef struct {
 }
 
 // OverflowChoice is the user's choice for a text attachment over the text
-// budget (ADR 0014): send its head, or its summary. Removing it is the
+// budget (ADR 0030): send its head, or its summary. Removing it is the
 // third choice, which sends nothing.
 type OverflowChoice string
 

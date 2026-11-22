@@ -316,6 +316,7 @@ type storedUsage struct {
 	Cost         float64 `json:"cost"`
 	Priced       bool    `json:"priced,omitempty"`
 	Local        bool    `json:"local,omitempty"`
+	SkillTokens  int     `json:"skills,omitempty"`
 }
 
 func encodeUsage(u *ports.MessageUsage) (sql.NullString, error) {

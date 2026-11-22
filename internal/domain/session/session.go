@@ -6,6 +6,7 @@ package session
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -14,7 +15,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/domain/skill"
 	"github.com/easycraft/kleia/internal/domain/summary"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
@@ -92,6 +95,10 @@ type Deps struct {
 	// (E17-10); nil: such a PDF is attachment.kind_not_supported.
 	Extractor ports.TextExtractor
 	System    string
+	// Skills are the user's skills (E18, optional): the enabled ones are
+	// listed in the system prompt at each message, and the skills.load tool
+	// is offered only while one is enabled.
+	Skills ports.SkillStore
 	// Changed is called once a conversation and its usage have been saved
 	// (list and costs refresh).
 	Changed func(ports.ConversationID)
@@ -152,6 +159,13 @@ func Title(text string, attachments ...ports.AttachmentPart) string {
 // returned channel receives the outcome (nil, or an error with a code). A
 // conversation already running is refused with errcode.AgentBusy.
 func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text string, refs ...ports.AttachmentRef) (<-chan error, error) {
+	return m.StartWithSkill(ctx, id, text, "", refs...)
+}
+
+// StartWithSkill is Start with a skill the user invoked from the composer
+// (E18-8): unless skill is "", skills.load runs for that skill before the
+// model is called, the user as the caller, through the security core.
+func (m *Manager) StartWithSkill(ctx context.Context, id ports.ConversationID, text, skillName string, refs ...ports.AttachmentRef) (<-chan error, error) {
 	if strings.TrimSpace(text) == "" && len(refs) == 0 {
 		return nil, fmt.Errorf("session : %w", errcode.New(errcode.CommandInvalidArguments))
 	}
@@ -194,7 +208,7 @@ func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text strin
 	done := make(chan error, 1)
 	go func() {
 		defer cancel()
-		err := m.run(runCtx, &conv, llm, model, text, refs, attachments)
+		err := m.run(runCtx, &conv, llm, model, message{text: text, skill: skillName, refs: refs, attachments: attachments})
 		m.mu.Lock()
 		delete(m.running, id)
 		m.mu.Unlock()
@@ -233,7 +247,17 @@ func (m *Manager) model(conv *ports.Conversation) (Model, error) {
 	return def, nil
 }
 
-func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, text string, ids []ports.AttachmentRef, attachments []ports.AttachmentPart) error {
+// message is what the user sends: the text, a skill invoked from the
+// composer, and the registered attachments with their refs.
+type message struct {
+	text        string
+	skill       string
+	refs        []ports.AttachmentRef
+	attachments []ports.AttachmentPart
+}
+
+func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, msg message) error {
+	ids := msg.refs
 	// What the model reads (attachments, tools) is known before the call.
 	m.d.Models.Discover(ctx, model)
 	first := len(conv.Messages)
@@ -242,16 +266,26 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 			m.d.Sink(id, e)
 		}
 	})
-	a, err := agent.New(llm, m.d.Tools, agent.Config{Model: model.Model, System: m.d.System}, agent.WithHub(hub), agent.WithBlobs(m.d.Blobs), agent.WithImageCache(m.images), agent.WithAttachmentLimits(m.limits()), agent.WithTextExtractor(m.d.Extractor))
+	system, tools, index := m.skills(ctx)
+	a, err := agent.New(llm, tools, agent.Config{Model: model.Model, System: system, SkillTokens: skill.Tokens(index)}, agent.WithHub(hub), agent.WithBlobs(m.d.Blobs), agent.WithImageCache(m.images), agent.WithAttachmentLimits(m.limits()), agent.WithTextExtractor(m.d.Extractor))
 	if err != nil {
 		m.release(ctx, ids, false)
 		return fmt.Errorf("session : %w", err)
 	}
-	parts := make([]ports.Part, len(attachments))
-	for i, p := range attachments {
+	parts := make([]ports.Part, len(msg.attachments))
+	for i, p := range msg.attachments {
 		parts[i] = p
 	}
-	sendErr := a.Send(ctx, conv, text, parts...)
+	var preload []ports.ToolCall
+	if msg.skill != "" {
+		args, err := json.Marshal(map[string]string{"name": msg.skill})
+		if err != nil {
+			m.release(ctx, ids, false)
+			return fmt.Errorf("session : %w", err)
+		}
+		preload = append(preload, ports.ToolCall{ID: "skill-" + msg.skill, Name: skill.LoadTool, Args: args})
+	}
+	sendErr := a.SendParts(ctx, conv, msg.text, parts, preload...)
 	// The agent added the user's message unless it refused it.
 	added := len(conv.Messages) > first
 	calls := m.price(conv, first, model)
@@ -282,6 +316,52 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	}
 	m.d.Changed(conv.ID)
 	return sendErr
+}
+
+// skills returns the system prompt and the tools of a message: the index of
+// the enabled skills is added to the prompt; with none (or no readable
+// store), the prompt is unchanged and skills.load is not offered.
+func (m *Manager) skills(ctx context.Context) (system string, tools agent.Tools, index string) {
+	if m.d.Skills == nil {
+		return m.d.System, m.d.Tools, ""
+	}
+	list, err := m.d.Skills.List(ctx)
+	if err != nil {
+		list = nil
+	}
+	index = skill.Index(list)
+	if index == "" && m.d.Tools != nil {
+		return m.d.System, without{m.d.Tools, skill.LoadTool}, ""
+	}
+	return skill.WithIndex(m.d.System, list), m.d.Tools, index
+}
+
+// without hides one tool: it is neither offered to the model nor run.
+type without struct {
+	tools agent.Tools
+	name  string
+}
+
+func (w without) Tools() []ports.ToolSpec {
+	all := w.tools.Tools()
+	out := make([]ports.ToolSpec, 0, len(all))
+	for _, t := range all {
+		if t.Name != w.name {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func (w without) Execute(ctx context.Context, inv command.Invocation, call ports.ToolCall) (command.Result, error) {
+	if call.Name == w.name {
+		return command.Result{Status: command.StatusUnknownTool, Decision: ports.DecisionNone, Note: "outil inconnu : " + call.Name}, nil
+	}
+	res, err := w.tools.Execute(ctx, inv, call)
+	if err != nil {
+		return res, fmt.Errorf("session : %w", err)
+	}
+	return res, nil
 }
 
 func (m *Manager) release(ctx context.Context, ids []ports.AttachmentRef, saved bool) {

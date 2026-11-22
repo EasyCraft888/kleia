@@ -45,6 +45,7 @@ func TestPorts(t *testing.T) {
 		"MemoryStore":       reflect.TypeFor[ports.MemoryStore](),
 		"ToolRunHistory":    reflect.TypeFor[ports.ToolRunHistory](),
 		"AttachmentStore":   reflect.TypeFor[ports.AttachmentStore](),
+		"Embedder":          reflect.TypeFor[ports.Embedder](),
 	}
 	for name, typ := range want {
 		if typ.Kind() != reflect.Interface || typ.NumMethod() == 0 {
@@ -62,6 +63,19 @@ func TestNoInternalImports(t *testing.T) {
 	for _, imp := range pkg.Imports {
 		if strings.Contains(imp, ".") {
 			t.Errorf("import interdit dans ports : %s", imp)
+		}
+	}
+}
+
+func TestEmbedPurposeString(t *testing.T) {
+	cases := map[ports.EmbedPurpose]string{
+		ports.EmbedDocument:   "document",
+		ports.EmbedQuery:      "query",
+		ports.EmbedPurpose(9): "unknown",
+	}
+	for p, want := range cases {
+		if got := p.String(); got != want {
+			t.Errorf("%d: %q, want %q", int(p), got, want)
 		}
 	}
 }

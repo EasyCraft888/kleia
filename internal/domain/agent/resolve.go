@@ -134,7 +134,7 @@ func (r *resolver) part(ctx context.Context, p ports.Part) ([]ports.Part, error)
 	return []ports.Part{ports.TextPart{Text: Label(att.Name)}, img}, nil
 }
 
-// text is what the model reads of a text attachment (ADR 0014): its
+// text is what the model reads of a text attachment (ADR 0030): its
 // summary when the user chose it; otherwise its content, whole within the
 // budget, or its head followed by the truncation marker. An earlier
 // message over the budget with no choice (the budget, or the model,

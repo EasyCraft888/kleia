@@ -71,6 +71,9 @@ type MessageUsage struct {
 	Priced bool
 	// Local: the model runs locally (cost zero).
 	Local bool
+	// SkillTokens estimates the tokens of skills in the call's request: the
+	// index and the skills loaded so far (E18-9); included in InputTokens.
+	SkillTokens int
 }
 
 // Part est une partie de message. L'interface est fermée : seules les
@@ -118,7 +121,7 @@ type DocumentPart struct {
 
 // AttachmentPart is a file the user attached to a message. It carries the
 // metadata only: the bytes are in the AttachmentStore, under ID (the SHA-256
-// of the content). An attachment has the user's provenance (ADR 0014): it
+// of the content). An attachment has the user's provenance (ADR 0030): it
 // never taints the conversation. The agent turns it into what the model
 // can read before a request; a provider adapter never receives one.
 type AttachmentPart struct {

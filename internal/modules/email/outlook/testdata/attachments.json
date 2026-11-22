@@ -1,0 +1,12 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('alice%40contoso.test')/messages('AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_old%3D')/attachments(name,contentType,size)",
+  "value": [
+    {
+      "@odata.type": "#microsoft.graph.fileAttachment",
+      "id": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_old=-att",
+      "name": "invoice.pdf",
+      "contentType": "application/pdf",
+      "size": 52113
+    }
+  ]
+}

@@ -34,7 +34,14 @@
       "unknown_provider": "Le fournisseur « {{id}} » n'est pas configuré.",
       "keychain_unavailable": "Le trousseau du système a refusé la clé.",
       "invalid_config": "La configuration est invalide : vérifiez les champs signalés.",
-      "unknown_module": "Le module « {{id}} » n'existe pas."
+      "unknown_module": "Le module « {{id}} » n'existe pas.",
+      "account_id_invalid": "Lettres minuscules, chiffres et _ uniquement.",
+      "account_id_too_long": "{{max}} caractères au plus.",
+      "account_exists": "Un compte nommé « {{id}} » existe déjà.",
+      "unknown_account": "Le module « {{module}} » n’a pas de compte « {{id}} ».",
+      "unknown_account_kind": "Le type de compte « {{kind}} » n’existe pas.",
+      "account_test_unsupported": "Les comptes du module « {{module}} » ne peuvent pas être testés.",
+      "sign_in_required": "Connectez le compte « {{id}} » avant de l’enregistrer."
     },
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides."
@@ -119,6 +126,42 @@
       "legacy_office": "« {{name}} » est un ancien fichier .{{format}} : Kleia ne lit pas ce format. Enregistrez-le au format .{{format}}x dans son application, puis joignez-le à nouveau.",
       "office_omitted": "Aucun texte n’a pu être extrait de certains documents bureautiques précédents ({{names}}) : le modèle n’en reçoit que le nom.",
       "office_unreadable": "Kleia n’a pas pu extraire le texte de « {{name}} » : le fichier est peut-être endommagé, trop volumineux une fois décompressé, ou trop complexe. Enregistrez-le à nouveau dans son application, ou retirez-le."
+    },
+    "knowledge": {
+      "runtime_missing": "Cette version de Kleia n'a pas de moteur de recherche local. Choisissez un fournisseur pour les embeddings, ou utilisez une version officielle.",
+      "model_download_failed": "Le modèle de recherche n'a pas pu être téléchargé. Vérifiez votre connexion et réessayez.",
+      "embedder_unavailable": "Le moteur d'embeddings ne répond pas. Réessayez dans un instant.",
+      "embedder_unauthorized": "Le fournisseur d'embeddings a refusé la clé d'API.",
+      "embedder_rate_limited": "La limite de requêtes du fournisseur d'embeddings est atteinte. Réessayez plus tard.",
+      "invalid_source": "« {{path}} » n'est pas le chemin complet d'un fichier ou d'un dossier.",
+      "invalid_embedder": "Indiquez le modèle du fournisseur et la taille de ses vecteurs."
+    },
+    "skills": {
+      "not_found": "Le skill « {{name}} » n’existe plus.",
+      "duplicate": "Un skill s’appelle déjà « {{name}} ».",
+      "invalid_name": "« {{name}} » n’est pas un nom de skill valide : utilisez de 1 à 64 lettres minuscules, chiffres et tirets.",
+      "missing_manifest": "Ce n’est pas un skill : il n’a pas de fichier SKILL.md à sa racine.",
+      "invalid_manifest": "Le skill est invalide : vérifiez son champ {{field}}.",
+      "invalid_file": "Le fichier « {{path}} » ne peut pas faire partie d’un skill : seuls les fichiers texte (.md, .txt, .json, .yaml, .yml, .csv, .tsv) sont acceptés.",
+      "too_large": "Le skill est trop volumineux (limite {{limit}} dépassée).",
+      "disabled": "Le skill « {{name}} » est désactivé.",
+      "unknown_resource": "Le skill « {{name}} » n’a pas de fichier « {{path}} ».",
+      "context_exceeded": "Le skill « {{name}} » demande environ {{tokens}} tokens, plus que les {{remaining}} qui restent dans le contexte du modèle : il n’a pas été chargé."
+    },
+    "email": {
+      "no_account": "Aucun compte e-mail n’est configuré.",
+      "unknown_account": "Le compte e-mail « {{account}} » n’est pas configuré.",
+      "unreachable": "Le serveur de messagerie de « {{account}} » ne répond pas.",
+      "auth_failed": "Le serveur de messagerie de « {{account}} » a refusé les identifiants.",
+      "tls": "La connexion sécurisée au serveur de messagerie de « {{account}} » a échoué.",
+      "message_not_found": "Ce message n’existe plus sur le serveur.",
+      "invalid_message_id": "Cette référence de message n’est pas valide.",
+      "sign_in_denied": "La connexion de « {{account}} » a été refusée, ou n’autorise pas la lecture des e-mails.",
+      "sign_in_timeout": "La connexion de « {{account}} » n’a pas abouti à temps. Réessayez.",
+      "send_not_granted": "« {{account}} » n’a pas l’autorisation d’envoyer des e-mails. Reconnectez-le depuis ses réglages en autorisant l’envoi.",
+      "automation_denied": "Kleia n’a pas été autorisé à contrôler l’app de messagerie de « {{account}} ». Sur un Mac, autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Mail sous Kleia. Avec Outlook classique, choisissez Autoriser dans l’avertissement d’Outlook quand Kleia réessaie.",
+      "app_unavailable": "L’app de messagerie de « {{account}} » n’est pas disponible sur cet ordinateur.",
+      "app_account_missing": "L’app de messagerie ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages."
     }
   },
   "shell": {
@@ -203,7 +246,8 @@
       "usage": "Consommation de cette réponse",
       "calls_one": "{{count}} appel au modèle",
       "calls_other": "{{count}} appels au modèle",
-      "call": "Appel {{n}} : {{line}}"
+      "call": "Appel {{n}} : {{line}}",
+      "skills": "~{{tokens}} tokens de skills"
     },
     "estimate": {
       "tokens_one": "≈ {{tokens}} token",
@@ -277,6 +321,11 @@
         "position": "{{n}} sur {{total}}",
         "announce": "{{name}}, {{n}} sur {{total}}"
       }
+    },
+    "skills": {
+      "menu": "Skills",
+      "chip": "Skill {{name}}",
+      "remove": "Retirer le skill {{name}}"
     }
   },
   "attachmentKinds": {
@@ -365,7 +414,13 @@
       }
     },
     "kept_one": "{{count}} fichier conservé",
-    "kept_other": "{{count}} fichiers conservés"
+    "kept_other": "{{count}} fichiers conservés",
+    "from": "De",
+    "cc": "Cc",
+    "bcc": "Cci",
+    "recipientsHint": "Séparez les adresses par une virgule ou un point-virgule.",
+    "noRecipient": "L'email n'a aucun destinataire : ajoutez au moins une adresse.",
+    "replyTo": "En réponse à {{original}}"
   },
   "notifications": {
     "title": "Notifications",
@@ -413,7 +468,9 @@
       "notifications": "Notifications",
       "budget": "Budget",
       "modules": "Modules et plugins",
-      "mcp": "Serveurs MCP"
+      "mcp": "Serveurs MCP",
+      "knowledge": "Recherche sémantique",
+      "skills": "Skills"
     },
     "general": {
       "language": "Langue de l'interface",
@@ -546,6 +603,68 @@
         "failed": "En échec",
         "crashed": "Arrêté"
       }
+    },
+    "knowledge": {
+      "description": "Kleia indexe les fichiers et dossiers que vous choisissez ici, pour que l'assistant puisse y chercher par le sens, pas seulement par mot-clé. Seuls les fichiers texte et Markdown sont lus ; rien d'autre n'est indexé.",
+      "sources": "Fichiers et dossiers indexés",
+      "empty": "Rien n'est encore indexé.",
+      "add": "Ajouter des fichiers ou des dossiers",
+      "remove": "Retirer {{path}}",
+      "missing": "Introuvable",
+      "indexed": "{{files}}, {{passages}}",
+      "files_one": "{{count}} fichier",
+      "files_other": "{{count}} fichiers",
+      "passages_one": "{{count}} passage",
+      "passages_other": "{{count}} passages",
+      "status": "Indexation",
+      "progress": {
+        "idle": "À jour : {{done}} fichiers sur {{files}}.",
+        "indexing": "Indexation : {{done}} fichiers sur {{files}}.",
+        "current": "En cours : {{path}}",
+        "failed": "L'indexation s'est arrêtée."
+      },
+      "model": {
+        "present": "Modèle de recherche téléchargé ({{size}} Mo).",
+        "absent": "Le modèle de recherche ({{size}} Mo) est téléchargé à la première utilisation.",
+        "downloading": "Téléchargement du modèle de recherche : {{percent}} % de {{total}} Mo.",
+        "noRuntime": "Cette version de Kleia n'a pas de moteur de recherche local : choisissez un fournisseur ci-dessous."
+      },
+      "embedder": {
+        "title": "Moteur d'embeddings",
+        "local": "Sur cet ordinateur (recommandé)",
+        "localHint": "Rien ne quitte votre ordinateur.",
+        "provider": "Avec un fournisseur",
+        "noProvider": "Aucun fournisseur compatible : ajoutez OpenAI, OpenRouter, LM Studio ou Ollama dans Fournisseurs de modèles.",
+        "providerLabel": "Fournisseur",
+        "model": "Modèle",
+        "dimensions": "Taille des vecteurs",
+        "remote": "Le contenu de vos fichiers indexés est envoyé à {{provider}}.",
+        "save": "Changer de moteur",
+        "confirmTitle": "Tout indexer à nouveau ?",
+        "confirmDescription": "Les vecteurs de deux moteurs ne se comparent pas : chaque fichier indexé est de nouveau traité par le nouveau moteur. Les recherches trouvent moins de choses en attendant.",
+        "confirm": "Changer et réindexer",
+        "cancel": "Annuler"
+      }
+    },
+    "accounts": {
+      "title": "Comptes",
+      "empty": "Aucun compte pour l’instant.",
+      "add": "Ajouter un compte",
+      "edit": "Modifier",
+      "remove": "Supprimer",
+      "addTitle": "Ajouter un compte",
+      "editTitle": "Modifier le compte « {{id}} »",
+      "name": "Nom",
+      "nameHint": "Lettres minuscules, chiffres et _, {{max}} caractères au plus. Il apparaît dans vos conversations.",
+      "nameFixed": "Ce nom apparaît dans vos conversations et ne pourra plus être changé ; pour renommer, supprimez le compte puis ajoutez-le à nouveau.",
+      "kind": "Type",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "test": "Tester la connexion",
+      "testing": "Test en cours…",
+      "succeeded": "Connexion réussie.",
+      "removeQuestion": "Supprimer le compte « {{id}} » ?",
+      "removeConsequence": "Son mot de passe est effacé du trousseau du système. Les messages de ce compte cités dans vos conversations ne s’ouvriront plus, même si vous ajoutez à nouveau un compte du même nom."
     }
   },
   "modules": {
@@ -557,6 +676,104 @@
     },
     "memory": {
       "name": "Mémoire"
+    },
+    "knowledge": {
+      "name": "Recherche sémantique"
+    },
+    "email": {
+      "name": "E-mails",
+      "kinds": {
+        "imap_smtp": {
+          "label": "Serveur de messagerie (IMAP et SMTP)",
+          "fields": {
+            "username": "Identifiant",
+            "password": "Mot de passe",
+            "address": "Adresse e-mail",
+            "imap": "IMAP",
+            "smtp": "SMTP",
+            "host": "Serveur",
+            "port": "Port",
+            "security": "Sécurité",
+            "sentMailbox": "Dossier des envoyés",
+            "savesSentCopy": "Le serveur enregistre les e-mails envoyés",
+            "help": {
+              "sentMailbox": "Là où une copie de chaque e-mail envoyé est enregistrée quand le serveur ne désigne aucun dossier comme Envoyés. Le nom doit correspondre exactement ; le dossier n'est jamais créé.",
+              "savesSentCopy": "À activer quand le serveur de messagerie garde déjà une copie de ce qu'il envoie, comme Gmail : Kleia n'en enregistre alors aucune, pour éviter un doublon."
+            }
+          }
+        },
+        "gmail": {
+          "label": "Gmail",
+          "connect": "Se connecter avec Google",
+          "connected": "Connecté en tant que {{address}}",
+          "signInAgain": "Se reconnecter",
+          "pick": "Compte à utiliser",
+          "fields": {
+            "clientId": "ID client",
+            "clientsecret": "Code secret du client",
+            "address": "Compte Google",
+            "refreshtoken": "Jeton d’actualisation",
+            "help": {
+              "clientId": "L’ID du client OAuth « Application de bureau » créé dans votre console Google Cloud. La page « Gmail » du guide, dans l’Aide, explique comment.",
+              "address": "Rempli par Google à la connexion : l’adresse du compte choisi dans le navigateur."
+            }
+          }
+        },
+        "outlook": {
+          "label": "Outlook",
+          "connect": "Se connecter avec Microsoft",
+          "connected": "Connecté en tant que {{address}}",
+          "signInAgain": "Se reconnecter",
+          "pick": "Compte à utiliser",
+          "fields": {
+            "clientId": "ID client",
+            "tenant": "Locataire",
+            "address": "Compte Microsoft",
+            "refreshtoken": "Jeton d’actualisation",
+            "help": {
+              "clientId": "L’ID d’application (client) de l’application inscrite dans votre centre d’administration Microsoft Entra. La page « Outlook » du guide, dans l’Aide, explique comment.",
+              "tenant": "Laissez « common » pour vous connecter avec n’importe quel compte Microsoft professionnel, scolaire ou personnel ; indiquez le locataire de votre organisation seulement s’il l’exige.",
+              "address": "Rempli par Microsoft à la connexion : l’adresse du compte choisi dans le navigateur."
+            }
+          }
+        },
+        "apple_mail": {
+          "label": "Apple Mail",
+          "connect": "Se connecter à Mail",
+          "permission": "Mail va s’ouvrir et macOS va demander si Kleia peut le contrôler",
+          "connected": "Connecté au compte Mail {{address}}",
+          "signInAgain": "Se reconnecter à Mail",
+          "pick": "Compte Mail à utiliser",
+          "fields": {
+            "address": "Compte Mail",
+            "appAccount": "Identifiant du compte Mail",
+            "help": {
+              "address": "Rempli à la connexion à Mail : l’adresse du compte Mail choisi."
+            }
+          }
+        },
+        "outlook_classic": {
+          "label": "Outlook (classique, Windows)",
+          "connect": "Se connecter à Outlook",
+          "permission": "Outlook peut avertir qu’un programme tente d’y accéder : choisissez Autoriser pour que Kleia puisse lire et envoyer votre courrier",
+          "connected": "Connecté au compte Outlook {{address}}",
+          "signInAgain": "Se reconnecter à Outlook",
+          "pick": "Compte Outlook à utiliser",
+          "fields": {
+            "address": "Compte Outlook",
+            "appAccount": "Identifiant du compte Outlook",
+            "help": {
+              "address": "Rempli à la connexion à Outlook : l’adresse du compte Outlook choisi."
+            }
+          }
+        }
+      },
+      "accounts": {
+        "checks": {
+          "read": "Lecture (IMAP)",
+          "send": "Envoi (SMTP)"
+        }
+      }
     }
   },
   "form": {
@@ -711,5 +928,82 @@
       "reload": "Recharger",
       "keep": "Continuer la saisie"
     }
+  },
+  "skills": {
+    "hint": "Les skills sont des instructions que vous donnez à Kleia pour un type de tâche : une revue hebdomadaire, une façon d’écrire vos e-mails, un format de compte rendu. L’assistant lit un skill activé quand une demande lui correspond. Un skill ne donne jamais plus de droits à l’assistant : vos permissions s’appliquent toujours.",
+    "empty": {
+      "title": "Aucun skill pour le moment",
+      "body": "Écrivez un skill pour apprendre à Kleia l’une de vos routines, ou importez-en un écrit ailleurs."
+    },
+    "origin": {
+      "created": "Créé",
+      "imported": "Importé",
+      "importedFrom": "Importé depuis {{source}} le {{date}}"
+    },
+    "enable": "Activer le skill {{name}}",
+    "delete": "Supprimer",
+    "deleteOne": "Supprimer le skill {{name}}",
+    "allowedTools": "Outils attendus : {{tools}} (aucune permission accordée)",
+    "confirm": {
+      "title": "Supprimer ce skill ?",
+      "permanent": "Son dossier est supprimé définitivement.",
+      "cancel": "Annuler"
+    },
+    "create": "Créer un skill",
+    "editOne": "Modifier le skill {{name}}",
+    "editor": {
+      "createTitle": "Nouveau skill",
+      "editTitle": "Modifier le skill",
+      "name": "Nom",
+      "nameHint": "Lettres minuscules, chiffres et tirets, par exemple weekly-review.",
+      "description": "Description",
+      "descriptionHint": "Ce que fait le skill et quand l’utiliser : l’assistant décide d’après elle.",
+      "version": "Version (facultative)",
+      "instructions": "Instructions",
+      "files": "Fichiers de ressources",
+      "noFiles": "Aucun fichier. Ajoutez des fichiers texte auxquels les instructions renvoient (modèles, listes).",
+      "addFiles": "Ajouter des fichiers",
+      "removeFile": "Retirer le fichier {{path}}",
+      "cancel": "Annuler",
+      "save": "Enregistrer"
+    },
+    "importOne": "Importer un skill",
+    "import": {
+      "title": "Importer ce skill ?",
+      "from": "Depuis {{source}}",
+      "instructions": "Instructions",
+      "files": "Fichiers",
+      "warning": "Le skill est ajouté désactivé. Lisez ses instructions : une fois activé, elles sont traitées comme un contenu externe, donc les actions qui modifient quelque chose vous sont demandées quand l’assistant l’utilise.",
+      "cancel": "Annuler",
+      "confirm": "Importer"
+    },
+    "loaded": {
+      "skill": "Skill {{name}} utilisé",
+      "resource": "Lecture de {{path}} du skill {{name}}",
+      "imported": "(importé : contenu externe)"
+    }
+  },
+  "email": {
+    "refresh": "Actualiser",
+    "back": "Retour",
+    "unread": "Non lu",
+    "hasAttachments": "Pièces jointes",
+    "empty": "La boîte de réception est vide.",
+    "noAccount": "Aucun compte e-mail n’est configuré.",
+    "noAccountHint": "Ajoutez un compte dans Réglages › Modules › E-mails. La page « {{page}} » du guide utilisateur, dans l’Aide, donne les détails.",
+    "openSettings": "Ouvrir les réglages e-mail",
+    "configurationPage": "Configuration",
+    "someFailed": "Certains comptes n’ont pas répondu.",
+    "allFailed": "Aucun compte n’a répondu.",
+    "accountFailure": "{{account}} : {{error}}",
+    "from": "De",
+    "to": "À",
+    "cc": "Cc",
+    "date": "Date",
+    "account": "Compte",
+    "attachments": "Pièces jointes",
+    "frameTitle": "Contenu du message",
+    "remoteNotLoaded": "Le contenu distant n’est pas chargé.",
+    "truncated": "Ce message est trop long : seul son début est affiché."
   }
 }

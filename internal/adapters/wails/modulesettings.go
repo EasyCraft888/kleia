@@ -27,6 +27,10 @@ type ModuleView struct {
 	Secrets map[string]bool `json:"secrets,omitempty"`
 	// Error tells why the module is disabled (schema or configuration).
 	Error *ErrorPayload `json:"error,omitempty"`
+	// AccountKinds are the module's account kinds, by name (ADR 0019).
+	AccountKinds map[string]AccountKindView `json:"accountKinds,omitempty"`
+	// Accounts are the module's accounts, sorted by id.
+	Accounts []AccountView `json:"accounts,omitempty"`
 }
 
 // ModuleCatalog lists the built-in modules.
@@ -34,11 +38,51 @@ type ModuleCatalog interface {
 	Manifests() []module.Manifest
 }
 
+// TesterCatalog is a ModuleCatalog whose modules may have a connection test
+// for their accounts.
+type TesterCatalog interface {
+	// Tester is the connection test of the module's accounts; nil when they
+	// have none.
+	Tester(moduleID string) module.AccountTester
+}
+
+// KindCatalog is a ModuleCatalog whose modules may have account kinds not
+// available on this computer (ADR 0029).
+type KindCatalog interface {
+	// KindAvailable tells whether a kind of the module can be used here;
+	// nil when they all can. It never reaches an app.
+	KindAvailable(moduleID string) func(kind string) bool
+}
+
+// ConnectorCatalog is a ModuleCatalog whose modules may have a connect
+// step for their accounts (ADR 0028).
+type ConnectorCatalog interface {
+	// Connector is the connect step of the module's accounts; nil when
+	// they have none.
+	Connector(moduleID string) module.AccountConnector
+}
+
 func (s *SettingsService) manifests() []module.Manifest {
 	if s.modules == nil {
 		return nil
 	}
 	return s.modules.Manifests()
+}
+
+func (s *SettingsService) kindAvailable(moduleID string) func(kind string) bool {
+	c, ok := s.modules.(KindCatalog)
+	if !ok {
+		return nil
+	}
+	return c.KindAvailable(moduleID)
+}
+
+func (s *SettingsService) tester(moduleID string) module.AccountTester {
+	c, ok := s.modules.(TesterCatalog)
+	if !ok {
+		return nil
+	}
+	return c.Tester(moduleID)
 }
 
 type mod struct{ m module.Manifest }
@@ -55,9 +99,7 @@ func (s *SettingsService) Modules(ctx context.Context) []ModuleView {
 		if len(bytes.TrimSpace(cfg)) == 0 {
 			cfg = man.DefaultConfig
 		}
-		if len(bytes.TrimSpace(cfg)) == 0 {
-			cfg = json.RawMessage(`{}`)
-		}
+		cfg = withoutSecrets(cfg, schemaform.Secrets(man.ConfigSchema))
 		v := ModuleView{
 			ID: man.ID, Version: man.Version, Description: man.Description, Schema: man.ConfigSchema,
 			UISchema: man.UISchema, Config: cfg, Enabled: st.Enabled,
@@ -70,6 +112,8 @@ func (s *SettingsService) Modules(ctx context.Context) []ModuleView {
 		if st.Error != nil {
 			v.Error = payload(st.Error)
 		}
+		v.AccountKinds = accountKindViews(man, s.kindAvailable(man.ID))
+		v.Accounts = s.accountViews(ctx, man, st, settings.Modules[man.ID].Accounts)
 		for _, p := range schemaform.Secrets(man.ConfigSchema) {
 			if v.Secrets == nil {
 				v.Secrets = map[string]bool{}
@@ -199,6 +243,7 @@ func (s *SettingsService) SaveModuleConfig(ctx context.Context, id string, confi
 	if settings.Modules == nil {
 		settings.Modules = map[string]ports.ModuleConfig{}
 	}
-	settings.Modules[id] = ports.ModuleConfig{Enabled: enabled, Config: clean}
+	// The accounts have their own settings (ADR 0019): kept as they are.
+	settings.Modules[id] = ports.ModuleConfig{Enabled: enabled, Config: clean, Accounts: settings.Modules[id].Accounts}
 	return s.save(settings)
 }

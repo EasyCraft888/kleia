@@ -15,7 +15,7 @@ Feature: Attachment model and store
   (total size) are settings with defaults; going over one is an error code
   with its parameters.
 
-  An attachment has the user's provenance (ADR 0014): it never taints the
+  An attachment has the user's provenance (ADR 0030): it never taints the
   conversation.
 
   Background:

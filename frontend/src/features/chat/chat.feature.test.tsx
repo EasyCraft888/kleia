@@ -65,7 +65,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   const send = async (text: string) => {
     await user.type(screen.getByRole('textbox', { name: 'Message to the assistant' }), `${text}{Enter}`)
     await waitFor(() => {
-      expect(backend.service.Send).toHaveBeenCalledWith('c1', text, [])
+      expect(backend.service.Send).toHaveBeenCalledWith('c1', text, '', [])
     })
   }
   const stream = (text: string) => {

@@ -3,7 +3,7 @@
 // protected zone of the files module), named after the hex SHA-256 of its
 // bytes and fanned out by the first two characters of the hash
 // (ab/abcdef…). A blob is written to a temporary file of its folder, synced,
-// then renamed into place: a blob is whole or absent (ADR 0014).
+// then renamed into place: a blob is whole or absent (ADR 0030).
 package attachmentfs
 
 import (

@@ -35,6 +35,13 @@ type Manifest struct {
 	UISchema json.RawMessage
 	// EnabledByDefault active le module quand la configuration ne le cite pas.
 	EnabledByDefault bool
+	// AccountKinds maps each account kind of the module (imap_smtp) to the
+	// JSON Schema of one account, in the ADR 0009 subset (ADR 0019).
+	AccountKinds map[string]json.RawMessage
+	// AccountUISchemas holds the optional presentation hints of an account
+	// kind's form, by kind (ADR 0009); a "connect" widget places the
+	// kind's connect step (ADR 0028).
+	AccountUISchemas map[string]json.RawMessage
 }
 
 // SecretRef is the keychain reference of a module's secret field, at this
@@ -59,6 +66,8 @@ type Status struct {
 	// Error is the same reason as a code, with per-field errors for the
 	// settings form (E7-10).
 	Error *errcode.Error
+	// Accounts are the configured accounts, sorted by id (ADR 0019).
+	Accounts []AccountStatus
 }
 
 // Resolve détermine l'état de chaque module à partir de la configuration de
@@ -105,7 +114,17 @@ func resolve(man Manifest, settings ports.Settings) Status {
 		st.Error = errcode.Wrap(errcode.SettingsInvalidConfig, err).WithFields(fields)
 		return st
 	}
+	kinds, err := compileKinds(man)
+	if err != nil {
+		st.Problem = fmt.Sprintf("module %s disabled: invalid account kind (%v)", man.ID, err)
+		st.Error = errcode.Wrap(errcode.SettingsInvalidConfig, err)
+		if coded, ok := errcode.As(err); ok {
+			st.Error = coded
+		}
+		return st
+	}
 	st.Enabled, st.Config = enabled, cfg
+	st.Accounts = resolveAccounts(kinds, settings.Modules[man.ID].Accounts)
 	return st
 }
 

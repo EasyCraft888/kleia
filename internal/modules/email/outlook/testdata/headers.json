@@ -1,0 +1,13 @@
+{
+  "id": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_old=",
+  "subject": "Your invoice",
+  "receivedDateTime": "2026-11-19T15:30:00Z",
+  "from": {"emailAddress": {"name": "Dana", "address": "dana@shop.test"}},
+  "internetMessageId": "<invoice-2@shop.test>",
+  "internetMessageHeaders": [
+    {"name": "Received", "value": "from mail.shop.test"},
+    {"name": "Message-ID", "value": "<invoice-2@shop.test>"},
+    {"name": "in-reply-to", "value": "<invoice-1@shop.test>"},
+    {"name": "References", "value": "<invoice-0@shop.test> <invoice-1@shop.test>"}
+  ]
+}

@@ -27,9 +27,11 @@ export interface CallUsage {
   cost: number
   priced: boolean
   local: boolean
+  /** Estimated tokens of skills in the call, included in inputTokens (E18-9). */
+  skillTokens?: number
 }
 
-/** Kind of an attachment (ADR 0014). */
+/** Kind of an attachment (ADR 0030). */
 export type AttachmentKind = 'image' | 'text' | 'pdf' | 'office' | 'audio' | 'video'
 
 /** An attachment of a user turn: metadata only; its bytes come from `attachmentUrl(id)` (E17-2). */

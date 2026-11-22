@@ -21,10 +21,11 @@ export async function openChat(id: string): Promise<ChatState> {
 /**
  * Sends a message with its registered attachments, in that order (E17-2):
  * each by its id and its file name, as the same bytes may be attached as two
- * files (E17-8).
+ * files (E17-8). skill, unless '', is a skill invoked from the composer
+ * (E18-8).
  */
-export async function sendMessage(id: string, text: string, attachments: AttachmentRef[] = []): Promise<void> {
-  await ChatService.Send(id, text, attachments)
+export async function sendMessage(id: string, text: string, attachments: AttachmentRef[] = [], skill = ''): Promise<void> {
+  await ChatService.Send(id, text, skill, attachments)
 }
 
 /**

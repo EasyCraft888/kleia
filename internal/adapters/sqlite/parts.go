@@ -68,7 +68,7 @@ const (
 	partImage      = "image"
 	partProvider   = "provider"
 	// partAttachment is metadata only: the bytes are in the attachment store
-	// under "id" (ADR 0014).
+	// under "id" (ADR 0030).
 	partAttachment = "attachment"
 )
 

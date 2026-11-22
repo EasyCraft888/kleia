@@ -35,6 +35,8 @@ type CallUsage struct {
 	// Priced: false for a remote model missing from the price grid.
 	Priced bool `json:"priced"`
 	Local  bool `json:"local"`
+	// SkillTokens estimates the tokens of skills in the call (E18-9).
+	SkillTokens int `json:"skillTokens"`
 }
 
 // ChatMessage is a turn of the conversation as the interface shows it. An
@@ -159,9 +161,11 @@ var overflowChoices = map[string]ports.OverflowChoice{
 // the user attached them; the text may be empty when there is at least one
 // attachment. A text over the text budget needs its Overflow choice, or the
 // send fails at once with attachment.over_budget; an unknown choice is
-// command.invalid_arguments. The answer streams through agent:event. It
-// returns as soon as the request has started.
-func (s *ChatService) Send(ctx context.Context, id, text string, attachments []AttachmentRef) error {
+// command.invalid_arguments. skill, unless "", is a skill the user invoked
+// from the composer (E18-8), loaded for this message before the model is
+// called. The answer streams through agent:event. It returns as soon as the
+// request has started.
+func (s *ChatService) Send(ctx context.Context, id, text, skill string, attachments []AttachmentRef) error {
 	refs := make([]ports.AttachmentRef, len(attachments))
 	for i, a := range attachments {
 		choice, ok := overflowChoices[a.Overflow]
@@ -170,7 +174,7 @@ func (s *ChatService) Send(ctx context.Context, id, text string, attachments []A
 		}
 		refs[i] = ports.AttachmentRef{ID: a.ID, Name: a.Name, Overflow: choice}
 	}
-	if _, err := s.sessions.Start(ctx, ports.ConversationID(id), text, refs...); err != nil {
+	if _, err := s.sessions.StartWithSkill(ctx, ports.ConversationID(id), text, skill, refs...); err != nil {
 		return fail(withID(err, id))
 	}
 	return nil
@@ -257,7 +261,7 @@ func resultStatus(r ports.ToolResultPart) string {
 }
 
 func callUsage(u *ports.MessageUsage) CallUsage {
-	return CallUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Cost: u.Cost, Priced: u.Priced, Local: u.Local}
+	return CallUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Cost: u.Cost, Priced: u.Priced, Local: u.Local, SkillTokens: u.SkillTokens}
 }
 
 // appendAssistant adds a following model call to an assistant turn.

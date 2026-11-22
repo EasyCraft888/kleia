@@ -45,3 +45,30 @@ func TestResolveContamination(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveOnceOnly(t *testing.T) {
+	p, err := policy.New(rules("email.send", "auto", "files.delete", "forbidden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	once := []ports.Scope{ports.ScopeOnce}
+	cases := []struct {
+		name   string
+		call   policy.Call
+		level  ports.PermissionLevel
+		scopes []ports.Scope
+	}{
+		{"default level, sound conversation", policy.Call{Tool: "email.draft", SideEffect: true, OnceOnly: true}, ports.LevelConfirm, once},
+		{"auto stays auto", policy.Call{Tool: "email.send", SideEffect: true, OnceOnly: true}, ports.LevelAuto, nil},
+		{"auto, contaminated", policy.Call{Tool: "email.send", SideEffect: true, Contaminated: true, OnceOnly: true}, ports.LevelConfirm, once},
+		{"forbidden stays forbidden", policy.Call{Tool: "files.delete", SideEffect: true, OnceOnly: true}, ports.LevelForbidden, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := p.Resolve(c.call)
+			if got.Level != c.level || !slices.Equal(got.Scopes, c.scopes) {
+				t.Errorf("%+v, want %s / %v", got, c.level, c.scopes)
+			}
+		})
+	}
+}

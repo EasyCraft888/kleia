@@ -384,7 +384,7 @@ func initFileWrites(sc *godog.ScenarioContext, world func() *filesWorld) {
 		return world().call(files.DeleteName, map[string]any{"paths": paths})
 	})
 
-	sc.Step(`^the call to "([^"]+)" (succeeds|is rejected)$`, func(name, outcome string) error {
+	sc.Step(`^the call to "(files\.[^"]+)" (succeeds|is rejected)$`, func(name, outcome string) error {
 		f, err := world().finishedCall(name)
 		if err != nil {
 			return err
