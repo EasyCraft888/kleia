@@ -125,6 +125,7 @@ func initSkillsStore(sc *godog.ScenarioContext) {
 	initSkillsStoreThen(sc, world)
 	initSkillsAgent(sc, world)
 	initSkillsSecurity(sc, world)
+	initSkillsEditor(sc, world)
 }
 
 func initSkillsStoreWhen(sc *godog.ScenarioContext, world func() *skillsWorld) {

@@ -41,3 +41,29 @@ func TestSkillsService(t *testing.T) {
 		t.Fatalf("%v", coded)
 	}
 }
+
+func TestSkillsServiceSave(t *testing.T) {
+	ctx := context.Background()
+	s := NewSkillsService(skillfs.New(skillfs.Deps{Dir: filepath.Join(t.TempDir(), "skills")}))
+	v, err := s.Save(ctx, "", SkillDraft{Name: "a", Description: "d", Instructions: "do", Files: []SkillFileText{{Path: "r.md", Content: "r"}}})
+	if err != nil || !v.Enabled || v.Origin != "created" {
+		t.Fatalf("%+v %v", v, err)
+	}
+	d, err := s.Get(ctx, "a")
+	if err != nil || d.Instructions != "do\n" || len(d.Files) != 1 {
+		t.Fatalf("%+v %v", d, err)
+	}
+	if v, err = s.Save(ctx, "a", SkillDraft{Name: "b", Description: "d2", Instructions: "x"}); err != nil || v.Name != "b" || len(v.Resources) != 0 {
+		t.Fatalf("%+v %v", v, err)
+	}
+	_, err = s.Save(ctx, "", SkillDraft{Name: "c", Instructions: "x"})
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SkillsInvalidManifest || coded.Params["field"] != "description" {
+		t.Fatalf("%v", err)
+	}
+	if _, err := s.Get(ctx, "zz"); err == nil {
+		t.Fatal("unknown")
+	}
+	if _, err := s.Save(ctx, "zz", SkillDraft{Name: "zz", Description: "d", Instructions: "x"}); err == nil {
+		t.Fatal("unknown original")
+	}
+}

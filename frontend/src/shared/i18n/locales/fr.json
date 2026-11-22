@@ -627,6 +627,24 @@
       "title": "Supprimer ce skill ?",
       "permanent": "Son dossier est supprimé définitivement.",
       "cancel": "Annuler"
+    },
+    "create": "Créer un skill",
+    "editOne": "Modifier le skill {{name}}",
+    "editor": {
+      "createTitle": "Nouveau skill",
+      "editTitle": "Modifier le skill",
+      "name": "Nom",
+      "nameHint": "Lettres minuscules, chiffres et tirets, par exemple weekly-review.",
+      "description": "Description",
+      "descriptionHint": "Ce que fait le skill et quand l’utiliser : l’assistant décide d’après elle.",
+      "version": "Version (facultative)",
+      "instructions": "Instructions",
+      "files": "Fichiers de ressources",
+      "noFiles": "Aucun fichier. Ajoutez des fichiers texte auxquels les instructions renvoient (modèles, listes).",
+      "addFiles": "Ajouter des fichiers",
+      "removeFile": "Retirer le fichier {{path}}",
+      "cancel": "Annuler",
+      "save": "Enregistrer"
     }
   }
 }

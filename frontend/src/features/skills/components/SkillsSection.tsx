@@ -1,4 +1,4 @@
-import { Sparkles, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
@@ -9,12 +9,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } f
 import { Switch } from '@/shared/ui/switch'
 import type { Skill } from '../api/skills'
 import { useSkills } from '../model/useSkills'
+import { SkillEditor } from './SkillEditor'
 
 export interface SkillsSectionProps {
-  /** Actions shown above the list and in the empty state (create, import). */
+  /** More actions next to "Create a skill" (import…). */
   actions?: ReactNode
-  /** Extra controls of one skill (edit…), shown in its card. */
-  renderSkillActions?: (skill: Skill) => ReactNode
 }
 
 function formatDay(date: Date, locale: string): string {
@@ -23,12 +22,31 @@ function formatDay(date: Date, locale: string): string {
 
 /**
  * The user's skills (Settings › Skills): name, description and origin of
- * each, an enable switch and a delete action after a confirmation.
+ * each, an enable switch, an editor, and a delete action after a
+ * confirmation.
  */
-export function SkillsSection({ actions, renderSkillActions }: SkillsSectionProps) {
+export function SkillsSection({ actions }: SkillsSectionProps) {
   const { t } = useTranslation()
-  const { skills, error, setEnabled, remove } = useSkills()
+  const { skills, error, setEnabled, remove, reload } = useSkills()
   const [pending, setPending] = useState<Skill | undefined>(undefined)
+  // The skill in the editor: undefined when closed, '' for a new one.
+  const [editing, setEditing] = useState<string | undefined>(undefined)
+
+  const toolbar = (
+    <div className="flex gap-2">
+      <Button
+        size="sm"
+        variant="primary"
+        onClick={() => {
+          setEditing('')
+        }}
+      >
+        <Plus aria-hidden className="size-3.5" />
+        {t('skills.create')}
+      </Button>
+      {actions}
+    </div>
+  )
 
   return (
     <div className="flex flex-col gap-3">
@@ -43,12 +61,12 @@ export function SkillsSection({ actions, renderSkillActions }: SkillsSectionProp
           <Sparkles aria-hidden className="size-5 text-muted-foreground" />
           <p className="font-semibold">{t('skills.empty.title')}</p>
           <p className="text-muted-foreground">{t('skills.empty.body')}</p>
-          {actions !== undefined && <div className="flex gap-2">{actions}</div>}
+          {toolbar}
         </div>
       )}
       {skills !== undefined && skills.length > 0 && (
         <>
-          {actions !== undefined && <div className="flex gap-2">{actions}</div>}
+          {toolbar}
           <ul className="flex flex-col gap-3">
             {skills.map((s) => (
               <li key={s.name}>
@@ -57,16 +75,29 @@ export function SkillsSection({ actions, renderSkillActions }: SkillsSectionProp
                   onEnabled={(enabled) => {
                     setEnabled(s.name, enabled)
                   }}
+                  onEdit={() => {
+                    setEditing(s.name)
+                  }}
                   onDelete={() => {
                     setPending(s)
                   }}
-                >
-                  {renderSkillActions?.(s)}
-                </SkillCard>
+                />
               </li>
             ))}
           </ul>
         </>
+      )}
+      {editing !== undefined && (
+        <SkillEditor
+          original={editing === '' ? undefined : editing}
+          onSaved={() => {
+            setEditing(undefined)
+            reload()
+          }}
+          onCancel={() => {
+            setEditing(undefined)
+          }}
+        />
       )}
       <Dialog
         open={pending !== undefined}
@@ -109,13 +140,13 @@ export function SkillsSection({ actions, renderSkillActions }: SkillsSectionProp
 function SkillCard({
   skill,
   onEnabled,
+  onEdit,
   onDelete,
-  children,
 }: {
   skill: Skill
   onEnabled: (enabled: boolean) => void
+  onEdit: () => void
   onDelete: () => void
-  children?: ReactNode
 }) {
   const { t, i18n } = useTranslation()
   let origin = t('skills.origin.created')
@@ -141,7 +172,9 @@ function SkillCard({
           checked={skill.enabled}
           onCheckedChange={onEnabled}
         />
-        {children}
+        <Button variant="ghost" size="icon-sm" aria-label={t('skills.editOne', { name: skill.name })} onClick={onEdit}>
+          <Pencil aria-hidden className="size-3.5" />
+        </Button>
         <Button variant="ghost" size="icon-sm" aria-label={t('skills.deleteOne', { name: skill.name })} onClick={onDelete}>
           <Trash2 aria-hidden className="size-3.5" />
         </Button>

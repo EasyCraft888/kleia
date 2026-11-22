@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/easycraft/kleia/internal/domain/skill"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -59,6 +60,76 @@ func (s *SkillsService) SetEnabled(ctx context.Context, name string, enabled boo
 // Delete removes a skill for good.
 func (s *SkillsService) Delete(ctx context.Context, name string) error {
 	return fail(s.store.Delete(ctx, name))
+}
+
+// SkillFileText is a resource file of a skill, as text.
+type SkillFileText struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
+}
+
+// SkillDetail is a skill opened in the editor (E18-6).
+type SkillDetail struct {
+	SkillView
+	Instructions string          `json:"instructions"`
+	Files        []SkillFileText `json:"files"`
+}
+
+// SkillDraft is what the editor saves: the fields of the form and every
+// resource file the skill keeps.
+type SkillDraft struct {
+	Name         string          `json:"name"`
+	Description  string          `json:"description"`
+	Version      string          `json:"version"`
+	Instructions string          `json:"instructions"`
+	Files        []SkillFileText `json:"files"`
+}
+
+// Get returns a skill with its instructions and resources, for the editor.
+func (s *SkillsService) Get(ctx context.Context, name string) (SkillDetail, error) {
+	sk, err := s.store.Get(ctx, name)
+	if err != nil {
+		return SkillDetail{}, fail(err)
+	}
+	d := SkillDetail{SkillView: skillView(sk.SkillInfo), Instructions: sk.Instructions, Files: []SkillFileText{}}
+	for _, f := range sk.Files {
+		d.Files = append(d.Files, SkillFileText{Path: f.Path, Content: string(f.Content)})
+	}
+	return d, nil
+}
+
+// Save creates a skill (original "") or replaces the skill original with
+// the draft; a new name renames it. A created skill is the user's own text,
+// enabled at once; an edited one keeps its origin, its state and the other
+// keys of its front matter. Refusals are the store's codes, whose
+// parameters name the field at fault.
+func (s *SkillsService) Save(ctx context.Context, original string, draft SkillDraft) (SkillView, error) {
+	previous := ""
+	if original != "" {
+		sk, err := s.store.Get(ctx, original)
+		if err != nil {
+			return SkillView{}, fail(err)
+		}
+		previous = sk.ManifestFile
+	}
+	manifest, err := skill.Compose(previous, draft.Name, draft.Description, draft.Version, draft.Instructions)
+	if err != nil {
+		return SkillView{}, fail(err)
+	}
+	files := []ports.SkillFile{{Path: skill.ManifestFile, Content: manifest}}
+	for _, f := range draft.Files {
+		files = append(files, ports.SkillFile{Path: f.Path, Content: []byte(f.Content)})
+	}
+	var info ports.SkillInfo
+	if original == "" {
+		info, err = s.store.Create(ctx, ports.NewSkill{Files: files, Origin: ports.SkillCreated, Enabled: true})
+	} else {
+		info, err = s.store.Update(ctx, original, files)
+	}
+	if err != nil {
+		return SkillView{}, fail(err)
+	}
+	return skillView(info), nil
 }
 
 func skillView(i ports.SkillInfo) SkillView {

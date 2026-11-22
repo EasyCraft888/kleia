@@ -23,6 +23,27 @@ expects shows them; that list grants no permission.
 
 With no skill yet, the section says so and explains what a skill is.
 
+## Create and edit a skill
+
+In **Settings › Skills**, **Create a skill** opens a form:
+
+- **Name**: lowercase letters, digits and hyphens, such as
+  `weekly-review`. It is also the name of the skill's folder.
+- **Description**: what the skill does and when to use it, in one or two
+  sentences. The assistant decides from it alone whether a request needs
+  the skill.
+- **Version**, if you want to number your changes.
+- **Instructions**: what the assistant should do, in Markdown, on as many
+  lines as you need.
+- **Resource files**: text files the instructions refer to, such as a
+  template or a list (`.md`, `.txt`, `.json`, `.yaml`, `.yml`, `.csv`,
+  `.tsv`). The assistant reads one only when it needs it.
+
+A skill you create is enabled at once and used from your next message.
+The pencil of a skill opens the same form to edit it; renaming it renames
+its folder. When Kleia refuses a skill (a name already taken, a missing
+description, instructions too long), the reason shows under the field.
+
 ## Enable, disable and delete
 
 The switch of a skill enables or disables it, from your next message: a

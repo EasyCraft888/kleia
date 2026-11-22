@@ -627,6 +627,24 @@
       "title": "Delete this skill?",
       "permanent": "Its folder is deleted for good.",
       "cancel": "Cancel"
+    },
+    "create": "Create a skill",
+    "editOne": "Edit the skill {{name}}",
+    "editor": {
+      "createTitle": "New skill",
+      "editTitle": "Edit the skill",
+      "name": "Name",
+      "nameHint": "Lowercase letters, digits and hyphens, e.g. weekly-review.",
+      "description": "Description",
+      "descriptionHint": "What the skill does and when to use it: the assistant decides from this.",
+      "version": "Version (optional)",
+      "instructions": "Instructions",
+      "files": "Resource files",
+      "noFiles": "No file. Add text files the instructions refer to (templates, lists).",
+      "addFiles": "Add files",
+      "removeFile": "Remove the file {{path}}",
+      "cancel": "Cancel",
+      "save": "Save"
     }
   }
 }

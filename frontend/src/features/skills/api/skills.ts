@@ -1,5 +1,5 @@
 import { Events } from '@wailsio/runtime'
-import type { SkillView } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
+import type { SkillDetail, SkillDraft, SkillFileText, SkillView } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import * as SkillsService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/skillsservice'
 
 // A refusal rejects with an error code (skills.not_found, skills.invalid_name…).
@@ -58,4 +58,27 @@ export function onSkillsChanged(listener: () => void): () => void {
     off()
     window.removeEventListener('focus', listener)
   }
+}
+
+/** A resource file of a skill, as text. */
+export type SkillFile = SkillFileText
+
+/** A skill opened in the editor. */
+export interface SkillContent {
+  skill: Skill
+  instructions: string
+  files: SkillFile[]
+}
+
+/** What the editor saves. */
+export type SkillDraftInput = Omit<SkillDraft, 'files'> & { files: SkillFile[] }
+
+export async function getSkill(name: string): Promise<SkillContent> {
+  const d: SkillDetail = await SkillsService.Get(name)
+  return { skill: fromView(d), instructions: d.instructions, files: d.files ?? [] }
+}
+
+/** Creates a skill (original '') or replaces the skill original. */
+export async function saveSkill(original: string, draft: SkillDraftInput): Promise<Skill> {
+  return fromView(await SkillsService.Save(original, draft))
 }

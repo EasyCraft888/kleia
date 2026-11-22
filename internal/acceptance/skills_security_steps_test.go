@@ -8,6 +8,7 @@ import (
 
 	"github.com/cucumber/godog"
 
+	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
 	"github.com/easycraft/kleia/internal/modules/skills"
@@ -92,4 +93,17 @@ func initSkillsSecurity(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
+}
+
+func initSkillsEditor(sc *godog.ScenarioContext, world func() *skillsWorld) {
+	save := func(original, name, desc, body string) error {
+		_, err := wails.NewSkillsService(world().store).Save(context.Background(), original, wails.SkillDraft{
+			Name: name, Description: desc, Instructions: body,
+		})
+		return err
+	}
+	sc.Step(`^the user saves in the editor the new skill "([^"]+)" described "([^"]*)" with the instructions "([^"]*)"$`,
+		func(name, desc, body string) error { return save("", name, desc, body) })
+	sc.Step(`^the user saves in the editor the skill "([^"]+)" as "([^"]+)" described "([^"]*)" with the instructions "([^"]*)"$`,
+		func(original, name, desc, body string) error { return save(original, name, desc, body) })
 }
