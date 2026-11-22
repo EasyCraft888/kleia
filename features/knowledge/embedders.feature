@@ -9,8 +9,9 @@ Feature: Local and provider embedders
   reach the interface as error codes.
 
   The scenarios run the fake llama-server, a local model server and a local
-  OpenAI-compatible server; real responses of llama-server are replayed
-  from testdata/.
+  OpenAI-compatible server; real responses of llama-server and of Ollama
+  (nomic-embed-text, through the provider embedder) are replayed from
+  testdata/.
 
   Scenario: with no configuration, the local embedder downloads its model, starts the server and embeds
     Given no embedder is configured
@@ -66,3 +67,13 @@ Feature: Local and provider embedders
     When the recorded llama-server response to three sentences is replayed
     Then 3 vectors of 768 values come back
     And the French sentence is closer to its English translation than to an unrelated sentence
+
+  Scenario: a real response of Ollama, a provider of the settings, is replayed
+    When the recorded Ollama response to three sentences is replayed through the provider embedder
+    Then 3 vectors of 768 values come back
+    And the index knows them as the model "ollama/nomic-embed-text"
+    And the first sentence is closer to its paraphrase than to an unrelated sentence
+
+  Scenario: an embedding model Ollama does not have is reported as unavailable
+    When the recorded Ollama response for an unknown model is replayed through the provider embedder
+    Then the embedding fails with the code "knowledge.embedder_unavailable"

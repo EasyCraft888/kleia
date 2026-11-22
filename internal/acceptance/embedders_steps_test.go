@@ -328,6 +328,61 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	ollama := func(ctx context.Context, cassetteName, model string, texts []string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		path := filepath.Join("..", "adapters", "embedder", "testdata", "recorded", cassetteName+".cassette")
+		p, err := embedder.NewProvider(embedder.ProviderOptions{
+			Provider: ports.ProviderConfig{ID: "ollama", Kind: "openai", BaseURL: "http://localhost:11434/v1", Local: true},
+			Model:    model, Dimensions: 768,
+			Client: &embedder.Client{HTTP: &http.Client{Transport: &cassette.Transport{Path: path}}},
+		})
+		if err != nil {
+			return err
+		}
+		w.used = p
+		w.vectors, w.err = p.Embed(ctx, ports.EmbedDocument, texts)
+		return nil
+	}
+	sc.Step(`^the recorded Ollama response to three sentences is replayed through the provider embedder$`, func(ctx context.Context) error {
+		return ollama(ctx, "ollama_embeddings", "nomic-embed-text", []string{
+			"The committee meets on Monday about the budget", "Budget meeting with the committee on Monday", "Apple pie recipe",
+		})
+	})
+	sc.Step(`^the recorded Ollama response for an unknown model is replayed through the provider embedder$`, func(ctx context.Context) error {
+		return ollama(ctx, "ollama_unknown_model", "no-such-embedding-model", []string{"The committee meets on Monday about the budget"})
+	})
+	sc.Step(`^the index knows them as the model "([^"]+)"$`, func(id string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if got := w.used.Model().ID; got != id {
+			return fmt.Errorf("model %q, want %q", got, id)
+		}
+		return nil
+	})
+	sc.Step(`^the first sentence is closer to its paraphrase than to an unrelated sentence$`, func() error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if w.err != nil {
+			return fmt.Errorf("replay failed: %w", w.err)
+		}
+		dot := func(a, b []float32) (s float64) {
+			for i := range a {
+				s += float64(a[i]) * float64(b[i])
+			}
+			return s
+		}
+		if same, other := dot(w.vectors[0], w.vectors[1]), dot(w.vectors[0], w.vectors[2]); same <= other {
+			return fmt.Errorf("similarity %.3f to the paraphrase, %.3f to the unrelated sentence", same, other)
+		}
+		return nil
+	})
 	sc.Step(`^the French sentence is closer to its English translation than to an unrelated sentence$`, func() error {
 		w, err := world()
 		if err != nil {
