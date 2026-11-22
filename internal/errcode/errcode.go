@@ -105,6 +105,15 @@ const (
 	// PluginInvalidSignature: the detached signature does not verify the
 	// archive (ADR 0035). The archive is not re-signed.
 	PluginInvalidSignature Code = "plugin.invalid_signature"
+	// SandboxUnavailable: this operating system ({os}) has no sandbox, so no
+	// process was started (ADR 0041).
+	SandboxUnavailable Code = "sandbox.unavailable"
+	// SandboxExecutableMissing: the program to run is not a file that exists.
+	SandboxExecutableMissing Code = "sandbox.executable_missing"
+	// SandboxModelMissing: the model file does not exist.
+	SandboxModelMissing Code = "sandbox.model_missing"
+	// SandboxModelProtected: the model file lies in a protected zone.
+	SandboxModelProtected Code = "sandbox.model_protected"
 	// KnowledgeRuntimeMissing: this build has no local embedding engine.
 	KnowledgeRuntimeMissing Code = "knowledge.runtime_missing"
 	// KnowledgeModelDownloadFailed: the embedding model could not be
@@ -412,6 +421,7 @@ func Catalogue() []Code {
 		SkillsContextExceeded,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
+		SandboxUnavailable, SandboxExecutableMissing, SandboxModelMissing, SandboxModelProtected,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

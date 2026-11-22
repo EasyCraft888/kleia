@@ -1,6 +1,6 @@
 // Package ports declares the domain ports: LLM, Approver,
 // ConversationStore, Journal, Secrets, Config, Notifier, Questioner,
-// UsageLedger, WebSearch, Embedder and KnowledgeIndex, along with their types. It depends on no implementation.
+// UsageLedger, WebSearch, Embedder, KnowledgeIndex and Sandbox, along with their types. It depends on no implementation.
 //
 // Tools have no port: on the domain side, they are Commands built
 // by the core (package command), so that no path bypasses security.

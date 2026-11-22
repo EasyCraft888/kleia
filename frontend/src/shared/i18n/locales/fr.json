@@ -184,6 +184,12 @@
       "unreadable": "L’enregistrement est illisible : rien n’a été enregistré, ou son son est endommagé.",
       "too_long": "La dictée dure plus que la limite de {{limit}} minutes par enregistrement.",
       "too_long_one": "La dictée dure plus que la limite de {{limit}} minute par enregistrement."
+    },
+    "sandbox": {
+      "unavailable": "Le bac à sable n’est pas disponible sur {{os}} : aucun modèle n’a été démarré.",
+      "executable_missing": "Le programme qui démarre le modèle n’existe pas : vérifiez son chemin.",
+      "model_missing": "Le fichier du modèle n’existe pas : vérifiez son chemin.",
+      "model_protected": "Le fichier du modèle se trouve dans un dossier protégé et ne peut pas être utilisé."
     }
   },
   "shell": {

@@ -184,6 +184,12 @@
       "unreadable": "The recording can’t be read: nothing was recorded, or its sound is damaged.",
       "too_long": "The dictation lasts longer than the limit of {{limit}} minutes per recording.",
       "too_long_one": "The dictation lasts longer than the limit of {{limit}} minute per recording."
+    },
+    "sandbox": {
+      "unavailable": "The sandbox isn’t available on {{os}}, so no model was started.",
+      "executable_missing": "The program to start the model doesn’t exist: check its path.",
+      "model_missing": "The model file doesn’t exist: check its path.",
+      "model_protected": "The model file is in a protected folder and can’t be used."
     }
   },
   "shell": {

@@ -20,7 +20,7 @@ flowchart LR
 
   subgraph core["Core"]
     domain["internal/domain<br/>agent · conversation · policy · summary<br/>attachment"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · Incognito"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · Incognito · Sandbox"]
     security["internal/command · internal/registry<br/>security core"]
   end
 
@@ -1414,6 +1414,17 @@ announced by `conversation:current`. The three switches are edited in
 Settings › Incognito: `SettingsService.SaveIncognito` saves that section only
 and never touches the running mode.
 
+## Sandbox
+
+[ADR 0041](../adr/0041-sandboxed-local-model.md). `ports.Sandbox.Start(ctx,
+SandboxSpec{Executable, Args, ModelPath, ScratchDir})` returns a
+`SandboxRun{Endpoint, Token, Stop}`: the unix socket Kleia chose, an empty
+token and the function that ends the process. Standard library only; the fake
+`ports/sandboxtest` records each start and spawns nothing. A refusal is one of
+the codes `sandbox.unavailable` (`os`), `sandbox.executable_missing`,
+`sandbox.model_missing`, `sandbox.model_protected`. Tools never run inside
+the sandbox: they stay on the agent loop (ADR 0005).
+
 ## Skills
 
 A skill is a folder of instructions and text resources the assistant loads
@@ -1539,6 +1550,7 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | MCP servers section: invalid field, duplicate or unknown id, secret without value | `mcp.invalid_server`, `mcp.duplicate_server`, `mcp.unknown_server`, `mcp.missing_secret` | `field`, `id`, `name` |
 | dictation: empty recording, or its sound cannot be decoded (`ports.ErrAudioUnreadable`) | `dictation.unreadable` | |
 | dictation: longer than the duration limit (`ports.ErrAudioTooLong`) or larger than the per-file limit | `dictation.too_long` | `limit` (minutes) |
+| sandbox refused to start: operating system without one, program or model file missing, model in a protected zone (`ports.Sandbox`, ADR 0041) | `sandbox.unavailable`, `sandbox.executable_missing`, `sandbox.model_missing`, `sandbox.model_protected` | `os` (`sandbox.unavailable` only) |
 | anything else | `internal` | |
 
 A new code is added to `internal/errcode`, to `Catalogue()` and to both
