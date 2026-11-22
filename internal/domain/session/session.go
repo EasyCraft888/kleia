@@ -6,6 +6,7 @@ package session
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -109,6 +110,13 @@ func Title(text string) string {
 // error with a code). A conversation already running is refused with
 // errcode.AgentBusy.
 func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text string) (<-chan error, error) {
+	return m.StartWithSkill(ctx, id, text, "")
+}
+
+// StartWithSkill is Start with a skill the user invoked from the composer
+// (E18-8): unless skill is "", skills.load runs for that skill before the
+// model is called, the user as the caller, through the security core.
+func (m *Manager) StartWithSkill(ctx context.Context, id ports.ConversationID, text, skillName string) (<-chan error, error) {
 	if strings.TrimSpace(text) == "" {
 		return nil, fmt.Errorf("session : %w", errcode.New(errcode.CommandInvalidArguments))
 	}
@@ -140,7 +148,7 @@ func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text strin
 	done := make(chan error, 1)
 	go func() {
 		defer cancel()
-		err := m.run(runCtx, &conv, llm, model, text)
+		err := m.run(runCtx, &conv, llm, model, text, skillName)
 		m.mu.Lock()
 		delete(m.running, id)
 		m.mu.Unlock()
@@ -164,7 +172,7 @@ func (m *Manager) model(conv *ports.Conversation) (Model, error) {
 	return def, nil
 }
 
-func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, text string) error {
+func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, text, skillName string) error {
 	first := len(conv.Messages)
 	hub := agent.NewHub(func(id ports.ConversationID, e agent.Event) {
 		if m.d.Sink != nil {
@@ -176,7 +184,15 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	if err != nil {
 		return fmt.Errorf("session : %w", err)
 	}
-	sendErr := a.Send(ctx, conv, text)
+	var preload []ports.ToolCall
+	if skillName != "" {
+		args, err := json.Marshal(map[string]string{"name": skillName})
+		if err != nil {
+			return fmt.Errorf("session : %w", err)
+		}
+		preload = append(preload, ports.ToolCall{ID: "skill-" + skillName, Name: skill.LoadTool, Args: args})
+	}
+	sendErr := a.SendWith(ctx, conv, text, preload...)
 	calls := m.price(conv, first, model)
 	// The conversation is saved whatever the outcome: the user's message and
 	// the partial answer are kept.

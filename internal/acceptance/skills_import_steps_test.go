@@ -16,6 +16,9 @@ import (
 
 	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/modules/providers/openai"
+	"github.com/easycraft/kleia/internal/modules/skills"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 var importClock = time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
@@ -134,6 +137,100 @@ func initSkillsImport(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		w := world()
 		if w.err != nil || w.imports.review.Token != "" {
 			return errors.Join(w.err, fmt.Errorf("review %+v", w.imports.review))
+		}
+		return nil
+	})
+}
+
+func initSkillsInvoke(sc *godog.ScenarioContext, world func() *skillsWorld) {
+	sc.Step(`^the user asks "([^"]*)" with the skill "([^"]+)"$`, func(text, name string) error {
+		w := world()
+		if err := w.start(); err != nil {
+			return err
+		}
+		done, err := w.agent.manager.StartWithSkill(context.Background(), skillsConversation, text, name)
+		if err != nil {
+			return err
+		}
+		select {
+		case w.agent.outcome = <-done:
+			return nil
+		case <-time.After(5 * time.Second):
+			return errors.New("the request did not end")
+		}
+	})
+	sc.Step(`^the first model request already holds the instructions "([^"]*)"$`, func(text string) error {
+		reqs := world().agent.fake.Requests()
+		if len(reqs) == 0 {
+			return errors.New("no model request")
+		}
+		for _, m := range reqs[0].Messages {
+			for _, p := range m.Parts {
+				if r, ok := p.(ports.ToolResultPart); ok && strings.Contains(r.Content, text) {
+					return nil
+				}
+			}
+		}
+		return fmt.Errorf("the first request does not hold %q: %+v", text, reqs[0].Messages)
+	})
+	sc.Step(`^the model was called once$`, func() error {
+		if n := len(world().agent.fake.Requests()); n != 1 {
+			return fmt.Errorf("%d model calls", n)
+		}
+		return nil
+	})
+	sc.Step(`^the journal records the call of "([^"]+)" by the user, decided "([^"]+)"$`, func(tool, decision string) error {
+		for _, e := range world().agent.journal.Entries() {
+			if e.Tool == tool && string(e.Decision) == decision && len(e.Chain) == 1 && e.Chain[0].Kind == ports.CallerUser {
+				return nil
+			}
+		}
+		return fmt.Errorf("no entry by the user: %+v", world().agent.journal.Entries())
+	})
+	sc.Step(`^the thread shows that the skill "([^"]+)" was used$`, func(name string) error {
+		conv, err := world().agent.store.Load(context.Background(), skillsConversation)
+		if err != nil {
+			return err
+		}
+		for _, m := range wails.Transcript(conv.Messages) {
+			for _, c := range m.ToolCalls {
+				if c.Name == skills.Name && strings.Contains(string(c.Args), `"`+name+`"`) && c.Status == "success" {
+					return nil
+				}
+			}
+		}
+		return fmt.Errorf("no %s call in the thread", skills.Name)
+	})
+	sc.Step(`^the provider "(Anthropic|OpenRouter|LM Studio)" replays an answer$`, func(name string) error {
+		adapter, answer := adapterOpenAI, "lmstudio_text.sse"
+		if name == adapterAnthropic {
+			adapter, answer = adapterAnthropic, "text.sse"
+		}
+		if err := providers.use(adapter); err != nil {
+			return err
+		}
+		if name == "OpenRouter" {
+			providers.baseURL, providers.withKey = openai.OpenRouterURL, true
+		}
+		r, err := providers.recorded(answer)
+		if err != nil {
+			return err
+		}
+		providers.transport.responses = append(providers.transport.responses, r)
+		if err := providers.build(); err != nil {
+			return err
+		}
+		world().agent.llm = providers.llm
+		return nil
+	})
+	sc.Step(`^the first provider request returns "([^"]*)" for the call "([^"]+)"$`, func(text, id string) error {
+		reqs := providers.transport.received()
+		if len(reqs) == 0 {
+			return fmt.Errorf("no provider request (outcome: %w)", world().agent.outcome)
+		}
+		got, ok := reqs[0].toolResult(id)
+		if !ok || !strings.Contains(got, text) {
+			return fmt.Errorf("result of %s: %q", id, got)
 		}
 		return nil
 	})

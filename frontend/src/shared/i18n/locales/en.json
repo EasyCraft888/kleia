@@ -180,6 +180,11 @@
       "calls_one": "{{count}} model call",
       "calls_other": "{{count}} model calls",
       "call": "Call {{n}}: {{line}}"
+    },
+    "skills": {
+      "menu": "Skills",
+      "chip": "Skill {{name}}",
+      "remove": "Remove the skill {{name}}"
     }
   },
   "tool": {
@@ -655,6 +660,11 @@
       "warning": "The skill is added disabled. Read its instructions: once enabled, they are treated as external content, so actions that change something ask you while the assistant uses it.",
       "cancel": "Cancel",
       "confirm": "Import"
+    },
+    "loaded": {
+      "skill": "Used the skill {{name}}",
+      "resource": "Read {{path}} of the skill {{name}}",
+      "imported": "(imported: external content)"
     }
   }
 }

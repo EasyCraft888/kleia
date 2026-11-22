@@ -130,6 +130,7 @@ func initSkillsStore(sc *godog.ScenarioContext) {
 	initSkillsSecurity(sc, world)
 	initSkillsEditor(sc, world)
 	initSkillsImport(sc, world)
+	initSkillsInvoke(sc, world)
 }
 
 func initSkillsStoreWhen(sc *godog.ScenarioContext, world func() *skillsWorld) {

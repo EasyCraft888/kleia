@@ -7,7 +7,7 @@ export interface Chat {
   thread: Thread
   /** Error of the last call (send, open), shown under the composer. */
   failure: AppError | undefined
-  send: (text: string) => void
+  send: (text: string, skill?: string) => void
   cancel: () => void
 }
 
@@ -100,7 +100,7 @@ export function useChat(
   )
 
   const send = useCallback(
-    (text: string) => {
+    (text: string, skill?: string) => {
       setFailure(undefined)
       setThread((previous) => sent(previous, text, new Date()))
       const target =
@@ -113,7 +113,7 @@ export function useChat(
             })
           : Promise.resolve(current)
       target
-        .then((id) => sendMessage(id, text))
+        .then((id) => sendMessage(id, text, skill))
         .catch((error: unknown) => {
           setFailure(error)
           setThread((previous) => ({ ...previous, running: false }))

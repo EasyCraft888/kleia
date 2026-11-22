@@ -97,9 +97,11 @@ func (s *ChatService) Open(ctx context.Context, id string) (ChatState, error) {
 }
 
 // Send sends the user's message; the answer streams through agent:event.
+// skill, unless "", is a skill the user invoked from the composer (E18-8),
+// loaded for this message before the model is called.
 // It returns as soon as the request has started.
-func (s *ChatService) Send(ctx context.Context, id, text string) error {
-	if _, err := s.sessions.Start(ctx, ports.ConversationID(id), text); err != nil {
+func (s *ChatService) Send(ctx context.Context, id, text, skill string) error {
+	if _, err := s.sessions.StartWithSkill(ctx, ports.ConversationID(id), text, skill); err != nil {
 		return fail(withID(err, id))
 	}
 	return nil

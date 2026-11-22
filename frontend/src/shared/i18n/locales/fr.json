@@ -180,6 +180,11 @@
       "calls_one": "{{count}} appel au modèle",
       "calls_other": "{{count}} appels au modèle",
       "call": "Appel {{n}} : {{line}}"
+    },
+    "skills": {
+      "menu": "Skills",
+      "chip": "Skill {{name}}",
+      "remove": "Retirer le skill {{name}}"
     }
   },
   "tool": {
@@ -655,6 +660,11 @@
       "warning": "Le skill est ajouté désactivé. Lisez ses instructions : une fois activé, elles sont traitées comme un contenu externe, donc les actions qui modifient quelque chose vous sont demandées quand l’assistant l’utilise.",
       "cancel": "Annuler",
       "confirm": "Importer"
+    },
+    "loaded": {
+      "skill": "Skill {{name}} utilisé",
+      "resource": "Lecture de {{path}} du skill {{name}}",
+      "imported": "(importé : contenu externe)"
     }
   }
 }

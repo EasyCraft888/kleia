@@ -14,6 +14,16 @@ is what it decides on: say what the skill does and when to use it.
 A skill only gives instructions. It never gives the assistant more rights:
 your permissions still apply, and the actions you validate still ask you.
 
+## Use a skill on purpose
+
+You can choose the skill yourself instead of waiting for the assistant to
+pick it. Type `/` at the start of the message: the enabled skills are
+listed, filtered as you type. Choose one with the arrow keys and
+**Enter** (or a click): it shows as a chip above your message. Write the
+message and send it: the skill is read before the assistant answers, and
+the conversation shows which skill was used. A `/word` that is not one of
+your enabled skills is sent as ordinary text.
+
 ## See your skills
 
 Open **Settings › Skills**. Each skill shows its name, its description and

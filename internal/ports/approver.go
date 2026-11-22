@@ -80,6 +80,9 @@ const (
 	CallerAgent  CallerKind = "agent"
 	CallerPlugin CallerKind = "plugin"
 	CallerModule CallerKind = "module"
+	// CallerUser: the user asked for the call directly (a skill invoked
+	// from the composer, E18-8).
+	CallerUser CallerKind = "user"
 )
 
 // Caller est un maillon de la chaîne d'appel (agent → plugin docker → …).
