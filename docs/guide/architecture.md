@@ -291,6 +291,44 @@ content. `Upsert` replaces every chunk of a source in one transaction,
 The knowledge index and `appdirs.Dirs.Models` (the downloaded models) are
 protected zones.
 
+### Embedded llama-server
+
+`internal/adapters/llamaserver` runs the local embedding engine,
+`llama-server` from llama.cpp, pinned to build `b12620` (`Build`,
+`Releases`).
+
+- **Payload.** `task llama:fetch` (a dependency of `task build`) runs
+  `tools/fetchllama` for the target: it downloads the official CPU archive
+  (cached in the user's cache folder), checks its SHA-256, and `Pack` keeps
+  `llama-server`, its shared libraries (the `ggml-cpu-*` backends included,
+  loaded at run time) and the license. It writes
+  `payload/<goos>_<goarch>/runtime.tar.gz` and `manifest.json` (SHA-256 of
+  every file, symbolic links), ignored by git and embedded by the
+  `payload_<goos>_<goarch>.go` file of the target. A build without them
+  compiles: `Install` then returns `ErrRuntimeMissing`.
+- **Installation.** `Install(Payload(), dataDir/runtime)` extracts the
+  archive into `runtime/<build>/` through a temporary folder renamed once
+  every file matches the manifest; it runs before each start, so a modified
+  file is extracted again.
+- **Lifecycle.** `Server.Acquire` starts the server on the first request and
+  returns its `Endpoint`; the last `release` arms the idle delay
+  (`DefaultIdleTimeout`, one minute), after which the process stops. The
+  server listens on `127.0.0.1` on a free port, with `--offline`
+  `--embeddings` `--no-webui`; its random key goes through `LLAMA_API_KEY`,
+  never the command line, and it gets only a few variables of Kleia's
+  environment. Ready means `/health` answers 200 (503 while the model loads),
+  within `StartTimeout`. A process that exited is noticed on the next
+  `Acquire`, which starts a new one.
+- **No orphan.** On macOS and Linux the server runs under a supervisor:
+  Kleia's own executable re-run in supervisor mode (`RunSupervisorIfAsked`,
+  first call of `main`), which kills the server as soon as its parent
+  changes (Kleia is gone, crash included) and forwards a stop. Both are in
+  their own process group, killed together after a 5 s grace. On Windows the
+  server is put in a job object with `KILL_ON_JOB_CLOSE`.
+- **Tests** run `llamaservertest/fakeserver`, a fake with the same flags,
+  `/health` and `/v1/embeddings` (vectors of `embeddertest`), never the real
+  binary.
+
 ## Frontend par features
 
 `frontend/src` est découpé en `app/` (shell et composition), `features/<nom>/`

@@ -14,6 +14,7 @@ import (
 
 	"github.com/easycraft/kleia"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
+	"github.com/easycraft/kleia/internal/adapters/llamaserver"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/notesfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
@@ -48,6 +49,9 @@ const systemPrompt = "You are Kleia, an executive assistant running on the user'
 const webSearchTimeout = 30 * time.Second
 
 func main() {
+	// Kleia's executable doubles as the supervisor of the embedded
+	// llama-server: it never returns in that mode.
+	llamaserver.RunSupervisorIfAsked()
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}

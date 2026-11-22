@@ -26,7 +26,15 @@ tasks:
   build:
     desc: Compile l'application pour le système courant
     cmds:
+      - task: llama:fetch
       - task: "{{.GOOS}}:build"
+
+  llama:fetch:
+    desc: Writes the llama-server payload embedded for the target (downloaded once, then cached; ADR 0014)
+    vars:
+      TARGET_ARCH: '{{.GOARCH | default .ARCH | default ARCH}}'
+    cmds:
+      - go run ./tools/fetchllama -goos {{.GOOS}} -goarch {{.TARGET_ARCH}}
 
   package:
     desc: Produit le paquet de distribution du système courant
