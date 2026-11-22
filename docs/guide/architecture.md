@@ -634,9 +634,15 @@ Each switch ("incognito disables this") is honoured by its own layer:
 
 | Switch | Layer | Ticket |
 |---|---|---|
-| `audit_log` | audit journal (security core) | E15-2 |
+| `audit_log` | audit journal (security core) | E15-2 (done) |
 | `history` | conversation persistence | E15-3 |
 | `logs` | application logging | E15-4 |
+
+`command.Core` (`Deps.Incognito`, optional: nil means never incognito) reads
+the state once per call when it records: with incognito on and `audit_log` in
+effect it returns before building the journal entry, so nothing is written
+and a journal failure cannot fail the call. Validation, policy, approval,
+timeout and error codes are unchanged.
 
 Usage is still recorded while incognito is on, with no conversation ID
 (E15-5).

@@ -26,18 +26,22 @@ type Deps struct {
 	Journal  ports.Journal  // obligatoire
 	Timeout  time.Duration  // délai maximum par appel ; zéro : DefaultTimeout
 	Debug    bool           // journalise le contenu complet des appels
+	// Incognito, optional: nil means never incognito. While it is on with the
+	// audit log switch in effect, calls are not journaled (ADR 0030).
+	Incognito ports.Incognito
 }
 
 // Core construit les Command et porte leur état commun : politique en
 // vigueur et approbations « pour cette session ». C'est le seul constructeur
 // de Command.
 type Core struct {
-	policy   atomic.Pointer[policy.Policy]
-	approver ports.Approver
-	journal  ports.Journal
-	timeout  time.Duration
-	debug    bool
-	grants   grants
+	policy    atomic.Pointer[policy.Policy]
+	approver  ports.Approver
+	journal   ports.Journal
+	timeout   time.Duration
+	debug     bool
+	incognito ports.Incognito
+	grants    grants
 }
 
 // NewCore crée le cœur.
@@ -45,7 +49,7 @@ func NewCore(d Deps) (*Core, error) {
 	if d.Approver == nil || d.Journal == nil {
 		return nil, errors.New("command : Approver et Journal sont obligatoires")
 	}
-	c := &Core{approver: d.Approver, journal: d.Journal, timeout: d.Timeout, debug: d.Debug}
+	c := &Core{approver: d.Approver, journal: d.Journal, timeout: d.Timeout, debug: d.Debug, incognito: d.Incognito}
 	if c.timeout <= 0 {
 		c.timeout = DefaultTimeout
 	}

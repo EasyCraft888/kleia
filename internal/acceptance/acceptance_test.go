@@ -77,6 +77,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initTargets(sc)
 	initSkillsStore(sc)
 	initIncognito(sc)
+	initIncognitoAudit(sc)
 }
 
 func TestFeatures(t *testing.T) {

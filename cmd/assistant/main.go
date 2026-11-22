@@ -120,10 +120,13 @@ func run() error {
 	if err != nil {
 		rules = nil // invalid rules: everything asks for validation
 	}
+	// One incognito instance for the security core and the Wails service.
+	incog := incognito.New(config.Current)
 	core, err := command.NewCore(command.Deps{
-		Policy:   rules,
-		Approver: agent.NewHub(desktop.AgentSink()).Approver(approvals),
-		Journal:  journal,
+		Incognito: incog,
+		Policy:    rules,
+		Approver:  agent.NewHub(desktop.AgentSink()).Approver(approvals),
+		Journal:   journal,
 	})
 	if err != nil {
 		return fmt.Errorf("security core: %w", err)
@@ -249,7 +252,7 @@ func run() error {
 		// The Skills section: direct actions of the user on the skills folder.
 		Skills: wails.NewSkillsService(skillStore),
 		// Incognito lives in memory only; no tool exposes it (ADR 0030).
-		Incognito:     wails.NewIncognitoService(incognito.New(config.Current), desktop.EmitData),
+		Incognito:     wails.NewIncognitoService(incog, desktop.EmitData),
 		Approvals:     approvals,
 		Notifications: center,
 		Questions:     questions,
