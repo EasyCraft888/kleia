@@ -93,11 +93,11 @@ func initAskUser(sc *godog.ScenarioContext) {
 		w = &askWorld{questions: wails.NewQuestionService(nil)}
 		return ctx, nil
 	})
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if w.cancel != nil {
 			w.cancel()
 		}
-		return ctx, err
+		return ctx, nil
 	})
 	ask := func(message, schema string) {
 		args, _ := json.Marshal(map[string]any{"message": message, "schema": json.RawMessage(schema)})

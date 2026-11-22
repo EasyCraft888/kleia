@@ -11,3 +11,7 @@ docs/.vitepress/dist
 
 coverage
 /assistant
+
+# Local agent worktrees and pnpm store
+.claude/worktrees/
+.pnpm-store/

@@ -111,7 +111,7 @@ func initSkillsStore(sc *godog.ScenarioContext) {
 		w, err = newSkillsWorld()
 		return ctx, err
 	})
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if w != nil {
 			if w.agent.manager != nil {
 				w.agent.manager.Cancel(skillsConversation)
@@ -121,7 +121,7 @@ func initSkillsStore(sc *godog.ScenarioContext) {
 			}
 			_ = os.RemoveAll(w.root)
 		}
-		return ctx, err
+		return ctx, nil
 	})
 	world := func() *skillsWorld { return w }
 	initSkillsStoreWhen(sc, world)

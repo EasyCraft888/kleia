@@ -176,11 +176,11 @@ func initTasks(sc *godog.ScenarioContext) {
 		w, err = newTasksWorld()
 		return ctx, err
 	})
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if w != nil {
 			_ = os.RemoveAll(w.root)
 		}
-		return ctx, err
+		return ctx, nil
 	})
 
 	initTasksView(sc, func() *tasksWorld { return w })

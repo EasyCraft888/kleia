@@ -128,9 +128,9 @@ func initCosts(sc *godog.ScenarioContext) {
 		w.tracker, err = cost.NewTracker(store, w.current, cost.WithClock(func() time.Time { return w.now }))
 		return ctx, err
 	})
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		_ = w.store.Close()
-		return ctx, err
+		return ctx, nil
 	})
 
 	sc.Step(`^today is (\d{4}-\d{2}-\d{2})$`, func(day string) error {
