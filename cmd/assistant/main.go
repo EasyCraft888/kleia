@@ -96,7 +96,7 @@ func run() error {
 	// service. Every slog record, the Wails ones included, goes through the
 	// logs switch (ADR 0036).
 	incog := incognito.New(config.Current)
-	slog.SetDefault(slog.New(applog.NewHandler(slog.Default().Handler(), incog)))
+	applog.Install(os.Stderr, incog)
 
 	if err := os.MkdirAll(filepath.Dir(dirs.Database), 0o700); err != nil {
 		return fmt.Errorf("data directory: %w", err)

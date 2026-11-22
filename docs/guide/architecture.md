@@ -1365,7 +1365,10 @@ the record while incognito is on with `logs` in effect (the frozen switch,
 never the live settings). `cmd/assistant` installs it as slog's default as
 soon as the incognito instance exists and hands the same logger to the Wails
 application (`wails.NewDesktop`), so Wails system messages follow it too.
-On the frontend, `shared/logging` is the only writer to the console (ESLint
+`applog.Install` wraps a text handler on stderr, never
+`slog.Default().Handler()`: that built-in handler writes through the `log`
+package, which `slog.SetDefault` redirects back into the new default, and
+the first record would deadlock. On the frontend, `shared/logging` is the only writer to the console (ESLint
 `no-console`); `features/incognito/api` follows the `incognito:changed` event
 (and reads the state at startup) and silences it.
 
