@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strconv"
 
+	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
@@ -43,6 +44,9 @@ func Classify(err error) *errcode.Error {
 		return errcode.Wrap(errcode.ConversationNotFound, err)
 	case errors.Is(err, ports.ErrMemoryNotFound):
 		return errcode.Wrap(errcode.MemoryNotFound, err)
+	case errors.Is(err, ports.ErrEmbeddingUnavailable), errors.Is(err, ports.ErrEmbeddingUnauthorized),
+		errors.Is(err, ports.ErrEmbeddingRateLimited), errors.Is(err, ports.ErrEmbeddingMismatch):
+		return errcode.Wrap(embedder.Code(err), err)
 	}
 	slog.Error("unclassified error at the Wails boundary", "err", err)
 	return errcode.Wrap(errcode.Internal, err)

@@ -89,6 +89,7 @@ export default withMermaid(
               { text: '0011 – Structured tool results for views', link: '/adr/0011-structured-tool-results' },
               { text: '0012 – Handler raises the untrusted mark', link: '/adr/0012-handler-raises-untrusted-mark' },
               { text: '0013 – MCP client', link: '/adr/0013-mcp-client' },
+              { text: '0014 – Local semantic search', link: '/adr/0014-local-semantic-search' },
               { text: '0017 – Skills', link: '/adr/0017-skills' },
             ],
           },

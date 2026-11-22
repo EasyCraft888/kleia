@@ -19,6 +19,11 @@ type Dirs struct {
 	Plugins  string // plugins installés
 	Database string // base SQLite
 	Journal  string // journal des actions
+	// Knowledge is the semantic search index (knowledge.db), derived from
+	// the user's sources and rebuildable at will.
+	Knowledge string
+	// Models holds the downloaded embedding models.
+	Models string
 }
 
 // Default renvoie les emplacements sous os.UserConfigDir.
@@ -39,6 +44,9 @@ func In(root string) Dirs {
 		Plugins:  filepath.Join(root, "plugins"),
 		Database: filepath.Join(data, "kleia.db"),
 		Journal:  filepath.Join(data, "journal"),
+
+		Knowledge: filepath.Join(data, "knowledge.db"),
+		Models:    filepath.Join(data, "models"),
 	}
 }
 
@@ -50,5 +58,5 @@ func (d Dirs) ConfigFile() string {
 // Protected renvoie les emplacements interdits au module fichiers, quels que
 // soient les dossiers autorisés par l'utilisateur.
 func (d Dirs) Protected() []string {
-	return []string{d.Config, d.Data, d.Plugins, d.Database, d.Journal}
+	return []string{d.Config, d.Data, d.Plugins, d.Database, d.Journal, d.Knowledge, d.Models}
 }

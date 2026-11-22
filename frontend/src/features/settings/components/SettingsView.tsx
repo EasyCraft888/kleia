@@ -14,6 +14,7 @@ import { useSettings } from '../model/useSettings'
 import { BudgetSection } from './BudgetSection'
 import { FoldersSection } from './FoldersSection'
 import { GeneralSection } from './GeneralSection'
+import { KnowledgeSection } from './KnowledgeSection'
 import { McpSection } from './McpSection'
 import { ModulePage } from './ModulePage'
 import { NotificationsSection } from './NotificationsSection'
@@ -25,6 +26,7 @@ export const SECTIONS = [
   'providers',
   'permissions',
   'folders',
+  'knowledge',
   'notifications',
   'budget',
   'mcp',
@@ -99,6 +101,9 @@ export function SettingsView({ initialSection = 'general', renderModuleExtra, re
         content = (
           <FoldersSection folders={settings.allowedFolders ?? []} onSave={(f) => run(() => saveSettings.folders(f))} />
         )
+        break
+      case 'knowledge':
+        content = <KnowledgeSection />
         break
       case 'notifications':
         content = (

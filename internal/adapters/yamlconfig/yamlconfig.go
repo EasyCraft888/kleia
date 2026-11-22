@@ -350,6 +350,7 @@ type file struct {
 	Pricing        []priceFile           `yaml:"pricing,omitempty"`
 	Language       string                `yaml:"language,omitempty"`
 	MCP            *mcpFile              `yaml:"mcp,omitempty"`
+	Knowledge      *knowledgeFile        `yaml:"knowledge,omitempty"`
 }
 
 type providerFile struct {
@@ -507,6 +508,7 @@ func (f *file) validate() (ports.Settings, []string) {
 		out.Pricing = append(out.Pricing, ports.PriceRule{Provider: p.Provider, Model: p.Model, InputPerM: p.Input, OutputPerM: p.Output})
 	}
 	out.MCPServers, problems = f.MCP.servers(problems)
+	out.Knowledge, problems = f.Knowledge.knowledge(ids, problems)
 	switch f.Language {
 	case "", "en", "fr":
 		out.Language = f.Language

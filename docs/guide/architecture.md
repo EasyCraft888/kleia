@@ -20,7 +20,7 @@ flowchart LR
 
   subgraph coeur["Cœur"]
     domain["internal/domain<br/>agent · conversation · policy · summary"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · Embedder<br/>KnowledgeIndex"]
     noyau["internal/command · internal/registry<br/>noyau de sécurité"]
   end
 
@@ -244,6 +244,254 @@ restarts the changed servers only), and every status change emits
 `field`, `mcp.duplicate_server`, `mcp.unknown_server`,
 `mcp.missing_secret`, `settings.keychain_unavailable`).
 
+## Semantic search
+
+Epic E16 lets the assistant search the user's files by meaning
+([ADR 0014](../adr/0014-local-semantic-search.md)).
+
+`ports.Embedder` turns a batch of texts into vectors: `Embed(ctx, purpose,
+texts)` returns one vector per text, in order, and `Model()` names the model
+and the size of its vectors. The purpose (`EmbedDocument` or `EmbedQuery`)
+lets an embedder add the model's query or document prompt. Failures are
+the port's sentinels (`ErrEmbeddingUnavailable`, `ErrEmbeddingUnauthorized`,
+`ErrEmbeddingRateLimited`, `ErrEmbeddingMismatch`), tested with
+`errors.Is`. Vectors of two models are never compared: a change of model
+means a full reindex.
+
+`internal/ports/embeddertest` is the deterministic fake of the tests: a
+normalised bag of hashed words (lowercased, accents removed), so texts that
+share words are close and a search over fake vectors behaves like a crude
+semantic search.
+
+`ports.KnowledgeIndex` keeps the chunks of the indexed sources and their
+vectors. A source is a `KnowledgeRef` (kind `file` and an absolute path
+today; notes, emails and memories later) with the fingerprint of its
+content. `Upsert` replaces every chunk of a source in one transaction,
+`Forget` removes them, `Sources` lists them with their chunk counts, and
+`Search` returns the best chunks of a query (text and/or vector).
+
+`internal/adapters/sqlite` implements it in its own database,
+`appdirs.Dirs.Knowledge` (`knowledge.db` in the data folder), opened by
+`OpenKnowledge` with its own versioned migrations:
+
+- `knowledge_sources` and `knowledge_chunks` (text, position, model and
+  dimensions of the vector); `knowledge_fts`, an FTS5 index with the
+  tokenizer of the conversation search (`unicode61 remove_diacritics 2`);
+- `chunks_vec`, a sqlite-vec `vec0` table of `int8` vectors (quantised from
+  unit float32 vectors, `vec_quantize_int8(…, 'unit')`). Its size depends on
+  the model, so `SetModel` creates it: a new model empties the index and
+  returns `rebuild = true`. Vectors of another size are refused with
+  `ports.ErrKnowledgeModelMismatch`;
+- a search takes up to four times the limit (at least 20) from the vector
+  search and from BM25, then merges them with Reciprocal Rank Fusion
+  (k = 60). The keyword query is built from the words of the input, each one
+  quoted and joined with `OR`: the FTS5 syntax of the input is never
+  interpreted.
+
+The knowledge index and `appdirs.Dirs.Models` (the downloaded models) are
+protected zones.
+
+### Embedded llama-server
+
+`internal/adapters/llamaserver` runs the local embedding engine,
+`llama-server` from llama.cpp, pinned to build `b12620` (`Build`,
+`Releases`).
+
+- **Payload.** `task llama:fetch` (a dependency of `task build`) runs
+  `tools/fetchllama` for the target: it downloads the official CPU archive
+  (cached in the user's cache folder), checks its SHA-256, and `Pack` keeps
+  `llama-server`, its shared libraries (the `ggml-cpu-*` backends included,
+  loaded at run time) and the license. It writes
+  `payload/<goos>_<goarch>/runtime.tar.gz` and `manifest.json` (SHA-256 of
+  every file, symbolic links), ignored by git and embedded by the
+  `payload_<goos>_<goarch>.go` file of the target. A build without them
+  compiles: `Install` then returns `ErrRuntimeMissing`.
+- **Installation.** `Install(Payload(), dataDir/runtime)` extracts the
+  archive into `runtime/<build>/` through a temporary folder renamed once
+  every file matches the manifest; it runs before each start, so a modified
+  file is extracted again.
+- **Lifecycle.** `Server.Acquire` starts the server on the first request and
+  returns its `Endpoint`; the last `release` arms the idle delay
+  (`DefaultIdleTimeout`, one minute), after which the process stops. The
+  server listens on `127.0.0.1` on a free port, with `--offline`
+  `--embeddings` `--no-webui`; its random key goes through `LLAMA_API_KEY`,
+  never the command line, and it gets only a few variables of Kleia's
+  environment. Ready means `/health` answers 200 (503 while the model loads),
+  within `StartTimeout`. A process that exited is noticed on the next
+  `Acquire`, which starts a new one.
+- **No orphan.** On macOS and Linux the server runs under a supervisor:
+  Kleia's own executable re-run in supervisor mode (`RunSupervisorIfAsked`,
+  first call of `main`), which kills the server as soon as its parent
+  changes (Kleia is gone, crash included) and forwards a stop. Both are in
+  their own process group, killed together after a 5 s grace. On Windows the
+  server is put in a job object with `KILL_ON_JOB_CLOSE`.
+- **Tests** run `llamaservertest/fakeserver`, a fake with the same flags,
+  `/health` and `/v1/embeddings` (vectors of `embeddertest`), never the real
+  binary.
+- **Six targets.** `cmd/llamacheck` is the smallest program that embeds the
+  runtime, in pure Go: `task llama:targets` fetches the payload of each of
+  the six targets, cross-compiles llamacheck for it and checks the
+  executable embeds that payload (`fetchllama -verify`). On a real machine,
+  `llamacheck -models <dir>` downloads the pinned model, extracts the
+  runtime, starts the server and embeds two sentences; the tag `llamareal`
+  (`TestRealServer`, `KLEIA_TEST_MODEL`) does the same as a Go test. CI runs
+  the first in the `llama-targets` job and the others in `embedded-runtime`,
+  on every runner GitHub offers (Linux, macOS and Windows, x64 and arm64).
+
+#### Signing the embedded runtime (for E12)
+
+- **macOS.** The official binaries carry an ad-hoc signature, enough for
+  arm64. Kleia writes the extracted files itself, so they have no
+  quarantine attribute and Gatekeeper does not check them; the first start
+  of a newly extracted executable takes a few more seconds (a one-time scan).
+  The runtime is data inside Kleia's executable (a `tar.gz` in a Go
+  variable), not code of the bundle, so notarizing Kleia does not need it to
+  be signed. A hardened runtime does not limit a child process: library
+  validation applies to the libraries Kleia loads itself, not to the
+  server's. Nothing is required; signing the extracted files with Kleia's
+  Developer ID would only remove the one-time scan.
+- **Windows.** SmartScreen checks files that carry a Mark of the Web and are
+  opened from the shell; a file Kleia writes and starts carries none.
+  Antivirus software, however, may flag an unsigned executable written then
+  started by an application. E12-2 should sign `llama-server.exe` and its
+  DLLs with Kleia's certificate in the release pipeline, between
+  `fetchllama` and `Pack` (the manifest's SHA-256 is computed after the
+  signature), and test the result against Defender.
+- **Linux.** Nothing to sign.
+
+### Embedding model
+
+`internal/adapters/embedmodel` downloads the local model on first use.
+`embedmodel.Granite` pins it in the code: the Q8_0 GGUF of
+`granite-embedding-311m-multilingual-r2` at a fixed Hugging Face revision,
+its SHA-256 and size, 768 dimensions, no prefix.
+
+`Downloader.Ensure` returns the path of the model in `appdirs.Dirs.Models`:
+
+- a missing file is downloaded into `<file>.part`; a `.part` left by an
+  interruption is resumed with a `Range` request (a server that answers 200
+  instead restarts from the start), and progress (`Done`/`Total`) is
+  reported to the caller as bytes arrive;
+- the file is moved into place only once its SHA-256 matches; a mismatch
+  deletes it (`ErrCorrupted`), a network failure or a non-2xx status is
+  `ErrUnavailable`;
+- a file in place is checked once per `Downloader`; one that does not match
+  is deleted and downloaded again. A partial or corrupted file is never
+  used;
+- the download runs under its own context, shared by every caller of
+  `Ensure` for that file: each waits with its own `ctx` and returns when it
+  ends; the download stops only once every caller left, and the next
+  `Ensure` resumes it. A response that sends nothing for `DefaultIdleTimeout`
+  (60 s) fails with `ErrUnavailable`, and the next `Ensure` resumes from the
+  `.part`.
+
+Tests serve the file locally (`embedmodeltest`); the real download is the
+`@reseau` scenario.
+
+### Embedders
+
+`internal/adapters/embedder` implements `ports.Embedder` twice over one
+`Client` of the OpenAI-compatible `/v1/embeddings` endpoint: batches of 32
+texts, vectors put back in the order of their `index` and scaled to unit
+length (the index quantises unit vectors), a count or a size other than the
+model's failing with `ErrEmbeddingMismatch`, 401/403 →
+`ErrEmbeddingUnauthorized`, 429 → `ErrEmbeddingRateLimited`, anything else →
+`ErrEmbeddingUnavailable`.
+
+- `Local` is the default and needs no configuration: on the first `Embed`
+  it downloads the model (`embedmodel.Downloader`, progress reported), then
+  builds a `llamaserver.Server` on it (`--model`, a batch large enough for a
+  chunk, `--pooling` when the model says so) and adds the model's query or
+  document prompt. A build without the runtime fails with
+  `ErrRuntimeMissing`, a failed download with `ErrModelDownload`; both are
+  also `ErrEmbeddingUnavailable`. No lock is held across the download:
+  `Running` and `Close` do not wait for it, and `Close` ends the calls in
+  progress, after which `Embed` fails with `llamaserver.ErrClosed`.
+- `Provider` calls an `openai` provider of the settings (OpenAI,
+  OpenRouter, LM Studio, Ollama), its key read from `ports.Secrets` at each
+  request. Its model is named `<provider>/<model>`: the same model name on
+  two providers is two models for the index.
+- `Select(choice, providers, local, …)` returns the local embedder for the
+  zero `Choice`, else the provider it names (`settings.unknown_provider`
+  when it is gone).
+- `Code(err)` maps a failure to its code (`knowledge.runtime_missing`,
+  `knowledge.model_download_failed`, `knowledge.embedder_unauthorized`,
+  `knowledge.embedder_rate_limited`, `knowledge.embedder_unavailable`); the
+  Wails classification uses it.
+
+Real responses of `llama-server` (the same protocol as the providers, no
+billed request) are recorded in `testdata/recorded` and replayed.
+
+### Indexer
+
+The user's choices are `ports.Settings.Knowledge` (`knowledge` in the YAML
+file): `Sources` (absolute files and folders), `Embedder` (a provider, a
+model and its dimensions; zero is local) and `IdleSeconds`.
+
+`internal/modules/knowledge` runs the `Indexer`. A pass:
+
+1. gets the embedder of the settings (`Deps.Embedder`; a provider no longer
+   in the settings fails the pass instead of switching models) and calls
+   `SetModel`: a new model empties the index, so everything is embedded
+   again;
+2. lists the `.md`, `.markdown`, `.txt` and `.text` files of the sources
+   through a guard whose allowed roots are the sources and whose protected
+   zones are the application's (`fsguard`): Kleia's folders inside a source
+   are skipped, so are hidden folders, and a link cannot lead outside;
+3. forgets first every indexed file no longer listed (deleted, or in a
+   source the user removed), and a file that became too large or binary;
+4. embeds, in batches of 16 chunks, each file whose SHA-256 differs from the
+   fingerprint in the index, and stores it at once (`Upsert`): a pass
+   stopped by a restart resumes with the files left.
+
+`Chunk` keeps paragraphs together up to 1,200 characters, starts a chunk at
+each Markdown heading and cuts a longer paragraph at a space. Every change
+of `Progress` (`idle`, `indexing` with the current file, `failed` with an
+error code) is emitted as `knowledge:progress`; the model download as
+`knowledge:model`. `Start` runs a pass at once, then on `Trigger` (every
+change of the settings) or every five minutes. `Trigger` cancels the running
+pass, which read the old settings: a removed source is not read further and
+nothing more is sent to an embedder the user left; what the old embedder
+returns after the change is not stored, and the next pass starts at once. The composition root
+(`cmd/assistant/knowledge.go`) assembles the index, the local embedder, the
+guard's protected zones and the events, and stops the indexer before it
+closes the index.
+
+### knowledge.search
+
+`knowledge.NewSearch` is the `knowledge.search` tool (`query`, optional
+`limit` up to 20, default 5), wrapped by `Core.Wrap` and registered by the
+built-in catalog as the `knowledge` module, on by default. It embeds the
+query (`EmbedQuery`) with the embedder of the settings and searches the
+index by vector and keyword; if the query cannot be embedded, or the index
+is being rebuilt for another model, it searches by keyword only and says
+so. The model reads numbered passages under their file
+(`1. /path/file.md (passage 2)`); `Output.Data` is `knowledge.Results`
+(`query`, `results[]` with `kind`, `source`, `chunk`, `text`, `score`) for
+the result view. An empty index tells the model where the user adds sources.
+
+It is `ReadOnly` and `Untrusted`: the passages are file content anyone may
+have written, so a result taints the conversation and shows the
+contamination banner. `knowledge.Defaults()` makes it Automatic under the
+user's rules: it reads only what the user chose to index, like `files.read`.
+
+### Settings section
+
+`KnowledgeService` (`internal/adapters/wails`) is the "Semantic search"
+section of the settings: `Get` (the sources with their kind — folder, file
+or missing — and what the index holds of each, the embedder, the
+OpenAI-compatible providers and whether they are remote, the progress, the
+local model and whether the build embeds the engine), `Choose` (the native
+picker of files and folders, `Desktop.PickFilesAndFolders`), `AddSources`,
+`RemoveSource` and `SetEmbedder`. Each change is saved to the configuration
+file and asks the indexer for a pass. Its refusals are codes:
+`knowledge.invalid_source` (`path`), `knowledge.invalid_embedder` (per
+field), `settings.unknown_provider`.
+
+The section of the interface (`features/settings`, `KnowledgeSection`)
+follows the `knowledge:progress` and `knowledge:model` events, warns when
+the chosen provider is remote, and asks to confirm a change of engine, which
+reindexes everything.
 ## Skills
 
 A skill is a folder of instructions and text resources the assistant loads

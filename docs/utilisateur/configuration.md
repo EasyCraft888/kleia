@@ -158,3 +158,22 @@ system; to choose another one, set it in the file:
 ```yaml
 language: fr   # or en; remove the line to follow the system
 ```
+
+## Semantic search
+
+The `knowledge` section lists what Kleia indexes for the search by meaning,
+and which engine computes the embeddings. Nothing is indexed until you add a
+source.
+
+```yaml
+knowledge:
+  sources: [/Users/me/Notes, /Users/me/plan.md]  # absolute paths, files or folders
+  # No embedder: the local engine, on this computer (the default).
+  embedder: {provider: openai, model: text-embedding-3-small, dimensions: 1536}
+  idle_seconds: 60  # the local engine stops after this delay without request
+```
+
+Only text and Markdown files are indexed (`.md`, `.markdown`, `.txt`,
+`.text`, up to 2 MB); hidden folders and Kleia's own folders are skipped. A
+provider receives the content of the indexed files. Changing the embedder
+indexes everything again.

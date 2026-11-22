@@ -1,0 +1,86 @@
+# language: en
+@E16-8
+Feature: Semantic search in the settings
+  The "Semantic search" section lists the indexed files and folders with
+  their state, adds some with the native picker and removes them. It shows
+  the indexing progress and the download of the search model. The user
+  chooses the local engine (the default) or a configured provider; a remote
+  provider warns that the indexed content leaves the computer, and changing
+  the engine announces a full reindex before it is confirmed.
+
+  Background:
+    Given the indexed sources:
+      | path                 | kind    | files | chunks |
+      | /Users/me/Notes      | folder  | 12    | 48     |
+      | /Users/me/plan.md    | file    | 1     | 3      |
+      | /Users/me/Old        | missing | 0     | 0      |
+      | /Users/me/memo.txt   | file    | 1     | 1      |
+    And the configured providers "openai" (remote) and "lmstudio" (local)
+
+  Scenario: the sources are listed with their state
+    When I open the section "Semantic search"
+    Then the source "/Users/me/Notes" shows "12 files, 48 passages"
+    And the source "/Users/me/plan.md" shows "1 file, 3 passages"
+    And the source "/Users/me/Old" shows "Not found"
+    And the source "/Users/me/memo.txt" shows "1 file, 1 passage"
+
+  Scenario: add files and folders with the native picker
+    Given the picker returns "/Users/me/Projects" and "/Users/me/todo.txt"
+    When I open the section "Semantic search"
+    And I click "Add files or folders"
+    Then the sources "/Users/me/Projects" and "/Users/me/todo.txt" are added
+
+  Scenario: remove a source
+    When I open the section "Semantic search"
+    And I click "Remove /Users/me/Old"
+    Then the source "/Users/me/Old" is removed
+
+  Scenario: the indexing progress is shown as it changes
+    When I open the section "Semantic search"
+    And the indexer reports 3 of 13 files, now on "/Users/me/Notes/budget.md"
+    Then the section shows "Indexing: 3 of 13 files."
+    And the section shows "Now: /Users/me/Notes/budget.md"
+
+  Scenario: a failed indexing shows the translated error
+    When I open the section "Semantic search"
+    And the indexer fails with the code "knowledge.embedder_unauthorized"
+    Then the section shows "Indexing stopped."
+    And the section shows "The embedding provider refused the API key."
+
+  Scenario: the model download is visible with its progress
+    When I open the section "Semantic search"
+    Then the section shows "The search model (347 MB) is downloaded on first use."
+    When the model download reaches 173500000 of 347000000 bytes
+    Then the section shows "Downloading the search model: 50 % of 347 MB."
+
+  Scenario: a failed model download does not stay on screen
+    When I open the section "Semantic search"
+    And the model download reaches 138800000 of 347000000 bytes
+    And the indexer fails with the code "knowledge.embedder_unavailable"
+    Then the section shows "Indexing stopped."
+    And the section no longer shows the model download
+
+  Scenario: choosing a remote provider warns, and changing the engine announces a full reindex
+    When I open the section "Semantic search"
+    And I choose "With a provider"
+    And I choose the provider "openai", the model "text-embedding-3-small" and the size 1536
+    Then the section shows "The content of your indexed files is sent to openai."
+    When I click "Change the engine"
+    Then the dialog "Index everything again?" asks for a confirmation
+    And the embedder is not saved yet
+    When I click "Change and reindex"
+    Then the embedder "openai" / "text-embedding-3-small" / 1536 is saved
+
+  Scenario: a local provider does not warn
+    When I open the section "Semantic search"
+    And I choose "With a provider"
+    And I choose the provider "lmstudio", the model "nomic-embed-text" and the size 768
+    Then the section does not warn that content leaves the computer
+
+  Scenario: going back to the local engine is confirmed too
+    Given the embedder is "openai" / "text-embedding-3-small" / 1536
+    When I open the section "Semantic search"
+    And I choose "On this computer (recommended)"
+    And I click "Change the engine"
+    And I click "Change and reindex"
+    Then the embedder "" / "" / 0 is saved

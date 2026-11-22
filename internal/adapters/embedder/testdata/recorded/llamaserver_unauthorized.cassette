@@ -1,0 +1,3 @@
+HTTP 401 application/json
+
+{"error":{"message":"Invalid API Key","type":"authentication_error","code":401}}

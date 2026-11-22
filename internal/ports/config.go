@@ -31,6 +31,9 @@ type Settings struct {
 	Language string
 	// MCPServers are the MCP servers the user declared, in their order.
 	MCPServers []MCPServerConfig
+	// Knowledge is the semantic search: what is indexed, and by which
+	// embedder (E16).
+	Knowledge KnowledgeSettings
 	// SafeMode indique une configuration de secours : le fichier était
 	// invalide, rien n'est activé et tout est à confirmer.
 	SafeMode bool
@@ -67,6 +70,7 @@ func (s Settings) Clone() Settings {
 		out.Budget = &b
 	}
 	out.Pricing = append([]PriceRule(nil), s.Pricing...)
+	out.Knowledge.Sources = append([]string(nil), s.Knowledge.Sources...)
 	out.MCPServers = nil
 	for _, m := range s.MCPServers {
 		out.MCPServers = append(out.MCPServers, m.Clone())
@@ -150,3 +154,26 @@ type ConfigChange struct {
 	Diff     string   // différences du fichier, à montrer à l'utilisateur
 	Problems []string // fichier modifié invalide : la modification ne peut pas être appliquée
 }
+
+// KnowledgeSettings is the semantic search of the user (E16). Nothing is
+// indexed but the sources the user chose.
+type KnowledgeSettings struct {
+	// Sources are the absolute paths of the files and folders to index.
+	Sources []string
+	// Embedder is the chosen embedder; the zero value is the local one.
+	Embedder KnowledgeEmbedder
+	// IdleSeconds is the idle delay of the local engine; zero is the
+	// default (one minute).
+	IdleSeconds int
+}
+
+// KnowledgeEmbedder is the embedder of the semantic search: an embedding
+// model of a provider of the settings, or, with no provider, the local one.
+type KnowledgeEmbedder struct {
+	Provider   string
+	Model      string
+	Dimensions int
+}
+
+// Local tells whether the local embedder is chosen.
+func (e KnowledgeEmbedder) Local() bool { return e.Provider == "" }

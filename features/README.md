@@ -19,6 +19,7 @@ are still in French (`# language: fr`) until epic E14 translates them.
 | `files/` | files module: search, read, create, move, delete, allowed folders, files view (result data, preview) |
 | `tasks/` | tasks module: add, list, edit, complete, delete, the hand-editable task file, tasks view (direct actions, change notification) |
 | `notes/` | notes module: create, read, edit, search and list Markdown notes, one hand-editable file per note, notes view (direct actions, conflicts, change notification) |
+| `knowledge/` | semantic search: the embedder port, the knowledge index (hybrid search, model change, forgetting a source), the embedded llama-server runtime (extraction, on-demand start, idle stop, restart, no orphan), the model download (pinned, resumed, checked), the local and provider embedders, the background indexer, the knowledge.search tool, the settings service, the six-target builds |
 | `skills/` | skills (ADR 0017): store and format, index and loading, security and provenance, budget |
 | `mcp/` | MCP client: discovery of a server's tools, calls through the Command, crash and restart, list changes, cancellation, secrets of the servers |
 

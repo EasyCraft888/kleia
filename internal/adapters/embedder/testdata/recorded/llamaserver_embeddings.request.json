@@ -1,0 +1,10 @@
+POST /v1/embeddings
+{
+  "model": "granite-embedding-311m-multilingual-r2-q8_0",
+  "input": [
+    "Le comité se réunit lundi pour le budget",
+    "The committee meets on Monday about the budget",
+    "Recette de la tarte aux pommes"
+  ],
+  "encoding_format": "float"
+}

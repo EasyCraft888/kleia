@@ -14,6 +14,7 @@ import (
 
 	"github.com/easycraft/kleia"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
+	"github.com/easycraft/kleia/internal/adapters/llamaserver"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/notesfs"
 	"github.com/easycraft/kleia/internal/adapters/skillfs"
@@ -29,6 +30,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/files"
+	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/modules/memory"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/notes"
@@ -50,6 +52,9 @@ const systemPrompt = "You are Kleia, an executive assistant running on the user'
 const webSearchTimeout = 30 * time.Second
 
 func main() {
+	// Kleia's executable doubles as the supervisor of the embedded
+	// llama-server: it never returns in that mode.
+	llamaserver.RunSupervisorIfAsked()
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
@@ -163,9 +168,22 @@ func run() error {
 	}
 
 	secrets := keyring.New()
+	// Semantic search (E16): the indexer runs in the background until Kleia
+	// stops; a change of the settings asks for a pass at once.
+	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, desktop.EmitData)
+	if err != nil {
+		return err
+	}
+	knowledgeCtx, stopKnowledge := context.WithCancel(ctx)
+	defer func() {
+		stopKnowledge() // the pass in flight stops before the index closes
+		semantic.Close()
+	}()
+	semantic.indexer.Start(knowledgeCtx)
+
 	// Built-in modules: their tools are wrapped once, and registered while
 	// the user's settings enable the module.
-	modules, err := builtinModules(core, tools, secrets, store)
+	modules, err := builtinModules(core, tools, secrets, store, semantic.search())
 	if err != nil {
 		return err
 	}
@@ -213,6 +231,8 @@ func run() error {
 		Notes: wails.NewNotesService(noteStore, notesChanged),
 		// The MCP servers section: a change starts or stops the server at once.
 		MCP: wails.NewMCPService(config, secrets, mcpServers),
+		// The semantic search section: each change saves and starts a pass.
+		Knowledge: semantic.service(config, desktop.PickFilesAndFolders),
 		// The Skills section: direct actions of the user on the skills folder.
 		Skills:        wails.NewSkillsService(skillStore),
 		Approvals:     approvals,
@@ -230,13 +250,14 @@ func run() error {
 		// The settings are the only way to change the permissions and the
 		// modules; a change applies to the security core and the registry at
 		// once, from the next message.
-		Settings: wails.NewSettingsService(config, secrets, func(s ports.Settings) {
+		Settings: wails.NewSettingsService(config, semantic.watchKeys(secrets), func(s ports.Settings) {
 			if p, err := corePolicy(s.Permissions); err == nil {
 				core.SetPolicy(p)
 			}
 			if err := modules.Apply(s); err != nil {
 				log.Printf("modules: %v", err)
 			}
+			semantic.settingsSaved(s)
 		}, modules),
 	})
 	if err := desktop.Run(); err != nil {
@@ -252,7 +273,9 @@ func (x manifestOf) Manifest() module.Manifest { return x.m }
 
 // builtinModules wraps the tools of the built-in modules with the security
 // core, in a catalog that registers them in tools.
-func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.Secrets, memories ports.MemoryStore) (*builtin.Catalog, error) {
+func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.Secrets, memories ports.MemoryStore,
+	knowledgeSearch command.Handler,
+) (*builtin.Catalog, error) {
 	provider, err := tavily.New(secrets, tavily.Config{
 		APIKey:     module.SecretRef(websearch.ID, websearch.APIKeyPointer),
 		HTTPClient: &http.Client{Timeout: webSearchTimeout},
@@ -272,9 +295,14 @@ func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.
 		}
 		remember = append(remember, cmd)
 	}
+	semantic, err := core.Wrap(knowledgeSearch)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", knowledge.SearchName, err)
+	}
 	return builtin.New(tools,
 		builtin.Module{Manifest: websearch.Manifest(), Commands: []*command.Command{search}},
 		builtin.Module{Manifest: memory.Manifest(), Commands: remember},
+		builtin.Module{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
 	), nil
 }
 
@@ -320,8 +348,9 @@ func registerTools(core *command.Core, tools *registry.Registry, handlers []comm
 // tainted conversation, a memory save still asks, ADR 0005); in the allowed
 // folders, reading, creating and moving run on their own while deleting asks
 // the user (files.Defaults); every task and note tool runs on its own
-// (todo.Defaults, notes.Defaults), and so does loading a skill
-// (skills.Defaults).
+// (todo.Defaults, notes.Defaults), and so do the knowledge search
+// (knowledge.Defaults: read-only, its result still taints the conversation)
+// and loading a skill (skills.Defaults).
 func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 	defaults := append([]ports.PermissionRule{
 		{Pattern: askuser.Name, Level: ports.LevelAuto},
@@ -330,6 +359,7 @@ func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 	}, files.Defaults()...)
 	defaults = append(defaults, todo.Defaults()...)
 	defaults = append(defaults, notes.Defaults()...)
+	defaults = append(defaults, knowledge.Defaults()...)
 	defaults = append(defaults, skills.Defaults()...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {

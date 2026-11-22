@@ -85,6 +85,15 @@
       "unknown_server": "The server “{{id}}” no longer exists.",
       "missing_secret": "The secret “{{name}}” has no value."
     },
+    "knowledge": {
+      "runtime_missing": "This build of Kleia has no local search engine. Choose a provider for the embeddings, or use an official build.",
+      "model_download_failed": "The search model could not be downloaded. Check your connection and try again.",
+      "embedder_unavailable": "The embedding engine is not answering. Try again in a moment.",
+      "embedder_unauthorized": "The embedding provider refused the API key.",
+      "embedder_rate_limited": "The embedding provider's rate limit is reached. Try again later.",
+      "invalid_source": "“{{path}}” is not a full path to a file or folder.",
+      "invalid_embedder": "Give the model of the provider and the size of its vectors."
+    },
     "skills": {
       "not_found": "The skill “{{name}}” no longer exists.",
       "duplicate": "A skill is already named “{{name}}”.",
@@ -316,6 +325,7 @@
       "budget": "Budget",
       "modules": "Modules and plugins",
       "mcp": "MCP servers",
+      "knowledge": "Semantic search",
       "skills": "Skills"
     },
     "general": {
@@ -449,6 +459,48 @@
         "failed": "Failed",
         "crashed": "Stopped"
       }
+    },
+    "knowledge": {
+      "description": "Kleia indexes the files and folders you choose here, so the assistant can search them by meaning, not only by keyword. Only text and Markdown files are read; nothing else is indexed.",
+      "sources": "Indexed files and folders",
+      "empty": "Nothing is indexed yet.",
+      "add": "Add files or folders",
+      "remove": "Remove {{path}}",
+      "missing": "Not found",
+      "indexed": "{{files}}, {{passages}}",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files",
+      "passages_one": "{{count}} passage",
+      "passages_other": "{{count}} passages",
+      "status": "Indexing",
+      "progress": {
+        "idle": "Up to date: {{done}} of {{files}} files.",
+        "indexing": "Indexing: {{done}} of {{files}} files.",
+        "current": "Now: {{path}}",
+        "failed": "Indexing stopped."
+      },
+      "model": {
+        "present": "Search model downloaded ({{size}} MB).",
+        "absent": "The search model ({{size}} MB) is downloaded on first use.",
+        "downloading": "Downloading the search model: {{percent}} % of {{total}} MB.",
+        "noRuntime": "This build of Kleia has no local search engine: choose a provider below."
+      },
+      "embedder": {
+        "title": "Embedding engine",
+        "local": "On this computer (recommended)",
+        "localHint": "Nothing leaves your computer.",
+        "provider": "With a provider",
+        "noProvider": "No compatible provider: add OpenAI, OpenRouter, LM Studio or Ollama in Model providers.",
+        "providerLabel": "Provider",
+        "model": "Model",
+        "dimensions": "Vector size",
+        "remote": "The content of your indexed files is sent to {{provider}}.",
+        "save": "Change the engine",
+        "confirmTitle": "Index everything again?",
+        "confirmDescription": "Vectors of two engines cannot be compared: every indexed file is embedded again with the new engine. Searches find less until it is done.",
+        "confirm": "Change and reindex",
+        "cancel": "Cancel"
+      }
     }
   },
   "modules": {
@@ -460,6 +512,9 @@
     },
     "memory": {
       "name": "Memory"
+    },
+    "knowledge": {
+      "name": "Semantic search"
     }
   },
   "form": {

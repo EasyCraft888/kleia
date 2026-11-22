@@ -60,6 +60,15 @@ func initScenario(sc *godog.ScenarioContext) {
 	initTasks(sc)
 	initMCP(sc)
 	initNotes(sc)
+	initEmbedder(sc)
+	initKnowledgeIndex(sc)
+	initRuntime(sc)
+	initModel(sc)
+	initEmbedders(sc)
+	initIndexer(sc)
+	initKnowledgeSearch(sc)
+	initKnowledgeSettings(sc)
+	initTargets(sc)
 	initSkillsStore(sc)
 }
 

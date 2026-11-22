@@ -1,0 +1,8 @@
+POST /v1/embeddings
+{
+  "model": "no-such-embedding-model",
+  "input": [
+    "The committee meets on Monday about the budget"
+  ],
+  "encoding_format": "float"
+}
