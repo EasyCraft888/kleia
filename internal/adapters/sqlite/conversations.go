@@ -242,8 +242,23 @@ func (s *Store) Delete(ctx context.Context, id ports.ConversationID) ([]string, 
 	return orphans, nil
 }
 
-func queryStrings(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, query, args...)
+// AttachmentIDs returns the distinct ids of the attachments the saved
+// messages reference.
+func (s *Store) AttachmentIDs(ctx context.Context) ([]string, error) {
+	ids, err := queryStrings(ctx, s.db, attachmentIDs+`1`)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite : attachments : %w", err)
+	}
+	return ids, nil
+}
+
+// querier is a *sql.DB or a *sql.Tx.
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func queryStrings(ctx context.Context, q querier, query string, args ...any) ([]string, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query: %w", err)
 	}

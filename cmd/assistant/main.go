@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia"
+	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/notesfs"
@@ -22,6 +23,7 @@ import (
 	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
@@ -76,7 +78,25 @@ func run() error {
 	}
 	defer func() { _ = store.Close() }()
 
-	desktop, err := wails.NewDesktop(kleia.Frontend)
+	// Attachments (E17): the bytes in a content-addressed store, held from
+	// their registration to the save of their message (ADR 0014). At
+	// startup, the blobs no message references are swept; at quit, those
+	// registered and never sent are deleted.
+	blobs := attachmentfs.New(dirs.Attachments)
+	attachments := attachment.NewKeeper(store, blobs, func() ports.AttachmentLimits { return config.Current().Attachments })
+	if err := attachments.Sweep(ctx, time.Now(), attachment.SweepGrace); err != nil {
+		log.Printf("attachments sweep: %v", err)
+	}
+
+	desktop, err := wails.NewDesktop(kleia.Frontend, wails.DesktopOptions{
+		// The WebView reads attachment bytes only through this handler, by id.
+		Attachments: wails.AttachmentHandler(blobs),
+		OnShutdown: func() {
+			if err := attachments.Discard(context.WithoutCancel(ctx)); err != nil {
+				log.Printf("attachments: %v", err)
+			}
+		},
+	})
 	if err != nil {
 		return fmt.Errorf("window: %w", err)
 	}
@@ -176,6 +196,9 @@ func run() error {
 		Tools:  tools,
 		Sink:   desktop.AgentSink(),
 		System: systemPrompt,
+		// The attachments of a message, resolved for the model by the agent.
+		Attachments: attachments,
+		Blobs:       blobs,
 		Changed: func(ports.ConversationID) {
 			desktop.Emit(wails.ConversationsChangedEvent)
 		},
@@ -187,7 +210,7 @@ func run() error {
 	desktop.Bind(wails.Services{
 		Preferences:   wails.NewPreferencesService(config),
 		Conversations: wails.NewConversationService(store, desktop.Emit),
-		Chat:          wails.NewChatService(sessions, store, config.Current),
+		Chat:          wails.NewChatService(sessions, store, attachments, dirs.Protected(), config.Current),
 		Models:        wails.NewModelService(sessions, models, tracker, config.Current),
 		Costs:         wails.NewCostService(tracker, store, config.Current),
 		// The preview of a file the user clicks: same folder rules as the

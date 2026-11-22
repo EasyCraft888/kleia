@@ -38,6 +38,7 @@ func (s *memStore) SetPinned(context.Context, ports.ConversationID, bool) error 
 func (s *memStore) Delete(context.Context, ports.ConversationID) ([]string, error) {
 	return nil, nil
 }
+func (s *memStore) AttachmentIDs(context.Context) ([]string, error) { return nil, nil }
 
 type models struct {
 	llm ports.LLM

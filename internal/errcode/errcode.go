@@ -138,9 +138,13 @@ const (
 	AttachmentUnsupportedType Code = "attachment.unsupported_type"
 	// AttachmentNotFound: the attachment {id} is no longer stored.
 	AttachmentNotFound Code = "attachment.not_found"
-	// AttachmentUnresolved: the attachment {name} cannot be given to the
-	// model yet; nothing was sent.
-	AttachmentUnresolved Code = "attachment.unresolved"
+	// AttachmentKindNotSupported: Kleia cannot give the model an attachment
+	// of kind {kind} yet (the file {name}); nothing was sent.
+	AttachmentKindNotSupported Code = "attachment.kind_not_supported"
+	// AttachmentIsDirectory: {name} is a folder, not a file.
+	AttachmentIsDirectory Code = "attachment.is_directory"
+	// AttachmentUnreadable: the file {name} cannot be read.
+	AttachmentUnreadable Code = "attachment.unreadable"
 	// AttachmentUnsupportedByModel: the model {model} cannot read an
 	// attachment of kind {kind} (image…); the message was not sent.
 	AttachmentUnsupportedByModel Code = "attachment.unsupported_by_model"
@@ -149,6 +153,10 @@ const (
 	// earlier images ({names}, comma-separated file names) reach it as their
 	// file name only.
 	AttachmentImagesOmitted Code = "attachment.images_omitted"
+	// AttachmentMissingOmitted is a notice, not a failure: the bytes of
+	// earlier attachments ({names}, comma-separated file names) are no
+	// longer stored; the model is told they are no longer available.
+	AttachmentMissingOmitted Code = "attachment.missing_omitted"
 )
 
 // Catalogue returns every code, sorted.
@@ -165,7 +173,8 @@ func Catalogue() []Code {
 		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
 		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret,
 		AttachmentTooLarge, AttachmentTooMany, AttachmentMessageTooLarge, AttachmentUnsupportedType,
-		AttachmentNotFound, AttachmentUnresolved, AttachmentUnsupportedByModel, AttachmentImagesOmitted,
+		AttachmentNotFound, AttachmentKindNotSupported, AttachmentIsDirectory, AttachmentUnreadable,
+		AttachmentUnsupportedByModel, AttachmentImagesOmitted, AttachmentMissingOmitted,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

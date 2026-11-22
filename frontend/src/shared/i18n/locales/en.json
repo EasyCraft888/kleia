@@ -91,9 +91,12 @@
       "message_too_large": "The attachments of this message are too large together (limit: {{limit}} bytes).",
       "unsupported_type": "“{{name}}” cannot be attached: Kleia does not read this kind of file.",
       "not_found": "This attachment is no longer stored.",
-      "unresolved": "“{{name}}” cannot be sent to the model yet. Nothing was sent.",
+      "kind_not_supported": "Kleia can’t give “{{name}}” to the model yet ({{kind}} files). Remove it to send the message. Nothing was sent.",
+      "is_directory": "“{{name}}” is a folder: attach the files it holds instead.",
+      "unreadable": "“{{name}}” can’t be read. Check that the file still exists and that Kleia may open it.",
       "unsupported_by_model": "{{model}} can’t read this attachment ({{kind}}). Choose a model that reads it, or remove it. Nothing was sent.",
-      "images_omitted": "{{model}} can’t read images: the earlier images of this conversation reach it as their file name only."
+      "images_omitted": "{{model}} can’t read images: the earlier images of this conversation reach it as their file name only.",
+      "missing_omitted": "Some earlier attachments of this conversation are no longer stored ({{names}}): the model is told they are no longer available."
     }
   },
   "shell": {

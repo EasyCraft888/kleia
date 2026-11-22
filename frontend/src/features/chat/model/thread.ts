@@ -1,4 +1,4 @@
-import type { AgentEvent, ChatState } from '../api/chat'
+import type { AgentEvent, AttachmentInfo, ChatState } from '../api/chat'
 
 /** Status of a tool call as the interface shows it (E7-4). */
 export type ToolStatus = 'running' | 'awaiting' | 'success' | 'refused' | 'error'
@@ -29,6 +29,18 @@ export interface CallUsage {
   local: boolean
 }
 
+/** Kind of an attachment (ADR 0014). */
+export type AttachmentKind = 'image' | 'text' | 'pdf' | 'office' | 'audio' | 'video'
+
+/** An attachment of a user turn: metadata only; its bytes come from `attachmentUrl(id)` (E17-2). */
+export interface Attachment {
+  id: string
+  name: string
+  mediaType: string
+  size: number
+  kind: AttachmentKind
+}
+
 export interface Turn {
   role: 'user' | 'assistant'
   text: string
@@ -36,6 +48,8 @@ export interface Turn {
   toolCalls: ToolCall[]
   /** Model calls of an assistant turn (E7-14); absent for older messages. */
   usage?: CallUsage[]
+  /** Attachments of a user turn, in the order the user attached them; absent when none. */
+  attachments?: Attachment[]
 }
 
 export interface ThreadError {
@@ -106,9 +120,20 @@ export function fromState(state: ChatState): Thread {
       if (m.usage != null && m.usage.length > 0) {
         turn.usage = m.usage.map((u) => ({ ...u }))
       }
+      if (m.attachments != null && m.attachments.length > 0) {
+        turn.attachments = m.attachments.map(toAttachment)
+      }
       return turn
     }),
   }
+}
+
+const KINDS: readonly AttachmentKind[] = ['image', 'text', 'pdf', 'office', 'audio', 'video']
+
+function toAttachment(a: AttachmentInfo): Attachment {
+  // An unknown kind (a newer backend) shows as a plain file.
+  const kind = KINDS.find((k) => k === a.kind) ?? 'text'
+  return { id: a.id, name: a.name, mediaType: a.mediaType, size: a.size, kind }
 }
 
 function params(raw: Record<string, string | undefined> | null | undefined): Record<string, string> {
@@ -130,14 +155,18 @@ function withoutError(thread: Thread): Omit<Thread, 'error'> {
   return rest
 }
 
-/** Adds the user's message and an empty assistant turn, before the answer. */
-export function sent(thread: Thread, text: string, at: Date): Thread {
+/** Adds the user's message, with its attachments, and an empty assistant turn, before the answer. */
+export function sent(thread: Thread, text: string, at: Date, attachments: Attachment[] = []): Thread {
   // The notice was told: the next message clears it.
   const rest: Omit<Thread, 'error'> = { ...withoutError(thread), running: true }
   delete rest.notice
+  const user: Turn = { role: 'user', text, at, toolCalls: [] }
+  if (attachments.length > 0) {
+    user.attachments = attachments
+  }
   return {
     ...rest,
-    turns: [...thread.turns, { role: 'user', text, at, toolCalls: [] }, { role: 'assistant', text: '', toolCalls: [] }],
+    turns: [...thread.turns, user, { role: 'assistant', text: '', toolCalls: [] }],
   }
 }
 

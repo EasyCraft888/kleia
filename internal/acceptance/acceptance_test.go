@@ -62,6 +62,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initNotes(sc)
 	initAttachments(sc)
 	initCapabilities(sc)
+	initSend(sc)
 }
 
 func TestFeatures(t *testing.T) {

@@ -8,8 +8,14 @@ import (
 )
 
 // UserMessage crée un message de l'utilisateur, suivi de ses pièces jointes.
+// A message holding attachments may have no text (or only spaces): it then
+// has no text part (providers refuse an empty one).
 func UserMessage(text string, attachments ...ports.Part) ports.Message {
-	parts := append([]ports.Part{ports.TextPart{Text: text}}, attachments...)
+	parts := make([]ports.Part, 0, 1+len(attachments))
+	if strings.TrimSpace(text) != "" || len(attachments) == 0 {
+		parts = append(parts, ports.TextPart{Text: text})
+	}
+	parts = append(parts, attachments...)
 	return ports.Message{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: parts}
 }
 

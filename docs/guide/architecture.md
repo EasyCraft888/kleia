@@ -228,16 +228,72 @@ the first entry, stored, and one of the three known types. The limits are
 `attachment.message_too_large`, with the size and the limit in bytes; a
 content of no known kind is `attachment.unsupported_type`.
 
-`DeleteConversation` deletes the conversation through
-`ConversationStore.Delete`, which returns, in the same transaction, the
-attachment ids no remaining message references; their blobs are then
-deleted. Between `Put` and the `Save` of the message, a blob is referenced
-by nothing: a deletion in that window can remove it. E17-2 closes it with a
-domain-level lock over add→save and delete→removal, and a startup sweep of
-unreferenced blobs (`AttachmentStore.List`) with a grace period. Until the agent turns an attachment into what the model reads, a
-request holding one is refused before the model is called
-(`attachment.unresolved`): a provider adapter never receives an
+`attachment.Keeper` is the only path that stores or deletes blobs, under
+one lock. `Register` checks and stores the files of one registration
+(`Add`) and holds them in memory; `Claim` returns the held parts of a
+message, in the order of the ids, checked with `CheckMessage`; `Release`
+ends it once the message is saved (the registrations are spent) or refused
+(they stay, for another try). `DeleteConversation` deletes the conversation
+through `ConversationStore.Delete`, which returns, in the same transaction,
+the attachment ids no remaining message references, and deletes those
+blobs but the held ones: a blob registered for, or being saved in, another
+message is never removed. `Discard`, at quit, deletes the blobs registered
+and never sent that no message references
+(`ConversationStore.AttachmentIDs`). `Sweep`, at startup, deletes the
+stored blobs (`AttachmentStore.List`, with their stored time) that no
+message references, once older than `attachment.SweepGrace` (1 h): a crash
+between the store and the save leaves nothing behind.
+
+### Sending attachments
+
+`ChatService` (Wails) registers attachments before the message is sent:
+`AttachPaths(paths)` for the files picked in the native dialog or dropped.
+The user chose the paths, so the allowed folders of the files module do not
+apply, but Kleia's protected zones do (`fsguard.OutsideProtected`,
+`files.protected_zone`). The count and the total size are checked from
+`Stat` before any file is read; each file is then opened once, checked on
+its handle (a regular file within the per-file limit) and read through a
+reader bounded by that limit. A folder is `attachment.is_directory`; a file
+that cannot be read, or is not a regular file (a FIFO is never opened),
+`attachment.unreadable`; all with `name`. And
+`AttachBytes(name, mediaType, data)` for a paste (the declared type only
+names unnamed bytes, `pasted.png`; the content decides). Both return
+`AttachmentInfo` (`id`, `name`, `mediaType`, `size`, `kind`).
+`Send(id, text, attachments)` takes the ids in the order the user attached
+them; the text may be empty (or only spaces: the message then has no text
+part) when there is one attachment at least.
+`session.Manager.Start(ctx, id, text, ids...)` claims them from
+`session.Deps.Attachments` (the Keeper) before taking its own lock, and
+gives them back if the conversation is busy; titles a conversation whose first
+message has no text after its first attachment, and releases them after
+the save. The user message stays `OriginUser`: an attachment never taints
+the conversation.
+
+The agent (`agent.WithBlobs`, the attachment store) checks a new message's
+parts against the model on their metadata first
+(`attachment.unsupported_by_model`), then resolves them before adding it,
+and resolves the whole history before each model call, in a copy of the
+messages: an image `AttachmentPart` becomes an `ImagePart` with its bytes;
+any other kind fails with `attachment.kind_not_supported` (`kind`, `name`)
+until E17-9 to E17-11 give each kind its mapping; a missing blob of the new
+message fails with `attachment.not_found` (`id`). An earlier attachment whose
+blob is gone becomes, in the request only, the placeholder
+`[attachment: <name> — no longer available]` (`agent.Missing`), and the
+agent emits one `agent.Notice` per Send with the code
+`attachment.missing_omitted` (`names`). A provider adapter never receives an
 `AttachmentPart`, and an attachment is never dropped silently.
+
+`ChatMessage.attachments` carries the metadata of a user turn's attachments,
+so `Open` shows them in a reopened conversation (`Turn.attachments` in the
+frontend). Their bytes reach the WebView only through Kleia's asset handler
+(`wails.AttachmentHandler`, mounted by `wails.AssetMiddleware` in the Wails
+asset server, in-process, no network listener):
+`GET /attachments/<id>[?name=<file name>]` serves a stored blob with the
+media type detected from its bytes, `Content-Disposition: inline;
+filename*=UTF-8''<name>`, `X-Content-Type-Options: nosniff`, and, for
+anything but an image, `Content-Security-Policy: default-src 'none';
+sandbox`. Anything but a well-formed id of a stored blob is a 404; an id is
+never a path.
 
 ### What the model reads natively
 
@@ -267,7 +323,7 @@ decides when a PDF goes native). Before a new message is added, the agent
 checks its parts (an `ImagePart` or an image `AttachmentPart`) against the
 model: one it cannot read refuses the message with
 `attachment.unsupported_by_model` (`kind`, `model`), before the
-`attachment.unresolved` guard, and nothing is sent. In the history, an image
+attachments are resolved, and nothing is sent. In the history, an image
 the model cannot read is replaced, in the request only, by a model-facing
 placeholder naming the file (`[image: holiday.jpg — not shown, the current
 model can't read images]`); the conversation keeps the image. When a
@@ -280,8 +336,12 @@ interface as an `agent:event` of kind `notice`.
 `appdirs.Dirs.Attachments` (`attachments/` under `Data`, listed in
 `Protected()`: the files module never reads nor writes it), fanned out by the
 first two characters of the id. A blob goes through a temporary file of its
-folder, synced, then renamed; storing bytes already there writes nothing. An
-id that is not 64 hex characters is unknown, never a path.
+folder, synced, then renamed; storing bytes already there writes nothing but
+refreshes its stored time (the file's modification time, which `List`
+returns for the sweep). An id that is not 64 hex characters
+(`attachment.IsID`) is unknown, never a path. `cmd/assistant` wires the
+store under `appdirs.Dirs.Attachments`, the Keeper (sweep at startup,
+`Discard` in the Wails `OnShutdown` hook) and the asset handler.
 
 ## MCP client
 

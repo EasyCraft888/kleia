@@ -34,12 +34,12 @@ func (m *memBlobs) Get(_ context.Context, id string) ([]byte, error) {
 	return b, nil
 }
 
-func (m *memBlobs) List(context.Context) ([]string, error) {
-	var ids []string
+func (m *memBlobs) List(context.Context) ([]ports.StoredBlob, error) {
+	var out []ports.StoredBlob
 	for id := range m.blobs {
-		ids = append(ids, id)
+		out = append(out, ports.StoredBlob{ID: id})
 	}
-	return ids, nil
+	return out, nil
 }
 
 func (m *memBlobs) Delete(_ context.Context, id string) error {
@@ -60,6 +60,8 @@ type convs struct {
 func (c convs) Delete(context.Context, ports.ConversationID) ([]string, error) {
 	return c.orphans, c.err
 }
+
+func (c convs) AttachmentIDs(context.Context) ([]string, error) { return nil, c.err }
 
 func code(t *testing.T, err error) *errcode.Error {
 	t.Helper()
@@ -145,22 +147,22 @@ func TestCheckMessage(t *testing.T) {
 func TestDeleteConversation(t *testing.T) {
 	ctx := context.Background()
 	blobs := &memBlobs{blobs: map[string][]byte{"a": nil, "b": nil, "kept": nil}}
-	if err := attachment.DeleteConversation(ctx, convs{orphans: []string{"a", "b"}}, blobs, "c"); err != nil {
+	del := func(c convs) error { return attachment.NewKeeper(c, blobs, nil).DeleteConversation(ctx, "c") }
+	if err := del(convs{orphans: []string{"a", "b"}}); err != nil {
 		t.Fatal(err)
 	}
 	if len(blobs.blobs) != 1 {
 		t.Errorf("blobs %v", blobs.blobs)
 	}
-	err := attachment.DeleteConversation(ctx, convs{err: ports.ErrConversationNotFound}, blobs, "c")
-	if c := code(t, err); c.Code != errcode.ConversationNotFound || c.Params["id"] != "c" {
-		t.Errorf("not found: %v", err)
+	if c := code(t, del(convs{err: ports.ErrConversationNotFound})); c.Code != errcode.ConversationNotFound || c.Params["id"] != "c" {
+		t.Errorf("not found: %v", c)
 	}
 	locked := errors.New("locked")
-	if err := attachment.DeleteConversation(ctx, convs{err: locked}, blobs, "c"); !errors.Is(err, locked) {
+	if err := del(convs{err: locked}); !errors.Is(err, locked) {
 		t.Errorf("store failure: %v", err)
 	}
 	blobs.failDel = errors.New("busy")
-	if err := attachment.DeleteConversation(ctx, convs{orphans: []string{"kept"}}, blobs, "c"); !errors.Is(err, blobs.failDel) {
+	if err := del(convs{orphans: []string{"kept"}}); !errors.Is(err, blobs.failDel) {
 		t.Errorf("blob failure: %v", err)
 	}
 }

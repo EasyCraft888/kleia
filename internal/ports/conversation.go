@@ -24,6 +24,10 @@ type ConversationStore interface {
 	// references, whose blobs can go. ErrConversationNotFound if the
 	// conversation does not exist.
 	Delete(ctx context.Context, id ConversationID) (orphans []string, err error)
+	// AttachmentIDs returns the distinct ids of the attachments the saved
+	// messages reference, in no particular order (the sweep of unreferenced
+	// blobs).
+	AttachmentIDs(ctx context.Context) ([]string, error)
 }
 
 // ErrConversationNotFound signale une conversation inconnue.

@@ -60,6 +60,11 @@ func TestDeleteReturnsOrphanAttachments(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	refs, err := s.AttachmentIDs(ctx)
+	slices.Sort(refs)
+	if err != nil || !slices.Equal(refs, []string{"only-a", "shared"}) {
+		t.Errorf("references %v, %v", refs, err)
+	}
 	orphans, err := s.Delete(ctx, "a")
 	if err != nil {
 		t.Fatal(err)
@@ -99,5 +104,8 @@ func TestDeleteOnClosedStore(t *testing.T) {
 	_ = s.Close()
 	if _, err := s.Delete(context.Background(), "a"); err == nil {
 		t.Error("no error on a closed store")
+	}
+	if _, err := s.AttachmentIDs(context.Background()); err == nil {
+		t.Error("no error listing the references of a closed store")
 	}
 }

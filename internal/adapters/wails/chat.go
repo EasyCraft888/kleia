@@ -47,6 +47,8 @@ type ChatMessage struct {
 	// Usage lists the model calls of an assistant turn; empty for messages
 	// recorded before per-message usage.
 	Usage []CallUsage `json:"usage,omitempty"`
+	// Attachments of a user turn, in the order the user attached them.
+	Attachments []AttachmentInfo `json:"attachments,omitempty"`
 }
 
 // ChatState is a conversation opened in the interface.
@@ -62,17 +64,22 @@ type ChatState struct {
 	Currency string `json:"currency"`
 }
 
-// ChatService sends messages to the agent and stops it.
+// ChatService sends messages to the agent and stops it, and registers the
+// attachments of the messages.
 type ChatService struct {
-	sessions *session.Manager
-	store    ports.ConversationStore
-	settings func() ports.Settings
+	sessions    *session.Manager
+	store       ports.ConversationStore
+	attachments Registrar
+	protected   []string
+	settings    func() ports.Settings
 }
 
-// NewChatService creates the service; settings gives the budget currency
-// (nil: EUR).
-func NewChatService(sessions *session.Manager, store ports.ConversationStore, settings func() ports.Settings) *ChatService {
-	return &ChatService{sessions: sessions, store: store, settings: settings}
+// NewChatService creates the service; attachments registers the attached
+// files (nil: attaching fails), never from the protected zones
+// (appdirs.Dirs.Protected); settings gives the budget currency and the
+// attachment limits (nil: EUR, the default limits).
+func NewChatService(sessions *session.Manager, store ports.ConversationStore, attachments Registrar, protected []string, settings func() ports.Settings) *ChatService {
+	return &ChatService{sessions: sessions, store: store, attachments: attachments, protected: protected, settings: settings}
 }
 
 func (s *ChatService) currency() string {
@@ -96,10 +103,12 @@ func (s *ChatService) Open(ctx context.Context, id string) (ChatState, error) {
 	}, nil
 }
 
-// Send sends the user's message; the answer streams through agent:event.
-// It returns as soon as the request has started.
-func (s *ChatService) Send(ctx context.Context, id, text string) error {
-	if _, err := s.sessions.Start(ctx, ports.ConversationID(id), text); err != nil {
+// Send sends the user's message with the attachments registered under
+// attachments (AttachPaths, AttachBytes), in that order; the text may be
+// empty when there is at least one attachment. The answer streams through
+// agent:event. It returns as soon as the request has started.
+func (s *ChatService) Send(ctx context.Context, id, text string, attachments []string) error {
+	if _, err := s.sessions.Start(ctx, ports.ConversationID(id), text, attachments...); err != nil {
 		return fail(withID(err, id))
 	}
 	return nil
@@ -136,6 +145,8 @@ func Transcript(msgs []ports.Message) []ChatMessage {
 					text.WriteString(p.Text)
 				case ports.ToolCallPart:
 					cm.ToolCalls = append(cm.ToolCalls, ChatToolCall{ID: p.ID, Name: p.Name, Args: p.Args})
+				case ports.AttachmentPart:
+					cm.Attachments = append(cm.Attachments, attachmentInfo(p))
 				}
 			}
 			cm.Text = text.String()

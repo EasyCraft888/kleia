@@ -11,7 +11,6 @@ import (
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/conversation"
 	"github.com/easycraft/kleia/internal/domain/summary"
-	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -72,6 +71,7 @@ type Agent struct {
 	cfg   Config
 	hub   *Hub
 	sum   *summary.Summarizer
+	blobs Blobs
 	now   func() time.Time
 }
 
@@ -108,8 +108,11 @@ func New(llm ports.LLM, tools Tools, cfg Config, opts ...Option) (*Agent, error)
 // Send ajoute le message de l'utilisateur à la conversation et fait tourner la
 // boucle jusqu'à la réponse du modèle, ajoutée elle aussi à l'historique.
 // attachments are the parts the user joined to the message (ImagePart,
-// AttachmentPart): one the model cannot read refuses the message with
-// errcode.AttachmentUnsupportedByModel before it is added.
+// AttachmentPart), in the order the user attached them: one the model cannot
+// read refuses the message with errcode.AttachmentUnsupportedByModel, and
+// one Kleia cannot give the model with errcode.AttachmentKindNotSupported or
+// errcode.AttachmentNotFound, before it is added. A message with
+// attachments may have no text.
 //
 // L'annulation de ctx interrompt l'appel au modèle ou l'outil en cours ; Send
 // renvoie alors une erreur rattachée à context.Canceled. Au-delà de
@@ -119,13 +122,18 @@ func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string,
 		return errors.New("agent : conversation absente")
 	}
 	var usage ports.Usage
-	err := a.loop(ctx, conv, conversation.UserMessage(text, attachments...), &usage)
+	err := a.loop(ctx, conv, conversation.UserMessage(text, attachments...), newResolver(a.blobs), &usage)
 	a.hub.emit(conv.ID, Finished{Usage: usage, Err: err})
 	return err
 }
 
-func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, msg ports.Message, usage *ports.Usage) error {
+func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, msg ports.Message, res *resolver, usage *ports.Usage) error {
+	// The capabilities on the metadata first, then the bytes: a refused
+	// message is not added.
 	if err := checkParts(msg.Parts, a.llm.Capabilities(), a.cfg.Model); err != nil {
+		return err
+	}
+	if _, err := res.parts(ctx, msg.Parts); err != nil {
 		return err
 	}
 	conversation.Append(conv, msg, a.now())
@@ -139,7 +147,11 @@ func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, msg ports.Me
 		if err := a.summarize(ctx, conv); err != nil {
 			return err
 		}
-		reply, err := a.complete(ctx, conv.ID, a.request(conv))
+		req, err := a.request(ctx, conv, res)
+		if err != nil {
+			return err
+		}
+		reply, err := a.complete(ctx, conv.ID, req)
 		if err != nil {
 			return err
 		}
@@ -221,19 +233,29 @@ func (a *Agent) execute(ctx context.Context, conv *ports.Conversation, call port
 	return res, nil
 }
 
-func (a *Agent) request(conv *ports.Conversation) ports.Request {
+// request builds the model request: the history, earlier images the model
+// cannot read as their placeholder, then every attachment resolved, in
+// order. A provider adapter never receives an AttachmentPart.
+func (a *Agent) request(ctx context.Context, conv *ports.Conversation, res *resolver) (ports.Request, error) {
 	var tools []ports.ToolSpec
 	if a.tools != nil && a.llm.Capabilities().Tools {
 		tools = a.tools.Tools()
+	}
+	msgs, err := res.messages(ctx, omitUnreadable(summary.Context(conv), a.llm.Capabilities()))
+	if err != nil {
+		return ports.Request{}, err
+	}
+	if n, ok := res.notice(); ok {
+		a.hub.emit(conv.ID, n)
 	}
 	return ports.Request{
 		Tools:       tools,
 		Model:       a.cfg.Model,
 		System:      a.cfg.System,
-		Messages:    omitUnreadable(summary.Context(conv), a.llm.Capabilities()),
+		Messages:    msgs,
 		MaxTokens:   a.cfg.MaxTokens,
 		Temperature: a.cfg.Temperature,
-	}
+	}, nil
 }
 
 // summarize résume la conversation si nécessaire. Un échec du résumé n'arrête
@@ -276,9 +298,6 @@ func (r *reply) message() ports.Message {
 
 // complete appelle le modèle et lit le flux jusqu'à sa fin.
 func (a *Agent) complete(ctx context.Context, conv ports.ConversationID, req ports.Request) (*reply, error) {
-	if err := unresolved(req.Messages); err != nil {
-		return nil, err
-	}
 	events, err := a.llm.Complete(ctx, req)
 	if err != nil {
 		return nil, &modelError{op: "appel du modèle", err: err}
@@ -303,19 +322,4 @@ func (a *Agent) complete(ctx context.Context, conv ports.ConversationID, req por
 		return nil, fmt.Errorf("agent : %w", err)
 	}
 	return r, nil
-}
-
-// unresolved refuses a request that still holds an attachment: a provider
-// adapter never receives one, and an attachment is never dropped silently
-// (ADR 0014). Turning attachments into what the model reads comes with
-// their delivery to the model (E17-2).
-func unresolved(msgs []ports.Message) error {
-	for _, m := range msgs {
-		for _, p := range m.Parts {
-			if a, ok := p.(ports.AttachmentPart); ok {
-				return fmt.Errorf("agent : %w", errcode.New(errcode.AttachmentUnresolved, "name", a.Name))
-			}
-		}
-	}
-	return nil
 }

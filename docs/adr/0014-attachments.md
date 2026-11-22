@@ -76,23 +76,32 @@ truncated" or "Remove". Sent truncated, the model sees an explicit
 truncation marker and the message says so. Nothing is ever cut or dropped
 silently.
 
-**Never dropped silently.** Until the agent turns attachments into what each
-model reads, a request holding an `AttachmentPart` is refused before the
-model is called (`attachment.unresolved`); a provider adapter never receives
-one.
+**Never dropped silently.** Before each model call, the agent resolves every
+`AttachmentPart` of the request, in the order the user attached them, by
+reading its blob: a provider adapter never receives one. A kind Kleia cannot
+give a model yet fails with `attachment.kind_not_supported`, and a blob no
+longer stored with `attachment.not_found`, before the message is added. An
+earlier attachment whose blob is gone is not dropped either: the model reads
+a placeholder naming it (`[attachment: <name> — no longer available]`) and
+the user is told once per message (`attachment.missing_omitted`).
+
+**A blob is held from its registration to the save of its message.** One
+lock in the domain (`attachment.Keeper`) covers registering a blob until the
+message that references it is saved, and deleting a conversation until its
+orphan blobs are removed: a deletion never removes a held blob. An
+attachment registered and never sent is deleted when the application quits,
+and a sweep at startup deletes the blobs no message references, once older
+than a grace period (one hour), which also covers a crash between the store
+and the save.
 
 ## Consequences
 
 - The disk use grows with the attachments; the same file attached again costs
   nothing. Blobs of deleted conversations go with them.
 - Moving or editing the original file has no effect on a conversation.
-- A blob is referenced by no message from the moment `Put` returns until the
-  `Save` of the message that references it commits. A conversation deleted
-  in that window can remove a blob a new message is about to reference (the
-  same bytes, attached elsewhere); a crash in it leaves an unreferenced
-  blob. The remedy, wired in E17-2 with the send flow: one domain-level lock
-  covering add→save and delete→blob removal, and a sweep of unreferenced
-  blobs at startup (`AttachmentStore.List`), with a grace period.
+- Between its registration and the save of its message, a blob is
+  referenced by no message, only held in memory by the `Keeper`: a crash in
+  that window leaves an unreferenced blob, which the startup sweep removes.
 - Detection is limited to the formats listed in the detector; a new format is
   a new signature and a test.
 - Planned reuse points: a `TextExtractor` port turns a PDF or an office

@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 // AttachmentStore keeps the bytes of the attachments, content-addressed: the
@@ -16,9 +17,16 @@ type AttachmentStore interface {
 	Get(ctx context.Context, id string) ([]byte, error)
 	// Delete removes a blob; deleting a missing blob is not an error.
 	Delete(ctx context.Context, id string) error
-	// List returns the ids of every stored blob, in no particular order (the
-	// sweep of unreferenced blobs).
-	List(ctx context.Context) ([]string, error)
+	// List returns every stored blob, in no particular order (the sweep of
+	// unreferenced blobs).
+	List(ctx context.Context) ([]StoredBlob, error)
+}
+
+// StoredBlob is a blob of the AttachmentStore: its id and when its bytes
+// were last stored (a Put of bytes already there counts).
+type StoredBlob struct {
+	ID       string
+	StoredAt time.Time
 }
 
 // ErrAttachmentNotFound reports an unknown attachment id.

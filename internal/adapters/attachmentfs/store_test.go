@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
 	"github.com/easycraft/kleia/internal/ports"
@@ -31,9 +32,17 @@ func TestPutGetDelete(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, id[:2], id)); err != nil {
 		t.Errorf("blob not fanned out: %v", err)
 	}
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, id[:2], id), old, old); err != nil {
+		t.Fatal(err)
+	}
 	again, err := s.Put(ctx, data)
 	if err != nil || again != id {
 		t.Errorf("second put: %s, %v", again, err)
+	}
+	// Putting the same bytes again refreshes their stored time.
+	if info, err := os.Stat(filepath.Join(dir, id[:2], id)); err != nil || info.ModTime().Before(time.Now().Add(-time.Hour)) {
+		t.Errorf("stored time not refreshed: %v", err)
 	}
 	got, err := s.Get(ctx, id)
 	if err != nil || !bytes.Equal(got, data) {
@@ -109,9 +118,20 @@ func TestList(t *testing.T) {
 	// Neither a temporary file nor a stray file is a blob.
 	_ = os.WriteFile(filepath.Join(dir, a[:2], ".blob-123"), nil, 0o600)
 	_ = os.WriteFile(filepath.Join(dir, "notes.txt"), nil, 0o600)
-	ids, err := s.List(ctx)
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, a[:2], a), old, old); err != nil {
+		t.Fatal(err)
+	}
+	blobs, err := s.List(ctx)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var ids []string
+	for _, blob := range blobs {
+		ids = append(ids, blob.ID)
+		if fresh := time.Since(blob.StoredAt) < time.Hour; fresh != (blob.ID == b) {
+			t.Errorf("%s stored at %v", blob.ID, blob.StoredAt)
+		}
 	}
 	slices.Sort(ids)
 	want := []string{a, b}

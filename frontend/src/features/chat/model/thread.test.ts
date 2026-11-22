@@ -81,4 +81,44 @@ describe('thread', () => {
     )
     expect(t.turns[1]?.toolCalls[0]).toMatchObject({ status: 'success', data: { results: [] } })
   })
+
+  it('carries the attachments of a reopened conversation, in order (E17-2)', () => {
+    const pdf = { id: 'p', name: 'report.pdf', mediaType: 'application/pdf', size: 1200, kind: 'pdf' }
+    const png = { id: 'i', name: 'photo.png', mediaType: 'image/png', size: 300, kind: 'image' }
+    const t = fromState({
+      id: 'c',
+      title: 'report.pdf',
+      tainted: false,
+      running: false,
+      currency: 'EUR',
+      messages: [
+        { role: 'user', text: '', attachments: [pdf, png] },
+        { role: 'assistant', text: 'Read.' },
+        { role: 'user', text: 'and?', attachments: null },
+      ],
+    })
+    expect(t.turns[0]?.attachments).toEqual([pdf, png])
+    expect(t.turns[0]?.text).toBe('')
+    expect(t.turns[1]?.attachments).toBeUndefined()
+    expect(t.turns[2]?.attachments).toBeUndefined()
+    expect(t.tainted).toBe(false)
+  })
+
+  it('keeps the attachments of a message being sent', () => {
+    const png = { id: 'i', name: 'photo.png', mediaType: 'image/png', size: 300, kind: 'image' as const }
+    expect(sent(EMPTY, '', new Date(), [png]).turns[0]?.attachments).toEqual([png])
+    expect(sent(EMPTY, 'hi', new Date()).turns[0]?.attachments).toBeUndefined()
+  })
+
+  it('shows an attachment of an unknown kind as a plain file', () => {
+    const t = fromState({
+      id: 'c',
+      title: '',
+      tainted: false,
+      running: false,
+      currency: 'EUR',
+      messages: [{ role: 'user', text: '', attachments: [{ id: 'x', name: 'x.3d', mediaType: 'model/3d', size: 1, kind: 'model' }] }],
+    })
+    expect(t.turns[0]?.attachments?.[0]?.kind).toBe('text')
+  })
 })

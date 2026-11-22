@@ -472,7 +472,7 @@ func initAttachments(sc *godog.ScenarioContext) {
 		if err := w.open(ctx); err != nil {
 			return err
 		}
-		w.err = attachment.DeleteConversation(ctx, w.db, w.blobs, ports.ConversationID(conv))
+		w.err = attachment.NewKeeper(w.db, w.blobs, nil).DeleteConversation(ctx, ports.ConversationID(conv))
 		if coded, ok := errcode.As(w.err); ok && coded.Code == errcode.ConversationNotFound {
 			return nil // checked by the next step
 		}

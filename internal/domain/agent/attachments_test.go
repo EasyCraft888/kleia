@@ -2,7 +2,9 @@ package agent_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/domain/agent"
@@ -11,29 +13,133 @@ import (
 	"github.com/easycraft/kleia/internal/ports/llmtest"
 )
 
-// An attachment is never dropped silently: until the agent turns it into
-// what the model reads (E17-2), a request holding one is refused before the
-// model is called.
-func TestUnresolvedAttachmentIsNeverSent(t *testing.T) {
-	llm := llmtest.New(llmtest.Text("ok"))
-	a, _ := agent.New(llm, nil, agent.Config{})
-	conv := &ports.Conversation{Messages: []ports.Message{{
-		Role: ports.RoleUser, Origin: ports.OriginUser,
-		Parts: []ports.Part{ports.AttachmentPart{ID: "x", Name: "report.pdf", Kind: ports.AttachmentPDF}},
-	}}}
-	err := a.Send(context.Background(), conv, "summarise it")
-	coded, ok := errcode.As(err)
-	if !ok || coded.Code != errcode.AttachmentUnresolved || coded.Params["name"] != "report.pdf" {
-		t.Fatalf("error %v", err)
+// memBlobs is an in-memory attachment store, by id.
+type memBlobs map[string][]byte
+
+func (m memBlobs) Get(_ context.Context, id string) ([]byte, error) {
+	if b, ok := m[id]; ok {
+		return b, nil
 	}
-	if n := len(llm.Requests()); n != 0 {
-		t.Errorf("the model was called %d times", n)
+	if id == "broken" {
+		return nil, errors.New("disk failure")
+	}
+	return nil, ports.ErrAttachmentNotFound
+}
+
+// Image attachments reach the model as images with their bytes, in the
+// order the user attached them, earlier ones included; the conversation
+// keeps the attachment parts.
+func TestImageAttachmentsAreResolvedInOrder(t *testing.T) {
+	llm := llmtest.New(llmtest.Text("ok"), llmtest.Text("ok"))
+	blobs := memBlobs{"a": []byte("png-a"), "b": []byte("jpeg-b"), "old": []byte("old")}
+	a, _ := agent.New(llm, nil, agent.Config{}, agent.WithBlobs(blobs))
+	old := ports.AttachmentPart{ID: "old", Name: "old.png", MediaType: "image/png", Kind: ports.AttachmentImage}
+	conv := &ports.Conversation{Messages: []ports.Message{
+		{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{old}},
+		{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.TextPart{Text: "seen"}}},
+	}}
+	first := ports.AttachmentPart{ID: "a", Name: "a.png", MediaType: "image/png", Kind: ports.AttachmentImage}
+	second := ports.AttachmentPart{ID: "b", Name: "b.jpg", MediaType: "image/jpeg", Kind: ports.AttachmentImage}
+	if err := a.Send(context.Background(), conv, "", first, second); err != nil {
+		t.Fatal(err)
+	}
+	req, _ := llm.LastRequest()
+	want := []ports.Message{
+		{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.ImagePart{MediaType: "image/png", Data: []byte("old")}}},
+		{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.TextPart{Text: "seen"}}},
+		{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{
+			ports.ImagePart{MediaType: "image/png", Data: []byte("png-a")},
+			ports.ImagePart{MediaType: "image/jpeg", Data: []byte("jpeg-b")},
+		}},
+	}
+	for i := range want {
+		if fmt.Sprint(req.Messages[i].Parts) != fmt.Sprint(want[i].Parts) {
+			t.Errorf("message %d: %v, want %v", i, req.Messages[i].Parts, want[i].Parts)
+		}
+	}
+	// No text: the message has no empty text part, and keeps its attachments.
+	if parts := conv.Messages[2].Parts; len(parts) != 2 || parts[0] != ports.Part(first) || parts[1] != ports.Part(second) {
+		t.Errorf("stored parts %+v", parts)
+	}
+}
+
+// A kind Kleia cannot give a model yet, or a blob no longer stored, refuses
+// the message before it is added: an attachment is never dropped silently.
+func TestUnresolvableAttachmentRefusesTheMessage(t *testing.T) {
+	for _, tc := range []struct {
+		part   ports.AttachmentPart
+		code   errcode.Code
+		params map[string]string
+	}{
+		{ports.AttachmentPart{ID: "p", Name: "report.pdf", Kind: ports.AttachmentPDF}, errcode.AttachmentKindNotSupported, map[string]string{"kind": "pdf", "name": "report.pdf"}},
+		{ports.AttachmentPart{ID: "t", Name: "notes.txt", Kind: ports.AttachmentText}, errcode.AttachmentKindNotSupported, map[string]string{"kind": "text", "name": "notes.txt"}},
+		{ports.AttachmentPart{ID: "gone", Name: "photo.png", Kind: ports.AttachmentImage}, errcode.AttachmentNotFound, map[string]string{"id": "gone"}},
+	} {
+		llm := llmtest.New(llmtest.Text("ok"))
+		a, _ := agent.New(llm, nil, agent.Config{}, agent.WithBlobs(memBlobs{}))
+		conv := &ports.Conversation{}
+		err := a.Send(context.Background(), conv, "look", tc.part)
+		coded, ok := errcode.As(err)
+		if !ok || coded.Code != tc.code || fmt.Sprint(coded.Params) != fmt.Sprint(tc.params) {
+			t.Errorf("%s: error %v", tc.part.Name, err)
+		}
+		if len(llm.Requests()) != 0 || len(conv.Messages) != 0 {
+			t.Errorf("%s: sent %d, messages %d", tc.part.Name, len(llm.Requests()), len(conv.Messages))
+		}
+	}
+}
+
+// Without a store, or when the store fails, nothing reaches the model.
+func TestAttachmentWithoutStore(t *testing.T) {
+	img := ports.AttachmentPart{ID: "x", Name: "photo.png", Kind: ports.AttachmentImage}
+	a, _ := agent.New(llmtest.New(llmtest.Text("ok")), nil, agent.Config{})
+	if coded, ok := errcode.As(a.Send(context.Background(), &ports.Conversation{}, "", img)); !ok || coded.Code != errcode.AttachmentNotFound {
+		t.Errorf("no store: %v", coded)
+	}
+	a, _ = agent.New(llmtest.New(llmtest.Text("ok")), nil, agent.Config{}, agent.WithBlobs(memBlobs{}))
+	img.ID = "broken"
+	if err := a.Send(context.Background(), &ports.Conversation{}, "", img); err == nil || strings.Contains(err.Error(), "attachment.not_found") {
+		t.Errorf("store failure: %v", err)
+	}
+}
+
+// An earlier attachment whose blob is gone reaches the model as a
+// placeholder, and the user is told once per Send, however many turns.
+func TestHistoryAttachmentGoneIsAPlaceholder(t *testing.T) {
+	llm := llmtest.New(llmtest.Calls("", llmtest.Call("t1", "x", `{}`)), llmtest.Text("ok"))
+	var notices []agent.Notice
+	hub := agent.NewHub(func(_ ports.ConversationID, e agent.Event) {
+		if n, ok := e.(agent.Notice); ok {
+			notices = append(notices, n)
+		}
+	})
+	a, _ := agent.New(llm, nil, agent.Config{}, agent.WithBlobs(memBlobs{}), agent.WithHub(hub))
+	old := ports.AttachmentPart{ID: "gone", Name: "old.png", Kind: ports.AttachmentImage}
+	conv := &ports.Conversation{Messages: []ports.Message{{
+		Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{old, old},
+	}}}
+	if err := a.Send(context.Background(), conv, "and now?"); err != nil {
+		t.Fatal(err)
+	}
+	reqs := llm.Requests()
+	if len(reqs) != 2 {
+		t.Fatalf("%d requests", len(reqs))
+	}
+	placeholder := ports.TextPart{Text: "\n[attachment: old.png — no longer available]\n"}
+	if parts := reqs[1].Messages[0].Parts; len(parts) != 2 || parts[0] != ports.Part(placeholder) {
+		t.Errorf("parts %q", parts)
+	}
+	if len(notices) != 1 || notices[0].Code != errcode.AttachmentMissingOmitted || notices[0].Params["names"] != "old.png" {
+		t.Errorf("notices %+v", notices)
+	}
+	if conv.Messages[0].Parts[0] != ports.Part(old) {
+		t.Error("the conversation lost its attachment")
 	}
 }
 
 var textOnly = ports.Capabilities{Tools: true, ContextWindow: 8192}
 
-// The capability check comes before the attachment.unresolved guard: an
+// The capability check, on the metadata, comes before the resolution: an
 // image attachment to a model without image support is refused for that.
 func TestImageToModelWithoutImagesIsRefused(t *testing.T) {
 	for _, part := range []ports.Part{

@@ -57,6 +57,16 @@ type Usage interface {
 	Record(ctx context.Context, conv ports.ConversationID, providerID, model string, u ports.Usage) error
 }
 
+// Attachments are the attachments the user registered for a message not
+// sent yet (attachment.Keeper).
+type Attachments interface {
+	// Claim returns the registered attachments of the ids, in order, checked
+	// against the limits; an unknown id is attachment.not_found.
+	Claim(ids []string) ([]ports.AttachmentPart, error)
+	// Release ends a Claim; saved: the message referencing them is saved.
+	Release(ids []string, saved bool)
+}
+
 // Deps are the dependencies of a Manager.
 type Deps struct {
 	Store  ports.ConversationStore
@@ -64,7 +74,11 @@ type Deps struct {
 	Usage  Usage       // optional
 	Tools  agent.Tools // optional
 	Sink   agent.Sink  // events to the interface; optional
-	System string
+	// Attachments and Blobs carry the attachments of a message to the agent;
+	// optional: without them, a message with attachments is refused.
+	Attachments Attachments
+	Blobs       agent.Blobs
+	System      string
 	// Changed is called once a conversation and its usage have been saved
 	// (list and costs refresh).
 	Changed func(ports.ConversationID)
@@ -96,8 +110,12 @@ func New(d Deps) (*Manager, error) {
 const TitleLength = 60
 
 // Title derives a conversation title from the first message: its first line,
-// cut at TitleLength characters.
-func Title(text string) string {
+// cut at TitleLength characters. A message without text is titled after its
+// first attachment.
+func Title(text string, attachments ...ports.AttachmentPart) string {
+	if strings.TrimSpace(text) == "" && len(attachments) > 0 {
+		text = attachments[0].Name
+	}
 	line := strings.TrimSpace(strings.SplitN(strings.TrimSpace(text), "\n", 2)[0])
 	if utf8.RuneCountInString(line) <= TitleLength {
 		return line
@@ -106,12 +124,13 @@ func Title(text string) string {
 	return strings.TrimSpace(string(r[:TitleLength-1])) + "…"
 }
 
-// Start sends the user's message and runs the agent in the background. It
-// returns at once; the returned channel receives the outcome (nil, or an
-// error with a code). A conversation already running is refused with
-// errcode.AgentBusy.
-func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text string) (<-chan error, error) {
-	if strings.TrimSpace(text) == "" {
+// Start sends the user's message, with the attachments registered under
+// attachmentIDs in that order, and runs the agent in the background. A
+// message needs a text or at least one attachment. It returns at once; the
+// returned channel receives the outcome (nil, or an error with a code). A
+// conversation already running is refused with errcode.AgentBusy.
+func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text string, attachmentIDs ...string) (<-chan error, error) {
+	if strings.TrimSpace(text) == "" && len(attachmentIDs) == 0 {
 		return nil, fmt.Errorf("session : %w", errcode.New(errcode.CommandInvalidArguments))
 	}
 	conv, err := m.d.Store.Load(ctx, id)
@@ -127,9 +146,16 @@ func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text strin
 		return nil, fmt.Errorf("session : %w", errcode.Wrap(errcode.ModelNotConfigured, err))
 	}
 
+	// Claimed before m.mu: the Keeper's lock (a large registration) never
+	// blocks Cancel or the other conversations.
+	attachments, err := m.claim(attachmentIDs)
+	if err != nil {
+		return nil, err
+	}
 	m.mu.Lock()
 	if _, busy := m.running[id]; busy {
 		m.mu.Unlock()
+		m.release(attachmentIDs, false)
 		return nil, fmt.Errorf("session : %w", errcode.New(errcode.AgentBusy))
 	}
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -137,12 +163,12 @@ func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text strin
 	m.mu.Unlock()
 
 	if conv.Title == "" {
-		conv.Title = Title(text)
+		conv.Title = Title(text, attachments...)
 	}
 	done := make(chan error, 1)
 	go func() {
 		defer cancel()
-		err := m.run(runCtx, &conv, llm, model, text)
+		err := m.run(runCtx, &conv, llm, model, text, attachmentIDs, attachments)
 		m.mu.Lock()
 		delete(m.running, id)
 		m.mu.Unlock()
@@ -150,6 +176,21 @@ func (m *Manager) Start(ctx context.Context, id ports.ConversationID, text strin
 		close(done)
 	}()
 	return done, nil
+}
+
+// claim takes the registered attachments of a message.
+func (m *Manager) claim(ids []string) ([]ports.AttachmentPart, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if m.d.Attachments == nil {
+		return nil, fmt.Errorf("session : %w", errcode.New(errcode.AttachmentNotFound, "id", ids[0]))
+	}
+	parts, err := m.d.Attachments.Claim(ids)
+	if err != nil {
+		return nil, fmt.Errorf("session : %w", err)
+	}
+	return parts, nil
 }
 
 // model returns the conversation's model, the default one for a new
@@ -166,7 +207,7 @@ func (m *Manager) model(conv *ports.Conversation) (Model, error) {
 	return def, nil
 }
 
-func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, text string) error {
+func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, text string, ids []string, attachments []ports.AttachmentPart) error {
 	// What the model reads (attachments, tools) is known before the call.
 	m.d.Models.Discover(ctx, model)
 	first := len(conv.Messages)
@@ -175,18 +216,28 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 			m.d.Sink(id, e)
 		}
 	})
-	a, err := agent.New(llm, m.d.Tools, agent.Config{Model: model.Model, System: m.d.System}, agent.WithHub(hub))
+	a, err := agent.New(llm, m.d.Tools, agent.Config{Model: model.Model, System: m.d.System}, agent.WithHub(hub), agent.WithBlobs(m.d.Blobs))
 	if err != nil {
+		m.release(ids, false)
 		return fmt.Errorf("session : %w", err)
 	}
-	sendErr := a.Send(ctx, conv, text)
+	parts := make([]ports.Part, len(attachments))
+	for i, p := range attachments {
+		parts[i] = p
+	}
+	sendErr := a.Send(ctx, conv, text, parts...)
+	// The agent added the user's message unless it refused it.
+	added := len(conv.Messages) > first
 	calls := m.price(conv, first, model)
 	// The conversation is saved whatever the outcome: the user's message and
 	// the partial answer are kept.
 	saveCtx := context.WithoutCancel(ctx)
 	if err := m.d.Store.Save(saveCtx, *conv); err != nil {
+		m.release(ids, false)
 		return errors.Join(sendErr, fmt.Errorf("session : %w", err))
 	}
+	// Saved: the database references the attachments from now on.
+	m.release(ids, added)
 	if sendErr != nil {
 		sendErr = fmt.Errorf("session : %w", sendErr)
 	}
@@ -205,6 +256,12 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	}
 	m.d.Changed(conv.ID)
 	return sendErr
+}
+
+func (m *Manager) release(ids []string, saved bool) {
+	if len(ids) > 0 && m.d.Attachments != nil {
+		m.d.Attachments.Release(ids, saved)
+	}
 }
 
 // Cancel stops the running request of a conversation, immediately. It

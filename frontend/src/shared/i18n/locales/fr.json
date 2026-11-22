@@ -91,9 +91,12 @@
       "message_too_large": "Les pièces jointes de ce message sont trop volumineuses ensemble (limite : {{limit}} octets).",
       "unsupported_type": "« {{name}} » ne peut pas être joint : Kleia ne lit pas ce type de fichier.",
       "not_found": "Cette pièce jointe n’est plus enregistrée.",
-      "unresolved": "« {{name}} » ne peut pas encore être envoyé au modèle. Rien n’a été envoyé.",
+      "kind_not_supported": "Kleia ne peut pas encore transmettre « {{name}} » au modèle (fichiers {{kind}}). Retirez-le pour envoyer le message. Rien n’a été envoyé.",
+      "is_directory": "« {{name}} » est un dossier : joignez plutôt les fichiers qu’il contient.",
+      "unreadable": "« {{name}} » ne peut pas être lu. Vérifiez que le fichier existe toujours et que Kleia peut l’ouvrir.",
       "unsupported_by_model": "{{model}} ne sait pas lire cette pièce jointe ({{kind}}). Choisissez un modèle qui la lit, ou retirez-la. Rien n’a été envoyé.",
-      "images_omitted": "{{model}} ne sait pas lire les images : les images précédentes de cette conversation ne lui parviennent que par leur nom de fichier."
+      "images_omitted": "{{model}} ne sait pas lire les images : les images précédentes de cette conversation ne lui parviennent que par leur nom de fichier.",
+      "missing_omitted": "Des pièces jointes précédentes de cette conversation ne sont plus enregistrées ({{names}}) : le modèle est prévenu qu’elles ne sont plus disponibles."
     }
   },
   "shell": {

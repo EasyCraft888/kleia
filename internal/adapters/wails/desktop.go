@@ -3,6 +3,7 @@ package wails
 import (
 	"fmt"
 	"io/fs"
+	"net/http"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -103,10 +104,19 @@ func (d *Desktop) EmitData(name string, data any) {
 	d.app.Event.Emit(name, data)
 }
 
+// DesktopOptions are the hooks of the application.
+type DesktopOptions struct {
+	// Attachments serves AttachmentRoute next to the frontend assets
+	// (AttachmentHandler); nil: not served.
+	Attachments http.Handler
+	// OnShutdown runs when the application is about to quit.
+	OnShutdown func()
+}
+
 // NewDesktop crée l'application, la fenêtre principale et l'icône de la barre
 // système. frontend doit contenir le build du frontend (index.html à la racine).
 // The services are bound afterwards with Bind.
-func NewDesktop(frontend fs.FS) (*Desktop, error) {
+func NewDesktop(frontend fs.FS, opts DesktopOptions) (*Desktop, error) {
 	dist, err := fs.Sub(frontend, "frontend/dist")
 	if err != nil {
 		return nil, fmt.Errorf("ressources du frontend : %w", err)
@@ -118,8 +128,10 @@ func NewDesktop(frontend fs.FS) (*Desktop, error) {
 		// A failed call carries an error code, never Go error text (E7-12).
 		MarshalError: MarshalError,
 		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(dist),
+			Handler:    application.AssetFileServerFS(dist),
+			Middleware: AssetMiddleware(opts.Attachments),
 		},
+		OnShutdown: opts.OnShutdown,
 		Mac: application.MacOptions{
 			// L'application reste active dans la barre système quand la fenêtre est masquée.
 			ApplicationShouldTerminateAfterLastWindowClosed: false,

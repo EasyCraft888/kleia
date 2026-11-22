@@ -15,14 +15,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sync"
+	"time"
 
+	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/ports"
 )
-
-// validID is the only form of an id: an id is never trusted as a path.
-var validID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // Store keeps the blobs under a folder. Writes and deletions are
 // serialised: removing an empty fan-out folder never races a Put into it.
@@ -38,14 +36,15 @@ var _ ports.AttachmentStore = (*Store)(nil)
 func New(dir string) *Store { return &Store{dir: dir} }
 
 func (s *Store) path(id string) (string, error) {
-	if !validID.MatchString(id) {
+	if !attachment.IsID(id) {
 		return "", fmt.Errorf("attachmentfs: invalid id %q: %w", id, ports.ErrAttachmentNotFound)
 	}
 	return filepath.Join(s.dir, id[:2], id), nil
 }
 
 // Put implements ports.AttachmentStore. Bytes already stored are not
-// written again.
+// written again; their stored time is refreshed, so the startup sweep's
+// grace period counts from the latest Put.
 func (s *Store) Put(ctx context.Context, data []byte) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", fmt.Errorf("attachmentfs: %w", err)
@@ -59,6 +58,10 @@ func (s *Store) Put(ctx context.Context, data []byte) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, err := os.Stat(path); err == nil {
+		now := time.Now()
+		if err := os.Chtimes(path, now, now); err != nil {
+			return "", fmt.Errorf("attachmentfs: %w", err)
+		}
 		return id, nil
 	}
 	if err := writeAtomic(path, data); err != nil {
@@ -105,13 +108,14 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// List implements ports.AttachmentStore. Temporary files and anything that
-// is not a blob are skipped; a store never written to is empty.
-func (s *Store) List(ctx context.Context) ([]string, error) {
+// List implements ports.AttachmentStore; the stored time of a blob is the
+// modification time of its file. Temporary files and anything that is not a
+// blob are skipped; a store never written to is empty.
+func (s *Store) List(ctx context.Context) ([]ports.StoredBlob, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("attachmentfs: %w", err)
 	}
-	var ids []string
+	var blobs []ports.StoredBlob
 	err := filepath.WalkDir(s.dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if path == s.dir && errors.Is(err, fs.ErrNotExist) {
@@ -119,15 +123,22 @@ func (s *Store) List(ctx context.Context) ([]string, error) {
 			}
 			return err
 		}
-		if id := d.Name(); d.Type().IsRegular() && validID.MatchString(id) && filepath.Base(filepath.Dir(path)) == id[:2] {
-			ids = append(ids, id)
+		if id := d.Name(); d.Type().IsRegular() && attachment.IsID(id) && filepath.Base(filepath.Dir(path)) == id[:2] {
+			info, err := d.Info()
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil // deleted meanwhile
+			}
+			if err != nil {
+				return fmt.Errorf("blob %s: %w", id, err)
+			}
+			blobs = append(blobs, ports.StoredBlob{ID: id, StoredAt: info.ModTime()})
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("attachmentfs: %w", err)
 	}
-	return ids, nil
+	return blobs, nil
 }
 
 func writeAtomic(path string, data []byte) error {

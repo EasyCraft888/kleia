@@ -99,7 +99,7 @@ func initFilesView(sc *godog.ScenarioContext, world func() *filesWorld) {
 		if err != nil {
 			return err
 		}
-		opened, err := wails.NewChatService(m, store, nil).Open(ctx, string(w.conv.ID))
+		opened, err := wails.NewChatService(m, store, nil, nil, nil).Open(ctx, string(w.conv.ID))
 		if err != nil {
 			return err
 		}
