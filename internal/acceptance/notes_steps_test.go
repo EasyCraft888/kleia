@@ -162,7 +162,14 @@ func (w *notesWorld) writeFile(name, content string) error {
 		return err
 	}
 	w.written[name] = content
-	return os.WriteFile(w.path(name), []byte(content), 0o600)
+	if err := os.WriteFile(w.path(name), []byte(content), 0o600); err != nil {
+		return err
+	}
+	// A file written by hand is older than the scenarios' fixed clock: with
+	// the real modification time, a write would keep it as its last update
+	// once the real date passes the fixed one.
+	handWritten := time.Date(2026, 11, 1, 8, 0, 0, 0, time.UTC)
+	return os.Chtimes(w.path(name), handWritten, handWritten)
 }
 
 func (w *notesWorld) readFile(name string) (string, error) {
