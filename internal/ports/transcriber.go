@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -55,6 +56,18 @@ type Transcript struct {
 	// Decoder names what decoded the file to 16 kHz mono WAV
 	// ("ffmpeg-downloaded").
 	Decoder string
+}
+
+// Text is the plain text of the transcript, as a dictation types it in
+// (E17-14): the segments, trimmed, empty ones skipped, joined by one space.
+func (t Transcript) Text() string {
+	parts := make([]string, 0, len(t.Segments))
+	for _, s := range t.Segments {
+		if text := strings.TrimSpace(s.Text); text != "" {
+			parts = append(parts, text)
+		}
+	}
+	return strings.Join(parts, " ")
 }
 
 // TranscriptSegment is a stretch of speech.

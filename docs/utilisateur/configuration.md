@@ -313,7 +313,7 @@ attachments:
   paste_text_chars: 5000  # a longer pasted text is attached as a file (default 5000)
   max_pdf_pages: 500   # pages of one PDF (default 500)
   max_sheet_rows: 1000 # rows of one spreadsheet sheet sent to the model (default 1000)
-  max_audio_minutes: 60 # length of one recording or video transcribed, in minutes (default 60)
+  max_audio_minutes: 60 # length of one recording or video transcribed, in minutes (default 60); also limits a dictation
 ```
 
 A MB here is 1,048,576 bytes (1024 × 1024), and Kleia shows the limits in
@@ -339,7 +339,9 @@ example 40,000 rows of 15 columns), is refused when you attach it, whatever
 `max_sheet_rows` says: export the part you need to a smaller file. A
 recording or a video longer than `max_audio_minutes` is refused when Kleia
 transcribes it, with the limit; for a video, only its sound is transcribed,
-and the size limit per file applies to it as to any file. Kleia recognises a
+and the size limit per file applies to it as to any file. The same limit
+also limits a dictation: the recording stops by itself when it reaches it
+(see [Writing to the assistant](interface.md#writing-to-the-assistant)). Kleia recognises a
 file by its content, not by its name: renaming a file does not change how it
 is read. Deleting a conversation deletes the copies of its files that no
 other conversation uses.

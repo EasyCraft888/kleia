@@ -319,11 +319,11 @@ func TestAttachBytesCountsTheAcceptedAttachments(t *testing.T) {
 // itself; a zero setting is the default.
 func TestAttachmentLimits(t *testing.T) {
 	svc, _ := chatWithAttachments(t, ports.AttachmentLimits{})
-	if got := svc.AttachmentLimits(); got != (wails.AttachmentLimitsView{PasteTextChars: 5000, MaxFileBytes: 32 << 20, MaxMessageBytes: 64 << 20}) {
+	if got := svc.AttachmentLimits(); got != (wails.AttachmentLimitsView{PasteTextChars: 5000, MaxFileBytes: 32 << 20, MaxMessageBytes: 64 << 20, MaxAudioSeconds: 3600}) {
 		t.Errorf("default: %+v", got)
 	}
-	svc, _ = chatWithAttachments(t, ports.AttachmentLimits{PasteTextChars: 120, MaxFileBytes: 1 << 20})
-	if got := svc.AttachmentLimits(); got.PasteTextChars != 120 || got.MaxFileBytes != 1<<20 {
+	svc, _ = chatWithAttachments(t, ports.AttachmentLimits{PasteTextChars: 120, MaxFileBytes: 1 << 20, MaxAudioDuration: 2 * time.Minute})
+	if got := svc.AttachmentLimits(); got.PasteTextChars != 120 || got.MaxFileBytes != 1<<20 || got.MaxAudioSeconds != 120 {
 		t.Errorf("set: %+v", got)
 	}
 	if got := wails.NewChatService(nil, nil, nil, nil, nil).AttachmentLimits(); got.PasteTextChars != 5000 {

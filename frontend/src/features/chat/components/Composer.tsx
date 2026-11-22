@@ -1,16 +1,19 @@
-import { Paperclip, Sparkles, Square, X } from 'lucide-react'
+import { Mic, Paperclip, Sparkles, Square, X } from 'lucide-react'
 import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ErrorMessage, type AppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
 import { Button } from '@/shared/ui/button'
 import { Textarea } from '@/shared/ui/textarea'
+import { spaced } from '../model/dictation'
 import { attached, blocked, flagged, readNatively, toRef, undecided, withRefusal } from '../model/attachments'
 import type { Attachment } from '../model/thread'
 import { useAttachments } from '../model/useAttachments'
+import { useDictation } from '../model/useDictation'
 import { attachmentTokens, useEstimate } from '../model/useEstimate'
 import { usePaste } from '../model/usePaste'
 import { AttachmentChips } from './AttachmentChips'
+import { DictationStatus } from './DictationStatus'
 import { EstimateLine, WindowWarning } from './MessageEstimate'
 
 /** A skill the user can invoke from the composer (an enabled one). */
@@ -107,6 +110,16 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
     cursor.current = undefined
   }, [text])
   const { onPaste, onFocus } = usePaste({ chips: held, paste, insert })
+  // The dictated text goes in at the cursor, after a space when needed (E17-14).
+  const dictated = useCallback(
+    (said: string) => {
+      const el = field.current
+      insert(spaced(el === null ? '' : el.value.slice(0, el.selectionStart), said))
+    },
+    [insert],
+  )
+  const dictation = useDictation({ scope, onText: dictated })
+  const dictating = dictation.state.step === 'starting' || dictation.state.step === 'recording' || dictation.state.step === 'transcribing'
   const blockedHint = useId()
   const chips = withRefusal(readNatively(held, modelReads), refusal)
   const files = attached(chips)
@@ -219,6 +232,7 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
           onCancelSpeechModelDownload: overflow.cancelSpeechModelDownload,
         }}
       />
+      <DictationStatus dictation={dictation} speech={overflow.speech} onDownload={overflow.downloadSpeechModel} />
       {failure !== undefined && (
         <p className="px-3 pt-2 text-[12px] text-primary">
           <ErrorMessage error={failure} />
@@ -271,6 +285,16 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
           onClick={pick}
         >
           <Paperclip aria-hidden className="size-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('chat.dictation.dictate')}
+          title={t('chat.dictation.dictate')}
+          disabled={dictating || overflow.speech.state === 'running'}
+          onClick={dictation.start}
+        >
+          <Mic aria-hidden className="size-4" />
         </Button>
         {isFlagged || isUndecided ? (
           <span id={blockedHint} className="min-w-0 text-primary">

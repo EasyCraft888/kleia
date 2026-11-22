@@ -15,6 +15,8 @@
 //	FAKE_FFMPEG_NOAUDIO ffmpeg finds no audio track, as in a silent video
 //	FAKE_WHISPER_FAIL  whisper-cli exits with status 1
 //	FAKE_WHISPER_SLOW  whisper-cli reports 10 percent, then waits an hour
+//	FAKE_WHISPER_NONSPEECH whisper-cli also writes the tokens whisper gives
+//	                   what is not speech ([BLANK_AUDIO]) as segments
 package main
 
 import (
@@ -171,6 +173,13 @@ func whisper(args []string) {
 			{"offsets": map[string]int{"from": 2500, "to": 6000}, "text": " Let us begin"},
 			{"offsets": map[string]int{"from": 6000, "to": 6000}, "text": "  "},
 		},
+	}
+	if os.Getenv("FAKE_WHISPER_NONSPEECH") != "" {
+		doc["transcription"] = []map[string]any{
+			{"offsets": map[string]int{"from": 0, "to": 2500}, "text": " Hello everyone"},
+			{"offsets": map[string]int{"from": 2500, "to": 6000}, "text": " Let us begin"},
+			{"offsets": map[string]int{"from": 6000, "to": 9000}, "text": " [BLANK_AUDIO]"},
+		}
 	}
 	data, _ := json.Marshal(doc)
 	if err := os.WriteFile(f["-of"]+".json", data, 0o600); err != nil {

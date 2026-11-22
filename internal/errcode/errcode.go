@@ -305,6 +305,13 @@ const (
 	// machine; downloading it takes {size} bytes from {source}, only once
 	// the user asks for it.
 	TranscriptionModelMissing Code = "transcription.model_missing"
+	// DictationUnreadable: the recording of a dictation is empty or its
+	// sound cannot be decoded (E17-14).
+	DictationUnreadable Code = "dictation.unreadable"
+	// DictationTooLong: the recording of a dictation lasts longer than the
+	// limit of {limit} minutes of the settings (attachments.max_audio_minutes),
+	// or is larger than the per-file size limit.
+	DictationTooLong Code = "dictation.too_long"
 	// EmailNoAccount: no enabled email account is configured.
 	EmailNoAccount Code = "email.no_account"
 	// EmailUnknownAccount: the account {account} is not an enabled account.
@@ -394,6 +401,7 @@ func Catalogue() []Code {
 		AttachmentPDFAsText, AttachmentDocumentsOmitted, AttachmentLegacyOffice, AttachmentOfficeUnreadable,
 		AttachmentOfficeOmitted, AttachmentTranscriptMissing, AttachmentAudioUnreadable, AttachmentTooLong,
 		TranscriptionUnavailable, TranscriptionLanguageUnsupported, TranscriptionModelMissing,
+		DictationUnreadable, DictationTooLong,
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
 		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
 		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing,

@@ -179,6 +179,11 @@
       "language_unsupported": "Le modèle vocal ne connaît pas la langue « {{language}} » des réglages.",
       "language_unsupported§unknown": "Le modèle vocal ne connaît pas la langue de cet enregistrement.",
       "model_missing": "Le modèle vocal « {{modelSize}} » n’est pas sur cet ordinateur : {{size}} à télécharger depuis {{source}}."
+    },
+    "dictation": {
+      "unreadable": "L’enregistrement est illisible : rien n’a été enregistré, ou son son est endommagé.",
+      "too_long": "La dictée dure plus que la limite de {{limit}} minutes par enregistrement.",
+      "too_long_one": "La dictée dure plus que la limite de {{limit}} minute par enregistrement."
     }
   },
   "shell": {
@@ -355,6 +360,27 @@
         "loading": "Chargement de la transcription…",
         "empty": "Aucune parole n’a été détectée.",
         "close": "Fermer"
+      }
+    },
+    "dictation": {
+      "dictate": "Dicter",
+      "stop": "Arrêter la dictée",
+      "stopShort": "Arrêter",
+      "recording": "Enregistrement",
+      "transcribing": "Transcription de la dictée…",
+      "cancel": "Annuler",
+      "cancelName": "Annuler la dictée",
+      "download": "Télécharger le modèle vocal ({{size}}) pour dicter",
+      "silence": "Aucune parole n’a été entendue.",
+      "limit_one": "Dictée arrêtée à la limite de {{count}} minute.",
+      "limit_other": "Dictée arrêtée à la limite de {{count}} minutes.",
+      "microphone": {
+        "deniedMac": "Kleia n’a pas accès au micro. Autorisez-le dans Réglages Système → Confidentialité et sécurité → Micro, puis réessayez.",
+        "deniedWindows": "Kleia n’a pas accès au micro. Autorisez-le dans Paramètres → Confidentialité et sécurité → Microphone, puis réessayez.",
+        "deniedOther": "Kleia n’a pas accès au micro. Autorisez-le dans les réglages de votre système, puis réessayez.",
+        "missing": "Aucun micro n’a été trouvé. Branchez-en un, puis réessayez.",
+        "busy": "Le micro est déjà utilisé par une autre application.",
+        "failed": "Le micro ne peut pas être utilisé."
       }
     },
     "skills": {

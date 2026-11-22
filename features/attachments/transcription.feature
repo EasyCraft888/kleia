@@ -85,3 +85,25 @@ Feature: Local transcription runtime
     Then the transcription ends as cancelled
     And no whisper process is left running
     And no decoder process is left running
+
+  @E17-14
+  Scenario: what whisper writes for what is not speech is left out of the transcript
+    Given whisper also writes "[BLANK_AUDIO]" for the silence after the speech
+    When the user transcribes "memo.webm"
+    Then the transcript has the segments:
+      | start | end | text           |
+      | 0.0   | 2.5 | Hello everyone |
+      | 2.5   | 6.0 | Let us begin   |
+
+  @E17-14
+  Scenario Outline: the audio given to the transcription leaves no file behind once it <ends>
+    Given the system's temporary folder is watched
+    And <situation>
+    When <transcription>
+    Then the system's temporary folder holds nothing of the transcription
+
+    Examples:
+      | ends         | situation                               | transcription                                             |
+      | succeeds     | the user has a WebM file "memo.webm"    | the user transcribes "memo.webm"                          |
+      | fails        | the file "broken.mp3" is not audio      | the user transcribes "broken.mp3"                         |
+      | is cancelled | whisper takes a long time on "long.mp3" | the user transcribes "long.mp3" and cancels while it runs |

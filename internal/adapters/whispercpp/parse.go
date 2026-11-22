@@ -30,7 +30,8 @@ type whisperOutput struct {
 }
 
 // parseOutput reads the JSON of a transcription: segments in milliseconds,
-// empty ones dropped, and the language.
+// empty ones and those that only name what is not speech dropped, and the
+// language.
 func parseOutput(path string) (string, []ports.TranscriptSegment, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // a file of our own temporary folder
 	if err != nil {
@@ -43,7 +44,7 @@ func parseOutput(path string) (string, []ports.TranscriptSegment, error) {
 	segments := make([]ports.TranscriptSegment, 0, len(out.Transcription))
 	for _, s := range out.Transcription {
 		text := strings.TrimSpace(s.Text)
-		if text == "" {
+		if text == "" || nonSpeech(text) {
 			continue
 		}
 		segments = append(segments, ports.TranscriptSegment{
@@ -53,6 +54,17 @@ func parseOutput(path string) (string, []ports.TranscriptSegment, error) {
 		})
 	}
 	return out.Result.Language, segments, nil
+}
+
+// nonSpeechToken is a segment whisper writes for what is not speech: one
+// short bracketed or parenthesized annotation of letters, as [BLANK_AUDIO],
+// [MUSIC], [ Silence ] or (silence). A segment with anything else around it,
+// or with digits or punctuation inside, is kept: it may be speech.
+var nonSpeechToken = regexp.MustCompile(`^(\[\s*[\p{L}_ -]{1,30}\s*\]|\(\s*[\p{L}_ -]{1,30}\s*\))$`)
+
+// nonSpeech tells whether a trimmed segment only names what is not speech.
+func nonSpeech(text string) bool {
+	return nonSpeechToken.MatchString(text)
 }
 
 // errBadWAV means the decoder did not write the WAV file Kleia asked for.

@@ -832,6 +832,56 @@ chip cancels the run only when no other chip holds the bytes. A language
 unsupported without `language` (one the model detected) reads the message of
 the `§unknown` context (`UNKNOWN_CONTEXT` in `shared/errors/appError.ts`).
 
+### Dictation
+
+The composer dictates a message (E17-14, [ADR 0038](../adr/0038-dictation.md)).
+The webview records the microphone: `features/chat/api/recorder.ts`
+`startRecording()` (`getUserMedia` + `MediaRecorder`, WebM/Opus then MP4, the
+fixed `AUDIO_BITS_PER_SECOND` of `model/dictation.ts`) → `{ stop():
+Promise<{data, mimeType}>, cancel() }`, every track stopped on stop, cancel
+or unmount, or once the recorder ends by itself (a microphone unplugged:
+`stop()` then settles at once, with what was recorded, else
+`NotReadableError`); it rejects with a `DOMException` read by its name. The main
+window's capabilities are explicit (`wails.MainWindowPermissions`, set on
+`WebviewWindowOptions.Permissions`): the microphone allowed; the camera, the
+location, notifications and clipboard read denied. macOS asks from
+`NSMicrophoneUsageDescription` (both plists, `fr.lproj/InfoPlist.strings`).
+
+`wails.DictationService` (`NewDictationService(ports.Transcriber, settings)`,
+on the session's transcriber) has one method, `Transcribe(ctx, data)` →
+plain text (`ports.Transcript.Text()`), synchronous: the frontend cancels
+its promise to cancel the transcription. It stores nothing, emits nothing,
+logs no byte. It applies `attachment.EffectiveLimits`: an empty recording is
+`dictation.unreadable`, one over `MaxFileBytes` `dictation.too_long`
+(`limit`, the minutes of `MaxAudioDuration`) without transcribing; the
+transcriber gets `TranscribeRequest{Data, Language (settings), MaxDuration}`
+and its failures are coded by the service: `ErrAudioTooLong` →
+`dictation.too_long`, `ErrAudioUnreadable` → `dictation.unreadable`, the
+others as for an attachment (`transcription.unavailable`,
+`transcription.language_unsupported` with or without `language`,
+`transcription.model_missing`), a cancelled call `cancelled`. `whispercpp`
+drops the segments that only name what is not speech (`[BLANK_AUDIO]`,
+`[MUSIC]`, `(silence)`: one short bracketed annotation of letters).
+`ChatService.AttachmentLimits()` gives the composer `maxAudioSeconds`.
+
+`features/chat/model/useDictation.ts` is the state machine: `idle` →
+`starting` (`SpeechModelService.Missing()`, then the microphone) →
+`recording` (elapsed time) → `transcribing` → `idle`, or `modelMissing` (the
+download of E17-13, shared with the chips through `useAttachments`; Dictate
+again once it is done). The recording stops by itself
+`AUTO_STOP_MARGIN_SECONDS` (2 s) before
+`recordingLimitSeconds(maxAudioSeconds, maxFileBytes)` (the size at the
+fixed bit rate), counted from when the recorder started, so that the
+decoder never finds it over the limit; it is transcribed, with a notice
+naming the limit of the settings. Esc while it starts, records or
+transcribes is caught on `document` in the capture phase,
+`preventDefault` and `stopPropagation`, unless a dialog or a popup
+(`listbox`, `menu`: the "/" skill menu) is open, which Esc closes first:
+ChatView's Esc, which stops the agent, skips a handled key. A new scope (conversation) or the composer
+unmounted cancels it. The text goes in through the composer's `insert` (the
+paste's, one undo step), after a space when the character before the cursor
+is not one (`spaced`); an empty transcript is a notice, nothing typed in.
+
 ### Estimating a message
 
 One estimator counts the tokens of attachments, everywhere Kleia counts
@@ -1398,6 +1448,8 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | MCP server down (status of the settings) | `mcp.start_failed`, `mcp.handshake_failed`, `mcp.crashed` | `id` |
 | MCP tool skipped (status of the settings) | `mcp.invalid_schema`, `mcp.name_collision`, `mcp.invalid_tool_name` | `tool` |
 | MCP servers section: invalid field, duplicate or unknown id, secret without value | `mcp.invalid_server`, `mcp.duplicate_server`, `mcp.unknown_server`, `mcp.missing_secret` | `field`, `id`, `name` |
+| dictation: empty recording, or its sound cannot be decoded (`ports.ErrAudioUnreadable`) | `dictation.unreadable` | |
+| dictation: longer than the duration limit (`ports.ErrAudioTooLong`) or larger than the per-file limit | `dictation.too_long` | `limit` (minutes) |
 | anything else | `internal` | |
 
 A new code is added to `internal/errcode`, to `Catalogue()` and to both

@@ -284,3 +284,30 @@ func TestLineWriterKeepsTheEndOfTheOutput(t *testing.T) {
 		t.Errorf("tail of %d bytes", len(w.String()))
 	}
 }
+
+func TestNonSpeechTokens(t *testing.T) {
+	for _, text := range []string{"[BLANK_AUDIO]", "[MUSIC]", "[Music]", "[ Silence ]", "(silence)", "(music playing)", "[SOUND]"} {
+		if !nonSpeech(text) {
+			t.Errorf("%q kept as speech", text)
+		}
+	}
+	for _, text := range []string{
+		"Hello", "[BLANK_AUDIO] Hello", "Hello (again)", "[1]", "(see page 4)", "[Hello, world]",
+		"[a very long annotation that is surely speech]", "[]", "()",
+	} {
+		if nonSpeech(text) {
+			t.Errorf("%q dropped as not speech", text)
+		}
+	}
+	p := filepath.Join(t.TempDir(), "t.json")
+	const doc = `{"result":{"language":"en"},"transcription":[
+	  {"offsets":{"from":0,"to":1500},"text":" Hello "},
+	  {"offsets":{"from":1500,"to":3000},"text":" [BLANK_AUDIO]"},
+	  {"offsets":{"from":3000,"to":4000},"text":" (silence) "}]}`
+	if err := os.WriteFile(p, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, segs, err := parseOutput(p); err != nil || len(segs) != 1 || segs[0].Text != "Hello" {
+		t.Errorf("%+v %v", segs, err)
+	}
+}

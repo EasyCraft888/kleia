@@ -359,6 +359,9 @@ func run() error {
 		Plugins: wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
 		// The speech model, downloaded only when the user asks for it.
 		Speech: wails.NewSpeechModelService(transcriber, desktop.EmitData),
+		// The dictation, on the same transcriber as the session: bytes in,
+		// text out, nothing kept.
+		Dictation: wails.NewDictationService(transcriber, config.Current),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

@@ -41,5 +41,6 @@ déclare « remplacée ».
 | [0035](0035-plugin-signature-envelope.md) | Plugin signature envelope | Accepted |
 | [0036](0036-local-transcription.md) | Local transcription: whisper.cpp and an LGPL ffmpeg, fetched at first use | Proposed |
 | [0037](0037-audio-video-transcripts.md) | Audio and video attachments: the model reads a stored transcript | Proposed |
+| [0038](0038-dictation.md) | Dictation: captured by the webview, transcribed locally, nothing kept | Proposed |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.

@@ -46,6 +46,8 @@ type Services struct {
 	Plugins       *PluginService
 	// Speech offers the speech model of the local transcription (E17-13).
 	Speech *SpeechModelService
+	// Dictation transcribes what the composer recorded (E17-14).
+	Dictation *DictationService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -109,6 +111,9 @@ func (d *Desktop) Bind(s Services) {
 	}
 	if s.Speech != nil {
 		d.app.RegisterService(application.NewService(s.Speech))
+	}
+	if s.Dictation != nil {
+		d.app.RegisterService(application.NewService(s.Dictation))
 	}
 }
 
@@ -210,6 +215,8 @@ func NewDesktop(frontend fs.FS, opts DesktopOptions) (*Desktop, error) {
 		// Files dropped from the file manager reach Kleia with their real
 		// paths (E17-5), only over an element marked DropTargetAttribute.
 		EnableFileDrop: true,
+		// What the web content may ask for, on every platform (ADR 0038).
+		Permissions: MainWindowPermissions(),
 	})
 
 	// Fermer la fenêtre la masque : l'application reste dans la barre système.
@@ -221,6 +228,21 @@ func NewDesktop(frontend fs.FS, opts DesktopOptions) (*Desktop, error) {
 	d := &Desktop{app: app, window: window}
 	d.tray = d.newTray()
 	return d, nil
+}
+
+// MainWindowPermissions is the explicit policy of the main window's web
+// content (ADR 0038): the microphone, for the dictation (E17-14), is allowed
+// (the operating system still asks the user on macOS and Windows); the
+// camera, the location, web notifications and reading the clipboard are
+// denied, never prompted for.
+func MainWindowPermissions() map[application.PermissionType]application.Permission {
+	return map[application.PermissionType]application.Permission{
+		application.PermissionMicrophone:    application.PermissionAllow,
+		application.PermissionCamera:        application.PermissionDeny,
+		application.PermissionGeolocation:   application.PermissionDeny,
+		application.PermissionNotifications: application.PermissionDeny,
+		application.PermissionClipboardRead: application.PermissionDeny,
+	}
 }
 
 func (d *Desktop) newTray() *application.SystemTray {

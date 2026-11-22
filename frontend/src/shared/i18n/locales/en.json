@@ -179,6 +179,11 @@
       "language_unsupported": "The speech model doesn’t know the language “{{language}}” of the settings.",
       "language_unsupported§unknown": "The speech model doesn’t know the language of this recording.",
       "model_missing": "The speech model “{{modelSize}}” isn’t on this computer: {{size}} to download from {{source}}."
+    },
+    "dictation": {
+      "unreadable": "The recording can’t be read: nothing was recorded, or its sound is damaged.",
+      "too_long": "The dictation lasts longer than the limit of {{limit}} minutes per recording.",
+      "too_long_one": "The dictation lasts longer than the limit of {{limit}} minute per recording."
     }
   },
   "shell": {
@@ -355,6 +360,27 @@
         "loading": "Loading the transcript…",
         "empty": "No speech was detected.",
         "close": "Close"
+      }
+    },
+    "dictation": {
+      "dictate": "Dictate",
+      "stop": "Stop dictation",
+      "stopShort": "Stop",
+      "recording": "Recording",
+      "transcribing": "Transcribing the dictation…",
+      "cancel": "Cancel",
+      "cancelName": "Cancel the dictation",
+      "download": "Download the speech model ({{size}}) to dictate",
+      "silence": "No speech was heard.",
+      "limit_one": "Dictation stopped at the {{count}}-minute limit.",
+      "limit_other": "Dictation stopped at the {{count}}-minute limit.",
+      "microphone": {
+        "deniedMac": "Kleia isn’t allowed to use the microphone. Allow it in System Settings → Privacy & Security → Microphone, then try again.",
+        "deniedWindows": "Kleia isn’t allowed to use the microphone. Allow it in Settings → Privacy & security → Microphone, then try again.",
+        "deniedOther": "Kleia isn’t allowed to use the microphone. Allow it in the settings of your system, then try again.",
+        "missing": "No microphone was found. Connect one, then try again.",
+        "busy": "The microphone is already in use by another app.",
+        "failed": "The microphone can’t be used."
       }
     },
     "skills": {

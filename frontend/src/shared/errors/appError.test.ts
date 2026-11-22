@@ -20,7 +20,7 @@ describe('toAppError', () => {
 
 describe('errorMessage', () => {
   const i18n = createI18n('fr')
-  const translator = { t: (key: string, params: Record<string, string>) => untyped(i18n.t)(key, params), exists: (key: string) => i18n.exists(key), locale: 'fr' }
+  const translator = { t: (key: string, params: Record<string, string | number>) => untyped(i18n.t)(key, params), exists: (key: string) => i18n.exists(key), locale: 'fr' }
 
   it('interpolates the parameters in the active locale', () => {
     expect(errorMessage(translator, { code: 'agent.turn_limit', params: { max: '3' } })).toBe(
@@ -46,6 +46,23 @@ describe('errorMessage', () => {
     )
     expect(errorMessage(translator, { code: 'transcription.language_unsupported', params: {} })).toBe(
       'Le modèle vocal ne connaît pas la langue de cet enregistrement.',
+    )
+  })
+
+  it('says a limit of one minute in the singular', () => {
+    expect(errorMessage(translator, { code: 'dictation.too_long', params: { limit: '1' } })).toBe(
+      'La dictée dure plus que la limite de 1 minute par enregistrement.',
+    )
+    expect(errorMessage(translator, { code: 'dictation.too_long', params: { limit: '60' } })).toBe(
+      'La dictée dure plus que la limite de 60 minutes par enregistrement.',
+    )
+    const en = createI18n('en')
+    const english = { t: (key: string, params: Record<string, string | number>) => untyped(en.t)(key, params), exists: (key: string) => en.exists(key), locale: 'en' }
+    expect(errorMessage(english, { code: 'dictation.too_long', params: { limit: '1' } })).toBe(
+      'The dictation lasts longer than the limit of 1 minute per recording.',
+    )
+    expect(errorMessage(english, { code: 'dictation.too_long', params: { limit: '15' } })).toBe(
+      'The dictation lasts longer than the limit of 15 minutes per recording.',
     )
   })
 

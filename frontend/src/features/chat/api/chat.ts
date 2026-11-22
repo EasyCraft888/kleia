@@ -230,6 +230,8 @@ export interface ComposerLimits {
   maxFileBytes: number
   /** All the files of a message together, in bytes. */
   maxMessageBytes: number
+  /** The longest audio, in seconds: a dictation stops by itself there (E17-14); 0 when not known. */
+  maxAudioSeconds: number
 }
 
 export async function attachmentLimits(): Promise<ComposerLimits> {
@@ -237,7 +239,7 @@ export async function attachmentLimits(): Promise<ComposerLimits> {
 }
 
 /** Wails sends bytes as base64. */
-function toBase64(data: Uint8Array): string {
+export function toBase64(data: Uint8Array): string {
   let binary = ''
   const chunk = 0x8000
   for (let i = 0; i < data.length; i += chunk) {

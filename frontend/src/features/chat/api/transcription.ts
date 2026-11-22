@@ -78,6 +78,12 @@ export function onTranscription(listener: (progress: TranscriptionProgress) => v
   })
 }
 
+/** What the speech model of the settings still needs to download, in bytes; undefined when it is in place. */
+export async function speechModelMissing(): Promise<{ size: number } | undefined> {
+  const need = await SpeechModelService.Missing()
+  return need === null ? undefined : { size: need.size }
+}
+
 /** Starts the download of the speech model the user asked for: its progress comes through `onSpeechModel`. */
 export async function downloadSpeechModel(): Promise<void> {
   await SpeechModelService.Download()

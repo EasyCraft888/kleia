@@ -113,6 +113,7 @@ export default withMermaid(
               { text: '0035 – Plugin signature envelope', link: '/adr/0035-plugin-signature-envelope' },
               { text: '0036 – Local transcription', link: '/adr/0036-local-transcription' },
               { text: '0037 – Audio and video transcripts', link: '/adr/0037-audio-video-transcripts' },
+              { text: '0038 – Dictation', link: '/adr/0038-dictation' },
             ],
           },
         ],

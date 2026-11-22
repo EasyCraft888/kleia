@@ -248,6 +248,38 @@ While the assistant works, the bar under the field shows its current step
 (for example "Step 2 · drafting") and a **Stop** button: click it or press
 Esc to stop at once. What was already written is kept.
 
+You can dictate instead of typing: click the microphone button
+(**Dictate**) under the field, next to the paperclip. The composer shows
+"Recording" and the time elapsed, for example "0:07", with a **Stop**
+button of its own (**Stop dictation**, distinct from the assistant's).
+Click **Stop**: Kleia transcribes what you said on your computer and types
+it in the field where the cursor was, over the text you had selected,
+after a space when needed. Nothing is sent: read it, change it, then send
+it as any message, or undo it with Cmd+Z (Ctrl+Z). Press Esc to cancel a
+dictation, while you speak or while Kleia transcribes it: nothing is typed
+in, and the assistant goes on answering; a second Esc stops the assistant.
+You can dictate while the assistant answers, one dictation at a time. A
+dictation is as long as a recording may be (`max_audio_minutes`, 60
+minutes by default, see [Attachment limits](configuration.md#attachment-limits)):
+at the limit, the recording stops by itself, is transcribed, and the
+composer says "Dictation stopped at the 60-minute limit". When nothing was
+said, the composer says "No speech was heard" and types nothing in.
+Opening another conversation cancels a dictation. The recording never
+leaves your computer and is deleted once transcribed; Kleia uses the
+microphone only while you dictate.
+
+The first time, your system asks whether Kleia may use the microphone. If
+you refused, the composer says where to allow it: on macOS, in System
+Settings → Privacy & Security → Microphone, turn on Kleia; on Windows, in
+Settings → Privacy & security → Microphone, allow desktop apps to use it;
+on Linux, in the sound or privacy settings of your desktop. Then click
+**Dictate** again. Without a microphone, or with one another application
+holds, the composer says so. The first time you dictate, the speech model
+may not be on your computer yet: instead of recording, the composer offers
+**Download the speech model**, with its size, then shows the progress of
+the download; once it is done, click **Dictate** again (see
+[Transcription](configuration.md#transcription)).
+
 ## Notifications
 
 The bell at the top of the sidebar shows how many actions wait for your
