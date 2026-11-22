@@ -3,6 +3,7 @@ package knowledge_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -71,8 +72,16 @@ func (m *memIndex) Search(_ context.Context, q ports.KnowledgeQuery) ([]ports.Kn
 	var hits []ports.KnowledgeHit
 	for ref, chunks := range m.chunks {
 		for i, c := range chunks {
-			score := embeddertest.Cosine(q.Vector, c.Vector)
-			if score > 0 {
+			var score float64
+			if q.Vector != nil {
+				score = embeddertest.Cosine(q.Vector, c.Vector)
+			}
+			for _, w := range embeddertest.Words(q.Text) {
+				if slices.Contains(embeddertest.Words(c.Text), w) {
+					score++
+				}
+			}
+			if score > 0.5 {
 				hits = append(hits, ports.KnowledgeHit{KnowledgeRef: ref, Chunk: i, Text: c.Text, Score: score})
 			}
 		}

@@ -29,6 +29,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/files"
+	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/modules/memory"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/notes"
@@ -154,9 +155,22 @@ func run() error {
 	}
 
 	secrets := keyring.New()
+	// Semantic search (E16): the indexer runs in the background until Kleia
+	// stops; a change of the settings asks for a pass at once.
+	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, desktop.EmitData)
+	if err != nil {
+		return err
+	}
+	knowledgeCtx, stopKnowledge := context.WithCancel(ctx)
+	defer func() {
+		stopKnowledge() // the pass in flight stops before the index closes
+		semantic.Close()
+	}()
+	semantic.indexer.Start(knowledgeCtx)
+
 	// Built-in modules: their tools are wrapped once, and registered while
 	// the user's settings enable the module.
-	modules, err := builtinModules(core, tools, secrets, store)
+	modules, err := builtinModules(core, tools, secrets, store, semantic.search())
 	if err != nil {
 		return err
 	}
@@ -171,19 +185,6 @@ func run() error {
 	})
 	mcpServers.Start(ctx, config.Current().MCPServers)
 	defer mcpServers.Stop()
-
-	// Semantic search (E16): the indexer runs in the background until Kleia
-	// stops; a change of the settings asks for a pass at once.
-	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, desktop.EmitData)
-	if err != nil {
-		return err
-	}
-	knowledgeCtx, stopKnowledge := context.WithCancel(ctx)
-	defer func() {
-		stopKnowledge() // the pass in flight stops before the index closes
-		semantic.Close()
-	}()
-	semantic.indexer.Start(knowledgeCtx)
 
 	models := catalog.New(config.Current, secrets)
 	sessions, err := session.New(session.Deps{
@@ -254,7 +255,9 @@ func (x manifestOf) Manifest() module.Manifest { return x.m }
 
 // builtinModules wraps the tools of the built-in modules with the security
 // core, in a catalog that registers them in tools.
-func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.Secrets, memories ports.MemoryStore) (*builtin.Catalog, error) {
+func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.Secrets, memories ports.MemoryStore,
+	knowledgeSearch command.Handler,
+) (*builtin.Catalog, error) {
 	provider, err := tavily.New(secrets, tavily.Config{
 		APIKey:     module.SecretRef(websearch.ID, websearch.APIKeyPointer),
 		HTTPClient: &http.Client{Timeout: webSearchTimeout},
@@ -274,9 +277,14 @@ func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.
 		}
 		remember = append(remember, cmd)
 	}
+	semantic, err := core.Wrap(knowledgeSearch)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", knowledge.SearchName, err)
+	}
 	return builtin.New(tools,
 		builtin.Module{Manifest: websearch.Manifest(), Commands: []*command.Command{search}},
 		builtin.Module{Manifest: memory.Manifest(), Commands: remember},
+		builtin.Module{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
 	), nil
 }
 
@@ -322,7 +330,8 @@ func registerTools(core *command.Core, tools *registry.Registry, handlers []comm
 // tainted conversation, a memory save still asks, ADR 0005); in the allowed
 // folders, reading, creating and moving run on their own while deleting asks
 // the user (files.Defaults); every task and note tool runs on its own
-// (todo.Defaults, notes.Defaults).
+// (todo.Defaults, notes.Defaults), and so does the knowledge search
+// (knowledge.Defaults: read-only, its result still taints the conversation).
 func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 	defaults := append([]ports.PermissionRule{
 		{Pattern: askuser.Name, Level: ports.LevelAuto},
@@ -331,6 +340,7 @@ func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 	}, files.Defaults()...)
 	defaults = append(defaults, todo.Defaults()...)
 	defaults = append(defaults, notes.Defaults()...)
+	defaults = append(defaults, knowledge.Defaults()...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)

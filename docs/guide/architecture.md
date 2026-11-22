@@ -416,6 +416,24 @@ change of the settings) or every five minutes. The composition root
 guard's protected zones and the events, and stops the indexer before it
 closes the index.
 
+### knowledge.search
+
+`knowledge.NewSearch` is the `knowledge.search` tool (`query`, optional
+`limit` up to 20, default 5), wrapped by `Core.Wrap` and registered by the
+built-in catalog as the `knowledge` module, on by default. It embeds the
+query (`EmbedQuery`) with the embedder of the settings and searches the
+index by vector and keyword; if the query cannot be embedded, or the index
+is being rebuilt for another model, it searches by keyword only and says
+so. The model reads numbered passages under their file
+(`1. /path/file.md (passage 2)`); `Output.Data` is `knowledge.Results`
+(`query`, `results[]` with `kind`, `source`, `chunk`, `text`, `score`) for
+the result view. An empty index tells the model where the user adds sources.
+
+It is `ReadOnly` and `Untrusted`: the passages are file content anyone may
+have written, so a result taints the conversation and shows the
+contamination banner. `knowledge.Defaults()` makes it Automatic under the
+user's rules: it reads only what the user chose to index, like `files.read`.
+
 ## Frontend par features
 
 `frontend/src` est découpé en `app/` (shell et composition), `features/<nom>/`

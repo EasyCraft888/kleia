@@ -13,6 +13,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/appdirs"
+	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -24,6 +25,7 @@ type knowledgeEngine struct {
 	index   *sqlite.Knowledge
 	local   *embedder.Local
 	indexer *knowledge.Indexer
+	current func() (ports.Embedder, error)
 }
 
 func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.Settings, secrets ports.Secrets,
@@ -40,7 +42,15 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		_ = index.Close()
 		return nil, fmt.Errorf("executable: %w", err)
 	}
-	local := embedder.NewLocal(embedder.LocalOptions{
+	var local *embedder.Local
+	// current is the embedder of the settings, for the indexer and the tool.
+	current := func() (ports.Embedder, error) {
+		s := settings()
+		e := s.Knowledge.Embedder
+		return embedder.Select(embedder.Choice{Provider: e.Provider, Model: e.Model, Dimensions: e.Dimensions},
+			s.Providers, local, secrets, nil)
+	}
+	local = embedder.NewLocal(embedder.LocalOptions{
 		Models: embedmodel.New(dirs.Models, nil),
 		Runtime: func() (string, error) {
 			return llamaserver.Install(llamaserver.Payload(), filepath.Join(dirs.Data, "runtime"))
@@ -50,19 +60,19 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		Progress:    func(p embedmodel.Progress) { emit(wails.KnowledgeModelEvent, p) },
 	})
 	indexer := knowledge.New(knowledge.Deps{
-		Index: index,
-		Embedder: func() (ports.Embedder, error) {
-			s := settings()
-			e := s.Knowledge.Embedder
-			return embedder.Select(embedder.Choice{Provider: e.Provider, Model: e.Model, Dimensions: e.Dimensions},
-				s.Providers, local, secrets, nil)
-		},
+		Index:     index,
+		Embedder:  current,
 		Sources:   func() []string { return settings().Knowledge.Sources },
 		Protected: dirs.Protected(),
 		Code:      embedder.Code,
 		Changed:   func(p knowledge.Progress) { emit(wails.KnowledgeProgressEvent, p) },
 	})
-	return &knowledgeEngine{index: index, local: local, indexer: indexer}, nil
+	return &knowledgeEngine{index: index, local: local, indexer: indexer, current: current}, nil
+}
+
+// search is the knowledge.search tool, on the same index and embedder.
+func (k *knowledgeEngine) search() command.Handler {
+	return knowledge.NewSearch(knowledge.SearchDeps{Index: k.index, Embedder: k.current})
 }
 
 // Close stops the local server and closes the index.
