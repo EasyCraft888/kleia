@@ -14,7 +14,7 @@ import (
 func TestRegisteredTextOverflow(t *testing.T) {
 	svc, _ := chatWithAttachments(t, ports.AttachmentLimits{MaxTextBytes: 1024})
 	ctx := context.Background()
-	info, err := svc.AttachBytes(ctx, "a.log", "", []byte(strings.Repeat("line 0001\n", 300)))
+	info, err := pasted(ctx, svc, "a.log", "", []byte(strings.Repeat("line 0001\n", 300)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,11 +22,11 @@ func TestRegisteredTextOverflow(t *testing.T) {
 	if info.Lines != 300 || info.Overflow == nil || *info.Overflow != want {
 		t.Errorf("over: %+v (%+v)", info, info.Overflow)
 	}
-	info, err = svc.AttachBytes(ctx, "b.txt", "", []byte("short\n"))
+	info, err = pasted(ctx, svc, "b.txt", "", []byte("short\n"))
 	if err != nil || info.Lines != 1 || info.Overflow != nil {
 		t.Errorf("within: %+v, %v", info, err)
 	}
-	info, err = svc.AttachBytes(ctx, "", "image/png", pngBytes)
+	info, err = pasted(ctx, svc, "", "image/png", pngBytes)
 	if err != nil || info.Lines != 0 || info.Overflow != nil {
 		t.Errorf("image: %+v, %v", info, err)
 	}

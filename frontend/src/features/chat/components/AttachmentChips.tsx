@@ -1,4 +1,4 @@
-import { CircleAlert, LoaderCircle, TriangleAlert, X } from 'lucide-react'
+import { CircleAlert, LoaderCircle, TextCursorInput, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
@@ -135,6 +135,28 @@ export interface ChipActions {
   onConfirmSummary: (key: string) => void
   onSummarizeWithSelected: (key: string) => void
   onCancelSummary: (key: string) => void
+  /** A pasted text goes back into the field as text (E17-6). */
+  onPasteAsText: (key: string) => void
+}
+
+/** The control of a pasted text's chip that types it back in. */
+function PasteAsText({ name, onClick }: { name: string; onClick: () => void }) {
+  const { t } = useTranslation()
+  // The accessible name starts with the visible label.
+  return (
+    <span className="mt-1 flex">
+      <Button
+        variant="secondary"
+        size="sm"
+        className="h-6 px-2 text-[12px]"
+        aria-label={t('chat.attachments.pasteAsTextFile', { name })}
+        onClick={onClick}
+      >
+        <TextCursorInput aria-hidden className="size-3" />
+        {t('chat.attachments.pasteAsText')}
+      </Button>
+    </span>
+  )
 }
 
 function ReadyChip({ chip, reads, actions }: { chip: Extract<Chip, { state: 'ready' }>; reads: readonly string[] | undefined; actions: ChipActions }) {
@@ -180,6 +202,19 @@ function ReadyChip({ chip, reads, actions }: { chip: Extract<Chip, { state: 'rea
           },
         }}
       />
+    )
+  }
+  if (chip.pasted !== undefined) {
+    message = (
+      <>
+        {message}
+        <PasteAsText
+          name={attachment.name}
+          onClick={() => {
+            actions.onPasteAsText(key)
+          }}
+        />
+      </>
     )
   }
   const frame: ChipFrameProps = {

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   attachBytes,
   attachDropped,
+  attachmentLimits,
   attachmentUrl,
   modelReads,
   onDropped,
@@ -13,8 +14,9 @@ import {
 
 const service = vi.hoisted(() => ({
   AttachBytes: vi.fn((name: string, mediaType: string) =>
-    Promise.resolve({ id: 'a1', name, mediaType, size: 3, kind: 'image' }),
+    Promise.resolve({ name, attachment: { id: 'a1', name, mediaType, size: 3, kind: 'image' } }),
   ),
+  AttachmentLimits: vi.fn(() => Promise.resolve({ pasteTextChars: 5000, maxFileBytes: 10, maxMessageBytes: 20 })),
   PickFiles: vi.fn(() => Promise.resolve(null)),
   AttachDropped: vi.fn(() => Promise.resolve(null)),
   RemoveAttachment: vi.fn(() => Promise.resolve()),
@@ -57,10 +59,14 @@ describe('chat api: attachments (E17-2)', () => {
   })
 
 
-  it('registers bytes as base64', async () => {
-    const info = await attachBytes('', 'image/png', new Uint8Array([0x89, 0x50, 0x4e]))
-    expect(service.AttachBytes).toHaveBeenCalledWith('', 'image/png', 'iVBO')
-    expect(info.id).toBe('a1')
+  it('registers bytes as base64, against the accepted ids', async () => {
+    const result = await attachBytes('', 'image/png', new Uint8Array([0x89, 0x50, 0x4e]), ['x1'])
+    expect(service.AttachBytes).toHaveBeenCalledWith('', 'image/png', 'iVBO', ['x1'])
+    expect(result.attachment?.id).toBe('a1')
+  })
+
+  it('reads the threshold of pasted text', async () => {
+    await expect(attachmentLimits()).resolves.toEqual({ pasteTextChars: 5000, maxFileBytes: 10, maxMessageBytes: 20 })
   })
 
   it('reads the bytes through the local asset route, by id', () => {

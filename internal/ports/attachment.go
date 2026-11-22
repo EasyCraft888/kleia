@@ -65,6 +65,10 @@ type AttachmentLimits struct {
 	// MaxTextBytes is the text budget of one attachment, decoded, in bytes:
 	// above it the user chooses to send its head or a summary.
 	MaxTextBytes int64
+	// PasteTextChars is the length, in characters, above which a text
+	// pasted into the composer is attached as a text file instead of
+	// filling the field (E17-6).
+	PasteTextChars int
 }
 
 // ImageConverter turns a photo of a format Kleia does not decode (HEIC,

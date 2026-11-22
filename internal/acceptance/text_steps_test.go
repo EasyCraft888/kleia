@@ -56,7 +56,7 @@ func textContent(desc string) ([]byte, bool) {
 	if _, err := fmt.Sscanf(desc, "%d numbered lines", &n); err == nil && strings.HasSuffix(desc, " numbered lines") {
 		return []byte(numbered(n)), true
 	}
-	return nil, false
+	return megabytesOfText(desc)
 }
 
 // numbered is a text of n lines of 10 bytes: "line 0001\n"…

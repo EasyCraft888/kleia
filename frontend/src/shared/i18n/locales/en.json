@@ -220,6 +220,10 @@
       "saveFile": "Save as… {{name}}",
       "lines_one": "{{lines}} line",
       "lines_other": "{{lines}} lines",
+      "pastedImage": "Pasted image {{time}}",
+      "pastedText": "Pasted text",
+      "pasteAsText": "Paste as text",
+      "pasteAsTextFile": "Paste as text: {{name}}",
       "choose": "Choose how to send the files that are too long.",
       "overflow": {
         "notice": "Too long to send whole (limit: {{limit}})",

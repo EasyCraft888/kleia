@@ -34,10 +34,11 @@ export type SummaryStep =
  * An attachment of the composer: being registered, attached, or refused. A
  * text over the text budget gets the user's choice as its `derived` (the
  * head, or the summary once made), and `summary` while it is summarized.
+ * A pasted text keeps its text in `pasted`, to paste it back as text (E17-6).
  */
 export type Chip =
   | { key: string; state: 'loading'; name: string }
-  | { key: string; state: 'ready'; attachment: Attachment; summary?: SummaryStep }
+  | { key: string; state: 'ready'; attachment: Attachment; summary?: SummaryStep; pasted?: string }
   | { key: string; state: 'error'; name: string; error: AppError }
 
 /** Why an attached file cannot be sent as things stand. */

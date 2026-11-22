@@ -512,6 +512,15 @@ func initAttachments(sc *godog.ScenarioContext) {
 	sc.Step(`^the settings file sets the text budget to (\d+) KB$`, func(kb int) error {
 		return w.parseSettings(fmt.Sprintf("version: 1\nattachments:\n  max_text_kb: %d\n", kb))
 	})
+	sc.Step(`^the settings file attaches a pasted text above (\d+) characters$`, func(n int) error {
+		return w.parseSettings(fmt.Sprintf("version: 1\nattachments:\n  paste_text_chars: %d\n", n))
+	})
+	sc.Step(`^a pasted text is attached above (\d+) characters$`, func(n int) error {
+		if w.limits.PasteTextChars != n {
+			return fmt.Errorf("threshold %d characters", w.limits.PasteTextChars)
+		}
+		return nil
+	})
 	sc.Step(`^the text budget is (\d+) KB$`, func(kb int) error {
 		if w.limits.MaxTextBytes != int64(kb)<<10 {
 			return fmt.Errorf("text budget %d bytes", w.limits.MaxTextBytes)
@@ -521,7 +530,8 @@ func initAttachments(sc *godog.ScenarioContext) {
 	sc.Step(`^the attachment limits are (\d+) MB per file, (\d+) files per message and (\d+) MB per message$`, func(file, count, message int) error {
 		want := ports.AttachmentLimits{MaxFileBytes: int64(file) << 20, MaxCount: count, MaxMessageBytes: int64(message) << 20}
 		got := w.limits
-		got.MaxTextBytes = 0 // the text budget (E17-9) is checked on its own
+		got.MaxTextBytes = 0   // the text budget (E17-9) is checked on its own
+		got.PasteTextChars = 0 // and the threshold of pasted text (E17-6)
 		if got != want {
 			return fmt.Errorf("limits %+v, want %+v", w.limits, want)
 		}

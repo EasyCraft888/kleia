@@ -59,6 +59,32 @@ an empty conversation, the conversation is created when you send. Dragging
 text or a link inside Kleia shows no frame, and dropping files on another
 screen, such as the settings, does nothing.
 
+You can paste, too (Cmd+V on macOS, Ctrl+V elsewhere, or **Paste** in the
+Edit menu) into the field:
+
+- an image of the clipboard, a screenshot for example, is attached as a
+  PNG named after the time you paste it, "Pasted image 14:05.png"; several
+  images pasted at once are numbered, "Pasted image 14:05 (2).png";
+- files you copied in Finder, Explorer or your file manager are attached
+  under their names, with the same limits and refusals as files you pick;
+- a text longer than 5,000 characters (the `paste_text_chars` setting of
+  [Attachment limits](configuration.md#attachment-limits)) is attached as
+  the text file "Pasted text.txt" instead of filling the field. Its chip
+  has a **Paste as text** button that removes the file and types the text
+  in the field, where the cursor was (at the end if you never placed it).
+  A shorter text pastes in the field as usual.
+
+When you paste an image together with some text, the image is attached
+and the text follows the same rule. Cells copied from a spreadsheet, or
+text copied from a document (Numbers, Excel, Word, Pages…), paste as their
+text, without the picture of them those applications add. Pasted files show
+a spinner at once and **Send** waits for them; a file over the per-file
+limit is refused without being read. Text Kleia types in for you (the text
+beside a pasted image, **Paste as text**) can be undone with Cmd+Z
+(Ctrl+Z). Two files of one message never share a
+name: a second pasted text is "Pasted text (2).txt". Kleia only reads the
+clipboard when you paste: it never looks at it on its own.
+
 Kleia takes PNG, JPEG, WebP and GIF images (only the first frame of an
 animated GIF is sent). On macOS, a HEIC or HEIF photo (an iPhone photo, for
 one) is converted to JPEG when you attach it, and named with `.jpg`; on other

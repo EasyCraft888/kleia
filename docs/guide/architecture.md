@@ -305,9 +305,28 @@ regular file within the per-file limit) and read through a reader bounded by
 that limit. A folder is `attachment.is_directory`; a file
 that cannot be read, or is not a regular file (a FIFO is never opened),
 `attachment.unreadable`; all with `name`. And
-`AttachBytes(name, mediaType, data)` for a paste (the declared type only
-names unnamed bytes, `pasted.png`; the content decides), which returns its
-`AttachmentInfo` (`id`, `name`, `mediaType`, `size`, `kind`).
+`AttachBytes(name, mediaType, data, accepted)` for a paste (E17-6): the
+bytes the page read from the paste event, checked against the `accepted` ids
+like the files of `PickFiles`, returned as one `AttachResult` (the declared
+type only names unnamed bytes, `pasted.png`; the content decides). The
+composer names what it pastes ("Pasted image 14:05.png", "Pasted text.txt",
+from the locales) and attaches a pasted text longer than
+`AttachmentLimits().pasteTextChars` (setting `attachments.paste_text_chars`,
+5,000 by default) as a file. Its chips show loading as soon as the paste
+happens; the files are then read one by one, and one over
+`AttachmentLimits().maxFileBytes` is refused (`attachment.too_large`) without
+being read. The limits are read again when the field gets the focus and at
+each paste (no event tells a settings change). A clipboard holding only
+unnamed images beside plain text and HTML (a spreadsheet or document copy)
+pastes as text. Text the composer types in goes through
+`execCommand('insertText')`, so Undo takes it back. It never reads the
+clipboard outside a paste event, and Kleia has no clipboard access on the Go side. WebKit's pasteboard
+reader hands the files copied in Finder to the paste event as `File`
+objects, with their names and bytes (to be confirmed by hand in the packaged
+app); the page reads them and sends the bytes, so no path crosses the page
+for a paste, and a `text/uri-list` of `file://` URLs is never followed. An
+image of the clipboard WebKit names `image.png` (no file of the disk) is
+renamed after the time of the paste.
 `RemoveAttachment(id, name)` frees the file removed from the composer
 (`Keeper.Unregister`); the composer frees its attachments when the user
 opens another conversation or leaves the chat, and keeps them when a send is

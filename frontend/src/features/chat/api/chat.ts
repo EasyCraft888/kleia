@@ -8,6 +8,7 @@ import type {
   ChatState,
   SummaryEstimate,
 } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
+import { Code } from '@/bindings/github.com/easycraft/kleia/internal/errcode/models'
 import * as ModelService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice'
 
 export type { AgentEvent, AttachmentInfo, AttachmentRef, AttachResult, ChatState, SummaryEstimate }
@@ -171,9 +172,41 @@ export async function modelReads(conversationId: string | undefined): Promise<st
   return model === null ? undefined : (model.capabilities.reads ?? [])
 }
 
-/** Registers bytes the interface holds (a paste); the content decides the media type, not `mediaType`. */
-export async function attachBytes(name: string, mediaType: string, data: Uint8Array): Promise<AttachmentInfo> {
-  return ChatService.AttachBytes(name, mediaType, toBase64(data))
+/**
+ * Registers bytes the interface holds, a paste (E17-6), under `name`, against
+ * the `accepted` ids the message already holds, as `pickFiles` does: the
+ * result is the attachment or the code of its refusal. The content decides
+ * the media type, not `mediaType`.
+ */
+export async function attachBytes(name: string, mediaType: string, data: Uint8Array, accepted: string[]): Promise<AttachResult> {
+  return ChatService.AttachBytes(name, mediaType, toBase64(data), accepted)
+}
+
+/** The outcome of a pasted file the page could not read: attachment.unreadable. */
+export function unreadableFile(name: string): AttachResult {
+  return { name, error: { code: Code.AttachmentUnreadable, params: { name } } }
+}
+
+/**
+ * The outcome of a pasted file over the per-file limit, refused before the
+ * page reads it: attachment.too_large.
+ */
+export function tooLargeFile(name: string, size: number, limit: number): AttachResult {
+  return { name, error: { code: Code.AttachmentTooLarge, params: { name, size: String(size), limit: String(limit) } } }
+}
+
+/** The attachment settings the composer applies itself (E17-6). */
+export interface ComposerLimits {
+  /** Above this length, in characters, a pasted text is attached as a text file. */
+  pasteTextChars: number
+  /** The largest file, in bytes: a larger pasted file is not read. */
+  maxFileBytes: number
+  /** All the files of a message together, in bytes. */
+  maxMessageBytes: number
+}
+
+export async function attachmentLimits(): Promise<ComposerLimits> {
+  return ChatService.AttachmentLimits()
 }
 
 /** Wails sends bytes as base64. */

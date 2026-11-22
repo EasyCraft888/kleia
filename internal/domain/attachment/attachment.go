@@ -25,13 +25,14 @@ const (
 	DefaultMaxFileBytes    int64 = 32 << 20 // 32 MB per file
 	DefaultMaxCount              = 10       // files per message
 	DefaultMaxMessageBytes int64 = 64 << 20 // 64 MB per message
+	DefaultPasteTextChars        = 5000     // characters of a pasted text typed in
 )
 
 // DefaultLimits returns the limits of a first installation.
 func DefaultLimits() ports.AttachmentLimits {
 	return ports.AttachmentLimits{
 		MaxFileBytes: DefaultMaxFileBytes, MaxCount: DefaultMaxCount, MaxMessageBytes: DefaultMaxMessageBytes,
-		MaxTextBytes: DefaultMaxTextBytes,
+		MaxTextBytes: DefaultMaxTextBytes, PasteTextChars: DefaultPasteTextChars,
 	}
 }
 
@@ -53,6 +54,9 @@ func withDefaults(l ports.AttachmentLimits) ports.AttachmentLimits {
 	}
 	if l.MaxTextBytes <= 0 {
 		l.MaxTextBytes = d.MaxTextBytes
+	}
+	if l.PasteTextChars <= 0 {
+		l.PasteTextChars = d.PasteTextChars
 	}
 	return l
 }

@@ -112,17 +112,6 @@ func (s *ChatService) limits() ports.AttachmentLimits {
 	return s.settings().Attachments
 }
 
-func (s *ChatService) register(ctx context.Context, f attachment.File) (AttachmentInfo, error) {
-	if s.attachments == nil {
-		return AttachmentInfo{}, errors.New("chat: no attachment registrar")
-	}
-	parts, err := s.attachments.Register(ctx, f)
-	if err != nil {
-		return AttachmentInfo{}, fmt.Errorf("chat: %w", err)
-	}
-	return s.registeredInfo(parts[0], f.Data), nil
-}
-
 // AttachResult is the outcome of one file the user attached: its metadata
 // once registered, or the code of its refusal. Name is the file's name
 // either way.
@@ -321,18 +310,53 @@ func readPicked(p pickedFile, limits ports.AttachmentLimits) (attachment.File, e
 	return attachment.File{Name: p.name, Data: data}, nil
 }
 
-// AttachBytes registers bytes the interface holds (a paste), with their
-// name and the media type the clipboard declares. The declared type is not
-// trusted: the content decides the media type and the kind (ADR 0014); the
-// declared type only names bytes that come without a name ("pasted.png").
-func (s *ChatService) AttachBytes(ctx context.Context, name, mediaType string, data []byte) (AttachmentInfo, error) {
+// AttachBytes registers bytes the interface holds, a paste (E17-6), with
+// their name and the media type the clipboard declares, against the
+// accepted ids the message already holds, as attachPaths does: the count
+// and the total size include them. A refusal is reported in the result,
+// with the codes of the attachment rules, as a failure to store the bytes
+// is (internal). The declared type is not trusted:
+// the content decides the media type and the kind (ADR 0014); the declared
+// type only names bytes that come without a name ("pasted.png"). The
+// interface names what it pastes ("Pasted image 14:05.png").
+func (s *ChatService) AttachBytes(ctx context.Context, name, mediaType string, data []byte, accepted []string) (AttachResult, error) {
+	if s.attachments == nil {
+		return AttachResult{}, fail(errors.New("chat: no attachment registrar"))
+	}
 	if name == "" {
 		base, _, _ := mime.ParseMediaType(mediaType)
 		name = pastedName + pastedExtensions[base]
 	}
-	info, err := s.register(ctx, attachment.File{Name: filepath.Base(name), Data: data})
-	if err != nil {
-		return AttachmentInfo{}, fail(err)
+	name = filepath.Base(name)
+	r := AttachResult{Name: name}
+	limits := attachment.EffectiveLimits(s.limits())
+	err := checkWith(limits, s.attachments.Held(accepted), name, int64(len(data)))
+	var parts []ports.AttachmentPart
+	if err == nil {
+		parts, err = s.attachments.Register(ctx, attachment.File{Name: name, Data: data})
 	}
-	return info, nil
+	if err != nil {
+		r.Error = payload(fmt.Errorf("chat: %w", err))
+		return r, nil
+	}
+	info := s.registeredInfo(parts[0], data)
+	r.Attachment, r.Name = &info, parts[0].Name
+	return r, nil
+}
+
+// AttachmentLimitsView is what the composer needs of the attachment
+// settings: the length, in characters, above which a pasted text is
+// attached as a text file instead of filling the field, and the sizes it
+// checks before reading a pasted file, in bytes (E17-6).
+type AttachmentLimitsView struct {
+	PasteTextChars  int   `json:"pasteTextChars"`
+	MaxFileBytes    int64 `json:"maxFileBytes"`
+	MaxMessageBytes int64 `json:"maxMessageBytes"`
+}
+
+// AttachmentLimits returns the attachment settings the composer applies
+// itself, the defaults filled in.
+func (s *ChatService) AttachmentLimits() AttachmentLimitsView {
+	l := attachment.EffectiveLimits(s.limits())
+	return AttachmentLimitsView{PasteTextChars: l.PasteTextChars, MaxFileBytes: l.MaxFileBytes, MaxMessageBytes: l.MaxMessageBytes}
 }

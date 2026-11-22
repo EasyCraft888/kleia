@@ -103,7 +103,9 @@ func allowedExtension(mediaType, ext string) (bool, string) {
 // SafeFileName turns the original name of an attachment of mediaType (the
 // detected one) into the name of a copy on disk: its last element only (no
 // path separator of any system), no control, format (bidi override,
-// zero-width, BOM) or reserved character, no leading dot (never a hidden
+// zero-width, BOM) or reserved character (a colon between two digits, the
+// time of a pasted image, "14:05", becomes a dot, "14.05", as in the
+// names of macOS screenshots), no leading dot (never a hidden
 // file), no trailing dot or space, not a Windows device name, at most
 // maxFileName bytes. Its extension is kept only when it is one of its media
 // type's (typeExtensions); otherwise the type's is appended: a text file
@@ -113,6 +115,7 @@ func SafeFileName(name, mediaType string) string {
 	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
 		name = name[i+1:]
 	}
+	name = timeColons(name)
 	name = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || strings.ContainsRune(`<>:"|?*`, r) || r == utf8.RuneError {
 			return -1
@@ -140,6 +143,19 @@ func SafeFileName(name, mediaType string) string {
 	}
 	return stem + ext
 }
+
+// timeColons turns each colon between two digits into a dot.
+func timeColons(name string) string {
+	b := []byte(name)
+	for i := 1; i+1 < len(b); i++ {
+		if b[i] == ':' && isDigit(b[i-1]) && isDigit(b[i+1]) {
+			b[i] = '.'
+		}
+	}
+	return string(b)
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
 // truncateUTF8 cuts s to at most n bytes, on a character boundary.
 func truncateUTF8(s string, n int) string {

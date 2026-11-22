@@ -1,5 +1,5 @@
 import { Paperclip, Square } from 'lucide-react'
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ErrorMessage, type AppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
@@ -7,6 +7,7 @@ import { Textarea } from '@/shared/ui/textarea'
 import { attached, blocked, flagged, undecided, withRefusal } from '../model/attachments'
 import type { Attachment } from '../model/thread'
 import { useAttachments } from '../model/useAttachments'
+import { usePaste } from '../model/usePaste'
 import { AttachmentChips } from './AttachmentChips'
 
 export interface ComposerProps {
@@ -27,14 +28,48 @@ export interface ComposerProps {
 }
 
 /**
- * Composer: attachments (E17-4), textarea, hint bar, step indicator and Stop
- * while working.
+ * Composer: attachments (E17-4), pasted ones included (E17-6), textarea,
+ * hint bar, step indicator and Stop while working.
  */
 export function Composer({ running, progress, scope, modelReads, conversationId, refusal, onSend, onStop }: ComposerProps) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
-  const { chips: held, failure, picking, pick, remove, send, ...overflow } = useAttachments(scope, conversationId ?? '')
+  const { chips: held, failure, picking, pick, remove, paste, unpaste, send, ...overflow } = useAttachments(scope, conversationId ?? '')
   const attachButton = useRef<HTMLButtonElement>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
+  // Where the cursor goes once a text typed in by Kleia is rendered.
+  const cursor = useRef<number | undefined>(undefined)
+  // Types a text in at the cursor, over the selection; at the end when the
+  // field was never focused. Through the editing command when the WebView
+  // has it, so Undo takes it back; otherwise through the state.
+  const insert = useCallback((value: string) => {
+    const el = field.current
+    if (el === null) {
+      return
+    }
+    const start = el.selectionStart
+    const end = el.selectionEnd
+    el.focus()
+    el.setSelectionRange(start, end)
+    // execCommand is deprecated, but the only way into the field's undo stack.
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- no other API inserts text undoably
+    if (typeof document.execCommand === 'function' && document.execCommand('insertText', false, value)) {
+      return
+    }
+    const current = el.value
+    cursor.current = start + value.length
+    setText(current.slice(0, start) + value + current.slice(end))
+  }, [])
+  useLayoutEffect(() => {
+    const el = field.current
+    if (cursor.current === undefined || el === null) {
+      return
+    }
+    el.focus()
+    el.setSelectionRange(cursor.current, cursor.current)
+    cursor.current = undefined
+  }, [text])
+  const { onPaste, onFocus } = usePaste({ chips: held, paste, insert })
   const blockedHint = useId()
   const chips = withRefusal(held, refusal)
   const files = attached(chips)
@@ -74,6 +109,12 @@ export function Composer({ running, progress, scope, modelReads, conversationId,
           onConfirmSummary: overflow.confirmSummary,
           onSummarizeWithSelected: overflow.summarizeWithSelected,
           onCancelSummary: overflow.cancelSummary,
+          onPasteAsText: (key) => {
+            const pasted = unpaste(key)
+            if (pasted !== undefined) {
+              insert(pasted)
+            }
+          },
         }}
       />
       {failure !== undefined && (
@@ -82,6 +123,7 @@ export function Composer({ running, progress, scope, modelReads, conversationId,
         </p>
       )}
       <Textarea
+        ref={field}
         aria-label={t('chat.label')}
         placeholder={t('chat.placeholder')}
         value={text}
@@ -89,6 +131,8 @@ export function Composer({ running, progress, scope, modelReads, conversationId,
           setText(event.target.value)
         }}
         onKeyDown={onKeyDown}
+        onPaste={onPaste}
+        onFocus={onFocus}
       />
       <div className="flex items-center gap-2.5 border-t py-1.5 pr-1.5 pl-1.5 text-[12px]">
         <Button

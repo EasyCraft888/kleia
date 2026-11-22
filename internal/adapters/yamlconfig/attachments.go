@@ -7,12 +7,14 @@ import (
 
 // attachmentsFile holds the limits on attachments (E17-1), in megabytes
 // (MiB) for sizes, and the text budget (E17-9) in kilobytes (KiB) of
-// decoded text. A missing key keeps its default.
+// decoded text, and the length in characters above which a pasted text is
+// attached as a file (E17-6). A missing key keeps its default.
 type attachmentsFile struct {
 	MaxFileMB    *int `yaml:"max_file_mb,omitempty"`
 	MaxFiles     *int `yaml:"max_files,omitempty"`
 	MaxMessageMB *int `yaml:"max_message_mb,omitempty"`
 	MaxTextKB    *int `yaml:"max_text_kb,omitempty"`
+	PasteChars   *int `yaml:"paste_text_chars,omitempty"`
 }
 
 const (
@@ -48,6 +50,9 @@ func (a *attachmentsFile) limits(add func(format string, args ...any)) ports.Att
 	if v, ok := positive("max_text_kb", a.MaxTextKB); ok {
 		out.MaxTextBytes = int64(v) * kib
 	}
+	if v, ok := positive("paste_text_chars", a.PasteChars); ok {
+		out.PasteTextChars = v
+	}
 	return out
 }
 
@@ -72,6 +77,10 @@ func attachmentsToFile(l ports.AttachmentLimits) *attachmentsFile {
 	if l.MaxTextBytes > 0 && l.MaxTextBytes != d.MaxTextBytes {
 		v := int(max(l.MaxTextBytes/kib, 1))
 		f.MaxTextKB, set = &v, true
+	}
+	if l.PasteTextChars > 0 && l.PasteTextChars != d.PasteTextChars {
+		v := l.PasteTextChars
+		f.PasteChars, set = &v, true
 	}
 	if !set {
 		return nil

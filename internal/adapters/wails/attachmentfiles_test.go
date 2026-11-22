@@ -33,6 +33,12 @@ func TestSafeFileName(t *testing.T) {
 		{"", "image/png", "attachment.png"},
 		{" name.md. ", textType, "name.md"},
 		{"a<b>:c\"d|e?f*g\x00h.txt", textType, "abcdefgh.txt"},
+		// A pasted image (E17-6): its time stays readable.
+		{"Pasted image 14:05.png", "image/png", "Pasted image 14.05.png"},
+		{"Image collée 09:41 (2).png", "image/png", "Image collée 09.41 (2).png"},
+		{"Pasted text.txt", textType, "Pasted text.txt"},
+		{"1:2:3", textType, "1.2.3.txt"},
+		{":9", textType, "9.txt"},
 		// A script a double-click runs is never kept as one.
 		{"run.command", textType, "run.command.txt"},
 		{"x.sh", textType, "x.sh.txt"},

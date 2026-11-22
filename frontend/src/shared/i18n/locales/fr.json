@@ -220,6 +220,10 @@
       "saveFile": "Enregistrer sous… {{name}}",
       "lines_one": "{{lines}} ligne",
       "lines_other": "{{lines}} lignes",
+      "pastedImage": "Image collée {{time}}",
+      "pastedText": "Texte collé",
+      "pasteAsText": "Coller comme texte",
+      "pasteAsTextFile": "Coller comme texte : {{name}}",
       "choose": "Choisissez comment envoyer les fichiers trop longs.",
       "overflow": {
         "notice": "Trop long pour être envoyé en entier (limite : {{limit}})",

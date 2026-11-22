@@ -471,11 +471,8 @@ func initSend(sc *godog.ScenarioContext) {
 		if err := w.services(); err != nil {
 			return err
 		}
-		info, err := w.chat.AttachBytes(ctx, "", mediaType, data)
-		w.regErr, w.infos = err, nil
-		if err == nil {
-			w.infos = []wails.AttachmentInfo{info}
-		}
+		result, err := w.chat.AttachBytes(ctx, "", mediaType, data, nil)
+		w.keep([]wails.AttachResult{result}, err)
 		return nil
 	})
 	sc.Step(`^the interface receives, in that order, the attachments:$`, func(table *godog.Table) error {
@@ -823,6 +820,7 @@ func initSend(sc *godog.ScenarioContext) {
 	})
 	pickSteps(sc, func() *sendWorld { return w })
 	dropSteps(sc, func() *sendWorld { return w })
+	pasteSteps(sc, func() *sendWorld { return w })
 	imageSteps(sc, func() *sendWorld { return w })
 	threadSteps(sc, func() *sendWorld { return w })
 	textSteps(sc, func() *sendWorld { return w })

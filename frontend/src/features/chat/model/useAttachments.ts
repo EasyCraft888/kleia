@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toAppError, type AppError } from '@/shared/errors'
 import {
+  attachBytes,
   attachDropped,
   cancelSummary,
   estimateSummary,
@@ -10,11 +11,28 @@ import {
   pickFiles,
   removeAttachment,
   summarize as startSummary,
+  tooLargeFile,
+  unreadableFile,
+  type ComposerLimits,
   type AttachResult,
   type SummaryProgress,
 } from '../api/chat'
 import { attached, toChip, type Chip, type SummaryStep } from './attachments'
 import type { Attachment, TextOverflow } from './thread'
+
+/**
+ * A file of a paste (E17-6), named when the paste happens, before it is
+ * read: `size` is its size as the clipboard tells it, and `read` gives its
+ * bytes, undefined when it cannot be read. `text` is the text of a pasted
+ * text, kept on its chip to paste it back as text.
+ */
+export interface PastedFile {
+  name: string
+  mediaType: string
+  size: number
+  read: () => Promise<Uint8Array | undefined>
+  text?: string
+}
 
 export interface Attachments {
   chips: readonly Chip[]
@@ -26,6 +44,16 @@ export interface Attachments {
   pick: () => void
   /** Removes a chip; an attached file is freed. */
   remove: (key: string) => void
+  /**
+   * Attaches the files of a paste, in order: loading at once, then read one
+   * by one, a file over the per-file limit of `limits` never read.
+   */
+  paste: (files: readonly PastedFile[], limits: Promise<ComposerLimits>) => void
+  /**
+   * Removes the chip of a pasted text, its file freed, and gives its text
+   * back to type it in; undefined for another chip.
+   */
+  unpaste: (key: string) => string | undefined
   /**
    * Sends the attached files through `deliver`; the chips are cleared once
    * it succeeds and kept when it fails, for the user to retry or remove.
@@ -59,6 +87,22 @@ function free(attachments: readonly Attachment[]): void {
   }
 }
 
+/** Reads and registers one pasted file, against the ids `held`, which it joins once attached. */
+async function pasteOne(f: PastedFile, maxFileBytes: number, held: string[]): Promise<AttachResult> {
+  if (maxFileBytes > 0 && f.size > maxFileBytes) {
+    return tooLargeFile(f.name, f.size, maxFileBytes)
+  }
+  const data = await f.read()
+  if (data === undefined) {
+    return unreadableFile(f.name)
+  }
+  const result = await attachBytes(f.name, f.mediaType, data, [...held])
+  if (result.attachment !== undefined && result.attachment !== null) {
+    held.push(result.attachment.id)
+  }
+  return result
+}
+
 /**
  * The attachments of the message being written (E17-4). The files picked
  * show loading once the dialog closes (the picking event of their batch),
@@ -77,6 +121,7 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
   const sending = useRef(new Set<string>())
   const generation = useRef(0)
   const batches = useRef(0)
+  const pastes = useRef(0)
 
   useEffect(() => {
     chipsRef.current = chips
@@ -154,9 +199,11 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
     }
   }, [scope])
 
-  // Registers a batch of files, picked or dropped, against the files the
-  // message already holds; its loading chips are replaced by the outcomes.
-  const register = useCallback((batch: string, run: (accepted: string[]) => Promise<AttachResult[]>) => {
+  // Registers a batch of files, picked, dropped or pasted, against the
+  // files the message already holds; its loading chips are replaced by the
+  // outcomes, each completed by `complete`.
+  const register = useCallback(
+    (batch: string, run: (accepted: string[]) => Promise<AttachResult[]>, complete: (chip: Chip, index: number) => Chip = (c) => c) => {
     const at = generation.current
     pending.current.add(batch)
     setPickingCount((n) => n + 1)
@@ -165,7 +212,7 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
     const ofBatch = (c: Chip) => c.key.startsWith(`${batch}:`)
     run(accepted)
       .then((results) => {
-        const fresh = results.map((r, i) => toChip(`${batch}:${String(i)}`, r))
+        const fresh = results.map((r, i) => complete(toChip(`${batch}:${String(i)}`, r), i))
         if (at !== generation.current) {
           // Picked for a conversation the user has left.
           free(attached(fresh))
@@ -181,7 +228,9 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
         pending.current.delete(batch)
         setPickingCount((n) => n - 1)
       })
-  }, [])
+    },
+    [],
+  )
 
   const pick = useCallback(() => {
     batches.current++
@@ -204,6 +253,36 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
     [register],
   )
 
+  const paste = useCallback(
+    (files: readonly PastedFile[], limits: Promise<ComposerLimits>) => {
+      if (files.length === 0) {
+        return
+      }
+      pastes.current++
+      const batch = `paste-${String(pastes.current)}`
+      setChips((previous) => [...previous, ...files.map((f, i): Chip => ({ key: `${batch}:${String(i)}`, state: 'loading', name: f.name }))])
+      register(
+        batch,
+        async (accepted) => {
+          const { maxFileBytes } = await limits
+          // One by one: each counts the files pasted before it, and only
+          // one is held in memory at a time.
+          const held = [...accepted]
+          const results: AttachResult[] = []
+          for (const f of files) {
+            results.push(await pasteOne(f, maxFileBytes, held))
+          }
+          return results
+        },
+        (chip, i) => {
+          const text = files[i]?.text
+          return chip.state === 'ready' && text !== undefined ? { ...chip, pasted: text } : chip
+        },
+      )
+    },
+    [register],
+  )
+
   const remove = useCallback((key: string) => {
     const chip = chipsRef.current.find((c) => c.key === key)
     setChips((previous) => previous.filter((c) => c.key !== key))
@@ -214,6 +293,18 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
       removeAttachment(chip.attachment.id, chip.attachment.name).catch(setFailure)
     }
   }, [])
+
+  const unpaste = useCallback(
+    (key: string) => {
+      const chip = chipsRef.current.find((c) => c.key === key)
+      if (chip?.state !== 'ready' || chip.pasted === undefined) {
+        return undefined
+      }
+      remove(key)
+      return chip.pasted
+    },
+    [remove],
+  )
 
   const truncate = useCallback(
     (key: string, overflow: TextOverflow) => {
@@ -326,6 +417,8 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
     picking: pickingCount > 0,
     pick,
     remove,
+    paste,
+    unpaste,
     send,
     truncate,
     summarize,

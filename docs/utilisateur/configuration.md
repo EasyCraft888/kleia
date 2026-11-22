@@ -194,6 +194,7 @@ attachments:
   max_files: 10        # files per message (default 10)
   max_message_mb: 64   # all the files of one message together, in MB (default 64)
   max_text_kb: 200     # text of one file sent to the model, in KB (default 200)
+  paste_text_chars: 5000  # a longer pasted text is attached as a file (default 5000)
 ```
 
 A MB here is 1,048,576 bytes (1024 × 1024), and Kleia shows the limits in
@@ -204,6 +205,9 @@ Kleia sends the model, counted once the file is read as text; it is lowered
 for a model that cannot read that much at once (half of what it reads in
 one request). A text file over it is not refused: you choose to send it
 truncated or summarized, or to remove it (see
+[Writing to the assistant](interface.md#writing-to-the-assistant)). A text you paste into the field that is longer than
+`paste_text_chars` characters is attached as a text file instead of filling
+the field (see
 [Writing to the assistant](interface.md#writing-to-the-assistant)). Kleia recognises a
 file by its content, not by its name: renaming a file does not change how it
 is read. Deleting a conversation deletes the copies of its files that no

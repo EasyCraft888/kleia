@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"net/http"
@@ -236,28 +237,96 @@ func TestAttachPathsRefusesProtectedZones(t *testing.T) {
 	}
 }
 
+// pasted is the attachment of an AttachBytes call, or the code of its
+// refusal as an error.
+func pasted(ctx context.Context, svc *wails.ChatService, name, mediaType string, data []byte, accepted ...string) (wails.AttachmentInfo, error) {
+	r, err := svc.AttachBytes(ctx, name, mediaType, data, accepted)
+	switch {
+	case err != nil:
+		return wails.AttachmentInfo{}, err
+	case r.Error != nil:
+		return wails.AttachmentInfo{}, errcode.New(r.Error.Code, flatten(r.Error.Params)...)
+	case r.Attachment == nil || r.Name != r.Attachment.Name:
+		return wails.AttachmentInfo{}, fmt.Errorf("result %+v", r)
+	}
+	return *r.Attachment, nil
+}
+
 func TestAttachBytes(t *testing.T) {
 	svc, _ := chatWithAttachments(t, ports.AttachmentLimits{})
 	ctx := context.Background()
-	info, err := svc.AttachBytes(ctx, "", "image/png", pngBytes)
+	info, err := pasted(ctx, svc, "", "image/png", pngBytes)
 	if err != nil || info.Name != "pasted.png" || info.Kind != "image" {
 		t.Errorf("unnamed paste: %+v, %v", info, err)
 	}
 	// The declared type is not trusted: the content decides.
-	info, err = svc.AttachBytes(ctx, "../clip.txt", "text/plain", pngBytes)
+	info, err = pasted(ctx, svc, "../clip.txt", "text/plain", pngBytes)
 	if err != nil || info.Name != "clip.txt" || info.MediaType != "image/png" {
 		t.Errorf("named paste: %+v, %v", info, err)
 	}
-	info, err = svc.AttachBytes(ctx, "", "application/x-unknown", []byte("hello"))
+	info, err = pasted(ctx, svc, "", "application/x-unknown", []byte("hello"))
 	if err != nil || info.Name != "pasted" {
 		t.Errorf("unknown type: %+v, %v", info, err)
 	}
-	if code, _ := sentCodeParams(t, func() error { _, err := svc.AttachBytes(ctx, "x.bin", "", []byte{0, 1, 2}); return err }()); code != "attachment.binary" {
-		t.Errorf("unsupported: %s", code)
+	r, err := svc.AttachBytes(ctx, "x.bin", "", []byte{0, 1, 2}, nil)
+	if err != nil || r.Name != "x.bin" || r.Attachment != nil || r.Error == nil || r.Error.Code != "attachment.binary" {
+		t.Errorf("unsupported: %+v, %v", r, err)
 	}
 	bare := wails.NewChatService(nil, nil, nil, nil, nil)
-	if code, _ := sentCodeParams(t, func() error { _, err := bare.AttachBytes(ctx, "a.txt", "", []byte("a")); return err }()); code != "internal" {
+	if code, _ := sentCodeParams(t, func() error { _, err := bare.AttachBytes(ctx, "a.txt", "", []byte("a"), nil); return err }()); code != "internal" {
 		t.Errorf("without registrar: %s", code)
+	}
+}
+
+// A paste counts the attachments the message already holds (E17-6): the
+// bytes past a limit are refused in their result, and not stored.
+func TestAttachBytesCountsTheAcceptedAttachments(t *testing.T) {
+	svc, blobs := chatWithAttachments(t, ports.AttachmentLimits{MaxCount: 2, MaxMessageBytes: 3 << 20})
+	ctx := context.Background()
+	first, err := pasted(ctx, svc, "a.txt", "", []byte("one\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := pasted(ctx, svc, "Pasted image 14:05.png", "image/png", pngBytes, first.ID)
+	if err != nil || second.Name != "Pasted image 14:05.png" {
+		t.Fatalf("second: %+v, %v", second, err)
+	}
+	_, err = pasted(ctx, svc, "c.txt", "", []byte("three\n"), first.ID, second.ID)
+	if code, params := sentCodeParams(t, err); code != "attachment.too_many" || params["count"] != "3" || params["limit"] != "2" {
+		t.Errorf("third: %s %v", code, params)
+	}
+	big := bytes.Repeat([]byte("a"), 2<<20)
+	one, err := pasted(ctx, svc, "one.txt", "", big)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = pasted(ctx, svc, "two.txt", "", bytes.Repeat([]byte("b"), 2<<20), one.ID)
+	if code, params := sentCodeParams(t, err); code != "attachment.message_too_large" || params["limit"] != "3145728" {
+		t.Errorf("total: %s %v", code, params)
+	}
+	stored, err := blobs.List(ctx)
+	if err != nil || len(stored) != 3 {
+		t.Errorf("stored %v, %v", stored, err)
+	}
+	// An id the message does not hold counts for nothing.
+	if _, err := pasted(ctx, svc, "d.txt", "", []byte("four\n"), "unknown", first.ID); err != nil {
+		t.Errorf("unknown id: %v", err)
+	}
+}
+
+// The composer applies the threshold of pasted text and the size limits
+// itself; a zero setting is the default.
+func TestAttachmentLimits(t *testing.T) {
+	svc, _ := chatWithAttachments(t, ports.AttachmentLimits{})
+	if got := svc.AttachmentLimits(); got != (wails.AttachmentLimitsView{PasteTextChars: 5000, MaxFileBytes: 32 << 20, MaxMessageBytes: 64 << 20}) {
+		t.Errorf("default: %+v", got)
+	}
+	svc, _ = chatWithAttachments(t, ports.AttachmentLimits{PasteTextChars: 120, MaxFileBytes: 1 << 20})
+	if got := svc.AttachmentLimits(); got.PasteTextChars != 120 || got.MaxFileBytes != 1<<20 {
+		t.Errorf("set: %+v", got)
+	}
+	if got := wails.NewChatService(nil, nil, nil, nil, nil).AttachmentLimits(); got.PasteTextChars != 5000 {
+		t.Errorf("no settings: %+v", got)
 	}
 }
 
