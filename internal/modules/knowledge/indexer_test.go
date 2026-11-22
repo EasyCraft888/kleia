@@ -257,3 +257,66 @@ func TestNoEmbedderFailsThePass(t *testing.T) {
 		t.Fatalf("%v %+v", err, e.ix.Progress())
 	}
 }
+
+// blocking is an embedder whose first Embed waits for release, whatever its
+// context: the pass's own guard, not the embedder, must drop what it returns.
+type blocking struct {
+	*embeddertest.Embedder
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (b *blocking) Embed(ctx context.Context, p ports.EmbedPurpose, texts []string) ([][]float32, error) {
+	first := false
+	b.once.Do(func() { first = true })
+	if first {
+		close(b.started)
+		<-b.release
+	}
+	return b.Embedder.Embed(ctx, p, texts)
+}
+
+func TestASettingsChangeCancelsTheRunningPass(t *testing.T) {
+	e := newEnv(t)
+	old := &blocking{Embedder: e.embedder, started: make(chan struct{}), release: make(chan struct{})}
+	other := embeddertest.New(ports.EmbeddingModel{ID: "other", Dimensions: 16})
+	var current ports.Embedder = old
+	e.ix = knowledge.New(knowledge.Deps{
+		Index: e.index, Protected: []string{e.data},
+		Sources:  func() []string { e.mu.Lock(); defer e.mu.Unlock(); return append([]string(nil), e.sources...) },
+		Embedder: func() (ports.Embedder, error) { e.mu.Lock(); defer e.mu.Unlock(); return current, nil },
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	e.ix.Start(ctx)
+	<-old.started // the pass embeds Notes/budget.md with the old embedder
+	e.mu.Lock()
+	e.sources = []string{e.path("plan.txt")} // Notes removed by the user
+	current = other                          // and a switch of embedder
+	e.mu.Unlock()
+	e.ix.Trigger()
+	callsAtChange := len(old.Calls())
+	close(old.release)
+
+	model := func() string { m, _ := e.index.Model(ctx); return m.ID }
+	deadline := time.Now().Add(5 * time.Second)
+	for !slices.Equal(e.index.refs(), []string{e.path("plan.txt")}) || model() != "other" {
+		if time.Now().After(deadline) {
+			t.Fatalf("indexed %v with %q", e.index.refs(), model())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	// The blocked call returns its vectors, but nothing else is sent to the
+	// old embedder, and no file of the removed source is stored.
+	if n := len(old.Calls()) - callsAtChange; n > 1 {
+		t.Errorf("%d calls to the old embedder after the change", n)
+	}
+	e.index.mu.Lock()
+	defer e.index.mu.Unlock()
+	for _, ref := range e.index.upserts {
+		if ref != e.path("plan.txt") {
+			t.Errorf("%s stored after it was removed", ref)
+		}
+	}
+}

@@ -101,6 +101,7 @@ type Indexer struct {
 	run      sync.Mutex // one pass at a time
 	mu       sync.Mutex
 	progress Progress
+	stop     context.CancelFunc // cancels the running pass, if any
 }
 
 // New returns an idle indexer.
@@ -137,8 +138,16 @@ func (ix *Indexer) set(p Progress) {
 }
 
 // Trigger asks for a pass as soon as possible (the sources or the embedder
-// changed).
+// changed). It cancels the running pass, which read the old settings: a
+// source the user removed is not read any further, and no more text is sent
+// to an embedder the user switched away from. Every file embedded so far is
+// stored, so the next pass, with the new settings, loses nothing.
 func (ix *Indexer) Trigger() {
+	ix.mu.Lock()
+	if ix.stop != nil {
+		ix.stop()
+	}
+	ix.mu.Unlock()
 	select {
 	case ix.trigger <- struct{}{}:
 	default:
@@ -150,7 +159,9 @@ func (ix *Indexer) Trigger() {
 func (ix *Indexer) Start(ctx context.Context) {
 	go func() {
 		for {
-			if err := ix.Run(ctx); err != nil && ctx.Err() == nil {
+			// A pass cancelled by Trigger is not a failure: the next one
+			// starts at once.
+			if err := ix.Run(ctx); err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled) {
 				slog.Warn("knowledge: indexing failed", "err", err)
 			}
 			timer := time.NewTimer(ix.deps.Rescan)
@@ -172,21 +183,34 @@ type file struct {
 	real string // the path resolved by the guard, to read
 }
 
-// Run makes one pass.
+// Run makes one pass, until ctx ends or Trigger cancels it.
 func (ix *Indexer) Run(ctx context.Context) error {
 	ix.run.Lock()
 	defer ix.run.Unlock()
+	// The pass is cancellable before it reads the settings: a Trigger that
+	// comes earlier finds no pass to cancel, and this one reads the new
+	// settings.
+	ctx, cancel := context.WithCancel(ctx)
+	ix.mu.Lock()
+	ix.stop = cancel
+	ix.mu.Unlock()
+	defer func() {
+		ix.mu.Lock()
+		ix.stop = nil
+		ix.mu.Unlock()
+		cancel()
+	}()
 	emb, err := ix.deps.Embedder()
 	if err != nil {
-		return ix.fail(Progress{}, fmt.Errorf("knowledge: embedder: %w", err))
+		return ix.fail(ctx, Progress{}, fmt.Errorf("knowledge: embedder: %w", err))
 	}
 	if _, err := ix.deps.Index.SetModel(ctx, emb.Model()); err != nil {
-		return ix.fail(Progress{}, fmt.Errorf("knowledge: model: %w", err))
+		return ix.fail(ctx, Progress{}, fmt.Errorf("knowledge: model: %w", err))
 	}
 	files := ix.collect()
 	indexed, err := ix.deps.Index.Sources(ctx)
 	if err != nil {
-		return ix.fail(Progress{}, fmt.Errorf("knowledge: sources: %w", err))
+		return ix.fail(ctx, Progress{}, fmt.Errorf("knowledge: sources: %w", err))
 	}
 	// Forget first: what the user removed leaves the index before anything
 	// is embedded.
@@ -201,7 +225,7 @@ func (ix *Indexer) Run(ctx context.Context) error {
 		}
 		if !wanted[s.Ref] {
 			if err := ix.deps.Index.Forget(ctx, s.KnowledgeRef); err != nil {
-				return ix.fail(Progress{}, fmt.Errorf("knowledge: forget %s: %w", s.Ref, err))
+				return ix.fail(ctx, Progress{}, fmt.Errorf("knowledge: forget %s: %w", s.Ref, err))
 			}
 			continue
 		}
@@ -221,7 +245,7 @@ func (ix *Indexer) Run(ctx context.Context) error {
 			// what an earlier version left is forgotten.
 			if _, was := fingerprints[f.ref]; was {
 				if err := ix.deps.Index.Forget(ctx, ports.KnowledgeRef{Kind: ports.KnowledgeFile, Ref: f.ref}); err != nil {
-					return ix.fail(p, fmt.Errorf("knowledge: forget %s: %w", f.ref, err))
+					return ix.fail(ctx, p, fmt.Errorf("knowledge: forget %s: %w", f.ref, err))
 				}
 			}
 			p.Done++
@@ -236,12 +260,17 @@ func (ix *Indexer) Run(ctx context.Context) error {
 		p.Current = f.ref
 		ix.set(p)
 		chunks, err := ix.embed(ctx, emb, Chunk(text))
+		if err == nil {
+			// The settings may have changed during the embedding: what the
+			// old ones produced is not stored.
+			err = ctx.Err()
+		}
 		if err != nil {
-			return ix.fail(p, err)
+			return ix.fail(ctx, p, err)
 		}
 		src := ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: ports.KnowledgeFile, Ref: f.ref}, Fingerprint: fp}
 		if err := ix.deps.Index.Upsert(ctx, src, chunks); err != nil {
-			return ix.fail(p, fmt.Errorf("knowledge: store %s: %w", f.ref, err))
+			return ix.fail(ctx, p, fmt.Errorf("knowledge: store %s: %w", f.ref, err))
 		}
 		p.Done++
 		p.Current = ""
@@ -251,7 +280,12 @@ func (ix *Indexer) Run(ctx context.Context) error {
 	return nil
 }
 
-func (ix *Indexer) fail(p Progress, err error) error {
+// fail ends a pass. A pass cancelled (shutdown, Trigger) is not failed,
+// whatever error its cancellation caused.
+func (ix *Indexer) fail(ctx context.Context, p Progress, err error) error {
+	if ctx.Err() != nil && !errors.Is(err, ctx.Err()) {
+		err = fmt.Errorf("%w (%w)", ctx.Err(), err)
+	}
 	p.State, p.Current, p.Error = Failed, "", ix.deps.Code(err)
 	if errors.Is(err, context.Canceled) {
 		p.State, p.Error = Idle, ""

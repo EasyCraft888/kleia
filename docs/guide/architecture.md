@@ -441,7 +441,10 @@ each Markdown heading and cuts a longer paragraph at a space. Every change
 of `Progress` (`idle`, `indexing` with the current file, `failed` with an
 error code) is emitted as `knowledge:progress`; the model download as
 `knowledge:model`. `Start` runs a pass at once, then on `Trigger` (every
-change of the settings) or every five minutes. The composition root
+change of the settings) or every five minutes. `Trigger` cancels the running
+pass, which read the old settings: a removed source is not read further and
+nothing more is sent to an embedder the user left; what the old embedder
+returns after the change is not stored, and the next pass starts at once. The composition root
 (`cmd/assistant/knowledge.go`) assembles the index, the local embedder, the
 guard's protected zones and the events, and stops the indexer before it
 closes the index.
