@@ -9,12 +9,19 @@ function Row({ row, money }: { row: CostConversation; money: (amount: number) =>
   const models = row.models ?? []
   const top = models[0]
   const others = models.length - 1
+  const incognito = row.incognito
   const unknown = row.unpriced > 0 && row.cost === 0
   return (
     <TableRow>
       <TableCell className="max-w-0">
-        <div className={row.deleted ? 'truncate text-muted-foreground italic' : 'truncate'}>
-          {row.deleted ? t('costs.deleted') : row.title === '' ? t('conversations.untitled') : row.title}
+        <div className={row.deleted || incognito ? 'truncate text-muted-foreground italic' : 'truncate'}>
+          {incognito
+            ? t('costs.incognito')
+            : row.deleted
+              ? t('costs.deleted')
+              : row.title === ''
+                ? t('conversations.untitled')
+                : row.title}
         </div>
         {top !== undefined && (
           <div className="flex gap-1.5 font-mono text-[11px] text-muted-foreground">
@@ -51,7 +58,7 @@ export function ConversationTable({ rows, money }: { rows: readonly CostConversa
         </TableHeader>
         <TableBody>
           {rows.map((r) => (
-            <Row key={r.id} row={r} money={money} />
+            <Row key={r.incognito ? 'incognito' : r.id} row={r} money={money} />
           ))}
         </TableBody>
       </Table>

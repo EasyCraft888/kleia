@@ -18,6 +18,7 @@ interface ConversationCost {
   id: string
   title: string
   deleted: boolean
+  incognito?: boolean
   tokens: number
   cost: number
   unpriced: number
@@ -140,6 +141,39 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline }) => {
   }
   const setBudget = (_ctx: unknown, limit: string, state: string, spent: string) => {
     current().budget = { state, limit: Number(limit), spent: Number(spent), unpriced: 0 }
+  }
+
+  // Usage recorded in incognito: the backend has counted it in the month,
+  // day and provider totals and sends it as one flagged line without an id.
+  const incognitoUsage = (_ctx: unknown, cost: number, tokens: number, used: string) => {
+    const s = current()
+    s.conversations.push({ id: '', title: '', deleted: false, incognito: true, tokens, cost, unpriced: 0, models: [model(used, tokens, cost)] })
+    s.tokens += tokens
+    s.cost += cost
+    const provider = s.providers.find((p) => p.provider === used.split(' ')[0])
+    if (provider !== undefined) {
+      provider.cost += cost
+      provider.tokens += tokens
+    }
+  }
+  const plainLine = (_ctx: unknown, label: string) => {
+    const row = screen.getByRole('row', { name: new RegExp(label) })
+    expect(within(row).queryByRole('link')).toBeNull()
+    expect(within(row).queryByRole('button')).toBeNull()
+    expect(text(row)).not.toMatch(/Deleted conversation|Conversation supprimée|New conversation|Nouvelle conversation/)
+  }
+  const conversationRows = (_ctx: unknown, table: Record<string, string>[]) => {
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1).map(text)
+    expect(rows).toHaveLength(table.length)
+    rows.forEach((row, i) => {
+      const want = table[i] ?? {}
+      for (const key of ['conversation', 'model', 'others', 'tokens', 'cost']) {
+        expect(row).toContain(String(want[key]))
+      }
+      if (want['others'] === '') {
+        expect(row).not.toMatch(/\+\d/)
+      }
+    })
   }
 
   Background(({ Given, And }) => {
@@ -299,5 +333,29 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline }) => {
     Then('the costs show {string} with the total {string}', panelShows)
     And('the provider {string} totals {string} and the provider {string} totals {string}', providers)
     And('{string} is disabled', disabled)
+  })
+
+  Scenario(
+    'incognito usage is counted in the totals and shown as one line without title or link',
+    ({ Given, When, Then, And }) => {
+      Given('incognito usage of {number} EUR used {int} tokens of {string} this month', incognitoUsage)
+      When('I open the costs in {string}', open)
+      Then('the costs show {string} with the total {string}', panelShows)
+      And('the provider {string} totals {string} and the provider {string} totals {string}', providers)
+      And('the conversation rows read, in this order:', conversationRows)
+      And('the {string} row shows no title, is not a link and is not marked as deleted', plainLine)
+    },
+  )
+
+  Scenario('the incognito line follows the locale', ({ Given, When, Then, And }) => {
+    Given('incognito usage of {number} EUR used {int} tokens of {string} this month', incognitoUsage)
+    When('I open the costs in {string}', open)
+    Then('the row {string} reads {string}, {string} and {string}', async (_ctx, name: string, a: string, b: string, c: string) => {
+      const row = await screen.findByRole('row', { name: new RegExp(name) })
+      for (const part of [a, b, c]) {
+        expect(text(row)).toContain(part)
+      }
+    })
+    And('the {string} row shows no title, is not a link and is not marked as deleted', plainLine)
   })
 })

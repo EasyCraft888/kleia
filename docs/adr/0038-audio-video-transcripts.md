@@ -1,4 +1,4 @@
-# 0037 – Audio and video attachments: the model reads a stored transcript
+# 0038 – Audio and video attachments: the model reads a stored transcript
 
 - Status: proposed
 - Date: 2026-11-22
@@ -10,7 +10,7 @@ content-addressed blob and gives the model what it can read: an image, a
 text, a PDF natively or as its text, an Office document as Markdown. An
 audio file, or a video, is attached the same way (E17-13), but no model Kleia
 talks to takes sound, and a recording of an hour would not fit a context
-window as audio anyway. [ADR 0036](0036-local-transcription.md) gives Kleia a
+window as audio anyway. [ADR 0037](0037-local-transcription.md) gives Kleia a
 local transcriber; this decision says where its output lives, when it runs,
 and what the model reads of it.
 
@@ -76,5 +76,5 @@ it, so that the dictation (E17-14) reuses it.
 - Transcripts cost disk space next to their recordings, and go with them.
 - An audio cannot be sent before its transcript: a slow machine makes the
   user wait, with the progress shown, rather than send nothing.
-- Until the runtime release is published (ADR 0036), the chip shows
+- Until the runtime release is published (ADR 0037), the chip shows
   `transcription.unavailable` and offers to retry.

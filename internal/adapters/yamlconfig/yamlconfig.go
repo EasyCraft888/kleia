@@ -98,6 +98,7 @@ func Defaults() ports.Settings {
 		Modules:       map[string]ports.ModuleConfig{},
 		Plugins:       map[string]ports.PluginConfig{},
 		Notifications: ports.NotificationSettings{Native: true, Sources: map[string]bool{}},
+		Incognito:     ports.IncognitoSettings{AuditLog: true, History: true, Logs: true},
 		Attachments:   attachment.DefaultLimits(),
 		Transcription: ports.TranscriptionSettings{ModelSize: ports.DefaultTranscriptionModelSize},
 	}
@@ -357,6 +358,7 @@ type file struct {
 	Attachments       *attachmentsFile      `yaml:"attachments,omitempty"`
 	Knowledge         *knowledgeFile        `yaml:"knowledge,omitempty"`
 	Transcription     *transcriptionFile    `yaml:"transcription,omitempty"`
+	Incognito         *incognitoFile        `yaml:"incognito,omitempty"`
 }
 
 type providerFile struct {
@@ -536,6 +538,7 @@ func (f *file) validate() (ports.Settings, []string) {
 	out.Attachments = f.Attachments.limits(add)
 	out.Knowledge, problems = f.Knowledge.knowledge(ids, problems)
 	out.Transcription = f.Transcription.settings(add)
+	out.Incognito = f.Incognito.incognito()
 	switch f.Language {
 	case "", "en", "fr":
 		out.Language = f.Language

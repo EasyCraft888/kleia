@@ -1,3 +1,4 @@
+import { logger } from '@/shared/logging'
 import { formatBytes } from '@/shared/lib/format'
 /**
  * An error as the backend sends it: a code of the Go catalogue
@@ -97,7 +98,7 @@ export function errorMessage(translator: Translator, error: AppError): string {
     // The message without the parameter, when the backend could not give it.
     return translator.t(key, missing !== undefined && error.params[missing] === undefined ? { ...params, context: 'unknown' } : params)
   }
-  console.error(`errors: no translation for the code "${error.code}"`, error.params)
+  logger.error(`errors: no translation for the code "${error.code}"`, error.params)
   return translator.t('errors.unknown', { code: error.code })
 }
 

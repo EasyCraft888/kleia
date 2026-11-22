@@ -3,7 +3,7 @@
 Feature: Dictation
   The composer records the microphone, then hands the bytes of the
   recording to the interface's DictationService, which transcribes them on
-  the user's machine (ADR 0036, ADR 0038) and answers the plain text: the
+  the user's machine (ADR 0037, ADR 0039) and answers the plain text: the
   segments, trimmed, empty ones skipped, joined by one space. A dictation is
   not an attachment: nothing of it is stored, neither a blob nor a message,
   and nothing is sent. It is bounded by the duration limit of audio

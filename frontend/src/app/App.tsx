@@ -1,5 +1,5 @@
-import { CircleDollarSign, FileText, LifeBuoy } from 'lucide-react'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { CircleDollarSign, FileText, LifeBuoy } from "lucide-react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import {
   ConversationList,
   ConversationSearch,
@@ -7,115 +7,143 @@ import {
   renameConversation,
   setPinned,
   useConversations,
-} from '@/features/conversations'
-import { ChatView, type ToolCall } from '@/features/chat'
-import { CostsPanel, useMonthCost } from '@/features/costs'
-import { FilePreviewPanel, fileName, fileResultViews } from '@/features/files'
-import { HelpPanel, parseHelpTarget } from '@/features/help'
-import { ModelHeader } from '@/features/models'
-import { NotesPanel, noteResultViews, type LeaveGuard, type NoteRequest } from '@/features/notes'
-import { Notifications, type NotificationEntry } from '@/features/notifications'
-import { SettingsView, useLanguagePreference } from '@/features/settings'
-import { SkillsSection, skillResultViews, useEnabledSkills } from '@/features/skills'
-import { TasksPanel, taskResultViews } from '@/features/tasks'
-import { Validations } from '@/features/validation'
-import { useTranslation } from '@/shared/i18n'
-import { useSystemTheme } from '@/shared/ui/theme'
-import { Toaster } from '@/shared/ui/sonner'
-import { TooltipProvider } from '@/shared/ui/tooltip'
-import { Shell } from './shell/Shell'
-import { SidePanel } from './shell/SidePanel'
-import { MODULE_ICONS, Sidebar, type SidebarView } from './shell/Sidebar'
-import { renderModuleExtra } from './moduleExtras'
-import { MODULE_PANELS } from './modulePanels'
-import { renderToolResult } from './toolResults'
+} from "@/features/conversations";
+import { ChatView, type ToolCall } from "@/features/chat";
+import { CostsPanel, useMonthCost } from "@/features/costs";
+import { FilePreviewPanel, fileName, fileResultViews } from "@/features/files";
+import { HelpPanel, parseHelpTarget } from "@/features/help";
+import {
+  IncognitoAnnouncer,
+  IncognitoControl,
+  IncognitoIndicator,
+  useFollowCurrentConversation,
+} from "@/features/incognito";
+import { ModelHeader } from "@/features/models";
+import {
+  NotesPanel,
+  noteResultViews,
+  type LeaveGuard,
+  type NoteRequest,
+} from "@/features/notes";
+import {
+  Notifications,
+  type NotificationEntry,
+} from "@/features/notifications";
+import { SettingsView, useLanguagePreference } from "@/features/settings";
+import {
+  SkillsSection,
+  skillResultViews,
+  useEnabledSkills,
+} from "@/features/skills";
+import { TasksPanel, taskResultViews } from "@/features/tasks";
+import { Validations } from "@/features/validation";
+import { useTranslation } from "@/shared/i18n";
+import { useSystemTheme } from "@/shared/ui/theme";
+import { Toaster } from "@/shared/ui/sonner";
+import { TooltipProvider } from "@/shared/ui/tooltip";
+import { Shell } from "./shell/Shell";
+import { SidePanel } from "./shell/SidePanel";
+import { MODULE_ICONS, Sidebar, type SidebarView } from "./shell/Sidebar";
+import { renderModuleExtra } from "./moduleExtras";
+import { MODULE_PANELS } from "./modulePanels";
+import { renderToolResult } from "./toolResults";
+import { logger } from "@/shared/logging";
 
 /** A view of the right panel: one opened from the sidebar, or a file preview. */
-type PanelView = SidebarView | { kind: 'file'; path: string }
+type PanelView = SidebarView | { kind: "file"; path: string };
 
 function Empty() {
-  const { t } = useTranslation()
-  return <p className="p-4 text-muted-foreground">{t('shell.emptyPanel')}</p>
+  const { t } = useTranslation();
+  return <p className="p-4 text-muted-foreground">{t("shell.emptyPanel")}</p>;
 }
 
 export function App() {
-  useLanguagePreference()
-  useSystemTheme()
-  const { t } = useTranslation()
-  const [view, setView] = useState<PanelView | undefined>({ kind: 'help' })
-  const [lastView, setLastView] = useState<PanelView>({ kind: 'help' })
-  const { conversations } = useConversations()
-  const monthCost = useMonthCost()
+  useLanguagePreference();
+  useSystemTheme();
+  const { t } = useTranslation();
+  const [view, setView] = useState<PanelView | undefined>({ kind: "help" });
+  const [lastView, setLastView] = useState<PanelView>({ kind: "help" });
+  const { conversations } = useConversations();
+  const monthCost = useMonthCost();
   // The enabled skills, offered by "/" in the composer (E18-8).
-  const enabledSkills = useEnabledSkills()
-  const [activeId, setActive] = useState<string | undefined>(undefined)
+  const enabledSkills = useEnabledSkills();
+  const [activeId, setActive] = useState<string | undefined>(undefined);
   // The central area shows the chat, or the settings.
-  const [screen, setScreen] = useState<'chat' | 'settings'>('chat')
+  const [screen, setScreen] = useState<"chat" | "settings">("chat");
   // The module page the settings open on, when a panel points to it.
-  const [settingsModule, setSettingsModule] = useState<string | undefined>(undefined)
+  const [settingsModule, setSettingsModule] = useState<string | undefined>(
+    undefined,
+  );
   const setActiveId = useCallback((id: string | undefined) => {
-    setActive(id)
-    setScreen('chat')
-  }, [])
-  const active = conversations.find((c) => c.id === activeId)
+    setActive(id);
+    setScreen("chat");
+  }, []);
+  // Turning incognito on or off opens a new conversation: show it (E15-6).
+  useFollowCurrentConversation(setActiveId);
+  const active = conversations.find((c) => c.id === activeId);
   // The notes panel guards its unsaved changes: the panel is closed or
   // replaced only once the user agreed (E8-7).
-  const [notesGuard, setGuard] = useState<LeaveGuard | undefined>(undefined)
+  const [notesGuard, setGuard] = useState<LeaveGuard | undefined>(undefined);
   const setNotesGuard = useCallback((guard: LeaveGuard | undefined) => {
-    setGuard(() => guard)
-  }, [])
+    setGuard(() => guard);
+  }, []);
   const show = useCallback(
     (next: PanelView | undefined) => {
       const apply = () => {
-        setView(next)
+        setView(next);
         if (next !== undefined) {
-          setLastView(next)
+          setLastView(next);
         }
-      }
+      };
       if (notesGuard === undefined) {
-        apply()
+        apply();
       } else {
-        notesGuard(apply)
+        notesGuard(apply);
       }
     },
     [notesGuard],
-  )
-  const [noteRequest, setNoteRequest] = useState<NoteRequest | undefined>(undefined)
+  );
+  const [noteRequest, setNoteRequest] = useState<NoteRequest | undefined>(
+    undefined,
+  );
   const report = (error: unknown) => {
-    console.error('conversations:', error)
-  }
+    logger.error("conversations:", error);
+  };
 
   const openNotification = useCallback(
     (entry: NotificationEntry) => {
-      if (entry.conversation !== undefined && entry.conversation !== '') {
-        setActiveId(entry.conversation)
-      } else if (entry.view === 'settings') {
-        setScreen('settings')
-      } else if (entry.view === 'costs') {
-        show({ kind: 'costs' })
+      if (entry.conversation !== undefined && entry.conversation !== "") {
+        setActiveId(entry.conversation);
+      } else if (entry.view === "settings") {
+        setScreen("settings");
+      } else if (entry.view === "costs") {
+        show({ kind: "costs" });
       }
     },
     [setActiveId, show],
-  )
+  );
 
-  const createConversationId = useCallback(() => createConversation().then((c) => c.id), [])
+  const createConversationId = useCallback(
+    () => createConversation().then((c) => c.id),
+    [],
+  );
   // Choosing a model before the first message creates and opens the conversation.
   const createConversationWithId = useCallback(
     () =>
       createConversation().then((c) => {
-        setActiveId(c.id)
-        return c.id
+        setActiveId(c.id);
+        return c.id;
       }),
     [setActiveId],
-  )
+  );
 
   const newConversation = () => {
     createConversation()
       .then((c) => {
-        setActiveId(c.id)
+        setActiveId(c.id);
       })
-      .catch(report)
-  }
+      .catch(report);
+  };
 
   // Dedicated views of the tool results in the thread (E8-3); a file found
   // opens its preview in the side panel, the tasks show their live state
@@ -125,114 +153,143 @@ export function App() {
     () => ({
       ...fileResultViews({
         onOpen: (path) => {
-          show({ kind: 'file', path })
+          show({ kind: "file", path });
         },
       }),
       // The web search results (E9-3, ADR 0011) need the query of the call.
-      'websearch.search': (_data: unknown, call: ToolCall) => renderToolResult(call),
+      "websearch.search": (_data: unknown, call: ToolCall) =>
+        renderToolResult(call),
       ...taskResultViews(),
       // Which skill a load used (E18-8).
       ...skillResultViews(),
       ...noteResultViews({
         onOpen: (id) => {
-          setNoteRequest((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }))
-          const next: PanelView = { kind: 'module', id: 'notes' }
-          setView(next)
-          setLastView(next)
+          setNoteRequest((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }));
+          const next: PanelView = { kind: "module", id: "notes" };
+          setView(next);
+          setLastView(next);
         },
       }),
     }),
     [show],
-  )
+  );
 
   const open = (next: SidebarView) => {
-    if (next.kind === 'settings') {
-      setSettingsModule(undefined)
-      setScreen('settings')
-      return
+    if (next.kind === "settings") {
+      setSettingsModule(undefined);
+      setScreen("settings");
+      return;
     }
-    if (next.kind === 'module' && next.id === 'notes') {
-      if (view?.kind === 'module' && view.id === 'notes') {
-        return
+    if (next.kind === "module" && next.id === "notes") {
+      if (view?.kind === "module" && view.id === "notes") {
+        return;
       }
-      setNoteRequest(undefined)
+      setNoteRequest(undefined);
     }
-    show(next)
-  }
+    show(next);
+  };
 
-  let panel: ReactNode
+  let panel: ReactNode;
   if (view !== undefined) {
     const close = () => {
-      show(undefined)
-    }
+      show(undefined);
+    };
     switch (view.kind) {
-      case 'help':
+      case "help":
         panel = (
-          <SidePanel icon={<LifeBuoy aria-hidden />} title={t('shell.help')} onClose={close}>
+          <SidePanel
+            icon={<LifeBuoy aria-hidden />}
+            title={t("shell.help")}
+            onClose={close}
+          >
             <HelpPanel
               key={view.target}
-              {...(view.target === undefined ? {} : { initialTarget: parseHelpTarget(view.target) })}
+              {...(view.target === undefined
+                ? {}
+                : { initialTarget: parseHelpTarget(view.target) })}
             />
           </SidePanel>
-        )
-        break
-      case 'module':
+        );
+        break;
+      case "module":
         panel = (
-          <SidePanel icon={MODULE_ICONS[view.id]} title={t(`shell.module.${view.id}`)} onClose={close}>
+          <SidePanel
+            icon={MODULE_ICONS[view.id]}
+            title={t(`shell.module.${view.id}`)}
+            onClose={close}
+          >
             {MODULE_PANELS[view.id]?.({
               onOpenConversation: setActiveId,
               onOpenSettings: () => {
-                open({ kind: 'settings' })
+                open({ kind: "settings" });
               },
               onOpenModuleSettings: (moduleId) => {
-                setSettingsModule(moduleId)
-                setScreen('settings')
+                setSettingsModule(moduleId);
+                setScreen("settings");
               },
             }) ??
-              (view.id === 'tasks' ? (
+              (view.id === "tasks" ? (
                 <TasksPanel />
-              ) : view.id === 'notes' ? (
-                <NotesPanel request={noteRequest} onGuardChange={setNotesGuard} />
+              ) : view.id === "notes" ? (
+                <NotesPanel
+                  request={noteRequest}
+                  onGuardChange={setNotesGuard}
+                />
               ) : (
                 <Empty />
               ))}
           </SidePanel>
-        )
-        break
-      case 'costs':
+        );
+        break;
+      case "costs":
         panel = (
-          <SidePanel icon={<CircleDollarSign aria-hidden />} title={t('shell.costs')} onClose={close}>
+          <SidePanel
+            icon={<CircleDollarSign aria-hidden />}
+            title={t("shell.costs")}
+            onClose={close}
+          >
             <CostsPanel />
           </SidePanel>
-        )
-        break
-      case 'file':
+        );
+        break;
+      case "file":
         panel = (
-          <SidePanel icon={<FileText aria-hidden />} title={fileName(view.path)} onClose={close}>
+          <SidePanel
+            icon={<FileText aria-hidden />}
+            title={fileName(view.path)}
+            onClose={close}
+          >
             <FilePreviewPanel key={view.path} path={view.path} />
           </SidePanel>
-        )
-        break
-      case 'settings':
-        break
+        );
+        break;
+      case "settings":
+        break;
     }
   }
 
   return (
     <TooltipProvider>
       <Shell
+        banner={<IncognitoIndicator />}
         sidebar={
           <Sidebar
             pendingValidations={0}
             {...(monthCost === undefined ? {} : { monthCost })}
-            active={screen === 'settings' ? { kind: 'settings' } : view?.kind === 'file' ? undefined : view}
+            active={
+              screen === "settings"
+                ? { kind: "settings" }
+                : view?.kind === "file"
+                  ? undefined
+                  : view
+            }
             onNewConversation={newConversation}
             search={<ConversationSearch onOpen={setActiveId} />}
             bell={
               <Notifications
                 onOpen={openNotification}
                 onOpenSettings={() => {
-                  open({ kind: 'settings' })
+                  open({ kind: "settings" });
                 }}
               />
             }
@@ -242,10 +299,10 @@ export function App() {
                 activeId={activeId}
                 onOpen={setActiveId}
                 onPin={(id, pinned) => {
-                  setPinned(id, pinned).catch(report)
+                  setPinned(id, pinned).catch(report);
                 }}
                 onRename={(id, title) => {
-                  renameConversation(id, title).catch(report)
+                  renameConversation(id, title).catch(report);
                 }}
               />
             }
@@ -254,28 +311,38 @@ export function App() {
           />
         }
         header={
-          screen === 'settings' ? (
-            <h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">{t('settings.title')}</h1>
+          screen === "settings" ? (
+            <h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">
+              {t("settings.title")}
+            </h1>
           ) : (
             <>
               <h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">
-                {active === undefined || active.title === '' ? t('conversations.untitled') : active.title}
+                {active === undefined || active.title === ""
+                  ? t("conversations.untitled")
+                  : active.title}
               </h1>
-              <ModelHeader conversationId={activeId} createConversation={createConversationWithId} />
+              <ModelHeader
+                conversationId={activeId}
+                createConversation={createConversationWithId}
+              />
+              <IncognitoControl />
             </>
           )
         }
         panel={panel}
         onOpenPanel={() => {
-          setView(lastView)
+          setView(lastView);
         }}
       >
-        {screen === 'settings' ? (
+        {screen === "settings" ? (
           <SettingsView
-            key={settingsModule ?? ''}
+            key={settingsModule ?? ""}
             renderModuleExtra={renderModuleExtra}
             renderSkills={() => <SkillsSection />}
-            {...(settingsModule === undefined ? {} : { initialSection: 'modules', initialModule: settingsModule })}
+            {...(settingsModule === undefined
+              ? {}
+              : { initialSection: "modules", initialModule: settingsModule })}
           />
         ) : (
           <ChatView
@@ -285,13 +352,14 @@ export function App() {
             resultViews={resultViews}
             skills={enabledSkills}
             onShowSources={() => {
-              open({ kind: 'help', target: 'contenu-externe' })
+              open({ kind: "help", target: "contenu-externe" });
             }}
           />
         )}
       </Shell>
+      <IncognitoAnnouncer />
       <Validations />
       <Toaster />
     </TooltipProvider>
-  )
+  );
 }

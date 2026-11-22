@@ -1,5 +1,5 @@
 // Command pinwhisper pins the downloads of the local transcription (ADR
-// 0036): for every target it downloads the whisper-cli and ffmpeg assets of
+// 0037): for every target it downloads the whisper-cli and ffmpeg assets of
 // Kleia's own release, and for every size the speech model at a revision of
 // the whisper.cpp repository, computes their SHA-256 and size, and rewrites
 // internal/adapters/whispercpp/release.go.
@@ -155,13 +155,13 @@ const ModelRevision = ` + fmt.Sprintf("%q", revision) + `
 
 // Releases are the pinned runtimes, by GOOS_GOARCH: whisper-cli and an LGPL
 // audio-only ffmpeg, built from upstream and published in our own release
-// (ADR 0036).
+// (ADR 0037).
 var Releases = map[string]Release{
 `)
 	for _, t := range targets {
 		fmt.Fprintf(&b, "%q: {\nWhisper: %s,\nFFmpeg: %s,\n},\n", t, asset(releases[t][0]), asset(releases[t][1]))
 	}
-	b.WriteString("}\n\n// Models are the speech models, by size (ADR 0036).\nvar Models = map[string]embedmodel.Spec{\n")
+	b.WriteString("}\n\n// Models are the speech models, by size (ADR 0037).\nvar Models = map[string]embedmodel.Spec{\n")
 	for _, s := range sizes {
 		p := models[s]
 		fmt.Fprintf(&b, "%q: {ID: %q, URL: %q, SHA256: %q, Size: %d, File: %q},\n",

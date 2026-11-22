@@ -45,6 +45,8 @@ export default defineConfig(
     plugins: { kleia: { rules: { 'feature-boundaries': featureBoundaries, 'no-literal-ui-text': noLiteralUiText } } },
     rules: {
       'kleia/feature-boundaries': ['error', { root: srcRoot }],
+      // Logs go through the shared logger, which incognito can silence (E15-4).
+      'no-console': 'error',
     },
   },
   {

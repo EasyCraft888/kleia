@@ -16,7 +16,7 @@ const ModelRevision = ""
 
 // Releases are the pinned runtimes, by GOOS_GOARCH: whisper-cli and an LGPL
 // audio-only ffmpeg, built from upstream and published in our own release
-// (ADR 0036).
+// (ADR 0037).
 var Releases = map[string]Release{
 	"darwin_arm64": {
 		Whisper: Asset{URL: "https://github.com/EasyCraft888/kleia/releases/download/whisper-runtime-v1/whisper-cli-darwin_arm64.tar.gz", SHA256: "", Size: 0},
@@ -44,7 +44,7 @@ var Releases = map[string]Release{
 	},
 }
 
-// Models are the speech models, by size (ADR 0036).
+// Models are the speech models, by size (ADR 0037).
 var Models = map[string]embedmodel.Spec{
 	"base":   {ID: "whisper-base", URL: "", SHA256: "", Size: 0, File: "ggml-base.bin"},
 	"small":  {ID: "whisper-small", URL: "", SHA256: "", Size: 0, File: "ggml-small.bin"},

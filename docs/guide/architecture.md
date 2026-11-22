@@ -20,7 +20,7 @@ flowchart LR
 
   subgraph coeur["Cœur"]
     domain["internal/domain<br/>agent · conversation · policy · summary<br/>attachment"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · Incognito"]
     noyau["internal/command · internal/registry<br/>noyau de sécurité"]
   end
 
@@ -777,7 +777,7 @@ crate's workspace), applies the patch, then builds.
 
 An audio or a video (kinds `audio`, `video`) reaches every model as its
 transcript, made on the user's machine by the `ports.Transcriber`
-(`whispercpp`, ADR 0036), never as its sound (ADR 0037). The composer starts
+(`whispercpp`, ADR 0037), never as its sound (ADR 0038). The composer starts
 it as soon as the file is registered: `ChatService.Transcribe(conversationID,
 id, name)` returns at once and emits `attachments:transcription`
 (`wails.TranscriptionProgress{id, name, state: running | done | failed |
@@ -834,7 +834,7 @@ the `§unknown` context (`UNKNOWN_CONTEXT` in `shared/errors/appError.ts`).
 
 ### Dictation
 
-The composer dictates a message (E17-14, [ADR 0038](../adr/0038-dictation.md)).
+The composer dictates a message (E17-14, [ADR 0039](../adr/0039-dictation.md)).
 The webview records the microphone: `features/chat/api/recorder.ts`
 `startRecording()` (`getUserMedia` + `MediaRecorder`, WebM/Opus then MP4, the
 fixed `AUDIO_BITS_PER_SECOND` of `model/dictation.ts`) → `{ stop():
@@ -1325,6 +1325,92 @@ The section of the interface (`features/settings`, `KnowledgeSection`)
 follows the `knowledge:progress` and `knowledge:model` events, warns when
 the chosen provider is remote, and asks to confirm a change of engine, which
 reindexes everything.
+
+## Incognito mode
+
+[ADR 0036](../adr/0036-incognito-mode.md) amends [ADR 0005](../adr/0005-modele-command.md):
+incognito may suspend the *recording* step of policy → Command → journal,
+never the policy, the validation, the approval or the timeout.
+
+`ports.Incognito` is the single place that knows whether incognito is on:
+`State()` (`Active` plus the `Switches` in effect), `Activate`,
+`Deactivate` and `Subscribe`. `internal/domain/incognito` implements it in
+memory: the app always starts with incognito off, activation is never
+written anywhere, and the switches are read from `ports.Settings.Incognito`
+(`incognito: {audit_log, history, logs}` in the YAML, each `true` by
+default) when incognito is turned on and frozen until it is turned off.
+`ports/incognitotest` is the fake for tests.
+
+The user acts through `IncognitoService` (`internal/adapters/wails`:
+`State`, `Activate`, `Deactivate`, event `incognito:changed`). No tool is
+registered for incognito: the model can neither read nor change it.
+
+Each switch ("incognito disables this") is honoured by its own layer:
+
+| Switch | Layer | Ticket |
+|---|---|---|
+| `audit_log` | audit journal (security core) | E15-2 (done) |
+| `history` | conversation persistence | E15-3 (done) |
+| `logs` | application logging | E15-4 (done) |
+
+`command.Core` (`Deps.Incognito`, optional: nil means never incognito) reads
+the state once per call when it records: with incognito on and `audit_log` in
+effect it returns before building the journal entry, so nothing is written
+and a journal failure cannot fail the call. Validation, policy, approval,
+timeout and error codes are unchanged.
+
+The logs switch (E15-4) is `internal/adapters/applog`: a `slog.Handler`
+wrapping the base handler that reads `State()` on every call and discards
+the record while incognito is on with `logs` in effect (the frozen switch,
+never the live settings). `cmd/assistant` installs it as slog's default as
+soon as the incognito instance exists and hands the same logger to the Wails
+application (`wails.NewDesktop`), so Wails system messages follow it too.
+On the frontend, `shared/logging` is the only writer to the console (ESLint
+`no-console`); `features/incognito/api` follows the `incognito:changed` event
+(and reads the state at startup) and silences it.
+
+Usage is still recorded while incognito is on (E15-5), and there is no cost
+switch: the budget needs the spending. `cost.Tracker.Record` is the single
+place where it is anonymised: with `cost.WithIncognito` (the same instance as
+everywhere) and incognito on, the conversation is set to "" before
+`ledger.RecordUsage`; provider, model, tokens, cost and time are unchanged, and
+the budget check and its notification still run. `cost.WithIncognitoConversation`
+(backed by `history.IsIncognito`, true for current and discarded incognito
+conversations) anonymises a late record of a turn cancelled when incognito was
+turned off. SQLite is untouched: the empty key groups into one
+`ConversationCost{ID: ""}`, which `wails.CostService` sends as
+`incognito: true` with no id, no title and never `deleted`. Only the monthly
+budget exists; there is no daily budget.
+
+The history switch (E15-3) is `internal/domain/history`, the
+`ports.ConversationStore` everything uses (sessions, the Wails services),
+built in `cmd/assistant` over the SQLite store and `internal/adapters/memstore`
+(an in-memory store). `Open` creates a conversation that is incognito iff
+incognito is on with `history` in effect at that moment; the owner is
+recorded at creation and fixed for life, so a later `Save` (the session
+manager saves in a goroutine) goes where the conversation was created, not
+where the mode is. Incognito conversations are never listed or searched, and
+never written to SQLite. `History` also implements `ports.Incognito`:
+`IncognitoService` toggles through it, and a change of mode discards the
+incognito conversations (cancelling their running request through
+`session.Manager.Cancel`; a late `Save` of a discarded conversation is
+refused with `ErrConversationNotFound`), opens a new conversation in the new
+mode and emits the `conversation:current` event with its id. A normal
+conversation stays persisted as it was; nothing is persisted retroactively.
+
+The interface (E15-6) is `frontend/src/features/incognito`: `useIncognito()`
+reads `State()` and follows `incognito:changed` (through `api/incognito.ts`,
+the only place that subscribes), so the indicator shows the frozen switches,
+never the settings. The feature exports `IncognitoControl` (header button,
+`aria-pressed`), `IncognitoIndicator` (a region that `app/` mounts through
+`Shell`'s `banner` on every screen; it also puts the `incognito` class on
+`<html>`, which `shared/ui/theme/theme.css` turns into tinted chrome in light
+and dark), `IncognitoAnnouncer` (an always-mounted polite live region) and
+`useFollowCurrentConversation`, which `App` uses to show the conversation
+announced by `conversation:current`. The three switches are edited in
+Settings › Incognito: `SettingsService.SaveIncognito` saves that section only
+and never touches the running mode.
+
 ## Skills
 
 A skill is a folder of instructions and text resources the assistant loads

@@ -20,12 +20,12 @@ const DefaultMaxAudioDuration = 60 * time.Minute
 const NoSpeech = "[no speech detected]"
 
 // IsTranscribed tells the kinds the model reads as their transcript, never
-// as their sound (ADR 0037): audio, and the sound of a video.
+// as their sound (ADR 0038): audio, and the sound of a video.
 func IsTranscribed(kind ports.AttachmentKind) bool {
 	return kind == ports.AttachmentAudio || kind == ports.AttachmentVideo
 }
 
-// storedTranscript is the blob of a transcript (ADR 0037): its segments in
+// storedTranscript is the blob of a transcript (ADR 0038): its segments in
 // milliseconds, the source the model's text and the "Show transcript"
 // dialog are rendered from.
 type storedTranscript struct {
@@ -141,7 +141,7 @@ type TranscribeFunc func(ctx context.Context, data []byte) (ports.Transcript, er
 
 // Transcribe makes, with fn, the transcript of a registered audio or video
 // and stores it as a blob of its own, derived from the bytes and held with
-// them (ADR 0037): the part then carries it, its duration and the length of
+// them (ADR 0038): the part then carries it, its duration and the length of
 // the text the model reads. A transcript already held of these bytes is
 // returned as is, and so is one a saved message keeps
 // (ConversationStore.SavedTranscript): nothing is transcribed twice. The

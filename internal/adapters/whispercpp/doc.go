@@ -1,5 +1,5 @@
 // Package whispercpp transcribes audio and video on the user's machine
-// (ADR 0036). A downloaded ffmpeg decodes the file to 16 kHz mono WAV, then
+// (ADR 0037). A downloaded ffmpeg decodes the file to 16 kHz mono WAV, then
 // one whisper-cli process runs on it and exits; the transcript carries
 // timestamped segments and the detected language.
 //

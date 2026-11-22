@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/command"
@@ -277,5 +278,29 @@ func TestKnowledgeInputsChangeOnlyWithTheirSettings(t *testing.T) {
 	k.remember(empty)
 	if k.remember(keyed.Clone()) {
 		t.Error("no source, nil or empty: want no new pass")
+	}
+}
+
+// TestNoToolExposesIncognito: the model can neither read nor change
+// incognito (ADR 0036), whatever the modules enabled.
+func TestNoToolExposesIncognito(t *testing.T) {
+	env := commandtest.NewEnv(t, command.Deps{})
+	tools := registry.New()
+	modules, err := builtinModules(env.Core, tools, emptyKeychain{}, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := modules.Apply(switchedEmail(true)); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range tools.Names() {
+		if strings.Contains(strings.ToLower(name), "incognito") {
+			t.Errorf("tool %q exposes incognito", name)
+		}
+	}
+	for _, spec := range tools.Tools() {
+		if strings.Contains(strings.ToLower(spec.Name+spec.Description), "incognito") {
+			t.Errorf("tool %q mentions incognito", spec.Name)
+		}
 	}
 }

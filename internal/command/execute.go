@@ -274,6 +274,13 @@ func (e *execution) timeout() (Result, error) {
 // record écrit l'entrée du journal. Le contexte de l'appel peut être annulé :
 // l'entrée est écrite quand même.
 func (e *execution) record(ctx context.Context, res Result) error {
+	// Incognito with the audit switch in effect: nothing is recorded, and the
+	// entry is not even built (ADR 0036). The checks above are unaffected.
+	if inc := e.cmd.core.incognito; inc != nil {
+		if st := inc.State(); st.Active && st.Switches.AuditLog {
+			return nil
+		}
+	}
 	entry := ports.JournalEntry{
 		At:           e.start,
 		Conversation: e.inv.Conversation,

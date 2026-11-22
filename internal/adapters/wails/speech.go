@@ -32,7 +32,7 @@ type SpeechModelNeed struct {
 }
 
 // SpeechModelService offers the speech model of the local transcription
-// (ADR 0036): never downloaded by itself, only when the user asks for it,
+// (ADR 0037): never downloaded by itself, only when the user asks for it,
 // one download at a time for every chip waiting for it. The dictation
 // (E17-14) reuses it.
 type SpeechModelService struct {

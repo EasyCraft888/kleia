@@ -69,6 +69,7 @@ func Marshal(s ports.Settings) ([]byte, error) {
 	f.Attachments = attachmentsToFile(s.Attachments)
 	f.Knowledge = knowledgeToFile(s.Knowledge)
 	f.Transcription = transcriptionToFile(s.Transcription)
+	f.Incognito = incognitoToFile(s.Incognito)
 	data, err := yaml.Marshal(f)
 	if err != nil {
 		return nil, fmt.Errorf("yamlconfig : %w", err)

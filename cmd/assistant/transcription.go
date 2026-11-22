@@ -10,7 +10,7 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// newTranscriber is the local transcription runtime (E17-12, ADR 0036). It
+// newTranscriber is the local transcription runtime (E17-12, ADR 0037). It
 // downloads nothing until it is used. Kleia's own executable supervises its
 // processes (procsup.RunSupervisorIfAsked in main); Windows uses a job
 // object instead and ignores it.

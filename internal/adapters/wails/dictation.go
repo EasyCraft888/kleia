@@ -13,7 +13,7 @@ import (
 )
 
 // DictationService transcribes what the composer recorded from the
-// microphone (E17-14, ADR 0038): bytes in, plain text out, on the user's
+// microphone (E17-14, ADR 0039): bytes in, plain text out, on the user's
 // machine. A dictation is not an attachment: nothing of it is stored and
 // nothing is sent; it has no session, no conversation, no event.
 type DictationService struct {

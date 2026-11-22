@@ -82,6 +82,11 @@ func initScenario(sc *godog.ScenarioContext) {
 	initTranscriptionCleanup(sc)
 	initTargets(sc)
 	initSkillsStore(sc)
+	initIncognito(sc)
+	initIncognitoAudit(sc)
+	initIncognitoHistory(sc)
+	initIncognitoLogs(sc)
+	initIncognitoCosts(sc)
 }
 
 func TestFeatures(t *testing.T) {

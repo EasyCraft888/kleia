@@ -13,8 +13,8 @@ import (
 )
 
 // Transcribe makes the transcript of a registered audio or video, on the
-// user's machine, with the Transcriber (ADR 0036), and holds it with the
-// attachment (Summaries.Transcribe, ADR 0037): it is the composer's doing
+// user's machine, with the Transcriber (ADR 0037), and holds it with the
+// attachment (Summaries.Transcribe, ADR 0038): it is the composer's doing
 // once the file is attached, not a tool call. language is the language of
 // the settings ("" detects it); the duration limit of the settings caps it.
 // progress is told 0 to 100. A transcript already made is returned at once;

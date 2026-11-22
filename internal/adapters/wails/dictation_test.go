@@ -47,7 +47,7 @@ func hasCode(err error, code errcode.Code) bool {
 	return ok && c.Code == code
 }
 
-// The main window allows the microphone only (ADR 0038).
+// The main window allows the microphone only (ADR 0039).
 func TestMainWindowPermissions(t *testing.T) {
 	p := wails.MainWindowPermissions()
 	if p[application.PermissionMicrophone] != application.PermissionAllow {

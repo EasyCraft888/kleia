@@ -151,7 +151,7 @@ type AttachmentPart struct {
 	// model read it (E17-11); nil: none was cut.
 	Sheets []SheetCut
 	// Transcript is the transcript of an audio or video file, stored as a
-	// blob of its own (E17-13, ADR 0037): the model reads it in place of
+	// blob of its own (E17-13, ADR 0038): the model reads it in place of
 	// the sound; nil: not transcribed.
 	Transcript *AttachmentTranscript
 }

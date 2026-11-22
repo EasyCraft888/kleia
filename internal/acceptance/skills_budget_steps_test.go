@@ -12,6 +12,7 @@ import (
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/skill"
 	"github.com/easycraft/kleia/internal/ports"
+	"github.com/easycraft/kleia/internal/ports/incognitotest"
 )
 
 // answerUsage is the usage of the assistant messages of the conversation.
@@ -42,6 +43,29 @@ func (w *skillsWorld) indexTokens() (int, error) {
 }
 
 func initSkillsBudget(sc *godog.ScenarioContext, world func() *skillsWorld) {
+	sc.Step(`^incognito is on and the user's audit log switch is (on|off)$`, func(sw string) {
+		f := incognitotest.New()
+		f.Set(true, ports.IncognitoSettings{AuditLog: sw == "on", History: true, Logs: true})
+		world().agent.incognito = f
+	})
+	sc.Step(`^no journal entry was written for the session$`, func() error {
+		if n := len(world().agent.journal.Entries()); n != 0 {
+			return fmt.Errorf("%d journal entries, want none", n)
+		}
+		return nil
+	})
+	sc.Step(`^the model received the instructions "([^"]+)"$`, func(text string) error {
+		for _, req := range world().agent.fake.Requests() {
+			for _, m := range req.Messages {
+				for _, p := range m.Parts {
+					if r, ok := p.(ports.ToolResultPart); ok && strings.Contains(r.Content, text) {
+						return nil
+					}
+				}
+			}
+		}
+		return fmt.Errorf("the model never received %q", text)
+	})
 	sc.Step(`^the model's context window is (\d+) tokens$`, func(n int) {
 		w := world()
 		w.agent.script()

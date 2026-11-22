@@ -66,3 +66,26 @@ Feature: Costs
     Then the costs show "novembre 2026" with the total "16,00 €"
     And the provider "Anthropic" totals "10,00 €" and the provider "OpenRouter" totals "6,00 €"
     And "Mois suivant" is disabled
+
+  # E15-5: usage recorded while incognito was on has no conversation. The
+  # backend sends it as one conversation line flagged "incognito", with no id
+  # and no title, after counting it in every other total.
+  @E15-5
+  Scenario: incognito usage is counted in the totals and shown as one line without title or link
+    Given incognito usage of 1.50 EUR used 500 tokens of "anthropic claude-sonnet-5-5" this month
+    When I open the costs in "en"
+    Then the costs show "November 2026" with the total "€17.50"
+    And the provider "Anthropic" totals "€11.50" and the provider "OpenRouter" totals "€6.00"
+    And the conversation rows read, in this order:
+      | conversation | model                         | others | tokens | cost   |
+      | Follow-ups   | claude-sonnet-5-5 · Anthropic | +1     | 850    | €12.70 |
+      | Invoices     | claude-haiku-5 · Anthropic    |        | 420    | €3.30  |
+      | Incognito    | claude-sonnet-5-5 · Anthropic |        | 500    | €1.50  |
+    And the "Incognito" row shows no title, is not a link and is not marked as deleted
+
+  @E15-5
+  Scenario: the incognito line follows the locale
+    Given incognito usage of 1.50 EUR used 500 tokens of "anthropic claude-sonnet-5-5" this month
+    When I open the costs in "fr"
+    Then the row "Navigation privée" reads "claude-sonnet-5-5 · Anthropic", "500" and "1,50 €"
+    And the "Navigation privée" row shows no title, is not a link and is not marked as deleted

@@ -9,7 +9,7 @@ import (
 
 // Transcriber is the transcription port (E17-12): it turns an audio file, or
 // the audio track of a video, into text with timestamps, on the user's
-// machine (ADR 0036). A transcription is not a tool call: the application
+// machine (ADR 0037). A transcription is not a tool call: the application
 // runs it, never the agent.
 type Transcriber interface {
 	// Transcribe decodes the bytes of req.Data and transcribes them. progress,

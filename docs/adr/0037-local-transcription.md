@@ -1,4 +1,4 @@
-# 0036 – Local transcription: whisper.cpp and an LGPL ffmpeg, fetched at first use
+# 0037 – Local transcription: whisper.cpp and an LGPL ffmpeg, fetched at first use
 
 - Status: proposed
 - Date: 2026-11-22
@@ -31,7 +31,7 @@ gigabytes of memory. The temporary folder is removed afterwards.
 **A duration limit, checked before the model runs.** The request carries the
 longest audio to transcribe (`TranscribeRequest.MaxDuration`, the
 `attachments.max_audio_minutes` setting of
-[ADR 0037](0037-audio-video-transcripts.md)). The decoding is capped a second
+[ADR 0038](0038-audio-video-transcripts.md)). The decoding is capped a second
 past it (`-t`), so a long file is never decoded whole; a WAV longer than the
 limit is `ErrAudioTooLong`, before whisper starts.
 

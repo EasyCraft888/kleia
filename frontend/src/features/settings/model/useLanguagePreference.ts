@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { changeLanguage, resolveLanguage, systemLanguages } from '@/shared/i18n'
 import { loadLanguagePreference } from '../api/language'
+import { logger } from '@/shared/logging'
 
 /**
  * Applies the language override stored in the settings. Until it is read
@@ -16,7 +17,7 @@ export function useLanguagePreference(): void {
         }
       })
       .catch((error: unknown) => {
-        console.warn('settings: language preference unavailable', error)
+        logger.warn('settings: language preference unavailable', error)
       })
     return () => {
       active = false

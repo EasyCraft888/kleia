@@ -1,4 +1,4 @@
-# 0038 – Dictation: captured by the webview, transcribed locally, nothing kept
+# 0039 – Dictation: captured by the webview, transcribed locally, nothing kept
 
 - Status: proposed
 - Date: 2026-11-22
@@ -7,8 +7,8 @@
 
 The user wants to dictate a message instead of typing it (E17-14). Kleia
 already transcribes audio on the user's machine
-([ADR 0036](0036-local-transcription.md)) and offers the speech model
-before any transcription ([ADR 0037](0037-audio-video-transcripts.md)).
+([ADR 0037](0037-local-transcription.md)) and offers the speech model
+before any transcription ([ADR 0038](0038-audio-video-transcripts.md)).
 What dictation adds is the microphone: something has to capture it, the
 operating system has to allow it, and the recording must not outlive the
 text it gives.
@@ -63,13 +63,13 @@ recording is `dictation.unreadable`; the failures of the transcription keep
 their `transcription.*` codes.
 
 **The speech model is checked first.** Without it, Dictate offers the
-download of ADR 0037 (`SpeechModelService`) and records nothing; once it is
+download of ADR 0038 (`SpeechModelService`) and records nothing; once it is
 in place, the user chooses Dictate again.
 
 ## Consequences
 
 - No native code per platform for audio capture; the formats are the
-  webview's, decoded by the ffmpeg of ADR 0036.
+  webview's, decoded by the ffmpeg of ADR 0037.
 - On Windows, setting a policy turns off Wails' blanket Allow: a kind the
   policy does not list falls back to WebView2's own prompt. Every kind
   Wails knows is listed, so none prompts today; a kind added by a later
@@ -83,5 +83,5 @@ in place, the user chooses Dictate again.
 - Regenerating the build assets from `build/config.yml`
   (`wails3 update build-assets`) may rewrite the plists: the usage
   description must survive it.
-- Until the transcription runtime is published (ADR 0036), Dictate records,
+- Until the transcription runtime is published (ADR 0037), Dictate records,
   then shows `transcription.unavailable`.

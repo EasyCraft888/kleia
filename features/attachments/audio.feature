@@ -3,12 +3,12 @@
 Feature: Audio and video attachments
   An audio file, or a video, is attached like any file (picker, drop,
   paste). As soon as it is attached the composer starts its transcription,
-  on the user's machine (ADR 0036), with its progress, and the user may
+  on the user's machine (ADR 0037), with its progress, and the user may
   cancel it. The model reads the transcript as text, between delimiters
   naming the file and marked as a transcript, one "[hh:mm:ss] text" line
   per segment, never the audio; of a video only the sound is transcribed.
   The transcript is stored with the attachment as a derived blob (ADR
-  0037): reopening the conversation, or attaching the same bytes again,
+  0038): reopening the conversation, or attaching the same bytes again,
   never transcribes again, and the interface can show it. Sending waits
   until every audio and video is transcribed or removed. A file longer
   than the duration limit (the setting attachments.max_audio_minutes, 60
