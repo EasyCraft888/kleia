@@ -329,6 +329,29 @@ protected zones.
   `/health` and `/v1/embeddings` (vectors of `embeddertest`), never the real
   binary.
 
+### Embedding model
+
+`internal/adapters/embedmodel` downloads the local model on first use.
+`embedmodel.Granite` pins it in the code: the Q8_0 GGUF of
+`granite-embedding-311m-multilingual-r2` at a fixed Hugging Face revision,
+its SHA-256 and size, 768 dimensions, no prefix.
+
+`Downloader.Ensure` returns the path of the model in `appdirs.Dirs.Models`:
+
+- a missing file is downloaded into `<file>.part`; a `.part` left by an
+  interruption is resumed with a `Range` request (a server that answers 200
+  instead restarts from the start), and progress (`Done`/`Total`) is
+  reported to the caller as bytes arrive;
+- the file is moved into place only once its SHA-256 matches; a mismatch
+  deletes it (`ErrCorrupted`), a network failure or a non-2xx status is
+  `ErrUnavailable`;
+- a file in place is checked once per `Downloader`; one that does not match
+  is deleted and downloaded again. A partial or corrupted file is never
+  used.
+
+Tests serve the file locally (`embedmodeltest`); the real download is the
+`@reseau` scenario.
+
 ## Frontend par features
 
 `frontend/src` est découpé en `app/` (shell et composition), `features/<nom>/`
