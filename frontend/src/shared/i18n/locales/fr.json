@@ -84,6 +84,13 @@
       "duplicate_server": "Un serveur a déjà l’identifiant « {{id}} ».",
       "unknown_server": "Le serveur « {{id}} » n’existe plus.",
       "missing_secret": "Le secret « {{name}} » n’a pas de valeur."
+    },
+    "knowledge": {
+      "runtime_missing": "Cette version de Kleia n'a pas de moteur de recherche local. Choisissez un fournisseur pour les embeddings, ou utilisez une version officielle.",
+      "model_download_failed": "Le modèle de recherche n'a pas pu être téléchargé. Vérifiez votre connexion et réessayez.",
+      "embedder_unavailable": "Le moteur d'embeddings ne répond pas. Réessayez dans un instant.",
+      "embedder_unauthorized": "Le fournisseur d'embeddings a refusé la clé d'API.",
+      "embedder_rate_limited": "La limite de requêtes du fournisseur d'embeddings est atteinte. Réessayez plus tard."
     }
   },
   "shell": {

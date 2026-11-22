@@ -352,6 +352,38 @@ its SHA-256 and size, 768 dimensions, no prefix.
 Tests serve the file locally (`embedmodeltest`); the real download is the
 `@reseau` scenario.
 
+### Embedders
+
+`internal/adapters/embedder` implements `ports.Embedder` twice over one
+`Client` of the OpenAI-compatible `/v1/embeddings` endpoint: batches of 32
+texts, vectors put back in the order of their `index` and scaled to unit
+length (the index quantises unit vectors), a count or a size other than the
+model's failing with `ErrEmbeddingMismatch`, 401/403 →
+`ErrEmbeddingUnauthorized`, 429 → `ErrEmbeddingRateLimited`, anything else →
+`ErrEmbeddingUnavailable`.
+
+- `Local` is the default and needs no configuration: on the first `Embed`
+  it downloads the model (`embedmodel.Downloader`, progress reported), then
+  builds a `llamaserver.Server` on it (`--model`, a batch large enough for a
+  chunk, `--pooling` when the model says so) and adds the model's query or
+  document prompt. A build without the runtime fails with
+  `ErrRuntimeMissing`, a failed download with `ErrModelDownload`; both are
+  also `ErrEmbeddingUnavailable`.
+- `Provider` calls an `openai` provider of the settings (OpenAI,
+  OpenRouter, LM Studio, Ollama), its key read from `ports.Secrets` at each
+  request. Its model is named `<provider>/<model>`: the same model name on
+  two providers is two models for the index.
+- `Select(choice, providers, local, …)` returns the local embedder for the
+  zero `Choice`, else the provider it names (`settings.unknown_provider`
+  when it is gone).
+- `Code(err)` maps a failure to its code (`knowledge.runtime_missing`,
+  `knowledge.model_download_failed`, `knowledge.embedder_unauthorized`,
+  `knowledge.embedder_rate_limited`, `knowledge.embedder_unavailable`); the
+  Wails classification uses it.
+
+Real responses of `llama-server` (the same protocol as the providers, no
+billed request) are recorded in `testdata/recorded` and replayed.
+
 ## Frontend par features
 
 `frontend/src` est découpé en `app/` (shell et composition), `features/<nom>/`

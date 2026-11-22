@@ -72,6 +72,18 @@ const (
 	ToolUnknown Code = "tool.unknown"
 	// CostsInvalidMonth: the month {month} is not written YYYY-MM.
 	CostsInvalidMonth Code = "costs.invalid_month"
+	// KnowledgeRuntimeMissing: this build has no local embedding engine.
+	KnowledgeRuntimeMissing Code = "knowledge.runtime_missing"
+	// KnowledgeModelDownloadFailed: the embedding model could not be
+	// downloaded, or did not match its checksum.
+	KnowledgeModelDownloadFailed Code = "knowledge.model_download_failed"
+	// KnowledgeEmbedderUnavailable: the embedder cannot answer.
+	KnowledgeEmbedderUnavailable Code = "knowledge.embedder_unavailable"
+	// KnowledgeEmbedderUnauthorized: the embedding provider refused the key.
+	KnowledgeEmbedderUnauthorized Code = "knowledge.embedder_unauthorized"
+	// KnowledgeEmbedderRateLimited: the embedding provider's rate limit is
+	// reached.
+	KnowledgeEmbedderRateLimited Code = "knowledge.embedder_rate_limited"
 	// MemoryNotFound: the memory {id} does not exist.
 	MemoryNotFound Code = "memory.not_found"
 	// FilesNoFolder: no folder is allowed, so no file can be opened.
@@ -139,6 +151,8 @@ func Catalogue() []Code {
 		TasksNotFound, TasksInvalid, NotesNotFound, NotesInvalid, NotesConflict,
 		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
 		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret,
+		KnowledgeRuntimeMissing, KnowledgeModelDownloadFailed, KnowledgeEmbedderUnavailable,
+		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

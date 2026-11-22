@@ -24,6 +24,8 @@ func TestClassify(t *testing.T) {
 		{fmt.Errorf("x : %w", agent.ErrModel), errcode.ModelFailed, nil},
 		{fmt.Errorf("load : %w", ports.ErrConversationNotFound), errcode.ConversationNotFound, nil},
 		{fmt.Errorf("delete: %w", ports.ErrMemoryNotFound), errcode.MemoryNotFound, nil},
+		{fmt.Errorf("embed: %w", ports.ErrEmbeddingUnauthorized), errcode.KnowledgeEmbedderUnauthorized, nil},
+		{fmt.Errorf("embed: %w", ports.ErrEmbeddingMismatch), errcode.KnowledgeEmbedderUnavailable, nil},
 		{errcode.New(errcode.SettingsUnsupportedLanguage, "language", "de"), errcode.SettingsUnsupportedLanguage, map[string]string{"language": "de"}},
 		{errors.New("texte humain"), errcode.Internal, nil},
 	}

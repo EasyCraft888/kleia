@@ -84,6 +84,13 @@
       "duplicate_server": "A server already has the identifier “{{id}}”.",
       "unknown_server": "The server “{{id}}” no longer exists.",
       "missing_secret": "The secret “{{name}}” has no value."
+    },
+    "knowledge": {
+      "runtime_missing": "This build of Kleia has no local search engine. Choose a provider for the embeddings, or use an official build.",
+      "model_download_failed": "The search model could not be downloaded. Check your connection and try again.",
+      "embedder_unavailable": "The embedding engine is not answering. Try again in a moment.",
+      "embedder_unauthorized": "The embedding provider refused the API key.",
+      "embedder_rate_limited": "The embedding provider's rate limit is reached. Try again later."
     }
   },
   "shell": {
