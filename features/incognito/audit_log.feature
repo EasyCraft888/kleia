@@ -19,7 +19,7 @@ Feature: Audit log switch
   Scenario Outline: a call in incognito with the Audit log switch in effect leaves the journal empty
     Given incognito is on with the Audit log switch in effect
     And <answer>
-    When the model calls "<tool>"
+    When the model runs "<tool>"
     Then the call ends as "<status>"
     And the tool "<tool>" was run <runs> time(s)
     And <approvals> approval request(s) were made
@@ -38,7 +38,7 @@ Feature: Audit log switch
       {"type":"object","required":["query"],"properties":{"query":{"type":"string"}}}
       """
     And incognito is on with the Audit log switch in effect
-    When the model calls "files.search" with {}
+    When the model runs "files.search" with {}
     Then the call ends as "invalid_args"
     And the tool "files.search" was run 0 time(s)
     And the journal holds no entry
@@ -46,7 +46,7 @@ Feature: Audit log switch
   Scenario Outline: every call is journaled when the Audit log switch is not in effect
     Given <state>
     And <answer>
-    When the model calls "<tool>"
+    When the model runs "<tool>"
     Then the call ends as "<status>"
     And the journal holds one entry with the decision "<decision>" and the outcome "<outcome>"
 
@@ -65,13 +65,13 @@ Feature: Audit log switch
     Given incognito is on with the Audit log switch in effect
     And the model called "files.read"
     And the user switched incognito off
-    When the model calls "files.read"
+    When the model runs "files.read"
     Then the journal holds one entry with the decision "auto" and the outcome "success"
 
   Scenario: a journal that cannot be written does not fail a call that is not recorded
     Given the journal cannot be written
     And incognito is on with the Audit log switch in effect
-    When the model calls "files.read"
+    When the model runs "files.read"
     Then the call ends as "success"
     And the call returns no error
     And the journal holds no entry

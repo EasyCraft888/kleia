@@ -83,8 +83,8 @@ func initIncognitoAudit(sc *godog.ScenarioContext) {
 	})
 
 	sc.Step(`^the model called "([^"]+)"$`, func(ctx context.Context, name string) error { return world.execute(ctx, name, "{}") })
-	sc.Step(`^the model calls "([^"]+)"$`, func(ctx context.Context, name string) error { return world.execute(ctx, name, "{}") })
-	sc.Step(`^the model calls "(files\.[a-z]+)" with (\{.*\})$`, func(ctx context.Context, name, args string) error {
+	sc.Step(`^the model runs "([^"]+)"$`, func(ctx context.Context, name string) error { return world.execute(ctx, name, "{}") })
+	sc.Step(`^the model runs "(files\.[a-z]+)" with (\{.*\})$`, func(ctx context.Context, name, args string) error {
 		return world.execute(ctx, name, args)
 	})
 
