@@ -1,0 +1,74 @@
+package yamlconfig_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+func TestAttachmentLimits(t *testing.T) {
+	s, problems := yamlconfig.Parse([]byte("version: 1\nattachments:\n  max_files: 4\n"))
+	want := ports.AttachmentLimits{MaxFileBytes: 32 << 20, MaxCount: 4, MaxMessageBytes: 64 << 20, MaxTextBytes: 200 << 10, PasteTextChars: 5000, MaxPDFPages: 500, MaxSheetRows: 1000}
+	if len(problems) > 0 || s.Attachments != want {
+		t.Errorf("limits %+v, problems %v", s.Attachments, problems)
+	}
+	if d := yamlconfig.Defaults().Attachments; d.MaxFileBytes != 32<<20 || d.MaxCount != 10 || d.MaxMessageBytes != 64<<20 || d.MaxTextBytes != 200<<10 || d.PasteTextChars != 5000 || d.MaxPDFPages != 500 || d.MaxSheetRows != 1000 {
+		t.Errorf("defaults %+v", d)
+	}
+}
+
+func TestInvalidAttachmentLimits(t *testing.T) {
+	_, problems := yamlconfig.Parse([]byte("version: 1\nattachments:\n  max_file_mb: 0\n  max_files: -1\n  max_message_mb: -2\n  max_text_kb: 0\n  paste_text_chars: -5\n  max_pdf_pages: 0\n  max_sheet_rows: -3\n"))
+	if len(problems) != 7 {
+		t.Fatalf("problems %v", problems)
+	}
+	for i, key := range []string{"max_file_mb", "max_files", "max_message_mb", "max_text_kb", "paste_text_chars", "max_pdf_pages", "max_sheet_rows"} {
+		if !strings.Contains(problems[i], key) {
+			t.Errorf("problem %q, want %s", problems[i], key)
+		}
+	}
+}
+
+// Only the limits that differ from the defaults are written, and they read
+// back the same.
+func TestAttachmentLimitsRoundTrip(t *testing.T) {
+	s := yamlconfig.Defaults()
+	data, err := yamlconfig.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "attachments") {
+		t.Errorf("defaults written:\n%s", data)
+	}
+	s.Attachments = ports.AttachmentLimits{MaxFileBytes: 5 << 20, MaxCount: 3, MaxMessageBytes: 8 << 20, MaxTextBytes: 64 << 10, PasteTextChars: 800, MaxPDFPages: 40, MaxSheetRows: 250}
+	if data, err = yamlconfig.Marshal(s); err != nil {
+		t.Fatal(err)
+	}
+	back, problems := yamlconfig.Parse(data)
+	if len(problems) > 0 || back.Attachments != s.Attachments {
+		t.Errorf("read back %+v, problems %v\n%s", back.Attachments, problems, data)
+	}
+}
+
+// native_attachments reads back the same: absent, empty (no kind) or set.
+func TestNativeAttachmentsRoundTrip(t *testing.T) {
+	for _, kinds := range [][]ports.AttachmentKind{nil, {}, {ports.AttachmentImage, ports.AttachmentPDF}} {
+		s := yamlconfig.Defaults()
+		s.Providers = []ports.ProviderConfig{{ID: "ollama", Kind: "openai", BaseURL: "http://localhost:11434/v1", NativeAttachments: kinds}}
+		data, err := yamlconfig.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		back, problems := yamlconfig.Parse(data)
+		got := back.Providers[0].NativeAttachments
+		if len(problems) > 0 || (got == nil) != (kinds == nil) || !slices.Equal(got, kinds) {
+			t.Errorf("%v read back %v, problems %v\n%s", kinds, got, problems, data)
+		}
+		if clone := back.Clone().Providers[0].NativeAttachments; (clone == nil) != (kinds == nil) {
+			t.Errorf("%v cloned as %v", kinds, clone)
+		}
+	}
+}

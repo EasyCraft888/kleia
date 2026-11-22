@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"encoding/json"
+	"slices"
 )
 
 // Config est le port de configuration : chargement et surveillance, pour
@@ -31,6 +32,8 @@ type Settings struct {
 	Language string
 	// MCPServers are the MCP servers the user declared, in their order.
 	MCPServers []MCPServerConfig
+	// Attachments are the limits on the files attached to a message.
+	Attachments AttachmentLimits
 	// Knowledge is the semantic search: what is indexed, and by which
 	// embedder (E16).
 	Knowledge KnowledgeSettings
@@ -46,6 +49,7 @@ func (s Settings) Clone() Settings {
 	out.Providers = make([]ProviderConfig, len(s.Providers))
 	for i, p := range s.Providers {
 		p.Models = append([]string(nil), p.Models...)
+		p.NativeAttachments = slices.Clone(p.NativeAttachments) // nil and empty differ
 		out.Providers[i] = p
 	}
 	out.Modules = make(map[string]ModuleConfig, len(s.Modules))
@@ -97,6 +101,10 @@ type ProviderConfig struct {
 	// Local indique un modèle exécuté sur la machine ou le réseau local
 	// (LM Studio…) : coût nul. Une adresse de bouclage est toujours locale.
 	Local bool
+	// NativeAttachments, when set, are the attachment kinds (image, pdf)
+	// every model of the provider reads natively: it replaces what the
+	// server reports, for the servers that report nothing (E17-3).
+	NativeAttachments []AttachmentKind
 }
 
 // ModuleConfig est la configuration d'un module intégré.

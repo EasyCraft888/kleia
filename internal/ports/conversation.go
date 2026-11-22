@@ -19,6 +19,19 @@ type ConversationStore interface {
 	Search(ctx context.Context, query string) ([]ConversationSummary, error)
 	// SetPinned épingle ou désépingle une conversation.
 	SetPinned(ctx context.Context, id ConversationID, pinned bool) error
+	// Delete removes a conversation and its messages. It returns the ids of
+	// the attachments the conversation referenced that no remaining message
+	// references, whose blobs can go. ErrConversationNotFound if the
+	// conversation does not exist.
+	Delete(ctx context.Context, id ConversationID) (orphans []string, err error)
+	// AttachmentIDs returns the distinct ids of the attachments the saved
+	// messages reference, in no particular order (the sweep of unreferenced
+	// blobs).
+	AttachmentIDs(ctx context.Context) ([]string, error)
+	// SavedSummary returns a summary a saved message sent of the attachment
+	// id (AttachmentPart.Derived of mode DerivedSummary), nil if none: the
+	// same file attached again is not summarized, nor billed, again.
+	SavedSummary(ctx context.Context, id string) (*AttachmentDerived, error)
 }
 
 // ErrConversationNotFound signale une conversation inconnue.

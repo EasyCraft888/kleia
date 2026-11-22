@@ -8,6 +8,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/session"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -49,6 +50,8 @@ type ChatMessage struct {
 	// Usage lists the model calls of an assistant turn; empty for messages
 	// recorded before per-message usage.
 	Usage []CallUsage `json:"usage,omitempty"`
+	// Attachments of a user turn, in the order the user attached them.
+	Attachments []AttachmentInfo `json:"attachments,omitempty"`
 }
 
 // ChatState is a conversation opened in the interface.
@@ -64,17 +67,52 @@ type ChatState struct {
 	Currency string `json:"currency"`
 }
 
-// ChatService sends messages to the agent and stops it.
+// ChatService sends messages to the agent and stops it, and registers the
+// attachments of the messages.
 type ChatService struct {
-	sessions *session.Manager
-	store    ports.ConversationStore
-	settings func() ports.Settings
+	sessions    *session.Manager
+	store       ports.ConversationStore
+	attachments Registrar
+	protected   []string
+	settings    func() ports.Settings
+	picker      FilePicker
+	emit        func(name string, data any)
+	blobs       AttachmentBlobs
+	opener      FileOpener
+	copies      *AttachmentCopies
+	saveDialog  SaveDialog
+	// The files dropped on the chat, until the composer claims them (E17-5).
+	drops    pendingDrops
+	dropEmit func(name string, data any)
+	// extractor reads the text of a PDF just attached (E17-10).
+	extractor ports.TextExtractor
 }
 
-// NewChatService creates the service; settings gives the budget currency
-// (nil: EUR).
-func NewChatService(sessions *session.Manager, store ports.ConversationStore, settings func() ports.Settings) *ChatService {
-	return &ChatService{sessions: sessions, store: store, settings: settings}
+// ChatOption completes a ChatService.
+type ChatOption func(*ChatService)
+
+// WithFilePicker gives PickFiles its native dialog, and emit the events of
+// the interface (PickingEvent); without it, PickFiles fails.
+func WithFilePicker(picker FilePicker, emit func(name string, data any)) ChatOption {
+	return func(s *ChatService) { s.picker, s.emit = picker, emit }
+}
+
+// WithTextExtractor reads the text of the PDFs the user attaches: their
+// chip says when the text is over the text budget, or when there is none.
+func WithTextExtractor(x ports.TextExtractor) ChatOption {
+	return func(s *ChatService) { s.extractor = x }
+}
+
+// NewChatService creates the service; attachments registers the attached
+// files (nil: attaching fails), never from the protected zones
+// (appdirs.Dirs.Protected); settings gives the budget currency and the
+// attachment limits (nil: EUR, the default limits).
+func NewChatService(sessions *session.Manager, store ports.ConversationStore, attachments Registrar, protected []string, settings func() ports.Settings, opts ...ChatOption) *ChatService {
+	s := &ChatService{sessions: sessions, store: store, attachments: attachments, protected: protected, settings: settings}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 func (s *ChatService) currency() string {
@@ -86,24 +124,57 @@ func (s *ChatService) currency() string {
 	return DefaultCurrency
 }
 
-// Open returns a conversation with its messages.
+// Open returns a conversation with its messages; each attachment says
+// whether its bytes are still stored.
 func (s *ChatService) Open(ctx context.Context, id string) (ChatState, error) {
 	c, err := s.store.Load(ctx, ports.ConversationID(id))
 	if err != nil {
 		return ChatState{}, fail(withID(err, id))
 	}
+	msgs := Transcript(c.Messages)
+	s.markAvailable(ctx, msgs)
 	return ChatState{
 		ID: id, Title: c.Title, Tainted: c.Contaminated, Running: s.sessions.Running(c.ID),
-		Provider: c.Provider, Model: c.Model, Messages: Transcript(c.Messages), Currency: s.currency(),
+		Provider: c.Provider, Model: c.Model, Messages: msgs, Currency: s.currency(),
 	}, nil
 }
 
-// Send sends the user's message; the answer streams through agent:event.
-// skill, unless "", is a skill the user invoked from the composer (E18-8),
-// loaded for this message before the model is called.
-// It returns as soon as the request has started.
-func (s *ChatService) Send(ctx context.Context, id, text, skill string) error {
-	if _, err := s.sessions.StartWithSkill(ctx, ports.ConversationID(id), text, skill); err != nil {
+// AttachmentRef names an attachment of the message to send: the id of its
+// bytes and the name of the file, as registered. The same bytes attached as
+// two files are two refs with one id.
+type AttachmentRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Overflow is the user's choice for a text over the text budget:
+	// "truncate" (its head) or "summary" (its summary, made by Summarize);
+	// empty: none.
+	Overflow string `json:"overflow,omitempty"`
+}
+
+// overflowChoices are the values AttachmentRef.Overflow takes.
+var overflowChoices = map[string]ports.OverflowChoice{
+	"": "", "truncate": ports.OverflowTruncate, "summary": ports.OverflowSummarize,
+}
+
+// Send sends the user's message with the attachments registered
+// (PickFiles, AttachDropped, AttachBytes), named by attachments in the order
+// the user attached them; the text may be empty when there is at least one
+// attachment. A text over the text budget needs its Overflow choice, or the
+// send fails at once with attachment.over_budget; an unknown choice is
+// command.invalid_arguments. skill, unless "", is a skill the user invoked
+// from the composer (E18-8), loaded for this message before the model is
+// called. The answer streams through agent:event. It returns as soon as the
+// request has started.
+func (s *ChatService) Send(ctx context.Context, id, text, skill string, attachments []AttachmentRef) error {
+	refs := make([]ports.AttachmentRef, len(attachments))
+	for i, a := range attachments {
+		choice, ok := overflowChoices[a.Overflow]
+		if !ok {
+			return fail(errcode.New(errcode.CommandInvalidArguments))
+		}
+		refs[i] = ports.AttachmentRef{ID: a.ID, Name: a.Name, Overflow: choice}
+	}
+	if _, err := s.sessions.StartWithSkill(ctx, ports.ConversationID(id), text, skill, refs...); err != nil {
 		return fail(withID(err, id))
 	}
 	return nil
@@ -140,6 +211,8 @@ func Transcript(msgs []ports.Message) []ChatMessage {
 					text.WriteString(p.Text)
 				case ports.ToolCallPart:
 					cm.ToolCalls = append(cm.ToolCalls, ChatToolCall{ID: p.ID, Name: p.Name, Args: p.Args})
+				case ports.AttachmentPart:
+					cm.Attachments = append(cm.Attachments, attachmentInfo(p))
 				}
 			}
 			cm.Text = text.String()

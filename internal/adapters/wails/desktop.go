@@ -1,8 +1,10 @@
 package wails
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
+	"net/http"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -139,10 +141,19 @@ func (d *Desktop) EmitData(name string, data any) {
 	d.app.Event.Emit(name, data)
 }
 
+// DesktopOptions are the hooks of the application.
+type DesktopOptions struct {
+	// Attachments serves AttachmentRoute next to the frontend assets
+	// (AttachmentHandler); nil: not served.
+	Attachments http.Handler
+	// OnShutdown runs when the application is about to quit.
+	OnShutdown func()
+}
+
 // NewDesktop crée l'application, la fenêtre principale et l'icône de la barre
 // système. frontend doit contenir le build du frontend (index.html à la racine).
 // The services are bound afterwards with Bind.
-func NewDesktop(frontend fs.FS) (*Desktop, error) {
+func NewDesktop(frontend fs.FS, opts DesktopOptions) (*Desktop, error) {
 	dist, err := fs.Sub(frontend, "frontend/dist")
 	if err != nil {
 		return nil, fmt.Errorf("ressources du frontend : %w", err)
@@ -154,8 +165,10 @@ func NewDesktop(frontend fs.FS) (*Desktop, error) {
 		// A failed call carries an error code, never Go error text (E7-12).
 		MarshalError: MarshalError,
 		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(dist),
+			Handler:    application.AssetFileServerFS(dist),
+			Middleware: AssetMiddleware(opts.Attachments),
 		},
+		OnShutdown: opts.OnShutdown,
 		Mac: application.MacOptions{
 			// L'application reste active dans la barre système quand la fenêtre est masquée.
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
@@ -171,6 +184,9 @@ func NewDesktop(frontend fs.FS) (*Desktop, error) {
 		MinHeight:        480,
 		BackgroundColour: application.NewRGB(250, 250, 249),
 		URL:              "/",
+		// Files dropped from the file manager reach Kleia with their real
+		// paths (E17-5), only over an element marked DropTargetAttribute.
+		EnableFileDrop: true,
 	})
 
 	// Fermer la fenêtre la masque : l'application reste dans la barre système.
@@ -216,6 +232,66 @@ func (d *Desktop) Run() error {
 		return fmt.Errorf("exécution de l'application : %w", err)
 	}
 	return nil
+}
+
+// FilePicker returns the native dialog where the user picks files to
+// attach, over the main window.
+func (d *Desktop) FilePicker() FilePicker { return dialogPicker{d} }
+
+type dialogPicker struct{ d *Desktop }
+
+func (p dialogPicker) PickFiles(context.Context) ([]string, error) {
+	paths, err := p.d.app.Dialog.OpenFile().
+		CanChooseFiles(true).
+		CanChooseDirectories(false).
+		ResolvesAliases(true).
+		AttachToWindow(p.d.window).
+		PromptForMultipleSelection()
+	if err != nil {
+		return nil, fmt.Errorf("file dialog: %w", err)
+	}
+	return paths, nil
+}
+
+// FileDrops returns the files the user drops on the main window, with the
+// drop target under the pointer (Wails' native file drop: the platform
+// gives the paths to the page's runtime, which reports them with the
+// target's attributes).
+func (d *Desktop) FileDrops() FileDrops { return windowDrops{d.window} }
+
+type windowDrops struct{ window *application.WebviewWindow }
+
+func (w windowDrops) OnFilesDropped(listen func(FileDrop)) {
+	w.window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
+		ctx := e.Context()
+		drop := FileDrop{Paths: ctx.DroppedFiles()}
+		if target := ctx.DropTargetDetails(); target != nil {
+			drop.Target = target.Attributes[DropTargetAttribute]
+		}
+		listen(drop)
+	})
+}
+
+// FileOpener returns the system's default application, through Wails
+// (open on macOS, xdg-open on Linux, the shell on Windows).
+func (d *Desktop) FileOpener() FileOpener { return d.app.Browser }
+
+// SaveDialog returns the native dialog where the user chooses where to save
+// an attachment, over the main window.
+func (d *Desktop) SaveDialog() SaveDialog { return dialogSaver{d} }
+
+type dialogSaver struct{ d *Desktop }
+
+func (s dialogSaver) SaveFile(_ context.Context, name string) (string, error) {
+	path, err := s.d.app.Dialog.SaveFile().
+		SetFilename(name).
+		CanCreateDirectories(true).
+		AttachToWindow(s.d.window).
+		PromptForSingleSelection()
+	if err != nil {
+		return "", fmt.Errorf("save dialog: %w", err)
+	}
+	return path, nil
 }
 
 // PickFilesAndFolders opens the native picker of files and folders, several

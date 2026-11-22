@@ -1,0 +1,10 @@
+[
+  {
+    "role": "user",
+    "content": [
+      {"type": "text", "text": "Summarise it"},
+      {"type": "text", "text": "[pdf: report.pdf]"},
+      {"type": "file", "file": {"filename": "report.pdf", "file_data": "data:application/pdf;base64,cGRmLWJ5dGVz"}}
+    ]
+  }
+]

@@ -23,9 +23,9 @@ func TestClosedInterfaces(t *testing.T) {
 }
 
 func TestClosedInterfaceVariants(t *testing.T) {
-	parts := []ports.Part{ports.TextPart{}, ports.ToolCallPart{}, ports.ToolResultPart{}, ports.ImagePart{}}
+	parts := []ports.Part{ports.TextPart{}, ports.ToolCallPart{}, ports.ToolResultPart{}, ports.ImagePart{}, ports.AttachmentPart{}}
 	events := []ports.Event{ports.TextDelta{}, ports.ToolCall{}, ports.Done{}, ports.Failure{}}
-	if len(parts) != 4 || len(events) != 4 {
+	if len(parts) != 5 || len(events) != 4 {
 		t.Fatal("variantes manquantes")
 	}
 }
@@ -44,6 +44,7 @@ func TestPorts(t *testing.T) {
 		"WebSearch":         reflect.TypeFor[ports.WebSearch](),
 		"MemoryStore":       reflect.TypeFor[ports.MemoryStore](),
 		"ToolRunHistory":    reflect.TypeFor[ports.ToolRunHistory](),
+		"AttachmentStore":   reflect.TypeFor[ports.AttachmentStore](),
 		"Embedder":          reflect.TypeFor[ports.Embedder](),
 	}
 	for name, typ := range want {

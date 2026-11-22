@@ -156,6 +156,116 @@ const (
 	MCPUnknownServer Code = "mcp.unknown_server"
 	// MCPMissingSecret: the secret variable {name} has no value.
 	MCPMissingSecret Code = "mcp.missing_secret" //nolint:gosec // G101: an error code, not a credential
+	// AttachmentTooLarge: the file {name} is {size} bytes, over the limit of
+	// {limit} bytes per file.
+	AttachmentTooLarge Code = "attachment.too_large"
+	// AttachmentTooMany: a message has {count} attachments, over the limit
+	// of {limit}.
+	AttachmentTooMany Code = "attachment.too_many"
+	// AttachmentMessageTooLarge: the attachments of a message add up to
+	// {size} bytes, over the limit of {limit} bytes per message.
+	AttachmentMessageTooLarge Code = "attachment.message_too_large"
+	// AttachmentUnsupportedType: the content of the file {name} is not a
+	// kind of attachment Kleia takes (detected type {mediaType}).
+	AttachmentUnsupportedType Code = "attachment.unsupported_type"
+	// AttachmentNotFound: the attachment {id} is no longer stored.
+	AttachmentNotFound Code = "attachment.not_found"
+	// AttachmentKindNotSupported: Kleia cannot give the model an attachment
+	// of kind {kind} yet (the file {name}); nothing was sent.
+	AttachmentKindNotSupported Code = "attachment.kind_not_supported"
+	// AttachmentIsDirectory: {name} is a folder, not a file.
+	AttachmentIsDirectory Code = "attachment.is_directory"
+	// AttachmentUnreadable: the file {name} cannot be read.
+	AttachmentUnreadable Code = "attachment.unreadable"
+	// AttachmentUnsupportedByModel: the model {model} cannot read an
+	// attachment of kind {kind} (image…); the message was not sent.
+	AttachmentUnsupportedByModel Code = "attachment.unsupported_by_model"
+	// AttachmentImagesOmitted is a notice, not a failure: the conversation
+	// switched to the model {model}, which cannot read images; the {count}
+	// earlier images ({names}, comma-separated file names) reach it as their
+	// file name only.
+	AttachmentImagesOmitted Code = "attachment.images_omitted"
+	// AttachmentMissingOmitted is a notice, not a failure: the bytes of
+	// earlier attachments ({names}, comma-separated file names) are no
+	// longer stored; the model is told they are no longer available.
+	AttachmentMissingOmitted Code = "attachment.missing_omitted"
+	// AttachmentOpenFailed: the copy of the attachment {name} could not be
+	// written or opened with the system's default application.
+	AttachmentOpenFailed Code = "attachment.open_failed"
+	// AttachmentSaveFailed: the attachment {name} could not be written where
+	// the user chose to save it.
+	AttachmentSaveFailed Code = "attachment.save_failed"
+	// AttachmentSaveProtected: the user chose to save the attachment {name}
+	// in one of Kleia's own folders.
+	AttachmentSaveProtected Code = "attachment.save_protected"
+	// AttachmentImageTooLarge: the image {name} is {width}×{height} pixels,
+	// more than Kleia decodes, or cannot be made small enough for the model.
+	AttachmentImageTooLarge Code = "attachment.image_too_large"
+	// AttachmentImageUnreadable: the image {name} is corrupt or of a format
+	// Kleia cannot decode.
+	AttachmentImageUnreadable Code = "attachment.image_unreadable"
+	// AttachmentTooManyImages: the message holds {count} images, over the
+	// limit of {limit} per request of the model {model}; nothing was sent.
+	AttachmentTooManyImages Code = "attachment.too_many_images"
+	// AttachmentImagesTooLarge: the images of the message add up to {size}
+	// bytes once prepared, over the {limit} bytes per request of the model
+	// {model}; nothing was sent.
+	AttachmentImagesTooLarge Code = "attachment.images_too_large"
+	// AttachmentImagesTrimmed is a notice, not a failure: the {count}
+	// earlier images ({names}, comma-separated file names) are over the
+	// image limits of the model {model}; it gets their file name only.
+	AttachmentImagesTrimmed Code = "attachment.images_trimmed"
+	// AttachmentConversionFailed: the photo {name} could not be converted to
+	// JPEG.
+	AttachmentConversionFailed Code = "attachment.conversion_failed"
+	// AttachmentBinary: the file {name} holds binary content, not text of a
+	// charset Kleia decodes, nor a format it takes.
+	AttachmentBinary Code = "attachment.binary"
+	// AttachmentOverBudget: the text of {name} is {size} bytes, over the
+	// text budget of {limit} bytes ({lines} lines, {keptLines} fit): the
+	// user chooses to send it truncated or summarized, or removes it.
+	AttachmentOverBudget Code = "attachment.over_budget"
+	// AttachmentSummaryMissing: {name} was sent as its summary, but no
+	// summary of it is ready.
+	AttachmentSummaryMissing Code = "attachment.summary_missing"
+	// AttachmentSummaryFailed: the summary of {name} could not be made (the
+	// model failed or answered nothing).
+	AttachmentSummaryFailed Code = "attachment.summary_failed"
+	// AttachmentEncrypted: the document {name} (a PDF, an Office document)
+	// is protected by a password; Kleia does not open it.
+	AttachmentEncrypted Code = "attachment.encrypted"
+	// AttachmentNoTextLayer: the PDF {name} holds no selectable text (a
+	// scan), and the model does not read PDFs natively; OCR is E13-5.
+	AttachmentNoTextLayer Code = "attachment.no_text_layer"
+	// AttachmentDocumentUnreadable: Kleia could not extract the text of
+	// {name} (a damaged file, or one too complex), for a model that does
+	// not read it natively.
+	AttachmentDocumentUnreadable Code = "attachment.document_unreadable"
+	// AttachmentTooManyPages: the PDF {name} has {pages} pages, over the
+	// limit of {limit} pages of the settings.
+	AttachmentTooManyPages Code = "attachment.too_many_pages"
+	// AttachmentPDFAsText is a notice, not a failure: the PDFs {names}
+	// (comma-separated file names) are over what the model {model} reads
+	// natively in one request (pages or size): it reads their extracted
+	// text instead.
+	AttachmentPDFAsText Code = "attachment.pdf_as_text"
+	// AttachmentDocumentsOmitted is a notice, not a failure: the model
+	// {model} does not read PDFs natively and no text could be extracted
+	// from the earlier documents {names} (comma-separated file names); it
+	// gets their file name only.
+	AttachmentDocumentsOmitted Code = "attachment.documents_omitted"
+	// AttachmentLegacyOffice: {name} is a legacy Office document of the
+	// {format} format (doc, xls, ppt): Kleia reads the newer format only,
+	// the user saves it again as docx, xlsx or pptx (E17-11).
+	AttachmentLegacyOffice Code = "attachment.legacy_office"
+	// AttachmentOfficeUnreadable: Kleia could not extract the text of the
+	// Office document {name} (damaged, too large once uncompressed, too
+	// complex).
+	AttachmentOfficeUnreadable Code = "attachment.office_unreadable"
+	// AttachmentOfficeOmitted is a notice, not a failure: no text could be
+	// extracted any more from the earlier office documents {names}
+	// (comma-separated file names); the model gets their file name only.
+	AttachmentOfficeOmitted Code = "attachment.office_omitted"
 	// EmailNoAccount: no enabled email account is configured.
 	EmailNoAccount Code = "email.no_account"
 	// EmailUnknownAccount: the account {account} is not an enabled account.
@@ -234,6 +344,16 @@ func Catalogue() []Code {
 		TasksNotFound, TasksInvalid, NotesNotFound, NotesInvalid, NotesConflict,
 		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
 		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret,
+		AttachmentTooLarge, AttachmentTooMany, AttachmentMessageTooLarge, AttachmentUnsupportedType,
+		AttachmentNotFound, AttachmentKindNotSupported, AttachmentIsDirectory, AttachmentUnreadable,
+		AttachmentUnsupportedByModel, AttachmentImagesOmitted, AttachmentMissingOmitted,
+		AttachmentOpenFailed, AttachmentSaveFailed, AttachmentSaveProtected,
+		AttachmentImageTooLarge, AttachmentImageUnreadable, AttachmentTooManyImages,
+		AttachmentImagesTooLarge, AttachmentImagesTrimmed, AttachmentConversionFailed,
+		AttachmentBinary, AttachmentOverBudget, AttachmentSummaryMissing, AttachmentSummaryFailed,
+		AttachmentEncrypted, AttachmentNoTextLayer, AttachmentDocumentUnreadable, AttachmentTooManyPages,
+		AttachmentPDFAsText, AttachmentDocumentsOmitted, AttachmentLegacyOffice, AttachmentOfficeUnreadable,
+		AttachmentOfficeOmitted,
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
 		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
 		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing,

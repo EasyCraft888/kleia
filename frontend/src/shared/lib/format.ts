@@ -55,12 +55,16 @@ export function formatSeconds(ms: number, locale: string): string {
 
 const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const
 
-/** "1.8 GB" / "1,8 Go". */
-export function formatBytes(bytes: number, locale: string): string {
+/**
+ * "1.8 GB" / "1,8 Go". `binary`: units of 1024 (a MB is 1,048,576 bytes), as
+ * the attachment limits of the settings are written: 33554432 is "32 MB".
+ */
+export function formatBytes(bytes: number, locale: string, { binary = false }: { binary?: boolean } = {}): string {
+  const step = binary ? 1024 : 1000
   let value = bytes
   let unit = 0
-  while (value >= 1000 && unit < BYTE_UNITS.length - 1) {
-    value /= 1000
+  while (value >= step && unit < BYTE_UNITS.length - 1) {
+    value /= step
     unit++
   }
   return new Intl.NumberFormat(locale, {
@@ -74,4 +78,13 @@ export function formatBytes(bytes: number, locale: string): string {
 /** "Nov 20, 2026" / "20 nov. 2026". */
 export function formatDate(date: Date, locale: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date)
+}
+
+/** A length in seconds as a clock: "3:05", "1:02:09". */
+export function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = String(total % 60).padStart(2, '0')
+  return h > 0 ? `${String(h)}:${String(m).padStart(2, '0')}:${s}` : `${String(m)}:${s}`
 }

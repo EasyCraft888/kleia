@@ -1,3 +1,4 @@
+import { formatBytes } from '@/shared/lib/format'
 /**
  * An error as the backend sends it: a code of the Go catalogue
  * (`internal/errcode`) and its parameters, never human text (E7-12).
@@ -91,16 +92,60 @@ export function errorKey(code: string): string {
 export function errorMessage(translator: Translator, error: AppError): string {
   const key = errorKey(error.code)
   if (translator.exists(key)) {
-    return translator.t(key, error.params)
+    return translator.t(key, localizedParams(translator, error.code, error.params))
   }
   console.error(`errors: no translation for the code "${error.code}"`, error.params)
   return translator.t('errors.unknown', { code: error.code })
+}
+
+/** How a parameter is shown: bytes in binary units, an attachment kind through its locale key. */
+type ParamFormat = 'bytes' | 'attachmentKind'
+
+/**
+ * The parameters of a code that are not shown as they come (E17-4): sizes
+ * in bytes ("32 MB", the unit of the settings), attachment kinds through
+ * `attachmentKinds.<kind>`, never their raw code.
+ */
+const PARAM_FORMATS: Readonly<Record<string, Readonly<Record<string, ParamFormat>>>> = {
+  'attachment.too_large': { size: 'bytes', limit: 'bytes' },
+  'attachment.message_too_large': { size: 'bytes', limit: 'bytes' },
+  'attachment.images_too_large': { size: 'bytes', limit: 'bytes' },
+  'attachment.kind_not_supported': { kind: 'attachmentKind' },
+  'attachment.unsupported_by_model': { kind: 'attachmentKind' },
+  'attachment.over_budget': { size: 'bytes', limit: 'bytes' },
+}
+
+function formatParam(translator: Translator, format: ParamFormat, value: string): string {
+  if (format === 'bytes') {
+    const bytes = Number(value)
+    return value.trim() === '' || !Number.isFinite(bytes) ? value : formatBytes(bytes, translator.locale, { binary: true })
+  }
+  const key = `attachmentKinds.${value}`
+  // An unknown kind (a newer backend) is shown as it comes.
+  return translator.exists(key) ? translator.t(key, {}) : value
+}
+
+function localizedParams(translator: Translator, code: string, params: Record<string, string>): Record<string, string> {
+  const formats = PARAM_FORMATS[code]
+  if (formats === undefined) {
+    return params
+  }
+  const out = { ...params }
+  for (const [name, format] of Object.entries(formats)) {
+    const value = params[name]
+    if (value !== undefined) {
+      out[name] = formatParam(translator, format, value)
+    }
+  }
+  return out
 }
 
 /** The part of i18next that maps codes to messages. */
 export interface Translator {
   t: (key: string, params: Record<string, string>) => string
   exists: (key: string) => boolean
+  /** The active locale, for the numbers of the parameters. */
+  locale: string
 }
 
 /**

@@ -345,9 +345,11 @@ func initProviders(sc *godog.ScenarioContext) {
 			if err := providers.build(); err != nil {
 				return err
 			}
-			want := ports.Capabilities{Tools: tools == "oui", Images: images == "oui", ContextWindow: window}
-			if got := providers.llm.Capabilities(); got != want {
-				return fmt.Errorf("capacités %+v, attendu %+v", got, want)
+			// Tools, images and window only: what a model reads natively
+			// beyond images is checked by the @E17-3 scenarios.
+			got := providers.llm.Capabilities()
+			if got.Tools != (tools == "oui") || got.Images != (images == "oui") || got.ContextWindow != window {
+				return fmt.Errorf("capacités %+v, attendu outils %s, images %s, fenêtre %d", got, tools, images, window)
 			}
 			return nil
 		})

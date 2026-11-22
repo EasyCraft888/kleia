@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/domain/conversation"
 	"github.com/easycraft/kleia/internal/domain/summary"
 	"github.com/easycraft/kleia/internal/ports"
@@ -79,7 +80,7 @@ func TestOldMessagesAreSummarizedRecentKept(t *testing.T) {
 			t.Fatalf("message récent %d modifié", i)
 		}
 	}
-	if summary.Estimate(ctxMsgs) >= summary.Estimate(conv.Messages) {
+	if summary.Estimate(ctxMsgs, attachment.Estimator{}) >= summary.Estimate(conv.Messages, attachment.Estimator{}) {
 		t.Error("le contexte n'a pas raccourci")
 	}
 
@@ -165,7 +166,7 @@ func TestToolResultDataIsNotSent(t *testing.T) {
 			t.Fatal(err)
 		}
 		req, _ := llm.LastRequest()
-		return req, summary.Estimate(msgs)
+		return req, summary.Estimate(msgs, attachment.Estimator{})
 	}
 	with, withEstimate := request([]byte(`{"results":[{"title":"Hidden view title"}]}`))
 	without, withoutEstimate := request(nil)

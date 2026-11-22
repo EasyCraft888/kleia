@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { apply, EMPTY, fromState, progress, sent, toolStatus } from './thread'
+import { apply, EMPTY, fromState, progress, sent, toAttachment, toolStatus } from './thread'
 
 const ev = (kind: string, extra: object = {}) => ({ conversation: 'c', kind, ...extra })
 
@@ -80,5 +80,80 @@ describe('thread', () => {
       }),
     )
     expect(t.turns[1]?.toolCalls[0]).toMatchObject({ status: 'success', data: { results: [] } })
+  })
+
+  it('carries the attachments of a reopened conversation, in order (E17-2)', () => {
+    const pdf = { id: 'p', name: 'report.pdf', mediaType: 'application/pdf', size: 1200, kind: 'pdf', available: true }
+    const png = { id: 'i', name: 'photo.png', mediaType: 'image/png', size: 300, kind: 'image', available: true }
+    const t = fromState({
+      id: 'c',
+      title: 'report.pdf',
+      tainted: false,
+      running: false,
+      currency: 'EUR',
+      messages: [
+        { role: 'user', text: '', attachments: [pdf, png] },
+        { role: 'assistant', text: 'Read.' },
+        { role: 'user', text: 'and?', attachments: null },
+      ],
+    })
+    expect(t.turns[0]?.attachments).toEqual([pdf, png])
+    expect(t.turns[0]?.text).toBe('')
+    expect(t.turns[1]?.attachments).toBeUndefined()
+    expect(t.turns[2]?.attachments).toBeUndefined()
+    expect(t.tainted).toBe(false)
+  })
+
+  it('keeps the attachments of a message being sent', () => {
+    const png = { id: 'i', name: 'photo.png', mediaType: 'image/png', size: 300, kind: 'image' as const, available: true }
+    expect(sent(EMPTY, '', new Date(), [png]).turns[0]?.attachments).toEqual([png])
+    expect(sent(EMPTY, 'hi', new Date()).turns[0]?.attachments).toBeUndefined()
+  })
+
+  it('shows an attachment of an unknown kind as a plain file', () => {
+    const t = fromState({
+      id: 'c',
+      title: '',
+      tainted: false,
+      running: false,
+      currency: 'EUR',
+      messages: [{ role: 'user', text: '', attachments: [{ id: 'x', name: 'x.3d', mediaType: 'model/3d', size: 1, kind: 'model', available: true }] }],
+    })
+    expect(t.turns[0]?.attachments?.[0]?.kind).toBe('text')
+  })
+
+  it('tells a missing blob, and the page count and duration when known (E17-7)', () => {
+    const t = fromState({
+      id: 'c',
+      title: '',
+      tainted: false,
+      running: false,
+      currency: 'EUR',
+      messages: [
+        {
+          role: 'user',
+          text: '',
+          attachments: [
+            { id: 'p', name: 'r.pdf', mediaType: 'application/pdf', size: 1, kind: 'pdf', available: false, pages: 12 },
+            { id: 'a', name: 't.mp3', mediaType: 'audio/mpeg', size: 1, kind: 'audio', available: true, durationSeconds: 65.5, pages: 0 },
+          ],
+        },
+      ],
+    })
+    expect(t.turns[0]?.attachments).toEqual([
+      { id: 'p', name: 'r.pdf', mediaType: 'application/pdf', size: 1, kind: 'pdf', available: false, pages: 12 },
+      { id: 'a', name: 't.mp3', mediaType: 'audio/mpeg', size: 1, kind: 'audio', available: true, durationSeconds: 65.5 },
+    ])
+  })
+})
+
+describe('toAttachment', () => {
+  it('keeps the cut sheets of a spreadsheet, and only valid ones (E17-11)', () => {
+    const info = { id: 's', name: 's.xlsx', mediaType: 'application/zip', size: 3, kind: 'office', available: true }
+    expect(toAttachment({ ...info, sheets: [{ sheet: 'Sales', shown: 1000, total: 5000 }, { sheet: 'Bad', shown: 0, total: 2 }] }).sheets).toEqual([
+      { sheet: 'Sales', shown: 1000, total: 5000 },
+    ])
+    expect(toAttachment({ ...info, sheets: null }).sheets).toBeUndefined()
+    expect(toAttachment({ ...info, sheets: [{ sheet: 'Bad', shown: 3, total: -1 }] }).sheets).toBeUndefined()
   })
 })

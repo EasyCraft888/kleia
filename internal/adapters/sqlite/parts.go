@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -24,6 +25,40 @@ type storedPart struct {
 	Data      []byte          `json:"data,omitempty"`
 	Provider  string          `json:"provider,omitempty"`
 	Raw       json.RawMessage `json:"raw,omitempty"`
+	Size      int64           `json:"size,omitempty"`
+	Kind      string          `json:"kind,omitempty"`
+	Pages     int             `json:"pages,omitempty"`
+	// DurationMs is the length of an audio or video attachment.
+	DurationMs int64 `json:"durationMs,omitempty"`
+	// Lines is the line count of a text attachment.
+	Lines int `json:"lines,omitempty"`
+	// Width and Height are the size of an image, TextBytes the length of
+	// the text of a document: they estimate their tokens (E17-15).
+	Width     int   `json:"width,omitempty"`
+	Height    int   `json:"height,omitempty"`
+	TextBytes int64 `json:"textBytes,omitempty"`
+	// Derived is what the model reads of a text attachment over the text
+	// budget; its id is a blob of the attachment store too.
+	Derived *storedDerived `json:"derived,omitempty"`
+	// Sheets are the sheets of a spreadsheet the model read the first rows
+	// of (E17-11).
+	Sheets []storedSheetCut `json:"sheets,omitempty"`
+}
+
+// storedSheetCut is a ports.SheetCut.
+type storedSheetCut struct {
+	Sheet string `json:"sheet"`
+	Shown int    `json:"shown"`
+	Total int    `json:"total"`
+}
+
+// storedDerived is a ports.AttachmentDerived.
+type storedDerived struct {
+	Mode   string `json:"mode"`
+	ID     string `json:"id,omitempty"`
+	Chunks int    `json:"chunks,omitempty"`
+	Lines  int    `json:"lines,omitempty"`
+	Bytes  int64  `json:"bytes,omitempty"`
 }
 
 const (
@@ -32,6 +67,9 @@ const (
 	partToolResult = "tool_result"
 	partImage      = "image"
 	partProvider   = "provider"
+	// partAttachment is metadata only: the bytes are in the attachment store
+	// under "id" (ADR 0030).
+	partAttachment = "attachment"
 )
 
 func encodeParts(parts []ports.Part) ([]byte, error) {
@@ -49,6 +87,8 @@ func encodeParts(parts []ports.Part) ([]byte, error) {
 			out = append(out, storedPart{Type: partImage, MediaType: p.MediaType, Data: p.Data})
 		case ports.ProviderPart:
 			out = append(out, storedPart{Type: partProvider, Provider: p.Provider, Raw: p.Data})
+		case ports.AttachmentPart:
+			out = append(out, storedAttachment(p))
 		default:
 			return nil, fmt.Errorf("partie de message inconnue : %T", p)
 		}
@@ -78,6 +118,8 @@ func decodeParts(data []byte) ([]ports.Part, error) {
 			parts = append(parts, ports.ImagePart{MediaType: p.MediaType, Data: p.Data})
 		case partProvider:
 			parts = append(parts, ports.ProviderPart{Provider: p.Provider, Data: p.Raw})
+		case partAttachment:
+			parts = append(parts, p.attachment())
 		default:
 			return nil, fmt.Errorf("partie de message inconnue : %q", p.Type)
 		}
@@ -105,4 +147,58 @@ func searchableText(m ports.Message) string {
 		b.WriteString(s)
 	}
 	return b.String()
+}
+
+func storedAttachment(p ports.AttachmentPart) storedPart {
+	return storedPart{
+		Type: partAttachment, ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: string(p.Kind),
+		Pages: p.Pages, DurationMs: p.Duration.Milliseconds(), Lines: p.Lines, Derived: storedDerivedOf(p.Derived),
+		Sheets: storedSheets(p.Sheets),
+		Width:  p.Width, Height: p.Height, TextBytes: p.TextBytes,
+	}
+}
+
+func storedSheets(cuts []ports.SheetCut) []storedSheetCut {
+	if len(cuts) == 0 {
+		return nil
+	}
+	out := make([]storedSheetCut, len(cuts))
+	for i, c := range cuts {
+		out[i] = storedSheetCut(c)
+	}
+	return out
+}
+
+func sheetCuts(stored []storedSheetCut) []ports.SheetCut {
+	if len(stored) == 0 {
+		return nil
+	}
+	out := make([]ports.SheetCut, len(stored))
+	for i, c := range stored {
+		out[i] = ports.SheetCut(c)
+	}
+	return out
+}
+
+func storedDerivedOf(d *ports.AttachmentDerived) *storedDerived {
+	if d == nil {
+		return nil
+	}
+	return &storedDerived{Mode: string(d.Mode), ID: d.ID, Chunks: d.Chunks, Lines: d.Lines, Bytes: d.Bytes}
+}
+
+func (d *storedDerived) derived() *ports.AttachmentDerived {
+	if d == nil {
+		return nil
+	}
+	return &ports.AttachmentDerived{Mode: ports.DerivedMode(d.Mode), ID: d.ID, Chunks: d.Chunks, Lines: d.Lines, Bytes: d.Bytes}
+}
+
+func (p storedPart) attachment() ports.AttachmentPart {
+	return ports.AttachmentPart{
+		ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: ports.AttachmentKind(p.Kind),
+		Pages: p.Pages, Duration: time.Duration(p.DurationMs) * time.Millisecond, Lines: p.Lines, Derived: p.Derived.derived(),
+		Sheets: sheetCuts(p.Sheets),
+		Width:  p.Width, Height: p.Height, TextBytes: p.TextBytes,
+	}
 }

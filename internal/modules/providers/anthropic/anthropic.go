@@ -76,14 +76,45 @@ var contextWindows = map[string]int{
 	"claude-haiku-4-5": 200_000,
 }
 
+// Limits of the Messages API on images: 5 MB per image, 100 images per
+// request; MaxImageSide is the long side Anthropic recommends (a larger
+// image is downscaled by the API, at the same token cost);
+// MaxRequestImageBytes keeps the images of a request well under the
+// 32 MB of a whole request.
+//
+// MaxImagePixels: Anthropic's vision guide says an image over about 1.15
+// megapixels (about 1,600 tokens) is downscaled before it is counted
+// (1092×1092 at 1:1, 1568×735 at 1:2); the estimate of an image takes it
+// into account (E17-15).
+const (
+	MaxImagePixels       = 1_150_000
+	MaxImageBytes        = 5 << 20
+	MaxImages            = 100
+	MaxImageSide         = 1568
+	MaxRequestImageBytes = 24 << 20
+)
+
+// Limits of the Messages API on PDF documents: 100 pages per request;
+// MaxPDFBytes keeps them, base64-encoded, under the 32 MB of a whole
+// request. The PDFs over them are read as extracted text (E17-10).
+const (
+	MaxPDFPages = 100
+	MaxPDFBytes = 20 << 20
+)
+
 // ModelCapabilities renvoie les capacités d'un modèle Claude : tous les
-// modèles actuels gèrent les outils et les images.
+// modèles actuels gèrent les outils, les images et les documents PDF.
 func ModelCapabilities(model string) ports.Capabilities {
 	window := DefaultContextWindow
 	if w, ok := contextWindows[model]; ok {
 		window = w
 	}
-	return ports.Capabilities{Tools: true, Images: true, ContextWindow: window}
+	return ports.Capabilities{
+		Tools: true, Images: true, PDF: true,
+		MaxImageBytes: MaxImageBytes, MaxImages: MaxImages, MaxImageSide: MaxImageSide,
+		MaxRequestImageBytes: MaxRequestImageBytes, MaxPDFPages: MaxPDFPages, MaxPDFBytes: MaxPDFBytes,
+		ImageTokens: ports.ImageTokensArea, MaxImagePixels: MaxImagePixels, ContextWindow: window,
+	}
 }
 
 // Complete implémente ports.LLM.
@@ -331,6 +362,12 @@ func convertMessages(msgs []ports.Message) []sdk.BetaMessageParam {
 					Data:      base64.StdEncoding.EncodeToString(p.Data),
 					MediaType: sdk.BetaBase64ImageSourceMediaType(p.MediaType),
 				}))
+			case ports.DocumentPart:
+				doc := sdk.NewBetaDocumentBlock(sdk.BetaBase64PDFSourceParam{Data: base64.StdEncoding.EncodeToString(p.Data)})
+				if p.Name != "" {
+					doc.OfDocument.Title = param.NewOpt(p.Name)
+				}
+				blocks = append(blocks, doc)
 			case ports.ToolCallPart:
 				blocks = append(blocks, sdk.NewBetaToolUseBlock(p.ID, p.Args, toolname.Encode(p.Name)))
 			case ports.ToolResultPart:

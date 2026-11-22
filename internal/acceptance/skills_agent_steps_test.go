@@ -2,6 +2,8 @@ package acceptance_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -309,8 +311,14 @@ func initSkillsAgentThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		return nil
 	})
 	sc.Step(`^the journal records the call of "([^"]+)" with the arguments "(.*)" decided "([^"]+)"$`, func(tool, args, decision string) error {
+		// The journal keeps the digest of the arguments, never their
+		// content (ADR 0025).
+		want, err := argsDigest(args)
+		if err != nil {
+			return err
+		}
 		for _, e := range world().agent.journal.Entries() {
-			if e.Tool == tool && e.ArgsDigest == args && string(e.Decision) == decision {
+			if e.Tool == tool && e.ArgsDigest == want && string(e.Decision) == decision {
 				return nil
 			}
 		}
@@ -350,4 +358,19 @@ func initSkillsAgentThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
+}
+
+// argsDigest is what the journal keeps of arguments (ADR 0025): "sha256:"
+// and the hex SHA-256 of their canonical JSON (compact, keys sorted).
+func argsDigest(args string) (string, error) {
+	var v any
+	if err := json.Unmarshal([]byte(args), &v); err != nil {
+		return "", err
+	}
+	canonical, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(canonical)
+	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }

@@ -104,6 +104,7 @@ export default withMermaid(
               { text: '0027 – OAuth 2.0 sign-in for mail providers', link: '/adr/0027-oauth-sign-in-for-mail-providers' },
               { text: '0028 – Connecting an account in the settings', link: '/adr/0028-account-connection-in-settings' },
               { text: '0029 – Installed mail apps through their automation interface', link: '/adr/0029-mail-app-automation' },
+              { text: '0030 – Attachments', link: '/adr/0030-attachments' },
             ],
           },
         ],
