@@ -136,6 +136,9 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
     And('the source "/Users/me/Old" shows "Not found"', () => {
       expect(within(sourceRow('/Users/me/Old')).getByText('Not found')).toBeVisible()
     })
+    And('the source "/Users/me/memo.txt" shows "1 file, 1 passage"', () => {
+      expect(within(sourceRow('/Users/me/memo.txt')).getByText('1 file, 1 passage')).toBeVisible()
+    })
   })
 
   Scenario('add files and folders with the native picker', ({ Given, When, And, Then }) => {
@@ -201,6 +204,23 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
     })
     Then('the section shows "Downloading the search model: 50 % of 347 MB."', () => {
       expect(screen.getByText('Downloading the search model: 50 % of 347 MB.')).toBeVisible()
+    })
+  })
+
+  Scenario('a failed model download does not stay on screen', ({ When, And, Then }) => {
+    When('I open the section "Semantic search"', openSection)
+    And('the model download reaches 138800000 of 347000000 bytes', () => {
+      emit('knowledge:model', { done: 138_800_000, total: 347_000_000 })
+      expect(screen.getByText('Downloading the search model: 40 % of 347 MB.')).toBeVisible()
+    })
+    And('the indexer fails with the code "knowledge.embedder_unavailable"', () => {
+      emit('knowledge:progress', { state: 'failed', files: 13, done: 3, error: 'knowledge.embedder_unavailable' })
+    })
+    Then('the section shows "Indexing stopped."', async () => {
+      expect(await screen.findByText('Indexing stopped.')).toBeVisible()
+    })
+    And('the section no longer shows the model download', () => {
+      expect(screen.queryByText(/Downloading the search model/)).toBeNull()
     })
   })
 

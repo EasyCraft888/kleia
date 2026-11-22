@@ -19,9 +19,10 @@ folders are skipped.
 Kleia notices a change within a few minutes and indexes only the files whose
 content changed. Indexing resumes where it stopped after a restart.
 
-To stop indexing a file or a folder, click its bin. What it held is removed
-from the index at once: the assistant can no longer find it. A file you
-delete is removed from the index the same way.
+To stop indexing a file or a folder, click its bin. Kleia stops reading it
+at once, even in the middle of indexing, and what it held is removed from
+the index: the assistant can no longer find it. A file you delete is removed
+from the index when Kleia notices the change.
 
 ## Follow the indexing
 
@@ -59,5 +60,5 @@ assistant has read them, the conversation is marked as containing external
 content, and every action with an effect asks you first. See
 [External content](contenu-externe.md).
 
-You can turn the tool off in **Settings › Modules › Semantic search**, or
+You can turn the tool off in **Settings › Modules and plugins › Semantic search**, or
 change its rule in **Permissions**.

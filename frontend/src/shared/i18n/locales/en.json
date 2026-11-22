@@ -448,8 +448,11 @@
       "add": "Add files or folders",
       "remove": "Remove {{path}}",
       "missing": "Not found",
-      "indexed_one": "{{count}} file, {{chunks}} passages",
-      "indexed_other": "{{count}} files, {{chunks}} passages",
+      "indexed": "{{files}}, {{passages}}",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files",
+      "passages_one": "{{count}} passage",
+      "passages_other": "{{count}} passages",
       "status": "Indexing",
       "progress": {
         "idle": "Up to date: {{done}} of {{files}} files.",

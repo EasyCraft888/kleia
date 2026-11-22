@@ -36,6 +36,9 @@ export function useKnowledge(): KnowledgeState {
     const offProgress = onKnowledgeProgress((p) => {
       setProgress(p)
       if (p.state !== IndexerState.Indexing) {
+        // A pass that ended has no download left: a failed download sends
+        // no event of its own, and must not stay on screen.
+        setDownload(undefined)
         reload() // the counts of the sources changed
       }
     })

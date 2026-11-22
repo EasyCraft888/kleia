@@ -448,8 +448,11 @@
       "add": "Ajouter des fichiers ou des dossiers",
       "remove": "Retirer {{path}}",
       "missing": "Introuvable",
-      "indexed_one": "{{count}} fichier, {{chunks}} passages",
-      "indexed_other": "{{count}} fichiers, {{chunks}} passages",
+      "indexed": "{{files}}, {{passages}}",
+      "files_one": "{{count}} fichier",
+      "files_other": "{{count}} fichiers",
+      "passages_one": "{{count}} passage",
+      "passages_other": "{{count}} passages",
       "status": "Indexation",
       "progress": {
         "idle": "À jour : {{done}} fichiers sur {{files}}.",

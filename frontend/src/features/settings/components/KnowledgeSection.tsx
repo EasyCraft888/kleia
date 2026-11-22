@@ -46,7 +46,10 @@ function Sources({ view, run }: { view: KnowledgeView; run: (a: () => Promise<un
               <span className="text-[12px] text-muted-foreground">
                 {s.kind === 'missing'
                   ? t('settings.knowledge.missing')
-                  : t('settings.knowledge.indexed', { count: s.files, chunks: s.chunks })}
+                  : t('settings.knowledge.indexed', {
+                      files: t('settings.knowledge.files', { count: s.files }),
+                      passages: t('settings.knowledge.passages', { count: s.chunks }),
+                    })}
               </span>
               <Button
                 variant="ghost"

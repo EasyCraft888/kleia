@@ -14,6 +14,7 @@ Feature: Semantic search in the settings
       | /Users/me/Notes      | folder  | 12    | 48     |
       | /Users/me/plan.md    | file    | 1     | 3      |
       | /Users/me/Old        | missing | 0     | 0      |
+      | /Users/me/memo.txt   | file    | 1     | 1      |
     And the configured providers "openai" (remote) and "lmstudio" (local)
 
   Scenario: the sources are listed with their state
@@ -21,6 +22,7 @@ Feature: Semantic search in the settings
     Then the source "/Users/me/Notes" shows "12 files, 48 passages"
     And the source "/Users/me/plan.md" shows "1 file, 3 passages"
     And the source "/Users/me/Old" shows "Not found"
+    And the source "/Users/me/memo.txt" shows "1 file, 1 passage"
 
   Scenario: add files and folders with the native picker
     Given the picker returns "/Users/me/Projects" and "/Users/me/todo.txt"
@@ -50,6 +52,13 @@ Feature: Semantic search in the settings
     Then the section shows "The search model (347 MB) is downloaded on first use."
     When the model download reaches 173500000 of 347000000 bytes
     Then the section shows "Downloading the search model: 50 % of 347 MB."
+
+  Scenario: a failed model download does not stay on screen
+    When I open the section "Semantic search"
+    And the model download reaches 138800000 of 347000000 bytes
+    And the indexer fails with the code "knowledge.embedder_unavailable"
+    Then the section shows "Indexing stopped."
+    And the section no longer shows the model download
 
   Scenario: choosing a remote provider warns, and changing the engine announces a full reindex
     When I open the section "Semantic search"
