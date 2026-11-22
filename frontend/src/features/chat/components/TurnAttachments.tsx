@@ -150,6 +150,8 @@ export function TurnAttachments({ conversationId, attachments }: TurnAttachments
                       src={attachmentUrl(image.id, image.name)}
                       alt=""
                       loading="lazy"
+                      // Dragged, an image would carry "Files" and show the drop overlay.
+                      draggable={false}
                       className="h-24 w-full rounded-md border object-cover"
                       onError={() => {
                         markBroken(image.id)

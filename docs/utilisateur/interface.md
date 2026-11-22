@@ -48,6 +48,17 @@ message: see [Attachment limits](configuration.md#attachment-limits)) shows
 why on its own chip; the other files stay attached. **Remove** (the cross on
 a chip) takes a file off the message before you send it.
 
+You can also drag files from Finder, Explorer or your file manager onto the
+Kleia window while a conversation is shown: a dashed frame reads **Drop
+files to attach them** over the conversation, and the files you drop join
+the field as chips, exactly as if you had picked them, with the same limits
+and refusals. A folder is refused with a message; drop the files it holds
+instead. Dropping never sends anything, even while the assistant is
+answering: the files wait in the field until you send your next message. On
+an empty conversation, the conversation is created when you send. Dragging
+text or a link inside Kleia shows no frame, and dropping files on another
+screen, such as the settings, does nothing.
+
 Kleia takes PNG, JPEG, WebP and GIF images (only the first frame of an
 animated GIF is sent). On macOS, a HEIC or HEIF photo (an iPhone photo, for
 one) is converted to JPEG when you attach it, and named with `.jpg`; on other

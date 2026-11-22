@@ -198,6 +198,7 @@
     },
     "attachments": {
       "attach": "Attach files",
+      "dropHere": "Drop files to attach them",
       "list": "Attachments",
       "remove": "Remove {{name}}",
       "attaching_one": "Attaching {{count}} file…",

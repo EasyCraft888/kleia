@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toAppError, type AppError } from '@/shared/errors'
 import {
+  attachDropped,
   cancelSummary,
   estimateSummary,
+  onDropped,
   onPicking,
   onSummary,
   pickFiles,
   removeAttachment,
   summarize as startSummary,
+  type AttachResult,
   type SummaryProgress,
 } from '../api/chat'
 import { attached, toChip, type Chip, type SummaryStep } from './attachments'
@@ -17,7 +20,7 @@ export interface Attachments {
   chips: readonly Chip[]
   /** Error of the dialog or of a removal. */
   failure: AppError | undefined
-  /** A dialog is open or its files are being registered: one pick at a time. */
+  /** A dialog is open or files picked or dropped are being registered: one pick at a time. */
   picking: boolean
   /** Opens the native dialog; the files picked are added in order. */
   pick: () => void
@@ -59,7 +62,8 @@ function free(attachments: readonly Attachment[]): void {
 /**
  * The attachments of the message being written (E17-4). The files picked
  * show loading once the dialog closes (the picking event of their batch),
- * then attached or refused one by one. They belong to `scope`, the
+ * the files dropped on the chat as soon as they are dropped (E17-5), then
+ * attached or refused one by one. They belong to `scope`, the
  * conversation being written to: when it changes, or the composer goes
  * away, the files held are freed and the chips emptied.
  */
@@ -150,16 +154,16 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
     }
   }, [scope])
 
-  const pick = useCallback(() => {
-    batches.current++
-    const batch = `pick-${String(batches.current)}`
+  // Registers a batch of files, picked or dropped, against the files the
+  // message already holds; its loading chips are replaced by the outcomes.
+  const register = useCallback((batch: string, run: (accepted: string[]) => Promise<AttachResult[]>) => {
     const at = generation.current
     pending.current.add(batch)
     setPickingCount((n) => n + 1)
     setFailure(undefined)
     const accepted = attached(chipsRef.current).map((a) => a.id)
     const ofBatch = (c: Chip) => c.key.startsWith(`${batch}:`)
-    pickFiles(batch, accepted)
+    run(accepted)
       .then((results) => {
         const fresh = results.map((r, i) => toChip(`${batch}:${String(i)}`, r))
         if (at !== generation.current) {
@@ -178,6 +182,27 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
         setPickingCount((n) => n - 1)
       })
   }, [])
+
+  const pick = useCallback(() => {
+    batches.current++
+    const batch = `pick-${String(batches.current)}`
+    register(batch, (accepted) => pickFiles(batch, accepted))
+  }, [register])
+
+  // Files dropped on the chat: loading at once, then claimed (E17-5). A
+  // drop never sends: the files wait in the composer, the agent running or
+  // not.
+  useEffect(
+    () =>
+      onDropped(({ drop, names }) => {
+        setChips((previous) => [
+          ...previous,
+          ...names.map((name, i): Chip => ({ key: `${drop}:${String(i)}`, state: 'loading', name })),
+        ])
+        register(drop, (accepted) => attachDropped(drop, accepted))
+      }),
+    [register],
+  )
 
   const remove = useCallback((key: string) => {
     const chip = chipsRef.current.find((c) => c.key === key)

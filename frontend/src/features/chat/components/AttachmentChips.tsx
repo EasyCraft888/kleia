@@ -22,6 +22,7 @@ function Preview({ attachment }: { attachment: Attachment }) {
       <img
         src={attachmentUrl(attachment.id, attachment.name)}
         alt=""
+        draggable={false}
         className="size-7 flex-none rounded-sm border object-cover"
       />
     )

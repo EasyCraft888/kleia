@@ -1,12 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { attachBytes, attachmentUrl, attachPaths, modelReads, onPicking, pickFiles, removeAttachment, sendMessage } from './chat'
+import {
+  attachBytes,
+  attachDropped,
+  attachmentUrl,
+  modelReads,
+  onDropped,
+  onPicking,
+  pickFiles,
+  removeAttachment,
+  sendMessage,
+} from './chat'
 
 const service = vi.hoisted(() => ({
   AttachBytes: vi.fn((name: string, mediaType: string) =>
     Promise.resolve({ id: 'a1', name, mediaType, size: 3, kind: 'image' }),
   ),
-  AttachPaths: vi.fn(() => Promise.resolve(null)),
   PickFiles: vi.fn(() => Promise.resolve(null)),
+  AttachDropped: vi.fn(() => Promise.resolve(null)),
   RemoveAttachment: vi.fn(() => Promise.resolve()),
   Send: vi.fn(() => Promise.resolve()),
 }))
@@ -46,11 +56,6 @@ describe('chat api: attachments (E17-2)', () => {
     ])
   })
 
-  it('registers paths, an empty answer as no attachment', async () => {
-    expect(await attachPaths(['/tmp/a.png'])).toEqual([])
-    expect(service.AttachPaths).toHaveBeenCalledWith(['/tmp/a.png'], [])
-  })
-
 
   it('registers bytes as base64', async () => {
     const info = await attachBytes('', 'image/png', new Uint8Array([0x89, 0x50, 0x4e]))
@@ -87,6 +92,22 @@ describe('chat api: the composer (E17-4)', () => {
     emit?.({ data: { batch: 'b1', names: [3] } })
     emit?.({ data: null })
     expect(seen).toEqual([{ batch: 'b1', names: ['a.png'] }])
+    off()
+  })
+
+  it('claims a drop with the accepted ids, an unknown drop as no result', async () => {
+    expect(await attachDropped('drop-1', ['a'])).toEqual([])
+    expect(service.AttachDropped).toHaveBeenCalledWith('drop-1', ['a'])
+  })
+
+  it('keeps only well-formed drop events', () => {
+    const seen: unknown[] = []
+    const off = onDropped((d) => seen.push(d))
+    const emit = events.listeners.get('attachments:dropped')
+    emit?.({ data: { drop: 'drop-1', names: ['a.png'] } })
+    emit?.({ data: { drop: 1, names: ['a.png'] } })
+    emit?.({ data: null })
+    expect(seen).toEqual([{ drop: 'drop-1', names: ['a.png'] }])
     off()
   })
 

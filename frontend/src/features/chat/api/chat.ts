@@ -26,21 +26,23 @@ export async function sendMessage(id: string, text: string, attachments: Attachm
 }
 
 /**
- * Registers files dropped on the window, by path, one by one: each result is
- * the attachment or the code of its refusal. `accepted` are the ids the
- * message already holds; they count toward its limits.
- */
-export async function attachPaths(paths: string[], accepted: string[] = []): Promise<AttachResult[]> {
-  return (await ChatService.AttachPaths(paths, accepted)) ?? []
-}
-
-/**
  * Opens the native file dialog (multiple selection) and registers the files
- * picked, one by one, as `attachPaths` does (E17-4). `batch` names the call in
- * the `onPicking` event sent once the dialog closes. Cancelled: no result.
+ * picked, one by one, in order (E17-4): each result is the attachment or the
+ * code of its refusal. `accepted` are the ids the message already holds; they
+ * count toward its limits. `batch` names the call in the `onPicking` event
+ * sent once the dialog closes. Cancelled: no result.
  */
 export async function pickFiles(batch: string, accepted: string[]): Promise<AttachResult[]> {
   return (await ChatService.PickFiles(batch, accepted)) ?? []
+}
+
+/**
+ * Registers the files of a drop on the chat (E17-5), named by the handle of
+ * its `onDropped` event, as `pickFiles` does, against the `accepted` ids. Kleia
+ * does not hand the paths back to the page; a drop is claimed once.
+ */
+export async function attachDropped(drop: string, accepted: string[]): Promise<AttachResult[]> {
+  return (await ChatService.AttachDropped(drop, accepted)) ?? []
 }
 
 /**
@@ -209,4 +211,31 @@ export function openExternal(url: string): void {
 /** The conversation was saved (end of a request): costs are known. */
 export function onConversationSaved(listener: () => void): () => void {
   return Events.On('conversations:changed', listener)
+}
+
+/** Files dropped on the chat, before they are registered: the handle to claim them, and their names. */
+export interface Dropped {
+  drop: string
+  names: string[]
+}
+
+function asDropped(data: unknown): Dropped | undefined {
+  if (typeof data !== 'object' || data === null) {
+    return undefined
+  }
+  const { drop, names } = data as Record<string, unknown>
+  if (typeof drop !== 'string' || !Array.isArray(names) || !names.every((n) => typeof n === 'string')) {
+    return undefined
+  }
+  return { drop, names }
+}
+
+/** Calls `listener` when files are dropped on the chat (E17-5); `attachDropped` claims them. */
+export function onDropped(listener: (dropped: Dropped) => void): () => void {
+  return Events.On('attachments:dropped', (event) => {
+    const dropped = asDropped(event.data)
+    if (dropped !== undefined) {
+      listener(dropped)
+    }
+  })
 }

@@ -132,8 +132,9 @@ type AttachResult struct {
 	Error      *ErrorPayload   `json:"error,omitempty"`
 }
 
-// AttachPaths registers the files the user dropped on the window (E17-5),
-// one by one, in order: a refused file is reported in its result and the
+// attachPaths registers files by path, one by one, in order: the files
+// PickFiles and AttachDropped get on Kleia's side. It is not bound: the
+// interface never hands paths in. a refused file is reported in its result and the
 // others are kept. accepted are the ids the message already holds (the
 // composer's attachments): the count and the total size include them and
 // the files kept before, so attachment.too_many and
@@ -146,7 +147,7 @@ type AttachResult struct {
 // files.protected_zone. The count and the sizes are checked before the file
 // is read. The user chose these paths, so the allowed folders of the files
 // module do not apply. The ids of the kept files go to Send.
-func (s *ChatService) AttachPaths(ctx context.Context, paths, accepted []string) ([]AttachResult, error) {
+func (s *ChatService) attachPaths(ctx context.Context, paths, accepted []string) ([]AttachResult, error) {
 	if s.attachments == nil {
 		return nil, fail(errors.New("chat: no attachment registrar"))
 	}
@@ -218,7 +219,7 @@ type Picking struct {
 }
 
 // PickFiles opens the native file dialog, with multiple selection, and
-// registers the files the user picked as AttachPaths does, one by one, in
+// registers the files the user picked as attachPaths does, one by one, in
 // order, against the accepted ids. The WebView never supplies the paths.
 // batch names the call in the PickingEvent emitted once the dialog closes.
 // A cancelled dialog returns no result.
@@ -240,7 +241,7 @@ func (s *ChatService) PickFiles(ctx context.Context, batch string, accepted []st
 		}
 		s.emit(PickingEvent, Picking{Batch: batch, Names: names})
 	}
-	return s.AttachPaths(ctx, paths, accepted)
+	return s.attachPaths(ctx, paths, accepted)
 }
 
 // RemoveAttachment frees the attachment the user removed from the

@@ -30,6 +30,9 @@ func (w *sendWorld) emitted(name string, data any) {
 	if p, ok := data.(wails.Picking); ok && name == wails.PickingEvent {
 		w.picking = append(w.picking, p)
 	}
+	if d, ok := data.(wails.Dropped); ok && name == wails.DroppedEvent {
+		w.dropped = append(w.dropped, d)
+	}
 	if p, ok := data.(wails.SummaryProgress); ok && name == wails.SummaryEvent {
 		w.summaries = append(w.summaries, p)
 	}

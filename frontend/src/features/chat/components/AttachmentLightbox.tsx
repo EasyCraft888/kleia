@@ -69,6 +69,7 @@ export function AttachmentLightbox({ images, index, onIndex, onBroken, broken }:
             <img
               src={attachmentUrl(current.id, current.name)}
               alt={current.name}
+              draggable={false}
               className="max-h-[70vh] min-h-0 w-full object-contain"
               onError={() => {
                 onBroken(current.id)

@@ -79,6 +79,9 @@ type ChatService struct {
 	opener      FileOpener
 	copies      *AttachmentCopies
 	saveDialog  SaveDialog
+	// The files dropped on the chat, until the composer claims them (E17-5).
+	drops    pendingDrops
+	dropEmit func(name string, data any)
 }
 
 // ChatOption completes a ChatService.
@@ -144,7 +147,7 @@ var overflowChoices = map[string]ports.OverflowChoice{
 }
 
 // Send sends the user's message with the attachments registered
-// (PickFiles, AttachPaths, AttachBytes), named by attachments in the order
+// (PickFiles, AttachDropped, AttachBytes), named by attachments in the order
 // the user attached them; the text may be empty when there is at least one
 // attachment. A text over the text budget needs its Overflow choice, or the
 // send fails at once with attachment.over_budget; an unknown choice is

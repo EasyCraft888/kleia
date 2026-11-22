@@ -182,6 +182,10 @@ treat it as they treat the bytes.
 - Between its registration and the save of its message, a blob is
   referenced by no message, only held in memory by the `Keeper`: a crash in
   that window leaves an unreferenced blob, which the startup sweep removes.
+- A file dropped on the window (E17-5) reaches Go through the page in Wails
+  v3.1.0, so page code can forge a drop: it gets no more than a registration
+  by path, with the same protected-zone refusal and the same limits, and the
+  drop target attribute only filters where the user may drop.
 - Detection is limited to the formats listed in the detector; a new format is
   a new signature and a test.
 - A summary is billed once, when the user asks for it, and stored for good

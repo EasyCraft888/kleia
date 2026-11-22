@@ -148,6 +148,9 @@ func NewDesktop(frontend fs.FS, opts DesktopOptions) (*Desktop, error) {
 		MinHeight:        480,
 		BackgroundColour: application.NewRGB(250, 250, 249),
 		URL:              "/",
+		// Files dropped from the file manager reach Kleia with their real
+		// paths (E17-5), only over an element marked DropTargetAttribute.
+		EnableFileDrop: true,
 	})
 
 	// Fermer la fenêtre la masque : l'application reste dans la barre système.
@@ -212,6 +215,25 @@ func (p dialogPicker) PickFiles(context.Context) ([]string, error) {
 		return nil, fmt.Errorf("file dialog: %w", err)
 	}
 	return paths, nil
+}
+
+// FileDrops returns the files the user drops on the main window, with the
+// drop target under the pointer (Wails' native file drop: the platform
+// gives the paths to the page's runtime, which reports them with the
+// target's attributes).
+func (d *Desktop) FileDrops() FileDrops { return windowDrops{d.window} }
+
+type windowDrops struct{ window *application.WebviewWindow }
+
+func (w windowDrops) OnFilesDropped(listen func(FileDrop)) {
+	w.window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
+		ctx := e.Context()
+		drop := FileDrop{Paths: ctx.DroppedFiles()}
+		if target := ctx.DropTargetDetails(); target != nil {
+			drop.Target = target.Attributes[DropTargetAttribute]
+		}
+		listen(drop)
+	})
 }
 
 // FileOpener returns the system's default application, through Wails

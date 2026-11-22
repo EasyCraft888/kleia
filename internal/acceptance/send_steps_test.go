@@ -79,6 +79,9 @@ type sendWorld struct {
 	picker  scriptedPicker // the native file dialog (E17-4)
 	picking []wails.Picking
 
+	drops   scriptedDrops // the native file drop (E17-5)
+	dropped []wails.Dropped
+
 	// Open and Save as (E17-7).
 	opener    recordingOpener
 	saver     scriptedSaveDialog
@@ -176,7 +179,7 @@ func (w *sendWorld) services() error {
 	}
 	w.manager = m
 	w.chat = wails.NewChatService(m, w.db, w.keeper, w.dirs.Protected(), func() ports.Settings { return ports.Settings{Attachments: w.limits} },
-		wails.WithFilePicker(&w.picker, w.emitted), wails.WithBlobs(w.blobs),
+		wails.WithFilePicker(&w.picker, w.emitted), wails.WithFileDrops(&w.drops, w.emitted), wails.WithBlobs(w.blobs),
 		wails.WithOpener(&w.opener, w.copies), wails.WithSaveDialog(&w.saver))
 	return nil
 }
@@ -213,11 +216,13 @@ func (w *sendWorld) registerPaths(ctx context.Context, names ...string) error {
 	if err := w.services(); err != nil {
 		return err
 	}
-	paths := make([]string, len(names))
+	// The paths come from Kleia's side, the native dialog here: the
+	// interface never hands paths in.
+	w.picker.paths = make([]string, len(names))
 	for i, n := range names {
-		paths[i] = filepath.Join(w.disk, n)
+		w.picker.paths[i] = filepath.Join(w.disk, n)
 	}
-	results, err := w.chat.AttachPaths(ctx, paths, nil)
+	results, err := w.chat.PickFiles(ctx, "register", nil)
 	w.keep(results, err)
 	return nil
 }
@@ -817,6 +822,7 @@ func initSend(sc *godog.ScenarioContext) {
 		return w.blobs.Delete(ctx, w.registered[name].ID)
 	})
 	pickSteps(sc, func() *sendWorld { return w })
+	dropSteps(sc, func() *sendWorld { return w })
 	imageSteps(sc, func() *sendWorld { return w })
 	threadSteps(sc, func() *sendWorld { return w })
 	textSteps(sc, func() *sendWorld { return w })

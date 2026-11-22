@@ -7,8 +7,15 @@ import { useAttachments } from './useAttachments'
 
 const api = vi.hoisted(() => {
   const listeners = new Set<(p: { batch: string; names: string[] }) => void>()
+  const drops = new Set<(d: { drop: string; names: string[] }) => void>()
   return {
     listeners,
+    drops,
+    attachDropped: vi.fn((): Promise<unknown[]> => Promise.resolve([])),
+    onDropped: (l: (d: { drop: string; names: string[] }) => void) => {
+      drops.add(l)
+      return () => drops.delete(l)
+    },
     pickFiles: vi.fn((): Promise<unknown[]> => Promise.resolve([])),
     removeAttachment: vi.fn((): Promise<void> => Promise.resolve()),
     onPicking: (l: (p: { batch: string; names: string[] }) => void) => {
@@ -169,6 +176,31 @@ describe('useAttachments', () => {
     })
     expect(result.current.chips).toHaveLength(0)
     expect(api.removeAttachment).not.toHaveBeenCalled()
+  })
+
+  it('frees a drop registered after the user left its conversation', async () => {
+    let dropped: (r: unknown[]) => void = () => undefined
+    api.attachDropped.mockReturnValueOnce(
+      new Promise((resolve) => {
+        dropped = resolve
+      }),
+    )
+    const { result, rerender } = renderHook(({ scope }) => useAttachments(scope), { initialProps: { scope: 'c1' } })
+    act(() => {
+      api.drops.forEach((l) => {
+        l({ drop: 'drop-1', names: ['a.png'] })
+      })
+    })
+    expect(result.current.chips).toEqual([{ key: 'drop-1:0', state: 'loading', name: 'a.png' }])
+    expect(result.current.picking).toBe(true)
+    expect(api.attachDropped).toHaveBeenCalledWith('drop-1', [])
+    rerender({ scope: 'c2' })
+    await act(async () => {
+      dropped([{ name: 'a.png', attachment: image }])
+      await Promise.resolve()
+    })
+    expect(result.current.chips).toHaveLength(0)
+    expect(api.removeAttachment).toHaveBeenCalledWith('i', 'a.png')
   })
 
   it('frees the files held when the scope changes, except those being sent', async () => {

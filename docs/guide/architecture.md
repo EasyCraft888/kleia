@@ -269,8 +269,28 @@ selection, behind the `wails.FilePicker` interface: `Desktop.FilePicker()`
 in the application, a double in the tests), so the WebView never supplies
 the paths of the picker; once the dialog closes it emits
 `attachments:picking` (`wails.Picking{batch, names}`) for the composer to
-show the files loading, then registers them as
-`AttachPaths(paths, accepted)` does, the entry point of a drop. Each file is
+show the files loading, then registers them one by one. A drop from the
+file manager goes through Go as well (E17-5): the main window enables Wails'
+native file drop (`EnableFileDrop`), and `Desktop.FileDrops()`
+(`wails.FileDrops`, a double in the tests) delivers each
+`WindowFilesDropped` event as a `wails.FileDrop` with its paths and the drop
+target under the pointer, the value of the `data-file-drop-target`
+attribute. Only the chat screen marks a target, the whole window while it is
+shown (`chat`, `wails.DropTargetChat`); a drop elsewhere, the settings for
+one, is ignored. `ChatService` keeps the paths of a drop on the chat under a
+handle (the last 8 unclaimed ones, paths only, nothing registered before the
+claim) and emits `attachments:dropped` (`wails.Dropped{drop, names}`); the
+composer shows the names loading and claims the drop once with
+`AttachDropped(drop, accepted)`, which registers the files as `PickFiles`
+does. Go never hands the paths back to the composer, but in Wails v3.1.0 the
+dropped paths do cross the page: the platform gives them to the runtime,
+which reports them with the target's attributes (`handlePlatformFileDrop`,
+then the `FilesDropped` window call). Page code can therefore forge a drop,
+paths and target included; `data-file-drop-target` is a filter for the user
+experience, not a security boundary. A forged drop gets exactly what a
+registration by path always allowed: the same protected-zone refusal and the
+same limits. The registration by path itself is not bound to the interface
+(no `AttachPaths` method). Each file is
 registered on its own, in order, and gets an `AttachResult{name,
 attachment?, error?}`: a refused file carries its `ErrorPayload` and the
 others are kept. `accepted` are the ids the composer already holds

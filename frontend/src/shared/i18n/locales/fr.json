@@ -198,6 +198,7 @@
     },
     "attachments": {
       "attach": "Joindre des fichiers",
+      "dropHere": "Déposez les fichiers pour les joindre",
       "list": "Pièces jointes",
       "remove": "Retirer {{name}}",
       "attaching_one": "Ajout de {{count}} fichier…",
