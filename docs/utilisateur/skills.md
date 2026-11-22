@@ -78,6 +78,16 @@ The switch of a skill enables or disables it, from your next message: a
 disabled skill is never offered to the assistant. **Delete** removes the
 skill for good, after a confirmation.
 
+## Skills and the size of the conversation
+
+The list of your enabled skills, and every skill the assistant reads, take
+room in what the model can hold at once. Under an answer, the usage line
+shows their estimated share, for example `~310 skill tokens`: a long skill
+makes every following message of the conversation a little more
+expensive. A skill too large for the room left is not read at all, and
+the assistant is told why; start a new conversation, or shorten the skill
+and move its details to resource files.
+
 ## Where skills are kept
 
 Skills are kept on this computer, one folder per skill in the `skills`

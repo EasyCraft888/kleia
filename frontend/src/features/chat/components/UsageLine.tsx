@@ -12,11 +12,14 @@ function useLine(currency: string) {
     // A remote model missing from the price grid: the cost is unknown.
     const unknown = calls.some((c) => !c.priced && !c.local)
     const cost = calls.reduce((s, c) => s + c.cost, 0)
-    return t('chat.usage.line', {
+    const skills = calls.reduce((s, c) => s + (c.skillTokens ?? 0), 0)
+    const text = t('chat.usage.line', {
       input: n(input),
       output: n(output),
       cost: unknown ? t('models.costUnknown') : formatAmount(cost, currency, i18n.language),
     })
+    // The share of the skills in the input, estimated (E18-9).
+    return skills > 0 ? `${text} · ${t('chat.usage.skills', { tokens: n(skills) })}` : text
   }
 }
 

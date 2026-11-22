@@ -148,6 +148,10 @@ const (
 	SkillsDisabled Code = "skills.disabled"
 	// SkillsUnknownResource: the skill {name} has no resource {path}.
 	SkillsUnknownResource Code = "skills.unknown_resource"
+	// SkillsContextExceeded: the skill {name} needs about {tokens} tokens,
+	// more than the {remaining} left in the model's context window; it is
+	// not loaded rather than truncated.
+	SkillsContextExceeded Code = "skills.context_exceeded"
 )
 
 // Catalogue returns every code, sorted.
@@ -165,6 +169,7 @@ func Catalogue() []Code {
 		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret,
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
+		SkillsContextExceeded,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

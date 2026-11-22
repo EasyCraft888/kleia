@@ -34,6 +34,8 @@ type CallUsage struct {
 	// Priced: false for a remote model missing from the price grid.
 	Priced bool `json:"priced"`
 	Local  bool `json:"local"`
+	// SkillTokens estimates the tokens of skills in the call (E18-9).
+	SkillTokens int `json:"skillTokens"`
 }
 
 // ChatMessage is a turn of the conversation as the interface shows it. An
@@ -186,7 +188,7 @@ func resultStatus(r ports.ToolResultPart) string {
 }
 
 func callUsage(u *ports.MessageUsage) CallUsage {
-	return CallUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Cost: u.Cost, Priced: u.Priced, Local: u.Local}
+	return CallUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Cost: u.Cost, Priced: u.Priced, Local: u.Local, SkillTokens: u.SkillTokens}
 }
 
 // appendAssistant adds a following model call to an assistant turn.

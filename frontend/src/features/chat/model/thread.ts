@@ -27,6 +27,8 @@ export interface CallUsage {
   cost: number
   priced: boolean
   local: boolean
+  /** Estimated tokens of skills in the call, included in inputTokens (E18-9). */
+  skillTokens?: number
 }
 
 export interface Turn {

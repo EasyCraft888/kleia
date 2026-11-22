@@ -283,6 +283,19 @@ matter gives `name`, `description`, and optionally `version` and
 - Provenance: a skill created in Kleia is trusted; loading an imported one
   sets `Output.External` (ADR 0012), so the conversation is tainted and
   side-effect tools ask again. `allowed-tools` changes no rule.
+- A skill invoked from the composer (`ChatService.Send(id, text, skill)`)
+  is preloaded: `session.StartWithSkill` → `agent.SendWith` runs
+  `skills.load` right after the user's message, before the model is
+  called, with `ports.CallerUser` as the caller, and adds the call and its
+  result to the history like a call of the model.
+- Budget: the agent passes each tool call what remains of the model's
+  context window (`skill.WithBudget`, estimated like the summary, four
+  characters per token); `skills.load` refuses a text larger than that
+  with `skills.context_exceeded` (`name`, `tokens`, `remaining`).
+  `ports.MessageUsage.SkillTokens` records, per model call, the estimate
+  of the index plus the skills loaded so far; the chat shows it in the
+  usage line. Incognito mode (E15) has no special case: a load is a tool
+  call like any other.
 
 ## Frontend par features
 

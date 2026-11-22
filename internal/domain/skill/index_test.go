@@ -29,3 +29,15 @@ func TestIndex(t *testing.T) {
 		t.Error("no enabled skill: no index")
 	}
 }
+
+func TestBudget(t *testing.T) {
+	if Tokens("") != 0 || Tokens("abcde") != 2 {
+		t.Fatal("tokens")
+	}
+	if _, ok := Budget(t.Context()); ok {
+		t.Fatal("no budget by default")
+	}
+	if n, ok := Budget(WithBudget(t.Context(), 7)); !ok || n != 7 {
+		t.Fatal("budget")
+	}
+}

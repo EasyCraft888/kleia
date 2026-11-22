@@ -179,8 +179,8 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 			m.d.Sink(id, e)
 		}
 	})
-	system, tools := m.skills(ctx)
-	a, err := agent.New(llm, tools, agent.Config{Model: model.Model, System: system}, agent.WithHub(hub))
+	system, tools, index := m.skills(ctx)
+	a, err := agent.New(llm, tools, agent.Config{Model: model.Model, System: system, SkillTokens: skill.Tokens(index)}, agent.WithHub(hub))
 	if err != nil {
 		return fmt.Errorf("session : %w", err)
 	}
@@ -223,19 +223,19 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 // skills returns the system prompt and the tools of a message: the index of
 // the enabled skills is added to the prompt; with none (or no readable
 // store), the prompt is unchanged and skills.load is not offered.
-func (m *Manager) skills(ctx context.Context) (string, agent.Tools) {
+func (m *Manager) skills(ctx context.Context) (system string, tools agent.Tools, index string) {
 	if m.d.Skills == nil {
-		return m.d.System, m.d.Tools
+		return m.d.System, m.d.Tools, ""
 	}
 	list, err := m.d.Skills.List(ctx)
 	if err != nil {
 		list = nil
 	}
-	system := skill.WithIndex(m.d.System, list)
-	if system == m.d.System && m.d.Tools != nil {
-		return system, without{m.d.Tools, skill.LoadTool}
+	index = skill.Index(list)
+	if index == "" && m.d.Tools != nil {
+		return m.d.System, without{m.d.Tools, skill.LoadTool}, ""
 	}
-	return system, m.d.Tools
+	return skill.WithIndex(m.d.System, list), m.d.Tools, index
 }
 
 // without hides one tool: it is neither offered to the model nor run.

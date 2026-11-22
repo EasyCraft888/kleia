@@ -10,6 +10,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/conversation"
+	"github.com/easycraft/kleia/internal/domain/skill"
 	"github.com/easycraft/kleia/internal/domain/summary"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -61,6 +62,8 @@ type Config struct {
 	MaxTokens   int
 	Temperature *float64
 	MaxTurns    int // appels au modèle par message ; zéro : DefaultMaxTurns
+	// SkillTokens estimates the tokens of the skill index in System (E18-9).
+	SkillTokens int
 }
 
 // Agent exécute la boucle de l'agent. Un même Agent sert plusieurs
@@ -157,7 +160,11 @@ func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, text string,
 		}
 		usage.InputTokens += reply.done.Usage.InputTokens
 		usage.OutputTokens += reply.done.Usage.OutputTokens
-		conversation.Append(conv, reply.message(), a.now())
+		msg := reply.message()
+		if msg.Usage != nil {
+			msg.Usage.SkillTokens = a.cfg.SkillTokens + loadedSkills(conv)
+		}
+		conversation.Append(conv, msg, a.now())
 		if len(reply.calls) == 0 {
 			return nil
 		}
@@ -226,11 +233,39 @@ func (a *Agent) execute(ctx context.Context, conv *ports.Conversation, call port
 		Chain:        []ports.Caller{caller},
 		Contaminated: conv.Contaminated,
 	}
+	// A tool learns what remains of the context window (a skill too large
+	// for it is refused, E18-9).
+	if window := a.llm.Capabilities().ContextWindow; window > 0 {
+		used := summary.Estimate(summary.Context(conv)) + skill.Tokens(a.cfg.System)
+		ctx = skill.WithBudget(ctx, max(window-used, 0))
+	}
 	res, err := a.tools.Execute(ctx, inv, call)
 	if err != nil {
 		return res, fmt.Errorf("exécution : %w", err)
 	}
 	return res, nil
+}
+
+// loadedSkills estimates the tokens of the skills loaded in the context sent
+// to the model: the successful results of skills.load.
+func loadedSkills(conv *ports.Conversation) int {
+	loads := map[string]bool{}
+	n := 0
+	for _, m := range summary.Context(conv) {
+		for _, p := range m.Parts {
+			switch p := p.(type) {
+			case ports.ToolCallPart:
+				if p.Name == skill.LoadTool {
+					loads[p.ID] = true
+				}
+			case ports.ToolResultPart:
+				if loads[p.CallID] && !p.IsError {
+					n += skill.Tokens(p.Content)
+				}
+			}
+		}
+	}
+	return n
 }
 
 func (a *Agent) request(conv *ports.Conversation) ports.Request {

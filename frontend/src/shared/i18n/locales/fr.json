@@ -94,7 +94,8 @@
       "invalid_file": "Le fichier « {{path}} » ne peut pas faire partie d’un skill : seuls les fichiers texte (.md, .txt, .json, .yaml, .yml, .csv, .tsv) sont acceptés.",
       "too_large": "Le skill est trop volumineux (limite {{limit}} dépassée).",
       "disabled": "Le skill « {{name}} » est désactivé.",
-      "unknown_resource": "Le skill « {{name}} » n’a pas de fichier « {{path}} »."
+      "unknown_resource": "Le skill « {{name}} » n’a pas de fichier « {{path}} ».",
+      "context_exceeded": "Le skill « {{name}} » demande environ {{tokens}} tokens, plus que les {{remaining}} qui restent dans le contexte du modèle : il n’a pas été chargé."
     }
   },
   "shell": {
@@ -179,7 +180,8 @@
       "usage": "Consommation de cette réponse",
       "calls_one": "{{count}} appel au modèle",
       "calls_other": "{{count}} appels au modèle",
-      "call": "Appel {{n}} : {{line}}"
+      "call": "Appel {{n}} : {{line}}",
+      "skills": "~{{tokens}} tokens de skills"
     },
     "skills": {
       "menu": "Skills",

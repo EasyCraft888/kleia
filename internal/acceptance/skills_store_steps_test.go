@@ -131,6 +131,7 @@ func initSkillsStore(sc *godog.ScenarioContext) {
 	initSkillsEditor(sc, world)
 	initSkillsImport(sc, world)
 	initSkillsInvoke(sc, world)
+	initSkillsBudget(sc, world)
 }
 
 func initSkillsStoreWhen(sc *godog.ScenarioContext, world func() *skillsWorld) {

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/easycraft/kleia/internal/command"
@@ -94,15 +95,27 @@ func (h *Handler) Run(ctx context.Context, raw json.RawMessage) (command.Output,
 	// taints the conversation, so side-effect tools ask again (ADR 0017,
 	// ADR 0012). A skill the user wrote is user text.
 	external := s.Origin != ports.SkillCreated
-	if a.Resource != "" {
+	text := ""
+	if a.Resource == "" {
+		text = Text(s)
+	} else {
+		found := false
 		for _, f := range s.Files {
 			if f.Path == a.Resource {
-				return command.Output{Text: string(f.Content), Data: data, External: external}, nil
+				text, found = string(f.Content), true
 			}
 		}
-		return command.Output{}, fmt.Errorf("skills.load: %w", errcode.New(errcode.SkillsUnknownResource, "name", a.Name, "path", a.Resource))
+		if !found {
+			return command.Output{}, fmt.Errorf("skills.load: %w", errcode.New(errcode.SkillsUnknownResource, "name", a.Name, "path", a.Resource))
+		}
 	}
-	return command.Output{Text: Text(s), Data: data, External: external}, nil
+	// A skill too large for what remains of the context window is refused,
+	// never truncated (E18-9).
+	if remaining, ok := skill.Budget(ctx); ok && skill.Tokens(text) > remaining {
+		return command.Output{}, fmt.Errorf("skills.load: %w", errcode.New(errcode.SkillsContextExceeded,
+			"name", a.Name, "tokens", strconv.Itoa(skill.Tokens(text)), "remaining", strconv.Itoa(remaining)))
+	}
+	return command.Output{Text: text, Data: data, External: external}, nil
 }
 
 // Text is what the model reads when it loads a skill: its instructions,
