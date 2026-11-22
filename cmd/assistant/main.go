@@ -14,6 +14,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/adapters/wasmhost"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
 	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/command"
@@ -23,6 +24,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
+	"github.com/easycraft/kleia/internal/plugins/installer"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
 )
@@ -110,6 +112,23 @@ func run() error {
 	}
 
 	secrets := keyring.New()
+	// Accept starts the one plugin the user just agreed to. Launch does
+	// not start the plugins already marked enabled.
+	plug, err := installer.New(installer.Deps{
+		Dirs:     dirs,
+		Keys:     secrets,
+		Host:     wasmhost.NewHost(),
+		Registry: tools,
+		Core:     core,
+	})
+	if err != nil {
+		return fmt.Errorf("plugins: %w", err)
+	}
+	apply := func(s ports.Settings) {
+		if p, err := corePolicy(s.Permissions); err == nil {
+			core.SetPolicy(p)
+		}
+	}
 	models := catalog.New(config.Current, secrets)
 	sessions, err := session.New(session.Deps{
 		Store:  store,
@@ -137,11 +156,8 @@ func run() error {
 		// The settings are the only way to change the permissions; a change
 		// applies to the security core at once.
 		Questions: questions,
-		Settings: wails.NewSettingsService(config, secrets, func(s ports.Settings) {
-			if p, err := corePolicy(s.Permissions); err == nil {
-				core.SetPolicy(p)
-			}
-		}, nil), // no built-in module exposes a configuration yet (E8)
+		Settings:  wails.NewSettingsService(config, secrets, apply, nil), // no built-in module exposes a configuration yet (E8)
+		Plugins:   wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

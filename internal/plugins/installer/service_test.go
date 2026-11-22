@@ -195,6 +195,15 @@ func TestAcceptUnknownAuthorStoresTheKey(t *testing.T) {
 	if plugin.AcceptedKey != base64.StdEncoding.EncodeToString(pub) {
 		t.Fatalf("accepted key %s", plugin.AcceptedKey)
 	}
+	if err := svc.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(reg.Names(), "local.weather.forecast") {
+		t.Fatal("close left the tool registered")
+	}
+	if err := svc.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestTrustedAuthorHasNoMarker(t *testing.T) {

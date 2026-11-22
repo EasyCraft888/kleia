@@ -1,6 +1,8 @@
-// The install screen reads this module. The Go installer is driven by the
-// acceptance tests; these functions are the screen's data until a binding
-// is generated for it.
+import type {
+  InstalledPlugin as BoundPlugin,
+  PluginPreview as BoundPreview,
+} from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
+import * as PluginService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/pluginservice'
 
 export type PluginClass = 'local' | 'unknown' | 'trusted'
 
@@ -17,18 +19,36 @@ export interface InstallPreview {
   moduleTools: string[]
 }
 
-export function listInstalled(): Promise<InstalledPlugin[]> {
-  return Promise.resolve([])
+function pluginClass(value: string): PluginClass {
+  if (value === 'unknown' || value === 'trusted') {
+    return value
+  }
+  return 'local'
 }
 
-export function previewInstall(): Promise<InstallPreview> {
-  return Promise.reject(new Error('internal'))
+function previewOf(got: BoundPreview): InstallPreview {
+  return {
+    id: got.id,
+    class: pluginClass(got.class),
+    accepted: got.accepted,
+    tools: got.tools ?? [],
+    moduleTools: got.moduleTools ?? [],
+  }
 }
 
-export function acceptInstall(): Promise<void> {
-  return Promise.reject(new Error('internal'))
+export async function listInstalled(): Promise<InstalledPlugin[]> {
+  const listed = (await PluginService.List()) ?? []
+  return listed.map((plugin: BoundPlugin) => ({ id: plugin.id, enabled: plugin.enabled }))
 }
 
-export function cancelInstall(): Promise<void> {
-  return Promise.reject(new Error('internal'))
+export async function previewInstall(): Promise<InstallPreview> {
+  return previewOf(await PluginService.Preview())
+}
+
+export async function acceptInstall(): Promise<void> {
+  await PluginService.Accept()
+}
+
+export async function cancelInstall(): Promise<void> {
+  await PluginService.Cancel()
 }

@@ -176,6 +176,19 @@ func (s *Service) Cancel() error {
 	return s.clearStage()
 }
 
+// Close stops the plugin Accept started. The installed files stay.
+func (s *Service) Close(ctx context.Context) error {
+	if s.running == nil {
+		return nil
+	}
+	err := s.running.Close(ctx)
+	s.running = nil
+	if err != nil {
+		return fmt.Errorf("installer: %w", err)
+	}
+	return nil
+}
+
 func (s *Service) classify(ctx context.Context, zipPath string, settings ports.Settings) (signing.Result, error) {
 	if err := s.clearStage(); err != nil {
 		return signing.Result{}, err

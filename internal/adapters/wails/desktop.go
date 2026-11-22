@@ -32,6 +32,7 @@ type Services struct {
 	Settings      *SettingsService
 	Questions     *QuestionService
 	Costs         *CostService
+	Plugins       *PluginService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -63,6 +64,23 @@ func (d *Desktop) Bind(s Services) {
 	if s.Costs != nil {
 		d.app.RegisterService(application.NewService(s.Costs))
 	}
+	if s.Plugins != nil {
+		d.app.RegisterService(application.NewService(s.Plugins))
+	}
+}
+
+// ChooseZip asks for one zip archive. An empty path means the dialog was
+// dismissed. The filter name is a file type.
+func (d *Desktop) ChooseZip() (string, error) {
+	path, err := d.app.Dialog.OpenFile().
+		AddFilter("zip", "*.zip").
+		CanChooseFiles(true).
+		AttachToWindow(d.window).
+		PromptForSingleSelection()
+	if err != nil {
+		return "", fmt.Errorf("desktop: choose archive: %w", err)
+	}
+	return path, nil
 }
 
 // Emit sends an event without data to the frontend.

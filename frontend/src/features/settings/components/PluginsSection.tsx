@@ -25,7 +25,13 @@ export function PluginsSection() {
 
   const install = () => {
     setFailure(undefined)
-    previewInstall().then(setPreview).catch(setFailure)
+    previewInstall()
+      .then((next) => {
+        if (next.id !== '') {
+          setPreview(next)
+        }
+      })
+      .catch(setFailure)
   }
   const accept = () => {
     acceptInstall()

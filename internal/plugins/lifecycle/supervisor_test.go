@@ -325,6 +325,60 @@ func TestLostInstanceCountsWhenRestartFails(t *testing.T) {
 	}
 }
 
+func TestThreeLossesStopAfterSuccessfulRestarts(t *testing.T) {
+	var calls atomic.Int32
+	fix := newFixture(t, func(ctx context.Context, opt host.Options) (Instance, error) {
+		calls.Add(1)
+		opt.Registry.UnregisterPrefix("local." + opt.ID)
+		h := commandtest.NewHandler("local." + opt.ID + ".forecast")
+		cmd, err := opt.Core.Wrap(h)
+		if err != nil {
+			return nil, err
+		}
+		if err := opt.Registry.Register(cmd); err != nil {
+			return nil, err
+		}
+		return &fakeInst{lost: make(chan struct{}), ctx: ctx}, nil
+	}, nil)
+	if err := fix.sup.On(context.Background(), fix.opt("weather")); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if fix.sup.Phase("weather") != PhaseServing {
+			t.Fatalf("phase %s before loss %d", fix.sup.Phase("weather"), i+1)
+		}
+		fix.sup.Loss("weather")
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			failed := fix.sup.Phase("weather") == PhaseFailed
+			restarted := fix.sup.Phase("weather") == PhaseServing &&
+				fix.sup.Failures("weather") == i+1 &&
+				fix.has("local.weather.forecast") &&
+				int(calls.Load()) >= i+2
+			if failed || restarted {
+				break
+			}
+			time.Sleep(time.Millisecond)
+		}
+		if fix.sup.Phase("weather") == PhaseFailed {
+			if i != 2 {
+				t.Fatalf("failed on loss %d", i+1)
+			}
+			break
+		}
+		if fix.sup.Failures("weather") != i+1 {
+			t.Fatalf("failures %d after loss %d", fix.sup.Failures("weather"), i+1)
+		}
+	}
+	notes := fix.notes.list()
+	if fix.sup.Phase("weather") != PhaseFailed || fix.has("local.weather.forecast") || calls.Load() != 3 {
+		t.Fatalf("phase %s names %v calls %d", fix.sup.Phase("weather"), fix.reg.Names(), calls.Load())
+	}
+	if len(notes) != 1 || notes[0].Code != ports.NotifyPluginFailed || len(notes[0].Params) != 1 || notes[0].Params["id"] != "weather" {
+		t.Fatalf("notes %+v", notes)
+	}
+}
+
 func (f *fakeInst) crash() { close(f.lost) }
 
 func TestShutdownDuringStartDoesNotNotify(t *testing.T) {

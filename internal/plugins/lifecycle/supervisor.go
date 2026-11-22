@@ -83,6 +83,10 @@ type plugin struct {
 	phase    phase
 	failures int
 	notified bool
+	// fromLoss keeps the failure count across the automatic restart that
+	// follows a lost instance. Three losses stop the plugin. On and Off
+	// clear it. A start that failed, then succeeded, still resets the count.
+	fromLoss bool
 	ctrl     *ctrl
 }
 
@@ -146,6 +150,7 @@ func (s *Supervisor) On(ctx context.Context, opt host.Options) error {
 	p.opt = opt
 	p.failures = 0
 	p.notified = false
+	p.fromLoss = false
 	p.phase = phaseStarting
 	c := newCtrl(s.root)
 	p.ctrl = c
@@ -173,6 +178,7 @@ func (s *Supervisor) Off(ctx context.Context, id string) error {
 	p.phase = phaseStopped
 	p.failures = 0
 	p.notified = false
+	p.fromLoss = false
 	return nil
 }
 
@@ -313,7 +319,11 @@ func (s *Supervisor) attempt(ctx context.Context, p *plugin, c *ctrl) bool {
 		return s.pause(ctx, p)
 	}
 	s.mu.Lock()
-	p.failures = 0
+	if p.fromLoss {
+		p.fromLoss = false
+	} else {
+		p.failures = 0
+	}
 	p.phase = phaseServing
 	c.inst = inst
 	s.mu.Unlock()
@@ -335,6 +345,9 @@ func (s *Supervisor) onLoss(ctx context.Context, p *plugin, c *ctrl) bool {
 		return false
 	}
 	s.closeInst(c)
+	s.mu.Lock()
+	p.fromLoss = true
+	s.mu.Unlock()
 	if s.fail(ctx, p) {
 		return false
 	}
