@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"net"
 	"net/mail"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -154,6 +155,11 @@ func (s *Sender) check(d email.Draft) ([]string, error) {
 	if strings.ContainsAny(d.Subject, "\r\n") || strings.ContainsAny(d.From.Name, "\r\n") {
 		return nil, fmt.Errorf("%w: line break in a header", email.ErrInvalidDraft)
 	}
+	// The threading is checked by package email; a line break in an id
+	// would still inject a header, so it is checked again here.
+	if (d.InReplyTo != "" && !email.ValidMessageID(d.InReplyTo)) || slices.ContainsFunc(d.References, invalidID) {
+		return nil, fmt.Errorf("%w: invalid message id in the threading", email.ErrInvalidDraft)
+	}
 	rcpt := d.Recipients()
 	if len(rcpt) == 0 {
 		return nil, fmt.Errorf("%w: no recipient", email.ErrInvalidDraft)
@@ -167,6 +173,8 @@ func (s *Sender) check(d email.Draft) ([]string, error) {
 	}
 	return rcpt, nil
 }
+
+func invalidID(id string) bool { return !email.ValidMessageID(id) }
 
 // transfer runs MAIL, every RCPT, then DATA. A refusal of the server is
 // ErrSendRefused; a failure once the message is handed over leaves the

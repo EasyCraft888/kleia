@@ -214,6 +214,7 @@
     "noRecipient": "The email has no recipient: add at least one address.",
     "subject": "Subject",
     "body": "Message",
+    "replyTo": "In reply to {{original}}",
     "files": "Files",
     "uncheckToKeep": "uncheck to keep",
     "scope": "Scope",

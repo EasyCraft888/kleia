@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/emersion/go-message/mail"
@@ -14,7 +15,8 @@ import (
 )
 
 // compose writes the message: headers From, To, Cc, Subject (RFC 2047 when
-// not ASCII), Date, Message-ID, MIME-Version and one text/plain UTF-8 part,
+// not ASCII), Date, Message-ID, In-Reply-To and References for a reply
+// (folded at their spaces), MIME-Version and one text/plain UTF-8 part,
 // quoted-printable. Bcc is never written in the message sent: it only exists
 // in the envelope. The copy is the sender's own (the Sent folder): the same
 // header plus Bcc when there is one, the same body, byte for byte. It
@@ -35,6 +37,16 @@ func compose(d email.Draft, date time.Time) (sent, copied []byte, id string, err
 		return nil, nil, "", err
 	}
 	h.SetMessageID(msgID)
+	if d.InReplyTo != "" {
+		h.SetMsgIDList("In-Reply-To", []string{bare(d.InReplyTo)})
+	}
+	if len(d.References) > 0 {
+		ids := make([]string, 0, len(d.References))
+		for _, r := range d.References {
+			ids = append(ids, bare(r))
+		}
+		h.SetMsgIDList("References", ids)
+	}
 	h.SetContentType("text/plain", map[string]string{"charset": "utf-8"})
 
 	if sent, err = render(h, d.Text); err != nil {
@@ -70,6 +82,12 @@ func render(h mail.Header, text string) ([]byte, error) {
 		buf.WriteString("\r\n")
 	}
 	return buf.Bytes(), nil
+}
+
+// bare is a message id without its angle brackets, as SetMsgIDList takes
+// it.
+func bare(id string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(id, "<"), ">")
 }
 
 func list(as []email.Address) []*mail.Address {

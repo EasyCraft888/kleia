@@ -94,7 +94,8 @@ var ErrInvalidArgs = errors.New("arguments invalides")
 // Preparer is implemented by a handler that completes its arguments before
 // they are shown for approval (ADR 0014): Prepare is called after the policy,
 // never for a forbidden tool, on both the confirm and the auto path. It is
-// read-only, local and fast: settings and secrets only, no network, no side
+// read-only and fast: settings and secrets, plus at most one bounded lookup
+// through a module's read port (ADR 0019: a reply's original); no side
 // effect. An error wrapping ErrInvalidArgs ends the call with
 // StatusInvalidArgs, any other with StatusFailed, before any approval.
 type Preparer interface {

@@ -2,9 +2,12 @@ package smtp
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/emersion/go-message/mail"
 
 	"github.com/easycraft/kleia/internal/modules/email"
 )
@@ -42,5 +45,55 @@ func TestComposeCopyIsTheSentMessagePlusBcc(t *testing.T) {
 	sent, copied, _, err = compose(d, time.Now())
 	if err != nil || !bytes.Equal(sent, copied) {
 		t.Errorf("without Bcc: %v\ncopy:\n%s\nsent:\n%s", err, copied, sent)
+	}
+}
+
+// TestComposeThreading: a reply carries In-Reply-To and References, the
+// same in both renders; 20 ids of the longest length keep every line of
+// either render within the 998 octets of RFC 5322, each id whole.
+func TestComposeThreading(t *testing.T) {
+	refs := make([]string, 0, email.MaxReferences)
+	for i := range email.MaxReferences {
+		local := fmt.Sprintf("%02d-", i) + strings.Repeat("x", email.MaxMessageIDLength-len("<00-@example.test>"))
+		refs = append(refs, "<"+local+"@example.test>")
+	}
+	d := email.Draft{
+		From: email.Address{Email: "alice@work.test"}, To: []email.Address{{Email: "bob@example.test"}},
+		Bcc: []email.Address{{Email: "dave@example.test"}}, Subject: "Re: Lunch", Text: "Yes.",
+		InReplyTo: refs[len(refs)-1], References: refs,
+	}
+	sent, copied, _, err := compose(d, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, msg := range map[string][]byte{"sent": sent, "copy": copied} {
+		for i, line := range bytes.Split(msg, []byte("\r\n")) {
+			if len(line) > 998 {
+				t.Errorf("%s: line %d has %d octets", name, i, len(line))
+			}
+		}
+		r, err := mail.CreateReader(bytes.NewReader(msg))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := r.Header.MsgIDList("References")
+		if err != nil || len(got) != len(refs) {
+			t.Fatalf("%s: References %q, %v", name, got, err)
+		}
+		for i, id := range got {
+			if "<"+id+">" != refs[i] {
+				t.Errorf("%s: reference %d = %q, want %q", name, i, id, refs[i])
+			}
+		}
+		if irt, err := r.Header.MsgIDList("In-Reply-To"); err != nil || len(irt) != 1 || "<"+irt[0]+">" != d.InReplyTo {
+			t.Errorf("%s: In-Reply-To %q, %v", name, irt, err)
+		}
+	}
+
+	// A new email has neither.
+	d.InReplyTo, d.References = "", nil
+	sent, _, _, err = compose(d, time.Now())
+	if err != nil || bytes.Contains(sent, []byte("In-Reply-To")) || bytes.Contains(sent, []byte("References")) {
+		t.Errorf("new email: %v\n%s", err, sent)
 	}
 }

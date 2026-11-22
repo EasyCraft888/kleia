@@ -19,10 +19,11 @@ déclare « remplacée ».
 | [0011](0011-imap-library.md) | go-imap v2 for the IMAP adapter | Accepted (amended by 0017) |
 | [0012](0012-module-accounts.md) | Module accounts | Accepted |
 | [0013](0013-smtp-library.md) | go-smtp for the SMTP adapter | Accepted (amended by 0017) |
-| [0014](0014-tool-preparation.md) | Tool preparation before approval | Accepted |
+| [0014](0014-tool-preparation.md) | Tool preparation before approval | Accepted (amended by 0019) |
 | [0015](0015-untrusted-email-html.md) | Rendering untrusted email HTML | Accepted |
-| [0016](0016-edited-arguments-reported-to-the-model.md) | Edited arguments are reported to the model | Accepted |
+| [0016](0016-edited-arguments-reported-to-the-model.md) | Edited arguments are reported to the model | Accepted (amended by 0019) |
 | [0017](0017-sent-copy.md) | Copy of sent mail to the Sent folder | Accepted |
 | [0018](0018-tool-warnings-in-the-journal.md) | Tool warnings in the journal | Accepted |
+| [0019](0019-reply-threading.md) | Replies: one bounded read before approval | Accepted |
 
 Pour ajouter une décision, copier une fiche existante avec le numéro suivant.

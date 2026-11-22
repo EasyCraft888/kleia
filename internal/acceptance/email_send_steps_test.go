@@ -239,6 +239,13 @@ func (w *emailToolsWorld) openSender(acc email.Account) (email.Sender, error) {
 func (w *emailToolsWorld) decide(_ context.Context, req ports.ApprovalRequest) (ports.Decision, error) {
 	w.atAsk = append(w.atAsk, len(w.smtp.messages()))
 	d := w.decision
+	edited, err := w.answerReply(req.Args)
+	if err != nil {
+		return ports.Decision{}, err
+	}
+	if edited != nil {
+		d.EditedArgs = edited
+	}
 	if w.unchanged {
 		edited, err := reencoded(req.Args)
 		if err != nil {
@@ -321,37 +328,7 @@ func (w *emailToolsWorld) expectHeaders(table *godog.Table) error {
 	if err != nil {
 		return err
 	}
-	rows, err := tableRows(table)
-	if err != nil {
-		return err
-	}
-	var errs []error
-	for _, r := range rows {
-		name, want := r["header"], r["value"]
-		var got string
-		switch name {
-		case "From", "To", "Cc":
-			list, err := msg.Header.AddressList(name)
-			if err != nil {
-				errs = append(errs, fmt.Errorf("the %s header %q: %w", name, msg.Header.Get(name), err))
-				continue
-			}
-			var addrs []string
-			for _, a := range list {
-				addrs = append(addrs, formatAddress(email.Address{Name: a.Name, Email: a.Address}))
-			}
-			got = strings.Join(addrs, ", ")
-		case "Subject":
-			if got, err = msg.Header.Subject(); err != nil {
-				errs = append(errs, fmt.Errorf("the Subject header %q: %w", msg.Header.Get(name), err))
-				continue
-			}
-		default:
-			got = msg.Header.Get(name)
-		}
-		errs = append(errs, sameText(name+" header", got, want))
-	}
-	return errors.Join(errs...)
+	return expectMessageHeaders("sent message", &msg.Header, table)
 }
 
 // expectText checks the message is one text/plain part in UTF-8 whose

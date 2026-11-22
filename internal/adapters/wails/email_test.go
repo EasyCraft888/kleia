@@ -42,6 +42,10 @@ func (b mailbox) Get(ctx context.Context, id email.MessageID) (email.Message, er
 	return b.message, nil
 }
 
+func (b mailbox) Headers(context.Context, email.MessageID) (email.Headers, error) {
+	return email.Headers{}, errors.New("the panel never reads headers")
+}
+
 // emailService serves the mailboxes, one account each, by account id.
 func emailService(boxes map[string]mailbox) *wails.EmailService {
 	accounts := map[string]ports.AccountConfig{}

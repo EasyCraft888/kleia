@@ -56,6 +56,47 @@ function emailDraft(from: string, to: string, subject: string, body: string): Pe
 
 const fridayDraft = emailDraft('alice.martin@work.test', 'bob@example.test', 'Lunch', 'See you on Friday.')
 
+/** email.send's input schema with the reply arguments (E10-10): the threading is the assistant's. */
+const emailReplySchema = {
+  ...emailSendSchema,
+  properties: {
+    ...emailSendSchema.properties,
+    inReplyTo: { type: 'string', minLength: 1 },
+    thread: {
+      type: 'object',
+      properties: {
+        inReplyTo: { type: 'string' },
+        references: { type: 'array', items: { type: 'string' }, maxItems: 20 },
+      },
+      additionalProperties: false,
+    },
+  },
+}
+
+/**
+ * A reply of email.send as Prepare hands it to the window (E10-10): the
+ * original's ref and threading in the arguments, its sender, subject and
+ * date in the details.
+ */
+function emailReply(replyFrom: string, replySubject: string, replyDate: string): PendingApproval {
+  return approval({
+    tool: 'email.send',
+    view: 'email',
+    args: {
+      account: 'work',
+      to: ['bob@example.test'],
+      subject: 'Re: Lunch on Friday',
+      body: 'Friday it is.',
+      inReplyTo: 'work.s1:v1.7.42.INBOX',
+      thread: { inReplyTo: '<lunch-3@example.test>', references: ['<lunch-1@example.test>', '<lunch-3@example.test>'] },
+    },
+    chain: ['agent:agent'],
+    scopes: ['once'],
+    schema: emailReplySchema,
+    details: { from: 'alice.martin@work.test', replyFrom, replySubject, replyDate },
+  })
+}
+
 /** A sentence of the source locale, by key: the steps never hard-code it. */
 function sourceText(key: string): string {
   const i18n = createI18n('en')
@@ -357,5 +398,48 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
     Then('the draft shows {string} {string}, read-only', readOnlySender)
     And('the fields {string}, {string}, {string}, {string} and {string} can be edited', editableFields)
+  })
+
+  const pendingReply = (_ctx: unknown, from: string, subject: string, date: string) => {
+    show([emailReply(from, subject, date)])
+  }
+  /** The line is one element's text, whatever spans it holds, and no field the user can type in. */
+  const readOnlyLine = (_ctx: unknown, line: string) => {
+    const lines = screen.queryAllByText((_content, el) => {
+      const text = el?.textContent ?? ''
+      return text === line && [...(el?.children ?? [])].every((child) => child.textContent !== line)
+    })
+    expect(lines, `elements reading "${line}"`).toHaveLength(1)
+    expect(lines[0]).toBeVisible()
+    expect(lines[0]?.closest('input, textarea, [contenteditable="true"]')).toBeNull()
+    expect(screen.queryAllByDisplayValue(line)).toEqual([])
+  }
+
+  Scenario('a reply draft shows, read-only, the message it answers', ({ Given, Then }) => {
+    Given('a pending email reply to {string} about {string}, received {any}', pendingReply)
+    Then('the draft shows the read-only line {string}', readOnlyLine)
+  })
+
+  Scenario("the original's sender and subject are shown as plain text", ({ Given, Then, And }) => {
+    Given('a pending email reply to {string} about {string}, received {any}', pendingReply)
+    Then('the draft shows the read-only line {string}', readOnlyLine)
+    And('the draft shows no link', () => {
+      expect(screen.queryAllByRole('link')).toEqual([])
+    })
+  })
+
+  Scenario('the reply line is translated', ({ Given, Then }) => {
+    Given(
+      'a pending email reply to {string} about {string}, received {any}, shown in "fr"',
+      (_ctx, from: string, subject: string, date: string) => {
+        renderInLocale(
+          <TooltipProvider>
+            <ValidationDialog queue={[emailReply(from, subject, date)]} onAnswer={() => undefined} />
+          </TooltipProvider>,
+          'fr',
+        )
+      },
+    )
+    Then('the draft shows the read-only line {string}', readOnlyLine)
   })
 })

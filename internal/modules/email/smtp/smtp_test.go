@@ -203,6 +203,12 @@ func TestInvalidDrafts(t *testing.T) {
 		"line break in an address":  func(d *email.Draft) { d.To[0].Email = "bob@example.test\r\nRCPT TO:<eve@x.test>" },
 		"not an address":            func(d *email.Draft) { d.Cc[0].Email = "carol" },
 		"no recipient":              func(d *email.Draft) { d.To, d.Cc, d.Bcc = nil, nil, nil },
+		// A line break in an id of the threading never reaches compose.
+		"line break in In-Reply-To": func(d *email.Draft) { d.InReplyTo = "<a@x.test>\r\nBcc: <eve@evil.test>" },
+		"line break in References": func(d *email.Draft) {
+			d.InReplyTo, d.References = "<a@x.test>", []string{"<a@x.test>", "<b@x.test>\r\nX-Evil: 1"}
+		},
+		"not a message id": func(d *email.Draft) { d.InReplyTo = "a@x.test" },
 	}
 	fs := newServer(t, modeTLS)
 	s := newSender(t, fs, email.SecurityTLS)

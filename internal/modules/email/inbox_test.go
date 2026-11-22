@@ -18,7 +18,10 @@ import (
 type fakeBox struct {
 	summaries []email.Summary
 	messages  map[email.MessageID]email.Message
+	headers   map[email.MessageID]email.Headers
 	err       error
+	// block, when set, makes Headers wait for it, ignoring its context.
+	block chan struct{}
 
 	mu       sync.Mutex
 	queries  []email.Query
@@ -54,6 +57,20 @@ func (b *fakeBox) Get(_ context.Context, id email.MessageID) (email.Message, err
 		return email.Message{}, email.ErrMessageNotFound
 	}
 	return m, nil
+}
+
+func (b *fakeBox) Headers(_ context.Context, id email.MessageID) (email.Headers, error) {
+	if b.block != nil {
+		<-b.block
+	}
+	if b.err != nil {
+		return email.Headers{}, b.err
+	}
+	h, ok := b.headers[id]
+	if !ok {
+		return email.Headers{}, email.ErrMessageNotFound
+	}
+	return h, nil
 }
 
 // world is a set of accounts, each with its mailbox.

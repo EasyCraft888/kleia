@@ -98,7 +98,8 @@ type Result struct {
 	Output    Output
 	Untrusted bool
 	// Edited holds the arguments the tool ran with when the user edited them
-	// before approving (ADR 0016); nil otherwise.
+	// before approving (ADR 0016), minus the fixed ones the model's call did
+	// not hold (ADR 0019); nil otherwise.
 	Edited json.RawMessage
 	Note   string // raison d'un refus ou d'un échec, renvoyée au modèle
 }

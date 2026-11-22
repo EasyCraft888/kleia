@@ -94,3 +94,19 @@ Feature: Validation dialog
     Given a pending email draft from "alice.martin@work.test" to "bob@example.test", shown in "fr"
     Then the draft shows "De" "alice.martin@work.test", read-only
     And the fields "À", "Cc", "Cci", "Objet" and "Message" can be edited
+
+  @E10-10
+  Scenario: a reply draft shows, read-only, the message it answers
+    Given a pending email reply to "Bob Martin" about "Lunch on Friday", received 2026-11-20T12:00:00Z
+    Then the draft shows the read-only line "In reply to Bob Martin — Lunch on Friday — Nov 20, 2026"
+
+  @E10-10
+  Scenario: the original's sender and subject are shown as plain text
+    Given a pending email reply to "<b>Bob</b>" about "[Lunch](https://evil.test) on **Friday**", received 2026-11-20T12:00:00Z
+    Then the draft shows the read-only line "In reply to <b>Bob</b> — [Lunch](https://evil.test) on **Friday** — Nov 20, 2026"
+    And the draft shows no link
+
+  @E10-10
+  Scenario: the reply line is translated
+    Given a pending email reply to "Bob Martin" about "Lunch on Friday", received 2026-11-20T12:00:00Z, shown in "fr"
+    Then the draft shows the read-only line "En réponse à Bob Martin — Lunch on Friday — 20 nov. 2026"

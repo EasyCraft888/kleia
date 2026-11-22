@@ -78,8 +78,12 @@ func TestSearchRefusesBadQueries(t *testing.T) {
 	if s.count() != 0 {
 		t.Fatalf("an invalid query read the password %d time(s)", s.count())
 	}
-	if _, err := m.Search(context.Background(), email.SearchQuery{Text: "x", Query: email.Query{Mailbox: "Missing"}}); !errors.Is(err, email.ErrInvalidQuery) {
+	_, err := m.Search(context.Background(), email.SearchQuery{Text: "x", Query: email.Query{Mailbox: "Missing"}})
+	if !errors.Is(err, email.ErrInvalidQuery) {
 		t.Fatalf("missing mailbox: err = %v, want ErrInvalidQuery", err)
+	}
+	if want := email.ErrInvalidQuery.Error() + `: mailbox "Missing"`; err.Error() != want {
+		t.Errorf("missing mailbox: %q, want the sentinel and the name only, %q", err, want)
 	}
 }
 

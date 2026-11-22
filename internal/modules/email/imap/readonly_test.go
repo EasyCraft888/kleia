@@ -50,8 +50,8 @@ func count(cmds []string, name string) int {
 }
 
 // TestMailboxNeverWrites: the commands the server receives over List,
-// Search, Get and Check hold no write (ADR 0017: SentFolder is the only
-// one).
+// Search, Get, Headers and Check hold no write (ADR 0017: SentFolder is the
+// only one; ADR 0019: the lookup of a reply only reads).
 func TestMailboxNeverWrites(t *testing.T) {
 	fs := newServer(t, modeTLS)
 	fs.append(t, "INBOX", multipartMessage(), false, received)
@@ -67,11 +67,14 @@ func TestMailboxNeverWrites(t *testing.T) {
 	if _, err := m.Get(ctx, list[0].ID); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := m.Headers(ctx, list[0].ID); err != nil {
+		t.Fatal(err)
+	}
 	if err := m.Check(ctx); err != nil {
 		t.Fatal(err)
 	}
 	cmds := commands(fs.wire.String())
-	if count(cmds, "LOGIN") != 4 || count(cmds, "EXAMINE") < 4 {
+	if count(cmds, "LOGIN") != 5 || count(cmds, "EXAMINE") < 5 {
 		t.Fatalf("the wire was not read: %v", cmds)
 	}
 	for _, w := range writeCommands {

@@ -214,6 +214,7 @@
     "noRecipient": "L'email n'a aucun destinataire : ajoutez au moins une adresse.",
     "subject": "Objet",
     "body": "Message",
+    "replyTo": "En réponse à {{original}}",
     "files": "Fichiers",
     "uncheckToKeep": "décochez pour conserver",
     "scope": "Portée",

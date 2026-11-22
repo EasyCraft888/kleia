@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftArgs, draftOf, draftProblems, draftTextOf, errorsOf, splitAddresses } from './draft'
+import { draftArgs, draftOf, draftProblems, draftTextOf, errorsOf, replyLine, replyToOf, splitAddresses } from './draft'
 
 const schema = {
   type: 'object',
@@ -69,5 +69,42 @@ describe('draftProblems', () => {
   it('checks nothing without a schema', () => {
     const draft = draftOf({ ...draftTextOf(proposal), to: 'nope' })
     expect(draftProblems(undefined, draftArgs(proposal, draft), draft).fields).toEqual([])
+  })
+})
+
+describe('a reply (E10-10)', () => {
+  const thread = { inReplyTo: '<lunch-3@example.test>', references: ['<lunch-1@example.test>', '<lunch-3@example.test>'] }
+  const reply = { ...proposal, inReplyTo: 'work.s1:v1.7.42.INBOX', thread }
+
+  it('keeps the threading and the original in the edited arguments, as proposed', () => {
+    const out = draftArgs(reply, draftOf({ ...draftTextOf(reply), body: 'Friday it is.' }))
+    expect(out['thread']).toEqual(thread)
+    expect(out['inReplyTo']).toBe('work.s1:v1.7.42.INBOX')
+  })
+
+  it('never renders the threading in the draft text', () => {
+    const text = Object.values(draftTextOf(reply)).join('\n')
+    expect(text).not.toContain('lunch-')
+    expect(text).not.toContain('work.s1')
+  })
+
+  it('reads the original from the details, the date as a day of the locale', () => {
+    const details = { from: 'a@x.test', replyFrom: 'Bob', replySubject: 'Lunch', replyDate: '2026-11-20T12:00:00Z' }
+    expect(replyToOf(details, 'en')).toEqual({ from: 'Bob', subject: 'Lunch', date: 'Nov 20, 2026' })
+    expect(replyToOf(details, 'fr')?.date).toBe('20 nov. 2026')
+    expect(replyToOf({ ...details, replyDate: 'soon' }, 'en')?.date).toBe('soon')
+    expect(replyToOf({ ...details, replyDate: '' }, 'en')?.date).toBe('')
+  })
+
+  it('writes the original on one line, leaving out the empty parts', () => {
+    expect(replyLine({ from: 'Bob', subject: 'Lunch', date: 'Nov 20, 2026' })).toBe('Bob — Lunch — Nov 20, 2026')
+    expect(replyLine({ from: '', subject: 'Lunch', date: '' })).toBe('Lunch')
+    expect(replyLine({ from: 'Bob', subject: '', date: 'Nov 20, 2026' })).toBe('Bob — Nov 20, 2026')
+  })
+
+  it('is no reply without the original in the details', () => {
+    expect(replyToOf({ from: 'a@x.test' }, 'en')).toBeUndefined()
+    expect(replyToOf(undefined, 'en')).toBeUndefined()
+    expect(replyToOf({ replySubject: 'Lunch' }, 'en')).toEqual({ from: '', subject: 'Lunch', date: '' })
   })
 })

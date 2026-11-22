@@ -7,3 +7,10 @@ func (t *AccountTester) WithCheckTimeout(d time.Duration) *AccountTester {
 	t.timeout = d
 	return t
 }
+
+// Internals of replies, for the unit tests.
+var (
+	ReplyThread  = replyThread
+	DetailText   = detailText
+	ReplySubject = replySubject
+)

@@ -8,7 +8,12 @@
 // behind the user's approval, once only, then saves its copy (Receipt.Copy,
 // the message plus its Bcc header) unless the account's server keeps one; a
 // failed copy never makes the email unsent and is journaled as the warning
-// email.sent_copy_failed (ADR 0018). Inbox also serves the Emails panel
+// email.sent_copy_failed (ADR 0018). A reply (inReplyTo, a message
+// reference) is threaded before the approval: Prepare reads the original's
+// headers once, read only, within ReplyLookupTimeout (Mailbox.Headers),
+// and writes In-Reply-To and References, computed and validated here, into
+// the fixed argument thread; Run sends them as approved and reads nothing
+// (ADR 0019). Inbox also serves the Emails panel
 // (wails.EmailService), which reads outside the security core; ErrorCode
 // gives the errors of the use cases the codes that cross to the interface.
 // AccountTester is the connection test of the settings: it checks an

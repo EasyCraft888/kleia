@@ -78,20 +78,27 @@ Between the policy and the approval, a handler that implements
 `command.Preparer` completes its arguments (`email.send` fills in the only
 enabled account), so the approval window shows what will really run; the
 prepared arguments are revalidated against the schema. A forbidden tool is
-never prepared. A tool may also restrict its approvals to "once"
-(`Spec.OnceOnly`): no "for this session" grant ever covers it
-([ADR 0014](../adr/0014-tool-preparation.md)).
+never prepared. The preparation is read-only: settings and secrets, plus
+at most one bounded lookup through a module's read port — a reply's
+`email.send` reads the original's headers once, within
+`email.ReplyLookupTimeout` (15 s), to write its threading
+([ADR 0019](../adr/0019-reply-threading.md)). A tool may also restrict its
+approvals to "once" (`Spec.OnceOnly`): no "for this session" grant ever
+covers it ([ADR 0014](../adr/0014-tool-preparation.md)).
 
 The preparation may also return details the window shows beside the
 arguments (`Prepared.Details`, carried by `ApprovalRequest.Details`: the
-sender address of an email draft); they are neither run nor journaled. The
-user may edit the arguments before approving: the edited ones are
-revalidated against the schema, and a tool may declare top-level arguments
-the user cannot change (`Spec.Fixed`; `email.send` fixes `account`) — an
+sender address of an email draft, the original a reply answers); they are
+neither run nor journaled. The user may edit the arguments before
+approving: the edited ones are revalidated against the schema, and a tool
+may declare top-level arguments the user cannot change (`Spec.Fixed`;
+`email.send` fixes `account`, `inReplyTo` and `thread`) — an
 approval that changes one is refused with `invalid_args` and nothing runs.
 When the tool ran with arguments that differ in value from the proposal,
 the Command marks the result `Edited` and the model is told, with the
-arguments the tool ran with ([ADR 0016](../adr/0016-edited-arguments-reported-to-the-model.md)).
+arguments the tool ran with ([ADR 0016](../adr/0016-edited-arguments-reported-to-the-model.md)),
+minus the fixed ones its call did not hold, which `Prepare` filled in
+([ADR 0019](../adr/0019-reply-threading.md)).
 
 The journal step records metadata only
 ([ADR 0018](../adr/0018-tool-warnings-in-the-journal.md)): `ArgsDigest` is
@@ -101,8 +108,10 @@ handler returned (`command.Output.Warnings`, `<module>.<code>`; anything
 else becomes `command.invalid_warning`). The core does not add the warnings
 to the model's text: the handler's own result tells it.
 
-The email module reads through `email.Mailbox`, which never changes the
-server, sends through `email.Sender`, and saves the copy of what it sent
+The email module reads through `email.Mailbox` (`List`, `Search`, `Get`,
+and `Headers`, what a reply needs of its original: sender, subject, date
+and ids, never the body), which never changes the server, sends through
+`email.Sender`, and saves the copy of what it sent
 through `email.SentFolder`, the only port that writes to a mailbox
 ([ADR 0017](../adr/0017-sent-copy.md)). The SMTP adapter composes the
 message once and returns, in `email.Receipt.Copy`, the copy: the message

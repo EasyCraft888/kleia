@@ -84,3 +84,39 @@ export function draftProblems(schema: unknown, args: Record<string, unknown>, dr
 export function errorsOf(errors: readonly FieldError[], field: string): FieldError[] {
   return errors.filter((e) => e.instancePath === `/${field}` || e.instancePath.startsWith(`/${field}/`))
 }
+
+/** The original an email.send reply answers, from the approval details (E10-10). */
+export interface ReplyTo {
+  from: string
+  subject: string
+  /** The original's date, as the user's locale writes a day. */
+  date: string
+}
+
+/**
+ * The original of a reply, from the details Prepare set (replyFrom,
+ * replySubject, replyDate), or undefined for a new email. The date is a day
+ * in the locale; a date that does not parse is shown as given.
+ */
+export function replyToOf(
+  details: Readonly<Record<string, string | undefined>> | null | undefined,
+  locale: string,
+): ReplyTo | undefined {
+  const from = details?.['replyFrom']
+  const subject = details?.['replySubject']
+  if (from === undefined && subject === undefined) {
+    return undefined
+  }
+  const raw = details?.['replyDate'] ?? ''
+  const at = new Date(raw)
+  const date = raw === '' || Number.isNaN(at.getTime()) ? raw : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(at)
+  return { from: from ?? '', subject: subject ?? '', date }
+}
+
+/**
+ * The parts of a reply's original as one line: sender, subject and date,
+ * the empty ones left out (no dangling separator).
+ */
+export function replyLine(r: ReplyTo): string {
+  return [r.from, r.subject, r.date].filter((part) => part !== '').join(' — ')
+}

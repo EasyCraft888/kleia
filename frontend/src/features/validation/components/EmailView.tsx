@@ -3,11 +3,21 @@ import { useTranslation } from '@/shared/i18n'
 import { keywordMessage, type FieldError } from '@/shared/ui/form'
 import { Input } from '@/shared/ui/input'
 import { Textarea } from '@/shared/ui/textarea'
-import { errorsOf, recipientFields, type DraftProblems, type DraftText, type RecipientField } from '../model/draft'
+import {
+  errorsOf,
+  recipientFields,
+  replyLine,
+  type DraftProblems,
+  type DraftText,
+  type RecipientField,
+  type ReplyTo,
+} from '../model/draft'
 
 export interface EmailViewProps {
   /** The sender address, read-only: the account cannot be changed here. */
   from: string
+  /** The original a reply answers, read-only (E10-10). */
+  replyTo?: ReplyTo | undefined
   draft: DraftText
   problems: DraftProblems
   onChange: (draft: DraftText) => void
@@ -19,8 +29,12 @@ const labelKey: Record<RecipientField, 'validation.to' | 'validation.cc' | 'vali
   bcc: 'validation.bcc',
 }
 
-/** Email draft (E10-5): sender shown, recipients, subject and body editable, checked as the user types. */
-export function EmailView({ from, draft, problems, onChange }: EmailViewProps) {
+/**
+ * Email draft (E10-5): sender shown, recipients, subject and body editable,
+ * checked as the user types. A reply (E10-10) shows the original it answers
+ * on one read-only line of plain text.
+ */
+export function EmailView({ from, replyTo, draft, problems, onChange }: EmailViewProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const tr = t as unknown as (key: string, params: Record<string, string>) => string
@@ -56,6 +70,11 @@ export function EmailView({ from, draft, problems, onChange }: EmailViewProps) {
   }
   return (
     <div className="rounded-md border bg-background">
+      {replyTo !== undefined && (
+        <p className="truncate border-b px-3 py-1.5 text-[12px] text-muted-foreground">
+          {t('validation.replyTo', { original: replyLine(replyTo) })}
+        </p>
+      )}
       <div className="grid grid-cols-[72px_1fr] items-center gap-x-3 gap-y-1 border-b px-3 py-2">
         <span className="text-[12px] text-muted-foreground">{t('validation.from')}</span>
         <span className="truncate">{from}</span>

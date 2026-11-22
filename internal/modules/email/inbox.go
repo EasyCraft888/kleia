@@ -203,26 +203,54 @@ func (in *Inbox) Search(ctx context.Context, accountID string, q SearchQuery) (P
 // the account's names an earlier account of the same id: it is an unknown
 // account (ADR 0012).
 func (in *Inbox) Get(ctx context.Context, ref string) (Message, error) {
-	name, stamp, id, err := ParseRef(ref)
+	a, id, err := in.resolve(ref)
 	if err != nil {
 		return Message{}, err
 	}
-	all, err := in.accounts()
-	if err != nil {
-		return Message{}, err
-	}
-	picked, err := pick(all, name)
-	if err != nil {
-		return Message{}, err
-	}
-	if picked[0].stamp != stamp {
-		return Message{}, fmt.Errorf("%w %q: the reference is from an earlier account of that name", ErrUnknownAccount, name)
-	}
-	mb, err := in.open(picked[0])
+	mb, err := in.open(a)
 	if err != nil {
 		return Message{}, err
 	}
 	return mb.Get(ctx, id) //nolint:wrapcheck // the port's errors, wrapped by the adapter
+}
+
+// Headers reads what a reply needs of one message, by its reference, and
+// the id of the account it is in; the stamp is checked as by Get.
+func (in *Inbox) Headers(ctx context.Context, ref string) (Headers, string, error) {
+	a, id, err := in.resolve(ref)
+	if err != nil {
+		return Headers{}, "", err
+	}
+	mb, err := in.open(a)
+	if err != nil {
+		return Headers{}, "", err
+	}
+	h, err := mb.Headers(ctx, id)
+	if err != nil {
+		return Headers{}, "", err //nolint:wrapcheck // the port's errors, wrapped by the adapter
+	}
+	return h, a.id, nil
+}
+
+// resolve is the enabled account a reference names, stamp checked, and the
+// message's id in it.
+func (in *Inbox) resolve(ref string) (account, MessageID, error) {
+	name, stamp, id, err := ParseRef(ref)
+	if err != nil {
+		return account{}, "", err
+	}
+	all, err := in.accounts()
+	if err != nil {
+		return account{}, "", err
+	}
+	picked, err := pick(all, name)
+	if err != nil {
+		return account{}, "", err
+	}
+	if picked[0].stamp != stamp {
+		return account{}, "", fmt.Errorf("%w %q: the reference is from an earlier account of that name", ErrUnknownAccount, name)
+	}
+	return picked[0], id, nil
 }
 
 type answer struct {

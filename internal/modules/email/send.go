@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -39,7 +40,17 @@ const sendSchema = `{
     "cc": {"type": "array", "items": {"type": "string", "format": "email"}, "description": "Addresses in copy."},
     "bcc": {"type": "array", "items": {"type": "string", "format": "email"}, "description": "Addresses in blind copy: they never appear in the email."},
     "subject": {"type": "string", "pattern": "^[^\\r\\n]*$", "description": "The subject, on one line."},
-    "body": {"type": "string", "description": "The plain-text body."}
+    "body": {"type": "string", "description": "The plain-text body."},
+    "inReplyTo": {"type": "string", "minLength": 1, "description": "To reply to a message: its id, as email.list, email.search or email.read gave it. The reply leaves from that message's account and lands in its thread; omit account."},
+    "thread": {
+      "type": "object",
+      "properties": {
+        "inReplyTo": {"type": "string"},
+        "references": {"type": "array", "items": {"type": "string"}, "maxItems": 20}
+      },
+      "additionalProperties": false,
+      "description": "The threading of a reply, filled in by the assistant from inReplyTo; never set it."
+    }
   },
   "additionalProperties": false
 }`
@@ -57,12 +68,14 @@ func (sendTool) Spec() command.Spec {
 			`The result is {"sent": true, "recipients": n, "messageId": "<...>", "sentCopy": "saved"|"skipped"|"failed", "sentCopyError": "..."}: ` +
 			"sentCopy tells whether the user's copy was saved in the account's Sent folder (skipped: the account's server keeps it itself); " +
 			"when it failed, sentCopyError says why, and the email was still sent: never send it again for that. " +
+			"To reply to a message, give its id in inReplyTo and your subject: \"Re: \" is added when missing. " +
 			"If the call times out, the outcome is unknown: the email may have been sent; never send it again without asking the user.",
 		InputSchema: json.RawMessage(sendSchema),
 		View:        ViewDraft,
 		OnceOnly:    true,
-		// The user edits the draft, not the account it leaves from (ADR 0016).
-		Fixed: []string{"account"},
+		// The user edits the draft, not the account it leaves from (ADR
+		// 0016), nor the message it answers and its threading (ADR 0019).
+		Fixed: []string{"account", "inReplyTo", "thread"},
 	}
 }
 
@@ -73,11 +86,15 @@ func (sendTool) Effects() command.Effects {
 
 // Prepare fills in the account before the approval, so the user sees the
 // real sender: the only enabled account when the call names none, and its
-// address as the DetailFrom detail. It reads the settings only.
-func (t sendTool) Prepare(_ context.Context, args json.RawMessage) (command.Prepared, error) {
+// address as the DetailFrom detail. It reads the settings; for a reply, it
+// also reads the original's headers, once, read only (ADR 0019).
+func (t sendTool) Prepare(ctx context.Context, args json.RawMessage) (command.Prepared, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(args, &fields); err != nil {
 		return command.Prepared{}, fmt.Errorf("%s: %w", ToolSend, command.ErrInvalidArgs)
+	}
+	if _, ok := fields["thread"]; ok {
+		return command.Prepared{}, fmt.Errorf("%s: %w: %w", ToolSend, command.ErrInvalidArgs, ErrThreadReserved)
 	}
 	var name string
 	if raw, ok := fields["account"]; ok {
@@ -85,12 +102,22 @@ func (t sendTool) Prepare(_ context.Context, args json.RawMessage) (command.Prep
 			return command.Prepared{}, fmt.Errorf("%s: %w: account", ToolSend, command.ErrInvalidArgs)
 		}
 	}
-	a, err := t.in.sendingAccount(name)
+	details := map[string]string{}
+	raw, reply := fields["inReplyTo"]
+	resolved := name
+	if reply {
+		accountID, err := t.prepareReply(ctx, raw, name, fields, details)
+		if err != nil {
+			return command.Prepared{}, err
+		}
+		resolved = accountID
+	}
+	a, err := t.in.sendingAccount(resolved)
 	if err != nil {
 		return command.Prepared{}, toolError(ToolSend, err)
 	}
-	details := map[string]string{DetailFrom: a.smtp.Address}
-	if name == a.id {
+	details[DetailFrom] = a.smtp.Address
+	if !reply && name == a.id {
 		return command.Prepared{Details: details}, nil
 	}
 	fields["account"], _ = json.Marshal(a.id) // a string always marshals
@@ -101,13 +128,105 @@ func (t sendTool) Prepare(_ context.Context, args json.RawMessage) (command.Prep
 	return command.Prepared{Args: out, Details: details}, nil
 }
 
+// threadArgs is the threading of a reply, in the prepared arguments.
+type threadArgs struct {
+	InReplyTo  string   `json:"inReplyTo"`
+	References []string `json:"references"`
+}
+
+// prepareReply looks up the original a reply answers and completes the
+// arguments: its threading in thread, the subject prefixed, the original
+// shown in the details. It returns the original's account: the reply's.
+func (t sendTool) prepareReply(ctx context.Context, raw json.RawMessage, named string, fields map[string]json.RawMessage, details map[string]string) (string, error) {
+	var ref, subject string
+	if err := json.Unmarshal(raw, &ref); err != nil {
+		return "", fmt.Errorf("%s: %w: inReplyTo", ToolSend, command.ErrInvalidArgs)
+	}
+	if err := json.Unmarshal(fields["subject"], &subject); err != nil {
+		return "", fmt.Errorf("%s: %w: subject", ToolSend, command.ErrInvalidArgs)
+	}
+	refAccount, _, _, err := ParseRef(ref)
+	if err != nil {
+		return "", toolError(ToolSend, err)
+	}
+	if named != "" && named != refAccount {
+		return "", fmt.Errorf("%s: %w: %w", ToolSend, command.ErrInvalidArgs, ErrReplyAccount)
+	}
+	h, accountID, err := t.lookup(ctx, ref)
+	if err != nil {
+		return "", replyError(err)
+	}
+	inReplyTo, refs, err := replyThread(h)
+	if err != nil {
+		return "", replyError(err)
+	}
+	fields["thread"], _ = json.Marshal(threadArgs{InReplyTo: inReplyTo, References: refs})
+	fields["subject"], _ = json.Marshal(replySubject(subject)) // a string always marshals
+	maps.Copy(details, replyDetails(h))
+	return accountID, nil
+}
+
+// lookup reads the original's headers within ReplyLookupTimeout, even if
+// the mailbox ignores its context.
+func (t sendTool) lookup(ctx context.Context, ref string) (Headers, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, ReplyLookupTimeout)
+	defer cancel()
+	type found struct {
+		h   Headers
+		id  string
+		err error
+	}
+	done := make(chan found, 1)
+	go func() {
+		h, id, err := t.in.Headers(ctx, ref)
+		done <- found{h, id, err}
+	}()
+	select {
+	case f := <-done:
+		return f.h, f.id, f.err
+	case <-ctx.Done():
+		return Headers{}, "", fmt.Errorf("email: %w", ctx.Err())
+	}
+}
+
+// replyError classifies a failed lookup: an original that cannot be found
+// or replied to is the model's to fix, told by its sentinel only; a server
+// that fails is a failure.
+func replyError(err error) error {
+	for _, e := range []error{ErrMessageNotFound, ErrCannotReply} {
+		if errors.Is(err, e) {
+			return fmt.Errorf("%s: %w: %w", ToolSend, command.ErrInvalidArgs, e)
+		}
+	}
+	return toolError(ToolSend, err)
+}
+
 type sendArgs struct {
-	Account string   `json:"account"`
-	To      []string `json:"to"`
-	Cc      []string `json:"cc"`
-	Bcc     []string `json:"bcc"`
-	Subject string   `json:"subject"`
-	Body    string   `json:"body"`
+	Account   string      `json:"account"`
+	To        []string    `json:"to"`
+	Cc        []string    `json:"cc"`
+	Bcc       []string    `json:"bcc"`
+	Subject   string      `json:"subject"`
+	Body      string      `json:"body"`
+	InReplyTo string      `json:"inReplyTo"`
+	Thread    *threadArgs `json:"thread"`
+}
+
+// threading is the approved threading of a reply, checked again: thread and
+// inReplyTo go together, every id of a valid form. Nothing is read: what
+// was approved is sent, even if the original is gone (ADR 0019).
+func (in sendArgs) threading() (string, []string, error) {
+	if (in.InReplyTo == "") != (in.Thread == nil) {
+		return "", nil, fmt.Errorf("%w: thread and inReplyTo go together", ErrInvalidThread)
+	}
+	if in.Thread == nil {
+		return "", nil, nil
+	}
+	ids := append([]string{in.Thread.InReplyTo}, in.Thread.References...)
+	if len(in.Thread.References) > MaxReferences || len(validIDs(ids)) != len(ids) {
+		return "", nil, fmt.Errorf("%w: an invalid message id", ErrInvalidThread)
+	}
+	return in.Thread.InReplyTo, in.Thread.References, nil
 }
 
 type sentJSON struct {
@@ -137,7 +256,11 @@ func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 	if err := json.Unmarshal(args, &in); err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", ToolSend, command.ErrInvalidArgs)
 	}
-	// The account may have been edited by the user: it is resolved again.
+	inReplyTo, refs, err := in.threading()
+	if err != nil {
+		return command.Output{}, fmt.Errorf("%s: %w: %w", ToolSend, command.ErrInvalidArgs, err)
+	}
+	// The account is resolved again from the settings.
 	a, err := t.in.sendingAccount(in.Account)
 	if err != nil {
 		return command.Output{}, toolError(ToolSend, err)
@@ -146,6 +269,7 @@ func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 		From: Address{Email: a.smtp.Address},
 		To:   addresses(in.To), Cc: addresses(in.Cc), Bcc: addresses(in.Bcc),
 		Subject: in.Subject, Text: in.Body,
+		InReplyTo: inReplyTo, References: refs,
 	}
 	n := len(draft.Recipients())
 	if n == 0 {

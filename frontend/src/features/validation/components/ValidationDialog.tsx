@@ -9,7 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip'
 import type { Answer, PendingApproval } from '../api/approvals'
 import { approveLabel, chainLabels, describeAction, filesOf, parseArgs } from '../model/describe'
-import { draftArgs, draftOf, draftProblems, draftTextOf, type DraftText } from '../model/draft'
+import { draftArgs, draftOf, draftProblems, draftTextOf, replyToOf, type DraftText } from '../model/draft'
 import { EmailView } from './EmailView'
 import { FilesView } from './FilesView'
 
@@ -57,6 +57,7 @@ function Request({ approval, position, total, onAnswer }: {
   const emailArgs = view === 'email' ? draftArgs(args, draft) : undefined
   const problems = draftProblems(view === 'email' ? (approval.schema as unknown) : undefined, emailArgs ?? {}, draft)
   const sender = approval.details?.['from'] ?? (typeof args['account'] === 'string' ? args['account'] : '')
+  const replyTo = view === 'email' ? replyToOf(approval.details, i18n.language) : undefined
   const editedArgs = (): unknown => {
     if (view === 'files' && kept.size > 0) {
       const remaining = files.filter((f) => selected.has(f.path))
@@ -147,7 +148,7 @@ function Request({ approval, position, total, onAnswer }: {
           </div>
         </DialogDescription>
         {view === 'email' && (
-          <EmailView from={sender} draft={draftText} problems={problems} onChange={setDraftText} />
+          <EmailView from={sender} replyTo={replyTo} draft={draftText} problems={problems} onChange={setDraftText} />
         )}
         {view === 'files' && (
           <FilesView

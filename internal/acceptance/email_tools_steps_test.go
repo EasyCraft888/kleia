@@ -53,11 +53,14 @@ type toolAccount struct {
 }
 
 // plannedCall is a tool call the model makes, one per turn. read, when set,
-// is the subject of the message to read, by the id the latest listing gave.
+// is the subject of the message to read, by the id the latest listing gave;
+// replyTo, the subject of the message the call replies to, whose id the
+// model puts in inReplyTo (E10-10).
 type plannedCall struct {
-	tool string
-	args string
-	read string
+	tool    string
+	args    string
+	read    string
+	replyTo string
 }
 
 type emailToolsWorld struct {
@@ -80,6 +83,7 @@ type emailToolsWorld struct {
 	unchanged bool           // the user sends back the proposed arguments as edited ones (E10-5)
 	atAsk     []int          // messages the SMTP server held at each approval
 	journal   *commandtest.Journal
+	reply     replyState // what happens around a reply (E10-10)
 	conv      ports.Conversation
 	finished  []agent.ToolCallFinished
 	sendErr   error
@@ -103,6 +107,7 @@ func initEmailTools(sc *godog.ScenarioContext) {
 	initEmailPanel(sc, func() *emailToolsWorld { return w })
 	initEmailDraft(sc, func() *emailToolsWorld { return w })
 	initEmailSent(sc, func() *emailToolsWorld { return w })
+	initEmailReply(sc, func() *emailToolsWorld { return w })
 
 	// Settings and accounts.
 	sc.Step(`^the email module is enabled$`, func() { w.enabled = true })
@@ -281,11 +286,20 @@ func initEmailTools(sc *godog.ScenarioContext) {
 	})
 }
 
-var readArgRe = regexp.MustCompile(`^the message "([^"]+)"$`)
+var (
+	readArgRe  = regexp.MustCompile(`^the message "([^"]+)"$`)
+	replyArgRe = regexp.MustCompile(`^a reply to "([^"]+)" with (\{.*\})$`)
+)
 
 func parsePlannedCall(tool, args string) (plannedCall, error) {
 	if m := readArgRe.FindStringSubmatch(args); m != nil {
 		return plannedCall{tool: tool, read: m[1]}, nil
+	}
+	if m := replyArgRe.FindStringSubmatch(args); m != nil {
+		if !json.Valid([]byte(m[2])) {
+			return plannedCall{}, fmt.Errorf("%s: invalid JSON arguments %s", tool, m[2])
+		}
+		return plannedCall{tool: tool, args: m[2], replyTo: m[1]}, nil
 	}
 	if !json.Valid([]byte(args)) {
 		return plannedCall{}, fmt.Errorf("%s: arguments %q are neither JSON nor `the message \"…\"`", tool, args)
@@ -458,7 +472,7 @@ func (w *emailToolsWorld) send(ctx context.Context, text string) error {
 			w.finished = append(w.finished, f)
 		}
 	})
-	w.model = &emailModel{LLM: llmtest.New(), plan: w.plan}
+	w.model = &emailModel{LLM: llmtest.New(), plan: w.plan, beforeReply: w.reply.beforeReply}
 	a, err := agent.New(w.model, tools, agent.Config{}, agent.WithHub(hub))
 	if err != nil {
 		return fmt.Errorf("agent: %w", err)
@@ -497,6 +511,9 @@ type emailModel struct {
 	turn    int
 	listing listResult // latest email.list or email.search result received
 	err     error
+	// beforeReply runs just before a reply call, once its original's id
+	// is known (E10-10).
+	beforeReply []func() error
 }
 
 func (m *emailModel) Complete(ctx context.Context, req ports.Request) (<-chan ports.Event, error) {
@@ -520,6 +537,16 @@ func (m *emailModel) Complete(ctx context.Context, req ports.Request) (<-chan po
 		raw, _ := json.Marshal(map[string]string{"id": id})
 		args = string(raw)
 	}
+	if planned.replyTo != "" {
+		var err error
+		if args, err = m.replyArgs(planned); err != nil {
+			// Nothing to reply to: the model gives up, the checks report why.
+			m.err = err
+			m.turn = len(m.plan)
+			m.Push(llmtest.Text("I found nothing to reply to."))
+			return m.LLM.Complete(ctx, req) //nolint:wrapcheck // the fake's own error
+		}
+	}
 	m.Push(llmtest.Calls("", llmtest.Call(fmt.Sprintf("call-%d", m.turn), planned.tool, args)))
 	return m.LLM.Complete(ctx, req) //nolint:wrapcheck // the fake's own error
 }
@@ -542,6 +569,31 @@ func (m *emailModel) observe(req ports.Request) {
 			}
 		}
 	}
+}
+
+// replyArgs are the planned arguments with inReplyTo, the id the latest
+// listing gave for the original; what the scenario planned before the reply
+// runs once that id is known.
+func (m *emailModel) replyArgs(planned plannedCall) (string, error) {
+	id, err := m.listedID(planned.replyTo)
+	if err != nil {
+		return "", err
+	}
+	for _, f := range m.beforeReply {
+		if err := f(); err != nil {
+			return "", err
+		}
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(planned.args), &fields); err != nil {
+		return "", fmt.Errorf("reply arguments %s: %w", planned.args, err)
+	}
+	fields["inReplyTo"], _ = json.Marshal(id) // a string always marshals
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		return "", fmt.Errorf("reply arguments: %w", err)
+	}
+	return string(raw), nil
 }
 
 func (m *emailModel) listedID(subject string) (string, error) {

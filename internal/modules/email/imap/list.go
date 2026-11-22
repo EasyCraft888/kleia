@@ -98,12 +98,13 @@ func summaries(ctx context.Context, c *imapclient.Client, set imap.NumSet, name 
 }
 
 // examine opens the mailbox read-only. A mailbox the server refuses is
-// reported as missing.
+// reported as missing, by the sentinel and the mailbox name only: the
+// server's text never reaches the model.
 func examine(ctx context.Context, c *imapclient.Client, name string, missing error) (*imap.SelectData, error) {
 	sel, err := c.Select(name, &imap.SelectOptions{ReadOnly: true}).Wait()
 	if err != nil {
 		if imapErr := (*imap.Error)(nil); errors.As(err, &imapErr) {
-			return nil, fmt.Errorf("%w: mailbox %q: %w", missing, name, err)
+			return nil, fmt.Errorf("%w: mailbox %q", missing, name)
 		}
 		return nil, failure(ctx, email.ErrUnreachable, err)
 	}

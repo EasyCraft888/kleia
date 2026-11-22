@@ -65,6 +65,24 @@ func compareEdited(prepared, edited json.RawMessage, fixed []string) (changed bo
 	return !reflect.DeepEqual(before, after), ""
 }
 
+// editedNote is the executed arguments as the edited-arguments note echoes
+// them to the model (ADR 0016, amended by ADR 0019): compacted, without the
+// fixed arguments the model's call did not hold. Those were filled in by the
+// preparation (a reply's account and threading, from the server) and the
+// user could not change them: they are not part of what the user edited.
+func editedNote(executed, proposed json.RawMessage, fixed []string) json.RawMessage {
+	var run, call map[string]any
+	_ = json.Unmarshal(executed, &run)  // validated: a JSON object
+	_ = json.Unmarshal(proposed, &call) // validated: a JSON object
+	for _, k := range fixed {
+		if _, ok := call[k]; !ok {
+			delete(run, k)
+		}
+	}
+	b, _ := json.Marshal(run) // decoded JSON: it encodes
+	return b
+}
+
 // compactOr is the arguments compacted, or as they are if they do not parse.
 func compactOr(args json.RawMessage) json.RawMessage {
 	if b, err := compactJSON(args); err == nil {

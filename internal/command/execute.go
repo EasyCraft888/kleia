@@ -46,7 +46,8 @@ func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMess
 	if !c.Valid() {
 		return Result{Status: StatusFailed, Decision: ports.DecisionNone, Note: ErrInvalidCommand.Error()}, ErrInvalidCommand
 	}
-	run := &execution{cmd: c, inv: inv, args: normalizeArgs(args), start: time.Now(), decision: ports.DecisionNone}
+	proposed := normalizeArgs(args)
+	run := &execution{cmd: c, inv: inv, args: proposed, proposed: proposed, start: time.Now(), decision: ports.DecisionNone}
 	res, err := run.steps(ctx)
 	// 8. Journal, quelle que soit l'issue.
 	if jerr := run.record(ctx, res); jerr != nil {
@@ -55,7 +56,7 @@ func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMess
 	// 9. Marquage du résultat non fiable.
 	res.Untrusted = run.ran && c.effects.Output == Untrusted
 	if run.ran && run.edited {
-		res.Edited = compactOr(run.args)
+		res.Edited = editedNote(run.args, run.proposed, c.spec.Fixed)
 	}
 	res.Decision = run.decision
 	return res, err
@@ -66,6 +67,7 @@ type execution struct {
 	cmd      *Command
 	inv      Invocation
 	args     json.RawMessage
+	proposed json.RawMessage   // the arguments of the model's call, before any preparation
 	details  map[string]string // prepared for the approval window, never journaled
 	start    time.Time
 	decision ports.DecisionKind

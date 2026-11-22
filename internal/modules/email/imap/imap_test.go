@@ -97,8 +97,14 @@ func TestListMailboxes(t *testing.T) {
 	if err != nil || strings.TrimSpace(msg.Text) != "old" {
 		t.Fatalf("get from archive: %+v, %v", msg, err)
 	}
-	if _, err := m.List(context.Background(), email.Query{Mailbox: "Missing"}); !errors.Is(err, email.ErrInvalidQuery) {
+	_, err = m.List(context.Background(), email.Query{Mailbox: "Missing"})
+	if !errors.Is(err, email.ErrInvalidQuery) {
 		t.Fatalf("missing mailbox: err = %v, want ErrInvalidQuery", err)
+	}
+	// The text the model is told holds the sentinel and the mailbox name,
+	// never what the server said.
+	if want := email.ErrInvalidQuery.Error() + `: mailbox "Missing"`; err.Error() != want {
+		t.Errorf("missing mailbox: %q, want %q", err, want)
 	}
 }
 

@@ -18,6 +18,9 @@ type Mailbox interface {
 	Search(ctx context.Context, q SearchQuery) ([]Summary, error)
 	// Get reads one message, by the ID a List or a Search returned.
 	Get(ctx context.Context, id MessageID) (Message, error)
+	// Headers reads what a reply needs of one message, by the ID a List or
+	// a Search returned: no body (ADR 0019).
+	Headers(ctx context.Context, id MessageID) (Headers, error)
 }
 
 // Security is how the connection to the mail server is encrypted. The empty
@@ -119,6 +122,19 @@ type Message struct {
 	// Truncated is set when Text or HTML was cut at MaxPartBytes.
 	Truncated   bool
 	Attachments []Attachment
+}
+
+// Headers are what a reply needs of the message it answers (ADR 0019): its
+// sender, subject and date, shown in the approval, and its ids, angle
+// brackets included, as the server gave them. The ids are external input:
+// the reply keeps only those of a valid form (ValidMessageID).
+type Headers struct {
+	From       Address
+	Subject    string
+	Date       time.Time
+	MessageID  string
+	InReplyTo  []string
+	References []string
 }
 
 // Attachment describes an attached file. Size is the size announced by the

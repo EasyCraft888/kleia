@@ -27,9 +27,10 @@ toujours « à confirmer » tant que vous n'avez rien changé.
   before you approve. Each approval covers **one email only**: "For this
   session" is never offered, and the next email asks again. In a conversation
   with external content it asks even if you set it to "Automatic".
-- The window shows the address the email leaves from. With several accounts,
-  the assistant must name one; with a single account, it is filled in for
-  you.
+- The window shows the address the email leaves from. A reply always leaves
+  from the account the original was received on. For a new email with
+  several accounts, the assistant must name one; with a single account, it
+  is filled in for you.
 - Once sent, a copy of the email is saved in your Sent folder, with its Bcc
   recipients. If that copy fails, the email is still sent and the assistant
   tells you why (see [Copy of sent emails](configuration.md#copy-of-sent-emails)).
@@ -85,6 +86,15 @@ separate several addresses with a comma or a semicolon. Addresses are
 checked as you type: an invalid address is pointed out under its field, and
 a draft without any recipient says so; in both cases the approve button
 stays disabled until you fix it.
+
+A reply shows, above the draft, the message it answers on one read-only
+line: "In reply to", its sender, its subject and the day it was sent.
+Kleia looked the original up before opening the window, so the reply lands
+in the recipient's existing conversation, and its subject starts with
+"Re:". Neither the message it answers nor the account it leaves from can be
+changed in the dialog. If the original can no longer be found (deleted in
+the meantime), the reply is refused before the window opens; if it is
+deleted after you approve, the reply is still sent as approved.
 
 The email sent is the version you approved, checked again by Kleia before
 anything leaves. The assistant is told you edited it, with the version that
