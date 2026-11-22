@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
@@ -31,29 +32,41 @@ type knowledgeEngine struct {
 	models  *embedmodel.Downloader
 
 	mu   sync.Mutex
-	last knowledgeInputs // what the last pass was started from
+	last knowledgeInputs         // what the last pass was started from
+	keys map[ports.SecretRef]int // how many times each secret was written
 }
 
 // knowledgeInputs is what a pass depends on in the settings: the sources,
-// the embedder, and the provider the embedder runs on (its address, its key).
+// the embedder, the provider the embedder runs on (its address), and how
+// many times that provider's key was written to the keychain: a new key
+// keeps the same reference in the settings.
 type knowledgeInputs struct {
-	knowledge ports.KnowledgeSettings
-	provider  *ports.ProviderConfig
+	sources  []string
+	embedder ports.KnowledgeEmbedder
+	provider *ports.ProviderConfig
+	key      int
 }
 
-func inputsOf(s ports.Settings) knowledgeInputs {
-	in := knowledgeInputs{knowledge: s.Knowledge}
+func (in knowledgeInputs) equal(o knowledgeInputs) bool {
+	return slices.Equal(in.sources, o.sources) && in.embedder == o.embedder && in.key == o.key &&
+		reflect.DeepEqual(in.provider, o.provider)
+}
+
+// inputsOf is what s gives the indexer. Called with k.mu held.
+func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
+	in := knowledgeInputs{sources: s.Knowledge.Sources, embedder: s.Knowledge.Embedder}
 	for i := range s.Providers {
 		if p := s.Providers[i]; p.ID == s.Knowledge.Embedder.Provider {
 			in.provider = &p
+			in.key = k.keys[p.APIKey]
 		}
 	}
 	return in
 }
 
 // settingsSaved starts a new pass when a save of the settings changed what
-// the indexer depends on; any other save (a permission, a module) leaves the
-// running pass and the model download alone.
+// the indexer depends on; any other save (a permission, a module, another
+// provider) leaves the running pass and the model download alone.
 func (k *knowledgeEngine) settingsSaved(s ports.Settings) {
 	if k.remember(s) {
 		k.indexer.Trigger()
@@ -70,12 +83,45 @@ func (k *knowledgeEngine) knowledgeSaved(s ports.Settings) {
 
 // remember keeps what s gives the indexer and tells whether it changed.
 func (k *knowledgeEngine) remember(s ports.Settings) bool {
-	in := inputsOf(s)
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	changed := !reflect.DeepEqual(in, k.last)
+	in := k.inputsOf(s)
+	changed := !in.equal(k.last)
 	k.last = in
 	return changed
+}
+
+// watchKeys counts the writes of the secrets that go through store, so that
+// a new key for the embedder's provider starts a pass (the settings saved
+// after it are unchanged).
+func (k *knowledgeEngine) watchKeys(store wails.SecretStore) wails.SecretStore {
+	return keyWatch{SecretStore: store, k: k}
+}
+
+type keyWatch struct {
+	wails.SecretStore
+	k *knowledgeEngine
+}
+
+func (w keyWatch) Set(ctx context.Context, ref ports.SecretRef, value string) error {
+	err := w.SecretStore.Set(ctx, ref, value)
+	w.k.written(ref)
+	return err //nolint:wrapcheck // a pass-through: the caller wraps
+}
+
+func (w keyWatch) Delete(ctx context.Context, ref ports.SecretRef) error {
+	err := w.SecretStore.Delete(ctx, ref)
+	w.k.written(ref)
+	return err //nolint:wrapcheck // a pass-through: the caller wraps
+}
+
+func (k *knowledgeEngine) written(ref ports.SecretRef) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.keys == nil {
+		k.keys = map[ports.SecretRef]int{}
+	}
+	k.keys[ref]++
 }
 
 func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.Settings, secrets ports.Secrets,
@@ -118,10 +164,11 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		Code:      embedder.Code,
 		Changed:   func(p knowledge.Progress) { emit(wails.KnowledgeProgressEvent, p) },
 	})
-	return &knowledgeEngine{
+	engine := &knowledgeEngine{
 		index: index, local: local, indexer: indexer, current: current, models: models,
-		last: inputsOf(settings()),
-	}, nil
+	}
+	engine.remember(settings())
+	return engine, nil
 }
 
 // service is the "Semantic search" section of the settings.

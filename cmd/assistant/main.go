@@ -234,7 +234,7 @@ func run() error {
 		// The settings are the only way to change the permissions and the
 		// modules; a change applies to the security core and the registry at
 		// once, from the next message.
-		Settings: wails.NewSettingsService(config, secrets, func(s ports.Settings) {
+		Settings: wails.NewSettingsService(config, semantic.watchKeys(secrets), func(s ports.Settings) {
 			if p, err := corePolicy(s.Permissions); err == nil {
 				core.SetPolicy(p)
 			}

@@ -65,4 +65,24 @@ func TestKnowledgeInputsChangeOnlyWithTheirSettings(t *testing.T) {
 	if k.remember(address.Clone()) {
 		t.Error("the same settings saved again: want no new pass")
 	}
+
+	// A new key keeps its reference: the settings saved after it are equal.
+	keyed := address.Clone()
+	keyed.Providers[0].APIKey = "provider/ollama"
+	k.remember(keyed)
+	k.written("provider/openai")
+	if k.remember(keyed.Clone()) {
+		t.Error("another provider's key written: want no new pass")
+	}
+	k.written("provider/ollama")
+	if !k.remember(keyed.Clone()) {
+		t.Error("the embedder's provider got a new key: want a new pass")
+	}
+
+	empty := keyed.Clone()
+	empty.Knowledge.Sources = []string{}
+	k.remember(empty)
+	if k.remember(keyed.Clone()) {
+		t.Error("no source, nil or empty: want no new pass")
+	}
 }
