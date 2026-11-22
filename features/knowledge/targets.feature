@@ -8,8 +8,9 @@ Feature: Six-target builds with the embedded runtime
   machine, and run on each system CI offers.
 
   Scenarios that download an archive or the model need the network and are
-  tagged @reseau; CI runs them in the "llama-server targets" and "embedded
-  runtime" jobs.
+  tagged @reseau; CI runs them in the "llama-server targets" job. The
+  "embedded runtime" jobs run llamacheck and the real-server test on each
+  system, outside these scenarios.
 
   Scenario: an archive is pinned for each of the six targets
     Then a llama.cpp archive is pinned, with its SHA-256, for exactly:
