@@ -8,8 +8,9 @@ export async function openChat(id: string): Promise<ChatState> {
   return ChatService.Open(id)
 }
 
-export async function sendMessage(id: string, text: string): Promise<void> {
-  await ChatService.Send(id, text)
+/** Sends a message; skill, unless '', is a skill invoked from the composer. */
+export async function sendMessage(id: string, text: string, skill = ''): Promise<void> {
+  await ChatService.Send(id, text, skill)
 }
 
 export async function cancelChat(id: string): Promise<boolean> {

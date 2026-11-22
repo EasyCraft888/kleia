@@ -14,6 +14,7 @@ import { useSettings } from '../model/useSettings'
 import { BudgetSection } from './BudgetSection'
 import { FoldersSection } from './FoldersSection'
 import { GeneralSection } from './GeneralSection'
+import { McpSection } from './McpSection'
 import { ModulePage } from './ModulePage'
 import { NotificationsSection } from './NotificationsSection'
 import { PermissionsSection } from './PermissionsSection'
@@ -26,16 +27,25 @@ export const SECTIONS = [
   'folders',
   'notifications',
   'budget',
+  'mcp',
+  'skills',
   'modules',
 ] as const
 export type Section = (typeof SECTIONS)[number]
 
 export interface SettingsViewProps {
   initialSection?: Section
+  /**
+   * What a module adds below its generated form (composed by the app: the
+   * settings import no other feature); nothing by default.
+   */
+  renderModuleExtra?: (moduleId: string) => ReactNode
+  /** The Skills section (composed by the app, from features/skills). */
+  renderSkills?: () => ReactNode
 }
 
 /** Settings screen: secondary navigation and the current section. */
-export function SettingsView({ initialSection = 'general' }: SettingsViewProps) {
+export function SettingsView({ initialSection = 'general', renderModuleExtra, renderSkills }: SettingsViewProps) {
   const { t, i18n } = useTranslation()
   const [section, setSection] = useState<Section>(initialSection)
   const [moduleId, setModuleId] = useState<string | undefined>(undefined)
@@ -101,6 +111,12 @@ export function SettingsView({ initialSection = 'general' }: SettingsViewProps) 
       case 'budget':
         content = <BudgetSection budget={settings.budget} onSave={(b) => run(() => saveSettings.budget(b))} />
         break
+      case 'mcp':
+        content = <McpSection />
+        break
+      case 'skills':
+        content = renderSkills?.() ?? null
+        break
       case 'modules':
         content =
           current === undefined ? (
@@ -118,7 +134,9 @@ export function SettingsView({ initialSection = 'general' }: SettingsViewProps) 
                   return error
                 }
               }}
-            />
+            >
+              {renderModuleExtra?.(current.id)}
+            </ModulePage>
           )
         break
     }

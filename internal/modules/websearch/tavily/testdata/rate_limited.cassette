@@ -1,0 +1,3 @@
+HTTP 429 application/json
+
+{"detail":{"error":"Rate limit exceeded."}}

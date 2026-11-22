@@ -23,6 +23,7 @@ func TestClassify(t *testing.T) {
 		{&agent.TurnLimitError{Max: 7}, errcode.AgentTurnLimit, map[string]string{"max": "7"}},
 		{fmt.Errorf("x : %w", agent.ErrModel), errcode.ModelFailed, nil},
 		{fmt.Errorf("load : %w", ports.ErrConversationNotFound), errcode.ConversationNotFound, nil},
+		{fmt.Errorf("delete: %w", ports.ErrMemoryNotFound), errcode.MemoryNotFound, nil},
 		{errcode.New(errcode.SettingsUnsupportedLanguage, "language", "de"), errcode.SettingsUnsupportedLanguage, map[string]string{"language": "de"}},
 		{errors.New("texte humain"), errcode.Internal, nil},
 	}

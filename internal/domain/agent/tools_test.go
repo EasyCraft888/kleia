@@ -2,6 +2,7 @@ package agent_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -169,5 +170,41 @@ func TestModelWithoutToolsReceivesNoTools(t *testing.T) {
 	}
 	if req, _ := llm.LastRequest(); req.Tools != nil {
 		t.Errorf("outils envoyés à un modèle sans outils : %+v", req.Tools)
+	}
+}
+
+// A successful result carries its view data to the event and the history;
+// a refused one carries none (ADR 0011).
+func TestViewDataTravelsOnSuccessOnly(t *testing.T) {
+	for name, tc := range map[string]struct {
+		rules []string
+		want  string
+	}{
+		"success": {[]string{"*", "auto"}, `{"results":[]}`},
+		"refused": {[]string{"*", "forbidden"}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := handler("websearch.search", command.ReadOnly, command.Untrusted, "No results for go.")
+			h.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+				return command.Output{Text: "No results for go.", Data: json.RawMessage(`{"results":[]}`)}, nil
+			}
+			env := newToolEnv(t, command.Deps{}, tc.rules, h)
+			llm := llmtest.New(llmtest.Calls("", llmtest.Call("c1", "websearch.search", `{}`)), llmtest.Text("Done."))
+			var finished []agent.ToolCallFinished
+			sink := func(_ ports.ConversationID, e agent.Event) {
+				if f, ok := e.(agent.ToolCallFinished); ok {
+					finished = append(finished, f)
+				}
+			}
+			a, _ := agent.New(llm, env.registry, agent.Config{}, agent.WithHub(agent.NewHub(sink)))
+			conv := &ports.Conversation{ID: "conv"}
+			if err := a.Send(context.Background(), conv, "Search"); err != nil {
+				t.Fatal(err)
+			}
+			results := toolResults(t, conv.Messages[2])
+			if len(finished) != 1 || string(finished[0].Data) != tc.want || string(results[0].Data) != tc.want {
+				t.Fatalf("event %+v, result %+v, want data %q", finished, results, tc.want)
+			}
+		})
 	}
 }

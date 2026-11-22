@@ -1,0 +1,352 @@
+package notesfs
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+var clock = time.Date(2026, 11, 22, 9, 30, 0, 0, time.UTC)
+
+type zeros struct{ calls int }
+
+// Read returns zeros twice, then ones: the second id drawn collides.
+func (z *zeros) Read(p []byte) (int, error) {
+	z.calls++
+	for i := range p {
+		p[i] = 0
+		if z.calls > 2 {
+			p[i] = 1
+		}
+	}
+	return len(p), nil
+}
+
+type broken struct{}
+
+func (broken) Read([]byte) (int, error) { return 0, errors.New("no entropy") }
+
+func newStore(t *testing.T) (*Store, string) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), FolderName)
+	return New(Deps{Dir: dir, Now: func() time.Time { return clock }, Random: &zeros{}}), dir
+}
+
+func write(t *testing.T, dir, name, content string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func ptr(s string) *string { return &s }
+
+func TestCreateDrawsAnUnusedID(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	a, err := s.Create(ctx, "One", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.Create(ctx, "One", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.ID != "naaaaaaaa" || b.ID == a.ID {
+		t.Fatalf("ids %s and %s", a.ID, b.ID)
+	}
+}
+
+func TestCreateRefusesABadTitle(t *testing.T) {
+	s, dir := newStore(t)
+	for _, title := range []string{"", "  ", "two\nlines"} {
+		if _, err := s.Create(context.Background(), title, "x"); !errors.Is(err, ports.ErrNoteInvalid) {
+			t.Errorf("%q: %v", title, err)
+		}
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the folder was created: %v", err)
+	}
+}
+
+func TestCreateFailsWithoutRandomness(t *testing.T) {
+	s := New(Deps{Dir: t.TempDir(), Random: broken{}})
+	if _, err := s.Create(context.Background(), "One", ""); err == nil {
+		t.Fatal("no error")
+	}
+}
+
+func TestDefaultsAreTheSystemClockAndRandomness(t *testing.T) {
+	s := New(Deps{Dir: t.TempDir()})
+	n, err := s.Create(context.Background(), "One", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(n.ID) != 9 || n.Created.IsZero() {
+		t.Fatalf("note %+v", n)
+	}
+}
+
+func TestCancelledContext(t *testing.T) {
+	s, _ := newStore(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := s.Create(ctx, "One", ""); !errors.Is(err, context.Canceled) {
+		t.Errorf("create: %v", err)
+	}
+	if _, err := s.Get(ctx, "n1"); !errors.Is(err, context.Canceled) {
+		t.Errorf("get: %v", err)
+	}
+	if _, err := s.Update(ctx, "n1", ports.NoteUpdate{Title: ptr("x")}); !errors.Is(err, context.Canceled) {
+		t.Errorf("update: %v", err)
+	}
+	if _, err := s.List(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("list: %v", err)
+	}
+}
+
+func TestUpdateRefusesInvalidChanges(t *testing.T) {
+	s, _ := newStore(t)
+	for name, c := range map[string]ports.NoteUpdate{
+		"nothing":    {},
+		"both":       {Body: ptr("a"), Append: ptr("b")},
+		"bad title":  {Title: ptr("")},
+		"blank text": {Append: ptr(" \n")},
+	} {
+		if _, err := s.Update(context.Background(), "n1", c); !errors.Is(err, ports.ErrNoteInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := s.Update(context.Background(), "n1", ports.NoteUpdate{Title: ptr("x")}); !errors.Is(err, ports.ErrNoteNotFound) {
+		t.Errorf("unknown: %v", err)
+	}
+}
+
+func TestAppendToAnEmptyBody(t *testing.T) {
+	s, _ := newStore(t)
+	n, err := s.Create(context.Background(), "One", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err = s.Update(context.Background(), n.ID, ports.NoteUpdate{Append: ptr("First.\n\n")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.Body != "First.\n" {
+		t.Fatalf("body %q", n.Body)
+	}
+}
+
+func TestUpdateKeepsTheModeOfTheFile(t *testing.T) {
+	s, dir := newStore(t)
+	write(t, dir, "a.md", "---\nid: n1\ntitle: A\n---\nx\n")
+	if err := os.Chmod(filepath.Join(dir, "a.md"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Update(context.Background(), "n1", ports.NoteUpdate{Body: ptr("y\n")}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dir, "a.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o644 {
+		t.Fatalf("mode %v", info.Mode())
+	}
+}
+
+func TestScanSkipsWhatIsNotANote(t *testing.T) {
+	s, dir := newStore(t)
+	write(t, dir, ".hidden.md", "# Hidden\n")
+	write(t, dir, "image.png", "png")
+	if err := os.Mkdir(filepath.Join(dir, "sub.md"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "Real.MD", "body\n")
+	list, err := s.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Title != "Real" {
+		t.Fatalf("notes %+v", list)
+	}
+	// A name taken by a folder is not reused.
+	n, err := s.Create(context.Background(), "Sub", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "sub-2.md")); err != nil {
+		t.Fatalf("note %+v: %v", n, err)
+	}
+}
+
+func TestDuplicateIDsAreMadeDistinct(t *testing.T) {
+	s, dir := newStore(t)
+	write(t, dir, "a.md", "---\nid: n1\ntitle: A\n---\n")
+	write(t, dir, "b.md", "---\nid: n1\ntitle: B\n---\n")
+	list, err := s.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].ID == list[1].ID {
+		t.Fatalf("notes %+v", list)
+	}
+	again, err := s.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again[0].ID != list[0].ID || again[1].ID != list[1].ID {
+		t.Fatal("the ids are not stable")
+	}
+}
+
+func TestUnreadableFolder(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	write(t, filepath.Dir(file), "file", "x")
+	s := New(Deps{Dir: file})
+	if _, err := s.List(context.Background()); err == nil {
+		t.Error("list: no error")
+	}
+	s = New(Deps{Dir: filepath.Join(file, "notes")})
+	if _, err := s.Create(context.Background(), "One", ""); err == nil {
+		t.Error("create: no error")
+	}
+}
+
+func TestSearchRefusesAnEmptyQuery(t *testing.T) {
+	s, _ := newStore(t)
+	if _, err := s.Search(context.Background(), "  "); !errors.Is(err, ports.ErrNoteInvalid) {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := s.Search(ctx, "x"); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
+func TestParse(t *testing.T) {
+	mod := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	cases := []struct {
+		name, text, title, body string
+		dated                   bool
+	}{
+		{"plain", "# Heading\nbody\n", "Heading", "# Heading\nbody\n", false},
+		{"no heading", "body\n", "plain", "body\n", false},
+		{"empty front matter", "---\n---\nbody\n", "plain", "body\n", false},
+		{"closed at the end", "---\ntitle: T\n---", "T", "", false},
+		{"unclosed", "---\ntitle: T\n", "plain", "---\ntitle: T\n", false},
+		{"invalid yaml", "---\ntitle: [\n---\nb\n", "plain", "---\ntitle: [\n---\nb\n", false},
+		{"not a mapping", "---\n- a\n---\nb\n", "plain", "---\n- a\n---\nb\n", false},
+		{"date only", "---\ntitle: T\ncreated: 2026-11-01\nupdated: 2026-11-02\n---\nb\n", "T", "b\n", true},
+	}
+	for _, c := range cases {
+		f := parse("plain.md", c.text, mod)
+		if f.note.Title != c.title || f.note.Body != c.body || (f.note.Updated != mod) == !c.dated {
+			t.Errorf("%s: %+v", c.name, f.note)
+		}
+		if f.note.ID != derivedID("plain.md") {
+			t.Errorf("%s: id %s", c.name, f.note.ID)
+		}
+	}
+}
+
+func TestRenderQuotesWhatYAMLWouldMisread(t *testing.T) {
+	f := &file{name: "a.md", note: ports.Note{ID: "n1", Title: "2026: plans", Created: clock, Updated: clock}}
+	data, err := f.render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back := parse("a.md", string(data), time.Time{})
+	if back.note.Title != "2026: plans" || !back.note.Created.Equal(clock) {
+		t.Fatalf("%s\n%+v", data, back.note)
+	}
+}
+
+func TestSlug(t *testing.T) {
+	for in, want := range map[string]string{
+		"Call the notary":              "call-the-notary",
+		"Été à Noël !":                 "ete-a-noel",
+		"  --  ":                       "note",
+		"日本":                           "note",
+		strings.Repeat("ab", 50):       strings.Repeat("ab", 30),
+		strings.Repeat("x", 59) + " y": strings.Repeat("x", 59),
+	} {
+		if got := slug(in); got != want {
+			t.Errorf("slug(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSnippet(t *testing.T) {
+	long := strings.Repeat("word ", 30) + "needle " + strings.Repeat("more ", 30)
+	got, ok := snippet(long, []rune("needle"))
+	if !ok || !strings.HasPrefix(got, "…word") || !strings.HasSuffix(got, "more…") || !strings.Contains(got, "needle") {
+		t.Fatalf("snippet %q", got)
+	}
+	got, ok = snippet(long, []rune("absent"))
+	if ok || strings.HasPrefix(got, "…") || !strings.HasSuffix(got, "…") {
+		t.Fatalf("no match: %q", got)
+	}
+	got, ok = snippet("Straße\n\nnext", []rune("next"))
+	if !ok || got != "Straße next" {
+		t.Fatalf("short: %q", got)
+	}
+}
+
+// Every write gives a later date, even in the same second as the previous
+// one: a date names one version of the note.
+func TestUpdateDatesAlwaysMoveForward(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	n, err := s.Create(ctx, "One", "a\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := s.Update(ctx, n.ID, ports.NoteUpdate{Append: ptr("b")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.Update(ctx, n.ID, ports.NoteUpdate{Append: ptr("c")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.Updated.Equal(clock.Add(time.Second)) || !second.Updated.Equal(clock.Add(2*time.Second)) {
+		t.Fatalf("updated %v then %v, want a second apart after %v", first.Updated, second.Updated, clock)
+	}
+	if later(clock.Add(time.Hour), clock) != clock.Add(time.Hour) {
+		t.Fatal("a later clock is the date")
+	}
+}
+
+func TestConditionalUpdate(t *testing.T) {
+	s, dir := newStore(t)
+	ctx := context.Background()
+	n, err := s.Create(ctx, "One", "a\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := n.Updated.Add(-time.Minute)
+	if _, err := s.Update(ctx, n.ID, ports.NoteUpdate{Body: ptr("b\n"), IfUpdated: &stale}); !errors.Is(err, ports.ErrNoteConflict) {
+		t.Fatalf("stale base: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "one.md"))
+	if err != nil || !strings.HasSuffix(string(data), "---\na\n") {
+		t.Fatalf("the file changed: %q, %v", data, err)
+	}
+	// The base as the interface sends it back: another time zone, same instant.
+	base := n.Updated.In(time.FixedZone("CET", 3600))
+	got, err := s.Update(ctx, n.ID, ports.NoteUpdate{Body: ptr("b\n"), IfUpdated: &base})
+	if err != nil || got.Body != "b\n" {
+		t.Fatalf("current base: %+v, %v", got, err)
+	}
+}

@@ -5,6 +5,13 @@
     "interface",
     "validation",
     "contenu-externe",
+    "web-search",
+    "memory",
+    "files",
+    "tasks",
+    "notes",
+    "mcp",
+    "skills",
     "configuration"
   ]
 }

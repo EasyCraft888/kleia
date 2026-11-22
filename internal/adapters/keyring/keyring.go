@@ -23,8 +23,8 @@ import (
 const Service = "Kleia"
 
 // ErrNotFound est renvoyée quand un secret n'est ni dans le coffre-fort ni
-// dans l'environnement.
-var ErrNotFound = errors.New("secret introuvable")
+// dans l'environnement. It is the port sentinel ports.ErrSecretNotFound.
+var ErrNotFound = ports.ErrSecretNotFound
 
 var nonAlnum = regexp.MustCompile(`[^A-Z0-9]+`)
 

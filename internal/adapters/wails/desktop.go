@@ -32,6 +32,13 @@ type Services struct {
 	Settings      *SettingsService
 	Questions     *QuestionService
 	Costs         *CostService
+	Memory        *MemoryService
+	WebSearch     *WebSearchService
+	Files         *FilesService
+	Tasks         *TasksService
+	Notes         *NotesService
+	MCP           *MCPService
+	Skills        *SkillsService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -63,6 +70,42 @@ func (d *Desktop) Bind(s Services) {
 	if s.Costs != nil {
 		d.app.RegisterService(application.NewService(s.Costs))
 	}
+	if s.Memory != nil {
+		d.app.RegisterService(application.NewService(s.Memory))
+	}
+	if s.WebSearch != nil {
+		d.app.RegisterService(application.NewService(s.WebSearch))
+	}
+	if s.Files != nil {
+		d.app.RegisterService(application.NewService(s.Files))
+	}
+	if s.Tasks != nil {
+		d.app.RegisterService(application.NewService(s.Tasks))
+	}
+	if s.Notes != nil {
+		d.app.RegisterService(application.NewService(s.Notes))
+	}
+	if s.MCP != nil {
+		d.app.RegisterService(application.NewService(s.MCP))
+	}
+	if s.Skills != nil {
+		d.app.RegisterService(application.NewService(s.Skills))
+	}
+}
+
+// PickSkillSource asks the user for a skill to import with the native
+// picker: a folder, or a zip archive (.zip, .skill). It returns "" when the
+// user cancels.
+func (d *Desktop) PickSkillSource() (string, error) {
+	path, err := d.app.Dialog.OpenFile().
+		CanChooseFiles(true).
+		CanChooseDirectories(true).
+		AddFilter("Skill", "*.zip;*.skill").
+		PromptForSingleSelection()
+	if err != nil {
+		return "", fmt.Errorf("picker: %w", err)
+	}
+	return path, nil
 }
 
 // Emit sends an event without data to the frontend.

@@ -30,7 +30,7 @@ func TestClosedInterfaceVariants(t *testing.T) {
 	}
 }
 
-func TestSevenPorts(t *testing.T) {
+func TestPorts(t *testing.T) {
 	want := map[string]reflect.Type{
 		"LLM":               reflect.TypeFor[ports.LLM](),
 		"Approver":          reflect.TypeFor[ports.Approver](),
@@ -39,6 +39,11 @@ func TestSevenPorts(t *testing.T) {
 		"Secrets":           reflect.TypeFor[ports.Secrets](),
 		"Config":            reflect.TypeFor[ports.Config](),
 		"Notifier":          reflect.TypeFor[ports.Notifier](),
+		"Questioner":        reflect.TypeFor[ports.Questioner](),
+		"UsageLedger":       reflect.TypeFor[ports.UsageLedger](),
+		"WebSearch":         reflect.TypeFor[ports.WebSearch](),
+		"MemoryStore":       reflect.TypeFor[ports.MemoryStore](),
+		"ToolRunHistory":    reflect.TypeFor[ports.ToolRunHistory](),
 	}
 	for name, typ := range want {
 		if typ.Kind() != reflect.Interface || typ.NumMethod() == 0 {

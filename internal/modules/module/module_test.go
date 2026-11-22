@@ -84,3 +84,15 @@ func TestEachModuleMustDeclareSchema(t *testing.T) {
 		}
 	}
 }
+
+func TestSecretRef(t *testing.T) {
+	for pointer, want := range map[string]ports.SecretRef{
+		"/api_key":         "module/websearch/api_key",
+		"api_key":          "module/websearch/api_key",
+		"/account/api_key": "module/websearch/account.api_key",
+	} {
+		if got := module.SecretRef("websearch", pointer); got != want {
+			t.Errorf("SecretRef(websearch, %q) = %q, want %q", pointer, got, want)
+		}
+	}
+}

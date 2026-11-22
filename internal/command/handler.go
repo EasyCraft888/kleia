@@ -36,6 +36,7 @@ func (s Spec) ToolSpec() ports.ToolSpec {
 
 // Impact indique si un outil modifie quelque chose hors de la conversation.
 // La valeur zéro est invalide : un outil doit déclarer explicitement son impact.
+// A request that leaves the machine (a web search) is a SideEffect.
 type Impact int
 
 // Impacts possibles.
@@ -67,11 +68,16 @@ func (e Effects) valid() bool {
 	return (e.Impact == ReadOnly || e.Impact == SideEffect) && (e.Output == Trusted || e.Output == Untrusted)
 }
 
-// Output est la sortie d'un handler. Il ne contient aucun marquage de
-// fiabilité : c'est la Command qui marque le résultat.
+// Output est la sortie d'un handler. C'est la Command qui marque le résultat
+// non fiable, à partir des effets déclarés.
 type Output struct {
 	Text string          // contenu renvoyé au modèle
 	Data json.RawMessage // données structurées pour la vue, facultatives
+	// External lets a handler raise the untrusted mark for this one result,
+	// when only the content tells (a downloaded file read by a tool
+	// declared Trusted). It can only raise the mark, never lower it: an
+	// Untrusted declaration always marks the result (ADR 0012).
+	External bool
 }
 
 // ErrInvalidArgs lets a handler refuse arguments the schema cannot describe

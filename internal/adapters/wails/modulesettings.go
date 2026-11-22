@@ -41,11 +41,6 @@ func (s *SettingsService) manifests() []module.Manifest {
 	return s.modules.Manifests()
 }
 
-// secretRef is the keychain reference of a module's secret field.
-func secretRef(id, pointer string) ports.SecretRef {
-	return ports.SecretRef("module/" + id + "/" + strings.ReplaceAll(strings.Trim(pointer, "/"), "/", "."))
-}
-
 type mod struct{ m module.Manifest }
 
 func (x mod) Manifest() module.Manifest { return x.m }
@@ -81,7 +76,7 @@ func (s *SettingsService) Modules(ctx context.Context) []ModuleView {
 			}
 			stored := false
 			if s.secrets != nil {
-				if val, err := s.secrets.Get(ctx, secretRef(man.ID, p)); err == nil && val != "" {
+				if val, err := s.secrets.Get(ctx, module.SecretRef(man.ID, p)); err == nil && val != "" {
 					stored = true
 				}
 			}
@@ -167,7 +162,7 @@ func (s *SettingsService) SaveModuleConfig(ctx context.Context, id string, confi
 			}
 		}
 		if s.secrets != nil {
-			if stored, err := s.secrets.Get(ctx, secretRef(id, p)); err == nil && stored != "" {
+			if stored, err := s.secrets.Get(ctx, module.SecretRef(id, p)); err == nil && stored != "" {
 				pointerSet(values, p, stored)
 				continue
 			}
@@ -189,7 +184,7 @@ func (s *SettingsService) SaveModuleConfig(ctx context.Context, id string, confi
 		if s.secrets == nil {
 			return fail(errcode.New(errcode.SettingsKeychainUnavailable))
 		}
-		if err := s.secrets.Set(ctx, secretRef(id, p), v); err != nil {
+		if err := s.secrets.Set(ctx, module.SecretRef(id, p), v); err != nil {
 			return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 		}
 	}

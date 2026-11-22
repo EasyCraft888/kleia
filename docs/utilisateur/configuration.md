@@ -67,6 +67,29 @@ allowed_folders: [~/Documents]
 Kleia ne lit et n'écrit que dans ces dossiers. Certaines zones sensibles du
 système restent interdites quoi que dise le fichier.
 
+The assistant can search these folders, by file name or by content, read
+text files in them, create files, move or rename files and folders, and
+delete files and empty folders. A change of the allowed folders applies at
+once, even in a conversation already open. A path outside them, or in
+Kleia's own folders (configuration, data, plugins, journal), is refused, also
+through `..`, `~` or a shortcut (symbolic link) pointing elsewhere; the
+assistant is told why. It cannot change, move or delete a folder that
+contains Kleia's own folders, nor an allowed folder itself. With no allowed
+folder, it cannot read or change any file.
+
+The assistant never replaces an existing file unless it explicitly asks to
+overwrite it, and a move never replaces anything. A file is either fully
+written or left as it was. A deletion is permanent (the files do not go to
+the trash), and a folder that is not empty is not deleted.
+
+By default, creating and moving files run without asking you, and deleting
+waits for your approval in the [validation dialog](validation.md#the-validation-dialog),
+which lists every file and folder that would disappear. A
+[rule](#regles-de-validation) of yours changes this: a rule on `files.delete`,
+or on `files.*`, replaces the default (with `files.*` set to `auto`, deleting
+no longer asks). In a conversation with external content, every change asks
+for your approval.
+
 ## Budget
 
 ```yaml
@@ -118,11 +141,14 @@ permissions change; every change is saved to the file and applies at once.
   everything asks for validation whatever the rule.
 - **Allowed folders**, **Notifications**, **Budget**: the same settings as
   in the file below.
+- **MCP servers**: the MCP servers that give the assistant more tools,
+  their status and their tools; see [MCP servers](mcp.md).
 - **Modules and plugins**: one page per module or plugin, generated from
   what the module declares: a row per setting with its type ("number ·
   days", "secret · keychain"…). Mistakes are shown under the field as you
   type, and again if the save is refused. A secret is saved to the system
-  keychain, never to the file; **Replace** changes it.
+  keychain, never to the file; **Replace** changes it. The **Memory** page
+  also lists the memories Kleia saved, to delete them (see [Memory](memory.md)).
 
 ## Interface language
 

@@ -37,6 +37,14 @@ type Manifest struct {
 	EnabledByDefault bool
 }
 
+// SecretRef is the keychain reference of a module's secret field, at this
+// JSON pointer of its configuration: module/<id>/<field>, nested fields
+// joined by dots. The settings save the field there and the module reads it
+// from there; the reference is persisted in keychains, so it never changes.
+func SecretRef(id, pointer string) ports.SecretRef {
+	return ports.SecretRef("module/" + id + "/" + strings.ReplaceAll(strings.Trim(pointer, "/"), "/", "."))
+}
+
 // Module est un module intégré.
 type Module interface {
 	Manifest() Manifest

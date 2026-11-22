@@ -19,6 +19,13 @@ vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/costservi
   Summary: () => (costs.summary === undefined ? new Promise(() => undefined) : Promise.resolve(costs.summary)),
 }))
 
+// Web search history (E9-5): the WebSearchService binding answers with the
+// searches a scenario sets, none otherwise.
+const webSearch = vi.hoisted((): { entries: unknown[] } => ({ entries: [] }))
+vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/websearchservice', () => ({
+  History: () => Promise.resolve({ enabled: true, entries: webSearch.entries }),
+}))
+
 const feature = await loadFeature('./shell.feature')
 
 const sidebar = () => screen.getByRole('navigation', { name: 'Sidebar' })
@@ -39,6 +46,7 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
   })
   AfterEachScenario(() => {
     costs.summary = undefined
+    webSearch.entries = []
     vi.restoreAllMocks()
     document.documentElement.classList.remove('dark')
   })
@@ -219,5 +227,40 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
       const panel = screen.getByRole('complementary', { name: title })
       expect(await within(panel).findByText(heading)).toBeVisible()
     })
+  })
+  Scenario('the Web search module opens the search history in the side panel', ({ Given, And, When, Then }) => {
+    Given(
+      "Kleia's web search history holds the search {string} of the conversation {string}",
+      (_ctx, query: string, title: string) => {
+        webSearch.entries = [
+          {
+            conversationId: 'trip-lyon',
+            conversationTitle: title,
+            callId: 'call-1',
+            query,
+            at: '2026-11-21T09:00:00Z',
+            data: { results: [] },
+          },
+        ]
+      },
+    )
+    And('the application has started', () => {
+      renderInLocale(<App />, 'en')
+    })
+    When('I open the module {string} from the sidebar', async (_ctx, name: string) => {
+      await user.click(within(sidebar()).getByRole('button', { name }))
+    })
+    Then(
+      'the side panel {string} lists the search {string} of the conversation {string}',
+      async (_ctx, title: string, query: string, conversation: string) => {
+        const panel = within(screen.getByRole('complementary', { name: title }))
+        const item = (await panel.findByText(query)).closest('li')
+        expect(item).not.toBeNull()
+        if (item !== null) {
+          const entry = within(item)
+          expect(entry.queryByRole('link', { name: conversation }) ?? entry.getByRole('button', { name: conversation })).toBeVisible()
+        }
+      },
+    )
   })
 })
