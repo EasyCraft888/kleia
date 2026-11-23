@@ -17,7 +17,7 @@ type Gate func() error
 // (nil), it is always open.
 func LockGate(lock ports.Lock) Gate {
 	return func() error {
-		if lock != nil && lock.State().Decision == ports.LockLocked {
+		if lock != nil && lock.Locked() {
 			return errcode.New(errcode.LockLocked)
 		}
 		return nil

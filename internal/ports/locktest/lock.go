@@ -146,6 +146,13 @@ func (l *Lock) State() ports.LockState {
 	return l.state
 }
 
+// Locked reports whether the decision is locked; it records no call.
+func (l *Lock) Locked() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.state.Decision == ports.LockLocked
+}
+
 // Decline moves an undecided or open lock to open.
 func (l *Lock) Decline(context.Context) error {
 	return l.choose(Call{Method: MethodDecline}, ports.LockOpen)

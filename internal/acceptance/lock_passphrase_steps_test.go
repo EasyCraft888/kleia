@@ -52,7 +52,10 @@ type lockPassphraseWorld struct {
 	keychain *keychaintest.Keychain
 	// system is the keychain of the operating system, when the scenario
 	// starts Kleia on it; nil: the double.
-	system      ports.Keychain
+	system ports.Keychain
+	// platform is the authenticator of this machine, set by the platform
+	// steps (E21-4).
+	platform    ports.PlatformAuthenticator
 	lock        ports.Lock
 	now         time.Time
 	lastFailure time.Time
@@ -89,8 +92,9 @@ func (w *lockPassphraseWorld) start(ctx context.Context) error {
 			s.Lock.Declined = declined
 			return config.Save(s)
 		},
-		Now:  func() time.Time { return w.now },
-		Rand: rand.Reader,
+		Now:      func() time.Time { return w.now },
+		Rand:     rand.Reader,
+		Platform: w.platform,
 	})
 	return nil
 }

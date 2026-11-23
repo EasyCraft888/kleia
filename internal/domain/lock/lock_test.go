@@ -24,6 +24,7 @@ type fixture struct {
 	declined bool
 	saveErr  error
 	now      time.Time
+	platform ports.PlatformAuthenticator
 	l        *Lock
 }
 
@@ -45,8 +46,9 @@ func (f *fixture) start() {
 			f.declined = d
 			return nil
 		},
-		Now:  func() time.Time { return f.now },
-		Rand: rand.Reader,
+		Now:      func() time.Time { return f.now },
+		Rand:     rand.Reader,
+		Platform: f.platform,
 	}, cheap)
 }
 
@@ -306,16 +308,4 @@ func TestLockNowCancelsTheTurn(t *testing.T) {
 	if err := f.l.LockNow(ctx); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func TestNoPlatformFactorYet(t *testing.T) {
-	ctx := context.Background()
-	f := newFixture(t)
-	wantCode(t, f.l.BeginPlatform(ctx, creds(pass)), errcode.LockNotEnabled)
-	_ = f.l.SetPassphrase(ctx, pass)
-	wantCode(t, f.l.BeginPlatform(ctx, creds(pass)), errcode.LockLocked)
-	_ = f.l.Unlock(ctx, creds(pass))
-	wantCode(t, f.l.BeginPlatform(ctx, creds(pass)), errcode.LockFactorUnavailable)
-	_, err := f.l.ConfirmPlatform(ctx, "unlock")
-	wantCode(t, err, errcode.LockFactorUnavailable)
 }

@@ -96,8 +96,12 @@ type TOTPEnrollment struct {
 // lock.locked, lock.already_enabled or lock.not_enrolled and changes nothing.
 // No tool is registered for it: only the window reaches it.
 type Lock interface {
-	// State returns the current state.
+	// State returns the current state; Platform is read from the operating
+	// system on each call.
 	State() LockState
+	// Locked reports whether the app is locked, without asking the operating
+	// system anything: the gate reads it on every bound call and event.
+	Locked() bool
 	// Decline records that the owner leaves this Kleia unlocked.
 	Decline(ctx context.Context) error
 	// SetPassphrase sets the first passphrase and locks the app.

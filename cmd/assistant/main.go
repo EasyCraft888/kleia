@@ -22,6 +22,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/memstore"
 	"github.com/easycraft/kleia/internal/adapters/notesfs"
+	"github.com/easycraft/kleia/internal/adapters/platformauth"
 	"github.com/easycraft/kleia/internal/adapters/procsup"
 	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
@@ -102,6 +103,9 @@ func run() error {
 	// The local lock (ADR 0042): the verifier in the system keychain only,
 	// the decline in the settings. A verifier, or a keychain that does not
 	// answer, starts Kleia locked; the window is gated until it unlocks.
+	// The platform authenticator (Touch ID, Windows Hello) attaches its
+	// dialog to the main window, created below.
+	var desktop *wails.Desktop
 	appLock := lock.New(lock.Deps{
 		Keychain: keyring.NewKeychain(),
 		Declined: func() bool { return config.Current().Lock.Declined },
@@ -110,6 +114,12 @@ func run() error {
 			s.Lock.Declined = declined
 			return config.Save(s)
 		},
+		Platform: platformauth.New(func() uintptr {
+			if desktop == nil {
+				return 0
+			}
+			return desktop.WindowHandle()
+		}),
 	})
 
 	if err := os.MkdirAll(filepath.Dir(dirs.Database), 0o700); err != nil {
@@ -144,12 +154,14 @@ func run() error {
 	}()
 	var attachments *attachment.Keeper // built once the history router exists
 
-	desktop, err := wails.NewDesktop(kleia.Frontend, wails.DesktopOptions{
+	desktop, err = wails.NewDesktop(kleia.Frontend, wails.DesktopOptions{
 		Logger: slog.Default(),
 		Lock:   appLock,
 		// The WebView reads attachment bytes only through this handler, by id.
 		Attachments: wails.AttachmentHandler(blobs),
 		OnShutdown: func() {
+			// A Touch ID or Windows Hello prompt in flight is dismissed.
+			appLock.Close()
 			if attachments != nil {
 				if err := attachments.Discard(context.WithoutCancel(ctx)); err != nil {
 					log.Printf("attachments: %v", err)

@@ -287,6 +287,12 @@ func (d *Desktop) newTray() *application.SystemTray {
 	return tray
 }
 
+// WindowHandle is the native handle of the main window (the HWND on
+// Windows, the NSWindow on macOS); 0 before the window exists.
+func (d *Desktop) WindowHandle() uintptr {
+	return uintptr(d.window.NativeWindow())
+}
+
 // ToggleWindow shows the main window if it is hidden, and hides it otherwise.
 func (d *Desktop) ToggleWindow() {
 	if d.window.IsVisible() {

@@ -126,6 +126,23 @@ func (s *LockService) ConfirmTOTP(ctx context.Context, code string) ([]string, e
 	return codes, nil
 }
 
+// BeginPlatform checks the credentials and starts an enrollment of the
+// platform authenticator.
+func (s *LockService) BeginPlatform(ctx context.Context, current LockCredentialsView) error {
+	return fail(s.lock.BeginPlatform(ctx, current.credentials()))
+}
+
+// ConfirmPlatform shows the operating-system prompt with reason, the
+// localized text the owner reads, enrolls the platform authenticator once
+// confirmed, and returns the recovery codes, shown once.
+func (s *LockService) ConfirmPlatform(ctx context.Context, reason string) ([]string, error) {
+	codes, err := s.lock.ConfirmPlatform(ctx, reason)
+	if err != nil {
+		return nil, fail(err)
+	}
+	return codes, nil
+}
+
 // ClearFactor checks the credentials and removes the second factor.
 func (s *LockService) ClearFactor(ctx context.Context, current LockCredentialsView) error {
 	return fail(s.lock.ClearFactor(ctx, current.credentials()))

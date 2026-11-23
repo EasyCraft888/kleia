@@ -15,7 +15,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"runtime"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -43,6 +42,9 @@ type Deps struct {
 	Now func() time.Time
 	// Rand is the source of the salts; nil: crypto/rand.
 	Rand io.Reader
+	// Platform is the authenticator of this operating system (E21-4); nil:
+	// none.
+	Platform ports.PlatformAuthenticator
 }
 
 // The phases the lock holds in memory.
@@ -68,6 +70,11 @@ type Lock struct {
 	// lastStep is the last TOTP step accepted, in memory only, so that a
 	// code is never accepted twice; guarded by op.
 	lastStep int64
+	// gen counts the calls that took op; a prompt whose gen moved while op
+	// was released has its answer voided. Guarded by op.
+	gen uint64
+	// inflight cancels the platform prompt shown, if any; guarded by op.
+	inflight context.CancelFunc
 }
 
 // New reads the keychain once and returns the lock: locked when a verifier
@@ -111,14 +118,37 @@ func (l *Lock) SetCanceller(cancel func()) {
 	l.cancel.Store(&cancel)
 }
 
-// State returns the current state. No platform authenticator exists yet
-// (E21-4).
+// State returns the current state; the platform authenticator is read from
+// the operating system, never stored.
 func (l *Lock) State() ports.LockState {
 	factor := ports.LockFactorNone
 	if l.phase.Load() != phaseNone {
 		factor = *l.factorNow.Load()
 	}
-	return ports.LockState{Decision: l.decision(), Factor: factor, Platform: ports.PlatformNone}
+	return ports.LockState{Decision: l.decision(), Factor: factor, Platform: l.platformMethod(context.Background())}
+}
+
+// Locked reports whether the app is locked, without waiting.
+func (l *Lock) Locked() bool {
+	return l.phase.Load() == phaseLocked
+}
+
+// acquire takes op for a call, and cancels the platform prompt in flight:
+// any call to the lock while a prompt is shown (LockNow, a new prompt,
+// Close…) cancels it and voids its answer.
+func (l *Lock) acquire() {
+	l.op.Lock()
+	l.gen++
+	if l.inflight != nil {
+		l.inflight()
+		l.inflight = nil
+	}
+}
+
+// Close cancels the platform prompt in flight, at shutdown.
+func (l *Lock) Close() {
+	l.acquire()
+	l.op.Unlock()
 }
 
 func (l *Lock) decision() ports.LockDecision {
@@ -136,7 +166,7 @@ func (l *Lock) decision() ports.LockDecision {
 
 // Decline remembers that the owner leaves this Kleia unlocked.
 func (l *Lock) Decline(context.Context) error {
-	l.op.Lock()
+	l.acquire()
 	defer l.op.Unlock()
 	if err := l.choosing(); err != nil {
 		return err
@@ -146,7 +176,7 @@ func (l *Lock) Decline(context.Context) error {
 
 // SetPassphrase stores the verifier of the first passphrase and locks.
 func (l *Lock) SetPassphrase(ctx context.Context, passphrase string) error {
-	l.op.Lock()
+	l.acquire()
 	defer l.op.Unlock()
 	if err := l.choosing(); err != nil {
 		return err
@@ -172,7 +202,7 @@ func (l *Lock) SetPassphrase(ctx context.Context, passphrase string) error {
 // Unlock checks the passphrase, then the factor, of a locked lock; an
 // unlocked one stays so.
 func (l *Lock) Unlock(ctx context.Context, creds ports.LockCredentials) error {
-	l.op.Lock()
+	l.acquire()
 	defer l.op.Unlock()
 	switch l.phase.Load() {
 	case phaseNone:
@@ -190,7 +220,7 @@ func (l *Lock) Unlock(ctx context.Context, creds ports.LockCredentials) error {
 // LockNow locks, drops a pending enrollment, then cancels the turn in
 // progress.
 func (l *Lock) LockNow(context.Context) error {
-	l.op.Lock()
+	l.acquire()
 	if l.phase.Load() == phaseNone {
 		l.op.Unlock()
 		return refuse(errcode.LockNotEnabled)
@@ -206,7 +236,7 @@ func (l *Lock) LockNow(context.Context) error {
 
 // ChangePassphrase replaces the passphrase of an unlocked lock.
 func (l *Lock) ChangePassphrase(ctx context.Context, current ports.LockCredentials, next string) error {
-	l.op.Lock()
+	l.acquire()
 	defer l.op.Unlock()
 	if err := l.unlocked(); err != nil {
 		return err
@@ -225,7 +255,7 @@ func (l *Lock) ChangePassphrase(ctx context.Context, current ports.LockCredentia
 // factor, the verifier and the attempts are deleted, so that a crash in
 // between leaves a lock, never secrets without one.
 func (l *Lock) Disable(ctx context.Context, current ports.LockCredentials) error {
-	l.op.Lock()
+	l.acquire()
 	defer l.op.Unlock()
 	if err := l.unlocked(); err != nil {
 		return err
@@ -250,30 +280,6 @@ func (l *Lock) Disable(ctx context.Context, current ports.LockCredentials) error
 		}
 	}
 	return nil
-}
-
-// BeginPlatform is refused: no platform authenticator yet (E21-4).
-func (l *Lock) BeginPlatform(context.Context, ports.LockCredentials) error {
-	return l.factor(ports.LockFactorPlatform)
-}
-
-// ConfirmPlatform is refused: no platform authenticator yet (E21-4).
-func (l *Lock) ConfirmPlatform(context.Context, string) ([]string, error) {
-	return nil, l.factor(ports.LockFactorPlatform)
-}
-
-// factor refuses the enrollment of a factor this build does not offer.
-func (l *Lock) factor(method ports.LockFactor) error {
-	if err := l.enabledUnlocked(); err != nil {
-		return err
-	}
-	return refuse(errcode.LockFactorUnavailable, "os", runtime.GOOS, "method", string(method))
-}
-
-func (l *Lock) enabledUnlocked() error {
-	l.op.Lock()
-	defer l.op.Unlock()
-	return l.unlocked()
 }
 
 // choosing allows the one-time choice: before a passphrase is set only.
@@ -326,9 +332,10 @@ func (l *Lock) store(ctx context.Context, passphrase string) error {
 }
 
 // checkCredentials is the one credential check of Unlock,
-// ChangePassphrase, Disable, ClearFactor and BeginTOTP: the backoff first,
-// then the passphrase against the verifier, then the enrolled factor (a
-// recovery code is consumed before the check succeeds). A failure is
+// ChangePassphrase, Disable, ClearFactor, BeginTOTP and BeginPlatform: the
+// backoff first, then the passphrase against the verifier, then the
+// enrolled factor (a recovery code is consumed before the check succeeds;
+// the platform prompt is shown with op released, see prompt). A failure is
 // recorded before it is returned; a success resets the attempts. The caller
 // holds op, so that the check and its record are one step.
 func (l *Lock) checkCredentials(ctx context.Context, creds ports.LockCredentials) error {

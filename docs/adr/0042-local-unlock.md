@@ -93,7 +93,7 @@ E21 amend it in place; it is accepted in the epic's last commit.
   Windows**. Linux reports none (`Platform = none`) and offers TOTP only;
   enrolling the platform there fails with `lock.factor_unavailable{os,
   method}`. Biometrics never replace the passphrase: they are the second
-  step after it.
+  step after it. See [Platform authenticator](#platform-authenticator).
 - Enrolling either factor shows **ten recovery codes, once**. Each is stored
   only as a hash, works once, and satisfies the second factor whichever it
   is. Using the last one does not remove the factor.
@@ -136,6 +136,69 @@ E21 amend it in place; it is accepted in the epic's last commit.
 - Re-enrolling issues ten new codes; regenerating them without
   re-enrolling is not offered.
 
+### Platform authenticator
+
+E21-4. `ports.PlatformAuthenticator` (standard library only) is the
+operating system's authenticator: `Method(ctx) PlatformMethod`,
+`DomainState(ctx) []byte` and `Prompt(ctx, reason) error`, with the
+sentinel `ports.ErrPlatformDeclined` for a cancel by the owner, a failed
+match or a lockout. `lock.Deps.Platform` holds it; nil means none.
+
+- **Policy per OS.** macOS: Touch ID through LocalAuthentication,
+  `LAPolicyDeviceOwnerAuthenticationWithBiometrics`, **biometrics only**,
+  no password fallback (`localizedFallbackTitle = ""`). A Mac without
+  Touch ID set up reports `none`. Windows: Windows Hello through
+  `UserConsentVerifier`, **as Windows offers it, PIN included** (restricting
+  it to biometrics would need WinBio, out of scope). Linux: none.
+- **Read from the OS every time, never stored.** `State().Platform` and
+  every check ask `Method` again. An authenticator that is gone is never
+  skipped: the factor stays enrolled and only a recovery code satisfies it.
+- **Bound to the finger set (macOS).** The record keeps Touch ID's
+  `evaluatedPolicyDomainState`, read right after the confirming prompt. A
+  check first compares it with the current one: a change (a finger added
+  or removed) makes the factor unavailable until a recovery code unlocks
+  and the owner enrolls again. Windows exposes no such state (nil).
+- **Enrollment** (`BeginPlatform`, then `ConfirmPlatform(reason)`):
+  `BeginPlatform` is refused with `lock.factor_unavailable{os, method:
+  platform}` when the method is `none`, then checks the credentials like
+  `BeginTOTP`. `ConfirmPlatform` needs one confirmed prompt, then writes
+  `{"method":"platform","domain_state":"<base64>","recovery":[…]}` in one
+  put, in place of any previous factor (a TOTP secret and its codes are
+  destroyed), and returns ten new recovery codes. A declined prompt there
+  is `lock.factor_wrong`, not counted, and keeps the enrollment pending.
+- **Unlock order**: the backoff, the passphrase, then a recovery code if
+  one is given; otherwise, for a platform answer, `lock.factor_unavailable
+  {os, method: platform}` when the method is `none` or the finger set
+  changed, **not counted** in the backoff and with no prompt shown; then
+  the prompt. A declined prompt is `lock.factor_wrong` and shares the
+  backoff; a prompt cancelled by Kleia or the system (a context done,
+  `LAErrorAppCancel`, `LAErrorSystemCancel`, an operation cancelled) is
+  `cancelled`, not counted. Any other failure of the OS is `internal`.
+- **The reason** is the localized text the window passes
+  (`FactorAnswer.Reason`, `ConfirmPlatform(reason)`): trimmed, from 1 to
+  200 characters of valid UTF-8 with no NUL, `internal` otherwise (an empty
+  reason aborts the process on macOS).
+- **No mutex during a prompt.** The lock releases its mutex while the
+  prompt is shown and takes it back after; any call that takes the mutex
+  meanwhile (`LockNow`, a new prompt, `Close` at shutdown, any other call)
+  cancels the prompt in flight and voids its answer (`cancelled`). The
+  backoff record read before the prompt is therefore still current after
+  it.
+- **The gate does not ask the OS.** `ports.Lock.Locked()` reports the
+  lock without waiting; `wails.LockGate` reads it on every bound call and
+  event, never `State`, which asks the OS for the method.
+- **Adapters** (`internal/adapters/platformauth`): `prompt_darwin.go`
+  (`darwin && cgo`, LocalAuthentication and Foundation, the prompt waits
+  on a semaphore off the main queue, `[LAContext invalidate]` when the
+  context is done); `prompt_windows.go` (pure Go, go-ole, `CGO_ENABLED=0`:
+  `IUserConsentVerifierInterop.RequestVerificationForWindowAsync` with
+  Kleia's HWND, on a locked OS thread in the multithreaded apartment,
+  `IAsyncInfo.Cancel` when the context is done, `CheckAvailabilityAsync`
+  bounded to 2 s); `prompt_other.go` (none, `Prompt` →
+  `lock.factor_unavailable`). The mappings of the OS answers are portable
+  and tested on every OS. Scenarios use `ports/platformauthtest`, a
+  scripted double that never prompts.
+
 ### Changing the factor
 
 - `BeginTOTP` (and `BeginPlatform`) takes the passphrase **and the current
@@ -159,8 +222,9 @@ E21 amend it in place; it is accepted in the epic's last commit.
   passphrase, then the factor when one is enrolled. There is no half-unlocked
   state. A factor code never stands in for the passphrase.
 - **One check** (E21-3): the backoff, then the passphrase, then the factor
-  (a TOTP code, or a recovery code consumed on success), then the backoff
-  record. Unlock and every credential change go through it.
+  (a TOTP code, a recovery code consumed on success, or a confirmed
+  platform prompt), then the backoff record. Unlock and every credential
+  change go through it.
 - **Every credential change** (`ChangePassphrase`, `Disable`, `ClearFactor`,
   `BeginTOTP`, `BeginPlatform`, the first enrollment included) is made while
   unlocked and takes the same `LockCredentials`: the passphrase and the
@@ -203,9 +267,12 @@ approval or question ends with the turn's context.
   refuses every `lock/` ref:
   - `lock/passphrase`: the Argon2id verifier (PHC string);
   - `lock/factor`: one JSON record for the second factor, its kind, its
-    secret (the TOTP seed, or the platform enrollment) and the hashes of the
-    unused recovery codes:
-    `{"method":"totp","secret":"<base32>","recovery":["<hex sha256>",…]}`.
+    secret (the TOTP seed) or Touch ID's finger set (the platform; no
+    secret, no biometric template) and the hashes of the unused recovery
+    codes:
+    `{"method":"totp","secret":"<base32>","recovery":["<hex sha256>",…]}`,
+    `{"method":"platform","domain_state":"<base64>","recovery":[…]}`
+    (`domain_state` omitted on Windows).
     No record means no factor. Every enrollment, switch, use of a recovery
     code and clear is one write of the whole record. A record that does not
     parse accepts no factor answer (fail closed: the owner deletes it by
@@ -222,7 +289,8 @@ codes `lock.*` of `internal/errcode`:
 
 | Method | Purpose |
 | --- | --- |
-| `State() LockState` | `{Decision, Factor, Platform}`; the platform authenticator is available when `Platform != none` |
+| `State() LockState` | `{Decision, Factor, Platform}`; the platform authenticator is available when `Platform != none`, read from the OS on each call |
+| `Locked() bool` | whether the app is locked, without asking the OS; read by the gate |
 | `Decline(ctx)` | leave this Kleia unlocked |
 | `SetPassphrase(ctx, p)` | first passphrase, locks the app |
 | `Unlock(ctx, creds)` | passphrase and factor, in one call |
@@ -256,14 +324,15 @@ nothing.
 | `lock.passphrase_too_short` | `min` | passphrase under 8 characters |
 | `lock.passphrase_wrong` | | wrong passphrase |
 | `lock.factor_wrong` | | wrong TOTP, recovery code or platform answer |
-| `lock.factor_unavailable` | `os`, `method` | no platform authenticator on this OS |
+| `lock.factor_unavailable` | `os`, `method` | no platform authenticator on this OS, or the enrolled one gone or its finger set changed |
 | `lock.locked` | | call refused while locked (the gate, the table) |
 | `lock.not_enrolled` | `method` | nothing enrolled or pending for that factor |
 | `lock.backoff` | `wait_ms` | attempt inside the delay |
 | `lock.not_enabled` | | call that needs a passphrase, before one is set |
 | `lock.already_enabled` | | decline or first passphrase while unlocked |
 
-A keychain failure reuses `settings.keychain_unavailable`.
+A keychain failure reuses `settings.keychain_unavailable`; a platform prompt
+cancelled by Kleia or the system reuses `cancelled`.
 
 ## Limits
 
@@ -277,6 +346,12 @@ A keychain failure reuses `settings.keychain_unavailable`.
   readable anyway.
 - Step-up re-authentication before a sensitive operation is not part of this
   record.
+- Touch ID's `evaluatedPolicyDomainState` is deprecated from macOS 15 and
+  may change across a major macOS upgrade without any finger changing: the
+  factor then reads as changed, and the owner unlocks with a recovery code
+  and enrolls again.
+- Windows Hello accepts the Windows PIN: on Windows the second factor is
+  "something the OS user knows or is", not biometrics only.
 
 ## Consequences
 

@@ -20,12 +20,12 @@ flowchart LR
 
   subgraph core["Core"]
     domain["internal/domain<br/>agent · conversation · policy · summary<br/>attachment · lock"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · Incognito<br/>Lock · Keychain"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · Incognito<br/>Lock · Keychain · PlatformAuthenticator"]
     security["internal/command · internal/registry<br/>security core"]
   end
 
   subgraph impl["Implementations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docextract"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docextract · platformauth"]
     modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
@@ -1428,7 +1428,9 @@ encrypted, and background work keeps running while locked.
   JSON tags. `LockDecision` is `undecided`, `open`, `locked` or `unlocked`;
   `LockFactor` is `none`, `totp` or `platform`; `PlatformMethod` is `none`,
   `touch_id` or `windows_hello`, and the platform authenticator is available
-  when it is not `none`.
+  when it is not `none` (asked of the operating system on each call).
+  `Locked()` reports whether the app is locked without asking the
+  operating system anything: the gate reads it.
 - `Decline` and `SetPassphrase` make the one-time choice; `Unlock` takes
   `LockCredentials{Passphrase, Factor FactorAnswer}` in one call, the factor
   answered as `FactorAnswer{Kind, Code, Reason}` (`Kind` is `""`, `totp`,
@@ -1467,6 +1469,8 @@ settings hold only the decline. No tool is registered for the lock.
   go-keyring alone, with no environment fallback, and refuses every ref
   outside `lock/`; `keyring.Store` refuses every `lock/` ref.
   `ports/keychaintest` is the in-memory double, with `Fail(err)`.
+- `lock.Deps.Platform` is the platform authenticator (E21-4); nil means
+  none.
 - `lock.New` reads `lock/passphrase` once and never fails: a verifier, or a
   keychain that does not answer, starts it locked. The state is held in
   memory and read without waiting, so the gate never waits for a hash; the
@@ -1480,9 +1484,7 @@ settings hold only the decline. No tool is registered for the lock.
   constant-time compare), then the enrolled factor. A failure is recorded
   before `lock.passphrase_wrong` or `lock.factor_wrong` is returned, a
   success deletes the record. A keychain error is
-  `settings.keychain_unavailable`. The platform factor comes with E21-4:
-  until then `BeginPlatform` and `ConfirmPlatform` answer
-  `lock.factor_unavailable`.
+  `settings.keychain_unavailable`.
 - `SetCanceller(session.Manager.CancelAll)` is wired by `cmd/assistant`:
   `LockNow` locks, then cancels every running turn.
 
@@ -1514,15 +1516,61 @@ library alone:
 - `State().Factor` is the method of the record last read or written:
   `lock.New` reads it at launch when a verifier is there.
 
+### The platform authenticator
+
+The platform factor (E21-4) asks the operating system through
+`ports.PlatformAuthenticator` (`Method(ctx)`, `DomainState(ctx)`,
+`Prompt(ctx, reason)`, the sentinel `ports.ErrPlatformDeclined`):
+
+- `internal/domain/lock/platform.go`: `BeginPlatform` is refused with
+  `lock.factor_unavailable{os, method: platform}` when the method is
+  `none`, then checks the credentials; `ConfirmPlatform(reason)` needs one
+  confirmed prompt and writes
+  `{"method":"platform","domain_state":"<base64>","recovery":[…]}` in one
+  put (no secret; `domain_state` is Touch ID's finger set read after the
+  prompt, absent on Windows), replacing a TOTP factor. At a check, a
+  platform answer is refused as `lock.factor_unavailable` with no prompt
+  and no backoff when the method is `none` or the finger set changed; a
+  declined prompt is `lock.factor_wrong` and counts; a cancelled one is
+  `cancelled` and does not. The reason is trimmed and must hold 1 to 200
+  characters (`internal` otherwise).
+- **Cancellation rule.** The lock releases its mutex while a prompt is
+  shown (`prompt`), so `State` and `LockNow` never wait for the owner.
+  Every call that takes the mutex (`acquire`) counts a generation and
+  cancels the prompt in flight; a prompt whose generation moved has its
+  answer voided (`cancelled`). `LockNow`, a new prompt and `Lock.Close`
+  (wired to the application's shutdown) therefore dismiss it.
+- `internal/adapters/platformauth` implements the port.
+  `platformauth.go` is portable: the context checks and the mappings of
+  the OS answers (`fromLAError`, `fromConsentResult`, `fromAvailability`,
+  `fromAsyncStatus`), and the WinRT parameterized interface id
+  (`pinterfaceID`, UUID v5), tested on every OS. `prompt_darwin.go`
+  (`darwin && cgo`) calls LocalAuthentication with
+  `LAPolicyDeviceOwnerAuthenticationWithBiometrics`, no fallback, waits on
+  a semaphore off the main queue and invalidates the `LAContext` when the
+  context is done. `prompt_windows.go` (pure Go over go-ole, since Windows
+  builds with `CGO_ENABLED=0`) calls
+  `IUserConsentVerifierInterop.RequestVerificationForWindowAsync` with the
+  main window's HWND on its own locked OS thread in the multithreaded
+  apartment, polls `IAsyncInfo` and cancels it when the context is done;
+  `CheckAvailabilityAsync` is bounded to 2 s. `prompt_other.go` offers
+  none. `cmd/assistant` passes `Desktop.WindowHandle`
+  (`WebviewWindow.NativeWindow()`).
+- `ports/platformauthtest.Fake{Offered, FingerSet, Results}` is the
+  scripted double of the scenarios: it never prompts, answers each prompt
+  with the next result and records every reason (`Reasons()`).
+
 `wails.LockService` (`State`, `Language`, `Decline`, `SetPassphrase`,
 `Unlock`, `LockNow`, `ChangePassphrase`, `Disable`, `BeginTOTP`,
-`ConfirmTOTP`, `ClearFactor`) is the only bound service that answers while
-locked; `State` returns `LockStateView{decision, factor, platform}`,
-`BeginTOTP` returns `TOTPEnrollmentView{secret, uri}`, `ConfirmTOTP` the
-recovery codes, and `Language` the same override as
-`PreferencesService.Language`, for the unlock screen.
+`ConfirmTOTP`, `BeginPlatform`, `ConfirmPlatform`, `ClearFactor`) is the
+only bound service that answers while locked; `State` returns
+`LockStateView{decision, factor, platform}`, `BeginTOTP` returns
+`TOTPEnrollmentView{secret, uri}`, `ConfirmTOTP` and
+`ConfirmPlatform(reason)` the recovery codes, and `Language` the same
+override as `PreferencesService.Language`, for the unlock screen.
 
-`wails.Services.Bound()` gates every other service with `wails.LockGate`:
+`wails.Services.Bound()` gates every other service with `wails.LockGate`,
+which reads `Lock.Locked()`:
 each embeds `gated`, and each of its exported methods starts with
 `s.closed()`, which returns `lock.locked` while locked. Every bound method
 therefore returns an error (`IncognitoService.State`, `ChatService.Cancel`

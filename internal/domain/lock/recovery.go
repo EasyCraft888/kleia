@@ -46,6 +46,19 @@ func newRecoveryCodes(r io.Reader) ([]string, error) {
 	return codes, nil
 }
 
+// newHashedRecovery draws ten codes and returns them with their hashes.
+func newHashedRecovery(r io.Reader) (codes, hashes []string, err error) {
+	codes, err = newRecoveryCodes(r)
+	if err != nil {
+		return nil, nil, err
+	}
+	hashes = make([]string, len(codes))
+	for i, c := range codes {
+		hashes[i] = hashRecovery(c)
+	}
+	return codes, hashes, nil
+}
+
 // normalizeRecovery is the form a code is hashed in: uppercase Crockford,
 // no dash nor space, O read as 0, I and L read as 1.
 func normalizeRecovery(code string) string {

@@ -145,6 +145,9 @@ func (w *lockTOTPWorld) answer(factor string) (ports.FactorAnswer, error) {
 		code, err := firstRecovery()
 		return ports.FactorAnswer{Kind: ports.FactorRecovery, Code: strings.ToLower(strings.Replace(code, "-", " ", 1))}, err
 	}
+	if answer, ok := platformAnswer(factor); ok {
+		return answer, nil
+	}
 	return ports.FactorAnswer{}, fmt.Errorf("unknown second-factor answer %q", factor)
 }
 

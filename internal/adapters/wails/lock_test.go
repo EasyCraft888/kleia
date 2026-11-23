@@ -106,6 +106,37 @@ func TestLockServiceEnrollsTOTP(t *testing.T) {
 	}
 }
 
+func TestLockServiceEnrollsThePlatform(t *testing.T) {
+	ctx := context.Background()
+	l := locktest.New()
+	l.Set(ports.LockState{Decision: ports.LockUnlocked, Platform: ports.PlatformTouchID})
+	l.SetRecoveryCodes([]string{"AAAAA-AAAAA"})
+	svc := wails.NewLockService(l, yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml")))
+	creds := wails.LockCredentialsView{Passphrase: "correct horse battery"}
+	if err := svc.BeginPlatform(ctx, creds); err != nil {
+		t.Fatal(err)
+	}
+	codes, err := svc.ConfirmPlatform(ctx, "Use Touch ID to enroll it in Kleia")
+	if err != nil || len(codes) != 1 {
+		t.Fatalf("confirm: %v %v", codes, err)
+	}
+	if got := svc.State(); got.Factor != "platform" || got.Platform != "touch_id" {
+		t.Errorf("state %+v", got)
+	}
+	calls := l.Calls()
+	if confirm := calls[1]; confirm.Method != locktest.MethodConfirmPlatform || confirm.Reason != "Use Touch ID to enroll it in Kleia" {
+		t.Errorf("confirm call %+v", confirm)
+	}
+	l.Set(ports.LockState{Decision: ports.LockUnlocked})
+	err = svc.BeginPlatform(ctx, creds)
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.LockFactorUnavailable {
+		t.Errorf("begin without a platform authenticator: %v", err)
+	}
+	if _, err := svc.ConfirmPlatform(ctx, "x"); err == nil {
+		t.Error("confirm without a platform authenticator: no error")
+	}
+}
+
 func TestLockGate(t *testing.T) {
 	if err := wails.LockGate(nil)(); err != nil {
 		t.Errorf("no lock: %v", err)

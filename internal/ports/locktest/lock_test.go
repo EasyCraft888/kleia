@@ -202,3 +202,17 @@ func TestSetDropsAPendingEnrollment(t *testing.T) {
 	_, err := l.ConfirmTOTP(ctx, "123456")
 	_ = expectCode(t, err, errcode.LockNotEnrolled)
 }
+
+func TestLockedReadsTheDecisionWithoutRecordingACall(t *testing.T) {
+	l := locktest.New()
+	if l.Locked() {
+		t.Error("an undecided fake is locked")
+	}
+	l.Set(ports.LockState{Decision: ports.LockLocked})
+	if !l.Locked() {
+		t.Error("a locked fake is not locked")
+	}
+	if calls := l.Calls(); len(calls) != 0 {
+		t.Errorf("Locked recorded %+v", calls)
+	}
+}
