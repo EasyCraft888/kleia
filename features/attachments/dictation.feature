@@ -57,3 +57,8 @@ Feature: Dictation
     When the user dictates the recording and the interface cancels the call once it runs
     Then the dictation fails with the code "cancelled" and the parameters ""
     And nothing of the dictation is stored
+
+  Scenario: the interface learns the transcription is unavailable before anything is recorded
+    Given the transcription runtime is unavailable
+    When the interface asks what the speech model needs
+    Then it is told the transcription is unavailable, with nothing to download

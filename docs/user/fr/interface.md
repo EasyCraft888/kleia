@@ -311,7 +311,9 @@ utilise, la zone de saisie le dit. La première fois que vous dictez, le modèle
 vocal peut ne pas encore être sur votre ordinateur : au lieu d'enregistrer, la
 zone de saisie propose **Télécharger le modèle vocal**, avec sa taille, puis
 affiche la progression du téléchargement ; une fois terminé, cliquez de nouveau
-sur **Dicter** (voir [Transcription](configuration.md#transcription)).
+sur **Dicter** (voir [Transcription](configuration.md#transcription)). Si la
+transcription locale ne peut pas fonctionner sur votre ordinateur, la zone de
+saisie le dit dès que vous cliquez sur **Dicter**, et rien n'est enregistré.
 
 ## Notifications
 

@@ -38,7 +38,7 @@ func TestMissingModelThenDownload(t *testing.T) {
 	f.MissModel(ports.ModelMissingError{ModelSize: "small", Size: 10, Source: "https://x"})
 	_, err := f.Transcribe(context.Background(), ports.TranscribeRequest{}, nil)
 	var miss *ports.ModelMissingError
-	if !errors.As(err, &miss) || miss.Size != 10 || f.Missing() == nil {
+	if m, merr := f.Missing(); !errors.As(err, &miss) || miss.Size != 10 || m == nil || merr != nil {
 		t.Fatalf("%v", err)
 	}
 	f.FailDownload(errors.New("down"))
@@ -47,7 +47,7 @@ func TestMissingModelThenDownload(t *testing.T) {
 	}
 	f.FailDownload(nil)
 	var last int
-	if err := f.Download(context.Background(), func(p int) { last = p }); err != nil || last != 100 || f.Downloads() != 1 || f.Missing() != nil {
+	if err := f.Download(context.Background(), func(p int) { last = p }); err != nil || last != 100 || f.Downloads() != 1 || missing(t, &f) != nil {
 		t.Errorf("%v %d", err, last)
 	}
 	if _, err := f.Transcribe(context.Background(), ports.TranscribeRequest{}, nil); err != nil {
@@ -78,5 +78,23 @@ func TestBlockedTranscriptionCanBeCancelled(t *testing.T) {
 	close(block)
 	if _, err := f.Transcribe(context.Background(), ports.TranscribeRequest{}, nil); err != nil {
 		t.Error(err)
+	}
+}
+
+func missing(t *testing.T, f *transcribertest.Fake) *ports.ModelMissingError {
+	t.Helper()
+	m, err := f.Missing()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestUnavailableFailsMissing(t *testing.T) {
+	var f transcribertest.Fake
+	f.MissModel(ports.ModelMissingError{ModelSize: "small", Size: 10})
+	f.Unavailable(ports.ErrTranscriberUnavailable)
+	if m, err := f.Missing(); m != nil || !errors.Is(err, ports.ErrTranscriberUnavailable) {
+		t.Errorf("%+v, %v", m, err)
 	}
 }

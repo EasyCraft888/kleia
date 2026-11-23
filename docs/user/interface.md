@@ -278,7 +278,9 @@ holds, the composer says so. The first time you dictate, the speech model
 may not be on your computer yet: instead of recording, the composer offers
 **Download the speech model**, with its size, then shows the progress of
 the download; once it is done, click **Dictate** again (see
-[Transcription](configuration.md#transcription)).
+[Transcription](configuration.md#transcription)). If local transcription
+can't run on your computer, the composer says so as soon as you click
+**Dictate**, and nothing is recorded.
 
 ## Notifications
 

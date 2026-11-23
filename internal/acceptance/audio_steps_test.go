@@ -16,6 +16,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/domain/session"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/transcribertest"
 )
@@ -99,7 +100,9 @@ type audioWorld struct {
 
 	models *wails.SpeechModelService
 	need   *speechNeed
-	err    error
+	// needErr is what asking what the speech model needs failed with.
+	needErr error
+	err     error
 }
 
 func (a *audioWorld) listen(name string, data any) {
@@ -304,7 +307,9 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		a.fake.MissModel(ports.ModelMissingError{ModelSize: size, Size: total, Source: source})
 	})
 	step(sc, `^the transcription runtime is unavailable$`, func() {
-		a.fake.Fail(fmt.Errorf("no runtime for this target: %w", ports.ErrTranscriberUnavailable))
+		err := fmt.Errorf("no runtime for this target: %w", ports.ErrTranscriberUnavailable)
+		a.fake.Fail(err)
+		a.fake.Unavailable(err)
 	})
 	step(sc, `^the transcriber cannot read the audio of the file$`, func() {
 		a.fake.Fail(fmt.Errorf("decoder exited 1: %w", ports.ErrAudioUnreadable))
@@ -529,7 +534,19 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 	// The speech model.
 	step(sc, `^the interface asks what the speech model needs$`, func() error {
 		a.need = nil
-		return wire(speech().Missing(), &a.need)
+		need, err := speech().Missing()
+		a.needErr = err
+		return wire(need, &a.need)
+	})
+	step(sc, `^it is told the transcription is unavailable, with nothing to download$`, func() error {
+		c, ok := errcode.As(a.needErr)
+		if !ok || c.Code != errcode.TranscriptionUnavailable {
+			return fmt.Errorf("asked what the speech model needs: %w, want transcription.unavailable", a.needErr)
+		}
+		if a.need != nil {
+			return fmt.Errorf("offered %+v", *a.need)
+		}
+		return nil
 	})
 	step(sc, `^it is offered the speech model "([^"]+)", of (\d+) bytes, from "([^"]+)"$`, func(size string, total int64, source string) error {
 		want := speechNeed{ModelSize: size, Size: total, Source: source}
@@ -580,7 +597,11 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 	})
 	step(sc, `^the interface is told the speech model needs nothing more$`, func() error {
 		var need *speechNeed
-		if err := wire(speech().Missing(), &need); err != nil {
+		got, err := speech().Missing()
+		if err != nil {
+			return err
+		}
+		if err := wire(got, &need); err != nil {
 			return err
 		}
 		if need != nil {

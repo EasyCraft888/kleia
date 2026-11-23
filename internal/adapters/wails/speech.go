@@ -48,17 +48,21 @@ func NewSpeechModelService(models ports.TranscriptionModels, emit func(name stri
 	return &SpeechModelService{models: models, emit: emit}
 }
 
-// Missing returns what the speech model needs; nil when it is in place (or
-// cannot be offered: the transcription is then unavailable).
-func (s *SpeechModelService) Missing() *SpeechModelNeed {
+// Missing returns what the speech model needs; nil when it is in place. It
+// fails with transcription.unavailable when the transcription cannot run on
+// this computer, so the dictation says so before recording anything.
+func (s *SpeechModelService) Missing() (*SpeechModelNeed, error) {
 	if s.models == nil {
-		return nil
+		return nil, fail(errcode.New(errcode.TranscriptionUnavailable))
 	}
-	m := s.models.Missing()
+	m, err := s.models.Missing()
+	if err != nil {
+		return nil, fail(errcode.Wrap(errcode.TranscriptionUnavailable, err))
+	}
 	if m == nil {
-		return nil
+		return nil, nil
 	}
-	return &SpeechModelNeed{ModelSize: m.ModelSize, Size: m.Size, Source: m.Source}
+	return &SpeechModelNeed{ModelSize: m.ModelSize, Size: m.Size, Source: m.Source}, nil
 }
 
 // Download starts the download the user asked for and returns at once: its

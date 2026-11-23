@@ -3,6 +3,7 @@ package wails_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -55,12 +56,12 @@ func TestTheSpeechModelIsOfferedThenDownloaded(t *testing.T) {
 	fake := &transcribertest.Fake{}
 	rec := &speechEvents{name: wails.SpeechModelEvent}
 	svc := wails.NewSpeechModelService(fake, rec.emit)
-	if svc.Missing() != nil {
-		t.Error("an installed model is offered")
+	if need, err := svc.Missing(); need != nil || err != nil {
+		t.Errorf("an installed model: %+v, %v", need, err)
 	}
 	fake.MissModel(ports.ModelMissingError{ModelSize: "small", Size: 488636416, Source: "https://x"})
-	if need := svc.Missing(); need == nil || *need != (wails.SpeechModelNeed{ModelSize: "small", Size: 488636416, Source: "https://x"}) {
-		t.Fatalf("need %+v", need)
+	if need, err := svc.Missing(); err != nil || need == nil || *need != (wails.SpeechModelNeed{ModelSize: "small", Size: 488636416, Source: "https://x"}) {
+		t.Fatalf("need %+v, %v", need, err)
 	}
 	if svc.CancelDownload() {
 		t.Error("nothing to cancel")
@@ -68,7 +69,7 @@ func TestTheSpeechModelIsOfferedThenDownloaded(t *testing.T) {
 	if err := svc.Download(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := rec.ended(t); len(got) != 3 || got[2].State != wails.TranscriptionDone || fake.Downloads() != 1 || svc.Missing() != nil {
+	if got := rec.ended(t); len(got) != 3 || got[2].State != wails.TranscriptionDone || fake.Downloads() != 1 || stillMissing(svc) {
 		t.Errorf("events %+v, %d downloads", got, fake.Downloads())
 	}
 }
@@ -88,8 +89,23 @@ func TestAFailedDownloadIsCoded(t *testing.T) {
 	if code, _ := sentCodeParams(t, wails.NewSpeechModelService(nil, nil).Download(context.Background())); code != "transcription.unavailable" {
 		t.Errorf("no models: %s", code)
 	}
-	if wails.NewSpeechModelService(nil, nil).Missing() != nil {
-		t.Error("no models, no offer")
+	need, err := wails.NewSpeechModelService(nil, nil).Missing()
+	if code, _ := sentCodeParams(t, err); need != nil || code != "transcription.unavailable" {
+		t.Errorf("no models: %+v, %s", need, code)
+	}
+}
+
+func stillMissing(svc *wails.SpeechModelService) bool {
+	need, err := svc.Missing()
+	return need != nil || err != nil
+}
+
+func TestAnUnavailableTranscriptionIsCodedBeforeAnyRecording(t *testing.T) {
+	fake := &transcribertest.Fake{}
+	fake.Unavailable(fmt.Errorf("%w: no runtime for plan9_amd64", ports.ErrTranscriberUnavailable))
+	need, err := wails.NewSpeechModelService(fake, nil).Missing()
+	if code, _ := sentCodeParams(t, err); need != nil || code != "transcription.unavailable" {
+		t.Errorf("%+v, %s", need, code)
 	}
 }
 
@@ -102,8 +118,8 @@ func (s slowModels) Download(ctx context.Context, _ func(int)) error {
 	return ctx.Err()
 }
 
-func (slowModels) Missing() *ports.ModelMissingError {
-	return &ports.ModelMissingError{ModelSize: "small"}
+func (slowModels) Missing() (*ports.ModelMissingError, error) {
+	return &ports.ModelMissingError{ModelSize: "small"}, nil
 }
 
 func TestOneDownloadAtATimeCanBeCancelled(t *testing.T) {

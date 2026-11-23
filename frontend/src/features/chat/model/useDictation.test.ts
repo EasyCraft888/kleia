@@ -179,6 +179,8 @@ describe('useDictation', () => {
     await settle()
     expect(result.current.message).toEqual({ kind: 'error', error: { code: 'transcription.unavailable', params: {} } })
     expect(result.current.state.step).toBe('idle')
+    // The microphone is never opened: nothing is recorded.
+    expect(api.opened).toBe(0)
   })
 
   it('drops a recording opened after it was cancelled, and stops nothing it does not hold', async () => {

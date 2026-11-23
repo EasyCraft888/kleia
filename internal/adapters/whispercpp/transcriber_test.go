@@ -112,20 +112,21 @@ func TestMissingModelIsTypedAndNothingIsDownloaded(t *testing.T) {
 	if got := r.requested(); len(got) != 0 {
 		t.Errorf("downloaded %v", got)
 	}
-	if got := tr.Missing(); got == nil || got.Size != miss.Size {
-		t.Errorf("Missing %v", got)
+	if got, err := tr.Missing(); err != nil || got == nil || got.Size != miss.Size {
+		t.Errorf("Missing %v, %v", got, err)
 	}
 	// Once the runtime is in place, the model alone is left.
 	if err := tr.EnsureRuntime(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := tr.Missing(); got == nil || got.Size != int64(len(r.model)) {
-		t.Errorf("Missing %+v once the runtime is installed", got)
+	if got, err := tr.Missing(); err != nil || got == nil || got.Size != int64(len(r.model)) {
+		t.Errorf("Missing %+v, %v once the runtime is installed", got, err)
 	}
-	// Without a runtime for the target, the model is not offered.
+	// Without a runtime for the target, the model is not offered: the
+	// transcription is unavailable.
 	r.releases = nil
-	if got := r.transcriber().Missing(); got != nil {
-		t.Errorf("Missing %+v without a runtime", got)
+	if got, err := r.transcriber().Missing(); got != nil || !errors.Is(err, ports.ErrTranscriberUnavailable) {
+		t.Errorf("Missing %+v, %v without a runtime", got, err)
 	}
 }
 
@@ -144,8 +145,8 @@ func TestDownloadReportsProgressThenTranscribingWorks(t *testing.T) {
 	if !slices.ContainsFunc(seen, func(p int) bool { return p > 0 && p < 100 }) {
 		t.Errorf("progress %v: nothing between 0 and 100 while the runtime downloads", seen)
 	}
-	if tr.Missing() != nil {
-		t.Error("the model is still missing")
+	if got, err := tr.Missing(); got != nil || err != nil {
+		t.Errorf("the model is still missing: %+v, %v", got, err)
 	}
 	data, err := os.ReadFile(filepath.Join(r.models, "ggml-small.bin"))
 	if err != nil || whispercpptest.Sum(data) != r.specs["small"].SHA256 {
@@ -174,15 +175,15 @@ func TestDownloadFailures(t *testing.T) {
 	if err := r.transcriber().Download(context.Background(), nil); !errors.Is(err, ports.ErrTranscriberUnavailable) {
 		t.Errorf("unpinned: %v", err)
 	}
-	if r.transcriber().Missing() != nil {
-		t.Error("an unpinned model is offered for download")
+	if got, err := r.transcriber().Missing(); got != nil || !errors.Is(err, ports.ErrTranscriberUnavailable) {
+		t.Errorf("an unpinned model: %+v, %v", got, err)
 	}
 	r.settings.ModelSize = "medium"
 	if err := r.transcriber().Download(context.Background(), nil); !errors.Is(err, ports.ErrTranscriberUnavailable) {
 		t.Errorf("unknown size: %v", err)
 	}
-	if r.transcriber().Missing() != nil {
-		t.Error("an unknown size is reported as a missing model")
+	if got, err := r.transcriber().Missing(); got != nil || !errors.Is(err, ports.ErrTranscriberUnavailable) {
+		t.Errorf("an unknown size: %+v, %v", got, err)
 	}
 }
 

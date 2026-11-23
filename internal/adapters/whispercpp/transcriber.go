@@ -110,17 +110,25 @@ func modelPinned(s embedmodel.Spec) bool {
 
 // Missing returns the model of the configured size when it is not
 // installed, with the size of everything Download fetches: the model and
-// the runtime archives not installed yet.
-func (t *Transcriber) Missing() *ports.ModelMissingError {
-	spec, ok := t.opts.ModelSpecs[t.size()]
-	if !ok || !modelPinned(spec) || t.models.Present(spec) {
-		return nil // an unknown or unpinned model is not missing: it is unavailable
+// the runtime archives not installed yet. An unknown or unpinned model, or
+// a target without a pinned runtime, is not missing: it is
+// ErrTranscriberUnavailable.
+func (t *Transcriber) Missing() (*ports.ModelMissingError, error) {
+	spec, err := t.modelSpec()
+	if err != nil {
+		return nil, err
+	}
+	if !modelPinned(spec) {
+		return nil, fmt.Errorf("%w: the model %q is not pinned", ports.ErrTranscriberUnavailable, t.size())
 	}
 	pending, ok := t.pendingRuntime()
 	if !ok {
-		return nil // no runtime for this target: unavailable, not missing
+		return nil, fmt.Errorf("%w: no runtime for %s", ports.ErrTranscriberUnavailable, t.target)
 	}
-	return &ports.ModelMissingError{ModelSize: t.size(), Size: spec.Size + pending, Source: spec.URL}
+	if t.models.Present(spec) {
+		return nil, nil
+	}
+	return &ports.ModelMissingError{ModelSize: t.size(), Size: spec.Size + pending, Source: spec.URL}, nil
 }
 
 // pendingRuntime is the size of the runtime archives not installed yet;
@@ -279,10 +287,11 @@ func (t *Transcriber) Transcribe(ctx context.Context, req ports.TranscribeReques
 	if err != nil {
 		return ports.Transcript{}, err
 	}
-	if !modelPinned(spec) {
-		return ports.Transcript{}, fmt.Errorf("%w: the model %q is not pinned", ports.ErrTranscriberUnavailable, t.size())
-	}
-	if miss := t.Missing(); miss != nil {
+	miss, err := t.Missing()
+	switch {
+	case err != nil:
+		return ports.Transcript{}, err
+	case miss != nil:
 		return ports.Transcript{}, miss
 	}
 	whisper, ffmpeg, err := t.runtime(ctx, nil)

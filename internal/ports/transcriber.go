@@ -29,8 +29,9 @@ type TranscriptionModels interface {
 	// model is in place.
 	Download(ctx context.Context, progress func(percent int)) error
 	// Missing returns the model the configured size needs, or nil when it
-	// is installed.
-	Missing() *ModelMissingError
+	// is installed. It fails with ErrTranscriberUnavailable when no model
+	// can be offered: the transcription cannot run here at all.
+	Missing() (*ModelMissingError, error)
 }
 
 // TranscribeRequest is a file to transcribe.

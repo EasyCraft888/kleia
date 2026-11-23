@@ -18,6 +18,7 @@ type Fake struct {
 	transcript  *ports.Transcript
 	err         error
 	missing     *ports.ModelMissingError
+	unavailable error
 	downloadErr error
 	requests    []ports.TranscribeRequest
 	downloads   int
@@ -56,6 +57,14 @@ func (f *Fake) MissModel(m ports.ModelMissingError) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.missing = &m
+}
+
+// Unavailable makes Missing fail with err: the transcription cannot run
+// here at all.
+func (f *Fake) Unavailable(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.unavailable = err
 }
 
 // FailDownload makes the next Download fail with err.
@@ -132,11 +141,15 @@ func (f *Fake) Download(ctx context.Context, progress func(int)) error {
 	return nil
 }
 
-// Missing returns the model still to download, or nil.
-func (f *Fake) Missing() *ports.ModelMissingError {
+// Missing returns the model still to download, or nil; the error set by
+// Unavailable, if any.
+func (f *Fake) Missing() (*ports.ModelMissingError, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.missing
+	if f.unavailable != nil {
+		return nil, f.unavailable
+	}
+	return f.missing, nil
 }
 
 var (
