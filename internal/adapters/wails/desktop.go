@@ -342,17 +342,26 @@ type windowDrops struct {
 }
 
 func (w windowDrops) OnFilesDropped(listen func(FileDrop)) {
+	deliver := gatedDrops(w.gate, listen)
 	w.window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
-		if w.gate != nil && w.gate() != nil {
-			return
-		}
 		ctx := e.Context()
 		drop := FileDrop{Paths: ctx.DroppedFiles()}
 		if target := ctx.DropTargetDetails(); target != nil {
 			drop.Target = target.Attributes[DropTargetAttribute]
 		}
-		listen(drop)
+		deliver(drop)
 	})
+}
+
+// gatedDrops hands a drop to listen only while gate is open (ADR 0042): a
+// file dropped while Kleia is locked is ignored. A nil gate is always open.
+func gatedDrops(gate Gate, listen func(FileDrop)) func(FileDrop) {
+	return func(drop FileDrop) {
+		if gate != nil && gate() != nil {
+			return
+		}
+		listen(drop)
+	}
 }
 
 // FileOpener returns the system's default application, through Wails
