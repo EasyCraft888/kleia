@@ -75,7 +75,7 @@ func TestFirstAcquireStartsTheProcessAndTheSecondDoesNot(t *testing.T) {
 		t.Fatalf("%d starts, want 1", len(starts))
 	}
 	// The paths are the ones the user saved, not constants of the composition.
-	if starts[0].Executable != executable || starts[0].ModelPath != modelPath || !strings.HasPrefix(starts[0].ScratchDir, scratch) {
+	if starts[0].Executable != executable || starts[0].ModelPath != modelPath || starts[0].ScratchDir != filepath.Join(scratch, "local") {
 		t.Errorf("spec %+v", starts[0])
 	}
 }

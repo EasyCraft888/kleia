@@ -120,7 +120,7 @@ func TestInvocationAppendsWhatKleiaSets(t *testing.T) {
 	if got := lastValue(args, "--model"); got != spec.ModelPath {
 		t.Errorf("--model = %q in %v", got, args)
 	}
-	if got := lastValue(args, "--host"); got != "/data/sandbox/run1/listen.sock" {
+	if got := lastValue(args, "--host"); got != filepath.Join(spec.ScratchDir, "listen.sock") {
 		t.Errorf("--host = %q in %v", got, args)
 	}
 	if got := lastValue(args, "-ngl"); got != "0" {
@@ -142,7 +142,7 @@ func TestInvocationCannotBeOverriddenByArgs(t *testing.T) {
 	}
 	args := sandbox.Args(spec)
 	for flag, want := range map[string]string{
-		"--host":  "/data/sandbox/run1/listen.sock",
+		"--host":  filepath.Join(spec.ScratchDir, "listen.sock"),
 		"--model": "/models/w.gguf",
 		"-ngl":    "0",
 	} {
