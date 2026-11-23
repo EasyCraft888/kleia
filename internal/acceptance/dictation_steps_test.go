@@ -183,7 +183,7 @@ func dictationSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 			defer close(done)
 			d.text, d.err = svc.Transcribe(call, d.recording)
 		}()
-		deadline := time.Now().Add(10 * time.Second)
+		deadline := time.Now().Add(settleLimit)
 		for len(fake.Requests()) == asked {
 			if time.Now().After(deadline) {
 				return errors.New("the transcription never ran")
@@ -194,7 +194,7 @@ func dictationSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		select {
 		case <-done:
 			return nil
-		case <-time.After(10 * time.Second):
+		case <-time.After(settleLimit):
 			return errors.New("the dictation did not stop")
 		}
 	})

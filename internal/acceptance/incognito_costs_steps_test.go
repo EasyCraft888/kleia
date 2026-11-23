@@ -104,7 +104,7 @@ func (w *incCostWorld) send(ctx context.Context, in, out int) error {
 	select {
 	case err := <-done:
 		return err
-	case <-time.After(2 * time.Second):
+	case <-time.After(settleLimit):
 		return errors.New("the request did not end")
 	}
 }
