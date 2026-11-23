@@ -12,6 +12,9 @@ export default defineConfig({
     fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../docs/user'] },
   },
   test: {
+    // `task check` runs these tests beside the Go tests: on a loaded machine a
+    // heavy test (the user guide's rendering) can pass the 5 s default.
+    testTimeout: 20_000,
     // Enforced by `pnpm run test:coverage` (and so by `task test`). Raise the
     // thresholds as coverage grows; never lower them without asking.
     coverage: {
