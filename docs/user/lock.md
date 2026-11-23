@@ -88,6 +88,10 @@ the factor in place, so choose **Remove the second factor** first (it asks
 for the passphrase and, since the prompt fails, another recovery code), then
 **Set up Touch ID** again.
 
+After too many failed fingerprints, macOS locks Touch ID until you type your
+Mac account password: until then Kleia sees no Touch ID, and only a recovery
+code satisfies the factor.
+
 ## Recovery codes
 
 Setting up a second factor shows **ten recovery codes, once**. Save them
@@ -116,3 +120,13 @@ the first question again only if it was never left unlocked; otherwise, turn
 the lock on again in **Settings › Lock**. Your data is untouched. The same
 applies if you lose both your second factor and your recovery codes: setting
 a new passphrase removes the old factor.
+
+## Damaged second factor entry
+
+If the second factor entry in the keychain can no longer be read (service
+`Kleia`, name `lock/factor`), Kleia refuses every second factor and every
+recovery code, while the unlock form asks for the passphrase alone: the
+right passphrase is still refused, and nothing in Kleia gets past it. Delete
+that entry in your system's keychain, then unlock with the passphrase alone.
+The passphrase still protects Kleia; set up the second factor again in
+**Settings › Lock**.

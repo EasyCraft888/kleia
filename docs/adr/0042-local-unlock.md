@@ -170,7 +170,10 @@ match or a lockout. `lock.Deps.Platform` holds it; nil means none.
   one is given; otherwise, for a platform answer, `lock.factor_unavailable
   {os, method: platform}` when the method is `none` or the finger set
   changed, **not counted** in the backoff and with no prompt shown; then
-  the prompt. A declined prompt is `lock.factor_wrong` and shares the
+  the prompt. After a Touch ID lockout (`LAErrorBiometryLockout`, -8, too
+  many failed matches), the method reads as `none` until the macOS account
+  password resets biometry: until then only a recovery code satisfies the
+  factor. A declined prompt is `lock.factor_wrong` and shares the
   backoff; a prompt cancelled by Kleia or the system (a context done,
   `LAErrorAppCancel`, `LAErrorSystemCancel`, an operation cancelled) is
   `cancelled`, not counted. Any other failure of the OS is `internal`.
@@ -276,7 +279,11 @@ approval or question ends with the turn's context.
     No record means no factor. Every enrollment, switch, use of a recovery
     code and clear is one write of the whole record. A record that does not
     parse accepts no factor answer (fail closed: the owner deletes it by
-    hand);
+    hand). Every factor check then refuses, counted as a wrong factor,
+    while `State` reports factor `none`: the unlock screen asks for no
+    factor, and nothing inside the app gets past it. The way out is to
+    delete `lock/factor` in the OS keychain; the passphrase still protects
+    Kleia;
   - `lock/attempts`: the backoff counter.
 - The settings hold only the decline. A keychain failure is reported with
   `settings.keychain_unavailable`; **a keychain error at launch starts the
@@ -344,6 +351,9 @@ cancelled by Kleia or the system reuses `cancelled`.
   one-time question). There is no fail-closed lockout for a missing
   verifier: it would only lock the owner out of an app whose data stays
   readable anyway.
+- An unreadable `lock/factor` record locks the owner out from inside the
+  app (see Storage): no factor answer is accepted while the unlock screen
+  asks for none. Recovery is manual, by deleting the keychain entry.
 - Step-up re-authentication before a sensitive operation is not part of this
   record.
 - Touch ID's `evaluatedPolicyDomainState` is deprecated from macOS 15 and

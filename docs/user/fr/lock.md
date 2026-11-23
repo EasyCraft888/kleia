@@ -99,6 +99,10 @@ d’abord **Supprimer le second facteur** (il demande la phrase secrète et,
 puisque la confirmation échoue, un autre code de secours), puis
 **Configurer Touch ID** à nouveau.
 
+Après trop d’empreintes refusées, macOS bloque Touch ID jusqu’à ce que vous
+saisissiez le mot de passe de votre compte Mac : d’ici là, Kleia ne voit pas
+Touch ID, et seul un code de secours satisfait le facteur.
+
 ## Codes de secours
 
 La configuration d’un second facteur affiche **dix codes de secours, une
@@ -131,3 +135,14 @@ nouveau le verrou dans **Réglages › Verrou**. Vos données ne sont pas
 touchées. Il en va de même si vous perdez à la fois votre second facteur et
 vos codes de secours : définir une nouvelle phrase secrète supprime l’ancien
 facteur.
+
+## Entrée du second facteur endommagée
+
+Si l’entrée du second facteur dans le trousseau ne peut plus être lue
+(service `Kleia`, nom `lock/factor`), Kleia refuse tout second facteur et
+tout code de secours, alors que le formulaire de déverrouillage ne demande
+que la phrase secrète : la bonne phrase secrète est quand même refusée, et
+rien dans Kleia ne permet de passer. Supprimez cette entrée dans le trousseau
+de votre système, puis déverrouillez avec la phrase secrète seule. La phrase
+secrète protège toujours Kleia ; configurez à nouveau le second facteur dans
+**Réglages › Verrou**.
