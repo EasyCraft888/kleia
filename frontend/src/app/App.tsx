@@ -18,6 +18,7 @@ import {
   IncognitoIndicator,
   useFollowCurrentConversation,
 } from "@/features/incognito";
+import { LockControl, LockSection } from "@/features/lock";
 import { ModelHeader } from "@/features/models";
 import {
   NotesPanel,
@@ -285,6 +286,7 @@ export function App() {
             }
             onNewConversation={newConversation}
             search={<ConversationSearch onOpen={setActiveId} />}
+            lock={<LockControl />}
             bell={
               <Notifications
                 onOpen={openNotification}
@@ -340,6 +342,7 @@ export function App() {
             key={settingsModule ?? ""}
             renderModuleExtra={renderModuleExtra}
             renderSkills={() => <SkillsSection />}
+            renderLock={() => <LockSection />}
             {...(settingsModule === undefined
               ? {}
               : { initialSection: "modules", initialModule: settingsModule })}

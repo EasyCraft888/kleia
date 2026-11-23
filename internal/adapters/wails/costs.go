@@ -75,6 +75,7 @@ type CostModel struct {
 
 // CostService gives the costs screen.
 type CostService struct {
+	gated
 	tracker       *cost.Tracker
 	conversations ports.ConversationStore
 	settings      func() ports.Settings
@@ -88,6 +89,9 @@ func NewCostService(tracker *cost.Tracker, conversations ports.ConversationStore
 // Summary returns the costs of a month written YYYY-MM ("": the current
 // month).
 func (s *CostService) Summary(ctx context.Context, month string) (CostSummary, error) {
+	if err := s.closed(); err != nil {
+		return CostSummary{}, err
+	}
 	var at time.Time
 	if month != "" {
 		var err error

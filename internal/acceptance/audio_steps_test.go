@@ -341,8 +341,8 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 	step(sc, `^the composer starts the transcription of "([^"]+)" and the user cancels it once it runs$`, func(ctx context.Context, name string) error {
 		w := world()
 		return a.transcribe(ctx, w, name, func() error {
-			w.chat.CancelTranscription(w.registered[name].ID, name)
-			return nil
+			_, err := w.chat.CancelTranscription(w.registered[name].ID, name)
+			return err
 		})
 	})
 	step(sc, `^the composer starts the transcription of "([^"]+)" and the user removes it from the composer once it runs$`, func(ctx context.Context, name string) error {
@@ -529,7 +529,7 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 	// The speech model.
 	step(sc, `^the interface asks what the speech model needs$`, func() error {
 		a.need = nil
-		return wire(speech().Missing(), &a.need)
+		return wire(noErr(speech().Missing()), &a.need)
 	})
 	step(sc, `^it is offered the speech model "([^"]+)", of (\d+) bytes, from "([^"]+)"$`, func(size string, total int64, source string) error {
 		want := speechNeed{ModelSize: size, Size: total, Source: source}
@@ -580,7 +580,7 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 	})
 	step(sc, `^the interface is told the speech model needs nothing more$`, func() error {
 		var need *speechNeed
-		if err := wire(speech().Missing(), &need); err != nil {
+		if err := wire(noErr(speech().Missing()), &need); err != nil {
 			return err
 		}
 		if need != nil {

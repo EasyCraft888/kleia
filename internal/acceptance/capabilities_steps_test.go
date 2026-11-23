@@ -312,7 +312,7 @@ func initCapabilities(sc *godog.ScenarioContext) {
 		if err := w.load(ctx); err != nil {
 			return err
 		}
-		w.listed = wails.NewModelService(w.manager, w.catalog, nil, func() ports.Settings { return w.settings }).List(ctx)
+		w.listed = noErr(wails.NewModelService(w.manager, w.catalog, nil, func() ports.Settings { return w.settings }).List(ctx))
 		return nil
 	})
 	step(sc, `^the model "([^"]+)" reads natively "([^"]*)"$`, func(model, kinds string) error {

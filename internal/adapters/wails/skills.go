@@ -35,6 +35,7 @@ type SkillView struct {
 // outside the agent loop, and are not journaled. Refusals are error codes
 // (skills.not_found, skills.invalid_name…).
 type SkillsService struct {
+	gated
 	store ports.SkillStore
 	deps  SkillsDeps
 
@@ -90,6 +91,9 @@ type SkillImport struct {
 // checks it, without writing anything. An invalid or oversized skill is
 // refused with its error code; a name already taken with skills.duplicate.
 func (s *SkillsService) Review(ctx context.Context) (SkillImport, error) {
+	if err := s.closed(); err != nil {
+		return SkillImport{}, err
+	}
 	if s.deps.Pick == nil || s.deps.Read == nil {
 		return SkillImport{}, fail(errcode.New(errcode.Internal))
 	}
@@ -131,6 +135,9 @@ func (s *SkillsService) Review(ctx context.Context) (SkillImport, error) {
 // Import adds the reviewed skill, disabled, with the imported origin, its
 // source and today's date. A token is used once.
 func (s *SkillsService) Import(ctx context.Context, token string) (SkillView, error) {
+	if err := s.closed(); err != nil {
+		return SkillView{}, err
+	}
 	s.mu.Lock()
 	p, ok := s.pending[token]
 	delete(s.pending, token)
@@ -148,10 +155,14 @@ func (s *SkillsService) Import(ctx context.Context, token string) (SkillView, er
 }
 
 // Discard drops a reviewed skill the user did not import.
-func (s *SkillsService) Discard(token string) {
+func (s *SkillsService) Discard(token string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	delete(s.pending, token)
 	s.mu.Unlock()
+	return nil
 }
 
 func newToken() string {
@@ -162,6 +173,9 @@ func newToken() string {
 
 // List returns every skill, by name.
 func (s *SkillsService) List(ctx context.Context) ([]SkillView, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	list, err := s.store.List(ctx)
 	if err != nil {
 		return nil, fail(err)
@@ -175,11 +189,17 @@ func (s *SkillsService) List(ctx context.Context) ([]SkillView, error) {
 
 // SetEnabled enables or disables a skill, from the next message.
 func (s *SkillsService) SetEnabled(ctx context.Context, name string, enabled bool) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	return fail(s.store.SetEnabled(ctx, name, enabled))
 }
 
 // Delete removes a skill for good.
 func (s *SkillsService) Delete(ctx context.Context, name string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	return fail(s.store.Delete(ctx, name))
 }
 
@@ -208,6 +228,9 @@ type SkillDraft struct {
 
 // Get returns a skill with its instructions and resources, for the editor.
 func (s *SkillsService) Get(ctx context.Context, name string) (SkillDetail, error) {
+	if err := s.closed(); err != nil {
+		return SkillDetail{}, err
+	}
 	sk, err := s.store.Get(ctx, name)
 	if err != nil {
 		return SkillDetail{}, fail(err)
@@ -225,6 +248,9 @@ func (s *SkillsService) Get(ctx context.Context, name string) (SkillDetail, erro
 // keys of its front matter. Refusals are the store's codes, whose
 // parameters name the field at fault.
 func (s *SkillsService) Save(ctx context.Context, original string, draft SkillDraft) (SkillView, error) {
+	if err := s.closed(); err != nil {
+		return SkillView{}, err
+	}
 	previous := ""
 	if original != "" {
 		sk, err := s.store.Get(ctx, original)

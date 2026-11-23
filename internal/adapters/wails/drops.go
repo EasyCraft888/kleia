@@ -123,6 +123,9 @@ func (s *ChatService) dropped(d FileDrop) {
 // target only filters where the user may drop. A drop is claimed once: a
 // handle claimed already, or unknown, gives no result.
 func (s *ChatService) AttachDropped(ctx context.Context, drop string, accepted []string) ([]AttachResult, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	paths := s.drops.take(drop)
 	if len(paths) == 0 {
 		return []AttachResult{}, nil

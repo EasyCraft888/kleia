@@ -27,6 +27,7 @@ type FilePreview struct {
 // module. It is a direct action of the user: read-only, through the same
 // folder rules as the module, nothing is sent to the model.
 type FilesService struct {
+	gated
 	deps files.Deps
 }
 
@@ -39,6 +40,9 @@ func NewFilesService(deps files.Deps) *FilesService {
 // code: files.no_folder, files.outside_folders, files.protected_zone,
 // files.not_found or files.not_text.
 func (s *FilesService) Preview(path string) (FilePreview, error) {
+	if err := s.closed(); err != nil {
+		return FilePreview{}, err
+	}
 	res, err := s.deps.Preview(path)
 	if err != nil {
 		return FilePreview{}, fail(previewError(err))

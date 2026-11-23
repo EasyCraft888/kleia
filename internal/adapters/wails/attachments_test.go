@@ -87,7 +87,7 @@ func TestAttachPaths(t *testing.T) {
 	_ = os.WriteFile(big, []byte(strings.Repeat("a", 65)), 0o600)
 	ctx := context.Background()
 
-	results, err := svc.AttachPaths(ctx, []string{notes, png}, nil)
+	results, err := wails.AttachPaths(svc, ctx, []string{notes, png}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestAttachPaths(t *testing.T) {
 		{big, "attachment.too_large", map[string]string{"name": "big.txt", "size": "65", "limit": "64"}},
 	} {
 		// The refused file is reported; the others are kept.
-		results, err := svc.AttachPaths(ctx, []string{notes, tc.path, png}, nil)
+		results, err := wails.AttachPaths(svc, ctx, []string{notes, tc.path, png}, nil)
 		if err != nil || len(results) != 3 || results[0].Attachment == nil || results[2].Attachment == nil {
 			t.Fatalf("%s: %+v, %v", tc.path, results, err)
 		}
@@ -130,7 +130,7 @@ func TestAttachPaths(t *testing.T) {
 		}
 	}
 	bare := wails.NewChatService(nil, nil, nil, nil, nil)
-	if code, _ := sentCodeParams(t, func() error { _, err := bare.AttachPaths(ctx, []string{notes}, nil); return err }()); code != "internal" {
+	if code, _ := sentCodeParams(t, func() error { _, err := wails.AttachPaths(bare, ctx, []string{notes}, nil); return err }()); code != "internal" {
 		t.Errorf("without registrar: %s", code)
 	}
 }
@@ -151,13 +151,13 @@ func TestAttachPathsChecksTheMessageFirst(t *testing.T) {
 	locked := write("locked.txt", 2, 0o000)
 	a, b, c := write("a.txt", 2, 0o600), write("b.txt", 6, 0o600), write("c.txt", 2, 0o600)
 	ctx := context.Background()
-	first, err := svc.AttachPaths(ctx, []string{a}, nil)
+	first, err := wails.AttachPaths(svc, ctx, []string{a}, nil)
 	if err != nil || first[0].Attachment == nil {
 		t.Fatalf("first: %+v, %v", first, err)
 	}
 	accepted := []string{first[0].Attachment.ID, "not-registered"}
 
-	results, err := svc.AttachPaths(ctx, []string{b, b, c, locked}, accepted)
+	results, err := wails.AttachPaths(svc, ctx, []string{b, b, c, locked}, accepted)
 	if err != nil || len(results) != 4 {
 		t.Fatalf("%+v, %v", results, err)
 	}
@@ -180,7 +180,7 @@ func TestAttachPathsChecksTheMessageFirst(t *testing.T) {
 		return // no Unix modes: locked.txt is readable there
 	}
 	// Within the limits, the same locked file is read, and refused.
-	results, err = svc.AttachPaths(ctx, []string{locked}, nil)
+	results, err = wails.AttachPaths(svc, ctx, []string{locked}, nil)
 	code, params := sentCodeParams(t, refusal(t, results, err))
 	if code != "attachment.unreadable" || params["name"] != "locked.txt" {
 		t.Errorf("a locked file within the limits: %s %v", code, params)
@@ -206,7 +206,7 @@ func TestAttachPathsRefusesWhatIsNotAFile(t *testing.T) {
 	}
 	done := make(chan outcome, 1)
 	go func() {
-		results, err := svc.AttachPaths(context.Background(), []string{fifo}, nil)
+		results, err := wails.AttachPaths(svc, context.Background(), []string{fifo}, nil)
 		done <- outcome{results, err}
 	}()
 	select {
@@ -234,7 +234,7 @@ func TestAttachPathsRefusesProtectedZones(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []string{config, link} {
-		results, err := svc.AttachPaths(context.Background(), []string{p}, nil)
+		results, err := wails.AttachPaths(svc, context.Background(), []string{p}, nil)
 		if code, params := sentCodeParams(t, refusal(t, results, err)); code != "files.protected_zone" || params["name"] != filepath.Base(p) {
 			t.Errorf("%s: %s %v", p, code, params)
 		}
@@ -322,14 +322,14 @@ func TestAttachBytesCountsTheAcceptedAttachments(t *testing.T) {
 // itself; a zero setting is the default.
 func TestAttachmentLimits(t *testing.T) {
 	svc, _ := chatWithAttachments(t, ports.AttachmentLimits{})
-	if got := svc.AttachmentLimits(); got != (wails.AttachmentLimitsView{PasteTextChars: 5000, MaxFileBytes: 32 << 20, MaxMessageBytes: 64 << 20, MaxAudioSeconds: 3600}) {
+	if got := noErr(svc.AttachmentLimits()); got != (wails.AttachmentLimitsView{PasteTextChars: 5000, MaxFileBytes: 32 << 20, MaxMessageBytes: 64 << 20, MaxAudioSeconds: 3600}) {
 		t.Errorf("default: %+v", got)
 	}
 	svc, _ = chatWithAttachments(t, ports.AttachmentLimits{PasteTextChars: 120, MaxFileBytes: 1 << 20, MaxAudioDuration: 2 * time.Minute})
-	if got := svc.AttachmentLimits(); got.PasteTextChars != 120 || got.MaxFileBytes != 1<<20 || got.MaxAudioSeconds != 120 {
+	if got := noErr(svc.AttachmentLimits()); got.PasteTextChars != 120 || got.MaxFileBytes != 1<<20 || got.MaxAudioSeconds != 120 {
 		t.Errorf("set: %+v", got)
 	}
-	if got := wails.NewChatService(nil, nil, nil, nil, nil).AttachmentLimits(); got.PasteTextChars != 5000 {
+	if got := noErr(wails.NewChatService(nil, nil, nil, nil, nil).AttachmentLimits()); got.PasteTextChars != 5000 {
 		t.Errorf("no settings: %+v", got)
 	}
 }
@@ -396,14 +396,14 @@ func TestAttachmentHandler(t *testing.T) {
 
 func TestAttachmentMiddleware(t *testing.T) {
 	assets := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("frontend")) })
-	h := wails.AssetMiddleware(wails.AttachmentHandler(failingBlobs{}))(assets)
+	h := wails.AssetMiddleware(wails.AttachmentHandler(failingBlobs{}), nil)(assets)
 	if rec := serve(h, http.MethodGet, "/index.html"); rec.Body.String() != "frontend" {
 		t.Errorf("assets: %q", rec.Body.String())
 	}
 	if rec := serve(h, http.MethodGet, wails.AttachmentRoute+"nope"); rec.Code != http.StatusNotFound {
 		t.Errorf("attachment: %d", rec.Code)
 	}
-	if wails.AssetMiddleware(nil) != nil {
+	if wails.AssetMiddleware(nil, nil) != nil {
 		t.Error("a middleware without attachments")
 	}
 }

@@ -10,6 +10,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/icons"
+
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // AppName is the display name of the application.
@@ -21,7 +23,13 @@ type Desktop struct {
 	app    *application.App
 	window *application.WebviewWindow
 	tray   *application.SystemTray
+	// gate is closed while Kleia is locked: no event reaches the window,
+	// no dropped file is taken (ADR 0042).
+	gate Gate
 }
+
+// open tells whether the window may receive something now.
+func (d *Desktop) open() bool { return d.gate == nil || d.gate() == nil }
 
 // Services are the services bound to the frontend. A nil service is not
 // bound.
@@ -50,6 +58,9 @@ type Services struct {
 	Speech *SpeechModelService
 	// Dictation transcribes what the composer recorded (E17-14).
 	Dictation *DictationService
+	// Lock is the local lock (ADR 0042): the only service that answers
+	// while Kleia is locked, and the gate of every other one.
+	Lock *LockService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -60,40 +71,47 @@ func (d *Desktop) Bind(s Services) {
 }
 
 // Bound is the services Bind registers, the nil ones left out, each with
-// the error marshaller of the boundary (bindable).
+// the error marshaller of the boundary (bindable). Every service but the
+// lock service is gated by the lock (ADR 0042).
 func (s Services) Bound() []application.Service {
+	gate := s.Lock.gate()
 	var list []application.Service
-	list = appendBound(list, s.Preferences)
-	list = appendBound(list, s.Conversations)
-	list = appendBound(list, s.Chat)
-	list = appendBound(list, s.Models)
-	list = appendBound(list, s.Approvals)
-	list = appendBound(list, s.Notifications)
-	list = appendBound(list, s.Settings)
-	list = appendBound(list, s.Questions)
-	list = appendBound(list, s.Costs)
-	list = appendBound(list, s.Memory)
-	list = appendBound(list, s.WebSearch)
-	list = appendBound(list, s.Files)
-	list = appendBound(list, s.Tasks)
-	list = appendBound(list, s.Notes)
-	list = appendBound(list, s.MCP)
-	list = appendBound(list, s.Knowledge)
-	list = appendBound(list, s.Incognito)
-	list = appendBound(list, s.Skills)
-	list = appendBound(list, s.Email)
-	list = appendBound(list, s.Plugins)
-	list = appendBound(list, s.Speech)
-	list = appendBound(list, s.Dictation)
+	list = appendGated(list, s.Preferences, gate)
+	list = appendGated(list, s.Conversations, gate)
+	list = appendGated(list, s.Chat, gate)
+	list = appendGated(list, s.Models, gate)
+	list = appendGated(list, s.Approvals, gate)
+	list = appendGated(list, s.Notifications, gate)
+	list = appendGated(list, s.Settings, gate)
+	list = appendGated(list, s.Questions, gate)
+	list = appendGated(list, s.Costs, gate)
+	list = appendGated(list, s.Memory, gate)
+	list = appendGated(list, s.WebSearch, gate)
+	list = appendGated(list, s.Files, gate)
+	list = appendGated(list, s.Tasks, gate)
+	list = appendGated(list, s.Notes, gate)
+	list = appendGated(list, s.MCP, gate)
+	list = appendGated(list, s.Knowledge, gate)
+	list = appendGated(list, s.Incognito, gate)
+	list = appendGated(list, s.Skills, gate)
+	list = appendGated(list, s.Email, gate)
+	list = appendGated(list, s.Plugins, gate)
+	list = appendGated(list, s.Speech, gate)
+	list = appendGated(list, s.Dictation, gate)
+	if s.Lock != nil {
+		list = append(list, bindable(s.Lock))
+	}
 	return list
 }
 
-// appendBound appends instance to list, bound with bindable, unless nil.
-func appendBound[T any](list []application.Service, instance *T) []application.Service {
+// appendGated appends instance to list, gated and bound with bindable,
+// unless nil.
+func appendGated[T any, P gatedService[T]](list []application.Service, instance P, gate Gate) []application.Service {
 	if instance == nil {
 		return list
 	}
-	return append(list, bindable(instance))
+	instance.setGate(gate)
+	return append(list, bindable[T](instance))
 }
 
 // bindable is how every service is bound to the frontend: a failed call of
@@ -144,13 +162,19 @@ func (d *Desktop) ChooseZip() (string, error) {
 	return path, nil
 }
 
-// Emit sends an event without data to the frontend.
+// Emit sends an event without data to the frontend; nothing while locked.
 func (d *Desktop) Emit(name string) {
+	if !d.open() {
+		return
+	}
 	d.app.Event.Emit(name)
 }
 
-// EmitData sends an event with data to the frontend.
+// EmitData sends an event with data to the frontend; nothing while locked.
 func (d *Desktop) EmitData(name string, data any) {
+	if !d.open() {
+		return
+	}
 	if data == nil {
 		d.app.Event.Emit(name)
 		return
@@ -167,6 +191,10 @@ type DesktopOptions struct {
 	OnShutdown func()
 	// Logger receives the Wails system messages; nil: the Wails default.
 	Logger *slog.Logger
+	// Lock closes the window while Kleia is locked: events dropped, the
+	// attachment route not found, dropped files ignored (ADR 0042); nil:
+	// never closed.
+	Lock ports.Lock
 }
 
 // NewDesktop creates the application, the main window and the tray
@@ -179,6 +207,7 @@ func NewDesktop(frontend fs.FS, opts DesktopOptions) (*Desktop, error) {
 	if err != nil {
 		return nil, fmt.Errorf("frontend resources: %w", err)
 	}
+	gate := LockGate(opts.Lock)
 
 	app := application.New(application.Options{
 		Name:        AppName,
@@ -190,7 +219,7 @@ func NewDesktop(frontend fs.FS, opts DesktopOptions) (*Desktop, error) {
 		MarshalError: MarshalError,
 		Assets: application.AssetOptions{
 			Handler:    application.AssetFileServerFS(dist),
-			Middleware: AssetMiddleware(opts.Attachments),
+			Middleware: AssetMiddleware(opts.Attachments, gate),
 		},
 		OnShutdown: opts.OnShutdown,
 		Mac: application.MacOptions{
@@ -221,7 +250,7 @@ func NewDesktop(frontend fs.FS, opts DesktopOptions) (*Desktop, error) {
 		e.Cancel()
 	})
 
-	d := &Desktop{app: app, window: window}
+	d := &Desktop{app: app, window: window, gate: gate}
 	d.tray = d.newTray()
 	return d, nil
 }
@@ -256,6 +285,12 @@ func (d *Desktop) newTray() *application.SystemTray {
 
 	tray.OnClick(d.ToggleWindow)
 	return tray
+}
+
+// WindowHandle is the native handle of the main window (the HWND on
+// Windows, the NSWindow on macOS); 0 before the window exists.
+func (d *Desktop) WindowHandle() uintptr {
+	return uintptr(d.window.NativeWindow())
 }
 
 // ToggleWindow shows the main window if it is hidden, and hides it otherwise.
@@ -298,19 +333,35 @@ func (p dialogPicker) PickFiles(context.Context) ([]string, error) {
 // drop target under the pointer (Wails' native file drop: the platform
 // gives the paths to the page's runtime, which reports them with the
 // target's attributes).
-func (d *Desktop) FileDrops() FileDrops { return windowDrops{d.window} }
+// Files dropped while Kleia is locked are ignored.
+func (d *Desktop) FileDrops() FileDrops { return windowDrops{d.window, d.gate} }
 
-type windowDrops struct{ window *application.WebviewWindow }
+type windowDrops struct {
+	window *application.WebviewWindow
+	gate   Gate
+}
 
 func (w windowDrops) OnFilesDropped(listen func(FileDrop)) {
+	deliver := gatedDrops(w.gate, listen)
 	w.window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 		ctx := e.Context()
 		drop := FileDrop{Paths: ctx.DroppedFiles()}
 		if target := ctx.DropTargetDetails(); target != nil {
 			drop.Target = target.Attributes[DropTargetAttribute]
 		}
-		listen(drop)
+		deliver(drop)
 	})
+}
+
+// gatedDrops hands a drop to listen only while gate is open (ADR 0042): a
+// file dropped while Kleia is locked is ignored. A nil gate is always open.
+func gatedDrops(gate Gate, listen func(FileDrop)) func(FileDrop) {
+	return func(drop FileDrop) {
+		if gate != nil && gate() != nil {
+			return
+		}
+		listen(drop)
+	}
 }
 
 // FileOpener returns the system's default application, through Wails

@@ -289,6 +289,9 @@ permissions change; every change is saved to the file and applies at once.
   in the file below.
 - **MCP servers**: the MCP servers that give the assistant more tools,
   their status and their tools; see [MCP servers](mcp.md).
+- **Lock**: turn the passphrase lock on, change the passphrase or turn the
+  lock off; set up a second factor (an authenticator app, or Touch ID /
+  Windows Hello) or remove it; see [Lock](lock.md).
 - **Modules and plugins**: one page per module or plugin, generated from
   what the module declares: a row per setting with its type ("number ·
   days", "secret · keychain"…). Mistakes are shown under the field as you

@@ -15,7 +15,7 @@ import (
 func waitPending(t *testing.T, s *wails.ApprovalService, n int) []wails.PendingApproval {
 	t.Helper()
 	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-		if p := s.Pending(); len(p) == n {
+		if p := noErr(s.Pending()); len(p) == n {
 			return p
 		}
 	}
@@ -31,7 +31,7 @@ func TestApprovalAnswered(t *testing.T) {
 	}
 	got := make(chan result, 1)
 	go func() {
-		d, err := s.Approve(context.Background(), ports.ApprovalRequest{
+		d, err := wails.ApprovalPort(s).Approve(context.Background(), ports.ApprovalRequest{
 			ID: "a1", Tool: "email.send", Conversation: "c", Reason: ports.ReasonPolicy,
 			Scopes: []ports.Scope{ports.ScopeOnce, ports.ScopeSession},
 		})
@@ -60,7 +60,7 @@ func TestSessionScopeOnlyWhenOffered(t *testing.T) {
 	s := wails.NewApprovalService(nil)
 	got := make(chan ports.Decision, 1)
 	go func() {
-		d, _ := s.Approve(context.Background(), ports.ApprovalRequest{ID: "a", Scopes: []ports.Scope{ports.ScopeOnce}, Reason: ports.ReasonContaminated})
+		d, _ := wails.ApprovalPort(s).Approve(context.Background(), ports.ApprovalRequest{ID: "a", Scopes: []ports.Scope{ports.ScopeOnce}, Reason: ports.ReasonContaminated})
 		got <- d
 	}()
 	waitPending(t, s, 1)
@@ -74,7 +74,7 @@ func TestRefusalCarriesTheNote(t *testing.T) {
 	s := wails.NewApprovalService(nil)
 	got := make(chan ports.Decision, 1)
 	go func() {
-		d, _ := s.Approve(context.Background(), ports.ApprovalRequest{ID: "a"})
+		d, _ := wails.ApprovalPort(s).Approve(context.Background(), ports.ApprovalRequest{ID: "a"})
 		got <- d
 	}()
 	waitPending(t, s, 1)
@@ -89,7 +89,7 @@ func TestNoAnswerNoExecution(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	got := make(chan error, 1)
 	go func() {
-		d, err := s.Approve(ctx, ports.ApprovalRequest{ID: "a"})
+		d, err := wails.ApprovalPort(s).Approve(ctx, ports.ApprovalRequest{ID: "a"})
 		if d.Verdict == ports.VerdictApproved {
 			err = errors.New("approved without answer")
 		}
@@ -100,7 +100,7 @@ func TestNoAnswerNoExecution(t *testing.T) {
 	if err := <-got; !errors.Is(err, context.Canceled) {
 		t.Errorf("%v", err)
 	}
-	if len(s.Pending()) != 0 {
+	if len(noErr(s.Pending())) != 0 {
 		t.Error("still pending")
 	}
 }

@@ -6,8 +6,9 @@ import (
 )
 
 // AttachPaths gives the tests of the package the per-file registration of
-// PickFiles and AttachDropped, which is not bound to the interface.
-func (s *ChatService) AttachPaths(ctx context.Context, paths, accepted []string) ([]AttachResult, error) {
+// PickFiles and AttachDropped, which is not bound to the interface. It is
+// not a method, so that the bindings of the tests are those of the app.
+func AttachPaths(s *ChatService, ctx context.Context, paths, accepted []string) ([]AttachResult, error) {
 	return s.attachPaths(ctx, paths, accepted)
 }
 

@@ -22,6 +22,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/memstore"
 	"github.com/easycraft/kleia/internal/adapters/notesfs"
+	"github.com/easycraft/kleia/internal/adapters/platformauth"
 	"github.com/easycraft/kleia/internal/adapters/procsup"
 	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
@@ -35,6 +36,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/history"
 	"github.com/easycraft/kleia/internal/domain/incognito"
+	"github.com/easycraft/kleia/internal/domain/lock"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
@@ -98,6 +100,28 @@ func run() error {
 	incog := incognito.New(config.Current)
 	applog.Install(os.Stderr, incog)
 
+	// The local lock (ADR 0042): the verifier in the system keychain only,
+	// the decline in the settings. A verifier, or a keychain that does not
+	// answer, starts Kleia locked; the window is gated until it unlocks.
+	// The platform authenticator (Touch ID, Windows Hello) attaches its
+	// dialog to the main window, created below.
+	var desktop *wails.Desktop
+	appLock := lock.New(lock.Deps{
+		Keychain: keyring.NewKeychain(),
+		Declined: func() bool { return config.Current().Lock.Declined },
+		SaveDeclined: func(declined bool) error {
+			s := config.Current()
+			s.Lock.Declined = declined
+			return config.Save(s)
+		},
+		Platform: platformauth.New(func() uintptr {
+			if desktop == nil {
+				return 0
+			}
+			return desktop.WindowHandle()
+		}),
+	})
+
 	if err := os.MkdirAll(filepath.Dir(dirs.Database), 0o700); err != nil {
 		return fmt.Errorf("data directory: %w", err)
 	}
@@ -130,11 +154,14 @@ func run() error {
 	}()
 	var attachments *attachment.Keeper // built once the history router exists
 
-	desktop, err := wails.NewDesktop(kleia.Frontend, wails.DesktopOptions{
+	desktop, err = wails.NewDesktop(kleia.Frontend, wails.DesktopOptions{
 		Logger: slog.Default(),
+		Lock:   appLock,
 		// The WebView reads attachment bytes only through this handler, by id.
 		Attachments: wails.AttachmentHandler(blobs),
 		OnShutdown: func() {
+			// A Touch ID or Windows Hello prompt in flight is dismissed.
+			appLock.Close()
 			if attachments != nil {
 				if err := attachments.Discard(context.WithoutCancel(ctx)); err != nil {
 					log.Printf("attachments: %v", err)
@@ -150,13 +177,16 @@ func run() error {
 	}
 	// Notification centre: codes and parameters only; the frontend writes the
 	// native notifications in the user's language.
-	var center *wails.NotificationCenter
-	center = wails.NewNotificationCenter(desktop.EmitData, desktop.NativeNotifications(func(id string) { center.Opened(id) }), config.Current)
+	// The feed is its Go side, never bound: what is notified while locked is
+	// kept for the window to read once unlocked.
+	var feed *wails.NotificationFeed
+	center := wails.NewNotificationCenter(desktop.EmitData, desktop.NativeNotifications(func(id string) { feed.Opened(id) }), config.Current)
+	feed = wails.Feed(center)
 
 	// The incognito conversation predicate comes from the history router
 	// built below; the tracker reads it lazily.
 	var convs *history.History
-	tracker, err := cost.NewTracker(store, config.Current, cost.WithNotifier(center), cost.WithIncognito(incog),
+	tracker, err := cost.NewTracker(store, config.Current, cost.WithNotifier(feed), cost.WithIncognito(incog),
 		cost.WithIncognitoConversation(func(id ports.ConversationID) bool { return convs != nil && convs.IsIncognito(id) }))
 	if err != nil {
 		return fmt.Errorf("costs: %w", err)
@@ -172,7 +202,7 @@ func run() error {
 
 	// Security core: every tool call goes through policy → Command → journal
 	// (ADR 0005). Validations are relayed to the interface by the hub.
-	approvals := wails.NewApprovalService(center)
+	approvals := wails.NewApprovalService(feed)
 	rules, err := corePolicy(config.Current().Permissions)
 	if err != nil {
 		rules = nil // invalid rules: everything asks for validation
@@ -198,7 +228,7 @@ func run() error {
 	core, err := command.NewCore(command.Deps{
 		Incognito: incog,
 		Policy:    rules,
-		Approver:  agent.NewHub(desktop.AgentSink()).Approver(approvals),
+		Approver:  agent.NewHub(desktop.AgentSink()).Approver(wails.ApprovalPort(approvals)),
 		Journal:   journal,
 	})
 	if err != nil {
@@ -208,7 +238,7 @@ func run() error {
 	tools := registry.New()
 	// Core tools, always registered.
 	questions := wails.NewQuestionService(desktop.Emit)
-	askUser, err := core.Wrap(askuser.New(questions))
+	askUser, err := core.Wrap(askuser.New(wails.QuestionPort(questions)))
 	if err != nil {
 		return fmt.Errorf("ask_user: %w", err)
 	}
@@ -344,6 +374,8 @@ func run() error {
 	// Turning incognito on or off stops the request running on the
 	// conversation it discards.
 	convs.SetCanceller(sessions.Cancel)
+	// Locking stops the turn in progress, synchronously.
+	appLock.SetCanceller(sessions.CancelAll)
 
 	desktop.Bind(wails.Services{
 		Preferences:   wails.NewPreferencesService(config),
@@ -399,6 +431,9 @@ func run() error {
 		// The dictation, on the same transcriber as the session: bytes in,
 		// text out, nothing kept.
 		Dictation: wails.NewDictationService(transcriber, config.Current),
+		// The only service answering while locked; it gates every other one.
+		// No tool is registered for it.
+		Lock: wails.NewLockService(appLock, config),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

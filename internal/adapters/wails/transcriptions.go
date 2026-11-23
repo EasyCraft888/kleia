@@ -43,6 +43,9 @@ type TranscriptionProgress struct {
 // conversationID is the conversation written to ("" before its first
 // message).
 func (s *ChatService) Transcribe(ctx context.Context, conversationID, id, name string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	if s.emit == nil {
 		return fail(errors.New("chat: no event emitter"))
 	}
@@ -76,8 +79,11 @@ func (s *ChatService) Transcribe(ctx context.Context, conversationID, id, name s
 
 // CancelTranscription stops the transcription being made of the bytes id
 // (the file name, for the record); false if none is.
-func (s *ChatService) CancelTranscription(id, name string) bool {
-	return s.sessions.CancelTranscription(ports.AttachmentRef{ID: id, Name: name})
+func (s *ChatService) CancelTranscription(id, name string) (bool, error) {
+	if err := s.closed(); err != nil {
+		return false, err
+	}
+	return s.sessions.CancelTranscription(ports.AttachmentRef{ID: id, Name: name}), nil
 }
 
 // TranscriptView is a stored transcript, as the "Show transcript" dialog
@@ -99,6 +105,9 @@ type TranscriptSegmentView struct {
 // only. One with no transcript, or whose transcript is gone, is
 // attachment.not_found.
 func (s *ChatService) AttachmentTranscript(ctx context.Context, conversation, id string) (TranscriptView, error) {
+	if err := s.closed(); err != nil {
+		return TranscriptView{}, err
+	}
 	if s.blobs == nil {
 		return TranscriptView{}, fail(errors.New("chat: no attachment store"))
 	}

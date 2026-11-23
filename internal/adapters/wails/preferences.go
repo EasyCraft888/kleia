@@ -13,6 +13,7 @@ type SettingsStore interface {
 
 // PreferencesService exposes the interface preferences to the frontend.
 type PreferencesService struct {
+	gated
 	store SettingsStore
 }
 
@@ -23,13 +24,19 @@ func NewPreferencesService(store SettingsStore) *PreferencesService {
 
 // Language returns the interface language override: "" follows the system
 // language, otherwise "en" or "fr".
-func (s *PreferencesService) Language() string {
-	return s.store.Current().Language
+func (s *PreferencesService) Language() (string, error) {
+	if err := s.closed(); err != nil {
+		return "", err
+	}
+	return s.store.Current().Language, nil
 }
 
 // SetLanguage stores the interface language override ("" for the system
 // language).
 func (s *PreferencesService) SetLanguage(language string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	switch language {
 	case "", "en", "fr":
 	default:

@@ -16,6 +16,7 @@ const TasksChangedEvent = "tasks:changed"
 // the tasks module share. A click is a direct action of the user: no agent,
 // no security core, no journal.
 type TasksService struct {
+	gated
 	store *todo.Store
 }
 
@@ -27,6 +28,9 @@ func NewTasksService(store *todo.Store) *TasksService {
 // List returns the tasks of a status: open (default when empty), done or
 // all, in the order of the file.
 func (s *TasksService) List(status string) ([]todo.Task, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	tasks, err := s.store.List(status)
 	if err != nil {
 		return nil, fail(tasksError(err, ""))
@@ -36,6 +40,9 @@ func (s *TasksService) List(status string) ([]todo.Task, error) {
 
 // Add adds a task. An invalid one is refused with tasks.invalid.
 func (s *TasksService) Add(draft todo.Draft) (todo.Task, error) {
+	if err := s.closed(); err != nil {
+		return todo.Task{}, err
+	}
 	t, err := s.store.Add(draft)
 	return t, fail(tasksError(err, ""))
 }
@@ -43,18 +50,27 @@ func (s *TasksService) Add(draft todo.Draft) (todo.Task, error) {
 // SetDone marks a task done, or reopens it. An unknown id is refused with
 // tasks.not_found.
 func (s *TasksService) SetDone(id string, done bool) (todo.Task, error) {
+	if err := s.closed(); err != nil {
+		return todo.Task{}, err
+	}
 	t, err := s.store.SetDone(id, done)
 	return t, fail(tasksError(err, id))
 }
 
 // Update changes the fields of a task the patch sets.
 func (s *TasksService) Update(id string, patch todo.Patch) (todo.Task, error) {
+	if err := s.closed(); err != nil {
+		return todo.Task{}, err
+	}
 	t, err := s.store.Update(id, patch)
 	return t, fail(tasksError(err, id))
 }
 
 // Delete removes a task.
 func (s *TasksService) Delete(id string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	_, err := s.store.Delete(id)
 	return fail(tasksError(err, id))
 }

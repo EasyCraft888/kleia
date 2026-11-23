@@ -58,6 +58,9 @@ type SummaryEstimate struct {
 // selected, the retry the user asks for after the local model failed) the
 // model of the conversation. Nothing is sent.
 func (s *ChatService) EstimateSummary(ctx context.Context, conversationID, id, name string, selected bool) (SummaryEstimate, error) {
+	if err := s.closed(); err != nil {
+		return SummaryEstimate{}, err
+	}
 	plan, err := s.sessions.PlanSummary(ctx, ports.ConversationID(conversationID), ports.AttachmentRef{ID: id, Name: name}, selected)
 	if err != nil {
 		return SummaryEstimate{}, fail(err)
@@ -77,6 +80,9 @@ func (s *ChatService) EstimateSummary(ctx context.Context, conversationID, id, n
 // EstimateSummary. A usage that could not be recorded is logged; the
 // summary is done all the same.
 func (s *ChatService) Summarize(ctx context.Context, conversationID, id, name string, selected bool) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	if s.emit == nil {
 		return fail(errors.New("chat: no event emitter"))
 	}
@@ -109,6 +115,9 @@ func (s *ChatService) Summarize(ctx context.Context, conversationID, id, name st
 
 // CancelSummary stops the summary being made of the bytes id (the file
 // name, for the record); false if none is.
-func (s *ChatService) CancelSummary(id, name string) bool {
-	return s.sessions.CancelSummary(ports.AttachmentRef{ID: id, Name: name})
+func (s *ChatService) CancelSummary(id, name string) (bool, error) {
+	if err := s.closed(); err != nil {
+		return false, err
+	}
+	return s.sessions.CancelSummary(ports.AttachmentRef{ID: id, Name: name}), nil
 }

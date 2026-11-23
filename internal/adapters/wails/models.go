@@ -50,6 +50,7 @@ const DefaultCurrency = "EUR"
 // ModelService lists the models, changes a conversation's model and gives
 // its usage.
 type ModelService struct {
+	gated
 	sessions *session.Manager
 	models   session.Models
 	usage    UsageTotals
@@ -72,14 +73,17 @@ func entry(m session.ModelInfo) ModelEntry {
 // List returns the models of every provider, in the settings order, with
 // their capabilities: a server not asked yet is asked first (once per
 // provider configuration while it answers).
-func (s *ModelService) List(ctx context.Context) []ModelEntry {
+func (s *ModelService) List(ctx context.Context) ([]ModelEntry, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	s.discover(ctx)
 	available := s.models.Available()
 	out := make([]ModelEntry, 0, len(available))
 	for _, m := range available {
 		out = append(out, entry(m))
 	}
-	return out
+	return out, nil
 }
 
 // discover asks the servers about their models, together.
@@ -95,6 +99,9 @@ func (s *ModelService) discover(ctx context.Context) {
 // the default model), with its capabilities once its server has been asked.
 // It returns nil when no model is configured.
 func (s *ModelService) Selection(ctx context.Context, id string) (*ModelEntry, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	m, ok, err := s.sessions.Selection(ctx, ports.ConversationID(id))
 	if err != nil {
 		return nil, fail(withID(err, id))
@@ -115,6 +122,9 @@ func (s *ModelService) Selection(ctx context.Context, id string) (*ModelEntry, e
 
 // SetModel changes the model of a conversation; the next message uses it.
 func (s *ModelService) SetModel(ctx context.Context, id, provider, model string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	if err := s.sessions.SetModel(ctx, ports.ConversationID(id), session.Model{Provider: provider, Model: model}); err != nil {
 		return fail(withID(err, id))
 	}
@@ -123,6 +133,9 @@ func (s *ModelService) SetModel(ctx context.Context, id, provider, model string)
 
 // Usage returns the tokens and cost of a conversation.
 func (s *ModelService) Usage(ctx context.Context, id string) (ConversationUsage, error) {
+	if err := s.closed(); err != nil {
+		return ConversationUsage{}, err
+	}
 	out := ConversationUsage{Currency: currency(s.settings())}
 	totals, err := s.usage.Totals(ctx, ports.UsageQuery{Group: ports.GroupConversation})
 	if err != nil {

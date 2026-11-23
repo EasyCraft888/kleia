@@ -43,6 +43,7 @@ type KnowledgeDeps struct {
 // sources the user indexes, the embedder, the progress. Every change is
 // saved to the configuration file and starts an indexing pass.
 type KnowledgeService struct {
+	gated
 	deps KnowledgeDeps
 }
 
@@ -99,6 +100,9 @@ type KnowledgeView struct {
 
 // Get returns the section.
 func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
+	if err := s.closed(); err != nil {
+		return KnowledgeView{}, err
+	}
 	settings := s.deps.Store.Current()
 	indexed, err := s.deps.Indexed(ctx)
 	if err != nil {
@@ -147,6 +151,9 @@ func under(path, root string) bool {
 // Choose opens the native picker and returns the files and folders the user
 // picked; nothing when they cancel.
 func (s *KnowledgeService) Choose() ([]string, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	if s.deps.Pick == nil {
 		return []string{}, nil
 	}
@@ -162,6 +169,9 @@ func (s *KnowledgeService) Choose() ([]string, error) {
 
 // AddSources adds absolute files or folders to the sources, once each.
 func (s *KnowledgeService) AddSources(paths []string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	settings := s.deps.Store.Current()
 	for _, p := range paths {
 		if strings.TrimSpace(p) == "" || !filepath.IsAbs(p) {
@@ -178,6 +188,9 @@ func (s *KnowledgeService) AddSources(paths []string) error {
 // RemoveSource removes a source; its chunks are forgotten by the next pass,
 // which the save starts at once.
 func (s *KnowledgeService) RemoveSource(path string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	settings := s.deps.Store.Current()
 	settings.Knowledge.Sources = slices.DeleteFunc(slices.Clone(settings.Knowledge.Sources), func(p string) bool { return p == path })
 	return s.save(settings)
@@ -187,6 +200,9 @@ func (s *KnowledgeService) RemoveSource(path string) error {
 // provider needs an OpenAI-compatible provider of the settings, a model and
 // its dimensions. The interface announces the full reindex before calling.
 func (s *KnowledgeService) SetEmbedder(e KnowledgeEmbedderView) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	settings := s.deps.Store.Current()
 	choice := ports.KnowledgeEmbedder{}
 	if e.Provider != "" {

@@ -55,20 +55,20 @@ func TestTheSpeechModelIsOfferedThenDownloaded(t *testing.T) {
 	fake := &transcribertest.Fake{}
 	rec := &speechEvents{name: wails.SpeechModelEvent}
 	svc := wails.NewSpeechModelService(fake, rec.emit)
-	if svc.Missing() != nil {
+	if noErr(svc.Missing()) != nil {
 		t.Error("an installed model is offered")
 	}
 	fake.MissModel(ports.ModelMissingError{ModelSize: "small", Size: 488636416, Source: "https://x"})
-	if need := svc.Missing(); need == nil || *need != (wails.SpeechModelNeed{ModelSize: "small", Size: 488636416, Source: "https://x"}) {
+	if need := noErr(svc.Missing()); need == nil || *need != (wails.SpeechModelNeed{ModelSize: "small", Size: 488636416, Source: "https://x"}) {
 		t.Fatalf("need %+v", need)
 	}
-	if svc.CancelDownload() {
+	if noErr(svc.CancelDownload()) {
 		t.Error("nothing to cancel")
 	}
 	if err := svc.Download(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := rec.ended(t); len(got) != 3 || got[2].State != wails.TranscriptionDone || fake.Downloads() != 1 || svc.Missing() != nil {
+	if got := rec.ended(t); len(got) != 3 || got[2].State != wails.TranscriptionDone || fake.Downloads() != 1 || noErr(svc.Missing()) != nil {
 		t.Errorf("events %+v, %d downloads", got, fake.Downloads())
 	}
 }
@@ -88,7 +88,7 @@ func TestAFailedDownloadIsCoded(t *testing.T) {
 	if code, _ := sentCodeParams(t, wails.NewSpeechModelService(nil, nil).Download(context.Background())); code != "transcription.unavailable" {
 		t.Errorf("no models: %s", code)
 	}
-	if wails.NewSpeechModelService(nil, nil).Missing() != nil {
+	if noErr(wails.NewSpeechModelService(nil, nil).Missing()) != nil {
 		t.Error("no models, no offer")
 	}
 }
@@ -118,7 +118,7 @@ func TestOneDownloadAtATimeCanBeCancelled(t *testing.T) {
 	if err := svc.Download(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if !svc.CancelDownload() {
+	if !noErr(svc.CancelDownload()) {
 		t.Fatal("the running download was not cancelled")
 	}
 	if got := rec.ended(t); len(got) != 1 || got[0].State != wails.TranscriptionCancelled {

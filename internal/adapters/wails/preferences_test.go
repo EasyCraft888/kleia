@@ -12,13 +12,13 @@ import (
 func TestLanguagePreference(t *testing.T) {
 	store := yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml"))
 	prefs := wails.NewPreferencesService(store)
-	if got := prefs.Language(); got != "" {
+	if got := noErr(prefs.Language()); got != "" {
 		t.Fatalf("default language %q, want system (\"\")", got)
 	}
 	if err := prefs.SetLanguage("fr"); err != nil {
 		t.Fatal(err)
 	}
-	if got := prefs.Language(); got != "fr" {
+	if got := noErr(prefs.Language()); got != "fr" {
 		t.Fatalf("language %q after override", got)
 	}
 	err := prefs.SetLanguage("de")

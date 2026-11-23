@@ -32,7 +32,7 @@ func TestPluginListIsOrdered(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := wails.NewPluginService(store, nil, func() (string, error) { return "", nil }, nil)
-	got := svc.List()
+	got := noErr(svc.List())
 	if len(got) != 2 || got[0].ID != "echo" || !got[0].Enabled || got[1].ID != "zeta" || got[1].Enabled {
 		t.Fatalf("list %+v", got)
 	}
@@ -83,7 +83,7 @@ func TestPluginPreviewAcceptAndCancel(t *testing.T) {
 	if !regHas(reg, "local.echo.echo") {
 		t.Fatalf("registry %v", reg.Names())
 	}
-	saved := svc.List()
+	saved := noErr(svc.List())
 	if len(saved) != 1 || saved[0].ID != "echo" || !saved[0].Enabled {
 		t.Fatalf("saved %+v", saved)
 	}

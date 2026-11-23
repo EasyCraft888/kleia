@@ -43,6 +43,7 @@ type pending struct {
 // waits until the user answers. No answer, no execution: a cancelled
 // request (Stop, Esc) is a refusal, never an automatic approval.
 type ApprovalService struct {
+	gated
 	mu       sync.Mutex
 	pending  map[ports.ApprovalID]*pending
 	now      func() time.Time
@@ -55,7 +56,19 @@ type ApprovalObserver interface {
 	ValidationResolved(id string)
 }
 
-var _ ports.Approver = (*ApprovalService)(nil)
+var _ ports.Approver = ApprovalPort(nil)
+
+// ApprovalPort is the ports.Approver side of the service, for the security
+// core. It is not a method: every exported method of a bound service is
+// callable from the window, and gated while locked, but a validation raised
+// by background work waits on its context instead (ADR 0042).
+func ApprovalPort(s *ApprovalService) ports.Approver { return approvalPort{s} }
+
+type approvalPort struct{ s *ApprovalService }
+
+func (p approvalPort) Approve(ctx context.Context, req ports.ApprovalRequest) (ports.Decision, error) {
+	return p.s.approve(ctx, req)
+}
 
 // NewApprovalService creates the service. observer follows the pending
 // validations (notification centre); it may be nil.
@@ -63,8 +76,8 @@ func NewApprovalService(observer ApprovalObserver) *ApprovalService {
 	return &ApprovalService{pending: map[ports.ApprovalID]*pending{}, now: time.Now, observer: observer}
 }
 
-// Approve implements ports.Approver: it blocks until Respond or ctx ends.
-func (s *ApprovalService) Approve(ctx context.Context, req ports.ApprovalRequest) (ports.Decision, error) {
+// approve implements ports.Approver: it blocks until Respond or ctx ends.
+func (s *ApprovalService) approve(ctx context.Context, req ports.ApprovalRequest) (ports.Decision, error) {
 	p := &pending{req: req, at: s.now(), answer: make(chan ports.Decision, 1)}
 	s.mu.Lock()
 	s.pending[req.ID] = p
@@ -91,6 +104,9 @@ func (s *ApprovalService) Approve(ctx context.Context, req ports.ApprovalRequest
 
 // Respond answers a pending validation.
 func (s *ApprovalService) Respond(id string, r ApprovalResponse) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	p, ok := s.pending[ports.ApprovalID(id)]
 	if ok {
@@ -122,7 +138,10 @@ func offers(scopes []ports.Scope, s ports.Scope) bool {
 
 // Pending lists the validations waiting for the user, oldest first (the
 // dialog's queue, a conversation reopened while one is pending).
-func (s *ApprovalService) Pending() []PendingApproval {
+func (s *ApprovalService) Pending() ([]PendingApproval, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	list := make([]*pending, 0, len(s.pending))
 	for _, p := range s.pending {
@@ -134,7 +153,7 @@ func (s *ApprovalService) Pending() []PendingApproval {
 	for _, p := range list {
 		out = append(out, pendingOf(p))
 	}
-	return out
+	return out, nil
 }
 
 func pendingOf(p *pending) PendingApproval {

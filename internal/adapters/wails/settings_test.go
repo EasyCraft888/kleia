@@ -70,7 +70,7 @@ func TestMask(t *testing.T) {
 func TestProvidersAndKeys(t *testing.T) {
 	ctx := context.Background()
 	svc, store, secrets, _ := newSettings(t)
-	v := svc.Get(ctx)
+	v := noErr(svc.Get(ctx))
 	openaiProvider := v.Providers[1]
 	lmstudio := v.Providers[3]
 	ollama := v.Providers[4]
@@ -86,7 +86,7 @@ func TestProvidersAndKeys(t *testing.T) {
 	if p := store.Current().Providers; len(p) != 1 || p[0].APIKey != "provider/anthropic" {
 		t.Errorf("config %+v", p)
 	}
-	v = svc.Get(ctx)
+	v = noErr(svc.Get(ctx))
 	if !v.Providers[0].Configured || v.Providers[0].KeyMasked != "sk-ant-••••7f3a" {
 		t.Errorf("view %+v", v.Providers[0])
 	}
@@ -141,7 +141,7 @@ func TestOpenAIKeyEnablesTheProvider(t *testing.T) {
 	if len(p) != 1 || p[0].ID != "openai" || p[0].Kind != "openai" || p[0].BaseURL != "https://api.openai.com/v1" || p[0].APIKey != "provider/openai" {
 		t.Errorf("config %+v", p)
 	}
-	if got := svc.Get(ctx).Providers[0]; !got.Configured || got.KeyMasked != "sk-proj-••••7f3a" {
+	if got := noErr(svc.Get(ctx)).Providers[0]; !got.Configured || got.KeyMasked != "sk-proj-••••7f3a" {
 		t.Errorf("view %+v", got)
 	}
 }
@@ -183,7 +183,7 @@ func TestFoldersNotificationsBudget(t *testing.T) {
 	if len(cur.AllowedFolders) != 2 || cur.Notifications.Native || !cur.Notifications.Sources["budget"] || cur.Budget.MonthlyLimit != 20 {
 		t.Errorf("%+v", cur)
 	}
-	v := svc.Get(context.Background())
+	v := noErr(svc.Get(context.Background()))
 	if v.Budget.MonthlyLimit != 20 || len(v.AllowedFolders) != 2 {
 		t.Errorf("view %+v", v)
 	}
@@ -194,7 +194,7 @@ func TestFoldersNotificationsBudget(t *testing.T) {
 
 func TestSaveIncognito(t *testing.T) {
 	svc, store, _, applied := newSettings(t)
-	if got := svc.Get(context.Background()).Incognito; got != (wails.IncognitoView{AuditLog: true, History: true, Logs: true}) {
+	if got := noErr(svc.Get(context.Background())).Incognito; got != (wails.IncognitoView{AuditLog: true, History: true, Logs: true}) {
 		t.Fatalf("default switches %+v", got)
 	}
 	before := store.Current()
@@ -208,7 +208,7 @@ func TestSaveIncognito(t *testing.T) {
 	if cur.DefaultModel != before.DefaultModel || cur.Notifications.Native != before.Notifications.Native {
 		t.Errorf("another section changed: %+v", cur)
 	}
-	if len(*applied) != 1 || svc.Get(context.Background()).Incognito.History {
-		t.Errorf("applied %d, view %+v", len(*applied), svc.Get(context.Background()).Incognito)
+	if len(*applied) != 1 || noErr(svc.Get(context.Background())).Incognito.History {
+		t.Errorf("applied %d, view %+v", len(*applied), noErr(svc.Get(context.Background())).Incognito)
 	}
 }

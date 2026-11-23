@@ -31,6 +31,7 @@ export const SECTIONS = [
   'knowledge',
   'notifications',
   'incognito',
+  'lock',
   'budget',
   'plugins',
   'mcp',
@@ -50,6 +51,8 @@ export interface SettingsViewProps {
   renderModuleExtra?: (moduleId: string) => ReactNode
   /** The Skills section (composed by the app, from features/skills). */
   renderSkills?: () => ReactNode
+  /** The Lock section (composed by the app, from features/lock). */
+  renderLock?: () => ReactNode
 }
 
 /** Settings screen: secondary navigation and the current section. */
@@ -58,6 +61,7 @@ export function SettingsView({
   initialModule,
   renderModuleExtra,
   renderSkills,
+  renderLock,
 }: SettingsViewProps) {
   const { t, i18n } = useTranslation()
   const [section, setSection] = useState<Section>(initialSection)
@@ -128,6 +132,9 @@ export function SettingsView({
         content = (
           <IncognitoSection incognito={settings.incognito} onSave={(v) => run(() => saveSettings.incognito(v))} />
         )
+        break
+      case 'lock':
+        content = renderLock?.() ?? null
         break
       case 'budget':
         content = <BudgetSection budget={settings.budget} onSave={(b) => run(() => saveSettings.budget(b))} />

@@ -139,7 +139,7 @@ func initSettings(sc *godog.ScenarioContext) {
 		return nil
 	})
 	step(sc, `^the settings show the key as "([^"]+)"$`, func(masked string) error {
-		for _, p := range w.service.Get(context.Background()).Providers {
+		for _, p := range noErr(w.service.Get(context.Background())).Providers {
 			if p.ID == "anthropic" && p.KeyMasked == masked {
 				return nil
 			}

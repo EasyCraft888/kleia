@@ -248,6 +248,9 @@ type Picking struct {
 // batch names the call in the PickingEvent emitted once the dialog closes.
 // A cancelled dialog returns no result.
 func (s *ChatService) PickFiles(ctx context.Context, batch string, accepted []string) ([]AttachResult, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	if s.picker == nil {
 		return nil, fail(errors.New("chat: no file picker"))
 	}
@@ -273,6 +276,9 @@ func (s *ChatService) PickFiles(ctx context.Context, batch string, accepted []st
 // be attached as two files): its bytes are deleted once nothing holds or
 // references them. An id or a name registered by no one is a no-op.
 func (s *ChatService) RemoveAttachment(ctx context.Context, id, name string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	if s.attachments == nil {
 		return fail(errors.New("chat: no attachment registrar"))
 	}
@@ -355,6 +361,9 @@ func readPicked(p pickedFile, limits ports.AttachmentLimits) (attachment.File, e
 // type only names bytes that come without a name ("pasted.png"). The
 // interface names what it pastes ("Pasted image 14:05.png").
 func (s *ChatService) AttachBytes(ctx context.Context, name, mediaType string, data []byte, accepted []string) (AttachResult, error) {
+	if err := s.closed(); err != nil {
+		return AttachResult{}, err
+	}
 	if s.attachments == nil {
 		return AttachResult{}, fail(errors.New("chat: no attachment registrar"))
 	}
@@ -393,10 +402,13 @@ type AttachmentLimitsView struct {
 
 // AttachmentLimits returns the attachment settings the composer applies
 // itself, the defaults filled in.
-func (s *ChatService) AttachmentLimits() AttachmentLimitsView {
+func (s *ChatService) AttachmentLimits() (AttachmentLimitsView, error) {
+	if err := s.closed(); err != nil {
+		return AttachmentLimitsView{}, err
+	}
 	l := attachment.EffectiveLimits(s.limits())
 	return AttachmentLimitsView{
 		PasteTextChars: l.PasteTextChars, MaxFileBytes: l.MaxFileBytes, MaxMessageBytes: l.MaxMessageBytes,
 		MaxAudioSeconds: int64(l.MaxAudioDuration / time.Second),
-	}
+	}, nil
 }

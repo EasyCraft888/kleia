@@ -19,6 +19,7 @@ const NotesChangedEvent = "notes:changed"
 // the notes module share. Opening, creating or saving a note is a direct
 // action of the user: no agent, no security core, no journal.
 type NotesService struct {
+	gated
 	store   ports.NoteStore
 	changed func()
 }
@@ -33,6 +34,9 @@ func NewNotesService(store ports.NoteStore, changed func()) *NotesService {
 // List returns every note without its body, the most recently updated
 // first.
 func (s *NotesService) List() ([]notes.Summary, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	all, err := s.store.List(context.Background())
 	if err != nil {
 		return nil, fail(notesError(err, ""))
@@ -47,6 +51,9 @@ func (s *NotesService) List() ([]notes.Summary, error) {
 // Search returns the notes whose title or body contains the query, whatever
 // its case. An empty query is refused with notes.invalid.
 func (s *NotesService) Search(query string) ([]notes.Hit, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	found, err := s.store.Search(context.Background(), query)
 	if err != nil {
 		return nil, fail(notesError(err, ""))
@@ -60,6 +67,9 @@ func (s *NotesService) Search(query string) ([]notes.Hit, error) {
 
 // Get returns a note. An unknown id is refused with notes.not_found.
 func (s *NotesService) Get(id string) (notes.Note, error) {
+	if err := s.closed(); err != nil {
+		return notes.Note{}, err
+	}
 	n, err := s.store.Get(context.Background(), id)
 	if err != nil {
 		return notes.Note{}, fail(notesError(err, id))
@@ -69,6 +79,9 @@ func (s *NotesService) Get(id string) (notes.Note, error) {
 
 // Create adds a note. An empty title is refused with notes.invalid.
 func (s *NotesService) Create(title, body string) (notes.Note, error) {
+	if err := s.closed(); err != nil {
+		return notes.Note{}, err
+	}
 	n, err := s.store.Create(context.Background(), title, body)
 	if err != nil {
 		return notes.Note{}, fail(notesError(err, ""))
@@ -82,6 +95,9 @@ func (s *NotesService) Create(title, body string) (notes.Note, error) {
 // changed since, the save is refused with notes.conflict and nothing is
 // written.
 func (s *NotesService) Update(id string, title, body *string, base string) (notes.Note, error) {
+	if err := s.closed(); err != nil {
+		return notes.Note{}, err
+	}
 	at, err := time.Parse(time.RFC3339, base)
 	if err != nil {
 		return notes.Note{}, fail(errcode.Wrap(errcode.NotesInvalid, fmt.Errorf("base %q: %w", base, err)))

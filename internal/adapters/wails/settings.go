@@ -97,6 +97,7 @@ type ModelLister interface {
 // interface, permissions included. Every change is validated, saved to the
 // configuration file and applied at once.
 type SettingsService struct {
+	gated
 	store   SettingsStore
 	secrets SecretStore
 	applied func(ports.Settings)
@@ -127,6 +128,9 @@ func WithModelLister(s *SettingsService, l ModelLister) *SettingsService {
 // user to pick: a provider not enabled yet is asked at its known address.
 // A failure carries its code (settings.provider_unreachable…).
 func (s *SettingsService) ProviderModels(ctx context.Context, id string) ([]string, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	settings := s.store.Current()
 	p, err := s.provider(&settings, id)
 	if err != nil {
@@ -155,7 +159,10 @@ func Mask(secret string) string {
 }
 
 // Get returns the settings, keys masked.
-func (s *SettingsService) Get(ctx context.Context) SettingsView {
+func (s *SettingsService) Get(ctx context.Context) (SettingsView, error) {
+	if err := s.closed(); err != nil {
+		return SettingsView{}, err
+	}
 	cur := s.store.Current()
 	v := SettingsView{
 		DefaultModel:   effectiveDefault(cur),
@@ -188,7 +195,7 @@ func (s *SettingsService) Get(ctx context.Context) SettingsView {
 			v.Providers = append(v.Providers, s.providerView(ctx, p, false))
 		}
 	}
-	return v
+	return v, nil
 }
 
 func (s *SettingsService) providerView(ctx context.Context, p ports.ProviderConfig, configured bool) ProviderView {
@@ -215,6 +222,9 @@ func (s *SettingsService) save(settings ports.Settings) error {
 // SavePermissions replaces the permission rules. The most specific rule
 // wins; an invalid pattern is refused with its code.
 func (s *SettingsService) SavePermissions(rules []PermissionView) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	out := make([]ports.PermissionRule, 0, len(rules))
 	for _, r := range rules {
 		rule := ports.PermissionRule{Pattern: strings.TrimSpace(r.Pattern), Level: ports.PermissionLevel(r.Level)}
@@ -233,6 +243,9 @@ func (s *SettingsService) SavePermissions(rules []PermissionView) error {
 
 // SaveFolders replaces the folders the files module may access.
 func (s *SettingsService) SaveFolders(folders []string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	clean := make([]string, 0, len(folders))
 	for _, f := range folders {
 		if strings.TrimSpace(f) == "" {
@@ -249,6 +262,9 @@ func (s *SettingsService) SaveFolders(folders []string) error {
 
 // SaveNotifications saves the notification settings.
 func (s *SettingsService) SaveNotifications(n NotificationsView) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	settings := s.store.Current()
 	settings.Notifications = ports.NotificationSettings{Native: n.Native, Sources: map[string]bool{}}
 	for k, on := range n.Sources {
@@ -260,6 +276,9 @@ func (s *SettingsService) SaveNotifications(n NotificationsView) error {
 // SaveIncognito saves the switches of the incognito mode and nothing else.
 // The running mode is not touched: its switches were frozen at activation.
 func (s *SettingsService) SaveIncognito(v IncognitoView) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	settings := s.store.Current()
 	settings.Incognito = ports.IncognitoSettings(v)
 	return s.save(settings)
@@ -267,6 +286,9 @@ func (s *SettingsService) SaveIncognito(v IncognitoView) error {
 
 // SaveBudget saves the monthly budget; a zero limit removes it.
 func (s *SettingsService) SaveBudget(b BudgetView) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	if b.MonthlyLimit < 0 {
 		return fail(errcode.New(errcode.SettingsInvalidBudget))
 	}
@@ -290,6 +312,9 @@ func effectiveDefault(s ports.Settings) string {
 
 // SaveDefaultModel sets the default model ("provider/model" or a model).
 func (s *SettingsService) SaveDefaultModel(name string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	settings := s.store.Current()
 	settings.DefaultModel = strings.TrimSpace(name)
 	return s.save(settings)
@@ -313,6 +338,9 @@ func (s *SettingsService) provider(settings *ports.Settings, id string) (*ports.
 // SaveProviderModels enables a provider with the given models (a local
 // provider needs no key).
 func (s *SettingsService) SaveProviderModels(id string, models []string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	settings := s.store.Current()
 	p, err := s.provider(&settings, id)
 	if err != nil {
@@ -342,6 +370,9 @@ func (s *SettingsService) SaveProviderModels(id string, models []string) error {
 // provider needs one; an empty address clears an Anthropic override.
 // The provider is enabled.
 func (s *SettingsService) SaveProviderURL(id, raw string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	settings := s.store.Current()
 	p, err := s.provider(&settings, id)
 	if err != nil {
@@ -378,6 +409,9 @@ func normalizeBaseURL(raw string) (string, error) {
 // SaveProviderKey writes a provider's API key to the system keychain; the
 // configuration only keeps its reference. The provider is enabled.
 func (s *SettingsService) SaveProviderKey(ctx context.Context, id, key string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	settings := s.store.Current()
 	p, err := s.provider(&settings, id)
 	if err != nil {

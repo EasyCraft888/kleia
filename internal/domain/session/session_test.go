@@ -174,6 +174,28 @@ func TestCancelStopsImmediately(t *testing.T) {
 	}
 }
 
+func TestCancelAllStopsEveryRequest(t *testing.T) {
+	m, _, _, _ := setup(t, llmtest.New(llmtest.Hang(ports.TextDelta{Text: "Thinking"})))
+	m.CancelAll() // nothing running: nothing happens
+	done, err := m.Start(context.Background(), "c", "long task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for !m.Running("c") && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	m.CancelAll()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("outcome %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("CancelAll did not stop the request")
+	}
+}
+
 func TestNoModelConfigured(t *testing.T) {
 	store := &memStore{convs: map[ports.ConversationID]ports.Conversation{"c": {ID: "c"}}}
 	m, _ := session.New(session.Deps{Store: store, Models: models{}})

@@ -90,7 +90,10 @@ type mod struct{ m module.Manifest }
 func (x mod) Manifest() module.Manifest { return x.m }
 
 // Modules returns the settings pages of the built-in modules.
-func (s *SettingsService) Modules(ctx context.Context) []ModuleView {
+func (s *SettingsService) Modules(ctx context.Context) ([]ModuleView, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	settings := s.store.Current()
 	var out []ModuleView
 	for _, man := range s.manifests() {
@@ -128,7 +131,7 @@ func (s *SettingsService) Modules(ctx context.Context) []ModuleView {
 		}
 		out = append(out, v)
 	}
-	return out
+	return out, nil
 }
 
 // pointerGet / pointerSet / pointerDelete work on one or two levels.
@@ -180,6 +183,9 @@ func pointerDelete(m map[string]any, pointer string) {
 // empty secret keeps the stored one. Errors are per field
 // (settings.invalid_config).
 func (s *SettingsService) SaveModuleConfig(ctx context.Context, id string, config json.RawMessage, enabled bool) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	var man *module.Manifest
 	for _, m := range s.manifests() {
 		if m.ID == id {

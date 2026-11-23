@@ -46,7 +46,7 @@ func (w *askWorld) start(text string) error {
 		return err
 	}
 	core.SetPolicy(p)
-	cmd, err := core.Wrap(askuser.New(w.questions))
+	cmd, err := core.Wrap(askuser.New(wails.QuestionPort(w.questions)))
 	if err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func (w *askWorld) wait() error {
 
 func (w *askWorld) pending() ([]wails.QuestionView, error) {
 	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-		if p := w.questions.Pending("c1"); len(p) > 0 {
+		if p := noErr(w.questions.Pending("c1")); len(p) > 0 {
 			return p, nil
 		}
 	}
@@ -179,7 +179,7 @@ func initAskUser(sc *godog.ScenarioContext) {
 		return w.wait()
 	})
 	step(sc, `^no question is pending any more$`, func() error {
-		if p := w.questions.Pending("c1"); len(p) != 0 {
+		if p := noErr(w.questions.Pending("c1")); len(p) != 0 {
 			return fmt.Errorf("pending %+v", p)
 		}
 		return nil

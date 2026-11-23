@@ -237,7 +237,7 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 	step(sc, `^the settings list the module "([^"]+)" as (enabled|disabled), its secret field "([^"]+)" kept in the keychain under "([^"]+)"$`,
 		func(ctx context.Context, id, state, field, ref string) error {
 			w := searchModule
-			for _, v := range w.settings.Modules(ctx) {
+			for _, v := range noErr(w.settings.Modules(ctx)) {
 				if v.ID != id {
 					continue
 				}

@@ -45,6 +45,9 @@ type AttachmentEstimate struct {
 // command.invalid_arguments, an attachment registered by no one
 // attachment.not_found.
 func (s *ChatService) EstimateMessage(ctx context.Context, id, text string, attachments []AttachmentRef) (MessageEstimate, error) {
+	if err := s.closed(); err != nil {
+		return MessageEstimate{}, err
+	}
 	refs := make([]ports.AttachmentRef, len(attachments))
 	for i, a := range attachments {
 		choice, ok := overflowChoices[a.Overflow]

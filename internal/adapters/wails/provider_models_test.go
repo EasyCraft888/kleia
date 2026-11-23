@@ -51,7 +51,7 @@ func TestPickedModelsBecomeTheDefault(t *testing.T) {
 	if err := svc.SaveProviderKey(ctx, "anthropic", "sk-ant-api03-abcdefgh7f3a"); err != nil {
 		t.Fatal(err)
 	}
-	if got := svc.Get(ctx).DefaultModel; got != "anthropic/claude-opus-5-5" {
+	if got := noErr(svc.Get(ctx)).DefaultModel; got != "anthropic/claude-opus-5-5" {
 		t.Errorf("effective default with a key only: %q", got)
 	}
 	if err := svc.SaveProviderModels("ollama", []string{"qwen2.5:7b"}); err != nil {
@@ -63,13 +63,13 @@ func TestPickedModelsBecomeTheDefault(t *testing.T) {
 	if err := svc.SaveProviderModels("lmstudio", []string{"qwen3-32b"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := svc.Get(ctx).DefaultModel; got != "ollama/qwen2.5:7b" {
+	if got := noErr(svc.Get(ctx)).DefaultModel; got != "ollama/qwen2.5:7b" {
 		t.Errorf("default changed by another provider: %q", got)
 	}
 	if err := svc.SaveProviderModels("ollama", nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := svc.Get(ctx).DefaultModel; got != "lmstudio/qwen3-32b" {
+	if got := noErr(svc.Get(ctx)).DefaultModel; got != "lmstudio/qwen3-32b" {
 		t.Errorf("default after unticking = %q", got)
 	}
 }

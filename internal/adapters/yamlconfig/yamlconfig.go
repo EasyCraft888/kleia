@@ -359,6 +359,7 @@ type file struct {
 	Knowledge         *knowledgeFile        `yaml:"knowledge,omitempty"`
 	Transcription     *transcriptionFile    `yaml:"transcription,omitempty"`
 	Incognito         *incognitoFile        `yaml:"incognito,omitempty"`
+	Lock              *lockFile             `yaml:"lock,omitempty"`
 }
 
 type providerFile struct {
@@ -539,6 +540,7 @@ func (f *file) validate() (ports.Settings, []string) {
 	out.Knowledge, problems = f.Knowledge.knowledge(ids, problems)
 	out.Transcription = f.Transcription.settings(add)
 	out.Incognito = f.Incognito.incognito()
+	out.Lock = f.Lock.lock()
 	switch f.Language {
 	case "", "en", "fr":
 		out.Language = f.Language

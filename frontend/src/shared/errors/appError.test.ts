@@ -49,6 +49,15 @@ describe('errorMessage', () => {
     )
   })
 
+  it('gives the wait after wrong attempts in whole seconds, when it is known', () => {
+    expect(errorMessage(translator, { code: 'lock.backoff', params: { wait_ms: '1500' } })).toBe(
+      'Trop de tentatives incorrectes. Réessayez dans 2 s.',
+    )
+    expect(errorMessage(translator, { code: 'lock.backoff', params: {} })).toBe(
+      'Trop de tentatives incorrectes. Patientez un instant, puis réessayez.',
+    )
+  })
+
   it('says a limit of one minute in the singular', () => {
     expect(errorMessage(translator, { code: 'dictation.too_long', params: { limit: '1' } })).toBe(
       'La dictée dure plus que la limite de 1 minute par enregistrement.',

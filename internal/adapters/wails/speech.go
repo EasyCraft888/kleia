@@ -36,6 +36,7 @@ type SpeechModelNeed struct {
 // one download at a time for every chip waiting for it. The dictation
 // (E17-14) reuses it.
 type SpeechModelService struct {
+	gated
 	models ports.TranscriptionModels
 	emit   func(name string, data any)
 
@@ -50,21 +51,27 @@ func NewSpeechModelService(models ports.TranscriptionModels, emit func(name stri
 
 // Missing returns what the speech model needs; nil when it is in place (or
 // cannot be offered: the transcription is then unavailable).
-func (s *SpeechModelService) Missing() *SpeechModelNeed {
+func (s *SpeechModelService) Missing() (*SpeechModelNeed, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	if s.models == nil {
-		return nil
+		return nil, nil
 	}
 	m := s.models.Missing()
 	if m == nil {
-		return nil
+		return nil, nil
 	}
-	return &SpeechModelNeed{ModelSize: m.ModelSize, Size: m.Size, Source: m.Source}
+	return &SpeechModelNeed{ModelSize: m.ModelSize, Size: m.Size, Source: m.Source}, nil
 }
 
 // Download starts the download the user asked for and returns at once: its
 // progress, then its outcome, come as SpeechModelEvent. A download already
 // running goes on, and this call does nothing. CancelDownload stops it.
 func (s *SpeechModelService) Download(ctx context.Context) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	if s.models == nil || s.emit == nil {
 		return fail(errcode.New(errcode.TranscriptionUnavailable))
 	}
@@ -101,14 +108,17 @@ func (s *SpeechModelService) Download(ctx context.Context) error {
 
 // CancelDownload stops the download of the speech model; false if none
 // runs. A later Download resumes it.
-func (s *SpeechModelService) CancelDownload() bool {
+func (s *SpeechModelService) CancelDownload() (bool, error) {
+	if err := s.closed(); err != nil {
+		return false, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cancel == nil {
-		return false
+		return false, nil
 	}
 	s.cancel()
-	return true
+	return true, nil
 }
 
 // downloadFailure codes a failed download: the runtime is unavailable.

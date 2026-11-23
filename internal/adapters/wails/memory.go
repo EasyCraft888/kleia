@@ -21,6 +21,7 @@ type MemoryView struct {
 // deleting are user actions, not tool calls: they reach the store directly,
 // are not journaled, and work while the memory module is disabled.
 type MemoryService struct {
+	gated
 	store ports.MemoryStore
 }
 
@@ -31,6 +32,9 @@ func NewMemoryService(store ports.MemoryStore) *MemoryService {
 
 // List returns every memory, the most recent first.
 func (s *MemoryService) List(ctx context.Context) ([]MemoryView, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	list, err := s.store.ListMemories(ctx)
 	if err != nil {
 		return nil, fail(err)
@@ -44,6 +48,9 @@ func (s *MemoryService) List(ctx context.Context) ([]MemoryView, error) {
 
 // Delete deletes a memory for good.
 func (s *MemoryService) Delete(ctx context.Context, id string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	if err := s.store.DeleteMemory(ctx, ports.MemoryID(id)); err != nil {
 		if coded := Classify(err); coded.Code == errcode.MemoryNotFound {
 			return errcode.Wrap(errcode.MemoryNotFound, err, "id", id)

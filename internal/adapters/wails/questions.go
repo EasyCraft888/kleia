@@ -39,13 +39,25 @@ type question struct {
 
 // QuestionService implements ports.Questioner for the interface.
 type QuestionService struct {
+	gated
 	mu      sync.Mutex
 	pending map[string]*question
 	emit    func(event string)
 	now     func() time.Time
 }
 
-var _ ports.Questioner = (*QuestionService)(nil)
+var _ ports.Questioner = QuestionPort(nil)
+
+// QuestionPort is the ports.Questioner side of the service, for the
+// ask_user tool. It is not a method, so that the window cannot call it and
+// the gate does not refuse a question asked while locked (ADR 0042).
+func QuestionPort(s *QuestionService) ports.Questioner { return questionPort{s} }
+
+type questionPort struct{ s *QuestionService }
+
+func (p questionPort) Ask(ctx context.Context, q ports.Question) (ports.QuestionAnswer, error) {
+	return p.s.ask(ctx, q)
+}
 
 // NewQuestionService creates the service; emit sends a Wails event.
 func NewQuestionService(emit func(event string)) *QuestionService {
@@ -55,9 +67,9 @@ func NewQuestionService(emit func(event string)) *QuestionService {
 	return &QuestionService{pending: map[string]*question{}, emit: emit, now: time.Now}
 }
 
-// Ask implements ports.Questioner: it waits for Answer, or for the end of
+// ask implements ports.Questioner: it waits for Answer, or for the end of
 // the agent run (Stop, Esc), which cancels the question.
-func (s *QuestionService) Ask(ctx context.Context, q ports.Question) (ports.QuestionAnswer, error) {
+func (s *QuestionService) ask(ctx context.Context, q ports.Question) (ports.QuestionAnswer, error) {
 	v := QuestionView{
 		ID: q.ID, Conversation: string(q.Conversation), Tainted: q.Contaminated,
 		Message: q.Message, Schema: q.Schema, AskedAt: s.now().Format(time.RFC3339),
@@ -86,7 +98,10 @@ func (s *QuestionService) Ask(ctx context.Context, q ports.Question) (ports.Ques
 
 // Pending returns the pending questions of a conversation, oldest first: a
 // question still pending when the conversation is reopened is shown again.
-func (s *QuestionService) Pending(conversation string) []QuestionView {
+func (s *QuestionService) Pending(conversation string) ([]QuestionView, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	list := make([]*question, 0, len(s.pending))
 	for _, p := range s.pending {
@@ -100,12 +115,15 @@ func (s *QuestionService) Pending(conversation string) []QuestionView {
 	for _, p := range list {
 		out = append(out, p.view)
 	}
-	return out
+	return out, nil
 }
 
 // Answer answers a question: accept with the content (validated against the
 // question's schema, errors per field), or decline.
 func (s *QuestionService) Answer(id, action string, content json.RawMessage) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	p, ok := s.pending[id]
 	s.mu.Unlock()

@@ -47,6 +47,9 @@ type Settings struct {
 	// Incognito is the configuration of the incognito mode (E15): what it
 	// disables once the user turns it on.
 	Incognito IncognitoSettings
+	// Lock holds the one setting of the local lock (ADR 0042): the decline.
+	// The passphrase and the factors live in the keychain only.
+	Lock LockSettings
 	// SafeMode flags a fallback configuration: the file was
 	// invalid, nothing is enabled and everything needs confirmation.
 	SafeMode bool
@@ -235,6 +238,13 @@ type IncognitoSettings struct {
 	History bool
 	// Logs suspends the application log, file and console.
 	Logs bool
+}
+
+// LockSettings is what the settings hold of the local lock (ADR 0042).
+type LockSettings struct {
+	// Declined: the owner chose to leave this Kleia unlocked; the question
+	// is not asked again. A verifier in the keychain wins over it.
+	Declined bool
 }
 
 // DefaultTranscriptionModelSize is the speech model used when the user chose

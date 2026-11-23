@@ -89,6 +89,11 @@ func initScenario(sc *godog.ScenarioContext) {
 	initIncognitoHistory(sc)
 	initIncognitoLogs(sc)
 	initIncognitoCosts(sc)
+	initLockContract(sc)
+	initLockPassphrase(sc)
+	initLockGate(sc)
+	initLockTOTP(sc)
+	initLockPlatform(sc)
 }
 
 func TestFeatures(t *testing.T) {
