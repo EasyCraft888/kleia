@@ -32,6 +32,9 @@
       "invalid_folder": "A folder path is empty.",
       "invalid_url": "The address is not a valid http or https URL.",
       "unknown_provider": "The provider “{{id}}” is not configured.",
+      "provider_unreachable": "The server did not answer: check that it is running and its address.",
+      "provider_unauthorized": "The provider refused the API key.",
+      "provider_key_missing": "Save an API key to list the models.",
       "keychain_unavailable": "The system keychain refused the key.",
       "invalid_config": "The configuration is invalid: check the highlighted fields.",
       "unknown_module": "The module “{{id}}” does not exist.",
@@ -562,9 +565,13 @@
       "address": "Address",
       "saveAddress": "Save the address",
       "models": "Enabled models",
-      "modelsHint": "One model per line",
-      "saveModels": "Save the models",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "keyFirst": "Save an API key to list the models of this provider.",
+      "loadingModels": "Loading the models from the server…",
+      "retry": "Retry",
+      "noServerModel": "The server offers no model.",
+      "filterModels": "Filter the models",
+      "notOnServer": "Not on the server"
     },
     "permissions": {
       "description": "What the assistant can do without asking you. The most specific rule wins.",

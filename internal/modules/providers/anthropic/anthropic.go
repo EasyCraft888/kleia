@@ -127,14 +127,7 @@ func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports
 	if err != nil {
 		return nil, err
 	}
-	opts := []option.RequestOption{option.WithAPIKey(key), option.WithMaxRetries(0)}
-	if a.cfg.BaseURL != "" {
-		opts = append(opts, option.WithBaseURL(a.cfg.BaseURL))
-	}
-	if a.cfg.HTTPClient != nil {
-		opts = append(opts, option.WithHTTPClient(a.cfg.HTTPClient))
-	}
-	client := sdk.NewClient(opts...)
+	client := a.client(key)
 	stream := client.Beta.Messages.NewStreaming(ctx, params)
 
 	out := make(chan ports.Event)
@@ -174,6 +167,36 @@ func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports
 			}
 		}
 	}()
+	return out, nil
+}
+
+func (a *Adapter) client(key string) sdk.Client {
+	opts := []option.RequestOption{option.WithAPIKey(key), option.WithMaxRetries(0)}
+	if a.cfg.BaseURL != "" {
+		opts = append(opts, option.WithBaseURL(a.cfg.BaseURL))
+	}
+	if a.cfg.HTTPClient != nil {
+		opts = append(opts, option.WithHTTPClient(a.cfg.HTTPClient))
+	}
+	return sdk.NewClient(opts...)
+}
+
+// ListModels returns the models the API key can use, newest first, as the
+// Models API lists them. An API error is an *APIError.
+func (a *Adapter) ListModels(ctx context.Context) ([]string, error) {
+	key, err := a.secrets.Get(ctx, a.cfg.APIKey)
+	if err != nil {
+		return nil, fmt.Errorf("anthropic: reading the key: %w", err)
+	}
+	client := a.client(key)
+	pager := client.Models.ListAutoPaging(ctx, sdk.ModelListParams{})
+	out := []string{}
+	for pager.Next() {
+		out = append(out, pager.Current().ID)
+	}
+	if err := pager.Err(); err != nil {
+		return nil, failure(err).Err
+	}
 	return out, nil
 }
 

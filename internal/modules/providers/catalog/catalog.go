@@ -255,11 +255,19 @@ func build(p ports.ProviderConfig, model string, secrets ports.Secrets) (ports.L
 	}
 }
 
-// Default implements session.Models: the default_model of the settings
-// ("model", or "provider/model"), otherwise the first model of the first
-// provider.
+// Default implements session.Models: the effective default model of the
+// settings (see EffectiveDefault).
 func (c *Catalog) Default() (session.Model, bool) {
-	s := c.settings()
+	return EffectiveDefault(c.settings())
+}
+
+// EffectiveDefault is the model a new conversation gets: the default_model
+// of the settings ("model", or "provider/model") when it resolves, otherwise
+// the first model the user enabled, in the order of the providers, and only
+// without any the default Claude model of an Anthropic provider with a key.
+// A provider listed before another never wins with a model the user did not
+// pick.
+func EffectiveDefault(s ports.Settings) (session.Model, bool) {
 	if m, ok := Resolve(s, s.DefaultModel); ok {
 		return m, true
 	}
@@ -267,7 +275,9 @@ func (c *Catalog) Default() (session.Model, bool) {
 		if len(p.Models) > 0 {
 			return session.Model{Provider: p.ID, Model: p.Models[0]}, true
 		}
-		if p.Kind == "anthropic" {
+	}
+	for _, p := range s.Providers {
+		if p.Kind == "anthropic" && p.APIKey != "" {
 			return session.Model{Provider: p.ID, Model: anthropic.DefaultModel}, true
 		}
 	}

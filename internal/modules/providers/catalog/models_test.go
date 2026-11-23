@@ -1,0 +1,79 @@
+package catalog_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"testing"
+
+	"github.com/easycraft/kleia/internal/domain/session"
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/modules/providers/catalog"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+func TestListModels(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			_, _ = w.Write([]byte(`{"models":[{"name":"qwen2.5:7b","capabilities":["completion"]}]}`))
+		case "/locked/v1/models", "/locked/api/tags", "/locked/api/v0/models":
+			w.WriteHeader(http.StatusUnauthorized)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := catalog.New(func() ports.Settings { return ports.Settings{} }, noSecrets{})
+	ctx := context.Background()
+
+	got, err := c.ListModels(ctx, ports.ProviderConfig{ID: "ollama", Kind: "openai", BaseURL: srv.URL + "/v1"})
+	if err != nil || !slices.Equal(got, []string{"qwen2.5:7b"}) {
+		t.Errorf("ollama: %v, %v", got, err)
+	}
+	cases := map[string]struct {
+		p    ports.ProviderConfig
+		want errcode.Code
+	}{
+		"refused":     {ports.ProviderConfig{ID: "x", Kind: "openai", BaseURL: srv.URL + "/locked/v1"}, errcode.SettingsProviderUnauthorized},
+		"unreachable": {ports.ProviderConfig{ID: "x", Kind: "openai", BaseURL: "http://127.0.0.1:1/v1"}, errcode.SettingsProviderUnreachable},
+		"no key ref":  {ports.ProviderConfig{ID: "anthropic", Kind: "anthropic"}, errcode.SettingsProviderKeyMissing},
+		"no key":      {ports.ProviderConfig{ID: "or", Kind: "openai", BaseURL: srv.URL + "/v1", APIKey: "provider/or"}, errcode.SettingsProviderKeyMissing},
+		"bad kind":    {ports.ProviderConfig{ID: "x", Kind: "mystery"}, errcode.SettingsProviderUnreachable},
+	}
+	for name, tc := range cases {
+		_, err := c.ListModels(ctx, tc.p)
+		if coded, ok := errcode.As(err); !ok || coded.Code != tc.want || coded.Params["id"] != tc.p.ID {
+			t.Errorf("%s: %v, want %s", name, err, tc.want)
+		}
+	}
+}
+
+// An Anthropic provider listed first, without models, no longer answers
+// for a model the user picked elsewhere (the Ollama bug).
+func TestEffectiveDefault(t *testing.T) {
+	anthropicFirst := ports.Settings{Providers: []ports.ProviderConfig{
+		{ID: "anthropic", Kind: "anthropic", APIKey: "provider/anthropic"},
+		{ID: "ollama", Kind: "openai", BaseURL: "http://localhost:11434/v1", Models: []string{"qwen2.5:7b"}},
+	}}
+	cases := map[string]struct {
+		s    ports.Settings
+		want session.Model
+		ok   bool
+	}{
+		"first picked model": {anthropicFirst, session.Model{Provider: "ollama", Model: "qwen2.5:7b"}, true},
+		"the saved default": {func() ports.Settings {
+			s := anthropicFirst
+			s.DefaultModel = "anthropic/claude-sonnet-5-5"
+			return s
+		}(), session.Model{Provider: "anthropic", Model: "claude-sonnet-5-5"}, true},
+		"claude without picked models": {ports.Settings{Providers: anthropicFirst.Providers[:1]}, session.Model{Provider: "anthropic", Model: "claude-opus-5-5"}, true},
+		"anthropic without a key":      {ports.Settings{Providers: []ports.ProviderConfig{{ID: "anthropic", Kind: "anthropic"}}}, session.Model{}, false},
+	}
+	for name, tc := range cases {
+		if got, ok := catalog.EffectiveDefault(tc.s); got != tc.want || ok != tc.ok {
+			t.Errorf("%s: %+v %v", name, got, ok)
+		}
+	}
+}

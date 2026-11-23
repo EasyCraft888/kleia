@@ -42,6 +42,11 @@ export async function listModels(): Promise<ModelEntry[]> {
   return (await ModelService.List()) ?? []
 }
 
+/** The models a provider's server offers, to pick from. */
+export async function providerModels(id: string): Promise<string[]> {
+  return (await SettingsService.ProviderModels(id)) ?? []
+}
+
 export const saveSettings = {
   permissions: (rules: PermissionView[]) => SettingsService.SavePermissions(rules),
   folders: (folders: string[]) => SettingsService.SaveFolders(folders),

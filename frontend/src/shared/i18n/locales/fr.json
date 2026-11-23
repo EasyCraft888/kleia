@@ -32,6 +32,9 @@
       "invalid_folder": "Un chemin de dossier est vide.",
       "invalid_url": "L'adresse n'est pas une URL http ou https valide.",
       "unknown_provider": "Le fournisseur « {{id}} » n'est pas configuré.",
+      "provider_unreachable": "Le serveur n'a pas répondu : vérifiez qu'il tourne et son adresse.",
+      "provider_unauthorized": "Le fournisseur a refusé la clé d'API.",
+      "provider_key_missing": "Enregistrez une clé d'API pour lister les modèles.",
       "keychain_unavailable": "Le trousseau du système a refusé la clé.",
       "invalid_config": "La configuration est invalide : vérifiez les champs signalés.",
       "unknown_module": "Le module « {{id}} » n'existe pas.",
@@ -562,9 +565,13 @@
       "address": "Adresse",
       "saveAddress": "Enregistrer l'adresse",
       "models": "Modèles activés",
-      "modelsHint": "Un modèle par ligne",
-      "saveModels": "Enregistrer les modèles",
-      "cancel": "Annuler"
+      "cancel": "Annuler",
+      "keyFirst": "Enregistrez une clé d'API pour lister les modèles de ce fournisseur.",
+      "loadingModels": "Chargement des modèles depuis le serveur…",
+      "retry": "Réessayer",
+      "noServerModel": "Le serveur ne propose aucun modèle.",
+      "filterModels": "Filtrer les modèles",
+      "notOnServer": "Absent du serveur"
     },
     "permissions": {
       "description": "Ce que l'assistant peut faire sans vous demander. La règle la plus précise l'emporte.",

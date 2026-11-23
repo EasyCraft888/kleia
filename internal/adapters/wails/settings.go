@@ -11,6 +11,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/modules/providers/catalog"
 	"github.com/easycraft/kleia/internal/modules/providers/openai"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -86,6 +87,12 @@ var knownProviders = []ports.ProviderConfig{
 	{ID: "ollama", Kind: "openai", BaseURL: openai.OllamaURL, Local: true},
 }
 
+// ModelLister asks a provider's server which models it offers
+// (catalog.Catalog).
+type ModelLister interface {
+	ListModels(ctx context.Context, p ports.ProviderConfig) ([]string, error)
+}
+
 // SettingsService is the only way to change the settings from the
 // interface, permissions included. Every change is validated, saved to the
 // configuration file and applied at once.
@@ -96,6 +103,7 @@ type SettingsService struct {
 	modules ModuleCatalog
 	// connections are the sign-ins not saved yet (ADR 0028).
 	connections *connections
+	lister      ModelLister
 }
 
 // NewSettingsService creates the service. applied is called with the saved
@@ -106,6 +114,32 @@ func NewSettingsService(store SettingsStore, secrets SecretStore, applied func(p
 		applied = func(ports.Settings) {}
 	}
 	return &SettingsService{store: store, secrets: secrets, applied: applied, modules: modules, connections: newConnections(time.Now)}
+}
+
+// WithModelLister lets the service list the models of a provider's server
+// (ProviderModels). A function, not a method: Wails would bind a method.
+func WithModelLister(s *SettingsService, l ModelLister) *SettingsService {
+	s.lister = l
+	return s
+}
+
+// ProviderModels returns the models the server of a provider offers, for the
+// user to pick: a provider not enabled yet is asked at its known address.
+// A failure carries its code (settings.provider_unreachable…).
+func (s *SettingsService) ProviderModels(ctx context.Context, id string) ([]string, error) {
+	settings := s.store.Current()
+	p, err := s.provider(&settings, id)
+	if err != nil {
+		return nil, err
+	}
+	if s.lister == nil {
+		return nil, fail(errcode.New(errcode.SettingsProviderUnreachable, "id", id))
+	}
+	models, err := s.lister.ListModels(ctx, *p)
+	if err != nil {
+		return nil, fail(err)
+	}
+	return models, nil
 }
 
 // Mask hides a secret: its prefix ("sk-ant-") and its last 4 characters.
@@ -124,7 +158,7 @@ func Mask(secret string) string {
 func (s *SettingsService) Get(ctx context.Context) SettingsView {
 	cur := s.store.Current()
 	v := SettingsView{
-		DefaultModel:   cur.DefaultModel,
+		DefaultModel:   effectiveDefault(cur),
 		AllowedFolders: append([]string{}, cur.AllowedFolders...),
 		Notifications:  NotificationsView{Native: cur.Notifications.Native, Sources: map[string]bool{}},
 		Language:       cur.Language,
@@ -244,6 +278,16 @@ func (s *SettingsService) SaveBudget(b BudgetView) error {
 	return s.save(settings)
 }
 
+// effectiveDefault is the model a new conversation gets, as
+// "provider/model"; "" when there is none.
+func effectiveDefault(s ports.Settings) string {
+	m, ok := catalog.EffectiveDefault(s)
+	if !ok {
+		return ""
+	}
+	return m.Provider + "/" + m.Model
+}
+
 // SaveDefaultModel sets the default model ("provider/model" or a model).
 func (s *SettingsService) SaveDefaultModel(name string) error {
 	settings := s.store.Current()
@@ -274,11 +318,22 @@ func (s *SettingsService) SaveProviderModels(id string, models []string) error {
 	if err != nil {
 		return err
 	}
+	previous := p.Models
 	p.Models = nil
 	for _, m := range models {
 		if m = strings.TrimSpace(m); m != "" && !slices.Contains(p.Models, m) {
 			p.Models = append(p.Models, m)
 		}
+	}
+	// An unticked default model is no longer the default.
+	if m, ok := catalog.Resolve(settings, settings.DefaultModel); ok && m.Provider == p.ID &&
+		slices.Contains(previous, m.Model) && !slices.Contains(p.Models, m.Model) {
+		settings.DefaultModel = ""
+	}
+	// The first models the user picks become the default: a provider listed
+	// earlier must not answer instead.
+	if _, ok := catalog.Resolve(settings, settings.DefaultModel); !ok && len(p.Models) > 0 {
+		settings.DefaultModel = p.ID + "/" + p.Models[0]
 	}
 	return s.save(settings)
 }

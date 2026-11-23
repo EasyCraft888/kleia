@@ -44,6 +44,10 @@ providers:
 - Failing that, the key can come from an environment variable derived from
   the reference: `provider/anthropic` becomes
   `KLEIA_SECRET_PROVIDER_ANTHROPIC`.
+- `default_model` is `provider/model` (or a model name). Without it, a new
+  conversation uses the first model listed under `models`, in the order of
+  the providers; the default Claude model is used only when no provider lists
+  a model and Anthropic has a key.
 
 ### Images and PDF documents a model reads
 
@@ -269,8 +273,13 @@ permissions change; every change is saved to the file and applies at once.
   (Anthropic, OpenAI, OpenRouter, LM Studio, Ollama). An API key is saved to the
   system keychain; only its end is shown afterwards (`sk-ant-••••7f3a`). The
   address starts from the provider's usual one (`http://localhost:11434/v1`
-  for Ollama); change it when the server is elsewhere. List the models you
-  want to use, one per line.
+  for Ollama); change it when the server is elsewhere. The models are read
+  from the provider's server (after the key is saved, for a provider that
+  needs one): tick the ones to offer in the selector. Embedding models are
+  left out. A server out of reach, or a refused key, is reported with a
+  **Retry** button; a ticked model the server no longer offers is flagged
+  "Not on the server" until you untick it. The first models you tick become
+  the default model when none is set.
 - **Permissions**: for each tool or pattern, Automatic, Ask or Forbidden.
   The most specific rule wins; in a conversation with external content,
   any action that changes something or leaves your machine asks for

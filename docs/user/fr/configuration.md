@@ -44,6 +44,10 @@ providers:
   Secret Service sur Linux). Kleia refuse une clé écrite en clair.
 - À défaut, la clé peut venir d'une variable d'environnement dérivée de la
   référence : `provider/anthropic` devient `KLEIA_SECRET_PROVIDER_ANTHROPIC`.
+- `default_model` vaut `fournisseur/modèle` (ou un nom de modèle). Sans lui,
+  une nouvelle conversation prend le premier modèle listé sous `models`, dans
+  l'ordre des fournisseurs ; le modèle Claude par défaut ne sert que si aucun
+  fournisseur ne liste de modèle et qu'Anthropic a une clé.
 
 ### Images et documents PDF lus par un modèle
 
@@ -285,8 +289,13 @@ immédiatement.
   est enregistrée dans le trousseau du système ; seule sa fin est affichée
   ensuite (`sk-ant-••••7f3a`). L'adresse part de celle, habituelle, du
   fournisseur (`http://localhost:11434/v1` pour Ollama) ; changez-la quand le
-  serveur est ailleurs. Listez les modèles que vous voulez utiliser, un par
-  ligne.
+  serveur est ailleurs. Les modèles sont lus sur le serveur du fournisseur
+  (une fois la clé enregistrée, pour un fournisseur qui en demande une) :
+  cochez ceux à proposer dans le sélecteur. Les modèles d'embedding sont
+  écartés. Un serveur injoignable, ou une clé refusée, est signalé avec un
+  bouton **Réessayer** ; un modèle coché que le serveur ne propose plus est
+  marqué « Absent du serveur » jusqu'à ce que vous le décochiez. Les premiers
+  modèles cochés deviennent le modèle par défaut quand aucun n'est choisi.
 - **Permissions** : pour chaque outil ou motif, Automatique, À confirmer ou
   Interdit. La règle la plus précise l'emporte ; dans une conversation
   contenant du contenu externe, toute action qui modifie quelque chose ou sort

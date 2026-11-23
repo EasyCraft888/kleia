@@ -40,6 +40,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initFlow(sc)
 	initAgent(sc)
 	initProviders(sc)
+	initProviderModels(sc)
 	initConfig(sc)
 	initPersistence(sc)
 	initInterface(sc)

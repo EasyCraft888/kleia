@@ -49,6 +49,15 @@ const (
 	SettingsInvalidURL Code = "settings.invalid_url"
 	// SettingsUnknownProvider: the provider {id} is not configured.
 	SettingsUnknownProvider Code = "settings.unknown_provider"
+	// SettingsProviderUnreachable: the server of the provider {id} did not
+	// answer when its models were listed.
+	SettingsProviderUnreachable Code = "settings.provider_unreachable"
+	// SettingsProviderUnauthorized: the provider {id} refused the API key
+	// when its models were listed.
+	SettingsProviderUnauthorized Code = "settings.provider_unauthorized"
+	// SettingsProviderKeyMissing: the provider {id} needs an API key before
+	// its models can be listed.
+	SettingsProviderKeyMissing Code = "settings.provider_key_missing"
 	// SettingsUnknownModule: the module {id} does not exist.
 	SettingsUnknownModule Code = "settings.unknown_module"
 	// SettingsKeychainUnavailable: the system keychain refused the secret.
@@ -382,6 +391,7 @@ func Catalogue() []Code {
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
+		SettingsProviderUnreachable, SettingsProviderUnauthorized, SettingsProviderKeyMissing,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		SettingsAccountIDInvalid, SettingsAccountIDTooLong, SettingsAccountExists, SettingsUnknownAccount,
 		SettingsUnknownAccountKind, SettingsAccountTestUnsupported, SettingsSignInRequired,

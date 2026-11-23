@@ -1,15 +1,17 @@
-import { KeyRound } from 'lucide-react'
+import { KeyRound, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
+import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { providerName } from '@/shared/lib/providers'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card'
+import { Checkbox } from '@/shared/ui/checkbox'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
-import { Textarea } from '@/shared/ui/textarea'
 import type { ModelEntry, ProviderView } from '../api/settings'
+import { useProviderModels } from '../model/useProviderModels'
 
 export interface ProvidersSectionProps {
   providers: readonly ProviderView[]
@@ -19,6 +21,92 @@ export interface ProvidersSectionProps {
   onSaveKey: (id: string, key: string) => Promise<boolean>
   onSaveModels: (id: string, models: string[]) => Promise<boolean>
   onSaveAddress: (id: string, url: string) => Promise<boolean>
+}
+
+/** Above this many models, a filter is shown (OpenRouter lists hundreds). */
+const FILTER_FROM = 15
+
+/**
+ * The models of a provider, read from its server: the user ticks the ones
+ * offered in the selector. A saved model the server no longer offers stays
+ * listed, flagged, so it can be unticked. Never a free entry.
+ */
+function ModelPicker({
+  provider,
+  keyMissing,
+  onSaveModels,
+}: {
+  provider: ProviderView
+  keyMissing: boolean
+  onSaveModels: ProvidersSectionProps['onSaveModels']
+}) {
+  const { t } = useTranslation()
+  const saved = provider.models ?? []
+  const server = useProviderModels(provider.id, !keyMissing, `${provider.baseUrl ?? ''}|${provider.keyMasked ?? ''}`)
+  const [filter, setFilter] = useState('')
+  const offered = server.status === 'ready' ? server.models : []
+  const all = [...offered, ...saved.filter((m) => !offered.includes(m))]
+  const shown = all.filter((m) => m.toLowerCase().includes(filter.trim().toLowerCase()))
+  const toggle = (model: string, on: boolean) => {
+    void onSaveModels(provider.id, on ? [...saved, model] : saved.filter((m) => m !== model))
+  }
+
+  return (
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="mb-1.5 text-[13px] font-medium">{t('settings.providers.models')}</legend>
+      {keyMissing && <p className="text-[12px] text-muted-foreground">{t('settings.providers.keyFirst')}</p>}
+      {server.status === 'loading' && (
+        <p className="text-[12px] text-muted-foreground">{t('settings.providers.loadingModels')}</p>
+      )}
+      {server.status === 'error' && (
+        <div className="flex items-center gap-2 text-[12px] text-destructive">
+          <ErrorMessage error={server.error} />
+          <Button size="sm" className="ml-auto" onClick={server.retry}>
+            <RefreshCw aria-hidden className="size-3.5" />
+            {t('settings.providers.retry')}
+          </Button>
+        </div>
+      )}
+      {server.status === 'ready' && offered.length === 0 && (
+        <p className="text-[12px] text-muted-foreground">{t('settings.providers.noServerModel')}</p>
+      )}
+      {all.length > FILTER_FROM && (
+        <Input
+          type="search"
+          aria-label={t('settings.providers.filterModels')}
+          placeholder={t('settings.providers.filterModels')}
+          value={filter}
+          onChange={(e) => {
+            setFilter(e.target.value)
+          }}
+        />
+      )}
+      {shown.length > 0 && (
+        <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto">
+          {shown.map((model) => {
+            const checkboxId = `model-${provider.id}-${model}`
+            return (
+              <li key={model} className="flex items-center gap-2">
+                <Checkbox
+                  id={checkboxId}
+                  checked={saved.includes(model)}
+                  onCheckedChange={(on) => {
+                    toggle(model, on === true)
+                  }}
+                />
+                <Label htmlFor={checkboxId} className="font-mono text-[12px] font-normal">
+                  {model}
+                </Label>
+                {server.status === 'ready' && !offered.includes(model) && (
+                  <Badge variant="outline">{t('settings.providers.notOnServer')}</Badge>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </fieldset>
+  )
 }
 
 function ProviderCard({
@@ -38,7 +126,6 @@ function ProviderCard({
   const connected = provider.configured && (hasKey || !provider.keyRequired)
   const [replacing, setReplacing] = useState(false)
   const [key, setKey] = useState('')
-  const [models, setModels] = useState((provider.models ?? []).join('\n'))
   const [address, setAddress] = useState(provider.baseUrl ?? '')
   const count = (provider.models ?? []).length
   const state = !connected
@@ -138,25 +225,7 @@ function ProviderCard({
             </Button>
           </form>
         )}
-        <Label htmlFor={`models-${provider.id}`}>{t('settings.providers.models')}</Label>
-        <Textarea
-          id={`models-${provider.id}`}
-          className="min-h-16 rounded-md border bg-background font-mono text-[12px]"
-          placeholder={t('settings.providers.modelsHint')}
-          value={models}
-          onChange={(e) => {
-            setModels(e.target.value)
-          }}
-        />
-        <Button
-          size="sm"
-          className="self-start"
-          onClick={() => {
-            void onSaveModels(provider.id, models.split('\n'))
-          }}
-        >
-          {t('settings.providers.saveModels')}
-        </Button>
+        <ModelPicker provider={provider} keyMissing={provider.keyRequired && !hasKey} onSaveModels={onSaveModels} />
       </CardContent>
     </Card>
   )
