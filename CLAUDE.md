@@ -17,10 +17,11 @@ Read before deciding anything non-trivial:
 ## Commands
 
 ```sh
-task check                 # lint + tests + build — exactly what CI runs; green before any commit/PR
+task check                 # lint + tests + build in parallel — what CI runs; green before any commit/PR
 task test                  # Go (-race) + frontend tests
 task test:acceptance       # Go Gherkin scenarios (features/)
 go test ./internal/acceptance/ -godog.tags=@E2-5   # one ticket's scenarios
+KLEIA_ACCEPTANCE_SHARDS=1 go test ./internal/acceptance/  # no parallel shards (debugging)
 task lint                  # golangci-lint (+ hex boundaries) + typecheck + ESLint
 task fmt                   # format Go
 task dev                   # run the app with hot reload

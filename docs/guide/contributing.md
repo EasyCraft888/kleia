@@ -127,7 +127,15 @@ through its ports and reuse the existing test doubles (`commandtest`,
 task test:acceptance                                   # all scenarios
 go test ./internal/acceptance/ -godog.tags=@E2-5       # one ticket
 go test ./internal/acceptance/ -godog.tags=@wip        # pending scenarios
+go test ./internal/acceptance/ -godog.paths=../../features/attachments  # some feature files
 ```
+
+The scenarios share package-level state, so they cannot run concurrently in
+one process: `TestFeatures` re-runs its own test binary as parallel shards,
+one per CPU (up to 8), each playing a share of the feature files. A failing
+shard prints the files it played. `KLEIA_ACCEPTANCE_SHARDS=1` plays everything
+in one process, any other number sets the count. Coverage and `go test`'s
+cache work as for a single process.
 
 An undefined step fails the suite. The tags `@wip` (ticket not delivered),
 `@system-keychain` and `@network` are excluded by default: CI uses neither the
@@ -155,7 +163,7 @@ Code that isn't product logic is left out. On the Go side that means
 side it means the generated Wails bindings, `main.tsx` and the tests.
 
 ```sh
-task test:go                              # Go tests + check, lists the 10 least covered packages
+task test:go                              # Go unit tests and scenarios side by side, then the check (lists the 10 least covered packages)
 pnpm --dir frontend run test:coverage     # frontend tests + per-file report
 ```
 

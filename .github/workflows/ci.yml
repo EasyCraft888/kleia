@@ -35,12 +35,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Cached .deb files: no apt-get update nor download on a cache hit.
       - name: System dependencies (Linux)
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+        with:
+          packages: build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+          version: 1
 
       - uses: actions/setup-go@v7
         with:
@@ -67,17 +68,114 @@ jobs:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
           install-only: true
 
+      - name: Wails CLI cache
+        id: wails-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/go/bin/wails3*
+          key: wails3-${{ runner.os }}-${{ runner.arch }}-${{ env.WAILS_VERSION }}
+
       - name: Wails CLI
+        if: steps.wails-cache.outputs.cache-hit != 'true'
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
 
       - name: Lint
         run: task lint
 
+      # The acceptance scenarios run in their own job (acceptance), the
+      # coverage minimum is enforced over both profiles (coverage).
       - name: Tests
-        run: task test
+        run: task --parallel test:go:unit test:frontend
+
+      - name: Unit coverage profile
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-unit-${{ matrix.name }}
+          path: coverage/unit.out
+          retention-days: 1
 
       - name: Build
         run: task build
+
+  # The Gherkin scenarios, apart from the unit tests so that both run at
+  # once; the suite plays its feature files in parallel shards.
+  acceptance:
+    name: acceptance (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ubuntu-24.04
+            os: blacksmith-4vcpu-ubuntu-2404
+          - name: macos-latest
+            os: blacksmith-6vcpu-macos-latest
+          - name: windows-latest
+            os: blacksmith-4vcpu-windows-2025
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The suite links Wails, which needs GTK on Linux.
+      - name: System dependencies (Linux)
+        if: runner.os == 'Linux'
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+        with:
+          packages: build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+          version: 1
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: arduino/setup-task@v3
+        with:
+          version: 3.x
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Scenarios
+        run: task test:go:acceptance
+
+      - name: Acceptance coverage profile
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-acceptance-${{ matrix.name }}
+          path: coverage/acceptance.out
+          retention-days: 1
+
+  # The Go coverage minimum, per system, over the unit tests and the
+  # scenarios together.
+  coverage:
+    name: coverage
+    needs: [check, acceptance]
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: arduino/setup-task@v3
+        with:
+          version: 3.x
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-*
+          path: profiles
+
+      - name: Minimum coverage
+        run: |
+          for os in ubuntu-24.04 macos-latest windows-latest; do
+            echo "::group::$os"
+            task coverage:go \
+              UNIT_PROFILE="profiles/coverage-unit-$os/unit.out" \
+              ACCEPTANCE_PROFILE="profiles/coverage-acceptance-$os/acceptance.out"
+            echo "::endgroup::"
+          done
 
   docs:
     name: docs
@@ -109,10 +207,12 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [check, docs]
+    needs: [check, acceptance, coverage, docs]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - name: All checks passed
         run: |
           test "${{ needs.check.result }}" = "success"
+          test "${{ needs.acceptance.result }}" = "success"
+          test "${{ needs.coverage.result }}" = "success"
           test "${{ needs.docs.result }}" = "success"

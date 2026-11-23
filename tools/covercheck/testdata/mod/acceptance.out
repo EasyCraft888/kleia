@@ -1,0 +1,2 @@
+mode: atomic
+example.com/mod/internal/core/core.go:6.10,8.2 1 2

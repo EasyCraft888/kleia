@@ -31,9 +31,10 @@ task check    # lint + tests + build, like CI
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs `task lint`, `task test` and `task build` on
-Linux, macOS and Windows for each pull request. The `ci-ok` status aggregates
-the three systems: `.github/setup-branch-protection.sh <owner/repo>` makes it
+`.github/workflows/ci.yml` runs on Linux, macOS and Windows for each pull
+request: lint, unit and frontend tests and build in one job, the Gherkin
+scenarios in another, then the Go coverage minimum over both. The `ci-ok`
+status aggregates every job: `.github/setup-branch-protection.sh <owner/repo>` makes it
 required on `main`, so that a failing PR cannot be merged.
 
 ## Layout
