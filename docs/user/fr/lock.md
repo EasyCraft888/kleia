@@ -121,7 +121,9 @@ Kleia ne peut pas la retrouver. La phrase secrète est conservée, sous forme
 d’empreinte uniquement, dans le trousseau de votre système (Trousseau sur
 macOS, Gestionnaire d’identification sur Windows, Secret Service sur Linux),
 sous le service `Kleia` et le nom `lock/passphrase`. Supprimez cette entrée,
-puis redémarrez Kleia : il repose la première question. Vos données ne sont
-pas touchées. Il en va de même si vous perdez à la fois votre second facteur
-et vos codes de secours : définir une nouvelle phrase secrète supprime
-l’ancien facteur.
+puis redémarrez Kleia : il démarre sans le verrou. Il ne repose la première
+question que s’il n’a jamais été laissé déverrouillé ; sinon, activez à
+nouveau le verrou dans **Réglages › Verrou**. Vos données ne sont pas
+touchées. Il en va de même si vous perdez à la fois votre second facteur et
+vos codes de secours : définir une nouvelle phrase secrète supprime l’ancien
+facteur.

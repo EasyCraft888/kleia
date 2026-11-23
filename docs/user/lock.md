@@ -107,6 +107,8 @@ up a factor again gives ten new codes, and the old ones stop working.
 Kleia cannot recover it. The passphrase is stored, as a hash only, in your
 system's keychain (Keychain on macOS, Credential Manager on Windows, Secret
 Service on Linux), under the service `Kleia` and the name `lock/passphrase`.
-Delete that entry, then restart Kleia: it asks the first question again.
-Your data is untouched. The same applies if you lose both your second factor
-and your recovery codes: setting a new passphrase removes the old factor.
+Delete that entry, then restart Kleia: it starts without the lock. It asks
+the first question again only if it was never left unlocked; otherwise, turn
+the lock on again in **Settings › Lock**. Your data is untouched. The same
+applies if you lose both your second factor and your recovery codes: setting
+a new passphrase removes the old factor.
