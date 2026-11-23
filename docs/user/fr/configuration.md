@@ -47,7 +47,9 @@ providers:
 - `default_model` vaut `fournisseur/modèle` (ou un nom de modèle). Sans lui,
   une nouvelle conversation prend le premier modèle listé sous `models`, dans
   l'ordre des fournisseurs ; le modèle Claude par défaut ne sert que si aucun
-  fournisseur ne liste de modèle et qu'Anthropic a une clé.
+  fournisseur ne liste de modèle et qu'Anthropic a une clé. Une conversation
+  dont le modèle n'est plus proposé (fournisseur retiré, modèle décoché)
+  continue avec le modèle par défaut.
 
 ### Images et documents PDF lus par un modèle
 

@@ -77,3 +77,26 @@ func TestEffectiveDefault(t *testing.T) {
 		}
 	}
 }
+
+// The default Claude model is offered only when it is the default.
+func TestAvailableClaudeDefault(t *testing.T) {
+	anthropic := ports.ProviderConfig{ID: "anthropic", Kind: "anthropic", APIKey: "provider/anthropic"}
+	ollama := ports.ProviderConfig{ID: "ollama", Kind: "openai", BaseURL: "http://localhost:11434/v1", Models: []string{"qwen2.5:7b"}}
+	cases := map[string]struct {
+		providers []ports.ProviderConfig
+		want      []session.Model
+	}{
+		"with a picked model": {[]ports.ProviderConfig{anthropic, ollama}, []session.Model{{Provider: "ollama", Model: "qwen2.5:7b"}}},
+		"anthropic alone":     {[]ports.ProviderConfig{anthropic}, []session.Model{{Provider: "anthropic", Model: "claude-opus-5-5"}}},
+	}
+	for name, tc := range cases {
+		c := catalog.New(func() ports.Settings { return ports.Settings{Providers: tc.providers} }, noSecrets{})
+		var got []session.Model
+		for _, m := range c.Available() {
+			got = append(got, m.Model)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}

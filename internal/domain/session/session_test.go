@@ -249,3 +249,39 @@ func TestEachModelCallIsPricedAndRecorded(t *testing.T) {
 		t.Errorf("%d priced messages", priced)
 	}
 }
+
+// A conversation started on a model no longer offered (pinned to Anthropic
+// by the old default, a model unticked since) continues with the default
+// one, saved with the turn; an offered model is kept.
+func TestModelNoLongerOfferedFallsBackToTheDefault(t *testing.T) {
+	m, store, _, _ := setup(t, llmtest.New(llmtest.Text("ok"), llmtest.Text("ok")))
+	ctx := context.Background()
+	store.convs["c"] = ports.Conversation{ID: "c", Provider: "anthropic", Model: "claude-opus-5-5"}
+	if sel, ok, _ := m.Selection(ctx, "c"); !ok || sel.Model.Model != "claude-sonnet-5-5" {
+		t.Errorf("selection %+v", sel)
+	}
+	done, err := m.Start(ctx, "c", "what time is it?")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if c := store.convs["c"]; c.Provider != "anthropic" || c.Model != "claude-sonnet-5-5" {
+		t.Errorf("saved %+v", c)
+	}
+
+	local := session.Model{Provider: "lmstudio", Model: "qwen3-32b"}
+	if err := m.SetModel(ctx, "c", local); err != nil {
+		t.Fatal(err)
+	}
+	if done, err = m.Start(ctx, "c", "again"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if c := store.convs["c"]; c.Provider != "lmstudio" || c.Model != "qwen3-32b" {
+		t.Errorf("offered model not kept: %+v", c)
+	}
+}

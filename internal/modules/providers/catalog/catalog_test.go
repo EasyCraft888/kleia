@@ -63,8 +63,9 @@ func TestDefaultAndLLM(t *testing.T) {
 	if _, err := c.LLM("nope", "x"); !errors.Is(err, catalog.ErrUnknownProvider) {
 		t.Errorf("%v", err)
 	}
+	// Anthropic has no ticked model and is not the default: it offers none.
 	models := c.Available()
-	if len(models) != 3 || !models[2].Local || models[0].Local {
+	if len(models) != 2 || !models[1].Local || models[0].Local {
 		t.Errorf("%+v", models)
 	}
 	empty := catalog.New(func() ports.Settings { return ports.Settings{} }, noSecrets{})

@@ -315,9 +315,13 @@ func Resolve(s ports.Settings, name string) (session.Model, bool) {
 // the order of the settings.
 func (c *Catalog) Available() []session.ModelInfo {
 	var out []session.ModelInfo
-	for _, p := range c.settings().Providers {
+	s := c.settings()
+	// The default Claude model is offered only when it is the default: an
+	// Anthropic provider without ticked models offers nothing otherwise.
+	implicit, _ := EffectiveDefault(s)
+	for _, p := range s.Providers {
 		models := p.Models
-		if len(models) == 0 && p.Kind == "anthropic" {
+		if len(models) == 0 && p.Kind == "anthropic" && implicit == (session.Model{Provider: p.ID, Model: anthropic.DefaultModel}) {
 			models = []string{anthropic.DefaultModel}
 		}
 		for _, m := range models {

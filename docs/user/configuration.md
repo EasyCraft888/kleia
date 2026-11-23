@@ -47,7 +47,8 @@ providers:
 - `default_model` is `provider/model` (or a model name). Without it, a new
   conversation uses the first model listed under `models`, in the order of
   the providers; the default Claude model is used only when no provider lists
-  a model and Anthropic has a key.
+  a model and Anthropic has a key. A conversation whose model is no longer
+  offered (provider removed, model unticked) continues with the default model.
 
 ### Images and PDF documents a model reads
 

@@ -27,3 +27,9 @@ Feature: The models of a provider are read from its server
   Scenario: a provider whose key is missing is not asked
     When the settings list the models of "openrouter"
     Then the listing fails with the error code "settings.provider_key_missing"
+
+  Scenario: a conversation started on a model no longer offered continues with the default model
+    Given a conversation started on "anthropic" with "claude-opus-5-5"
+    And an Anthropic key is saved and no default model is set
+    When the user picks "qwen2.5:7b" for "ollama"
+    Then the conversation continues with "ollama" and "qwen2.5:7b"

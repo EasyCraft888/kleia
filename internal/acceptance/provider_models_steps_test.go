@@ -9,11 +9,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/cucumber/godog"
 
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
+	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -27,6 +29,7 @@ type providerModelsWorld struct {
 	service *wails.SettingsService
 	listed  []string
 	failure error
+	conv    ports.Conversation
 }
 
 // initProviderModels drives the settings through their service, on the real
@@ -101,6 +104,30 @@ func initProviderModels(sc *godog.ScenarioContext) {
 		def, ok := w.models.Default()
 		if !ok || def.Provider != provider || def.Model != model {
 			return fmt.Errorf("default %+v %v", def, ok)
+		}
+		return nil
+	})
+	step(sc, `^a conversation started on "([^"]+)" with "([^"]+)"$`, func(provider, model string) {
+		now := time.Now()
+		w.conv = ports.Conversation{ID: "c1", Provider: provider, Model: model, CreatedAt: now, UpdatedAt: now}
+	})
+	step(sc, `^the conversation continues with "([^"]+)" and "([^"]+)"$`, func(provider, model string) error {
+		ctx := context.Background()
+		store, err := openStore(ctx, ":memory:")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = store.Close() }()
+		if err := store.Save(ctx, w.conv); err != nil {
+			return err
+		}
+		manager, err := session.New(session.Deps{Store: store, Models: w.models})
+		if err != nil {
+			return err
+		}
+		sel, ok, err := manager.Selection(ctx, w.conv.ID)
+		if err != nil || !ok || sel.Provider != provider || sel.Model.Model != model {
+			return fmt.Errorf("selection %+v %v: %w", sel, ok, err)
 		}
 		return nil
 	})

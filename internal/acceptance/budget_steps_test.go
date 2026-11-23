@@ -13,6 +13,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/ports"
+	"github.com/easycraft/kleia/internal/ports/llmtest"
 )
 
 // Context budget steps (E17-15), on the world of the send steps: the
@@ -152,6 +153,11 @@ func budgetSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		w := world()
 		if w.usage == nil {
 			w.usage = &textUsage{}
+		}
+		// The local model is offered: a conversation on a model no longer
+		// offered continues with the default one.
+		if w.local == nil {
+			w.local = llmtest.New()
 		}
 		conv, err := w.db.Load(ctx, sendConv)
 		if err != nil {

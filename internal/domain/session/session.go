@@ -249,10 +249,11 @@ func (m *Manager) claim(refs []ports.AttachmentRef) ([]ports.AttachmentPart, err
 }
 
 // model returns the conversation's model, the default one for a new
-// conversation.
+// conversation or for one whose model is no longer offered (a provider
+// removed, a model unticked).
 func (m *Manager) model(conv *ports.Conversation) (Model, error) {
-	if conv.Provider != "" && conv.Model != "" {
-		return Model{Provider: conv.Provider, Model: conv.Model}, nil
+	if own := (Model{Provider: conv.Provider, Model: conv.Model}); m.usable(own) {
+		return own, nil
 	}
 	def, ok := m.d.Models.Default()
 	if !ok {
@@ -417,7 +418,7 @@ func (m *Manager) Selection(ctx context.Context, id ports.ConversationID) (Model
 		}
 		model = Model{Provider: conv.Provider, Model: conv.Model}
 	}
-	if model.Provider == "" || model.Model == "" {
+	if !m.usable(model) {
 		def, ok := m.d.Models.Default()
 		if !ok {
 			return ModelInfo{}, false, nil
@@ -425,6 +426,21 @@ func (m *Manager) Selection(ctx context.Context, id ports.ConversationID) (Model
 		model = def
 	}
 	return m.info(model), true, nil
+}
+
+// usable: a conversation's model can still serve it, offered in the
+// settings or the default model.
+func (m *Manager) usable(model Model) bool {
+	if model.Provider == "" || model.Model == "" {
+		return false
+	}
+	for _, a := range m.d.Models.Available() {
+		if a.Model == model {
+			return true
+		}
+	}
+	def, ok := m.d.Models.Default()
+	return ok && def == model
 }
 
 func (m *Manager) info(model Model) ModelInfo {
