@@ -235,3 +235,7 @@ func initChat(sc *godog.ScenarioContext) {
 		return nil
 	})
 }
+
+// Acquire and Release: these doubles hold nothing.
+func (fixedModels) Acquire(context.Context, ports.ConversationID, string) error { return nil }
+func (fixedModels) Release(context.Context, ports.ConversationID, string) error { return nil }

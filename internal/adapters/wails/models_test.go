@@ -113,3 +113,7 @@ func TestSelectionDiscovers(t *testing.T) {
 		t.Fatalf("selection %+v %v", sel, err)
 	}
 }
+
+// Acquire and Release: these doubles hold nothing.
+func (staticModels) Acquire(context.Context, ports.ConversationID, string) error { return nil }
+func (staticModels) Release(context.Context, ports.ConversationID, string) error { return nil }

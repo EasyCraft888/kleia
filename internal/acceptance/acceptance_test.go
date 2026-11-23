@@ -88,6 +88,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initIncognitoLogs(sc)
 	initIncognitoCosts(sc)
 	initSandbox(sc)
+	initSandboxModel(sc)
 }
 
 func TestFeatures(t *testing.T) {

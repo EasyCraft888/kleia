@@ -16,6 +16,7 @@ func Marshal(s ports.Settings) ([]byte, error) {
 	for _, p := range s.Providers {
 		f.Providers = append(f.Providers, providerFile{
 			ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, APIKey: string(p.APIKey), Models: p.Models, Local: p.Local,
+			ModelPath: p.ModelPath, ExecutablePath: p.ExecutablePath,
 			NativeAttachments: nativeAttachmentsToFile(p.NativeAttachments),
 		})
 	}

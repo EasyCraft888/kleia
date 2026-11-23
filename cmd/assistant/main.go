@@ -218,9 +218,6 @@ func run() error {
 	}
 	// Files module (E8): always registered, no settings page yet. The guard
 	// reads the allowed folders of the current settings on each call.
-	// The sandbox for a local model process (ADR 0041); the chat provider
-	// that uses it arrives with E20-3.
-	var _ ports.Sandbox = sandbox.New(dirs.Protected())
 	filesDeps := filesDeps(config.Current, dirs)
 	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)
@@ -318,7 +315,9 @@ func run() error {
 		}
 		semantic.settingsSaved(s)
 	}
-	models := catalog.New(config.Current, secrets)
+	// The sandbox runs the local model process of a sandboxed provider
+	// (ADR 0041); the catalog starts and stops it.
+	models := catalog.New(config.Current, secrets, catalog.WithSandbox(sandbox.New(dirs.Protected()), dirs.Sandbox, dirs.Protected()))
 	sessions, err := session.New(session.Deps{
 		Store:  convs,
 		Models: models,
@@ -404,8 +403,14 @@ func run() error {
 		// text out, nothing kept.
 		Dictation: wails.NewDictationService(transcriber, config.Current),
 	})
-	if err := desktop.Run(); err != nil {
-		return fmt.Errorf("run: %w", err)
+	runErr := desktop.Run()
+	// What the sandboxed providers still hold is stopped with the app.
+	closeErr := models.Close(context.WithoutCancel(ctx))
+	if runErr != nil {
+		return fmt.Errorf("run: %w", runErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("sandbox: %w", closeErr)
 	}
 	return nil
 }

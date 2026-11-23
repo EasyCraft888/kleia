@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -37,6 +38,13 @@ type Catalog struct {
 	discovered map[string]discovery
 	inflight   map[string]chan struct{} // discoveries running, by model key
 	flavors    map[string]openai.Flavor // discovery API of each server, by base URL
+
+	// Sandboxed providers (E20-3): the processes held, by provider.
+	sandbox   ports.Sandbox
+	scratch   string
+	protected []string
+	hmu       sync.Mutex
+	holders   map[string]*holder
 }
 
 type cached struct {
@@ -73,6 +81,7 @@ func New(settings func() ports.Settings, secrets ports.Secrets, opts ...Option) 
 		settings: settings, secrets: secrets, now: time.Now,
 		cache: map[string]cached{}, discovered: map[string]discovery{},
 		inflight: map[string]chan struct{}{}, flavors: map[string]openai.Flavor{},
+		holders: map[string]*holder{},
 	}
 	for _, o := range opts {
 		o(c)
@@ -165,9 +174,12 @@ func (c *Catalog) ask(ctx context.Context, p ports.ProviderConfig, model string,
 // kinds.
 func (c *Catalog) capabilities(p ports.ProviderConfig, model string) ports.Capabilities {
 	var caps ports.Capabilities
-	if p.Kind == "anthropic" {
+	switch p.Kind {
+	case "anthropic":
 		caps = anthropic.ModelCapabilities(model)
-	} else {
+	case KindSandboxed:
+		caps = openai.DefaultCapabilities()
+	default:
 		caps = openai.DefaultCapabilities()
 		c.mu.Lock()
 		if d, ok := c.discovered[key(p.ID, model)]; ok && sameServer(d.config, p) {
@@ -213,11 +225,21 @@ func (c *Catalog) LLM(providerID, model string) (ports.LLM, error) {
 	if hit, ok := c.cache[k]; ok && sameConfig(hit.config, p) {
 		return hit.llm, nil
 	}
-	inner, err := build(p, model, c.secrets)
+	var inner ports.LLM
+	var err error
+	if p.Kind == KindSandboxed {
+		// Not retried: the process is not a service that comes and goes.
+		inner, err = c.buildSandboxed(p, model)
+	} else {
+		inner, err = build(p, model, c.secrets)
+		if err == nil {
+			inner = retry.Wrap(inner, retry.Config{})
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
-	llm := &withCapabilities{LLM: retry.Wrap(inner, retry.Config{}), caps: func() ports.Capabilities {
+	llm := &withCapabilities{LLM: inner, caps: func() ports.Capabilities {
 		current, _ := c.provider(providerID)
 		return c.capabilities(current, model)
 	}}
@@ -233,6 +255,7 @@ func sameServer(a, b ports.ProviderConfig) bool {
 
 func sameConfig(a, b ports.ProviderConfig) bool {
 	return a.Kind == b.Kind && a.BaseURL == b.BaseURL && a.APIKey == b.APIKey && a.Local == b.Local &&
+		a.ModelPath == b.ModelPath && a.ExecutablePath == b.ExecutablePath &&
 		slices.Equal(a.Models, b.Models) && slices.Equal(a.NativeAttachments, b.NativeAttachments)
 }
 
@@ -309,6 +332,9 @@ func (c *Catalog) Available() []session.ModelInfo {
 		models := p.Models
 		if len(models) == 0 && p.Kind == "anthropic" {
 			models = []string{anthropic.DefaultModel}
+		}
+		if p.Kind == KindSandboxed && p.ModelPath != "" {
+			models = []string{filepath.Base(p.ModelPath)}
 		}
 		for _, m := range models {
 			out = append(out, session.ModelInfo{

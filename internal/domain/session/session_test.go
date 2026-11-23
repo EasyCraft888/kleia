@@ -249,3 +249,7 @@ func TestEachModelCallIsPricedAndRecorded(t *testing.T) {
 		t.Errorf("%d priced messages", priced)
 	}
 }
+
+// Acquire and Release: these doubles hold nothing.
+func (models) Acquire(context.Context, ports.ConversationID, string) error { return nil }
+func (models) Release(context.Context, ports.ConversationID, string) error { return nil }

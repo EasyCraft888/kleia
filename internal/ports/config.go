@@ -106,7 +106,7 @@ func (s Settings) Clone() Settings {
 // only its reference in the vault.
 type ProviderConfig struct {
 	ID      string
-	Kind    string // anthropic, openai
+	Kind    string // anthropic, openai, sandboxed
 	BaseURL string
 	APIKey  SecretRef
 	Models  []string
@@ -117,6 +117,11 @@ type ProviderConfig struct {
 	// every model of the provider reads natively: it replaces what the
 	// server reports, for the servers that report nothing (E17-3).
 	NativeAttachments []AttachmentKind
+	// ModelPath and ExecutablePath are the model file and the program a
+	// sandboxed provider runs (E20-3); other kinds ignore them. Nothing
+	// checks them at load: the start reports a missing file.
+	ModelPath      string
+	ExecutablePath string
 }
 
 // ModuleConfig is the configuration of a built-in module.

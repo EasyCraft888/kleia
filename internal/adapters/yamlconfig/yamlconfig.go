@@ -371,6 +371,9 @@ type providerFile struct {
 	// NativeAttachments declares the attachment kinds (image, pdf) the
 	// provider's models read natively, for a server that reports nothing.
 	NativeAttachments *[]string `yaml:"native_attachments,omitempty"`
+	// ModelPath and ExecutablePath are the files of a sandboxed provider.
+	ModelPath      string `yaml:"model_path,omitempty"`
+	ExecutablePath string `yaml:"executable_path,omitempty"`
 }
 
 type moduleFile struct {
@@ -461,14 +464,24 @@ func (f *file) validate() (ports.Settings, []string) {
 			if p.BaseURL == "" {
 				add("%s (%s): base_url is missing for an OpenAI-compatible provider", where, p.ID)
 			}
+		case "sandboxed":
+			// No address and no key: the process has no way out (ADR 0041).
+			if p.BaseURL != "" {
+				add("%s (%s): base_url is not allowed for a sandboxed provider", where, p.ID)
+			}
+			if p.APIKey != "" {
+				add("%s (%s): api_key is not allowed for a sandboxed provider", where, p.ID)
+			}
+			p.Local = true
 		default:
-			add("%s (%s): unknown kind %q (anthropic or openai)", where, p.ID, p.Kind)
+			add("%s (%s): unknown kind %q (anthropic, openai or sandboxed)", where, p.ID, p.Kind)
 		}
 		if p.APIKey != "" && !ports.SecretRef(p.APIKey).Valid() {
 			add("%s (%s): api_key must be a reference to the keyring (e.g. provider/%s), never the key itself", where, p.ID, p.ID)
 		}
 		out.Providers = append(out.Providers, ports.ProviderConfig{
 			ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, APIKey: ports.SecretRef(p.APIKey), Models: p.Models, Local: p.Local,
+			ModelPath: p.ModelPath, ExecutablePath: p.ExecutablePath,
 			NativeAttachments: nativeAttachments(p.NativeAttachments, func(kind string) {
 				add("%s (%s): native_attachments: unknown kind %q (image or pdf)", where, p.ID, kind)
 			}),

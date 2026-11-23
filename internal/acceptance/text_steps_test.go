@@ -595,3 +595,7 @@ func (w *sendWorld) summaryID() string {
 	}
 	return sha([]byte(w.lastSummary))
 }
+
+// Acquire and Release: these doubles hold nothing.
+func (textModels) Acquire(context.Context, ports.ConversationID, string) error { return nil }
+func (textModels) Release(context.Context, ports.ConversationID, string) error { return nil }

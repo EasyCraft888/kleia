@@ -50,6 +50,13 @@ type Models interface {
 	LLM(provider, model string) (ports.LLM, error)
 	// Default returns the default model, false if none is configured.
 	Default() (Model, bool)
+	// Acquire makes the conversation a holder of what the provider needs to
+	// run (a sandboxed process, E20-3), started for the first holder; a
+	// provider that needs nothing ignores it. The error carries its own code.
+	Acquire(ctx context.Context, conv ports.ConversationID, provider string) error
+	// Release removes the conversation from the holders of the provider; a
+	// conversation that holds nothing is ignored.
+	Release(ctx context.Context, conv ports.ConversationID, provider string) error
 }
 
 // Usage prices and records the token usage of the model calls
@@ -115,6 +122,8 @@ type Manager struct {
 	d       Deps
 	mu      sync.Mutex
 	running map[ports.ConversationID]context.CancelFunc
+	// ended is closed when the run of a conversation has returned.
+	ended map[ports.ConversationID]chan struct{}
 	// summarizing are the summaries being made, by attachment id.
 	summarizing map[string]context.CancelFunc
 	// transcribing are the transcriptions being made, by attachment id.
@@ -135,7 +144,7 @@ func New(d Deps) (*Manager, error) {
 		d.Changed = func(ports.ConversationID) {}
 	}
 	m := &Manager{
-		d: d, running: map[ports.ConversationID]context.CancelFunc{},
+		d: d, running: map[ports.ConversationID]context.CancelFunc{}, ended: map[ports.ConversationID]chan struct{}{},
 		summarizing: map[string]context.CancelFunc{}, transcribing: map[string]context.CancelFunc{},
 		images: agent.NewImageCache(agent.DefaultImageCacheBytes),
 	}
@@ -192,6 +201,11 @@ func (m *Manager) StartWithSkill(ctx context.Context, id ports.ConversationID, t
 	if err != nil {
 		return nil, err
 	}
+	// Before the model: what the provider needs to run is started here, and
+	// its refusal keeps its own code. A run never releases (SetModel does).
+	if err := m.d.Models.Acquire(ctx, id, model.Provider); err != nil {
+		return nil, fmt.Errorf("session: %w", err)
+	}
 	llm, err := m.d.Models.LLM(model.Provider, model.Model)
 	if err != nil {
 		return nil, fmt.Errorf("session: %w", errcode.Wrap(errcode.ModelNotConfigured, err))
@@ -215,6 +229,8 @@ func (m *Manager) StartWithSkill(ctx context.Context, id ports.ConversationID, t
 	}
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	m.running[id] = cancel
+	ended := make(chan struct{})
+	m.ended[id] = ended
 	m.mu.Unlock()
 
 	if conv.Title == "" {
@@ -226,7 +242,9 @@ func (m *Manager) StartWithSkill(ctx context.Context, id ports.ConversationID, t
 		err := m.run(runCtx, &conv, llm, model, message{text: text, skill: skillName, refs: refs, attachments: attachments})
 		m.mu.Lock()
 		delete(m.running, id)
+		delete(m.ended, id)
 		m.mu.Unlock()
+		close(ended)
 		done <- err
 		close(done)
 	}()
@@ -459,7 +477,36 @@ func (m *Manager) SetModel(ctx context.Context, id ports.ConversationID, model M
 		m.d.Models.Discover(ctx, model)
 		m.noticeOmitted(&conv, model)
 	}
+	if previous.Provider != "" && previous.Provider != model.Provider {
+		m.releaseProvider(ctx, id, previous.Provider)
+	}
 	return nil
+}
+
+// releaseProvider releases the provider's hold of the conversation; when the
+// conversation is running, once the run has returned, never under it. It
+// waits for the run unless ctx ends first, then the release is left to a
+// goroutine.
+func (m *Manager) releaseProvider(ctx context.Context, id ports.ConversationID, provider string) {
+	m.mu.Lock()
+	ended, busy := m.ended[id]
+	m.mu.Unlock()
+	release := func() {
+		// Best effort: the conversation has already left the provider.
+		_ = m.d.Models.Release(context.WithoutCancel(ctx), id, provider)
+	}
+	if busy {
+		select {
+		case <-ended:
+		case <-ctx.Done():
+			go func() {
+				<-ended
+				release()
+			}()
+			return
+		}
+	}
+	release()
 }
 
 // noticeOmitted tells the user, once at the switch, that the new model
