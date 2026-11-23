@@ -52,6 +52,8 @@ export const saveSettings = {
   providerModels: (id: string, models: string[]) => SettingsService.SaveProviderModels(id, models),
   providerKey: (id: string, key: string) => SettingsService.SaveProviderKey(id, key),
   providerURL: (id: string, url: string) => SettingsService.SaveProviderURL(id, url),
+  sandboxedModel: (id: string, executablePath: string, modelPath: string) =>
+    SettingsService.SaveSandboxedModel(id, executablePath, modelPath),
 }
 
 export async function listModules(): Promise<ModuleView[]> {

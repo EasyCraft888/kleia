@@ -286,7 +286,9 @@ immédiatement.
   ensuite (`sk-ant-••••7f3a`). L'adresse part de celle, habituelle, du
   fournisseur (`http://localhost:11434/v1` pour Ollama) ; changez-la quand le
   serveur est ailleurs. Listez les modèles que vous voulez utiliser, un par
-  ligne.
+  ligne. Une sixième carte, **Modèle local isolé**, demande à la place deux
+  chemins de fichiers ; voir [Modèle local isolé](sandboxed-model.md). LM
+  Studio et Ollama sont marqués **Non isolé**.
 - **Permissions** : pour chaque outil ou motif, Automatique, À confirmer ou
   Interdit. La règle la plus précise l'emporte ; dans une conversation
   contenant du contenu externe, toute action qui modifie quelque chose ou sort

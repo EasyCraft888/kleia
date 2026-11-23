@@ -74,7 +74,7 @@ func TestProvidersAndKeys(t *testing.T) {
 	openaiProvider := v.Providers[1]
 	lmstudio := v.Providers[3]
 	ollama := v.Providers[4]
-	if len(v.Providers) != 5 || v.Providers[0].Configured || openaiProvider.ID != "openai" || openaiProvider.BaseURL != "https://api.openai.com/v1" || !openaiProvider.KeyRequired || openaiProvider.Local || !lmstudio.Local || lmstudio.KeyRequired || ollama.ID != "ollama" || ollama.BaseURL != "http://localhost:11434/v1" || !ollama.Local || ollama.KeyRequired {
+	if len(v.Providers) != 6 || v.Providers[0].Configured || openaiProvider.ID != "openai" || openaiProvider.BaseURL != "https://api.openai.com/v1" || !openaiProvider.KeyRequired || openaiProvider.Local || !lmstudio.Local || lmstudio.KeyRequired || ollama.ID != "ollama" || ollama.BaseURL != "http://localhost:11434/v1" || !ollama.Local || ollama.KeyRequired {
 		t.Fatalf("providers %+v", v.Providers)
 	}
 	if err := svc.SaveProviderKey(ctx, "anthropic", "sk-ant-api03-abcdefgh7f3a"); err != nil {

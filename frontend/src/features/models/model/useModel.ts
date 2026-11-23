@@ -14,7 +14,11 @@ export interface ModelState {
   current: ModelEntry | null
   usage: ConversationUsage | undefined
   failure: unknown
+  /** Sandboxed to remote: the switch waits for the user's confirmation. */
+  pending: ModelEntry | null
   choose: (model: ModelEntry) => void
+  confirm: () => void
+  cancel: () => void
 }
 
 /** Model and usage of a conversation, refreshed when they may change. */
@@ -37,7 +41,9 @@ export function useModel(conversationId: string | undefined, ensure: () => Promi
     return onUsageChanged(reload)
   }, [reload])
 
-  const choose = useCallback(
+  const [pending, setPending] = useState<ModelEntry | null>(null)
+
+  const switchTo = useCallback(
     (model: ModelEntry) => {
       setCurrent(model)
       const target = conversationId === undefined ? ensure() : Promise.resolve(conversationId)
@@ -46,6 +52,29 @@ export function useModel(conversationId: string | undefined, ensure: () => Promi
     [conversationId, ensure],
   )
 
+  // Leaving the sandboxed model for a remote one sends the history out: ask first.
+  const choose = useCallback(
+    (model: ModelEntry) => {
+      if (current?.sandboxed === true && !model.local) {
+        setPending(model)
+        return
+      }
+      switchTo(model)
+    },
+    [current, switchTo],
+  )
+
+  const confirm = useCallback(() => {
+    if (pending !== null) {
+      setPending(null)
+      switchTo(pending)
+    }
+  }, [pending, switchTo])
+
+  const cancel = useCallback(() => {
+    setPending(null)
+  }, [])
+
   // A new conversation has no usage yet.
-  return { models, current, usage: conversationId === undefined ? undefined : spent, failure, choose }
+  return { models, current, usage: conversationId === undefined ? undefined : spent, failure, pending, choose, confirm, cancel }
 }

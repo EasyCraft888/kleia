@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/modules/providers/sandboxed"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -25,6 +26,16 @@ type holder struct {
 // directory, and the folders no model may be read from.
 func WithSandbox(sb ports.Sandbox, scratch string, protected []string) Option {
 	return func(c *Catalog) { c.sandbox, c.scratch, c.protected = sb, scratch, protected }
+}
+
+// sandboxedModels is the model of a sandboxed provider, named after its
+// file, once both paths are set and pass the checks Start makes.
+func (c *Catalog) sandboxedModels(p ports.ProviderConfig) []string {
+	if p.ExecutablePath == "" || p.ModelPath == "" ||
+		fsguard.CheckSandboxFiles(p.ExecutablePath, p.ModelPath, c.protected) != nil {
+		return nil
+	}
+	return []string{filepath.Base(p.ModelPath)}
 }
 
 func (c *Catalog) sandboxedProvider(id string) (ports.ProviderConfig, bool) {

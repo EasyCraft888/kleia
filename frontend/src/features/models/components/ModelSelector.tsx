@@ -14,10 +14,19 @@ export interface ModelSelectorProps {
   onChoose: (model: ModelEntry) => void
 }
 
-/** "Remote" or "Local · LM Studio": always visible next to the model. */
+/**
+ * "Remote", "Local · LM Studio" or the sandboxed marker (a third state, which
+ * says no more than the process has no connection of its own): always visible
+ * next to the model.
+ */
 export function useLocation(): (model: ModelEntry) => string {
   const { t } = useTranslation()
-  return (model) => (model.local ? t('models.local', { provider: providerName(model.provider) }) : t('models.remote'))
+  return (model) => {
+    if (model.sandboxed) {
+      return t('models.sandboxed')
+    }
+    return model.local ? t('models.local', { provider: providerName(model.provider) }) : t('models.remote')
+  }
 }
 
 function same(a: ModelEntry | null, b: ModelEntry): boolean {
@@ -30,6 +39,15 @@ export function ModelSelector({ models, current, onChoose }: ModelSelectorProps)
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const providers = [...new Set(models.map((m) => m.provider))]
+  const heading = (provider: string): string => {
+    const first = models.find((m) => m.provider === provider)
+    if (first?.sandboxed === true) {
+      return t('settings.providers.sandboxed.title')
+    }
+    return first?.local === true
+      ? t('models.notSandboxedGroup', { provider: providerName(provider) })
+      : providerName(provider)
+  }
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -59,7 +77,7 @@ export function ModelSelector({ models, current, onChoose }: ModelSelectorProps)
           <CommandList>
             <CommandEmpty>{t('models.none')}</CommandEmpty>
             {providers.map((provider) => (
-              <CommandGroup key={provider} heading={providerName(provider)}>
+              <CommandGroup key={provider} heading={heading(provider)}>
                 {models
                   .filter((m) => m.provider === provider)
                   .map((m) => (

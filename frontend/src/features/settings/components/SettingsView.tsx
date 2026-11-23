@@ -97,6 +97,7 @@ export function SettingsView({
             onSaveKey={(id, key) => run(() => saveSettings.providerKey(id, key))}
             onSaveModels={(id, list) => run(() => saveSettings.providerModels(id, list))}
             onSaveAddress={(id, url) => run(() => saveSettings.providerURL(id, url))}
+            onSaveSandboxed={(id, exe, model) => run(() => saveSettings.sandboxedModel(id, exe, model))}
           />
         )
         break

@@ -428,7 +428,15 @@
     "local": "Local · {{provider}}",
     "tokens": "{{tokens}} tokens",
     "costUnknown": "coût inconnu",
-    "usage": "Consommation de cette conversation"
+    "usage": "Consommation de cette conversation",
+    "sandboxed": "Isolé · aucune connexion propre",
+    "notSandboxedGroup": "{{provider}} · non isolé",
+    "confirmRemote": {
+      "title": "Envoyer cette conversation à un modèle distant ?",
+      "body": "L'historique de cette conversation sera envoyé à {{provider}}.",
+      "confirm": "Envoyer à {{provider}}",
+      "cancel": "Annuler"
+    }
   },
   "validation": {
     "required": "Validation requise",
@@ -570,7 +578,15 @@
       "models": "Modèles activés",
       "modelsHint": "Un modèle par ligne",
       "saveModels": "Enregistrer les modèles",
-      "cancel": "Annuler"
+      "cancel": "Annuler",
+      "notSandboxed": "Non isolé",
+      "sandboxed": {
+        "title": "Modèle local isolé",
+        "description": "Kleia exécute ce modèle et il ne peut pas ouvrir de connexion de lui-même.",
+        "executable": "Programme",
+        "model": "Fichier du modèle (GGUF)",
+        "save": "Enregistrer le modèle"
+      }
     },
     "permissions": {
       "description": "Ce que l'assistant peut faire sans vous demander. La règle la plus précise l'emporte.",

@@ -34,6 +34,9 @@ type ProviderView struct {
 	KeyRequired bool `json:"keyRequired"`
 	// KeyMasked shows the stored key, e.g. "sk-ant-••••7f3a"; never the key.
 	KeyMasked string `json:"keyMasked,omitempty"`
+	// ExecutablePath and ModelPath are the two files of a sandboxed model.
+	ExecutablePath string `json:"executablePath"`
+	ModelPath      string `json:"modelPath"`
 }
 
 // PermissionView is a rule of the permissions table.
@@ -84,6 +87,7 @@ var knownProviders = []ports.ProviderConfig{
 	{ID: "openrouter", Kind: "openai", BaseURL: openai.OpenRouterURL, APIKey: "provider/openrouter"},
 	{ID: "lmstudio", Kind: "openai", BaseURL: openai.LMStudioURL, Local: true},
 	{ID: "ollama", Kind: "openai", BaseURL: openai.OllamaURL, Local: true},
+	{ID: "sandboxed", Kind: "sandboxed", Local: true},
 }
 
 // SettingsService is the only way to change the settings from the
@@ -96,6 +100,8 @@ type SettingsService struct {
 	modules ModuleCatalog
 	// connections are the sign-ins not saved yet (ADR 0028).
 	connections *connections
+	// sandboxCheck is the check Start makes on a sandboxed model (nil: none).
+	sandboxCheck func(ports.SandboxSpec) error
 }
 
 // NewSettingsService creates the service. applied is called with the saved
@@ -161,6 +167,7 @@ func (s *SettingsService) providerView(ctx context.Context, p ports.ProviderConf
 	v := ProviderView{
 		ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, Local: cost.IsLocal(p), Models: append([]string{}, p.Models...),
 		Configured: configured, KeyRequired: p.APIKey != "",
+		ExecutablePath: p.ExecutablePath, ModelPath: p.ModelPath,
 	}
 	if configured && p.APIKey != "" && s.secrets != nil {
 		if key, err := s.secrets.Get(ctx, p.APIKey); err == nil && key != "" {
@@ -337,5 +344,34 @@ func (s *SettingsService) SaveProviderKey(ctx context.Context, id, key string) e
 	if err := s.secrets.Set(ctx, p.APIKey, strings.TrimSpace(key)); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 	}
+	return s.save(settings)
+}
+
+// SetSandboxCheck gives the check Start makes on a sandboxed model, so that
+// a save is refused with the same codes.
+func (s *SettingsService) SetSandboxCheck(check func(ports.SandboxSpec) error) {
+	s.sandboxCheck = check
+}
+
+// SaveSandboxedModel saves the program and the model file of a sandboxed
+// provider and enables it: local, no address, no key. A path refused by the
+// check of Start is returned with its code and nothing is saved.
+func (s *SettingsService) SaveSandboxedModel(id, executablePath, modelPath string) error {
+	executablePath, modelPath = strings.TrimSpace(executablePath), strings.TrimSpace(modelPath)
+	if s.sandboxCheck != nil {
+		if err := s.sandboxCheck(ports.SandboxSpec{Executable: executablePath, ModelPath: modelPath}); err != nil {
+			return fail(err)
+		}
+	}
+	settings := s.store.Current()
+	p, err := s.provider(&settings, id)
+	if err != nil {
+		return err
+	}
+	if p.Kind != "sandboxed" {
+		return fail(errcode.New(errcode.SettingsUnknownProvider, "id", id))
+	}
+	p.Local, p.BaseURL, p.APIKey = true, "", ""
+	p.ExecutablePath, p.ModelPath = executablePath, modelPath
 	return s.save(settings)
 }

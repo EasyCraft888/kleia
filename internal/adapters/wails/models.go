@@ -14,6 +14,9 @@ type ModelEntry struct {
 	Model    string `json:"model"`
 	// Local: the model runs on this machine or the local network.
 	Local bool `json:"local"`
+	// Sandboxed: the model runs in a process that cannot open a connection
+	// of its own (ADR 0041).
+	Sandboxed bool `json:"sandboxed"`
 	// Capabilities: what the model reads natively (E17-3).
 	Capabilities ModelCapabilities `json:"capabilities"`
 }
@@ -77,7 +80,7 @@ func (s *ModelService) List(ctx context.Context) []ModelEntry {
 	available := s.models.Available()
 	out := make([]ModelEntry, 0, len(available))
 	for _, m := range available {
-		out = append(out, entry(m))
+		out = append(out, s.mark(entry(m)))
 	}
 	return out
 }
@@ -109,7 +112,7 @@ func (s *ModelService) Selection(ctx context.Context, id string) (*ModelEntry, e
 			m = a
 		}
 	}
-	e := entry(m)
+	e := s.mark(entry(m))
 	return &e, nil
 }
 
@@ -134,4 +137,14 @@ func (s *ModelService) Usage(ctx context.Context, id string) (ConversationUsage,
 		}
 	}
 	return out, nil
+}
+
+// mark sets what comes from the provider's configuration.
+func (s *ModelService) mark(e ModelEntry) ModelEntry {
+	for _, p := range s.settings().Providers {
+		if p.ID == e.Provider {
+			e.Sandboxed = p.Kind == "sandboxed"
+		}
+	}
+	return e
 }

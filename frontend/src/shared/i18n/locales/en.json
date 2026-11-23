@@ -428,7 +428,15 @@
     "local": "Local · {{provider}}",
     "tokens": "{{tokens}} tokens",
     "costUnknown": "cost unknown",
-    "usage": "Usage of this conversation"
+    "usage": "Usage of this conversation",
+    "sandboxed": "Sandboxed · no connection of its own",
+    "notSandboxedGroup": "{{provider}} · not sandboxed",
+    "confirmRemote": {
+      "title": "Send this conversation to a remote model?",
+      "body": "The history of this conversation will be sent to {{provider}}.",
+      "confirm": "Send to {{provider}}",
+      "cancel": "Cancel"
+    }
   },
   "validation": {
     "required": "Validation required",
@@ -570,7 +578,15 @@
       "models": "Enabled models",
       "modelsHint": "One model per line",
       "saveModels": "Save the models",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "notSandboxed": "Not sandboxed",
+      "sandboxed": {
+        "title": "Sandboxed local model",
+        "description": "Kleia runs this model and it cannot open a connection of its own.",
+        "executable": "Program",
+        "model": "Model file (GGUF)",
+        "save": "Save the model"
+      }
     },
     "permissions": {
       "description": "What the assistant can do without asking you. The most specific rule wins.",

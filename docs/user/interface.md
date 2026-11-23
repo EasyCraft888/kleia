@@ -311,6 +311,12 @@ conversation starts with the default model of the
 switch to a model that can't read images, a notice in the thread tells you
 once that this model gets only the file names of the earlier images.
 
+A [sandboxed local model](sandboxed-model.md) shows **Sandboxed · no
+connection of its own**, neither Local nor Remote. Moving a conversation
+from it to a remote model (Anthropic, OpenAI, OpenRouter) asks you first,
+because the history of that conversation would then be sent to that
+provider; confirm to switch, or cancel to stay on the sandboxed model.
+
 On the right, the conversation's usage: tokens and cost, in the currency of
 your budget (euros by default). A local model costs nothing; a model missing
 from the price grid shows "cost unknown".

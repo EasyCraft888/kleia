@@ -19,6 +19,61 @@ export interface ProvidersSectionProps {
   onSaveKey: (id: string, key: string) => Promise<boolean>
   onSaveModels: (id: string, models: string[]) => Promise<boolean>
   onSaveAddress: (id: string, url: string) => Promise<boolean>
+  onSaveSandboxed: (id: string, executablePath: string, modelPath: string) => Promise<boolean>
+}
+
+/** The sandboxed model: two files, no address, no key, no download. */
+function SandboxedCard({
+  provider,
+  onSave,
+}: {
+  provider: ProviderView
+  onSave: ProvidersSectionProps['onSaveSandboxed']
+}) {
+  const { t } = useTranslation()
+  const [executable, setExecutable] = useState(provider.executablePath)
+  const [model, setModel] = useState(provider.modelPath)
+  return (
+    <Card aria-label={t('settings.providers.sandboxed.title')}>
+      <CardHeader>
+        <CardTitle>{t('settings.providers.sandboxed.title')}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <p className="text-muted-foreground">{t('settings.providers.sandboxed.description')}</p>
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void onSave(provider.id, executable.trim(), model.trim())
+          }}
+        >
+          <Label htmlFor={`executable-${provider.id}`}>{t('settings.providers.sandboxed.executable')}</Label>
+          <Input
+            id={`executable-${provider.id}`}
+            className="font-mono text-[12px]"
+            value={executable}
+            spellCheck={false}
+            onChange={(e) => {
+              setExecutable(e.target.value)
+            }}
+          />
+          <Label htmlFor={`model-${provider.id}`}>{t('settings.providers.sandboxed.model')}</Label>
+          <Input
+            id={`model-${provider.id}`}
+            className="font-mono text-[12px]"
+            value={model}
+            spellCheck={false}
+            onChange={(e) => {
+              setModel(e.target.value)
+            }}
+          />
+          <Button type="submit" size="sm" className="self-start" disabled={executable.trim() === '' || model.trim() === ''}>
+            {t('settings.providers.sandboxed.save')}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
+  )
 }
 
 function ProviderCard({
@@ -51,6 +106,7 @@ function ProviderCard({
     <Card aria-label={name}>
       <CardHeader>
         <CardTitle>{name}</CardTitle>
+        {provider.local && <Badge variant="outline">{t('settings.providers.notSandboxed')}</Badge>}
         <Badge variant={connected ? 'default' : 'outline'} className="ml-auto">
           {state}
         </Badge>
@@ -171,6 +227,7 @@ export function ProvidersSection({
   onSaveKey,
   onSaveModels,
   onSaveAddress,
+  onSaveSandboxed,
 }: ProvidersSectionProps) {
   const { t } = useTranslation()
   const value = (m: ModelEntry) => `${m.provider}/${m.model}`
@@ -195,21 +252,29 @@ export function ProvidersSection({
           </Select>
           {current !== undefined && (
             <Badge>
-              {current.local ? t('models.local', { provider: providerName(current.provider) }) : t('models.remote')}
+              {current.sandboxed
+                ? t('models.sandboxed')
+                : current.local
+                  ? t('models.local', { provider: providerName(current.provider) })
+                  : t('models.remote')}
             </Badge>
           )}
         </div>
       </div>
       <div className="grid gap-3">
-        {providers.map((p) => (
-          <ProviderCard
+        {providers.map((p) =>
+          p.kind === 'sandboxed' ? (
+            <SandboxedCard key={p.id} provider={p} onSave={onSaveSandboxed} />
+          ) : (
+            <ProviderCard
             key={p.id}
             provider={p}
             onSaveKey={onSaveKey}
             onSaveModels={onSaveModels}
             onSaveAddress={onSaveAddress}
           />
-        ))}
+          ),
+        )}
       </div>
     </div>
   )

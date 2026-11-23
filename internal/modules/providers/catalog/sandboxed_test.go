@@ -212,7 +212,15 @@ func TestCloseStopsTheProcess(t *testing.T) {
 
 // The model is the GGUF file name; it is local, so its cost is zero.
 func TestTheSandboxedModelIsNamedAfterItsFileAndIsLocal(t *testing.T) {
-	c := sandboxedCatalog(sandboxtest.New())
+	root := t.TempDir()
+	program := writeFile(t, filepath.Join(root, "llama-server"), 0o755)
+	model := writeFile(t, filepath.Join(root, "qwen3.gguf"), 0o600)
+	settings := func() ports.Settings {
+		return ports.Settings{Providers: []ports.ProviderConfig{
+			{ID: "local", Kind: "sandboxed", ModelPath: model, ExecutablePath: program, Local: true},
+		}}
+	}
+	c := catalog.New(settings, noSecrets{}, catalog.WithSandbox(sandboxtest.New(), scratch, nil))
 	var found bool
 	for _, m := range c.Available() {
 		if m.Provider == "local" {

@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -333,8 +332,8 @@ func (c *Catalog) Available() []session.ModelInfo {
 		if len(models) == 0 && p.Kind == "anthropic" {
 			models = []string{anthropic.DefaultModel}
 		}
-		if p.Kind == KindSandboxed && p.ModelPath != "" {
-			models = []string{filepath.Base(p.ModelPath)}
+		if p.Kind == KindSandboxed {
+			models = c.sandboxedModels(p)
 		}
 		for _, m := range models {
 			out = append(out, session.ModelInfo{

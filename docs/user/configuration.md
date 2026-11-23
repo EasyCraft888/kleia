@@ -270,7 +270,9 @@ permissions change; every change is saved to the file and applies at once.
   system keychain; only its end is shown afterwards (`sk-ant-••••7f3a`). The
   address starts from the provider's usual one (`http://localhost:11434/v1`
   for Ollama); change it when the server is elsewhere. List the models you
-  want to use, one per line.
+  want to use, one per line. A sixth card, **Sandboxed local model**, takes
+  two file paths instead; see [Sandboxed local model](sandboxed-model.md).
+  LM Studio and Ollama are marked **Not sandboxed**.
 - **Permissions**: for each tool or pattern, Automatic, Ask or Forbidden.
   The most specific rule wins; in a conversation with external content,
   any action that changes something or leaves your machine asks for

@@ -346,6 +346,12 @@ conversation contient des images et que vous passez à un modèle qui ne lit pas
 les images, un avis dans le fil vous indique une fois que ce modèle ne reçoit
 que les noms de fichier des images précédentes.
 
+Un [modèle local isolé](sandboxed-model.md) affiche **Isolé · aucune connexion
+propre**, ni Local ni Distant. Passer une conversation de ce modèle à un modèle
+distant (Anthropic, OpenAI, OpenRouter) vous demande d'abord confirmation,
+car l'historique de cette conversation serait alors envoyé à ce fournisseur ;
+confirmez pour changer, ou annulez pour rester sur le modèle isolé.
+
 À droite, la consommation de la conversation : tokens et coût, dans la devise
 de votre budget (l'euro par défaut). Un modèle local ne coûte rien ; un modèle
 absent de la grille tarifaire affiche « coût inconnu ».

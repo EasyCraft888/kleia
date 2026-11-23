@@ -5,8 +5,6 @@
 package sandbox
 
 import (
-	"fmt"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -96,16 +94,7 @@ func Check(spec ports.SandboxSpec, protected []string) error {
 	if len(protected) == 0 {
 		return unavailable()
 	}
-	if info, err := os.Stat(spec.Executable); err != nil || !info.Mode().IsRegular() {
-		return coded(errcode.SandboxExecutableMissing)
-	}
-	if info, err := os.Stat(spec.ModelPath); err != nil || !info.Mode().IsRegular() {
-		return coded(errcode.SandboxModelMissing)
-	}
-	if _, err := fsguard.CheckProtected(spec.ModelPath, protected); err != nil {
-		return errcode.Wrap(errcode.SandboxModelProtected, fmt.Errorf("sandbox: %w", err))
-	}
-	return nil
+	return fsguard.CheckSandboxFiles(spec.Executable, spec.ModelPath, protected) //nolint:wrapcheck // the refusal is an error code
 }
 
 // coded is a refusal that is an error code, not a wrapped cause.
