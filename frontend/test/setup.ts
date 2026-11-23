@@ -3,13 +3,18 @@
 // architecture (kleia/feature-boundaries rule).
 import '@testing-library/jest-dom/vitest'
 import { setVitestCucumberConfiguration } from '@amiceli/vitest-cucumber'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
 
 // .feature files are written in English (ADR 0008). vitest-cucumber ignores
 // the "# language:" header (a comment for editors): the language is set here
 // once for all tests.
 setVitestCucumberConfiguration({ language: 'en', predefinedSteps: [], mappedExamples: {} })
+
+// waitFor and findBy* give up after 1 s by default: too short when the tests
+// run beside the Go tests (task check, CI) on a loaded machine. A passing
+// test goes on as soon as its condition holds.
+configure({ asyncUtilTimeout: 5_000 })
 
 // jsdom does no layout: scrollIntoView does not exist. Tests that depend on
 // it spy on it with vi.spyOn.
