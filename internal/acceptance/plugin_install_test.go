@@ -454,73 +454,73 @@ func registerInstall(sc *godog.ScenarioContext, current func() *installWorld) {
 		}
 		return ctx, err
 	})
-	sc.Step(`^an unsigned install of "([^"]*)" exporting "([^"]*)"$`, func(id, tool string) error {
+	step(sc, `^an unsigned install of "([^"]*)" exporting "([^"]*)"$`, func(id, tool string) error {
 		return current().unsigned(id, tool)
 	})
-	sc.Step(`^an install of "([^"]*)" signed by another author exporting "([^"]*)"$`, func(id, tool string) error {
+	step(sc, `^an install of "([^"]*)" signed by another author exporting "([^"]*)"$`, func(id, tool string) error {
 		return current().signedByAuthor(id, tool)
 	})
-	sc.Step(`^the plugin "([^"]*)" is installed with the module tool "([^"]*)"$`, func(id, tool string) error {
+	step(sc, `^the plugin "([^"]*)" is installed with the module tool "([^"]*)"$`, func(id, tool string) error {
 		return current().seed(id, tool, "")
 	})
-	sc.Step(`^the plugin "([^"]*)" is installed with the module tool "([^"]*)" and the capability "([^"]*)"$`, func(id, tool, capability string) error {
+	step(sc, `^the plugin "([^"]*)" is installed with the module tool "([^"]*)" and the capability "([^"]*)"$`, func(id, tool, capability string) error {
 		return current().seed(id, tool, capability)
 	})
-	sc.Step(`^an unsigned update of "([^"]*)" exporting "([^"]*)" adds the module tool "([^"]*)"$`, func(id, tool, moduleTool string) error {
+	step(sc, `^an unsigned update of "([^"]*)" exporting "([^"]*)" adds the module tool "([^"]*)"$`, func(id, tool, moduleTool string) error {
 		return current().addModuleTool(id, tool, moduleTool)
 	})
-	sc.Step(`^an unsigned update of "([^"]*)" exporting "([^"]*)" keeps those sets$`, func(id, tool string) error {
+	step(sc, `^an unsigned update of "([^"]*)" exporting "([^"]*)" keeps those sets$`, func(id, tool string) error {
 		return current().keepSets(id, tool)
 	})
-	sc.Step(`^the user previews that archive$`, func() error {
+	step(sc, `^the user previews that archive$`, func() error {
 		return current().preview()
 	})
-	sc.Step(`^the picked archive is unchanged$`, func() error {
+	step(sc, `^the picked archive is unchanged$`, func() error {
 		return current().unchanged()
 	})
-	sc.Step(`^the user accepts the install$`, func() error {
+	step(sc, `^the user accepts the install$`, func() error {
 		return current().accept()
 	})
-	sc.Step(`^the user cancels the install$`, func() error {
+	step(sc, `^the user cancels the install$`, func() error {
 		return current().cancel()
 	})
-	sc.Step(`^the user declines the update$`, func() error {
+	step(sc, `^the user declines the update$`, func() error {
 		return current().cancel()
 	})
-	sc.Step(`^the plugin settings are saved once$`, func() error {
+	step(sc, `^the plugin settings are saved once$`, func() error {
 		return current().saveOnce()
 	})
-	sc.Step(`^the registry contains "([^"]*)"$`, func(name string) error {
+	step(sc, `^the registry contains "([^"]*)"$`, func(name string) error {
 		return current().contains(name)
 	})
-	sc.Step(`^the registry does not contain "([^"]*)"$`, func(name string) error {
+	step(sc, `^the registry does not contain "([^"]*)"$`, func(name string) error {
 		return current().missing(name)
 	})
-	sc.Step(`^the saved plugin "([^"]*)" is enabled$`, func(id string) error {
+	step(sc, `^the saved plugin "([^"]*)" is enabled$`, func(id string) error {
 		return current().enabled(id)
 	})
-	sc.Step(`^the saved settings have no permission rule$`, func() error {
+	step(sc, `^the saved settings have no permission rule$`, func() error {
 		return current().noRule()
 	})
-	sc.Step(`^the plugins directory has no "([^"]*)"$`, func(id string) error {
+	step(sc, `^the plugins directory has no "([^"]*)"$`, func(id string) error {
 		return current().absent(id)
 	})
-	sc.Step(`^the settings file was not written$`, func() error {
+	step(sc, `^the settings file was not written$`, func() error {
 		return current().settingsAbsent()
 	})
-	sc.Step(`^the preview requires a new agreement$`, func() error {
+	step(sc, `^the preview requires a new agreement$`, func() error {
 		return current().agreement(true)
 	})
-	sc.Step(`^the preview does not require a new agreement$`, func() error {
+	step(sc, `^the preview does not require a new agreement$`, func() error {
 		return current().agreement(false)
 	})
-	sc.Step(`^the installed module tools of "([^"]*)" are "([^"]*)"$`, func(id, list string) error {
+	step(sc, `^the installed module tools of "([^"]*)" are "([^"]*)"$`, func(id, list string) error {
 		return current().installedTools(id, list)
 	})
-	sc.Step(`^the installed plugin "([^"]*)" is the new archive$`, func(id string) error {
+	step(sc, `^the installed plugin "([^"]*)" is the new archive$`, func(id string) error {
 		return current().isNew(id)
 	})
-	sc.Step(`^the preview class is "([^"]*)"$`, func(class string) error {
+	step(sc, `^the preview class is "([^"]*)"$`, func(class string) error {
 		return current().classIs(class)
 	})
 }

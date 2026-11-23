@@ -37,8 +37,8 @@ func initFlow(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	sc.Step(`^a loaded configuration$`, func() {})
-	sc.Step(`^the model has already called "([^"]+)" once$`, func(ctx context.Context, name string) error {
+	step(sc, `^a loaded configuration$`, func() {})
+	step(sc, `^the model has already called "([^"]+)" once$`, func(ctx context.Context, name string) error {
 		if err := world.execute(ctx, name, ""); err != nil {
 			return err
 		}
@@ -47,7 +47,7 @@ func initFlow(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^(\d+) validations have been requested$`, func(n int) error {
+	step(sc, `^(\d+) validations have been requested$`, func(n int) error {
 		if got := len(world.approver.Requests()); got != n {
 			return fmt.Errorf("%d validation(s) requested, expected %d", got, n)
 		}
@@ -55,7 +55,7 @@ func initFlow(sc *godog.ScenarioContext) {
 	})
 
 	// Taint along the conversation.
-	sc.Step(`^the agent has the core's tools$`, func() error {
+	step(sc, `^the agent has the core's tools$`, func() error {
 		if err := world.build(); err != nil {
 			return err
 		}
@@ -67,10 +67,10 @@ func initFlow(sc *godog.ScenarioContext) {
 		flow.agent = a
 		return nil
 	})
-	sc.Step(`^a tainted conversation reopened from storage$`, func() {
+	step(sc, `^a tainted conversation reopened from storage$`, func() {
 		flow.conv.Contaminated = true
 	})
-	sc.Step(`^the agent handles a message where the model calls "([^"]+)" then answers$`, func(ctx context.Context, name string) error {
+	step(sc, `^the agent handles a message where the model calls "([^"]+)" then answers$`, func(ctx context.Context, name string) error {
 		if flow.agent == nil {
 			return errors.New("agent not created: add \"the agent has the core's tools\"")
 		}
@@ -82,13 +82,13 @@ func initFlow(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the agent's conversation is tainted$`, func() error {
+	step(sc, `^the agent's conversation is tainted$`, func() error {
 		if !flow.conv.Contaminated {
 			return errors.New("conversation not tainted")
 		}
 		return nil
 	})
-	sc.Step(`^the result of "([^"]+)" has an external origin in the history$`, func(name string) error {
+	step(sc, `^the result of "([^"]+)" has an external origin in the history$`, func(name string) error {
 		for i, m := range flow.conv.Messages {
 			for _, p := range m.Parts {
 				call, ok := p.(ports.ToolCallPart)
@@ -111,7 +111,7 @@ func initFlow(sc *godog.ScenarioContext) {
 	})
 
 	// Registry.
-	sc.Step(`^registering a second tool "([^"]+)" is refused$`, func(name string) error {
+	step(sc, `^registering a second tool "([^"]+)" is refused$`, func(name string) error {
 		if err := world.build(); err != nil {
 			return err
 		}
@@ -124,7 +124,7 @@ func initFlow(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the tools offered to the model are "([^"]*)"$`, func(list string) error {
+	step(sc, `^the tools offered to the model are "([^"]*)"$`, func(list string) error {
 		if err := world.build(); err != nil {
 			return err
 		}
@@ -137,7 +137,7 @@ func initFlow(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^every registered tool follows its Command's sequence$`, everyToolRunsThroughCommand)
+	step(sc, `^every registered tool follows its Command's sequence$`, everyToolRunsThroughCommand)
 }
 
 // everyToolRunsThroughCommand calls every registered tool and checks the

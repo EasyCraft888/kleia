@@ -47,9 +47,9 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 	}
 
 	// Actions, and the same actions as scenery.
-	sc.Step(`^the user signs in, from the settings, the Gmail account "([^"]+)" with the client "([^"]+)" and the secret "([^"]+)"$`, signIn)
-	sc.Step(`^the user signed in, from the settings, the Gmail account "([^"]+)" with the client "([^"]+)" and the secret "([^"]+)"$`, signedIn)
-	sc.Step(`^the user signed in, from the settings, the Gmail account "([^"]+)" with the client "([^"]+)" and the secret "([^"]+)", then closed the form$`,
+	step(sc, `^the user signs in, from the settings, the Gmail account "([^"]+)" with the client "([^"]+)" and the secret "([^"]+)"$`, signIn)
+	step(sc, `^the user signed in, from the settings, the Gmail account "([^"]+)" with the client "([^"]+)" and the secret "([^"]+)"$`, signedIn)
+	step(sc, `^the user signed in, from the settings, the Gmail account "([^"]+)" with the client "([^"]+)" and the secret "([^"]+)", then closed the form$`,
 		func(id, client, secret string) error {
 			if err := signedIn(id, client, secret); err != nil {
 				return err
@@ -60,7 +60,7 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 			}
 			return nil
 		})
-	sc.Step(`^the user signed in and saved, from the settings, the Gmail account "([^"]+)" with the client "([^"]+)" and the secret "([^"]+)"$`,
+	step(sc, `^the user signed in and saved, from the settings, the Gmail account "([^"]+)" with the client "([^"]+)" and the secret "([^"]+)"$`,
 		func(id, client, secret string) error {
 			if err := signedIn(id, client, secret); err != nil {
 				return err
@@ -76,15 +76,15 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 			}
 			return nil
 		})
-	sc.Step(`^no sign-in was made from the settings$`, func() error {
+	step(sc, `^no sign-in was made from the settings$`, func() error {
 		if opened := world().google().snapshot().opened; len(opened) != 0 {
 			return fmt.Errorf("the browser was opened %d time(s)", len(opened))
 		}
 		return nil
 	})
-	sc.Step(`^the user saves the Gmail account "([^"]+)" with the client "([^"]+)", the secret "([^"]+)" and the address "([^"]+)"$`,
+	step(sc, `^the user saves the Gmail account "([^"]+)" with the client "([^"]+)", the secret "([^"]+)" and the address "([^"]+)"$`,
 		func(id, client, secret, address string) { world().saveGmail(id, client, secret, address) })
-	sc.Step(`^the user closes the account form while Google's page is open$`, func() {
+	step(sc, `^the user closes the account form while Google's page is open$`, func() {
 		w := world()
 		g := w.google()
 		g.set(func() {
@@ -92,7 +92,7 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 			g.onOpen = w.closeForm
 		})
 	})
-	sc.Step(`^the user opens the inbox(?: again)?$`, func(ctx context.Context) error {
+	step(sc, `^the user opens the inbox(?: again)?$`, func(ctx context.Context) error {
 		page, err := world().openInbox(ctx)
 		if err != nil {
 			return err
@@ -102,7 +102,7 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 	})
 
 	// The sign-in.
-	sc.Step(`^the sign-in offers the address "([^"]+)", and no token reaches the interface$`, func(address string) error {
+	step(sc, `^the sign-in offers the address "([^"]+)", and no token reaches the interface$`, func(address string) error {
 		w := world()
 		got, err := w.offeredAddress()
 		if err != nil {
@@ -118,15 +118,15 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		}
 		return errors.Join(w.google().browserErrors(), w.microsoft().browserErrors())
 	})
-	sc.Step(`^the sign-in is refused with the code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the sign-in is refused with the code "([^"]+)"$`, func(code string) error {
 		_, err := world().refusal(code)
 		return err
 	})
 
 	// The configuration file and the keychain.
-	sc.Step(`^the configuration file gives the Gmail account "([^"]+)" the client "([^"]+)" and the address "([^"]+)", and no secret$`,
+	step(sc, `^the configuration file gives the Gmail account "([^"]+)" the client "([^"]+)" and the address "([^"]+)", and no secret$`,
 		func(id, client, address string) error { return world().expectGmailAccount(id, client, address) })
-	sc.Step(`^the system keychain (?:still )?holds Google's refresh token for "([^"]+)" under "([^"]+)"$`, func(user, ref string) error {
+	step(sc, `^the system keychain (?:still )?holds Google's refresh token for "([^"]+)" under "([^"]+)"$`, func(user, ref string) error {
 		w := world()
 		want, err := w.google().latestRefresh(user)
 		if err != nil {
@@ -143,7 +143,7 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 	})
 
 	// The inbox.
-	sc.Step(`^the inbox lists "([^"]+)" from the account "([^"]+)", with no account error$`, func(subject, id string) error {
+	step(sc, `^the inbox lists "([^"]+)" from the account "([^"]+)", with no account error$`, func(subject, id string) error {
 		page, err := world().lastPage()
 		if err != nil {
 			return err
@@ -158,7 +158,7 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		}
 		return fmt.Errorf("the inbox lists no %q from %q: %+v", subject, id, page.Messages)
 	})
-	sc.Step(`^the inbox reports the account "([^"]+)" failing with the code "([^"]+)"$`, func(id, code string) error {
+	step(sc, `^the inbox reports the account "([^"]+)" failing with the code "([^"]+)"$`, func(id, code string) error {
 		page, err := world().lastPage()
 		if err != nil {
 			return err

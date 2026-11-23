@@ -58,7 +58,7 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 	}
 	path := func(w *knowledgeSettingsWorld, name string) string { return filepath.Join(w.dir, name) }
 
-	sc.Step(`^the settings declare the providers "([^"]+)" \(remote\) and "([^"]+)" \(local\)$`, func(ctx context.Context, remote, local string) error {
+	step(sc, `^the settings declare the providers "([^"]+)" \(remote\) and "([^"]+)" \(local\)$`, func(ctx context.Context, remote, local string) error {
 		dir, err := os.MkdirTemp("", "kleia-knowledge-settings-")
 		if err != nil {
 			return fmt.Errorf("temporary folder: %w", err)
@@ -85,28 +85,28 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		})
 		return nil
 	})
-	sc.Step(`^the user adds the folder "([^"]+)" and the file "([^"]+)" to the sources$`, func(folder, file string) error {
+	step(sc, `^the user adds the folder "([^"]+)" and the file "([^"]+)" to the sources$`, func(folder, file string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
 		return w.service.AddSources([]string{path(w, folder), path(w, file)})
 	})
-	sc.Step(`^the user removes the source "([^"]+)" in the settings$`, func(name string) error {
+	step(sc, `^the user removes the source "([^"]+)" in the settings$`, func(name string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
 		return w.service.RemoveSource(path(w, name))
 	})
-	sc.Step(`^the user chooses the model "([^"]+)" of "([^"]+)", with (\d+) dimensions$`, func(model, provider string, dims int) error {
+	step(sc, `^the user chooses the model "([^"]+)" of "([^"]+)", with (\d+) dimensions$`, func(model, provider string, dims int) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
 		return w.service.SetEmbedder(wails.KnowledgeEmbedderView{Provider: provider, Model: model, Dimensions: dims})
 	})
-	sc.Step(`^the user makes the wrong choice (.+)$`, func(choice string) error {
+	step(sc, `^the user makes the wrong choice (.+)$`, func(choice string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -124,7 +124,7 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^the configuration file lists the sources "([^"]+)"(?: and "([^"]+)")?$`, func(ctx context.Context, a, b string) error {
+	step(sc, `^the configuration file lists the sources "([^"]+)"(?: and "([^"]+)")?$`, func(ctx context.Context, a, b string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -142,7 +142,7 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^(?:an|no) indexing pass was asked(?: (\d+) times?)?$`, func(n string) error {
+	step(sc, `^(?:an|no) indexing pass was asked(?: (\d+) times?)?$`, func(n string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -156,7 +156,7 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the section offers the provider "([^"]+)" as remote and "([^"]+)" as local$`, func(ctx context.Context, remote, local string) error {
+	step(sc, `^the section offers the provider "([^"]+)" as remote and "([^"]+)" as local$`, func(ctx context.Context, remote, local string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -171,7 +171,7 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the configuration file chooses the local embedder$`, func(ctx context.Context) error {
+	step(sc, `^the configuration file chooses the local embedder$`, func(ctx context.Context) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -185,7 +185,7 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the configuration file chooses the model "([^"]+)" of "([^"]+)", with (\d+) dimensions$`, func(ctx context.Context, model, provider string, dims int) error {
+	step(sc, `^the configuration file chooses the model "([^"]+)" of "([^"]+)", with (\d+) dimensions$`, func(ctx context.Context, model, provider string, dims int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -199,7 +199,7 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the change is refused with the code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the change is refused with the code "([^"]+)"$`, func(code string) error {
 		w, err := world()
 		if err != nil {
 			return err

@@ -72,13 +72,13 @@ func budgetSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		*b = budgetState{}
 		return ctx, nil
 	})
-	sc.Step(`^the interface estimates "([^"]*)" with "([^"]+)"(?: (truncated|summarized))?$`, func(ctx context.Context, text, name, choice string) error {
+	step(sc, `^the interface estimates "([^"]*)" with "([^"]+)"(?: (truncated|summarized))?$`, func(ctx context.Context, text, name, choice string) error {
 		return world().estimateNames(ctx, b, text, choice, name)
 	})
-	sc.Step(`^the interface estimates "([^"]*)" with no attachment$`, func(ctx context.Context, text string) error {
+	step(sc, `^the interface estimates "([^"]*)" with no attachment$`, func(ctx context.Context, text string) error {
 		return world().estimateNames(ctx, b, text, "")
 	})
-	sc.Step(`^the estimate of "([^"]+)" is ([\d,]+) tokens$`, func(name, tokens string) error {
+	step(sc, `^the estimate of "([^"]+)" is ([\d,]+) tokens$`, func(name, tokens string) error {
 		want, err := groupedInt(tokens)
 		if err != nil {
 			return err
@@ -96,7 +96,7 @@ func budgetSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return fmt.Errorf("no estimate of %s in %+v", name, b.estimate)
 	})
-	sc.Step(`^the estimate of the message is the tokens of "([^"]+)" and of its text "([^"]*)"$`, func(name, text string) error {
+	step(sc, `^the estimate of the message is the tokens of "([^"]+)" and of its text "([^"]*)"$`, func(name, text string) error {
 		if b.err != nil {
 			return b.err
 		}
@@ -110,7 +110,7 @@ func budgetSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the estimated input cost is the tokens of the message at (\d+) per million$`, func(perM int) error {
+	step(sc, `^the estimated input cost is the tokens of the message at (\d+) per million$`, func(perM int) error {
 		e := b.estimate
 		if b.err != nil {
 			return b.err
@@ -121,19 +121,19 @@ func budgetSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the estimate has no cost$`, func() error {
+	step(sc, `^the estimate has no cost$`, func() error {
 		if e := b.estimate; b.err != nil || e.Priced || e.Local || e.Cost != 0 || e.Tokens == 0 {
 			return fmt.Errorf("estimate %+v (%w)", e, b.err)
 		}
 		return nil
 	})
-	sc.Step(`^the estimate is free$`, func() error {
+	step(sc, `^the estimate is free$`, func() error {
 		if e := b.estimate; b.err != nil || !e.Priced || !e.Local || e.Cost != 0 || e.Tokens == 0 {
 			return fmt.Errorf("estimate %+v (%w)", e, b.err)
 		}
 		return nil
 	})
-	sc.Step(`^the estimate (warns|does not warn) that the message may exceed the context window$`, func(warns string) error {
+	step(sc, `^the estimate (warns|does not warn) that the message may exceed the context window$`, func(warns string) error {
 		if b.err != nil {
 			return b.err
 		}
@@ -142,13 +142,13 @@ func budgetSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the conversation already holds an exchange of about (\d+) tokens(, covered by its summary)?$`, func(ctx context.Context, tokens int, covered string) error {
+	step(sc, `^the conversation already holds an exchange of about (\d+) tokens(, covered by its summary)?$`, func(ctx context.Context, tokens int, covered string) error {
 		return world().holdExchange(ctx, tokens, covered != "")
 	})
-	sc.Step(`^the model's context window is unknown$`, func() {
+	step(sc, `^the model's context window is unknown$`, func() {
 		world().llm.WithCapabilities(ports.Capabilities{Tools: true})
 	})
-	sc.Step(`^the conversation's model runs locally$`, func(ctx context.Context) error {
+	step(sc, `^the conversation's model runs locally$`, func(ctx context.Context) error {
 		w := world()
 		if w.usage == nil {
 			w.usage = &textUsage{}
@@ -160,7 +160,7 @@ func budgetSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		conv.Provider, conv.Model = localProvider, localModel
 		return w.db.Save(ctx, conv)
 	})
-	sc.Step(`^the usage of the answer is the provider's counts: (\d+) input tokens and (\d+) output tokens$`, func(ctx context.Context, in, out int) error {
+	step(sc, `^the usage of the answer is the provider's counts: (\d+) input tokens and (\d+) output tokens$`, func(ctx context.Context, in, out int) error {
 		w := world()
 		if w.sendErr != nil {
 			return w.sendErr

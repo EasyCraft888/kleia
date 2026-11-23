@@ -103,19 +103,19 @@ func initAskUser(sc *godog.ScenarioContext) {
 		args, _ := json.Marshal(map[string]any{"message": message, "schema": json.RawMessage(schema)})
 		w.llm = llmtest.New(llmtest.Calls("", llmtest.Call("t1", askuser.Name, string(args))), llmtest.Text("Done."))
 	}
-	sc.Step(`^the model asks the user "([^"]+)" with a required choice "([^"]+)" among "([^"]+)" and "([^"]+)"$`,
+	step(sc, `^the model asks the user "([^"]+)" with a required choice "([^"]+)" among "([^"]+)" and "([^"]+)"$`,
 		func(message, field, a, b string) {
 			ask(message, fmt.Sprintf(`{"type":"object","required":[%q],"properties":{%q:{"type":"string","enum":[%q,%q]}}}`, field, field, a, b))
 		})
-	sc.Step(`^the model asks the user "([^"]+)" with a secret field "([^"]+)"$`, func(message, field string) {
+	step(sc, `^the model asks the user "([^"]+)" with a secret field "([^"]+)"$`, func(message, field string) {
 		ask(message, fmt.Sprintf(`{"type":"object","properties":{%q:{"type":"string","format":"password"}}}`, field))
 	})
-	sc.Step(`^the user asks the assistant "([^"]+)"$`, func(text string) error { return w.start(text) })
-	sc.Step(`^the question is pending in the interface$`, func() error {
+	step(sc, `^the user asks the assistant "([^"]+)"$`, func(text string) error { return w.start(text) })
+	step(sc, `^the question is pending in the interface$`, func() error {
 		_, err := w.pending()
 		return err
 	})
-	sc.Step(`^the user answers (\{.*\})$`, func(content string) error {
+	step(sc, `^the user answers (\{.*\})$`, func(content string) error {
 		p, err := w.pending()
 		if err != nil {
 			return err
@@ -125,7 +125,7 @@ func initAskUser(sc *godog.ScenarioContext) {
 		}
 		return w.wait()
 	})
-	sc.Step(`^the user declines the question$`, func() error {
+	step(sc, `^the user declines the question$`, func() error {
 		p, err := w.pending()
 		if err != nil {
 			return err
@@ -135,7 +135,7 @@ func initAskUser(sc *godog.ScenarioContext) {
 		}
 		return w.wait()
 	})
-	sc.Step(`^the model receives the tool result (\{.*\})$`, func(want string) error {
+	step(sc, `^the model receives the tool result (\{.*\})$`, func(want string) error {
 		reqs := w.llm.Requests()
 		if len(reqs) < 2 {
 			return fmt.Errorf("%d requests", len(reqs))
@@ -153,13 +153,13 @@ func initAskUser(sc *godog.ScenarioContext) {
 		}
 		return errors.New("no tool result")
 	})
-	sc.Step(`^the conversation is not tainted$`, func() error {
+	step(sc, `^the conversation is not tainted$`, func() error {
 		if w.conv.Contaminated {
 			return errors.New("tainted")
 		}
 		return nil
 	})
-	sc.Step(`^the answer (\{.*\}) is refused with the error code "([^"]+)"$`, func(content, code string) error {
+	step(sc, `^the answer (\{.*\}) is refused with the error code "([^"]+)"$`, func(content, code string) error {
 		p, err := w.pending()
 		if err != nil {
 			return err
@@ -170,21 +170,21 @@ func initAskUser(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the question is still pending$`, func() error {
+	step(sc, `^the question is still pending$`, func() error {
 		_, err := w.pending()
 		return err
 	})
-	sc.Step(`^the user stops the agent$`, func() error {
+	step(sc, `^the user stops the agent$`, func() error {
 		w.cancel()
 		return w.wait()
 	})
-	sc.Step(`^no question is pending any more$`, func() error {
+	step(sc, `^no question is pending any more$`, func() error {
 		if p := w.questions.Pending("c1"); len(p) != 0 {
 			return fmt.Errorf("pending %+v", p)
 		}
 		return nil
 	})
-	sc.Step(`^the call to "([^"]+)" ends "([^"]+)" without any question shown$`, func(name, status string) error {
+	step(sc, `^the call to "([^"]+)" ends "([^"]+)" without any question shown$`, func(name, status string) error {
 		if err := w.wait(); err != nil {
 			return err
 		}

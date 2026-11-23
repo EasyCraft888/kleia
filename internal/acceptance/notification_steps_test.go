@@ -9,7 +9,6 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/ports"
@@ -71,9 +70,9 @@ func initNotifications(sc *godog.ScenarioContext) {
 		}
 		return ctx, nil
 	})
-	sc.Step(`^native notifications are enabled$`, func() { w.setup(true) })
-	sc.Step(`^native notifications are disabled$`, func() { w.setup(false) })
-	sc.Step(`^a validation of "([^"]+)" is requested in the conversation "([^"]+)"$`, func(tool, conv string) error {
+	step(sc, `^native notifications are enabled$`, func() { w.setup(true) })
+	step(sc, `^native notifications are disabled$`, func() { w.setup(false) })
+	step(sc, `^a validation of "([^"]+)" is requested in the conversation "([^"]+)"$`, func(tool, conv string) error {
 		ctx, cancel := context.WithCancel(context.Background())
 		w.cancel = cancel
 		go func() {
@@ -82,32 +81,32 @@ func initNotifications(sc *godog.ScenarioContext) {
 		_, err := w.waitList(1)
 		return err
 	})
-	sc.Step(`^the centre lists a "([^"]+)" notification for the conversation "([^"]+)"$`, func(code, conv string) error {
+	step(sc, `^the centre lists a "([^"]+)" notification for the conversation "([^"]+)"$`, func(code, conv string) error {
 		l := w.center.List()
 		if len(l) != 1 || l[0].Code != code || l[0].Conversation != conv {
 			return fmt.Errorf("list %+v", l)
 		}
 		return nil
 	})
-	sc.Step(`^the notification carries no text, only the parameter "([^"]+)" = "([^"]+)"$`, func(key, value string) error {
+	step(sc, `^the notification carries no text, only the parameter "([^"]+)" = "([^"]+)"$`, func(key, value string) error {
 		l := w.center.List()
 		if len(l[0].Params) != 1 || l[0].Params[key] != value {
 			return fmt.Errorf("params %+v", l[0].Params)
 		}
 		return nil
 	})
-	sc.Step(`^the validation is answered$`, func() error {
+	step(sc, `^the validation is answered$`, func() error {
 		return w.approvals.Respond("a1", wails.ApprovalResponse{Verdict: "rejected"})
 	})
-	sc.Step(`^the centre lists no notification$`, func() error {
+	step(sc, `^the centre lists no notification$`, func() error {
 		_, err := w.waitList(0)
 		return err
 	})
-	sc.Step(`^the interface shows its native notification$`, func() {
+	step(sc, `^the interface shows its native notification$`, func() {
 		l := w.center.List()
 		w.center.ShowNative(l[0].ID, "Validation required", "An action is waiting for your validation.")
 	})
-	sc.Step(`^the user clicks the native notification$`, func() error {
+	step(sc, `^the user clicks the native notification$`, func() error {
 		w.mu.Lock()
 		shown := append([]string(nil), w.native...)
 		w.mu.Unlock()
@@ -117,7 +116,7 @@ func initNotifications(sc *godog.ScenarioContext) {
 		w.center.Opened(shown[0])
 		return nil
 	})
-	sc.Step(`^the interface is told to open the conversation "([^"]+)"$`, func(conv string) error {
+	step(sc, `^the interface is told to open the conversation "([^"]+)"$`, func(conv string) error {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		if len(w.opened) != 1 || w.opened[0].Conversation != conv {
@@ -125,7 +124,7 @@ func initNotifications(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^no native notification is shown$`, func() error {
+	step(sc, `^no native notification is shown$`, func() error {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		if len(w.native) != 0 {
@@ -133,8 +132,8 @@ func initNotifications(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the monthly budget of 5 EUR is exceeded$`, func() error {
-		store, err := sqlite.Open(context.Background(), ":memory:")
+	step(sc, `^the monthly budget of 5 EUR is exceeded$`, func() error {
+		store, err := openStore(context.Background(), ":memory:")
 		if err != nil {
 			return err
 		}
@@ -145,7 +144,7 @@ func initNotifications(sc *godog.ScenarioContext) {
 		}
 		return tracker.Record(context.Background(), "c1", "anthropic", "claude", ports.Usage{InputTokens: 4, OutputTokens: 3})
 	})
-	sc.Step(`^the centre lists a "([^"]+)" notification with only amounts$`, func(code string) error {
+	step(sc, `^the centre lists a "([^"]+)" notification with only amounts$`, func(code string) error {
 		l := w.center.List()
 		if len(l) != 1 || l[0].Code != code || l[0].View != "costs" {
 			return fmt.Errorf("list %+v", l)

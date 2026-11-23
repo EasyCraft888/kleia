@@ -156,23 +156,23 @@ func initPlugins(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	sc.Step(`^a wasm plugin archive "([^"]*)" with empty capabilities, empty domains, a supported configuration schema and the module "([^"]*)"$`, func(id, module string) {
+	step(sc, `^a wasm plugin archive "([^"]*)" with empty capabilities, empty domains, a supported configuration schema and the module "([^"]*)"$`, func(id, module string) {
 		w.baseline()
 		w.id = id
 		w.capabilities = []string{}
 		w.domains = []string{}
 		w.modulePath = module
 	})
-	sc.Step(`^the archive is labelled "([^"]*)" in "([^"]*)"$`, func(label, locale string) {
+	step(sc, `^the archive is labelled "([^"]*)" in "([^"]*)"$`, func(label, locale string) {
 		if w.labels == nil {
 			w.labels = map[string]string{}
 		}
 		w.labels[locale] = label
 	})
-	sc.Step(`^the host offers no capability$`, func() {
+	step(sc, `^the host offers no capability$`, func() {
 		w.host.Capabilities = nil
 	})
-	sc.Step(`^a plugin archive missing "([^"]*)"$`, func(name string) {
+	step(sc, `^a plugin archive missing "([^"]*)"$`, func(name string) {
 		w.baseline()
 		if name == "plugin.yaml" {
 			w.omitYAML = true
@@ -181,52 +181,52 @@ func initPlugins(sc *godog.ScenarioContext) {
 			w.modulePath = ""
 		}
 	})
-	sc.Step(`^a plugin archive of type "([^"]*)"$`, func(typ string) {
+	step(sc, `^a plugin archive of type "([^"]*)"$`, func(typ string) {
 		w.baseline()
 		w.typ = typ
 	})
-	sc.Step(`^a plugin archive containing "([^"]*)"$`, func(name string) {
+	step(sc, `^a plugin archive containing "([^"]*)"$`, func(name string) {
 		w.baseline()
 		w.extra[name] = []byte("x")
 	})
-	sc.Step(`^a plugin archive declaring the domain "([^"]*)"$`, func(domain string) {
+	step(sc, `^a plugin archive declaring the domain "([^"]*)"$`, func(domain string) {
 		w.baseline()
 		w.domains = []string{domain}
 	})
-	sc.Step(`^a plugin archive requiring the capability "([^"]*)"$`, func(capability string) {
+	step(sc, `^a plugin archive requiring the capability "([^"]*)"$`, func(capability string) {
 		w.baseline()
 		w.capabilities = []string{capability}
 	})
-	sc.Step(`^the host offers the capability "([^"]*)"$`, func(capability string) {
+	step(sc, `^the host offers the capability "([^"]*)"$`, func(capability string) {
 		w.host.Capabilities = append(w.host.Capabilities, capability)
 	})
-	sc.Step(`^a plugin archive whose configuration schema uses "([^"]*)"$`, func(keyword string) {
+	step(sc, `^a plugin archive whose configuration schema uses "([^"]*)"$`, func(keyword string) {
 		w.baseline()
 		w.schema = `{"type":"object","` + keyword + `":[]}`
 	})
-	sc.Step(`^the archive is opened$`, func() error {
+	step(sc, `^the archive is opened$`, func() error {
 		return w.open()
 	})
-	sc.Step(`^the archive is accepted$`, func() error {
+	step(sc, `^the archive is accepted$`, func() error {
 		if w.openErr != nil {
 			return fmt.Errorf("archive refused: %w", w.openErr)
 		}
 		return nil
 	})
-	sc.Step(`^the archive keeps the "([^"]*)" label "([^"]*)"$`, func(locale, label string) error {
+	step(sc, `^the archive keeps the "([^"]*)" label "([^"]*)"$`, func(locale, label string) error {
 		if w.got.Labels[locale] != label {
 			return fmt.Errorf("label %s=%q, want %q", locale, w.got.Labels[locale], label)
 		}
 		return nil
 	})
-	sc.Step(`^the archive is refused with "([^"]*)"$`, func(code string) error {
+	step(sc, `^the archive is refused with "([^"]*)"$`, func(code string) error {
 		coded, ok := errcode.As(w.openErr)
 		if !ok || string(coded.Code) != code {
 			return fmt.Errorf("archive error %w, want %s", w.openErr, code)
 		}
 		return nil
 	})
-	sc.Step(`^the archive parameter "([^"]*)" is "([^"]*)"$`, func(key, value string) error {
+	step(sc, `^the archive parameter "([^"]*)" is "([^"]*)"$`, func(key, value string) error {
 		coded, ok := errcode.As(w.openErr)
 		if !ok || coded.Params[key] != value {
 			return fmt.Errorf("archive error %w, want %s=%s", w.openErr, key, value)
@@ -234,47 +234,47 @@ func initPlugins(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^a wasm plugin "([^"]*)" exporting the tool "([^"]*)"$`, func(id, tool string) error {
+	step(sc, `^a wasm plugin "([^"]*)" exporting the tool "([^"]*)"$`, func(id, tool string) error {
 		return hw.setGuest(id, "forecast", tool, nil, nil)
 	})
-	sc.Step(`^a wasm plugin "([^"]*)" that calls the module tool "([^"]*)"$`, func(id, tool string) error {
+	step(sc, `^a wasm plugin "([^"]*)" that calls the module tool "([^"]*)"$`, func(id, tool string) error {
 		return hw.setGuest(id, "call", tool, []string{"modules"}, []string{tool})
 	})
-	sc.Step(`^a wasm plugin "([^"]*)" that calls the module tool "([^"]*)" and may call "([^"]*)"$`, func(id, called, accepted string) error {
+	step(sc, `^a wasm plugin "([^"]*)" that calls the module tool "([^"]*)" and may call "([^"]*)"$`, func(id, called, accepted string) error {
 		return hw.setGuest(id, "call", called, []string{"modules"}, []string{accepted})
 	})
-	sc.Step(`^a wasm plugin "([^"]*)" that imports kleia\.mcp without the capability "([^"]*)"$`, func(id, _ string) error {
+	step(sc, `^a wasm plugin "([^"]*)" that imports kleia\.mcp without the capability "([^"]*)"$`, func(id, _ string) error {
 		return hw.setGuest(id, "import", "forecast", nil, nil)
 	})
-	sc.Step(`^the tool "([^"]*)" is forbidden$`, func(tool string) {
+	step(sc, `^the tool "([^"]*)" is forbidden$`, func(tool string) {
 		hw.allow(tool, ports.LevelForbidden)
 	})
-	sc.Step(`^the tool "([^"]*)" is allowed$`, func(tool string) {
+	step(sc, `^the tool "([^"]*)" is allowed$`, func(tool string) {
 		hw.allow(tool, ports.LevelAuto)
 	})
-	sc.Step(`^a module tool "([^"]*)" is registered$`, func(name string) error {
+	step(sc, `^a module tool "([^"]*)" is registered$`, func(name string) error {
 		return hw.register(name)
 	})
-	sc.Step(`^the model calls "([^"]*)"$`, func(name string) error {
+	step(sc, `^the model calls "([^"]*)"$`, func(name string) error {
 		return hw.call(name, "")
 	})
-	sc.Step(`^the model calls "([^"]*)" as the agent "([^"]*)"$`, func(name, agent string) error {
+	step(sc, `^the model calls "([^"]*)" as the agent "([^"]*)"$`, func(name, agent string) error {
 		return hw.call(name, agent)
 	})
-	sc.Step(`^the plugin is started$`, func() error {
+	step(sc, `^the plugin is started$`, func() error {
 		_ = hw.start()
 		return nil
 	})
-	sc.Step(`^the journal records "([^"]*)" as "([^"]*)" and "([^"]*)"$`, func(tool, decision, outcome string) error {
+	step(sc, `^the journal records "([^"]*)" as "([^"]*)" and "([^"]*)"$`, func(tool, decision, outcome string) error {
 		return hw.journalEntry(tool, decision, outcome)
 	})
-	sc.Step(`^the guest was not entered$`, func() error {
+	step(sc, `^the guest was not entered$`, func() error {
 		if hw.exchanges != hw.before {
 			return fmt.Errorf("guest was entered %d times", hw.exchanges-hw.before)
 		}
 		return nil
 	})
-	sc.Step(`^the plugin returns "([^"]*)"$`, func(text string) error {
+	step(sc, `^the plugin returns "([^"]*)"$`, func(text string) error {
 		if hw.callErr != nil {
 			return hw.callErr
 		}
@@ -283,14 +283,14 @@ func initPlugins(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the command "([^"]*)" ran$`, func(name string) error {
+	step(sc, `^the command "([^"]*)" ran$`, func(name string) error {
 		h := hw.handlers[name]
 		if h == nil || len(h.Calls()) == 0 {
 			return fmt.Errorf("command %s did not run", name)
 		}
 		return nil
 	})
-	sc.Step(`^the command "([^"]*)" did not run$`, func(name string) error {
+	step(sc, `^the command "([^"]*)" did not run$`, func(name string) error {
 		if h := hw.handlers[name]; h != nil && len(h.Calls()) != 0 {
 			return fmt.Errorf("command %s ran", name)
 		}
@@ -301,7 +301,7 @@ func initPlugins(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the call chain of "([^"]*)" ends with the plugin "([^"]*)"$`, func(tool, id string) error {
+	step(sc, `^the call chain of "([^"]*)" ends with the plugin "([^"]*)"$`, func(tool, id string) error {
 		chain, err := hw.chain(tool)
 		if err != nil {
 			return err
@@ -311,7 +311,7 @@ func initPlugins(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the call chain of "([^"]*)" keeps the agent "([^"]*)"$`, func(tool, id string) error {
+	step(sc, `^the call chain of "([^"]*)" keeps the agent "([^"]*)"$`, func(tool, id string) error {
 		chain, err := hw.chain(tool)
 		if err != nil {
 			return err
@@ -323,7 +323,7 @@ func initPlugins(sc *godog.ScenarioContext) {
 		}
 		return fmt.Errorf("chain %+v has no agent %s before the plugin", chain, id)
 	})
-	sc.Step(`^the call chain of "([^"]*)" does not name "([^"]*)"$`, func(tool, id string) error {
+	step(sc, `^the call chain of "([^"]*)" does not name "([^"]*)"$`, func(tool, id string) error {
 		chain, err := hw.chain(tool)
 		if err != nil {
 			return err
@@ -335,7 +335,7 @@ func initPlugins(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the plugin fails to instantiate with an unresolved import$`, func() error {
+	step(sc, `^the plugin fails to instantiate with an unresolved import$`, func() error {
 		return unresolved(hw.startErr)
 	})
 	registerLifecycle(sc, func() *lifeWorld { return lw })

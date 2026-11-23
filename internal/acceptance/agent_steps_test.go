@@ -418,7 +418,7 @@ func initAgent(sc *godog.ScenarioContext) {
 	})
 
 	// The model.
-	sc.Step(`^the model answers in turn:$`, func(table *godog.Table) error {
+	step(sc, `^the model answers in turn:$`, func(table *godog.Table) error {
 		turns, hangs, err := parseTurns(table)
 		if err != nil {
 			return err
@@ -426,10 +426,10 @@ func initAgent(sc *godog.ScenarioContext) {
 		agentState.turns, agentState.hangs = turns, hangs
 		return nil
 	})
-	sc.Step(`^the model requests "([^"]+)" at every turn, without ever concluding$`, func(name string) {
+	step(sc, `^the model requests "([^"]+)" at every turn, without ever concluding$`, func(name string) {
 		agentState.loopTool = name
 	})
-	sc.Step(`^the maximum number of turns is (\d+|the default one)$`, func(word string) error {
+	step(sc, `^the maximum number of turns is (\d+|the default one)$`, func(word string) error {
 		if word == "the default one" {
 			return nil
 		}
@@ -440,18 +440,18 @@ func initAgent(sc *godog.ScenarioContext) {
 		agentState.maxTurns = n
 		return nil
 	})
-	sc.Step(`^the agent's model has a context window of (\d+) tokens$`, func(n int) {
+	step(sc, `^the agent's model has a context window of (\d+) tokens$`, func(n int) {
 		agentState.window = n
 	})
-	sc.Step(`^the model summarises the old messages as "([^"]+)"$`, func(text string) {
+	step(sc, `^the model summarises the old messages as "([^"]+)"$`, func(text string) {
 		agentState.summaryAt = text
 	})
-	sc.Step(`^the conversation already has (\d+) exchanges of (\d+) words$`, func(turns, words int) {
+	step(sc, `^the conversation already has (\d+) exchanges of (\d+) words$`, func(turns, words int) {
 		agentState.oldTurns, agentState.oldWords = turns, words
 	})
 
 	// Tools.
-	sc.Step(`^the tool "([^"]+)" works until cancellation$`, func(name string) error {
+	step(sc, `^the tool "([^"]+)" works until cancellation$`, func(name string) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
@@ -465,10 +465,10 @@ func initAgent(sc *godog.ScenarioContext) {
 	})
 
 	// Actions.
-	sc.Step(`^the user writes "([^"]*)"$`, func(ctx context.Context, text string) error {
+	step(sc, `^the user writes "([^"]*)"$`, func(ctx context.Context, text string) error {
 		return agentState.send(ctx, text)
 	})
-	sc.Step(`^the user writes "([^"]*)" then cancels during (the model's answer|the tool's run)$`,
+	step(sc, `^the user writes "([^"]*)" then cancels during (the model's answer|the tool's run)$`,
 		func(text, where string) error {
 			point := "model"
 			if where == "the tool's run" {
@@ -478,7 +478,7 @@ func initAgent(sc *godog.ScenarioContext) {
 		})
 
 	// Checks: answer and history.
-	sc.Step(`^the assistant answers "([^"]*)"$`, func(text string) error {
+	step(sc, `^the assistant answers "([^"]*)"$`, func(text string) error {
 		w := agentState
 		if w.sendErr != nil {
 			return fmt.Errorf("the request failed: %w", w.sendErr)
@@ -489,7 +489,7 @@ func initAgent(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the conversation history contains, in order:$`, func(table *godog.Table) error {
+	step(sc, `^the conversation history contains, in order:$`, func(table *godog.Table) error {
 		var want, got []string
 		for _, row := range table.Rows[1:] {
 			want = append(want, fmt.Sprintf("%s | %s | %s", row.Cells[0].Value, row.Cells[1].Value, row.Cells[2].Value))
@@ -502,7 +502,7 @@ func initAgent(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^at turn (\d+), the model receives the following results:$`, func(turn int, table *godog.Table) error {
+	step(sc, `^at turn (\d+), the model receives the following results:$`, func(turn int, table *godog.Table) error {
 		req, err := agentState.request(turn)
 		if err != nil {
 			return err
@@ -511,13 +511,13 @@ func initAgent(sc *godog.ScenarioContext) {
 	})
 
 	// Checks: turn limit and cancellation.
-	sc.Step(`^the request stops with the message "([^"]+)"$`, func(text string) error {
+	step(sc, `^the request stops with the message "([^"]+)"$`, func(text string) error {
 		if err := agentState.sendErr; err == nil || !strings.Contains(err.Error(), text) {
 			return fmt.Errorf("%s, expected a message containing %q", outcomeText(err), text)
 		}
 		return nil
 	})
-	sc.Step(`^the model was called (\d+) times?$`, func(n int) error {
+	step(sc, `^the model was called (\d+) times?$`, func(n int) error {
 		if agentState.llm == nil {
 			return errors.New("no message sent")
 		}
@@ -526,7 +526,7 @@ func initAgent(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the tool "([^"]+)" was run (\d+) times?$`, func(name string, n int) error {
+	step(sc, `^the tool "([^"]+)" was run (\d+) times?$`, func(name string, n int) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
@@ -536,13 +536,13 @@ func initAgent(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the request is cancelled$`, func() error {
+	step(sc, `^the request is cancelled$`, func() error {
 		if !errors.Is(agentState.sendErr, context.Canceled) {
 			return fmt.Errorf("%s, expected a cancellation", outcomeText(agentState.sendErr))
 		}
 		return nil
 	})
-	sc.Step(`^the run of "([^"]+)" ends with "([^"]+)"$`, func(name, word string) error {
+	step(sc, `^the run of "([^"]+)" ends with "([^"]+)"$`, func(name, word string) error {
 		want, err := lookup(statuses, "status", word)
 		if err != nil {
 			return err
@@ -559,7 +559,7 @@ func initAgent(sc *godog.ScenarioContext) {
 	})
 
 	// Checks: origin.
-	sc.Step(`^the conversation is marked tainted$`, func() error {
+	step(sc, `^the conversation is marked tainted$`, func() error {
 		if !agentState.conv.Contaminated {
 			return errors.New("the conversation is not tainted")
 		}
@@ -567,7 +567,7 @@ func initAgent(sc *godog.ScenarioContext) {
 	})
 
 	// Checks: event stream.
-	sc.Step(`^the following events are emitted, in order:$`, func(table *godog.Table) error {
+	step(sc, `^the following events are emitted, in order:$`, func(table *godog.Table) error {
 		var want, got []string
 		for _, row := range table.Rows[1:] {
 			want = append(want, strings.TrimSpace(row.Cells[0].Value+" | "+row.Cells[1].Value))
@@ -583,7 +583,7 @@ func initAgent(sc *godog.ScenarioContext) {
 	})
 
 	// Checks: summary.
-	sc.Step(`^the model first receives the summary "([^"]+)"$`, func(text string) error {
+	step(sc, `^the model first receives the summary "([^"]+)"$`, func(text string) error {
 		req, err := agentState.lastRequest()
 		if err != nil {
 			return err
@@ -593,7 +593,7 @@ func initAgent(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the recent messages are sent to it whole, starting from "([^"]+)"$`, func(first string) error {
+	step(sc, `^the recent messages are sent to it whole, starting from "([^"]+)"$`, func(first string) error {
 		w := agentState
 		req, err := w.lastRequest()
 		if err != nil {
@@ -612,7 +612,7 @@ func initAgent(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the older messages are handed to the summary, starting from "([^"]+)"$`, func(first string) error {
+	step(sc, `^the older messages are handed to the summary, starting from "([^"]+)"$`, func(first string) error {
 		reqs := agentState.sumLLM.Requests()
 		if len(reqs) != 1 {
 			return fmt.Errorf("%d summary request(s), expected 1", len(reqs))
@@ -622,7 +622,7 @@ func initAgent(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^no summary is produced$`, func() error {
+	step(sc, `^no summary is produced$`, func() error {
 		if n := len(agentState.sumLLM.Requests()); n != 0 || agentState.conv.Summary != nil {
 			return fmt.Errorf("%d summary request(s)", n)
 		}
@@ -635,14 +635,14 @@ func initAgent(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the full history is kept$`, func() error {
+	step(sc, `^the full history is kept$`, func() error {
 		// The user's message and the answer are added to the history.
 		if got, want := len(agentState.conv.Messages), agentState.initial+2; got != want {
 			return fmt.Errorf("%d messages in the history, expected %d", got, want)
 		}
 		return nil
 	})
-	sc.Step(`^the summary and the summarised transcript are treated as external content$`, func() error {
+	step(sc, `^the summary and the summarised transcript are treated as external content$`, func() error {
 		req, err := agentState.lastRequest()
 		if err != nil {
 			return err

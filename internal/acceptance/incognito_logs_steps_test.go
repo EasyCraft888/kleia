@@ -54,7 +54,7 @@ func initIncognitoLogs(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	sc.Step(`^the application log is recorded$`, func() error {
+	step(sc, `^the application log is recorded$`, func() error {
 		if inc == nil || inc.mode == nil {
 			return errors.New("the app has not started")
 		}
@@ -68,28 +68,28 @@ func initIncognitoLogs(sc *godog.ScenarioContext) {
 	reach := func(text string) {
 		logsOutcome = wails.Classify(errors.New(text))
 	}
-	sc.Step(`^an unexpected error "([^"]+)" reaches the Wails boundary$`, reach)
-	sc.Step(`^an unexpected error "([^"]+)" reached the Wails boundary$`, reach)
+	step(sc, `^an unexpected error "([^"]+)" reaches the Wails boundary$`, reach)
+	step(sc, `^an unexpected error "([^"]+)" reached the Wails boundary$`, reach)
 
-	sc.Step(`^the application log holds the error "([^"]+)"$`, func(text string) error {
+	step(sc, `^the application log holds the error "([^"]+)"$`, func(text string) error {
 		if got := logs.text(); !strings.Contains(got, text) {
 			return fmt.Errorf("the application log does not hold %q: %q", text, got)
 		}
 		return nil
 	})
-	sc.Step(`^the application log does not hold the error "([^"]+)"$`, func(text string) error {
+	step(sc, `^the application log does not hold the error "([^"]+)"$`, func(text string) error {
 		if got := logs.text(); strings.Contains(got, text) {
 			return fmt.Errorf("the application log holds %q: %q", text, got)
 		}
 		return nil
 	})
-	sc.Step(`^the application log is empty$`, func() error {
+	step(sc, `^the application log is empty$`, func() error {
 		if got := logs.text(); got != "" {
 			return fmt.Errorf("the application log is not empty: %q", got)
 		}
 		return nil
 	})
-	sc.Step(`^the frontend still receives the code "([^"]+)" for it$`, func(code string) error {
+	step(sc, `^the frontend still receives the code "([^"]+)" for it$`, func(code string) error {
 		if logsOutcome == nil || string(logsOutcome.Code) != code {
 			return fmt.Errorf("the frontend receives %w, expected the code %q", logsOutcome, code)
 		}

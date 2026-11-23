@@ -367,23 +367,23 @@ func initMCP(sc *godog.ScenarioContext) {
 			f.add(row.Cells[0].Value, row.Cells[1].Value, json.RawMessage(row.Cells[2].Value))
 		}
 	}
-	sc.Step(`^the MCP server "([^"]+)" over "([^"]+)" offering:$`, func(id, transport string, table *godog.Table) {
+	step(sc, `^the MCP server "([^"]+)" over "([^"]+)" offering:$`, func(id, transport string, table *godog.Table) {
 		f := newFakeMCP(id, transport)
 		w.fakes[id] = f
 		w.order = append(w.order, id)
 		offering(f, table)
 	})
-	sc.Step(`^the MCP server "([^"]+)" also offers:$`, func(id string, table *godog.Table) {
+	step(sc, `^the MCP server "([^"]+)" also offers:$`, func(id string, table *godog.Table) {
 		offering(w.fake(id), table)
 	})
-	sc.Step(`^the MCP servers (?:start|are running)$`, func() error {
+	step(sc, `^the MCP servers (?:start|are running)$`, func() error {
 		return w.start(w.configs())
 	})
-	sc.Step(`^the server "([^"]+)" is "([^"]+)"$`, func(id, state string) error {
+	step(sc, `^the server "([^"]+)" is "([^"]+)"$`, func(id, state string) error {
 		_, err := w.waitState(id, mcpclient.State(state))
 		return err
 	})
-	sc.Step(`^the server "([^"]+)" is "([^"]+)" with "([^"]+)"$`, func(id, state, code string) error {
+	step(sc, `^the server "([^"]+)" is "([^"]+)" with "([^"]+)"$`, func(id, state, code string) error {
 		st, err := w.waitState(id, mcpclient.State(state))
 		if err != nil {
 			return err
@@ -393,7 +393,7 @@ func initMCP(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the assistant is offered the tool "([^"]+)" with the schema of "([^"]+)"$`, func(name, tool string) error {
+	step(sc, `^the assistant is offered the tool "([^"]+)" with the schema of "([^"]+)"$`, func(name, tool string) error {
 		f := w.fake(strings.SplitN(name, ".", 2)[0])
 		return eventually(func() error {
 			spec, ok := w.offered(name)
@@ -406,7 +406,7 @@ func initMCP(sc *godog.ScenarioContext) {
 			return nil
 		})
 	})
-	sc.Step(`^the assistant is not offered the tool "([^"]+)"$`, func(name string) error {
+	step(sc, `^the assistant is not offered the tool "([^"]+)"$`, func(name string) error {
 		return eventually(func() error {
 			if _, ok := w.offered(name); ok {
 				return fmt.Errorf("%s is offered", name)
@@ -414,23 +414,23 @@ func initMCP(sc *godog.ScenarioContext) {
 			return nil
 		})
 	})
-	sc.Step(`^the model calls "([^"]+)" with (\{.*\}) and the user (approves|refuses)$`, func(tool, args, answer string) error {
+	step(sc, `^the model calls "([^"]+)" with (\{.*\}) and the user (approves|refuses)$`, func(tool, args, answer string) error {
 		return w.call(context.Background(), tool, args, answer == "approves")
 	})
-	sc.Step(`^the user was asked to validate "([^"]+)"$`, func(tool string) error {
+	step(sc, `^the user was asked to validate "([^"]+)"$`, func(tool string) error {
 		reqs := w.approver.Requests()
 		if len(reqs) != 1 || reqs[0].Tool != tool {
 			return fmt.Errorf("validations: %+v, want one for %s", reqs, tool)
 		}
 		return nil
 	})
-	sc.Step(`^the user was not asked anything$`, func() error {
+	step(sc, `^the user was not asked anything$`, func() error {
 		if reqs := w.approver.Requests(); len(reqs) != 0 {
 			return fmt.Errorf("validations: %+v, want none", reqs)
 		}
 		return nil
 	})
-	sc.Step(`^the server "([^"]+)" received the call "([^"]+)" with (\{.*\})$`, func(id, tool, args string) error {
+	step(sc, `^the server "([^"]+)" received the call "([^"]+)" with (\{.*\})$`, func(id, tool, args string) error {
 		f := w.fake(id)
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -439,7 +439,7 @@ func initMCP(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the server "([^"]+)" received no call$`, func(id string) error {
+	step(sc, `^the server "([^"]+)" received no call$`, func(id string) error {
 		f := w.fake(id)
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -448,7 +448,7 @@ func initMCP(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the model receives "([^"]+)"$`, func(text string) error {
+	step(sc, `^the model receives "([^"]+)"$`, func(text string) error {
 		f, err := w.last()
 		if err != nil {
 			return err
@@ -458,7 +458,7 @@ func initMCP(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the MCP result is untrusted and the conversation is tainted$`, func() error {
+	step(sc, `^the MCP result is untrusted and the conversation is tainted$`, func() error {
 		f, err := w.last()
 		if err != nil {
 			return err
@@ -468,7 +468,7 @@ func initMCP(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the MCP call ends "([^"]+)"$`, func(status string) error {
+	step(sc, `^the MCP call ends "([^"]+)"$`, func(status string) error {
 		f, err := w.last()
 		if err != nil {
 			return err
@@ -478,7 +478,7 @@ func initMCP(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the server "([^"]+)" skipped its tool "([^"]+)" with "([^"]+)"$`, func(id, tool, code string) error {
+	step(sc, `^the server "([^"]+)" skipped its tool "([^"]+)" with "([^"]+)"$`, func(id, tool, code string) error {
 		st, err := w.status(id)
 		if err != nil {
 			return err
@@ -498,7 +498,7 @@ func initMCP(sc *godog.ScenarioContext) {
 }
 
 func initMCPLifecycle(sc *godog.ScenarioContext, world func() *mcpWorld) {
-	sc.Step(`^the server "([^"]+)" adds the tool "([^"]+)" and removes "([^"]+)"$`, func(id, added, removed string) {
+	step(sc, `^the server "([^"]+)" adds the tool "([^"]+)" and removes "([^"]+)"$`, func(id, added, removed string) {
 		f := world().fake(id)
 		f.add(added, "Close an issue", json.RawMessage(`{"type":"object","properties":{"issue":{"type":"integer"}}}`))
 		f.server.RemoveTools(removed)
@@ -516,15 +516,15 @@ func initMCPLifecycle(sc *godog.ScenarioContext, world func() *mcpWorld) {
 		_, err := w.waitState(id, mcpclient.StateCrashed)
 		return err
 	}
-	sc.Step(`^the server "([^"]+)" crashes$`, crash)
-	sc.Step(`^the server "([^"]+)" crashed and its next start fails$`, func(id string) error {
+	step(sc, `^the server "([^"]+)" crashes$`, crash)
+	step(sc, `^the server "([^"]+)" crashed and its next start fails$`, func(id string) error {
 		f := world().fake(id)
 		f.mu.Lock()
 		f.failNext = 1
 		f.mu.Unlock()
 		return crash(id)
 	})
-	sc.Step(`^a call to "([^"]+)" with (\{.*\}) still answers "([^"]+)"$`, func(tool, args, text string) error {
+	step(sc, `^a call to "([^"]+)" with (\{.*\}) still answers "([^"]+)"$`, func(tool, args, text string) error {
 		w := world()
 		if err := w.call(context.Background(), tool, args, true); err != nil {
 			return err
@@ -538,7 +538,7 @@ func initMCPLifecycle(sc *godog.ScenarioContext, world func() *mcpWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the restart delays elapse$`, func() error {
+	step(sc, `^the restart delays elapse$`, func() error {
 		w := world()
 		for range 10 {
 			err := eventually(func() error {
@@ -559,7 +559,7 @@ func initMCPLifecycle(sc *godog.ScenarioContext, world func() *mcpWorld) {
 		}
 		return errors.New("the server never came back")
 	})
-	sc.Step(`^the server "([^"]+)" was restarted after waiting "([^"]+)"$`, func(_, want string) error {
+	step(sc, `^the server "([^"]+)" was restarted after waiting "([^"]+)"$`, func(_, want string) error {
 		w := world()
 		w.clock.mu.Lock()
 		defer w.clock.mu.Unlock()
@@ -572,16 +572,16 @@ func initMCPLifecycle(sc *godog.ScenarioContext, world func() *mcpWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the server "([^"]+)" fails at the (start|handshake)$`, func(id, at string) {
+	step(sc, `^the server "([^"]+)" fails at the (start|handshake)$`, func(id, at string) {
 		world().fake(id).failAt = at
 	})
-	sc.Step(`^the calls are limited to (\d+) milliseconds$`, func(ms int) {
+	step(sc, `^the calls are limited to (\d+) milliseconds$`, func(ms int) {
 		world().limit = time.Duration(ms) * time.Millisecond
 	})
-	sc.Step(`^the tool "([^"]+)" of "([^"]+)" waits until it is cancelled$`, func(tool, id string) {
+	step(sc, `^the tool "([^"]+)" of "([^"]+)" waits until it is cancelled$`, func(tool, id string) {
 		world().fake(id).block[tool] = true
 	})
-	sc.Step(`^the server "([^"]+)" saw the call cancelled$`, func(id string) error {
+	step(sc, `^the server "([^"]+)" saw the call cancelled$`, func(id string) error {
 		select {
 		case <-world().fake(id).cancelled:
 			return nil
@@ -589,7 +589,7 @@ func initMCPLifecycle(sc *godog.ScenarioContext, world func() *mcpWorld) {
 			return fmt.Errorf("server %s never saw the cancellation", id)
 		}
 	})
-	sc.Step(`^the user stops the conversation while "([^"]+)" runs$`, func(tool string) error {
+	step(sc, `^the user stops the conversation while "([^"]+)" runs$`, func(tool string) error {
 		w := world()
 		f := w.fake(strings.SplitN(tool, ".", 2)[0])
 		ctx, cancel := context.WithCancel(context.Background())
@@ -610,7 +610,7 @@ func initMCPLifecycle(sc *godog.ScenarioContext, world func() *mcpWorld) {
 }
 
 func initMCPSettings(sc *godog.ScenarioContext, world func() *mcpWorld) {
-	sc.Step(`^the user saves the server "([^"]+)" over "([^"]+)" at "([^"]+)" with:$`, func(id, transport, url string, table *godog.Table) error {
+	step(sc, `^the user saves the server "([^"]+)" over "([^"]+)" at "([^"]+)" with:$`, func(id, transport, url string, table *godog.Table) error {
 		w := world()
 		if err := w.settings(nil); err != nil {
 			return err
@@ -626,7 +626,7 @@ func initMCPSettings(sc *godog.ScenarioContext, world func() *mcpWorld) {
 		}
 		return w.service.Add(context.Background(), d)
 	})
-	sc.Step(`^the settings file does not contain "([^"]+)"$`, func(text string) error {
+	step(sc, `^the settings file does not contain "([^"]+)"$`, func(text string) error {
 		w := world()
 		data, err := os.ReadFile(w.store.Path())
 		if err != nil {
@@ -640,13 +640,13 @@ func initMCPSettings(sc *godog.ScenarioContext, world func() *mcpWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the keychain holds "([^"]+)" under the reference "([^"]+)"$`, func(value, ref string) error {
+	step(sc, `^the keychain holds "([^"]+)" under the reference "([^"]+)"$`, func(value, ref string) error {
 		if got := world().secrets[ports.SecretRef(ref)]; got != value {
 			return fmt.Errorf("keychain %s = %q, want %q", ref, got, value)
 		}
 		return nil
 	})
-	sc.Step(`^the server "([^"]+)" is started with the header "([^"]+)" set to "([^"]+)"$`, func(id, header, value string) error {
+	step(sc, `^the server "([^"]+)" is started with the header "([^"]+)" set to "([^"]+)"$`, func(id, header, value string) error {
 		w := world()
 		return eventually(func() error {
 			w.mu.Lock()
@@ -657,14 +657,14 @@ func initMCPSettings(sc *godog.ScenarioContext, world func() *mcpWorld) {
 			return nil
 		})
 	})
-	sc.Step(`^the MCP servers are running from the settings$`, func() error {
+	step(sc, `^the MCP servers are running from the settings$`, func() error {
 		w := world()
 		return w.settings(w.configs())
 	})
-	sc.Step(`^the user disables the server "([^"]+)" in the settings$`, func(id string) error {
+	step(sc, `^the user disables the server "([^"]+)" in the settings$`, func(id string) error {
 		return world().service.SetEnabled(id, false)
 	})
-	sc.Step(`^the server "([^"]+)" was started once$`, func(id string) error {
+	step(sc, `^the server "([^"]+)" was started once$`, func(id string) error {
 		w := world()
 		w.mu.Lock()
 		defer w.mu.Unlock()

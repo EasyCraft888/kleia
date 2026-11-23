@@ -138,8 +138,8 @@ func initBoundErrors(sc *godog.ScenarioContext) {
 	initBoundErrorsGiven(sc, func() *boundWorld { return w })
 	initBoundErrorsWhen(sc, func() *boundWorld { return w })
 
-	sc.Step(`^the bindings reject the call with the error code "([^"]+)"$`, func(code string) error { return w.code(code) })
-	sc.Step(`^the rejection has the parameter "([^"]+)" set to "([^"]*)"$`, func(key, value string) error {
+	step(sc, `^the bindings reject the call with the error code "([^"]+)"$`, func(code string) error { return w.code(code) })
+	step(sc, `^the rejection has the parameter "([^"]+)" set to "([^"]*)"$`, func(key, value string) error {
 		got, err := w.payload()
 		if err != nil {
 			return err
@@ -150,13 +150,13 @@ func initBoundErrors(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the rejection sent to the interface does not contain the notes folder$`, func() error {
+	step(sc, `^the rejection sent to the interface does not contain the notes folder$`, func() error {
 		if strings.Contains(string(w.sent), w.root) {
 			return fmt.Errorf("the rejection leaks the path: %s", w.sent)
 		}
 		return nil
 	})
-	sc.Step(`^every bound service rejects the call with the error payload code "([^"]+)"$`, func(code string) error {
+	step(sc, `^every bound service rejects the call with the error payload code "([^"]+)"$`, func(code string) error {
 		var wrong []string
 		for _, r := range w.each {
 			w.sent, w.cause = r.sent, r.cause
@@ -172,7 +172,7 @@ func initBoundErrors(sc *godog.ScenarioContext) {
 }
 
 func initBoundErrorsGiven(sc *godog.ScenarioContext, world func() *boundWorld) {
-	sc.Step(`^the note "([^"]+)" was changed on disk since the editor loaded it$`, func(id string) error {
+	step(sc, `^the note "([^"]+)" was changed on disk since the editor loaded it$`, func(id string) error {
 		w := world()
 		dir := filepath.Join(w.root, "notes")
 		if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -182,16 +182,16 @@ func initBoundErrorsGiven(sc *godog.ScenarioContext, world func() *boundWorld) {
 		w.services.Notes = wails.NewNotesService(w.notesStore(), nil)
 		return os.WriteFile(filepath.Join(dir, "garden.md"), []byte(note), 0o600)
 	})
-	sc.Step(`^no email account is configured for the bindings$`, func() {
+	step(sc, `^no email account is configured for the bindings$`, func() {
 		w := world()
 		w.services.Email = wails.NewEmailService(email.NewInbox(email.Deps{
 			Settings: func() ports.Settings { return ports.Settings{} },
 		}))
 	})
-	sc.Step(`^local transcription is not available to the bindings$`, func() {
+	step(sc, `^local transcription is not available to the bindings$`, func() {
 		world().services.Dictation = wails.NewDictationService(nil, nil)
 	})
-	sc.Step(`^the notes folder cannot be read by the bindings$`, func() error {
+	step(sc, `^the notes folder cannot be read by the bindings$`, func() error {
 		w := world()
 		w.services.Notes = wails.NewNotesService(w.notesStore(), nil)
 		// A file where the folder should be: reading it fails with its path.
@@ -200,11 +200,11 @@ func initBoundErrorsGiven(sc *godog.ScenarioContext, world func() *boundWorld) {
 }
 
 func initBoundErrorsWhen(sc *godog.ScenarioContext, world func() *boundWorld) {
-	sc.Step(`^the interface saves the note "([^"]+)" through the bindings$`, func(id string) error {
+	step(sc, `^the interface saves the note "([^"]+)" through the bindings$`, func(id string) error {
 		w := world()
 		return w.call(w.services.Notes, "Update", `"`+id+`"`, `null`, `"Plant the roses.\n"`, `"2026-11-20T10:00:00Z"`)
 	})
-	sc.Step(`^the interface saves a new skill "([^"]+)" without a description through the bindings$`, func(name string) error {
+	step(sc, `^the interface saves a new skill "([^"]+)" without a description through the bindings$`, func(name string) error {
 		w := world()
 		w.services.Skills = wails.NewSkillsService(skillfs.New(skillfs.Deps{Dir: filepath.Join(w.root, "skills")}))
 		draft, err := json.Marshal(wails.SkillDraft{Name: name, Instructions: "Write the brief.\n"})
@@ -213,19 +213,19 @@ func initBoundErrorsWhen(sc *godog.ScenarioContext, world func() *boundWorld) {
 		}
 		return w.call(w.services.Skills, "Save", `""`, string(draft))
 	})
-	sc.Step(`^the interface opens the inbox through the bindings$`, func() error {
+	step(sc, `^the interface opens the inbox through the bindings$`, func() error {
 		w := world()
 		return w.call(w.services.Email, "List", `50`)
 	})
-	sc.Step(`^the interface transcribes a recording through the bindings$`, func() error {
+	step(sc, `^the interface transcribes a recording through the bindings$`, func() error {
 		w := world()
 		return w.call(w.services.Dictation, "Transcribe", `"`+base64.StdEncoding.EncodeToString(webmRecording)+`"`)
 	})
-	sc.Step(`^the interface lists the notes through the bindings$`, func() error {
+	step(sc, `^the interface lists the notes through the bindings$`, func() error {
 		w := world()
 		return w.call(w.services.Notes, "List")
 	})
-	sc.Step(`^the interface calls every bound service with an argument it cannot read$`, func() error {
+	step(sc, `^the interface calls every bound service with an argument it cannot read$`, func() error {
 		return callEveryService(world())
 	})
 }

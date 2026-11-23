@@ -52,7 +52,7 @@ func (w *skillsWorld) service() *wails.SkillsService {
 }
 
 func initSkillsImport(sc *godog.ScenarioContext, world func() *skillsWorld) {
-	sc.Step(`^the user picks the archive "([^"]+)" holding:$`, func(name string, table *godog.Table) error {
+	step(sc, `^the user picks the archive "([^"]+)" holding:$`, func(name string, table *godog.Table) error {
 		w := world()
 		p := filepath.Join(w.root, name)
 		f, err := os.Create(p)
@@ -75,7 +75,7 @@ func initSkillsImport(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		w.imports.picked = p
 		return f.Close()
 	})
-	sc.Step(`^the user picks the folder "([^"]+)" holding:$`, func(name string, table *godog.Table) error {
+	step(sc, `^the user picks the folder "([^"]+)" holding:$`, func(name string, table *godog.Table) error {
 		w := world()
 		dir := filepath.Join(w.root, name)
 		for _, row := range table.Rows[1:] {
@@ -90,12 +90,12 @@ func initSkillsImport(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		w.imports.picked = dir
 		return nil
 	})
-	sc.Step(`^the user cancels the picker$`, func() { world().imports.picked = "" })
-	sc.Step(`^the user reviews the skill to import$`, func() {
+	step(sc, `^the user cancels the picker$`, func() { world().imports.picked = "" })
+	step(sc, `^the user reviews the skill to import$`, func() {
 		w := world()
 		w.imports.review, w.err = w.service().Review(context.Background())
 	})
-	sc.Step(`^the review shows the skill "([^"]+)" described "([^"]*)" with the files "([^"]*)"$`, func(name, desc, files string) error {
+	step(sc, `^the review shows the skill "([^"]+)" described "([^"]*)" with the files "([^"]*)"$`, func(name, desc, files string) error {
 		w := world()
 		if w.err != nil {
 			return w.err
@@ -106,13 +106,13 @@ func initSkillsImport(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the review shows the instructions "([^"]*)"$`, func(text string) error {
+	step(sc, `^the review shows the instructions "([^"]*)"$`, func(text string) error {
 		if got := strings.TrimSpace(world().imports.review.Instructions); got != text {
 			return fmt.Errorf("instructions %q", got)
 		}
 		return nil
 	})
-	sc.Step(`^the user confirms the import$`, func() error {
+	step(sc, `^the user confirms the import$`, func() error {
 		w := world()
 		if w.err != nil {
 			return w.err
@@ -120,7 +120,7 @@ func initSkillsImport(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		_, err := w.service().Import(context.Background(), w.imports.review.Token)
 		return err
 	})
-	sc.Step(`^the skill "([^"]+)" was imported on "([^"]+)"$`, func(name, at string) error {
+	step(sc, `^the skill "([^"]+)" was imported on "([^"]+)"$`, func(name, at string) error {
 		s, err := world().store.Get(context.Background(), name)
 		if err != nil {
 			return err
@@ -130,10 +130,10 @@ func initSkillsImport(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the import is refused with "([^"]*)" and the parameters "([^"]*)"$`, func(code, params string) error {
+	step(sc, `^the import is refused with "([^"]*)" and the parameters "([^"]*)"$`, func(code, params string) error {
 		return codeIs(world().err, code, params)
 	})
-	sc.Step(`^there is nothing to review$`, func() error {
+	step(sc, `^there is nothing to review$`, func() error {
 		w := world()
 		if w.err != nil || w.imports.review.Token != "" {
 			return errors.Join(w.err, fmt.Errorf("review %+v", w.imports.review))
@@ -143,7 +143,7 @@ func initSkillsImport(sc *godog.ScenarioContext, world func() *skillsWorld) {
 }
 
 func initSkillsInvoke(sc *godog.ScenarioContext, world func() *skillsWorld) {
-	sc.Step(`^the user asks "([^"]*)" with the skill "([^"]+)"$`, func(text, name string) error {
+	step(sc, `^the user asks "([^"]*)" with the skill "([^"]+)"$`, func(text, name string) error {
 		w := world()
 		if err := w.start(); err != nil {
 			return err
@@ -159,7 +159,7 @@ func initSkillsInvoke(sc *godog.ScenarioContext, world func() *skillsWorld) {
 			return errors.New("the request did not end")
 		}
 	})
-	sc.Step(`^the first model request already holds the instructions "([^"]*)"$`, func(text string) error {
+	step(sc, `^the first model request already holds the instructions "([^"]*)"$`, func(text string) error {
 		reqs := world().agent.fake.Requests()
 		if len(reqs) == 0 {
 			return errors.New("no model request")
@@ -173,13 +173,13 @@ func initSkillsInvoke(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return fmt.Errorf("the first request does not hold %q: %+v", text, reqs[0].Messages)
 	})
-	sc.Step(`^the model was called once$`, func() error {
+	step(sc, `^the model was called once$`, func() error {
 		if n := len(world().agent.fake.Requests()); n != 1 {
 			return fmt.Errorf("%d model calls", n)
 		}
 		return nil
 	})
-	sc.Step(`^the journal records the call of "([^"]+)" by the user, decided "([^"]+)"$`, func(tool, decision string) error {
+	step(sc, `^the journal records the call of "([^"]+)" by the user, decided "([^"]+)"$`, func(tool, decision string) error {
 		for _, e := range world().agent.journal.Entries() {
 			if e.Tool == tool && string(e.Decision) == decision && len(e.Chain) == 1 && e.Chain[0].Kind == ports.CallerUser {
 				return nil
@@ -187,7 +187,7 @@ func initSkillsInvoke(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return fmt.Errorf("no entry by the user: %+v", world().agent.journal.Entries())
 	})
-	sc.Step(`^the thread shows that the skill "([^"]+)" was used$`, func(name string) error {
+	step(sc, `^the thread shows that the skill "([^"]+)" was used$`, func(name string) error {
 		conv, err := world().agent.store.Load(context.Background(), skillsConversation)
 		if err != nil {
 			return err
@@ -201,7 +201,7 @@ func initSkillsInvoke(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return fmt.Errorf("no %s call in the thread", skills.Name)
 	})
-	sc.Step(`^the provider "(Anthropic|OpenRouter|LM Studio)" replays an answer$`, func(name string) error {
+	step(sc, `^the provider "(Anthropic|OpenRouter|LM Studio)" replays an answer$`, func(name string) error {
 		adapter, answer := adapterOpenAI, "lmstudio_text.sse"
 		if name == adapterAnthropic {
 			adapter, answer = adapterAnthropic, "text.sse"
@@ -223,7 +223,7 @@ func initSkillsInvoke(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		world().agent.llm = providers.llm
 		return nil
 	})
-	sc.Step(`^the first provider request returns "([^"]*)" for the call "([^"]+)"$`, func(text, id string) error {
+	step(sc, `^the first provider request returns "([^"]*)" for the call "([^"]+)"$`, func(text, id string) error {
 		reqs := providers.transport.received()
 		if len(reqs) == 0 {
 			return fmt.Errorf("no provider request (outcome: %w)", world().agent.outcome)

@@ -94,77 +94,77 @@ func initEmail(sc *godog.ScenarioContext) {
 	})
 
 	// Account and server.
-	sc.Step(`^the IMAP account "([^"]+)" whose password is stored under "([^"]+)"$`, func(username, ref string) error {
+	step(sc, `^the IMAP account "([^"]+)" whose password is stored under "([^"]+)"$`, func(username, ref string) error {
 		return w.addAccount(username, ports.SecretRef(ref))
 	})
-	sc.Step(`^the account uses "([^"]+)" security$`, func(security string) {
+	step(sc, `^the account uses "([^"]+)" security$`, func(security string) {
 		w.account.Security = email.Security(security)
 	})
-	sc.Step(`^the secret "([^"]+)" holds a wrong password$`, func(ref string) {
+	step(sc, `^the secret "([^"]+)" holds a wrong password$`, func(ref string) {
 		w.secrets[ports.SecretRef(ref)] = emailWrongPassword
 	})
-	sc.Step(`^an implicit TLS IMAP server with a trusted certificate$`, func() error {
+	step(sc, `^an implicit TLS IMAP server with a trusted certificate$`, func() error {
 		w.trusted = true
 		return w.start(implicitTLS)
 	})
-	sc.Step(`^an implicit TLS IMAP server whose certificate is not trusted$`, func() error {
+	step(sc, `^an implicit TLS IMAP server whose certificate is not trusted$`, func() error {
 		w.trusted = false
 		return w.start(implicitTLS)
 	})
-	sc.Step(`^a STARTTLS IMAP server with a trusted certificate$`, func() error {
+	step(sc, `^a STARTTLS IMAP server with a trusted certificate$`, func() error {
 		w.trusted = true
 		return w.start(startTLS)
 	})
-	sc.Step(`^a plaintext IMAP server that does not offer STARTTLS$`, func() error {
+	step(sc, `^a plaintext IMAP server that does not offer STARTTLS$`, func() error {
 		w.trusted = true
 		return w.start(plaintext)
 	})
 
 	// Mailbox content.
-	sc.Step(`^the inbox holds the messages:$`, func(table *godog.Table) error {
+	step(sc, `^the inbox holds the messages:$`, func(table *godog.Table) error {
 		return w.appendTable(table)
 	})
-	sc.Step(`^the inbox holds the message "([^"]+\.eml)"$`, func(name string) error {
+	step(sc, `^the inbox holds the message "([^"]+\.eml)"$`, func(name string) error {
 		raw, err := os.ReadFile(filepath.Join(emailFixtures, name))
 		if err != nil {
 			return fmt.Errorf("fixture: %w", err)
 		}
 		return w.appendRaw(raw, false, time.Time{})
 	})
-	sc.Step(`^the inbox holds the message "([^"]+)" whose text is 1 KiB longer than the part limit$`, func(subject string) error {
+	step(sc, `^the inbox holds the message "([^"]+)" whose text is 1 KiB longer than the part limit$`, func(subject string) error {
 		w.original = oversizedText(email.MaxPartBytes + 1<<10)
 		raw := rawMessage("Ops <ops@example.test>", subject, referenceDate, w.original, false)
 		return w.appendRaw(raw, false, referenceDate)
 	})
-	sc.Step(`^the user found the message "([^"]+)" in the inbox$`, func(subject string) error {
+	step(sc, `^the user found the message "([^"]+)" in the inbox$`, func(subject string) error {
 		return w.find(subject)
 	})
 
 	// Actions.
-	sc.Step(`^the user lists the inbox$`, func(ctx context.Context) {
+	step(sc, `^the user lists the inbox$`, func(ctx context.Context) {
 		w.list(ctx, email.Query{})
 	})
-	sc.Step(`^the user lists the inbox with a limit of (\d+)$`, func(ctx context.Context, limit int) {
+	step(sc, `^the user lists the inbox with a limit of (\d+)$`, func(ctx context.Context, limit int) {
 		w.list(ctx, email.Query{Limit: limit})
 	})
-	sc.Step(`^the user reads that message$`, func(ctx context.Context) {
+	step(sc, `^the user reads that message$`, func(ctx context.Context) {
 		w.read(ctx, w.found)
 	})
 
 	// Connection outcomes.
-	sc.Step(`^the connection is refused as insecure$`, func() error {
+	step(sc, `^the connection is refused as insecure$`, func() error {
 		return w.expectErr(email.ErrTLS)
 	})
-	sc.Step(`^the login is refused$`, func() error {
+	step(sc, `^the login is refused$`, func() error {
 		return w.expectErr(email.ErrAuthFailed)
 	})
-	sc.Step(`^the server received no login$`, func() error {
+	step(sc, `^the server received no login$`, func() error {
 		if n := w.logins.Load(); n != 0 {
 			return fmt.Errorf("the server received %d login(s): the password left the client", n)
 		}
 		return nil
 	})
-	sc.Step(`^the error does not reveal the password$`, func() error {
+	step(sc, `^the error does not reveal the password$`, func() error {
 		if w.err == nil {
 			return errors.New("no error")
 		}
@@ -177,7 +177,7 @@ func initEmail(sc *godog.ScenarioContext) {
 	})
 
 	// List outcomes.
-	sc.Step(`^the list shows the message "([^"]+)"$`, func(subject string) error {
+	step(sc, `^the list shows the message "([^"]+)"$`, func(subject string) error {
 		if w.err != nil {
 			return fmt.Errorf("list: %w", w.err)
 		}
@@ -188,18 +188,18 @@ func initEmail(sc *godog.ScenarioContext) {
 		}
 		return fmt.Errorf("no %q in %+v", subject, w.summaries)
 	})
-	sc.Step(`^the list shows, in order:$`, func(table *godog.Table) error {
+	step(sc, `^the list shows, in order:$`, func(table *godog.Table) error {
 		return w.expectSummaries(table)
 	})
 
 	// Message outcomes.
-	sc.Step(`^the message is from "([^"]+)"$`, func(from string) error {
+	step(sc, `^the message is from "([^"]+)"$`, func(from string) error {
 		if err := w.readOK(); err != nil {
 			return err
 		}
 		return sameValue("from", formatAddress(w.message.From), from)
 	})
-	sc.Step(`^the message is addressed to "([^"]+)" with "([^"]+)" in copy$`, func(to, cc string) error {
+	step(sc, `^the message is addressed to "([^"]+)" with "([^"]+)" in copy$`, func(to, cc string) error {
 		if err := w.readOK(); err != nil {
 			return err
 		}
@@ -208,25 +208,25 @@ func initEmail(sc *godog.ScenarioContext) {
 		}
 		return sameValue("cc", formatAddresses(w.message.Cc), cc)
 	})
-	sc.Step(`^the message is dated (\S+)$`, func(date string) error {
+	step(sc, `^the message is dated (\S+)$`, func(date string) error {
 		if err := w.readOK(); err != nil {
 			return err
 		}
 		return sameDate(w.message.Date, date)
 	})
-	sc.Step(`^the message text is "([^"]+)"$`, func(text string) error {
+	step(sc, `^the message text is "([^"]+)"$`, func(text string) error {
 		if err := w.readOK(); err != nil {
 			return err
 		}
 		return sameValue("text", strings.TrimSpace(w.message.Text), text)
 	})
-	sc.Step(`^the message HTML is "([^"]+)"$`, func(html string) error {
+	step(sc, `^the message HTML is "([^"]+)"$`, func(html string) error {
 		if err := w.readOK(); err != nil {
 			return err
 		}
 		return sameValue("HTML", strings.TrimSpace(w.message.HTML), html)
 	})
-	sc.Step(`^the message is not truncated$`, func() error {
+	step(sc, `^the message is not truncated$`, func() error {
 		if err := w.readOK(); err != nil {
 			return err
 		}
@@ -235,7 +235,7 @@ func initEmail(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the message is truncated$`, func() error {
+	step(sc, `^the message is truncated$`, func() error {
 		if err := w.readOK(); err != nil {
 			return err
 		}
@@ -244,19 +244,19 @@ func initEmail(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the message text is the beginning of the original text, no longer than the part limit$`, func() error {
+	step(sc, `^the message text is the beginning of the original text, no longer than the part limit$`, func() error {
 		if err := w.readOK(); err != nil {
 			return err
 		}
 		return expectPrefix(w.message.Text, w.original)
 	})
-	sc.Step(`^the message lists the attachments:$`, func(table *godog.Table) error {
+	step(sc, `^the message lists the attachments:$`, func(table *godog.Table) error {
 		if err := w.readOK(); err != nil {
 			return err
 		}
 		return expectAttachments(w.message.Attachments, table)
 	})
-	sc.Step(`^the message "([^"]+)" is still unread on the server$`, func(subject string) error {
+	step(sc, `^the message "([^"]+)" is still unread on the server$`, func(subject string) error {
 		if err := w.readOK(); err != nil {
 			return err
 		}

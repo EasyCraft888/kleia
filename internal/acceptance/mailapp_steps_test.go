@@ -36,21 +36,21 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 	})
 
 	// Apple Mail, its accounts and their inboxes.
-	sc.Step(`^Apple Mail is installed on this Mac and holds the accounts:$`, func(table *godog.Table) error {
+	step(sc, `^Apple Mail is installed on this Mac and holds the accounts:$`, func(table *godog.Table) error {
 		rows, err := tableRows(table)
 		if err != nil {
 			return err
 		}
 		return m.install(appleMailKind, rows)
 	})
-	sc.Step(`^classic Outlook is installed on this Windows computer and holds the accounts:$`, func(table *godog.Table) error {
+	step(sc, `^classic Outlook is installed on this Windows computer and holds the accounts:$`, func(table *godog.Table) error {
 		rows, err := tableRows(table)
 		if err != nil {
 			return err
 		}
 		return m.install(outlookClassicKind, rows)
 	})
-	sc.Step(`^the (Apple Mail|classic Outlook) inbox of "([^"]+)" holds the messages:$`, func(app, address string, table *godog.Table) error {
+	step(sc, `^the (Apple Mail|classic Outlook) inbox of "([^"]+)" holds the messages:$`, func(app, address string, table *godog.Table) error {
 		if err := m.is(app); err != nil {
 			return err
 		}
@@ -69,7 +69,7 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 		}
 		return nil
 	})
-	sc.Step(`^the (Apple Mail|classic Outlook) inbox of "([^"]+)" holds the message "([^"]+)"$`, func(app, address, subject string) error {
+	step(sc, `^the (Apple Mail|classic Outlook) inbox of "([^"]+)" holds the message "([^"]+)"$`, func(app, address, subject string) error {
 		if err := m.is(app); err != nil {
 			return err
 		}
@@ -77,7 +77,7 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 			from: "Apple <no-reply@apple.test>", subject: subject, date: referenceDate.Add(-time.Hour),
 		})
 	})
-	sc.Step(`^the (Apple Mail|classic Outlook) inbox of "([^"]+)" also holds (\d+) read messages "([^"]+)", received before "([^"]+)", and the message "([^"]+)", received before them$`,
+	step(sc, `^the (Apple Mail|classic Outlook) inbox of "([^"]+)" also holds (\d+) read messages "([^"]+)", received before "([^"]+)", and the message "([^"]+)", received before them$`,
 		func(app, address string, n int, subject, after, older string) error {
 			if err := m.is(app); err != nil {
 				return err
@@ -99,7 +99,7 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 				date: newest.date.Add(-time.Duration(n+1) * time.Minute),
 			})
 		})
-	sc.Step(`^the (Apple Mail|classic Outlook) message "([^"]+)" carries the headers:$`, func(app, subject string, table *godog.Table) error {
+	step(sc, `^the (Apple Mail|classic Outlook) message "([^"]+)" carries the headers:$`, func(app, subject string, table *godog.Table) error {
 		if err := m.is(app); err != nil {
 			return err
 		}
@@ -127,22 +127,22 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 	})
 
 	// What happened to Apple Mail.
-	sc.Step(`^macOS refuses Kleia the control of Apple Mail$`, func() { m.set(func() { m.denied = true }) })
-	sc.Step(`^the user denies Kleia access in Outlook's programmatic-access warning$`, func() error {
+	step(sc, `^macOS refuses Kleia the control of Apple Mail$`, func() { m.set(func() { m.denied = true }) })
+	step(sc, `^the user denies Kleia access in Outlook's programmatic-access warning$`, func() error {
 		if err := m.is("classic Outlook"); err != nil {
 			return err
 		}
 		m.set(func() { m.denied = true })
 		return nil
 	})
-	sc.Step(`^(Apple Mail|classic Outlook) is no longer available on this computer$`, func(app string) error {
+	step(sc, `^(Apple Mail|classic Outlook) is no longer available on this computer$`, func(app string) error {
 		if err := m.is(app); err != nil {
 			return err
 		}
 		m.set(func() { m.installed = false })
 		return nil
 	})
-	sc.Step(`^the Mail account "([^"]+)" was removed from Apple Mail$`, func(name string) error {
+	step(sc, `^the Mail account "([^"]+)" was removed from Apple Mail$`, func(name string) error {
 		a, err := m.account(name)
 		if err != nil {
 			return err
@@ -152,7 +152,7 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 	})
 
 	// What Apple Mail did.
-	sc.Step(`^(Apple Mail|classic Outlook) sent one new message from the (?:Mail|Outlook) account "([^"]+)" to "([^"]+)", about "([^"]+)", reading "([^"]+)"$`,
+	step(sc, `^(Apple Mail|classic Outlook) sent one new message from the (?:Mail|Outlook) account "([^"]+)" to "([^"]+)", about "([^"]+)", reading "([^"]+)"$`,
 		func(app, name, to, subject, text string) error {
 			if err := m.is(app); err != nil {
 				return err
@@ -173,7 +173,7 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 				sameValue("text", strings.TrimSpace(out.text), text),
 			)
 		})
-	sc.Step(`^Apple Mail sent one reply, without opening a window, to the message "([^"]+)" of the Mail account "([^"]+)", to "([^"]+)", reading "([^"]+)"$`,
+	step(sc, `^Apple Mail sent one reply, without opening a window, to the message "([^"]+)" of the Mail account "([^"]+)", to "([^"]+)", reading "([^"]+)"$`,
 		func(messageID, name, to, text string) error {
 			out, err := m.sentOne(name)
 			if err != nil {
@@ -189,7 +189,7 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 				sameValue("text", strings.TrimSpace(out.text), text),
 			)...)
 		})
-	sc.Step(`^classic Outlook sent one reply, made with its own Reply, to the message "([^"]+)" of the Outlook account "([^"]+)", to "([^"]+)", reading "([^"]+)"$`,
+	step(sc, `^classic Outlook sent one reply, made with its own Reply, to the message "([^"]+)" of the Outlook account "([^"]+)", to "([^"]+)", reading "([^"]+)"$`,
 		func(messageID, name, to, text string) error {
 			if err := m.is("classic Outlook"); err != nil {
 				return err
@@ -205,7 +205,7 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 				sameValue("text", strings.TrimSpace(out.text), text),
 			)
 		})
-	sc.Step(`^(Apple Mail|classic Outlook) sent nothing$`, func(app string) error {
+	step(sc, `^(Apple Mail|classic Outlook) sent nothing$`, func(app string) error {
 		if err := m.is(app); err != nil {
 			return err
 		}
@@ -214,7 +214,7 @@ func initAppleMail(sc *godog.ScenarioContext) func() *appleMailFake {
 		}
 		return nil
 	})
-	sc.Step(`^(Apple Mail|classic Outlook) was asked for its accounts only$`, func(app string) error {
+	step(sc, `^(Apple Mail|classic Outlook) was asked for its accounts only$`, func(app string) error {
 		if err := m.is(app); err != nil {
 			return err
 		}
@@ -301,7 +301,7 @@ type mailAppAccount struct {
 }
 
 func initMailApp(sc *godog.ScenarioContext, world func() *emailToolsWorld, mail func() *appleMailFake) {
-	sc.Step(`^the (Apple Mail|classic Outlook) account "([^"]+)" was added from the settings for the (?:Mail|Outlook) account of "([^"]+)"$`, func(app, id, address string) error {
+	step(sc, `^the (Apple Mail|classic Outlook) account "([^"]+)" was added from the settings for the (?:Mail|Outlook) account of "([^"]+)"$`, func(app, id, address string) error {
 		if err := mail().is(app); err != nil {
 			return err
 		}
@@ -313,7 +313,7 @@ func initMailApp(sc *godog.ScenarioContext, world func() *emailToolsWorld, mail 
 		w.mailApp = append(w.mailApp, mailAppAccount{id: id, kind: mailApps[app], appAccount: a.id, address: a.address})
 		return nil
 	})
-	sc.Step(`^the message "([^"]+)" is deleted from (Apple Mail|classic Outlook) while the user approves the reply$`, func(subject, app string) error {
+	step(sc, `^the message "([^"]+)" is deleted from (Apple Mail|classic Outlook) while the user approves the reply$`, func(subject, app string) error {
 		if err := mail().is(app); err != nil {
 			return err
 		}
@@ -321,7 +321,7 @@ func initMailApp(sc *godog.ScenarioContext, world func() *emailToolsWorld, mail 
 		w.reply.atApproval = append(w.reply.atApproval, func() error { return mail().remove(subject) })
 		return nil
 	})
-	sc.Step(`^the model is told it searched only the (\d+) most recent messages of the account "([^"]+)"$`, func(n int, id string) error {
+	step(sc, `^the model is told it searched only the (\d+) most recent messages of the account "([^"]+)"$`, func(n int, id string) error {
 		limits, err := world().searchLimits()
 		if err != nil {
 			return err
@@ -332,7 +332,7 @@ func initMailApp(sc *godog.ScenarioContext, world func() *emailToolsWorld, mail 
 		}
 		return nil
 	})
-	sc.Step(`^the model is told no Message-ID$`, func() error {
+	step(sc, `^the model is told no Message-ID$`, func() error {
 		content, err := world().result(email.ToolSend)
 		if err != nil {
 			return err
@@ -346,7 +346,7 @@ func initMailApp(sc *godog.ScenarioContext, world func() *emailToolsWorld, mail 
 		}
 		return nil
 	})
-	sc.Step(`^the call to "([^"]+)" fails because the email was refused, and nothing was sent$`, func(tool string) error {
+	step(sc, `^the call to "([^"]+)" fails because the email was refused, and nothing was sent$`, func(tool string) error {
 		w := world()
 		if err := w.expectStatus(tool, command.StatusFailed); err != nil {
 			return err
@@ -360,7 +360,7 @@ func initMailApp(sc *godog.ScenarioContext, world func() *emailToolsWorld, mail 
 		}
 		return nil
 	})
-	sc.Step(`^the panel lists "([^"]+)" from the account "([^"]+)"$`, func(subject, id string) error {
+	step(sc, `^the panel lists "([^"]+)" from the account "([^"]+)"$`, func(subject, id string) error {
 		page, err := world().panel.listed()
 		if err != nil {
 			return err
@@ -416,7 +416,7 @@ func initConnectMail(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		}
 		return nil
 	}
-	sc.Step(`^the user connects, from the settings, the (Apple Mail|classic Outlook) account "([^"]+)"$`, func(app, id string) error {
+	step(sc, `^the user connects, from the settings, the (Apple Mail|classic Outlook) account "([^"]+)"$`, func(app, id string) error {
 		w := world()
 		if err := w.mail().is(app); err != nil {
 			return err
@@ -424,11 +424,11 @@ func initConnectMail(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		w.connectMail(id, mailApps[app])
 		return nil
 	})
-	sc.Step(`^the user connected, from the settings, the (Apple Mail|classic Outlook) account "([^"]+)"$`, connected)
-	sc.Step(`^the user saves the (Apple Mail|classic Outlook) account "([^"]+)" with the (?:Mail|Outlook) account of "([^"]+)" picked$`, func(app, id, address string) error {
+	step(sc, `^the user connected, from the settings, the (Apple Mail|classic Outlook) account "([^"]+)"$`, connected)
+	step(sc, `^the user saves the (Apple Mail|classic Outlook) account "([^"]+)" with the (?:Mail|Outlook) account of "([^"]+)" picked$`, func(app, id, address string) error {
 		return world().saveMail(id, mailApps[app], address)
 	})
-	sc.Step(`^the user connected and saved, from the settings, the (Apple Mail|classic Outlook) account "([^"]+)" with the (?:Mail|Outlook) account of "([^"]+)"$`,
+	step(sc, `^the user connected and saved, from the settings, the (Apple Mail|classic Outlook) account "([^"]+)" with the (?:Mail|Outlook) account of "([^"]+)"$`,
 		func(app, id, address string) error {
 			if err := connected(app, id); err != nil {
 				return err
@@ -442,7 +442,7 @@ func initConnectMail(sc *godog.ScenarioContext, world func() *accountsWorld) {
 			}
 			return nil
 		})
-	sc.Step(`^the user opens the settings of the email module$`, func() error {
+	step(sc, `^the user opens the settings of the email module$`, func() error {
 		w := world()
 		runs, _ := w.mail().snapshot()
 		w.mailApp.runsSoFar = len(runs)
@@ -454,14 +454,14 @@ func initConnectMail(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		return nil
 	})
 
-	sc.Step(`^the connection offers the (?:Mail|Outlook) accounts, in order:$`, func(table *godog.Table) error {
+	step(sc, `^the connection offers the (?:Mail|Outlook) accounts, in order:$`, func(table *godog.Table) error {
 		return world().expectMailIdentities(table)
 	})
-	sc.Step(`^the configuration file gives the (Apple Mail|classic Outlook) account "([^"]+)" the (?:store )?id "([^"]+)" and the address "([^"]+)", and nothing else$`,
+	step(sc, `^the configuration file gives the (Apple Mail|classic Outlook) account "([^"]+)" the (?:store )?id "([^"]+)" and the address "([^"]+)", and nothing else$`,
 		func(app, id, appAccount, address string) error {
 			return world().expectMailAccount(id, mailApps[app], appAccount, address)
 		})
-	sc.Step(`^the settings offer the kind "([^"]+)" for a new account, but not the kind "([^"]+)"$`, func(offered, hidden string) error {
+	step(sc, `^the settings offer the kind "([^"]+)" for a new account, but not the kind "([^"]+)"$`, func(offered, hidden string) error {
 		kinds, _, err := world().emailPage()
 		if err != nil {
 			return err
@@ -478,7 +478,7 @@ func initConnectMail(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		}
 		return errors.Join(errs...)
 	})
-	sc.Step(`^the settings list the account "([^"]+)" of kind "([^"]+)"$`, func(id, kind string) error {
+	step(sc, `^the settings list the account "([^"]+)" of kind "([^"]+)"$`, func(id, kind string) error {
 		_, accounts, err := world().emailPage()
 		if err != nil {
 			return err
@@ -490,7 +490,7 @@ func initConnectMail(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		}
 		return fmt.Errorf("the settings list no account %q: %+v", id, accounts)
 	})
-	sc.Step(`^opening the settings asked (Apple Mail|classic Outlook) nothing$`, func(app string) error {
+	step(sc, `^opening the settings asked (Apple Mail|classic Outlook) nothing$`, func(app string) error {
 		w := world()
 		if err := w.mail().is(app); err != nil {
 			return err

@@ -17,7 +17,7 @@ import (
 )
 
 func initSkillsSecurity(sc *godog.ScenarioContext, world func() *skillsWorld) {
-	sc.Step(`^the side-effect tool "([^"]+)" (runs on its own|asks the user)$`, func(name, how string) {
+	step(sc, `^the side-effect tool "([^"]+)" (runs on its own|asks the user)$`, func(name, how string) {
 		w := world()
 		h := commandtest.NewHandler(name)
 		h.Impact = command.SideEffect
@@ -28,7 +28,7 @@ func initSkillsSecurity(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		w.agent.rules = append(w.agent.rules, ports.PermissionRule{Pattern: name, Level: level})
 	})
-	sc.Step(`^the user imported and enabled the skill "([^"]+)" described "([^"]*)" with the instructions "([^"]*)"$`, func(name, desc, body string) error {
+	step(sc, `^the user imported and enabled the skill "([^"]+)" described "([^"]*)" with the instructions "([^"]*)"$`, func(name, desc, body string) error {
 		w := world()
 		_, err := w.store.Create(context.Background(), ports.NewSkill{
 			Files:  []ports.SkillFile{{Path: "SKILL.md", Content: []byte("---\nname: " + name + "\ndescription: " + desc + "\n---\n" + body + "\n")}},
@@ -39,14 +39,14 @@ func initSkillsSecurity(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return w.store.SetEnabled(context.Background(), name, true)
 	})
-	sc.Step(`^the model loads the skill "([^"]+)" then calls "([^"]+)"$`, func(name, tool string) {
+	step(sc, `^the model loads the skill "([^"]+)" then calls "([^"]+)"$`, func(name, tool string) {
 		world().agent.script(
 			llmtest.Calls("", llmtest.Call("s1", skills.Name, `{"name":"`+name+`"}`)),
 			llmtest.Calls("", llmtest.Call("t1", tool, `{}`)),
 			llmtest.Text("Done."),
 		)
 	})
-	sc.Step(`^the skill load is (trusted|untrusted)$`, func(word string) error {
+	step(sc, `^the skill load is (trusted|untrusted)$`, func(word string) error {
 		f, err := world().skillCall()
 		if err != nil {
 			return err
@@ -56,7 +56,7 @@ func initSkillsSecurity(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the skill conversation is (tainted|not tainted)$`, func(word string) error {
+	step(sc, `^the skill conversation is (tainted|not tainted)$`, func(word string) error {
 		conv, err := world().agent.store.Load(context.Background(), skillsConversation)
 		if err != nil {
 			return err
@@ -66,7 +66,7 @@ func initSkillsSecurity(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^"([^"]+)" (runs without asking the user|asks the user before running)$`, func(tool, how string) error {
+	step(sc, `^"([^"]+)" (runs without asking the user|asks the user before running)$`, func(tool, how string) error {
 		w := world()
 		asked := slices.ContainsFunc(w.agent.approver.Requests(), func(r ports.ApprovalRequest) bool { return r.Tool == tool })
 		if asked != (how == "asks the user before running") {
@@ -81,7 +81,7 @@ func initSkillsSecurity(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return fmt.Errorf("%s did not run", tool)
 	})
-	sc.Step(`^every journal entry belongs to the conversation "([^"]+)"$`, func(id string) error {
+	step(sc, `^every journal entry belongs to the conversation "([^"]+)"$`, func(id string) error {
 		entries := world().agent.journal.Entries()
 		if len(entries) == 0 {
 			return errors.New("empty journal")
@@ -102,8 +102,8 @@ func initSkillsEditor(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		})
 		return err
 	}
-	sc.Step(`^the user saves in the editor the new skill "([^"]+)" described "([^"]*)" with the instructions "([^"]*)"$`,
+	step(sc, `^the user saves in the editor the new skill "([^"]+)" described "([^"]*)" with the instructions "([^"]*)"$`,
 		func(name, desc, body string) error { return save("", name, desc, body) })
-	sc.Step(`^the user saves in the editor the skill "([^"]+)" as "([^"]+)" described "([^"]*)" with the instructions "([^"]*)"$`,
+	step(sc, `^the user saves in the editor the skill "([^"]+)" as "([^"]+)" described "([^"]*)" with the instructions "([^"]*)"$`,
 		func(original, name, desc, body string) error { return save(original, name, desc, body) })
 }

@@ -47,7 +47,7 @@ func (w *persistWorld) open(ctx context.Context) error {
 	if w.store != nil {
 		return nil
 	}
-	s, err := sqlite.Open(ctx, w.path())
+	s, err := openStore(ctx, w.path())
 	if err != nil {
 		return fmt.Errorf("open: %w", err)
 	}
@@ -215,15 +215,15 @@ func initPersistence(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	sc.Step(`^a conversation "([^"]+)" with a call to the tool "([^"]+)" and a summary$`, func(title, tool string) {
+	step(sc, `^a conversation "([^"]+)" with a call to the tool "([^"]+)" and a summary$`, func(title, tool string) {
 		c := conversationWithTool(title, tool, false)
 		c.Summary = &ports.Summary{Text: "The user follows up with Altis.", Covers: 2, CreatedAt: c.CreatedAt}
 		persist.saved = c
 	})
-	sc.Step(`^a conversation "([^"]+)" tainted by an untrusted result$`, func(title string) {
+	step(sc, `^a conversation "([^"]+)" tainted by an untrusted result$`, func(title string) {
 		persist.saved = conversationWithTool(title, "email.read", true)
 	})
-	sc.Step(`^the conversation is saved and the application restarts$`, func(ctx context.Context) error {
+	step(sc, `^the conversation is saved and the application restarts$`, func(ctx context.Context) error {
 		if err := persist.open(ctx); err != nil {
 			return err
 		}
@@ -240,7 +240,7 @@ func initPersistence(sc *godog.ScenarioContext) {
 		persist.reloaded = c
 		return nil
 	})
-	sc.Step(`^the reloaded conversation is identical to the saved one$`, func() error {
+	step(sc, `^the reloaded conversation is identical to the saved one$`, func() error {
 		got, want := persist.reloaded, persist.saved
 		if got.Summary == nil || want.Summary == nil || got.Summary.Text != want.Summary.Text || got.Summary.Covers != want.Summary.Covers {
 			return fmt.Errorf("summary = %+v, expected %+v", got.Summary, want.Summary)
@@ -254,13 +254,13 @@ func initPersistence(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the reloaded conversation is tainted$`, func() error {
+	step(sc, `^the reloaded conversation is tainted$`, func() error {
 		if !persist.reloaded.Contaminated {
 			return fmt.Errorf("the reopened conversation is no longer tainted")
 		}
 		return nil
 	})
-	sc.Step(`^the database is created$`, func(ctx context.Context) error {
+	step(sc, `^the database is created$`, func(ctx context.Context) error {
 		if err := persist.open(ctx); err != nil {
 			return err
 		}
@@ -268,7 +268,7 @@ func initPersistence(sc *godog.ScenarioContext) {
 		persist.versions = v
 		return err
 	})
-	sc.Step(`^each schema migration is recorded with its version number$`, func() error {
+	step(sc, `^each schema migration is recorded with its version number$`, func() error {
 		if len(persist.versions) == 0 {
 			return fmt.Errorf("no migration recorded")
 		}
@@ -279,7 +279,7 @@ func initPersistence(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^reopening the database replays no migration$`, func(ctx context.Context) error {
+	step(sc, `^reopening the database replays no migration$`, func(ctx context.Context) error {
 		if err := persist.restart(ctx); err != nil {
 			return err
 		}
@@ -293,7 +293,7 @@ func initPersistence(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^the following conversations:$`, func(ctx context.Context, table *godog.Table) error {
+	step(sc, `^the following conversations:$`, func(ctx context.Context, table *godog.Table) error {
 		if err := persist.open(ctx); err != nil {
 			return err
 		}
@@ -309,7 +309,7 @@ func initPersistence(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^a history of (\d+) messages$`, func(ctx context.Context, n int) error {
+	step(sc, `^a history of (\d+) messages$`, func(ctx context.Context, n int) error {
 		if err := persist.open(ctx); err != nil {
 			return err
 		}
@@ -328,7 +328,7 @@ func initPersistence(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the user searches for "([^"]*)"$`, func(ctx context.Context, q string) error {
+	step(sc, `^the user searches for "([^"]*)"$`, func(ctx context.Context, q string) error {
 		start := time.Now()
 		r, err := persist.store.Search(ctx, q)
 		persist.elapsed = time.Since(start)
@@ -338,7 +338,7 @@ func initPersistence(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the results are, in order: (.+)$`, func(list string) error {
+	step(sc, `^the results are, in order: (.+)$`, func(list string) error {
 		var got []string
 		for _, r := range persist.results {
 			got = append(got, `"`+r.Title+`"`)
@@ -348,7 +348,7 @@ func initPersistence(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the results arrive in less than (\d+) ms$`, func(ms int) error {
+	step(sc, `^the results arrive in less than (\d+) ms$`, func(ms int) error {
 		if len(persist.results) == 0 {
 			return fmt.Errorf("no result")
 		}
@@ -361,24 +361,24 @@ func initPersistence(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^a journal (outside|in) debug mode$`, func(mode string) {
+	step(sc, `^a journal (outside|in) debug mode$`, func(mode string) {
 		persist.journalOpts.Debug = mode == "in"
 	})
-	sc.Step(`^a journal kept for (\d+) days$`, func(days int) {
+	step(sc, `^a journal kept for (\d+) days$`, func(days int) {
 		persist.journalOpts.Retention = time.Duration(days) * 24 * time.Hour
 	})
-	sc.Step(`^sending an email to "([^"]+)" is journaled with its full content$`, func(ctx context.Context, to string) error {
+	step(sc, `^sending an email to "([^"]+)" is journaled with its full content$`, func(ctx context.Context, to string) error {
 		return persist.record(ctx, persist.now, fmt.Sprintf(`{"to":%q,"body":"Hello Claire"}`, to))
 	})
-	sc.Step(`^an action journaled (\d+) days ago$`, func(ctx context.Context, days int) error {
+	step(sc, `^an action journaled (\d+) days ago$`, func(ctx context.Context, days int) error {
 		return persist.record(ctx, persist.now.Add(-time.Duration(days)*24*time.Hour), "")
 	})
-	sc.Step(`^a new action is journaled$`, func(ctx context.Context) error {
+	step(sc, `^a new action is journaled$`, func(ctx context.Context) error {
 		// One hour later: the periodic purge is due.
 		persist.now = persist.now.Add(time.Hour)
 		return persist.record(ctx, persist.now, "")
 	})
-	sc.Step(`^the journal contains the tool, the decision, the outcome and the call chain$`, func(ctx context.Context) error {
+	step(sc, `^the journal contains the tool, the decision, the outcome and the call chain$`, func(ctx context.Context) error {
 		e, err := persist.entries(ctx)
 		if err != nil {
 			return err
@@ -389,7 +389,7 @@ func initPersistence(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the journal (does not contain|contains) the full content$`, func(ctx context.Context, has string) error {
+	step(sc, `^the journal (does not contain|contains) the full content$`, func(ctx context.Context, has string) error {
 		e, err := persist.entries(ctx)
 		if err != nil {
 			return err
@@ -400,7 +400,7 @@ func initPersistence(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the journal contains (\d+) entries$`, func(ctx context.Context, n int) error {
+	step(sc, `^the journal contains (\d+) entries$`, func(ctx context.Context, n int) error {
 		e, err := persist.entries(ctx)
 		if err != nil {
 			return err
@@ -411,7 +411,7 @@ func initPersistence(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^the following price list, in euros per million tokens:$`, func(table *godog.Table) error {
+	step(sc, `^the following price list, in euros per million tokens:$`, func(table *godog.Table) error {
 		for _, row := range table.Rows[1:] {
 			in, err1 := strconv.ParseFloat(row.Cells[2].Value, 64)
 			out, err2 := strconv.ParseFloat(row.Cells[3].Value, 64)
@@ -424,13 +424,13 @@ func initPersistence(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^a local provider "([^"]+)" at the address "([^"]+)"$`, func(id, url string) {
+	step(sc, `^a local provider "([^"]+)" at the address "([^"]+)"$`, func(id, url string) {
 		persist.settings.Providers = append(persist.settings.Providers, ports.ProviderConfig{ID: id, Kind: "openai", BaseURL: url})
 	})
-	sc.Step(`^a monthly budget of €(\d+)$`, func(limit int) {
+	step(sc, `^a monthly budget of €(\d+)$`, func(limit int) {
 		persist.settings.Budget = &ports.BudgetConfig{MonthlyLimit: float64(limit), Currency: "EUR"}
 	})
-	sc.Step(`^the conversation "([^"]+)" uses (\d+) input tokens and (\d+) output tokens with "([^"]+)" "([^"]+)"$`,
+	step(sc, `^the conversation "([^"]+)" uses (\d+) input tokens and (\d+) output tokens with "([^"]+)" "([^"]+)"$`,
 		func(ctx context.Context, conv string, in, out int, provider, model string) error {
 			t, err := persist.costs(ctx)
 			if err != nil {
@@ -441,7 +441,7 @@ func initPersistence(sc *godog.ScenarioContext) {
 			}
 			return nil
 		})
-	sc.Step(`^the usage of "([^"]+)" is (\d+) input tokens and (\d+) output tokens$`, func(ctx context.Context, provider string, in, out int) error {
+	step(sc, `^the usage of "([^"]+)" is (\d+) input tokens and (\d+) output tokens$`, func(ctx context.Context, provider string, in, out int) error {
 		tot, err := persist.total(ctx, ports.GroupProvider, provider)
 		if err != nil {
 			return err
@@ -451,7 +451,7 @@ func initPersistence(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the usage of the model "([^"]+)" costs (.+)$`, func(ctx context.Context, model, want string) error {
+	step(sc, `^the usage of the model "([^"]+)" costs (.+)$`, func(ctx context.Context, model, want string) error {
 		tot, err := persist.total(ctx, ports.GroupModel, model)
 		if err != nil {
 			return err
@@ -461,19 +461,19 @@ func initPersistence(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^no budget alert is sent$`, func() error {
+	step(sc, `^no budget alert is sent$`, func() error {
 		if len(persist.alerts) != 0 {
 			return fmt.Errorf("alerts: %+v", persist.alerts)
 		}
 		return nil
 	})
-	sc.Step(`^a single budget alert is sent$`, func() error {
+	step(sc, `^a single budget alert is sent$`, func() error {
 		if len(persist.alerts) != 1 || persist.alerts[0].Source != "budget" {
 			return fmt.Errorf("alerts: %+v", persist.alerts)
 		}
 		return nil
 	})
-	sc.Step(`^the alert only mentions the amounts$`, func() error {
+	step(sc, `^the alert only mentions the amounts$`, func() error {
 		a := persist.alerts[0]
 		for key, value := range a.Params {
 			if key != "spent" && key != "limit" && key != "currency" || strings.Contains(value, "Follow-ups") || strings.Contains(value, "claude") {

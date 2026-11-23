@@ -128,7 +128,7 @@ func initIndexer(sc *godog.ScenarioContext) {
 		return nil
 	}
 
-	sc.Step(`^the folder "([^"]+)" holds the files:$`, func(folder string, table *godog.Table) error {
+	step(sc, `^the folder "([^"]+)" holds the files:$`, func(folder string, table *godog.Table) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -140,14 +140,14 @@ func initIndexer(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the file "([^"]+)" (?:now )?holds "([^"]+)"$`, func(file, content string) error {
+	step(sc, `^the file "([^"]+)" (?:now )?holds "([^"]+)"$`, func(file, content string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
 		return writeFile(w.path(file), content)
 	})
-	sc.Step(`^Kleia's data folder is inside "([^"]+)"$`, func(folder string) error {
+	step(sc, `^Kleia's data folder is inside "([^"]+)"$`, func(folder string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -155,7 +155,7 @@ func initIndexer(sc *godog.ScenarioContext) {
 		w.dirs = appdirs.In(w.path(folder + "/Kleia"))
 		return writeFile(filepath.Join(w.dirs.Data, "private.md"), "Kleia's own data")
 	})
-	sc.Step(`^the user chose the sources "([^"]+)" and "([^"]+)"$`, func(a, b string) error {
+	step(sc, `^the user chose the sources "([^"]+)" and "([^"]+)"$`, func(a, b string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -163,7 +163,7 @@ func initIndexer(sc *godog.ScenarioContext) {
 		w.sources = []string{w.path(a), w.path(b)}
 		return nil
 	})
-	sc.Step(`^the embedder takes (\d+) chunks per request$`, func(n int) error {
+	step(sc, `^the embedder takes (\d+) chunks per request$`, func(n int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -172,7 +172,7 @@ func initIndexer(sc *godog.ScenarioContext) {
 		// Long files, several chunks each.
 		return writeFile(w.path("Notes/long.md"), strings.Repeat(strings.Repeat("word ", 230)+"\n\n", 5))
 	})
-	sc.Step(`^the embedder fails after (\d+) files?$`, func(n int) error {
+	step(sc, `^the embedder fails after (\d+) files?$`, func(n int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -180,8 +180,8 @@ func initIndexer(sc *godog.ScenarioContext) {
 		w.embedder.failAfter = n
 		return nil
 	})
-	sc.Step(`^the indexer (?:makes|made) a pass$`, pass)
-	sc.Step(`^Kleia restarts with a working embedder$`, func() error {
+	step(sc, `^the indexer (?:makes|made) a pass$`, pass)
+	step(sc, `^Kleia restarts with a working embedder$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -193,14 +193,14 @@ func initIndexer(sc *godog.ScenarioContext) {
 		w.embedder.failAfter = 0
 		return nil
 	})
-	sc.Step(`^the file "([^"]+)" is deleted$`, func(file string) error {
+	step(sc, `^the file "([^"]+)" is deleted$`, func(file string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
 		return os.Remove(w.path(file))
 	})
-	sc.Step(`^the user removes the source "([^"]+)"$`, func(src string) error {
+	step(sc, `^the user removes the source "([^"]+)"$`, func(src string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -226,7 +226,7 @@ func initIndexer(sc *godog.ScenarioContext) {
 		}
 		return out, nil
 	}
-	sc.Step(`^the index holds exactly the files:$`, func(ctx context.Context, table *godog.Table) error {
+	step(sc, `^the index holds exactly the files:$`, func(ctx context.Context, table *godog.Table) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -244,7 +244,7 @@ func initIndexer(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^no file of Kleia's data folder is indexed$`, func(ctx context.Context) error {
+	step(sc, `^no file of Kleia's data folder is indexed$`, func(ctx context.Context) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -260,7 +260,7 @@ func initIndexer(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the indexer reports (\d+) files, (\d+) up to date, idle$`, func(files, done int) error {
+	step(sc, `^the indexer reports (\d+) files, (\d+) up to date, idle$`, func(files, done int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -270,7 +270,7 @@ func initIndexer(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the indexer reports a failure with the code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the indexer reports a failure with the code "([^"]+)"$`, func(code string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -280,7 +280,7 @@ func initIndexer(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^every embedding request held at most (\d+) chunks, all documents$`, func(n int) error {
+	step(sc, `^every embedding request held at most (\d+) chunks, all documents$`, func(n int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -301,7 +301,7 @@ func initIndexer(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^only (\d+) chunks? (?:was|were) embedded by this pass$`, func(n int) error {
+	step(sc, `^only (\d+) chunks? (?:was|were) embedded by this pass$`, func(n int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -318,7 +318,7 @@ func initIndexer(sc *godog.ScenarioContext) {
 		}
 		return hits, nil
 	}
-	sc.Step(`^a search of the index for "([^"]+)" finds "([^"]+)" in "([^"]+)"$`, func(ctx context.Context, q, text, file string) error {
+	step(sc, `^a search of the index for "([^"]+)" finds "([^"]+)" in "([^"]+)"$`, func(ctx context.Context, q, text, file string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -332,7 +332,7 @@ func initIndexer(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^a search of the index for "([^"]+)" finds nothing from "([^"]+)"$`, func(ctx context.Context, q, file string) error {
+	step(sc, `^a search of the index for "([^"]+)" finds nothing from "([^"]+)"$`, func(ctx context.Context, q, file string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -348,7 +348,7 @@ func initIndexer(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the progress events went from "([^"]+)" to "([^"]+)", naming each file being embedded$`, func(first, last string) error {
+	step(sc, `^the progress events went from "([^"]+)" to "([^"]+)", naming each file being embedded$`, func(first, last string) error {
 		w, err := world()
 		if err != nil {
 			return err

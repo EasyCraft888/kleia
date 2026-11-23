@@ -55,7 +55,7 @@ func initWebSearch(sc *godog.ScenarioContext) {
 	})
 
 	// Provider and vault.
-	sc.Step(`^the Tavily search provider configured with the secret "([^"]+)"$`, func(ref string) error {
+	step(sc, `^the Tavily search provider configured with the secret "([^"]+)"$`, func(ref string) error {
 		a, err := tavily.New(webSearch.vault, tavily.Config{
 			APIKey:     ports.SecretRef(ref),
 			HTTPClient: &http.Client{Transport: webSearch.transport},
@@ -66,37 +66,37 @@ func initWebSearch(sc *godog.ScenarioContext) {
 		webSearch.search = a
 		return nil
 	})
-	sc.Step(`^the vault holds the key "([^"]+)" for "([^"]+)"$`, func(key, ref string) {
+	step(sc, `^the vault holds the key "([^"]+)" for "([^"]+)"$`, func(key, ref string) {
 		webSearch.vault.set(ports.SecretRef(ref), key)
 	})
-	sc.Step(`^the key "([^"]+)" is then stored in the vault for "([^"]+)"$`, func(key, ref string) {
+	step(sc, `^the key "([^"]+)" is then stored in the vault for "([^"]+)"$`, func(key, ref string) {
 		webSearch.vault.set(ports.SecretRef(ref), key)
 	})
-	sc.Step(`^the vault holds no key for "([^"]+)"$`, func(ref string) {
+	step(sc, `^the vault holds no key for "([^"]+)"$`, func(ref string) {
 		webSearch.vault.remove(ports.SecretRef(ref))
 	})
-	sc.Step(`^the provider replays the response "([^"]+)"$`, func(file string) {
+	step(sc, `^the provider replays the response "([^"]+)"$`, func(file string) {
 		webSearch.transport.cassette = filepath.Join(tavilyTestdata, file)
 	})
-	sc.Step(`^a first search failed because the secret was not found$`, func(ctx context.Context) error {
+	step(sc, `^a first search failed because the secret was not found$`, func(ctx context.Context) error {
 		webSearch.run(ctx, "hexagonal architecture", 0)
 		return webSearch.expectSecretNotFound()
 	})
 
 	// Actions.
-	sc.Step(`^Kleia searches the web for "([^"]*)"$`, func(ctx context.Context, text string) {
+	step(sc, `^Kleia searches the web for "([^"]*)"$`, func(ctx context.Context, text string) {
 		webSearch.run(ctx, text, 0)
 	})
-	sc.Step(`^Kleia searches the web for "([^"]*)" with at most (-?\d+) results$`,
+	step(sc, `^Kleia searches the web for "([^"]*)" with at most (-?\d+) results$`,
 		func(ctx context.Context, text string, n int) {
 			webSearch.run(ctx, text, n)
 		})
 
 	// Outcomes.
-	sc.Step(`^the search returns the results$`, func(table *godog.Table) error {
+	step(sc, `^the search returns the results$`, func(table *godog.Table) error {
 		return webSearch.expectResults(table)
 	})
-	sc.Step(`^the search returns (\d+) results$`, func(n int) error {
+	step(sc, `^the search returns (\d+) results$`, func(n int) error {
 		if webSearch.err != nil {
 			return fmt.Errorf("search failed: %w", webSearch.err)
 		}
@@ -105,16 +105,16 @@ func initWebSearch(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the search fails$`, func() error {
+	step(sc, `^the search fails$`, func() error {
 		if webSearch.err == nil {
 			return fmt.Errorf("search succeeded with %+v, want a failure", webSearch.results)
 		}
 		return nil
 	})
-	sc.Step(`^the search fails because the secret is not found$`, func() error {
+	step(sc, `^the search fails because the secret is not found$`, func() error {
 		return webSearch.expectSecretNotFound()
 	})
-	sc.Step(`^the search fails as "([^"]+)"$`, func(word string) error {
+	step(sc, `^the search fails as "([^"]+)"$`, func(word string) error {
 		want, err := lookup(webSearchFailures, "failure", word)
 		if err != nil {
 			return err
@@ -124,22 +124,22 @@ func initWebSearch(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^no request reached the provider$`, func() error {
+	step(sc, `^no request reached the provider$`, func() error {
 		if reqs := webSearch.transport.received(); len(reqs) != 0 {
 			return fmt.Errorf("%d requests reached the provider, want none", len(reqs))
 		}
 		return nil
 	})
-	sc.Step(`^the provider received exactly (\d+) requests?$`, func(n int) error {
+	step(sc, `^the provider received exactly (\d+) requests?$`, func(n int) error {
 		if reqs := webSearch.transport.received(); len(reqs) != n {
 			return fmt.Errorf("%d requests reached the provider, want %d", len(reqs), n)
 		}
 		return nil
 	})
-	sc.Step(`^the provider received the query "([^"]*)" for (\d+) results$`, func(text string, n int) error {
+	step(sc, `^the provider received the query "([^"]*)" for (\d+) results$`, func(text string, n int) error {
 		return webSearch.expectQuery(text, n)
 	})
-	sc.Step(`^the provider received the key "([^"]+)" as a bearer token, never in the request body$`,
+	step(sc, `^the provider received the key "([^"]+)" as a bearer token, never in the request body$`,
 		func(key string) error {
 			return webSearch.expectKey(key)
 		})

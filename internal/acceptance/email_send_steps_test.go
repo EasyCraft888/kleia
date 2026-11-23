@@ -42,10 +42,10 @@ const unusedSMTPPort = 465
 
 func initEmailSend(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 	// The account's sending side.
-	sc.Step(`^the account "([^"]+)" sends as "([^"]+)" through an SMTP server over TLS$`, func(id, address string) error {
+	step(sc, `^the account "([^"]+)" sends as "([^"]+)" through an SMTP server over TLS$`, func(id, address string) error {
 		return world().sendsAs(id, address)
 	})
-	sc.Step(`^the email sender's clock reads (\S+)$`, func(at string) error {
+	step(sc, `^the email sender's clock reads (\S+)$`, func(at string) error {
 		t, err := time.Parse(time.RFC3339, at)
 		if err != nil {
 			return fmt.Errorf("clock %q: %w", at, err)
@@ -53,7 +53,7 @@ func initEmailSend(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		world().clock = t
 		return nil
 	})
-	sc.Step(`^the SMTP server refuses the recipient "([^"]+)"$`, func(address string) error {
+	step(sc, `^the SMTP server refuses the recipient "([^"]+)"$`, func(address string) error {
 		w := world()
 		if w.smtp == nil {
 			return errors.New("no SMTP server: configure an account that sends first")
@@ -63,18 +63,18 @@ func initEmailSend(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 	})
 
 	// What the user answers.
-	sc.Step(`^the user refuses the email$`, func() {
+	step(sc, `^the user refuses the email$`, func() {
 		world().decision = ports.Decision{Verdict: ports.VerdictRejected}
 	})
-	sc.Step(`^the user approves every email for the session$`, func() {
+	step(sc, `^the user approves every email for the session$`, func() {
 		world().decision = ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeSession}
 	})
 
 	// Outcomes of the call.
-	sc.Step(`^the call to "([^"]+)" is refused by the user$`, func(tool string) error {
+	step(sc, `^the call to "([^"]+)" is refused by the user$`, func(tool string) error {
 		return world().expectStatus(tool, command.StatusRejected)
 	})
-	sc.Step(`^the call to "([^"]+)" fails because a recipient was refused$`, func(tool string) error {
+	step(sc, `^the call to "([^"]+)" fails because a recipient was refused$`, func(tool string) error {
 		w := world()
 		if err := w.expectStatus(tool, command.StatusFailed); err != nil {
 			return err
@@ -88,15 +88,15 @@ func initEmailSend(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the model is told the email was sent to (\d+) recipients, with the Message-ID of the sent message$`, func(n int) error {
+	step(sc, `^the model is told the email was sent to (\d+) recipients, with the Message-ID of the sent message$`, func(n int) error {
 		return world().expectSentResult(n)
 	})
-	sc.Step(`^the journal records "([^"]+)" as "([^"]+)" with the outcome "([^"]+)"$`, func(tool, decision, outcome string) error {
+	step(sc, `^the journal records "([^"]+)" as "([^"]+)" with the outcome "([^"]+)"$`, func(tool, decision, outcome string) error {
 		return world().expectJournal(tool, ports.DecisionKind(decision), ports.Outcome(outcome))
 	})
 
 	// Approvals.
-	sc.Step(`^nothing had reached the SMTP server when the approval was asked$`, func() error {
+	step(sc, `^nothing had reached the SMTP server when the approval was asked$`, func() error {
 		w := world()
 		if len(w.atAsk) == 0 {
 			return errors.New("no approval was asked")
@@ -106,7 +106,7 @@ func initEmailSend(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the approval was asked because the conversation holds external content$`, func() error {
+	step(sc, `^the approval was asked because the conversation holds external content$`, func() error {
 		reqs := world().approver.Requests()
 		if len(reqs) != 1 {
 			return fmt.Errorf("%d approvals asked, expected 1", len(reqs))
@@ -116,7 +116,7 @@ func initEmailSend(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the approval for "([^"]+)" shows the account "([^"]+)"$`, func(tool, id string) error {
+	step(sc, `^the approval for "([^"]+)" shows the account "([^"]+)"$`, func(tool, id string) error {
 		reqs := world().requestsFor(tool)
 		if len(reqs) != 1 {
 			return fmt.Errorf("%d approvals asked for %s, expected 1", len(reqs), tool)
@@ -129,13 +129,13 @@ func initEmailSend(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		}
 		return sameValue("account shown in the approval", args.Account, id)
 	})
-	sc.Step(`^(\d+) approvals were asked for "([^"]+)"$`, func(n int, tool string) error {
+	step(sc, `^(\d+) approvals were asked for "([^"]+)"$`, func(n int, tool string) error {
 		if got := len(world().requestsFor(tool)); got != n {
 			return fmt.Errorf("%d approvals asked for %s, expected %d", got, tool, n)
 		}
 		return nil
 	})
-	sc.Step(`^every approval for "([^"]+)" offered only the scope "([^"]+)"$`, func(tool, scope string) error {
+	step(sc, `^every approval for "([^"]+)" offered only the scope "([^"]+)"$`, func(tool, scope string) error {
 		reqs := world().requestsFor(tool)
 		if len(reqs) == 0 {
 			return fmt.Errorf("no approval asked for %s", tool)
@@ -149,19 +149,19 @@ func initEmailSend(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 	})
 
 	// The server.
-	sc.Step(`^the SMTP server received nothing$`, func() error {
+	step(sc, `^the SMTP server received nothing$`, func() error {
 		return world().expectDelivered(0)
 	})
-	sc.Step(`^the SMTP server received (\d+) messages?$`, func(n int) error {
+	step(sc, `^the SMTP server received (\d+) messages?$`, func(n int) error {
 		return world().expectDelivered(n)
 	})
-	sc.Step(`^the SMTP server received one message, sent by "([^"]+)" to (.+)$`, func(from, to string) error {
+	step(sc, `^the SMTP server received one message, sent by "([^"]+)" to (.+)$`, func(from, to string) error {
 		return world().expectEnvelope(from, quotedList(to))
 	})
-	sc.Step(`^the sent message has the headers:$`, func(table *godog.Table) error {
+	step(sc, `^the sent message has the headers:$`, func(table *godog.Table) error {
 		return world().expectHeaders(table)
 	})
-	sc.Step(`^the sent message has no "([^"]+)" header$`, func(name string) error {
+	step(sc, `^the sent message has no "([^"]+)" header$`, func(name string) error {
 		msg, err := world().sentMessage()
 		if err != nil {
 			return err
@@ -171,7 +171,7 @@ func initEmailSend(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the sent message is dated (\S+)$`, func(at string) error {
+	step(sc, `^the sent message is dated (\S+)$`, func(at string) error {
 		msg, err := world().sentMessage()
 		if err != nil {
 			return err
@@ -182,7 +182,7 @@ func initEmailSend(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		}
 		return sameDate(date, at)
 	})
-	sc.Step(`^the sent message is plain text in UTF-8, reading:$`, func(text *godog.DocString) error {
+	step(sc, `^the sent message is plain text in UTF-8, reading:$`, func(text *godog.DocString) error {
 		return world().expectText(text.Content)
 	})
 }

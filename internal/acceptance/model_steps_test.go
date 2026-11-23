@@ -63,13 +63,13 @@ func initModel(sc *godog.ScenarioContext) {
 		return mdl, nil
 	}
 
-	sc.Step(`^the default model is "([^"]+)", with (\d+) dimensions$`, func(id string, dims int) error {
+	step(sc, `^the default model is "([^"]+)", with (\d+) dimensions$`, func(id string, dims int) error {
 		if g := embedmodel.Granite; g.ID != id || g.Dimensions != dims {
 			return fmt.Errorf("default model %s, %d dimensions", g.ID, g.Dimensions)
 		}
 		return nil
 	})
-	sc.Step(`^its address names a fixed revision and its SHA-256 is fixed$`, func() error {
+	step(sc, `^its address names a fixed revision and its SHA-256 is fixed$`, func() error {
 		g := embedmodel.Granite
 		if !regexp.MustCompile(`/resolve/[0-9a-f]{40}/`).MatchString(g.URL) {
 			return fmt.Errorf("%s names no commit", g.URL)
@@ -79,7 +79,7 @@ func initModel(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^a model of (\d+) bytes served locally$`, func(n int) error {
+	step(sc, `^a model of (\d+) bytes served locally$`, func(n int) error {
 		if err := newWorld(); err != nil {
 			return err
 		}
@@ -88,14 +88,14 @@ func initModel(sc *godog.ScenarioContext) {
 		mdl.spec = mdl.server.Spec()
 		return nil
 	})
-	sc.Step(`^the pinned default model and an empty models folder$`, func() error {
+	step(sc, `^the pinned default model and an empty models folder$`, func() error {
 		if err := newWorld(); err != nil {
 			return err
 		}
 		mdl.spec = embedmodel.Granite
 		return nil
 	})
-	sc.Step(`^the connection drops after (\d+) bytes$`, func(n int64) error {
+	step(sc, `^the connection drops after (\d+) bytes$`, func(n int64) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -103,7 +103,7 @@ func initModel(sc *godog.ScenarioContext) {
 		w.server.CutAfter(n)
 		return nil
 	})
-	sc.Step(`^the checksum pinned for the model is wrong$`, func() error {
+	step(sc, `^the checksum pinned for the model is wrong$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -111,7 +111,7 @@ func initModel(sc *godog.ScenarioContext) {
 		w.spec.SHA256 = strings.Repeat("0", 64)
 		return nil
 	})
-	sc.Step(`^the model server answers (\d+)$`, func(status int) error {
+	step(sc, `^the model server answers (\d+)$`, func(status int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -119,7 +119,7 @@ func initModel(sc *godog.ScenarioContext) {
 		w.server.Fail(status)
 		return nil
 	})
-	sc.Step(`^a model file that does not match its checksum is in the models folder$`, func() error {
+	step(sc, `^a model file that does not match its checksum is in the models folder$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -130,7 +130,7 @@ func initModel(sc *godog.ScenarioContext) {
 		return os.WriteFile(filepath.Join(w.dirs.Models, w.spec.File), []byte("tampered"), 0o600)
 	})
 
-	sc.Step(`^Kleia needs the model$`, func(ctx context.Context) error {
+	step(sc, `^Kleia needs the model$`, func(ctx context.Context) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -143,7 +143,7 @@ func initModel(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^the model is in the models folder and matches its checksum$`, func() error {
+	step(sc, `^the model is in the models folder and matches its checksum$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -160,7 +160,7 @@ func initModel(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the model is not in the models folder$`, func() error {
+	step(sc, `^the model is not in the models folder$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -170,7 +170,7 @@ func initModel(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the progress went from 0 to (\d+) bytes of (\d+), never backwards$`, func(done, total int64) error {
+	step(sc, `^the progress went from 0 to (\d+) bytes of (\d+), never backwards$`, func(done, total int64) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -186,7 +186,7 @@ func initModel(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^no temporary file is left$`, func() error {
+	step(sc, `^no temporary file is left$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -196,7 +196,7 @@ func initModel(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the download asked for the bytes from (\d+) on$`, func(n int) error {
+	step(sc, `^the download asked for the bytes from (\d+) on$`, func(n int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -207,7 +207,7 @@ func initModel(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the download fails because the model is (corrupted|unavailable)$`, func(why string) error {
+	step(sc, `^the download fails because the model is (corrupted|unavailable)$`, func(why string) error {
 		w, err := world()
 		if err != nil {
 			return err

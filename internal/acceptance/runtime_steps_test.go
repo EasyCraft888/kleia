@@ -122,7 +122,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		return rtw, nil
 	}
 
-	sc.Step(`^the build embeds a llama-server runtime$`, func() error {
+	step(sc, `^the build embeds a llama-server runtime$`, func() error {
 		exe, err := llamaservertest.Build()
 		if err != nil {
 			return err
@@ -143,7 +143,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		rtw = &runtimeWorld{dir: dir, dirs: appdirs.In(filepath.Join(dir, "Kleia")), payload: os.DirFS(payload), manifest: m}
 		return nil
 	})
-	sc.Step(`^the build embeds no llama-server runtime$`, func() error {
+	step(sc, `^the build embeds no llama-server runtime$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -151,7 +151,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		w.payload = fstest.MapFS{}
 		return nil
 	})
-	sc.Step(`^the server takes (\d+) milliseconds to load its model$`, func(ms int) error {
+	step(sc, `^the server takes (\d+) milliseconds to load its model$`, func(ms int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -159,7 +159,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		w.env = append(w.env, fmt.Sprintf("FAKE_LOAD_DELAY=%dms", ms))
 		return nil
 	})
-	sc.Step(`^an idle delay of (\d+) milliseconds$`, func(ms int) error {
+	step(sc, `^an idle delay of (\d+) milliseconds$`, func(ms int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -167,7 +167,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		w.idle = time.Duration(ms) * time.Millisecond
 		return nil
 	})
-	sc.Step(`^the server crashes after its first embedding$`, func() error {
+	step(sc, `^the server crashes after its first embedding$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -175,7 +175,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		w.env = append(w.env, "FAKE_CRASH_AFTER=1")
 		return nil
 	})
-	sc.Step(`^the runtime was extracted and its server executable was modified since$`, func() error {
+	step(sc, `^the runtime was extracted and its server executable was modified since$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -187,7 +187,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		return os.WriteFile(exe, []byte("#!/bin/sh\nexit 0\n"), 0o700) //nolint:gosec // the test's own runtime
 	})
 
-	sc.Step(`^an embedding request needs the server$`, func(ctx context.Context) error {
+	step(sc, `^an embedding request needs the server$`, func(ctx context.Context) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -195,7 +195,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		w.request(ctx)
 		return nil
 	})
-	sc.Step(`^no request comes for (\d+) milliseconds$`, func(ms int) error {
+	step(sc, `^no request comes for (\d+) milliseconds$`, func(ms int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -207,7 +207,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		time.Sleep(time.Duration(ms) * time.Millisecond)
 		return nil
 	})
-	sc.Step(`^the server crashes$`, func() error {
+	step(sc, `^the server crashes$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -221,7 +221,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^the runtime is extracted into the data folder, in a folder named after its build$`, func() error {
+	step(sc, `^the runtime is extracted into the data folder, in a folder named after its build$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -235,14 +235,14 @@ func initRuntime(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^every file of the runtime matches its manifest$`, func() error {
+	step(sc, `^every file of the runtime matches its manifest$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
 		return llamaserver.Verify(filepath.Join(w.dirs.Data, "runtime", llamaserver.Build), w.manifest)
 	})
-	sc.Step(`^the server answers the embedding request$`, func() error {
+	step(sc, `^the server answers the embedding request$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -256,7 +256,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^no server is running$`, func() error {
+	step(sc, `^no server is running$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -266,7 +266,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the server was started (\d+) times?$`, func(n int) error {
+	step(sc, `^the server was started (\d+) times?$`, func(n int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -276,7 +276,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the server listens on 127\.0\.0\.1$`, func() error {
+	step(sc, `^the server listens on 127\.0\.0\.1$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -290,7 +290,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^a request without the key is refused$`, func() error {
+	step(sc, `^a request without the key is refused$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -300,7 +300,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the server runs with "([^"]+)" and "([^"]+)"$`, func(a, b string) error {
+	step(sc, `^the server runs with "([^"]+)" and "([^"]+)"$`, func(a, b string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -316,7 +316,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the key is not on the server's command line$`, func() error {
+	step(sc, `^the key is not on the server's command line$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -332,7 +332,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 	})
 	// On Windows, a job object killed by the system replaces the supervisor:
 	// the same steps check it.
-	sc.Step(`^Kleia runs the server through its supervisor$`, func() error {
+	step(sc, `^Kleia runs the server through its supervisor$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -340,7 +340,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		w.parent, err = llamaservertest.StartParent(w.sideFile("pid"))
 		return err
 	})
-	sc.Step(`^Kleia crashes$`, func() error {
+	step(sc, `^Kleia crashes$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -352,7 +352,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		w.parent = nil
 		return nil
 	})
-	sc.Step(`^the server is gone within (\d+) seconds$`, func(s int) error {
+	step(sc, `^the server is gone within (\d+) seconds$`, func(s int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -370,7 +370,7 @@ func initRuntime(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the request fails because the runtime is missing$`, func() error {
+	step(sc, `^the request fails because the runtime is missing$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err

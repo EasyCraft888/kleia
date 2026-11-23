@@ -68,13 +68,13 @@ func initForms(sc *godog.ScenarioContext) {
 		_ = os.RemoveAll(w.dir)
 		return ctx, nil
 	})
-	sc.Step(`^a module "([^"]+)" whose configuration schema uses "([^"]+)"$`, func(id, keyword string) {
+	step(sc, `^a module "([^"]+)" whose configuration schema uses "([^"]+)"$`, func(id, keyword string) {
 		w.manifests = append(w.manifests, module.Manifest{
 			ID: id, EnabledByDefault: true,
 			ConfigSchema: json.RawMessage(`{"type":"object","properties":{"a":{"type":"string","` + keyword + `":[]}}}`),
 		})
 	})
-	sc.Step(`^a module "([^"]+)" with a required "host" and a "retention" of at least 1 day$`, func(id string) {
+	step(sc, `^a module "([^"]+)" with a required "host" and a "retention" of at least 1 day$`, func(id string) {
 		w.manifests = append(w.manifests, module.Manifest{
 			ID: id, EnabledByDefault: true,
 			ConfigSchema: json.RawMessage(`{"type":"object","required":["host"],"properties":{
@@ -83,14 +83,14 @@ func initForms(sc *godog.ScenarioContext) {
 				"token":{"type":"string","format":"password"}}}`),
 		})
 	})
-	sc.Step(`^the modules are loaded$`, func() {
+	step(sc, `^the modules are loaded$`, func() {
 		mods := make([]module.Module, 0, len(w.manifests))
 		for _, m := range w.manifests {
 			mods = append(mods, manifestModule{m})
 		}
 		w.statuses = module.Resolve(mods, ports.Settings{})
 	})
-	sc.Step(`^the module "([^"]+)" is disabled with the error code "([^"]+)" for "([^"]+)"$`, func(id, code, keyword string) error {
+	step(sc, `^the module "([^"]+)" is disabled with the error code "([^"]+)" for "([^"]+)"$`, func(id, code, keyword string) error {
 		for _, st := range w.statuses {
 			if st.ID == id {
 				if st.Enabled || st.Error == nil || string(st.Error.Code) != code || st.Error.Params["keyword"] != keyword {
@@ -101,7 +101,7 @@ func initForms(sc *godog.ScenarioContext) {
 		}
 		return fmt.Errorf("module %s not loaded", id)
 	})
-	sc.Step(`^the user saves the configuration (\{.*\})$`, func(config string) error {
+	step(sc, `^the user saves the configuration (\{.*\})$`, func(config string) error {
 		svc, err := w.settings()
 		if err != nil {
 			return err
@@ -109,13 +109,13 @@ func initForms(sc *godog.ScenarioContext) {
 		w.saveErr = svc.SaveModuleConfig(context.Background(), w.manifests[0].ID, json.RawMessage(config), true)
 		return nil
 	})
-	sc.Step(`^the save is refused with the error code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the save is refused with the error code "([^"]+)"$`, func(code string) error {
 		if c, ok := errcode.As(w.saveErr); !ok || string(c.Code) != code {
 			return fmt.Errorf("save: %w", w.saveErr)
 		}
 		return nil
 	})
-	sc.Step(`^the field "([^"]+)" has the error "([^"]+)" with the limit "([^"]+)"$`, func(path, keyword, limit string) error {
+	step(sc, `^the field "([^"]+)" has the error "([^"]+)" with the limit "([^"]+)"$`, func(path, keyword, limit string) error {
 		c, _ := errcode.As(w.saveErr)
 		for _, f := range c.Fields {
 			if f.InstancePath == path && f.Keyword == keyword && f.Params["limit"] == limit {
@@ -124,7 +124,7 @@ func initForms(sc *godog.ScenarioContext) {
 		}
 		return fmt.Errorf("fields %+v", c.Fields)
 	})
-	sc.Step(`^the keychain holds "([^"]+)" under "([^"]+)"$`, func(value, ref string) error {
+	step(sc, `^the keychain holds "([^"]+)" under "([^"]+)"$`, func(value, ref string) error {
 		if w.saveErr != nil {
 			return w.saveErr
 		}
@@ -133,7 +133,7 @@ func initForms(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the configuration file does not contain "([^"]+)"$`, func(text string) error {
+	step(sc, `^the configuration file does not contain "([^"]+)"$`, func(text string) error {
 		data, err := os.ReadFile(w.store.Path())
 		if err != nil {
 			return err
@@ -145,10 +145,10 @@ func initForms(sc *godog.ScenarioContext) {
 	})
 	var edited json.RawMessage
 	var cmdName string
-	sc.Step(`^the tool "([^"]+)" requires a "title" of at least 3 characters and asks for validation$`, func(name string) {
+	step(sc, `^the tool "([^"]+)" requires a "title" of at least 3 characters and asks for validation$`, func(name string) {
 		cmdName = name
 	})
-	sc.Step(`^the user approves it with the edited arguments (\{.*\})$`, func(args string) error {
+	step(sc, `^the user approves it with the edited arguments (\{.*\})$`, func(args string) error {
 		edited = json.RawMessage(args)
 		core, err := command.NewCore(command.Deps{
 			Policy:   mustPolicy(commandtest.Rules(cmdName, "confirm")),
@@ -167,13 +167,13 @@ func initForms(sc *godog.ScenarioContext) {
 		w.result, err = cmd.Execute(context.Background(), command.Invocation{Conversation: "c1"}, json.RawMessage(`{"title":"Agenda"}`))
 		return err
 	})
-	sc.Step(`^the call ends with the status "([^"]+)"$`, func(status string) error {
+	step(sc, `^the call ends with the status "([^"]+)"$`, func(status string) error {
 		if string(w.result.Status) != status {
 			return fmt.Errorf("result %+v", w.result)
 		}
 		return nil
 	})
-	sc.Step(`^the tool did not run$`, func() error {
+	step(sc, `^the tool did not run$`, func() error {
 		if n := len(w.handler.Calls()); n != 0 {
 			return fmt.Errorf("ran %d times", n)
 		}

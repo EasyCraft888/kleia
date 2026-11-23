@@ -120,7 +120,7 @@ var quoted = regexp.MustCompile(`"([^"]+)"`)
 func initCosts(sc *godog.ScenarioContext) {
 	var w *costsWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
-		store, err := sqlite.Open(ctx, ":memory:")
+		store, err := openStore(ctx, ":memory:")
 		if err != nil {
 			return ctx, err
 		}
@@ -133,12 +133,12 @@ func initCosts(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	sc.Step(`^today is (\d{4}-\d{2}-\d{2})$`, func(day string) error {
+	step(sc, `^today is (\d{4}-\d{2}-\d{2})$`, func(day string) error {
 		d, err := time.ParseInLocation(time.DateOnly, day, time.UTC)
 		w.today, w.now = d.Add(12*time.Hour), d.Add(12*time.Hour)
 		return err
 	})
-	sc.Step(`^the price grid, in EUR per million tokens:$`, func(table *godog.Table) error {
+	step(sc, `^the price grid, in EUR per million tokens:$`, func(table *godog.Table) error {
 		for _, row := range table.Rows[1:] {
 			in, err := strconv.ParseFloat(row.Cells[2].Value, 64)
 			if err != nil {
@@ -154,7 +154,7 @@ func initCosts(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the conversations (.+) exist$`, func(ctx context.Context, list string) error {
+	step(sc, `^the conversations (.+) exist$`, func(ctx context.Context, list string) error {
 		for _, m := range quoted.FindAllStringSubmatch(list, -1) {
 			if err := w.store.Save(ctx, ports.Conversation{
 				ID: conversationID(m[1]), Title: m[1], CreatedAt: w.today, UpdatedAt: w.today,
@@ -164,7 +164,7 @@ func initCosts(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the following usage was recorded:$`, func(ctx context.Context, table *godog.Table) error {
+	step(sc, `^the following usage was recorded:$`, func(ctx context.Context, table *godog.Table) error {
 		defer func() { w.now = w.today }()
 		for _, row := range table.Rows[1:] {
 			d, err := time.ParseInLocation(time.DateOnly, row.Cells[0].Value, time.UTC)
@@ -187,18 +187,18 @@ func initCosts(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^a monthly budget of ([\d.]+) EUR$`, func(limit float64) {
+	step(sc, `^a monthly budget of ([\d.]+) EUR$`, func(limit float64) {
 		w.settings.Budget = &ports.BudgetConfig{MonthlyLimit: limit, Currency: "EUR"}
 	})
 
-	sc.Step(`^the user opens the costs screen$`, func() {
+	step(sc, `^the user opens the costs screen$`, func() {
 		w.raw, w.refusal = w.call("")
 	})
-	sc.Step(`^the user opens the costs screen for "([^"]*)"$`, func(month string) {
+	step(sc, `^the user opens the costs screen for "([^"]*)"$`, func(month string) {
 		w.raw, w.refusal = w.call(month)
 	})
 
-	sc.Step(`^the costs screen shows the month "([^"]+)" in "([^"]+)"$`, func(month, currency string) error {
+	step(sc, `^the costs screen shows the month "([^"]+)" in "([^"]+)"$`, func(month, currency string) error {
 		s, err := w.summary()
 		if err != nil {
 			return err
@@ -208,7 +208,7 @@ func initCosts(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the costs screen lists the conversations:$`, func(table *godog.Table) error {
+	step(sc, `^the costs screen lists the conversations:$`, func(table *godog.Table) error {
 		s, err := w.summary()
 		if err != nil {
 			return err
@@ -245,11 +245,11 @@ func initCosts(sc *godog.ScenarioContext) {
 		}
 		return nil
 	}
-	sc.Step(`^the month total is (\d+) tokens for ([\d.]+) EUR$`, func(tokens int, cost string) error {
+	step(sc, `^the month total is (\d+) tokens for ([\d.]+) EUR$`, func(tokens int, cost string) error {
 		return monthTotal(tokens, cost, 0)
 	})
-	sc.Step(`^the month total is (\d+) tokens for ([\d.]+) EUR, (\d+) usages? with an unknown cost excluded$`, monthTotal)
-	sc.Step(`^the month total is the sum of the conversation rows$`, func() error {
+	step(sc, `^the month total is (\d+) tokens for ([\d.]+) EUR, (\d+) usages? with an unknown cost excluded$`, monthTotal)
+	step(sc, `^the month total is the sum of the conversation rows$`, func() error {
 		s, err := w.summary()
 		if err != nil {
 			return err
@@ -264,7 +264,7 @@ func initCosts(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the provider totals are:$`, func(table *godog.Table) error {
+	step(sc, `^the provider totals are:$`, func(table *godog.Table) error {
 		s, err := w.summary()
 		if err != nil {
 			return err
@@ -296,11 +296,11 @@ func initCosts(sc *godog.ScenarioContext) {
 		}
 		return fmt.Errorf("no day %s in %+v", day, s.Days)
 	}
-	sc.Step(`^the day (\d{4}-\d{2}-\d{2}) costs ([\d.]+) EUR$`, func(day, cost string) error {
+	step(sc, `^the day (\d{4}-\d{2}-\d{2}) costs ([\d.]+) EUR$`, func(day, cost string) error {
 		return dayCost(day, cost, 0)
 	})
-	sc.Step(`^the day (\d{4}-\d{2}-\d{2}) costs ([\d.]+) EUR, (\d+) usages? with an unknown cost excluded$`, dayCost)
-	sc.Step(`^the costs screen has the (\d+) days from (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$`, func(n int, first, last string) error {
+	step(sc, `^the day (\d{4}-\d{2}-\d{2}) costs ([\d.]+) EUR, (\d+) usages? with an unknown cost excluded$`, dayCost)
+	step(sc, `^the costs screen has the (\d+) days from (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$`, func(n int, first, last string) error {
 		s, err := w.summary()
 		if err != nil {
 			return err
@@ -319,7 +319,7 @@ func initCosts(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the costs screen marks (\d{4}-\d{2}-\d{2}) as today$`, func(day string) error {
+	step(sc, `^the costs screen marks (\d{4}-\d{2}-\d{2}) as today$`, func(day string) error {
 		s, err := w.summary()
 		if err != nil {
 			return err
@@ -329,7 +329,7 @@ func initCosts(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the budget is "([^"]+)" with ([\d.]+) EUR spent of ([\d.]+) EUR$`, func(state, spent, limit string) error {
+	step(sc, `^the budget is "([^"]+)" with ([\d.]+) EUR spent of ([\d.]+) EUR$`, func(state, spent, limit string) error {
 		s, err := w.summary()
 		if err != nil {
 			return err
@@ -339,7 +339,7 @@ func initCosts(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the costs screen carries no budget$`, func() error {
+	step(sc, `^the costs screen carries no budget$`, func() error {
 		s, err := w.summary()
 		if err != nil {
 			return err
@@ -349,7 +349,7 @@ func initCosts(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the conversation "([^"]+)" is listed as deleted, without a title, for (\d+) tokens and ([\d.]+) EUR$`,
+	step(sc, `^the conversation "([^"]+)" is listed as deleted, without a title, for (\d+) tokens and ([\d.]+) EUR$`,
 		func(title string, tokens int, cost string) error {
 			r, err := w.row(title)
 			if err != nil {
@@ -360,7 +360,7 @@ func initCosts(sc *godog.ScenarioContext) {
 			}
 			return nil
 		})
-	sc.Step(`^the costs screen refuses it with the error code "([^"]+)" and the parameter "([^"]+)" = "([^"]+)"$`,
+	step(sc, `^the costs screen refuses it with the error code "([^"]+)" and the parameter "([^"]+)" = "([^"]+)"$`,
 		func(code, key, value string) error {
 			got := wails.Classify(w.refusal)
 			if got == nil || string(got.Code) != code || got.Params[key] != value {

@@ -72,7 +72,7 @@ func (w *skillsWorld) start() error {
 	if a.manager != nil {
 		return nil
 	}
-	store, err := sqlite.Open(context.Background(), ":memory:")
+	store, err := openStore(context.Background(), ":memory:")
 	if err != nil {
 		return err
 	}
@@ -172,29 +172,29 @@ func (w *skillsWorld) skillCall() (agent.ToolCallFinished, error) {
 }
 
 func initSkillsAgent(sc *godog.ScenarioContext, world func() *skillsWorld) {
-	sc.Step(`^the user created the skill "([^"]+)" described "([^"]*)" with the instructions "([^"]*)"$`, func(name, desc, body string) error {
+	step(sc, `^the user created the skill "([^"]+)" described "([^"]*)" with the instructions "([^"]*)"$`, func(name, desc, body string) error {
 		w := world()
 		w.create([]ports.SkillFile{{Path: "SKILL.md", Content: []byte("---\nname: " + name + "\ndescription: " + desc + "\n---\n" + body + "\n")}})
 		return w.err
 	})
-	sc.Step(`^the skill "([^"]+)" has the resource "([^"]+)" reading "([^"]*)"$`, func(name, path, content string) error {
+	step(sc, `^the skill "([^"]+)" has the resource "([^"]+)" reading "([^"]*)"$`, func(name, path, content string) error {
 		p := filepath.Join(world().dir(), name, filepath.FromSlash(path))
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			return err
 		}
 		return os.WriteFile(p, []byte(content+"\n"), 0o600)
 	})
-	sc.Step(`^the model replies "([^"]*)" without loading a skill$`, func(text string) {
+	step(sc, `^the model replies "([^"]*)" without loading a skill$`, func(text string) {
 		world().agent.script(llmtest.Text(text))
 	})
-	sc.Step(`^the model loads the skill "([^"]+)"$`, func(name string) {
+	step(sc, `^the model loads the skill "([^"]+)"$`, func(name string) {
 		world().agent.script(llmtest.Calls("", llmtest.Call("s1", skills.Name, `{"name":"`+name+`"}`)), llmtest.Text("Done."))
 	})
-	sc.Step(`^the model loads the resource "([^"]+)" of the skill "([^"]+)"$`, func(path, name string) {
+	step(sc, `^the model loads the resource "([^"]+)" of the skill "([^"]+)"$`, func(path, name string) {
 		world().agent.script(llmtest.Calls("", llmtest.Call("s1", skills.Name, `{"name":"`+name+`","resource":"`+path+`"}`)), llmtest.Text("Done."))
 	})
-	sc.Step(`^the user asks "([^"]*)"$`, func(text string) error { return world().ask(text) })
-	sc.Step(`^the provider "(Anthropic|OpenRouter|LM Studio)" replays a load of the skill "weekly-review" then an answer$`, func(name string) error {
+	step(sc, `^the user asks "([^"]*)"$`, func(text string) error { return world().ask(text) })
+	step(sc, `^the provider "(Anthropic|OpenRouter|LM Studio)" replays a load of the skill "weekly-review" then an answer$`, func(name string) error {
 		adapter, answer := adapterOpenAI, "lmstudio_text.sse"
 		if name == adapterAnthropic {
 			adapter, answer = adapterAnthropic, "text.sse"
@@ -224,7 +224,7 @@ func initSkillsAgent(sc *godog.ScenarioContext, world func() *skillsWorld) {
 var indexLine = regexp.MustCompile(`(?m)^- ([a-z0-9-]+): (.*)$`)
 
 func initSkillsAgentThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
-	sc.Step(`^the system prompt lists the skills:$`, func(table *godog.Table) error {
+	step(sc, `^the system prompt lists the skills:$`, func(table *godog.Table) error {
 		req, err := world().lastRequest()
 		if err != nil {
 			return err
@@ -241,7 +241,7 @@ func initSkillsAgentThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the system prompt does not contain "([^"]*)"$`, func(text string) error {
+	step(sc, `^the system prompt does not contain "([^"]*)"$`, func(text string) error {
 		req, err := world().lastRequest()
 		if err != nil {
 			return err
@@ -251,7 +251,7 @@ func initSkillsAgentThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the system prompt is the one without skills$`, func() error {
+	step(sc, `^the system prompt is the one without skills$`, func() error {
 		req, err := world().lastRequest()
 		if err != nil {
 			return err
@@ -261,7 +261,7 @@ func initSkillsAgentThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the tool "([^"]+)" is (offered|not offered) to the model$`, func(name, word string) error {
+	step(sc, `^the tool "([^"]+)" is (offered|not offered) to the model$`, func(name, word string) error {
 		req, err := world().lastRequest()
 		if err != nil {
 			return err
@@ -272,7 +272,7 @@ func initSkillsAgentThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the skill call succeeds without asking the user$`, func() error {
+	step(sc, `^the skill call succeeds without asking the user$`, func() error {
 		w := world()
 		f, err := w.skillCall()
 		if err != nil {
@@ -286,7 +286,7 @@ func initSkillsAgentThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the model receives the skill text:$`, func(doc *godog.DocString) error {
+	step(sc, `^the model receives the skill text:$`, func(doc *godog.DocString) error {
 		f, err := world().skillCall()
 		if err != nil {
 			return err
@@ -296,7 +296,7 @@ func initSkillsAgentThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the skill call fails with "([^"]+)" and the parameters "([^"]*)"$`, func(code, params string) error {
+	step(sc, `^the skill call fails with "([^"]+)" and the parameters "([^"]*)"$`, func(code, params string) error {
 		f, err := world().skillCall()
 		if err != nil {
 			return err
@@ -312,7 +312,7 @@ func initSkillsAgentThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the journal records the call of "([^"]+)" with the arguments "(.*)" decided "([^"]+)"$`, func(tool, args, decision string) error {
+	step(sc, `^the journal records the call of "([^"]+)" with the arguments "(.*)" decided "([^"]+)"$`, func(tool, args, decision string) error {
 		// The journal keeps the digest of the arguments, never their
 		// content (ADR 0025).
 		want, err := argsDigest(args)
@@ -326,7 +326,7 @@ func initSkillsAgentThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return fmt.Errorf("no journal entry %s %s %s in %+v", tool, args, decision, world().agent.journal.Entries())
 	})
-	sc.Step(`^the first provider request has the line "([^"]*)" in its system prompt$`, func(line string) error {
+	step(sc, `^the first provider request has the line "([^"]*)" in its system prompt$`, func(line string) error {
 		reqs := providers.transport.received()
 		if len(reqs) == 0 {
 			return errors.New("no request reached the provider")
@@ -336,7 +336,7 @@ func initSkillsAgentThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the first provider request declares the tool "([^"]+)"$`, func(name string) error {
+	step(sc, `^the first provider request declares the tool "([^"]+)"$`, func(name string) error {
 		reqs := providers.transport.received()
 		if len(reqs) == 0 || !slices.Contains(reqs[0].toolNames(), name) {
 			return fmt.Errorf("tools declared: %v", func() []string {
@@ -348,7 +348,7 @@ func initSkillsAgentThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the second provider request returns "([^"]*)" for the call "([^"]+)"$`, func(text, id string) error {
+	step(sc, `^the second provider request returns "([^"]*)" for the call "([^"]+)"$`, func(text, id string) error {
 		reqs := providers.transport.received()
 		if len(reqs) != 2 {
 			return fmt.Errorf("%d provider requests, want 2 (outcome: %w)", len(reqs), world().agent.outcome)

@@ -76,20 +76,20 @@ func journalWarnings(e ports.JournalEntry) ([]string, error) {
 
 func initEmailSent(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 	// The account's mailboxes and settings.
-	sc.Step(`^the account "([^"]+)" has the mailboxes (.+)$`, func(id, names string) error {
+	step(sc, `^the account "([^"]+)" has the mailboxes (.+)$`, func(id, names string) error {
 		return world().createMailboxes(id, quotedList(names))
 	})
-	sc.Step(`^the IMAP server marks "([^"]+)" as its (Sent|Archive) mailbox$`, func(name, use string) error {
+	step(sc, `^the IMAP server marks "([^"]+)" as its (Sent|Archive) mailbox$`, func(name, use string) error {
 		attr := map[string]imap.MailboxAttr{"Sent": imap.MailboxAttrSent, "Archive": imap.MailboxAttrArchive}[use]
 		return world().markSpecialUse(name, attr)
 	})
-	sc.Step(`^the IMAP server does not support special-use mailboxes$`, func() error {
+	step(sc, `^the IMAP server does not support special-use mailboxes$`, func() error {
 		if caps := world().server.folders.caps(); caps.Has(imap.CapSpecialUse) {
 			return errors.New("the IMAP server advertises SPECIAL-USE")
 		}
 		return nil
 	})
-	sc.Step(`^the account "([^"]+)" names its Sent folder "([^"]+)"$`, func(id, name string) error {
+	step(sc, `^the account "([^"]+)" names its Sent folder "([^"]+)"$`, func(id, name string) error {
 		acc, err := world().account(id)
 		if err != nil {
 			return err
@@ -97,7 +97,7 @@ func initEmailSent(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		acc.sent.sentMailbox = &name
 		return nil
 	})
-	sc.Step(`^the account "([^"]+)" says its server saves a copy of the emails it sends$`, func(id string) error {
+	step(sc, `^the account "([^"]+)" says its server saves a copy of the emails it sends$`, func(id string) error {
 		acc, err := world().account(id)
 		if err != nil {
 			return err
@@ -108,13 +108,13 @@ func initEmailSent(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 	})
 
 	// Failures.
-	sc.Step(`^the IMAP server refuses to store messages$`, func() {
+	step(sc, `^the IMAP server refuses to store messages$`, func() {
 		f := &world().server.folders
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.refuse = true
 	})
-	sc.Step(`^the IMAP server of the account "([^"]+)" is unreachable$`, func(id string) error {
+	step(sc, `^the IMAP server of the account "([^"]+)" is unreachable$`, func(id string) error {
 		w := world()
 		acc, err := w.account(id)
 		if err != nil {
@@ -127,10 +127,10 @@ func initEmailSent(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		acc.port = port
 		return nil
 	})
-	sc.Step(`^tool calls time out after (\d+) seconds$`, func(n int) {
+	step(sc, `^tool calls time out after (\d+) seconds$`, func(n int) {
 		world().toolTimeout = time.Duration(n) * time.Second
 	})
-	sc.Step(`^the SMTP server never confirms the messages it receives$`, func() error {
+	step(sc, `^the SMTP server never confirms the messages it receives$`, func() error {
 		w := world()
 		if w.smtp == nil {
 			return errors.New("no SMTP server: configure an account that sends first")
@@ -140,19 +140,19 @@ func initEmailSent(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 	})
 
 	// The IMAP server.
-	sc.Step(`^the mailbox "([^"]+)" of the account "([^"]+)" received one message, marked as read$`, func(name, id string) error {
+	step(sc, `^the mailbox "([^"]+)" of the account "([^"]+)" received one message, marked as read$`, func(name, id string) error {
 		return world().expectSaved(name, id)
 	})
-	sc.Step(`^the saved copy is the sent message plus the header "Bcc: ([^"]+)"$`, func(bcc string) error {
+	step(sc, `^the saved copy is the sent message plus the header "Bcc: ([^"]+)"$`, func(bcc string) error {
 		return world().expectCopyOfSent(bcc)
 	})
-	sc.Step(`^the IMAP server received no message to store$`, func() error {
+	step(sc, `^the IMAP server received no message to store$`, func() error {
 		return world().expectAppends(0)
 	})
-	sc.Step(`^the IMAP server received no other message to store$`, func() error {
+	step(sc, `^the IMAP server received no other message to store$`, func() error {
 		return world().expectAppends(1)
 	})
-	sc.Step(`^the IMAP server was asked to create no mailbox$`, func() error {
+	step(sc, `^the IMAP server was asked to create no mailbox$`, func() error {
 		w := world()
 		if err := w.exchanged(); err != nil {
 			return err
@@ -164,7 +164,7 @@ func initEmailSent(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 	})
 
 	// What the model is told.
-	sc.Step(`^the model is told the email was sent, and its copy "(saved|skipped)"$`, func(status string) error {
+	step(sc, `^the model is told the email was sent, and its copy "(saved|skipped)"$`, func(status string) error {
 		res, err := world().sentCopyResult()
 		if err != nil {
 			return err
@@ -174,11 +174,11 @@ func initEmailSent(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		}
 		return sameValue("sentCopy", res.SentCopy, status)
 	})
-	sc.Step(`^the model is told the email was sent, and its copy "failed", with a reason$`, func() error {
+	step(sc, `^the model is told the email was sent, and its copy "failed", with a reason$`, func() error {
 		_, err := world().failedCopy()
 		return err
 	})
-	sc.Step(`^the model is told the email was sent, and its copy "failed", with a reason naming the folder "([^"]+)"$`, func(name string) error {
+	step(sc, `^the model is told the email was sent, and its copy "failed", with a reason naming the folder "([^"]+)"$`, func(name string) error {
 		reason, err := world().failedCopy()
 		if err != nil {
 			return err
@@ -189,7 +189,7 @@ func initEmailSent(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the call to "([^"]+)" fails because its outcome is unknown$`, func(tool string) error {
+	step(sc, `^the call to "([^"]+)" fails because its outcome is unknown$`, func(tool string) error {
 		w := world()
 		if err := w.expectStatus(tool, command.StatusFailed); err != nil {
 			return err
@@ -205,13 +205,13 @@ func initEmailSent(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 	})
 
 	// The journal.
-	sc.Step(`^the journal records "([^"]+)" with the outcome "([^"]+)" and no warning$`, func(tool, outcome string) error {
+	step(sc, `^the journal records "([^"]+)" with the outcome "([^"]+)" and no warning$`, func(tool, outcome string) error {
 		return world().expectWarnings(tool, ports.Outcome(outcome), nil)
 	})
-	sc.Step(`^the journal records "([^"]+)" with the outcome "([^"]+)" and the warning "([^"]+)"$`, func(tool, outcome, code string) error {
+	step(sc, `^the journal records "([^"]+)" with the outcome "([^"]+)" and the warning "([^"]+)"$`, func(tool, outcome, code string) error {
 		return world().expectWarnings(tool, ports.Outcome(outcome), []string{code})
 	})
-	sc.Step(`^the journal entry of "([^"]+)" holds a digest of its arguments, naming none of (.+)$`, func(tool, values string) error {
+	step(sc, `^the journal entry of "([^"]+)" holds a digest of its arguments, naming none of (.+)$`, func(tool, values string) error {
 		return world().expectDigest(tool, quotedList(values))
 	})
 }

@@ -45,7 +45,7 @@ func initProviderModels(sc *godog.ScenarioContext) {
 		_ = os.RemoveAll(w.dir)
 		return ctx, nil
 	})
-	sc.Step(`^an Ollama server offering "([^"]+)" and the embedding model "([^"]+)"$`, func(chat, embedder string) error {
+	step(sc, `^an Ollama server offering "([^"]+)" and the embedding model "([^"]+)"$`, func(chat, embedder string) error {
 		tags := fmt.Sprintf(`{"models":[{"name":%q,"capabilities":["completion","tools"]},{"name":%q,"capabilities":["embedding"]}]}`, chat, embedder)
 		w.ollama = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/api/tags" {
@@ -67,10 +67,10 @@ func initProviderModels(sc *godog.ScenarioContext) {
 		w.service = wails.WithModelLister(wails.NewSettingsService(w.store, w.secrets, nil, nil), w.models)
 		return nil
 	})
-	sc.Step(`^the Ollama server is stopped$`, func() {
+	step(sc, `^the Ollama server is stopped$`, func() {
 		w.ollama.Close()
 	})
-	sc.Step(`^an Anthropic key is saved and no default model is set$`, func() error {
+	step(sc, `^an Anthropic key is saved and no default model is set$`, func() error {
 		if err := w.service.SaveProviderKey(context.Background(), "anthropic", "sk-ant-api03-abcdefgh7f3a"); err != nil {
 			return err
 		}
@@ -79,32 +79,32 @@ func initProviderModels(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the settings list the models of "([^"]+)"$`, func(id string) {
+	step(sc, `^the settings list the models of "([^"]+)"$`, func(id string) {
 		w.listed, w.failure = w.service.ProviderModels(context.Background(), id)
 	})
-	sc.Step(`^the models listed are "([^"]+)"$`, func(want string) error {
+	step(sc, `^the models listed are "([^"]+)"$`, func(want string) error {
 		if w.failure != nil || !slices.Equal(w.listed, strings.Split(want, ", ")) {
 			return fmt.Errorf("listed %v, %w", w.listed, w.failure)
 		}
 		return nil
 	})
-	sc.Step(`^the listing fails with the error code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the listing fails with the error code "([^"]+)"$`, func(code string) error {
 		if got := wails.Classify(w.failure); got == nil || string(got.Code) != code {
 			return fmt.Errorf("failure %w", w.failure)
 		}
 		return nil
 	})
-	sc.Step(`^the user picks "([^"]+)" for "([^"]+)"$`, func(model, id string) error {
+	step(sc, `^the user picks "([^"]+)" for "([^"]+)"$`, func(model, id string) error {
 		return w.service.SaveProviderModels(id, []string{model})
 	})
-	sc.Step(`^a new conversation uses "([^"]+)" with "([^"]+)"$`, func(provider, model string) error {
+	step(sc, `^a new conversation uses "([^"]+)" with "([^"]+)"$`, func(provider, model string) error {
 		def, ok := w.models.Default()
 		if !ok || def.Provider != provider || def.Model != model {
 			return fmt.Errorf("default %+v %v", def, ok)
 		}
 		return nil
 	})
-	sc.Step(`^the settings show the default model "([^"]+)"$`, func(want string) error {
+	step(sc, `^the settings show the default model "([^"]+)"$`, func(want string) error {
 		if got := w.service.Get(context.Background()).DefaultModel; got != want {
 			return fmt.Errorf("default model %q", got)
 		}

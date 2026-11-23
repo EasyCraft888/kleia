@@ -135,60 +135,60 @@ func initSkillsStore(sc *godog.ScenarioContext) {
 }
 
 func initSkillsStoreWhen(sc *godog.ScenarioContext, world func() *skillsWorld) {
-	sc.Step(`^the user creates the skill:$`, func(doc *godog.DocString) {
+	step(sc, `^the user creates the skill:$`, func(doc *godog.DocString) {
 		world().create([]ports.SkillFile{{Path: "SKILL.md", Content: []byte(doc.Content + "\n")}})
 	})
-	sc.Step(`^the user creates the skill "([^"]+)" with the files:$`, func(name string, table *godog.Table) {
+	step(sc, `^the user creates the skill "([^"]+)" with the files:$`, func(name string, table *godog.Table) {
 		files := append([]ports.SkillFile{{Path: "SKILL.md", Content: []byte(manifest(name))}}, tableFiles(table)...)
 		world().create(files)
 	})
-	sc.Step(`^the user creates a skill from the files:$`, func(table *godog.Table) {
+	step(sc, `^the user creates a skill from the files:$`, func(table *godog.Table) {
 		world().create(tableFiles(table))
 	})
-	sc.Step(`^the user creates the skill "([^"]+)" with instructions of (\d+) characters$`, func(name string, n int) {
+	step(sc, `^the user creates the skill "([^"]+)" with instructions of (\d+) characters$`, func(name string, n int) {
 		body := "---\nname: " + name + "\ndescription: Big.\n---\n" + strings.Repeat("x", n) + "\n"
 		world().create([]ports.SkillFile{{Path: "SKILL.md", Content: []byte(body)}})
 	})
-	sc.Step(`^the user created the skill "([^"]+)"$`, func(name string) error {
+	step(sc, `^the user created the skill "([^"]+)"$`, func(name string) error {
 		w := world()
 		w.create([]ports.SkillFile{{Path: "SKILL.md", Content: []byte(manifest(name))}})
 		return w.err
 	})
-	sc.Step(`^the user (enables|disables) the skill "([^"]+)"$`, func(verb, name string) {
+	step(sc, `^the user (enables|disables) the skill "([^"]+)"$`, func(verb, name string) {
 		w := world()
 		w.err = w.store.SetEnabled(context.Background(), name, verb == "enables")
 	})
-	sc.Step(`^Kleia restarts$`, func() { world().restart() })
-	sc.Step(`^the user copies by hand the skill folder "([^"]+)" with:$`, func(name string, doc *godog.DocString) error {
+	step(sc, `^Kleia restarts$`, func() { world().restart() })
+	step(sc, `^the user copies by hand the skill folder "([^"]+)" with:$`, func(name string, doc *godog.DocString) error {
 		dir := filepath.Join(world().dir(), name)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
 		return os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(doc.Content+"\n"), 0o600)
 	})
-	sc.Step(`^the user replaces the skill "([^"]+)" with:$`, func(name string, doc *godog.DocString) {
+	step(sc, `^the user replaces the skill "([^"]+)" with:$`, func(name string, doc *godog.DocString) {
 		w := world()
 		_, w.err = w.store.Update(context.Background(), name, []ports.SkillFile{{Path: "SKILL.md", Content: []byte(doc.Content + "\n")}})
 	})
-	sc.Step(`^the user deletes the skill "([^"]+)"$`, func(name string) {
+	step(sc, `^the user deletes the skill "([^"]+)"$`, func(name string) {
 		w := world()
 		w.err = w.store.Delete(context.Background(), name)
 	})
 }
 
 func initSkillsStoreThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
-	sc.Step(`^the skill store succeeds$`, func() error { return world().err })
-	sc.Step(`^the skill store refuses with "([^"]*)" and the parameters "([^"]*)"$`, func(code, params string) error {
+	step(sc, `^the skill store succeeds$`, func() error { return world().err })
+	step(sc, `^the skill store refuses with "([^"]*)" and the parameters "([^"]*)"$`, func(code, params string) error {
 		return codeIs(world().err, code, params)
 	})
-	sc.Step(`^the skills are:$`, func(table *godog.Table) error {
+	step(sc, `^the skills are:$`, func(table *godog.Table) error {
 		list, err := world().store.List(context.Background())
 		if err != nil {
 			return err
 		}
 		return skillsMatch(list, table)
 	})
-	sc.Step(`^the skill file "([^"]+)" starts with "([^"]*)"$`, func(path, prefix string) error {
+	step(sc, `^the skill file "([^"]+)" starts with "([^"]*)"$`, func(path, prefix string) error {
 		b, err := os.ReadFile(filepath.Join(world().dir(), filepath.FromSlash(path)))
 		if err != nil {
 			return err
@@ -198,7 +198,7 @@ func initSkillsStoreThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the skill file "([^"]+)" does not contain "([^"]*)"$`, func(path, text string) error {
+	step(sc, `^the skill file "([^"]+)" does not contain "([^"]*)"$`, func(path, text string) error {
 		b, err := os.ReadFile(filepath.Join(world().dir(), filepath.FromSlash(path)))
 		if err != nil {
 			return err
@@ -208,7 +208,7 @@ func initSkillsStoreThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the skill "([^"]+)" has the resources "([^"]*)"$`, func(name, paths string) error {
+	step(sc, `^the skill "([^"]+)" has the resources "([^"]*)"$`, func(name, paths string) error {
 		s, err := world().store.Get(context.Background(), name)
 		if err != nil {
 			return err
@@ -218,7 +218,7 @@ func initSkillsStoreThen(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the skills folder holds no skill$`, func() error {
+	step(sc, `^the skills folder holds no skill$`, func() error {
 		entries, err := os.ReadDir(world().dir())
 		if errors.Is(err, os.ErrNotExist) {
 			return nil

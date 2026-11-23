@@ -90,7 +90,7 @@ func (w *capWorld) load(ctx context.Context) error {
 	}
 	w.settings = s
 	w.catalog = catalog.New(func() ports.Settings { return w.settings }, fakeSecrets{})
-	store, err := sqlite.Open(ctx, ":memory:")
+	store, err := openStore(ctx, ":memory:")
 	if err != nil {
 		return err
 	}
@@ -296,26 +296,26 @@ func initCapabilities(sc *godog.ScenarioContext) {
 		return ctx, err
 	})
 
-	sc.Step(`^the provider "([^"]+)" of kind "([^"]+)" offers the model "([^"]+)"$`, func(id, kind, model string) {
+	step(sc, `^the provider "([^"]+)" of kind "([^"]+)" offers the model "([^"]+)"$`, func(id, kind, model string) {
 		w.provider, w.pkind, w.models = id, kind, []string{model}
 	})
-	sc.Step(`^the (LM Studio|Ollama|OpenRouter|OpenAI) server offers the model "([^"]+)"$`, func(server, model string) error {
+	step(sc, `^the (LM Studio|Ollama|OpenRouter|OpenAI) server offers the model "([^"]+)"$`, func(server, model string) error {
 		return w.offer(server, model)
 	})
-	sc.Step(`^the (LM Studio|Ollama|OpenRouter|OpenAI) server offers the models "([^"]+)" and "([^"]+)"$`,
+	step(sc, `^the (LM Studio|Ollama|OpenRouter|OpenAI) server offers the models "([^"]+)" and "([^"]+)"$`,
 		func(server, a, b string) error { return w.offer(server, a, b) })
-	sc.Step(`^the settings file declares for that provider native_attachments: (.*)$`, func(value string) {
+	step(sc, `^the settings file declares for that provider native_attachments: (.*)$`, func(value string) {
 		w.native = value
 	})
 
-	sc.Step(`^the interface lists the models$`, func(ctx context.Context) error {
+	step(sc, `^the interface lists the models$`, func(ctx context.Context) error {
 		if err := w.load(ctx); err != nil {
 			return err
 		}
 		w.listed = wails.NewModelService(w.manager, w.catalog, nil, func() ports.Settings { return w.settings }).List(ctx)
 		return nil
 	})
-	sc.Step(`^the model "([^"]+)" reads natively "([^"]*)"$`, func(model, kinds string) error {
+	step(sc, `^the model "([^"]+)" reads natively "([^"]*)"$`, func(model, kinds string) error {
 		e, err := w.entry(model)
 		if err != nil {
 			return err
@@ -325,7 +325,7 @@ func initCapabilities(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the model "([^"]+)" takes images up to (\d+) bytes, (\d+) per request$`, func(model string, size int64, count int) error {
+	step(sc, `^the model "([^"]+)" takes images up to (\d+) bytes, (\d+) per request$`, func(model string, size int64, count int) error {
 		e, err := w.entry(model)
 		if err != nil {
 			return err
@@ -335,7 +335,7 @@ func initCapabilities(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the model "([^"]+)" has no known image limits$`, func(model string) error {
+	step(sc, `^the model "([^"]+)" has no known image limits$`, func(model string) error {
 		e, err := w.entry(model)
 		if err != nil {
 			return err
@@ -345,7 +345,7 @@ func initCapabilities(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the settings file is refused with a native_attachments problem naming the kind "([^"]+)"$`, func(kind string) error {
+	step(sc, `^the settings file is refused with a native_attachments problem naming the kind "([^"]+)"$`, func(kind string) error {
 		_, problems := yamlconfig.Parse([]byte(w.yaml()))
 		for _, p := range problems {
 			if strings.Contains(p, "native_attachments") && strings.Contains(p, `"`+kind+`"`) {
@@ -355,7 +355,7 @@ func initCapabilities(sc *godog.ScenarioContext) {
 		return fmt.Errorf("problems %v", problems)
 	})
 
-	sc.Step(`^the user sends "([^"]*)" with (an inline image|an image attachment) "([^"]+)" to that model$`,
+	step(sc, `^the user sends "([^"]*)" with (an inline image|an image attachment) "([^"]+)" to that model$`,
 		func(ctx context.Context, text, kind, name string) error {
 			if err := w.load(ctx); err != nil {
 				return err
@@ -378,22 +378,22 @@ func initCapabilities(sc *godog.ScenarioContext) {
 			w.err = a.Send(ctx, w.conv, text, part)
 			return nil
 		})
-	sc.Step(`^the message is refused with the code "([^"]+)" and the parameters:$`, func(code string, table *godog.Table) error {
+	step(sc, `^the message is refused with the code "([^"]+)" and the parameters:$`, func(code string, table *godog.Table) error {
 		return coded(w.err, code, table)
 	})
-	sc.Step(`^the model received no request$`, func() error {
+	step(sc, `^the model received no request$`, func() error {
 		if n := len(w.requests); n != 0 {
 			return fmt.Errorf("the model received %d requests", n)
 		}
 		return nil
 	})
-	sc.Step(`^the conversation holds no message$`, func() error {
+	step(sc, `^the conversation holds no message$`, func() error {
 		if n := len(w.conv.Messages); n != 0 {
 			return fmt.Errorf("the conversation holds %d messages", n)
 		}
 		return nil
 	})
-	sc.Step(`^the request sent to the model holds the image$`, func() error {
+	step(sc, `^the request sent to the model holds the image$`, func() error {
 		if w.err != nil {
 			return w.err
 		}
@@ -402,13 +402,13 @@ func initCapabilities(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the request sent to the model holds no image$`, func() error {
+	step(sc, `^the request sent to the model holds no image$`, func() error {
 		if ok, err := w.requestHolds("image_url", ""); err != nil || ok {
 			return fmt.Errorf("an image in the request (%w)", err)
 		}
 		return nil
 	})
-	sc.Step(`^the request sent to the model holds the text "([^"]+)"$`, func(text string) error {
+	step(sc, `^the request sent to the model holds the text "([^"]+)"$`, func(text string) error {
 		if ok, err := w.requestHolds("text", text); err != nil || !ok {
 			req, _ := w.lastRequest()
 			return fmt.Errorf("no text %q in the request %v (%w)", text, userParts(req), err)
@@ -416,7 +416,7 @@ func initCapabilities(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^the conversation "([^"]+)" with "([^"]+)" holds the image attachment "([^"]+)" and an inline image$`,
+	step(sc, `^the conversation "([^"]+)" with "([^"]+)" holds the image attachment "([^"]+)" and an inline image$`,
 		func(ctx context.Context, id, model, name string) error {
 			if err := w.load(ctx); err != nil {
 				return err
@@ -432,10 +432,10 @@ func initCapabilities(sc *godog.ScenarioContext) {
 				},
 			})
 		})
-	sc.Step(`^the user switches the conversation "([^"]+)" to "([^"]+)"$`, func(ctx context.Context, id, model string) error {
+	step(sc, `^the user switches the conversation "([^"]+)" to "([^"]+)"$`, func(ctx context.Context, id, model string) error {
 		return w.manager.SetModel(ctx, ports.ConversationID(id), session.Model{Provider: w.provider, Model: model})
 	})
-	sc.Step(`^the user is told with the code "([^"]+)" and the parameters:$`, func(code string, table *godog.Table) error {
+	step(sc, `^the user is told with the code "([^"]+)" and the parameters:$`, func(code string, table *godog.Table) error {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		if len(w.notices) == 0 || string(w.notices[0].Code) != code {
@@ -443,7 +443,7 @@ func initCapabilities(sc *godog.ScenarioContext) {
 		}
 		return sameParams(w.notices[0].Params, table)
 	})
-	sc.Step(`^the user was told (\d+) times?$`, func(n int) error {
+	step(sc, `^the user was told (\d+) times?$`, func(n int) error {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		if len(w.notices) != n {
@@ -451,14 +451,14 @@ func initCapabilities(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the user sends "([^"]*)" in the conversation "([^"]+)"$`, func(ctx context.Context, text, id string) error {
+	step(sc, `^the user sends "([^"]*)" in the conversation "([^"]+)"$`, func(ctx context.Context, text, id string) error {
 		done, err := w.manager.Start(ctx, ports.ConversationID(id), text)
 		if err != nil {
 			return err
 		}
 		return w.wait(done)
 	})
-	sc.Step(`^the conversation "([^"]+)" still holds the image attachment "([^"]+)" and the inline image$`,
+	step(sc, `^the conversation "([^"]+)" still holds the image attachment "([^"]+)" and the inline image$`,
 		func(ctx context.Context, id, name string) error {
 			conv, err := w.store.Load(ctx, ports.ConversationID(id))
 			if err != nil {

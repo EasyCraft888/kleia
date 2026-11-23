@@ -79,7 +79,7 @@ func initTargets(sc *godog.ScenarioContext) {
 		return tgw, nil
 	}
 
-	sc.Step(`^a llama\.cpp archive is pinned, with its SHA-256, for exactly:$`, func(table *godog.Table) error {
+	step(sc, `^a llama\.cpp archive is pinned, with its SHA-256, for exactly:$`, func(table *godog.Table) error {
 		var want, got []string
 		for _, row := range table.Rows {
 			want = append(want, row.Cells[0].Value)
@@ -101,17 +101,17 @@ func initTargets(sc *godog.ScenarioContext) {
 		_, err := goRun(ctx, nil, "run", "./tools/fetchllama", "-goos", goos, "-goarch", goarch)
 		return err
 	}
-	sc.Step(`^the payload of "([^"]+)" is fetched$`, func(ctx context.Context, target string) error {
+	step(sc, `^the payload of "([^"]+)" is fetched$`, func(ctx context.Context, target string) error {
 		goos, goarch, err := splitTarget(target)
 		if err != nil {
 			return err
 		}
 		return fetch(ctx, goos, goarch)
 	})
-	sc.Step(`^the payload of this system is fetched$`, func(ctx context.Context) error {
+	step(sc, `^the payload of this system is fetched$`, func(ctx context.Context) error {
 		return fetch(ctx, runtime.GOOS, runtime.GOARCH)
 	})
-	sc.Step(`^llamacheck is built for "([^"]+)"$`, func(ctx context.Context, target string) error {
+	step(sc, `^llamacheck is built for "([^"]+)"$`, func(ctx context.Context, target string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -128,7 +128,7 @@ func initTargets(sc *godog.ScenarioContext) {
 			"build", "-o", w.exe, "./cmd/llamacheck")
 		return nil
 	})
-	sc.Step(`^the build succeeds$`, func() error {
+	step(sc, `^the build succeeds$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -141,7 +141,7 @@ func initTargets(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the executable embeds the payload of "([^"]+)" and no other$`, func(ctx context.Context, target string) error {
+	step(sc, `^the executable embeds the payload of "([^"]+)" and no other$`, func(ctx context.Context, target string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -158,7 +158,7 @@ func initTargets(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^llamacheck runs with the pinned model$`, func(ctx context.Context) error {
+	step(sc, `^llamacheck runs with the pinned model$`, func(ctx context.Context) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -170,7 +170,7 @@ func initTargets(sc *godog.ScenarioContext) {
 		w.output, w.err = goRun(ctx, nil, "run", "./cmd/llamacheck", "-models", filepath.Join(cache, "kleia", "models"))
 		return nil
 	})
-	sc.Step(`^it reports (\d+) sentences embedded, in (\d+) dimensions$`, func(n, dims int) error {
+	step(sc, `^it reports (\d+) sentences embedded, in (\d+) dimensions$`, func(n, dims int) error {
 		w, err := world()
 		if err != nil {
 			return err

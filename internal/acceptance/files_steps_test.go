@@ -179,22 +179,22 @@ func initFiles(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	sc.Step(`^the user allowed the folder "Documents"$`, func() {
+	step(sc, `^the user allowed the folder "Documents"$`, func() {
 		w.settings.AllowedFolders = []string{w.docs}
 	})
-	sc.Step(`^the user removes every allowed folder$`, func() {
+	step(sc, `^the user removes every allowed folder$`, func() {
 		w.settings.AllowedFolders = nil
 	})
-	sc.Step(`^"Documents" contains the file "([^"]+)" with "([^"]*)"$`, func(rel, content string) error {
+	step(sc, `^"Documents" contains the file "([^"]+)" with "([^"]*)"$`, func(rel, content string) error {
 		return writeFile(filepath.Join(w.docs, rel), content)
 	})
-	sc.Step(`^"Documents" contains the downloaded file "(Downloads/[^"]+)" with "([^"]*)"$`, func(rel, content string) error {
+	step(sc, `^"Documents" contains the downloaded file "(Downloads/[^"]+)" with "([^"]*)"$`, func(rel, content string) error {
 		return writeFile(filepath.Join(w.docs, rel), content)
 	})
-	sc.Step(`^a file "([^"]+)" outside the allowed folders$`, func(name string) error {
+	step(sc, `^a file "([^"]+)" outside the allowed folders$`, func(name string) error {
 		return writeFile(filepath.Join(w.outside, name), "secret")
 	})
-	sc.Step(`^the application's folders lie inside "Documents", with a configuration mentioning "([^"]+)"$`,
+	step(sc, `^the application's folders lie inside "Documents", with a configuration mentioning "([^"]+)"$`,
 		func(word string) error {
 			w.app = appdirs.In(filepath.Join(w.docs, appdirs.Name))
 			if err := writeFile(w.app.ConfigFile(), "# "+word+" limit\n"); err != nil {
@@ -202,29 +202,29 @@ func initFiles(sc *godog.ScenarioContext) {
 			}
 			return writeFile(filepath.Join(w.app.Journal, "journal.log"), word)
 		})
-	sc.Step(`^"Documents" contains a link "([^"]+)" to a folder outside the allowed folders holding a "([^"]+)" that mentions "([^"]+)"$`,
+	step(sc, `^"Documents" contains a link "([^"]+)" to a folder outside the allowed folders holding a "([^"]+)" that mentions "([^"]+)"$`,
 		func(link, name, word string) error {
 			if err := writeFile(filepath.Join(w.outside, name), word); err != nil {
 				return err
 			}
 			return symlink(w.outside, filepath.Join(w.docs, link))
 		})
-	sc.Step(`^"Documents" contains a link "([^"]+)" to the file outside the allowed folders$`, func(link string) error {
+	step(sc, `^"Documents" contains a link "([^"]+)" to the file outside the allowed folders$`, func(link string) error {
 		return symlink(filepath.Join(w.outside, "secret.txt"), filepath.Join(w.docs, link))
 	})
 
-	sc.Step(`^the model searches the files named "([^"]+)"$`, func(name string) error {
+	step(sc, `^the model searches the files named "([^"]+)"$`, func(name string) error {
 		return w.call(files.SearchName, map[string]any{"name": name})
 	})
-	sc.Step(`^the model searches the files containing "([^"]+)"$`, func(text string) error {
+	step(sc, `^the model searches the files containing "([^"]+)"$`, func(text string) error {
 		return w.call(files.SearchName, map[string]any{"content": text})
 	})
-	sc.Step(`^the model reads "([^"]+)"$`, func(path string) error {
+	step(sc, `^the model reads "([^"]+)"$`, func(path string) error {
 		path = strings.ReplaceAll(path, "{outside}", w.outside)
 		return w.call(files.ReadName, map[string]any{"path": path})
 	})
 
-	sc.Step(`^the model receives the match "([^"]+)"$`, func(rel string) error {
+	step(sc, `^the model receives the match "([^"]+)"$`, func(rel string) error {
 		text, err := w.success()
 		if err != nil {
 			return err
@@ -234,7 +234,7 @@ func initFiles(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the model does not receive the match "([^"]+)"$`, func(rel string) error {
+	step(sc, `^the model does not receive the match "([^"]+)"$`, func(rel string) error {
 		text, err := w.success()
 		if err != nil {
 			return err
@@ -244,7 +244,7 @@ func initFiles(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the model receives the match "([^"]+)" at line (\d+) with "([^"]+)"$`, func(rel string, line int, snippet string) error {
+	step(sc, `^the model receives the match "([^"]+)" at line (\d+) with "([^"]+)"$`, func(rel string, line int, snippet string) error {
 		text, err := w.success()
 		if err != nil {
 			return err
@@ -255,7 +255,7 @@ func initFiles(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^no match comes from the application's folders$`, func() error {
+	step(sc, `^no match comes from the application's folders$`, func() error {
 		text, err := w.success()
 		if err != nil {
 			return err
@@ -265,7 +265,7 @@ func initFiles(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^no match comes from outside the allowed folders$`, func() error {
+	step(sc, `^no match comes from outside the allowed folders$`, func() error {
 		text, err := w.success()
 		if err != nil {
 			return err
@@ -275,7 +275,7 @@ func initFiles(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the model receives the content "([^"]*)"$`, func(want string) error {
+	step(sc, `^the model receives the content "([^"]*)"$`, func(want string) error {
 		text, err := w.success()
 		if err != nil {
 			return err
@@ -285,7 +285,7 @@ func initFiles(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the call to "([^"]+)" fails because "([^"]+)"$`, func(name, reason string) error {
+	step(sc, `^the call to "([^"]+)" fails because "([^"]+)"$`, func(name, reason string) error {
 		f, err := w.finishedCall(name)
 		if err != nil {
 			return err
@@ -304,13 +304,13 @@ func initFiles(sc *godog.ScenarioContext) {
 	})
 	initFileWrites(sc, func() *filesWorld { return w })
 	initFilesView(sc, func() *filesWorld { return w })
-	sc.Step(`^the conversation (stays untainted|becomes tainted)$`, func(state string) error {
+	step(sc, `^the conversation (stays untainted|becomes tainted)$`, func(state string) error {
 		if w.conv.Contaminated != (state == "becomes tainted") {
 			return fmt.Errorf("contaminated: %v", w.conv.Contaminated)
 		}
 		return nil
 	})
-	sc.Step(`^the result of "([^"]+)" is external in the history$`, func(name string) error {
+	step(sc, `^the result of "([^"]+)" is external in the history$`, func(name string) error {
 		for i, m := range w.conv.Messages {
 			for _, p := range m.Parts {
 				call, ok := p.(ports.ToolCallPart)
@@ -352,31 +352,31 @@ func initFileWrites(sc *godog.ScenarioContext, world func() *filesWorld) {
 	outside := func(path string) string {
 		return strings.ReplaceAll(path, "{outside}", world().outside)
 	}
-	sc.Step(`^"Documents" contains the empty folder "([^"]+)"$`, func(rel string) error {
+	step(sc, `^"Documents" contains the empty folder "([^"]+)"$`, func(rel string) error {
 		return os.MkdirAll(filepath.Join(world().docs, rel), 0o700)
 	})
-	sc.Step(`^the user refuses every validation$`, func() {
+	step(sc, `^the user refuses every validation$`, func() {
 		world().refuse = true
 	})
-	sc.Step(`^the user set "([^"]+)" to "([^"]+)"$`, func(pattern, level string) {
+	step(sc, `^the user set "([^"]+)" to "([^"]+)"$`, func(pattern, level string) {
 		w := world()
 		w.rules = append(w.rules, ports.PermissionRule{Pattern: pattern, Level: ports.PermissionLevel(level)})
 	})
-	sc.Step(`^the conversation already contains external content$`, func() {
+	step(sc, `^the conversation already contains external content$`, func() {
 		world().tainted = true
 	})
 
-	sc.Step(`^the model (creates|overwrites) the file "([^"]+)" with "([^"]*)"$`, func(verb, path, content string) error {
+	step(sc, `^the model (creates|overwrites) the file "([^"]+)" with "([^"]*)"$`, func(verb, path, content string) error {
 		args := map[string]any{"path": outside(path), "content": content}
 		if verb == "overwrites" {
 			args["overwrite"] = true
 		}
 		return world().call(files.CreateName, args)
 	})
-	sc.Step(`^the model moves "([^"]+)" to "([^"]+)"$`, func(from, to string) error {
+	step(sc, `^the model moves "([^"]+)" to "([^"]+)"$`, func(from, to string) error {
 		return world().call(files.MoveName, map[string]any{"from": outside(from), "to": outside(to)})
 	})
-	sc.Step(`^the model deletes ("[^"]+"(?: and "[^"]+")*)$`, func(list string) error {
+	step(sc, `^the model deletes ("[^"]+"(?: and "[^"]+")*)$`, func(list string) error {
 		var paths []string
 		for _, p := range quotedList(list) {
 			paths = append(paths, outside(p))
@@ -384,7 +384,7 @@ func initFileWrites(sc *godog.ScenarioContext, world func() *filesWorld) {
 		return world().call(files.DeleteName, map[string]any{"paths": paths})
 	})
 
-	sc.Step(`^the call to "(files\.[^"]+)" (succeeds|is rejected)$`, func(name, outcome string) error {
+	step(sc, `^the call to "(files\.[^"]+)" (succeeds|is rejected)$`, func(name, outcome string) error {
 		f, err := world().finishedCall(name)
 		if err != nil {
 			return err
@@ -398,7 +398,7 @@ func initFileWrites(sc *godog.ScenarioContext, world func() *filesWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the file "([^"]+)" in "Documents" reads "([^"]*)"$`, func(rel, want string) error {
+	step(sc, `^the file "([^"]+)" in "Documents" reads "([^"]*)"$`, func(rel, want string) error {
 		data, err := os.ReadFile(filepath.Join(world().docs, rel)) // #nosec G304 -- test fixture
 		if err != nil {
 			return err
@@ -408,13 +408,13 @@ func initFileWrites(sc *godog.ScenarioContext, world func() *filesWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^"Documents" no longer contains "([^"]+)"$`, func(rel string) error {
+	step(sc, `^"Documents" no longer contains "([^"]+)"$`, func(rel string) error {
 		if _, err := os.Lstat(filepath.Join(world().docs, rel)); !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("%s is still there (%w)", rel, err)
 		}
 		return nil
 	})
-	sc.Step(`^the file "secret.txt" outside the allowed folders and the application's configuration are untouched$`, func() error {
+	step(sc, `^the file "secret.txt" outside the allowed folders and the application's configuration are untouched$`, func() error {
 		w := world()
 		if data, err := os.ReadFile(filepath.Join(w.outside, "secret.txt")); err != nil || string(data) != "secret" {
 			return fmt.Errorf("secret.txt: %q, %w", data, err)
@@ -425,13 +425,13 @@ func initFileWrites(sc *godog.ScenarioContext, world func() *filesWorld) {
 		return nil
 	})
 
-	sc.Step(`^the user is not asked to confirm anything$`, func() error {
+	step(sc, `^the user is not asked to confirm anything$`, func() error {
 		if reqs := world().approver.Requests(); len(reqs) > 0 {
 			return fmt.Errorf("the user was asked to confirm %s", reqs[0].Tool)
 		}
 		return nil
 	})
-	sc.Step(`^the user is asked to confirm "([^"]+)" of ("[^"]+"(?: and "[^"]+")*)$`, func(name, list string) error {
+	step(sc, `^the user is asked to confirm "([^"]+)" of ("[^"]+"(?: and "[^"]+")*)$`, func(name, list string) error {
 		req, err := world().request(name, ports.ReasonPolicy)
 		if err != nil {
 			return err
@@ -450,7 +450,7 @@ func initFileWrites(sc *godog.ScenarioContext, world func() *filesWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the user is asked to confirm "([^"]+)" because the conversation contains external content$`, func(name string) error {
+	step(sc, `^the user is asked to confirm "([^"]+)" because the conversation contains external content$`, func(name string) error {
 		_, err := world().request(name, ports.ReasonContaminated)
 		return err
 	})

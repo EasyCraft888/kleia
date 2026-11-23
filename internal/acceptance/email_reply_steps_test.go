@@ -41,24 +41,24 @@ type replyState struct {
 
 func initEmailReply(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 	// The originals.
-	sc.Step(`^the email account "([^"]+)" for "([^"]+)" holds the message "([^"]+)" from "([^"]+)", dated (\S+), with the headers:$`,
+	step(sc, `^the email account "([^"]+)" for "([^"]+)" holds the message "([^"]+)" from "([^"]+)", dated (\S+), with the headers:$`,
 		func(id, username, subject, from, date string, table *godog.Table) error {
 			return world().holdOriginal(id, username, subject, from, date, table)
 		})
-	sc.Step(`^the message "([^"]+)" of the account "([^"]+)" is deleted from the server before the model replies$`, func(subject, id string) {
+	step(sc, `^the message "([^"]+)" of the account "([^"]+)" is deleted from the server before the model replies$`, func(subject, id string) {
 		w := world()
 		w.reply.beforeReply = append(w.reply.beforeReply, func() error { return w.deleteMessage(id, subject) })
 	})
-	sc.Step(`^the message "([^"]+)" of the account "([^"]+)" is deleted from the server while the user approves the reply$`, func(subject, id string) {
+	step(sc, `^the message "([^"]+)" of the account "([^"]+)" is deleted from the server while the user approves the reply$`, func(subject, id string) {
 		w := world()
 		w.reply.atApproval = append(w.reply.atApproval, func() error { return w.deleteMessage(id, subject) })
 	})
 
 	// What the user answers.
-	sc.Step(`^the user approves the reply after changing "([^"]+)" to "([^"]+)"$`, func(path, value string) {
+	step(sc, `^the user approves the reply after changing "([^"]+)" to "([^"]+)"$`, func(path, value string) {
 		world().reply.revise = func(args map[string]any) error { return setPath(args, path, value) }
 	})
-	sc.Step(`^the user approves the reply after removing "([^"]+)"$`, func(name string) {
+	step(sc, `^the user approves the reply after removing "([^"]+)"$`, func(name string) {
 		world().reply.revise = func(args map[string]any) error {
 			if _, ok := args[name]; !ok {
 				return fmt.Errorf("the proposed arguments have no %q to remove: %v", name, args)
@@ -69,7 +69,7 @@ func initEmailReply(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 	})
 
 	// The approval window.
-	sc.Step(`^the approval for "([^"]+)" shows the subject "([^"]+)"$`, func(tool, subject string) error {
+	step(sc, `^the approval for "([^"]+)" shows the subject "([^"]+)"$`, func(tool, subject string) error {
 		req, err := world().onlyRequestFor(tool)
 		if err != nil {
 			return err
@@ -82,7 +82,7 @@ func initEmailReply(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		}
 		return sameValue("subject shown in the approval", args.Subject, subject)
 	})
-	sc.Step(`^the approval for "([^"]+)" shows a reply to "([^"]+)", about "([^"]+)", sent (\S+)$`, func(tool, from, subject, date string) error {
+	step(sc, `^the approval for "([^"]+)" shows a reply to "([^"]+)", about "([^"]+)", sent (\S+)$`, func(tool, from, subject, date string) error {
 		req, err := world().onlyRequestFor(tool)
 		if err != nil {
 			return err
@@ -95,7 +95,7 @@ func initEmailReply(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 	})
 
 	// Outcomes.
-	sc.Step(`^the call to "([^"]+)" is refused as invalid because the original message is not found$`, func(tool string) error {
+	step(sc, `^the call to "([^"]+)" is refused as invalid because the original message is not found$`, func(tool string) error {
 		w := world()
 		if err := w.expectStatus(tool, command.StatusInvalidArgs); err != nil {
 			return err
@@ -111,12 +111,12 @@ func initEmailReply(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 	})
 
 	// What the model is offered.
-	sc.Step(`^the model was told, in the arguments of "([^"]+)", never to set "([^"]+)"$`, func(tool, name string) error {
+	step(sc, `^the model was told, in the arguments of "([^"]+)", never to set "([^"]+)"$`, func(tool, name string) error {
 		return world().expectReserved(tool, name)
 	})
 
 	// The Sent copy.
-	sc.Step(`^the copy saved in "([^"]+)" has the headers:$`, func(name string, table *godog.Table) error {
+	step(sc, `^the copy saved in "([^"]+)" has the headers:$`, func(name string, table *godog.Table) error {
 		w := world()
 		saved, err := w.savedCopy()
 		if err != nil {

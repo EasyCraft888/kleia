@@ -178,19 +178,19 @@ func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsof
 	})
 
 	// Scenery.
-	sc.Step(`^the email module is switched on in the settings$`, func() error { return w.switchOn() })
-	sc.Step(`^a mail server on loopback TLS, for IMAP and SMTP, with the users:$`, func(table *godog.Table) error {
+	step(sc, `^the email module is switched on in the settings$`, func() error { return w.switchOn() })
+	step(sc, `^a mail server on loopback TLS, for IMAP and SMTP, with the users:$`, func(table *godog.Table) error {
 		return w.startServers(table)
 	})
-	sc.Step(`^the inbox of "([^"]+)" holds the message "([^"]+)"$`, func(username, subject string) error {
+	step(sc, `^the inbox of "([^"]+)" holds the message "([^"]+)"$`, func(username, subject string) error {
 		user, ok := w.users[username]
 		if !ok {
 			return fmt.Errorf("no mail server user %q", username)
 		}
 		return appendTo(user, rawMessage("Bob <bob@work.test>", subject, referenceDate, "Hello Alice.", false), false, referenceDate)
 	})
-	sc.Step(`^the system keychain refuses to store secrets$`, func() { w.keychain.failSet = true })
-	sc.Step(`^the system keychain refuses to delete secrets$`, func() { w.keychain.failDelete = true })
+	step(sc, `^the system keychain refuses to store secrets$`, func() { w.keychain.failSet = true })
+	step(sc, `^the system keychain refuses to delete secrets$`, func() { w.keychain.failDelete = true })
 
 	// Actions, and the same actions as scenery.
 	added := func(id, username, password string) error {
@@ -200,11 +200,11 @@ func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsof
 		}
 		return nil
 	}
-	sc.Step(`^the user added from the settings the account "([^"]+)" for "([^"]+)" with the password "([^"]+)"$`, added)
-	sc.Step(`^the user adds from the settings the account "([^"]*)" for "([^"]+)" with the password "([^"]+)"$`, func(id, username, password string) {
+	step(sc, `^the user added from the settings the account "([^"]+)" for "([^"]+)" with the password "([^"]+)"$`, added)
+	step(sc, `^the user adds from the settings the account "([^"]*)" for "([^"]+)" with the password "([^"]+)"$`, func(id, username, password string) {
 		w.add(id, username, password)
 	})
-	sc.Step(`^the user adds from the settings the accounts:$`, func(table *godog.Table) error {
+	step(sc, `^the user adds from the settings the accounts:$`, func(table *godog.Table) error {
 		rows, err := tableRows(table)
 		if err != nil {
 			return err
@@ -216,23 +216,23 @@ func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsof
 		}
 		return nil
 	})
-	sc.Step(`^the user edits the account "([^"]+)" from the settings, setting its address to "([^"]+)" and leaving the password empty$`, func(id, address string) error {
+	step(sc, `^the user edits the account "([^"]+)" from the settings, setting its address to "([^"]+)" and leaving the password empty$`, func(id, address string) error {
 		return w.edit(id, address)
 	})
-	sc.Step(`^the user removes the account "([^"]+)" from the settings$`, func(id string) {
+	step(sc, `^the user removes the account "([^"]+)" from the settings$`, func(id string) {
 		w.remove(id)
 	})
-	sc.Step(`^the user removed the account "([^"]+)" from the settings$`, func(id string) error {
+	step(sc, `^the user removed the account "([^"]+)" from the settings$`, func(id string) error {
 		w.remove(id)
 		if w.err != nil {
 			return fmt.Errorf("removing %q was refused: %s", id, described(w.err))
 		}
 		return nil
 	})
-	sc.Step(`^the user tests, before saving, the account "([^"]+)" for "([^"]+)" with the password "([^"]+)"$`, func(id, username, password string) error {
+	step(sc, `^the user tests, before saving, the account "([^"]+)" for "([^"]+)" with the password "([^"]+)"$`, func(id, username, password string) error {
 		return w.test(id, username, password)
 	})
-	sc.Step(`^the user opened the inbox$`, func(ctx context.Context) error {
+	step(sc, `^the user opened the inbox$`, func(ctx context.Context) error {
 		page, err := w.openInbox(ctx)
 		if err != nil {
 			return err
@@ -242,13 +242,13 @@ func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsof
 	})
 
 	// The configuration file.
-	sc.Step(`^the configuration file lists the email accounts "([^"]+)" and "([^"]+)" of kind "([^"]+)"$`, func(a, b, kind string) error {
+	step(sc, `^the configuration file lists the email accounts "([^"]+)" and "([^"]+)" of kind "([^"]+)"$`, func(a, b, kind string) error {
 		return w.expectAccounts([]string{a, b}, kind)
 	})
-	sc.Step(`^the configuration file lists the email account "([^"]+)" only$`, func(id string) error {
+	step(sc, `^the configuration file lists the email account "([^"]+)" only$`, func(id string) error {
 		return w.expectAccounts([]string{id}, email.KindIMAPSMTP)
 	})
-	sc.Step(`^the configuration file has no email account "([^"]+)"$`, func(id string) error {
+	step(sc, `^the configuration file has no email account "([^"]+)"$`, func(id string) error {
 		accounts, err := w.savedAccounts()
 		if err != nil {
 			return err
@@ -258,7 +258,7 @@ func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsof
 		}
 		return nil
 	})
-	sc.Step(`^the configuration file holds neither "([^"]+)" nor "([^"]+)"$`, func(a, b string) error {
+	step(sc, `^the configuration file holds neither "([^"]+)" nor "([^"]+)"$`, func(a, b string) error {
 		data, err := os.ReadFile(w.store.Path())
 		if err != nil {
 			return fmt.Errorf("read config.yaml: %w", err)
@@ -270,20 +270,20 @@ func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsof
 		}
 		return nil
 	})
-	sc.Step(`^the configuration file gives the email account "([^"]+)" the address "([^"]+)" and the kind "([^"]+)"$`, func(id, address, kind string) error {
+	step(sc, `^the configuration file gives the email account "([^"]+)" the address "([^"]+)" and the kind "([^"]+)"$`, func(id, address, kind string) error {
 		return w.expectAddress(id, address, kind)
 	})
-	sc.Step(`^the configuration file and the system keychain are as they were before$`, func() error { return w.expectUnchanged() })
+	step(sc, `^the configuration file and the system keychain are as they were before$`, func() error { return w.expectUnchanged() })
 
 	// The keychain.
-	sc.Step(`^the system keychain holds "([^"]+)" under "([^"]+)"$`, func(value, ref string) error {
+	step(sc, `^the system keychain holds "([^"]+)" under "([^"]+)"$`, func(value, ref string) error {
 		got, err := w.keychain.Get(context.Background(), ports.SecretRef(ref))
 		if err != nil || got != value {
 			return fmt.Errorf("the keychain holds %q under %s (%w), expected %q", got, ref, err, value)
 		}
 		return nil
 	})
-	sc.Step(`^the system keychain holds nothing under "([^"]+)"$`, func(prefix string) error {
+	step(sc, `^the system keychain holds nothing under "([^"]+)"$`, func(prefix string) error {
 		for ref := range w.keychain.snapshot() {
 			if strings.HasPrefix(string(ref), prefix) {
 				return fmt.Errorf("the keychain still holds %s", ref)
@@ -293,11 +293,11 @@ func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsof
 	})
 
 	// Refusals.
-	sc.Step(`^the settings refuse the account with the code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the settings refuse the account with the code "([^"]+)"$`, func(code string) error {
 		_, err := w.refusal(code)
 		return err
 	})
-	sc.Step(`^the settings refuse the account with the code "([^"]+)" naming the id "([^"]+)"$`, func(code, id string) error {
+	step(sc, `^the settings refuse the account with the code "([^"]+)" naming the id "([^"]+)"$`, func(code, id string) error {
 		got, err := w.refusal(code)
 		if err != nil {
 			return err
@@ -309,11 +309,11 @@ func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsof
 	})
 
 	// The inbox and the tools.
-	sc.Step(`^the inbox, opened (?:without a restart|again), lists "([^"]+)" from the account "([^"]+)"$`, func(ctx context.Context, subject, id string) error {
+	step(sc, `^the inbox, opened (?:without a restart|again), lists "([^"]+)" from the account "([^"]+)"$`, func(ctx context.Context, subject, id string) error {
 		_, err := w.listedNow(ctx, subject, id)
 		return err
 	})
-	sc.Step(`^the inbox, opened again, lists "([^"]+)" from the account "([^"]+)" under a new reference$`, func(ctx context.Context, subject, id string) error {
+	step(sc, `^the inbox, opened again, lists "([^"]+)" from the account "([^"]+)" under a new reference$`, func(ctx context.Context, subject, id string) error {
 		ref, err := w.listedNow(ctx, subject, id)
 		if err != nil {
 			return err
@@ -327,7 +327,7 @@ func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsof
 		}
 		return nil
 	})
-	sc.Step(`^"([^"]+)" still opens from the earlier listing$`, func(ctx context.Context, subject string) error {
+	step(sc, `^"([^"]+)" still opens from the earlier listing$`, func(ctx context.Context, subject string) error {
 		ref, err := w.earlierRef(subject)
 		if err != nil {
 			return err
@@ -341,7 +341,7 @@ func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsof
 		}
 		return nil
 	})
-	sc.Step(`^opening "([^"]+)" from the earlier listing is refused with "([^"]+)" naming the account "([^"]+)"$`, func(ctx context.Context, subject, code, id string) error {
+	step(sc, `^opening "([^"]+)" from the earlier listing is refused with "([^"]+)" naming the account "([^"]+)"$`, func(ctx context.Context, subject, code, id string) error {
 		ref, err := w.earlierRef(subject)
 		if err != nil {
 			return err
@@ -363,12 +363,12 @@ func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsof
 		}
 		return nil
 	})
-	sc.Step(`^the tool "([^"]+)", given the earlier reference of "([^"]+)", fails with "([^"]+)"$`, func(ctx context.Context, tool, subject, code string) error {
+	step(sc, `^the tool "([^"]+)", given the earlier reference of "([^"]+)", fails with "([^"]+)"$`, func(ctx context.Context, tool, subject, code string) error {
 		return w.expectToolCode(ctx, tool, subject, code)
 	})
 
 	// The connection test.
-	sc.Step(`^the test reports the side "([^"]+)" as succeeded$`, func(side string) error {
+	step(sc, `^the test reports the side "([^"]+)" as succeeded$`, func(side string) error {
 		check, err := w.check(side)
 		if err != nil {
 			return err
@@ -378,7 +378,7 @@ func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsof
 		}
 		return nil
 	})
-	sc.Step(`^the test reports the side "([^"]+)" as failed with "([^"]+)" naming the account "([^"]+)"$`, func(side, code, id string) error {
+	step(sc, `^the test reports the side "([^"]+)" as failed with "([^"]+)" naming the account "([^"]+)"$`, func(side, code, id string) error {
 		check, err := w.check(side)
 		if err != nil {
 			return err
@@ -388,7 +388,7 @@ func initAccounts(sc *godog.ScenarioContext, google func() *googleFake, microsof
 		}
 		return nil
 	})
-	sc.Step(`^the SMTP server authenticated "([^"]+)" and received no MAIL FROM$`, func(username string) error {
+	step(sc, `^the SMTP server authenticated "([^"]+)" and received no MAIL FROM$`, func(username string) error {
 		w.smtp.mu.Lock()
 		defer w.smtp.mu.Unlock()
 		if !slices.Contains(w.smtp.authed, username) {

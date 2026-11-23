@@ -34,14 +34,14 @@ func initTasksView(sc *godog.ScenarioContext, world func() *tasksWorld) {
 		view.tasks, view.err = []todo.Task{t}, err
 	}
 
-	sc.Step(`^the user shows the (open|done|all) tasks in the view$`, func(status string) {
+	step(sc, `^the user shows the (open|done|all) tasks in the view$`, func(status string) {
 		view.tasks, view.err = service().List(status)
 	})
-	sc.Step(`^the user adds the task "([^"]*)" due "([^"]*)" with priority "([^"]*)" in the view$`,
+	step(sc, `^the user adds the task "([^"]*)" due "([^"]*)" with priority "([^"]*)" in the view$`,
 		func(title, due, priority string) {
 			one(service().Add(todo.Draft{Title: title, Due: due, Priority: priority}))
 		})
-	sc.Step(`^the user (ticks|unticks|edits|deletes) the task "([^"]+)" in the view$`, func(action, id string) {
+	step(sc, `^the user (ticks|unticks|edits|deletes) the task "([^"]+)" in the view$`, func(action, id string) {
 		switch action {
 		case "ticks":
 			one(service().SetDone(id, true))
@@ -54,7 +54,7 @@ func initTasksView(sc *godog.ScenarioContext, world func() *tasksWorld) {
 			view.tasks, view.err = nil, service().Delete(id)
 		}
 	})
-	sc.Step(`^the user edits the task "([^"]+)" in the view with:$`, func(id string, table *godog.Table) error {
+	step(sc, `^the user edits the task "([^"]+)" in the view with:$`, func(id string, table *godog.Table) error {
 		var p todo.Patch
 		for _, row := range table.Rows {
 			v := row.Cells[1].Value
@@ -73,7 +73,7 @@ func initTasksView(sc *godog.ScenarioContext, world func() *tasksWorld) {
 		return nil
 	})
 
-	sc.Step(`^the view receives the task ids "([^"]*)"$`, func(ids string) error {
+	step(sc, `^the view receives the task ids "([^"]*)"$`, func(ids string) error {
 		if view.err != nil {
 			return view.err
 		}
@@ -86,7 +86,7 @@ func initTasksView(sc *godog.ScenarioContext, world func() *tasksWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the view receives the task:$`, func(table *godog.Table) error {
+	step(sc, `^the view receives the task:$`, func(table *godog.Table) error {
 		if view.err != nil {
 			return view.err
 		}
@@ -104,7 +104,7 @@ func initTasksView(sc *godog.ScenarioContext, world func() *tasksWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the view is refused with the error code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the view is refused with the error code "([^"]+)"$`, func(code string) error {
 		if view.err == nil {
 			return errors.New("the call was not refused")
 		}
@@ -117,7 +117,7 @@ func initTasksView(sc *godog.ScenarioContext, world func() *tasksWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the interface is notified of (\d+) task changes?$`, func(n int) error {
+	step(sc, `^the interface is notified of (\d+) task changes?$`, func(n int) error {
 		if got := world().changes; got != n {
 			return fmt.Errorf("%d change notifications, want %d", got, n)
 		}

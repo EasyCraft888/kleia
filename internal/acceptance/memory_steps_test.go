@@ -132,7 +132,7 @@ func initMemory(sc *godog.ScenarioContext) {
 	})
 
 	// The clock and the settings.
-	sc.Step(`^Kleia's clock reads "([^"]+)"$`, func(ctx context.Context, at string) error {
+	step(sc, `^Kleia's clock reads "([^"]+)"$`, func(ctx context.Context, at string) error {
 		now, err := time.Parse(time.RFC3339, at)
 		if err != nil {
 			return fmt.Errorf("clock %q: %w", at, err)
@@ -140,11 +140,11 @@ func initMemory(sc *godog.ScenarioContext) {
 		_, err = memWorld(ctx, now)
 		return err
 	})
-	sc.Step(`^the user disabled the memory module in the settings$`, func(ctx context.Context) error {
+	step(sc, `^the user disabled the memory module in the settings$`, func(ctx context.Context) error {
 		err := mem.settings.SaveModuleConfig(ctx, memoryModuleID, json.RawMessage(`{}`), false)
 		return errors.Join(err, mem.applyErr)
 	})
-	sc.Step(`^the conversation is already tainted by external content$`, func() error {
+	step(sc, `^the conversation is already tainted by external content$`, func() error {
 		// A conversation reopened after the model read an email or a web
 		// page: the taint is persisted with it.
 		mem.conv.Contaminated = true
@@ -152,7 +152,7 @@ func initMemory(sc *godog.ScenarioContext) {
 	})
 
 	// The model.
-	sc.Step(`^the model saved the memory "([^"]+)" in an earlier conversation$`, func(ctx context.Context, text string) error {
+	step(sc, `^the model saved the memory "([^"]+)" in an earlier conversation$`, func(ctx context.Context, text string) error {
 		w := mem
 		w.earlier++
 		earlier := &ports.Conversation{ID: ports.ConversationID(fmt.Sprintf("earlier-%d", w.earlier))}
@@ -162,17 +162,17 @@ func initMemory(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the model searches its memory for "([^"]+)" then answers "([^"]+)"$`, func(query, answer string) error {
+	step(sc, `^the model searches its memory for "([^"]+)" then answers "([^"]+)"$`, func(query, answer string) error {
 		w := mem
 		w.llm.Push(w.turn(memorySearchTool, `{"query":`+quote(query)+`}`), llmtest.Text(answer))
 		return nil
 	})
-	sc.Step(`^the model saves the memory "([^"]+)" then answers "([^"]+)"$`, func(text, answer string) error {
+	step(sc, `^the model saves the memory "([^"]+)" then answers "([^"]+)"$`, func(text, answer string) error {
 		w := mem
 		w.llm.Push(w.turn(memorySaveTool, `{"text":`+quote(text)+`}`), llmtest.Text(answer))
 		return nil
 	})
-	sc.Step(`^the model saves the memory "([^"]+)", saves it again, then answers "([^"]+)"$`, func(text, answer string) error {
+	step(sc, `^the model saves the memory "([^"]+)", saves it again, then answers "([^"]+)"$`, func(text, answer string) error {
 		w := mem
 		args := `{"text":` + quote(text) + `}`
 		w.llm.Push(w.turn(memorySaveTool, args), w.turn(memorySaveTool, args), llmtest.Text(answer))
@@ -180,10 +180,10 @@ func initMemory(sc *godog.ScenarioContext) {
 	})
 
 	// Actions.
-	sc.Step(`^the user tells Kleia "([^"]+)"$`, func(ctx context.Context, text string) error {
+	step(sc, `^the user tells Kleia "([^"]+)"$`, func(ctx context.Context, text string) error {
 		return mem.send(ctx, text)
 	})
-	sc.Step(`^the user deletes the memory "([^"]+)" from the memory list$`, func(ctx context.Context, text string) error {
+	step(sc, `^the user deletes the memory "([^"]+)" from the memory list$`, func(ctx context.Context, text string) error {
 		rows, err := mem.list(ctx)
 		if err != nil {
 			return err
@@ -195,13 +195,13 @@ func initMemory(sc *godog.ScenarioContext) {
 		}
 		return fmt.Errorf("the memory list does not show %q: %+v", text, rows)
 	})
-	sc.Step(`^the user deletes the memory with the id "([^"]+)"$`, func(ctx context.Context, id string) error {
+	step(sc, `^the user deletes the memory with the id "([^"]+)"$`, func(ctx context.Context, id string) error {
 		mem.deleteErr = mem.memory.remove(ctx, id)
 		return nil
 	})
 
 	// Outcomes: what the model receives.
-	sc.Step(`^the model receives these memories, numbered in order:$`, func(table *godog.Table) error {
+	step(sc, `^the model receives these memories, numbered in order:$`, func(table *godog.Table) error {
 		r, err := mem.lastResult(memorySearchTool)
 		if err != nil {
 			return err
@@ -223,7 +223,7 @@ func initMemory(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the model is told "([^"]+)" for each save$`, func(text string) error {
+	step(sc, `^the model is told "([^"]+)" for each save$`, func(text string) error {
 		results := mem.results(memorySaveTool)
 		if len(results) == 0 {
 			return errors.New("the model received no result of memory.save")
@@ -235,7 +235,7 @@ func initMemory(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^on the user's next message, a memory search for "([^"]+)" tells the model "([^"]+)"$`,
+	step(sc, `^on the user's next message, a memory search for "([^"]+)" tells the model "([^"]+)"$`,
 		func(ctx context.Context, query, text string) error {
 			w := mem
 			w.llm.Push(w.turn(memorySearchTool, `{"query":`+quote(query)+`}`), llmtest.Text("Nothing found."))
@@ -251,7 +251,7 @@ func initMemory(sc *godog.ScenarioContext) {
 			}
 			return nil
 		})
-	sc.Step(`^on the user's next message, the model is offered neither "([^"]+)" nor "([^"]+)"$`,
+	step(sc, `^on the user's next message, the model is offered neither "([^"]+)" nor "([^"]+)"$`,
 		func(ctx context.Context, a, b string) error {
 			w := mem
 			w.llm.Push(llmtest.Text("Ready."))
@@ -269,13 +269,13 @@ func initMemory(sc *godog.ScenarioContext) {
 		})
 
 	// Outcomes: confirmation.
-	sc.Step(`^no confirmation was asked to the user$`, func() error {
+	step(sc, `^no confirmation was asked to the user$`, func() error {
 		if reqs := mem.approver.Requests(); len(reqs) != 0 {
 			return fmt.Errorf("%d confirmation(s) asked: %+v", len(reqs), reqs)
 		}
 		return nil
 	})
-	sc.Step(`^saving the memory asked the user because the conversation is tainted, offering only the scope "([^"]+)"$`,
+	step(sc, `^saving the memory asked the user because the conversation is tainted, offering only the scope "([^"]+)"$`,
 		func(word string) error {
 			req, err := mem.onlyApproval()
 			if err != nil {
@@ -292,7 +292,7 @@ func initMemory(sc *godog.ScenarioContext) {
 			}
 			return nil
 		})
-	sc.Step(`^the confirmation shows the text "([^"]+)"$`, func(text string) error {
+	step(sc, `^the confirmation shows the text "([^"]+)"$`, func(text string) error {
 		req, err := mem.onlyApproval()
 		if err != nil {
 			return err
@@ -310,9 +310,9 @@ func initMemory(sc *godog.ScenarioContext) {
 	listShows := func(ctx context.Context, table *godog.Table) error {
 		return mem.expectList(ctx, table)
 	}
-	sc.Step(`^the memory list shows exactly:$`, listShows)
-	sc.Step(`^once the user approved, the memory list shows exactly:$`, listShows)
-	sc.Step(`^the deletion fails with the error code "([^"]+)" for the id "([^"]+)"$`, func(code, id string) error {
+	step(sc, `^the memory list shows exactly:$`, listShows)
+	step(sc, `^once the user approved, the memory list shows exactly:$`, listShows)
+	step(sc, `^the deletion fails with the error code "([^"]+)" for the id "([^"]+)"$`, func(code, id string) error {
 		if mem.deleteErr == nil {
 			return errors.New("the deletion succeeded")
 		}
@@ -344,7 +344,7 @@ func memWorld(ctx context.Context, now time.Time) (*memoryWorld, error) {
 	if _, err := w.config.Load(ctx); err != nil {
 		return nil, err
 	}
-	if w.db, err = sqlite.Open(ctx, filepath.Join(dir, "kleia.db")); err != nil {
+	if w.db, err = openStore(ctx, filepath.Join(dir, "kleia.db")); err != nil {
 		return nil, fmt.Errorf("database: %w", err)
 	}
 	rules, err := memoryPolicy(w.config.Current().Permissions)

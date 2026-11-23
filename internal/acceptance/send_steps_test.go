@@ -157,7 +157,7 @@ func (w *sendWorld) start(ctx context.Context) error {
 	if err := os.MkdirAll(w.dirs.Data, 0o700); err != nil {
 		return err
 	}
-	db, err := sqlite.Open(ctx, w.dirs.Database)
+	db, err := openStore(ctx, w.dirs.Database)
 	if err != nil {
 		return err
 	}
@@ -464,39 +464,39 @@ func initSend(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	sc.Step(`^Kleia runs in a fresh application folder with a model that reads images$`, func(ctx context.Context) error {
+	step(sc, `^Kleia runs in a fresh application folder with a model that reads images$`, func(ctx context.Context) error {
 		var err error
 		w, err = newSendWorld(ctx)
 		return err
 	})
-	sc.Step(`^the model does not read images$`, func() {
+	step(sc, `^the model does not read images$`, func() {
 		w.llm.WithCapabilities(ports.Capabilities{Tools: true, ContextWindow: 200_000})
 	})
-	sc.Step(`^the attachment settings allow (\d+) MB per file$`, func(mb int) {
+	step(sc, `^the attachment settings allow (\d+) MB per file$`, func(mb int) {
 		w.limits.MaxFileBytes = int64(mb) << 20
 	})
 
 	// Registering.
-	sc.Step(`^the user's disk holds "([^"]+)" with (.+) and "([^"]+)" with (.+)$`, func(a, da, b, db string) error {
+	step(sc, `^the user's disk holds "([^"]+)" with (.+) and "([^"]+)" with (.+)$`, func(a, da, b, db string) error {
 		if err := w.writeFile(a, da); err != nil {
 			return err
 		}
 		return w.writeFile(b, db)
 	})
-	sc.Step(`^the user's disk holds the folder "([^"]+)"$`, func(name string) error {
+	step(sc, `^the user's disk holds the folder "([^"]+)"$`, func(name string) error {
 		return os.Mkdir(filepath.Join(w.disk, name), 0o700)
 	})
-	sc.Step(`^the user's disk holds no file "([^"]+)"$`, func(string) {})
-	sc.Step(`^the user's disk holds "([^"]+)" with (\d+) MB of text$`, func(name string, mb int) error {
+	step(sc, `^the user's disk holds no file "([^"]+)"$`, func(string) {})
+	step(sc, `^the user's disk holds "([^"]+)" with (\d+) MB of text$`, func(name string, mb int) error {
 		return os.WriteFile(filepath.Join(w.disk, name), bytes.Repeat([]byte("a"), mb<<20), 0o600)
 	})
-	sc.Step(`^the interface registers the paths? of "([^"]+)"(?: and "([^"]+)")?$`, func(ctx context.Context, a, b string) error {
+	step(sc, `^the interface registers the paths? of "([^"]+)"(?: and "([^"]+)")?$`, func(ctx context.Context, a, b string) error {
 		if b == "" {
 			return w.registerPaths(ctx, a)
 		}
 		return w.registerPaths(ctx, a, b)
 	})
-	sc.Step(`^the interface registers pasted bytes holding (.+), declared "([^"]+)", without a name$`, func(ctx context.Context, desc, mediaType string) error {
+	step(sc, `^the interface registers pasted bytes holding (.+), declared "([^"]+)", without a name$`, func(ctx context.Context, desc, mediaType string) error {
 		data, err := attachContent(desc)
 		if err != nil {
 			return err
@@ -508,10 +508,10 @@ func initSend(sc *godog.ScenarioContext) {
 		w.keep([]wails.AttachResult{result}, err)
 		return nil
 	})
-	sc.Step(`^the interface receives, in that order, the attachments:$`, func(table *godog.Table) error {
+	step(sc, `^the interface receives, in that order, the attachments:$`, func(table *godog.Table) error {
 		return w.table(table)
 	})
-	sc.Step(`^each attachment has the size of its file and the SHA-256 of its bytes as id$`, func() error {
+	step(sc, `^each attachment has the size of its file and the SHA-256 of its bytes as id$`, func() error {
 		for _, info := range w.infos {
 			data := w.contents[info.Name]
 			if info.Size != int64(len(data)) || info.ID != sha(data) {
@@ -520,20 +520,20 @@ func initSend(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the registration is refused with the code "([^"]+)" and the parameters:$`, func(code string, table *godog.Table) error {
+	step(sc, `^the registration is refused with the code "([^"]+)" and the parameters:$`, func(code string, table *godog.Table) error {
 		return coded(w.regErr, code, table)
 	})
-	sc.Step(`^no attachment is stored$`, func(ctx context.Context) error {
+	step(sc, `^no attachment is stored$`, func(ctx context.Context) error {
 		blobs, err := w.blobs.List(ctx)
 		if err != nil || len(blobs) != 0 {
 			return fmt.Errorf("stored %v (%w)", blobs, err)
 		}
 		return nil
 	})
-	sc.Step(`^the user registered "([^"]+)" holding ([^,]+?)(?: and "([^"]+)" holding ([^,]+))?$`, func(ctx context.Context, a, da, b, db string) error {
+	step(sc, `^the user registered "([^"]+)" holding ([^,]+?)(?: and "([^"]+)" holding ([^,]+))?$`, func(ctx context.Context, a, da, b, db string) error {
 		return w.register(ctx, a, da, b, db)
 	})
-	sc.Step(`^the user registered "([^"]+)" holding ([^,]+), for a new conversation$`, func(ctx context.Context, name, desc string) error {
+	step(sc, `^the user registered "([^"]+)" holding ([^,]+), for a new conversation$`, func(ctx context.Context, name, desc string) error {
 		if err := w.createConversation(ctx, sendNew); err != nil {
 			return err
 		}
@@ -541,28 +541,28 @@ func initSend(sc *godog.ScenarioContext) {
 	})
 
 	// Sending.
-	sc.Step(`^the user sends "([^"]*)" with "([^"]+)"(?: then "([^"]+)")?$`, func(ctx context.Context, text, a, b string) error {
+	step(sc, `^the user sends "([^"]*)" with "([^"]+)"(?: then "([^"]+)")?$`, func(ctx context.Context, text, a, b string) error {
 		return w.sendNames(ctx, sendConv, text, a, b)
 	})
-	sc.Step(`^the user sent "([^"]*)" with "([^"]+)"$`, func(ctx context.Context, text, name string) error {
+	step(sc, `^the user sent "([^"]*)" with "([^"]+)"$`, func(ctx context.Context, text, name string) error {
 		if err := w.sendNames(ctx, sendConv, text, name); err != nil {
 			return err
 		}
 		return w.sendErr
 	})
-	sc.Step(`^the user sends "([^"]*)" with "([^"]+)" in the new conversation$`, func(ctx context.Context, text, name string) error {
+	step(sc, `^the user sends "([^"]*)" with "([^"]+)" in the new conversation$`, func(ctx context.Context, text, name string) error {
 		return w.sendNames(ctx, sendNew, text, name)
 	})
-	sc.Step(`^the user sends no text with "([^"]+)"$`, func(ctx context.Context, name string) error {
+	step(sc, `^the user sends no text with "([^"]+)"$`, func(ctx context.Context, name string) error {
 		return w.sendNames(ctx, sendConv, "", name)
 	})
-	sc.Step(`^the user sends no text and no attachment$`, func(ctx context.Context) error {
+	step(sc, `^the user sends no text and no attachment$`, func(ctx context.Context) error {
 		return w.send(ctx, sendConv, "", nil)
 	})
-	sc.Step(`^the user sends "([^"]*)" with no attachment$`, func(ctx context.Context, text string) error {
+	step(sc, `^the user sends "([^"]*)" with no attachment$`, func(ctx context.Context, text string) error {
 		return w.send(ctx, sendConv, text, nil)
 	})
-	sc.Step(`^the model receives in the earlier message the text "([^"]+)", then "([^"]+)"$`, func(text, placeholder string) error {
+	step(sc, `^the model receives in the earlier message the text "([^"]+)", then "([^"]+)"$`, func(text, placeholder string) error {
 		if w.sendErr != nil {
 			return w.sendErr
 		}
@@ -583,7 +583,7 @@ func initSend(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the interface is told with the code "([^"]+)" and the parameters:$`, func(code string, table *godog.Table) error {
+	step(sc, `^the interface is told with the code "([^"]+)" and the parameters:$`, func(code string, table *godog.Table) error {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		var notices []agent.Notice
@@ -597,7 +597,7 @@ func initSend(sc *godog.ScenarioContext) {
 		}
 		return sameParams(notices[0].Params, table)
 	})
-	sc.Step(`^the conversation still holds the attachment "([^"]+)"$`, func(ctx context.Context, name string) error {
+	step(sc, `^the conversation still holds the attachment "([^"]+)"$`, func(ctx context.Context, name string) error {
 		c, err := w.db.Load(ctx, sendConv)
 		if err != nil {
 			return err
@@ -607,45 +607,45 @@ func initSend(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the user sends "([^"]*)" with the attachment id "([^"]+)"$`, func(ctx context.Context, text, id string) error {
+	step(sc, `^the user sends "([^"]*)" with the attachment id "([^"]+)"$`, func(ctx context.Context, text, id string) error {
 		return w.send(ctx, sendConv, text, []wails.AttachmentRef{{ID: id, Name: "photo.png"}})
 	})
-	sc.Step(`^the model receives the text "([^"]+)", then (.+)$`, func(text, images string) error {
+	step(sc, `^the model receives the text "([^"]+)", then (.+)$`, func(text, images string) error {
 		return w.expectParts(text, images)
 	})
-	sc.Step(`^the model receives only (the image of "[^"]+")$`, func(images string) error {
+	step(sc, `^the model receives only (the image of "[^"]+")$`, func(images string) error {
 		return w.expectParts("", images)
 	})
-	sc.Step(`^nothing reaches the model$`, func() error {
+	step(sc, `^nothing reaches the model$`, func() error {
 		if n := len(w.llm.Requests()); n != 0 {
 			return fmt.Errorf("the model was called %d times", n)
 		}
 		return nil
 	})
-	sc.Step(`^the send fails with the code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the send fails with the code "([^"]+)"$`, func(code string) error {
 		if c, ok := errcode.As(w.sendErr); !ok || string(c.Code) != code {
 			return fmt.Errorf("error %w, want %s", w.sendErr, code)
 		}
 		return nil
 	})
-	sc.Step(`^the send fails with the code "([^"]+)" and the parameters:$`, func(code string, table *godog.Table) error {
+	step(sc, `^the send fails with the code "([^"]+)" and the parameters:$`, func(code string, table *godog.Table) error {
 		return coded(w.sendErr, code, table)
 	})
-	sc.Step(`^the send fails with the code "([^"]+)" and the id of "([^"]+)"$`, func(code, name string) error {
+	step(sc, `^the send fails with the code "([^"]+)" and the id of "([^"]+)"$`, func(code, name string) error {
 		c, ok := errcode.As(w.sendErr)
 		if !ok || string(c.Code) != code || c.Params["id"] != w.registered[name].ID || len(c.Params) != 1 {
 			return fmt.Errorf("error %w, want %s with the id of %s", w.sendErr, code, name)
 		}
 		return nil
 	})
-	sc.Step(`^the saved conversation holds no message$`, func(ctx context.Context) error {
+	step(sc, `^the saved conversation holds no message$`, func(ctx context.Context) error {
 		c, err := w.db.Load(ctx, sendConv)
 		if err != nil || len(c.Messages) != 0 {
 			return fmt.Errorf("messages %+v (%w)", c.Messages, err)
 		}
 		return nil
 	})
-	sc.Step(`^the conversation list shows the title "([^"]+)"$`, func(ctx context.Context, title string) error {
+	step(sc, `^the conversation list shows the title "([^"]+)"$`, func(ctx context.Context, title string) error {
 		list, err := w.db.List(ctx)
 		if err != nil {
 			return err
@@ -657,7 +657,7 @@ func initSend(sc *godog.ScenarioContext) {
 		}
 		return fmt.Errorf("list %+v", list)
 	})
-	sc.Step(`^searching the conversations for "([^"]+)" finds it$`, func(ctx context.Context, query string) error {
+	step(sc, `^searching the conversations for "([^"]+)" finds it$`, func(ctx context.Context, query string) error {
 		found, err := w.db.Search(ctx, query)
 		if err != nil || len(found) != 1 || found[0].ID != sendConv {
 			return fmt.Errorf("found %+v (%w)", found, err)
@@ -666,7 +666,7 @@ func initSend(sc *godog.ScenarioContext) {
 	})
 
 	// Provenance.
-	sc.Step(`^the side-effect tool "([^"]+)" runs automatically by the user's rules$`, func(name string) error {
+	step(sc, `^the side-effect tool "([^"]+)" runs automatically by the user's rules$`, func(name string) error {
 		log := &commandtest.Log{}
 		w.approver = &commandtest.Approver{Log: log}
 		core, err := command.NewCore(command.Deps{
@@ -685,11 +685,11 @@ func initSend(sc *godog.ScenarioContext) {
 		w.tools = registry.New()
 		return w.tools.Register(cmd)
 	})
-	sc.Step(`^the model answers by calling "([^"]+)"$`, func(name string) {
+	step(sc, `^the model answers by calling "([^"]+)"$`, func(name string) {
 		w.llm.Push(llmtest.Calls("", llmtest.Call("t1", name, `{}`)), llmtest.Text("Saved."))
 		w.scripted = true
 	})
-	sc.Step(`^the message holding "([^"]+)" has the user's origin$`, func(ctx context.Context, name string) error {
+	step(sc, `^the message holding "([^"]+)" has the user's origin$`, func(ctx context.Context, name string) error {
 		if w.sendErr != nil {
 			return w.sendErr
 		}
@@ -709,7 +709,7 @@ func initSend(sc *godog.ScenarioContext) {
 		}
 		return fmt.Errorf("no message holds %s", name)
 	})
-	sc.Step(`^the conversation is never marked as holding external content$`, func(ctx context.Context) error {
+	step(sc, `^the conversation is never marked as holding external content$`, func(ctx context.Context) error {
 		w.mu.Lock()
 		for _, e := range w.events {
 			if _, ok := e.(agent.Contaminated); ok {
@@ -724,7 +724,7 @@ func initSend(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^"([^"]+)" ran without asking the user$`, func(string) error {
+	step(sc, `^"([^"]+)" ran without asking the user$`, func(string) error {
 		if len(w.handler.Calls()) != 1 || len(w.approver.Requests()) != 0 {
 			return fmt.Errorf("ran %d times, asked %d times", len(w.handler.Calls()), len(w.approver.Requests()))
 		}
@@ -732,7 +732,7 @@ func initSend(sc *godog.ScenarioContext) {
 	})
 
 	// Reopening.
-	sc.Step(`^Kleia restarts and the interface opens the conversation$`, func(ctx context.Context) error {
+	step(sc, `^Kleia restarts and the interface opens the conversation$`, func(ctx context.Context) error {
 		if err := w.restart(ctx); err != nil {
 			return err
 		}
@@ -743,7 +743,7 @@ func initSend(sc *godog.ScenarioContext) {
 		w.opened, err = w.chat.Open(ctx, string(sendConv))
 		return err
 	})
-	sc.Step(`^the user's turn "([^"]*)" shows the attachment "([^"]+)" of kind "([^"]+)", media type "([^"]+)", with its size and id$`,
+	step(sc, `^the user's turn "([^"]*)" shows the attachment "([^"]+)" of kind "([^"]+)", media type "([^"]+)", with its size and id$`,
 		func(text, name, kind, mediaType string) error {
 			data := w.contents[name]
 			want := wails.AttachmentInfo{ID: sha(data), Name: name, MediaType: mediaType, Size: int64(len(data)), Kind: kind, Available: true}
@@ -754,7 +754,7 @@ func initSend(sc *godog.ScenarioContext) {
 			}
 			return fmt.Errorf("opened %+v, want %+v", w.opened.Messages, want)
 		})
-	sc.Step(`^the interface shows the conversation as not tainted$`, func() error {
+	step(sc, `^the interface shows the conversation as not tainted$`, func() error {
 		if w.opened.Tainted {
 			return errors.New("tainted")
 		}
@@ -762,10 +762,10 @@ func initSend(sc *godog.ScenarioContext) {
 	})
 
 	// The asset handler.
-	sc.Step(`^the WebView requests the attachment "([^"]+)" by its id$`, func(name string) {
+	step(sc, `^the WebView requests the attachment "([^"]+)" by its id$`, func(name string) {
 		w.request(wails.AttachmentRoute + w.registered[name].ID + "?name=" + name)
 	})
-	sc.Step(`^the WebView requests (an attachment id that is not stored|a path out of the attachments folder|the path of the blob of "([^"]+)" on disk)$`,
+	step(sc, `^the WebView requests (an attachment id that is not stored|a path out of the attachments folder|the path of the blob of "([^"]+)" on disk)$`,
 		func(what, name string) {
 			switch {
 			case name != "":
@@ -776,7 +776,7 @@ func initSend(sc *godog.ScenarioContext) {
 				w.request(wails.AttachmentRoute + "../../config.yaml")
 			}
 		})
-	sc.Step(`^the asset handler answers the bytes of (.+) as "([^"]+)"$`, func(desc, mediaType string) error {
+	step(sc, `^the asset handler answers the bytes of (.+) as "([^"]+)"$`, func(desc, mediaType string) error {
 		data, err := attachContent(desc)
 		if err != nil {
 			return err
@@ -786,21 +786,21 @@ func initSend(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the answer is inline, named "([^"]+)", and never sniffed$`, func(name string) error {
+	step(sc, `^the answer is inline, named "([^"]+)", and never sniffed$`, func(name string) error {
 		h := w.answer.Header()
 		if h.Get("Content-Disposition") != "inline; filename*=UTF-8''"+name || h.Get("X-Content-Type-Options") != "nosniff" {
 			return fmt.Errorf("headers %v", h)
 		}
 		return nil
 	})
-	sc.Step(`^the answer forbids scripts and network requests$`, func() error {
+	step(sc, `^the answer forbids scripts and network requests$`, func() error {
 		csp := w.answer.Header().Get("Content-Security-Policy")
 		if !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "sandbox") {
 			return fmt.Errorf("CSP %q", csp)
 		}
 		return nil
 	})
-	sc.Step(`^the asset handler answers "not found"$`, func() error {
+	step(sc, `^the asset handler answers "not found"$`, func() error {
 		if w.answer.Code != http.StatusNotFound {
 			return fmt.Errorf("answer %d %q", w.answer.Code, w.answer.Body.String())
 		}
@@ -808,16 +808,16 @@ func initSend(sc *godog.ScenarioContext) {
 	})
 
 	// The life of the blobs.
-	sc.Step(`^the app quits$`, func(ctx context.Context) error {
+	step(sc, `^the app quits$`, func(ctx context.Context) error {
 		if err := w.keeper.Discard(ctx); err != nil {
 			return err
 		}
 		return w.copies.Remove()
 	})
-	sc.Step(`^the attachments folder holds an unreferenced blob stored (.+ ago)$`, func(ctx context.Context, age string) error {
+	step(sc, `^the attachments folder holds an unreferenced blob stored (.+ ago)$`, func(ctx context.Context, age string) error {
 		return w.stray(ctx, age)
 	})
-	sc.Step(`^Kleia starts again$`, func(ctx context.Context) error {
+	step(sc, `^Kleia starts again$`, func(ctx context.Context) error {
 		// A new session, as cmd/assistant starts one.
 		w.copies = wails.NewAttachmentCopies(w.temp)
 		if err := w.copies.Sweep(); err != nil {
@@ -828,7 +828,7 @@ func initSend(sc *godog.ScenarioContext) {
 		}
 		return w.keeper.Sweep(ctx, time.Now(), attachment.SweepGrace)
 	})
-	sc.Step(`^the (?:blob of "([^"]+)"|unreferenced blob stored (.+ ago)) is (gone|still stored)$`, func(ctx context.Context, name, age, state string) error {
+	step(sc, `^the (?:blob of "([^"]+)"|unreferenced blob stored (.+ ago)) is (gone|still stored)$`, func(ctx context.Context, name, age, state string) error {
 		id := w.strays[age]
 		if name != "" {
 			id = w.registered[name].ID
@@ -845,10 +845,10 @@ func initSend(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the first conversation is deleted with its attachments$`, func(ctx context.Context) error {
+	step(sc, `^the first conversation is deleted with its attachments$`, func(ctx context.Context) error {
 		return w.keeper.DeleteConversation(ctx, sendConv)
 	})
-	sc.Step(`^the blob of "([^"]+)" is removed from the store$`, func(ctx context.Context, name string) error {
+	step(sc, `^the blob of "([^"]+)" is removed from the store$`, func(ctx context.Context, name string) error {
 		return w.blobs.Delete(ctx, w.registered[name].ID)
 	})
 	pickSteps(sc, func() *sendWorld { return w })

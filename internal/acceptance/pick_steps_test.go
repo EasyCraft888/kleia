@@ -72,23 +72,23 @@ func (w *sendWorld) result(name string) (wails.AttachResult, error) {
 }
 
 func pickSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
-	sc.Step(`^the attachment settings allow (\d+) (files|MB) per message$`, func(n int, unit string) {
+	step(sc, `^the attachment settings allow (\d+) (files|MB) per message$`, func(n int, unit string) {
 		if unit == "files" {
 			world().limits.MaxCount = n
 			return
 		}
 		world().limits.MaxMessageBytes = int64(n) << 20
 	})
-	sc.Step(`^the user picks "([^"]+)" in the native dialog(?:, with "([^"]+)" already attached)?$`, func(ctx context.Context, names, accepted string) error {
+	step(sc, `^the user picks "([^"]+)" in the native dialog(?:, with "([^"]+)" already attached)?$`, func(ctx context.Context, names, accepted string) error {
 		if accepted == "" {
 			return world().pick(ctx, names)
 		}
 		return world().pick(ctx, names, accepted)
 	})
-	sc.Step(`^the user cancels the native dialog$`, func(ctx context.Context) error {
+	step(sc, `^the user cancels the native dialog$`, func(ctx context.Context) error {
 		return world().pick(ctx, "")
 	})
-	sc.Step(`^the interface is told the names "([^"]+)" once the dialog closes$`, func(names string) error {
+	step(sc, `^the interface is told the names "([^"]+)" once the dialog closes$`, func(names string) error {
 		w := world()
 		w.mu.Lock()
 		defer w.mu.Unlock()
@@ -97,7 +97,7 @@ func pickSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the interface receives no attachment and is told no names$`, func() error {
+	step(sc, `^the interface receives no attachment and is told no names$`, func() error {
 		w := world()
 		w.mu.Lock()
 		defer w.mu.Unlock()
@@ -106,7 +106,7 @@ func pickSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the picked files end, in that order, as:$`, func(table *godog.Table) error {
+	step(sc, `^the picked files end, in that order, as:$`, func(table *godog.Table) error {
 		w := world()
 		rows := table.Rows[1:]
 		if len(w.results) != len(rows) {
@@ -125,7 +125,7 @@ func pickSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the refusal of "([^"]+)" has the parameters:$`, func(name string, table *godog.Table) error {
+	step(sc, `^the refusal of "([^"]+)" has the parameters:$`, func(name string, table *godog.Table) error {
 		r, err := world().result(name)
 		if err != nil {
 			return err
@@ -135,7 +135,7 @@ func pickSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return sameParams(r.Error.Params, table)
 	})
-	sc.Step(`^only "([^"]+)" is stored$`, func(ctx context.Context, name string) error {
+	step(sc, `^only "([^"]+)" is stored$`, func(ctx context.Context, name string) error {
 		w := world()
 		blobs, err := w.blobs.List(ctx)
 		if err != nil {
@@ -146,7 +146,7 @@ func pickSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the user removes "([^"]+)" from the composer$`, func(ctx context.Context, name string) error {
+	step(sc, `^the user removes "([^"]+)" from the composer$`, func(ctx context.Context, name string) error {
 		w := world()
 		info, ok := w.registered[name]
 		if !ok {

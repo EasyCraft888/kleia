@@ -43,7 +43,7 @@ func initTranscriptionCleanup(sc *godog.ScenarioContext) {
 		return trw, nil
 	}
 
-	sc.Step(`^whisper also writes "\[BLANK_AUDIO\]" for the silence after the speech$`, func() error {
+	step(sc, `^whisper also writes "\[BLANK_AUDIO\]" for the silence after the speech$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -52,7 +52,7 @@ func initTranscriptionCleanup(sc *godog.ScenarioContext) {
 		w.transcriber = w.build()
 		return nil
 	})
-	sc.Step(`^the system's temporary folder is watched$`, func() error {
+	step(sc, `^the system's temporary folder is watched$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -77,7 +77,7 @@ func initTranscriptionCleanup(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the system's temporary folder holds nothing of the transcription$`, func() error {
+	step(sc, `^the system's temporary folder holds nothing of the transcription$`, func() error {
 		entries, err := os.ReadDir(os.TempDir())
 		if err != nil {
 			return err

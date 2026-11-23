@@ -417,26 +417,26 @@ func sentBlock(block any) string {
 }
 
 func imageSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
-	sc.Step(`^the user's disk holds the image "([^"]+)" with (.+)$`, func(name, desc string) error {
+	step(sc, `^the user's disk holds the image "([^"]+)" with (.+)$`, func(name, desc string) error {
 		return world().writeFile(name, desc)
 	})
-	sc.Step(`^the platform converts HEIC photos to JPEG$`, func() error {
+	step(sc, `^the platform converts HEIC photos to JPEG$`, func() error {
 		data, err := encodedJPEG(picture(48, 36))
 		world().withConverter(fixedConverter{jpeg: data})
 		world().converted = data
 		return err
 	})
-	sc.Step(`^the platform cannot convert HEIC photos$`, func() {
+	step(sc, `^the platform cannot convert HEIC photos$`, func() {
 		world().withConverter(imageconv.Unavailable{})
 	})
-	sc.Step(`^the blob of "([^"]+)" holds the converted JPEG$`, func(ctx context.Context, name string) error {
+	step(sc, `^the blob of "([^"]+)" holds the converted JPEG$`, func(ctx context.Context, name string) error {
 		data, err := world().original(ctx, name)
 		if err != nil || !bytes.Equal(data, world().converted) {
 			return fmt.Errorf("the blob of %s is not the converted JPEG (%w)", name, err)
 		}
 		return nil
 	})
-	sc.Step(`^the model is (a Claude model|an OpenAI-compatible model)$`, func(which string) {
+	step(sc, `^the model is (a Claude model|an OpenAI-compatible model)$`, func(which string) {
 		caps := anthropic.ModelCapabilities("claude-sonnet-5-5")
 		if which != "a Claude model" {
 			caps = openai.DefaultCapabilities()
@@ -444,16 +444,16 @@ func imageSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		world().llm.WithCapabilities(caps)
 	})
-	sc.Step(`^the model takes images of at most (\d+) KB$`, func(kb int) {
+	step(sc, `^the model takes images of at most (\d+) KB$`, func(kb int) {
 		world().llm.WithCapabilities(ports.Capabilities{Tools: true, Images: true, MaxImageBytes: int64(kb) << 10, ContextWindow: 200_000})
 	})
-	sc.Step(`^the model takes at most (\d+) KB of images per request$`, func(kb int) {
+	step(sc, `^the model takes at most (\d+) KB of images per request$`, func(kb int) {
 		world().llm.WithCapabilities(ports.Capabilities{Tools: true, Images: true, MaxRequestImageBytes: int64(kb) << 10, ContextWindow: 200_000})
 	})
-	sc.Step(`^the platform fails to convert HEIC photos$`, func() {
+	step(sc, `^the platform fails to convert HEIC photos$`, func() {
 		world().withConverter(failingConverter{})
 	})
-	sc.Step(`^"([^"]+)" reaches the model as the text "([^"]+)"$`, func(name, text string) error {
+	step(sc, `^"([^"]+)" reaches the model as the text "([^"]+)"$`, func(name, text string) error {
 		parts, err := world().requestParts()
 		if err != nil {
 			return err
@@ -472,7 +472,7 @@ func imageSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the image of "([^"]+)" reaches the model$`, func(name string) error {
+	step(sc, `^the image of "([^"]+)" reaches the model$`, func(name string) error {
 		parts, err := world().requestParts()
 		if err != nil {
 			return err
@@ -486,25 +486,25 @@ func imageSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return fmt.Errorf("no image of %s in %q", name, parts)
 	})
-	sc.Step(`^the message is sent to the model$`, func() error {
+	step(sc, `^the message is sent to the model$`, func() error {
 		if w := world(); w.sendErr != nil || len(w.llm.Requests()) == 0 {
 			return fmt.Errorf("not sent: %w", w.sendErr)
 		}
 		return nil
 	})
-	sc.Step(`^the model takes at most (\d+) images? per request$`, func(n int) {
+	step(sc, `^the model takes at most (\d+) images? per request$`, func(n int) {
 		world().llm.WithCapabilities(ports.Capabilities{Tools: true, Images: true, MaxImages: n, ContextWindow: 200_000})
 	})
-	sc.Step(`^the model is served by the (Anthropic|OpenAI-compatible) adapter$`, func(name string) error {
+	step(sc, `^the model is served by the (Anthropic|OpenAI-compatible) adapter$`, func(name string) error {
 		return world().useAdapter(name)
 	})
-	sc.Step(`^the user sends "([^"]*)" with "([^"]+)", "([^"]+)" and "([^"]+)"$`, func(ctx context.Context, text, a, b, c string) error {
+	step(sc, `^the user sends "([^"]*)" with "([^"]+)", "([^"]+)" and "([^"]+)"$`, func(ctx context.Context, text, a, b, c string) error {
 		return world().sendNames(ctx, sendConv, text, a, b, c)
 	})
-	sc.Step(`^the model receives, in order:$`, func(ctx context.Context, table *godog.Table) error {
+	step(sc, `^the model receives, in order:$`, func(ctx context.Context, table *godog.Table) error {
 		return world().expectOrdered(ctx, table)
 	})
-	sc.Step(`^the image of "([^"]+)" reaches the model as "([^"]+)", of (\d+)×(\d+) pixels$`, func(name, mediaType string, width, height int) error {
+	step(sc, `^the image of "([^"]+)" reaches the model as "([^"]+)", of (\d+)×(\d+) pixels$`, func(name, mediaType string, width, height int) error {
 		img, err := world().sentImage(name)
 		if err != nil {
 			return err
@@ -515,7 +515,7 @@ func imageSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the image of "([^"]+)" that reaches the model is red$`, func(name string) error {
+	step(sc, `^the image of "([^"]+)" that reaches the model is red$`, func(name string) error {
 		img, err := world().sentImage(name)
 		if err != nil {
 			return err
@@ -529,7 +529,7 @@ func imageSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the image of "([^"]+)" reaches the model in at most (\d+) KB, base64-encoded$`, func(name string, kb int) error {
+	step(sc, `^the image of "([^"]+)" reaches the model in at most (\d+) KB, base64-encoded$`, func(name string, kb int) error {
 		img, err := world().sentImage(name)
 		if err != nil {
 			return err
@@ -539,7 +539,7 @@ func imageSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the image of "([^"]+)" that reaches the model keeps the aspect ratio of (\d+)×(\d+)$`, func(name string, ow, oh int) error {
+	step(sc, `^the image of "([^"]+)" that reaches the model keeps the aspect ratio of (\d+)×(\d+)$`, func(name string, ow, oh int) error {
 		img, err := world().sentImage(name)
 		if err != nil {
 			return err
@@ -553,7 +553,7 @@ func imageSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the image of "([^"]+)" that reaches the model carries no EXIF metadata$`, func(name string) error {
+	step(sc, `^the image of "([^"]+)" that reaches the model carries no EXIF metadata$`, func(name string) error {
 		img, err := world().sentImage(name)
 		if err != nil {
 			return err
@@ -563,7 +563,7 @@ func imageSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the blob of "([^"]+)" still holds the original bytes with their EXIF metadata$`, func(ctx context.Context, name string) error {
+	step(sc, `^the blob of "([^"]+)" still holds the original bytes with their EXIF metadata$`, func(ctx context.Context, name string) error {
 		data, err := world().original(ctx, name)
 		if err != nil {
 			return err
@@ -573,13 +573,13 @@ func imageSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the model was called once only$`, func() error {
+	step(sc, `^the model was called once only$`, func() error {
 		if n := len(world().llm.Requests()); n != 1 {
 			return fmt.Errorf("the model was called %d times", n)
 		}
 		return nil
 	})
-	sc.Step(`^the request sent to the provider holds, in order:$`, func(table *godog.Table) error {
+	step(sc, `^the request sent to the provider holds, in order:$`, func(table *godog.Table) error {
 		content, err := world().sentContent()
 		if err != nil {
 			return err

@@ -309,17 +309,17 @@ func registerSignature(sc *godog.ScenarioContext, current func() *signatureWorld
 		}
 		return ctx, err
 	})
-	sc.Step(`^an unsigned plugin archive "([^"]*)"$`, func(id string) error {
+	step(sc, `^an unsigned plugin archive "([^"]*)"$`, func(id string) error {
 		return current().writeArchive(id, nil, false)
 	})
-	sc.Step(`^a plugin archive "([^"]*)" with a signature that does not verify$`, func(id string) error {
+	step(sc, `^a plugin archive "([^"]*)" with a signature that does not verify$`, func(id string) error {
 		_, priv, err := freshKey()
 		if err != nil {
 			return err
 		}
 		return current().writeArchive(id, priv, true)
 	})
-	sc.Step(`^a plugin archive "([^"]*)" signed by another key$`, func(id string) error {
+	step(sc, `^a plugin archive "([^"]*)" signed by another key$`, func(id string) error {
 		pub, priv, err := freshKey()
 		if err != nil {
 			return err
@@ -329,39 +329,39 @@ func registerSignature(sc *godog.ScenarioContext, current func() *signatureWorld
 		sw.shared = pub
 		return sw.writeArchive(id, priv, false)
 	})
-	sc.Step(`^the archive is installed$`, func() error {
+	step(sc, `^the archive is installed$`, func() error {
 		return current().install()
 	})
-	sc.Step(`^the source archive is unchanged$`, func() error {
+	step(sc, `^the source archive is unchanged$`, func() error {
 		return current().sourceUnchanged()
 	})
-	sc.Step(`^the machine key is stored under "([^"]*)"$`, func(ref string) error {
+	step(sc, `^the machine key is stored under "([^"]*)"$`, func(ref string) error {
 		return current().machineStored(ref)
 	})
-	sc.Step(`^the installed copy is signed by that key$`, func() error {
+	step(sc, `^the installed copy is signed by that key$`, func() error {
 		return current().signedByMachine()
 	})
-	sc.Step(`^the installed copy classifies as "([^"]*)"$`, func(class string) error {
+	step(sc, `^the installed copy classifies as "([^"]*)"$`, func(class string) error {
 		sw := current()
 		return sw.classOf(sw.lastID, class, true)
 	})
-	sc.Step(`^the install is refused with "([^"]*)"$`, func(code string) error {
+	step(sc, `^the install is refused with "([^"]*)"$`, func(code string) error {
 		return current().refused(code)
 	})
-	sc.Step(`^the plugin directory "([^"]*)" is absent$`, func(id string) error {
+	step(sc, `^the plugin directory "([^"]*)" is absent$`, func(id string) error {
 		return current().absent(id)
 	})
-	sc.Step(`^the installed archive and signature match the source bytes$`, func() error {
+	step(sc, `^the installed archive and signature match the source bytes$`, func() error {
 		return current().copiedUnchanged()
 	})
-	sc.Step(`^the installed copy classifies as "([^"]*)" and is not accepted$`, func(class string) error {
+	step(sc, `^the installed copy classifies as "([^"]*)" and is not accepted$`, func(class string) error {
 		sw := current()
 		return sw.classOf(sw.lastID, class, false)
 	})
-	sc.Step(`^the plugin "([^"]*)" is accepted$`, func(id string) error {
+	step(sc, `^the plugin "([^"]*)" is accepted$`, func(id string) error {
 		return current().accept(id)
 	})
-	sc.Step(`^a plugin archive "([^"]*)" signed by the same key is installed$`, func(id string) error {
+	step(sc, `^a plugin archive "([^"]*)" signed by the same key is installed$`, func(id string) error {
 		sw := current()
 		if err := sw.writeArchive(id, sw.other, false); err != nil {
 			return err
@@ -371,13 +371,13 @@ func registerSignature(sc *godog.ScenarioContext, current func() *signatureWorld
 		}
 		return sw.instErr
 	})
-	sc.Step(`^the plugin "([^"]*)" classifies as "([^"]*)" and is accepted$`, func(id, class string) error {
+	step(sc, `^the plugin "([^"]*)" classifies as "([^"]*)" and is accepted$`, func(id, class string) error {
 		return current().classOf(id, class, true)
 	})
-	sc.Step(`^the plugin "([^"]*)" classifies as "([^"]*)" and is not accepted$`, func(id, class string) error {
+	step(sc, `^the plugin "([^"]*)" classifies as "([^"]*)" and is not accepted$`, func(id, class string) error {
 		return current().classOf(id, class, false)
 	})
-	sc.Step(`^the plugins "([^"]*)" and "([^"]*)" are accepted under one key$`, func(a, b string) error {
+	step(sc, `^the plugins "([^"]*)" and "([^"]*)" are accepted under one key$`, func(a, b string) error {
 		sw := current()
 		if err := sw.ensure(); err != nil {
 			return err
@@ -391,7 +391,7 @@ func registerSignature(sc *godog.ScenarioContext, current func() *signatureWorld
 		sw.settings = signing.Accept(sw.settings, b, pub)
 		return nil
 	})
-	sc.Step(`^the plugin "([^"]*)" is accepted under another key$`, func(id string) error {
+	step(sc, `^the plugin "([^"]*)" is accepted under another key$`, func(id string) error {
 		sw := current()
 		pub, _, err := freshKey()
 		if err != nil {
@@ -401,17 +401,17 @@ func registerSignature(sc *godog.ScenarioContext, current func() *signatureWorld
 		sw.settings = signing.Accept(sw.settings, id, pub)
 		return nil
 	})
-	sc.Step(`^the first key is on the trust list$`, func() error {
+	step(sc, `^the first key is on the trust list$`, func() error {
 		sw := current()
 		sw.settings = signing.Trust(sw.settings, sw.shared)
 		return nil
 	})
-	sc.Step(`^that key is revoked$`, func() error {
+	step(sc, `^that key is revoked$`, func() error {
 		sw := current()
 		sw.settings = signing.Revoke(sw.settings, sw.shared)
 		return nil
 	})
-	sc.Step(`^the settings are saved once$`, func() error {
+	step(sc, `^the settings are saved once$`, func() error {
 		sw := current()
 		if err := sw.ensure(); err != nil {
 			return err
@@ -427,7 +427,7 @@ func registerSignature(sc *godog.ScenarioContext, current func() *signatureWorld
 		sw.saved = loaded
 		return nil
 	})
-	sc.Step(`^the saved trust list is empty$`, func() error {
+	step(sc, `^the saved trust list is empty$`, func() error {
 		sw := current()
 		if len(sw.saved.TrustedPluginKeys) != 0 {
 			return fmt.Errorf("trust list still has %d keys", len(sw.saved.TrustedPluginKeys))
@@ -445,7 +445,7 @@ func registerSignature(sc *godog.ScenarioContext, current func() *signatureWorld
 		}
 		return nil
 	})
-	sc.Step(`^the plugins "([^"]*)" and "([^"]*)" have no accepted key$`, func(a, b string) error {
+	step(sc, `^the plugins "([^"]*)" and "([^"]*)" have no accepted key$`, func(a, b string) error {
 		sw := current()
 		for _, id := range []string{a, b} {
 			plugin, ok := sw.saved.Plugins[id]
@@ -458,7 +458,7 @@ func registerSignature(sc *godog.ScenarioContext, current func() *signatureWorld
 		}
 		return nil
 	})
-	sc.Step(`^the plugin "([^"]*)" keeps its accepted key$`, func(id string) error {
+	step(sc, `^the plugin "([^"]*)" keeps its accepted key$`, func(id string) error {
 		sw := current()
 		plugin, ok := sw.saved.Plugins[id]
 		if !ok || plugin.AcceptedKey != sw.notesKey {

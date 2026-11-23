@@ -95,6 +95,7 @@ func TestFeatures(t *testing.T) {
 	o := opts
 	o.TestingT = t
 	t.Cleanup(closeEmbeddedExtractor)
+	t.Cleanup(removeScratch)
 	if o.Format == "progress" && testing.Verbose() {
 		o.Format = "pretty"
 	}
@@ -109,7 +110,7 @@ func TestFeatures(t *testing.T) {
 func run(t *testing.T, tags, contents string) (status, played int) {
 	t.Helper()
 	count := func(sc *godog.ScenarioContext) {
-		sc.Step(`^a defined step$`, func() {})
+		step(sc, `^a defined step$`, func() {})
 		sc.Before(beforeCounting(&played))
 	}
 	suite := godog.TestSuite{

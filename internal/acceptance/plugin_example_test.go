@@ -375,55 +375,55 @@ func registerExample(sc *godog.ScenarioContext, current func() *exampleWorld) {
 		}
 		return ctx, err
 	})
-	sc.Step(`^an example archive "([^"]*)" exporting "([^"]*)"$`, func(id, tool string) error {
+	step(sc, `^an example archive "([^"]*)" exporting "([^"]*)"$`, func(id, tool string) error {
 		return current().exporting(id, tool)
 	})
-	sc.Step(`^an example archive "([^"]*)" that calls "([^"]*)" and accepts "([^"]*)"$`, func(id, called, accepted string) error {
+	step(sc, `^an example archive "([^"]*)" that calls "([^"]*)" and accepts "([^"]*)"$`, func(id, called, accepted string) error {
 		return current().calling(id, called, accepted)
 	})
-	sc.Step(`^the user previews and accepts the example$`, func() error {
+	step(sc, `^the user previews and accepts the example$`, func() error {
 		return current().accept()
 	})
-	sc.Step(`^the example allows "([^"]*)"$`, func(tool string) error {
+	step(sc, `^the example allows "([^"]*)"$`, func(tool string) error {
 		return current().level(tool, ports.LevelAuto)
 	})
-	sc.Step(`^the example forbids "([^"]*)"$`, func(tool string) error {
+	step(sc, `^the example forbids "([^"]*)"$`, func(tool string) error {
 		return current().level(tool, ports.LevelForbidden)
 	})
-	sc.Step(`^the example registers the module tool "([^"]*)"$`, func(name string) error {
+	step(sc, `^the example registers the module tool "([^"]*)"$`, func(name string) error {
 		return current().registerModule(name)
 	})
-	sc.Step(`^the model calls the example tool "([^"]*)"$`, func(name string) error {
+	step(sc, `^the model calls the example tool "([^"]*)"$`, func(name string) error {
 		return current().call(name)
 	})
-	sc.Step(`^the example returns "([^"]*)"$`, func(text string) error {
+	step(sc, `^the example returns "([^"]*)"$`, func(text string) error {
 		return current().text(text)
 	})
-	sc.Step(`^the example guest was not entered$`, func() error {
+	step(sc, `^the example guest was not entered$`, func() error {
 		return current().guestQuiet()
 	})
-	sc.Step(`^the example journal records "([^"]*)" as "([^"]*)" and "([^"]*)"$`, func(tool, decision, outcome string) error {
+	step(sc, `^the example journal records "([^"]*)" as "([^"]*)" and "([^"]*)"$`, func(tool, decision, outcome string) error {
 		return current().journalEntry(tool, decision, outcome)
 	})
-	sc.Step(`^the example command "([^"]*)" did not run$`, func(name string) error {
+	step(sc, `^the example command "([^"]*)" did not run$`, func(name string) error {
 		return current().commandQuiet(name)
 	})
-	sc.Step(`^the example plugin "([^"]*)" is started$`, func(id string) error {
+	step(sc, `^the example plugin "([^"]*)" is started$`, func(id string) error {
 		return current().start(id)
 	})
-	sc.Step(`^the example plugin "([^"]*)" is lost three times$`, func(id string) error {
+	step(sc, `^the example plugin "([^"]*)" is lost three times$`, func(id string) error {
 		return current().loseThree(id)
 	})
-	sc.Step(`^the example tool "([^"]*)" is not registered$`, func(name string) error {
+	step(sc, `^the example tool "([^"]*)" is not registered$`, func(name string) error {
 		return current().registered(name, false)
 	})
-	sc.Step(`^the example tool "([^"]*)" is registered$`, func(name string) error {
+	step(sc, `^the example tool "([^"]*)" is registered$`, func(name string) error {
 		return current().registered(name, true)
 	})
-	sc.Step(`^one "([^"]*)" names only "([^"]*)"$`, func(code, id string) error {
+	step(sc, `^one "([^"]*)" names only "([^"]*)"$`, func(code, id string) error {
 		return current().notified(code, id)
 	})
-	sc.Step(`^the example plugin "([^"]*)" is turned off and on$`, func(id string) error {
+	step(sc, `^the example plugin "([^"]*)" is turned off and on$`, func(id string) error {
 		return current().offOn(id)
 	})
 }

@@ -111,27 +111,27 @@ func initInterface(sc *godog.ScenarioContext) {
 		w = &interfaceWorld{}
 		return ctx, nil
 	})
-	sc.Step(`^the model asks for "([^"]+)" at every turn, never concluding$`, func(name string) {
+	step(sc, `^the model asks for "([^"]+)" at every turn, never concluding$`, func(name string) {
 		for i := range 50 {
 			w.turns = append(w.turns, llmtest.Calls("", llmtest.Call(fmt.Sprint(i), name, `{}`)))
 		}
 	})
-	sc.Step(`^the tool "([^"]+)" fails with "([^"]+)"$`, func(name, text string) error {
+	step(sc, `^the tool "([^"]+)" fails with "([^"]+)"$`, func(name, text string) error {
 		h := commandtest.NewHandler(name)
 		h.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
 			return command.Output{}, errors.New(text)
 		}
 		return w.register(h)
 	})
-	sc.Step(`^the tool "([^"]+)" returns "([^"]+)"$`, func(name, text string) error {
+	step(sc, `^the tool "([^"]+)" returns "([^"]+)"$`, func(name, text string) error {
 		h := commandtest.NewHandler(name)
 		h.Text = text
 		return w.register(h)
 	})
-	sc.Step(`^the model calls "([^"]+)" then answers "([^"]+)"$`, func(name, text string) {
+	step(sc, `^the model calls "([^"]+)" then answers "([^"]+)"$`, func(name, text string) {
 		w.turns = append(w.turns, llmtest.Calls("", llmtest.Call("t1", name, `{}`)), llmtest.Text(text))
 	})
-	sc.Step(`^the tool block receives the error code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the tool block receives the error code "([^"]+)"$`, func(code string) error {
 		call, err := w.finishedCall()
 		if err != nil {
 			return err
@@ -141,7 +141,7 @@ func initInterface(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the tool block receives the result "([^"]+)" in 0 ms or more$`, func(text string) error {
+	step(sc, `^the tool block receives the result "([^"]+)" in 0 ms or more$`, func(text string) error {
 		call, err := w.finishedCall()
 		if err != nil {
 			return err
@@ -151,12 +151,12 @@ func initInterface(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the turn limit is (\d+)$`, func(n int) { w.maxTurns = n })
-	sc.Step(`^the model fails with "([^"]+)"$`, func(text string) {
+	step(sc, `^the turn limit is (\d+)$`, func(n int) { w.maxTurns = n })
+	step(sc, `^the model fails with "([^"]+)"$`, func(text string) {
 		w.turns = append(w.turns, llmtest.Fail(errors.New(text), false))
 	})
-	sc.Step(`^the user sends "([^"]*)"$`, func(text string) error { return w.send(text) })
-	sc.Step(`^the interface receives the error code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the user sends "([^"]*)"$`, func(text string) error { return w.send(text) })
+	step(sc, `^the interface receives the error code "([^"]+)"$`, func(code string) error {
 		got, err := w.finishedError()
 		if err != nil {
 			return err
@@ -166,7 +166,7 @@ func initInterface(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the error parameter "([^"]+)" is "([^"]*)"$`, func(key, value string) error {
+	step(sc, `^the error parameter "([^"]+)" is "([^"]*)"$`, func(key, value string) error {
 		got, err := w.finishedError()
 		if err != nil {
 			return err
@@ -176,7 +176,7 @@ func initInterface(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the event sent to the interface does not contain "([^"]+)"$`, func(text string) error {
+	step(sc, `^the event sent to the interface does not contain "([^"]+)"$`, func(text string) error {
 		for _, raw := range w.raw {
 			if strings.Contains(raw, text) {
 				return fmt.Errorf("event leaks %q: %s", text, raw)
@@ -184,23 +184,23 @@ func initInterface(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^a call fails with the unexpected error "([^"]+)"$`, func(text string) {
+	step(sc, `^a call fails with the unexpected error "([^"]+)"$`, func(text string) {
 		w.coded = wails.Classify(fmt.Errorf("store: %w", errors.New(text)))
 		w.cause = string(wails.MarshalError(w.coded))
 	})
-	sc.Step(`^the call is rejected with the error code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the call is rejected with the error code "([^"]+)"$`, func(code string) error {
 		if string(w.coded.Code) != code {
 			return fmt.Errorf("code %q, want %q", w.coded.Code, code)
 		}
 		return nil
 	})
-	sc.Step(`^the message sent to the interface does not contain "([^"]+)"$`, func(text string) error {
+	step(sc, `^the message sent to the interface does not contain "([^"]+)"$`, func(text string) error {
 		if strings.Contains(w.coded.Error(), text) || strings.Contains(w.cause, text) {
 			return fmt.Errorf("leak: message %q, cause %s", w.coded.Error(), w.cause)
 		}
 		return nil
 	})
-	sc.Step(`^every code of the catalogue has an "([^"]+)" and a "([^"]+)" translation$`, func(first, second string) error {
+	step(sc, `^every code of the catalogue has an "([^"]+)" and a "([^"]+)" translation$`, func(first, second string) error {
 		locales := []string{first, second}
 		dir := filepath.Join("..", "..", "frontend", "src", "shared", "i18n", "locales")
 		for _, locale := range locales {

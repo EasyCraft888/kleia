@@ -11,7 +11,6 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/session"
@@ -48,14 +47,14 @@ func initFilesView(sc *godog.ScenarioContext, world func() *filesWorld) {
 		return ctx, nil
 	})
 
-	sc.Step(`^the model has read "([^"]+)"$`, func(path string) error {
+	step(sc, `^the model has read "([^"]+)"$`, func(path string) error {
 		return world().call(files.ReadName, map[string]any{"path": path})
 	})
-	sc.Step(`^"Documents" contains the binary file "([^"]+)"$`, func(rel string) error {
+	step(sc, `^"Documents" contains the binary file "([^"]+)"$`, func(rel string) error {
 		return writeFile(filepath.Join(world().docs, rel), "\x89PNG\x00\x01")
 	})
 
-	sc.Step(`^the tool block of "([^"]+)" receives the match "([^"]+)" at line (\d+) with "([^"]+)"$`,
+	step(sc, `^the tool block of "([^"]+)" receives the match "([^"]+)" at line (\d+) with "([^"]+)"$`,
 		func(name, rel string, line int, snippet string) error {
 			w := world()
 			f, err := w.finishedCall(name)
@@ -82,10 +81,10 @@ func initFilesView(sc *godog.ScenarioContext, world func() *filesWorld) {
 			return fmt.Errorf("no match %s:%d %q in %s", want, line, snippet, ev.ToolCall.Data)
 		})
 
-	sc.Step(`^the user opens the conversation again$`, func() error {
+	step(sc, `^the user opens the conversation again$`, func() error {
 		w := world()
 		ctx := context.Background()
-		store, err := sqlite.Open(ctx, ":memory:")
+		store, err := openStore(ctx, ":memory:")
 		if err != nil {
 			return err
 		}
@@ -106,7 +105,7 @@ func initFilesView(sc *godog.ScenarioContext, world func() *filesWorld) {
 		view.reopened, err = roundTrip[wails.ChatState](opened)
 		return err
 	})
-	sc.Step(`^the reopened tool block of "([^"]+)" carries the content "([^"]*)"$`, func(name, want string) error {
+	step(sc, `^the reopened tool block of "([^"]+)" carries the content "([^"]*)"$`, func(name, want string) error {
 		for _, msg := range view.reopened.Messages {
 			for _, call := range msg.ToolCalls {
 				if call.Name != name {
@@ -125,31 +124,31 @@ func initFilesView(sc *godog.ScenarioContext, world func() *filesWorld) {
 		return fmt.Errorf("no tool block %s in %+v", name, view.reopened.Messages)
 	})
 
-	sc.Step(`^the user previews "([^"]+)"$`, func(path string) {
+	step(sc, `^the user previews "([^"]+)"$`, func(path string) {
 		w := world()
 		path = strings.ReplaceAll(path, "{outside}", w.outside)
 		// A refusal is kept for its own step.
 		view.preview, view.previewErr = wails.NewFilesService(w.deps()).Preview(path)
 	})
-	sc.Step(`^the preview shows "([^"]*)"$`, func(want string) error {
+	step(sc, `^the preview shows "([^"]*)"$`, func(want string) error {
 		if view.previewErr != nil || view.preview.Content != want || view.preview.Truncated {
 			return fmt.Errorf("preview %+v (%w), want %q", view.preview, view.previewErr, want)
 		}
 		return nil
 	})
-	sc.Step(`^the preview is marked as downloaded$`, func() error {
+	step(sc, `^the preview is marked as downloaded$`, func() error {
 		if !view.preview.Downloaded {
 			return fmt.Errorf("preview %+v", view.preview)
 		}
 		return nil
 	})
-	sc.Step(`^the model is not called$`, func() error {
+	step(sc, `^the model is not called$`, func() error {
 		if llm := world().llm; llm != nil && len(llm.Requests()) > 0 {
 			return fmt.Errorf("the model was called %d times", len(llm.Requests()))
 		}
 		return nil
 	})
-	sc.Step(`^the preview is refused with the error code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the preview is refused with the error code "([^"]+)"$`, func(code string) error {
 		if view.previewErr == nil {
 			return fmt.Errorf("the preview was not refused: %+v", view.preview)
 		}
@@ -163,7 +162,7 @@ func initFilesView(sc *godog.ScenarioContext, world func() *filesWorld) {
 		return nil
 	})
 
-	sc.Step(`^the interface asks to confirm with the files view listing ("[^"]+"(?: and "[^"]+")*)$`, func(list string) error {
+	step(sc, `^the interface asks to confirm with the files view listing ("[^"]+"(?: and "[^"]+")*)$`, func(list string) error {
 		w := world()
 		reqs := w.approver.Requests()
 		if len(reqs) != 1 {

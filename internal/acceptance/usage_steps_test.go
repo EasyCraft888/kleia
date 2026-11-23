@@ -44,20 +44,20 @@ func initUsage(sc *godog.ScenarioContext) {
 		}
 		return ctx, nil
 	})
-	sc.Step(`^the remote model "([^"]+)" priced at (\d+) per million input tokens and (\d+) per million output tokens$`,
+	step(sc, `^the remote model "([^"]+)" priced at (\d+) per million input tokens and (\d+) per million output tokens$`,
 		func(model string, in, out int) {
 			w.settings = ports.Settings{
 				Providers: []ports.ProviderConfig{{ID: "anthropic", Kind: "anthropic", APIKey: "provider/anthropic", Models: []string{model}}},
 				Pricing:   []ports.PriceRule{{Provider: "anthropic", Model: model, InputPerM: float64(in), OutputPerM: float64(out)}},
 			}
 		})
-	sc.Step(`^the model calls a tool then answers, each call using (\d+) input and (\d+) output tokens$`, func(in, out int) {
+	step(sc, `^the model calls a tool then answers, each call using (\d+) input and (\d+) output tokens$`, func(in, out int) {
 		call := llmtest.Calls("", llmtest.Call("1", "tasks.list", `{}`))
 		call.Events[len(call.Events)-1] = ports.Done{Reason: ports.StopToolUse, Usage: ports.Usage{InputTokens: in, OutputTokens: out}}
 		w.llm = llmtest.New(call, spent(in, out))
 	})
-	sc.Step(`^the user sends "([^"]+)" in a new conversation$`, func(text string) error {
-		store, err := sqlite.Open(context.Background(), ":memory:")
+	step(sc, `^the user sends "([^"]+)" in a new conversation$`, func(text string) error {
+		store, err := openStore(context.Background(), ":memory:")
 		if err != nil {
 			return err
 		}
@@ -85,15 +85,15 @@ func initUsage(sc *godog.ScenarioContext) {
 			return errors.New("the request did not end")
 		}
 	})
-	sc.Step(`^the price grid changes to (\d+) per million input tokens$`, func(in int) {
+	step(sc, `^the price grid changes to (\d+) per million input tokens$`, func(in int) {
 		w.settings.Pricing[0].InputPerM = float64(in)
 	})
-	sc.Step(`^the conversation is reopened$`, func() error {
+	step(sc, `^the conversation is reopened$`, func() error {
 		var err error
 		w.opened, err = wails.NewChatService(w.manager, w.store, nil, nil, nil).Open(context.Background(), "c1")
 		return err
 	})
-	sc.Step(`^the answer has (\d+) calls of (\d+) → (\d+) tokens costing ([\d.]+) each$`, func(n, in, out int, each float64) error {
+	step(sc, `^the answer has (\d+) calls of (\d+) → (\d+) tokens costing ([\d.]+) each$`, func(n, in, out int, each float64) error {
 		for _, m := range w.opened.Messages {
 			if m.Role != "assistant" {
 				continue
@@ -110,7 +110,7 @@ func initUsage(sc *godog.ScenarioContext) {
 		}
 		return errors.New("no answer")
 	})
-	sc.Step(`^the costs of the messages add up to the total shown in the conversation header$`, func() error {
+	step(sc, `^the costs of the messages add up to the total shown in the conversation header$`, func() error {
 		c, err := w.store.Load(context.Background(), "c1")
 		if err != nil {
 			return err

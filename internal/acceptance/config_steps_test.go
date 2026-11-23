@@ -87,11 +87,11 @@ func initConfig(sc *godog.ScenarioContext) {
 	})
 
 	// Loading (E5-1).
-	sc.Step(`^a configuration file containing:$`, func(doc *godog.DocString) error {
+	step(sc, `^a configuration file containing:$`, func(doc *godog.DocString) error {
 		return cfg.writeConfig([]byte(doc.Content))
 	})
-	sc.Step(`^an approved configuration file containing:$`, approveConfig)
-	sc.Step(`^the application loads the configuration$`, func(ctx context.Context) error {
+	step(sc, `^an approved configuration file containing:$`, approveConfig)
+	step(sc, `^the application loads the configuration$`, func(ctx context.Context) error {
 		if err := cfg.ensureDirs(); err != nil {
 			return err
 		}
@@ -103,21 +103,21 @@ func initConfig(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^loading reports an invalid configuration that mentions "([^"]+)"$`, func(text string) error {
+	step(sc, `^loading reports an invalid configuration that mentions "([^"]+)"$`, func(text string) error {
 		var invalid *yamlconfig.InvalidError
 		if !errors.As(cfg.loadErr, &invalid) {
 			return fmt.Errorf("error %w, expected an invalid configuration", cfg.loadErr)
 		}
 		return mentions(cfg.message, text)
 	})
-	sc.Step(`^the message mentions "([^"]+)"$`, func(text string) error { return mentions(cfg.message, text) })
-	sc.Step(`^the message does not contain "([^"]+)"$`, func(text string) error {
+	step(sc, `^the message mentions "([^"]+)"$`, func(text string) error { return mentions(cfg.message, text) })
+	step(sc, `^the message does not contain "([^"]+)"$`, func(text string) error {
 		if strings.Contains(cfg.message, text) {
 			return fmt.Errorf("the message reproduces %q: %s", text, cfg.message)
 		}
 		return nil
 	})
-	sc.Step(`^the application starts in safe mode$`, func() error {
+	step(sc, `^the application starts in safe mode$`, func() error {
 		for name, s := range map[string]ports.Settings{"loaded": cfg.loaded, "in force": cfg.store.Current()} {
 			if err := safeMode(s); err != nil {
 				return fmt.Errorf("configuration %s: %w", name, err)
@@ -125,13 +125,13 @@ func initConfig(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^a component modifies the copy of the configuration it received$`, func() error {
+	step(sc, `^a component modifies the copy of the configuration it received$`, func() error {
 		return tamper(cfg.loaded)
 	})
-	sc.Step(`^the configuration in force is still the approved file's$`, func() error {
+	step(sc, `^the configuration in force is still the approved file's$`, func() error {
 		return sameAsApproved(cfg.store.Current())
 	})
-	sc.Step(`^a new load still gives the approved file's$`, func(ctx context.Context) error {
+	step(sc, `^a new load still gives the approved file's$`, func(ctx context.Context) error {
 		s, err := cfg.store.Load(ctx)
 		if err != nil {
 			return fmt.Errorf("new load: %w", err)
@@ -140,24 +140,24 @@ func initConfig(sc *godog.ScenarioContext) {
 	})
 
 	// External changes (E5-4).
-	sc.Step(`^the application watches the configuration$`, func() error { return cfg.watch() })
-	sc.Step(`^another program replaces "([^"]+)" with "([^"]+)" in the configuration file$`, func(old, replacement string) error {
+	step(sc, `^the application watches the configuration$`, func() error { return cfg.watch() })
+	step(sc, `^another program replaces "([^"]+)" with "([^"]+)" in the configuration file$`, func(old, replacement string) error {
 		return cfg.editExternally(old, replacement)
 	})
-	sc.Step(`^the change is reported as external$`, func() error { return cfg.awaitChange() })
-	sc.Step(`^the differences show the removed line "([^"]+)" and the added line "([^"]+)"$`, func(removed, added string) error {
+	step(sc, `^the change is reported as external$`, func() error { return cfg.awaitChange() })
+	step(sc, `^the differences show the removed line "([^"]+)" and the added line "([^"]+)"$`, func(removed, added string) error {
 		if err := diffHas(cfg.change.Diff, '-', removed); err != nil {
 			return err
 		}
 		return diffHas(cfg.change.Diff, '+', added)
 	})
-	sc.Step(`^the change cannot be applied because "([^"]+)"$`, func(text string) error {
+	step(sc, `^the change cannot be applied because "([^"]+)"$`, func(text string) error {
 		if len(cfg.change.Problems) == 0 {
 			return errors.New("the invalid change reports no problem")
 		}
 		return mentions(strings.Join(cfg.change.Problems, "\n"), text)
 	})
-	sc.Step(`^the configuration in force still sets "([^"]+)" to "([^"]+)"$`, func(tool, word string) error {
+	step(sc, `^the configuration in force still sets "([^"]+)" to "([^"]+)"$`, func(tool, word string) error {
 		want, err := lookup(levels, "level", word)
 		if err != nil {
 			return err
@@ -173,17 +173,17 @@ func initConfig(sc *godog.ScenarioContext) {
 	})
 
 	// Module schemas (E5-5).
-	sc.Step(`^the module "([^"]+)" whose configuration follows the schema:$`, func(id string, schema *godog.DocString) {
+	step(sc, `^the module "([^"]+)" whose configuration follows the schema:$`, func(id string, schema *godog.DocString) {
 		cfg.modules = append(cfg.modules, fakeModule{module.Manifest{
 			ID: id, Version: "1.0.0", EnabledByDefault: true, ConfigSchema: json.RawMessage(schema.Content),
 		}})
 	})
-	sc.Step(`^the module "([^"]+)" with no particular configuration$`, func(id string) {
+	step(sc, `^the module "([^"]+)" with no particular configuration$`, func(id string) {
 		cfg.modules = append(cfg.modules, fakeModule{module.Manifest{
 			ID: id, Version: "1.0.0", EnabledByDefault: true, ConfigSchema: json.RawMessage(`{"type": "object"}`),
 		}})
 	})
-	sc.Step(`^the module "([^"]+)" is disabled with a message that mentions "([^"]+)"$`, func(id, text string) error {
+	step(sc, `^the module "([^"]+)" is disabled with a message that mentions "([^"]+)"$`, func(id, text string) error {
 		st, err := cfg.moduleStatus(id)
 		if err != nil {
 			return err
@@ -194,7 +194,7 @@ func initConfig(sc *godog.ScenarioContext) {
 		cfg.message = st.Problem
 		return mentions(st.Problem, text)
 	})
-	sc.Step(`^the module "([^"]+)" is active$`, func(id string) error {
+	step(sc, `^the module "([^"]+)" is active$`, func(id string) error {
 		st, err := cfg.moduleStatus(id)
 		if err != nil {
 			return err
@@ -206,22 +206,22 @@ func initConfig(sc *godog.ScenarioContext) {
 	})
 
 	// Secrets (E5-2).
-	sc.Step(`^a simulated, empty system keychain$`, func() error {
+	step(sc, `^a simulated, empty system keychain$`, func() error {
 		gokeyring.MockInit()
 		keyringMocked = true
 		return cfg.useKeyring()
 	})
-	sc.Step(`^an unavailable system keychain$`, func() error {
+	step(sc, `^an unavailable system keychain$`, func() error {
 		gokeyring.MockInitWithError(errors.New("org.freedesktop.secrets not found"))
 		keyringMocked = true
 		return cfg.useKeyring()
 	})
-	sc.Step(`^a failing system keychain that copies "([^"]+)" into its errors$`, func(value string) error {
+	step(sc, `^a failing system keychain that copies "([^"]+)" into its errors$`, func(value string) error {
 		gokeyring.MockInitWithError(errors.New("access denied for " + value))
 		keyringMocked = true
 		return cfg.useKeyring()
 	})
-	sc.Step(`^the real system keychain$`, func() error {
+	step(sc, `^the real system keychain$`, func() error {
 		if keyringMocked {
 			return errors.New("the system keychain was replaced by a double in a previous scenario: " +
 				"run this scenario alone (-godog.tags=@system-keychain)")
@@ -229,16 +229,16 @@ func initConfig(sc *godog.ScenarioContext) {
 		cfg.realKeyring = true
 		return cfg.useKeyring()
 	})
-	sc.Step(`^the environment variable "([^"]+)" is "([^"]*)"$`, func(name, value string) error {
+	step(sc, `^the environment variable "([^"]+)" is "([^"]*)"$`, func(name, value string) error {
 		return cfg.setenv(name, &value)
 	})
-	sc.Step(`^the secret "([^"]+)" is stored in the keychain with the value "([^"]+)"$`, func(ctx context.Context, ref, value string) error {
+	step(sc, `^the secret "([^"]+)" is stored in the keychain with the value "([^"]+)"$`, func(ctx context.Context, ref, value string) error {
 		if err := cfg.secrets.Set(ctx, ports.SecretRef(ref), value); err != nil {
 			return fmt.Errorf("keychain: %w", err)
 		}
 		return nil
 	})
-	sc.Step(`^the application saves the secret "([^"]+)" with the value "([^"]+)"$`, func(ctx context.Context, ref, value string) {
+	step(sc, `^the application saves the secret "([^"]+)" with the value "([^"]+)"$`, func(ctx context.Context, ref, value string) {
 		if cfg.realKeyring {
 			cfg.realRefs = append(cfg.realRefs, ports.SecretRef(ref))
 		}
@@ -247,20 +247,20 @@ func initConfig(sc *godog.ScenarioContext) {
 			cfg.message = cfg.saveErr.Error()
 		}
 	})
-	sc.Step(`^the application deletes the secret "([^"]+)"$`, func(ctx context.Context, ref string) error {
+	step(sc, `^the application deletes the secret "([^"]+)"$`, func(ctx context.Context, ref string) error {
 		if err := cfg.secrets.Delete(ctx, ports.SecretRef(ref)); err != nil {
 			return fmt.Errorf("deletion: %w", err)
 		}
 		return nil
 	})
-	sc.Step(`^the application reads the secret "([^"]+)"$`, func(ctx context.Context, ref string) {
+	step(sc, `^the application reads the secret "([^"]+)"$`, func(ctx context.Context, ref string) {
 		cfg.secretValue, cfg.secretErr = cfg.secrets.Get(ctx, ports.SecretRef(ref))
 		cfg.message = ""
 		if cfg.secretErr != nil {
 			cfg.message = cfg.secretErr.Error()
 		}
 	})
-	sc.Step(`^it gets the value "([^"]*)"$`, func(want string) error {
+	step(sc, `^it gets the value "([^"]*)"$`, func(want string) error {
 		if cfg.secretErr != nil {
 			return fmt.Errorf("read: %w", cfg.secretErr)
 		}
@@ -269,19 +269,19 @@ func initConfig(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the secret is not found$`, func() error {
+	step(sc, `^the secret is not found$`, func() error {
 		if !errors.Is(cfg.secretErr, keyring.ErrNotFound) {
 			return fmt.Errorf("error %w, expected a secret not found", cfg.secretErr)
 		}
 		return nil
 	})
-	sc.Step(`^saving (?:fails|is refused)$`, func() error {
+	step(sc, `^saving (?:fails|is refused)$`, func() error {
 		if cfg.saveErr == nil {
 			return errors.New("saving succeeded")
 		}
 		return nil
 	})
-	sc.Step(`^the application saves a provider "([^"]+)" whose key is "([^"]+)"$`, func(ctx context.Context, id, key string) error {
+	step(sc, `^the application saves a provider "([^"]+)" whose key is "([^"]+)"$`, func(ctx context.Context, id, key string) error {
 		if err := cfg.ensureDirs(); err != nil {
 			return err
 		}
@@ -298,7 +298,7 @@ func initConfig(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the configuration file (contains|does not contain) the text "([^"]+)"$`, func(verb, text string) error {
+	step(sc, `^the configuration file (contains|does not contain) the text "([^"]+)"$`, func(verb, text string) error {
 		for _, f := range []string{cfg.dirs.ConfigFile(), cfg.dirs.ConfigFile() + ".approved"} {
 			data, err := os.ReadFile(f)
 			if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -316,14 +316,14 @@ func initConfig(sc *godog.ScenarioContext) {
 	})
 
 	// Forbidden zones (E5-3).
-	sc.Step(`^a folder allowed by the user that contains the application's folders$`, func() error { return cfg.layout() })
-	sc.Step(`^the files module targets the zone "([^"]+)" through (an absolute path|a relative path|a symbolic link)$`, func(zone, form string) error {
+	step(sc, `^a folder allowed by the user that contains the application's folders$`, func() error { return cfg.layout() })
+	step(sc, `^the files module targets the zone "([^"]+)" through (an absolute path|a relative path|a symbolic link)$`, func(zone, form string) error {
 		return cfg.aim(zone, form)
 	})
-	sc.Step(`^the files module targets an ordinary document through (an absolute path|a relative path|a symbolic link)$`, func(form string) error {
+	step(sc, `^the files module targets an ordinary document through (an absolute path|a relative path|a symbolic link)$`, func(form string) error {
 		return cfg.aim("document", form)
 	})
-	sc.Step(`^access is denied for reading and writing, because the zone is protected$`, func() error {
+	step(sc, `^access is denied for reading and writing, because the zone is protected$`, func() error {
 		for _, access := range []fsguard.Access{fsguard.Read, fsguard.Write} {
 			got, err := cfg.guard.Check(cfg.path, access)
 			if !errors.Is(err, fsguard.ErrProtected) {
@@ -332,7 +332,7 @@ func initConfig(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^access is granted for reading and writing$`, func() error {
+	step(sc, `^access is granted for reading and writing$`, func() error {
 		want, err := filepath.EvalSymlinks(cfg.target)
 		if err != nil {
 			return fmt.Errorf("resolving the target: %w", err)

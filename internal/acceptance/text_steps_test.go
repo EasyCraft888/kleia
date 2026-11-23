@@ -283,10 +283,10 @@ func (w *sendWorld) pushSummaries(name, final string) {
 }
 
 func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
-	sc.Step(`^the user's disk holds the file "([^"]+)" with ((?:an? |binary )[^"]*|\d+ numbered lines)$`, func(name, desc string) error {
+	step(sc, `^the user's disk holds the file "([^"]+)" with ((?:an? |binary )[^"]*|\d+ numbered lines)$`, func(name, desc string) error {
 		return world().writeFile(name, desc)
 	})
-	sc.Step(`^the user's disk holds the file "([^"]+)" with the text "([^"]*)"(?: in (.+))?$`, func(name, text, encoding string) error {
+	step(sc, `^the user's disk holds the file "([^"]+)" with the text "([^"]*)"(?: in (.+))?$`, func(name, text, encoding string) error {
 		if runtime.GOOS == "windows" && strings.ContainsAny(name, `<>:"|?*`) {
 			return godog.ErrSkip // a name Windows forbids
 		}
@@ -298,7 +298,7 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		w.contents[name] = data
 		return os.WriteFile(filepath.Join(w.disk, name), data, 0o600)
 	})
-	sc.Step(`^the interface receives the text attachment "([^"]+)", of media type "([^"]+)", with (\d+) lines$`, func(name, mediaType string, lines int) error {
+	step(sc, `^the interface receives the text attachment "([^"]+)", of media type "([^"]+)", with (\d+) lines$`, func(name, mediaType string, lines int) error {
 		w := world()
 		if w.regErr != nil {
 			return w.regErr
@@ -312,20 +312,20 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the model reads "([^"]+)", then the content of "([^"]+)" between file delimiters$`, func(text, name string) error {
+	step(sc, `^the model reads "([^"]+)", then the content of "([^"]+)" between file delimiters$`, func(text, name string) error {
 		w := world()
 		return w.reads(text, block(name, string(w.contents[name])))
 	})
-	sc.Step(`^the model reads "([^"]+)", then "([^"]+)" between file delimiters holding "([^"]*)"$`, func(text, name, content string) error {
+	step(sc, `^the model reads "([^"]+)", then "([^"]+)" between file delimiters holding "([^"]*)"$`, func(text, name, content string) error {
 		return world().reads(text, block(name, content))
 	})
-	sc.Step(`^the model reads "([^"]+)", then the block:$`, func(text string, doc *godog.DocString) error {
+	step(sc, `^the model reads "([^"]+)", then the block:$`, func(text string, doc *godog.DocString) error {
 		return world().reads(text, doc.Content)
 	})
-	sc.Step(`^the attachment settings allow (\d+) KB of text$`, func(kb int) {
+	step(sc, `^the attachment settings allow (\d+) KB of text$`, func(kb int) {
 		world().limits.MaxTextBytes = int64(kb) << 10
 	})
-	sc.Step(`^the interface receives "([^"]+)" over the text budget of (\d+) bytes, with (\d+) lines of which (\d+) fit$`, func(name string, limit int64, lines, kept int) error {
+	step(sc, `^the interface receives "([^"]+)" over the text budget of (\d+) bytes, with (\d+) lines of which (\d+) fit$`, func(name string, limit int64, lines, kept int) error {
 		w := world()
 		if w.regErr != nil {
 			return w.regErr
@@ -338,10 +338,10 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the user (?:sends|sent) "([^"]*)" with "([^"]+)" (truncated|summarized)$`, func(ctx context.Context, text, name, choice string) error {
+	step(sc, `^the user (?:sends|sent) "([^"]*)" with "([^"]+)" (truncated|summarized)$`, func(ctx context.Context, text, name, choice string) error {
 		return world().sendChoice(ctx, text, name, choice)
 	})
-	sc.Step(`^the model reads( in the earlier message)? "([^"]+)", then the first (\d+) lines of "([^"]+)" and the marker "([^"]+)"$`,
+	step(sc, `^the model reads( in the earlier message)? "([^"]+)", then the first (\d+) lines of "([^"]+)" and the marker "([^"]+)"$`,
 		func(earlier, text string, n int, name, marker string) error {
 			w := world()
 			lines := strings.SplitAfter(string(w.contents[name]), "\n")
@@ -351,7 +351,7 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 			}
 			return w.reads(text, want)
 		})
-	sc.Step(`^the attachment "([^"]+)" of the conversation was sent truncated to (\d+) lines, of (\d+)$`, func(name string, kept, lines int) error {
+	step(sc, `^the attachment "([^"]+)" of the conversation was sent truncated to (\d+) lines, of (\d+)$`, func(name string, kept, lines int) error {
 		a, err := world().openedAttachment(name)
 		if err != nil {
 			return err
@@ -361,7 +361,7 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the attachment "([^"]+)" of the conversation was sent summarized, from (\d+) chunks?$`, func(name string, chunks int) error {
+	step(sc, `^the attachment "([^"]+)" of the conversation was sent summarized, from (\d+) chunks?$`, func(name string, chunks int) error {
 		a, err := world().openedAttachment(name)
 		if err != nil {
 			return err
@@ -371,10 +371,10 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the model has a context window of (\d+) tokens$`, func(tokens int) {
+	step(sc, `^the model has a context window of (\d+) tokens$`, func(tokens int) {
 		world().llm.WithCapabilities(ports.Capabilities{Tools: true, ContextWindow: tokens})
 	})
-	sc.Step(`^a local model is configured(?:, that reads (\d+) KB per chunk)?$`, func(perChunk string) {
+	step(sc, `^a local model is configured(?:, that reads (\d+) KB per chunk)?$`, func(perChunk string) {
 		w := world()
 		window := 200_000
 		if kb, err := strconv.Atoi(perChunk); err == nil {
@@ -386,10 +386,10 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 			w.usage = &textUsage{}
 		}
 	})
-	sc.Step(`^the price grid prices "([^"]+)" at (\d+) per million input tokens and (\d+) per million output tokens$`, func(model string, in, out int) {
+	step(sc, `^the price grid prices "([^"]+)" at (\d+) per million input tokens and (\d+) per million output tokens$`, func(model string, in, out int) {
 		world().usage = &textUsage{model: model, in: float64(in), out: float64(out)}
 	})
-	sc.Step(`^the interface asks for the estimate of summarizing "([^"]+)"$`, func(ctx context.Context, name string) error {
+	step(sc, `^the interface asks for the estimate of summarizing "([^"]+)"$`, func(ctx context.Context, name string) error {
 		w := world()
 		if err := w.services(); err != nil {
 			return err
@@ -397,7 +397,7 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		w.estimate, w.estErr = w.chat.EstimateSummary(ctx, string(sendConv), w.registered[name].ID, name, false)
 		return nil
 	})
-	sc.Step(`^the estimate names the local model, with (\d+) chunks? in (\d+) steps?, at least (\d+) input tokens, free$`, func(chunks, steps, tokens int) error {
+	step(sc, `^the estimate names the local model, with (\d+) chunks? in (\d+) steps?, at least (\d+) input tokens, free$`, func(chunks, steps, tokens int) error {
 		w := world()
 		e := w.estimate
 		if w.estErr != nil {
@@ -409,7 +409,7 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the estimate names the model "([^"]+)", with a cost above zero$`, func(model string) error {
+	step(sc, `^the estimate names the model "([^"]+)", with a cost above zero$`, func(model string) error {
 		w := world()
 		e := w.estimate
 		if w.estErr != nil {
@@ -420,27 +420,27 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the local model summarizes each part, then combines them into "([^"]+)"$`, func(final string) {
+	step(sc, `^the local model summarizes each part, then combines them into "([^"]+)"$`, func(final string) {
 		w := world()
 		w.pushSummaries("big.log", final)
 	})
-	sc.Step(`^the local model summarizes the text as "([^"]+)"$`, func(text string) {
+	step(sc, `^the local model summarizes the text as "([^"]+)"$`, func(text string) {
 		w := world()
 		w.local.Push(llmtest.Text(text))
 		w.lastSummary = text
 	})
-	sc.Step(`^the local model hangs on the first part$`, func() {
+	step(sc, `^the local model hangs on the first part$`, func() {
 		world().local.Push(llmtest.Hang())
 	})
-	sc.Step(`^the user summarizes "([^"]+)"( and cancels it once it runs)?$`, func(ctx context.Context, name, cancel string) error {
+	step(sc, `^the user summarizes "([^"]+)"( and cancels it once it runs)?$`, func(ctx context.Context, name, cancel string) error {
 		return world().summarize(ctx, name, cancel != "")
 	})
-	sc.Step(`^the user summarizes "([^"]+)" and removes it from the composer once it runs$`, func(ctx context.Context, name string) error {
+	step(sc, `^the user summarizes "([^"]+)" and removes it from the composer once it runs$`, func(ctx context.Context, name string) error {
 		w := world()
 		w.onRun = func() error { return w.chat.RemoveAttachment(ctx, w.registered[name].ID, name) }
 		return w.summarize(ctx, name, true)
 	})
-	sc.Step(`^the user registers "([^"]+)" again and summarizes it$`, func(ctx context.Context, name string) error {
+	step(sc, `^the user registers "([^"]+)" again and summarizes it$`, func(ctx context.Context, name string) error {
 		w := world()
 		if err := w.registerPaths(ctx, name); err != nil {
 			return err
@@ -451,14 +451,14 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		w.summaries = nil
 		return w.summarize(ctx, name, false)
 	})
-	sc.Step(`^the attachment "([^"]+)" just registered is summarized, from (\d+) chunks?$`, func(name string, chunks int) error {
+	step(sc, `^the attachment "([^"]+)" just registered is summarized, from (\d+) chunks?$`, func(name string, chunks int) error {
 		end, ok := world().summaryEnd()
 		if !ok || end.State != wails.SummaryDone || end.Name != name || end.Derived == nil || end.Derived.Chunks != chunks {
 			return fmt.Errorf("end %+v", end)
 		}
 		return nil
 	})
-	sc.Step(`^the user summarized "([^"]+)"(?: and sent "([^"]*)" with it summarized)?$`, func(ctx context.Context, name, text string) error {
+	step(sc, `^the user summarized "([^"]+)"(?: and sent "([^"]*)" with it summarized)?$`, func(ctx context.Context, name, text string) error {
 		w := world()
 		if err := w.summarize(ctx, name, false); err != nil {
 			return err
@@ -474,7 +474,7 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return w.sendErr
 	})
-	sc.Step(`^the interface is told the summary of "([^"]+)" made progress (.+), then done from (\d+) chunks$`, func(name, steps string, chunks int) error {
+	step(sc, `^the interface is told the summary of "([^"]+)" made progress (.+), then done from (\d+) chunks$`, func(name, steps string, chunks int) error {
 		w := world()
 		w.mu.Lock()
 		defer w.mu.Unlock()
@@ -496,14 +496,14 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the interface is told the summary of "([^"]+)" was cancelled$`, func(name string) error {
+	step(sc, `^the interface is told the summary of "([^"]+)" was cancelled$`, func(name string) error {
 		end, ok := world().summaryEnd()
 		if !ok || end.State != wails.SummaryCancelled || end.Name != name {
 			return fmt.Errorf("end %+v", end)
 		}
 		return nil
 	})
-	sc.Step(`^the local model was called (\d+) times?(?:, with the parts of "([^"]+)" as the user's content, each call within \d+ KB)?$`, func(n int, name string) error {
+	step(sc, `^the local model was called (\d+) times?(?:, with the parts of "([^"]+)" as the user's content, each call within \d+ KB)?$`, func(n int, name string) error {
 		w := world()
 		reqs := w.local.Requests()
 		if len(reqs) != n {
@@ -529,7 +529,7 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the usage of the (\d+) summarizing calls is recorded for the conversation$`, func(n int) error {
+	step(sc, `^the usage of the (\d+) summarizing calls is recorded for the conversation$`, func(n int) error {
 		u := world().usage
 		u.mu.Lock()
 		defer u.mu.Unlock()
@@ -543,7 +543,7 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the interface opens the conversation$`, func(ctx context.Context) error {
+	step(sc, `^the interface opens the conversation$`, func(ctx context.Context) error {
 		w := world()
 		if err := w.services(); err != nil {
 			return err
@@ -552,7 +552,7 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		w.opened, err = w.chat.Open(ctx, string(sendConv))
 		return err
 	})
-	sc.Step(`^the summary of "([^"]+)" and the blob of "([^"]+)" were stored 2 hours ago$`, func(_, name string) error {
+	step(sc, `^the summary of "([^"]+)" and the blob of "([^"]+)" were stored 2 hours ago$`, func(_, name string) error {
 		w := world()
 		at := time.Now().Add(-2 * time.Hour)
 		for _, id := range []string{w.summaryID(), w.registered[name].ID} {
@@ -562,7 +562,7 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the summary of "([^"]+)" is (still stored|gone)$`, func(ctx context.Context, _, state string) error {
+	step(sc, `^the summary of "([^"]+)" is (still stored|gone)$`, func(ctx context.Context, _, state string) error {
 		w := world()
 		id := w.summaryID()
 		if id == "" {
@@ -577,7 +577,7 @@ func textSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the model reads in the earlier message "([^"]+)", then the summary "([^"]+)" of "([^"]+)" from (\d+) chunks?$`, func(text, sum, name string, chunks int) error {
+	step(sc, `^the model reads in the earlier message "([^"]+)", then the summary "([^"]+)" of "([^"]+)" from (\d+) chunks?$`, func(text, sum, name string, chunks int) error {
 		noun := "chunks"
 		if chunks == 1 {
 			noun = "chunk"

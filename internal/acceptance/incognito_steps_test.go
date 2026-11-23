@@ -46,25 +46,25 @@ func initIncognito(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	sc.Step(`^the user's settings file contains:$`, func(doc *godog.DocString) error {
+	step(sc, `^the user's settings file contains:$`, func(doc *godog.DocString) error {
 		return inc.write(doc.Content)
 	})
-	sc.Step(`^the app starts$`, func(ctx context.Context) error { return inc.start(ctx) })
-	sc.Step(`^the app started with the settings:$`, func(ctx context.Context, doc *godog.DocString) error {
+	step(sc, `^the app starts$`, func(ctx context.Context) error { return inc.start(ctx) })
+	step(sc, `^the app started with the settings:$`, func(ctx context.Context, doc *godog.DocString) error {
 		if err := inc.write(doc.Content); err != nil {
 			return err
 		}
 		return inc.start(ctx)
 	})
-	sc.Step(`^the app restarts$`, func(ctx context.Context) error { return inc.start(ctx) })
+	step(sc, `^the app restarts$`, func(ctx context.Context) error { return inc.start(ctx) })
 
-	sc.Step(`^the Audit log, History and Logs switches are all enabled in the settings$`, func() error {
+	step(sc, `^the Audit log, History and Logs switches are all enabled in the settings$`, func() error {
 		return inc.expectSettings(true, true, true)
 	})
-	sc.Step(`^the History switch is disabled in the settings$`, func() error {
+	step(sc, `^the History switch is disabled in the settings$`, func() error {
 		return inc.expectSettings(true, false, true)
 	})
-	sc.Step(`^the Audit log and Logs switches are enabled in the settings$`, func() error {
+	step(sc, `^the Audit log and Logs switches are enabled in the settings$`, func() error {
 		if s := inc.loaded.Incognito; !s.AuditLog || !s.Logs {
 			return fmt.Errorf("incognito settings %+v, expected Audit log and Logs enabled", s)
 		}
@@ -72,10 +72,10 @@ func initIncognito(sc *godog.ScenarioContext) {
 	})
 
 	turnOn := func(ctx context.Context) error { return inc.mode.Activate(ctx) }
-	sc.Step(`^the user turned incognito on$`, turnOn)
-	sc.Step(`^the user turns incognito on$`, turnOn)
-	sc.Step(`^the user turned incognito off$`, func(ctx context.Context) error { return inc.mode.Deactivate(ctx) })
-	sc.Step(`^the user turns incognito on and then off$`, func(ctx context.Context) error {
+	step(sc, `^the user turned incognito on$`, turnOn)
+	step(sc, `^the user turns incognito on$`, turnOn)
+	step(sc, `^the user turned incognito off$`, func(ctx context.Context) error { return inc.mode.Deactivate(ctx) })
+	step(sc, `^the user turns incognito on and then off$`, func(ctx context.Context) error {
 		if err := inc.mode.Activate(ctx); err != nil {
 			return err
 		}
@@ -86,16 +86,16 @@ func initIncognito(sc *godog.ScenarioContext) {
 		s.Incognito.Logs = false
 		return inc.store.Save(s)
 	}
-	sc.Step(`^the user turned the Logs switch off in the settings$`, logsOff)
-	sc.Step(`^the user turns the Logs switch off in the settings$`, logsOff)
+	step(sc, `^the user turned the Logs switch off in the settings$`, logsOff)
+	step(sc, `^the user turns the Logs switch off in the settings$`, logsOff)
 
-	sc.Step(`^incognito is off$`, func() error {
+	step(sc, `^incognito is off$`, func() error {
 		if st := inc.mode.State(); st.Active {
 			return fmt.Errorf("incognito is on after a restart: %+v", st)
 		}
 		return nil
 	})
-	sc.Step(`^incognito is on with the Audit log and History switches in effect and the Logs switch not in effect$`, func() error {
+	step(sc, `^incognito is on with the Audit log and History switches in effect and the Logs switch not in effect$`, func() error {
 		st := inc.mode.State()
 		want := ports.IncognitoSettings{AuditLog: true, History: true, Logs: false}
 		if !st.Active || st.Switches != want {
@@ -104,7 +104,7 @@ func initIncognito(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^incognito is on with the Audit log, History and Logs switches all in effect$`, func() error {
+	step(sc, `^incognito is on with the Audit log, History and Logs switches all in effect$`, func() error {
 		st := inc.mode.State()
 		want := ports.IncognitoSettings{AuditLog: true, History: true, Logs: true}
 		if !st.Active || st.Switches != want {
@@ -113,14 +113,14 @@ func initIncognito(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^the journal is empty$`, func() error { return inc.expectJournalEmpty() })
-	sc.Step(`^the journal is still empty$`, func() error { return inc.expectJournalEmpty() })
-	sc.Step(`^a snapshot of everything the app stored$`, func() error {
+	step(sc, `^the journal is empty$`, func() error { return inc.expectJournalEmpty() })
+	step(sc, `^the journal is still empty$`, func() error { return inc.expectJournalEmpty() })
+	step(sc, `^a snapshot of everything the app stored$`, func() error {
 		snap, err := inc.files()
 		inc.snapshot = snap
 		return err
 	})
-	sc.Step(`^nothing the app stored has changed, the settings file included$`, func() error {
+	step(sc, `^nothing the app stored has changed, the settings file included$`, func() error {
 		now, err := inc.files()
 		if err != nil {
 			return err

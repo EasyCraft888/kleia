@@ -145,7 +145,7 @@ func (w *attachWorld) open(ctx context.Context) error {
 	if err := os.MkdirAll(w.dirs.Data, 0o700); err != nil {
 		return err
 	}
-	db, err := sqlite.Open(ctx, w.dirs.Database)
+	db, err := openStore(ctx, w.dirs.Database)
 	if err != nil {
 		return err
 	}
@@ -314,7 +314,7 @@ func initAttachments(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	sc.Step(`^Kleia's folders are in a fresh application folder$`, func() error {
+	step(sc, `^Kleia's folders are in a fresh application folder$`, func() error {
 		tmp, err := os.MkdirTemp("", "kleia-attachments-")
 		if err != nil {
 			return err
@@ -333,20 +333,20 @@ func initAttachments(sc *godog.ScenarioContext) {
 	})
 
 	// Attaching.
-	sc.Step(`^the user attaches "([^"]+)" holding (.+)$`, func(ctx context.Context, name, desc string) error {
+	step(sc, `^the user attaches "([^"]+)" holding (.+)$`, func(ctx context.Context, name, desc string) error {
 		_, err := w.attach(ctx, name, desc)
 		return err
 	})
-	sc.Step(`^the user attached "([^"]+)" holding (.+) to a message of the conversation "([^"]+)"$`, func(ctx context.Context, name, desc, conv string) error {
+	step(sc, `^the user attached "([^"]+)" holding (.+) to a message of the conversation "([^"]+)"$`, func(ctx context.Context, name, desc, conv string) error {
 		return w.attachToConversation(ctx, name, desc, conv)
 	})
-	sc.Step(`^the user attached "([^"]+)" holding (a [^"]+)$`, func(ctx context.Context, name, desc string) error {
+	step(sc, `^the user attached "([^"]+)" holding (a [^"]+)$`, func(ctx context.Context, name, desc string) error {
 		if _, err := w.attach(ctx, name, desc); err != nil {
 			return err
 		}
 		return w.err
 	})
-	sc.Step(`^both attachments have for id the SHA-256 of (.+)$`, func(desc string) error {
+	step(sc, `^both attachments have for id the SHA-256 of (.+)$`, func(desc string) error {
 		data, err := attachContent(desc)
 		if err != nil {
 			return err
@@ -361,7 +361,7 @@ func initAttachments(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^Kleia's attachments folder holds (\d+) blobs?$`, func(want int) error {
+	step(sc, `^Kleia's attachments folder holds (\d+) blobs?$`, func(want int) error {
 		n, err := w.blobCount()
 		if err != nil {
 			return err
@@ -371,7 +371,7 @@ func initAttachments(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the attachment "([^"]+)" is of kind "([^"]+)" with the media type "([^"]+)"$`, func(name, kind, mediaType string) error {
+	step(sc, `^the attachment "([^"]+)" is of kind "([^"]+)" with the media type "([^"]+)"$`, func(name, kind, mediaType string) error {
 		p, ok := w.parts[name]
 		if !ok {
 			return fmt.Errorf("%s not attached: %w", name, w.err)
@@ -381,12 +381,12 @@ func initAttachments(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the attachment is refused with the code "([^"]+)" and the parameters:$`, func(code string, table *godog.Table) error {
+	step(sc, `^the attachment is refused with the code "([^"]+)" and the parameters:$`, func(code string, table *godog.Table) error {
 		return w.refused(code, table)
 	})
 
 	// The message and its persistence.
-	sc.Step(`^Kleia restarts and reopens the conversation "([^"]+)"$`, func(ctx context.Context, conv string) error {
+	step(sc, `^Kleia restarts and reopens the conversation "([^"]+)"$`, func(ctx context.Context, conv string) error {
 		if err := w.restart(ctx); err != nil {
 			return err
 		}
@@ -394,7 +394,7 @@ func initAttachments(sc *godog.ScenarioContext) {
 		w.reopened = c
 		return err
 	})
-	sc.Step(`^its message holds the attachment "([^"]+)" of kind "([^"]+)", with its size and the SHA-256 of (.+) as id$`, func(name, kind, desc string) error {
+	step(sc, `^its message holds the attachment "([^"]+)" of kind "([^"]+)", with its size and the SHA-256 of (.+) as id$`, func(name, kind, desc string) error {
 		data, err := attachContent(desc)
 		if err != nil {
 			return err
@@ -409,7 +409,7 @@ func initAttachments(sc *godog.ScenarioContext) {
 		}
 		return fmt.Errorf("messages %+v, want %+v", w.reopened.Messages, want)
 	})
-	sc.Step(`^the database does not hold the bytes of (.+)$`, func(desc string) error {
+	step(sc, `^the database does not hold the bytes of (.+)$`, func(desc string) error {
 		data, err := attachContent(desc)
 		if err != nil {
 			return err
@@ -423,7 +423,7 @@ func initAttachments(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the store returns the bytes of (.+) for that id$`, func(ctx context.Context, desc string) error {
+	step(sc, `^the store returns the bytes of (.+) for that id$`, func(ctx context.Context, desc string) error {
 		data, err := attachContent(desc)
 		if err != nil {
 			return err
@@ -437,13 +437,13 @@ func initAttachments(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the conversation "([^"]+)" is not tainted$`, func(string) error {
+	step(sc, `^the conversation "([^"]+)" is not tainted$`, func(string) error {
 		if w.reopened.Contaminated {
 			return errors.New("the conversation is tainted")
 		}
 		return nil
 	})
-	sc.Step(`^the database holds the conversation "([^"]+)" saved with an inline PNG image, as before attachments$`, func(ctx context.Context, conv string) error {
+	step(sc, `^the database holds the conversation "([^"]+)" saved with an inline PNG image, as before attachments$`, func(ctx context.Context, conv string) error {
 		if err := w.open(ctx); err != nil {
 			return err
 		}
@@ -468,7 +468,7 @@ func initAttachments(sc *godog.ScenarioContext) {
 		_, err = raw.ExecContext(ctx, `INSERT INTO messages (conversation_id, seq, role, origin, parts) VALUES (?, 0, 'user', 'user', ?)`, conv, parts)
 		return err
 	})
-	sc.Step(`^its message holds the inline PNG image, byte for byte$`, func() error {
+	step(sc, `^its message holds the inline PNG image, byte for byte$`, func() error {
 		png, err := attachContent("a PNG image")
 		if err != nil {
 			return err
@@ -484,7 +484,7 @@ func initAttachments(sc *godog.ScenarioContext) {
 	})
 
 	// Deleting a conversation.
-	sc.Step(`^the user deletes the conversation "([^"]+)"$`, func(ctx context.Context, conv string) error {
+	step(sc, `^the user deletes the conversation "([^"]+)"$`, func(ctx context.Context, conv string) error {
 		if err := w.open(ctx); err != nil {
 			return err
 		}
@@ -494,19 +494,19 @@ func initAttachments(sc *godog.ScenarioContext) {
 		}
 		return w.err
 	})
-	sc.Step(`^the deletion fails with the code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the deletion fails with the code "([^"]+)"$`, func(code string) error {
 		if coded, ok := errcode.As(w.err); !ok || string(coded.Code) != code {
 			return fmt.Errorf("error %w, want %s", w.err, code)
 		}
 		return nil
 	})
-	sc.Step(`^the conversation "([^"]+)" no longer exists$`, func(ctx context.Context, conv string) error {
+	step(sc, `^the conversation "([^"]+)" no longer exists$`, func(ctx context.Context, conv string) error {
 		if _, err := w.db.Load(ctx, ports.ConversationID(conv)); !errors.Is(err, ports.ErrConversationNotFound) {
 			return fmt.Errorf("load: %w", err)
 		}
 		return nil
 	})
-	sc.Step(`^the blob of (.+) is (deleted|kept)$`, func(ctx context.Context, desc, state string) error {
+	step(sc, `^the blob of (.+) is (deleted|kept)$`, func(ctx context.Context, desc, state string) error {
 		exists, err := w.blobExists(ctx, desc)
 		if err != nil {
 			return err
@@ -518,40 +518,40 @@ func initAttachments(sc *godog.ScenarioContext) {
 	})
 
 	// The limits.
-	sc.Step(`^the settings file says nothing about attachments$`, func() error {
+	step(sc, `^the settings file says nothing about attachments$`, func() error {
 		return w.parseSettings("version: 1\n")
 	})
-	sc.Step(`^the settings file limits attachments to (\d+) MB per file, (\d+) files per message and (\d+) MB per message$`, func(file, count, message int) error {
+	step(sc, `^the settings file limits attachments to (\d+) MB per file, (\d+) files per message and (\d+) MB per message$`, func(file, count, message int) error {
 		return w.parseSettings(fmt.Sprintf("version: 1\nattachments:\n  max_file_mb: %d\n  max_files: %d\n  max_message_mb: %d\n", file, count, message))
 	})
-	sc.Step(`^the settings file sets the text budget to (\d+) KB$`, func(kb int) error {
+	step(sc, `^the settings file sets the text budget to (\d+) KB$`, func(kb int) error {
 		return w.parseSettings(fmt.Sprintf("version: 1\nattachments:\n  max_text_kb: %d\n", kb))
 	})
-	sc.Step(`^the settings file attaches a pasted text above (\d+) characters$`, func(n int) error {
+	step(sc, `^the settings file attaches a pasted text above (\d+) characters$`, func(n int) error {
 		return w.parseSettings(fmt.Sprintf("version: 1\nattachments:\n  paste_text_chars: %d\n", n))
 	})
-	sc.Step(`^a pasted text is attached above (\d+) characters$`, func(n int) error {
+	step(sc, `^a pasted text is attached above (\d+) characters$`, func(n int) error {
 		if w.limits.PasteTextChars != n {
 			return fmt.Errorf("threshold %d characters", w.limits.PasteTextChars)
 		}
 		return nil
 	})
-	sc.Step(`^the settings file sets the row limit of a sheet to (\d+) rows$`, func(rows int) error {
+	step(sc, `^the settings file sets the row limit of a sheet to (\d+) rows$`, func(rows int) error {
 		return w.parseSettings(fmt.Sprintf("version: 1\nattachments:\n  max_sheet_rows: %d\n", rows))
 	})
-	sc.Step(`^the row limit of a sheet is (\d+) rows$`, func(rows int) error {
+	step(sc, `^the row limit of a sheet is (\d+) rows$`, func(rows int) error {
 		if w.limits.MaxSheetRows != rows {
 			return fmt.Errorf("row limit %d", w.limits.MaxSheetRows)
 		}
 		return nil
 	})
-	sc.Step(`^the text budget is (\d+) KB$`, func(kb int) error {
+	step(sc, `^the text budget is (\d+) KB$`, func(kb int) error {
 		if w.limits.MaxTextBytes != int64(kb)<<10 {
 			return fmt.Errorf("text budget %d bytes", w.limits.MaxTextBytes)
 		}
 		return nil
 	})
-	sc.Step(`^the attachment limits are (\d+) MB per file, (\d+) files per message and (\d+) MB per message$`, func(file, count, message int) error {
+	step(sc, `^the attachment limits are (\d+) MB per file, (\d+) files per message and (\d+) MB per message$`, func(file, count, message int) error {
 		want := ports.AttachmentLimits{MaxFileBytes: int64(file) << 20, MaxCount: count, MaxMessageBytes: int64(message) << 20}
 		got := w.limits
 		got.MaxTextBytes = 0     // the text budget (E17-9) is checked on its own
@@ -564,13 +564,13 @@ func initAttachments(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the user attaches a text file of (\d+) MB to one message$`, func(ctx context.Context, mb int) {
+	step(sc, `^the user attaches a text file of (\d+) MB to one message$`, func(ctx context.Context, mb int) {
 		w.attachTextFiles(ctx, 1, mb)
 	})
-	sc.Step(`^the user attaches (\d+) text files of (\d+) MB to one message$`, func(ctx context.Context, n, mb int) {
+	step(sc, `^the user attaches (\d+) text files of (\d+) MB to one message$`, func(ctx context.Context, n, mb int) {
 		w.attachTextFiles(ctx, n, mb)
 	})
-	sc.Step(`^the message is accepted with (\d+) attachments$`, func(n int) error {
+	step(sc, `^the message is accepted with (\d+) attachments$`, func(n int) error {
 		if w.err != nil || len(w.accepted) != n {
 			return fmt.Errorf("%d attachments, error %w", len(w.accepted), w.err)
 		}
@@ -578,7 +578,7 @@ func initAttachments(sc *godog.ScenarioContext) {
 	})
 
 	// The files module.
-	sc.Step(`^the user allowed a folder that holds Kleia's folders$`, func() error {
+	step(sc, `^the user allowed a folder that holds Kleia's folders$`, func() error {
 		f, err := newFilesWorld()
 		if err != nil {
 			return err
@@ -588,7 +588,7 @@ func initAttachments(sc *godog.ScenarioContext) {
 		w.files = f
 		return nil
 	})
-	sc.Step(`^the model calls "([^"]+)" on the blob of (.+)$`, func(tool, desc string) error {
+	step(sc, `^the model calls "([^"]+)" on the blob of (.+)$`, func(tool, desc string) error {
 		data, err := attachContent(desc)
 		if err != nil {
 			return err
@@ -604,7 +604,7 @@ func initAttachments(sc *godog.ScenarioContext) {
 		}
 		return w.files.call(tool, args)
 	})
-	sc.Step(`^the model is told "([^"]+)"$`, func(reason string) error {
+	step(sc, `^the model is told "([^"]+)"$`, func(reason string) error {
 		r, err := w.files.result()
 		if err != nil {
 			return err

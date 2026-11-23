@@ -43,18 +43,18 @@ func (w *skillsWorld) indexTokens() (int, error) {
 }
 
 func initSkillsBudget(sc *godog.ScenarioContext, world func() *skillsWorld) {
-	sc.Step(`^incognito is on and the user's audit log switch is (on|off)$`, func(sw string) {
+	step(sc, `^incognito is on and the user's audit log switch is (on|off)$`, func(sw string) {
 		f := incognitotest.New()
 		f.Set(true, ports.IncognitoSettings{AuditLog: sw == "on", History: true, Logs: true})
 		world().agent.incognito = f
 	})
-	sc.Step(`^no journal entry was written for the session$`, func() error {
+	step(sc, `^no journal entry was written for the session$`, func() error {
 		if n := len(world().agent.journal.Entries()); n != 0 {
 			return fmt.Errorf("%d journal entries, want none", n)
 		}
 		return nil
 	})
-	sc.Step(`^the model received the instructions "([^"]+)"$`, func(text string) error {
+	step(sc, `^the model received the instructions "([^"]+)"$`, func(text string) error {
 		for _, req := range world().agent.fake.Requests() {
 			for _, m := range req.Messages {
 				for _, p := range m.Parts {
@@ -66,12 +66,12 @@ func initSkillsBudget(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return fmt.Errorf("the model never received %q", text)
 	})
-	sc.Step(`^the model's context window is (\d+) tokens$`, func(n int) {
+	step(sc, `^the model's context window is (\d+) tokens$`, func(n int) {
 		w := world()
 		w.agent.script()
 		w.agent.fake.WithCapabilities(ports.Capabilities{Tools: true, ContextWindow: n})
 	})
-	sc.Step(`^the first model call of the answer counts the index of the skills only$`, func() error {
+	step(sc, `^the first model call of the answer counts the index of the skills only$`, func() error {
 		w := world()
 		usage, err := w.answerUsage()
 		if err != nil {
@@ -86,7 +86,7 @@ func initSkillsBudget(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the second model call counts the index and the loaded skill$`, func() error {
+	step(sc, `^the second model call counts the index and the loaded skill$`, func() error {
 		w := world()
 		usage, err := w.answerUsage()
 		if err != nil {
@@ -105,7 +105,7 @@ func initSkillsBudget(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the thread shows the skill tokens of each call$`, func() error {
+	step(sc, `^the thread shows the skill tokens of each call$`, func() error {
 		conv, err := world().agent.store.Load(context.Background(), skillsConversation)
 		if err != nil {
 			return err
@@ -121,7 +121,7 @@ func initSkillsBudget(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return errors.New("no answer in the thread")
 	})
-	sc.Step(`^the skill call fails with the code "([^"]+)" for the skill "([^"]+)"$`, func(code, name string) error {
+	step(sc, `^the skill call fails with the code "([^"]+)" for the skill "([^"]+)"$`, func(code, name string) error {
 		f, err := world().skillCall()
 		if err != nil {
 			return err
@@ -131,7 +131,7 @@ func initSkillsBudget(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the model receives no part of the instructions$`, func() error {
+	step(sc, `^the model receives no part of the instructions$`, func() error {
 		for _, req := range world().agent.fake.Requests() {
 			for _, m := range req.Messages {
 				for _, p := range m.Parts {

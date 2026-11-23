@@ -66,31 +66,31 @@ func initWebSearchResults(sc *godog.ScenarioContext) {
 	})
 
 	// Scenery: an exchange saved in the conversations database.
-	sc.Step(`^the user asked Kleia "([^"]+)" in a conversation saved on disk$`, func(ctx context.Context, text string) error {
+	step(sc, `^the user asked Kleia "([^"]+)" in a conversation saved on disk$`, func(ctx context.Context, text string) error {
 		return searchResults.askOnDisk(ctx, text)
 	})
 
 	// Action.
-	sc.Step(`^the user reopens the conversation after restarting Kleia$`, func(ctx context.Context) error {
+	step(sc, `^the user reopens the conversation after restarting Kleia$`, func(ctx context.Context) error {
 		return searchResults.reopen(ctx)
 	})
 
 	// Outcomes.
-	sc.Step(`^the interface shows the finished search with these results, in order:$`, func(table *godog.Table) error {
+	step(sc, `^the interface shows the finished search with these results, in order:$`, func(table *godog.Table) error {
 		data, err := finishedSearchData()
 		if err != nil {
 			return err
 		}
 		return expectResultsData("the event of the finished search", data, table)
 	})
-	sc.Step(`^the reopened conversation shows the search with these results, in order:$`, func(table *godog.Table) error {
+	step(sc, `^the reopened conversation shows the search with these results, in order:$`, func(table *godog.Table) error {
 		data, err := searchResults.reopenedSearchData()
 		if err != nil {
 			return err
 		}
 		return expectResultsData("the reopened conversation", data, table)
 	})
-	sc.Step(`^nothing the model received mentions "([^"]+)" or "([^"]+)"$`, func(first, second string) error {
+	step(sc, `^nothing the model received mentions "([^"]+)" or "([^"]+)"$`, func(first, second string) error {
 		reqs := searchModule.llm.Requests()
 		if len(reqs) == 0 {
 			return errors.New("the model was never called")
@@ -170,7 +170,7 @@ func (r *resultsWorld) reopen(ctx context.Context) error {
 }
 
 func (r *resultsWorld) open(ctx context.Context, w *searchModuleWorld) error {
-	s, err := sqlite.Open(ctx, filepath.Join(w.dir, "kleia.db"))
+	s, err := openStore(ctx, filepath.Join(w.dir, "kleia.db"))
 	if err != nil {
 		return fmt.Errorf("opening the database: %w", err)
 	}
