@@ -1155,7 +1155,8 @@
       "form": "Unlock Kleia",
       "submit": "Unlock",
       "wait_one": "Too many wrong attempts. Try again in {{count}} second.",
-      "wait_other": "Too many wrong attempts. Try again in {{count}} seconds."
+      "wait_other": "Too many wrong attempts. Try again in {{count}} seconds.",
+      "withMethod": "Unlock with {{method}}"
     },
     "section": {
       "offDescription": "The lock is off: anyone at this keyboard can use Kleia. With a passphrase, Kleia starts locked and you can lock it from the sidebar.",
@@ -1164,7 +1165,46 @@
       "change": "Change the passphrase",
       "changed": "The passphrase is changed.",
       "turnOff": "Turn the lock off",
-      "turnOffDescription": "Kleia will start unlocked and the passphrase is deleted."
+      "turnOffDescription": "Kleia will start unlocked and the passphrase is deleted.",
+      "setUpTOTP": "Set up an authenticator app",
+      "totpDescription": "An authenticator app on your phone shows a new code every 30 seconds; Kleia then asks for it after the passphrase.",
+      "setUpPlatform": "Set up {{method}}",
+      "platformDescription": "Kleia then asks for {{method}} after the passphrase.",
+      "replaces": "It replaces the second factor in use once confirmed.",
+      "removeFactor": "Remove the second factor",
+      "removeFactorDescription": "Kleia then asks for the passphrase alone, and the recovery codes stop working."
+    },
+    "factor": {
+      "code": "Code from the authenticator app",
+      "recovery": "Recovery code",
+      "useRecovery": "Use a recovery code",
+      "useApp": "Use the authenticator app",
+      "usePlatform": "Use the platform authenticator",
+      "useMethod": "Use {{method}}",
+      "platformPrompt": "{{method}} asks you to confirm once you submit.",
+      "platformMissing": "This computer reports no Touch ID or Windows Hello: use a recovery code.",
+      "method": {
+        "touch_id": "Touch ID",
+        "windows_hello": "Windows Hello"
+      },
+      "reason": {
+        "unlock": "unlock Kleia",
+        "confirm": "confirm a change to the Kleia lock",
+        "enroll": "set up {{method}} for Kleia"
+      }
+    },
+    "totp": {
+      "title": "Set up an authenticator app",
+      "scan": "Scan this QR code with your authenticator app.",
+      "qr": "QR code of the authenticator app setup",
+      "secret": "Or type this secret in the app:",
+      "confirm": "Confirm the code",
+      "cancel": "Cancel"
+    },
+    "codes": {
+      "title": "Recovery codes",
+      "description": "Each code unlocks Kleia once in place of the second factor. Save them somewhere safe: Kleia won’t show them again.",
+      "saved": "I have saved these codes"
     },
     "failure": {
       "title": "Kleia could not read its lock",

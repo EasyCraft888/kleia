@@ -1416,7 +1416,7 @@ and never touches the running mode.
 
 ## Local unlock
 
-[ADR 0042](../adr/0042-local-unlock.md) (proposed while epic E21 is open)
+[ADR 0042](../adr/0042-local-unlock.md)
 asks the owner of the machine to unlock Kleia: one local owner, a passphrase
 chosen once or declined once, and at most one second factor (TOTP, or Touch
 ID / Windows Hello). The lock gates the window, not the disk: nothing is
@@ -1605,11 +1605,33 @@ through `LockService.Language()`, since `PreferencesService` answers
 `lock.locked` until unlock. The unlock form counts down the `wait_ms` of
 `lock.backoff` and does not submit before it has elapsed.
 
+The second factor (E21-7) is answered in the same forms. `useCredentials`
+holds the passphrase and the factor typed in one form and builds
+`LockCredentials` for the factor `State` reports: `{kind: ""}` without one,
+a TOTP code, `{kind: "platform", reason}` with a localized reason (the
+operating system shows it in its prompt), or a recovery code once the owner
+chooses **Use a recovery code**. `CredentialFields` shows them in the unlock
+form and in every action of the Lock section (change passphrase, set up or
+switch the factor, remove it, turn the lock off). The unlock submit reads
+"Unlock with Touch ID" or "Unlock with Windows Hello"; with no platform
+authenticator on this machine (`platform` is `none`) no prompt is offered,
+only the recovery code, and platform enrollment is not offered either.
+TOTP enrollment (`TOTPSetup`) shows the secret as text and a QR code drawn
+in the window by `qrcode.react` (`QRCodeSVG`) from the `otpauth://` URI, so
+nothing leaves Kleia, then asks for a current code; cancelling keeps the
+factor in place. Platform enrollment calls `BeginPlatform`, then
+`ConfirmPlatform` with its localized reason. Either ends on
+`RecoveryCodes`, held in the section's state and dropped once the owner
+says they are saved: they are never shown again. Refusals
+(`lock.factor_wrong`, `lock.factor_unavailable`, `lock.backoff`) are shown
+from their codes.
+
 `features/lock` imports no other feature: `app/` composes it. The sidebar
 has a `lock` slot (`<LockControl/>`, shown only while `unlocked`, calls
 `LockNow`), and `SettingsView` a `lock` section rendered by
-`renderLock` (`<LockSection/>`: turn the lock on from `open`, change the
-passphrase or turn it off from `unlocked`). A new passphrase is typed twice
+`renderLock` (`<LockSection/>`: turn the lock on from `open`; change the
+passphrase, set up, switch or remove the second factor, or turn it off from
+`unlocked`). A new passphrase is typed twice
 and compared in the window; the minimum length stays in the backend.
 
 ## Skills

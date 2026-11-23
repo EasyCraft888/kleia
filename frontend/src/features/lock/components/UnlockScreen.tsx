@@ -3,9 +3,10 @@ import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import { unlock } from '../api/lock'
+import { useCredentials } from '../model/useCredentials'
 import { backoffWait, useLockAction } from '../model/useLock'
+import { CredentialFields, usePlatformName } from './CredentialFields'
 import { LockFrame } from './LockFrame'
-import { PassphraseField } from './PassphraseField'
 
 /** The interval at which the wait is counted down, in milliseconds. */
 const TICK_MS = 250
@@ -35,13 +36,18 @@ function useBackoff(): { left: number; start: (waitMs: number) => void } {
   return { left: Math.max(0, Math.ceil((clock.until - clock.now) / 1000)), start }
 }
 
-/** The passphrase form, and nothing else, while Kleia is locked. */
+/**
+ * The unlock form, and nothing else, while Kleia is locked: the passphrase
+ * and, when one is enrolled, the second factor, sent in one attempt.
+ */
 export function UnlockScreen() {
   const { t } = useTranslation()
   const { busy, error, submit } = useLockAction()
-  const [passphrase, setPassphrase] = useState('')
+  const controls = useCredentials('unlock')
+  const method = usePlatformName(controls.platform)
   const backoff = useBackoff()
   const waiting = backoff.left > 0
+  const prompts = controls.factor === 'platform' && controls.platform !== 'none' && !controls.input.recovery
 
   return (
     <LockFrame title={t('lock.unlock.title')}>
@@ -55,7 +61,7 @@ export function UnlockScreen() {
           }
           void submit(async () => {
             try {
-              await unlock(passphrase)
+              await unlock(controls.credentials())
             } catch (failure: unknown) {
               const wait = backoffWait(failure)
               if (wait !== undefined) {
@@ -66,13 +72,7 @@ export function UnlockScreen() {
           })
         }}
       >
-        <PassphraseField
-          label={t('lock.passphrase')}
-          value={passphrase}
-          onChange={setPassphrase}
-          autoComplete="current-password"
-          autoFocus
-        />
+        <CredentialFields controls={controls} label={t('lock.passphrase')} autoFocus />
         {waiting ? (
           <p role="alert" className="text-primary">
             {t('lock.unlock.wait', { count: backoff.left })}
@@ -86,7 +86,7 @@ export function UnlockScreen() {
           )
         )}
         <Button type="submit" variant="primary" className="self-start" disabled={busy || waiting}>
-          {t('lock.unlock.submit')}
+          {prompts ? t('lock.unlock.withMethod', { method }) : t('lock.unlock.submit')}
         </Button>
       </form>
     </LockFrame>

@@ -47,8 +47,29 @@ export async function readLockLanguage(): Promise<LanguagePreference> {
   return isLocale(value) ? value : ''
 }
 
-// The second factor is answered by E21-7; until then, the passphrase alone.
-const credentials = (passphrase: string): LockCredentialsView => ({ passphrase, factor: { kind: '' } })
+/** The answer to the second factor; kind "" when none is enrolled. */
+export interface FactorAnswer {
+  kind: '' | 'totp' | 'recovery' | 'platform'
+  /** The TOTP or recovery code. */
+  code?: string
+  /** The localized text the platform prompt shows. */
+  reason?: string
+}
+
+/** The passphrase and, when a factor is enrolled, its answer: one attempt. */
+export interface Credentials {
+  passphrase: string
+  factor: FactorAnswer
+}
+
+/** A TOTP enrollment waiting for its first code. */
+export interface TOTPEnrollment {
+  secret: string
+  /** The otpauth:// URI an authenticator app reads from the QR code. */
+  uri: string
+}
+
+const view = ({ passphrase, factor }: Credentials): LockCredentialsView => ({ passphrase, factor: { ...factor } })
 
 /** Leaves this Kleia unlocked, once and for all. */
 export async function decline(): Promise<void> {
@@ -60,8 +81,8 @@ export async function setPassphrase(passphrase: string): Promise<void> {
   await LockService.SetPassphrase(passphrase)
 }
 
-export async function unlock(passphrase: string): Promise<void> {
-  await LockService.Unlock(credentials(passphrase))
+export async function unlock(credentials: Credentials): Promise<void> {
+  await LockService.Unlock(view(credentials))
 }
 
 /** Locks now; the turn in progress stops. */
@@ -69,11 +90,37 @@ export async function lockNow(): Promise<void> {
   await LockService.LockNow()
 }
 
-export async function changePassphrase(current: string, next: string): Promise<void> {
-  await LockService.ChangePassphrase(credentials(current), next)
+export async function changePassphrase(current: Credentials, next: string): Promise<void> {
+  await LockService.ChangePassphrase(view(current), next)
 }
 
 /** Turns the lock off. */
-export async function disable(current: string): Promise<void> {
-  await LockService.Disable(credentials(current))
+export async function disable(current: Credentials): Promise<void> {
+  await LockService.Disable(view(current))
+}
+
+/** Starts a TOTP enrollment; the factor in place stays until it is confirmed. */
+export async function beginTOTP(current: Credentials): Promise<TOTPEnrollment> {
+  const { secret, uri } = await LockService.BeginTOTP(view(current))
+  return { secret, uri }
+}
+
+/** Enrolls the pending TOTP secret with a current code; the recovery codes, once. */
+export async function confirmTOTP(code: string): Promise<string[]> {
+  return (await LockService.ConfirmTOTP(code)) ?? []
+}
+
+/** Starts an enrollment of the platform authenticator. */
+export async function beginPlatform(current: Credentials): Promise<void> {
+  await LockService.BeginPlatform(view(current))
+}
+
+/** Prompts with reason and enrolls the platform authenticator; the recovery codes, once. */
+export async function confirmPlatform(reason: string): Promise<string[]> {
+  return (await LockService.ConfirmPlatform(reason)) ?? []
+}
+
+/** Removes the second factor; the passphrase stays. */
+export async function clearFactor(current: Credentials): Promise<void> {
+  await LockService.ClearFactor(view(current))
 }

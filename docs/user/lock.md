@@ -22,7 +22,20 @@ While Kleia is locked, the window shows the passphrase form and nothing
 else: no conversation, no panel, no settings. Type the passphrase and choose
 **Unlock**.
 
-After a wrong passphrase, Kleia makes you wait before the next attempt: one
+With a second factor, the same form asks for it too, and Kleia checks both
+at once:
+
+- **Authenticator app**: type the code the app shows now in **Code from the
+  authenticator app**.
+- **Touch ID** or **Windows Hello**: choose **Unlock with Touch ID** (or
+  **Unlock with Windows Hello**), then confirm in the prompt your system
+  shows.
+- **Use a recovery code**: type one of your recovery codes instead of the
+  factor (dashes and case do not matter). Each code works once. If this
+  computer no longer offers Touch ID or Windows Hello, a recovery code is
+  the way in.
+
+After a wrong passphrase or a wrong second factor, Kleia makes you wait before the next attempt: one
 second, then twice as long after each new mistake, up to one minute. The
 form shows the wait and **Unlock** stays unavailable until it has elapsed.
 The wait also applies after a restart of Kleia. A right passphrase resets
@@ -43,11 +56,41 @@ In **Settings › Lock**:
   twice. Kleia locks at once.
 - **Change the passphrase**: type the current one, then the new one twice.
 - **Turn the lock off**: type the current passphrase. Kleia then starts
-  unlocked and the passphrase is deleted.
+  unlocked and the passphrase is deleted, with the second factor and its
+  recovery codes.
 
-A second factor (an authenticator code, Touch ID or Windows Hello) is
-optional and comes in a later version. Linux will offer the authenticator
-code only.
+Every action here, except turning the lock on, asks for the current
+passphrase and, when one is set up, the second factor (or a recovery code).
+
+## Second factor
+
+Once a passphrase protects Kleia, you can add one second factor in
+**Settings › Lock**. It is optional, and there is only one at a time:
+
+- **Set up an authenticator app** (any TOTP app: on your phone or in a
+  password manager). Kleia shows a QR code and the same secret as text:
+  scan the code, or type the secret in the app. Kleia draws the QR code
+  itself; nothing is sent anywhere. Then type the code the app shows and
+  choose **Confirm the code**. Until you confirm, the factor in place stays;
+  **Cancel** keeps it.
+- **Set up Touch ID** on a Mac, or **Set up Windows Hello** on Windows: your
+  system asks you to confirm once, and the factor is set up. Only shown when
+  this computer offers it. **Linux offers the authenticator app only.**
+- Setting up one factor while the other is in place switches to it: the
+  previous one stops working once the new one is confirmed.
+- **Remove the second factor**: Kleia then asks for the passphrase alone.
+
+Touch ID or Windows Hello never replace the passphrase: they are asked
+after it. On a Mac, adding or removing a fingerprint makes Touch ID
+unavailable for Kleia: unlock with a recovery code, then set it up again.
+
+## Recovery codes
+
+Setting up a second factor shows **ten recovery codes, once**. Save them
+somewhere safe outside this computer, then choose **I have saved these
+codes**: Kleia will not show them again. Each code unlocks Kleia once in
+place of the factor; using the last one does not remove the factor. Setting
+up a factor again gives ten new codes, and the old ones stop working.
 
 ## What the lock does not do
 
@@ -65,4 +108,5 @@ Kleia cannot recover it. The passphrase is stored, as a hash only, in your
 system's keychain (Keychain on macOS, Credential Manager on Windows, Secret
 Service on Linux), under the service `Kleia` and the name `lock/passphrase`.
 Delete that entry, then restart Kleia: it asks the first question again.
-Your data is untouched.
+Your data is untouched. The same applies if you lose both your second factor
+and your recovery codes: setting a new passphrase removes the old factor.

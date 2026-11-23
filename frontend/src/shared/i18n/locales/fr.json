@@ -1155,7 +1155,8 @@
       "form": "Déverrouiller Kleia",
       "submit": "Déverrouiller",
       "wait_one": "Trop de tentatives incorrectes. Réessayez dans {{count}} seconde.",
-      "wait_other": "Trop de tentatives incorrectes. Réessayez dans {{count}} secondes."
+      "wait_other": "Trop de tentatives incorrectes. Réessayez dans {{count}} secondes.",
+      "withMethod": "Déverrouiller avec {{method}}"
     },
     "section": {
       "offDescription": "Le verrou est désactivé : toute personne à ce clavier peut utiliser Kleia. Avec une phrase secrète, Kleia démarre verrouillé et vous pouvez le verrouiller depuis la barre latérale.",
@@ -1164,7 +1165,46 @@
       "change": "Changer la phrase secrète",
       "changed": "La phrase secrète est changée.",
       "turnOff": "Désactiver le verrou",
-      "turnOffDescription": "Kleia démarrera déverrouillé et la phrase secrète est supprimée."
+      "turnOffDescription": "Kleia démarrera déverrouillé et la phrase secrète est supprimée.",
+      "setUpTOTP": "Configurer une application d’authentification",
+      "totpDescription": "Une application d’authentification sur votre téléphone affiche un nouveau code toutes les 30 secondes ; Kleia le demande ensuite après la phrase secrète.",
+      "setUpPlatform": "Configurer {{method}}",
+      "platformDescription": "Kleia demande ensuite {{method}} après la phrase secrète.",
+      "replaces": "Il remplace le second facteur en place une fois confirmé.",
+      "removeFactor": "Supprimer le second facteur",
+      "removeFactorDescription": "Kleia ne demande ensuite plus que la phrase secrète, et les codes de secours cessent de fonctionner."
+    },
+    "factor": {
+      "code": "Code de l’application d’authentification",
+      "recovery": "Code de secours",
+      "useRecovery": "Utiliser un code de secours",
+      "useApp": "Utiliser l’application d’authentification",
+      "usePlatform": "Utiliser l’authentificateur de la plateforme",
+      "useMethod": "Utiliser {{method}}",
+      "platformPrompt": "{{method}} vous demande de confirmer une fois le formulaire envoyé.",
+      "platformMissing": "Cet ordinateur n’indique ni Touch ID ni Windows Hello : utilisez un code de secours.",
+      "method": {
+        "touch_id": "Touch ID",
+        "windows_hello": "Windows Hello"
+      },
+      "reason": {
+        "unlock": "déverrouiller Kleia",
+        "confirm": "confirmer une modification du verrou de Kleia",
+        "enroll": "configurer {{method}} pour Kleia"
+      }
+    },
+    "totp": {
+      "title": "Configurer une application d’authentification",
+      "scan": "Scannez ce QR code avec votre application d’authentification.",
+      "qr": "QR code de la configuration de l’application d’authentification",
+      "secret": "Ou saisissez ce secret dans l’application :",
+      "confirm": "Confirmer le code",
+      "cancel": "Annuler"
+    },
+    "codes": {
+      "title": "Codes de secours",
+      "description": "Chaque code déverrouille Kleia une fois à la place du second facteur. Conservez-les en lieu sûr : Kleia ne les affichera plus.",
+      "saved": "J’ai conservé ces codes"
     },
     "failure": {
       "title": "Kleia n’a pas pu lire son verrou",

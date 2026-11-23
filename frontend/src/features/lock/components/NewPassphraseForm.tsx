@@ -2,7 +2,10 @@ import { useState, type ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
+import type { Credentials } from '../api/lock'
+import { useCredentials } from '../model/useCredentials'
 import { useLockAction } from '../model/useLock'
+import { CredentialFields } from './CredentialFields'
 import { PassphraseField } from './PassphraseField'
 
 export interface NewPassphraseFormProps {
@@ -10,10 +13,10 @@ export interface NewPassphraseFormProps {
   name: string
   newLabel: string
   confirmLabel: string
-  /** The current passphrase, when the action checks it. */
+  /** The current passphrase and second factor, when the action checks them. */
   withCurrent?: boolean
-  /** Sends the new passphrase (and the current one, if asked). */
-  onSubmit: (next: string, current: string) => Promise<void>
+  /** Sends the new passphrase (and the current credentials, if asked). */
+  onSubmit: (next: string, current: Credentials) => Promise<void>
   /** Called once the action succeeded. */
   onDone?: () => void
   autoFocus?: boolean
@@ -36,7 +39,7 @@ export function NewPassphraseForm({
 }: NewPassphraseFormProps) {
   const { t } = useTranslation()
   const { busy, error, submit } = useLockAction()
-  const [current, setCurrent] = useState('')
+  const current = useCredentials('confirm')
   const [next, setNext] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [mismatch, setMismatch] = useState(false)
@@ -51,9 +54,9 @@ export function NewPassphraseForm({
           return
         }
         setMismatch(false)
-        void submit(() => onSubmit(next, current)).then((done) => {
+        void submit(() => onSubmit(next, current.credentials())).then((done) => {
           if (done) {
-            setCurrent('')
+            current.reset()
             setNext('')
             setConfirmation('')
             onDone?.()
@@ -62,9 +65,7 @@ export function NewPassphraseForm({
       }}
     >
       {children}
-      {withCurrent && (
-        <PassphraseField label={t('lock.current')} value={current} onChange={setCurrent} autoComplete="current-password" />
-      )}
+      {withCurrent && <CredentialFields controls={current} label={t('lock.current')} />}
       <PassphraseField
         label={newLabel}
         value={next}

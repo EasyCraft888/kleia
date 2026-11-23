@@ -23,9 +23,41 @@ vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/lockservi
     service.calls.push(['Disable', ...args])
     return Promise.resolve()
   },
+  BeginTOTP: (...args: unknown[]) => {
+    service.calls.push(['BeginTOTP', ...args])
+    return Promise.resolve({ secret: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://totp/Kleia?secret=JBSWY3DPEHPK3PXP' })
+  },
+  ConfirmTOTP: (...args: unknown[]) => {
+    service.calls.push(['ConfirmTOTP', ...args])
+    return Promise.resolve(['7K2QD-M9XPA'])
+  },
+  BeginPlatform: (...args: unknown[]) => {
+    service.calls.push(['BeginPlatform', ...args])
+    return Promise.resolve()
+  },
+  ConfirmPlatform: (...args: unknown[]) => {
+    service.calls.push(['ConfirmPlatform', ...args])
+    return Promise.resolve(null)
+  },
+  ClearFactor: (...args: unknown[]) => {
+    service.calls.push(['ClearFactor', ...args])
+    return Promise.resolve()
+  },
 }))
 
-import { changePassphrase, disable, parseLock, readLock, readLockLanguage, unlock } from './lock'
+import {
+  beginPlatform,
+  beginTOTP,
+  changePassphrase,
+  clearFactor,
+  confirmPlatform,
+  confirmTOTP,
+  disable,
+  parseLock,
+  readLock,
+  readLockLanguage,
+  unlock,
+} from './lock'
 
 describe('parseLock', () => {
   it('reads the state the backend sends', () => {
@@ -61,16 +93,38 @@ describe('the lock service', () => {
     await expect(readLockLanguage()).resolves.toBe('')
   })
 
-  it('sends the passphrase without a second factor', async () => {
+  it('sends the passphrase and the factor answer in one call', async () => {
     service.calls = []
-    await unlock('correct horse')
-    await changePassphrase('correct horse', 'battery staple')
-    await disable('battery staple')
-    const none = { kind: '' }
+    const none = { kind: '' as const }
+    const totp = { kind: 'totp' as const, code: '492039' }
+    await unlock({ passphrase: 'correct horse', factor: totp })
+    await changePassphrase({ passphrase: 'correct horse', factor: none }, 'battery staple')
+    await disable({ passphrase: 'battery staple', factor: none })
     expect(service.calls).toEqual([
-      ['Unlock', { passphrase: 'correct horse', factor: none }],
+      ['Unlock', { passphrase: 'correct horse', factor: totp }],
       ['ChangePassphrase', { passphrase: 'correct horse', factor: none }, 'battery staple'],
       ['Disable', { passphrase: 'battery staple', factor: none }],
     ])
+  })
+
+  it('enrolls, switches and clears the second factor', async () => {
+    service.calls = []
+    const current = { passphrase: 'correct horse', factor: { kind: 'recovery' as const, code: '7K2QD-M9XPA' } }
+    await expect(beginTOTP(current)).resolves.toEqual({
+      secret: 'JBSWY3DPEHPK3PXP',
+      uri: 'otpauth://totp/Kleia?secret=JBSWY3DPEHPK3PXP',
+    })
+    await expect(confirmTOTP('492039')).resolves.toEqual(['7K2QD-M9XPA'])
+    await beginPlatform(current)
+    await expect(confirmPlatform('set up Touch ID for Kleia')).resolves.toEqual([])
+    await clearFactor(current)
+    expect(service.calls.map(([method]) => method)).toEqual([
+      'BeginTOTP',
+      'ConfirmTOTP',
+      'BeginPlatform',
+      'ConfirmPlatform',
+      'ClearFactor',
+    ])
+    expect(service.calls[3]).toEqual(['ConfirmPlatform', 'set up Touch ID for Kleia'])
   })
 })

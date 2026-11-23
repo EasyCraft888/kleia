@@ -1,6 +1,6 @@
 # 0042 – Local unlock: one owner, a passphrase chosen once, an optional second factor
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-23
 
 ## Context
@@ -14,8 +14,8 @@ Kleia has one user, no account and no server. Whatever guards the window
 has to be local, has to survive the deletion of `config.yaml`, and must not
 be reachable by the model, which drives every tool.
 
-This record is proposed while the epic's branch is open. Later tickets of
-E21 amend it in place; it is accepted in the epic's last commit.
+This record was proposed while the epic's branch was open, amended in place
+by the later tickets of E21, and accepted in the epic's last commit (E21-7).
 
 ## Decision
 

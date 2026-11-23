@@ -24,7 +24,20 @@ Tant que Kleia est verrouillé, la fenêtre affiche le formulaire de la phrase
 secrète et rien d’autre : ni conversation, ni panneau, ni réglages. Saisissez
 la phrase secrète et choisissez **Déverrouiller**.
 
-Après une phrase secrète incorrecte, Kleia vous fait patienter avant la
+Avec un second facteur, le même formulaire le demande aussi, et Kleia
+vérifie les deux à la fois :
+
+- **Application d’authentification** : saisissez le code que l’application
+  affiche à cet instant dans **Code de l’application d’authentification**.
+- **Touch ID** ou **Windows Hello** : choisissez **Déverrouiller avec Touch
+  ID** (ou **Déverrouiller avec Windows Hello**), puis confirmez dans la
+  fenêtre que votre système affiche.
+- **Utiliser un code de secours** : saisissez l’un de vos codes de secours
+  à la place du facteur (tirets et casse sans importance). Chaque code ne
+  sert qu’une fois. Si cet ordinateur ne propose plus Touch ID ni Windows
+  Hello, un code de secours permet d’entrer.
+
+Après une phrase secrète ou un second facteur incorrect, Kleia vous fait patienter avant la
 tentative suivante : une seconde, puis deux fois plus après chaque nouvelle
 erreur, jusqu’à une minute. Le formulaire affiche l’attente et
 **Déverrouiller** reste indisponible tant qu’elle n’est pas écoulée.
@@ -49,11 +62,47 @@ Dans **Réglages › Verrou** :
 - **Changer la phrase secrète** : saisissez la phrase actuelle, puis deux
   fois la nouvelle.
 - **Désactiver le verrou** : saisissez la phrase secrète actuelle. Kleia
-  démarre alors déverrouillé et la phrase secrète est supprimée.
+  démarre alors déverrouillé et la phrase secrète est supprimée, avec le
+  second facteur et ses codes de secours.
 
-Un second facteur (un code d’application d’authentification, Touch ID ou
-Windows Hello) est facultatif et arrive dans une version ultérieure. Linux
-ne proposera que le code d’application d’authentification.
+Chaque action ici, sauf l’activation du verrou, demande la phrase secrète
+actuelle et, s’il est configuré, le second facteur (ou un code de secours).
+
+## Second facteur
+
+Une fois qu’une phrase secrète protège Kleia, vous pouvez ajouter un second
+facteur dans **Réglages › Verrou**. Il est facultatif, et il n’y en a qu’un
+à la fois :
+
+- **Configurer une application d’authentification** (n’importe quelle
+  application TOTP : sur votre téléphone ou dans un gestionnaire de mots de
+  passe). Kleia affiche un QR code et le même secret en texte : scannez le
+  code, ou saisissez le secret dans l’application. Kleia dessine le QR code
+  lui-même ; rien n’est envoyé nulle part. Saisissez ensuite le code que
+  l’application affiche et choisissez **Confirmer le code**. Tant que vous
+  n’avez pas confirmé, le facteur en place reste ; **Annuler** le conserve.
+- **Configurer Touch ID** sur un Mac, ou **Configurer Windows Hello** sous
+  Windows : votre système vous demande de confirmer une fois, et le facteur
+  est configuré. Proposé seulement quand cet ordinateur l’offre. **Linux ne
+  propose que l’application d’authentification.**
+- Configurer un facteur quand l’autre est en place bascule sur le nouveau :
+  l’ancien cesse de fonctionner une fois le nouveau confirmé.
+- **Supprimer le second facteur** : Kleia ne demande ensuite plus que la
+  phrase secrète.
+
+Touch ID ou Windows Hello ne remplacent jamais la phrase secrète : ils sont
+demandés après elle. Sur un Mac, ajouter ou retirer une empreinte rend
+Touch ID indisponible pour Kleia : déverrouillez avec un code de secours,
+puis configurez-le à nouveau.
+
+## Codes de secours
+
+La configuration d’un second facteur affiche **dix codes de secours, une
+seule fois**. Conservez-les en lieu sûr, hors de cet ordinateur, puis
+choisissez **J’ai conservé ces codes** : Kleia ne les affichera plus.
+Chaque code déverrouille Kleia une fois à la place du facteur ; utiliser le
+dernier ne supprime pas le facteur. Configurer à nouveau un facteur donne
+dix nouveaux codes, et les anciens cessent de fonctionner.
 
 ## Ce que le verrou ne fait pas
 
@@ -73,4 +122,6 @@ d’empreinte uniquement, dans le trousseau de votre système (Trousseau sur
 macOS, Gestionnaire d’identification sur Windows, Secret Service sur Linux),
 sous le service `Kleia` et le nom `lock/passphrase`. Supprimez cette entrée,
 puis redémarrez Kleia : il repose la première question. Vos données ne sont
-pas touchées.
+pas touchées. Il en va de même si vous perdez à la fois votre second facteur
+et vos codes de secours : définir une nouvelle phrase secrète supprime
+l’ancien facteur.
