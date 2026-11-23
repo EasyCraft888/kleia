@@ -82,7 +82,11 @@ Once a passphrase protects Kleia, you can add one second factor in
 
 Touch ID or Windows Hello never replace the passphrase: they are asked
 after it. On a Mac, adding or removing a fingerprint makes Touch ID
-unavailable for Kleia: unlock with a recovery code, then set it up again.
+unavailable for Kleia: the prompt no longer satisfies the factor. Unlock
+with a recovery code. **Set up Touch ID** is not offered while Touch ID is
+the factor in place, so choose **Remove the second factor** first (it asks
+for the passphrase and, since the prompt fails, another recovery code), then
+**Set up Touch ID** again.
 
 ## Recovery codes
 

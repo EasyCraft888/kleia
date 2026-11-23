@@ -92,8 +92,12 @@ facteur dans **Réglages › Verrou**. Il est facultatif, et il n’y en a qu’
 
 Touch ID ou Windows Hello ne remplacent jamais la phrase secrète : ils sont
 demandés après elle. Sur un Mac, ajouter ou retirer une empreinte rend
-Touch ID indisponible pour Kleia : déverrouillez avec un code de secours,
-puis configurez-le à nouveau.
+Touch ID indisponible pour Kleia : la confirmation ne satisfait plus le
+facteur. Déverrouillez avec un code de secours. **Configurer Touch ID**
+n’est pas proposé tant que Touch ID est le facteur en place : choisissez
+d’abord **Supprimer le second facteur** (il demande la phrase secrète et,
+puisque la confirmation échoue, un autre code de secours), puis
+**Configurer Touch ID** à nouveau.
 
 ## Codes de secours
 
