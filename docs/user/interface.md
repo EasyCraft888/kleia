@@ -24,10 +24,16 @@ The sidebar lists your conversations: **Pinned** first, then **Recent**,
 with the time of the last message (or the day: yesterday, Mon…). The open
 conversation is highlighted.
 
-- **New conversation**: the **+** button at the top of the sidebar.
+- **New conversation**: the **+** button at the top of the sidebar. While
+  the open conversation is still empty, **+** keeps it instead of adding
+  another empty one.
 - **Search**: click "Search" or press ⌘K (Ctrl+K) and type; titles and
   messages are searched. Choose a result to open it.
-- **Pin, rename**: hover a conversation and open its **…** menu.
+- **Pin, rename, delete**: hover a conversation and open its **…** menu.
+  **Delete** asks you to confirm, then deletes the conversation, its
+  messages and its attachments for good. If a reply is still being written
+  in it, it is stopped first. Deleting the open conversation takes you back
+  to an empty chat.
 - A shield icon next to a title means the conversation contains external
   content (see [External content](external-content.md)).
 

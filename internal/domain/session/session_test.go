@@ -174,6 +174,53 @@ func TestCancelStopsImmediately(t *testing.T) {
 	}
 }
 
+func TestStopWaitsForTheRequestToLeave(t *testing.T) {
+	m, _, _, _ := setup(t, llmtest.New(llmtest.Hang(ports.TextDelta{Text: "Thinking"})))
+	if err := m.Stop(context.Background(), "c"); err != nil {
+		t.Fatalf("nothing running: %v", err)
+	}
+	done, err := m.Start(context.Background(), "c", "long task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for !m.Running("c") && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := m.Stop(ctx, "c"); err != nil {
+		t.Fatal(err)
+	}
+	if m.Running("c") {
+		t.Fatal("still running after Stop")
+	}
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("outcome %v", err)
+	}
+}
+
+func TestStopGivesUpWithItsContext(t *testing.T) {
+	m, _, _, _ := setup(t, llmtest.New(llmtest.Hang(ports.TextDelta{Text: "Thinking"})))
+	done, err := m.Start(context.Background(), "c", "long task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for !m.Running("c") && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	// The request is cancelled all the same; an ended context may win the race.
+	if err := m.Stop(ctx, "c"); err != nil && !errors.Is(err, context.Canceled) {
+		t.Fatalf("stop: %v", err)
+	}
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("outcome %v", err)
+	}
+}
+
 func TestNoModelConfigured(t *testing.T) {
 	store := &memStore{convs: map[ports.ConversationID]ports.Conversation{"c": {ID: "c"}}}
 	m, _ := session.New(session.Deps{Store: store, Models: models{}})

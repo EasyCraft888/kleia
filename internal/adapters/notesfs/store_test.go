@@ -113,6 +113,36 @@ func TestCancelledContext(t *testing.T) {
 	if _, err := s.List(ctx); !errors.Is(err, context.Canceled) {
 		t.Errorf("list: %v", err)
 	}
+	if _, err := s.Delete(ctx, "n1"); !errors.Is(err, context.Canceled) {
+		t.Errorf("delete: %v", err)
+	}
+}
+
+func TestDeleteRemovesTheFile(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	n, err := s.Create(ctx, "Gone", "body")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := s.Create(ctx, "Kept", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Delete(ctx, n.ID)
+	if err != nil || got.Title != "Gone" {
+		t.Fatalf("delete: %+v, %v", got, err)
+	}
+	if _, err := s.Get(ctx, n.ID); !errors.Is(err, ports.ErrNoteNotFound) {
+		t.Fatalf("get after delete: %v", err)
+	}
+	all, err := s.List(ctx)
+	if err != nil || len(all) != 1 || all[0].ID != kept.ID {
+		t.Fatalf("list after delete: %+v, %v", all, err)
+	}
+	if _, err := s.Delete(ctx, n.ID); !errors.Is(err, ports.ErrNoteNotFound) {
+		t.Fatalf("second delete: %v", err)
+	}
 }
 
 func TestUpdateRefusesInvalidChanges(t *testing.T) {

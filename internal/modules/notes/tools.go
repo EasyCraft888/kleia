@@ -278,6 +278,33 @@ func failure(name string, err error) error {
 	}
 }
 
+// Delete is the notes.delete tool.
+type Delete struct{ *tools }
+
+// Spec implements command.Handler.
+func (d *Delete) Spec() command.Spec {
+	return spec(DeleteName, "Delete a note for good: its file is removed and cannot be recovered.", readSchema)
+}
+
+// Effects implements command.Handler.
+func (d *Delete) Effects() command.Effects { return changes }
+
+// Run implements command.Handler.
+func (d *Delete) Run(ctx context.Context, args json.RawMessage) (command.Output, error) {
+	var in struct {
+		ID string `json:"id"`
+	}
+	if err := decode(ctx, DeleteName, args, &in); err != nil {
+		return command.Output{}, err
+	}
+	n, err := d.store.Delete(ctx, in.ID)
+	if err != nil {
+		return command.Output{}, failure(DeleteName, err)
+	}
+	d.written()
+	return output(DeleteResult{ID: n.ID, Title: n.Title}, fmt.Sprintf("Deleted note %s %q.", n.ID, n.Title))
+}
+
 func limit(n int) int {
 	if n < 1 || n > maxLimit {
 		return defaultLimit

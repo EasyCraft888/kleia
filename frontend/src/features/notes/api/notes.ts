@@ -32,6 +32,11 @@ export async function updateNote(id: string, title: string, body: string, base: 
   return NotesService.Update(id, title, body, base)
 }
 
+/** Deletes a note for good: its file is removed. */
+export async function deleteNote(id: string): Promise<void> {
+  await NotesService.Delete(id)
+}
+
 /**
  * Calls `listener` when the notes may have changed: the backend signals
  * every write of a note (by the user or the assistant); a hand edit outside

@@ -88,6 +88,10 @@ export function NotesPanel({ request, onGuardChange }: NotesPanelProps) {
           onBack={() => {
             go({ kind: 'list' })
           }}
+          onDeleted={() => {
+            setDirty(false)
+            setOpen({ kind: 'list' })
+          }}
           onDirtyChange={setDirty}
           confirmDiscard={guard}
         />

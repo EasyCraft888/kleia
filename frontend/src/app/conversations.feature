@@ -2,7 +2,7 @@
 @E7-2
 Feature: Conversation list
   The sidebar lists the conversations, pinned first then recent. They can be
-  created, opened, searched, pinned and renamed.
+  created, opened, searched, pinned, renamed and deleted.
 
   Scenario: create a conversation
     Given there is no conversation
@@ -26,6 +26,24 @@ Feature: Conversation list
     Given the conversations "Budget Q1" and "Lyon trip"
     When I rename "Lyon trip" to "Trip to Lyon"
     Then "Trip to Lyon" is listed under "Recent"
+
+  Scenario: delete a conversation after confirming
+    Given the conversations "Budget Q1" and "Lyon trip"
+    When I delete "Lyon trip" and confirm
+    Then "Lyon trip" is no longer listed
+    And "Budget Q1" is listed under "Recent"
+
+  Scenario: cancelling the deletion keeps the conversation
+    Given the conversations "Budget Q1" and "Lyon trip"
+    When I delete "Lyon trip" and cancel
+    Then "Lyon trip" is listed under "Recent"
+
+  Scenario: deleting the active conversation goes back to an empty chat
+    Given the conversations "Budget Q1" and "Lyon trip"
+    And I opened "Lyon trip"
+    When I delete "Lyon trip" and confirm
+    Then "Lyon trip" is no longer listed
+    And the conversation header shows "New conversation"
 
   Scenario: search a conversation with ⌘K
     Given the conversations "Budget Q1" and "Lyon trip"

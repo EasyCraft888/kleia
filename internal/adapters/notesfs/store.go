@@ -210,6 +210,23 @@ func (s *Store) Search(ctx context.Context, query string) ([]ports.NoteHit, erro
 	return out, nil
 }
 
+// Delete implements ports.NoteStore: the note's file is removed.
+func (s *Store) Delete(ctx context.Context, id string) (ports.Note, error) {
+	if err := ctx.Err(); err != nil {
+		return ports.Note{}, fmt.Errorf("delete note: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, err := s.lookup(id)
+	if err != nil {
+		return ports.Note{}, err
+	}
+	if err := os.Remove(filepath.Join(s.dir, f.name)); err != nil {
+		return ports.Note{}, fmt.Errorf("cannot delete the note %s: %w", f.name, err)
+	}
+	return f.note, nil
+}
+
 // find rereads the folder and returns the note of an id.
 func (s *Store) find(ctx context.Context, id string) (*file, error) {
 	if err := ctx.Err(); err != nil {

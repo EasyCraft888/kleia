@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -59,6 +60,15 @@ func (f *fakeStore) Update(ctx context.Context, id string, c ports.NoteUpdate) (
 
 func (f *fakeStore) List(context.Context) ([]ports.Note, error) { return f.notes, f.err }
 
+func (f *fakeStore) Delete(ctx context.Context, id string) (ports.Note, error) {
+	n, err := f.Get(ctx, id)
+	if err != nil {
+		return n, err
+	}
+	f.notes = slices.DeleteFunc(f.notes, func(o ports.Note) bool { return o.ID == id })
+	return n, nil
+}
+
 func (f *fakeStore) Search(_ context.Context, q string) ([]ports.NoteHit, error) {
 	var out []ports.NoteHit
 	for _, n := range f.notes {
@@ -83,7 +93,7 @@ func run(t *testing.T, h command.Handler, args string) (command.Output, error) {
 }
 
 func TestSpecsAndEffects(t *testing.T) {
-	writes := map[string]bool{notes.CreateName: true, notes.UpdateName: true}
+	writes := map[string]bool{notes.CreateName: true, notes.UpdateName: true, notes.DeleteName: true}
 	all := tools(&fakeStore{}, nil)
 	if len(all) != len(notes.Defaults()) {
 		t.Fatalf("%d tools, %d defaults", len(all), len(notes.Defaults()))
@@ -115,6 +125,25 @@ func TestWritesSignalTheChange(t *testing.T) {
 	}
 	if _, err := run(t, all[notes.ReadName], `{"id":"n1"}`); err != nil || changes != 2 {
 		t.Fatalf("read: %v, %d changes", err, changes)
+	}
+	out, err = run(t, all[notes.DeleteName], `{"id":"n1"}`)
+	if err != nil || changes != 3 || out.Text != `Deleted note n1 "A".` {
+		t.Fatalf("delete: %v, %d changes, text %q", err, changes, out.Text)
+	}
+	if _, err := run(t, all[notes.ReadName], `{"id":"n1"}`); err == nil {
+		t.Fatal("the deleted note is still read")
+	}
+}
+
+func TestDeleteAsksFirstByDefault(t *testing.T) {
+	for _, r := range notes.Defaults() {
+		want := ports.LevelAuto
+		if r.Pattern == notes.DeleteName {
+			want = ports.LevelConfirm
+		}
+		if r.Level != want {
+			t.Errorf("%s: level %v, want %v", r.Pattern, r.Level, want)
+		}
 	}
 }
 

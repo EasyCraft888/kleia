@@ -228,6 +228,13 @@
     "pin": "Épingler",
     "unpin": "Désépingler",
     "rename": "Renommer",
+    "delete": "Supprimer",
+    "confirmDelete": {
+      "title": "Supprimer « {{title}} » ?",
+      "description": "La conversation, ses messages et ses pièces jointes sont supprimés définitivement. Cette action est irréversible.",
+      "cancel": "Annuler",
+      "confirm": "Supprimer"
+    },
     "titleLabel": "Titre de la conversation",
     "searchTitle": "Rechercher dans les conversations",
     "searchDescription": "Recherche dans les titres et les messages de vos conversations.",
@@ -1018,6 +1025,13 @@
     "emptyPreview": "Rien à afficher.",
     "save": "Enregistrer",
     "saving": "Enregistrement…",
+    "delete": "Supprimer",
+    "confirmDelete": {
+      "title": "Supprimer « {{title}} » ?",
+      "description": "La note et son fichier sont supprimés définitivement. Cette action est irréversible.",
+      "cancel": "Annuler",
+      "confirm": "Supprimer"
+    },
     "unsaved": "Modifications non enregistrées",
     "results_one": "{{count}} note",
     "results_other": "{{count}} notes",

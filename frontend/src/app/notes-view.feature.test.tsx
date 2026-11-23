@@ -87,6 +87,15 @@ const backend = vi.hoisted(() => {
         changed()
         return Promise.resolve({ ...note })
       },
+      Delete: (id: string) => {
+        state.calls.push(`delete ${id}`)
+        if (find(id) === undefined) {
+          return refuse('notes.not_found')
+        }
+        state.notes = state.notes.filter((n) => n.id !== id)
+        changed()
+        return Promise.resolve()
+      },
       Update: (id: string, title: string | null, body: string | null, base: string) => {
         state.calls.push(`update ${id} ${base} | ${body ?? ''}`)
         const note = find(id)
@@ -439,5 +448,33 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
     Then('the side panel {string} shows the error {string}', async (_ctx, name: string, message: string) => {
       expect(await within(await panel(name)).findByRole('alert')).toHaveTextContent(message)
     })
+  })
+
+  const deleteAndChoose = async (_ctx: unknown, button: string, choice: string, question: string) => {
+    await click(undefined, button)
+    const dialog = await screen.findByRole('alertdialog', { name: question })
+    await user.click(within(dialog).getByRole('button', { name: choice }))
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+  }
+
+  Scenario('deleting a note after confirming', ({ Given, When, Then, And }) => {
+    Given('the note {string} is open in the editor', openInEditor)
+    And('I changed its text to {string}', changeText)
+    When('I click {string} and choose {string} in {string}', deleteAndChoose)
+    Then('the notes listed are {string}', listed)
+    And('the note {string} was deleted', (_ctx, id: string) => {
+      expect(backend.state.calls).toContain(`delete ${id}`)
+    })
+  })
+
+  Scenario('cancelling the deletion keeps the note', ({ Given, When, Then, And }) => {
+    Given('the note {string} is open in the editor', openInEditor)
+    When('I click {string} and choose {string} in {string}', deleteAndChoose)
+    Then('the note {string} was not deleted', (_ctx, id: string) => {
+      expect(backend.state.calls).not.toContain(`delete ${id}`)
+    })
+    And('the editor still shows the text {string}', showsText)
   })
 })

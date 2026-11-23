@@ -228,6 +228,13 @@
     "pin": "Pin",
     "unpin": "Unpin",
     "rename": "Rename",
+    "delete": "Delete",
+    "confirmDelete": {
+      "title": "Delete “{{title}}”?",
+      "description": "The conversation, its messages and its attachments are deleted for good. This cannot be undone.",
+      "cancel": "Cancel",
+      "confirm": "Delete"
+    },
     "titleLabel": "Conversation title",
     "searchTitle": "Search conversations",
     "searchDescription": "Search the titles and the messages of your conversations.",
@@ -1018,6 +1025,13 @@
     "emptyPreview": "Nothing to preview.",
     "save": "Save",
     "saving": "Saving…",
+    "delete": "Delete",
+    "confirmDelete": {
+      "title": "Delete “{{title}}”?",
+      "description": "The note and its file are deleted for good. This cannot be undone.",
+      "cancel": "Cancel",
+      "confirm": "Delete"
+    },
     "unsaved": "Unsaved changes",
     "results_one": "{{count}} note",
     "results_other": "{{count}} notes",

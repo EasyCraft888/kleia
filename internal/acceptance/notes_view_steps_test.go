@@ -75,18 +75,25 @@ func initNotesView(sc *godog.ScenarioContext, world func() *notesWorld) {
 			save(id, base, nil, doc.Content+"\n")
 			return view.err
 		})
-	step(sc, `^the user (opens|saves) the unknown note "([^"]+)" in the view$`, func(action, id string) {
-		if action == "opens" {
+	step(sc, `^the user (opens|saves|deletes) the unknown note "([^"]+)" in the view$`, func(action, id string) {
+		switch action {
+		case "opens":
 			one(service().Get(id))
-			return
+		case "deletes":
+			view.err = service().Delete(id)
+		default:
+			save(id, notesClock.Format(time.RFC3339), nil, "x\n")
 		}
-		save(id, notesClock.Format(time.RFC3339), nil, "x\n")
+	})
+	step(sc, `^the user deletes the note "([^"]+)" in the view$`, func(id string) {
+		view.err = service().Delete(id)
 	})
 
 	initNotesViewThen(sc, world, func() *notesView { return view })
 }
 
 func initNotesViewThen(sc *godog.ScenarioContext, world func() *notesWorld, view func() *notesView) {
+	step(sc, `^the notes view is not refused$`, func() error { return view().err })
 	step(sc, `^the notes view receives the notes "([^"]*)"$`, func(ids string) error {
 		v := view()
 		if v.err != nil {

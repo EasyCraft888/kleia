@@ -27,6 +27,8 @@ type NoteStore interface {
 	// whatever its case: the title matches first, then the most recently
 	// updated.
 	Search(ctx context.Context, query string) ([]NoteHit, error)
+	// Delete removes a note for good and returns it as it was.
+	Delete(ctx context.Context, id string) (Note, error)
 }
 
 // Note is one note: a title on one line and a Markdown body.

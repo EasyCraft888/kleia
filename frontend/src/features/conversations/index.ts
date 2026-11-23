@@ -1,5 +1,6 @@
 export {
   createConversation,
+  deleteConversation,
   renameConversation,
   setPinned,
   type Conversation,

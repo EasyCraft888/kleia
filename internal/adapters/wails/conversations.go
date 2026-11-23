@@ -33,6 +33,17 @@ type ConversationService struct {
 	now    func() time.Time
 	notify func(event string)
 	open   func(context.Context) (ports.ConversationID, error)
+	// remove deletes a conversation with everything it owns (nil: the
+	// store's Delete alone).
+	remove func(context.Context, ports.ConversationID) error
+}
+
+// WithRemover makes Delete go through remove: stopping the running request,
+// then deleting the conversation and the blobs of its attachments. It is a
+// function, not a method, so that Wails does not bind it.
+func WithRemover(s *ConversationService, remove func(context.Context, ports.ConversationID) error) *ConversationService {
+	s.remove = remove
+	return s
 }
 
 // NewConversationServiceWithOpener is NewConversationService whose Create
@@ -123,6 +134,22 @@ func (s *ConversationService) Rename(ctx context.Context, id, title string) erro
 	c.Title = strings.TrimSpace(title)
 	if err := s.store.Save(ctx, c); err != nil {
 		return fail(err)
+	}
+	s.notify(ConversationsChangedEvent)
+	return nil
+}
+
+// Delete deletes a conversation, its messages and the attachments no other
+// conversation uses. It cannot be undone.
+func (s *ConversationService) Delete(ctx context.Context, id string) error {
+	var err error
+	if s.remove != nil {
+		err = s.remove(ctx, ports.ConversationID(id))
+	} else {
+		_, err = s.store.Delete(ctx, ports.ConversationID(id))
+	}
+	if err != nil {
+		return fail(withID(err, id))
 	}
 	s.notify(ConversationsChangedEvent)
 	return nil

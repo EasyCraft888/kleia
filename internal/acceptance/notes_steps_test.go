@@ -297,11 +297,17 @@ func initNotesWhen(sc *godog.ScenarioContext, world func() *notesWorld) {
 	step(sc, `^the model lists the notes$`, func() error {
 		return world().call(notes.ListName, map[string]any{})
 	})
-	step(sc, `^the model (reads|renames) the unknown note "([^"]+)"$`, func(action, id string) error {
-		if action == "reads" {
+	step(sc, `^the model (reads|renames|deletes) the unknown note "([^"]+)"$`, func(action, id string) error {
+		switch action {
+		case "reads":
 			return world().call(notes.ReadName, map[string]any{"id": id})
+		case "deletes":
+			return world().call(notes.DeleteName, map[string]any{"id": id})
 		}
 		return world().call(notes.UpdateName, map[string]any{"id": id, "title": "Renamed"})
+	})
+	step(sc, `^the model deletes the note "([^"]+)"$`, func(id string) error {
+		return world().call(notes.DeleteName, map[string]any{"id": id})
 	})
 	step(sc, `^the model appends "([^"]+)" to the note listed as "([^"]+)"$`, func(text, title string) error {
 		w := world()
@@ -439,6 +445,23 @@ func initNotesThen(sc *godog.ScenarioContext, world func() *notesWorld) {
 			return err
 		}
 		return sameText("body", n.Body, doc.Content+"\n")
+	})
+	step(sc, `^the user is asked to confirm the note tool "([^"]+)"$`, func(name string) error {
+		reqs := world().approver.Requests()
+		if len(reqs) != 1 || reqs[0].Tool != name || reqs[0].Reason != ports.ReasonPolicy {
+			return fmt.Errorf("validations asked: %+v", reqs)
+		}
+		return nil
+	})
+	step(sc, `^the model receives the deleted note "([^"]+)" titled "([^"]+)"$`, func(id, title string) error {
+		var got notes.DeleteResult
+		if err := world().success(&got); err != nil {
+			return err
+		}
+		if got.ID != id || got.Title != title {
+			return fmt.Errorf("deleted %+v, want %s %q", got, id, title)
+		}
+		return nil
 	})
 	step(sc, `^the user is asked to confirm the note tool "([^"]+)" because the conversation is tainted$`, func(name string) error {
 		reqs := world().approver.Requests()

@@ -25,10 +25,16 @@ La barre latérale liste vos conversations : **Épinglées** d'abord, puis
 conversation ouverte est mise en évidence.
 
 - **Nouvelle conversation** : le bouton **+** en haut de la barre latérale.
+  Tant que la conversation ouverte est encore vide, **+** la garde au lieu
+  d'en ajouter une autre vide.
 - **Recherche** : cliquez sur « Rechercher » ou appuyez sur ⌘K (Ctrl+K) et
   saisissez votre recherche ; les titres et les messages sont parcourus.
   Choisissez un résultat pour l'ouvrir.
-- **Épingler, renommer** : survolez une conversation et ouvrez son menu **…**.
+- **Épingler, renommer, supprimer** : survolez une conversation et ouvrez son
+  menu **…**. **Supprimer** demande votre confirmation, puis supprime
+  définitivement la conversation, ses messages et ses pièces jointes. Si une
+  réponse est encore en cours d'écriture, elle est d'abord arrêtée. Supprimer
+  la conversation ouverte vous ramène à une discussion vide.
 - Une icône de bouclier à côté d'un titre signifie que la conversation contient
   du contenu externe (voir [Contenu externe](external-content.md)).
 

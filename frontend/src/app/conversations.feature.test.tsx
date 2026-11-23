@@ -56,6 +56,11 @@ const backend = vi.hoisted(() => {
         changed()
         return Promise.resolve()
       },
+      Delete: (id: string) => {
+        rows = rows.filter((r) => r.id !== id)
+        changed()
+        return Promise.resolve()
+      },
     },
   }
 })
@@ -172,6 +177,62 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
     Then('{string} is listed under {string}', (_ctx, title: string, name: string) => listedUnder(title, name))
   })
 
+  const twoConversations = async (_ctx: unknown, a: string, b: string) => {
+    backend.add(a)
+    backend.add(b)
+    await startApp()
+  }
+  const askToDelete = async (title: string) => {
+    await openActions(title)
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    return screen.findByRole('alertdialog', { name: `Delete “${title}”?` })
+  }
+  const notListed = async (title: string) => {
+    await waitFor(() => {
+      expect(within(list()).queryByRole('button', { name: new RegExp(`^${title}`) })).not.toBeInTheDocument()
+    })
+  }
+
+  Scenario('delete a conversation after confirming', ({ Given, When, Then, And }) => {
+    Given('the conversations {string} and {string}', twoConversations)
+    When('I delete {string} and confirm', async (_ctx, title: string) => {
+      const dialog = await askToDelete(title)
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    })
+    Then('{string} is no longer listed', (_ctx, title: string) => notListed(title))
+    And('{string} is listed under {string}', (_ctx, title: string, name: string) => listedUnder(title, name))
+  })
+
+  Scenario('cancelling the deletion keeps the conversation', ({ Given, When, Then }) => {
+    Given('the conversations {string} and {string}', twoConversations)
+    When('I delete {string} and cancel', async (_ctx, title: string) => {
+      const dialog = await askToDelete(title)
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+      })
+    })
+    Then('{string} is listed under {string}', (_ctx, title: string, name: string) => listedUnder(title, name))
+  })
+
+  Scenario('deleting the active conversation goes back to an empty chat', ({ Given, And, When, Then }) => {
+    Given('the conversations {string} and {string}', twoConversations)
+    And('I opened {string}', async (_ctx, title: string) => {
+      await user.click(await waitFor(() => row(title)))
+      await isActive(title)
+    })
+    When('I delete {string} and confirm', async (_ctx, title: string) => {
+      const dialog = await askToDelete(title)
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    })
+    Then('{string} is no longer listed', (_ctx, title: string) => notListed(title))
+    And('the conversation header shows {string}', async (_ctx, title: string) => {
+      await waitFor(() => {
+        expect(within(screen.getByRole('main')).getByRole('heading', { level: 1 })).toHaveTextContent(title)
+      })
+    })
+  })
+
   Scenario('search a conversation with ⌘K', ({ Given, When, And, Then }) => {
     Given('the conversations {string} and {string}', async (_ctx, a: string, b: string) => {
       backend.add(a)
@@ -224,6 +285,7 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
           onOpen={vi.fn()}
           onPin={vi.fn()}
           onRename={vi.fn()}
+          onDelete={vi.fn()}
         />,
         locale,
       )

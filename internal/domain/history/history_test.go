@@ -236,3 +236,52 @@ func TestIsIncognito(t *testing.T) {
 		t.Fatal("a discarded incognito conversation must stay known")
 	}
 }
+
+func TestOpenReusesAnEmptyCurrentConversation(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	a, _ := w.h.Open(ctx)
+	if b, _ := w.h.Open(ctx); b != a {
+		t.Fatalf("empty current: %s, want %s", b, a)
+	}
+	c, _ := w.disk.Load(ctx, a)
+	c.Messages = append(c.Messages, ports.Message{Role: ports.RoleUser})
+	if err := w.h.Save(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := w.h.Open(ctx); b == a {
+		t.Fatal("a conversation with a message must not be reused")
+	}
+}
+
+func TestOpenReusesWithinItsMode(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	normal, _ := w.h.Open(ctx)
+	_ = w.h.Activate(ctx)
+	inc := w.h.Current()
+	if inc == normal {
+		t.Fatal("turning incognito on opens an incognito conversation")
+	}
+	if id, _ := w.h.Open(ctx); id != inc || !has(w.mem, id) || has(w.disk, id) {
+		t.Fatalf("open %s: the empty incognito conversation is reused, in memory", id)
+	}
+}
+
+func TestDeleteForgetsTheCurrentConversation(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	a, _ := w.h.Open(ctx)
+	if _, err := w.h.Delete(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if w.h.Current() != "" || has(w.disk, a) {
+		t.Fatal("the deleted conversation must be gone and no longer current")
+	}
+	if b, _ := w.h.Open(ctx); b == a || b == "" {
+		t.Fatalf("open after delete: %s", b)
+	}
+	if _, err := w.h.Delete(ctx, "nope"); !errors.Is(err, ports.ErrConversationNotFound) {
+		t.Fatalf("unknown: %v", err)
+	}
+}

@@ -2,7 +2,7 @@
 @E8-7
 Feature: Notes view
   The notes view of the interface works on the same notes as the
-  assistant's tools. Opening, creating or saving a note in the view is a
+  assistant's tools. Opening, creating, saving or deleting a note in the view is a
   direct action of the user: no assistant, no security core, no journal. A
   save carries the date of the last update the editor loaded: when the note
   changed since (an edit of the assistant, or another save), the save is
@@ -132,9 +132,16 @@ Feature: Notes view
     Then the notes view is refused with the error code "notes.not_found"
 
     Examples:
-      | action |
-      | opens  |
-      | saves  |
+      | action  |
+      | opens   |
+      | saves   |
+      | deletes |
+
+  Scenario: the user deletes a note
+    When the user deletes the note "n1" in the view
+    Then the notes view is not refused
+    And the notes folder holds only "notary.md"
+    And the interface is notified of 1 note change
 
   Scenario: a note without a title is refused
     When the user creates the note "" in the view with the body:

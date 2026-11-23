@@ -7,11 +7,12 @@ note has a title and a body written in Markdown (headings, lists, bold…).
 
 The assistant can create a note, read it, change its title, replace its
 content or add a paragraph at its end, search your notes (titles and
-content, whatever the case) and list them, the most recently changed first.
-It does not delete notes: delete the file yourself if you want to.
+content, whatever the case), list them, the most recently changed first, and
+delete them.
 
 The assistant works on your notes on its own, without asking for your
-validation, unless you changed that rule in the
+validation, except to delete one: a deletion cannot be undone, so it always
+asks first. You can change these rules in the
 [configuration](configuration.md#validation-rules). After it has read
 content from outside (see [External content](external-content.md)), every
 change asks for your validation first.
@@ -41,6 +42,9 @@ the new text the next time it opens or searches your notes.
 Kleia never drops unsaved changes without asking: going back to the list,
 opening another note or closing the panel first asks whether to discard
 them. Choose **Keep editing** to stay on the note.
+
+**Delete**, at the top of the editor, deletes the note and its file for
+good, after you confirm, and takes you back to the list.
 
 ## When a note changed meanwhile
 

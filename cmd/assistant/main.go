@@ -346,8 +346,15 @@ func run() error {
 	convs.SetCanceller(sessions.Cancel)
 
 	desktop.Bind(wails.Services{
-		Preferences:   wails.NewPreferencesService(config),
-		Conversations: wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open),
+		Preferences: wails.NewPreferencesService(config),
+		Conversations: wails.WithRemover(wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open),
+			func(ctx context.Context, id ports.ConversationID) error {
+				// A running request would save the conversation again.
+				if err := sessions.Stop(ctx, id); err != nil {
+					return err //nolint:wrapcheck // the context's error, classified at the boundary
+				}
+				return attachments.DeleteConversation(ctx, id) //nolint:wrapcheck // already coded
+			}),
 		Chat: wails.NewChatService(sessions, convs, attachments, dirs.Protected(), config.Current,
 			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithFileDrops(desktop.FileDrops(), desktop.EmitData),
 			wails.WithBlobs(blobs), wails.WithTextExtractor(extractor),

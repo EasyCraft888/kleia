@@ -7,6 +7,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 func newConversations(t *testing.T) (*wails.ConversationService, *[]string) {
@@ -57,5 +58,39 @@ func TestUnknownConversationIsACode(t *testing.T) {
 	err = svc.Rename(context.Background(), "nope", "x")
 	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.ConversationNotFound {
 		t.Fatalf("%v", err)
+	}
+	err = svc.Delete(context.Background(), "nope")
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.ConversationNotFound || coded.Params["id"] != "nope" {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestDeleteConversation(t *testing.T) {
+	ctx := context.Background()
+	svc, events := newConversations(t)
+	a, _ := svc.Create(ctx)
+	b, _ := svc.Create(ctx)
+	if err := svc.Delete(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	list, err := svc.List(ctx)
+	if err != nil || len(list) != 1 || list[0].ID != b.ID {
+		t.Fatalf("list: %+v, %v", list, err)
+	}
+	if len(*events) != 3 {
+		t.Errorf("events %v", *events)
+	}
+}
+
+func TestDeleteGoesThroughTheRemover(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newConversations(t)
+	var removed []ports.ConversationID
+	wails.WithRemover(svc, func(_ context.Context, id ports.ConversationID) error {
+		removed = append(removed, id)
+		return nil
+	})
+	if err := svc.Delete(ctx, "c1"); err != nil || len(removed) != 1 || removed[0] != "c1" {
+		t.Fatalf("delete: %v, %v", removed, err)
 	}
 }

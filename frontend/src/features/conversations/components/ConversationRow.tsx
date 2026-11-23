@@ -1,8 +1,10 @@
-import { Ellipsis, Pencil, Pin, PinOff, ShieldAlert } from 'lucide-react'
+import { Ellipsis, Pencil, Pin, PinOff, ShieldAlert, Trash2 } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
 import { formatListDate } from '@/shared/lib/format'
+import { Button } from '@/shared/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu'
 import { Input } from '@/shared/ui/input'
 import type { Conversation } from '../api/conversations'
@@ -14,15 +16,18 @@ export interface ConversationRowProps {
   onOpen: (id: string) => void
   onPin: (id: string, pinned: boolean) => void
   onRename: (id: string, title: string) => void
+  onDelete: (id: string) => void
 }
 
 /** 30px row: truncated title, tainted icon, time or relative day, actions. */
-export function ConversationRow({ conversation, active, now, onOpen, onPin, onRename }: ConversationRowProps) {
+export function ConversationRow({ conversation, active, now, onOpen, onPin, onRename, onDelete }: ConversationRowProps) {
   const { t, i18n } = useTranslation()
   const [editing, setEditing] = useState(false)
-  // The title field opens once the menu has closed: otherwise the menu gives
-  // the focus back to its trigger and the field loses it.
-  const renaming = useRef(false)
+  const [confirming, setConfirming] = useState(false)
+  // The title field, or the confirmation, opens once the menu has closed:
+  // otherwise the menu gives the focus back to its trigger and takes it from
+  // them.
+  const next = useRef<'rename' | 'delete' | undefined>(undefined)
   const title = conversation.title === '' ? t('conversations.untitled') : conversation.title
 
   if (editing) {
@@ -86,10 +91,15 @@ export function ConversationRow({ conversation, active, now, onOpen, onPin, onRe
         <DropdownMenuContent
           align="end"
           onCloseAutoFocus={(event) => {
-            if (renaming.current) {
-              renaming.current = false
+            const action = next.current
+            next.current = undefined
+            if (action !== undefined) {
               event.preventDefault()
-              setEditing(true)
+              if (action === 'rename') {
+                setEditing(true)
+              } else {
+                setConfirming(true)
+              }
             }
           }}
         >
@@ -103,14 +113,49 @@ export function ConversationRow({ conversation, active, now, onOpen, onPin, onRe
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => {
-              renaming.current = true
+              next.current = 'rename'
             }}
           >
             <Pencil aria-hidden />
             {t('conversations.rename')}
           </DropdownMenuItem>
+          <DropdownMenuItem
+            className="text-destructive focus:text-destructive [&_svg]:text-destructive"
+            onSelect={() => {
+              next.current = 'delete'
+            }}
+          >
+            <Trash2 aria-hidden />
+            {t('conversations.delete')}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent role="alertdialog" className="gap-4 p-5">
+          <DialogHeader>
+            <DialogTitle>{t('conversations.confirmDelete.title', { title })}</DialogTitle>
+            <DialogDescription>{t('conversations.confirmDelete.description')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              onClick={() => {
+                setConfirming(false)
+              }}
+            >
+              {t('conversations.confirmDelete.cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setConfirming(false)
+                onDelete(conversation.id)
+              }}
+            >
+              {t('conversations.confirmDelete.confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

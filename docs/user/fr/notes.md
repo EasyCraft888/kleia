@@ -8,12 +8,12 @@ Markdown (titres, listes, gras…).
 
 L'assistante peut créer une note, la lire, changer son titre, remplacer son
 contenu ou ajouter un paragraphe à la fin, chercher dans vos notes (titres et
-contenu, quelle que soit la casse) et les lister, les plus récemment modifiées
-d'abord. Elle ne supprime pas les notes : supprimez le fichier vous-même si
-vous le souhaitez.
+contenu, quelle que soit la casse), les lister, les plus récemment modifiées
+d'abord, et les supprimer.
 
 L'assistante travaille sur vos notes d'elle-même, sans demander votre
-validation, sauf si vous avez changé cette règle dans la
+validation, sauf pour en supprimer une : une suppression est irréversible,
+elle demande donc toujours d'abord. Vous pouvez changer ces règles dans la
 [configuration](configuration.md#regles-de-validation). Après avoir lu du
 contenu venu de l'extérieur (voir [Contenu externe](external-content.md)),
 chaque modification demande d'abord votre validation.
@@ -46,6 +46,9 @@ Kleia n'abandonne jamais de modifications non enregistrées sans vous le
 demander : revenir à la liste, ouvrir une autre note ou fermer le panneau
 demande d'abord s'il faut les abandonner. Choisissez **Continuer la saisie**
 pour rester sur la note.
+
+**Supprimer**, en haut de l'éditeur, supprime définitivement la note et son
+fichier, après votre confirmation, et vous ramène à la liste.
 
 ## Quand une note a changé entre-temps
 

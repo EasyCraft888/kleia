@@ -114,13 +114,19 @@ type Deps struct {
 type Manager struct {
 	d       Deps
 	mu      sync.Mutex
-	running map[ports.ConversationID]context.CancelFunc
+	running map[ports.ConversationID]run
 	// summarizing are the summaries being made, by attachment id.
 	summarizing map[string]context.CancelFunc
 	// transcribing are the transcriptions being made, by attachment id.
 	transcribing map[string]context.CancelFunc
 	// images are the images prepared for the models, kept across requests.
 	images *agent.ImageCache
+}
+
+// run is a request in progress: done is closed once it has saved and left.
+type run struct {
+	cancel context.CancelFunc
+	done   chan struct{}
 }
 
 // New creates a Manager.
@@ -135,7 +141,7 @@ func New(d Deps) (*Manager, error) {
 		d.Changed = func(ports.ConversationID) {}
 	}
 	m := &Manager{
-		d: d, running: map[ports.ConversationID]context.CancelFunc{},
+		d: d, running: map[ports.ConversationID]run{},
 		summarizing: map[string]context.CancelFunc{}, transcribing: map[string]context.CancelFunc{},
 		images: agent.NewImageCache(agent.DefaultImageCacheBytes),
 	}
@@ -214,7 +220,8 @@ func (m *Manager) StartWithSkill(ctx context.Context, id ports.ConversationID, t
 		return nil, fmt.Errorf("session: %w", errcode.New(errcode.AgentBusy))
 	}
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	m.running[id] = cancel
+	finished := make(chan struct{})
+	m.running[id] = run{cancel: cancel, done: finished}
 	m.mu.Unlock()
 
 	if conv.Title == "" {
@@ -227,6 +234,7 @@ func (m *Manager) StartWithSkill(ctx context.Context, id ports.ConversationID, t
 		m.mu.Lock()
 		delete(m.running, id)
 		m.mu.Unlock()
+		close(finished)
 		done <- err
 		close(done)
 	}()
@@ -391,12 +399,31 @@ func (m *Manager) release(ctx context.Context, ids []ports.AttachmentRef, saved 
 // returns false if nothing was running.
 func (m *Manager) Cancel(id ports.ConversationID) bool {
 	m.mu.Lock()
-	cancel, ok := m.running[id]
+	r, ok := m.running[id]
 	m.mu.Unlock()
 	if ok {
-		cancel()
+		r.cancel()
 	}
 	return ok
+}
+
+// Stop cancels the running request of a conversation and waits until it has
+// left, so that nothing saves the conversation afterwards (deleting it). It
+// returns at once if nothing runs, and the context's error if it ends first.
+func (m *Manager) Stop(ctx context.Context, id ports.ConversationID) error {
+	m.mu.Lock()
+	r, ok := m.running[id]
+	m.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	r.cancel()
+	select {
+	case <-r.done:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("session: %w", ctx.Err())
+	}
 }
 
 // Running tells whether a request is running on the conversation.

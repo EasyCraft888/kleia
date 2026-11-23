@@ -94,6 +94,16 @@ func (s *NotesService) Update(id string, title, body *string, base string) (note
 	return notes.NoteOf(n), nil
 }
 
+// Delete removes a note for good. An unknown id is refused with
+// notes.not_found.
+func (s *NotesService) Delete(id string) error {
+	if _, err := s.store.Delete(context.Background(), id); err != nil {
+		return fail(notesError(err, id))
+	}
+	s.written()
+	return nil
+}
+
 func (s *NotesService) written() {
 	if s.changed != nil {
 		s.changed()

@@ -3,7 +3,8 @@
 Feature: Notes view
   The notes are listed in the side panel opened from the sidebar, with a
   search; a note opens in an editor: its title and its Markdown text, with a
-  preview. Saving writes the note at once, without the assistant. Unsaved
+  preview. Saving writes the note at once, without the assistant; deleting
+  it asks first, then removes it for good. Unsaved
   changes are never lost silently: leaving the note asks first, and a note
   that changed meanwhile is not overwritten. Every view follows the changes
   of the assistant. The results of the notes tools in the thread open the
@@ -118,3 +119,16 @@ Feature: Notes view
     And the note "n2" no longer exists
     When I open the note "Call the notary"
     Then the side panel "Notes" shows the error "This note no longer exists."
+
+  Scenario: deleting a note after confirming
+    Given the note "Garden" is open in the editor
+    And I changed its text to "Plant the roses."
+    When I click "Delete" and choose "Delete" in "Delete “Garden”?"
+    Then the notes listed are "Call the notary"
+    And the note "n1" was deleted
+
+  Scenario: cancelling the deletion keeps the note
+    Given the note "Garden" is open in the editor
+    When I click "Delete" and choose "Cancel" in "Delete “Garden”?"
+    Then the note "n1" was not deleted
+    And the editor still shows the text "Plant the **tulips** in March."

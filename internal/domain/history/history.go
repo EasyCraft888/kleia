@@ -95,10 +95,36 @@ func (h *History) Current() ports.ConversationID {
 // Open creates an empty conversation and makes it current. It is incognito
 // if incognito is on with the History switch in effect at this moment, for
 // its whole life.
+//
+// The current conversation is reused instead when it is still empty and
+// belongs to the mode in effect, so that "new conversation" clicked twice
+// does not pile up empty conversations.
 func (h *History) Open(ctx context.Context) (ports.ConversationID, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.emptyCurrent(ctx) {
+		return h.current, nil
+	}
 	return h.open(ctx)
+}
+
+// emptyCurrent tells whether the current conversation has no message and is
+// in the store of the mode in effect. Called with h.mu held.
+func (h *History) emptyCurrent(ctx context.Context) bool {
+	if h.current == "" || h.discarded[h.current] {
+		return false
+	}
+	st := h.d.Mode.State()
+	inc := st.Active && st.Switches.History
+	if h.incognito[h.current] != inc {
+		return false
+	}
+	store := h.d.Persisted
+	if inc {
+		store = h.d.Memory
+	}
+	c, err := store.Load(ctx, h.current)
+	return err == nil && len(c.Messages) == 0
 }
 
 func (h *History) open(ctx context.Context) (ports.ConversationID, error) {
@@ -223,10 +249,20 @@ func (h *History) Delete(ctx context.Context, id ports.ConversationID) ([]string
 	if gone {
 		return nil, fmt.Errorf("history: %w", ports.ErrConversationNotFound)
 	}
+	store := h.d.Persisted
 	if inc {
-		return h.d.Memory.Delete(ctx, id) //nolint:wrapcheck // the store's own error
+		store = h.d.Memory
 	}
-	return h.d.Persisted.Delete(ctx, id) //nolint:wrapcheck // the store's own error
+	orphans, err := store.Delete(ctx, id)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store's own error
+	}
+	h.mu.Lock()
+	if h.current == id {
+		h.current = ""
+	}
+	h.mu.Unlock()
+	return orphans, nil
 }
 
 // AttachmentIDs lists the attachments the persisted conversations reference.

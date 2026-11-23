@@ -1,15 +1,16 @@
 # language: en
 @E8-6
 Feature: Notes module
-  The notes module lets the assistant create, read, edit, list and search
-  the user's Markdown notes. Kleia keeps them locally, one Markdown file per
+  The notes module lets the assistant create, read, edit, list, search and
+  delete the user's Markdown notes. Kleia keeps them locally, one Markdown file per
   note in the notes folder of the application's data folder: a front matter
   holds the id, the title and the creation and update dates, the rest of the
   file is the note, byte for byte. The file is named after the title when
   the note is created and never renamed: the id is the note's identity.
   Every operation rereads the folder, so a hand edit, or a Markdown file
-  written by hand, is always seen. The tools run on their own, except in a
-  tainted conversation, where every change asks the user. The clock of the
+  written by hand, is always seen. The tools run on their own, except
+  notes.delete, which cannot be undone and asks the user first, and except
+  in a tainted conversation, where every change asks the user. The clock of the
   scenarios reads 2026-11-22T09:30:00Z.
 
   Scenario: create a note
@@ -188,6 +189,34 @@ Feature: Notes module
       | action  |
       | reads   |
       | renames |
+      | deletes |
+
+  Scenario: delete a note once the user confirms
+    Given the notes folder contains the notes:
+      | file      | id | title  | updated              | body  |
+      | ideas.md  | n1 | Ideas  | 2026-11-03T08:00:00Z | Shed. |
+      | notary.md | n2 | Notary | 2026-11-02T08:00:00Z | Fees. |
+    When the model deletes the note "n1"
+    Then the user is asked to confirm the note tool "notes.delete"
+    And the model receives the deleted note "n1" titled "Ideas"
+    And the notes folder holds only "notary.md"
+
+  Scenario: a refused deletion keeps the note
+    Given the note file "ideas.md" contains:
+      """
+      ---
+      id: n1
+      title: Ideas
+      created: 2026-11-01T08:00:00Z
+      updated: 2026-11-02T08:00:00Z
+      ---
+      - a garden shed
+      """
+    And the user refuses the validation of the note tool
+    When the model deletes the note "n1"
+    Then the user is asked to confirm the note tool "notes.delete"
+    And the note call is rejected
+    And the note file "ideas.md" is unchanged
 
   Scenario: a note written by hand, without front matter, is a note too
     Given the note file "Groceries.md" contains:

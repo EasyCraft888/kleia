@@ -1,14 +1,15 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ErrorMessage, toAppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { formatDate } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/dialog'
 import { Input } from '@/shared/ui/input'
 import { Markdown } from '@/shared/ui/markdown'
 import { Textarea } from '@/shared/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
-import { createNote, getNote, openExternal, updateNote } from '../api/notes'
+import { createNote, deleteNote, getNote, openExternal, updateNote } from '../api/notes'
 import { parseNote, type NoteItem } from '../model/data'
 import { refreshNotes, useNotes } from '../model/useNotes'
 import type { LeaveGuard } from './guard'
@@ -17,6 +18,8 @@ export interface NoteEditorProps {
   /** The note to edit; a new note when undefined. */
   id?: string | undefined
   onBack: () => void
+  /** The note was deleted: the editor is left without asking. */
+  onDeleted: () => void
   /** Told whether the editor holds unsaved changes. */
   onDirtyChange: (dirty: boolean) => void
   /** Asks the user before dropping the unsaved changes, then runs `proceed`. */
@@ -37,7 +40,7 @@ async function fetchNote(id: string): Promise<NoteItem> {
  * note changed meanwhile is not overwritten (notes.conflict). A note that
  * changes elsewhere while the editor has no unsaved change is reloaded.
  */
-export function NoteEditor({ id, onBack, onDirtyChange, confirmDiscard }: NoteEditorProps) {
+export function NoteEditor({ id, onBack, onDeleted, onDirtyChange, confirmDiscard }: NoteEditorProps) {
   const { t, i18n } = useTranslation()
   const notes = useNotes()
   const [loaded, setLoaded] = useState<NoteItem | undefined>(undefined)
@@ -48,6 +51,7 @@ export function NoteEditor({ id, onBack, onDirtyChange, confirmDiscard }: NoteEd
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<unknown>(undefined)
   const [conflict, setConflict] = useState<unknown>(undefined)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   const show = useCallback((note: NoteItem) => {
     setLoaded(note)
@@ -129,6 +133,17 @@ export function NoteEditor({ id, onBack, onDirtyChange, confirmDiscard }: NoteEd
       refreshNotes()
     }
   }
+  const remove = async (noteId: string) => {
+    setConfirmingDelete(false)
+    try {
+      await deleteNote(noteId)
+      onDeleted()
+    } catch (e: unknown) {
+      setError(e)
+    } finally {
+      refreshNotes()
+    }
+  }
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault()
@@ -142,6 +157,46 @@ export function NoteEditor({ id, onBack, onDirtyChange, confirmDiscard }: NoteEd
         <ArrowLeft aria-hidden />
         {t('notes.back')}
       </Button>
+      {loaded !== undefined && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-auto"
+          onClick={() => {
+            setConfirmingDelete(true)
+          }}
+        >
+          <Trash2 aria-hidden />
+          {t('notes.delete')}
+        </Button>
+      )}
+      <Dialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
+        <DialogContent role="alertdialog" className="gap-4 p-5">
+          <DialogHeader>
+            <DialogTitle>{t('notes.confirmDelete.title', { title: loaded?.title ?? '' })}</DialogTitle>
+            <DialogDescription>{t('notes.confirmDelete.description')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              onClick={() => {
+                setConfirmingDelete(false)
+              }}
+            >
+              {t('notes.confirmDelete.cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (loaded !== undefined) {
+                  void remove(loaded.id)
+                }
+              }}
+            >
+              {t('notes.confirmDelete.confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
   if (failure !== undefined) {

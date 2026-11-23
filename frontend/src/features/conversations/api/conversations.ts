@@ -41,6 +41,11 @@ export async function renameConversation(id: string, title: string): Promise<voi
   await ConversationService.Rename(id, title)
 }
 
+/** Deletes a conversation for good, with its messages and attachments. */
+export async function deleteConversation(id: string): Promise<void> {
+  await ConversationService.Delete(id)
+}
+
 /** Calls `listener` whenever the backend changes the list. */
 export function onConversationsChanged(listener: () => void): () => void {
   return Events.On('conversations:changed', listener)

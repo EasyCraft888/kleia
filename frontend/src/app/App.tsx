@@ -4,6 +4,7 @@ import {
   ConversationList,
   ConversationSearch,
   createConversation,
+  deleteConversation,
   renameConversation,
   setPinned,
   useConversations,
@@ -303,6 +304,17 @@ export function App() {
                 }}
                 onRename={(id, title) => {
                   renameConversation(id, title).catch(report);
+                }}
+                onDelete={(id) => {
+                  deleteConversation(id)
+                    .then(() => {
+                      // The chat leaves the deleted conversation for an
+                      // empty one, created at the first message.
+                      setActive((current) =>
+                        current === id ? undefined : current,
+                      );
+                    })
+                    .catch(report);
                 }}
               />
             }

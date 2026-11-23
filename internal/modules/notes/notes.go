@@ -1,5 +1,6 @@
 // Package notes is the notes module: the tools notes.create, notes.read,
-// notes.update, notes.search and notes.list, on the user's Markdown notes.
+// notes.update, notes.search, notes.list and notes.delete, on the user's
+// Markdown notes.
 //
 // The tools depend on the ports.NoteStore port only: where and how the notes
 // are kept (one Markdown file per note today, see the notesfs adapter) is
@@ -20,11 +21,13 @@ const (
 	UpdateName = "notes.update"
 	SearchName = "notes.search"
 	ListName   = "notes.list"
+	DeleteName = "notes.delete"
 )
 
 // Defaults are the module's permission levels when no rule of the user
 // matches: every tool runs on its own (a tainted conversation still asks for
-// every change, the core sees to it).
+// every change, the core sees to it), except notes.delete, which cannot be
+// undone and asks first.
 func Defaults() []ports.PermissionRule {
 	return []ports.PermissionRule{
 		{Pattern: CreateName, Level: ports.LevelAuto},
@@ -32,6 +35,7 @@ func Defaults() []ports.PermissionRule {
 		{Pattern: UpdateName, Level: ports.LevelAuto},
 		{Pattern: SearchName, Level: ports.LevelAuto},
 		{Pattern: ListName, Level: ports.LevelAuto},
+		{Pattern: DeleteName, Level: ports.LevelConfirm},
 	}
 }
 
@@ -47,7 +51,13 @@ type Deps struct {
 // Handlers returns the module's tools.
 func Handlers(d Deps) []command.Handler {
 	t := &tools{store: d.Store, changed: d.Changed}
-	return []command.Handler{&Create{t}, &Read{t}, &Update{t}, &Search{t}, &List{t}}
+	return []command.Handler{&Create{t}, &Read{t}, &Update{t}, &Search{t}, &List{t}, &Delete{t}}
+}
+
+// DeleteResult is Output.Data of notes.delete.
+type DeleteResult struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
 }
 
 // Summary is a note without its body (Output.Data of notes.create and
