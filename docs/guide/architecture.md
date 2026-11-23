@@ -20,7 +20,7 @@ flowchart LR
 
   subgraph core["Core"]
     domain["internal/domain<br/>agent · conversation · policy · summary<br/>attachment"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · Incognito"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · Incognito<br/>Lock"]
     security["internal/command · internal/registry<br/>security core"]
   end
 
@@ -1414,6 +1414,48 @@ announced by `conversation:current`. The three switches are edited in
 Settings › Incognito: `SettingsService.SaveIncognito` saves that section only
 and never touches the running mode.
 
+## Local unlock
+
+[ADR 0042](../adr/0042-local-unlock.md) (proposed while epic E21 is open)
+asks the owner of the machine to unlock Kleia: one local owner, a passphrase
+chosen once or declined once, and at most one second factor (TOTP, or Touch
+ID / Windows Hello). The lock gates the window, not the disk: nothing is
+encrypted, and background work keeps running while locked.
+
+`ports.Lock` (standard library only) is the contract:
+
+- `State()` returns `ports.LockState{Decision, Factor, Platform}`, with no
+  JSON tags. `LockDecision` is `undecided`, `open`, `locked` or `unlocked`;
+  `LockFactor` is `none`, `totp` or `platform`; `PlatformMethod` is `none`,
+  `touch_id` or `windows_hello`, and the platform authenticator is available
+  when it is not `none`.
+- `Decline` and `SetPassphrase` make the one-time choice; `Unlock` takes
+  `LockCredentials{Passphrase, Factor FactorAnswer}` in one call, the factor
+  answered as `FactorAnswer{Kind, Code, Reason}` (`Kind` is `""`, `totp`,
+  `recovery` or `platform`; `Reason` is the localized prompt text of the
+  platform authenticator); `LockNow` locks and drops a pending enrollment.
+- `ChangePassphrase`, `Disable`, `BeginTOTP` (returns
+  `TOTPEnrollment{Secret, URI}`), `BeginPlatform` and `ClearFactor` take the
+  same credentials while unlocked; `ConfirmTOTP(code)` and
+  `ConfirmPlatform(reason)` enroll the pending factor and return the ten
+  recovery codes, shown once.
+- Every method follows the transition table of the ADR; a call outside it
+  fails with `lock.not_enabled`, `lock.locked`, `lock.already_enabled` or
+  `lock.not_enrolled{method}` and changes nothing.
+
+`ports/locktest` is the scripted fake: `New()` starts undecided, `Set` places
+it at a state, `Fail(method, err)` scripts a failure, `SetEnrollment` and
+`SetRecoveryCodes` script the returns, and `Calls()` records every call with
+passphrases and codes redacted. It applies the transition table, checks no
+credential, touches no keychain and shows no prompt; `BeginPlatform` and
+`ConfirmPlatform` fail with `lock.factor_unavailable{os, method}` when
+`Platform` is `none`.
+
+The secrets live in the keychain only, under `lock/passphrase` (Argon2id,
+PHC form), `lock/factor` (one JSON record: the factor's secret and the
+recovery-code hashes) and `lock/attempts` (the persisted backoff); the
+settings hold only the decline. No tool is registered for the lock.
+
 ## Skills
 
 A skill is a folder of instructions and text resources the assistant loads
@@ -1544,6 +1586,13 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | MCP servers section: invalid field, duplicate or unknown id, secret without value | `mcp.invalid_server`, `mcp.duplicate_server`, `mcp.unknown_server`, `mcp.missing_secret` | `field`, `id`, `name` |
 | dictation: empty recording, or its sound cannot be decoded (`ports.ErrAudioUnreadable`) | `dictation.unreadable` | |
 | dictation: longer than the duration limit (`ports.ErrAudioTooLong`) or larger than the per-file limit | `dictation.too_long` | `limit` (minutes) |
+| passphrase under 8 characters | `lock.passphrase_too_short` | `min` |
+| wrong passphrase, wrong second factor | `lock.passphrase_wrong`, `lock.factor_wrong` | |
+| no platform authenticator on this operating system | `lock.factor_unavailable` | `os`, `method` |
+| call refused while locked | `lock.locked` | |
+| nothing enrolled or pending for that factor | `lock.not_enrolled` | `method` |
+| attempt inside the backoff delay | `lock.backoff` | `wait_ms` |
+| lock call before a passphrase is set, or the choice made again while unlocked | `lock.not_enabled`, `lock.already_enabled` | |
 | anything else | `internal` | |
 
 A new code is added to `internal/errcode`, to `Catalogue()` and to both

@@ -187,6 +187,17 @@
       "unreadable": "L’enregistrement est illisible : rien n’a été enregistré, ou son son est endommagé.",
       "too_long": "La dictée dure plus que la limite de {{limit}} minutes par enregistrement.",
       "too_long_one": "La dictée dure plus que la limite de {{limit}} minute par enregistrement."
+    },
+    "lock": {
+      "passphrase_too_short": "La phrase secrète doit compter au moins {{min}} caractères.",
+      "passphrase_wrong": "Phrase secrète incorrecte.",
+      "factor_wrong": "Code ou confirmation du second facteur incorrect.",
+      "factor_unavailable": "Ce second facteur n’est pas disponible sur cet ordinateur.",
+      "locked": "Kleia est verrouillé. Déverrouillez-le d’abord.",
+      "not_enrolled": "Aucun second facteur n’est configuré ni en attente de confirmation.",
+      "backoff": "Trop de tentatives incorrectes. Patientez un instant, puis réessayez.",
+      "not_enabled": "Aucune phrase secrète n’est définie : le verrou est désactivé.",
+      "already_enabled": "Le verrou est déjà configuré."
     }
   },
   "shell": {

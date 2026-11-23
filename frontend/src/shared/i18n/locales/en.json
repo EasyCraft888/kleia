@@ -187,6 +187,17 @@
       "unreadable": "The recording can’t be read: nothing was recorded, or its sound is damaged.",
       "too_long": "The dictation lasts longer than the limit of {{limit}} minutes per recording.",
       "too_long_one": "The dictation lasts longer than the limit of {{limit}} minute per recording."
+    },
+    "lock": {
+      "passphrase_too_short": "The passphrase must have at least {{min}} characters.",
+      "passphrase_wrong": "Wrong passphrase.",
+      "factor_wrong": "Wrong code or confirmation for the second factor.",
+      "factor_unavailable": "This second factor isn’t available on this computer.",
+      "locked": "Kleia is locked. Unlock it first.",
+      "not_enrolled": "No second factor is set up or waiting for confirmation.",
+      "backoff": "Too many wrong attempts. Wait a moment, then try again.",
+      "not_enabled": "No passphrase is set: the lock is off.",
+      "already_enabled": "The lock is already set up."
     }
   },
   "shell": {

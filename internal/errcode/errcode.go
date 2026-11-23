@@ -382,6 +382,29 @@ const (
 	// more than the {remaining} left in the model's context window; it is
 	// not loaded rather than truncated.
 	SkillsContextExceeded Code = "skills.context_exceeded"
+	// LockPassphraseTooShort: the passphrase has fewer than {min}
+	// characters (ADR 0042).
+	LockPassphraseTooShort Code = "lock.passphrase_too_short"
+	// LockPassphraseWrong: the passphrase is not the owner's.
+	LockPassphraseWrong Code = "lock.passphrase_wrong"
+	// LockFactorWrong: the second factor's answer is wrong; the passphrase
+	// was right (an accepted disclosure, ADR 0042).
+	LockFactorWrong Code = "lock.factor_wrong"
+	// LockFactorUnavailable: the second factor {method} is not available on
+	// the operating system {os}.
+	LockFactorUnavailable Code = "lock.factor_unavailable"
+	// LockLocked: the app is locked; only unlocking or locking answers.
+	LockLocked Code = "lock.locked"
+	// LockNotEnrolled: no second factor {method} is enrolled or pending.
+	LockNotEnrolled Code = "lock.not_enrolled"
+	// LockBackoff: wrong attempts delay the next one by {wait_ms}
+	// milliseconds.
+	LockBackoff Code = "lock.backoff"
+	// LockNotEnabled: no passphrase is set, so the lock cannot do this.
+	LockNotEnabled Code = "lock.not_enabled"
+	// LockAlreadyEnabled: a passphrase is already set; the lock cannot be
+	// declined or set up again.
+	LockAlreadyEnabled Code = "lock.already_enabled"
 )
 
 // Catalogue returns every code, sorted.
@@ -422,6 +445,8 @@ func Catalogue() []Code {
 		SkillsContextExceeded,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
+		LockPassphraseTooShort, LockPassphraseWrong, LockFactorWrong, LockFactorUnavailable,
+		LockLocked, LockNotEnrolled, LockBackoff, LockNotEnabled, LockAlreadyEnabled,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

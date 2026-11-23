@@ -1,0 +1,189 @@
+# 0042 – Local unlock: one owner, a passphrase chosen once, an optional second factor
+
+- Status: proposed
+- Date: 2026-11-23
+
+## Context
+
+Kleia reads the owner's notes, tasks, emails and files, and acts on them.
+Until now anyone at the keyboard of an unlocked operating-system session
+could open the window and do the same. Epic E21 asks the owner of the machine
+to unlock Kleia, with an optional second factor.
+
+Kleia has one user, no account and no server. Whatever guards the window
+has to be local, has to survive the deletion of `config.yaml`, and must not
+be reachable by the model, which drives every tool.
+
+This record is proposed while the epic's branch is open. Later tickets of
+E21 amend it in place; it is accepted in the epic's last commit.
+
+## Decision
+
+### Boundary
+
+- **One local owner.** No Kleia account, no second user, no remote login.
+- **The lock is a gate on the running app.** While it is locked, the window
+  shows the unlock screen and every bound Wails service except the lock
+  service fails with `lock.locked`. The gate covers the window only:
+  background work already running (indexing, an MCP server, a scheduled
+  check) keeps running.
+- **No encryption at rest.** Notes, the journal and every other file stay as
+  they are. The operating-system account remains the boundary for the disk.
+- **No tool for the lock.** No tool is registered for it: the model cannot
+  read, set, unlock or disable it. Only the window reaches `ports.Lock`.
+
+### The one-time choice
+
+- With no verifier in the keychain and no remembered choice, the shell asks
+  once: set a passphrase, or leave this Kleia unlocked. The question is asked
+  on the first launch after the feature exists, existing installs included.
+- "Leave unlocked" (`Decline`) is stored in the settings and not asked again.
+- Setting a passphrase stores its verifier in the keychain and locks the app.
+- **A verifier present at launch means the app starts locked**, whatever the
+  settings say: the settings cannot turn off a lock that exists.
+- Disabling the lock (after an unlock) deletes the verifier, the factor and
+  the attempt counter, and writes the decline: the app is open and the
+  question is not asked again.
+
+### Passphrase
+
+- At least **8 characters**; shorter fails with
+  `lock.passphrase_too_short{min}`.
+- Verifier: **Argon2id, 64 MiB of memory, 3 iterations, parallelism 1, a
+  16-byte random salt, a 32-byte output**, stored in PHC string form
+  (`$argon2id$v=19$m=65536,t=3,p=1$<salt>$<hash>`). The implementation uses
+  `golang.org/x/crypto/argon2` (dependency approved for E21).
+
+### Second factor
+
+- **Optional, at most one**, and only once a passphrase exists: TOTP
+  (RFC 6238), or the platform authenticator. Off until the owner enrolls one.
+- The platform authenticator is **Touch ID on macOS and Windows Hello on
+  Windows**. Linux reports none (`Platform = none`) and offers TOTP only;
+  enrolling the platform there fails with `lock.factor_unavailable{os,
+  method}`. Biometrics never replace the passphrase: they are the second
+  step after it.
+- Enrolling either factor shows **ten recovery codes, once**. Each is stored
+  only as a hash, works once, and satisfies the second factor whichever it
+  is. Using the last one does not remove the factor.
+- Enrollment is two calls: `Begin*` (TOTP returns its secret and its
+  `otpauth://` URI, shown as a QR code with `qrcode.react`), then `Confirm*`
+  with the first code, or the operating-system prompt. The previous factor
+  and its recovery codes are destroyed only at `Confirm*`; `LockNow` drops a
+  pending enrollment.
+
+### Credentials
+
+- **Unlock is one call** taking `LockCredentials{Passphrase, Factor}`: the
+  passphrase, then the factor when one is enrolled. There is no half-unlocked
+  state.
+- **Every credential change** (`ChangePassphrase`, `Disable`, `ClearFactor`,
+  `BeginTOTP`, `BeginPlatform`, the first enrollment included) is made while
+  unlocked and takes the same `LockCredentials`: the passphrase and the
+  current factor when one is enrolled.
+- **Accepted disclosure:** `lock.factor_wrong` after a right passphrase tells
+  the person the passphrase was right. The factor stays the barrier and the
+  backoff is shared by both steps, so this gives nothing that bypasses it.
+
+### Backoff, no wipe
+
+- A wrong passphrase or a wrong factor delays the next attempt: **1 s, then
+  2 s, 4 s, … doubling, capped at 60 s**; a success resets it. An attempt
+  inside the delay fails with `lock.backoff{wait_ms}` without being checked.
+- The counter is **persisted in the keychain** (`lock/attempts`), so
+  restarting Kleia does not reset it.
+- **Nothing is ever wiped** after failed attempts.
+
+### No idle timer
+
+There is no idle or sleep timer. The owner locks from the interface
+(`LockNow`). Locking cancels the turn in progress synchronously, through a
+canceller the composition root gives the lock.
+
+### Storage
+
+- **The keychain holds every lock secret**, under refs read from the
+  keychain only, never from the environment:
+  - `lock/passphrase`: the Argon2id verifier (PHC string);
+  - `lock/factor`: one JSON record for the second factor, its kind, its
+    secret (the TOTP seed, or the platform enrollment) and the hashes of the
+    unused recovery codes;
+  - `lock/attempts`: the backoff counter.
+- The settings hold only the decline. A keychain failure is reported with
+  `settings.keychain_unavailable`; **a keychain error at launch starts the
+  app locked** (fail closed).
+
+### Contract
+
+`ports.Lock` (standard library only), its fake `ports/locktest`, and the
+codes `lock.*` of `internal/errcode`:
+
+| Method | Purpose |
+| --- | --- |
+| `State() LockState` | `{Decision, Factor, Platform}`; the platform authenticator is available when `Platform != none` |
+| `Decline(ctx)` | leave this Kleia unlocked |
+| `SetPassphrase(ctx, p)` | first passphrase, locks the app |
+| `Unlock(ctx, creds)` | passphrase and factor, in one call |
+| `LockNow(ctx)` | lock, drop a pending enrollment |
+| `ChangePassphrase(ctx, cur, next)` | replace the passphrase |
+| `Disable(ctx, cur)` | turn the lock off, destroy every secret |
+| `BeginTOTP(ctx, cur)` / `ConfirmTOTP(ctx, code)` | enroll TOTP; Confirm returns the recovery codes |
+| `BeginPlatform(ctx, cur)` / `ConfirmPlatform(ctx, reason)` | enroll the platform authenticator; `reason` is the localized prompt text |
+| `ClearFactor(ctx, cur)` | remove the factor and its recovery codes |
+
+The port has no `Subscribe`: every transition comes from the window, which
+rereads `State` after each of its own actions. The interface language while
+locked is not part of the port: the Wails lock service exposes it.
+
+**Transition table.** A call outside it fails with its code and changes
+nothing.
+
+| Decision | Allowed | Refused |
+| --- | --- | --- |
+| `undecided`, `open` | `Decline` → `open` (idempotent from `open`); `SetPassphrase` → `locked` | every other mutator: `lock.not_enabled` |
+| `locked` | `Unlock` → `unlocked`; `LockNow` → `locked` (no-op) | everything else: `lock.locked` |
+| `unlocked` | `LockNow` → `locked`; `Unlock` (no-op); `ChangePassphrase`, `Begin*`, `Confirm*`, `ClearFactor` → `unlocked`; `Disable` → `open` (writes the decline) | `Decline`, `SetPassphrase`: `lock.already_enabled` |
+
+`Confirm*` with nothing pending, and `ClearFactor` with no factor, fail with
+`lock.not_enrolled{method}` (`totp`, `platform`, or `none`).
+
+**Codes.**
+
+| Code | Parameters | When |
+| --- | --- | --- |
+| `lock.passphrase_too_short` | `min` | passphrase under 8 characters |
+| `lock.passphrase_wrong` | | wrong passphrase |
+| `lock.factor_wrong` | | wrong TOTP, recovery code or platform answer |
+| `lock.factor_unavailable` | `os`, `method` | no platform authenticator on this OS |
+| `lock.locked` | | call refused while locked (the gate, the table) |
+| `lock.not_enrolled` | `method` | nothing enrolled or pending for that factor |
+| `lock.backoff` | `wait_ms` | attempt inside the delay |
+| `lock.not_enabled` | | call that needs a passphrase, before one is set |
+| `lock.already_enabled` | | decline or first passphrase while unlocked |
+
+A keychain failure reuses `settings.keychain_unavailable`.
+
+## Limits
+
+- The lock stops **a person at the window** of an already unlocked
+  operating-system session. It does not stop someone with a shell in that
+  session: they can read Kleia's files, and delete the `lock/*` keychain
+  items.
+- Deleting the verifier returns Kleia to the stored choice (open, or the
+  one-time question). There is no fail-closed lockout for a missing
+  verifier: it would only lock the owner out of an app whose data stays
+  readable anyway.
+- Step-up re-authentication before a sensitive operation is not part of this
+  record.
+
+## Consequences
+
+- E21-2 implements the passphrase, the keychain store, the backoff and the
+  gate; E21-3 TOTP and the recovery codes; E21-4 the platform
+  authenticator; E21-5 the unlock screen and the settings. Each builds on
+  `ports.Lock` and tests against `ports/locktest`.
+- Recovery codes stand in for the second factor, never for the passphrase.
+  A forgotten passphrase means deleting the `lock/*` keychain items by hand:
+  the data itself is not lost.
+- A new bound Wails service is gated by default; only the lock service
+  answers while locked.
