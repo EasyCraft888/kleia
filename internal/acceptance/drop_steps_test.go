@@ -57,16 +57,16 @@ func (w *sendWorld) claim(ctx context.Context, accepted ...string) error {
 }
 
 func dropSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
-	sc.Step(`^the user drops "([^"]+)" on the chat$`, func(names string) error {
+	step(sc, `^the user drops "([^"]+)" on the chat$`, func(names string) error {
 		return world().drop(names, wails.DropTargetChat)
 	})
-	sc.Step(`^the user drops "([^"]+)" on the settings screen, which marks no target$`, func(names string) error {
+	step(sc, `^the user drops "([^"]+)" on the settings screen, which marks no target$`, func(names string) error {
 		return world().drop(names, "")
 	})
-	sc.Step(`^the user drops "([^"]+)" on an element marked as another target$`, func(names string) error {
+	step(sc, `^the user drops "([^"]+)" on an element marked as another target$`, func(names string) error {
 		return world().drop(names, "notes")
 	})
-	sc.Step(`^the interface is told the names "([^"]+)" of the drop$`, func(names string) error {
+	step(sc, `^the interface is told the names "([^"]+)" of the drop$`, func(names string) error {
 		w := world()
 		w.mu.Lock()
 		defer w.mu.Unlock()
@@ -75,7 +75,7 @@ func dropSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the interface is told nothing of the drop$`, func() error {
+	step(sc, `^the interface is told nothing of the drop$`, func() error {
 		w := world()
 		w.mu.Lock()
 		defer w.mu.Unlock()
@@ -84,7 +84,7 @@ func dropSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^nothing is registered before the interface claims the drop$`, func(ctx context.Context) error {
+	step(sc, `^nothing is registered before the interface claims the drop$`, func(ctx context.Context) error {
 		blobs, err := world().blobs.List(ctx)
 		if err != nil {
 			return err
@@ -94,16 +94,16 @@ func dropSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the interface claims the drop(?:, with "([^"]+)" already attached)?$`, func(ctx context.Context, accepted string) error {
+	step(sc, `^the interface claims the drop(?:, with "([^"]+)" already attached)?$`, func(ctx context.Context, accepted string) error {
 		if accepted == "" {
 			return world().claim(ctx)
 		}
 		return world().claim(ctx, accepted)
 	})
-	sc.Step(`^the interface claims the drop again$`, func(ctx context.Context) error {
+	step(sc, `^the interface claims the drop again$`, func(ctx context.Context) error {
 		return world().claim(ctx)
 	})
-	sc.Step(`^the interface receives no attachment$`, func() error {
+	step(sc, `^the interface receives no attachment$`, func() error {
 		if r := world().results; len(r) != 0 {
 			return fmt.Errorf("results %+v", r)
 		}

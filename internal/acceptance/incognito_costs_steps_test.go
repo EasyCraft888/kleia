@@ -147,7 +147,7 @@ var incSwitches = map[string]ports.IncognitoSettings{
 func initIncognitoCosts(sc *godog.ScenarioContext) {
 	var w *incCostWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
-		store, err := sqlite.Open(ctx, ":memory:")
+		store, err := openStore(ctx, ":memory:")
 		if err != nil {
 			return ctx, err
 		}
@@ -166,31 +166,31 @@ func initIncognitoCosts(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	sc.Step(`^it is (\d{4}-\d{2}-\d{2}) at noon for the incognito costs$`, func(day string) error {
+	step(sc, `^it is (\d{4}-\d{2}-\d{2}) at noon for the incognito costs$`, func(day string) error {
 		d, err := time.ParseInLocation(time.DateOnly, day, time.UTC)
 		w.now = d.Add(12 * time.Hour)
 		return err
 	})
-	sc.Step(`^the model "([^"]+)" of "([^"]+)" costs ([\d.]+) EUR per million input tokens and ([\d.]+) EUR per million output tokens$`,
+	step(sc, `^the model "([^"]+)" of "([^"]+)" costs ([\d.]+) EUR per million input tokens and ([\d.]+) EUR per million output tokens$`,
 		func(model, provider string, in, out float64) {
 			w.settings.Pricing = append(w.settings.Pricing, ports.PriceRule{Provider: provider, Model: model, InputPerM: in, OutputPerM: out})
 		})
-	sc.Step(`^a monthly budget of ([\d.]+) EUR for the incognito costs$`, func(limit float64) {
+	step(sc, `^a monthly budget of ([\d.]+) EUR for the incognito costs$`, func(limit float64) {
 		w.settings.Budget = &ports.BudgetConfig{MonthlyLimit: limit, Currency: "EUR"}
 	})
-	sc.Step(`^incognito stays off for the incognito costs$`, func() {})
-	sc.Step(`^incognito is turned on with (all the switches in effect|the History switch not in effect|no switch in effect)$`,
+	step(sc, `^incognito stays off for the incognito costs$`, func() {})
+	step(sc, `^incognito is turned on with (all the switches in effect|the History switch not in effect|no switch in effect)$`,
 		func(ctx context.Context, switches string) error {
 			w.settings.Incognito = incSwitches[switches]
 			return w.hist.Activate(ctx)
 		})
-	sc.Step(`^the user turned incognito off and on again$`, func(ctx context.Context) error {
+	step(sc, `^the user turned incognito off and on again$`, func(ctx context.Context) error {
 		if err := w.hist.Deactivate(ctx); err != nil {
 			return err
 		}
 		return w.hist.Activate(ctx)
 	})
-	sc.Step(`^([\d.]+) EUR were already spent this month in the conversation "([^"]+)"$`, func(ctx context.Context, eur float64, title string) error {
+	step(sc, `^([\d.]+) EUR were already spent this month in the conversation "([^"]+)"$`, func(ctx context.Context, eur float64, title string) error {
 		id := conversationID(title)
 		if err := w.store.Save(ctx, ports.Conversation{ID: id, Title: title, CreatedAt: w.now, UpdatedAt: w.now}); err != nil {
 			return err
@@ -198,17 +198,17 @@ func initIncognitoCosts(sc *godog.ScenarioContext) {
 		tokens := int(math.Round(eur * 1e6))
 		return w.tracker.Record(ctx, id, "anthropic", "claude-sonnet-5-5", ports.Usage{InputTokens: tokens})
 	})
-	sc.Step(`^no budget notification was sent$`, func() error {
+	step(sc, `^no budget notification was sent$`, func() error {
 		if len(w.notes) != 0 {
 			return fmt.Errorf("notifications %+v, expected none", w.notes)
 		}
 		return nil
 	})
-	sc.Step(`^the user (?:sends|sent) a message that (?:uses|used) (\d+) input and (\d+) output tokens$`, func(ctx context.Context, in, out int) error {
+	step(sc, `^the user (?:sends|sent) a message that (?:uses|used) (\d+) input and (\d+) output tokens$`, func(ctx context.Context, in, out int) error {
 		return w.send(ctx, in, out)
 	})
 
-	sc.Step(`^the ledger holds one usage record for "([^"]+)" "([^"]+)" with (\d+) input and (\d+) output tokens costing ([\d.]+) EUR on (\d{4}-\d{2}-\d{2})$`,
+	step(sc, `^the ledger holds one usage record for "([^"]+)" "([^"]+)" with (\d+) input and (\d+) output tokens costing ([\d.]+) EUR on (\d{4}-\d{2}-\d{2})$`,
 		func(ctx context.Context, provider, model string, in, out int, eur, day string) error {
 			r, err := w.ledgerRow(ctx)
 			if err != nil {
@@ -223,7 +223,7 @@ func initIncognitoCosts(sc *godog.ScenarioContext) {
 			}
 			return nil
 		})
-	sc.Step(`^that usage record has no conversation$`, func(ctx context.Context) error {
+	step(sc, `^that usage record has no conversation$`, func(ctx context.Context) error {
 		r, err := w.ledgerRow(ctx)
 		if err != nil {
 			return err
@@ -233,7 +233,7 @@ func initIncognitoCosts(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^that usage record belongs to the conversation the user is in$`, func(ctx context.Context) error {
+	step(sc, `^that usage record belongs to the conversation the user is in$`, func(ctx context.Context) error {
 		r, err := w.ledgerRow(ctx)
 		if err != nil {
 			return err
@@ -244,7 +244,7 @@ func initIncognitoCosts(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^the monthly budget is "([^"]+)" with ([\d.]+) EUR spent of ([\d.]+) EUR$`, func(ctx context.Context, state, spentEUR, limit string) error {
+	step(sc, `^the monthly budget is "([^"]+)" with ([\d.]+) EUR spent of ([\d.]+) EUR$`, func(ctx context.Context, state, spentEUR, limit string) error {
 		b, err := w.tracker.Budget(ctx)
 		if err != nil {
 			return err
@@ -254,7 +254,7 @@ func initIncognitoCosts(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^one budget notification was sent for ([\d.]+) EUR spent of ([\d.]+) EUR$`, func(spentEUR, limit string) error {
+	step(sc, `^one budget notification was sent for ([\d.]+) EUR spent of ([\d.]+) EUR$`, func(spentEUR, limit string) error {
 		if len(w.notes) != 1 {
 			return fmt.Errorf("%d notifications %+v, expected 1", len(w.notes), w.notes)
 		}
@@ -265,14 +265,14 @@ func initIncognitoCosts(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^the user opens the incognito costs screen$`, func(ctx context.Context) error { return w.open(ctx) })
-	sc.Step(`^the month totals (\d+) tokens and ([\d.]+) EUR$`, func(tokens int, eur string) error {
+	step(sc, `^the user opens the incognito costs screen$`, func(ctx context.Context) error { return w.open(ctx) })
+	step(sc, `^the month totals (\d+) tokens and ([\d.]+) EUR$`, func(tokens int, eur string) error {
 		if w.screen.Tokens != tokens || amount(w.screen.Cost) != eur {
 			return fmt.Errorf("month total %d tokens, %s", w.screen.Tokens, amount(w.screen.Cost))
 		}
 		return nil
 	})
-	sc.Step(`^the day (\d{4}-\d{2}-\d{2}) costs ([\d.]+) EUR on the incognito costs screen$`, func(day, eur string) error {
+	step(sc, `^the day (\d{4}-\d{2}-\d{2}) costs ([\d.]+) EUR on the incognito costs screen$`, func(day, eur string) error {
 		for _, d := range w.screen.Days {
 			if d.Day == day {
 				if amount(d.Cost) != eur {
@@ -283,7 +283,7 @@ func initIncognitoCosts(sc *godog.ScenarioContext) {
 		}
 		return fmt.Errorf("no day %s in %+v", day, w.screen.Days)
 	})
-	sc.Step(`^the provider "([^"]+)" totals (\d+) tokens and ([\d.]+) EUR$`, func(provider string, tokens int, eur string) error {
+	step(sc, `^the provider "([^"]+)" totals (\d+) tokens and ([\d.]+) EUR$`, func(provider string, tokens int, eur string) error {
 		for _, p := range w.screen.Providers {
 			if p.Provider == provider {
 				if p.Tokens != tokens || amount(p.Cost) != eur {
@@ -294,7 +294,7 @@ func initIncognitoCosts(sc *godog.ScenarioContext) {
 		}
 		return fmt.Errorf("no provider %s in %+v", provider, w.screen.Providers)
 	})
-	sc.Step(`^the incognito costs screen lists these conversation lines, in this order:$`, func(table *godog.Table) error {
+	step(sc, `^the incognito costs screen lists these conversation lines, in this order:$`, func(table *godog.Table) error {
 		var want, got []string
 		for _, row := range table.Rows[1:] {
 			c := row.Cells
@@ -316,7 +316,7 @@ func initIncognitoCosts(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the incognito line has no title, no conversation to open and is not shown as deleted$`, func() error {
+	step(sc, `^the incognito line has no title, no conversation to open and is not shown as deleted$`, func() error {
 		l, ok := w.line("incognito")
 		if !ok {
 			return fmt.Errorf("no incognito line in %+v", w.screen.Conversations)

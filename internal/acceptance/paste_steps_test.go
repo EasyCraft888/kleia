@@ -34,10 +34,10 @@ func (w *sendWorld) paste(ctx context.Context, name, desc string, accepted ...st
 }
 
 func pasteSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
-	sc.Step(`^the interface pastes "([^"]+)" holding ([^,]+)(?:, with "([^"]+)"(?: and "([^"]+)")? already attached)?$`, func(ctx context.Context, name, desc, a, b string) error {
+	step(sc, `^the interface pastes "([^"]+)" holding ([^,]+)(?:, with "([^"]+)"(?: and "([^"]+)")? already attached)?$`, func(ctx context.Context, name, desc, a, b string) error {
 		return world().paste(ctx, name, desc, a, b)
 	})
-	sc.Step(`^the paste ends as "([^"]+)"$`, func(want string) error {
+	step(sc, `^the paste ends as "([^"]+)"$`, func(want string) error {
 		w := world()
 		if len(w.results) != 1 {
 			return fmt.Errorf("results %+v", w.results)
@@ -51,17 +51,17 @@ func pasteSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^Kleia stores (\d+) attachments?$`, func(ctx context.Context, want int) error {
+	step(sc, `^Kleia stores (\d+) attachments?$`, func(ctx context.Context, want int) error {
 		blobs, err := world().blobs.List(ctx)
 		if err != nil || len(blobs) != want {
 			return fmt.Errorf("stored %v (%w)", blobs, err)
 		}
 		return nil
 	})
-	sc.Step(`^the attachment settings attach a pasted text longer than (\d+) characters$`, func(n int) {
+	step(sc, `^the attachment settings attach a pasted text longer than (\d+) characters$`, func(n int) {
 		world().limits.PasteTextChars = n
 	})
-	sc.Step(`^the composer attaches a pasted text longer than (\d+) characters$`, func(want int) error {
+	step(sc, `^the composer attaches a pasted text longer than (\d+) characters$`, func(want int) error {
 		w := world()
 		if err := w.services(); err != nil {
 			return err
@@ -71,7 +71,7 @@ func pasteSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the composer reads no pasted file over (\d+) MB, nor over (\d+) MB for a message$`, func(file, message int) error {
+	step(sc, `^the composer reads no pasted file over (\d+) MB, nor over (\d+) MB for a message$`, func(file, message int) error {
 		w := world()
 		if err := w.services(); err != nil {
 			return err

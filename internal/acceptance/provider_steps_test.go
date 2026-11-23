@@ -102,7 +102,7 @@ func initProviders(sc *godog.ScenarioContext) {
 	})
 
 	// Adapters and replayed responses.
-	sc.Step(`^the adapter "([^"]+)" replaying the response "([^"]+)"$`, func(name, file string) error {
+	step(sc, `^the adapter "([^"]+)" replaying the response "([^"]+)"$`, func(name, file string) error {
 		if err := providers.use(name); err != nil {
 			return err
 		}
@@ -110,7 +110,7 @@ func initProviders(sc *godog.ScenarioContext) {
 		providers.transport.responses = []replay{r}
 		return err
 	})
-	sc.Step(`^the adapter "([^"]+)" whose provider answers "([^"]+)"(?: then replays the response "([^"]+)")?$`,
+	step(sc, `^the adapter "([^"]+)" whose provider answers "([^"]+)"(?: then replays the response "([^"]+)")?$`,
 		func(name, word, file string) error {
 			if err := providers.use(name); err != nil {
 				return err
@@ -129,12 +129,12 @@ func initProviders(sc *godog.ScenarioContext) {
 			}
 			return nil
 		})
-	sc.Step(`^the provider asks to wait (\d+) seconds$`, func(secs int) {
+	step(sc, `^the provider asks to wait (\d+) seconds$`, func(secs int) {
 		for i := range providers.transport.responses {
 			providers.transport.responses[i].retryAfter = strconv.Itoa(secs)
 		}
 	})
-	sc.Step(`^the adapter configured for (Anthropic|OpenRouter|LM Studio)$`, func(name string) error {
+	step(sc, `^the adapter configured for (Anthropic|OpenRouter|LM Studio)$`, func(name string) error {
 		w := providers
 		switch name {
 		case "Anthropic":
@@ -148,28 +148,28 @@ func initProviders(sc *godog.ScenarioContext) {
 		w.transport.responses = []replay{r}
 		return err
 	})
-	sc.Step(`^the Anthropic adapter for the model "([^"]+)"$`, func(model string) error {
+	step(sc, `^the Anthropic adapter for the model "([^"]+)"$`, func(model string) error {
 		providers.model = model
 		return providers.use(adapterAnthropic)
 	})
-	sc.Step(`^the (OpenRouter|LM Studio) server announces the model "([^"]+)" (with|without) tools, (with|without) images and a window of (\d+) tokens$`,
+	step(sc, `^the (OpenRouter|LM Studio) server announces the model "([^"]+)" (with|without) tools, (with|without) images and a window of (\d+) tokens$`,
 		func(server, model, tools, images string, window int) error {
 			return providers.announce(server, model, tools, images, window)
 		})
 
 	// Request.
-	sc.Step(`^the system prompt "([^"]*)"$`, func(text string) { providers.system = text })
-	sc.Step(`^the tool "([^"]+)" is declared in the request$`, func(name string) {
+	step(sc, `^the system prompt "([^"]*)"$`, func(text string) { providers.system = text })
+	step(sc, `^the tool "([^"]+)" is declared in the request$`, func(name string) {
 		providers.tools = append(providers.tools, ports.ToolSpec{
 			Name: name, Description: "Tool " + name,
 			InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`),
 		})
 	})
-	sc.Step(`^the history contains a call "([^"]+)" of the tool "([^"]+)" that returned "([^"]*)"$`,
+	step(sc, `^the history contains a call "([^"]+)" of the tool "([^"]+)" that returned "([^"]*)"$`,
 		func(id, name, content string) {
 			providers.addToolExchange(id, name, ports.ToolResultPart{CallID: id, Content: content}, ports.OriginTool)
 		})
-	sc.Step(`^the history contains (an untrusted tool result|a message of external origin) "([^"]*)"$`,
+	step(sc, `^the history contains (an untrusted tool result|a message of external origin) "([^"]*)"$`,
 		func(source, content string) {
 			if source == "a message of external origin" {
 				providers.history = append(providers.history, ports.Message{
@@ -180,13 +180,13 @@ func initProviders(sc *godog.ScenarioContext) {
 			providers.addToolExchange("external-call", "email.read",
 				ports.ToolResultPart{CallID: "external-call", Content: content, Untrusted: true}, ports.OriginExternal)
 		})
-	sc.Step(`^retries limited to (\d+) attempts$`, func(n int) { providers.maxAttempts = n })
+	step(sc, `^retries limited to (\d+) attempts$`, func(n int) { providers.maxAttempts = n })
 
 	// Actions.
-	sc.Step(`^the provider is sent the message "([^"]*)"$`, func(ctx context.Context, text string) error {
+	step(sc, `^the provider is sent the message "([^"]*)"$`, func(ctx context.Context, text string) error {
 		return providers.send(ctx, text)
 	})
-	sc.Step(`^the adapter asks the server for the model's capabilities$`, func(ctx context.Context) error {
+	step(sc, `^the adapter asks the server for the model's capabilities$`, func(ctx context.Context) error {
 		if err := providers.build(); err != nil {
 			return err
 		}
@@ -202,22 +202,22 @@ func initProviders(sc *godog.ScenarioContext) {
 		providers.caps = caps
 		return nil
 	})
-	sc.Step(`^the agent passes the message "([^"]*)" to the provider$`, func(ctx context.Context, text string) error {
+	step(sc, `^the agent passes the message "([^"]*)" to the provider$`, func(ctx context.Context, text string) error {
 		return providers.sendThroughAgent(ctx, text)
 	})
 
 	// Answer translated into neutral events.
-	sc.Step(`^the adapter streams the text "([^"]*)" in (\d+) chunks?$`, func(text string, chunks int) error {
+	step(sc, `^the adapter streams the text "([^"]*)" in (\d+) chunks?$`, func(text string, chunks int) error {
 		return providers.expectText(text, chunks)
 	})
-	sc.Step(`^the adapter's stream ends with "([^"]+)"(?: with (\d+) input tokens and (\d+) output tokens)?$`,
+	step(sc, `^the adapter's stream ends with "([^"]+)"(?: with (\d+) input tokens and (\d+) output tokens)?$`,
 		func(word, in, out string) error { return providers.expectDone(word, in, out) })
-	sc.Step(`^the adapter emits the call of the tool "([^"]+)" with the arguments (\{.*\})$`, func(name, args string) error {
+	step(sc, `^the adapter emits the call of the tool "([^"]+)" with the arguments (\{.*\})$`, func(name, args string) error {
 		return providers.expectToolCall(name, args)
 	})
 
 	// Request translated into the provider's format.
-	sc.Step(`^the sent request contains the system prompt "([^"]*)"$`, func(text string) error {
+	step(sc, `^the sent request contains the system prompt "([^"]*)"$`, func(text string) error {
 		req, err := providers.lastRequest()
 		if err != nil {
 			return err
@@ -227,7 +227,7 @@ func initProviders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the sent request declares the tool under the name "([^"]+)"$`, func(name string) error {
+	step(sc, `^the sent request declares the tool under the name "([^"]+)"$`, func(name string) error {
 		req, err := providers.lastRequest()
 		if err != nil {
 			return err
@@ -237,7 +237,7 @@ func initProviders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the sent request declares no tool$`, func() error {
+	step(sc, `^the sent request declares no tool$`, func() error {
 		req, err := providers.lastRequest()
 		if err != nil {
 			return err
@@ -247,7 +247,7 @@ func initProviders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the sent request replays the call "([^"]+)" of the tool "([^"]+)"$`, func(id, name string) error {
+	step(sc, `^the sent request replays the call "([^"]+)" of the tool "([^"]+)"$`, func(id, name string) error {
 		req, err := providers.lastRequest()
 		if err != nil {
 			return err
@@ -257,7 +257,7 @@ func initProviders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the sent request passes the result "([^"]*)" of the call "([^"]+)"$`, func(content, id string) error {
+	step(sc, `^the sent request passes the result "([^"]*)" of the call "([^"]+)"$`, func(content, id string) error {
 		req, err := providers.lastRequest()
 		if err != nil {
 			return err
@@ -268,7 +268,7 @@ func initProviders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the sent request contains "([^"]*)" (between the <external_content> tags|without wrapping)$`,
+	step(sc, `^the sent request contains "([^"]*)" (between the <external_content> tags|without wrapping)$`,
 		func(text, how string) error {
 			req, err := providers.lastRequest()
 			if err != nil {
@@ -286,7 +286,7 @@ func initProviders(sc *godog.ScenarioContext) {
 			}
 			return fmt.Errorf("%q not found %s in the texts sent: %q", text, how, texts)
 		})
-	sc.Step(`^no external content escapes its tags$`, func() error {
+	step(sc, `^no external content escapes its tags$`, func() error {
 		req, err := providers.lastRequest()
 		if err != nil {
 			return err
@@ -302,7 +302,7 @@ func initProviders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the system prompt of the sent request (warns|does not warn) that this content is untrusted$`,
+	step(sc, `^the system prompt of the sent request (warns|does not warn) that this content is untrusted$`,
 		func(word string) error {
 			req, err := providers.lastRequest()
 			if err != nil {
@@ -313,7 +313,7 @@ func initProviders(sc *godog.ScenarioContext) {
 			}
 			return nil
 		})
-	sc.Step(`^the request is sent to "([^"]+)"$`, func(url string) error {
+	step(sc, `^the request is sent to "([^"]+)"$`, func(url string) error {
 		req, err := providers.lastRequest()
 		if err != nil {
 			return err
@@ -323,7 +323,7 @@ func initProviders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the request (carries|does not carry) the key read from the keychain$`, func(word string) error {
+	step(sc, `^the request (carries|does not carry) the key read from the keychain$`, func(word string) error {
 		req, err := providers.lastRequest()
 		if err != nil {
 			return err
@@ -340,7 +340,7 @@ func initProviders(sc *godog.ScenarioContext) {
 	})
 
 	// Capabilities.
-	sc.Step(`^the exposed capabilities are: tools (yes|no), images (yes|no), window of (\d+) tokens$`,
+	step(sc, `^the exposed capabilities are: tools (yes|no), images (yes|no), window of (\d+) tokens$`,
 		func(tools, images string, window int) error {
 			if err := providers.build(); err != nil {
 				return err
@@ -353,7 +353,7 @@ func initProviders(sc *godog.ScenarioContext) {
 			}
 			return nil
 		})
-	sc.Step(`^the agent (signals|does not signal) that the tools are unavailable$`, func(word string) error {
+	step(sc, `^the agent (signals|does not signal) that the tools are unavailable$`, func(word string) error {
 		signaled := false
 		for _, e := range providers.agentEvents {
 			if _, ok := e.(agent.ToolsUnavailable); ok {
@@ -367,16 +367,16 @@ func initProviders(sc *godog.ScenarioContext) {
 	})
 
 	// Errors and retries.
-	sc.Step(`^the adapter reports a (retryable|permanent) failure(?: after (\d+) attempts)?$`, func(word, attempts string) error {
+	step(sc, `^the adapter reports a (retryable|permanent) failure(?: after (\d+) attempts)?$`, func(word, attempts string) error {
 		return providers.expectFailure(word, attempts)
 	})
-	sc.Step(`^the provider received (\d+) requests?$`, func(n int) error {
+	step(sc, `^the provider received (\d+) requests?$`, func(n int) error {
 		if got := len(providers.transport.received()); got != n {
 			return fmt.Errorf("%d requests received, expected %d", got, n)
 		}
 		return nil
 	})
-	sc.Step(`^the delays between attempts are increasing$`, func() error {
+	step(sc, `^the delays between attempts are increasing$`, func() error {
 		d := providers.delays
 		if want := len(providers.transport.received()) - 1; len(d) != want || want < 2 {
 			return fmt.Errorf("delays %v for %d requests", d, want+1)
@@ -388,7 +388,7 @@ func initProviders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the first retry waits (\d+) seconds$`, func(secs int) error {
+	step(sc, `^the first retry waits (\d+) seconds$`, func(secs int) error {
 		want := time.Duration(secs) * time.Second
 		if len(providers.delays) == 0 || providers.delays[0] != want {
 			return fmt.Errorf("delays %v, expected %v first", providers.delays, want)

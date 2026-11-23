@@ -110,7 +110,7 @@ func initKnowledgeSearch(sc *godog.ScenarioContext) {
 		return ksw, nil
 	}
 
-	sc.Step(`^the indexed file "([^"]+)" holds the passages:$`, func(ctx context.Context, ref string, table *godog.Table) error {
+	step(sc, `^the indexed file "([^"]+)" holds the passages:$`, func(ctx context.Context, ref string, table *godog.Table) error {
 		w, err := world(ctx)
 		if err != nil {
 			return err
@@ -122,7 +122,7 @@ func initKnowledgeSearch(sc *godog.ScenarioContext) {
 		}
 		return w.index.Upsert(ctx, ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: ports.KnowledgeFile, Ref: ref}}, chunks)
 	})
-	sc.Step(`^the user's rule sets "([^"]+)" to "([^"]+)"$`, func(ctx context.Context, pattern, level string) error {
+	step(sc, `^the user's rule sets "([^"]+)" to "([^"]+)"$`, func(ctx context.Context, pattern, level string) error {
 		w, err := world(ctx)
 		if err != nil {
 			return err
@@ -130,7 +130,7 @@ func initKnowledgeSearch(sc *godog.ScenarioContext) {
 		w.rules = append(w.rules, ports.PermissionRule{Pattern: pattern, Level: ports.PermissionLevel(level)})
 		return nil
 	})
-	sc.Step(`^the model searches the knowledge for "([^"]+)", (\d+) passages at most, then answers "([^"]+)"$`,
+	step(sc, `^the model searches the knowledge for "([^"]+)", (\d+) passages at most, then answers "([^"]+)"$`,
 		func(ctx context.Context, q string, limit int, answer string) error {
 			w, err := world(ctx)
 			if err != nil {
@@ -140,7 +140,7 @@ func initKnowledgeSearch(sc *godog.ScenarioContext) {
 			w.turns = append(w.turns, llmtest.Calls("", llmtest.Call("k-1", knowledge.SearchName, string(args))), llmtest.Text(answer))
 			return nil
 		})
-	sc.Step(`^the user writes to Kleia "([^"]+)"$`, func(ctx context.Context, text string) error {
+	step(sc, `^the user writes to Kleia "([^"]+)"$`, func(ctx context.Context, text string) error {
 		w, err := world(ctx)
 		if err != nil {
 			return err
@@ -158,7 +158,7 @@ func initKnowledgeSearch(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the knowledge search is called with the arguments (.+)$`, func(ctx context.Context, args string) error {
+	step(sc, `^the knowledge search is called with the arguments (.+)$`, func(ctx context.Context, args string) error {
 		w, err := world(ctx)
 		if err != nil {
 			return err
@@ -185,7 +185,7 @@ func initKnowledgeSearch(sc *godog.ScenarioContext) {
 		}
 		return ports.ToolResultPart{}, errors.New("the model received no knowledge result")
 	}
-	sc.Step(`^the model receives the knowledge result:$`, func(ctx context.Context, doc *godog.DocString) error {
+	step(sc, `^the model receives the knowledge result:$`, func(ctx context.Context, doc *godog.DocString) error {
 		w, err := world(ctx)
 		if err != nil {
 			return err
@@ -199,7 +199,7 @@ func initKnowledgeSearch(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the result view receives (\d+) passages, the first from "([^"]+)"$`, func(ctx context.Context, n int, ref string) error {
+	step(sc, `^the result view receives (\d+) passages, the first from "([^"]+)"$`, func(ctx context.Context, n int, ref string) error {
 		w, err := world(ctx)
 		if err != nil {
 			return err
@@ -217,7 +217,7 @@ func initKnowledgeSearch(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^no confirmation was asked for the knowledge search$`, func(ctx context.Context) error {
+	step(sc, `^no confirmation was asked for the knowledge search$`, func(ctx context.Context) error {
 		w, err := world(ctx)
 		if err != nil {
 			return err
@@ -227,7 +227,7 @@ func initKnowledgeSearch(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the knowledge search asked the user first$`, func(ctx context.Context) error {
+	step(sc, `^the knowledge search asked the user first$`, func(ctx context.Context) error {
 		w, err := world(ctx)
 		if err != nil {
 			return err
@@ -238,7 +238,7 @@ func initKnowledgeSearch(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the journal records "([^"]+)" as run automatically$`, func(ctx context.Context, tool string) error {
+	step(sc, `^the journal records "([^"]+)" as run automatically$`, func(ctx context.Context, tool string) error {
 		w, err := world(ctx)
 		if err != nil {
 			return err
@@ -250,7 +250,7 @@ func initKnowledgeSearch(sc *godog.ScenarioContext) {
 		}
 		return fmt.Errorf("journal %+v", w.journal.Entries())
 	})
-	sc.Step(`^the conversation is tainted by the knowledge search$`, func(ctx context.Context) error {
+	step(sc, `^the conversation is tainted by the knowledge search$`, func(ctx context.Context) error {
 		w, err := world(ctx)
 		if err != nil {
 			return err
@@ -264,7 +264,7 @@ func initKnowledgeSearch(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the registry offers "([^"]+)", read-only, with an untrusted output$`, func(ctx context.Context, name string) error {
+	step(sc, `^the registry offers "([^"]+)", read-only, with an untrusted output$`, func(ctx context.Context, name string) error {
 		w, err := world(ctx)
 		if err != nil {
 			return err
@@ -283,7 +283,7 @@ func initKnowledgeSearch(sc *godog.ScenarioContext) {
 		}
 		return fmt.Errorf("%s is not offered", name)
 	})
-	sc.Step(`^the knowledge search fails with the code "([^"]+)"$`, func(ctx context.Context, code string) error {
+	step(sc, `^the knowledge search fails with the code "([^"]+)"$`, func(ctx context.Context, code string) error {
 		w, err := world(ctx)
 		if err != nil {
 			return err

@@ -40,9 +40,9 @@ func initGoogle(sc *godog.ScenarioContext) func() *googleFake {
 	})
 
 	// Google and its mailboxes.
-	sc.Step(`^Google's sign-in, faked on loopback, knows the client "([^"]+)" with the secret "([^"]+)" and the Google account "([^"]+)"$`,
+	step(sc, `^Google's sign-in, faked on loopback, knows the client "([^"]+)" with the secret "([^"]+)" and the Google account "([^"]+)"$`,
 		func(client, secret, user string) error { return g.knows(client, secret, user) })
-	sc.Step(`^the Gmail mailbox of "([^"]+)" holds the messages:$`, func(user string, table *godog.Table) error {
+	step(sc, `^the Gmail mailbox of "([^"]+)" holds the messages:$`, func(user string, table *godog.Table) error {
 		rows, err := tableRows(table)
 		if err != nil {
 			return err
@@ -58,12 +58,12 @@ func initGoogle(sc *godog.ScenarioContext) func() *googleFake {
 		}
 		return nil
 	})
-	sc.Step(`^the Gmail mailbox of "([^"]+)" holds the message "([^"]+)"$`, func(user, subject string) {
+	step(sc, `^the Gmail mailbox of "([^"]+)" holds the message "([^"]+)"$`, func(user, subject string) {
 		g.hold(user, &gmailMessage{
 			id: "18c0f", from: "Google <no-reply@accounts.google.test>", subject: subject, date: referenceDate.Add(-time.Hour),
 		})
 	})
-	sc.Step(`^the Gmail mailbox of "([^"]+)" also holds the unread message "([^"]+)" from "([^"]+)", dated (\S+), with "([^"]+)" attached and the HTML body:$`,
+	step(sc, `^the Gmail mailbox of "([^"]+)" also holds the unread message "([^"]+)" from "([^"]+)", dated (\S+), with "([^"]+)" attached and the HTML body:$`,
 		func(user, subject, from, date, attachment string, body *godog.DocString) error {
 			at, err := time.Parse(time.RFC3339, date)
 			if err != nil {
@@ -74,7 +74,7 @@ func initGoogle(sc *godog.ScenarioContext) func() *googleFake {
 			})
 			return nil
 		})
-	sc.Step(`^the Gmail message "([^"]+)" carries the headers:$`, func(subject string, table *godog.Table) error {
+	step(sc, `^the Gmail message "([^"]+)" carries the headers:$`, func(subject string, table *godog.Table) error {
 		m, err := g.message(subject)
 		if err != nil {
 			return err
@@ -101,30 +101,30 @@ func initGoogle(sc *godog.ScenarioContext) func() *googleFake {
 	})
 
 	// What the user does in Google's page, and how Google answers.
-	sc.Step(`^the user refuses the access in Google's page$`, func() { g.set(func() { g.consent = consentDeny }) })
-	sc.Step(`^the user allows only "([^"]+)" in Google's page$`, func(short string) error {
+	step(sc, `^the user refuses the access in Google's page$`, func() { g.set(func() { g.consent = consentDeny }) })
+	step(sc, `^the user allows only "([^"]+)" in Google's page$`, func(short string) error {
 		scope, err := gmailScope(short)
 		g.set(func() { g.granted = []string{scope} })
 		return err
 	})
-	sc.Step(`^before the user allows the access, another page calls Kleia's sign-in address with another state$`, func() {
+	step(sc, `^before the user allows the access, another page calls Kleia's sign-in address with another state$`, func() {
 		g.set(func() { g.consent = consentStray })
 	})
-	sc.Step(`^Google's access tokens expire as soon as they are issued$`, func() { g.set(func() { g.expired = true }) })
-	sc.Step(`^Google's access tokens expire as soon as they are issued, and each renewal hands out a new refresh token$`, func() {
+	step(sc, `^Google's access tokens expire as soon as they are issued$`, func() { g.set(func() { g.expired = true }) })
+	step(sc, `^Google's access tokens expire as soon as they are issued, and each renewal hands out a new refresh token$`, func() {
 		g.set(func() { g.expired, g.rotate = true, true })
 	})
-	sc.Step(`^Google no longer accepts the refresh token$`, func() { g.set(func() { g.refreshFail = "invalid_grant" }) })
-	sc.Step(`^Google's token endpoint does not answer$`, func() { g.auth.Close() })
-	sc.Step(`^Google's token endpoint answers with a server error$`, func() { g.set(func() { g.refreshFail = "server_error" }) })
+	step(sc, `^Google no longer accepts the refresh token$`, func() { g.set(func() { g.refreshFail = "invalid_grant" }) })
+	step(sc, `^Google's token endpoint does not answer$`, func() { g.auth.Close() })
+	step(sc, `^Google's token endpoint answers with a server error$`, func() { g.set(func() { g.refreshFail = "server_error" }) })
 
 	// What Google saw.
-	sc.Step(`^the browser was opened once, on Google's consent page for the client "([^"]+)", asking with a PKCE challenge for offline access to (.+)$`,
+	step(sc, `^the browser was opened once, on Google's consent page for the client "([^"]+)", asking with a PKCE challenge for offline access to (.+)$`,
 		func(client, scopes string) error { return expectConsent(g, client, quotedList(scopes)) })
-	sc.Step(`^Google gave its code once, to Kleia's loopback address, against the verifier of that challenge$`, func() error {
+	step(sc, `^Google gave its code once, to Kleia's loopback address, against the verifier of that challenge$`, func() error {
 		return expectExchange(g)
 	})
-	sc.Step(`^Kleia's sign-in address no longer answers$`, func() error {
+	step(sc, `^Kleia's sign-in address no longer answers$`, func() error {
 		answers, err := g.redirectAnswers()
 		if err != nil {
 			return err
@@ -134,7 +134,7 @@ func initGoogle(sc *godog.ScenarioContext) func() *googleFake {
 		}
 		return nil
 	})
-	sc.Step(`^that call was turned away with the status (\d+)$`, func(status int) error {
+	step(sc, `^that call was turned away with the status (\d+)$`, func(status int) error {
 		seen := g.snapshot()
 		if seen.stray == nil {
 			return errors.New("no call was made to Kleia's sign-in address with another state")
@@ -144,29 +144,29 @@ func initGoogle(sc *godog.ScenarioContext) func() *googleFake {
 		}
 		return nil
 	})
-	sc.Step(`^Google renewed the access token at least (\d+) times, and the browser was opened only for the sign-in$`, func(n int) error {
+	step(sc, `^Google renewed the access token at least (\d+) times, and the browser was opened only for the sign-in$`, func(n int) error {
 		seen := g.snapshot()
 		if seen.renewals < n {
 			return fmt.Errorf("Google renewed the access token %d time(s), expected at least %d", seen.renewals, n)
 		}
 		return expectOpenedOnce(seen)
 	})
-	sc.Step(`^the browser was opened only for the sign-in$`, func() error { return expectOpenedOnce(g.snapshot()) })
+	step(sc, `^the browser was opened only for the sign-in$`, func() error { return expectOpenedOnce(g.snapshot()) })
 
 	// The Gmail API.
-	sc.Step(`^the Gmail API was asked to change nothing$`, func() error {
+	step(sc, `^the Gmail API was asked to change nothing$`, func() error {
 		if changes := g.snapshot().changes; len(changes) != 0 {
 			return fmt.Errorf("the Gmail API was asked to change a mailbox: %q", changes)
 		}
 		return nil
 	})
-	sc.Step(`^the Gmail API was asked for no attachment$`, func() error {
+	step(sc, `^the Gmail API was asked for no attachment$`, func() error {
 		if fetched := g.snapshot().fetched; len(fetched) != 0 {
 			return fmt.Errorf("the Gmail API was asked for the attachments of %q", fetched)
 		}
 		return nil
 	})
-	sc.Step(`^"([^"]+)" is still unread in its Gmail mailbox$`, func(subject string) error {
+	step(sc, `^"([^"]+)" is still unread in its Gmail mailbox$`, func(subject string) error {
 		m, err := g.message(subject)
 		if err != nil {
 			return err
@@ -176,14 +176,14 @@ func initGoogle(sc *godog.ScenarioContext) func() *googleFake {
 		}
 		return nil
 	})
-	sc.Step(`^Gmail was given one message to send, in the thread "([^"]+)"$`, func(thread string) error {
+	step(sc, `^Gmail was given one message to send, in the thread "([^"]+)"$`, func(thread string) error {
 		s, err := sentThroughGmail(g)
 		if err != nil {
 			return err
 		}
 		return sameValue("Gmail thread of the message sent", s.thread, thread)
 	})
-	sc.Step(`^the message given to Gmail has the headers:$`, func(table *godog.Table) error {
+	step(sc, `^the message given to Gmail has the headers:$`, func(table *godog.Table) error {
 		msg, err := gmailSentMessage(g)
 		if err != nil {
 			return err
@@ -289,7 +289,7 @@ type gmailTools struct {
 }
 
 func initGmail(sc *godog.ScenarioContext, world func() *emailToolsWorld, google func() *googleFake) {
-	sc.Step(`^the Gmail account "([^"]+)" of "([^"]+)" was signed in from the settings with the client "([^"]+)"$`,
+	step(sc, `^the Gmail account "([^"]+)" of "([^"]+)" was signed in from the settings with the client "([^"]+)"$`,
 		func(id, user, client string) error {
 			w := world()
 			refresh, err := google().signedIn(client, user)
@@ -304,7 +304,7 @@ func initGmail(sc *godog.ScenarioContext, world func() *emailToolsWorld, google 
 			w.gmail.keychain.values[module.AccountSecretRef(email.ID, id, "clientsecret")] = secret
 			return nil
 		})
-	sc.Step(`^the model sees only the subjects (.+)$`, func(subjects string) error {
+	step(sc, `^the model sees only the subjects (.+)$`, func(subjects string) error {
 		listed, err := world().latestListing()
 		if err != nil {
 			return err
@@ -318,7 +318,7 @@ func initGmail(sc *godog.ScenarioContext, world func() *emailToolsWorld, google 
 		}
 		return nil
 	})
-	sc.Step(`^the model is told the Message-ID of the message given to Gmail$`, func() error {
+	step(sc, `^the model is told the Message-ID of the message given to Gmail$`, func() error {
 		content, err := world().result(email.ToolSend)
 		if err != nil {
 			return err
@@ -339,7 +339,7 @@ func initGmail(sc *godog.ScenarioContext, world func() *emailToolsWorld, google 
 		}
 		return sameValue("message id told to the model", res.MessageID, header)
 	})
-	sc.Step(`^the panel receives the HTML body of "([^"]+)" exactly as Gmail holds it$`, func(subject string) error {
+	step(sc, `^the panel receives the HTML body of "([^"]+)" exactly as Gmail holds it$`, func(subject string) error {
 		m, err := google().message(subject)
 		if err != nil {
 			return err

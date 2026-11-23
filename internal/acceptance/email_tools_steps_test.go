@@ -131,37 +131,37 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 	initMailApp(sc, func() *emailToolsWorld { return w }, mail)
 
 	// Settings and accounts.
-	sc.Step(`^the email module is enabled$`, func() { w.enabled = true })
-	sc.Step(`^the email account "([^"]+)" for "([^"]+)" holds the messages:$`, func(id, username string, table *godog.Table) error {
+	step(sc, `^the email module is enabled$`, func() { w.enabled = true })
+	step(sc, `^the email account "([^"]+)" for "([^"]+)" holds the messages:$`, func(id, username string, table *godog.Table) error {
 		acc, err := w.addAccount(id, username)
 		if err != nil {
 			return err
 		}
 		return acc.appendTable(table)
 	})
-	sc.Step(`^the email account "([^"]+)" for "([^"]+)" whose server is unreachable$`, func(id, username string) error {
+	step(sc, `^the email account "([^"]+)" for "([^"]+)" whose server is unreachable$`, func(id, username string) error {
 		return w.addUnreachable(id, username)
 	})
-	sc.Step(`^no email account is configured$`, func() error {
+	step(sc, `^no email account is configured$`, func() error {
 		if len(w.accounts) != 0 {
 			return fmt.Errorf("%d email account(s) already configured", len(w.accounts))
 		}
 		return nil
 	})
-	sc.Step(`^the user's permission rules set "([^"]+)" to "([^"]+)"$`, func(pattern, level string) {
+	step(sc, `^the user's permission rules set "([^"]+)" to "([^"]+)"$`, func(pattern, level string) {
 		w.rules = append(w.rules, ports.PermissionRule{Pattern: pattern, Level: ports.PermissionLevel(level)})
 	})
-	sc.Step(`^the conversation already holds external content$`, func() { w.tainted = true })
+	step(sc, `^the conversation already holds external content$`, func() { w.tainted = true })
 
 	// What the model does.
-	sc.Step(`^the model calls "(email\.[a-z]+)" with (\{.*\})$`, func(tool, args string) error {
+	step(sc, `^the model calls "(email\.[a-z]+)" with (\{.*\})$`, func(tool, args string) error {
 		if !json.Valid([]byte(args)) {
 			return fmt.Errorf("invalid JSON arguments %s", args)
 		}
 		w.plan = append(w.plan, plannedCall{tool: tool, args: args})
 		return nil
 	})
-	sc.Step(`^the model calls, one after the other:$`, func(table *godog.Table) error {
+	step(sc, `^the model calls, one after the other:$`, func(table *godog.Table) error {
 		rows, err := tableRows(table)
 		if err != nil {
 			return err
@@ -179,7 +179,7 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 	// The action.
 	// Shared with the web search scenarios: a scenario that set the web
 	// search world up asks through it.
-	sc.Step(`^the user asks Kleia "([^"]+)"$`, func(ctx context.Context, text string) error {
+	step(sc, `^the user asks Kleia "([^"]+)"$`, func(ctx context.Context, text string) error {
 		if searchModule != nil {
 			return searchModule.send(ctx, text)
 		}
@@ -187,17 +187,17 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 	})
 
 	// Outcomes of a call.
-	sc.Step(`^the call to "(email\.[^"]+)" succeeds$`, func(tool string) error {
+	step(sc, `^the call to "(email\.[^"]+)" succeeds$`, func(tool string) error {
 		return w.expectStatus(tool, command.StatusSuccess)
 	})
-	sc.Step(`^the calls to "([^"]+)", "([^"]+)" and "([^"]+)" succeed$`, func(a, b, c string) error {
+	step(sc, `^the calls to "([^"]+)", "([^"]+)" and "([^"]+)" succeed$`, func(a, b, c string) error {
 		return errors.Join(
 			w.expectStatus(a, command.StatusSuccess),
 			w.expectStatus(b, command.StatusSuccess),
 			w.expectStatus(c, command.StatusSuccess),
 		)
 	})
-	sc.Step(`^the call to "([^"]+)" is refused as invalid, naming the accounts "([^"]+)" and "([^"]+)"$`, func(tool, a, b string) error {
+	step(sc, `^the call to "([^"]+)" is refused as invalid, naming the accounts "([^"]+)" and "([^"]+)"$`, func(tool, a, b string) error {
 		if err := w.expectStatus(tool, command.StatusInvalidArgs); err != nil {
 			return err
 		}
@@ -212,7 +212,7 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 		}
 		return nil
 	})
-	sc.Step(`^the call to "([^"]+)" fails because no email account is configured$`, func(tool string) error {
+	step(sc, `^the call to "([^"]+)" fails because no email account is configured$`, func(tool string) error {
 		if err := w.expectStatus(tool, command.StatusFailed); err != nil {
 			return err
 		}
@@ -227,14 +227,14 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 	})
 
 	// What the model sees.
-	sc.Step(`^the model sees the messages, in order:$`, func(table *godog.Table) error {
+	step(sc, `^the model sees the messages, in order:$`, func(table *godog.Table) error {
 		listed, err := w.latestListing()
 		if err != nil {
 			return err
 		}
 		return expectListed(listed.Messages, table)
 	})
-	sc.Step(`^the model sees no account error$`, func() error {
+	step(sc, `^the model sees no account error$`, func() error {
 		listed, err := w.latestListing()
 		if err != nil {
 			return err
@@ -244,7 +244,7 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 		}
 		return nil
 	})
-	sc.Step(`^the model sees the account "([^"]+)" failing with "([^"]+)"$`, func(id, text string) error {
+	step(sc, `^the model sees the account "([^"]+)" failing with "([^"]+)"$`, func(id, text string) error {
 		listed, err := w.latestListing()
 		if err != nil {
 			return err
@@ -256,7 +256,7 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 		}
 		return fmt.Errorf("no error for the account %q in %+v", id, listed.Errors)
 	})
-	sc.Step(`^the id the model was given for "([^"]+)" starts with "([^"]+)"$`, func(subject, prefix string) error {
+	step(sc, `^the id the model was given for "([^"]+)" starts with "([^"]+)"$`, func(subject, prefix string) error {
 		id, err := w.model.listedID(subject)
 		if err != nil {
 			return err
@@ -266,7 +266,7 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 		}
 		return nil
 	})
-	sc.Step(`^the model reads a message from "([^"]+)" with the subject "([^"]+)" and the text "([^"]+)"$`, func(from, subject, text string) error {
+	step(sc, `^the model reads a message from "([^"]+)" with the subject "([^"]+)" and the text "([^"]+)"$`, func(from, subject, text string) error {
 		content, err := w.result("email.read")
 		if err != nil {
 			return err
@@ -281,7 +281,7 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 			sameValue("text", strings.TrimSpace(msg.Text), text),
 		)
 	})
-	sc.Step(`^the conversation is contaminated by the content of "([^"]+)"$`, func(tool string) error {
+	step(sc, `^the conversation is contaminated by the content of "([^"]+)"$`, func(tool string) error {
 		if !w.conv.Contaminated {
 			return errors.New("the conversation is not contaminated")
 		}
@@ -289,13 +289,13 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 	})
 
 	// Approvals.
-	sc.Step(`^no approval was asked$`, func() error {
+	step(sc, `^no approval was asked$`, func() error {
 		if reqs := w.approver.Requests(); len(reqs) != 0 {
 			return fmt.Errorf("%d approval(s) asked, the first for %q", len(reqs), reqs[0].Tool)
 		}
 		return nil
 	})
-	sc.Step(`^an approval was asked for "([^"]+)" only$`, func(tool string) error {
+	step(sc, `^an approval was asked for "([^"]+)" only$`, func(tool string) error {
 		var asked []string
 		for _, r := range w.approver.Requests() {
 			asked = append(asked, r.Tool)
@@ -307,7 +307,7 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 	})
 
 	// The server.
-	sc.Step(`^the message "([^"]+)" of the account "([^"]+)" is still unread on the server$`, func(subject, id string) error {
+	step(sc, `^the message "([^"]+)" of the account "([^"]+)" is still unread on the server$`, func(subject, id string) error {
 		return w.expectUnseen(subject, id)
 	})
 }

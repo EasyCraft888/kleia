@@ -114,7 +114,7 @@ func (w *sendWorld) sentDocument(parts []ports.Part, name string) bool {
 }
 
 func pdfSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
-	sc.Step(`^the interface receives the PDF "([^"]+)" of (\d+) pages(, without selectable text)?$`, func(name string, pages int, noText string) error {
+	step(sc, `^the interface receives the PDF "([^"]+)" of (\d+) pages(, without selectable text)?$`, func(name string, pages int, noText string) error {
 		w := world()
 		if w.regErr != nil {
 			return w.regErr
@@ -129,7 +129,7 @@ func pdfSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the interface receives the PDF "([^"]+)" of (\d+) pages, its text of (\d+) bytes over the text budget of (\d+) bytes, with (\d+) lines of which (\d+) fit$`,
+	step(sc, `^the interface receives the PDF "([^"]+)" of (\d+) pages, its text of (\d+) bytes over the text budget of (\d+) bytes, with (\d+) lines of which (\d+) fit$`,
 		func(name string, pages int, size, limit int64, lines, kept int) error {
 			w := world()
 			if w.regErr != nil {
@@ -142,14 +142,14 @@ func pdfSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 			}
 			return nil
 		})
-	sc.Step(`^the model reads PDFs natively(?:, at most (\d+) pages per request)?$`, func(pages string) {
+	step(sc, `^the model reads PDFs natively(?:, at most (\d+) pages per request)?$`, func(pages string) {
 		limit, _ := strconv.Atoi(pages)
 		world().llm.WithCapabilities(ports.Capabilities{Tools: true, PDF: true, MaxPDFPages: limit, ContextWindow: 200_000})
 	})
-	sc.Step(`^the attachment settings allow (\d+) pages per PDF$`, func(pages int) {
+	step(sc, `^the attachment settings allow (\d+) pages per PDF$`, func(pages int) {
 		world().limits.MaxPDFPages = pages
 	})
-	sc.Step(`^the model reads "([^"]+)", then the PDF "([^"]+)" as a document$`, func(text, name string) error {
+	step(sc, `^the model reads "([^"]+)", then the PDF "([^"]+)" as a document$`, func(text, name string) error {
 		w := world()
 		if w.sendErr != nil {
 			return w.sendErr
@@ -166,7 +166,7 @@ func pdfSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^"([^"]+)" reaches the model as a document$`, func(name string) error {
+	step(sc, `^"([^"]+)" reaches the model as a document$`, func(name string) error {
 		w := world()
 		parts, err := w.lastUserParts()
 		if err != nil {
@@ -177,7 +177,7 @@ func pdfSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^"([^"]+)" reaches the model as its extracted text$`, func(name string) error {
+	step(sc, `^"([^"]+)" reaches the model as its extracted text$`, func(name string) error {
 		w := world()
 		parts, err := w.lastUserParts()
 		if err != nil {
@@ -195,7 +195,7 @@ func pdfSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return fmt.Errorf("no text of %s in %+v", name, parts)
 	})
-	sc.Step(`^the model reads "([^"]+)", then "([^"]+)" truncated to its first (\d+) lines with the marker "([^"]+)"$`, func(text, name string, kept int, marker string) error {
+	step(sc, `^the model reads "([^"]+)", then "([^"]+)" truncated to its first (\d+) lines with the marker "([^"]+)"$`, func(text, name string, kept int, marker string) error {
 		w := world()
 		full, err := officeFullText(w.contents[name])
 		if err != nil {

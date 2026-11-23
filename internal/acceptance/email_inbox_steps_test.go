@@ -109,7 +109,7 @@ func initEmailPanel(sc *godog.ScenarioContext, tools func() *emailToolsWorld) {
 	})
 
 	// Mailbox content.
-	sc.Step(`^the email account "([^"]+)" for "([^"]+)" holds the unread message "([^"]+)" from "([^"]+)" to "([^"]+)", dated (\S+), with "([^"]+)" attached and the HTML body:$`,
+	step(sc, `^the email account "([^"]+)" for "([^"]+)" holds the unread message "([^"]+)" from "([^"]+)" to "([^"]+)", dated (\S+), with "([^"]+)" attached and the HTML body:$`,
 		func(id, username, subject, from, to, date, attachment string, body *godog.DocString) error {
 			at, err := time.Parse(time.RFC3339, date)
 			if err != nil {
@@ -125,29 +125,29 @@ func initEmailPanel(sc *godog.ScenarioContext, tools func() *emailToolsWorld) {
 		})
 
 	// What the user does.
-	sc.Step(`^the user (?:opens|has opened) the email panel$`, func(ctx context.Context) error {
+	step(sc, `^the user (?:opens|has opened) the email panel$`, func(ctx context.Context) error {
 		return p.open(ctx)
 	})
-	sc.Step(`^the user opens the message "([^"]+)"$`, func(ctx context.Context, subject string) error {
+	step(sc, `^the user opens the message "([^"]+)"$`, func(ctx context.Context, subject string) error {
 		id, err := p.listedID(subject)
 		if err != nil {
 			return err
 		}
 		return p.read(ctx, id)
 	})
-	sc.Step(`^the user opens the message with the id "([^"]+)"$`, func(ctx context.Context, id string) error {
+	step(sc, `^the user opens the message with the id "([^"]+)"$`, func(ctx context.Context, id string) error {
 		return p.read(ctx, id)
 	})
 
 	// What the panel receives.
-	sc.Step(`^the panel lists, in order:$`, func(table *godog.Table) error {
+	step(sc, `^the panel lists, in order:$`, func(table *godog.Table) error {
 		page, err := p.listed()
 		if err != nil {
 			return err
 		}
 		return expectPanelItems(page.Messages, table)
 	})
-	sc.Step(`^every message listed has an id that starts with its account and ":"$`, func() error {
+	step(sc, `^every message listed has an id that starts with its account and ":"$`, func() error {
 		page, err := p.listed()
 		if err != nil {
 			return err
@@ -159,7 +159,7 @@ func initEmailPanel(sc *godog.ScenarioContext, tools func() *emailToolsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the panel reports no account error$`, func() error {
+	step(sc, `^the panel reports no account error$`, func() error {
 		page, err := p.listed()
 		if err != nil {
 			return err
@@ -169,7 +169,7 @@ func initEmailPanel(sc *godog.ScenarioContext, tools func() *emailToolsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the panel reports the account "([^"]+)" failing with the code "([^"]+)"$`, func(id, code string) error {
+	step(sc, `^the panel reports the account "([^"]+)" failing with the code "([^"]+)"$`, func(id, code string) error {
 		page, err := p.listed()
 		if err != nil {
 			return err
@@ -184,14 +184,14 @@ func initEmailPanel(sc *godog.ScenarioContext, tools func() *emailToolsWorld) {
 		}
 		return fmt.Errorf("no error for the account %q in %+v", id, page.Errors)
 	})
-	sc.Step(`^the panel shows the message:$`, func(table *godog.Table) error {
+	step(sc, `^the panel shows the message:$`, func(table *godog.Table) error {
 		m, err := p.opened()
 		if err != nil {
 			return err
 		}
 		return expectPanelMessage(m, table)
 	})
-	sc.Step(`^the panel receives the HTML body exactly as sent$`, func() error {
+	step(sc, `^the panel receives the HTML body exactly as sent$`, func() error {
 		m, err := p.opened()
 		if err != nil {
 			return err
@@ -201,14 +201,14 @@ func initEmailPanel(sc *godog.ScenarioContext, tools func() *emailToolsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the panel is refused with the code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the panel is refused with the code "([^"]+)"$`, func(code string) error {
 		got, err := p.refused()
 		if err != nil {
 			return err
 		}
 		return sameValue("code", got.Code, code)
 	})
-	sc.Step(`^the panel is refused with the code "([^"]+)" naming the account "([^"]+)"$`, func(code, id string) error {
+	step(sc, `^the panel is refused with the code "([^"]+)" naming the account "([^"]+)"$`, func(code, id string) error {
 		got, err := p.refused()
 		if err != nil {
 			return err

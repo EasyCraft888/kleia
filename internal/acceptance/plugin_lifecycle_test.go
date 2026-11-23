@@ -316,52 +316,52 @@ func (lw *lifeWorld) closed(id string) error {
 }
 
 func registerLifecycle(sc *godog.ScenarioContext, current func() *lifeWorld) {
-	sc.Step(`^the plugin "([^"]*)" fails to start$`, func(id string) error {
+	step(sc, `^the plugin "([^"]*)" fails to start$`, func(id string) error {
 		return current().failsToStart(id)
 	})
-	sc.Step(`^the registry has the tool "([^"]*)"$`, func(name string) error {
+	step(sc, `^the registry has the tool "([^"]*)"$`, func(name string) error {
 		return current().putTool(name)
 	})
-	sc.Step(`^the plugin "([^"]*)" is turned on$`, func(id string) error {
+	step(sc, `^the plugin "([^"]*)" is turned on$`, func(id string) error {
 		return current().turnOn(id)
 	})
-	sc.Step(`^the tool "([^"]*)" is not registered$`, func(name string) error {
+	step(sc, `^the tool "([^"]*)" is not registered$`, func(name string) error {
 		return current().toolIsNot(name)
 	})
-	sc.Step(`^the tool "([^"]*)" is registered$`, func(name string) error {
+	step(sc, `^the tool "([^"]*)" is registered$`, func(name string) error {
 		return current().toolIs(name)
 	})
-	sc.Step(`^the notification "([^"]*)" was sent once for "([^"]*)"$`, func(code, id string) error {
+	step(sc, `^the notification "([^"]*)" was sent once for "([^"]*)"$`, func(code, id string) error {
 		return current().notifiedOnce(code, id)
 	})
-	sc.Step(`^the plugin "([^"]*)" loses its instance$`, func(id string) error {
+	step(sc, `^the plugin "([^"]*)" loses its instance$`, func(id string) error {
 		return current().lose(id)
 	})
-	sc.Step(`^the plugin "([^"]*)" is running with the tool "([^"]*)"$`, func(id, tool string) error {
+	step(sc, `^the plugin "([^"]*)" is running with the tool "([^"]*)"$`, func(id, tool string) error {
 		return current().running(id, tool)
 	})
-	sc.Step(`^the guest tool "([^"]*)" returns an error$`, func(name string) error {
+	step(sc, `^the guest tool "([^"]*)" returns an error$`, func(name string) error {
 		return current().guestError(name)
 	})
-	sc.Step(`^the plugin "([^"]*)" has no start failures$`, func(id string) error {
+	step(sc, `^the plugin "([^"]*)" has no start failures$`, func(id string) error {
 		return current().noFailures(id)
 	})
-	sc.Step(`^the plugin "([^"]*)" has failed$`, func(id string) error {
+	step(sc, `^the plugin "([^"]*)" has failed$`, func(id string) error {
 		return current().hasFailed(id)
 	})
-	sc.Step(`^the plugin "([^"]*)" is turned off$`, func(id string) error {
+	step(sc, `^the plugin "([^"]*)" is turned off$`, func(id string) error {
 		return current().turnOff(id)
 	})
-	sc.Step(`^the plugin "([^"]*)" is stopped$`, func(id string) error {
+	step(sc, `^the plugin "([^"]*)" is stopped$`, func(id string) error {
 		return current().stopped(id)
 	})
-	sc.Step(`^the supervisor shuts down$`, func() error {
+	step(sc, `^the supervisor shuts down$`, func() error {
 		return current().shutdown()
 	})
-	sc.Step(`^the notification "([^"]*)" was not sent$`, func(code string) error {
+	step(sc, `^the notification "([^"]*)" was not sent$`, func(code string) error {
 		return current().notNotified(code)
 	})
-	sc.Step(`^the plugin "([^"]*)" instance is closed$`, func(id string) error {
+	step(sc, `^the plugin "([^"]*)" instance is closed$`, func(id string) error {
 		return current().closed(id)
 	})
 }

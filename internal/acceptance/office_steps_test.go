@@ -218,7 +218,7 @@ func officeFullText(data []byte) (string, error) {
 }
 
 func officeSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
-	sc.Step(`^Kleia extracts documents with its embedded extractor$`, func(ctx context.Context) error {
+	step(sc, `^Kleia extracts documents with its embedded extractor$`, func(ctx context.Context) error {
 		x, err := embeddedExtractor(ctx)
 		if err != nil {
 			return err
@@ -230,7 +230,7 @@ func officeSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		w.manager = nil
 		return nil
 	})
-	sc.Step(`^the user registered "([^"]+)" from the extractor's test documents(?: and "([^"]+)" from the extractor's test documents)?$`, func(ctx context.Context, a, b string) error {
+	step(sc, `^the user registered "([^"]+)" from the extractor's test documents(?: and "([^"]+)" from the extractor's test documents)?$`, func(ctx context.Context, a, b string) error {
 		w := world()
 		var names []string
 		for _, name := range []string{a, b} {
@@ -252,7 +252,7 @@ func officeSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return w.regErr
 	})
-	sc.Step(`^the model reads "([^"]+)", then the text of "([^"]+)" between its delimiters, starting with "([^"]+)"$`, func(text, name, start string) error {
+	step(sc, `^the model reads "([^"]+)", then the text of "([^"]+)" between its delimiters, starting with "([^"]+)"$`, func(text, name, start string) error {
 		w := world()
 		parts, err := w.lastUserParts()
 		if err != nil {
@@ -273,7 +273,7 @@ func officeSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the text of "([^"]+)" the model reads holds, in order:$`, func(name string, lines *godog.DocString) error {
+	step(sc, `^the text of "([^"]+)" the model reads holds, in order:$`, func(name string, lines *godog.DocString) error {
 		body, err := world().documentText(name)
 		if err != nil {
 			return err
@@ -288,7 +288,7 @@ func officeSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the text of "([^"]+)" the model reads does not hold "([^"]+)"$`, func(name, absent string) error {
+	step(sc, `^the text of "([^"]+)" the model reads does not hold "([^"]+)"$`, func(name, absent string) error {
 		body, err := world().documentText(name)
 		if err != nil {
 			return err
@@ -298,10 +298,10 @@ func officeSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the attachment settings allow (\d+) rows per sheet$`, func(rows int) {
+	step(sc, `^the attachment settings allow (\d+) rows per sheet$`, func(rows int) {
 		world().limits.MaxSheetRows = rows
 	})
-	sc.Step(`^the interface receives "([^"]+)" with the sheet "([^"]+)" cut to (\d+) of (\d+) rows$`, func(name, sheet string, shown, total int) error {
+	step(sc, `^the interface receives "([^"]+)" with the sheet "([^"]+)" cut to (\d+) of (\d+) rows$`, func(name, sheet string, shown, total int) error {
 		w := world()
 		if w.regErr != nil {
 			return w.regErr
@@ -312,7 +312,7 @@ func officeSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the interface receives "([^"]+)" with no sheet cut$`, func(name string) error {
+	step(sc, `^the interface receives "([^"]+)" with no sheet cut$`, func(name string) error {
 		w := world()
 		if w.regErr != nil {
 			return w.regErr
@@ -322,7 +322,7 @@ func officeSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the card of "([^"]+)" tells the sheet "([^"]+)" was cut to (\d+) of (\d+) rows$`, func(name, sheet string, shown, total int) error {
+	step(sc, `^the card of "([^"]+)" tells the sheet "([^"]+)" was cut to (\d+) of (\d+) rows$`, func(name, sheet string, shown, total int) error {
 		want := []wails.SheetCutInfo{{Sheet: sheet, Shown: shown, Total: total}}
 		for _, m := range world().opened.Messages {
 			for _, a := range m.Attachments {

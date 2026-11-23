@@ -225,7 +225,7 @@ func initNotes(sc *godog.ScenarioContext) {
 }
 
 func initNotesGiven(sc *godog.ScenarioContext, world func() *notesWorld) {
-	sc.Step(`^the note file "([^"]+)" contains:$`, func(name string, doc *godog.DocString) error {
+	step(sc, `^the note file "([^"]+)" contains:$`, func(name string, doc *godog.DocString) error {
 		w := world()
 		if err := w.writeFile(name, doc.Content+"\n"); err != nil {
 			return err
@@ -235,7 +235,7 @@ func initNotesGiven(sc *godog.ScenarioContext, world func() *notesWorld) {
 		before := notesClock.Add(-time.Hour)
 		return os.Chtimes(w.path(name), before, before)
 	})
-	sc.Step(`^the notes folder contains the notes:$`, func(table *godog.Table) error {
+	step(sc, `^the notes folder contains the notes:$`, func(table *godog.Table) error {
 		for i, row := range table.Rows {
 			if i == 0 {
 				continue
@@ -252,7 +252,7 @@ func initNotesGiven(sc *godog.ScenarioContext, world func() *notesWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the user replaces "([^"]+)" with "([^"]+)" by hand in the note file "([^"]+)"$`, func(old, repl, name string) error {
+	step(sc, `^the user replaces "([^"]+)" with "([^"]+)" by hand in the note file "([^"]+)"$`, func(old, repl, name string) error {
 		w := world()
 		content, err := w.readFile(name)
 		if err != nil {
@@ -264,46 +264,46 @@ func initNotesGiven(sc *godog.ScenarioContext, world func() *notesWorld) {
 		}
 		return w.writeFile(name, edited)
 	})
-	sc.Step(`^the note conversation already contains external content$`, func() {
+	step(sc, `^the note conversation already contains external content$`, func() {
 		world().tainted = true
 	})
-	sc.Step(`^the user refuses the validation of the note tool$`, func() {
+	step(sc, `^the user refuses the validation of the note tool$`, func() {
 		world().refuse = true
 	})
 }
 
 func initNotesWhen(sc *godog.ScenarioContext, world func() *notesWorld) {
-	sc.Step(`^the model creates the note "([^"]+)" with the content:$`, func(title string, doc *godog.DocString) error {
+	step(sc, `^the model creates the note "([^"]+)" with the content:$`, func(title string, doc *godog.DocString) error {
 		return world().call(notes.CreateName, map[string]any{"title": title, "content": doc.Content + "\n"})
 	})
-	sc.Step(`^the model reads the note "([^"]+)"$`, func(id string) error {
+	step(sc, `^the model reads the note "([^"]+)"$`, func(id string) error {
 		return world().call(notes.ReadName, map[string]any{"id": id})
 	})
-	sc.Step(`^the model renames the note "([^"]+)" to "([^"]+)"$`, func(id, title string) error {
+	step(sc, `^the model renames the note "([^"]+)" to "([^"]+)"$`, func(id, title string) error {
 		return world().call(notes.UpdateName, map[string]any{"id": id, "title": title})
 	})
-	sc.Step(`^the model replaces the content of the note "([^"]+)" with:$`, func(id string, doc *godog.DocString) error {
+	step(sc, `^the model replaces the content of the note "([^"]+)" with:$`, func(id string, doc *godog.DocString) error {
 		return world().call(notes.UpdateName, map[string]any{"id": id, "content": doc.Content + "\n"})
 	})
-	sc.Step(`^the model appends to the note "([^"]+)":$`, func(id string, doc *godog.DocString) error {
+	step(sc, `^the model appends to the note "([^"]+)":$`, func(id string, doc *godog.DocString) error {
 		return world().call(notes.UpdateName, map[string]any{"id": id, "append": doc.Content})
 	})
-	sc.Step(`^the model both replaces and appends to the note "([^"]+)"$`, func(id string) error {
+	step(sc, `^the model both replaces and appends to the note "([^"]+)"$`, func(id string) error {
 		return world().call(notes.UpdateName, map[string]any{"id": id, "content": "- a pond\n", "append": "- a fence"})
 	})
-	sc.Step(`^the model searches the notes for "([^"]+)"$`, func(query string) error {
+	step(sc, `^the model searches the notes for "([^"]+)"$`, func(query string) error {
 		return world().call(notes.SearchName, map[string]any{"query": query})
 	})
-	sc.Step(`^the model lists the notes$`, func() error {
+	step(sc, `^the model lists the notes$`, func() error {
 		return world().call(notes.ListName, map[string]any{})
 	})
-	sc.Step(`^the model (reads|renames) the unknown note "([^"]+)"$`, func(action, id string) error {
+	step(sc, `^the model (reads|renames) the unknown note "([^"]+)"$`, func(action, id string) error {
 		if action == "reads" {
 			return world().call(notes.ReadName, map[string]any{"id": id})
 		}
 		return world().call(notes.UpdateName, map[string]any{"id": id, "title": "Renamed"})
 	})
-	sc.Step(`^the model appends "([^"]+)" to the note listed as "([^"]+)"$`, func(text, title string) error {
+	step(sc, `^the model appends "([^"]+)" to the note listed as "([^"]+)"$`, func(text, title string) error {
 		w := world()
 		list, err := w.store.List(context.Background())
 		if err != nil {
@@ -319,7 +319,7 @@ func initNotesWhen(sc *godog.ScenarioContext, world func() *notesWorld) {
 }
 
 func initNotesThen(sc *godog.ScenarioContext, world func() *notesWorld) {
-	sc.Step(`^the note call succeeds without asking the user$`, func() error {
+	step(sc, `^the note call succeeds without asking the user$`, func() error {
 		w := world()
 		f, err := w.last()
 		if err != nil {
@@ -333,7 +333,7 @@ func initNotesThen(sc *godog.ScenarioContext, world func() *notesWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the note call is (rejected|refused as invalid)$`, func(how string) error {
+	step(sc, `^the note call is (rejected|refused as invalid)$`, func(how string) error {
 		f, err := world().last()
 		if err != nil {
 			return err
@@ -347,7 +347,7 @@ func initNotesThen(sc *godog.ScenarioContext, world func() *notesWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the note call fails because "([^"]+)"$`, func(reason string) error {
+	step(sc, `^the note call fails because "([^"]+)"$`, func(reason string) error {
 		f, err := world().last()
 		if err != nil {
 			return err
@@ -357,7 +357,7 @@ func initNotesThen(sc *godog.ScenarioContext, world func() *notesWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the model receives the note "([^"]+)" titled "([^"]+)"$`, func(id, title string) error {
+	step(sc, `^the model receives the note "([^"]+)" titled "([^"]+)"$`, func(id, title string) error {
 		w := world()
 		var s notes.Summary
 		if err := w.success(&s); err != nil {
@@ -371,7 +371,7 @@ func initNotesThen(sc *godog.ScenarioContext, world func() *notesWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the model receives the note "([^"]+)" titled "([^"]+)" with the body:$`, func(id, title string, doc *godog.DocString) error {
+	step(sc, `^the model receives the note "([^"]+)" titled "([^"]+)" with the body:$`, func(id, title string, doc *godog.DocString) error {
 		var n notes.Note
 		if err := world().success(&n); err != nil {
 			return err
@@ -381,7 +381,7 @@ func initNotesThen(sc *godog.ScenarioContext, world func() *notesWorld) {
 		}
 		return sameText("body", n.Body, doc.Content+"\n")
 	})
-	sc.Step(`^the note text given to the model contains "([^"]+)"$`, func(text string) error {
+	step(sc, `^the note text given to the model contains "([^"]+)"$`, func(text string) error {
 		f, err := world().last()
 		if err != nil {
 			return err
@@ -391,7 +391,7 @@ func initNotesThen(sc *godog.ScenarioContext, world func() *notesWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the model receives the note hits:$`, func(table *godog.Table) error {
+	step(sc, `^the model receives the note hits:$`, func(table *godog.Table) error {
 		var res notes.SearchResult
 		if err := world().success(&res); err != nil {
 			return err
@@ -407,7 +407,7 @@ func initNotesThen(sc *godog.ScenarioContext, world func() *notesWorld) {
 		}
 		return sameText("hits", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	})
-	sc.Step(`^the model receives the note (ids|titles) "([^"]*)"$`, func(what, want string) error {
+	step(sc, `^the model receives the note (ids|titles) "([^"]*)"$`, func(what, want string) error {
 		list, err := world().summaries()
 		if err != nil {
 			return err
@@ -422,7 +422,7 @@ func initNotesThen(sc *godog.ScenarioContext, world func() *notesWorld) {
 		}
 		return sameText(what, strings.Join(got, ", "), want)
 	})
-	sc.Step(`^the model can read that note with the body:$`, func(doc *godog.DocString) error {
+	step(sc, `^the model can read that note with the body:$`, func(doc *godog.DocString) error {
 		w := world()
 		list, err := w.summaries()
 		if err != nil {
@@ -440,7 +440,7 @@ func initNotesThen(sc *godog.ScenarioContext, world func() *notesWorld) {
 		}
 		return sameText("body", n.Body, doc.Content+"\n")
 	})
-	sc.Step(`^the user is asked to confirm the note tool "([^"]+)" because the conversation is tainted$`, func(name string) error {
+	step(sc, `^the user is asked to confirm the note tool "([^"]+)" because the conversation is tainted$`, func(name string) error {
 		reqs := world().approver.Requests()
 		if len(reqs) != 1 || reqs[0].Tool != name || reqs[0].Reason != ports.ReasonContaminated {
 			return fmt.Errorf("validations asked: %+v", reqs)
@@ -450,14 +450,14 @@ func initNotesThen(sc *godog.ScenarioContext, world func() *notesWorld) {
 }
 
 func initNotesFiles(sc *godog.ScenarioContext, world func() *notesWorld) {
-	sc.Step(`^the note file "([^"]+)" reads:$`, func(name string, doc *godog.DocString) error {
+	step(sc, `^the note file "([^"]+)" reads:$`, func(name string, doc *godog.DocString) error {
 		got, err := world().readFile(name)
 		if err != nil {
 			return err
 		}
 		return sameText("the note file reads", got, doc.Content+"\n")
 	})
-	sc.Step(`^the note file "([^"]+)" is unchanged$`, func(name string) error {
+	step(sc, `^the note file "([^"]+)" is unchanged$`, func(name string) error {
 		w := world()
 		got, err := w.readFile(name)
 		if err != nil {
@@ -465,21 +465,21 @@ func initNotesFiles(sc *godog.ScenarioContext, world func() *notesWorld) {
 		}
 		return sameText("the note file reads", got, w.written[name])
 	})
-	sc.Step(`^the note file "([^"]+)" has the body:$`, func(name string, doc *godog.DocString) error {
+	step(sc, `^the note file "([^"]+)" has the body:$`, func(name string, doc *godog.DocString) error {
 		got, err := world().body(name)
 		if err != nil {
 			return err
 		}
 		return sameText("the body reads", got, doc.Content+"\n")
 	})
-	sc.Step(`^the body of the note file "([^"]+)" reads:$`, func(name string, doc *godog.DocString) error {
+	step(sc, `^the body of the note file "([^"]+)" reads:$`, func(name string, doc *godog.DocString) error {
 		got, err := world().body(name)
 		if err != nil {
 			return err
 		}
 		return sameText("the body reads", got, doc.Content+"\n")
 	})
-	sc.Step(`^the note file "([^"]+)" starts with a front matter titled "([^"]+)"$`, func(name, title string) error {
+	step(sc, `^the note file "([^"]+)" starts with a front matter titled "([^"]+)"$`, func(name, title string) error {
 		content, err := world().readFile(name)
 		if err != nil {
 			return err
@@ -492,7 +492,7 @@ func initNotesFiles(sc *godog.ScenarioContext, world func() *notesWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the notes folder holds only "([^"]+)"$`, func(name string) error {
+	step(sc, `^the notes folder holds only "([^"]+)"$`, func(name string) error {
 		entries, err := os.ReadDir(world().dir())
 		if err != nil {
 			return err
@@ -503,7 +503,7 @@ func initNotesFiles(sc *godog.ScenarioContext, world func() *notesWorld) {
 		}
 		return sameText("the notes folder holds", strings.Join(names, ", "), name)
 	})
-	sc.Step(`^the notes folder is still missing$`, func() error {
+	step(sc, `^the notes folder is still missing$`, func() error {
 		if _, err := os.Stat(world().dir()); !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("the notes folder exists (%w)", err)
 		}

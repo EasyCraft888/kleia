@@ -38,10 +38,10 @@ func initEmbedder(sc *godog.ScenarioContext) {
 		return emb, nil
 	}
 
-	sc.Step(`^an embedder for the model "([^"]+)" with (\d+) dimensions$`, func(id string, dims int) {
+	step(sc, `^an embedder for the model "([^"]+)" with (\d+) dimensions$`, func(id string, dims int) {
 		emb = &embedderWorld{embedder: embeddertest.New(ports.EmbeddingModel{ID: id, Dimensions: dims})}
 	})
-	sc.Step(`^the embedder cannot answer$`, func() error {
+	step(sc, `^the embedder cannot answer$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -59,14 +59,14 @@ func initEmbedder(sc *godog.ScenarioContext) {
 		w.vectors, w.err = w.embedder.Embed(context.Background(), ports.EmbedDocument, docs)
 		return nil
 	}
-	sc.Step(`^the embedder embeds these documents:$`, func(table *godog.Table) error {
+	step(sc, `^the embedder embeds these documents:$`, func(table *godog.Table) error {
 		var docs []string
 		for _, row := range table.Rows {
 			docs = append(docs, row.Cells[0].Value)
 		}
 		return embedDocs(docs)
 	})
-	sc.Step(`^the embedder embeds no document$`, func() error { return embedDocs(nil) })
+	step(sc, `^the embedder embeds no document$`, func() error { return embedDocs(nil) })
 	embedQuery := func(q string) error {
 		w, err := world()
 		if err != nil {
@@ -78,15 +78,15 @@ func initEmbedder(sc *godog.ScenarioContext) {
 		}
 		return nil
 	}
-	sc.Step(`^the embedder embeds the query "([^"]*)"$`, embedQuery)
-	sc.Step(`^the embedder embeds the query "([^"]*)" twice$`, func(q string) error {
+	step(sc, `^the embedder embeds the query "([^"]*)"$`, embedQuery)
+	step(sc, `^the embedder embeds the query "([^"]*)" twice$`, func(q string) error {
 		if err := embedQuery(q); err != nil {
 			return err
 		}
 		return embedQuery(q)
 	})
 
-	sc.Step(`^it returns (\d+) vectors?(?: of (\d+) values)?$`, func(n int, dims string) error {
+	step(sc, `^it returns (\d+) vectors?(?: of (\d+) values)?$`, func(n int, dims string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -104,7 +104,7 @@ func initEmbedder(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^vector (\d+) is the vector of "([^"]+)"$`, func(i int, text string) error {
+	step(sc, `^vector (\d+) is the vector of "([^"]+)"$`, func(i int, text string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -117,7 +117,7 @@ func initEmbedder(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the embedder names the model "([^"]+)" with (\d+) dimensions$`, func(id string, dims int) error {
+	step(sc, `^the embedder names the model "([^"]+)" with (\d+) dimensions$`, func(id string, dims int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -127,7 +127,7 @@ func initEmbedder(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^both vectors are identical$`, func() error {
+	step(sc, `^both vectors are identical$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -137,7 +137,7 @@ func initEmbedder(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the vector of "([^"]+)" is identical to them$`, func(text string) error {
+	step(sc, `^the vector of "([^"]+)" is identical to them$`, func(text string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -151,7 +151,7 @@ func initEmbedder(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the query is closer to "([^"]+)" than to "([^"]+)"$`, func(near, far string) error {
+	step(sc, `^the query is closer to "([^"]+)" than to "([^"]+)"$`, func(near, far string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -166,7 +166,7 @@ func initEmbedder(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the embedder received a "([^"]+)" batch of (\d+) texts?, then a "([^"]+)" batch of (\d+) texts?$`,
+	step(sc, `^the embedder received a "([^"]+)" batch of (\d+) texts?, then a "([^"]+)" batch of (\d+) texts?$`,
 		func(p1 string, n1 int, p2 string, n2 int) error {
 			w, err := world()
 			if err != nil {
@@ -180,7 +180,7 @@ func initEmbedder(sc *godog.ScenarioContext) {
 			}
 			return nil
 		})
-	sc.Step(`^the embedding fails as unavailable$`, func() error {
+	step(sc, `^the embedding fails as unavailable$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err

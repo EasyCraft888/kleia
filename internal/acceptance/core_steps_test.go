@@ -186,7 +186,7 @@ func initCore(sc *godog.ScenarioContext) {
 	})
 
 	// The user's configuration.
-	sc.Step(`^a rule "([^"]+)" at level "([^"]+)"$`, func(pattern, word string) error {
+	step(sc, `^a rule "([^"]+)" at level "([^"]+)"$`, func(pattern, word string) error {
 		level, err := lookup(levels, "level", word)
 		if err != nil {
 			return err
@@ -194,7 +194,7 @@ func initCore(sc *godog.ScenarioContext) {
 		world.rules = append(world.rules, ports.PermissionRule{Pattern: pattern, Level: level})
 		return nil
 	})
-	sc.Step(`^the following rules:$`, func(table *godog.Table) error {
+	step(sc, `^the following rules:$`, func(table *godog.Table) error {
 		for _, row := range table.Rows[1:] {
 			level, err := lookup(levels, "level", row.Cells[1].Value)
 			if err != nil {
@@ -204,10 +204,10 @@ func initCore(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the conversation is already tainted$`, func() { world.contaminated = true })
+	step(sc, `^the conversation is already tainted$`, func() { world.contaminated = true })
 
 	// Tools.
-	sc.Step(`^a (read-only|side-effect) tool "([^"]+)"(?: whose output is (trusted|untrusted))?$`,
+	step(sc, `^a (read-only|side-effect) tool "([^"]+)"(?: whose output is (trusted|untrusted))?$`,
 		func(impact, name, trust string) error {
 			if _, exists := world.handlers[name]; exists {
 				return fmt.Errorf("tool %q declared twice", name)
@@ -224,7 +224,7 @@ func initCore(sc *godog.ScenarioContext) {
 			world.order = append(world.order, name)
 			return nil
 		})
-	sc.Step(`^the tool "([^"]+)" expects arguments matching the schema:$`, func(name string, schema *godog.DocString) error {
+	step(sc, `^the tool "([^"]+)" expects arguments matching the schema:$`, func(name string, schema *godog.DocString) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
@@ -232,7 +232,7 @@ func initCore(sc *godog.ScenarioContext) {
 		h.Schema = schema.Content
 		return nil
 	})
-	sc.Step(`^the tool "([^"]+)" responds "([^"]*)"$`, func(name, text string) error {
+	step(sc, `^the tool "([^"]+)" responds "([^"]*)"$`, func(name, text string) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
@@ -240,7 +240,7 @@ func initCore(sc *godog.ScenarioContext) {
 		h.Text = text
 		return nil
 	})
-	sc.Step(`^the tool "([^"]+)" fails with the error "([^"]*)"$`, func(name, msg string) error {
+	step(sc, `^the tool "([^"]+)" fails with the error "([^"]*)"$`, func(name, msg string) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
@@ -250,7 +250,7 @@ func initCore(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the tool "([^"]+)" takes longer than the timeout$`, func(name string) error {
+	step(sc, `^the tool "([^"]+)" takes longer than the timeout$`, func(name string) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
@@ -263,7 +263,7 @@ func initCore(sc *godog.ScenarioContext) {
 	})
 
 	// The user's decisions.
-	sc.Step(`^the user approves(?: (once|for the session))?$`, func(scope string) {
+	step(sc, `^the user approves(?: (once|for the session))?$`, func(scope string) {
 		s := ports.ScopeOnce
 		if scope == "for the session" {
 			s = ports.ScopeSession
@@ -272,27 +272,27 @@ func initCore(sc *godog.ScenarioContext) {
 			return ports.Decision{Verdict: ports.VerdictApproved, Scope: s}, nil
 		}
 	})
-	sc.Step(`^the user approves, replacing the arguments with (\{.*\})$`, func(args string) {
+	step(sc, `^the user approves, replacing the arguments with (\{.*\})$`, func(args string) {
 		world.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
 			return ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeOnce, EditedArgs: json.RawMessage(args)}, nil
 		}
 	})
-	sc.Step(`^the user refuses(?: with the note "([^"]*)")?$`, func(note string) {
+	step(sc, `^the user refuses(?: with the note "([^"]*)")?$`, func(note string) {
 		world.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
 			return ports.Decision{Verdict: ports.VerdictRejected, Note: note}, nil
 		}
 	})
-	sc.Step(`^the user does not answer$`, func() {
+	step(sc, `^the user does not answer$`, func() {
 		world.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
 			return ports.Decision{}, errors.New("validation window closed")
 		}
 	})
 
 	// Actions.
-	sc.Step(`^the model calls the tool "([^"]+)"(?: with (.+))?$`, func(ctx context.Context, name, args string) error {
+	step(sc, `^the model calls the tool "([^"]+)"(?: with (.+))?$`, func(ctx context.Context, name, args string) error {
 		return world.execute(ctx, name, args)
 	})
-	sc.Step(`^the model calls the tool "([^"]+)" and the user cancels during the run$`, func(ctx context.Context, name string) error {
+	step(sc, `^the model calls the tool "([^"]+)" and the user cancels during the run$`, func(ctx context.Context, name string) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
@@ -308,7 +308,7 @@ func initCore(sc *godog.ScenarioContext) {
 	})
 
 	// Checks.
-	sc.Step(`^the call ends with "([^"]+)"$`, func(word string) error {
+	step(sc, `^the call ends with "([^"]+)"$`, func(word string) error {
 		want, err := lookup(statuses, "status", word)
 		if err != nil {
 			return err
@@ -321,13 +321,13 @@ func initCore(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the model receives a message containing "([^"]*)"$`, func(text string) error {
+	step(sc, `^the model receives a message containing "([^"]*)"$`, func(text string) error {
 		if got := world.result.Text(); !strings.Contains(got, text) {
 			return fmt.Errorf("message sent back to the model: %q, expected a message containing %q", got, text)
 		}
 		return nil
 	})
-	sc.Step(`^the tool "([^"]+)" is not run$`, func(name string) error {
+	step(sc, `^the tool "([^"]+)" is not run$`, func(name string) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
@@ -337,7 +337,7 @@ func initCore(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the tool "([^"]+)" is run with (\{.*\})$`, func(name, args string) error {
+	step(sc, `^the tool "([^"]+)" is run with (\{.*\})$`, func(name, args string) error {
 		h, err := world.handler(name)
 		if err != nil {
 			return err
@@ -351,13 +351,13 @@ func initCore(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^no validation is requested$`, func() error {
+	step(sc, `^no validation is requested$`, func() error {
 		if n := len(world.approver.Requests()); n != 0 {
 			return fmt.Errorf("%d validation request(s)", n)
 		}
 		return nil
 	})
-	sc.Step(`^a validation is requested because of (the configuration|the taint)$`, func(word string) error {
+	step(sc, `^a validation is requested because of (the configuration|the taint)$`, func(word string) error {
 		req, err := lastApproval()
 		if err != nil {
 			return err
@@ -371,19 +371,19 @@ func initCore(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the validation offers only the scope "([^"]+)"$`, func(word string) error {
+	step(sc, `^the validation offers only the scope "([^"]+)"$`, func(word string) error {
 		return expectScopes([]string{word})
 	})
-	sc.Step(`^the validation offers the scopes "([^"]+)" and "([^"]+)"$`, func(a, b string) error {
+	step(sc, `^the validation offers the scopes "([^"]+)" and "([^"]+)"$`, func(a, b string) error {
 		return expectScopes([]string{a, b})
 	})
-	sc.Step(`^the result (is|is not) marked untrusted$`, func(is string) error {
+	step(sc, `^the result (is|is not) marked untrusted$`, func(is string) error {
 		if want := is == "is"; world.result.Untrusted != want {
 			return fmt.Errorf("untrusted = %v, expected %v", world.result.Untrusted, want)
 		}
 		return nil
 	})
-	sc.Step(`^the steps run in order:$`, func(table *godog.Table) error {
+	step(sc, `^the steps run in order:$`, func(table *godog.Table) error {
 		want := make([]string, 0, len(table.Rows))
 		for _, row := range table.Rows {
 			want = append(want, row.Cells[0].Value)
@@ -394,7 +394,7 @@ func initCore(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the journal records the call with the decision "([^"]+)" and the outcome "([^"]+)"$`, func(d, o string) error {
+	step(sc, `^the journal records the call with the decision "([^"]+)" and the outcome "([^"]+)"$`, func(d, o string) error {
 		decision, err := lookup(decisions, "decision", d)
 		if err != nil {
 			return err

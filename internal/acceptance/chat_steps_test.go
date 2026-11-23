@@ -99,8 +99,8 @@ func initChat(sc *godog.ScenarioContext) {
 		}
 		return ctx, nil
 	})
-	sc.Step(`^a new conversation$`, func() error {
-		store, err := sqlite.Open(context.Background(), ":memory:")
+	step(sc, `^a new conversation$`, func() error {
+		store, err := openStore(context.Background(), ":memory:")
 		if err != nil {
 			return err
 		}
@@ -108,17 +108,17 @@ func initChat(sc *godog.ScenarioContext) {
 		now := time.Now()
 		return store.Save(context.Background(), ports.Conversation{ID: chatID, CreatedAt: now, UpdatedAt: now})
 	})
-	sc.Step(`^the model answers "([^"]*)"$`, func(text string) { w.llm = llmtest.New(llmtest.Text(text)) })
-	sc.Step(`^the model keeps thinking until it is stopped$`, func() {
+	step(sc, `^the model answers "([^"]*)"$`, func(text string) { w.llm = llmtest.New(llmtest.Text(text)) })
+	step(sc, `^the model keeps thinking until it is stopped$`, func() {
 		w.llm = llmtest.New(llmtest.Hang(ports.TextDelta{Text: "Thinking"}))
 	})
-	sc.Step(`^I send "([^"]*)" and wait for the answer$`, func(text string) error {
+	step(sc, `^I send "([^"]*)" and wait for the answer$`, func(text string) error {
 		if err := w.send(text); err != nil {
 			return err
 		}
 		return w.wait()
 	})
-	sc.Step(`^I send "([^"]*)"$`, func(text string) error {
+	step(sc, `^I send "([^"]*)"$`, func(text string) error {
 		if err := w.send(text); err != nil {
 			return err
 		}
@@ -130,29 +130,29 @@ func initChat(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^I stop the agent$`, func() error {
+	step(sc, `^I stop the agent$`, func() error {
 		if !w.manager.Cancel(chatID) {
 			return errors.New("nothing to stop")
 		}
 		return w.wait()
 	})
-	sc.Step(`^I send "([^"]*)" while the agent works$`, func(text string) {
+	step(sc, `^I send "([^"]*)" while the agent works$`, func(text string) {
 		_, w.refused = w.manager.Start(context.Background(), chatID, text)
 	})
-	sc.Step(`^I switch the conversation to the model "([^"]*)" of "([^"]*)"$`, func(model, provider string) error {
+	step(sc, `^I switch the conversation to the model "([^"]*)" of "([^"]*)"$`, func(model, provider string) error {
 		if err := w.start(); err != nil {
 			return err
 		}
 		return w.manager.SetModel(context.Background(), chatID, session.Model{Provider: provider, Model: model})
 	})
-	sc.Step(`^the model received a request for "([^"]*)"$`, func(model string) error {
+	step(sc, `^the model received a request for "([^"]*)"$`, func(model string) error {
 		reqs := w.llm.Requests()
 		if len(reqs) == 0 || reqs[0].Model != model {
 			return fmt.Errorf("requests %+v", reqs)
 		}
 		return nil
 	})
-	sc.Step(`^the conversation is saved with the model "([^"]*)"$`, func(model string) error {
+	step(sc, `^the conversation is saved with the model "([^"]*)"$`, func(model string) error {
 		c, err := w.saved()
 		if err != nil {
 			return err
@@ -163,7 +163,7 @@ func initChat(sc *godog.ScenarioContext) {
 		return nil
 	})
 	var opened wails.ChatState
-	sc.Step(`^the conversation was tainted by external content$`, func() error {
+	step(sc, `^the conversation was tainted by external content$`, func() error {
 		c, err := w.saved()
 		if err != nil {
 			return err
@@ -171,7 +171,7 @@ func initChat(sc *godog.ScenarioContext) {
 		conversation.MarkContaminated(&c)
 		return w.store.Save(context.Background(), c)
 	})
-	sc.Step(`^the interface reopens the conversation$`, func() error {
+	step(sc, `^the interface reopens the conversation$`, func() error {
 		w.llm = llmtest.New()
 		if err := w.start(); err != nil {
 			return err
@@ -180,13 +180,13 @@ func initChat(sc *godog.ScenarioContext) {
 		opened, err = wails.NewChatService(w.manager, w.store, nil, nil, nil).Open(context.Background(), string(chatID))
 		return err
 	})
-	sc.Step(`^the interface shows it as tainted$`, func() error {
+	step(sc, `^the interface shows it as tainted$`, func() error {
 		if !opened.Tainted {
 			return fmt.Errorf("opened %+v", opened)
 		}
 		return nil
 	})
-	sc.Step(`^the conversation is titled "([^"]*)"$`, func(title string) error {
+	step(sc, `^the conversation is titled "([^"]*)"$`, func(title string) error {
 		c, err := w.saved()
 		if err != nil {
 			return err
@@ -196,7 +196,7 @@ func initChat(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the saved conversation has (\d+) messages, the last one reading "([^"]*)"$`, func(n int, text string) error {
+	step(sc, `^the saved conversation has (\d+) messages, the last one reading "([^"]*)"$`, func(n int, text string) error {
 		c, err := w.saved()
 		if err != nil {
 			return err
@@ -206,19 +206,19 @@ func initChat(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the text "([^"]*)" was streamed to the interface$`, func(text string) error {
+	step(sc, `^the text "([^"]*)" was streamed to the interface$`, func(text string) error {
 		if w.streamed.String() != text {
 			return fmt.Errorf("streamed %q", w.streamed.String())
 		}
 		return nil
 	})
-	sc.Step(`^the request ends with the error code "([^"]*)"$`, func(code string) error {
+	step(sc, `^the request ends with the error code "([^"]*)"$`, func(code string) error {
 		if got := wails.Classify(w.outcome); got == nil || string(got.Code) != code {
 			return fmt.Errorf("outcome %w", w.outcome)
 		}
 		return nil
 	})
-	sc.Step(`^the saved conversation keeps the message "([^"]*)"$`, func(text string) error {
+	step(sc, `^the saved conversation keeps the message "([^"]*)"$`, func(text string) error {
 		c, err := w.saved()
 		if err != nil {
 			return err
@@ -228,7 +228,7 @@ func initChat(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the second message is refused with the error code "([^"]*)"$`, func(code string) error {
+	step(sc, `^the second message is refused with the error code "([^"]*)"$`, func(code string) error {
 		if got := wails.Classify(w.refused); got == nil || string(got.Code) != code {
 			return fmt.Errorf("refusal %w", w.refused)
 		}

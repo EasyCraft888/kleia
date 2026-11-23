@@ -51,7 +51,7 @@ func initKnowledgeIndex(sc *godog.ScenarioContext) {
 	}
 	ref := func(path string) ports.KnowledgeRef { return ports.KnowledgeRef{Kind: ports.KnowledgeFile, Ref: path} }
 
-	sc.Step(`^an empty knowledge index for the model "([^"]+)" with (\d+) dimensions$`, func(ctx context.Context, id string, dims int) error {
+	step(sc, `^an empty knowledge index for the model "([^"]+)" with (\d+) dimensions$`, func(ctx context.Context, id string, dims int) error {
 		dir, err := os.MkdirTemp("", "kleia-knowledge-")
 		if err != nil {
 			return fmt.Errorf("temporary folder: %w", err)
@@ -73,7 +73,7 @@ func initKnowledgeIndex(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the file "([^"]+)" is indexed with the chunks:$`, func(ctx context.Context, path string, table *godog.Table) error {
+	step(sc, `^the file "([^"]+)" is indexed with the chunks:$`, func(ctx context.Context, path string, table *godog.Table) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -85,7 +85,7 @@ func initKnowledgeIndex(sc *godog.ScenarioContext) {
 		}
 		return w.index.Upsert(ctx, ports.KnowledgeSource{KnowledgeRef: ref(path), Fingerprint: "fp"}, chunks)
 	})
-	sc.Step(`^a chunk of (\d+) values is indexed for the file "([^"]+)"$`, func(ctx context.Context, n int, path string) error {
+	step(sc, `^a chunk of (\d+) values is indexed for the file "([^"]+)"$`, func(ctx context.Context, n int, path string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -94,14 +94,14 @@ func initKnowledgeIndex(sc *godog.ScenarioContext) {
 			[]ports.KnowledgeChunk{{Text: "x", Vector: make([]float32, n)}})
 		return nil
 	})
-	sc.Step(`^the file "([^"]+)" is forgotten$`, func(ctx context.Context, path string) error {
+	step(sc, `^the file "([^"]+)" is forgotten$`, func(ctx context.Context, path string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
 		return w.index.Forget(ctx, ref(path))
 	})
-	sc.Step(`^the index is searched for "([^"]+)", (\d+) results at most$`, func(ctx context.Context, q string, limit int) error {
+	step(sc, `^the index is searched for "([^"]+)", (\d+) results at most$`, func(ctx context.Context, q string, limit int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -109,7 +109,7 @@ func initKnowledgeIndex(sc *godog.ScenarioContext) {
 		w.hits, w.err = w.index.Search(ctx, ports.KnowledgeQuery{Text: q, Vector: embeddertest.Vector(q, w.model.Dimensions), Limit: limit})
 		return nil
 	})
-	sc.Step(`^the index is searched by keyword only for "(.*)"$`, func(ctx context.Context, q string) error {
+	step(sc, `^the index is searched by keyword only for "(.*)"$`, func(ctx context.Context, q string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -117,7 +117,7 @@ func initKnowledgeIndex(sc *godog.ScenarioContext) {
 		w.hits, w.err = w.index.Search(ctx, ports.KnowledgeQuery{Text: q})
 		return nil
 	})
-	sc.Step(`^the index is set to the model "([^"]+)" with (\d+) dimensions$`, func(ctx context.Context, id string, dims int) error {
+	step(sc, `^the index is set to the model "([^"]+)" with (\d+) dimensions$`, func(ctx context.Context, id string, dims int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -126,7 +126,7 @@ func initKnowledgeIndex(sc *godog.ScenarioContext) {
 		return w.err
 	})
 
-	sc.Step(`^the results are, in order:$`, func(table *godog.Table) error {
+	step(sc, `^the results are, in order:$`, func(table *godog.Table) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -147,7 +147,7 @@ func initKnowledgeIndex(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the search succeeds$`, func() error {
+	step(sc, `^the search succeeds$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -157,7 +157,7 @@ func initKnowledgeIndex(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^no result is found$`, func() error {
+	step(sc, `^no result is found$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -167,7 +167,7 @@ func initKnowledgeIndex(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^no result comes from "([^"]+)"$`, func(path string) error {
+	step(sc, `^no result comes from "([^"]+)"$`, func(path string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -182,7 +182,7 @@ func initKnowledgeIndex(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the index lists the sources:$`, func(ctx context.Context, table *godog.Table) error {
+	step(sc, `^the index lists the sources:$`, func(ctx context.Context, table *godog.Table) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -202,7 +202,7 @@ func initKnowledgeIndex(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the index lists no source$`, func(ctx context.Context) error {
+	step(sc, `^the index lists no source$`, func(ctx context.Context) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -213,7 +213,7 @@ func initKnowledgeIndex(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the index (asks|does not ask) for a rebuild$`, func(verb string) error {
+	step(sc, `^the index (asks|does not ask) for a rebuild$`, func(verb string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -223,7 +223,7 @@ func initKnowledgeIndex(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the index reports the model "([^"]+)" with (\d+) dimensions$`, func(ctx context.Context, id string, dims int) error {
+	step(sc, `^the index reports the model "([^"]+)" with (\d+) dimensions$`, func(ctx context.Context, id string, dims int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -237,7 +237,7 @@ func initKnowledgeIndex(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^indexing fails because the vectors come from another model$`, func() error {
+	step(sc, `^indexing fails because the vectors come from another model$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err

@@ -26,26 +26,26 @@ const editedNotice = "\n\nNote: the user edited the arguments before approving; 
 
 func initEmailDraft(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 	// What the user answers.
-	sc.Step(`^the user approves the email after editing it to (\{.*\})$`, func(args string) error {
+	step(sc, `^the user approves the email after editing it to (\{.*\})$`, func(args string) error {
 		if !json.Valid([]byte(args)) {
 			return fmt.Errorf("invalid JSON arguments %s", args)
 		}
 		world().decision = ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeOnce, EditedArgs: json.RawMessage(args)}
 		return nil
 	})
-	sc.Step(`^the user approves the email, sending back the proposed arguments unchanged$`, func() {
+	step(sc, `^the user approves the email, sending back the proposed arguments unchanged$`, func() {
 		world().unchanged = true
 	})
 
 	// The approval window.
-	sc.Step(`^the approval for "([^"]+)" opens the email draft view$`, func(tool string) error {
+	step(sc, `^the approval for "([^"]+)" opens the email draft view$`, func(tool string) error {
 		req, err := world().onlyRequestFor(tool)
 		if err != nil {
 			return err
 		}
 		return sameValue("view of the approval", string(req.View), string(email.ViewDraft))
 	})
-	sc.Step(`^the approval for "([^"]+)" shows the sender address "([^"]+)"$`, func(tool, address string) error {
+	step(sc, `^the approval for "([^"]+)" shows the sender address "([^"]+)"$`, func(tool, address string) error {
 		req, err := world().onlyRequestFor(tool)
 		if err != nil {
 			return err
@@ -54,7 +54,7 @@ func initEmailDraft(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 	})
 
 	// Outcomes.
-	sc.Step(`^the call to "([^"]+)" is refused as invalid, naming the (?:argument|problem) "([^"]+)"$`, func(tool, name string) error {
+	step(sc, `^the call to "([^"]+)" is refused as invalid, naming the (?:argument|problem) "([^"]+)"$`, func(tool, name string) error {
 		w := world()
 		if err := w.expectStatus(tool, command.StatusInvalidArgs); err != nil {
 			return err
@@ -69,10 +69,10 @@ func initEmailDraft(sc *godog.ScenarioContext, world func() *emailToolsWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the model is next told the user edited the arguments, the email having been sent with (\{.*\})$`, func(args string) error {
+	step(sc, `^the model is next told the user edited the arguments, the email having been sent with (\{.*\})$`, func(args string) error {
 		return world().expectEditedNotice(args)
 	})
-	sc.Step(`^the model is next told the email was sent, with no note of an edit$`, func() error {
+	step(sc, `^the model is next told the email was sent, with no note of an edit$`, func() error {
 		content, err := world().toldAfter(email.ToolSend)
 		if err != nil {
 			return err

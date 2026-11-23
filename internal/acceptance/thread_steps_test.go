@@ -91,7 +91,7 @@ func within(path, dir string) bool {
 }
 
 func threadSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
-	sc.Step(`^the attachment "([^"]+)" is shown as (available|no longer available)$`, func(name, state string) error {
+	step(sc, `^the attachment "([^"]+)" is shown as (available|no longer available)$`, func(name, state string) error {
 		a, err := world().openedAttachment(name)
 		if err != nil {
 			return err
@@ -101,18 +101,18 @@ func threadSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the user (opens|saves) "([^"]+)" from the thread$`, func(ctx context.Context, action, name string) error {
+	step(sc, `^the user (opens|saves) "([^"]+)" from the thread$`, func(ctx context.Context, action, name string) error {
 		w := world()
 		return w.attachmentAction(ctx, action, w.registered[name].ID)
 	})
-	sc.Step(`^the user opened "([^"]+)" from the thread$`, func(ctx context.Context, name string) error {
+	step(sc, `^the user opened "([^"]+)" from the thread$`, func(ctx context.Context, name string) error {
 		w := world()
 		if err := w.attachmentAction(ctx, "opens", w.registered[name].ID); err != nil {
 			return err
 		}
 		return w.actionErr
 	})
-	sc.Step(`^the user (opens|saves) the attachment from the thread$`, func(ctx context.Context, action string) error {
+	step(sc, `^the user (opens|saves) the attachment from the thread$`, func(ctx context.Context, action string) error {
 		w := world()
 		id := w.target
 		if id == "" {
@@ -120,13 +120,13 @@ func threadSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return w.attachmentAction(ctx, action, id)
 	})
-	sc.Step(`^the attachment id is unknown$`, func() {
+	step(sc, `^the attachment id is unknown$`, func() {
 		world().target = strings.Repeat("ab", 32)
 	})
-	sc.Step(`^the system cannot open files$`, func() {
+	step(sc, `^the system cannot open files$`, func() {
 		world().opener.fail = true
 	})
-	sc.Step(`^the default application opens a copy named "([^"]+)" in a temporary folder outside Kleia's folders$`, func(name string) error {
+	step(sc, `^the default application opens a copy named "([^"]+)" in a temporary folder outside Kleia's folders$`, func(name string) error {
 		w := world()
 		if w.actionErr != nil {
 			return w.actionErr
@@ -141,7 +141,7 @@ func threadSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the copy holds the bytes of "([^"]+)"$`, func(name string) error {
+	step(sc, `^the copy holds the bytes of "([^"]+)"$`, func(name string) error {
 		w := world()
 		data, err := os.ReadFile(w.opener.paths()[0])
 		if err != nil {
@@ -152,7 +152,7 @@ func threadSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the copy of "([^"]+)" is gone$`, func(string) error {
+	step(sc, `^the copy of "([^"]+)" is gone$`, func(string) error {
 		w := world()
 		path := w.opener.paths()[0]
 		if _, err := os.Stat(filepath.Dir(path)); !errors.Is(err, os.ErrNotExist) {
@@ -160,7 +160,7 @@ func threadSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the system's temporary folder holds the copies an earlier session of Kleia left$`, func() error {
+	step(sc, `^the system's temporary folder holds the copies an earlier session of Kleia left$`, func() error {
 		w := world()
 		w.stale = filepath.Join(w.temp, "kleia-attachments-earlier")
 		if err := os.MkdirAll(filepath.Join(w.stale, strings.Repeat("ab", 32)), 0o700); err != nil {
@@ -168,23 +168,23 @@ func threadSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return os.WriteFile(filepath.Join(w.stale, strings.Repeat("ab", 32), "photo.png"), []byte("x"), 0o600)
 	})
-	sc.Step(`^the copies of the earlier session are gone$`, func() error {
+	step(sc, `^the copies of the earlier session are gone$`, func() error {
 		if _, err := os.Stat(world().stale); !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("still there (%w)", err)
 		}
 		return nil
 	})
-	sc.Step(`^the system's temporary folder still holds the other files it had$`, func() error {
+	step(sc, `^the system's temporary folder still holds the other files it had$`, func() error {
 		_, err := os.Stat(filepath.Join(world().temp, "other-app.tmp"))
 		return err
 	})
-	sc.Step(`^another application keeps a file in the system's temporary folder$`, func() error {
+	step(sc, `^another application keeps a file in the system's temporary folder$`, func() error {
 		return os.WriteFile(filepath.Join(world().temp, "other-app.tmp"), nil, 0o600)
 	})
-	sc.Step(`^the action fails with the code "([^"]+)" and the parameters:$`, func(code string, table *godog.Table) error {
+	step(sc, `^the action fails with the code "([^"]+)" and the parameters:$`, func(code string, table *godog.Table) error {
 		return coded(world().actionErr, code, table)
 	})
-	sc.Step(`^the action fails with the code "([^"]+)" and the id of the attachment$`, func(code string) error {
+	step(sc, `^the action fails with the code "([^"]+)" and the id of the attachment$`, func(code string) error {
 		w := world()
 		c, ok := errcode.As(w.actionErr)
 		if !ok || string(c.Code) != code || c.Params["id"] != w.target || len(c.Params) != 1 {
@@ -192,10 +192,10 @@ func threadSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the action succeeds$`, func() error {
+	step(sc, `^the action succeeds$`, func() error {
 		return world().actionErr
 	})
-	sc.Step(`^the user's disk already holds "([^"]+)", readable by its owner only$`, func(rel string) error {
+	step(sc, `^the user's disk already holds "([^"]+)", readable by its owner only$`, func(rel string) error {
 		w := world()
 		path := filepath.Join(w.disk, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -203,7 +203,7 @@ func threadSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return os.WriteFile(path, []byte("old"), 0o600)
 	})
-	sc.Step(`^"([^"]+)" on the user's disk has the mode (\d+)$`, func(rel string, mode string) error {
+	step(sc, `^"([^"]+)" on the user's disk has the mode (\d+)$`, func(rel string, mode string) error {
 		if runtime.GOOS == "windows" {
 			return godog.ErrSkip // no Unix modes
 		}
@@ -216,20 +216,20 @@ func threadSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the user will choose "([^"]+)" on their disk in the save dialog$`, func(rel string) error {
+	step(sc, `^the user will choose "([^"]+)" on their disk in the save dialog$`, func(rel string) error {
 		w := world()
 		w.saver.path = filepath.Join(w.disk, filepath.FromSlash(rel))
 		return os.MkdirAll(filepath.Dir(w.saver.path), 0o700)
 	})
-	sc.Step(`^the user will choose "([^"]+)" in Kleia's data folder in the save dialog$`, func(name string) error {
+	step(sc, `^the user will choose "([^"]+)" in Kleia's data folder in the save dialog$`, func(name string) error {
 		w := world()
 		w.saver.path = filepath.Join(w.dirs.Data, name)
 		return nil
 	})
-	sc.Step(`^the user will cancel the save dialog$`, func() {
+	step(sc, `^the user will cancel the save dialog$`, func() {
 		world().saver.path = ""
 	})
-	sc.Step(`^the save dialog proposed the name "([^"]+)"$`, func(name string) error {
+	step(sc, `^the save dialog proposed the name "([^"]+)"$`, func(name string) error {
 		w := world()
 		if w.actionErr != nil {
 			return w.actionErr
@@ -239,7 +239,7 @@ func threadSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^"([^"]+)" on the user's disk holds the bytes of "([^"]+)"$`, func(rel, name string) error {
+	step(sc, `^"([^"]+)" on the user's disk holds the bytes of "([^"]+)"$`, func(rel, name string) error {
 		w := world()
 		data, err := os.ReadFile(filepath.Join(w.disk, filepath.FromSlash(rel)))
 		if err != nil {
@@ -250,7 +250,7 @@ func threadSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^nothing is written on the user's disk$`, func() error {
+	step(sc, `^nothing is written on the user's disk$`, func() error {
 		w := world()
 		entries, err := os.ReadDir(w.disk)
 		if err != nil {
@@ -263,13 +263,13 @@ func threadSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^Kleia's data folder holds no "([^"]+)"$`, func(name string) error {
+	step(sc, `^Kleia's data folder holds no "([^"]+)"$`, func(name string) error {
 		if _, err := os.Stat(filepath.Join(world().dirs.Data, name)); !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("%s exists (%w)", name, err)
 		}
 		return nil
 	})
-	sc.Step(`^no application is opened and no save dialog is shown$`, func() error {
+	step(sc, `^no application is opened and no save dialog is shown$`, func() error {
 		w := world()
 		if len(w.opener.paths()) != 0 || len(w.saver.proposed) != 0 {
 			return fmt.Errorf("opened %v, proposed %v", w.opener.paths(), w.saver.proposed)

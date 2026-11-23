@@ -47,7 +47,7 @@ func (w *incHistoryWorld) path() string { return filepath.Join(w.dir, "kleia.db"
 // boot opens the stores and builds the incognito state, off, and the history
 // over them: what the app does at each start.
 func (w *incHistoryWorld) boot(ctx context.Context) error {
-	db, err := sqlite.Open(ctx, w.path())
+	db, err := openStore(ctx, w.path())
 	if err != nil {
 		return fmt.Errorf("opening the database: %w", err)
 	}
@@ -156,15 +156,15 @@ func initIncognitoHistory(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	sc.Step(`^the user works with incognito off$`, func() {})
-	sc.Step(`^the user works with incognito on and the History switch in effect$`, func(ctx context.Context) error {
+	step(sc, `^the user works with incognito off$`, func() {})
+	step(sc, `^the user works with incognito on and the History switch in effect$`, func(ctx context.Context) error {
 		return hw.toggle(ctx, true)
 	})
-	sc.Step(`^the user works with incognito on and the History switch not in effect$`, func(ctx context.Context) error {
+	step(sc, `^the user works with incognito on and the History switch not in effect$`, func(ctx context.Context) error {
 		hw.settings.Incognito.History = false
 		return hw.toggle(ctx, true)
 	})
-	sc.Step(`^the user works with incognito on and the History switch not in effect, then enabled in the settings$`, func(ctx context.Context) error {
+	step(sc, `^the user works with incognito on and the History switch not in effect, then enabled in the settings$`, func(ctx context.Context) error {
 		hw.settings.Incognito.History = false
 		if err := hw.toggle(ctx, true); err != nil {
 			return err
@@ -172,34 +172,34 @@ func initIncognitoHistory(sc *godog.ScenarioContext) {
 		hw.settings.Incognito.History = true
 		return nil
 	})
-	sc.Step(`^the user turned the History switch off in the settings$`, func() { hw.settings.Incognito.History = false })
+	step(sc, `^the user turned the History switch off in the settings$`, func() { hw.settings.Incognito.History = false })
 
-	sc.Step(`^the user opened a new conversation$`, func(ctx context.Context) error {
+	step(sc, `^the user opened a new conversation$`, func(ctx context.Context) error {
 		_, err := hw.hist.Open(ctx)
 		return err
 	})
 	sentOrSends := func(ctx context.Context, text string) error { return hw.send(ctx, text) }
-	sc.Step(`^the user sent "([^"]*)" and read the answer$`, sentOrSends)
-	sc.Step(`^the user sends "([^"]*)" and reads the answer$`, sentOrSends)
-	sc.Step(`^the user activates incognito$`, func(ctx context.Context) error { return hw.toggle(ctx, true) })
-	sc.Step(`^the user deactivates incognito$`, func(ctx context.Context) error { return hw.toggle(ctx, false) })
-	sc.Step(`^the user quits and reopens the app$`, func(ctx context.Context) error { return hw.restart(ctx) })
+	step(sc, `^the user sent "([^"]*)" and read the answer$`, sentOrSends)
+	step(sc, `^the user sends "([^"]*)" and reads the answer$`, sentOrSends)
+	step(sc, `^the user activates incognito$`, func(ctx context.Context) error { return hw.toggle(ctx, true) })
+	step(sc, `^the user deactivates incognito$`, func(ctx context.Context) error { return hw.toggle(ctx, false) })
+	step(sc, `^the user quits and reopens the app$`, func(ctx context.Context) error { return hw.restart(ctx) })
 
-	sc.Step(`^the conversation list is empty$`, func(ctx context.Context) error {
+	step(sc, `^the conversation list is empty$`, func(ctx context.Context) error {
 		list, err := hw.hist.List(ctx)
 		if err != nil || len(list) != 0 {
 			return fmt.Errorf("conversation list %+v (err %w), expected empty", list, err)
 		}
 		return nil
 	})
-	sc.Step(`^searching the history for "([^"]*)" finds nothing$`, func(ctx context.Context, q string) error {
+	step(sc, `^searching the history for "([^"]*)" finds nothing$`, func(ctx context.Context, q string) error {
 		found, err := hw.hist.Search(ctx, q)
 		if err != nil || len(found) != 0 {
 			return fmt.Errorf("search %q found %+v (err %w), expected nothing", q, found, err)
 		}
 		return nil
 	})
-	sc.Step(`^searching the history for "([^"]*)" finds the conversation "([^"]*)"$`, func(ctx context.Context, q, title string) error {
+	step(sc, `^searching the history for "([^"]*)" finds the conversation "([^"]*)"$`, func(ctx context.Context, q, title string) error {
 		found, err := hw.hist.Search(ctx, q)
 		if err != nil {
 			return err
@@ -209,7 +209,7 @@ func initIncognitoHistory(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the history lists the conversation "([^"]*)"$`, func(ctx context.Context, title string) error {
+	step(sc, `^the history lists the conversation "([^"]*)"$`, func(ctx context.Context, title string) error {
 		titles, err := hw.titles(ctx)
 		if err != nil {
 			return err
@@ -219,7 +219,7 @@ func initIncognitoHistory(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the database file holds no trace of "([^"]*)"$`, func(text string) error {
+	step(sc, `^the database file holds no trace of "([^"]*)"$`, func(text string) error {
 		found, err := hw.traceOf(text)
 		if err != nil {
 			return err
@@ -230,7 +230,7 @@ func initIncognitoHistory(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^the current conversation holds the message "([^"]*)" and the answer "([^"]*)"$`, func(ctx context.Context, ask, answer string) error {
+	step(sc, `^the current conversation holds the message "([^"]*)" and the answer "([^"]*)"$`, func(ctx context.Context, ask, answer string) error {
 		c, err := hw.hist.Load(ctx, hw.hist.Current())
 		if err != nil {
 			return fmt.Errorf("loading the current conversation: %w", err)
@@ -248,14 +248,14 @@ func initIncognitoHistory(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the current conversation is titled "([^"]*)"$`, func(ctx context.Context, title string) error {
+	step(sc, `^the current conversation is titled "([^"]*)"$`, func(ctx context.Context, title string) error {
 		c, err := hw.hist.Load(ctx, hw.hist.Current())
 		if err != nil || c.Title != title {
 			return fmt.Errorf("title %q (err %w), expected %q", c.Title, err, title)
 		}
 		return nil
 	})
-	sc.Step(`^the current conversation holds (\d+) messages$`, func(ctx context.Context, n int) error {
+	step(sc, `^the current conversation holds (\d+) messages$`, func(ctx context.Context, n int) error {
 		c, err := hw.hist.Load(ctx, hw.hist.Current())
 		if err != nil || len(c.Messages) != n {
 			return fmt.Errorf("%d messages (err %w), expected %d", len(c.Messages), err, n)
@@ -263,20 +263,20 @@ func initIncognitoHistory(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^the current conversation is a new one$`, func() error {
+	step(sc, `^the current conversation is a new one$`, func() error {
 		if cur := hw.hist.Current(); cur == "" || cur == hw.previous {
 			return fmt.Errorf("current conversation %q, previous %q: expected a new one", cur, hw.previous)
 		}
 		return nil
 	})
-	sc.Step(`^the frontend was told that the new conversation is current$`, func() error {
+	step(sc, `^the frontend was told that the new conversation is current$`, func() error {
 		cur := hw.hist.Current()
 		if len(hw.told) == 0 || hw.told[len(hw.told)-1] != cur {
 			return fmt.Errorf("the frontend was told %q, current is %q", hw.told, cur)
 		}
 		return nil
 	})
-	sc.Step(`^the previous conversation is still in the history with its messages$`, func(ctx context.Context) error {
+	step(sc, `^the previous conversation is still in the history with its messages$`, func(ctx context.Context) error {
 		c, err := hw.hist.Load(ctx, hw.previous)
 		if err != nil || len(c.Messages) != 2 {
 			return fmt.Errorf("previous conversation %q: %d messages (err %w), expected 2", hw.previous, len(c.Messages), err)
@@ -287,7 +287,7 @@ func initIncognitoHistory(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the previous conversation is discarded$`, func(ctx context.Context) error {
+	step(sc, `^the previous conversation is discarded$`, func(ctx context.Context) error {
 		for name, store := range map[string]ports.ConversationStore{"history": hw.hist, "database": hw.store, "memory": hw.mem} {
 			if _, err := store.Load(ctx, hw.previous); !errors.Is(err, ports.ErrConversationNotFound) {
 				return fmt.Errorf("the %s still gives %q: %w", name, hw.previous, err)
@@ -295,7 +295,7 @@ func initIncognitoHistory(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^what the user sends in the current conversation stays out of the database$`, func(ctx context.Context) error {
+	step(sc, `^what the user sends in the current conversation stays out of the database$`, func(ctx context.Context) error {
 		if err := hw.send(ctx, "Secret plan"); err != nil {
 			return err
 		}
@@ -308,7 +308,7 @@ func initIncognitoHistory(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^what the user sends in the current conversation is saved in the database$`, func(ctx context.Context) error {
+	step(sc, `^what the user sends in the current conversation is saved in the database$`, func(ctx context.Context) error {
 		if err := hw.send(ctx, "Call the plumber"); err != nil {
 			return err
 		}

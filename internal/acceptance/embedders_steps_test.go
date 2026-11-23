@@ -135,7 +135,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		return ebw, nil
 	}
 
-	sc.Step(`^no embedder is configured$`, func() error {
+	step(sc, `^no embedder is configured$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -143,7 +143,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		w.choice = embedder.Choice{}
 		return nil
 	})
-	sc.Step(`^the local model expects "([^"]*)" before a query and "([^"]*)" before a document$`, func(q, d string) error {
+	step(sc, `^the local model expects "([^"]*)" before a query and "([^"]*)" before a document$`, func(q, d string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -151,7 +151,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		w.spec.QueryPrefix, w.spec.DocumentPrefix = q, d
 		return nil
 	})
-	sc.Step(`^the build embeds no llama-server runtime for the local embedder$`, func() error {
+	step(sc, `^the build embeds no llama-server runtime for the local embedder$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -159,7 +159,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		w.runtime = func() (string, error) { return llamaserver.Install(emptyFS{}, w.side("runtime")) }
 		return nil
 	})
-	sc.Step(`^the provider "([^"]+)" of the settings, whose key "([^"]+)" is in the keychain$`, func(id, key string) error {
+	step(sc, `^the provider "([^"]+)" of the settings, whose key "([^"]+)" is in the keychain$`, func(id, key string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -170,7 +170,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		w.keychain[ref] = key
 		return nil
 	})
-	sc.Step(`^the embedder chosen is the model "([^"]+)" of "([^"]+)", with (\d+) dimensions$`, func(model, provider string, dims int) error {
+	step(sc, `^the embedder chosen is the model "([^"]+)" of "([^"]+)", with (\d+) dimensions$`, func(model, provider string, dims int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -178,7 +178,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		w.choice = embedder.Choice{Provider: provider, Model: model, Dimensions: dims}
 		return nil
 	})
-	sc.Step(`^the provider answers (\d+)$`, func(status int) error {
+	step(sc, `^the provider answers (\d+)$`, func(status int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -204,13 +204,13 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	}
-	sc.Step(`^Kleia embeds the documents "([^"]+)" and "([^"]+)"$`, func(ctx context.Context, a, b string) error {
+	step(sc, `^Kleia embeds the documents "([^"]+)" and "([^"]+)"$`, func(ctx context.Context, a, b string) error {
 		return embed(ctx, ports.EmbedDocument, a, b)
 	})
-	sc.Step(`^Kleia embeds the query "([^"]+)"$`, func(ctx context.Context, q string) error {
+	step(sc, `^Kleia embeds the query "([^"]+)"$`, func(ctx context.Context, q string) error {
 		return embed(ctx, ports.EmbedQuery, q)
 	})
-	sc.Step(`^the recorded llama-server response to three sentences is replayed$`, func(ctx context.Context) error {
+	step(sc, `^the recorded llama-server response to three sentences is replayed$`, func(ctx context.Context) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -223,7 +223,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^the embedder used is the local one, with the model "([^"]+)" of (\d+) dimensions$`, func(id string, dims int) error {
+	step(sc, `^the embedder used is the local one, with the model "([^"]+)" of (\d+) dimensions$`, func(id string, dims int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -236,7 +236,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the model was downloaded into the models folder$`, func() error {
+	step(sc, `^the model was downloaded into the models folder$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -246,7 +246,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the local server runs with that model$`, func() error {
+	step(sc, `^the local server runs with that model$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -260,7 +260,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^(\d+) vectors of (\d+) values come back$`, func(n, dims int) error {
+	step(sc, `^(\d+) vectors of (\d+) values come back$`, func(n, dims int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -273,7 +273,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the local server received the texts:$`, func(table *godog.Table) error {
+	step(sc, `^the local server received the texts:$`, func(table *godog.Table) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -291,7 +291,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the provider received (\d+) requests?, authorised with "([^"]+)", for the model "([^"]+)"$`, func(n int, key, model string) error {
+	step(sc, `^the provider received (\d+) requests?, authorised with "([^"]+)", for the model "([^"]+)"$`, func(n int, key, model string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -305,7 +305,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the embedder names the model "([^"]+)"$`, func(id string) error {
+	step(sc, `^the embedder names the model "([^"]+)"$`, func(id string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -315,7 +315,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the embedding fails with the code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the embedding fails with the code "([^"]+)"$`, func(code string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -346,15 +346,15 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		w.vectors, w.err = p.Embed(ctx, ports.EmbedDocument, texts)
 		return nil
 	}
-	sc.Step(`^the recorded Ollama response to three sentences is replayed through the provider embedder$`, func(ctx context.Context) error {
+	step(sc, `^the recorded Ollama response to three sentences is replayed through the provider embedder$`, func(ctx context.Context) error {
 		return ollama(ctx, "ollama_embeddings", "nomic-embed-text", []string{
 			"The committee meets on Monday about the budget", "Budget meeting with the committee on Monday", "Apple pie recipe",
 		})
 	})
-	sc.Step(`^the recorded Ollama response for an unknown model is replayed through the provider embedder$`, func(ctx context.Context) error {
+	step(sc, `^the recorded Ollama response for an unknown model is replayed through the provider embedder$`, func(ctx context.Context) error {
 		return ollama(ctx, "ollama_unknown_model", "no-such-embedding-model", []string{"The committee meets on Monday about the budget"})
 	})
-	sc.Step(`^the index knows them as the model "([^"]+)"$`, func(id string) error {
+	step(sc, `^the index knows them as the model "([^"]+)"$`, func(id string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -364,7 +364,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the first sentence is closer to its paraphrase than to an unrelated sentence$`, func() error {
+	step(sc, `^the first sentence is closer to its paraphrase than to an unrelated sentence$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -383,7 +383,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the French sentence is closer to its English translation than to an unrelated sentence$`, func() error {
+	step(sc, `^the French sentence is closer to its English translation than to an unrelated sentence$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err

@@ -135,7 +135,7 @@ func initWebSearchHistory(sc *godog.ScenarioContext) {
 	})
 
 	// Scenery: the saved conversations.
-	sc.Step(`^the conversation "([^"]+)" titled "([^"]+)" holds these web searches:$`,
+	step(sc, `^the conversation "([^"]+)" titled "([^"]+)" holds these web searches:$`,
 		func(ctx context.Context, id, title string, table *godog.Table) error {
 			calls, err := webSearchRows(table)
 			if err != nil {
@@ -143,7 +143,7 @@ func initWebSearchHistory(sc *godog.ScenarioContext) {
 			}
 			return searchHistory.save(ctx, id, title, calls)
 		})
-	sc.Step(`^the conversation "([^"]+)" titled "([^"]+)" holds these tool calls:$`,
+	step(sc, `^the conversation "([^"]+)" titled "([^"]+)" holds these tool calls:$`,
 		func(ctx context.Context, id, title string, table *godog.Table) error {
 			calls, err := toolCallRows(table)
 			if err != nil {
@@ -151,7 +151,7 @@ func initWebSearchHistory(sc *godog.ScenarioContext) {
 			}
 			return searchHistory.save(ctx, id, title, calls)
 		})
-	sc.Step(`^the conversation "([^"]+)" titled "([^"]+)" holds (\d+) web searches, the n-th for "topic n" at n minutes past "([^"]+)"$`,
+	step(sc, `^the conversation "([^"]+)" titled "([^"]+)" holds (\d+) web searches, the n-th for "topic n" at n minutes past "([^"]+)"$`,
 		func(ctx context.Context, id, title string, n int, from string) error {
 			start, err := time.Parse(time.RFC3339, from)
 			if err != nil {
@@ -168,15 +168,15 @@ func initWebSearchHistory(sc *godog.ScenarioContext) {
 		})
 
 	// Action.
-	sc.Step(`^the user opens the web search history$`, func(ctx context.Context) error {
+	step(sc, `^the user opens the web search history$`, func(ctx context.Context) error {
 		return searchHistory.open(ctx)
 	})
 
 	// Outcomes.
-	sc.Step(`^the history lists exactly, in order:$`, func(table *godog.Table) error {
+	step(sc, `^the history lists exactly, in order:$`, func(table *godog.Table) error {
 		return searchHistory.expectEntries(table)
 	})
-	sc.Step(`^each entry carries the results the chat shows for its search$`, func() error {
+	step(sc, `^each entry carries the results the chat shows for its search$`, func() error {
 		h, err := searchHistory.history()
 		if err != nil {
 			return err
@@ -198,7 +198,7 @@ func initWebSearchHistory(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the history says the web search module is (on|off)$`, func(state string) error {
+	step(sc, `^the history says the web search module is (on|off)$`, func(state string) error {
 		h, err := searchHistory.history()
 		if err != nil {
 			return err
@@ -211,7 +211,7 @@ func initWebSearchHistory(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the history lists (\d+) searches, from "([^"]+)" down to "([^"]+)"$`, func(n int, first, last string) error {
+	step(sc, `^the history lists (\d+) searches, from "([^"]+)" down to "([^"]+)"$`, func(n int, first, last string) error {
 		h, err := searchHistory.history()
 		if err != nil {
 			return err
@@ -319,7 +319,7 @@ func (h *historyWorld) db(ctx context.Context) (*sqlite.Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s, err := sqlite.Open(ctx, filepath.Join(w.dir, "kleia.db"))
+	s, err := openStore(ctx, filepath.Join(w.dir, "kleia.db"))
 	if err != nil {
 		return nil, fmt.Errorf("opening the database: %w", err)
 	}

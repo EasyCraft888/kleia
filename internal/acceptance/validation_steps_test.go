@@ -80,7 +80,7 @@ func initValidation(sc *godog.ScenarioContext) {
 		}
 		return ctx, nil
 	})
-	sc.Step(`^the tool "([^"]+)" is set to "([^"]+)"$`, func(name, level string) error {
+	step(sc, `^the tool "([^"]+)" is set to "([^"]+)"$`, func(name, level string) error {
 		core, err := command.NewCore(command.Deps{
 			Policy:   mustPolicy(commandtest.Rules(name, level)),
 			Approver: w.approvals,
@@ -94,9 +94,9 @@ func initValidation(sc *godog.ScenarioContext) {
 		w.cmd, err = core.Wrap(w.handler)
 		return err
 	})
-	sc.Step(`^the agent calls "[^"]+"$`, func() { w.call(false) })
-	sc.Step(`^the agent calls "[^"]+" in a tainted conversation$`, func() { w.call(true) })
-	sc.Step(`^a validation of "([^"]+)" is pending in the interface$`, func(tool string) error {
+	step(sc, `^the agent calls "[^"]+"$`, func() { w.call(false) })
+	step(sc, `^the agent calls "[^"]+" in a tainted conversation$`, func() { w.call(true) })
+	step(sc, `^a validation of "([^"]+)" is pending in the interface$`, func(tool string) error {
 		p, err := w.pending()
 		if err != nil {
 			return err
@@ -106,13 +106,13 @@ func initValidation(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the user approves it$`, func() error {
+	step(sc, `^the user approves it$`, func() error {
 		return w.answer(wails.ApprovalResponse{Verdict: "approved"})
 	})
-	sc.Step(`^the user refuses it with the note "([^"]*)"$`, func(note string) error {
+	step(sc, `^the user refuses it with the note "([^"]*)"$`, func(note string) error {
 		return w.answer(wails.ApprovalResponse{Verdict: "rejected", Note: note})
 	})
-	sc.Step(`^the request is stopped before any answer$`, func() error {
+	step(sc, `^the request is stopped before any answer$`, func() error {
 		if _, err := w.pending(); err != nil {
 			return err
 		}
@@ -120,13 +120,13 @@ func initValidation(sc *godog.ScenarioContext) {
 		_, err := w.result()
 		return err
 	})
-	sc.Step(`^"[^"]+" ran (\d+) times?$`, func(n int) error {
+	step(sc, `^"[^"]+" ran (\d+) times?$`, func(n int) error {
 		if got := len(w.handler.Calls()); got != n {
 			return fmt.Errorf("ran %d times", got)
 		}
 		return nil
 	})
-	sc.Step(`^the call ends "([^"]+)" with the note "([^"]*)"$`, func(status, note string) error {
+	step(sc, `^the call ends "([^"]+)" with the note "([^"]*)"$`, func(status, note string) error {
 		r, err := w.result()
 		if err != nil {
 			return err
@@ -136,13 +136,13 @@ func initValidation(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^no validation is pending any more$`, func() error {
+	step(sc, `^no validation is pending any more$`, func() error {
 		if p := w.approvals.Pending(); len(p) != 0 {
 			return fmt.Errorf("pending %+v", p)
 		}
 		return nil
 	})
-	sc.Step(`^the pending validation offers only the scope "([^"]+)"$`, func(scope string) error {
+	step(sc, `^the pending validation offers only the scope "([^"]+)"$`, func(scope string) error {
 		p, err := w.pending()
 		if err != nil {
 			return err

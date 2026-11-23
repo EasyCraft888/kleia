@@ -184,10 +184,10 @@ func initTasks(sc *godog.ScenarioContext) {
 	})
 
 	initTasksView(sc, func() *tasksWorld { return w })
-	sc.Step(`^the task file contains:$`, func(doc *godog.DocString) error {
+	step(sc, `^the task file contains:$`, func(doc *godog.DocString) error {
 		return w.writeFile(doc.Content + "\n")
 	})
-	sc.Step(`^the user ticks "([^"]+)" by hand in the task file$`, func(title string) error {
+	step(sc, `^the user ticks "([^"]+)" by hand in the task file$`, func(title string) error {
 		content, err := w.readFile()
 		if err != nil {
 			return err
@@ -198,40 +198,40 @@ func initTasks(sc *godog.ScenarioContext) {
 		}
 		return w.writeFile(ticked)
 	})
-	sc.Step(`^the user adds the line "([^"]+)" by hand in the task file$`, func(line string) error {
+	step(sc, `^the user adds the line "([^"]+)" by hand in the task file$`, func(line string) error {
 		content, err := w.readFile()
 		if err != nil {
 			return err
 		}
 		return w.writeFile(content + line + "\n")
 	})
-	sc.Step(`^the task conversation already contains external content$`, func() {
+	step(sc, `^the task conversation already contains external content$`, func() {
 		w.tainted = true
 	})
-	sc.Step(`^the user refuses the validation of the task tool$`, func() {
+	step(sc, `^the user refuses the validation of the task tool$`, func() {
 		w.refuse = true
 	})
 
-	sc.Step(`^the model adds the task "([^"]+)"$`, func(title string) error {
+	step(sc, `^the model adds the task "([^"]+)"$`, func(title string) error {
 		return w.call(todo.AddName, map[string]any{"title": title})
 	})
-	sc.Step(`^the model adds the task "([^"]+)" due "([^"]+)" with priority "([^"]+)"$`, func(title, due, priority string) error {
+	step(sc, `^the model adds the task "([^"]+)" due "([^"]+)" with priority "([^"]+)"$`, func(title, due, priority string) error {
 		return w.call(todo.AddName, map[string]any{"title": title, "due": due, "priority": priority})
 	})
-	sc.Step(`^the model lists the tasks$`, func() error {
+	step(sc, `^the model lists the tasks$`, func() error {
 		return w.call(todo.ListName, map[string]any{})
 	})
-	sc.Step(`^the model lists (?:the )?(open|done|all) (?:the )?tasks$`, func(status string) error {
+	step(sc, `^the model lists (?:the )?(open|done|all) (?:the )?tasks$`, func(status string) error {
 		return w.call(todo.ListName, map[string]any{"status": status})
 	})
-	sc.Step(`^the model updates the task "([^"]+)" with:$`, func(id string, table *godog.Table) error {
+	step(sc, `^the model updates the task "([^"]+)" with:$`, func(id string, table *godog.Table) error {
 		args := map[string]any{"id": id}
 		for _, row := range table.Rows {
 			args[row.Cells[0].Value] = row.Cells[1].Value
 		}
 		return w.call(todo.UpdateName, args)
 	})
-	sc.Step(`^the model (completes|reopens|deletes|renames) the task "([^"]+)"$`, func(action, id string) error {
+	step(sc, `^the model (completes|reopens|deletes|renames) the task "([^"]+)"$`, func(action, id string) error {
 		switch action {
 		case "completes":
 			return w.call(todo.CompleteName, map[string]any{"id": id})
@@ -244,7 +244,7 @@ func initTasks(sc *godog.ScenarioContext) {
 		}
 	})
 
-	sc.Step(`^the task call succeeds without asking the user$`, func() error {
+	step(sc, `^the task call succeeds without asking the user$`, func() error {
 		f, err := w.last()
 		if err != nil {
 			return err
@@ -257,7 +257,7 @@ func initTasks(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the task call is rejected$`, func() error {
+	step(sc, `^the task call is rejected$`, func() error {
 		f, err := w.last()
 		if err != nil {
 			return err
@@ -267,7 +267,7 @@ func initTasks(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the task call fails because "([^"]+)"$`, func(reason string) error {
+	step(sc, `^the task call fails because "([^"]+)"$`, func(reason string) error {
 		f, err := w.last()
 		if err != nil {
 			return err
@@ -277,7 +277,7 @@ func initTasks(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the task result is:$`, func(table *godog.Table) error {
+	step(sc, `^the task result is:$`, func(table *godog.Table) error {
 		want, err := taskRows(table)
 		if err != nil {
 			return err
@@ -291,7 +291,7 @@ func initTasks(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the model receives the task ids "([^"]*)"$`, func(ids string) error {
+	step(sc, `^the model receives the task ids "([^"]*)"$`, func(ids string) error {
 		got, err := w.tasks()
 		if err != nil {
 			return err
@@ -305,7 +305,7 @@ func initTasks(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the task file reads:$`, func(doc *godog.DocString) error {
+	step(sc, `^the task file reads:$`, func(doc *godog.DocString) error {
 		got, err := w.readFile()
 		if err != nil {
 			return err
@@ -315,13 +315,13 @@ func initTasks(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the task file is still missing$`, func() error {
+	step(sc, `^the task file is still missing$`, func() error {
 		if _, err := os.Stat(w.file()); !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("the task file exists (%w)", err)
 		}
 		return nil
 	})
-	sc.Step(`^the data folder holds only the task file$`, func() error {
+	step(sc, `^the data folder holds only the task file$`, func() error {
 		entries, err := os.ReadDir(w.app.Data)
 		if err != nil {
 			return err
@@ -335,7 +335,7 @@ func initTasks(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the user is asked to confirm the task tool "([^"]+)" because the conversation is tainted$`, func(name string) error {
+	step(sc, `^the user is asked to confirm the task tool "([^"]+)" because the conversation is tainted$`, func(name string) error {
 		reqs := w.approver.Requests()
 		if len(reqs) != 1 || reqs[0].Tool != name || reqs[0].Reason != ports.ReasonContaminated {
 			return fmt.Errorf("validations asked: %+v", reqs)

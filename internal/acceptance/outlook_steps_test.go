@@ -40,15 +40,15 @@ func initMicrosoft(sc *godog.ScenarioContext) func() *microsoftFake {
 	})
 
 	// Microsoft, its accounts and their inboxes.
-	sc.Step(`^Microsoft's sign-in, faked on loopback, knows the public client "([^"]+)" and the Microsoft account "([^"]+)"$`,
+	step(sc, `^Microsoft's sign-in, faked on loopback, knows the public client "([^"]+)" and the Microsoft account "([^"]+)"$`,
 		func(client, user string) error { return ms.knows(client, user) })
-	sc.Step(`^the profile of "([^"]+)" gives the mail address "([^"]+)"$`, func(user, address string) {
+	step(sc, `^the profile of "([^"]+)" gives the mail address "([^"]+)"$`, func(user, address string) {
 		ms.set(func() { ms.mailbox(user).mail = address })
 	})
-	sc.Step(`^the profile of "([^"]+)" gives no mail address$`, func(user string) {
+	step(sc, `^the profile of "([^"]+)" gives no mail address$`, func(user string) {
 		ms.set(func() { ms.mailbox(user).mail = "" })
 	})
-	sc.Step(`^the Outlook inbox of "([^"]+)" holds the messages:$`, func(user string, table *godog.Table) error {
+	step(sc, `^the Outlook inbox of "([^"]+)" holds the messages:$`, func(user string, table *godog.Table) error {
 		rows, err := tableRows(table)
 		if err != nil {
 			return err
@@ -62,12 +62,12 @@ func initMicrosoft(sc *godog.ScenarioContext) func() *microsoftFake {
 		}
 		return nil
 	})
-	sc.Step(`^the Outlook inbox of "([^"]+)" holds the message "([^"]+)"$`, func(user, subject string) {
+	step(sc, `^the Outlook inbox of "([^"]+)" holds the message "([^"]+)"$`, func(user, subject string) {
 		ms.hold(user, &graphMessage{
 			id: "AAMkAGE0=", from: "Microsoft <no-reply@microsoft.test>", subject: subject, date: referenceDate.Add(-time.Hour),
 		})
 	})
-	sc.Step(`^the Outlook inbox of "([^"]+)" also holds the unread message "([^"]+)" from "([^"]+)", dated (\S+), with "([^"]+)" attached and the HTML body:$`,
+	step(sc, `^the Outlook inbox of "([^"]+)" also holds the unread message "([^"]+)" from "([^"]+)", dated (\S+), with "([^"]+)" attached and the HTML body:$`,
 		func(user, subject, from, date, attachment string, body *godog.DocString) error {
 			at, err := time.Parse(time.RFC3339, date)
 			if err != nil {
@@ -78,7 +78,7 @@ func initMicrosoft(sc *godog.ScenarioContext) func() *microsoftFake {
 			})
 			return nil
 		})
-	sc.Step(`^the Outlook inbox of "([^"]+)" also holds (\d+) read messages "([^"]+)", received before "([^"]+)", and the unread message "([^"]+)", received before them$`,
+	step(sc, `^the Outlook inbox of "([^"]+)" also holds (\d+) read messages "([^"]+)", received before "([^"]+)", and the unread message "([^"]+)", received before them$`,
 		func(user string, n int, subject, after, unread string) error {
 			newest, err := ms.message(after)
 			if err != nil {
@@ -96,7 +96,7 @@ func initMicrosoft(sc *godog.ScenarioContext) func() *microsoftFake {
 			})
 			return nil
 		})
-	sc.Step(`^the Outlook message "([^"]+)" carries the headers:$`, func(subject string, table *godog.Table) error {
+	step(sc, `^the Outlook message "([^"]+)" carries the headers:$`, func(subject string, table *godog.Table) error {
 		msg, err := ms.message(subject)
 		if err != nil {
 			return err
@@ -123,19 +123,19 @@ func initMicrosoft(sc *godog.ScenarioContext) func() *microsoftFake {
 	})
 
 	// How Microsoft answers.
-	sc.Step(`^Microsoft's access tokens expire as soon as they are issued$`, func() { ms.set(func() { ms.expired = true }) })
-	sc.Step(`^Microsoft no longer accepts the refresh token$`, func() { ms.set(func() { ms.refreshFail = "invalid_grant" }) })
-	sc.Step(`^Microsoft's token endpoint does not answer$`, func() { ms.login.Close() })
-	sc.Step(`^Microsoft's token endpoint answers with a server error$`, func() { ms.set(func() { ms.refreshFail = "server_error" }) })
+	step(sc, `^Microsoft's access tokens expire as soon as they are issued$`, func() { ms.set(func() { ms.expired = true }) })
+	step(sc, `^Microsoft no longer accepts the refresh token$`, func() { ms.set(func() { ms.refreshFail = "invalid_grant" }) })
+	step(sc, `^Microsoft's token endpoint does not answer$`, func() { ms.login.Close() })
+	step(sc, `^Microsoft's token endpoint answers with a server error$`, func() { ms.set(func() { ms.refreshFail = "server_error" }) })
 
 	// What Microsoft saw.
-	sc.Step(`^the browser was opened once, on Microsoft's consent page of the tenant "([^"]+)" for the client "([^"]+)", asking with a PKCE challenge for (.+)$`,
+	step(sc, `^the browser was opened once, on Microsoft's consent page of the tenant "([^"]+)" for the client "([^"]+)", asking with a PKCE challenge for (.+)$`,
 		func(tenant, client, scopes string) error {
 			return expectMicrosoftConsent(ms, tenant, client, quotedList(scopes))
 		})
-	sc.Step(`^Microsoft gave its code once, to Kleia's loopback address on "([^"]+)", against the verifier of that challenge, and was sent no client secret$`,
+	step(sc, `^Microsoft gave its code once, to Kleia's loopback address on "([^"]+)", against the verifier of that challenge, and was sent no client secret$`,
 		func(host string) error { return expectMicrosoftExchange(ms, host) })
-	sc.Step(`^Kleia's loopback address for Microsoft no longer answers$`, func() error {
+	step(sc, `^Kleia's loopback address for Microsoft no longer answers$`, func() error {
 		answers, err := ms.redirectAnswers()
 		if err != nil {
 			return err
@@ -145,19 +145,19 @@ func initMicrosoft(sc *godog.ScenarioContext) func() *microsoftFake {
 		}
 		return nil
 	})
-	sc.Step(`^Microsoft renewed the access token at least (\d+) times, and the browser was opened only for the sign-in$`, func(n int) error {
+	step(sc, `^Microsoft renewed the access token at least (\d+) times, and the browser was opened only for the sign-in$`, func(n int) error {
 		seen := ms.snapshot()
 		if seen.renewals < n {
 			return fmt.Errorf("Microsoft renewed the access token %d time(s), expected at least %d", seen.renewals, n)
 		}
 		return expectOpenedOnceBy(seen.opened)
 	})
-	sc.Step(`^the browser was opened once only, for the Microsoft sign-in$`, func() error {
+	step(sc, `^the browser was opened once only, for the Microsoft sign-in$`, func() error {
 		return expectOpenedOnceBy(ms.snapshot().opened)
 	})
 
 	// Microsoft Graph.
-	sc.Step(`^every request to Microsoft Graph asked for immutable ids$`, func() error {
+	step(sc, `^every request to Microsoft Graph asked for immutable ids$`, func() error {
 		seen := ms.snapshot()
 		if len(seen.requests) == 0 {
 			return errors.New("Microsoft Graph received no request")
@@ -167,19 +167,19 @@ func initMicrosoft(sc *godog.ScenarioContext) func() *microsoftFake {
 		}
 		return nil
 	})
-	sc.Step(`^Microsoft Graph was asked to change nothing$`, func() error {
+	step(sc, `^Microsoft Graph was asked to change nothing$`, func() error {
 		if changes := ms.snapshot().changes; len(changes) != 0 {
 			return fmt.Errorf("Microsoft Graph was asked to change a mailbox: %q", changes)
 		}
 		return nil
 	})
-	sc.Step(`^Microsoft Graph was asked for no attachment content$`, func() error {
+	step(sc, `^Microsoft Graph was asked for no attachment content$`, func() error {
 		if fetched := ms.snapshot().fetched; len(fetched) != 0 {
 			return fmt.Errorf("Microsoft Graph was asked for content: %q", fetched)
 		}
 		return nil
 	})
-	sc.Step(`^"([^"]+)" is still unread in its Outlook mailbox$`, func(subject string) error {
+	step(sc, `^"([^"]+)" is still unread in its Outlook mailbox$`, func(subject string) error {
 		msg, err := ms.message(subject)
 		if err != nil {
 			return err
@@ -189,11 +189,11 @@ func initMicrosoft(sc *godog.ScenarioContext) func() *microsoftFake {
 		}
 		return nil
 	})
-	sc.Step(`^Microsoft Graph was given one MIME message to send$`, func() error {
+	step(sc, `^Microsoft Graph was given one MIME message to send$`, func() error {
 		_, err := sentThroughGraph(ms)
 		return err
 	})
-	sc.Step(`^the MIME message given to Microsoft Graph has the headers:$`, func(table *godog.Table) error {
+	step(sc, `^the MIME message given to Microsoft Graph has the headers:$`, func(table *godog.Table) error {
 		msg, err := graphSentMessage(ms)
 		if err != nil {
 			return err
@@ -310,7 +310,7 @@ type outlookTools struct {
 }
 
 func initOutlook(sc *godog.ScenarioContext, world func() *emailToolsWorld, microsoft func() *microsoftFake) {
-	sc.Step(`^the Outlook account "([^"]+)" of "([^"]+)" was signed in from the settings with the client "([^"]+)"$`,
+	step(sc, `^the Outlook account "([^"]+)" of "([^"]+)" was signed in from the settings with the client "([^"]+)"$`,
 		func(id, user, client string) error {
 			w := world()
 			refresh, err := microsoft().signedIn(client, user)
@@ -321,7 +321,7 @@ func initOutlook(sc *godog.ScenarioContext, world func() *emailToolsWorld, micro
 			w.outlook.keychain.values[module.AccountSecretRef(email.ID, id, "refreshtoken")] = refresh
 			return nil
 		})
-	sc.Step(`^the model is told it searched only the (\d+) most recent matches of the account "([^"]+)"$`, func(n int, id string) error {
+	step(sc, `^the model is told it searched only the (\d+) most recent matches of the account "([^"]+)"$`, func(n int, id string) error {
 		limits, err := world().searchLimits()
 		if err != nil {
 			return err
@@ -332,7 +332,7 @@ func initOutlook(sc *godog.ScenarioContext, world func() *emailToolsWorld, micro
 		}
 		return nil
 	})
-	sc.Step(`^the model is told of no search limit$`, func() error {
+	step(sc, `^the model is told of no search limit$`, func() error {
 		limits, err := world().searchLimits()
 		if err != nil {
 			return err
@@ -342,7 +342,7 @@ func initOutlook(sc *godog.ScenarioContext, world func() *emailToolsWorld, micro
 		}
 		return nil
 	})
-	sc.Step(`^the model is told the Message-ID of the message given to Microsoft Graph$`, func() error {
+	step(sc, `^the model is told the Message-ID of the message given to Microsoft Graph$`, func() error {
 		content, err := world().result(email.ToolSend)
 		if err != nil {
 			return err
@@ -363,7 +363,7 @@ func initOutlook(sc *godog.ScenarioContext, world func() *emailToolsWorld, micro
 		}
 		return sameValue("message id told to the model", res.MessageID, header)
 	})
-	sc.Step(`^the panel receives the HTML body of "([^"]+)" exactly as Outlook holds it$`, func(subject string) error {
+	step(sc, `^the panel receives the HTML body of "([^"]+)" exactly as Outlook holds it$`, func(subject string) error {
 		msg, err := microsoft().message(subject)
 		if err != nil {
 			return err

@@ -31,13 +31,13 @@ func initSecurity(sc *godog.ScenarioContext) {
 	})
 
 	// Empty Command.
-	sc.Step(`^a Command that was not built by the core$`, func() {
+	step(sc, `^a Command that was not built by the core$`, func() {
 		security.cmd = &command.Command{}
 	})
-	sc.Step(`^we try to run it$`, func(ctx context.Context) {
+	step(sc, `^we try to run it$`, func(ctx context.Context) {
 		security.result, security.execErr = security.cmd.Execute(ctx, command.Invocation{}, nil)
 	})
-	sc.Step(`^it refuses to run$`, func() error {
+	step(sc, `^it refuses to run$`, func() error {
 		if !errors.Is(security.execErr, command.ErrInvalidCommand) {
 			return fmt.Errorf("error %w, expected ErrInvalidCommand", security.execErr)
 		}
@@ -46,7 +46,7 @@ func initSecurity(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^it cannot be registered in the registry$`, func() error {
+	step(sc, `^it cannot be registered in the registry$`, func() error {
 		if err := registry.New().Register(security.cmd); err == nil {
 			return errors.New("the registry accepted an empty Command")
 		}
@@ -54,13 +54,13 @@ func initSecurity(sc *godog.ScenarioContext) {
 	})
 
 	// Policy.
-	sc.Step(`^a configuration without any rule$`, func() error {
+	step(sc, `^a configuration without any rule$`, func() error {
 		if len(world.rules) != 0 {
 			return fmt.Errorf("%d rule(s) already declared", len(world.rules))
 		}
 		return nil
 	})
-	sc.Step(`^the level of "([^"]+)" is "([^"]+)", (?:set by the rule "([^"]+)"|with no rule applied)$`,
+	step(sc, `^the level of "([^"]+)" is "([^"]+)", (?:set by the rule "([^"]+)"|with no rule applied)$`,
 		func(tool, word, rule string) error {
 			want, err := lookup(levels, "level", word)
 			if err != nil {
@@ -76,7 +76,7 @@ func initSecurity(sc *godog.ScenarioContext) {
 			}
 			return nil
 		})
-	sc.Step(`^a tool's contract does not allow declaring a validation level$`, handlerContractHasNoLevel)
+	step(sc, `^a tool's contract does not allow declaring a validation level$`, handlerContractHasNoLevel)
 }
 
 // handlerContractHasNoLevel checks that neither a module nor a plugin can set

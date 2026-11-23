@@ -85,7 +85,7 @@ func initTranscription(sc *godog.ScenarioContext) {
 		return trw, nil
 	}
 
-	sc.Step(`^the transcription runtime is pinned and installed with fake executables$`, func(ctx context.Context) error {
+	step(sc, `^the transcription runtime is pinned and installed with fake executables$`, func(ctx context.Context) error {
 		w, err := newTranscriptionWorld()
 		if err != nil {
 			return err
@@ -94,7 +94,7 @@ func initTranscription(sc *godog.ScenarioContext) {
 		w.transcriber = w.build()
 		return w.transcriber.EnsureRuntime(ctx)
 	})
-	sc.Step(`^the speech model "([^"]+)" is installed$`, func(size string) error {
+	step(sc, `^the speech model "([^"]+)" is installed$`, func(size string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -105,7 +105,7 @@ func initTranscription(sc *godog.ScenarioContext) {
 		w.baseline = w.count() // the Background ends here
 		return nil
 	})
-	sc.Step(`^the speech model "([^"]+)" is not installed$`, func(size string) error {
+	step(sc, `^the speech model "([^"]+)" is not installed$`, func(size string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -115,7 +115,7 @@ func initTranscription(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the user has a (MP3|M4A|WAV|OGG|FLAC|WebM|MP4|MOV) file "([^"]+)"$`, func(format, name string) error {
+	step(sc, `^the user has a (MP3|M4A|WAV|OGG|FLAC|WebM|MP4|MOV) file "([^"]+)"$`, func(format, name string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -123,7 +123,7 @@ func initTranscription(sc *godog.ScenarioContext) {
 		return w.writeFile(name, magic[format]+"audio")
 	})
 
-	sc.Step(`^the user transcribes "([^"]+)"$`, func(ctx context.Context, name string) error {
+	step(sc, `^the user transcribes "([^"]+)"$`, func(ctx context.Context, name string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -131,14 +131,14 @@ func initTranscription(sc *godog.ScenarioContext) {
 		w.transcribe(ctx, name)
 		return nil
 	})
-	sc.Step(`^the user transcribes "([^"]+)" and cancels while it runs$`, func(ctx context.Context, name string) error {
+	step(sc, `^the user transcribes "([^"]+)" and cancels while it runs$`, func(ctx context.Context, name string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
 		return w.transcribeAndCancel(ctx, name)
 	})
-	sc.Step(`^the decoder received "([^"]+)" and produced a 16 kHz mono WAV$`, func(name string) error {
+	step(sc, `^the decoder received "([^"]+)" and produced a 16 kHz mono WAV$`, func(name string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -170,7 +170,7 @@ func initTranscription(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the transcript has the segments:$`, func(table *godog.Table) error {
+	step(sc, `^the transcript has the segments:$`, func(table *godog.Table) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -192,7 +192,7 @@ func initTranscription(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the transcript says the language is "([^"]+)"$`, func(lang string) error {
+	step(sc, `^the transcript says the language is "([^"]+)"$`, func(lang string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -202,7 +202,7 @@ func initTranscription(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the transcript records the decoder that was used$`, func() error {
+	step(sc, `^the transcript records the decoder that was used$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -212,7 +212,7 @@ func initTranscription(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the process ended and nothing else left the machine$`, func() error {
+	step(sc, `^the process ended and nothing else left the machine$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -232,7 +232,7 @@ func initTranscription(sc *godog.ScenarioContext) {
 }
 
 func initTranscriptionSettings(sc *godog.ScenarioContext, world func() (*transcriptionWorld, error)) {
-	sc.Step(`^the configuration file has no transcription settings$`, func(ctx context.Context) error {
+	step(sc, `^the configuration file has no transcription settings$`, func(ctx context.Context) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -241,7 +241,7 @@ func initTranscriptionSettings(sc *godog.ScenarioContext, world func() (*transcr
 		_, err = w.store.Load(ctx)
 		return err
 	})
-	sc.Step(`^the transcription settings are language automatic and model size "([^"]+)"$`, func(size string) error {
+	step(sc, `^the transcription settings are language automatic and model size "([^"]+)"$`, func(size string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -251,7 +251,7 @@ func initTranscriptionSettings(sc *godog.ScenarioContext, world func() (*transcr
 		}
 		return nil
 	})
-	sc.Step(`^the user sets the transcription language "([^"]+)" and the model size "([^"]+)" and transcribes "([^"]+)"$`,
+	step(sc, `^the user sets the transcription language "([^"]+)" and the model size "([^"]+)" and transcribes "([^"]+)"$`,
 		func(ctx context.Context, lang, size, name string) error {
 			w, err := world()
 			if err != nil {
@@ -275,7 +275,7 @@ func initTranscriptionSettings(sc *godog.ScenarioContext, world func() (*transcr
 			w.transcribe(ctx, name)
 			return nil
 		})
-	sc.Step(`^the configuration file keeps the language "([^"]+)" and the model size "([^"]+)"$`, func(ctx context.Context, lang, size string) error {
+	step(sc, `^the configuration file keeps the language "([^"]+)" and the model size "([^"]+)"$`, func(ctx context.Context, lang, size string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -289,7 +289,7 @@ func initTranscriptionSettings(sc *godog.ScenarioContext, world func() (*transcr
 		}
 		return nil
 	})
-	sc.Step(`^whisper was run with the language "([^"]+)" and the model "([^"]+)"$`, func(lang, size string) error {
+	step(sc, `^whisper was run with the language "([^"]+)" and the model "([^"]+)"$`, func(lang, size string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -309,7 +309,7 @@ func initTranscriptionSettings(sc *godog.ScenarioContext, world func() (*transcr
 }
 
 func initTranscriptionModel(sc *godog.ScenarioContext, world func() (*transcriptionWorld, error)) {
-	sc.Step(`^the transcription is refused as model missing, with its size and its source$`, func() error {
+	step(sc, `^the transcription is refused as model missing, with its size and its source$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -324,14 +324,14 @@ func initTranscriptionModel(sc *godog.ScenarioContext, world func() (*transcript
 		}
 		return nil
 	})
-	sc.Step(`^nothing was downloaded$`, func() error {
+	step(sc, `^nothing was downloaded$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
 		return w.nothingDownloaded()
 	})
-	sc.Step(`^no whisper process was started$`, func() error {
+	step(sc, `^no whisper process was started$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -345,7 +345,7 @@ func initTranscriptionModel(sc *godog.ScenarioContext, world func() (*transcript
 		}
 		return nil
 	})
-	sc.Step(`^the user accepts the download of the speech model "([^"]+)"$`, func(ctx context.Context, size string) error {
+	step(sc, `^the user accepts the download of the speech model "([^"]+)"$`, func(ctx context.Context, size string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -354,7 +354,7 @@ func initTranscriptionModel(sc *godog.ScenarioContext, world func() (*transcript
 		w.err = w.transcriber.Download(ctx, func(p int) { w.progress = append(w.progress, p) })
 		return nil
 	})
-	sc.Step(`^the download reported a progress rising up to 100 percent$`, func() error {
+	step(sc, `^the download reported a progress rising up to 100 percent$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -367,7 +367,7 @@ func initTranscriptionModel(sc *godog.ScenarioContext, world func() (*transcript
 		}
 		return nil
 	})
-	sc.Step(`^the downloaded model matches its pinned SHA-256$`, func() error {
+	step(sc, `^the downloaded model matches its pinned SHA-256$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -381,7 +381,7 @@ func initTranscriptionModel(sc *godog.ScenarioContext, world func() (*transcript
 		}
 		return nil
 	})
-	sc.Step(`^transcribing "([^"]+)" returns a transcript$`, func(ctx context.Context, name string) error {
+	step(sc, `^transcribing "([^"]+)" returns a transcript$`, func(ctx context.Context, name string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -395,7 +395,7 @@ func initTranscriptionModel(sc *godog.ScenarioContext, world func() (*transcript
 }
 
 func initTranscriptionRefusals(sc *godog.ScenarioContext, world func() (*transcriptionWorld, error)) {
-	sc.Step(`^the runtime pins are empty$`, func() error {
+	step(sc, `^the runtime pins are empty$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -404,7 +404,7 @@ func initTranscriptionRefusals(sc *godog.ScenarioContext, world func() (*transcr
 		w.transcriber = w.build()
 		return nil
 	})
-	sc.Step(`^the whisper runtime does not match its pinned SHA-256$`, func() error {
+	step(sc, `^the whisper runtime does not match its pinned SHA-256$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -415,14 +415,14 @@ func initTranscriptionRefusals(sc *godog.ScenarioContext, world func() (*transcr
 		w.transcriber = w.build()
 		return nil
 	})
-	sc.Step(`^the file "([^"]+)" is not audio$`, func(name string) error {
+	step(sc, `^the file "([^"]+)" is not audio$`, func(name string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
 		return w.writeFile(name, "this is plain text, not audio")
 	})
-	sc.Step(`^the language "([^"]+)" is not supported by the model$`, func(lang string) error {
+	step(sc, `^the language "([^"]+)" is not supported by the model$`, func(lang string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -430,7 +430,7 @@ func initTranscriptionRefusals(sc *godog.ScenarioContext, world func() (*transcr
 		w.language = lang
 		return w.writeFile("memo.mp3", magic["MP3"]+"audio")
 	})
-	sc.Step(`^the transcription is refused as (unavailable|audio unreadable|language unsupported)$`, func(outcome string) error {
+	step(sc, `^the transcription is refused as (unavailable|audio unreadable|language unsupported)$`, func(outcome string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -445,21 +445,21 @@ func initTranscriptionRefusals(sc *godog.ScenarioContext, world func() (*transcr
 		}
 		return nil
 	})
-	sc.Step(`^no whisper process is left running$`, func() error {
+	step(sc, `^no whisper process is left running$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
 		return w.noneRunning("whisper-cli")
 	})
-	sc.Step(`^no decoder process is left running$`, func() error {
+	step(sc, `^no decoder process is left running$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
 		return w.noneRunning("ffmpeg")
 	})
-	sc.Step(`^whisper takes a long time on "([^"]+)"$`, func(name string) error {
+	step(sc, `^whisper takes a long time on "([^"]+)"$`, func(name string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -468,7 +468,7 @@ func initTranscriptionRefusals(sc *godog.ScenarioContext, world func() (*transcr
 		w.transcriber = w.build()
 		return w.writeFile(name, magic["MP3"]+"a long recording")
 	})
-	sc.Step(`^the transcription ends as cancelled$`, func() error {
+	step(sc, `^the transcription ends as cancelled$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err

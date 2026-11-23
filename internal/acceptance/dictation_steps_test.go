@@ -77,7 +77,7 @@ func dictationSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		return ctx, nil
 	})
 
-	sc.Step(`^the transcriber answers the segments:$`, func(table *godog.Table) error {
+	step(sc, `^the transcriber answers the segments:$`, func(table *godog.Table) error {
 		fake, err := sessionTranscriber(world())
 		if err != nil {
 			return err
@@ -100,13 +100,13 @@ func dictationSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		fake.Answer(t)
 		return nil
 	})
-	sc.Step(`^the user recorded a WebM recording$`, func() {
+	step(sc, `^the user recorded a WebM recording$`, func() {
 		d.recording = append([]byte(nil), webmRecording...)
 	})
-	sc.Step(`^the recording is empty$`, func() {
+	step(sc, `^the recording is empty$`, func() {
 		d.recording = nil
 	})
-	sc.Step(`^the recording lasts longer than the (\d+) minutes the settings allow$`, func(minutes int) error {
+	step(sc, `^the recording lasts longer than the (\d+) minutes the settings allow$`, func(minutes int) error {
 		fake, err := sessionTranscriber(world())
 		if err != nil {
 			return err
@@ -115,12 +115,12 @@ func dictationSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		fake.Fail(fmt.Errorf("decoded past the limit: %w", ports.ErrAudioTooLong))
 		return nil
 	})
-	sc.Step(`^the recording is larger than the (\d+) MB the settings allow per file$`, func(mb int) {
+	step(sc, `^the recording is larger than the (\d+) MB the settings allow per file$`, func(mb int) {
 		world().limits.MaxFileBytes = int64(mb) << 20
 		d.recording = append(append([]byte(nil), webmRecording...), bytes.Repeat([]byte{7}, mb<<20)...)
 	})
 
-	sc.Step(`^the user dictates the recording$`, func(ctx context.Context) error {
+	step(sc, `^the user dictates the recording$`, func(ctx context.Context) error {
 		svc, _, err := dictation(world())
 		if err != nil {
 			return err
@@ -128,7 +128,7 @@ func dictationSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		d.text, d.err = svc.Transcribe(ctx, d.recording)
 		return nil
 	})
-	sc.Step(`^the user dictates the recording and the interface cancels the call once it runs$`, func(ctx context.Context) error {
+	step(sc, `^the user dictates the recording and the interface cancels the call once it runs$`, func(ctx context.Context) error {
 		svc, fake, err := dictation(world())
 		if err != nil {
 			return err
@@ -157,7 +157,7 @@ func dictationSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 	})
 
-	sc.Step(`^the dictation answers "([^"]*)"$`, func(text string) error {
+	step(sc, `^the dictation answers "([^"]*)"$`, func(text string) error {
 		if d.err != nil {
 			return fmt.Errorf("the dictation failed: %w", d.err)
 		}
@@ -166,7 +166,7 @@ func dictationSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the dictation fails with the code "([^"]+)" and the parameters "([^"]*)"$`, func(code, params string) error {
+	step(sc, `^the dictation fails with the code "([^"]+)" and the parameters "([^"]*)"$`, func(code, params string) error {
 		c, ok := errcode.As(d.err)
 		if !ok || string(c.Code) != code {
 			return fmt.Errorf("the dictation answered %q with the error %w, want the code %s", d.text, d.err, code)
@@ -179,7 +179,7 @@ func dictationSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the transcriber was given the recording, within (\d+) minutes$`, func(minutes int) error {
+	step(sc, `^the transcriber was given the recording, within (\d+) minutes$`, func(minutes int) error {
 		fake, err := sessionTranscriber(world())
 		if err != nil {
 			return err
@@ -196,7 +196,7 @@ func dictationSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^nothing of the dictation is stored$`, func(ctx context.Context) error {
+	step(sc, `^nothing of the dictation is stored$`, func(ctx context.Context) error {
 		w := world()
 		blobs, err := w.blobs.List(ctx)
 		if err != nil {

@@ -80,7 +80,7 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 	})
 
 	// The user's settings.
-	sc.Step(`^the permission of "([^"]+)" is "([^"]+)" in the settings$`, func(pattern, level string) error {
+	step(sc, `^the permission of "([^"]+)" is "([^"]+)" in the settings$`, func(pattern, level string) error {
 		w, err := moduleWorld()
 		if err != nil {
 			return err
@@ -88,15 +88,15 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 		err = w.settings.SavePermissions([]wails.PermissionView{{Pattern: pattern, Level: level}})
 		return errors.Join(err, w.applyErr)
 	})
-	sc.Step(`^the user (?:enabled|enables) the web search module in the settings with the API key "([^"]+)"$`,
+	step(sc, `^the user (?:enabled|enables) the web search module in the settings with the API key "([^"]+)"$`,
 		func(ctx context.Context, key string) error {
 			return enableWebSearch(ctx, `{"api_key":`+quote(key)+`}`)
 		})
-	sc.Step(`^the user enabled the web search module in the settings without an API key$`,
+	step(sc, `^the user enabled the web search module in the settings without an API key$`,
 		func(ctx context.Context) error {
 			return enableWebSearch(ctx, `{}`)
 		})
-	sc.Step(`^the user never enabled the web search module$`, func() error {
+	step(sc, `^the user never enabled the web search module$`, func() error {
 		w, err := moduleWorld()
 		if err != nil {
 			return err
@@ -108,7 +108,7 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 	})
 
 	// The model.
-	sc.Step(`^the model searches the web for "([^"]+)" then answers "([^"]+)"$`, func(query, answer string) error {
+	step(sc, `^the model searches the web for "([^"]+)" then answers "([^"]+)"$`, func(query, answer string) error {
 		w, err := moduleWorld()
 		if err != nil {
 			return err
@@ -116,7 +116,7 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 		w.llm.Push(w.searchTurn(query), llmtest.Text(answer))
 		return nil
 	})
-	sc.Step(`^the model searches the web for "([^"]+)", then for "([^"]+)", then answers "([^"]+)"$`,
+	step(sc, `^the model searches the web for "([^"]+)", then for "([^"]+)", then answers "([^"]+)"$`,
 		func(first, second, answer string) error {
 			w, err := moduleWorld()
 			if err != nil {
@@ -125,7 +125,7 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 			w.llm.Push(w.searchTurn(first), w.searchTurn(second), llmtest.Text(answer))
 			return nil
 		})
-	sc.Step(`^the model only replies "([^"]+)"$`, func(text string) error {
+	step(sc, `^the model only replies "([^"]+)"$`, func(text string) error {
 		w, err := moduleWorld()
 		if err != nil {
 			return err
@@ -137,7 +137,7 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 	// Actions.
 	// "the user asks Kleia" is shared with the email scenarios: see
 	// initEmailTools.
-	sc.Step(`^the user already exchanged a message with Kleia$`, func(ctx context.Context) error {
+	step(sc, `^the user already exchanged a message with Kleia$`, func(ctx context.Context) error {
 		w, err := moduleWorld()
 		if err != nil {
 			return err
@@ -147,13 +147,13 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 	})
 
 	// Outcomes: what the model receives and is offered.
-	sc.Step(`^the model receives these search results, numbered in order:$`, func(table *godog.Table) error {
+	step(sc, `^the model receives these search results, numbered in order:$`, func(table *godog.Table) error {
 		return searchModule.expectSearchResults(table)
 	})
-	sc.Step(`^the model is told the search failed with "([^"]+)"$`, func(text string) error {
+	step(sc, `^the model is told the search failed with "([^"]+)"$`, func(text string) error {
 		return searchModule.expectSearchFailure(text)
 	})
-	sc.Step(`^the model was not offered the tool "([^"]+)"$`, func(name string) error {
+	step(sc, `^the model was not offered the tool "([^"]+)"$`, func(name string) error {
 		reqs := searchModule.llm.Requests()
 		if len(reqs) == 0 {
 			return errors.New("the model was never called")
@@ -165,7 +165,7 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the model is offered the tool "([^"]+)" on the user's next message$`, func(ctx context.Context, name string) error {
+	step(sc, `^the model is offered the tool "([^"]+)" on the user's next message$`, func(ctx context.Context, name string) error {
 		w := searchModule
 		w.llm.Push(llmtest.Text("Ready."))
 		if err := w.send(ctx, "And now?"); err != nil {
@@ -182,13 +182,13 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 	})
 
 	// Outcomes: contamination and confirmation.
-	sc.Step(`^the conversation is tainted$`, func() error {
+	step(sc, `^the conversation is tainted$`, func() error {
 		if !searchModule.conv.Contaminated {
 			return errors.New("the conversation is not tainted")
 		}
 		return nil
 	})
-	sc.Step(`^the first search ran without asking the user$`, func() error {
+	step(sc, `^the first search ran without asking the user$`, func() error {
 		if n := len(searchModule.searches()); n < 2 {
 			return fmt.Errorf("%d search(es) ran, want two", n)
 		}
@@ -201,7 +201,7 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the second search asked the user because the conversation is tainted, offering only the scope "([^"]+)"$`,
+	step(sc, `^the second search asked the user because the conversation is tainted, offering only the scope "([^"]+)"$`,
 		func(word string) error {
 			reqs := searchModule.approver.Requests()
 			if len(reqs) != 1 {
@@ -221,7 +221,7 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 		})
 
 	// Outcomes: the interface and the settings.
-	sc.Step(`^the interface shows the search as failed with the error code "([^"]+)"$`, func(code string) error {
+	step(sc, `^the interface shows the search as failed with the error code "([^"]+)"$`, func(code string) error {
 		for _, e := range searchModule.recorded() {
 			if e.Kind != "tool_call_finished" || e.ToolCall == nil || e.ToolCall.Name != webSearchToolName {
 				continue
@@ -234,7 +234,7 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 		}
 		return fmt.Errorf("no tool block finished for %s", webSearchToolName)
 	})
-	sc.Step(`^the settings list the module "([^"]+)" as (enabled|disabled), its secret field "([^"]+)" kept in the keychain under "([^"]+)"$`,
+	step(sc, `^the settings list the module "([^"]+)" as (enabled|disabled), its secret field "([^"]+)" kept in the keychain under "([^"]+)"$`,
 		func(ctx context.Context, id, state, field, ref string) error {
 			w := searchModule
 			for _, v := range w.settings.Modules(ctx) {

@@ -294,33 +294,33 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		return a.models
 	}
 
-	sc.Step(`^the speech model is installed$`, func() {
+	step(sc, `^the speech model is installed$`, func() {
 		w := world()
 		a = &audioWorld{fake: &transcribertest.Fake{}}
 		w.wire = append(w.wire, func(d *session.Deps) { d.Transcriber = a.fake })
 		w.listen = append(w.listen, a.listen)
 	})
-	sc.Step(`^the speech model is missing: "([^"]+)", of (\d+) bytes, from "([^"]+)"$`, func(size string, total int64, source string) {
+	step(sc, `^the speech model is missing: "([^"]+)", of (\d+) bytes, from "([^"]+)"$`, func(size string, total int64, source string) {
 		a.fake.MissModel(ports.ModelMissingError{ModelSize: size, Size: total, Source: source})
 	})
-	sc.Step(`^the transcription runtime is unavailable$`, func() {
+	step(sc, `^the transcription runtime is unavailable$`, func() {
 		a.fake.Fail(fmt.Errorf("no runtime for this target: %w", ports.ErrTranscriberUnavailable))
 	})
-	sc.Step(`^the transcriber cannot read the audio of the file$`, func() {
+	step(sc, `^the transcriber cannot read the audio of the file$`, func() {
 		a.fake.Fail(fmt.Errorf("decoder exited 1: %w", ports.ErrAudioUnreadable))
 	})
-	sc.Step(`^the transcription language is "([^"]+)", which the speech model does not support$`, func(lang string) {
+	step(sc, `^the transcription language is "([^"]+)", which the speech model does not support$`, func(lang string) {
 		world().transcription.Language = lang
 		a.fake.Fail(fmt.Errorf("whisper: %w", ports.ErrLanguageUnsupported))
 	})
-	sc.Step(`^the transcriber finds the audio longer than the limit it is given$`, func() {
+	step(sc, `^the transcriber finds the audio longer than the limit it is given$`, func() {
 		a.fake.Fail(fmt.Errorf("decoded past the limit: %w", ports.ErrAudioTooLong))
 	})
-	sc.Step(`^the transcriber takes a long time$`, func() {
+	step(sc, `^the transcriber takes a long time$`, func() {
 		a.block = make(chan struct{})
 		a.fake.Block = a.block
 	})
-	sc.Step(`^the transcriber answers (\d+) segments of speech$`, func(n int) {
+	step(sc, `^the transcriber answers (\d+) segments of speech$`, func(n int) {
 		t := ports.Transcript{Language: "en", Duration: time.Duration(n) * 5 * time.Second, Decoder: "ffmpeg-downloaded"}
 		for i := range n {
 			start := time.Duration(i) * 5 * time.Second
@@ -330,31 +330,31 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		a.fake.Answer(t)
 	})
-	sc.Step(`^the attachment settings allow (\d+) minutes of audio$`, func(minutes int) {
+	step(sc, `^the attachment settings allow (\d+) minutes of audio$`, func(minutes int) {
 		world().limits.MaxAudioDuration = time.Duration(minutes) * time.Minute
 	})
 
 	// Transcribing, as the composer does once a file is attached.
-	sc.Step(`^the composer starts the transcription of "([^"]+)"$`, func(ctx context.Context, name string) error {
+	step(sc, `^the composer starts the transcription of "([^"]+)"$`, func(ctx context.Context, name string) error {
 		return a.transcribe(ctx, world(), name, nil)
 	})
-	sc.Step(`^the composer starts the transcription of "([^"]+)" and the user cancels it once it runs$`, func(ctx context.Context, name string) error {
+	step(sc, `^the composer starts the transcription of "([^"]+)" and the user cancels it once it runs$`, func(ctx context.Context, name string) error {
 		w := world()
 		return a.transcribe(ctx, w, name, func() error {
 			w.chat.CancelTranscription(w.registered[name].ID, name)
 			return nil
 		})
 	})
-	sc.Step(`^the composer starts the transcription of "([^"]+)" and the user removes it from the composer once it runs$`, func(ctx context.Context, name string) error {
+	step(sc, `^the composer starts the transcription of "([^"]+)" and the user removes it from the composer once it runs$`, func(ctx context.Context, name string) error {
 		w := world()
 		return a.transcribe(ctx, w, name, func() error {
 			return w.chat.RemoveAttachment(ctx, w.registered[name].ID, name)
 		})
 	})
-	sc.Step(`^"([^"]+)" was transcribed$`, func(ctx context.Context, name string) error {
+	step(sc, `^"([^"]+)" was transcribed$`, func(ctx context.Context, name string) error {
 		return a.transcribed(ctx, world(), name)
 	})
-	sc.Step(`^"([^"]+)" was transcribed and the user sent "([^"]*)" with it$`, func(ctx context.Context, name, text string) error {
+	step(sc, `^"([^"]+)" was transcribed and the user sent "([^"]*)" with it$`, func(ctx context.Context, name, text string) error {
 		w := world()
 		if err := a.transcribed(ctx, w, name); err != nil {
 			return err
@@ -364,7 +364,7 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return w.sendErr
 	})
-	sc.Step(`^the user registers "([^"]+)" again and the composer starts its transcription$`, func(ctx context.Context, name string) error {
+	step(sc, `^the user registers "([^"]+)" again and the composer starts its transcription$`, func(ctx context.Context, name string) error {
 		w := world()
 		if err := w.registerPaths(ctx, name); err != nil {
 			return err
@@ -376,7 +376,7 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 	})
 
 	// What the interface is told.
-	sc.Step(`^the interface is told the transcription of "([^"]+)" ran at (.+), then is done, lasting (\d+) seconds$`, func(name, steps string, seconds int) error {
+	step(sc, `^the interface is told the transcription of "([^"]+)" ran at (.+), then is done, lasting (\d+) seconds$`, func(name, steps string, seconds int) error {
 		events := a.of(name, 0)
 		var running []int
 		for _, p := range events {
@@ -396,32 +396,32 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the interface is told the transcription of "([^"]+)" is done, lasting (\d+) seconds$`, func(name string, seconds int) error {
+	step(sc, `^the interface is told the transcription of "([^"]+)" is done, lasting (\d+) seconds$`, func(name string, seconds int) error {
 		end, ok := a.end(name)
 		if !ok || end.State != "done" || end.DurationSeconds != float64(seconds) {
 			return fmt.Errorf("end %+v (error %+v), want done lasting %d seconds", end, end.Error, seconds)
 		}
 		return nil
 	})
-	sc.Step(`^the interface is told the transcription of "([^"]+)" was cancelled$`, func(name string) error {
+	step(sc, `^the interface is told the transcription of "([^"]+)" was cancelled$`, func(name string) error {
 		if end, ok := a.end(name); !ok || end.State != "cancelled" {
 			return fmt.Errorf("end %+v (error %+v), want cancelled", end, end.Error)
 		}
 		return nil
 	})
-	sc.Step(`^the interface is told the transcription of "([^"]+)" failed with the code "([^"]+)" and the parameters:$`, func(name, code string, table *godog.Table) error {
+	step(sc, `^the interface is told the transcription of "([^"]+)" failed with the code "([^"]+)" and the parameters:$`, func(name, code string, table *godog.Table) error {
 		want := map[string]string{}
 		for _, row := range table.Rows {
 			want[row.Cells[0].Value] = row.Cells[1].Value
 		}
 		return a.failedWith(name, code, want)
 	})
-	sc.Step(`^the interface is told the transcription of "([^"]+)" failed with the code "([^"]+)" and the parameters "([^"]*)"$`, func(name, code, params string) error {
+	step(sc, `^the interface is told the transcription of "([^"]+)" failed with the code "([^"]+)" and the parameters "([^"]*)"$`, func(name, code, params string) error {
 		return a.failedWith(name, code, parameters(params))
 	})
 
 	// What the transcriber was asked.
-	sc.Step(`^the transcriber was given the bytes of "([^"]+)", within (\d+) minutes$`, func(name string, minutes int) error {
+	step(sc, `^the transcriber was given the bytes of "([^"]+)", within (\d+) minutes$`, func(name string, minutes int) error {
 		reqs := a.fake.Requests()
 		if len(reqs) == 0 {
 			return errors.New("the transcriber was asked nothing")
@@ -435,7 +435,7 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the transcriber was asked (\d+) times?$`, func(n int) error {
+	step(sc, `^the transcriber was asked (\d+) times?$`, func(n int) error {
 		if got := len(a.fake.Requests()); got != n {
 			return fmt.Errorf("the transcriber was asked %d times, want %d", got, n)
 		}
@@ -443,7 +443,7 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 	})
 
 	// The stored transcript.
-	sc.Step(`^the transcript of "([^"]+)" and the blob of "([^"]+)" were stored 2 hours ago$`, func(ctx context.Context, name, original string) error {
+	step(sc, `^the transcript of "([^"]+)" and the blob of "([^"]+)" were stored 2 hours ago$`, func(ctx context.Context, name, original string) error {
 		w := world()
 		id, err := transcriptID(ctx, w, name)
 		if err != nil {
@@ -457,7 +457,7 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the transcript of "([^"]+)" is still stored$`, func(ctx context.Context, name string) error {
+	step(sc, `^the transcript of "([^"]+)" is still stored$`, func(ctx context.Context, name string) error {
 		w := world()
 		id, err := transcriptID(ctx, w, name)
 		if err != nil {
@@ -472,7 +472,7 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^only the blob of "([^"]+)" is stored$`, func(ctx context.Context, name string) error {
+	step(sc, `^only the blob of "([^"]+)" is stored$`, func(ctx context.Context, name string) error {
 		w := world()
 		blobs, err := w.blobs.List(ctx)
 		if err != nil {
@@ -483,7 +483,7 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the attachment "([^"]+)" of the conversation lasts (\d+) seconds$`, func(name string, seconds int) error {
+	step(sc, `^the attachment "([^"]+)" of the conversation lasts (\d+) seconds$`, func(name string, seconds int) error {
 		att, err := world().openedAttachment(name)
 		if err != nil {
 			return err
@@ -493,7 +493,7 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the interface shows the transcript of "([^"]+)" of the conversation, lasting (\d+) seconds, with the segments:$`, func(ctx context.Context, name string, seconds int, table *godog.Table) error {
+	step(sc, `^the interface shows the transcript of "([^"]+)" of the conversation, lasting (\d+) seconds, with the segments:$`, func(ctx context.Context, name string, seconds int, table *godog.Table) error {
 		w := world()
 		att, err := w.openedAttachment(name)
 		if err != nil {
@@ -522,29 +522,29 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the model reads in the earlier message "([^"]+)", then the transcript of "([^"]+)"$`, func(text, name string) error {
+	step(sc, `^the model reads in the earlier message "([^"]+)", then the transcript of "([^"]+)"$`, func(text, name string) error {
 		return world().readsEarlier(text, transcriptBlock(name, transcribertest.DefaultTranscript))
 	})
 
 	// The speech model.
-	sc.Step(`^the interface asks what the speech model needs$`, func() error {
+	step(sc, `^the interface asks what the speech model needs$`, func() error {
 		a.need = nil
 		return wire(speech().Missing(), &a.need)
 	})
-	sc.Step(`^it is offered the speech model "([^"]+)", of (\d+) bytes, from "([^"]+)"$`, func(size string, total int64, source string) error {
+	step(sc, `^it is offered the speech model "([^"]+)", of (\d+) bytes, from "([^"]+)"$`, func(size string, total int64, source string) error {
 		want := speechNeed{ModelSize: size, Size: total, Source: source}
 		if a.need == nil || *a.need != want {
 			return fmt.Errorf("offered %+v, want %+v", a.need, want)
 		}
 		return nil
 	})
-	sc.Step(`^the speech model was downloaded (\d+) times?$`, func(n int) error {
+	step(sc, `^the speech model was downloaded (\d+) times?$`, func(n int) error {
 		if got := a.fake.Downloads(); got != n {
 			return fmt.Errorf("the speech model was downloaded %d times, want %d", got, n)
 		}
 		return nil
 	})
-	sc.Step(`^the user downloads the speech model$`, func(ctx context.Context) error {
+	step(sc, `^the user downloads the speech model$`, func(ctx context.Context) error {
 		if err := speech().Download(ctx); err != nil {
 			return err
 		}
@@ -561,7 +561,7 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return errors.New("the download of the speech model did not end")
 	})
-	sc.Step(`^the interface is told the speech model download ran at (.+), then is done$`, func(steps string) error {
+	step(sc, `^the interface is told the speech model download ran at (.+), then is done$`, func(steps string) error {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		var running []int
@@ -578,7 +578,7 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^the interface is told the speech model needs nothing more$`, func() error {
+	step(sc, `^the interface is told the speech model needs nothing more$`, func() error {
 		var need *speechNeed
 		if err := wire(speech().Missing(), &need); err != nil {
 			return err
@@ -593,10 +593,10 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 // audioSettingSteps are the steps of the duration limit setting, on the
 // attachments world.
 func audioSettingSteps(sc *godog.ScenarioContext, world func() *attachWorld) {
-	sc.Step(`^the settings file sets the duration limit of audio and video to (\d+) minutes$`, func(minutes int) error {
+	step(sc, `^the settings file sets the duration limit of audio and video to (\d+) minutes$`, func(minutes int) error {
 		return world().parseSettings(fmt.Sprintf("version: 1\nattachments:\n  max_audio_minutes: %d\n", minutes))
 	})
-	sc.Step(`^the duration limit of audio and video is (\d+) minutes$`, func(minutes int) error {
+	step(sc, `^the duration limit of audio and video is (\d+) minutes$`, func(minutes int) error {
 		if got, want := world().limits.MaxAudioDuration, time.Duration(minutes)*time.Minute; got != want {
 			return fmt.Errorf("duration limit %s, want %s", got, want)
 		}

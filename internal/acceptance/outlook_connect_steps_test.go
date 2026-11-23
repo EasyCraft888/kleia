@@ -34,11 +34,11 @@ func initConnectOutlook(sc *godog.ScenarioContext, world func() *accountsWorld) 
 	}
 
 	// Actions, and the same actions as scenery.
-	sc.Step(`^the user signs in, from the settings, the Outlook account "([^"]+)" with the client "([^"]+)"$`, func(id, client string) {
+	step(sc, `^the user signs in, from the settings, the Outlook account "([^"]+)" with the client "([^"]+)"$`, func(id, client string) {
 		world().signInOutlook(id, client)
 	})
-	sc.Step(`^the user signed in, from the settings, the Outlook account "([^"]+)" with the client "([^"]+)"$`, signedIn)
-	sc.Step(`^the user signed in and saved, from the settings, the Outlook account "([^"]+)" with the client "([^"]+)"$`,
+	step(sc, `^the user signed in, from the settings, the Outlook account "([^"]+)" with the client "([^"]+)"$`, signedIn)
+	step(sc, `^the user signed in and saved, from the settings, the Outlook account "([^"]+)" with the client "([^"]+)"$`,
 		func(id, client string) error {
 			if err := signedIn(id, client); err != nil {
 				return err
@@ -54,20 +54,20 @@ func initConnectOutlook(sc *godog.ScenarioContext, world func() *accountsWorld) 
 			}
 			return nil
 		})
-	sc.Step(`^the user saves the Outlook account "([^"]+)" with the client "([^"]+)" and the address "([^"]+)"$`,
+	step(sc, `^the user saves the Outlook account "([^"]+)" with the client "([^"]+)" and the address "([^"]+)"$`,
 		func(id, client, address string) { world().saveOutlook(id, client, address) })
 
 	// The form.
-	sc.Step(`^the Outlook account form asks for the client ID and the tenant, "([^"]+)" by default, and has no client secret field$`,
+	step(sc, `^the Outlook account form asks for the client ID and the tenant, "([^"]+)" by default, and has no client secret field$`,
 		func(tenant string) error { return world().expectOutlookForm(tenant) })
 
 	// The configuration file and the keychain.
-	sc.Step(`^the configuration file gives the Outlook account "([^"]+)" the client "([^"]+)" and the address "([^"]+)", and no secret$`,
+	step(sc, `^the configuration file gives the Outlook account "([^"]+)" the client "([^"]+)" and the address "([^"]+)", and no secret$`,
 		func(id, client, address string) error { return world().expectOutlookAccount(id, client, address) })
-	sc.Step(`^the system keychain (?:still )?holds Microsoft's refresh token for "([^"]+)" under "([^"]+)"$`, func(user, ref string) error {
+	step(sc, `^the system keychain (?:still )?holds Microsoft's refresh token for "([^"]+)" under "([^"]+)"$`, func(user, ref string) error {
 		return world().expectMicrosoftRefresh(user, ref)
 	})
-	sc.Step(`^the system keychain holds Microsoft's refresh token for "([^"]+)" under "([^"]+)", and nothing else under "([^"]+)"$`,
+	step(sc, `^the system keychain holds Microsoft's refresh token for "([^"]+)" under "([^"]+)", and nothing else under "([^"]+)"$`,
 		func(user, ref, prefix string) error {
 			w := world()
 			if err := w.expectMicrosoftRefresh(user, ref); err != nil {
