@@ -228,9 +228,15 @@ func initAskUser(sc *godog.ScenarioContext) {
 		w.cancel()
 		return w.wait()
 	})
+	// The question is withdrawn as the agent stops, possibly just after it
+	// reports the end of its run.
 	step(sc, `^no question is pending any more$`, func() error {
-		if p := w.questions.Pending("c1"); len(p) != 0 {
-			return fmt.Errorf("pending %+v", p)
+		deadline := time.Now().Add(settleLimit)
+		for p := w.questions.Pending("c1"); len(p) != 0; p = w.questions.Pending("c1") {
+			if time.Now().After(deadline) {
+				return fmt.Errorf("pending %+v", p)
+			}
+			time.Sleep(time.Millisecond)
 		}
 		return nil
 	})
