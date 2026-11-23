@@ -2,6 +2,7 @@ package wails_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"path/filepath"
@@ -64,6 +65,44 @@ func TestLockServiceDelegatesToTheLock(t *testing.T) {
 	err = svc.Unlock(ctx, creds)
 	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.Internal {
 		t.Errorf("an uncoded failure: %v", err)
+	}
+}
+
+func TestLockServiceEnrollsTOTP(t *testing.T) {
+	ctx := context.Background()
+	l := locktest.New()
+	l.Set(ports.LockState{Decision: ports.LockUnlocked})
+	l.SetEnrollment(ports.TOTPEnrollment{Secret: "SECRET", URI: "otpauth://totp/Kleia?secret=SECRET"})
+	l.SetRecoveryCodes([]string{"AAAAA-AAAAA"})
+	svc := wails.NewLockService(l, yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml")))
+	creds := wails.LockCredentialsView{Passphrase: "correct horse battery"}
+	e, err := svc.BeginTOTP(ctx, creds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := json.Marshal(e); string(raw) != `{"secret":"SECRET","uri":"otpauth://totp/Kleia?secret=SECRET"}` {
+		t.Errorf("enrollment %s", raw)
+	}
+	codes, err := svc.ConfirmTOTP(ctx, "123456")
+	if err != nil || len(codes) != 1 || codes[0] != "AAAAA-AAAAA" {
+		t.Fatalf("confirm: %v %v", codes, err)
+	}
+	if got := svc.State().Factor; got != "totp" {
+		t.Errorf("factor %s", got)
+	}
+	if err := svc.ClearFactor(ctx, creds); err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.ConfirmTOTP(ctx, "123456")
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.LockNotEnrolled {
+		t.Errorf("confirm with nothing pending: %v", err)
+	}
+	l.Fail(locktest.MethodBeginTOTP, errors.New("go error text"))
+	if _, err := svc.BeginTOTP(ctx, creds); err == nil {
+		t.Error("begin: no error")
+	}
+	if err := svc.ClearFactor(ctx, creds); err == nil {
+		t.Error("clear with no factor: no error")
 	}
 }
 

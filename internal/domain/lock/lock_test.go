@@ -266,15 +266,16 @@ func TestDisableWritesTheDeclineFirst(t *testing.T) {
 	wantCode(t, f.l.Disable(ctx, creds(pass)), errcode.LockNotEnabled)
 	_ = f.l.SetPassphrase(ctx, pass)
 	_ = f.l.Unlock(ctx, creds(pass))
-	_ = f.k.Put(ctx, ports.LockFactorRef, "{}")
+	_ = f.k.Put(ctx, ports.LockFactorRef, `{"method":"totp","recovery":["`+
+		hashRecovery("AAAAA-AAAAA")+`","`+hashRecovery("BBBBB-BBBBB")+`","`+hashRecovery("CCCCC-CCCCC")+`"]}`)
 	f.saveErr = errors.New("disk full")
-	wantCode(t, f.l.Disable(ctx, creds(pass)), errcode.SettingsInvalid)
+	wantCode(t, f.l.Disable(ctx, recovery(pass, "AAAAA-AAAAA")), errcode.SettingsInvalid)
 	if _, err := f.k.Get(ctx, ports.LockFactorRef); err != nil {
 		t.Fatalf("a secret was deleted before the decline was saved: %v", err)
 	}
 	f.saveErr = nil
 	f.l.deps.Keychain = failingDelete{f.k, ports.LockAttemptsRef}
-	wantCode(t, f.l.Disable(ctx, creds(pass)), errcode.SettingsKeychainUnavailable)
+	wantCode(t, f.l.Disable(ctx, recovery(pass, "BBBBB-BBBBB")), errcode.SettingsKeychainUnavailable)
 	if f.decision() != ports.LockOpen {
 		t.Fatalf("the verifier is gone, the decision is %s", f.decision())
 	}
@@ -307,27 +308,14 @@ func TestLockNowCancelsTheTurn(t *testing.T) {
 	}
 }
 
-func TestNoFactorYet(t *testing.T) {
+func TestNoPlatformFactorYet(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	_, err := f.l.BeginTOTP(ctx, creds(pass))
-	wantCode(t, err, errcode.LockNotEnabled)
+	wantCode(t, f.l.BeginPlatform(ctx, creds(pass)), errcode.LockNotEnabled)
 	_ = f.l.SetPassphrase(ctx, pass)
 	wantCode(t, f.l.BeginPlatform(ctx, creds(pass)), errcode.LockLocked)
-	_, err = f.l.ConfirmTOTP(ctx, "123456")
-	wantCode(t, err, errcode.LockLocked)
-	wantCode(t, f.l.ClearFactor(ctx, creds(pass)), errcode.LockLocked)
 	_ = f.l.Unlock(ctx, creds(pass))
-	_, err = f.l.BeginTOTP(ctx, creds(pass))
-	wantCode(t, err, errcode.LockFactorUnavailable)
 	wantCode(t, f.l.BeginPlatform(ctx, creds(pass)), errcode.LockFactorUnavailable)
-	_, err = f.l.ConfirmPlatform(ctx, "unlock")
+	_, err := f.l.ConfirmPlatform(ctx, "unlock")
 	wantCode(t, err, errcode.LockFactorUnavailable)
-	_, err = f.l.ConfirmTOTP(ctx, "123456")
-	if method := wantParams(t, err, errcode.LockNotEnrolled)["method"]; method != "totp" {
-		t.Fatalf("method %s", method)
-	}
-	if method := wantParams(t, f.l.ClearFactor(ctx, creds(pass)), errcode.LockNotEnrolled)["method"]; method != "none" {
-		t.Fatalf("method %s", method)
-	}
 }

@@ -99,3 +99,34 @@ func (s *LockService) ChangePassphrase(ctx context.Context, current LockCredenti
 func (s *LockService) Disable(ctx context.Context, current LockCredentialsView) error {
 	return fail(s.lock.Disable(ctx, current.credentials()))
 }
+
+// TOTPEnrollmentView is a TOTP secret waiting for its first code: the
+// secret to type by hand and its otpauth:// URI for a QR code.
+type TOTPEnrollmentView struct {
+	Secret string `json:"secret"`
+	URI    string `json:"uri"`
+}
+
+// BeginTOTP checks the credentials and starts a TOTP enrollment.
+func (s *LockService) BeginTOTP(ctx context.Context, current LockCredentialsView) (TOTPEnrollmentView, error) {
+	e, err := s.lock.BeginTOTP(ctx, current.credentials())
+	if err != nil {
+		return TOTPEnrollmentView{}, fail(err)
+	}
+	return TOTPEnrollmentView{Secret: e.Secret, URI: e.URI}, nil
+}
+
+// ConfirmTOTP enrolls the pending secret with its first code and returns
+// the recovery codes, shown once.
+func (s *LockService) ConfirmTOTP(ctx context.Context, code string) ([]string, error) {
+	codes, err := s.lock.ConfirmTOTP(ctx, code)
+	if err != nil {
+		return nil, fail(err)
+	}
+	return codes, nil
+}
+
+// ClearFactor checks the credentials and removes the second factor.
+func (s *LockService) ClearFactor(ctx context.Context, current LockCredentialsView) error {
+	return fail(s.lock.ClearFactor(ctx, current.credentials()))
+}

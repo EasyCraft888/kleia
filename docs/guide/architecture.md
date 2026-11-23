@@ -1473,21 +1473,54 @@ settings hold only the decline. No tool is registered for the lock.
   changes are serialized. `Declined` and `SaveDeclined` read and write
   `ports.Settings.Lock.Declined` (`lock: {declined: true}` in
   `config.yaml`).
-- `Unlock`, `ChangePassphrase` and `Disable` check the backoff of
-  `lock/attempts` (`<failures>:<not_before_unix_ms>`), then the passphrase
-  (Argon2id, parameters read back from the PHC string, constant-time
-  compare); a failure is recorded before `lock.passphrase_wrong` is
-  returned, a success deletes the record. A keychain error is
-  `settings.keychain_unavailable`. Factors come with E21-3 and E21-4: until
-  then `Begin*` and `ConfirmPlatform` answer `lock.factor_unavailable`.
+- One private `checkCredentials` is the credential check of `Unlock`,
+  `ChangePassphrase`, `Disable`, `ClearFactor` and `BeginTOTP`: the backoff
+  of `lock/attempts` (`<failures>:<not_before_unix_ms>`), then the
+  passphrase (Argon2id, parameters read back from the PHC string,
+  constant-time compare), then the enrolled factor. A failure is recorded
+  before `lock.passphrase_wrong` or `lock.factor_wrong` is returned, a
+  success deletes the record. A keychain error is
+  `settings.keychain_unavailable`. The platform factor comes with E21-4:
+  until then `BeginPlatform` and `ConfirmPlatform` answer
+  `lock.factor_unavailable`.
 - `SetCanceller(session.Manager.CancelAll)` is wired by `cmd/assistant`:
   `LockNow` locks, then cancels every running turn.
 
+### TOTP and the recovery codes
+
+The TOTP factor (E21-3) is in `internal/domain/lock`, on the standard
+library alone:
+
+- `totp.go`: RFC 6238 with HMAC-SHA1, 6 digits, 30 s steps, one step of
+  skew either way, a 20-byte secret from `Deps.Rand` in unpadded base32, the
+  URI `otpauth://totp/Kleia?secret=…&issuer=Kleia&algorithm=SHA1&digits=6&period=30`.
+  The clock is `Deps.Now`. The last step accepted is held in memory (lost
+  on restart) and a code of that step or an older one is refused.
+- `recovery.go`: ten codes of ten Crockford base32 characters, shown
+  `XXXXX-XXXXX`; typed input is normalized (uppercase, no dash nor space,
+  `O` → `0`, `I`/`L` → `1`) and its SHA-256 compared in constant time with
+  every stored hash.
+- `factor.go`: the `lock/factor` record
+  `{"method":"totp","secret":"<base32>","recovery":["<hex sha256>",…]}`,
+  written in one put at each change. `BeginTOTP` checks the credentials and
+  holds the new secret pending, in memory; `ConfirmTOTP(code)` writes the
+  record in place of the previous one and returns the ten codes, once;
+  `ClearFactor` deletes it. A recovery code is removed from the record
+  before the check succeeds; a failed rewrite refuses the check. A record
+  that does not parse accepts no answer (fail closed). The pending
+  enrollment is dropped by `LockNow`, a restart, a new `BeginTOTP`,
+  `ClearFactor`, `Disable`, `ChangePassphrase` and a successful
+  `ConfirmTOTP`; a wrong code at `ConfirmTOTP` keeps it.
+- `State().Factor` is the method of the record last read or written:
+  `lock.New` reads it at launch when a verifier is there.
+
 `wails.LockService` (`State`, `Language`, `Decline`, `SetPassphrase`,
-`Unlock`, `LockNow`, `ChangePassphrase`, `Disable`) is the only bound
-service that answers while locked; `State` returns
-`LockStateView{decision, factor, platform}` and `Language` the same override
-as `PreferencesService.Language`, for the unlock screen.
+`Unlock`, `LockNow`, `ChangePassphrase`, `Disable`, `BeginTOTP`,
+`ConfirmTOTP`, `ClearFactor`) is the only bound service that answers while
+locked; `State` returns `LockStateView{decision, factor, platform}`,
+`BeginTOTP` returns `TOTPEnrollmentView{secret, uri}`, `ConfirmTOTP` the
+recovery codes, and `Language` the same override as
+`PreferencesService.Language`, for the unlock screen.
 
 `wails.Services.Bound()` gates every other service with `wails.LockGate`:
 each embeds `gated`, and each of its exported methods starts with

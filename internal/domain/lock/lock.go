@@ -61,6 +61,13 @@ type Lock struct {
 	op     sync.Mutex
 	phase  atomic.Int32
 	cancel atomic.Pointer[func()]
+	// factorNow is the factor last read from or written to lock/factor.
+	factorNow atomic.Pointer[ports.LockFactor]
+	// pending is the enrollment begun and not confirmed; guarded by op.
+	pending *pending
+	// lastStep is the last TOTP step accepted, in memory only, so that a
+	// code is never accepted twice; guarded by op.
+	lastStep int64
 }
 
 // New reads the keychain once and returns the lock: locked when a verifier
@@ -84,11 +91,17 @@ func newLock(deps Deps, params argonParams) *Lock {
 		deps.SaveDeclined = func(bool) error { return nil }
 	}
 	l := &Lock{deps: deps, params: params}
-	_, err := deps.Keychain.Get(context.Background(), ports.LockPassphraseRef)
+	l.setFactor(ports.LockFactorNone)
+	ctx := context.Background()
+	_, err := deps.Keychain.Get(ctx, ports.LockPassphraseRef)
 	if errors.Is(err, ports.ErrSecretNotFound) {
 		l.phase.Store(phaseNone)
-	} else {
-		l.phase.Store(phaseLocked)
+		return l
+	}
+	l.phase.Store(phaseLocked)
+	if err == nil {
+		// The factor the unlock screen asks for; the check reads it again.
+		_, _ = l.readFactor(ctx)
 	}
 	return l
 }
@@ -98,10 +111,14 @@ func (l *Lock) SetCanceller(cancel func()) {
 	l.cancel.Store(&cancel)
 }
 
-// State returns the current state. No second factor nor platform
-// authenticator exists yet (E21-3, E21-4).
+// State returns the current state. No platform authenticator exists yet
+// (E21-4).
 func (l *Lock) State() ports.LockState {
-	return ports.LockState{Decision: l.decision(), Factor: ports.LockFactorNone, Platform: ports.PlatformNone}
+	factor := ports.LockFactorNone
+	if l.phase.Load() != phaseNone {
+		factor = *l.factorNow.Load()
+	}
+	return ports.LockState{Decision: l.decision(), Factor: factor, Platform: ports.PlatformNone}
 }
 
 func (l *Lock) decision() ports.LockDecision {
@@ -144,6 +161,7 @@ func (l *Lock) SetPassphrase(ctx context.Context, passphrase string) error {
 			return unavailable(err)
 		}
 	}
+	l.setFactor(ports.LockFactorNone)
 	if err := l.store(ctx, passphrase); err != nil {
 		return err
 	}
@@ -151,7 +169,8 @@ func (l *Lock) SetPassphrase(ctx context.Context, passphrase string) error {
 	return nil
 }
 
-// Unlock checks the passphrase of a locked lock; an unlocked one stays so.
+// Unlock checks the passphrase, then the factor, of a locked lock; an
+// unlocked one stays so.
 func (l *Lock) Unlock(ctx context.Context, creds ports.LockCredentials) error {
 	l.op.Lock()
 	defer l.op.Unlock()
@@ -161,14 +180,15 @@ func (l *Lock) Unlock(ctx context.Context, creds ports.LockCredentials) error {
 	case phaseUnlocked:
 		return nil
 	}
-	if err := l.check(ctx, creds.Passphrase); err != nil {
+	if err := l.checkCredentials(ctx, creds); err != nil {
 		return err
 	}
 	l.phase.Store(phaseUnlocked)
 	return nil
 }
 
-// LockNow locks, then cancels the turn in progress.
+// LockNow locks, drops a pending enrollment, then cancels the turn in
+// progress.
 func (l *Lock) LockNow(context.Context) error {
 	l.op.Lock()
 	if l.phase.Load() == phaseNone {
@@ -176,6 +196,7 @@ func (l *Lock) LockNow(context.Context) error {
 		return refuse(errcode.LockNotEnabled)
 	}
 	l.phase.Store(phaseLocked)
+	l.pending = nil
 	l.op.Unlock()
 	if cancel := l.cancel.Load(); cancel != nil && *cancel != nil {
 		(*cancel)()
@@ -190,10 +211,11 @@ func (l *Lock) ChangePassphrase(ctx context.Context, current ports.LockCredentia
 	if err := l.unlocked(); err != nil {
 		return err
 	}
+	l.pending = nil
 	if err := long(next); err != nil {
 		return err
 	}
-	if err := l.check(ctx, current.Passphrase); err != nil {
+	if err := l.checkCredentials(ctx, current); err != nil {
 		return err
 	}
 	return l.store(ctx, next)
@@ -208,7 +230,8 @@ func (l *Lock) Disable(ctx context.Context, current ports.LockCredentials) error
 	if err := l.unlocked(); err != nil {
 		return err
 	}
-	if err := l.check(ctx, current.Passphrase); err != nil {
+	l.pending = nil
+	if err := l.checkCredentials(ctx, current); err != nil {
 		return err
 	}
 	if err := l.saveDeclined(); err != nil {
@@ -218,24 +241,15 @@ func (l *Lock) Disable(ctx context.Context, current ports.LockCredentials) error
 		if err := l.deps.Keychain.Delete(ctx, ref); err != nil {
 			return unavailable(err)
 		}
+		if ref == ports.LockFactorRef {
+			l.setFactor(ports.LockFactorNone)
+			l.lastStep = 0
+		}
 		if ref == ports.LockPassphraseRef {
 			l.phase.Store(phaseNone)
 		}
 	}
 	return nil
-}
-
-// BeginTOTP is refused until TOTP exists (E21-3).
-func (l *Lock) BeginTOTP(context.Context, ports.LockCredentials) (ports.TOTPEnrollment, error) {
-	return ports.TOTPEnrollment{}, l.factor(ports.LockFactorTOTP)
-}
-
-// ConfirmTOTP has no pending enrollment to confirm (E21-3).
-func (l *Lock) ConfirmTOTP(context.Context, string) ([]string, error) {
-	if err := l.enabledUnlocked(); err != nil {
-		return nil, err
-	}
-	return nil, refuse(errcode.LockNotEnrolled, "method", string(ports.LockFactorTOTP))
 }
 
 // BeginPlatform is refused: no platform authenticator yet (E21-4).
@@ -246,14 +260,6 @@ func (l *Lock) BeginPlatform(context.Context, ports.LockCredentials) error {
 // ConfirmPlatform is refused: no platform authenticator yet (E21-4).
 func (l *Lock) ConfirmPlatform(context.Context, string) ([]string, error) {
 	return nil, l.factor(ports.LockFactorPlatform)
-}
-
-// ClearFactor has no factor to clear (E21-3).
-func (l *Lock) ClearFactor(context.Context, ports.LockCredentials) error {
-	if err := l.enabledUnlocked(); err != nil {
-		return err
-	}
-	return refuse(errcode.LockNotEnrolled, "method", string(ports.LockFactorNone))
 }
 
 // factor refuses the enrollment of a factor this build does not offer.
@@ -319,11 +325,13 @@ func (l *Lock) store(ctx context.Context, passphrase string) error {
 	return nil
 }
 
-// check is the credential check of Unlock, ChangePassphrase and Disable:
-// the backoff first, then the passphrase against the verifier. A failure is
+// checkCredentials is the one credential check of Unlock,
+// ChangePassphrase, Disable, ClearFactor and BeginTOTP: the backoff first,
+// then the passphrase against the verifier, then the enrolled factor (a
+// recovery code is consumed before the check succeeds). A failure is
 // recorded before it is returned; a success resets the attempts. The caller
 // holds op, so that the check and its record are one step.
-func (l *Lock) check(ctx context.Context, passphrase string) error {
+func (l *Lock) checkCredentials(ctx context.Context, creds ports.LockCredentials) error {
 	a, recorded, err := l.readAttempts(ctx)
 	if err != nil {
 		return err
@@ -341,11 +349,21 @@ func (l *Lock) check(ctx context.Context, passphrase string) error {
 		return unavailable(err)
 	}
 	// A malformed verifier is refused as a wrong passphrase.
-	if ok, _ := matches(verifier, passphrase); !ok {
+	if ok, _ := matches(verifier, creds.Passphrase); !ok {
 		if err := l.fail(ctx, a); err != nil {
 			return err
 		}
 		return refuse(errcode.LockPassphraseWrong)
+	}
+	wrong, err := l.checkFactor(ctx, creds.Factor)
+	if err != nil {
+		return err
+	}
+	if wrong {
+		if err := l.fail(ctx, a); err != nil {
+			return err
+		}
+		return refuse(errcode.LockFactorWrong)
 	}
 	if recorded {
 		if err := l.deps.Keychain.Delete(ctx, ports.LockAttemptsRef); err != nil {

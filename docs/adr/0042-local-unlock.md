@@ -103,11 +103,64 @@ E21 amend it in place; it is accepted in the epic's last commit.
   and its recovery codes are destroyed only at `Confirm*`; `LockNow` drops a
   pending enrollment.
 
+### TOTP
+
+- **RFC 6238 on the standard library** (`crypto/hmac`, `crypto/sha1`), no
+  dependency: HMAC-SHA1, **6 digits, 30 s steps, one step of clock skew
+  either way**. SHA-1 is what every authenticator app computes; HMAC does
+  not rely on its collision resistance. The RFC's Appendix B vectors are
+  the unit tests.
+- The secret is **20 bytes** from `crypto/rand`, given to the app in
+  unpadded base32 and as
+  `otpauth://totp/Kleia?secret=<secret>&issuer=Kleia&algorithm=SHA1&digits=6&period=30`:
+  no user nor host name in the label.
+- **A code is never accepted twice**: the last step accepted is held in
+  memory, and a code of that step or an older one is refused with
+  `lock.factor_wrong`. It is lost on restart, which costs more than a step.
+- The clock is injected (`lock.Deps.Now`).
+
+### Recovery codes
+
+- Ten codes of **ten Crockford base32 characters** (50 bits each), shown
+  `XXXXX-XXXXX`. Typed input is normalized: uppercase, dashes and spaces
+  removed, `O` read as `0`, `I` and `L` read as `1`.
+- Each is stored as the **lowercase hex SHA-256 of its normalized form**
+  (the ten characters, uppercase, no dash). A KDF would protect nothing
+  more: whoever reads the hashes reads the TOTP secret beside them. A typed
+  code is compared in constant time with every stored hash.
+- A recovery code satisfies **every factor check** (unlock, and the checks
+  of every credential change), whichever factor is enrolled. It is removed
+  by rewriting the record **before** the check succeeds; if the rewrite
+  fails, the check is refused with `settings.keychain_unavailable` (fail
+  closed). The list may become empty: the factor stays.
+- Re-enrolling issues ten new codes; regenerating them without
+  re-enrolling is not offered.
+
+### Changing the factor
+
+- `BeginTOTP` (and `BeginPlatform`) takes the passphrase **and the current
+  factor**, the first enrollment included: a passer-by at an unlocked
+  window cannot enroll their own phone and lock the owner out. A wrong
+  answer is `lock.factor_wrong` and counts in the backoff.
+- The new secret is held **pending in memory only**, until `ConfirmTOTP`
+  accepts one of its codes (one step of skew). A wrong code keeps it
+  pending; `ConfirmTOTP` with nothing pending fails with
+  `lock.not_enrolled{method: totp}`. The pending enrollment is dropped by
+  `LockNow`, a restart, a new `Begin*`, `ClearFactor`, `Disable`,
+  `ChangePassphrase` and a successful `ConfirmTOTP`.
+- The previous factor is destroyed only when `ConfirmTOTP` writes the new
+  record: an abandoned enrollment keeps it.
+- `ClearFactor` checks the passphrase and the current factor, then deletes
+  `lock/factor`; the passphrase stays.
+
 ### Credentials
 
 - **Unlock is one call** taking `LockCredentials{Passphrase, Factor}`: the
   passphrase, then the factor when one is enrolled. There is no half-unlocked
-  state.
+  state. A factor code never stands in for the passphrase.
+- **One check** (E21-3): the backoff, then the passphrase, then the factor
+  (a TOTP code, or a recovery code consumed on success), then the backoff
+  record. Unlock and every credential change go through it.
 - **Every credential change** (`ChangePassphrase`, `Disable`, `ClearFactor`,
   `BeginTOTP`, `BeginPlatform`, the first enrollment included) is made while
   unlocked and takes the same `LockCredentials`: the passphrase and the
@@ -151,7 +204,12 @@ approval or question ends with the turn's context.
   - `lock/passphrase`: the Argon2id verifier (PHC string);
   - `lock/factor`: one JSON record for the second factor, its kind, its
     secret (the TOTP seed, or the platform enrollment) and the hashes of the
-    unused recovery codes;
+    unused recovery codes:
+    `{"method":"totp","secret":"<base32>","recovery":["<hex sha256>",…]}`.
+    No record means no factor. Every enrollment, switch, use of a recovery
+    code and clear is one write of the whole record. A record that does not
+    parse accepts no factor answer (fail closed: the owner deletes it by
+    hand);
   - `lock/attempts`: the backoff counter.
 - The settings hold only the decline. A keychain failure is reported with
   `settings.keychain_unavailable`; **a keychain error at launch starts the
