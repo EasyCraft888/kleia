@@ -590,6 +590,9 @@ func TestSendCancelledAfterTheBodyIsWrittenIsOutcomeUnknown(t *testing.T) {
 	g := newGraph(t, func(_ http.ResponseWriter, r *http.Request) {
 		close(got)
 		<-r.Context().Done() // the request was read: no answer before the cancel
+		// Nor after: returning would let net/http write a 200 that the client
+		// can still read while it closes the connection on the cancel.
+		panic(http.ErrAbortHandler)
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
