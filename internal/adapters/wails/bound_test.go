@@ -172,3 +172,73 @@ func methodWithArgument(instance any) (boundMethod, bool) {
 	}
 	return boundMethod{}, false
 }
+
+// internalMethods are the methods Wails never binds.
+var internalMethods = []string{"ServiceName", "ServiceStartup", "ServiceShutdown", "ServeHTTP"}
+
+// TestEveryBoundMethodIsGated calls every exported method of every bound
+// service but the lock service, through Wails' bindings, with zero-value
+// arguments and the lock locked: each one must answer exactly lock.locked
+// (ADR 0042). A method without an error return cannot be refused, and
+// fails the test.
+func TestEveryBoundMethodIsGated(t *testing.T) {
+	var all wails.Services
+	v := reflect.ValueOf(&all).Elem()
+	for i := range v.NumField() {
+		v.Field(i).Set(reflect.New(v.Field(i).Type().Elem()))
+	}
+	all.Lock = wails.NewLockService(lockedFake(), nil)
+	b := bindings(t, all)
+	ctx, errType := reflect.TypeFor[context.Context](), reflect.TypeFor[error]()
+	checked := 0
+	for _, service := range all.Bound() {
+		instance := service.Instance()
+		if instance == any(all.Lock) {
+			continue
+		}
+		typ := reflect.TypeOf(instance)
+		for i := range typ.NumMethod() {
+			m := typ.Method(i)
+			if slices.Contains(internalMethods, m.Name) {
+				continue
+			}
+			if m.Type.NumOut() == 0 || m.Type.Out(m.Type.NumOut()-1) != errType {
+				t.Errorf("%T.%s has no error return: the gate cannot refuse it", instance, m.Name)
+				continue
+			}
+			var args []string
+			for in := 1; in < m.Type.NumIn(); in++ {
+				if in == 1 && m.Type.In(in) == ctx {
+					continue
+				}
+				zero, err := json.Marshal(reflect.Zero(m.Type.In(in)).Interface())
+				if err != nil {
+					t.Fatal(err)
+				}
+				args = append(args, string(zero))
+			}
+			if got := call(t, b, instance, m.Name, args...); !got.is(wails.ErrorPayload{Code: errcode.LockLocked}) {
+				t.Errorf("%T.%s: rejected with %s, want the cause {\"code\":\"lock.locked\"}", instance, m.Name, got.raw)
+			}
+			checked++
+		}
+	}
+	if checked < 100 {
+		t.Fatalf("%d methods checked: the services were not all bound", checked)
+	}
+}
+
+// TestTheLockServiceAnswersWhileLocked: the window reads the state of a
+// locked Kleia through the bindings, to show the unlock screen.
+func TestTheLockServiceAnswersWhileLocked(t *testing.T) {
+	svc := wails.NewLockService(lockedFake(), nil)
+	b := bindings(t, wails.Services{Lock: svc})
+	m := b.Get(&application.CallOptions{MethodName: fqn(svc, "State")})
+	got, err := m.Call(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := json.Marshal(got); string(data) != `{"decision":"locked","factor":"none","platform":"none"}` {
+		t.Fatalf("state %s", data)
+	}
+}

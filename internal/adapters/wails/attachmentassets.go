@@ -94,14 +94,22 @@ func extValue(name string) string {
 
 // AssetMiddleware routes AttachmentRoute to the attachment handler, and
 // everything else to the frontend assets (application.AssetOptions); nil
-// without attachments.
-func AssetMiddleware(attachments http.Handler) application.Middleware {
+// without attachments. While the gate is closed (Kleia locked), the route
+// answers not found (ADR 0042).
+func AssetMiddleware(attachments http.Handler, gate Gate) application.Middleware {
 	if attachments == nil {
 		return nil
+	}
+	if gate == nil {
+		gate = LockGate(nil)
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(r.URL.Path, AttachmentRoute) {
+				if gate() != nil {
+					http.NotFound(w, r)
+					return
+				}
 				attachments.ServeHTTP(w, r)
 				return
 			}

@@ -46,16 +46,16 @@ func (w *notifyWorld) setup(native bool) {
 		Pricing:       []ports.PriceRule{{Provider: "*", Model: "*", InputPerM: 1e6, OutputPerM: 1e6}},
 	}
 	w.center = wails.NewNotificationCenter(w.emit, w, func() ports.Settings { return w.settings })
-	w.approvals = wails.NewApprovalService(w.center)
+	w.approvals = wails.NewApprovalService(wails.Feed(w.center))
 }
 
 func (w *notifyWorld) waitList(n int) ([]wails.NotificationEntry, error) {
 	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-		if l := w.center.List(); len(l) == n {
+		if l := noErr(w.center.List()); len(l) == n {
 			return l, nil
 		}
 	}
-	return nil, fmt.Errorf("%d notifications expected, got %+v", n, w.center.List())
+	return nil, fmt.Errorf("%d notifications expected, got %+v", n, noErr(w.center.List()))
 }
 
 func initNotifications(sc *godog.ScenarioContext) {
@@ -76,20 +76,20 @@ func initNotifications(sc *godog.ScenarioContext) {
 		ctx, cancel := context.WithCancel(context.Background())
 		w.cancel = cancel
 		go func() {
-			_, _ = w.approvals.Approve(ctx, ports.ApprovalRequest{ID: "a1", Tool: tool, Conversation: ports.ConversationID(conv)})
+			_, _ = wails.ApprovalPort(w.approvals).Approve(ctx, ports.ApprovalRequest{ID: "a1", Tool: tool, Conversation: ports.ConversationID(conv)})
 		}()
 		_, err := w.waitList(1)
 		return err
 	})
 	step(sc, `^the centre lists a "([^"]+)" notification for the conversation "([^"]+)"$`, func(code, conv string) error {
-		l := w.center.List()
+		l := noErr(w.center.List())
 		if len(l) != 1 || l[0].Code != code || l[0].Conversation != conv {
 			return fmt.Errorf("list %+v", l)
 		}
 		return nil
 	})
 	step(sc, `^the notification carries no text, only the parameter "([^"]+)" = "([^"]+)"$`, func(key, value string) error {
-		l := w.center.List()
+		l := noErr(w.center.List())
 		if len(l[0].Params) != 1 || l[0].Params[key] != value {
 			return fmt.Errorf("params %+v", l[0].Params)
 		}
@@ -102,9 +102,9 @@ func initNotifications(sc *godog.ScenarioContext) {
 		_, err := w.waitList(0)
 		return err
 	})
-	step(sc, `^the interface shows its native notification$`, func() {
-		l := w.center.List()
-		w.center.ShowNative(l[0].ID, "Validation required", "An action is waiting for your validation.")
+	step(sc, `^the interface shows its native notification$`, func() error {
+		l := noErr(w.center.List())
+		return w.center.ShowNative(l[0].ID, "Validation required", "An action is waiting for your validation.")
 	})
 	step(sc, `^the user clicks the native notification$`, func() error {
 		w.mu.Lock()
@@ -113,7 +113,7 @@ func initNotifications(sc *godog.ScenarioContext) {
 		if len(shown) != 1 {
 			return errors.New("no native notification shown")
 		}
-		w.center.Opened(shown[0])
+		wails.Feed(w.center).Opened(shown[0])
 		return nil
 	})
 	step(sc, `^the interface is told to open the conversation "([^"]+)"$`, func(conv string) error {
@@ -138,14 +138,14 @@ func initNotifications(sc *godog.ScenarioContext) {
 			return err
 		}
 		defer func() { _ = store.Close() }()
-		tracker, err := cost.NewTracker(store, func() ports.Settings { return w.settings }, cost.WithNotifier(w.center))
+		tracker, err := cost.NewTracker(store, func() ports.Settings { return w.settings }, cost.WithNotifier(wails.Feed(w.center)))
 		if err != nil {
 			return err
 		}
 		return tracker.Record(context.Background(), "c1", "anthropic", "claude", ports.Usage{InputTokens: 4, OutputTokens: 3})
 	})
 	step(sc, `^the centre lists a "([^"]+)" notification with only amounts$`, func(code string) error {
-		l := w.center.List()
+		l := noErr(w.center.List())
 		if len(l) != 1 || l[0].Code != code || l[0].View != "costs" {
 			return fmt.Errorf("list %+v", l)
 		}

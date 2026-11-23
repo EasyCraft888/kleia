@@ -245,7 +245,9 @@ func (w *sendWorld) summarize(ctx context.Context, name string, cancel bool) err
 					return err
 				}
 			} else {
-				w.chat.CancelSummary(info.ID, name)
+				if _, err := w.chat.CancelSummary(info.ID, name); err != nil {
+					return err
+				}
 			}
 			cancel = false
 		}

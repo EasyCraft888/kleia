@@ -70,6 +70,7 @@ type ChatState struct {
 // ChatService sends messages to the agent and stops it, and registers the
 // attachments of the messages.
 type ChatService struct {
+	gated
 	sessions    *session.Manager
 	store       ports.ConversationStore
 	attachments Registrar
@@ -127,6 +128,9 @@ func (s *ChatService) currency() string {
 // Open returns a conversation with its messages; each attachment says
 // whether its bytes are still stored.
 func (s *ChatService) Open(ctx context.Context, id string) (ChatState, error) {
+	if err := s.closed(); err != nil {
+		return ChatState{}, err
+	}
 	c, err := s.store.Load(ctx, ports.ConversationID(id))
 	if err != nil {
 		return ChatState{}, fail(withID(err, id))
@@ -166,6 +170,9 @@ var overflowChoices = map[string]ports.OverflowChoice{
 // called. The answer streams through agent:event. It returns as soon as the
 // request has started.
 func (s *ChatService) Send(ctx context.Context, id, text, skill string, attachments []AttachmentRef) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	refs := make([]ports.AttachmentRef, len(attachments))
 	for i, a := range attachments {
 		choice, ok := overflowChoices[a.Overflow]
@@ -181,8 +188,11 @@ func (s *ChatService) Send(ctx context.Context, id, text, skill string, attachme
 }
 
 // Cancel stops the running request of the conversation, immediately.
-func (s *ChatService) Cancel(id string) bool {
-	return s.sessions.Cancel(ports.ConversationID(id))
+func (s *ChatService) Cancel(id string) (bool, error) {
+	if err := s.closed(); err != nil {
+		return false, err
+	}
+	return s.sessions.Cancel(ports.ConversationID(id)), nil
 }
 
 // Transcript turns the history into turns: tool results are attached to

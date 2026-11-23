@@ -51,9 +51,16 @@ func New() *Store {
 	return &Store{lookupEnv: os.LookupEnv}
 }
 
+// lockPrefix is the partition of the lock's secrets (ADR 0042): only the
+// Keychain reaches it, never the Store and its environment fallback.
+const lockPrefix = "lock/"
+
 func check(ref ports.SecretRef) error {
 	if !ref.Valid() {
 		return fmt.Errorf("keyring: invalid reference %q", ref)
+	}
+	if strings.HasPrefix(string(ref), lockPrefix) {
+		return fmt.Errorf("keyring: %s belongs to the lock keychain", ref)
 	}
 	return nil
 }

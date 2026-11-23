@@ -446,7 +446,7 @@ func initConnectMail(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		w := world()
 		runs, _ := w.mail().snapshot()
 		w.mailApp.runsSoFar = len(runs)
-		raw, err := json.Marshal(w.service.Modules(context.Background()))
+		raw, err := json.Marshal(noErr(w.service.Modules(context.Background())))
 		if err != nil {
 			return fmt.Errorf("the module pages are not JSON: %w", err)
 		}

@@ -39,7 +39,7 @@ func (w *validationWorld) call(contaminated bool) {
 
 func (w *validationWorld) pending() (wails.PendingApproval, error) {
 	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-		if p := w.approvals.Pending(); len(p) > 0 {
+		if p := noErr(w.approvals.Pending()); len(p) > 0 {
 			return p[0], nil
 		}
 	}
@@ -83,7 +83,7 @@ func initValidation(sc *godog.ScenarioContext) {
 	step(sc, `^the tool "([^"]+)" is set to "([^"]+)"$`, func(name, level string) error {
 		core, err := command.NewCore(command.Deps{
 			Policy:   mustPolicy(commandtest.Rules(name, level)),
-			Approver: w.approvals,
+			Approver: wails.ApprovalPort(w.approvals),
 			Journal:  &commandtest.Journal{Log: &commandtest.Log{}},
 		})
 		if err != nil {
@@ -137,7 +137,7 @@ func initValidation(sc *godog.ScenarioContext) {
 		return nil
 	})
 	step(sc, `^no validation is pending any more$`, func() error {
-		if p := w.approvals.Pending(); len(p) != 0 {
+		if p := noErr(w.approvals.Pending()); len(p) != 0 {
 			return fmt.Errorf("pending %+v", p)
 		}
 		return nil

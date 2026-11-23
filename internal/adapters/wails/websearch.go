@@ -39,6 +39,7 @@ type WebSearchHistory struct {
 // conversations directly, is not journaled, and works while the module is
 // off.
 type WebSearchService struct {
+	gated
 	runs    ports.ToolRunHistory
 	enabled func() bool
 }
@@ -52,6 +53,9 @@ func NewWebSearchService(runs ports.ToolRunHistory, enabled func() bool) *WebSea
 // History returns the most recent successful web searches across the
 // conversations, the newest first.
 func (s *WebSearchService) History(ctx context.Context) (WebSearchHistory, error) {
+	if err := s.closed(); err != nil {
+		return WebSearchHistory{}, err
+	}
 	runs, err := s.runs.ToolRuns(ctx, websearch.Name, webSearchHistoryLimit)
 	if err != nil {
 		return WebSearchHistory{}, fail(err)

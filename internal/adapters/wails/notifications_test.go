@@ -46,38 +46,44 @@ func TestNotificationCenter(t *testing.T) {
 	native := &fakeNative{}
 	c := wails.NewNotificationCenter(rec.emit, native, func() ports.Settings { return settings })
 
-	_ = c.Notify(context.Background(), ports.Notification{
+	_ = wails.Feed(c).Notify(context.Background(), ports.Notification{
 		Source: "budget", Code: ports.NotifyBudgetExceeded,
 		Params: map[string]string{"spent": "16.00", "limit": "20.00", "currency": "EUR"},
 		Target: ports.NotificationTarget{View: "costs"},
 	})
-	_ = c.Notify(context.Background(), ports.Notification{Source: "email", Code: "email.received"})
-	c.ValidationRequested(wails.PendingApproval{Conversation: "c1", ApprovalEvent: wails.ApprovalEvent{ID: "a1", Tool: "email.send"}})
+	_ = wails.Feed(c).Notify(context.Background(), ports.Notification{Source: "email", Code: "email.received"})
+	wails.Feed(c).ValidationRequested(wails.PendingApproval{Conversation: "c1", ApprovalEvent: wails.ApprovalEvent{ID: "a1", Tool: "email.send"}})
 
-	list := c.List()
+	list := noErr(c.List())
 	if len(list) != 2 || list[0].Validation != "a1" || list[0].Conversation != "c1" || list[1].View != "costs" {
 		t.Fatalf("list %+v (muted source must be ignored)", list)
 	}
-	c.MarkAllRead()
-	if l := c.List(); !l[0].Read || !l[1].Read {
+	if err := c.MarkAllRead(); err != nil {
+		t.Fatal(err)
+	}
+	if l := noErr(c.List()); !l[0].Read || !l[1].Read {
 		t.Errorf("not read: %+v", l)
 	}
-	c.ValidationResolved("a1")
-	if l := c.List(); len(l) != 1 || l[0].Code != ports.NotifyBudgetExceeded {
+	wails.Feed(c).ValidationResolved("a1")
+	if l := noErr(c.List()); len(l) != 1 || l[0].Code != ports.NotifyBudgetExceeded {
 		t.Errorf("after resolution: %+v", l)
 	}
 
-	c.ShowNative(list[1].ID, "Budget exceeded", "€16.00 of €20.00")
+	if err := c.ShowNative(list[1].ID, "Budget exceeded", "€16.00 of €20.00"); err != nil {
+		t.Fatal(err)
+	}
 	if len(native.shown) != 1 {
 		t.Errorf("native %v", native.shown)
 	}
 	settings.Notifications.Native = false
-	c.ShowNative(list[1].ID, "x", "y")
+	if err := c.ShowNative(list[1].ID, "x", "y"); err != nil {
+		t.Fatal(err)
+	}
 	if len(native.shown) != 1 {
 		t.Error("native notification shown while disabled")
 	}
 
-	c.Opened(list[1].ID)
+	wails.Feed(c).Opened(list[1].ID)
 	if len(rec.opened) != 1 || rec.opened[0].View != "costs" {
 		t.Errorf("opened %+v", rec.opened)
 	}

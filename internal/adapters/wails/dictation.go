@@ -17,6 +17,7 @@ import (
 // machine. A dictation is not an attachment: nothing of it is stored and
 // nothing is sent; it has no session, no conversation, no event.
 type DictationService struct {
+	gated
 	transcriber ports.Transcriber
 	settings    func() ports.Settings
 }
@@ -37,6 +38,9 @@ func NewDictationService(t ports.Transcriber, settings func() ports.Settings) *D
 // {language}, transcription.model_missing {modelSize, size, source},
 // cancelled. The bytes are never logged nor kept.
 func (s *DictationService) Transcribe(ctx context.Context, data []byte) (string, error) {
+	if err := s.closed(); err != nil {
+		return "", err
+	}
 	var settings ports.Settings
 	if s.settings != nil {
 		settings = s.settings()

@@ -66,6 +66,7 @@ type MessageView struct {
 // use case, outside the security core — reading in the panel is the user's
 // own act, not a tool call of the model.
 type EmailService struct {
+	gated
 	inbox *email.Inbox
 }
 
@@ -78,6 +79,9 @@ func NewEmailService(inbox *email.Inbox) *EmailService {
 // at most limit in total. An account that fails is reported in the page,
 // beside the others' messages, even when every account fails.
 func (s *EmailService) List(ctx context.Context, limit int) (InboxPage, error) {
+	if err := s.closed(); err != nil {
+		return InboxPage{}, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, command.DefaultTimeout)
 	defer cancel()
 	page, err := s.inbox.List(ctx, email.InboxQuery{Limit: limit})
@@ -102,6 +106,9 @@ func (s *EmailService) List(ctx context.Context, limit int) (InboxPage, error) {
 
 // Get reads a message by the id the inbox gave it. It never marks it read.
 func (s *EmailService) Get(ctx context.Context, id string) (MessageView, error) {
+	if err := s.closed(); err != nil {
+		return MessageView{}, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, command.DefaultTimeout)
 	defer cancel()
 	account, _, _, _ := email.ParseRef(id) // a malformed id is refused by Get

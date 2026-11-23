@@ -20,7 +20,7 @@ func TestIncognitoService(t *testing.T) {
 		events <- data.(ports.IncognitoState)
 	})
 	ctx := context.Background()
-	if svc.State().Active {
+	if noErr(svc.State()).Active {
 		t.Fatal("starts off")
 	}
 	if err := svc.Activate(ctx); err != nil {
@@ -28,7 +28,7 @@ func TestIncognitoService(t *testing.T) {
 	}
 	select {
 	case st := <-events:
-		if !st.Active || !svc.State().Active {
+		if !st.Active || !noErr(svc.State()).Active {
 			t.Fatalf("state %+v", st)
 		}
 	case <-time.After(2 * time.Second):

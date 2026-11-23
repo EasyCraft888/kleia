@@ -19,8 +19,8 @@ flowchart LR
   end
 
   subgraph core["Core"]
-    domain["internal/domain<br/>agent · conversation · policy · summary<br/>attachment"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · Incognito<br/>Lock"]
+    domain["internal/domain<br/>agent · conversation · policy · summary<br/>attachment · lock"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · Incognito<br/>Lock · Keychain"]
     security["internal/command · internal/registry<br/>security core"]
   end
 
@@ -1455,6 +1455,54 @@ The secrets live in the keychain only, under `lock/passphrase` (Argon2id,
 PHC form), `lock/factor` (one JSON record: the factor's secret and the
 recovery-code hashes) and `lock/attempts` (the persisted backoff); the
 settings hold only the decline. No tool is registered for the lock.
+
+### The passphrase lock and the gate
+
+`internal/domain/lock` implements `ports.Lock` (E21-2) over
+`lock.Deps{Keychain, Declined, SaveDeclined, Now, Rand}`:
+
+- `ports.Keychain` (`Get`, `Put`, `Delete` by `SecretRef`; a missing ref
+  wraps `ports.ErrSecretNotFound`, deleting one is not an error) is the
+  store of the lock's secrets. `keyring.Keychain` implements it on
+  go-keyring alone, with no environment fallback, and refuses every ref
+  outside `lock/`; `keyring.Store` refuses every `lock/` ref.
+  `ports/keychaintest` is the in-memory double, with `Fail(err)`.
+- `lock.New` reads `lock/passphrase` once and never fails: a verifier, or a
+  keychain that does not answer, starts it locked. The state is held in
+  memory and read without waiting, so the gate never waits for a hash; the
+  changes are serialized. `Declined` and `SaveDeclined` read and write
+  `ports.Settings.Lock.Declined` (`lock: {declined: true}` in
+  `config.yaml`).
+- `Unlock`, `ChangePassphrase` and `Disable` check the backoff of
+  `lock/attempts` (`<failures>:<not_before_unix_ms>`), then the passphrase
+  (Argon2id, parameters read back from the PHC string, constant-time
+  compare); a failure is recorded before `lock.passphrase_wrong` is
+  returned, a success deletes the record. A keychain error is
+  `settings.keychain_unavailable`. Factors come with E21-3 and E21-4: until
+  then `Begin*` and `ConfirmPlatform` answer `lock.factor_unavailable`.
+- `SetCanceller(session.Manager.CancelAll)` is wired by `cmd/assistant`:
+  `LockNow` locks, then cancels every running turn.
+
+`wails.LockService` (`State`, `Language`, `Decline`, `SetPassphrase`,
+`Unlock`, `LockNow`, `ChangePassphrase`, `Disable`) is the only bound
+service that answers while locked; `State` returns
+`LockStateView{decision, factor, platform}` and `Language` the same override
+as `PreferencesService.Language`, for the unlock screen.
+
+`wails.Services.Bound()` gates every other service with `wails.LockGate`:
+each embeds `gated`, and each of its exported methods starts with
+`s.closed()`, which returns `lock.locked` while locked. Every bound method
+therefore returns an error (`IncognitoService.State`, `ChatService.Cancel`
+and the other former value-only methods gained one).
+`TestEveryBoundMethodIsGated` calls every bound method through Wails'
+bindings with zero-value arguments under a locked lock and expects exactly
+`{"code":"lock.locked"}`. The Go-side ports that must keep working while
+locked are not methods of bound services: `wails.ApprovalPort`,
+`wails.QuestionPort` and `wails.Feed` (the notification centre's
+`Notify`, `ValidationRequested`, `ValidationResolved`, `Opened`).
+`DesktopOptions.Lock` closes the rest of the window: `Emit`, `EmitData` and
+`AgentSink` drop every event, the `/attachments/` route answers 404, and
+dropped files are ignored.
 
 ## Skills
 

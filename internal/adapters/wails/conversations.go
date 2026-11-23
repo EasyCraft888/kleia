@@ -29,6 +29,7 @@ type ConversationSummary struct {
 
 // ConversationService exposes the conversation list to the frontend.
 type ConversationService struct {
+	gated
 	store  ports.ConversationStore
 	now    func() time.Time
 	notify func(event string)
@@ -67,6 +68,9 @@ func summaries(in []ports.ConversationSummary) []ConversationSummary {
 
 // List returns the conversations, pinned first, then the most recent.
 func (s *ConversationService) List(ctx context.Context) ([]ConversationSummary, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	list, err := s.store.List(ctx)
 	if err != nil {
 		return nil, fail(err)
@@ -76,6 +80,9 @@ func (s *ConversationService) List(ctx context.Context) ([]ConversationSummary, 
 
 // Search searches the titles and the messages, by relevance.
 func (s *ConversationService) Search(ctx context.Context, query string) ([]ConversationSummary, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(query) == "" {
 		return s.List(ctx)
 	}
@@ -88,6 +95,9 @@ func (s *ConversationService) Search(ctx context.Context, query string) ([]Conve
 
 // Create creates an empty conversation and returns it.
 func (s *ConversationService) Create(ctx context.Context) (ConversationSummary, error) {
+	if err := s.closed(); err != nil {
+		return ConversationSummary{}, err
+	}
 	now := s.now()
 	if s.open != nil {
 		id, err := s.open(ctx)
@@ -107,6 +117,9 @@ func (s *ConversationService) Create(ctx context.Context) (ConversationSummary, 
 
 // SetPinned pins or unpins a conversation.
 func (s *ConversationService) SetPinned(ctx context.Context, id string, pinned bool) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	if err := s.store.SetPinned(ctx, ports.ConversationID(id), pinned); err != nil {
 		return fail(withID(err, id))
 	}
@@ -116,6 +129,9 @@ func (s *ConversationService) SetPinned(ctx context.Context, id string, pinned b
 
 // Rename changes the title of a conversation.
 func (s *ConversationService) Rename(ctx context.Context, id, title string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	c, err := s.store.Load(ctx, ports.ConversationID(id))
 	if err != nil {
 		return fail(withID(err, id))

@@ -399,6 +399,20 @@ func (m *Manager) Cancel(id ports.ConversationID) bool {
 	return ok
 }
 
+// CancelAll stops every running request, immediately: locking Kleia stops
+// the turn in progress (ADR 0042).
+func (m *Manager) CancelAll() {
+	m.mu.Lock()
+	cancels := make([]context.CancelFunc, 0, len(m.running))
+	for _, cancel := range m.running {
+		cancels = append(cancels, cancel)
+	}
+	m.mu.Unlock()
+	for _, cancel := range cancels {
+		cancel()
+	}
+}
+
 // Running tells whether a request is running on the conversation.
 func (m *Manager) Running(id ports.ConversationID) bool {
 	m.mu.Lock()

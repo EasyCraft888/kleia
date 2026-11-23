@@ -52,7 +52,7 @@ func TestModelService(t *testing.T) {
 	sessions, _ := session.New(session.Deps{Store: store, Models: staticModels{}})
 	svc := wails.NewModelService(sessions, staticModels{}, tracker, settings)
 
-	got := svc.List(ctx)
+	got := noErr(svc.List(ctx))
 	if len(got) != 2 || !got[1].Local {
 		t.Fatalf("list %+v", got)
 	}

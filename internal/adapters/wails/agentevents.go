@@ -119,9 +119,13 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 	return out
 }
 
-// AgentSink returns the Sink that emits the loop stream to the frontend.
+// AgentSink returns the Sink that emits the loop stream to the frontend;
+// nothing while locked.
 func (d *Desktop) AgentSink() agent.Sink {
 	return func(conv ports.ConversationID, e agent.Event) {
+		if !d.open() {
+			return
+		}
 		d.app.Event.Emit(AgentEventName, NewAgentEvent(conv, e))
 	}
 }

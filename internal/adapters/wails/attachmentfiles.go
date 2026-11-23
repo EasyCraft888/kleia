@@ -133,6 +133,9 @@ func (s *ChatService) bytesOf(ctx context.Context, conversation, id string) (por
 // otherwise, or when its bytes are gone, attachment.not_found. A copy that
 // cannot be written or opened is attachment.open_failed.
 func (s *ChatService) OpenAttachment(ctx context.Context, conversation, id string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	if s.opener == nil || s.copies == nil {
 		return fail(errors.New("chat: no file opener"))
 	}
@@ -163,6 +166,9 @@ func openFailed(name string, err error) error {
 // attachment.save_protected. An unknown id, or one whose bytes are gone, is
 // attachment.not_found; a failed write attachment.save_failed.
 func (s *ChatService) SaveAttachment(ctx context.Context, conversation, id string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	if s.saveDialog == nil {
 		return fail(errors.New("chat: no save dialog"))
 	}

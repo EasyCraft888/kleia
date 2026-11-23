@@ -18,6 +18,7 @@ const CurrentConversationEvent = "conversation:current"
 // a direct action of the user: no tool exposes incognito, so the model can
 // neither read nor change it.
 type IncognitoService struct {
+	gated
 	mode ports.Incognito
 }
 
@@ -34,14 +35,25 @@ func NewIncognitoService(mode ports.Incognito, emit func(name string, data any))
 }
 
 // State returns whether incognito is on and the switches in effect.
-func (s *IncognitoService) State() ports.IncognitoState { return s.mode.State() }
+func (s *IncognitoService) State() (ports.IncognitoState, error) {
+	if err := s.closed(); err != nil {
+		return ports.IncognitoState{}, err
+	}
+	return s.mode.State(), nil
+}
 
 // Activate turns incognito on.
 func (s *IncognitoService) Activate(ctx context.Context) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	return fail(s.mode.Activate(ctx))
 }
 
 // Deactivate turns incognito off.
 func (s *IncognitoService) Deactivate(ctx context.Context) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	return fail(s.mode.Deactivate(ctx))
 }

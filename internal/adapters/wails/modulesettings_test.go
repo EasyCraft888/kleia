@@ -31,7 +31,7 @@ func TestModuleSettings(t *testing.T) {
 	ctx := context.Background()
 	svc, store, secrets, _ := newSettingsWith(t, manifests{docker})
 
-	pages := svc.Modules(ctx)
+	pages := noErr(svc.Modules(ctx))
 	if len(pages) != 1 || pages[0].ID != "docker" || pages[0].Secrets["/token"] {
 		t.Fatalf("pages %+v", pages)
 	}
@@ -56,7 +56,7 @@ func TestModuleSettings(t *testing.T) {
 	if err := svc.SaveModuleConfig(ctx, "docker", json.RawMessage(`{"host":"tcp://y","token":""}`), false); err != nil {
 		t.Fatal(err)
 	}
-	pages = svc.Modules(ctx)
+	pages = noErr(svc.Modules(ctx))
 	if !pages[0].Secrets["/token"] || pages[0].Enabled || strings.Contains(string(pages[0].Config), "s3cr3t") {
 		t.Errorf("page %+v", pages[0])
 	}
@@ -97,7 +97,7 @@ func TestModuleViewHidesHandWrittenSecrets(t *testing.T) {
 	if err := store.Save(s); err != nil {
 		t.Fatal(err)
 	}
-	cfg := string(svc.Modules(ctx)[0].Config)
+	cfg := string(noErr(svc.Modules(ctx))[0].Config)
 	if strings.Contains(cfg, "hand-written") || !strings.Contains(cfg, "tcp://x") {
 		t.Errorf("module config sent to the webview: %s", cfg)
 	}

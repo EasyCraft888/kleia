@@ -66,7 +66,7 @@ func pasteSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		if err := w.services(); err != nil {
 			return err
 		}
-		if got := w.chat.AttachmentLimits(); got.PasteTextChars != want {
+		if got := noErr(w.chat.AttachmentLimits()); got.PasteTextChars != want {
 			return fmt.Errorf("told %+v", got)
 		}
 		return nil
@@ -76,7 +76,7 @@ func pasteSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		if err := w.services(); err != nil {
 			return err
 		}
-		if got := w.chat.AttachmentLimits(); got.MaxFileBytes != int64(file)<<20 || got.MaxMessageBytes != int64(message)<<20 {
+		if got := noErr(w.chat.AttachmentLimits()); got.MaxFileBytes != int64(file)<<20 || got.MaxMessageBytes != int64(message)<<20 {
 			return fmt.Errorf("told %+v", got)
 		}
 		return nil

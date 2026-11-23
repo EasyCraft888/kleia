@@ -60,7 +60,7 @@ func TestMCPAddKeepsSecretsInTheKeychain(t *testing.T) {
 		Config: store.Current().MCPServers[0], State: mcpclient.StateFailed, Error: errcode.New(errcode.MCPCrashed, "id", "github"),
 		Tools: []mcpclient.Tool{{Server: "x", Name: "github.x", Error: errcode.New(errcode.MCPInvalidSchema, "tool", "x")}, {Server: "y", Name: "github.y"}},
 	}}
-	list := svc.List(ctx)
+	list := noErr(svc.List(ctx))
 	if len(list) != 1 {
 		t.Fatalf("list %+v", list)
 	}
@@ -90,7 +90,7 @@ func TestMCPRefusals(t *testing.T) {
 	if err := svc.Add(ctx, remote); err != nil {
 		t.Fatal(err)
 	}
-	if list := svc.List(ctx); !list[0].Remote || list[0].State != "disabled" {
+	if list := noErr(svc.List(ctx)); !list[0].Remote || list[0].State != "disabled" {
 		t.Errorf("a server without status is shown disabled, remote: %+v", list[0])
 	}
 	cases := map[string]struct {

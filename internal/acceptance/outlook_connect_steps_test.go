@@ -127,7 +127,7 @@ func (w *accountsWorld) expectOutlookForm(tenant string) error {
 			Format  string `json:"format"`
 		} `json:"properties"`
 	}
-	for _, m := range w.service.Modules(context.Background()) {
+	for _, m := range noErr(w.service.Modules(context.Background())) {
 		if m.ID != email.ID {
 			continue
 		}

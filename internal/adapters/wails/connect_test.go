@@ -140,7 +140,9 @@ func TestPendingSignInExpiresAndIsDiscarded(t *testing.T) {
 	if _, err := svc.ConnectAccount(ctx, "mail", "home", "oauth", typed); err != nil {
 		t.Fatal(err)
 	}
-	svc.DiscardConnection("mail", "home")
+	if err := svc.DiscardConnection("mail", "home"); err != nil {
+		t.Fatal(err)
+	}
 	if err := svc.AddAccount(ctx, "mail", "home", "oauth", saved); code(err) != errcode.SettingsSignInRequired || len(secrets) != 0 {
 		t.Errorf("discarded: %v, keychain %v", err, secrets)
 	}
@@ -314,7 +316,7 @@ func TestAConnectStepMayFillSeveralRequiredFields(t *testing.T) {
 func TestTheKindsTellWhetherTheyAreAvailable(t *testing.T) {
 	cat := kindCatalog{connectCatalog: connectCatalog{manifests: manifests{appModule}}}
 	svc, _, _, _ := newSettingsWith(t, cat)
-	kinds := svc.Modules(context.Background())[0].AccountKinds
+	kinds := noErr(svc.Modules(context.Background()))[0].AccountKinds
 	if kinds["app"].Available || !kinds["basic"].Available {
 		t.Errorf("kinds %+v", kinds)
 	}
@@ -323,11 +325,11 @@ func TestTheKindsTellWhetherTheyAreAvailable(t *testing.T) {
 	}
 	cat.available = true
 	svc, _, _, _ = newSettingsWith(t, cat)
-	if !svc.Modules(context.Background())[0].AccountKinds["app"].Available {
+	if !noErr(svc.Modules(context.Background()))[0].AccountKinds["app"].Available {
 		t.Error("an available kind is not")
 	}
 	plain, _, _, _ := newSettingsWith(t, connectCatalog{manifests: manifests{appModule}})
-	if !plain.Modules(context.Background())[0].AccountKinds["app"].Available {
+	if !noErr(plain.Modules(context.Background()))[0].AccountKinds["app"].Available {
 		t.Error("a catalogue without availability hides a kind")
 	}
 }

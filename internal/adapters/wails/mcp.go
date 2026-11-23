@@ -66,6 +66,7 @@ type MCPServerView struct {
 // MCPService is the MCP servers section of the settings. A change is saved
 // to the settings and applied at once to the affected server only.
 type MCPService struct {
+	gated
 	store   SettingsStore
 	secrets SecretStore
 	manager MCPManager
@@ -77,7 +78,10 @@ func NewMCPService(store SettingsStore, secrets SecretStore, manager MCPManager)
 }
 
 // List returns the servers of the settings with their status and tools.
-func (s *MCPService) List(ctx context.Context) []MCPServerView {
+func (s *MCPService) List(ctx context.Context) ([]MCPServerView, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	status := map[string]mcpclient.Status{}
 	for _, st := range s.manager.Servers() {
 		status[st.Config.ID] = st
@@ -108,7 +112,7 @@ func (s *MCPService) List(ctx context.Context) []MCPServerView {
 		}
 		out = append(out, v)
 	}
-	return out
+	return out, nil
 }
 
 func (s *MCPService) variables(ctx context.Context, id, kind string, vars []ports.MCPVariable) []MCPVariableView {
@@ -132,6 +136,9 @@ func (s *MCPService) variables(ctx context.Context, id, kind string, vars []port
 // mcp.invalid_server (field), mcp.duplicate_server, mcp.missing_secret,
 // settings.keychain_unavailable.
 func (s *MCPService) Add(ctx context.Context, d MCPServerDraft) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	cfg := ports.MCPServerConfig{
 		ID: strings.TrimSpace(d.ID), Name: strings.TrimSpace(d.Name), Transport: d.Transport,
 		Command: strings.TrimSpace(d.Command), Args: d.Args, URL: strings.TrimSpace(d.URL), Enabled: d.Enabled,
@@ -186,6 +193,9 @@ func draftVariables(id, kind string, in []MCPVariableView, secrets map[ports.Sec
 
 // SetEnabled enables or disables a server.
 func (s *MCPService) SetEnabled(id string, enabled bool) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	settings := s.store.Current()
 	i := slices.IndexFunc(settings.MCPServers, func(c ports.MCPServerConfig) bool { return c.ID == id })
 	if i < 0 {
@@ -197,6 +207,9 @@ func (s *MCPService) SetEnabled(id string, enabled bool) error {
 
 // Remove removes a server and its secrets from the keychain.
 func (s *MCPService) Remove(ctx context.Context, id string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	settings := s.store.Current()
 	i := slices.IndexFunc(settings.MCPServers, func(c ports.MCPServerConfig) bool { return c.ID == id })
 	if i < 0 {

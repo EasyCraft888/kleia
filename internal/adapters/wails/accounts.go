@@ -278,6 +278,9 @@ func newStamp() (string, error) {
 // user: it never changes. The account gets a new stamp; it does not switch
 // the module on.
 func (s *SettingsService) AddAccount(ctx context.Context, moduleID, id, kind string, config json.RawMessage) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	man, err := s.manifest(moduleID)
 	if err != nil {
 		return err
@@ -312,6 +315,9 @@ func (s *SettingsService) AddAccount(ctx context.Context, moduleID, id, kind str
 // UpdateAccount replaces an account's configuration; its kind and its
 // stamp are kept, and an empty secret keeps the stored one.
 func (s *SettingsService) UpdateAccount(ctx context.Context, moduleID, id string, config json.RawMessage) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	man, err := s.manifest(moduleID)
 	if err != nil {
 		return err
@@ -338,6 +344,9 @@ func (s *SettingsService) UpdateAccount(ctx context.Context, moduleID, id string
 // keychain first, then the account from config.yaml. A keychain that
 // refuses keeps the account; an absent account is already removed.
 func (s *SettingsService) DeleteAccount(ctx context.Context, moduleID, id string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	man, err := s.manifest(moduleID)
 	if err != nil {
 		return err
@@ -366,6 +375,9 @@ func (s *SettingsService) DeleteAccount(ctx context.Context, moduleID, id string
 // and the sending side, each with its result. Nothing is stored; an empty
 // secret uses the stored one of an existing account.
 func (s *SettingsService) TestAccount(ctx context.Context, moduleID, id, kind string, config json.RawMessage) (AccountTestView, error) {
+	if err := s.closed(); err != nil {
+		return AccountTestView{}, err
+	}
 	man, err := s.manifest(moduleID)
 	if err != nil {
 		return AccountTestView{}, err

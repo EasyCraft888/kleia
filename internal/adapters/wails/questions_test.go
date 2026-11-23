@@ -21,7 +21,7 @@ var roomQuestion = ports.Question{
 func waitQuestions(t *testing.T, s *wails.QuestionService, n int) []wails.QuestionView {
 	t.Helper()
 	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-		if p := s.Pending("c1"); len(p) == n {
+		if p := noErr(s.Pending("c1")); len(p) == n {
 			return p
 		}
 	}
@@ -34,7 +34,7 @@ func TestQuestionAnswered(t *testing.T) {
 	s := wails.NewQuestionService(func(string) { events++ })
 	got := make(chan ports.QuestionAnswer, 1)
 	go func() {
-		a, _ := s.Ask(context.Background(), roomQuestion)
+		a, _ := wails.QuestionPort(s).Ask(context.Background(), roomQuestion)
 		got <- a
 	}()
 	p := waitQuestions(t, s, 1)
@@ -62,7 +62,7 @@ func TestQuestionCancelledWithTheRun(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	got := make(chan error, 1)
 	go func() {
-		_, err := s.Ask(ctx, roomQuestion)
+		_, err := wails.QuestionPort(s).Ask(ctx, roomQuestion)
 		got <- err
 	}()
 	waitQuestions(t, s, 1)

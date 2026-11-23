@@ -27,6 +27,23 @@ E21 amend it in place; it is accepted in the epic's last commit.
   service fails with `lock.locked`. The gate covers the window only:
   background work already running (indexing, an MCP server, a scheduled
   check) keeps running.
+- **What the gate covers** (E21-2): every exported method of every service
+  of `wails.Services.Bound()` but the lock service checks the gate first and
+  returns `lock.locked` before it reads or writes anything; the attachment
+  route `/attachments/` answers 404; `Desktop.Emit`, `EmitData` and
+  `AgentSink` drop every event; files dropped on the window are ignored.
+  Wails v3.1.0 has no per-call hook, so the check is one line per method,
+  held by a test that calls every bound method through Wails' bindings with
+  a locked lock and expects exactly `lock.locked`. A method without an error
+  return cannot be refused, so every bound method returns one.
+- **Background work is not refused.** Every exported method of a bound
+  service is callable from the window, so the Go-side ports that used to be
+  methods of bound services are now outside them: `wails.ApprovalPort`
+  (`ports.Approver`), `wails.QuestionPort` (`ports.Questioner`) and
+  `wails.Feed` (`ports.Notifier`, the validations followed, the clicks on
+  native notifications). A validation or a question raised while locked
+  waits on its context; a notification is kept for the window to read once
+  unlocked.
 - **No encryption at rest.** Notes, the journal and every other file stay as
   they are. The operating-system account remains the boundary for the disk.
 - **No tool for the lock.** No tool is registered for it: the model cannot
@@ -37,13 +54,23 @@ E21 amend it in place; it is accepted in the epic's last commit.
 - With no verifier in the keychain and no remembered choice, the shell asks
   once: set a passphrase, or leave this Kleia unlocked. The question is asked
   on the first launch after the feature exists, existing installs included.
-- "Leave unlocked" (`Decline`) is stored in the settings and not asked again.
+- "Leave unlocked" (`Decline`) is stored in the settings and not asked again:
+  `lock: {declined: true}` in `config.yaml` (`ports.Settings.Lock.Declined`),
+  written only when true.
 - Setting a passphrase stores its verifier in the keychain and locks the app.
+  It is accepted from `undecided` and from `open`: a declined lock can still
+  be set up.
+- **The decision is computed on read**: a verifier means `locked` or
+  `unlocked`; without one, the decline means `open`, and nothing means
+  `undecided`. `unlocked` is held in memory only, never persisted: a launch
+  with a verifier is locked.
 - **A verifier present at launch means the app starts locked**, whatever the
   settings say: the settings cannot turn off a lock that exists.
 - Disabling the lock (after an unlock) deletes the verifier, the factor and
   the attempt counter, and writes the decline: the app is open and the
-  question is not asked again.
+  question is not asked again. The decline is written **first**, then
+  `lock/factor`, `lock/passphrase` and `lock/attempts` are deleted in that
+  order: a crash in between leaves a lock, never secrets without one.
 
 ### Passphrase
 
@@ -51,8 +78,12 @@ E21 amend it in place; it is accepted in the epic's last commit.
   `lock.passphrase_too_short{min}`.
 - Verifier: **Argon2id, 64 MiB of memory, 3 iterations, parallelism 1, a
   16-byte random salt, a 32-byte output**, stored in PHC string form
-  (`$argon2id$v=19$m=65536,t=3,p=1$<salt>$<hash>`). The implementation uses
-  `golang.org/x/crypto/argon2` (dependency approved for E21).
+  (`$argon2id$v=19$m=65536,t=3,p=1$<salt>$<hash>`, salt and hash in
+  unpadded standard base64). The implementation uses
+  `golang.org/x/crypto/argon2` (dependency approved for E21, imported by
+  `internal/domain/lock` only). A check reads the parameters back from the
+  string and compares in constant time; a malformed verifier, or one whose
+  parameters are out of bounds, is refused as a wrong passphrase.
 
 ### Second factor
 
@@ -91,19 +122,32 @@ E21 amend it in place; it is accepted in the epic's last commit.
   2 s, 4 s, … doubling, capped at 60 s**; a success resets it. An attempt
   inside the delay fails with `lock.backoff{wait_ms}` without being checked.
 - The counter is **persisted in the keychain** (`lock/attempts`), so
-  restarting Kleia does not reset it.
+  restarting Kleia does not reset it. The record is
+  `<failures>:<not_before_unix_ms>`, written on each failure and deleted on
+  success. The wait is `min(not_before − now, 60 s)`. A record that cannot
+  be read is replaced by one at the cap: it delays the next attempt by 60 s,
+  once. A record that cannot be written refuses the attempt with
+  `settings.keychain_unavailable`. The check and the record are one step,
+  under one mutex; the lock never sleeps, it answers `lock.backoff` at once.
 - **Nothing is ever wiped** after failed attempts.
 
 ### No idle timer
 
 There is no idle or sleep timer. The owner locks from the interface
 (`LockNow`). Locking cancels the turn in progress synchronously, through a
-canceller the composition root gives the lock.
+canceller the composition root gives the lock: `session.Manager.CancelAll`.
+`LockNow` switches the state first, then cancels, then returns. A pending
+approval or question ends with the turn's context.
 
 ### Storage
 
 - **The keychain holds every lock secret**, under refs read from the
-  keychain only, never from the environment:
+  keychain only, never from the environment (an environment variable would
+  let whoever launches Kleia inject a verifier). The store is
+  `ports.Keychain` (get, put, delete by ref); `keyring.Keychain` implements
+  it on go-keyring alone and refuses every ref outside `lock/`, while the
+  provider secrets store (`keyring.Store`, with its environment fallback)
+  refuses every `lock/` ref:
   - `lock/passphrase`: the Argon2id verifier (PHC string);
   - `lock/factor`: one JSON record for the second factor, its kind, its
     secret (the TOTP seed, or the platform enrollment) and the hashes of the

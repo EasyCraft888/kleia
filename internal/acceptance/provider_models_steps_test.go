@@ -132,7 +132,7 @@ func initProviderModels(sc *godog.ScenarioContext) {
 		return nil
 	})
 	step(sc, `^the settings show the default model "([^"]+)"$`, func(want string) error {
-		if got := w.service.Get(context.Background()).DefaultModel; got != want {
+		if got := noErr(w.service.Get(context.Background())).DefaultModel; got != want {
 			return fmt.Errorf("default model %q", got)
 		}
 		return nil

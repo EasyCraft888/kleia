@@ -28,6 +28,7 @@ type PluginPreview struct {
 // list of plugins kept in the settings. It does not start every enabled
 // plugin when the application opens.
 type PluginService struct {
+	gated
 	store   SettingsStore
 	install *installer.Service
 	choose  func() (string, error)
@@ -45,7 +46,10 @@ func NewPluginService(store SettingsStore, install *installer.Service, choose fu
 }
 
 // List returns the installed plugins, ordered by id.
-func (s *PluginService) List() []InstalledPlugin {
+func (s *PluginService) List() ([]InstalledPlugin, error) {
+	if err := s.closed(); err != nil {
+		return nil, err
+	}
 	cur := s.store.Current()
 	ids := make([]string, 0, len(cur.Plugins))
 	for id := range cur.Plugins {
@@ -56,12 +60,15 @@ func (s *PluginService) List() []InstalledPlugin {
 	for _, id := range ids {
 		out = append(out, InstalledPlugin{ID: id, Enabled: cur.Plugins[id].Enabled})
 	}
-	return out
+	return out, nil
 }
 
 // Preview asks for a zip and returns the installer's preview. A dismissed
 // dialog returns an empty id and does not read a file.
 func (s *PluginService) Preview(ctx context.Context) (PluginPreview, error) {
+	if err := s.closed(); err != nil {
+		return PluginPreview{}, err
+	}
 	path, err := s.choose()
 	if err != nil {
 		return PluginPreview{}, fail(err)
@@ -84,6 +91,9 @@ func (s *PluginService) Preview(ctx context.Context) (PluginPreview, error) {
 
 // Accept installs the previewed archive and saves the settings.
 func (s *PluginService) Accept(ctx context.Context) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	next, err := s.install.Accept(ctx, s.store.Current())
 	if err != nil {
 		return fail(err)
@@ -97,6 +107,9 @@ func (s *PluginService) Accept(ctx context.Context) error {
 
 // Cancel drops the preview and registers nothing.
 func (s *PluginService) Cancel() error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	if err := s.install.Cancel(); err != nil {
 		return fail(err)
 	}

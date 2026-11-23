@@ -84,7 +84,9 @@ func TestSkillsServiceImportEdges(t *testing.T) {
 	if err != nil || r.Source != "x" {
 		t.Fatalf("%+v %v", r, err)
 	}
-	s.Discard(r.Token)
+	if err := s.Discard(r.Token); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.Import(ctx, r.Token); err == nil {
 		t.Fatal("a discarded token cannot import")
 	}

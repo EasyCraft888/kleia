@@ -113,6 +113,9 @@ func (s *SettingsService) connector(moduleID string) module.AccountConnector {
 // identities it reports are kept in memory until Save. Nothing is written.
 // Closing the form cancels ctx, hence the sign-in.
 func (s *SettingsService) ConnectAccount(ctx context.Context, moduleID, id, kind string, config json.RawMessage) (ConnectView, error) {
+	if err := s.closed(); err != nil {
+		return ConnectView{}, err
+	}
 	man, err := s.manifest(moduleID)
 	if err != nil {
 		return ConnectView{}, err
@@ -164,8 +167,12 @@ func (s *SettingsService) ConnectAccount(ctx context.Context, moduleID, id, kind
 
 // DiscardConnection drops the sign-ins of an account not saved yet: the
 // form was closed, or its client changed.
-func (s *SettingsService) DiscardConnection(moduleID, id string) {
+func (s *SettingsService) DiscardConnection(moduleID, id string) error {
+	if err := s.closed(); err != nil {
+		return err
+	}
 	s.connections.drop(moduleID, id)
+	return nil
 }
 
 // connected checks that an account of a connectable kind is saved from a

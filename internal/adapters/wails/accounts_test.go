@@ -72,7 +72,7 @@ func TestAccountsLifecycle(t *testing.T) {
 		t.Errorf("applied %d times", len(*applied))
 	}
 
-	pages := svc.Modules(ctx)
+	pages := noErr(svc.Modules(ctx))
 	if len(pages) != 1 || len(pages[0].Accounts) != 1 || pages[0].AccountKinds["basic"].Schema == nil {
 		t.Fatalf("pages %+v", pages)
 	}
@@ -164,7 +164,7 @@ func TestAccountsWithoutKeychain(t *testing.T) {
 	if _, kept := store.Current().Modules["mail"].Accounts["work"]; !kept {
 		t.Error("the account was removed")
 	}
-	if v := bare.Modules(ctx); len(v[0].Accounts) != 1 || v[0].Accounts[0].Secrets["/password"] {
+	if v := noErr(bare.Modules(ctx)); len(v[0].Accounts) != 1 || v[0].Accounts[0].Secrets["/password"] {
 		t.Errorf("views without keychain %+v", v)
 	}
 }
@@ -253,7 +253,7 @@ func TestAccountViewHidesHandWrittenSecrets(t *testing.T) {
 	if err := store.Save(s); err != nil {
 		t.Fatal(err)
 	}
-	v := svc.Modules(ctx)[0].Accounts[0]
+	v := noErr(svc.Modules(ctx))[0].Accounts[0]
 	if strings.Contains(string(v.Config), "hand-written") || !strings.Contains(string(v.Config), `"username":"a"`) {
 		t.Errorf("account config sent to the webview: %s", v.Config)
 	}

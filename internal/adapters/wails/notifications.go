@@ -50,6 +50,7 @@ type NativeNotifier interface {
 // internal centre, and the native notifications the frontend writes in the
 // user's language.
 type NotificationCenter struct {
+	gated
 	mu       sync.Mutex
 	entries  []NotificationEntry
 	emit     func(event string, data any)
@@ -58,7 +59,20 @@ type NotificationCenter struct {
 	now      func() time.Time
 }
 
-var _ ports.Notifier = (*NotificationCenter)(nil)
+var (
+	_ ports.Notifier   = (*NotificationFeed)(nil)
+	_ ApprovalObserver = (*NotificationFeed)(nil)
+)
+
+// NotificationFeed is the Go side of the centre: what the application
+// notifies, the validations it follows, and the clicks on native
+// notifications. It is not bound: every exported method of a bound service
+// is callable from the window and gated while locked, while these keep
+// recording in the background (ADR 0042).
+type NotificationFeed struct{ c *NotificationCenter }
+
+// Feed returns the Go side of the centre.
+func Feed(c *NotificationCenter) *NotificationFeed { return &NotificationFeed{c} }
 
 // NewNotificationCenter creates the centre. emit sends a Wails event (nil:
 // none); native may be nil.
@@ -86,7 +100,8 @@ func (c *NotificationCenter) add(e NotificationEntry) {
 
 // Notify implements ports.Notifier. A source muted in the settings is
 // ignored.
-func (c *NotificationCenter) Notify(_ context.Context, n ports.Notification) error {
+func (f *NotificationFeed) Notify(_ context.Context, n ports.Notification) error {
+	c := f.c
 	if c.settings != nil {
 		if on, set := c.settings().Notifications.Sources[n.Source]; set && !on {
 			return nil
@@ -100,15 +115,16 @@ func (c *NotificationCenter) Notify(_ context.Context, n ports.Notification) err
 }
 
 // ValidationRequested adds the notification of a pending validation.
-func (c *NotificationCenter) ValidationRequested(p PendingApproval) {
-	c.add(NotificationEntry{
+func (f *NotificationFeed) ValidationRequested(p PendingApproval) {
+	f.c.add(NotificationEntry{
 		Source: "validation", Code: ports.NotifyValidationPending, Params: map[string]string{"tool": p.Tool},
 		Conversation: p.Conversation, Validation: p.ID,
 	})
 }
 
 // ValidationResolved removes the notification of an answered validation.
-func (c *NotificationCenter) ValidationResolved(id string) {
+func (f *NotificationFeed) ValidationResolved(id string) {
+	c := f.c
 	c.mu.Lock()
 	kept := c.entries[:0]
 	for _, e := range c.entries {
@@ -122,14 +138,17 @@ func (c *NotificationCenter) ValidationResolved(id string) {
 }
 
 // List returns the notifications, most recent first.
-func (c *NotificationCenter) List() []NotificationEntry {
+func (c *NotificationCenter) List() ([]NotificationEntry, error) {
+	if err := c.closed(); err != nil {
+		return nil, err
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	out := make([]NotificationEntry, 0, len(c.entries))
 	for i := len(c.entries) - 1; i >= 0; i-- {
 		out = append(out, c.entries[i])
 	}
-	return out
+	return out, nil
 }
 
 func (c *NotificationCenter) mark(match func(NotificationEntry) bool) {
@@ -144,29 +163,42 @@ func (c *NotificationCenter) mark(match func(NotificationEntry) bool) {
 }
 
 // MarkRead marks a notification as read.
-func (c *NotificationCenter) MarkRead(id string) {
+func (c *NotificationCenter) MarkRead(id string) error {
+	if err := c.closed(); err != nil {
+		return err
+	}
 	c.mark(func(e NotificationEntry) bool { return e.ID == id })
+	return nil
 }
 
 // MarkAllRead marks every notification as read.
-func (c *NotificationCenter) MarkAllRead() {
+func (c *NotificationCenter) MarkAllRead() error {
+	if err := c.closed(); err != nil {
+		return err
+	}
 	c.mark(func(NotificationEntry) bool { return true })
+	return nil
 }
 
 // ShowNative shows a system notification for an entry, with the title and
 // body written by the frontend in the user's language. Nothing is shown
 // when native notifications are off in the settings.
-func (c *NotificationCenter) ShowNative(id, title, body string) {
+func (c *NotificationCenter) ShowNative(id, title, body string) error {
+	if err := c.closed(); err != nil {
+		return err
+	}
 	if c.native == nil || (c.settings != nil && !c.settings().Notifications.Native) {
-		return
+		return nil
 	}
 	if err := c.native.Show(id, title, body); err != nil {
 		slog.Warn("native notification", "err", err)
 	}
+	return nil
 }
 
 // Opened is called when the user clicks a native notification.
-func (c *NotificationCenter) Opened(id string) {
+func (f *NotificationFeed) Opened(id string) {
+	c := f.c
 	c.mu.Lock()
 	var found *NotificationEntry
 	for i := range c.entries {
