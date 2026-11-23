@@ -126,6 +126,7 @@ export default withMermaid(
               { text: '0038 – Audio and video transcripts', link: '/adr/0038-audio-video-transcripts' },
               { text: '0039 – Dictation', link: '/adr/0039-dictation' },
               { text: '0040 – User guide language and layout', link: '/adr/0040-user-guide-language-and-layout' },
+              { text: "0041 – Kleia's own Google OAuth client", link: '/adr/0041-kleia-google-client' },
             ],
           },
         ],

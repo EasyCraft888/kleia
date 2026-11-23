@@ -2,10 +2,11 @@
 @E10-7
 Feature: Signing a Gmail account in from the settings
   A Gmail account is added from the settings, beside the other accounts
-  (ADR 0028). The user types the client ID and the client secret they
-  created in their own Google Cloud console, then signs in with Google in
-  the system browser: OAuth 2.0 with a loopback redirect and PKCE (ADR
-  0027). The account's address is the one Google reports, never typed.
+  (ADR 0028). The user signs in with Google in the system browser: OAuth
+  2.0 with a loopback redirect and PKCE (ADR 0027). The client is Kleia's
+  own, linked in at build time, unless the user types the client ID and the
+  client secret of their own Google Cloud console (ADR 0041). The account's
+  address is the one Google reports, never typed.
 
   Nothing is written before Save. Save writes the refresh token and the
   client secret to the system keychain, never to config.yaml. A sign-in
@@ -34,6 +35,23 @@ Feature: Signing a Gmail account in from the settings
     And the browser was opened once, on Google's consent page for the client "kleia-desktop", asking with a PKCE challenge for offline access to "gmail.readonly" and "gmail.send"
     And Google gave its code once, to Kleia's loopback address, against the verifier of that challenge
     And Kleia's sign-in address no longer answers
+    And the configuration file and the system keychain are as they were before
+
+  Scenario: with no client of their own, the user signs in with Kleia's Google client, and the account renews its access with it
+    Given Kleia is built with its own Google client "kleia-desktop" and the secret "client-secret-1"
+    And Google's access tokens expire as soon as they are issued
+    When the user signs in, from the settings, the Gmail account "perso" with no client of their own
+    Then the sign-in offers the address "alice@gmail.test", and no token reaches the interface
+    And the browser was opened once, on Google's consent page for the client "kleia-desktop", asking with a PKCE challenge for offline access to "gmail.readonly" and "gmail.send"
+    When the user saves the Gmail account "perso" with no client of their own and the address "alice@gmail.test"
+    Then the configuration file gives the Gmail account "perso" only the address "alice@gmail.test", and no secret
+    And the system keychain holds Google's refresh token for "alice@gmail.test" under "module/email/accounts/perso/refreshtoken"
+    And the system keychain holds nothing under "module/email/accounts/perso/clientsecret"
+    And the inbox, opened without a restart, lists "Welcome to Gmail" from the account "perso"
+
+  Scenario: a build without Kleia's Google client asks for a client of the user's own, and opens no browser
+    When the user signs in, from the settings, the Gmail account "perso" with no client of their own
+    Then the sign-in is refused, asking for the field "clientId"
     And the configuration file and the system keychain are as they were before
 
   Scenario: a signed-in Gmail account is saved beside an IMAP one, its secrets in the keychain only

@@ -164,12 +164,12 @@ The email module reads and sends with several accounts at once. Add them in
   servers, with the usual ports by default.
 - **Sent folder** and **The server saves sent emails** decide where the
   copy of each email you send goes (see [Copy of sent emails](#copy-of-sent-emails)).
-- The kind **Gmail** reads and sends through the Gmail API instead: give
-  the **Client ID** and **Client secret** of your own Google client, then
-  **Sign in with Google** in your browser. The address is the one Google
-  reports, shown read-only, and the account can only be saved once signed
-  in; **Sign in again** in its form renews the sign-in. The
-  [Gmail](gmail.md) page explains how to create the client.
+- The kind **Gmail** reads and sends through the Gmail API instead:
+  **Sign in with Google** in your browser, nothing else to type. The
+  address is the one Google reports, shown read-only, and the account can
+  only be saved once signed in; **Sign in again** in its form renews the
+  sign-in. The [Gmail](gmail.md) page explains it, and how to use a Google
+  client of your own instead of Kleia's.
 - The kind **Outlook** reads and sends through Microsoft Graph, for an
   Outlook.com or Microsoft 365 account: give the **Client ID** of your own
   Microsoft Entra app, and a **Tenant** only if your organisation requires

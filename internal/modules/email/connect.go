@@ -19,6 +19,9 @@ var (
 	ErrSignInDenied = errors.New("email: the sign-in was refused")
 	// ErrSignInTimeout: the sign-in did not complete in time.
 	ErrSignInTimeout = errors.New("email: the sign-in did not complete in time")
+	// ErrNoClient: the account names no OAuth client, and the build carries
+	// none of Kleia's own for its provider (ADR 0041).
+	ErrNoClient = errors.New("email: the account names no OAuth client")
 	// ErrSendNotGranted: the account may read but was not granted sending.
 	ErrSendNotGranted = errors.New("email: the account was not granted sending; sign it in again from the settings")
 )
@@ -57,14 +60,13 @@ func (c *AccountConnector) ConnectAccount(ctx context.Context, accountID, kind s
 	}
 	if o := ends.imap.OAuth; o != nil && o.ClientSecret != "" {
 		if v, err := secrets.Get(ctx, o.ClientSecret); err != nil || v == "" {
-			//nolint:wrapcheck // a coded error of the settings, built here
-			return nil, errcode.New(errcode.SettingsInvalidConfig).WithFields([]errcode.FieldError{{
-				InstancePath: "/clientsecret", Keyword: "required",
-				Params: map[string]string{"missingProperty": "clientsecret"},
-			}})
+			return nil, fieldRequired("clientsecret")
 		}
 	}
 	ids, err := connect(ctx, accountID, ends.imap, secrets)
+	if errors.Is(err, ErrNoClient) {
+		return nil, fieldRequired("clientId")
+	}
 	coded := checkError(accountID, err)
 	code := ""
 	if coded != nil {
@@ -75,4 +77,14 @@ func (c *AccountConnector) ConnectAccount(ctx context.Context, accountID, kind s
 		return nil, coded
 	}
 	return ids, nil
+}
+
+// fieldRequired is the refusal of a connect step that misses the field
+// name of the account's form.
+func fieldRequired(name string) error {
+	//nolint:wrapcheck // a coded error of the settings, built here
+	return errcode.New(errcode.SettingsInvalidConfig).WithFields([]errcode.FieldError{{
+		InstancePath: "/" + name, Keyword: "required",
+		Params: map[string]string{"missingProperty": name},
+	}})
 }

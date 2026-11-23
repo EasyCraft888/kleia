@@ -1,5 +1,9 @@
 version: '3'
 
+# Local build secrets (gitignored): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET.
+# The environment wins over the file; CI passes them as secrets.
+dotenv: ['.env']
+
 vars:
   APP_NAME: "kleia"
   BIN_DIR: "bin"
@@ -8,6 +12,9 @@ vars:
   VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
   # Target OS; override GOOS to cross-compile.
   GOOS: '{{.GOOS | default OS}}'
+  # Kleia's own Google OAuth client (ADR 0041), linked into cmd/assistant
+  # by every build, dev and production, when GOOGLE_CLIENT_ID is set.
+  OAUTH_LDFLAGS: '{{if .GOOGLE_CLIENT_ID}}-X main.googleClientID={{.GOOGLE_CLIENT_ID}} -X main.googleClientSecret={{.GOOGLE_CLIENT_SECRET}}{{end}}'
   # Minimum Go statement coverage (unit + acceptance). Raise it as coverage grows; never lower it without asking.
   GO_COVERAGE_MIN: 85
 

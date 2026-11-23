@@ -19,7 +19,7 @@ import (
 // and the Gmail scenarios fail on it; the implementation replaces the
 // bodies, and only them, with the wiring of cmd/assistant on the fakes:
 //
-//	withGmail: p := oauth.Google(); p.AuthURL, p.TokenURL = rig.authURL, rig.tokenURL
+//	withGmail: p := oauth.Google(oauth.Client{}); p.AuthURL, p.TokenURL = rig.authURL, rig.tokenURL
 //	  (the same scopes and parameters as Google's, only the endpoints are the
 //	  fake's); one oauth.NewCache() per world, kept in *rig.cache; then
 //	  d.Open[email.KindGmail], d.OpenSender[email.KindGmail] and
@@ -53,6 +53,9 @@ type gmailRig struct {
 	client            *http.Client // trusts the fake Gmail API's certificate only
 	store             tokenStore   // the system keychain
 	open              func(url string) error
+	// builtinClient and builtinSecret are Kleia's own Google client, as the
+	// build links it in (ADR 0041): empty for a build without one.
+	builtinClient, builtinSecret string
 	// cache is the world's token cache (oauth.NewCache), created on first
 	// use and kept for the whole scenario, as cmd/assistant keeps one.
 	cache *any
@@ -61,7 +64,7 @@ type gmailRig struct {
 // withGmail adds the gmail kind to the email module's dependencies, wired
 // as cmd/assistant wires it, on the fakes.
 func withGmail(d email.Deps, rig gmailRig) (email.Deps, error) {
-	p := oauth.Google()
+	p := oauth.Google(oauth.Client{ID: rig.builtinClient, Secret: rig.builtinSecret})
 	p.AuthURL, p.TokenURL = rig.authURL, rig.tokenURL
 	if *rig.cache == nil {
 		*rig.cache = oauth.NewCache()

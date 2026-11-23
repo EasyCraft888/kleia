@@ -38,6 +38,8 @@ type authServer struct {
 	fail      int    // status of every refresh, 0 for success
 	code      string // error code of a failing refresh
 	scope     string
+	client    string // client_id and client_secret of the last token call
+	secret    string
 }
 
 func newAuth(t *testing.T) *authServer {
@@ -49,7 +51,7 @@ func newAuth(t *testing.T) *authServer {
 }
 
 func (a *authServer) provider() Provider {
-	p := Google()
+	p := Google(Client{})
 	p.AuthURL, p.TokenURL = a.URL+"/auth", a.URL+"/token"
 	return p
 }
@@ -63,6 +65,7 @@ func (a *authServer) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
+	a.client, a.secret = r.PostForm.Get("client_id"), r.PostForm.Get("client_secret")
 	w.Header().Set("Content-Type", "application/json")
 	body := map[string]any{"access_token": "at-" + fmt.Sprint(a.refreshes), "token_type": "Bearer", "expires_in": a.expires, "scope": a.scope}
 	switch r.PostForm.Get("grant_type") {
@@ -367,7 +370,7 @@ func TestTokenErrors(t *testing.T) {
 	}
 	// A provider that does not answer.
 	down := httptest.NewServer(http.NotFoundHandler())
-	p := Google()
+	p := Google(Client{})
 	p.TokenURL = down.URL
 	down.Close()
 	src, _ = NewCache().Source(p, account, newStore())
@@ -412,7 +415,7 @@ func TestTokenCallsAreBounded(t *testing.T) {
 	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
 	t.Cleanup(slow.Close)
 	t.Cleanup(func() { close(release) })
-	p := Google()
+	p := Google(Client{})
 	p.TokenURL = slow.URL
 	src, _ := NewCache().Source(p, account, newStore())
 	start := time.Now()
@@ -437,10 +440,10 @@ func TestTokenCallsAreBounded(t *testing.T) {
 
 func TestSourceRefusesANonOAuthAccount(t *testing.T) {
 	c := NewCache()
-	if _, err := c.Source(Google(), email.Account{}, newStore()); !errors.Is(err, email.ErrInvalidAccount) {
+	if _, err := c.Source(Google(Client{}), email.Account{}, newStore()); !errors.Is(err, email.ErrInvalidAccount) {
 		t.Errorf("no OAuth: %v", err)
 	}
-	if _, err := c.Source(Google(), account, nil); !errors.Is(err, email.ErrInvalidAccount) {
+	if _, err := c.Source(Google(Client{}), account, nil); !errors.Is(err, email.ErrInvalidAccount) {
 		t.Errorf("no store: %v", err)
 	}
 	ro := ReadOnly(newStore())
@@ -516,5 +519,36 @@ func TestMicrosoftProvider(t *testing.T) {
 		if !ValidTenant(good) {
 			t.Errorf("tenant %q is invalid", good)
 		}
+	}
+}
+
+func TestAnAccountWithoutClientUsesTheProvidersDefault(t *testing.T) {
+	a := newAuth(t)
+	p := a.provider()
+	builtin := email.Account{Address: "a@gmail.test", OAuth: &email.OAuthAccount{RefreshToken: account.OAuth.RefreshToken}}
+	if _, err := NewCache().Source(p, builtin, newStore()); !errors.Is(err, email.ErrInvalidAccount) {
+		t.Errorf("no client and no default: %v", err)
+	}
+	p.Default = Client{ID: "kleia", Secret: "kleia-secret"}
+	src, err := NewCache().Source(p, builtin, newStore())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.Token(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if a.client != "kleia" || a.secret != "kleia-secret" {
+		t.Errorf("refreshed as %q/%q, want Kleia's client", a.client, a.secret)
+	}
+	// An account's own client wins over the default.
+	src, _ = NewCache().Source(p, account, newStore())
+	if _, err := src.Token(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if a.client != "client" || a.secret != "secret" {
+		t.Errorf("refreshed as %q/%q, want the account's client", a.client, a.secret)
+	}
+	if g := Google(Client{ID: "x"}); g.Default.ID != "x" {
+		t.Errorf("Google's default client %+v", g.Default)
 	}
 }

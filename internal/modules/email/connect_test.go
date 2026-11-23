@@ -73,6 +73,26 @@ func TestConnectorRefusals(t *testing.T) {
 	}
 }
 
+// TestConnectorWithoutClient: a gmail account that names no client signs in
+// with Kleia's own, with no client secret asked; a build without one asks
+// for the client ID (ADR 0041).
+func TestConnectorWithoutClient(t *testing.T) {
+	var got email.Account
+	c := email.NewAccountConnector(email.Deps{Connect: map[string]email.ConnectFunc{
+		email.KindGmail: func(_ context.Context, _ string, acc email.Account, _ ports.Secrets) ([]module.Identity, error) {
+			got = acc
+			return nil, email.ErrNoClient
+		},
+	}})
+	_, err := c.ConnectAccount(context.Background(), "perso", email.KindGmail, json.RawMessage(`{}`), typedSecrets{})
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsInvalidConfig || len(coded.Fields) != 1 || coded.Fields[0].InstancePath != "/clientId" {
+		t.Errorf("no client: %v", err)
+	}
+	if got.OAuth == nil || got.OAuth.ClientID != "" || got.OAuth.ClientSecret != "" || got.OAuth.RefreshToken != "module/email/accounts/perso/refreshtoken" {
+		t.Errorf("account %+v", got)
+	}
+}
+
 // TestGmailAccountsAreListedAndTested: a gmail account is one account on
 // both sides, with its OAuth client, and its kind has a connect step.
 func TestGmailAccountsAreListedAndTested(t *testing.T) {

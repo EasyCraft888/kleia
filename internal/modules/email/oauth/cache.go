@@ -82,7 +82,7 @@ type Source struct {
 // Source returns the token source of an OAuth account (acc.OAuth set), its
 // refresh token read from store. It does not reach the provider.
 func (c *Cache) Source(p Provider, acc email.Account, store Store) (*Source, error) {
-	if acc.OAuth == nil || !acc.OAuth.RefreshToken.Valid() || acc.OAuth.ClientID == "" {
+	if acc.OAuth == nil || !acc.OAuth.RefreshToken.Valid() || (acc.OAuth.ClientID == "" && p.Default.ID == "") {
 		return nil, fmt.Errorf("%w: not an OAuth account", email.ErrInvalidAccount)
 	}
 	if store == nil {
@@ -112,11 +112,14 @@ func (s *Source) Token(ctx context.Context) (Token, error) {
 	if e.token.Valid() {
 		return Token{Access: e.token.AccessToken, Scopes: e.scopes}, nil
 	}
-	secret := ""
-	if s.acc.ClientSecret.Valid() {
+	clientID, secret := s.acc.ClientID, ""
+	switch {
+	case clientID == "":
+		clientID, secret = s.p.Default.ID, s.p.Default.Secret
+	case s.acc.ClientSecret.Valid():
 		secret, _ = s.store.Get(ctx, s.acc.ClientSecret) // a public client has none
 	}
-	tok, err := s.p.config(s.acc.ClientID, secret, "").TokenSource(tokenContext(ctx), &oauth2.Token{RefreshToken: refresh}).Token()
+	tok, err := s.p.config(clientID, secret, "").TokenSource(tokenContext(ctx), &oauth2.Token{RefreshToken: refresh}).Token()
 	if err != nil {
 		return Token{}, tokenError(ctx, err)
 	}

@@ -815,7 +815,8 @@
             "address": "Compte Google",
             "refreshtoken": "Jeton d’actualisation",
             "help": {
-              "clientId": "L’ID du client OAuth « Application de bureau » créé dans votre console Google Cloud. La page « Gmail » du guide, dans l’Aide, explique comment.",
+              "clientId": "Facultatif. Laissez vide pour vous connecter avec le client Google de Kleia. À remplir seulement pour utiliser votre propre client OAuth « Application de bureau », créé dans votre console Google Cloud ; la page « Gmail » du guide, dans l’Aide, explique comment.",
+              "clientsecret": "Seulement avec votre propre ID client : le code secret de ce client.",
               "address": "Rempli par Google à la connexion : l’adresse du compte choisi dans le navigateur."
             }
           }

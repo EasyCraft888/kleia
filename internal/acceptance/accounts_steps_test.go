@@ -145,6 +145,9 @@ type accountsWorld struct {
 	// cancelSignIn cancels the pending sign-in, as closing the form does (E10-7).
 	cancelSignIn context.CancelFunc
 	page         *panelPage // the inbox as the user opened it last (E10-7)
+	// builtinGoogle is Kleia's own Google client and its secret, as the
+	// build links them in (ADR 0041); empty for a build without one.
+	builtinGoogle [2]string
 
 	microsoft func() *microsoftFake // Microsoft, faked on loopback (E10-8)
 
@@ -679,6 +682,7 @@ func (w *accountsWorld) deps() (email.Deps, error) {
 		if d, err = withGmail(d, gmailRig{
 			authURL: g.authURL(), tokenURL: g.tokenURL(), apiBase: g.apiBase(), client: client,
 			store: w.keychain, open: g.open, cache: &w.cache,
+			builtinClient: w.builtinGoogle[0], builtinSecret: w.builtinGoogle[1],
 		}); err != nil {
 			return d, err
 		}

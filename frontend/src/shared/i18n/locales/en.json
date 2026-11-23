@@ -815,7 +815,8 @@
             "address": "Google account",
             "refreshtoken": "Refresh token",
             "help": {
-              "clientId": "The client ID of the “Desktop app” OAuth client you created in your Google Cloud console. The user guide page “Gmail”, in Help, explains how.",
+              "clientId": "Optional. Leave empty to sign in with Kleia's own Google client. Fill in only to use a “Desktop app” OAuth client of your own, from your Google Cloud console; the user guide page “Gmail”, in Help, explains how.",
+              "clientsecret": "Only with a client ID of your own: that client's secret.",
               "address": "Filled in by Google when you sign in: the address of the account you choose in the browser."
             }
           }

@@ -30,7 +30,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0024](0024-sent-copy.md) | Copy of sent mail to the Sent folder | Accepted |
 | [0025](0025-tool-warnings-in-the-journal.md) | Tool warnings in the journal | Accepted |
 | [0026](0026-reply-threading.md) | Replies: one bounded read before approval | Accepted |
-| [0027](0027-oauth-sign-in-for-mail-providers.md) | OAuth 2.0 sign-in for mail providers | Accepted |
+| [0027](0027-oauth-sign-in-for-mail-providers.md) | OAuth 2.0 sign-in for mail providers | Accepted (amended in part by 0041) |
 | [0028](0028-account-connection-in-settings.md) | Connecting an account in the settings | Accepted |
 | [0029](0029-mail-app-automation.md) | Installed mail apps through their automation interface | Accepted |
 | [0030](0030-attachments.md) | Attachments: a content-addressed copy, with the user's provenance | Accepted |
@@ -44,5 +44,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0038](0038-audio-video-transcripts.md) | Audio and video attachments: the model reads a stored transcript | Proposed |
 | [0039](0039-dictation.md) | Dictation: captured by the webview, transcribed locally, nothing kept | Proposed |
 | [0040](0040-user-guide-language-and-layout.md) | User guide: English source, French translation | Accepted (amends 0006 in part) |
+| [0041](0041-kleia-google-client.md) | Kleia's own Google OAuth client, linked in at build time | Accepted (amends 0027 in part) |
 
 To add a decision, copy an existing record with the next number.

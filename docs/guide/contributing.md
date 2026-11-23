@@ -49,6 +49,23 @@ given locale with `renderInLocale(<Component />, 'fr')` from
 `@/shared/i18n/testing`. The interface follows the system language unless
 `language: en` or `language: fr` is set in `config.yaml`.
 
+## Build secrets
+
+Kleia's own Google OAuth client ([ADR 0041](../adr/0041-kleia-google-client.md))
+is linked in at build time, never committed. Put it in `.env` at the root
+(gitignored), which every `task` command reads; the environment wins over
+the file:
+
+```sh
+GOOGLE_CLIENT_ID=1234-abcd.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=…
+```
+
+`task dev` and `task build` then pass both to `go build` as
+`-ldflags -X main.googleClientID=… -X main.googleClientSecret=…`. Without
+them the app builds and runs, but a Gmail account needs a client ID of the
+user's own. The tests never use them.
+
 ## Tickets and commits
 
 Work is split into tickets: a ticket `E<epic>-<ticket>` is a deliverable,

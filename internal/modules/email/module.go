@@ -17,16 +17,18 @@ const KindIMAPSMTP = "imap_smtp"
 
 // KindGmail is a Gmail account: read and sent through the Gmail API, signed
 // in with OAuth 2.0 in the system browser (ADR 0027). The address is the one
-// Google reports at the sign-in (ADR 0028); the client ID and secret are the
-// user's own, from their Google Cloud console.
+// Google reports at the sign-in (ADR 0028). The client is Kleia's own when
+// the account names none (ADR 0041), else the user's, from their Google
+// Cloud console, with its secret.
 const KindGmail = "gmail"
 
-// gmailSchema is the schema of one gmail account: the user's OAuth client,
-// and the address the sign-in fills in. The client secret and the refresh
-// token are secrets: they live in the keychain, never in the file.
+// gmailSchema is the schema of one gmail account: the address the sign-in
+// fills in and, optionally, the user's own OAuth client. The client secret
+// and the refresh token are secrets: they live in the keychain, never in
+// the file.
 const gmailSchema = `{
   "type": "object",
-  "required": ["clientId", "address"],
+  "required": ["address"],
   "properties": {
     "clientId": {"type": "string", "minLength": 1, "maxLength": 256},
     "clientsecret": {"type": "string", "format": "password"},
@@ -37,9 +39,10 @@ const gmailSchema = `{
 }`
 
 // gmailUISchema places the sign-in step on the address, which it fills,
-// and hides the refresh token (ADR 0028).
+// first, the optional client of the user's own after it, and hides the
+// refresh token (ADR 0028, ADR 0041).
 const gmailUISchema = `{
-  "ui:order": ["clientId", "clientsecret", "address", "refreshtoken"],
+  "ui:order": ["address", "clientId", "clientsecret", "refreshtoken"],
   "address": {"ui:widget": "connect"},
   "refreshtoken": {"ui:widget": "hidden"}
 }`
@@ -246,9 +249,12 @@ func decodeGmail(id string, cfg json.RawMessage) (endpoints, error) {
 	}
 	acc := Account{Address: c.Address, OAuth: &OAuthAccount{
 		ClientID:     c.ClientID,
-		ClientSecret: module.AccountSecretRef(ID, id, "clientsecret"),
 		RefreshToken: module.AccountSecretRef(ID, id, "refreshtoken"),
 	}}
+	if c.ClientID != "" {
+		// The user's own client, with its secret; none for Kleia's (ADR 0041).
+		acc.OAuth.ClientSecret = module.AccountSecretRef(ID, id, "clientsecret")
+	}
 	return endpoints{imap: acc, smtp: acc, sent: sentCopy{byServer: true}}, nil
 }
 

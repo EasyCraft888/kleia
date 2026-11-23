@@ -468,11 +468,27 @@ type secrets map[ports.SecretRef]string
 func (s secrets) Get(_ context.Context, ref ports.SecretRef) (string, error) { return s[ref], nil }
 
 func TestConnectRefusesWithoutReading(t *testing.T) {
-	connect := Connect(oauth.Google(), func(string) error { return errors.New("no browser") })
+	connect := Connect(oauth.Google(oauth.Client{}), func(string) error { return errors.New("no browser") })
 	if _, err := connect(context.Background(), "a", email.Account{}, secrets{}); !errors.Is(err, email.ErrInvalidAccount) {
 		t.Errorf("not OAuth: %v", err)
 	}
 	if _, err := connect(context.Background(), "a", acc, secrets{}); err == nil {
 		t.Error("signed in without a browser")
+	}
+}
+
+func TestConnectWithoutClientNeedsKleiasOwn(t *testing.T) {
+	builtin := email.Account{OAuth: &email.OAuthAccount{RefreshToken: "module/email/accounts/a/refreshtoken"}}
+	noBrowser := func(string) error { return errors.New("no browser") }
+	if _, err := Connect(oauth.Google(oauth.Client{}), noBrowser)(context.Background(), "a", builtin, secrets{}); !errors.Is(err, email.ErrNoClient) {
+		t.Errorf("no client and none built in: %v", err)
+	}
+	var opened string
+	open := func(raw string) error { opened = raw; return errors.New("no browser") }
+	if _, err := Connect(oauth.Google(oauth.Client{ID: "kleia"}), open)(context.Background(), "a", builtin, secrets{}); errors.Is(err, email.ErrNoClient) || err == nil {
+		t.Errorf("with Kleia's client: %v", err)
+	}
+	if !strings.Contains(opened, "client_id=kleia") {
+		t.Errorf("consent page %q does not ask for Kleia's client", opened)
 	}
 }

@@ -579,7 +579,7 @@ func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oa
 		},
 		Connect: map[string]email.ConnectFunc{},
 	}
-	google := oauth.Google()
+	google := googleProvider()
 	d.Open[email.KindGmail] = func(acc email.Account) (email.Mailbox, error) {
 		src, err := tokens.Source(google, acc, secrets)
 		if err != nil {
@@ -697,11 +697,25 @@ func checkOutlook(ctx context.Context, side string, acc email.Account, tokens *o
 	return s.Check(ctx) //nolint:wrapcheck // the port's errors, wrapped by the adapter
 }
 
+// Kleia's own Google OAuth client, a "Desktop app" one (ADR 0041): the
+// client of a Gmail account that names none. Set at build time from
+// GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (.env locally, the CI's secrets
+// for a release) with -ldflags -X; empty in a build without them, where a
+// Gmail account needs a client of the user's own. An installed app cannot
+// keep a secret: Google's sign-in rests on PKCE and the loopback redirect.
+var googleClientID, googleClientSecret string
+
+// googleProvider is Google's authorization server, with Kleia's own client
+// as the default one.
+func googleProvider() oauth.Provider {
+	return oauth.Google(oauth.Client{ID: googleClientID, Secret: googleClientSecret})
+}
+
 // checkGmail is the connection test of a gmail account: its profile on the
 // reading side, the sending scope on the sending side. A refresh token
 // replaced during the test is not written back.
 func checkGmail(ctx context.Context, side string, acc email.Account, tokens *oauth.Cache, store oauth.Store) error {
-	src, err := tokens.Source(oauth.Google(), acc, store)
+	src, err := tokens.Source(googleProvider(), acc, store)
 	if err != nil {
 		return fmt.Errorf("gmail: %w", err)
 	}

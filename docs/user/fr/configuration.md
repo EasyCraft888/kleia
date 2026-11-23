@@ -174,13 +174,13 @@ dans **Réglages › Modules › E-mails**, sous **Comptes** :
 - **Dossier des envoyés** et **Le serveur enregistre les e-mails envoyés**
   déterminent où va la copie de chaque email que vous envoyez (voir
   [Copie des emails envoyés](#copie-des-emails-envoyes)).
-- Le type **Gmail** lit et envoie plutôt via l'API Gmail : indiquez l'**ID
-  client** et le **Code secret du client** de votre propre client Google, puis
-  **Se connecter avec Google** dans votre navigateur. L'adresse est celle que
-  Google indique, affichée en lecture seule, et le compte ne peut être
-  enregistré qu'une fois connecté ; **Se reconnecter** dans son formulaire
-  renouvelle la connexion. La page [Gmail](gmail.md) explique comment créer le
-  client.
+- Le type **Gmail** lit et envoie plutôt via l'API Gmail : **Se connecter
+  avec Google** dans votre navigateur, rien d'autre à saisir. L'adresse est
+  celle que Google indique, affichée en lecture seule, et le compte ne peut
+  être enregistré qu'une fois connecté ; **Se reconnecter** dans son
+  formulaire renouvelle la connexion. La page [Gmail](gmail.md) l'explique,
+  ainsi que l'utilisation de votre propre client Google à la place de celui
+  de Kleia.
 - Le type **Outlook** lit et envoie via Microsoft Graph, pour un compte
   Outlook.com ou Microsoft 365 : indiquez l'**ID client** de votre propre
   application Microsoft Entra, et un **Locataire** seulement si votre

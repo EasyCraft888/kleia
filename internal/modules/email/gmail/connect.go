@@ -13,7 +13,8 @@ import (
 )
 
 // Connect is the sign-in of a Gmail account from the settings (ADR 0028):
-// it signs the account's client in with p in the browser open opens, then
+// it signs the account's client in with p in the browser open opens (the
+// user's own client, else p's default one, ADR 0041), then
 // reads the address of the Google account signed in. A sign-in that does
 // not grant the reading of the mail is refused; one that does not grant
 // sending is accepted, and the send check reports it. The identity's
@@ -23,8 +24,17 @@ func Connect(p oauth.Provider, open func(string) error, opts ...Option) email.Co
 		if acc.OAuth == nil {
 			return nil, fmt.Errorf("%w: not an OAuth account", email.ErrInvalidAccount)
 		}
-		secret, _ := secrets.Get(ctx, acc.OAuth.ClientSecret) // checked by the connector
-		grant, err := oauth.SignIn(ctx, p, acc.OAuth.ClientID, secret, open)
+		clientID, secret := acc.OAuth.ClientID, ""
+		if clientID == "" {
+			// No client typed: Kleia's own (ADR 0041), when the build has one.
+			if p.Default.ID == "" {
+				return nil, email.ErrNoClient
+			}
+			clientID, secret = p.Default.ID, p.Default.Secret
+		} else {
+			secret, _ = secrets.Get(ctx, acc.OAuth.ClientSecret) // checked by the connector
+		}
+		grant, err := oauth.SignIn(ctx, p, clientID, secret, open)
 		if err != nil {
 			return nil, err //nolint:wrapcheck // the port's errors, wrapped by oauth
 		}

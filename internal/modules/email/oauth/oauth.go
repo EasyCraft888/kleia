@@ -44,6 +44,15 @@ type Provider struct {
 	// RedirectHost is the host of the redirect URI: "127.0.0.1", or
 	// "localhost", which also listens on [::1].
 	RedirectHost string
+	// Default is the client of an account that names none: Kleia's own
+	// (ADR 0041); empty when the build carries none.
+	Default Client
+}
+
+// Client is an OAuth 2.0 client: its ID, and its secret, empty for a
+// public client.
+type Client struct {
+	ID, Secret string
 }
 
 // Gmail scopes: reading, and sending (ADR 0027).
@@ -54,14 +63,16 @@ const (
 
 // Google is Google's authorization server, asking for Gmail's reading and
 // sending, offline (a refresh token), with the consent page shown every
-// time, so that a new sign-in always hands out a refresh token.
-func Google() Provider {
+// time, so that a new sign-in always hands out a refresh token. builtin is
+// the client of an account that names none (ADR 0041).
+func Google(builtin Client) Provider {
 	return Provider{ //nolint:gosec // G101: public endpoints, no credential
 		AuthURL:      "https://accounts.google.com/o/oauth2/v2/auth",
 		TokenURL:     "https://oauth2.googleapis.com/token",
 		Scopes:       []string{ScopeGmailRead, ScopeGmailSend},
 		AuthParams:   map[string]string{"access_type": "offline", "prompt": "consent"},
 		RedirectHost: "127.0.0.1",
+		Default:      builtin,
 	}
 }
 
