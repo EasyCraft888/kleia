@@ -68,7 +68,9 @@ tasks:
       - mkdir -p coverage
       # -race requires cgo, missing by default on Windows.
       # -coverpkg also counts code exercised by the Gherkin scenarios.
-      - go test {{if ne OS "windows"}}-race {{end}}-coverpkg=./... -coverprofile=coverage/go.out ./...
+      # -timeout: the acceptance suite alone takes 6-10 min under -race on CI,
+      # past go test's 10 min default.
+      - go test {{if ne OS "windows"}}-race {{end}}-timeout 20m -coverpkg=./... -coverprofile=coverage/go.out ./...
       - go run ./tools/covercheck -profile coverage/go.out -min {{.GO_COVERAGE_MIN}}
 
   test:acceptance:
