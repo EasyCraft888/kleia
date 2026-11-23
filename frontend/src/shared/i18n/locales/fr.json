@@ -195,9 +195,10 @@
       "factor_unavailable": "Ce second facteur n’est pas disponible sur cet ordinateur.",
       "locked": "Kleia est verrouillé. Déverrouillez-le d’abord.",
       "not_enrolled": "Aucun second facteur n’est configuré ni en attente de confirmation.",
-      "backoff": "Trop de tentatives incorrectes. Patientez un instant, puis réessayez.",
+      "backoff": "Trop de tentatives incorrectes. Réessayez dans {{wait_ms}} s.",
       "not_enabled": "Aucune phrase secrète n’est définie : le verrou est désactivé.",
-      "already_enabled": "Le verrou est déjà configuré."
+      "already_enabled": "Le verrou est déjà configuré.",
+      "backoff§unknown": "Trop de tentatives incorrectes. Patientez un instant, puis réessayez."
     }
   },
   "shell": {
@@ -553,7 +554,8 @@
       "mcp": "Serveurs MCP",
       "knowledge": "Recherche sémantique",
       "skills": "Skills",
-      "incognito": "Incognito"
+      "incognito": "Incognito",
+      "lock": "Verrou"
     },
     "general": {
       "language": "Langue de l'interface",
@@ -1131,6 +1133,42 @@
       "auditLog": "Journal d’audit",
       "history": "Historique",
       "logs": "Journaux"
+    }
+  },
+  "lock": {
+    "control": "Verrouiller Kleia",
+    "passphrase": "Phrase secrète",
+    "confirm": "Confirmer la phrase secrète",
+    "current": "Phrase secrète actuelle",
+    "new": "Nouvelle phrase secrète",
+    "confirmNew": "Confirmer la nouvelle phrase secrète",
+    "mismatch": "Les deux phrases secrètes diffèrent.",
+    "choice": {
+      "title": "Verrouiller Kleia sur cet ordinateur ?",
+      "description": "Une phrase secrète tient à l’écart de Kleia une personne assise à ce clavier : tant qu’elle n’est pas saisie, Kleia ne montre et ne fait rien pour elle. Kleia ne pose cette question qu’une fois.",
+      "set": "Définir une phrase secrète",
+      "leaveDescription": "Vous pourrez activer le verrou plus tard, dans les réglages.",
+      "leave": "Laisser Kleia déverrouillé"
+    },
+    "unlock": {
+      "title": "Kleia est verrouillé",
+      "form": "Déverrouiller Kleia",
+      "submit": "Déverrouiller",
+      "wait_one": "Trop de tentatives incorrectes. Réessayez dans {{count}} seconde.",
+      "wait_other": "Trop de tentatives incorrectes. Réessayez dans {{count}} secondes."
+    },
+    "section": {
+      "offDescription": "Le verrou est désactivé : toute personne à ce clavier peut utiliser Kleia. Avec une phrase secrète, Kleia démarre verrouillé et vous pouvez le verrouiller depuis la barre latérale.",
+      "turnOn": "Activer le verrou",
+      "onDescription": "Une phrase secrète protège Kleia : il démarre verrouillé, et « Verrouiller Kleia » dans la barre latérale le verrouille à tout moment. Vos fichiers sur le disque ne sont pas chiffrés.",
+      "change": "Changer la phrase secrète",
+      "changed": "La phrase secrète est changée.",
+      "turnOff": "Désactiver le verrou",
+      "turnOffDescription": "Kleia démarrera déverrouillé et la phrase secrète est supprimée."
+    },
+    "failure": {
+      "title": "Kleia n’a pas pu lire son verrou",
+      "retry": "Réessayer"
     }
   }
 }

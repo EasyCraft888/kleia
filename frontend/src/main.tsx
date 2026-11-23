@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { App } from './app'
+import { App, LockGate } from './app'
 import { followIncognitoLogs } from '@/features/incognito'
 import '@/shared/ui/theme/theme.css'
 
@@ -13,6 +13,8 @@ followIncognitoLogs()
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <LockGate>
+      <App />
+    </LockGate>
   </StrictMode>,
 )

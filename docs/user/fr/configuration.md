@@ -307,6 +307,8 @@ immédiatement.
   que dans le fichier ci-dessous.
 - **Serveurs MCP** : les serveurs MCP qui donnent plus d'outils à
   l'assistante, leur état et leurs outils ; voir [Serveurs MCP](mcp.md).
+- **Verrou** : activer le verrou par phrase secrète, changer la phrase
+  secrète ou désactiver le verrou ; voir [Verrou](lock.md).
 - **Modules et plugins** : une page par module ou plugin, générée à partir de
   ce que le module déclare : une ligne par réglage avec son type (« nombre ·
   jours », « secret · trousseau »…). Les erreurs s'affichent sous le champ

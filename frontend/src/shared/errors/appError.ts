@@ -102,8 +102,11 @@ export function errorMessage(translator: Translator, error: AppError): string {
   return translator.t('errors.unknown', { code: error.code })
 }
 
-/** How a parameter is shown: bytes in binary units, an attachment kind through its locale key. */
-type ParamFormat = 'bytes' | 'attachmentKind'
+/**
+ * How a parameter is shown: bytes in binary units, an attachment kind
+ * through its locale key, milliseconds as whole seconds (rounded up).
+ */
+type ParamFormat = 'bytes' | 'attachmentKind' | 'seconds'
 
 /**
  * The parameters of a code that are not shown as they come (E17-4): sizes
@@ -118,6 +121,7 @@ const PARAM_FORMATS: Readonly<Record<string, Readonly<Record<string, ParamFormat
   'attachment.unsupported_by_model': { kind: 'attachmentKind' },
   'attachment.over_budget': { size: 'bytes', limit: 'bytes' },
   'transcription.model_missing': { size: 'bytes' },
+  'lock.backoff': { wait_ms: 'seconds' },
 }
 
 /**
@@ -127,6 +131,7 @@ const PARAM_FORMATS: Readonly<Record<string, Readonly<Record<string, ParamFormat
  */
 const UNKNOWN_CONTEXT: Readonly<Record<string, string>> = {
   'transcription.language_unsupported': 'language',
+  'lock.backoff': 'wait_ms',
 }
 
 /**
@@ -147,6 +152,10 @@ function formatParam(translator: Translator, format: ParamFormat, value: string)
   if (format === 'bytes') {
     const bytes = Number(value)
     return value.trim() === '' || !Number.isFinite(bytes) ? value : formatBytes(bytes, translator.locale, { binary: true })
+  }
+  if (format === 'seconds') {
+    const ms = Number(value)
+    return value.trim() === '' || !Number.isFinite(ms) ? value : String(Math.max(1, Math.ceil(ms / 1000)))
   }
   const key = `attachmentKinds.${value}`
   // An unknown kind (a newer backend) is shown as it comes.

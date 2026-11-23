@@ -1537,6 +1537,33 @@ locked are not methods of bound services: `wails.ApprovalPort`,
 `AgentSink` drop every event, the `/attachments/` route answers 404, and
 dropped files are ignored.
 
+### The interface
+
+`features/lock` (E21-5) is the window's side of the lock, and
+`features/lock/api/lock.ts` the only module that imports the `lockservice`
+bindings: `readLock()` parses `State`, anything malformed reading as
+`locked`, and each method of the service has its function. `LockProvider`
+holds the state; `useLock().run(action)` awaits the action, then rereads
+`State`. There is no lock event: every transition comes from this window,
+so rereading after each action is enough.
+
+`app/LockGate.tsx` wraps `<App/>` in `main.tsx` and fails closed: nothing
+while `State` is pending, the error with a retry if it is rejected, the
+one-time choice (`FirstChoice`) when `undecided`, the passphrase form
+(`UnlockScreen`) when `locked`, the shell only when `open` or `unlocked`.
+The shell is not mounted while locked, so nothing of it reads a gated
+service. The gate applies the system theme and the language override read
+through `LockService.Language()`, since `PreferencesService` answers
+`lock.locked` until unlock. The unlock form counts down the `wait_ms` of
+`lock.backoff` and does not submit before it has elapsed.
+
+`features/lock` imports no other feature: `app/` composes it. The sidebar
+has a `lock` slot (`<LockControl/>`, shown only while `unlocked`, calls
+`LockNow`), and `SettingsView` a `lock` section rendered by
+`renderLock` (`<LockSection/>`: turn the lock on from `open`, change the
+passphrase or turn it off from `unlocked`). A new passphrase is typed twice
+and compared in the window; the minimum length stays in the backend.
+
 ## Skills
 
 A skill is a folder of instructions and text resources the assistant loads

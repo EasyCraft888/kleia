@@ -195,9 +195,10 @@
       "factor_unavailable": "This second factor isn’t available on this computer.",
       "locked": "Kleia is locked. Unlock it first.",
       "not_enrolled": "No second factor is set up or waiting for confirmation.",
-      "backoff": "Too many wrong attempts. Wait a moment, then try again.",
+      "backoff": "Too many wrong attempts. Try again in {{wait_ms}} s.",
       "not_enabled": "No passphrase is set: the lock is off.",
-      "already_enabled": "The lock is already set up."
+      "already_enabled": "The lock is already set up.",
+      "backoff§unknown": "Too many wrong attempts. Wait a moment, then try again."
     }
   },
   "shell": {
@@ -553,7 +554,8 @@
       "mcp": "MCP servers",
       "knowledge": "Semantic search",
       "skills": "Skills",
-      "incognito": "Incognito"
+      "incognito": "Incognito",
+      "lock": "Lock"
     },
     "general": {
       "language": "Interface language",
@@ -1131,6 +1133,42 @@
       "auditLog": "Audit log",
       "history": "History",
       "logs": "Logs"
+    }
+  },
+  "lock": {
+    "control": "Lock Kleia",
+    "passphrase": "Passphrase",
+    "confirm": "Confirm the passphrase",
+    "current": "Current passphrase",
+    "new": "New passphrase",
+    "confirmNew": "Confirm the new passphrase",
+    "mismatch": "The two passphrases differ.",
+    "choice": {
+      "title": "Lock Kleia on this computer?",
+      "description": "A passphrase keeps a person at this keyboard out of Kleia: until it is typed, Kleia shows nothing and does nothing for them. Kleia asks this only once.",
+      "set": "Set a passphrase",
+      "leaveDescription": "You can turn the lock on later, in the settings.",
+      "leave": "Leave Kleia unlocked"
+    },
+    "unlock": {
+      "title": "Kleia is locked",
+      "form": "Unlock Kleia",
+      "submit": "Unlock",
+      "wait_one": "Too many wrong attempts. Try again in {{count}} second.",
+      "wait_other": "Too many wrong attempts. Try again in {{count}} seconds."
+    },
+    "section": {
+      "offDescription": "The lock is off: anyone at this keyboard can use Kleia. With a passphrase, Kleia starts locked and you can lock it from the sidebar.",
+      "turnOn": "Turn the lock on",
+      "onDescription": "A passphrase protects Kleia: it starts locked, and “Lock Kleia” in the sidebar locks it at any time. Your files on disk are not encrypted.",
+      "change": "Change the passphrase",
+      "changed": "The passphrase is changed.",
+      "turnOff": "Turn the lock off",
+      "turnOffDescription": "Kleia will start unlocked and the passphrase is deleted."
+    },
+    "failure": {
+      "title": "Kleia could not read its lock",
+      "retry": "Try again"
     }
   }
 }

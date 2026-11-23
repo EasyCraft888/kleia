@@ -44,6 +44,8 @@ export interface SidebarProps {
   search?: ReactNode
   /** Notification bell and centre (E7-8); a plain bell otherwise. */
   bell?: ReactNode
+  /** The manual lock (E21-5), next to Settings; nothing by default. */
+  lock?: ReactNode
   onNewConversation: () => void
   onOpenNotifications: () => void
   onOpen: (view: SidebarView) => void
@@ -66,6 +68,7 @@ export function Sidebar({
   conversations,
   search,
   bell,
+  lock,
   onNewConversation,
   onOpenNotifications,
   onOpen,
@@ -171,6 +174,7 @@ export function Sidebar({
             onOpen({ kind: 'settings' })
           }}
         />
+        {lock}
         <NavItem
           icon={<LifeBuoy aria-hidden />}
           label={t('shell.help')}

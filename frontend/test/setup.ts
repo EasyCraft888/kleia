@@ -65,3 +65,16 @@ vi.mock('@wailsio/runtime', async (importOriginal) => {
     Events: { ...runtime.Events, On: () => () => undefined },
   }
 })
+
+// Testing Library detects fake timers through a global `jest`: without it,
+// under Vitest's fake clock, the wrapper user-event calls through waits on a
+// zero-delay timer nobody advances, and every interaction hangs. Expose the
+// one function it calls, backed by Vitest.
+Object.defineProperty(globalThis, 'jest', {
+  configurable: true,
+  value: {
+    advanceTimersByTime: (ms: number) => {
+      vi.advanceTimersByTime(ms)
+    },
+  },
+})
