@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { useTranslation } from '@/shared/i18n'
-import { providerName } from '@/shared/lib/providers'
+import { ProviderName } from '@/shared/ui/brand-icon'
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card'
 import type { CostProvider } from '../api/costs'
 import { formatCount } from '../model/month'
@@ -13,7 +13,7 @@ function ProviderCard({ provider, money }: { provider: CostProvider; money: (amo
     <Card aria-labelledby={id} className="gap-1 p-3">
       <CardHeader>
         <CardTitle id={id} className="text-[13px]">
-          {providerName(provider.provider)}
+          <ProviderName id={provider.provider} />
         </CardTitle>
       </CardHeader>
       <CardContent className="gap-0.5 font-mono text-[12px]">

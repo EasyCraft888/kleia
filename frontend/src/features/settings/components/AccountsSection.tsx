@@ -4,7 +4,7 @@ import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/dialog'
 import type { AccountView, ModuleView } from '../api/settings'
 import { useAccounts } from '../model/useAccounts'
-import { AccountForm } from './AccountForm'
+import { AccountForm, AccountKindIcon } from './AccountForm'
 
 export interface AccountsSectionProps {
   module: ModuleView
@@ -62,6 +62,7 @@ export function AccountsSection({ module, onChanged }: AccountsSectionProps) {
         <ul className="flex flex-col rounded-md border">
           {accounts.map((a) => (
             <li key={a.id} className="flex items-center gap-3 border-b px-3 py-2 last:border-b-0">
+              <AccountKindIcon kind={a.kind} />
               <span className="font-mono font-semibold">{a.id}</span>
               <span className="min-w-0 truncate text-muted-foreground">{address(a)}</span>
               {a.error !== undefined && a.error !== null && (

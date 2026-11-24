@@ -1,3 +1,4 @@
+import { Mail } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { ErrorMessage, toAppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
@@ -5,10 +6,17 @@ import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/dialog'
 import { SchemaForm } from '@/shared/ui/form'
 import { Input } from '@/shared/ui/input'
+import { accountKindBrand, BrandIcon } from '@/shared/ui/brand-icon'
 import { Label } from '@/shared/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import type { AccountCheckView, AccountKindView, AccountView } from '../api/settings'
 import { connectFieldsOf } from '../model/connect'
+
+/** The logo of an account kind; a kind without a brand (IMAP) gets an envelope. */
+export function AccountKindIcon({ kind }: { kind: string }) {
+  const brand = accountKindBrand(kind)
+  return brand === undefined ? <Mail aria-hidden className="size-4 shrink-0" /> : <BrandIcon brand={brand} />
+}
 import { MAX_ACCOUNT_ID, nameProblem } from '../model/useAccounts'
 import { useConnection } from '../model/useConnection'
 import { accountWidgets, ConnectContext, type ConnectContextValue } from './ConnectWidget'
@@ -154,7 +162,10 @@ export function AccountForm({ module, kinds, taken, account, onSave, onTest, onC
                 <SelectContent>
                   {names.map((k) => (
                     <SelectItem key={k} value={k}>
-                      {label(`modules.${module}.kinds.${k}.label`, k)}
+                      <span className="flex items-center gap-2">
+                        <AccountKindIcon kind={k} />
+                        {label(`modules.${module}.kinds.${k}.label`, k)}
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>

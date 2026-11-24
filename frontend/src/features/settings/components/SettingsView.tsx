@@ -1,3 +1,22 @@
+import {
+  Bell,
+  Blocks,
+  Bot,
+  Brain,
+  CircleDollarSign,
+  EyeOff,
+  FolderLock,
+  Globe,
+  Mail,
+  Puzzle,
+  Search,
+  Server,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Wand2,
+  type LucideIcon,
+} from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import {
@@ -38,6 +57,36 @@ export const SECTIONS = [
   'modules',
 ] as const
 export type Section = (typeof SECTIONS)[number]
+
+const SECTION_ICONS: Record<Section, LucideIcon> = {
+  general: SlidersHorizontal,
+  providers: Bot,
+  permissions: ShieldCheck,
+  folders: FolderLock,
+  knowledge: Sparkles,
+  notifications: Bell,
+  incognito: EyeOff,
+  budget: CircleDollarSign,
+  plugins: Puzzle,
+  mcp: Server,
+  skills: Wand2,
+  modules: Blocks,
+}
+
+/** Icon of a module page, by module id; plugins and unknown ids get the puzzle. */
+const MODULE_ICONS: Partial<Record<string, LucideIcon>> = {
+  websearch: Globe,
+  email: Mail,
+  memory: Brain,
+  knowledge: Search,
+}
+
+/** Same row style as the main sidebar's NavItem (app/shell, not importable here). */
+const rowClass = (active: boolean) =>
+  cn(
+    'flex h-[30px] w-full cursor-pointer items-center gap-2.5 rounded-sm px-2 text-left hover:bg-accent [&_svg]:size-4 [&_svg]:shrink-0',
+    active && 'bg-selected font-semibold hover:bg-selected',
+  )
 
 export interface SettingsViewProps {
   initialSection?: Section
@@ -167,23 +216,24 @@ export function SettingsView({
     }
   }
 
-  const link = (s: Section) => (
-    <li key={s}>
-      <button
-        type="button"
-        aria-current={s === section ? 'page' : undefined}
-        className={cn(
-          'flex h-[30px] w-full cursor-pointer items-center rounded-sm px-2 text-left hover:bg-accent',
-          s === section && 'bg-selected font-semibold hover:bg-selected',
-        )}
-        onClick={() => {
-          setSection(s)
-        }}
-      >
-        {t(`settings.section.${s}`)}
-      </button>
-    </li>
-  )
+  const link = (s: Section) => {
+    const Icon = SECTION_ICONS[s]
+    return (
+      <li key={s}>
+        <button
+          type="button"
+          aria-current={s === section ? 'page' : undefined}
+          className={rowClass(s === section)}
+          onClick={() => {
+            setSection(s)
+          }}
+        >
+          <Icon aria-hidden />
+          <span className="min-w-0 flex-1 truncate">{t(`settings.section.${s}`)}</span>
+        </button>
+      </li>
+    )
+  }
 
   return (
     <div className="flex h-full min-h-0">
@@ -195,24 +245,26 @@ export function SettingsView({
         <ul className="flex flex-col gap-px">
           {modules.length === 0
             ? link('modules')
-            : modules.map((m) => (
-                <li key={m.id}>
-                  <button
-                    type="button"
-                    aria-current={section === 'modules' && current?.id === m.id ? 'page' : undefined}
-                    className={cn(
-                      'flex h-[30px] w-full cursor-pointer items-center rounded-sm px-2 text-left hover:bg-accent',
-                      section === 'modules' && current?.id === m.id && 'bg-selected font-semibold hover:bg-selected',
-                    )}
-                    onClick={() => {
-                      setSection('modules')
-                      setModuleId(m.id)
-                    }}
-                  >
-                    {moduleName(m.id)}
-                  </button>
-                </li>
-              ))}
+            : modules.map((m) => {
+                const Icon = MODULE_ICONS[m.id] ?? Puzzle
+                const active = section === 'modules' && current?.id === m.id
+                return (
+                  <li key={m.id}>
+                    <button
+                      type="button"
+                      aria-current={active ? 'page' : undefined}
+                      className={rowClass(active)}
+                      onClick={() => {
+                        setSection('modules')
+                        setModuleId(m.id)
+                      }}
+                    >
+                      <Icon aria-hidden />
+                      <span className="min-w-0 flex-1 truncate">{moduleName(m.id)}</span>
+                    </button>
+                  </li>
+                )
+              })}
         </ul>
       </nav>
       <section aria-labelledby="settings-section-title" className="min-w-0 flex-1 overflow-y-auto px-7 py-6">

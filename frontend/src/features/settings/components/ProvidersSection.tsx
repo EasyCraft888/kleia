@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { providerName } from '@/shared/lib/providers'
+import { ProviderName } from '@/shared/ui/brand-icon'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card'
@@ -137,7 +138,9 @@ function ProviderCard({
   return (
     <Card aria-label={name}>
       <CardHeader>
-        <CardTitle>{name}</CardTitle>
+        <CardTitle>
+          <ProviderName id={provider.id} />
+        </CardTitle>
         <Badge variant={connected ? 'default' : 'outline'} className="ml-auto">
           {state}
         </Badge>

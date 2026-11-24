@@ -7,6 +7,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
 import type { ModelEntry } from '../api/models'
 import { providerName } from '@/shared/lib/providers'
+import { ProviderName } from '@/shared/ui/brand-icon'
 
 export interface ModelSelectorProps {
   models: readonly ModelEntry[]
@@ -59,7 +60,7 @@ export function ModelSelector({ models, current, onChoose }: ModelSelectorProps)
           <CommandList>
             <CommandEmpty>{t('models.none')}</CommandEmpty>
             {providers.map((provider) => (
-              <CommandGroup key={provider} heading={providerName(provider)}>
+              <CommandGroup key={provider} heading={<ProviderName id={provider} />}>
                 {models
                   .filter((m) => m.provider === provider)
                   .map((m) => (
