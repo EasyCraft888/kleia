@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
@@ -301,6 +302,21 @@ func TestNoToolExposesIncognito(t *testing.T) {
 	for _, spec := range tools.Tools() {
 		if strings.Contains(strings.ToLower(spec.Name+spec.Description), "incognito") {
 			t.Errorf("tool %q mentions incognito", spec.Name)
+		}
+	}
+}
+
+// cronNext is ParseStandard in the local zone; an expression without a
+// next occurrence is an error.
+func TestCronNext(t *testing.T) {
+	from := time.Date(2026, 11, 23, 9, 0, 0, 0, time.Local)
+	next, err := cronNext("0 9 * * 1", from)
+	if err != nil || !next.Equal(from.AddDate(0, 0, 7)) {
+		t.Errorf("next %v, %v", next, err)
+	}
+	for _, expr := range []string{"0 0 30 2 *", "61 25 * * *", "every monday"} {
+		if _, err := cronNext(expr, from); err == nil {
+			t.Errorf("%q accepted", expr)
 		}
 	}
 }

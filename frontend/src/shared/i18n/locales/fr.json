@@ -199,6 +199,12 @@
       "not_enabled": "Aucune phrase secrète n’est définie : le verrou est désactivé.",
       "already_enabled": "Le verrou est déjà configuré.",
       "backoff§unknown": "Trop de tentatives incorrectes. Patientez un instant, puis réessayez."
+    },
+    "schedule": {
+      "cron_invalid": "Cette expression cron n’est pas valide : utilisez cinq champs, par exemple 0 9 * * 1.",
+      "time_past": "Cette heure est déjà passée.",
+      "time_nonexistent": "Cette heure locale n’existe pas : l’horloge la saute.",
+      "text_empty": "Écrivez l’objet de la planification : le texte est vide."
     }
   },
   "shell": {
@@ -532,6 +538,20 @@
         "failed": {
           "title": "Plugin arrêté",
           "body": "{{id}} s'est arrêté après trois échecs."
+        }
+      },
+      "schedule": {
+        "due": {
+          "title": "Rappel",
+          "body": "Un rappel est arrivé à échéance."
+        },
+        "missed": {
+          "title": "Planifications manquées",
+          "body": "Des planifications sont arrivées à échéance pendant que Kleia ne pouvait pas les exécuter."
+        },
+        "failed": {
+          "title": "Planification en échec",
+          "body": "Une tâche planifiée n’a pas pu être exécutée."
         }
       }
     },

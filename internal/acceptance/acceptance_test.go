@@ -94,6 +94,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initLockGate(sc)
 	initLockTOTP(sc)
 	initLockPlatform(sc)
+	initSchedules(sc)
 }
 
 func TestFeatures(t *testing.T) {

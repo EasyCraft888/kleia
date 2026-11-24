@@ -1,0 +1,200 @@
+// Package schedule owns the schedules (epic E22, ADR 0043): the single
+// write path of a schedule, the cron loop that turns an observed due time
+// into one job, and the worker that claims jobs and delivers them. It
+// imports the ports only: the clock and the cron evaluation are injected.
+//
+// Neither loop runs a tool. The cron loop only inserts jobs (and says once
+// that schedules were missed); the worker is the only executor.
+package schedule
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+const (
+	// Source is the notification source of every schedule notification.
+	Source = "schedules"
+	// View is the view a click on a schedule notification opens.
+	View = "schedules"
+	// grace is how late a due time may be observed and still dispatch.
+	grace = time.Minute
+	// maxWait bounds every sleep of both loops: monotonic timers do not
+	// count the machine's sleep, the wall clock is reread on every wake.
+	maxWait = 30 * time.Second
+	// slots is the number of jobs run at once.
+	slots = 4
+)
+
+// Clock is the time of the loops. Both sleep only through After.
+type Clock interface {
+	Now() time.Time
+	After(d time.Duration) <-chan time.Time
+}
+
+type systemClock struct{}
+
+func (systemClock) Now() time.Time                         { return time.Now() }
+func (systemClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
+
+// Deps are the dependencies of the service.
+type Deps struct {
+	Schedules ports.ScheduleStore
+	Jobs      ports.JobStore
+	Notifier  ports.Notifier
+	// Next returns the next occurrence of a five-field cron expression
+	// strictly after from (robfig/cron ParseStandard in cmd/assistant).
+	Next func(expr string, from time.Time) (time.Time, error)
+	// Clock is the system clock when nil.
+	Clock Clock
+	// NewID makes schedule ids: 12 random bytes in hex when nil.
+	NewID func() ports.ScheduleID
+}
+
+// Draft is a schedule to create: a one-shot time (At) or a cron, not both.
+type Draft struct {
+	Kind         ports.ScheduleKind
+	Conversation ports.ConversationID // agent_turn only
+	Text         string
+	At           time.Time
+	Cron         string
+}
+
+// Service is the single write path of the schedules and runs both loops.
+type Service struct {
+	d          Deps
+	wakeCron   chan struct{}
+	wakeWorker chan struct{}
+	slots      chan struct{}
+
+	mu     sync.Mutex
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+}
+
+// New builds the service; the loops start with Start.
+func New(d Deps) (*Service, error) {
+	if d.Schedules == nil || d.Jobs == nil || d.Notifier == nil || d.Next == nil {
+		return nil, errors.New("schedule: schedule store, job store, notifier and next are required")
+	}
+	if d.Clock == nil {
+		d.Clock = systemClock{}
+	}
+	if d.NewID == nil {
+		d.NewID = newID
+	}
+	return &Service{
+		d:          d,
+		wakeCron:   make(chan struct{}, 1),
+		wakeWorker: make(chan struct{}, 1),
+		slots:      make(chan struct{}, slots),
+	}, nil
+}
+
+func newID() ports.ScheduleID {
+	var b [12]byte
+	_, _ = rand.Read(b[:])
+	return ports.ScheduleID(hex.EncodeToString(b[:]))
+}
+
+// Create validates and stores a schedule, then wakes the cron loop. An
+// empty text (or only spaces) is schedule.text_empty, an invalid cron
+// schedule.cron_invalid, a time not in the future schedule.time_past;
+// nothing is written then.
+func (s *Service) Create(ctx context.Context, d Draft) (ports.ScheduleID, error) {
+	sc, err := s.validate(d)
+	if err != nil {
+		return "", err
+	}
+	sc.ID = s.d.NewID()
+	if err := s.d.Schedules.Put(ctx, sc); err != nil {
+		return "", fmt.Errorf("schedule: create: %w", err)
+	}
+	poke(s.wakeCron)
+	return sc.ID, nil
+}
+
+func (s *Service) validate(d Draft) (ports.Schedule, error) {
+	switch d.Kind {
+	case ports.ScheduleReminder:
+		d.Conversation = ""
+	case ports.ScheduleAgentTurn:
+		if d.Conversation == "" {
+			return ports.Schedule{}, errors.New("schedule: an agent_turn needs a conversation")
+		}
+	default:
+		return ports.Schedule{}, fmt.Errorf("schedule: unknown kind %q", d.Kind)
+	}
+	if strings.TrimSpace(d.Text) == "" {
+		return ports.Schedule{}, fmt.Errorf("schedule: %w", errcode.New(errcode.ScheduleTextEmpty))
+	}
+	if !d.At.IsZero() && d.Cron != "" {
+		return ports.Schedule{}, errors.New("schedule: a time and a cron are exclusive")
+	}
+	sc := ports.Schedule{
+		Kind: d.Kind, Conversation: d.Conversation, Text: d.Text, Cron: d.Cron,
+		NextDue: d.At, Phase: ports.SchedulePending,
+	}
+	now := s.d.Clock.Now()
+	if d.Cron != "" {
+		next, err := s.cronNext(d.Cron, now)
+		if err != nil {
+			return ports.Schedule{}, errcode.Wrap(errcode.ScheduleCronInvalid, err)
+		}
+		sc.NextDue = next
+		return sc, nil
+	}
+	if !d.At.After(now) {
+		return ports.Schedule{}, fmt.Errorf("schedule: %w", errcode.New(errcode.ScheduleTimePast))
+	}
+	return sc, nil
+}
+
+// cronNext accepts exactly five plain fields: no @ descriptor and no
+// TZ= or CRON_TZ= prefix, the time zone being the machine's.
+func (s *Service) cronNext(expr string, from time.Time) (time.Time, error) {
+	fields := strings.Fields(expr)
+	if len(fields) != 5 {
+		return time.Time{}, fmt.Errorf("schedule: %d cron fields, want 5", len(fields))
+	}
+	for _, f := range fields {
+		if strings.HasPrefix(f, "@") || strings.Contains(f, "=") {
+			return time.Time{}, fmt.Errorf("schedule: cron field %q", f)
+		}
+	}
+	next, err := s.d.Next(expr, from)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if !next.After(from) {
+		return time.Time{}, errors.New("schedule: cron without a next occurrence")
+	}
+	return next, nil
+}
+
+// Cancel cancels a schedule: it never dispatches again, and its queued
+// job, if any, is failed without a notification.
+func (s *Service) Cancel(ctx context.Context, id ports.ScheduleID) error {
+	if err := s.d.Schedules.Cancel(ctx, id); err != nil {
+		return fmt.Errorf("schedule: cancel: %w", err)
+	}
+	poke(s.wakeCron)
+	return nil
+}
+
+// poke wakes a loop without blocking; one pending wake is enough.
+func poke(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}

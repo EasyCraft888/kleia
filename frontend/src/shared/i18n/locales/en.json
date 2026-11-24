@@ -199,6 +199,12 @@
       "not_enabled": "No passphrase is set: the lock is off.",
       "already_enabled": "The lock is already set up.",
       "backoff§unknown": "Too many wrong attempts. Wait a moment, then try again."
+    },
+    "schedule": {
+      "cron_invalid": "This cron expression is not valid: use five fields, such as 0 9 * * 1.",
+      "time_past": "This time is already past.",
+      "time_nonexistent": "This local time does not exist: the clocks skip it.",
+      "text_empty": "Write what the schedule is about: the text is empty."
     }
   },
   "shell": {
@@ -532,6 +538,20 @@
         "failed": {
           "title": "Plugin stopped",
           "body": "{{id}} stopped after three failed starts."
+        }
+      },
+      "schedule": {
+        "due": {
+          "title": "Reminder",
+          "body": "A reminder is due."
+        },
+        "missed": {
+          "title": "Schedules missed",
+          "body": "Some schedules came due while Kleia could not run them."
+        },
+        "failed": {
+          "title": "Schedule failed",
+          "body": "A scheduled job could not be carried out."
         }
       }
     },

@@ -6,7 +6,8 @@ them, each in its own goroutine. Security stays ahead of both: a schedule
 never runs a tool, a job never invents a permission, and nothing starts work
 the user did not still have a chance to refuse.
 
-This replaces [queues-cron-cache.md](queues-cron-cache.md). It is the
+This replaces [queues-cron-cache.md](queues-cron-cache.md). The decisions
+are recorded in [ADR 0043](../adr/0043-schedules.md). It is the
 behaviour that was [E13-17](https://github.com/EasyCraft888/kleia/issues/129),
 now epic [E22](https://github.com/EasyCraft888/kleia/issues/253):
 [#254](https://github.com/EasyCraft888/kleia/issues/254),
@@ -83,11 +84,16 @@ Shutdown stops both loops and waits until every goroutine has either
 finished its accept-or-notify step or put its job back to `queued`. Then
 the databases close. `Start` detaches an accepted turn from that
 cancellation, which is what the session already does. Neither loop calls
-`Manager.Cancel`: cancel records a refusal, and a refusal is the wrong
-record for "the process is exiting".
+`Manager.Cancel`: a cancel while an approval is pending makes the Command
+journal a rejection, the wrong record for "the process is exiting".
 
 The clock and the function `next(expr, from) (time.Time, error)` are
-injected. Tests pass a fake clock. `cmd/assistant` passes `ParseStandard`.
+injected. Tests pass a fake clock. `cmd/assistant` passes `ParseStandard`,
+and an expression whose `Next` is zero (`0 0 30 2 *`) is an error. Both
+loops sleep only through the clock, never more than 30 s, also when idle,
+and reread the wall clock and SQLite on every wake: a monotonic timer does
+not count the machine's sleep. A reminder may come up to about 30 s after
+its minute.
 
 ### Schedule
 
@@ -100,7 +106,17 @@ injected. Tests pass a fake clock. `cmd/assistant` passes `ParseStandard`.
 | `cron` | Empty, or a five-field cron expression accepted by `ParseStandard`. |
 | `next_due` | Unix nanoseconds. Always set. For a cron row, the next occurrence. |
 | `cancelled` | A cancelled row never dispatches. |
-| `missed` | Set when a due time was not observed within the grace. Cleared when the user runs it or dismisses it. |
+| `phase` | `pending`, `missed` or `fired`. Missed when a due time was not observed within the grace; fired for a delivered one-shot reminder, kept until dismissed. |
+
+The phase changes only along these transitions; any other is refused with
+`ports.ErrScheduleState`:
+
+- pending → missed: at start, or on a late wake.
+- Dispatch of a pending one-shot: a reminder becomes fired, an agent_turn
+  row is deleted. A cron stays pending with `next_due` advanced.
+- Run on a missed schedule: the same three outcomes.
+- Dismiss: a missed one-shot is deleted, a missed cron goes back to pending
+  at its next future occurrence, a fired reminder is deleted.
 
 One-shot and cron share the table. "Tomorrow at 9" is a `next_due` and an
 empty `cron`. "Every Monday at 9" is a cron expression and a `next_due`
@@ -111,8 +127,8 @@ rejected at the boundary.
 
 | Column | Meaning |
 | --- | --- |
-| `id` | Stable id. |
-| `schedule` | The schedule this occurrence came from. |
+| `id` | The row id. |
+| `schedule` | The schedule this occurrence came from. No foreign key: a consumed one-shot agent_turn is deleted, its job stays. |
 | `kind`, `conversation`, `text` | Copied from the schedule at insert. The worker does not read the schedule again. |
 | `state` | `queued`, `running`, `succeeded`, `failed`. |
 | `not_before` | Unix nanoseconds. A busy conversation sets this so the worker waits before claiming again. |
@@ -128,7 +144,7 @@ after now.
 
 On wake, for the schedule that is due:
 
-- Later than one minute after `next_due`: mark `missed`, insert nothing.
+- Later than one minute after `next_due`: mark it missed, insert nothing.
 - `cancelled`: insert nothing.
 - A job for this schedule is already `queued` or `running`: insert nothing
   and do not advance `next_due`. The next wake decides again.
@@ -137,8 +153,11 @@ On wake, for the schedule that is due:
   `next_due` becomes the next occurrence strictly after this fire. If that
   computation fails, the schedule is marked missed and no job is inserted.
 
+A pass that marked at least one schedule missed sends one `schedule.missed`.
+
 Dismiss, from the screen, on a missed schedule: a one-shot is deleted; a
-cron moves `next_due` to the next future occurrence and clears `missed`.
+cron moves `next_due` to the next future occurrence and goes back to
+pending.
 Run, from the screen, inserts one job the same way, without waiting for the
 grace. It still refuses a second job while one is `queued` or `running`.
 
@@ -150,18 +169,22 @@ Stop claiming while four are in flight.
 - `reminder`: emit `schedule.due` with no text parameter, then `succeeded`.
 - `agent_turn`: call `Start`. If it accepts, `succeeded`. The turn's later
   outcome is the finished or failed notification, not a second job.
-- Busy conversation, or no model configured: `Start` was not called. The
-  job returns to `queued` with `not_before` a short delay past now.
-- Anything else the worker cannot carry out: `failed`. It is not claimed
-  again. The user runs the schedule to insert a new job.
+- Busy conversation: `Start` was not called. The job returns to `queued`
+  with `not_before` one minute past now.
+- No model configured, a deleted conversation, or anything else the worker
+  cannot carry out: `failed`, and `schedule.failed` is sent. It is not
+  claimed again. The user runs the schedule to insert a new job.
 
 ### Notifications
 
 | Code | When | Parameters |
 | --- | --- | --- |
-| `schedule.due` | A reminder was delivered. | None. The click opens the schedules screen. |
+| `schedule.due` | A reminder was delivered. | `schedule`: its id, never its text. The click opens the schedules screen on that line. |
+| `schedule.missed` | A cron-loop pass marked at least one schedule missed. | None. The click opens the schedules screen. |
 | `schedule.finished` | A scheduled turn accepted by `Start` has ended. | None. The click opens the conversation. |
-| `schedule.failed` | That turn ended with an error. | None. The click opens the conversation. |
+| `schedule.failed` | The worker failed a job, or that turn ended with an error. | `schedule`. The click opens the conversation; for a reminder or a deleted conversation, the schedules screen. |
+
+Their source is `schedules`.
 
 `validation.pending` is unchanged and is the only notification of a
 confirmation. `en` and `fr` locale keys ship with the codes. The backend
@@ -175,11 +198,23 @@ imports ports only. It receives a `Runner` whose method is `Start`,
 satisfied by `session.Manager`, and a `Notifier`. It does not import the
 registry, Wails, adapters, or `robfig/cron`.
 
-`internal/ports/schedule.go` is the two stores. Schedules: `Put`, `Cancel`,
-`List`, `Due`, `MarkMissed`, `Dispatch` (insert the job and advance, one
-transaction), `Dismiss`. Jobs: `Claim`, `Succeed`, `Fail`, `Release`.
-Stdlib only. `ports/doc.go` names the ports. `TestSevenPorts` stays as it
-is.
+`internal/ports/schedule.go` is the two stores, stdlib only, grown ticket
+by ticket:
+
+- `ScheduleStore`: `Put(ctx, Schedule)`, `Cancel(ctx, id)` (already
+  cancelled is nil, unknown is `ErrScheduleNotFound`; its `queued` job is
+  failed in the same transaction, without a notification, a `running` one
+  left alone), `Due(ctx)` (pending
+  and not cancelled, by `next_due` then id), `MarkMissed(ctx, id, due)`,
+  `Dispatch(ctx, id, due, next)` (consumes exactly the occurrence `due` and
+  inserts its job, one transaction; `ErrJobPending` while a job is queued or
+  running, `ErrScheduleState` for another occurrence). `List` and `Dismiss`
+  come with the screen.
+- `JobStore`: `Claim(ctx, now) (Job, bool, error)` (one `UPDATE …
+  RETURNING`), `Succeed(ctx, id)`, `Fail(ctx, id)`, `FailRunning(ctx)
+  ([]Job, error)`. `Release` comes with agent jobs.
+
+`ports/doc.go` names the ports and the `TestPorts` map lists them.
 
 `internal/adapters/sqlite` opens `Dirs.Schedules`, which is
 `data/schedules.db`, through the existing `open` helper, with its own

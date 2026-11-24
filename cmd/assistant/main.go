@@ -183,6 +183,16 @@ func run() error {
 	center := wails.NewNotificationCenter(desktop.EmitData, desktop.NativeNotifications(func(id string) { feed.Opened(id) }), config.Current)
 	feed = wails.Feed(center)
 
+	// Schedules (E22, ADR 0043): the cron loop only inserts jobs, the worker
+	// delivers them. Their Stop is deferred last, next to Start, so it runs
+	// first: both loops and the jobs in flight end before the database, the
+	// journal and everything else deferred here close.
+	scheduleStore, schedules, err := newSchedules(ctx, dirs, feed)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = scheduleStore.Close() }()
+
 	// The incognito conversation predicate comes from the history router
 	// built below; the tracker reads it lazily.
 	var convs *history.History
@@ -435,6 +445,9 @@ func run() error {
 		// No tool is registered for it.
 		Lock: wails.NewLockService(appLock, config),
 	})
+	// The last defer registered: it runs before every other one.
+	defer schedules.Stop()
+	schedules.Start(ctx)
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)
 	}

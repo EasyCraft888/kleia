@@ -19,8 +19,8 @@ flowchart LR
   end
 
   subgraph core["Core"]
-    domain["internal/domain<br/>agent · conversation · policy · summary<br/>attachment · lock"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · Incognito<br/>Lock · Keychain · PlatformAuthenticator"]
+    domain["internal/domain<br/>agent · conversation · policy · summary<br/>attachment · lock · schedule"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · Incognito<br/>Lock · Keychain · PlatformAuthenticator<br/>ScheduleStore · JobStore"]
     security["internal/command · internal/registry<br/>security core"]
   end
 

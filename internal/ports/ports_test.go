@@ -46,6 +46,8 @@ func TestPorts(t *testing.T) {
 		"ToolRunHistory":    reflect.TypeFor[ports.ToolRunHistory](),
 		"AttachmentStore":   reflect.TypeFor[ports.AttachmentStore](),
 		"Embedder":          reflect.TypeFor[ports.Embedder](),
+		"ScheduleStore":     reflect.TypeFor[ports.ScheduleStore](),
+		"JobStore":          reflect.TypeFor[ports.JobStore](),
 	}
 	for name, typ := range want {
 		if typ.Kind() != reflect.Interface || typ.NumMethod() == 0 {

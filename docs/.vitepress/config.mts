@@ -127,6 +127,7 @@ export default withMermaid(
               { text: '0039 – Dictation', link: '/adr/0039-dictation' },
               { text: '0040 – User guide language and layout', link: '/adr/0040-user-guide-language-and-layout' },
               { text: '0042 – Local unlock', link: '/adr/0042-local-unlock' },
+              { text: '0043 – Schedules', link: '/adr/0043-schedules' },
             ],
           },
         ],

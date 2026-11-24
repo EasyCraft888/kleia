@@ -405,6 +405,16 @@ const (
 	// LockAlreadyEnabled: a passphrase is already set; the lock cannot be
 	// declined or set up again.
 	LockAlreadyEnabled Code = "lock.already_enabled"
+	// ScheduleCronInvalid: the cron expression is not five plain fields
+	// with a next occurrence (no @ descriptor, no time zone prefix).
+	ScheduleCronInvalid Code = "schedule.cron_invalid"
+	// ScheduleTimePast: the time of a one-shot schedule is not in the future.
+	ScheduleTimePast Code = "schedule.time_past"
+	// ScheduleTimeNonexistent: the local time does not exist (skipped by a
+	// daylight saving change).
+	ScheduleTimeNonexistent Code = "schedule.time_nonexistent"
+	// ScheduleTextEmpty: the text of a schedule is empty or only spaces.
+	ScheduleTextEmpty Code = "schedule.text_empty"
 )
 
 // Catalogue returns every code, sorted.
@@ -447,6 +457,7 @@ func Catalogue() []Code {
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 		LockPassphraseTooShort, LockPassphraseWrong, LockFactorWrong, LockFactorUnavailable,
 		LockLocked, LockNotEnrolled, LockBackoff, LockNotEnabled, LockAlreadyEnabled,
+		ScheduleCronInvalid, ScheduleTimePast, ScheduleTimeNonexistent, ScheduleTextEmpty,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

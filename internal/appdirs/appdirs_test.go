@@ -61,3 +61,14 @@ func TestKnowledgeAndModelsAreProtected(t *testing.T) {
 		}
 	}
 }
+
+// The schedules database lives in the data folder and is a protected zone.
+func TestSchedulesAreProtected(t *testing.T) {
+	d := appdirs.In(filepath.FromSlash("/root/Kleia"))
+	if d.Schedules != filepath.FromSlash("/root/Kleia/data/schedules.db") {
+		t.Fatalf("schedules %s", d.Schedules)
+	}
+	if !slices.Contains(d.Protected(), d.Schedules) {
+		t.Errorf("%s not protected: %v", d.Schedules, d.Protected())
+	}
+}

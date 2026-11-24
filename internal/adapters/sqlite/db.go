@@ -26,12 +26,18 @@ type migration struct {
 
 // open opens (or creates) a database and applies its migrations.
 func open(ctx context.Context, path string, migrations []migration) (*sql.DB, error) {
+	return openWith(ctx, path, migrations, url.Values{})
+}
+
+// openWith is open with extra driver parameters in q (_txlock=immediate:
+// a transaction takes the write lock at BEGIN, waiting on busy_timeout,
+// instead of failing at once when a read turns into a write).
+func openWith(ctx context.Context, path string, migrations []migration, q url.Values) (*sql.DB, error) {
 	if path != ":memory:" {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return nil, fmt.Errorf("sqlite: %w", err)
 		}
 	}
-	q := url.Values{}
 	q.Add("_pragma", "foreign_keys(1)")
 	q.Add("_pragma", "busy_timeout(5000)")
 	q.Add("_pragma", "journal_mode(WAL)")

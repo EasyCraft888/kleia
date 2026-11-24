@@ -20,11 +20,22 @@ const (
 	// NotifyPluginFailed: the plugin lost its instance three times in a row;
 	// param id.
 	NotifyPluginFailed = "plugin.failed"
+	// NotifyScheduleDue: a reminder was delivered; param schedule (its id,
+	// never its text).
+	NotifyScheduleDue = "schedule.due"
+	// NotifyScheduleMissed: one or more schedules came due without being
+	// observed in time; no param.
+	NotifyScheduleMissed = "schedule.missed"
+	// NotifyScheduleFailed: the job of a schedule failed; param schedule.
+	NotifyScheduleFailed = "schedule.failed"
 )
 
 // NotificationCodes lists the notification codes.
 func NotificationCodes() []string {
-	return []string{NotifyBudgetExceeded, NotifyValidationPending, NotifyPluginFailed}
+	return []string{
+		NotifyBudgetExceeded, NotifyValidationPending, NotifyPluginFailed,
+		NotifyScheduleDue, NotifyScheduleMissed, NotifyScheduleFailed,
+	}
 }
 
 // Notification is a notification: a code and its parameters, never
