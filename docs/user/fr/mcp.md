@@ -66,12 +66,45 @@ variables que vous listez, plus ce dont tout programme a besoin pour
 s'exécuter (`PATH`, `HOME`, la langue…) ; si la commande est introuvable,
 donnez son chemin complet (`/usr/local/bin/npx`).
 
+## Se connecter avec OAuth
+
+Beaucoup de serveurs distants n'acceptent pas de jeton collé : vous vous y
+connectez avec votre compte, comme sur leur site. Pour un tel serveur,
+choisissez **Connexion OAuth** sous **Authentification** au lieu
+d'**En-têtes** :
+
+1. laissez l'**Identifiant client** vide : Kleia s'enregistre lui-même
+   auprès du serveur ;
+2. cliquez sur **Ajouter le serveur** : votre navigateur ouvre la page
+   d'autorisation du serveur ;
+3. acceptez l'accès. De retour dans Kleia, le serveur affiche **Connecté**
+   et démarre.
+
+Kleia garde la session dans le trousseau du système, jamais dans le fichier
+de configuration, et la renouvelle tout seul : au prochain démarrage de
+Kleia, le serveur est connecté sans ouvrir le navigateur. **Annuler la
+connexion** abandonne une connexion en cours.
+
+Quand la session expire ou que vous retirez l'accès de Kleia sur le site du
+serveur, le serveur affiche **Connexion requise** et cesse d'essayer :
+cliquez sur **Se connecter** dans sa carte pour vous reconnecter. **Se
+déconnecter** efface la session du trousseau ; supprimer le serveur aussi.
+
+### Votre propre client OAuth
+
+Quelques serveurs ne laissent pas Kleia s'enregistrer (Slack, Asana, Box…) :
+la connexion l'indique alors. Créez une application sur la console
+développeur du serveur, déclarez l'URI de redirection
+`http://127.0.0.1:53134`, et saisissez l'**Identifiant client** et le
+**Secret client** de l'application dans le formulaire. Le secret est saisi
+masqué et enregistré dans le trousseau.
+
 ## État et outils
 
 Chaque serveur affiche son état : **En marche**, **Démarrage**, **En échec**
 (il n'a pas pu démarrer, ou n'a pas répondu comme un serveur MCP),
-**Arrêté** (il s'est arrêté en cours d'exécution) ou **Désactivé**, avec la
-raison quand il est hors service. Un serveur qui échoue ou s'arrête est
+**Arrêté** (il s'est arrêté en cours d'exécution), **Connexion requise**
+(voir plus haut) ou **Désactivé**, avec la raison quand il est hors service. Un serveur qui échoue ou s'arrête est
 redémarré après un délai qui augmente à chaque fois (1 seconde, 2, 4… jusqu'à
 une minute) ; tant qu'il est hors service, ses outils ne sont pas proposés à
 l'assistante. Les autres serveurs continuent de fonctionner.
@@ -127,4 +160,9 @@ mcp:
       headers:
         - name: Authorization
           secret: true
+    - id: notion
+      transport: http
+      url: https://mcp.notion.com/mcp
+      auth: oauth           # la session est dans le trousseau
+      # oauthClientId: …    # seulement avec votre propre client OAuth
 ```

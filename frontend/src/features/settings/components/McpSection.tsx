@@ -1,6 +1,6 @@
-import { ChevronDown, Plus, Trash2, TriangleAlert, Wrench } from 'lucide-react'
+import { ChevronDown, KeyRound, LogOut, Plus, Trash2, TriangleAlert, Wrench } from 'lucide-react'
 import { useState } from 'react'
-import { ErrorMessage } from '@/shared/errors'
+import { ErrorMessage, toAppError } from '@/shared/errors'
 import { cn } from '@/shared/lib/cn'
 import { useTranslation } from '@/shared/i18n'
 import { Badge } from '@/shared/ui/badge'
@@ -20,8 +20,11 @@ import { Switch } from '@/shared/ui/switch'
 import {
   addMCPPreset,
   addMCPServer,
+  cancelMCPSignIn,
   removeMCPServer,
   setMCPServerEnabled,
+  signInMCPServer,
+  signOutMCPServer,
   type MCPServerDraft,
   type MCPServerView,
 } from '../api/mcp'
@@ -31,19 +34,76 @@ import { McpCatalog } from './McpCatalog'
 import { McpServerForm } from './McpServerForm'
 import { McpServerIcon } from './McpServerIcon'
 
-const STATES = ['disabled', 'starting', 'running', 'failed', 'crashed'] as const
+const STATES = ['disabled', 'starting', 'running', 'failed', 'crashed', 'sign_in_required'] as const
 type State = (typeof STATES)[number]
 
 const stateOf = (s: string): State => (STATES as readonly string[]).includes(s) ? (s as State) : 'failed'
+
+/** The sign-in of an OAuth server: sign in, the browser pending, sign out. */
+function SignIn({
+  server,
+  name,
+  signing,
+  onSignIn,
+  onCancel,
+  onSignOut,
+}: {
+  server: MCPServerView
+  name: string
+  signing: boolean
+  onSignIn: () => void
+  onCancel: () => void
+  onSignOut: () => void
+}) {
+  const { t } = useTranslation()
+  if (signing) {
+    return (
+      <div className="flex items-center gap-2">
+        <span className="text-muted-foreground" role="status">
+          {t('settings.mcp.signingIn')}
+        </span>
+        <Button variant="ghost" size="sm" onClick={onCancel}>
+          {t('settings.mcp.cancelSignIn')}
+        </Button>
+      </div>
+    )
+  }
+  if (server.signedIn) {
+    return (
+      <div className="flex items-center gap-2">
+        <Badge variant="outline">{t('settings.mcp.signedIn')}</Badge>
+        <Button variant="ghost" size="sm" aria-label={t('settings.mcp.signOutName', { name })} onClick={onSignOut}>
+          <LogOut aria-hidden className="size-3.5" />
+          {t('settings.mcp.signOut')}
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <Button size="sm" className="self-start" aria-label={t('settings.mcp.signInName', { name })} onClick={onSignIn}>
+      <KeyRound aria-hidden className="size-3.5" />
+      {t('settings.mcp.signIn')}
+    </Button>
+  )
+}
+
+interface SignInActions {
+  signing: boolean
+  onSignIn: () => void
+  onCancelSignIn: () => void
+  onSignOut: () => void
+}
 
 function ServerCard({
   server,
   onEnabled,
   onRemove,
+  signIn,
 }: {
   server: MCPServerView
   onEnabled: (enabled: boolean) => void
   onRemove: () => void
+  signIn: SignInActions
 }) {
   const { t } = useTranslation()
   const [unfolded, setUnfolded] = useState(false)
@@ -84,6 +144,16 @@ function ServerCard({
           <p className="text-primary">
             <ErrorMessage error={server.error} />
           </p>
+        )}
+        {server.auth === 'oauth' && server.enabled && (
+          <SignIn
+            server={server}
+            name={name}
+            signing={signIn.signing}
+            onSignIn={signIn.onSignIn}
+            onCancel={signIn.onCancelSignIn}
+            onSignOut={signIn.onSignOut}
+          />
         )}
         {tools.length === 0 ? (
           <p className="text-muted-foreground">{t('settings.mcp.noTools')}</p>
@@ -133,6 +203,32 @@ export function McpSection() {
   const presets = useMcpPresets(servers)
   const [adding, setAdding] = useState<Adding | undefined>(undefined)
   const [removing, setRemoving] = useState<MCPServerView | undefined>(undefined)
+  const [signing, setSigning] = useState<ReadonlySet<string>>(new Set())
+  const mark = (id: string, on: boolean) => {
+    setSigning((prev) => {
+      const next = new Set(prev)
+      if (on) {
+        next.add(id)
+      } else {
+        next.delete(id)
+      }
+      return next
+    })
+  }
+  /** Signs a server in; a cancelled sign-in is no failure. */
+  const signIn = async (id: string) => {
+    mark(id, true)
+    await run(async () => {
+      try {
+        await signInMCPServer(id)
+      } catch (error: unknown) {
+        if (toAppError(error).code !== 'mcp.sign_in_cancelled') {
+          throw error
+        }
+      }
+    })
+    mark(id, false)
+  }
   const removingName = removing === undefined ? '' : removing.name === '' ? removing.id : removing.name
 
   return (
@@ -152,6 +248,12 @@ export function McpSection() {
           onRemove={() => {
             setRemoving(s)
           }}
+          signIn={{
+            signing: signing.has(s.id),
+            onSignIn: () => void signIn(s.id),
+            onCancelSignIn: () => void cancelMCPSignIn(s.id),
+            onSignOut: () => void run(() => signOutMCPServer(s.id)),
+          }}
         />
       ))}
       {adding !== undefined ? (
@@ -162,6 +264,9 @@ export function McpSection() {
             const ok = await run(() => addMCPServer(draft))
             if (ok) {
               setAdding(undefined)
+              if (draft.auth === 'oauth') {
+                void signIn(draft.id)
+              }
             }
             return ok
           }}

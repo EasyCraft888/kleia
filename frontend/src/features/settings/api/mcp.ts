@@ -34,6 +34,31 @@ export async function addMCPPreset(id: string, values: Record<string, string>): 
   return MCPService.AddPreset(id, values)
 }
 
+/**
+ * Signs an OAuth server in (ADR 0044): the consent page opens in the
+ * browser; resolves once the session is in the keychain. Rejects with
+ * mcp.sign_in_denied, mcp.sign_in_timeout, mcp.sign_in_cancelled,
+ * mcp.oauth_unsupported or mcp.sign_in_failed.
+ */
+export async function signInMCPServer(id: string): Promise<void> {
+  return MCPService.SignIn(id)
+}
+
+/** The redirect URI to register for an OAuth client of the user's own. */
+export async function mcpOAuthRedirect(): Promise<string> {
+  return MCPService.OAuthRedirect()
+}
+
+/** Cancels the sign-in in progress for a server. */
+export async function cancelMCPSignIn(id: string): Promise<void> {
+  return MCPService.CancelSignIn(id)
+}
+
+/** Removes the OAuth session of a server. */
+export async function signOutMCPServer(id: string): Promise<void> {
+  return MCPService.SignOut(id)
+}
+
 export async function setMCPServerEnabled(id: string, enabled: boolean): Promise<void> {
   return MCPService.SetEnabled(id, enabled)
 }

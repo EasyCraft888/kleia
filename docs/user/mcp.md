@@ -60,11 +60,41 @@ The server starts at once. A local program only gets the variables you list,
 plus what any program needs to run (`PATH`, `HOME`, the language…); if the
 command is not found, give its full path (`/usr/local/bin/npx`).
 
+## Sign in with OAuth
+
+Many remote servers do not take a pasted token: you sign in to them with
+your account, as on their website. For such a server, choose **OAuth
+sign-in** under **Authentication** instead of **Headers**:
+
+1. leave **Client ID** empty: Kleia registers itself with the server;
+2. click **Add the server**: your browser opens the server's consent page;
+3. approve the access. Back in Kleia, the server shows **Signed in** and
+   starts.
+
+Kleia keeps the session in the system keychain, never in the configuration
+file, and renews it on its own: the next time Kleia starts, the server is
+signed in without opening the browser. **Cancel the sign-in** gives up a
+sign-in in progress.
+
+When the session expires or you revoke Kleia's access on the server's
+website, the server shows **Sign-in required** and stops trying: click
+**Sign in** on its card to sign in again. **Sign out** deletes the session
+from the keychain; removing the server does too.
+
+### Your own OAuth client
+
+A few servers do not let Kleia register itself (Slack, Asana, Box…): the
+sign-in then says so. Create an app on the server's developer console,
+declare the redirect URI `http://127.0.0.1:53134`, and type the app's
+**Client ID** and **Client secret** in the form. The secret is typed masked
+and saved to the keychain.
+
 ## Status and tools
 
 Each server shows its state: **Running**, **Starting**, **Failed** (it could
 not start, or did not answer as an MCP server), **Stopped** (it stopped
-while running) or **Disabled**, with the reason when it is down. A server
+while running), **Sign-in required** (see above) or **Disabled**, with the
+reason when it is down. A server
 that fails or stops is started again after a delay that grows each time
 (1 second, 2, 4… up to a minute); while it is down, its tools are not
 offered to the assistant. The other servers keep working.
@@ -117,4 +147,9 @@ mcp:
       headers:
         - name: Authorization
           secret: true
+    - id: notion
+      transport: http
+      url: https://mcp.notion.com/mcp
+      auth: oauth           # the session is in the keychain
+      # oauthClientId: …    # only with an OAuth client of your own
 ```

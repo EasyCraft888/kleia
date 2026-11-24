@@ -1,5 +1,5 @@
 import { Plus, Trash2, TriangleAlert } from 'lucide-react'
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
@@ -7,9 +7,10 @@ import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 import { Textarea } from '@/shared/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
-import type { MCPServerDraft } from '../api/mcp'
+import { mcpOAuthRedirect, type MCPServerDraft } from '../api/mcp'
 
 type Transport = 'stdio' | 'http'
+type Auth = 'headers' | 'oauth'
 
 interface Row {
   key: number
@@ -124,7 +125,23 @@ export function McpServerForm({ onAdd, onCancel, initial }: McpServerFormProps) 
   const [url, setUrl] = useState(initial?.url ?? '')
   const [env, setEnv] = useState<Row[]>(() => toRows(initial?.env))
   const [headers, setHeaders] = useState<Row[]>(() => toRows(initial?.headers))
+  const [auth, setAuth] = useState<Auth>(initial?.auth === 'oauth' ? 'oauth' : 'headers')
+  const [clientId, setClientId] = useState(initial?.oauthClientId ?? '')
+  const [clientSecret, setClientSecret] = useState('')
+  const [redirect, setRedirect] = useState('')
   const stdio = transport === 'stdio'
+  const oauth = !stdio && auth === 'oauth'
+
+  useEffect(() => {
+    if (!oauth || redirect !== '') {
+      return
+    }
+    mcpOAuthRedirect()
+      .then(setRedirect)
+      .catch(() => {
+        setRedirect('')
+      })
+  }, [oauth, redirect])
 
   const field = (key: string, label: string, input: ReactNode, hint?: string) => (
     <div className="grid gap-1">
@@ -154,9 +171,9 @@ export function McpServerForm({ onAdd, onCancel, initial }: McpServerFormProps) 
           env: stdio ? toVariables(env) : [],
           url: stdio ? '' : url.trim(),
           headers: stdio ? [] : toVariables(headers),
-          auth: '',
-          oauthClientId: '',
-          oauthClientSecret: '',
+          auth: oauth ? 'oauth' : '',
+          oauthClientId: oauth ? clientId.trim() : '',
+          oauthClientSecret: oauth && clientId.trim() !== '' ? clientSecret : '',
           enabled: true,
         })
       }}
@@ -249,6 +266,62 @@ export function McpServerForm({ onAdd, onCancel, initial }: McpServerFormProps) 
                 setUrl(e.target.value)
               }}
             />,
+          )}
+          <ToggleGroup
+            type="single"
+            aria-label={t('settings.mcp.auth')}
+            className="self-start"
+            value={auth}
+            onValueChange={(value) => {
+              if (value === 'headers' || value === 'oauth') {
+                setAuth(value)
+              }
+            }}
+          >
+            <ToggleGroupItem value="headers">{t('settings.mcp.authHeaders')}</ToggleGroupItem>
+            <ToggleGroupItem value="oauth">{t('settings.mcp.authOAuth')}</ToggleGroupItem>
+          </ToggleGroup>
+          {oauth && (
+            <>
+              <p className="text-[12px] text-muted-foreground">{t('settings.mcp.oauthHint')}</p>
+              {field(
+                'client-id',
+                t('settings.mcp.oauthClientId'),
+                <Input
+                  id={`${ids}-client-id`}
+                  className="max-w-md font-mono"
+                  autoComplete="off"
+                  value={clientId}
+                  onChange={(e) => {
+                    setClientId(e.target.value)
+                  }}
+                />,
+                t('settings.mcp.oauthClientIdHint'),
+              )}
+              {clientId.trim() !== '' && (
+                <>
+                  {field(
+                    'client-secret',
+                    t('settings.mcp.oauthClientSecret'),
+                    <Input
+                      id={`${ids}-client-secret`}
+                      className="max-w-md font-mono"
+                      type="password"
+                      autoComplete="off"
+                      value={clientSecret}
+                      onChange={(e) => {
+                        setClientSecret(e.target.value)
+                      }}
+                    />,
+                  )}
+                  {redirect !== '' && (
+                    <p className="text-[12px] text-muted-foreground">
+                      {t('settings.mcp.oauthRedirect', { uri: redirect })}
+                    </p>
+                  )}
+                </>
+              )}
+            </>
           )}
           <div className="text-[12px] font-medium text-muted-foreground">{t('settings.mcp.headers')}</div>
           <Variables rows={headers} addLabel={t('settings.mcp.addHeader')} onChange={setHeaders} />

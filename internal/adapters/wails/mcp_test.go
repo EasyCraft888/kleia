@@ -244,6 +244,9 @@ func TestMCPOAuthServer(t *testing.T) {
 	if c := code(svc.SignIn(ctx, "nope")); c != errcode.MCPUnknownServer {
 		t.Errorf("got %s, want %s", c, errcode.MCPUnknownServer)
 	}
+	if svc.OAuthRedirect() != "http://127.0.0.1:53134" {
+		t.Errorf("redirect %s", svc.OAuthRedirect())
+	}
 	svc.CancelSignIn("slack")
 	if len(manager.cancelled) != 1 {
 		t.Error("cancel not passed on")

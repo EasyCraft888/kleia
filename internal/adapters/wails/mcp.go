@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/easycraft/kleia/internal/adapters/mcpcatalog"
@@ -286,6 +287,12 @@ func (s *MCPService) SignIn(ctx context.Context, id string) error {
 		return fail(err)
 	}
 	return nil
+}
+
+// OAuthRedirect is the redirect URI the user registers for an OAuth client
+// of their own (ADR 0044).
+func (s *MCPService) OAuthRedirect() string {
+	return "http://127.0.0.1:" + strconv.Itoa(mcpclient.OwnClientPort)
 }
 
 // CancelSignIn cancels the sign-in in progress for a server.
