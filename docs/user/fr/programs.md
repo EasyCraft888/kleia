@@ -34,6 +34,29 @@ puis redemandez. Kleia le cherche là où les gestionnaires de paquets de
 votre système le mettent (Homebrew, `~/.local/bin`, WinGet…), même s’il
 n’est pas dans le `PATH` de l’application.
 
+## Bash
+
+Le module **Bash** permet à l’assistant de lancer un script bash qu’il
+écrit, quand aucun autre outil ne convient. Chaque script demande votre
+validation, et la fenêtre le montre en entier, avec le dossier où il
+s’exécute : lisez-le avant de valider. Aucune validation « pour cette
+session » ne couvre le script suivant.
+
+Un script s’exécute dans un bac à sable : sur macOS, `sandbox-exec` du
+système ; sur Linux, [bubblewrap](https://github.com/containers/bubblewrap)
+(`bwrap`), que vous installez depuis votre distribution. Dans le bac à sable,
+il ne peut écrire que dans vos dossiers autorisés et un dossier temporaire
+supprimé ensuite, il ne voit ni les dossiers de Kleia ni votre trousseau, et
+il n’accède pas au réseau sauf si vous activez **Laisser les scripts accéder
+au réseau** dans les réglages du module.
+
+Windows n’a pas de tel bac à sable : les scripts y sont refusés, sauf si
+vous activez **Lancer les scripts sans bac à sable**. Un script s’exécute
+alors avec tous vos droits, et la fenêtre de validation le dit.
+
+Le journal des actions garde chaque script, son code de sortie et la taille
+de sa sortie.
+
 ## GitHub CLI
 
 Le module **GitHub CLI** lance [`gh`](https://cli.github.com) tel que vous

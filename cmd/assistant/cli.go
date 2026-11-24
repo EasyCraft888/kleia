@@ -1,9 +1,13 @@
 package main
 
 import (
+	"fmt"
+
 	"github.com/easycraft/kleia/internal/adapters/execrun"
+	"github.com/easycraft/kleia/internal/adapters/sandbox"
 	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/modules/bash"
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/modules/gh"
@@ -23,9 +27,14 @@ func newCLIDeps(settings func() ports.Settings, dirs appdirs.Dirs) (cli.Deps, *e
 	return cli.Deps{Runner: execrun.New(), Locator: locator, Settings: settings, Protected: dirs.Protected()}, locator
 }
 
-// cliModules wraps the tools of every profile.
+// cliModules wraps the tools of every profile, and the bash tool, confined
+// by the system's sandbox (E13-3, ADR 0054).
 func cliModules(core *command.Core, d cli.Deps) ([]builtin.Module, error) {
-	var out []builtin.Module
+	run, err := core.Wrap(bash.New(bash.Deps{Deps: d, Sandbox: sandbox.New(d.Locator)}))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", bash.RunName, err)
+	}
+	out := []builtin.Module{{Manifest: bash.Manifest(), Commands: []*command.Command{run}}}
 	for _, p := range cliProfiles() {
 		cmds, err := wrapAll(core, cli.Handlers(p, d))
 		if err != nil {
@@ -39,7 +48,7 @@ func cliModules(core *command.Core, d cli.Deps) ([]builtin.Module, error) {
 // cliDefaults are the levels of the profiles' tools: a read runs on its
 // own, a write or a destructive call asks.
 func cliDefaults() []ports.PermissionRule {
-	var out []ports.PermissionRule
+	out := bash.Defaults()
 	for _, p := range cliProfiles() {
 		out = append(out, cli.Defaults(p)...)
 	}

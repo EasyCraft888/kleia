@@ -569,4 +569,32 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       expect(screen.getByText(sourceText('validation.command.effect')).nextElementSibling).toHaveTextContent(effect)
     })
   })
+
+  Scenario('a script is shown whole, with its sandbox and its network', ({ Given, Then, And }) => {
+    Given(
+      'a pending script {string} sandboxed by {string} with the network {string}',
+      (_ctx, script: string, sandbox: string, network: string) => {
+        show([
+          approval({
+            tool: 'bash.run',
+            view: 'command',
+            args: { script },
+            chain: ['agent:agent'],
+            scopes: ['once'],
+            details: { command: script, folder: '/Users/me/work', sandbox, network },
+          }),
+        ])
+      },
+    )
+    Then('the command line reads {string}', (_ctx, command: string) => {
+      const section = screen.getByRole('region', { name: sourceText('validation.command.title') })
+      expect(within(section).getByText(command)).toBeInTheDocument()
+    })
+    And('the sandbox reads {string}', (_ctx, sandbox: string) => {
+      expect(screen.getByText(sourceText('validation.command.sandbox')).nextElementSibling).toHaveTextContent(sandbox)
+    })
+    And('the network reads {string}', (_ctx, network: string) => {
+      expect(screen.getByText(sourceText('validation.command.network')).nextElementSibling).toHaveTextContent(network)
+    })
+  })
 })

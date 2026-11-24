@@ -141,6 +141,7 @@ export default withMermaid(
               { text: '0051 – Repeated groups and conditional fields', link: '/adr/0051-repeated-groups-conditional-fields' },
               { text: '0052 – Conversation scratchpad', link: '/adr/0052-conversation-scratchpad' },
               { text: '0053 – Allowlisted CLI runner', link: '/adr/0053-allowlisted-cli-runner' },
+              { text: '0054 – Bash tool sandbox', link: '/adr/0054-bash-tool-sandbox' },
             ],
           },
         ],

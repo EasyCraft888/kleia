@@ -260,6 +260,9 @@
       "repo_not_allowed": "Le dépôt {{repo}} ne fait pas partie des dépôts autorisés dans les réglages.",
       "repo_required": "Les réglages limitent les dépôts : l’appel doit en nommer un.",
       "endpoint_refused": "gh api prend un chemin de l’API GitHub, pas une adresse ({{endpoint}})."
+    },
+    "bash": {
+      "sandbox_unavailable": "Cet ordinateur n’a pas de bac à sable pour les scripts. Vous pouvez les autoriser sans dans Réglages › Modules › Bash."
     }
   },
   "shell": {
@@ -583,7 +586,14 @@
         "destructive": "Supprime ou ferme quelque chose"
       },
       "method": "Méthode",
-      "path": "Chemin"
+      "path": "Chemin",
+      "sandbox": "Bac à sable",
+      "network": "Réseau",
+      "networks": {
+        "on": "Autorisé",
+        "off": "Coupé"
+      },
+      "noSandbox": "Aucun : le script s’exécute avec tous vos droits"
     }
   },
   "notifications": {
@@ -1167,6 +1177,17 @@
         "repos": "Dépôts autorisés",
         "help": {
           "repos": "propriétaire/nom ou propriétaire/*, un par ligne. Vide : tout dépôt que votre connexion gh atteint. Une fois renseigné, chaque appel doit nommer son dépôt."
+        }
+      }
+    },
+    "bash": {
+      "name": "Bash",
+      "fields": {
+        "network": "Laisser les scripts accéder au réseau",
+        "unsandboxed": "Lancer les scripts sans bac à sable là où le système n’en a pas",
+        "help": {
+          "network": "Désactivé par défaut : un script ne peut rien envoyer.",
+          "unsandboxed": "Windows n’a pas de bac à sable : un script s’exécuterait avec tous vos droits. Laissez désactivé sauf si vous relisez chaque script."
         }
       }
     }

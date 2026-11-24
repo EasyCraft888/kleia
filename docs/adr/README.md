@@ -28,7 +28,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0022](0022-untrusted-email-html.md) | Rendering untrusted email HTML | Accepted |
 | [0023](0023-edited-arguments-reported-to-the-model.md) | Edited arguments are reported to the model | Accepted (amended by 0026) |
 | [0024](0024-sent-copy.md) | Copy of sent mail to the Sent folder | Accepted |
-| [0025](0025-tool-warnings-in-the-journal.md) | Tool warnings in the journal | Accepted |
+| [0025](0025-tool-warnings-in-the-journal.md) | Tool warnings in the journal | Accepted (amended in part by 0054) |
 | [0026](0026-reply-threading.md) | Replies: one bounded read before approval | Accepted |
 | [0027](0027-oauth-sign-in-for-mail-providers.md) | OAuth 2.0 sign-in for mail providers | Accepted (amended in part by 0041) |
 | [0028](0028-account-connection-in-settings.md) | Connecting an account in the settings | Accepted |
@@ -57,5 +57,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0051](0051-repeated-groups-conditional-fields.md) | Repeated groups and conditional fields in generated forms | Accepted (amends 0009 in part) |
 | [0052](0052-conversation-scratchpad.md) | Conversation scratchpad | Accepted |
 | [0053](0053-allowlisted-cli-runner.md) | Allowlisted CLI runner and profile format | Accepted (supplements 0003, 0005) |
+| [0054](0054-bash-tool-sandbox.md) | Bash tool: sandboxing per OS | Accepted (amends 0025 in part) |
 
 To add a decision, copy an existing record with the next number.

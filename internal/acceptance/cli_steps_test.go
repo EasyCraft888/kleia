@@ -22,6 +22,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/modules/bash"
 	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/modules/cli/clitest"
 	"github.com/easycraft/kleia/internal/modules/gh"
@@ -46,6 +47,23 @@ type cliWorld struct {
 	finished []agent.ToolCallFinished
 	tainted  bool
 	extra    []command.Handler // tools of other modules the scenario needs
+	sandbox  *fakeSandbox
+	journal  *commandtest.Journal
+}
+
+// fakeSandbox records the policy of each run and leaves the request as it
+// is: the scenarios check what Kleia asks of the sandbox; the adapter's own
+// tests check the real ones.
+type fakeSandbox struct {
+	absent   bool
+	policies []ports.SandboxPolicy
+}
+
+func (s *fakeSandbox) Name() string    { return "fake-sandbox" }
+func (s *fakeSandbox) Available() bool { return !s.absent }
+func (s *fakeSandbox) Wrap(req ports.ProcessRequest, p ports.SandboxPolicy) (ports.ProcessRequest, error) {
+	s.policies = append(s.policies, p)
+	return req, nil
 }
 
 // cliProfiles are the profiles the scenarios know, by id.
@@ -81,7 +99,7 @@ func demoProfile() cli.Profile {
 }
 
 func newCLIWorld() (*cliWorld, error) {
-	w := &cliWorld{config: map[string]json.RawMessage{}}
+	w := &cliWorld{config: map[string]json.RawMessage{}, sandbox: &fakeSandbox{}}
 	for _, p := range []*string{&w.allowed, &w.outside, &w.bin} {
 		dir, err := os.MkdirTemp("", "kleia-cli-")
 		if err != nil {
@@ -135,6 +153,8 @@ func (w *cliWorld) run(tool string, args json.RawMessage) error {
 		defaults = append(defaults, cli.Defaults(p)...)
 		handlers = append(handlers, cli.Handlers(p, w.deps())...)
 	}
+	defaults = append(defaults, bash.Defaults()...)
+	handlers = append(handlers, bash.New(bash.Deps{Deps: w.deps(), Sandbox: w.sandbox}))
 	handlers = append(handlers, w.extra...)
 	rules, err := policy.WithDefaults(nil, defaults...)
 	if err != nil {
@@ -146,7 +166,8 @@ func (w *cliWorld) run(tool string, args json.RawMessage) error {
 		}
 		return ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeOnce}, nil
 	}}
-	core, err := command.NewCore(command.Deps{Policy: rules, Approver: w.approver, Journal: &commandtest.Journal{Log: &commandtest.Log{}}})
+	w.journal = &commandtest.Journal{Log: &commandtest.Log{}}
+	core, err := command.NewCore(command.Deps{Policy: rules, Approver: w.approver, Journal: w.journal})
 	if err != nil {
 		return err
 	}
@@ -354,6 +375,58 @@ func cliSteps(sc *godog.ScenarioContext, with func(func(*cliWorld) error) error)
 			return err
 		})
 	})
+	sc.Step(`^the model runs the script "([^"]*)"$`, func(script string) error {
+		return with(func(w *cliWorld) error {
+			raw, err := json.Marshal(map[string]string{"script": strings.ReplaceAll(script, `\n`, "\n")})
+			if err != nil {
+				return err
+			}
+			return w.run(bash.RunName, raw)
+		})
+	})
+	sc.Step(`^the model runs the script "([^"]*)" in "([^"]*)"$`, func(script, dir string) error {
+		return with(func(w *cliWorld) error {
+			raw, err := json.Marshal(map[string]string{"script": script, "cwd": w.expand(dir)})
+			if err != nil {
+				return err
+			}
+			return w.run(bash.RunName, raw)
+		})
+	})
+	sc.Step(`^the bash settings are (\{.*\})$`, func(cfg string) error {
+		return with(func(w *cliWorld) error { w.config[bash.ID] = json.RawMessage(cfg); return nil })
+	})
+	sc.Step(`^this computer has no sandbox$`, func() error {
+		return with(func(w *cliWorld) error { w.sandbox.absent = true; return nil })
+	})
+	sc.Step(`^the script ran in the sandbox, writable only in the allowed folder and its temporary folder, without network$`, func() error {
+		return with(func(w *cliWorld) error { return w.policy(false) })
+	})
+	sc.Step(`^the script ran in the sandbox, with the network$`, func() error {
+		return with(func(w *cliWorld) error { return w.policy(true) })
+	})
+	sc.Step(`^the script ran without a sandbox$`, func() error {
+		return with(func(w *cliWorld) error {
+			if len(w.sandbox.policies) != 0 {
+				return fmt.Errorf("sandboxed %d times", len(w.sandbox.policies))
+			}
+			_, err := w.lastCall("bash")
+			return err
+		})
+	})
+	sc.Step(`^the journal keeps the script "([^"]*)", the exit code "([^"]*)" and the size of the output$`, func(script, code string) error {
+		return with(func(w *cliWorld) error {
+			entries := w.journal.Entries()
+			if len(entries) != 1 {
+				return fmt.Errorf("%d journal entries", len(entries))
+			}
+			f := entries[0].Facts
+			if f["script"] != script || f["exit_code"] != code || f["output_bytes"] == "" || f["output_bytes"] == "0" {
+				return fmt.Errorf("facts %v", f)
+			}
+			return nil
+		})
+	})
 	sc.Step(`^gh is not signed in$`, func() error {
 		return with(func(w *cliWorld) error { return clitest.Mark(w.bin, "unauthenticated") })
 	})
@@ -538,4 +611,22 @@ func errText(e *errcode.Error) string {
 		return "none"
 	}
 	return e.Error()
+}
+
+func (w *cliWorld) policy(network bool) error {
+	if len(w.sandbox.policies) != 1 {
+		return fmt.Errorf("%d sandboxed runs, want 1", len(w.sandbox.policies))
+	}
+	p := w.sandbox.policies[0]
+	if !slices.Equal(p.Writable, []string{w.allowed}) || p.Temp == "" || p.Network != network {
+		return fmt.Errorf("policy %+v", p)
+	}
+	c, err := w.lastCall("bash")
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(c.Env, "TMPDIR="+p.Temp) {
+		return fmt.Errorf("TMPDIR is not the private folder: %v", c.Env)
+	}
+	return nil
 }

@@ -260,6 +260,9 @@
       "repo_not_allowed": "The repository {{repo}} is not in the repositories allowed in the settings.",
       "repo_required": "The settings restrict the repositories: the call must name one.",
       "endpoint_refused": "gh api takes a path of the GitHub API, not an address ({{endpoint}})."
+    },
+    "bash": {
+      "sandbox_unavailable": "This computer has no sandbox for scripts. You can allow them without one in Settings › Modules › Bash."
     }
   },
   "shell": {
@@ -583,7 +586,14 @@
         "destructive": "Removes or closes something"
       },
       "method": "Method",
-      "path": "Path"
+      "path": "Path",
+      "sandbox": "Sandbox",
+      "network": "Network",
+      "networks": {
+        "on": "Allowed",
+        "off": "Cut off"
+      },
+      "noSandbox": "None: the script runs with all your rights"
     }
   },
   "notifications": {
@@ -1167,6 +1177,17 @@
         "repos": "Allowed repositories",
         "help": {
           "repos": "owner/name or owner/*, one per line. Empty: any repository your gh sign-in reaches. When set, every call must name its repository."
+        }
+      }
+    },
+    "bash": {
+      "name": "Bash",
+      "fields": {
+        "network": "Let scripts reach the network",
+        "unsandboxed": "Run scripts without a sandbox where the system has none",
+        "help": {
+          "network": "Off by default: a script cannot send anything out.",
+          "unsandboxed": "Windows has no sandbox: a script would run with all your rights. Leave it off unless you review every script."
         }
       }
     }

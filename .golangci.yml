@@ -87,6 +87,8 @@ linters:
         - errors\.Join\(
         - cli\.Refuse\(
         - cli\.Missing\(
+        - cli\.WorkDir\(
+        - cli\.CheckPath\(
   exclusions:
     presets:
       - std-error-handling

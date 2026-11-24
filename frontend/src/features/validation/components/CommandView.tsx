@@ -1,7 +1,7 @@
 import { useTranslation } from '@/shared/i18n'
 
 /** Details of a command shown beside it, in this order, when present. */
-const ROWS = ['folder', 'effect', 'method', 'path'] as const
+const ROWS = ['folder', 'effect', 'method', 'path', 'sandbox', 'network'] as const
 
 const EFFECTS = ['read', 'write', 'destructive'] as const
 type Effect = (typeof EFFECTS)[number]
@@ -36,6 +36,10 @@ export function CommandView({ details }: CommandViewProps) {
               <dd className="m-0 min-w-0 break-all font-mono text-[12px]">
                 {key === 'effect' && isEffect(value) ? (
                   <span className="font-sans text-[13px]">{t(`validation.command.effects.${value}`)}</span>
+                ) : key === 'network' && (value === 'on' || value === 'off') ? (
+                  <span className="font-sans text-[13px]">{t(`validation.command.networks.${value}`)}</span>
+                ) : key === 'sandbox' && value === 'none' ? (
+                  <span className="font-sans text-[13px] text-primary">{t('validation.command.noSandbox')}</span>
                 ) : (
                   value
                 )}

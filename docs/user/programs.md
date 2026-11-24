@@ -33,6 +33,28 @@ ask again. Kleia looks for it where your system's package managers put it
 (Homebrew, `~/.local/bin`, WinGet…), even when it is not in the `PATH` of
 the application.
 
+## Bash
+
+The **Bash** module lets the assistant run a bash script it writes, when no
+other tool fits. Every script asks for your approval, and the window shows
+it whole, with the folder it runs in: read it before approving. No approval
+"for this session" covers the next script.
+
+A script runs in a sandbox: on macOS, the system's `sandbox-exec`; on
+Linux, [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`),
+which you install from your distribution. In the sandbox it can write only
+in your allowed folders and a temporary folder removed afterwards, it sees
+neither Kleia's own folders nor your keychain, and it cannot reach the
+network unless you turn on **Let scripts reach the network** in the
+module's settings.
+
+Windows has no such sandbox: scripts are refused there, unless you turn on
+**Run scripts without a sandbox**. A script then runs with all your rights,
+and the approval window says so.
+
+The journal of actions keeps each script, its exit code and the size of
+its output.
+
 ## GitHub CLI
 
 The **GitHub CLI** module runs [`gh`](https://cli.github.com) as you

@@ -1528,6 +1528,22 @@ module's `repos` setting (`owner/name`, `owner/*`) refuses any other
 colour (`Profile.FixedEnv`); its exit status 4 is `gh.not_authenticated`
 (`Profile.Inspect`), its output withheld.
 
+### Bash tool
+
+`internal/modules/bash` provides `bash.run` (`{script, cwd?}`,
+[ADR 0054](../adr/0054-bash-tool-sandbox.md)): `SideEffect`, `Untrusted`
+(source `cli`), `OnceOnly`, "to confirm" by default. Its `Prepare` gives the
+command view the whole script, the folder, the sandbox (`none` without one)
+and the network (`on`, `off`). `Run` runs `bash --noprofile --norc -c`
+through `ports.Sandbox` (`internal/adapters/sandbox`: `sandbox-exec` with a
+profile per call on macOS, bubblewrap on Linux, none on Windows) with a
+`ports.SandboxPolicy`: the allowed folders and a private temporary folder
+(`TMPDIR`) writable, the protected zones hidden, the network as the
+module's `network` setting says. Without a sandbox it fails with
+`bash.sandbox_unavailable` unless the module's `unsandboxed` setting is on.
+Its `Output.Journal` (script, exit code, output size) is kept in
+`JournalEntry.Facts`.
+
 ## Feature-based frontend
 
 `frontend/src` is split into `app/` (shell and composition), `features/<name>/`

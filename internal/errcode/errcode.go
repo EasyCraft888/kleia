@@ -432,6 +432,10 @@ const (
 	// GHEndpointRefused: gh api was given {endpoint}, an address rather
 	// than a path of the GitHub API.
 	GHEndpointRefused Code = "gh.endpoint_refused"
+
+	// BashSandboxUnavailable: the computer has no sandbox for scripts, and
+	// the settings do not allow them without one (E13-3).
+	BashSandboxUnavailable Code = "bash.sandbox_unavailable"
 )
 
 // Catalogue returns every code, sorted.
@@ -474,6 +478,7 @@ func Catalogue() []Code {
 		CLIBinaryMissing, CLIProcessFailed, CLIUnknownCommand, CLIForbiddenCommand,
 		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
 		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused,
+		BashSandboxUnavailable,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 	}

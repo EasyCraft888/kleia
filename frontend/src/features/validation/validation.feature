@@ -161,3 +161,10 @@ Feature: Validation dialog
     Then the command line reads 'gh issue create --title "Fix; rm -rf ~"'
     And the folder reads "/Users/me/work"
     And the effect reads "Creates or changes something"
+
+  @E13-3
+  Scenario: a script is shown whole, with its sandbox and its network
+    Given a pending script "ls -la; rm -rf build" sandboxed by "sandbox-exec" with the network "off"
+    Then the command line reads 'ls -la; rm -rf build'
+    And the sandbox reads "sandbox-exec"
+    And the network reads "Cut off"

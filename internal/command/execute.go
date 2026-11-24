@@ -306,6 +306,7 @@ func (e *execution) record(ctx context.Context, res Result) error {
 	}
 	if res.Status == StatusSuccess {
 		entry.Warnings = warnings(res.Output.Warnings)
+		entry.Facts = res.Output.Journal
 	}
 	if e.cmd.core.debug {
 		detail, err := json.Marshal(struct {
