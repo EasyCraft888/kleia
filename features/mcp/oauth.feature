@@ -53,6 +53,28 @@ Feature: Signing in to a remote MCP server with OAuth
     And the token request carried the client secret "app-secret"
     And the keychain holds "app-secret" under the reference "mcp/notes/oauth/clientsecret"
 
+  @E8-11
+  Scenario: Kleia's own client signs in where Kleia cannot register
+    A server that lets no client register itself (GitHub) signs in with
+    the OAuth app Kleia ships for its address (ADR 0049).
+    Given the authorization server allows no registration
+    And Kleia has its own client "kleia-app" with the secret "kleia-secret" for that server
+    And the user added the OAuth server "notes"
+    When the user signs in to "notes" and consents
+    Then the server "notes" is "running"
+    And Kleia did not register itself
+    And the token request carried the client secret "kleia-secret"
+    And the keychain holds no client secret for "notes"
+
+  @E8-11
+  Scenario: Kleia's own client goes only to the address it was made for
+    A server at another address never gets Kleia's client, whatever its id.
+    Given the authorization server allows no registration
+    And Kleia has its own client "kleia-app" with the secret "kleia-secret" for another address
+    And the user added the OAuth server "notes"
+    When the user signs in to "notes" and consents
+    Then the sign-in is refused with "mcp.oauth_unsupported"
+
   Scenario: a server that allows no registration needs the user's client
     Given the authorization server allows no registration
     And the user added the OAuth server "notes"

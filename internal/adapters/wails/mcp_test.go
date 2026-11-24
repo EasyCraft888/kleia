@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/easycraft/kleia/internal/adapters/mcpcatalog"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
@@ -191,8 +192,18 @@ func TestMCPPresets(t *testing.T) {
 	if gh := got["github_token"]; !gh.Added || got["notion"].Added || !gh.Remote || gh.RuntimeMissing || gh.OAuth {
 		t.Errorf("github_token %+v, notion %+v", gh, got["notion"])
 	}
-	if gh := got["github"]; gh.Added || !gh.OAuth || !gh.NeedsClient || len(gh.Inputs) != 2 {
-		t.Errorf("github %+v", gh)
+	if _, ok := got["github"]; ok {
+		t.Error("a build without Kleia's GitHub app offers github")
+	}
+	if code(svc.AddPreset(ctx, "github", nil)) != errcode.MCPUnknownPreset {
+		t.Error("a build without Kleia's GitHub app adds github")
+	}
+	withApp := wails.NewMCPService(store, secrets, &fakeMCPManager{},
+		wails.WithKleiaClients(mcpclient.KleiaClients{mcpcatalog.GitHubURL: {ID: "kleia-gh"}}))
+	for _, p := range withApp.Presets() {
+		if p.ID == "github" && (!p.OAuth || p.NeedsClient || len(p.Inputs) != 0) {
+			t.Errorf("github %+v", p)
+		}
 	}
 	if got["notion_local"].RuntimeMissing || !got["time"].RuntimeMissing || got["time"].Runtime != "uvx" {
 		t.Errorf("runtimes: notion %+v, time %+v", got["notion_local"], got["time"])

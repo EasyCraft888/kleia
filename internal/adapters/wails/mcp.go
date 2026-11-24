@@ -88,6 +88,7 @@ type MCPService struct {
 	secrets  SecretStore
 	manager  MCPManager
 	lookPath func(string) (string, error)
+	kleia    mcpclient.KleiaClients
 }
 
 // MCPOption configures the MCP service.
@@ -97,6 +98,12 @@ type MCPOption func(*MCPService)
 // preset (npx, uvx) is on the PATH Kleia starts its servers with.
 func WithLookPath(lookPath func(string) (string, error)) MCPOption {
 	return func(s *MCPService) { s.lookPath = lookPath }
+}
+
+// WithKleiaClients gives Kleia's own OAuth clients linked into the build
+// (ADR 0049): a preset that needs one is offered only when it is there.
+func WithKleiaClients(clients mcpclient.KleiaClients) MCPOption {
+	return func(s *MCPService) { s.kleia = clients }
 }
 
 // NewMCPService creates the service.
@@ -359,6 +366,9 @@ func (s *MCPService) Presets() []MCPPresetView {
 	all := mcpcatalog.All()
 	out := make([]MCPPresetView, 0, len(all))
 	for _, p := range all {
+		if !s.offered(p) {
+			continue
+		}
 		v := MCPPresetView{
 			ID: p.ID(), Runtime: p.Runtime, Added: added[p.ID()], Inputs: []MCPPresetInputView{},
 			Draft: presetDraft(p, nil), Remote: p.Server.Remote(), OAuth: p.OAuth(),
@@ -385,10 +395,20 @@ func (s *MCPService) Presets() []MCPPresetView {
 // Refusals: mcp.unknown_preset, and those of Add.
 func (s *MCPService) AddPreset(ctx context.Context, id string, values map[string]string) error {
 	p, ok := mcpcatalog.Find(id)
-	if !ok {
+	if !ok || !s.offered(p) {
 		return fail(errcode.New(errcode.MCPUnknownPreset, "id", id))
 	}
 	return s.Add(ctx, presetDraft(p, values))
+}
+
+// offered tells whether the build offers a preset: one that signs in with
+// Kleia's own client needs it linked in, as Gmail does (ADR 0042).
+func (s *MCPService) offered(p mcpcatalog.Preset) bool {
+	if !p.KleiaClient {
+		return true
+	}
+	_, ok := s.kleia.For(p.Server.URL)
+	return ok
 }
 
 func presetDraft(p mcpcatalog.Preset, values map[string]string) MCPServerDraft {

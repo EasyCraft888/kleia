@@ -55,6 +55,10 @@ type Preset struct {
 	// RuntimeUV), "" for a remote one.
 	Runtime string
 	Inputs  []Input
+	// KleiaClient: the server lets no client register itself and signs in
+	// with Kleia's own client for its URL (ADR 0049); a build without that
+	// client does not offer the preset.
+	KleiaClient bool
 }
 
 // ID is the preset's identifier.
@@ -102,6 +106,18 @@ func ownClient(id, name, url string) Preset {
 	return p
 }
 
+// kleiaClient is a remote server that signs in with OAuth but lets no
+// client register itself: Kleia signs in with its own app (ADR 0049).
+func kleiaClient(id, name, url string) Preset {
+	p := oauth(id, name, url)
+	p.KleiaClient = true
+	return p
+}
+
+// GitHubURL is the endpoint of GitHub's MCP server; Kleia's GitHub client
+// signs in to it.
+const GitHubURL = "https://api.githubcopilot.com/mcp/"
+
 // OAuth tells whether the preset signs in with OAuth.
 func (p Preset) OAuth() bool { return p.Server.OAuth() }
 
@@ -121,8 +137,8 @@ var presets = []Preset{
 	oauth("notion", "Notion", "https://mcp.notion.com/mcp"),
 	oauth("linear", "Linear", "https://mcp.linear.app/mcp"),
 	oauth("atlassian", "Atlassian", "https://mcp.atlassian.com/v1/mcp"),
-	ownClient("github", "GitHub", "https://api.githubcopilot.com/mcp/"),
-	remote("github_token", "GitHub (token)", "https://api.githubcopilot.com/mcp/", bearer()),
+	kleiaClient("github", "GitHub", GitHubURL),
+	remote("github_token", "GitHub (token)", GitHubURL, bearer()),
 	oauthInstance("n8n", "n8n", "/mcp-server/http"),
 	instance("n8n_token", "n8n (token)", "/mcp-server/http", bearer()),
 	oauth("monday", "monday.com", "https://mcp.monday.com/mcp"),

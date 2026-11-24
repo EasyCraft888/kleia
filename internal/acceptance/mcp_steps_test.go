@@ -15,6 +15,7 @@ import (
 	"github.com/cucumber/godog"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/easycraft/kleia/internal/adapters/mcpcatalog"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient/mcpoauthtest"
 	"github.com/easycraft/kleia/internal/adapters/wails"
@@ -149,12 +150,13 @@ type mcpWorld struct {
 	// OAuth (ADR 0044)
 	oauth     *mcpoauthtest.Server
 	browser   *mcpoauthtest.Browser
-	port      int             // redirect port of the user's own client
-	timeout   time.Duration   // of a sign-in
-	signInErr error           // the last sign-in
-	session   string          // the session of the last sign-in, as stored
-	missing   map[string]bool // runtimes not on the PATH
-	refusal   error           // the last refused preset
+	port      int                    // redirect port of the user's own client
+	timeout   time.Duration          // of a sign-in
+	signInErr error                  // the last sign-in
+	session   string                 // the session of the last sign-in, as stored
+	missing   map[string]bool        // runtimes not on the PATH
+	refusal   error                  // the last refused preset
+	kleia     mcpclient.KleiaClients // Kleia's own OAuth clients linked into the build
 }
 
 func newMCPWorld() *mcpWorld {
@@ -234,7 +236,7 @@ func (w *mcpWorld) start(servers []ports.MCPServerConfig) error {
 	}
 	w.manager = mcpclient.New(mcpclient.Deps{
 		Core: core, Registry: w.tools, Secrets: w.secrets, Dial: w.dial, Clock: w.clock,
-		Open: w.browser.Open, OwnClientPort: w.port, SignInTimeout: w.timeout,
+		Open: w.browser.Open, OwnClientPort: w.port, SignInTimeout: w.timeout, KleiaClients: w.kleia,
 	})
 	w.manager.Start(context.Background(), servers)
 	return eventually(func() error {
@@ -369,7 +371,7 @@ func (w *mcpWorld) newService() {
 			return "", exec.ErrNotFound
 		}
 		return "/usr/bin/" + name, nil
-	}))
+	}), wails.WithKleiaClients(w.kleia))
 }
 
 func initMCP(sc *godog.ScenarioContext) {
@@ -782,6 +784,28 @@ func initMCPCatalog(sc *godog.ScenarioContext, world func() *mcpWorld) {
 			}
 			return nil
 		})
+	})
+	step(sc, `^a build with Kleia's own GitHub app$`, func() {
+		world().kleia = mcpclient.KleiaClients{mcpcatalog.GitHubURL: {ID: "kleia-gh", Secret: "kleia-gh-shh"}}
+	})
+	step(sc, `^the catalog has no preset "([^"]+)"$`, func(id string) error {
+		for _, p := range world().service.Presets() {
+			if p.ID == id {
+				return fmt.Errorf("the catalog offers %s", id)
+			}
+		}
+		return nil
+	})
+	step(sc, `^the catalog offers "([^"]+)" with no field to fill$`, func(id string) error {
+		for _, p := range world().service.Presets() {
+			if p.ID == id {
+				if len(p.Inputs) != 0 || p.NeedsClient || !p.OAuth {
+					return fmt.Errorf("%s: %+v", id, p)
+				}
+				return nil
+			}
+		}
+		return fmt.Errorf("the catalog has no %s", id)
 	})
 	step(sc, `^the catalog shows:$`, func(table *godog.Table) error {
 		got := map[string]wails.MCPPresetView{}

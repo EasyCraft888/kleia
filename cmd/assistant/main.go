@@ -19,6 +19,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/docextract"
 	"github.com/easycraft/kleia/internal/adapters/imageconv"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
+	"github.com/easycraft/kleia/internal/adapters/mcpcatalog"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/memstore"
 	"github.com/easycraft/kleia/internal/adapters/notesfs"
@@ -302,10 +303,13 @@ func run() error {
 	}
 	// MCP servers (E8-8): their tools join the registry as "<server>.<tool>",
 	// through the same security core; each server is supervised on its own.
-	// An OAuth server signs in through the system browser (ADR 0044).
+	// An OAuth server signs in through the system browser (ADR 0044);
+	// GitHub's with Kleia's own app (ADR 0049).
+	kleiaClients := mcpKleiaClients()
 	mcpServers := mcpclient.New(mcpclient.Deps{
 		Core: core, Registry: tools, Secrets: secrets, Open: desktop.OpenURL,
-		Changed: func() { desktop.Emit(wails.MCPChangedEvent) },
+		KleiaClients: kleiaClients,
+		Changed:      func() { desktop.Emit(wails.MCPChangedEvent) },
 	})
 	mcpServers.Start(ctx, config.Current().MCPServers)
 	defer mcpServers.Stop()
@@ -389,7 +393,7 @@ func run() error {
 		// The notes view: direct actions of the user on the notes folder.
 		Notes: wails.NewNotesService(noteStore, notesChanged),
 		// The MCP servers section: a change starts or stops the server at once.
-		MCP: wails.NewMCPService(config, secrets, mcpServers),
+		MCP: wails.NewMCPService(config, secrets, mcpServers, wails.WithKleiaClients(kleiaClients)),
 		// The semantic search section: each change saves and starts a pass.
 		Knowledge: semantic.service(config, desktop.PickFilesAndFolders),
 		// The Skills section: direct actions of the user on the skills folder.
@@ -761,6 +765,22 @@ func checkOutlook(ctx context.Context, side string, acc email.Account, tokens *o
 // does not offer Gmail (ADR 0042). An installed app cannot
 // keep a secret: Google's sign-in rests on PKCE and the loopback redirect.
 var googleClientID, googleClientSecret string
+
+// Kleia's own GitHub OAuth app (ADR 0049), the client of the github MCP
+// preset: GitHub's MCP server lets no client register itself. Set at build
+// time from KLEIA_GITHUB_CLIENT_ID and KLEIA_GITHUB_CLIENT_SECRET (.env
+// locally, the CI's secrets for a release) with -ldflags -X; empty in a
+// build without them, which does not offer the preset.
+var githubClientID, githubClientSecret string
+
+// mcpKleiaClients are Kleia's own OAuth clients linked into the build, by
+// the URL of the MCP server they sign in to.
+func mcpKleiaClients() mcpclient.KleiaClients {
+	if githubClientID == "" {
+		return nil
+	}
+	return mcpclient.KleiaClients{mcpcatalog.GitHubURL: {ID: githubClientID, Secret: githubClientSecret}}
+}
 
 // googleProvider is Google's authorization server, with Kleia's own client
 // as the default one.

@@ -813,11 +813,7 @@
             "description": "Tickets Jira et pages Confluence de votre site Atlassian."
           },
           "github": {
-            "description": "Issues, pull requests et dépôts de votre compte GitHub. Demande une application OAuth à vous sur GitHub (Settings → Developer settings → OAuth Apps).",
-            "input": {
-              "clientId": "ID client de votre application OAuth",
-              "clientSecret": "Secret client de votre application OAuth"
-            }
+            "description": "Issues, pull requests et dépôts de votre compte GitHub."
           },
           "github_token": {
             "description": "GitHub avec un jeton d’accès personnel au lieu d’une connexion.",

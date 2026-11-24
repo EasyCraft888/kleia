@@ -116,6 +116,21 @@ func initMCPOAuth(sc *godog.ScenarioContext, world func() *mcpWorld) {
 			OAuthClientSecret: secret, Enabled: true,
 		})
 	}
+	step(sc, `^Kleia has its own client "([^"]+)" with the secret "([^"]+)" for (that server|another address)$`, func(client, secret, where string) {
+		w := world()
+		url := w.oauth.URL
+		if where == "another address" {
+			url = "https://elsewhere.example/mcp"
+		}
+		w.oauth.Preregister(client)
+		w.kleia = mcpclient.KleiaClients{url: {ID: client, Secret: secret}}
+	})
+	step(sc, `^the keychain holds no client secret for "([^"]+)"$`, func(id string) error {
+		if v := world().secrets.get(ports.MCPOAuthRef(id, ports.MCPOAuthClientSecret)); v != "" {
+			return fmt.Errorf("the keychain holds %q", v)
+		}
+		return nil
+	})
 	step(sc, `^the user (?:adds|added) the OAuth server "([^"]+)"$`, func(id string) error {
 		return addOAuth(id, "", "")
 	})
@@ -385,7 +400,7 @@ func initMCPOAuth(sc *godog.ScenarioContext, world func() *mcpWorld) {
 		}
 		return nil
 	})
-	step(sc, `^each one that needs no client of the user's allows dynamic client registration$`, func() error {
+	step(sc, `^each one that needs no client of the user's or Kleia's allows dynamic client registration$`, func() error {
 		var bad []string
 		for _, p := range probes {
 			if !p.needsClient && !p.registration {
@@ -409,7 +424,7 @@ func initMCPOAuth(sc *godog.ScenarioContext, world func() *mcpWorld) {
 // presetProbe is what an OAuth preset answered (@network).
 type presetProbe struct {
 	id           string
-	needsClient  bool
+	needsClient  bool // the user's client or Kleia's
 	registration bool
 	err          error
 }
@@ -417,7 +432,7 @@ type presetProbe struct {
 // probePreset draws the challenge of a preset's server and follows it to
 // its authorization server, as the sign-in does (ADR 0044).
 func probePreset(ctx context.Context, p mcpcatalog.Preset) presetProbe {
-	out := presetProbe{id: p.ID()}
+	out := presetProbe{id: p.ID(), needsClient: p.KleiaClient}
 	for _, in := range p.Inputs {
 		out.needsClient = out.needsClient || in.Kind == mcpcatalog.InputOAuthClient
 	}

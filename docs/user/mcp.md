@@ -21,8 +21,8 @@ ready to add:
 
 | Server | Kind | What you do |
 |---|---|---|
-| Notion, Linear, Atlassian (Jira, Confluence), monday.com, ClickUp, Miro, Canva, Calendly, Granola, Attio, Close, Intercom, Airtable, Stripe, PayPal | remote server | sign in with your account |
-| Asana, GitHub | remote server | sign in, with an app of yours (see [Your own OAuth client](#your-own-oauth-client)) |
+| Notion, Linear, Atlassian (Jira, Confluence), GitHub, monday.com, ClickUp, Miro, Canva, Calendly, Granola, Attio, Close, Intercom, Airtable, Stripe, PayPal | remote server | sign in with your account |
+| Asana | remote server | sign in, with an app of yours (see [Your own OAuth client](#your-own-oauth-client)) |
 | GitHub (token) | remote server | type a personal access token |
 | n8n | remote server | type the address of your n8n, then sign in (see [n8n](#n8n)) |
 | n8n (token) | remote server | type the address of your n8n and its MCP access token |
@@ -115,10 +115,9 @@ declare the redirect URI `http://127.0.0.1:53134`, and type the app's
 **Client ID** and **Client secret** in the form. The secret is typed masked
 and saved to the keychain.
 
-For GitHub: in **Settings → Developer settings → OAuth Apps → New OAuth
-App**, give any name and homepage, set the **Authorization callback URL** to
-`http://127.0.0.1:53134`, then generate a client secret. Rather type a
-personal access token? Use **GitHub (token)**.
+GitHub needs nothing of the kind: Kleia signs in with its own GitHub app,
+which GitHub asks you to authorize. Rather type a personal access token? Use
+**GitHub (token)**.
 
 ## Status and tools
 

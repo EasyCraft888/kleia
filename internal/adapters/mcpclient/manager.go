@@ -34,8 +34,11 @@ type Deps struct {
 	Open     func(string) error // opens a sign-in page in the system browser
 	// HTTPClient reaches the authorization servers; nil: http.DefaultClient.
 	HTTPClient *http.Client
+	// KleiaClients are Kleia's own OAuth clients, by server URL, for the
+	// servers that let no client register itself (ADR 0049); nil: none.
+	KleiaClients KleiaClients
 	// OwnClientPort is the redirect port of a sign-in with the user's own
-	// client; 0: OwnClientPort.
+	// client or one of Kleia's; 0: OwnClientPort.
 	OwnClientPort int
 	// SignInTimeout bounds a sign-in; 0: oauthloopback.Timeout.
 	SignInTimeout time.Duration

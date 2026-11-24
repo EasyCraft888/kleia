@@ -47,10 +47,11 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0041](0041-kleia-google-client.md) | Kleia's own Google OAuth client, linked in at build time | Accepted (amends 0027 in part; amended in part by 0042) |
 | [0042](0042-gmail-kleia-client-only.md) | Gmail signs in with Kleia's client only | Accepted (amends 0041 in part) |
 | [0043](0043-mcp-catalog.md) | A catalog of well-known MCP servers | Accepted (amended in part by 0044) |
-| [0044](0044-mcp-oauth-sign-in.md) | OAuth sign-in for remote MCP servers | Accepted (amends 0043 in part) |
+| [0044](0044-mcp-oauth-sign-in.md) | OAuth sign-in for remote MCP servers | Accepted (amends 0043 in part; amended in part by 0049) |
 | [0045](0045-optional-kleia-server.md) | An optional Kleia server and account | Proposed |
 | [0046](0046-rich-markdown-rendering.md) | Rich Markdown rendering: code, math, diagrams | Accepted (amends 0006 in part) |
 | [0047](0047-local-web-page-reading.md) | Local web page reading | Accepted |
 | [0048](0048-configurable-contamination.md) | Configurable contamination and session approvals in a tainted conversation | Accepted (amends 0005 in part) |
+| [0049](0049-kleia-github-client.md) | Kleia's own GitHub OAuth app for GitHub's MCP server | Accepted (amends 0044 in part) |
 
 To add a decision, copy an existing record with the next number.

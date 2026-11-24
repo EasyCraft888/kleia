@@ -30,7 +30,6 @@ Feature: Catalog of MCP servers
       | playwright   | yes   | no              |
       | notion_local | no    | no              |
       | time         | no    | yes             |
-      | github       | no    | no              |
       | github_token | no    | no              |
       | n8n          | no    | no              |
       | n8n_token    | no    | no              |
@@ -64,26 +63,39 @@ Feature: Catalog of MCP servers
     And the keychain holds "shh" under the reference "mcp/asana/oauth/clientsecret"
 
   @E8-11
-  Scenario: GitHub signs in with the user's own OAuth app
-    GitHub lets no client register itself: the user creates an OAuth app on
-    GitHub, with Kleia's redirect URI, and types its ID and secret.
-    Given the MCP settings
-    When the user adds the preset "github" with the client "Iv1.app" and the secret "gh_shh"
-    Then the settings hold the OAuth server "github" at "https://api.githubcopilot.com/mcp/" with the client "Iv1.app"
+  Scenario: GitHub signs in with Kleia's own OAuth app
+    GitHub lets no client register itself: Kleia ships its own OAuth app
+    (ADR 0049). The user types nothing; the server waits for a sign-in, and
+    neither the settings nor the keychain hold the app's secret.
+    Given a build with Kleia's own GitHub app
+    And the MCP settings
+    Then the catalog offers "github" with no field to fill
+    When the user adds the preset "github" with nothing
+    Then the settings hold the OAuth server "github" at "https://api.githubcopilot.com/mcp/"
     And the server "github" waits for a sign-in
-    And the settings file holds no "gh_shh"
-    And the keychain holds "gh_shh" under the reference "mcp/github/oauth/clientsecret"
+    And no consent page was opened
+    And the settings file holds no "kleia-gh-shh"
+    And the keychain holds no client secret for "github"
+
+  @E8-11
+  Scenario: a build without Kleia's GitHub app does not offer GitHub's sign-in
+    The personal access token preset stays.
+    Given the MCP settings
+    Then the catalog has no preset "github"
+    When the user adds the preset "github" with nothing
+    Then the preset is refused with "mcp.unknown_preset"
 
   @E32-3 @network
   Scenario: every OAuth preset still signs in the way Kleia expects
     The servers change upstream: run with -godog.tags=@network to check that
     each OAuth preset still asks for a sign-in, names its authorization
-    server, and lets Kleia register itself unless it needs the user's client.
+    server, and lets Kleia register itself unless it needs the user's client
+    or Kleia's own (GitHub).
     A preset at the address of the user's own instance (n8n) has no server
     to ask: it is left out.
     When Kleia asks every OAuth preset of the catalog for its sign-in
     Then each one answers with an authorization server
-    And each one that needs no client of the user's allows dynamic client registration
+    And each one that needs no client of the user's or Kleia's allows dynamic client registration
 
   @E8-10
   Scenario Outline: n8n is added at the address of the user's instance, waiting for a sign-in (<case>)

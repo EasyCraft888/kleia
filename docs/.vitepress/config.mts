@@ -136,6 +136,7 @@ export default withMermaid(
               { text: '0046 – Rich Markdown rendering: code, math, diagrams', link: '/adr/0046-rich-markdown-rendering' },
               { text: '0047 – Local web page reading', link: '/adr/0047-local-web-page-reading' },
               { text: '0048 – Configurable contamination', link: '/adr/0048-configurable-contamination' },
+              { text: '0049 – Kleia\'s own GitHub OAuth app', link: '/adr/0049-kleia-github-client' },
             ],
           },
         ],

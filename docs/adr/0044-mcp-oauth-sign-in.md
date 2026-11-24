@@ -1,6 +1,6 @@
 # 0044 – OAuth sign-in for remote MCP servers
 
-- Status: accepted (amends 0043 in part)
+- Status: accepted (amends 0043 in part; amended in part by 0049)
 - Date: 2026-11-24
 
 ## Context

@@ -813,11 +813,7 @@
             "description": "Jira issues and Confluence pages of your Atlassian site."
           },
           "github": {
-            "description": "Issues, pull requests and repositories of your GitHub account. Needs an OAuth app of yours on GitHub (Settings → Developer settings → OAuth Apps).",
-            "input": {
-              "clientId": "Client ID of your OAuth app",
-              "clientSecret": "Client secret of your OAuth app"
-            }
+            "description": "Issues, pull requests and repositories of your GitHub account."
           },
           "github_token": {
             "description": "GitHub with a personal access token instead of a sign-in.",

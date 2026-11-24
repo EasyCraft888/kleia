@@ -29,9 +29,30 @@ import (
 // whose session is missing or refused waits in StateSignInRequired.
 
 // OwnClientPort is the port of the redirect URI of a sign-in with the
-// user's own client: fixed, since a developer console registers an exact
-// redirect URI. A client Kleia registers itself gets a random port.
+// user's own client or one of Kleia's: fixed, since a developer console
+// registers an exact redirect URI. A client Kleia registers itself gets a
+// random port.
 const OwnClientPort = 53134
+
+// KleiaClient is an OAuth client Kleia registered itself, on the provider's
+// console, for a server that lets no client register itself (ADR 0049). Its
+// secret is linked in at build time; an installed app cannot keep it, the
+// sign-in rests on PKCE and the loopback redirect.
+type KleiaClient struct {
+	ID     string
+	Secret string
+}
+
+// KleiaClients are Kleia's own clients, by the exact URL of the server they
+// sign in to: a server at another address, whatever its id, never gets one,
+// since its authorization server comes from its own metadata.
+type KleiaClients map[string]KleiaClient
+
+// For returns Kleia's client for a server URL.
+func (k KleiaClients) For(url string) (KleiaClient, bool) {
+	c, ok := k[url]
+	return c, ok && c.ID != ""
+}
 
 var (
 	errSignInRequired   = errors.New("mcp: sign-in required")
@@ -161,15 +182,28 @@ func (p *persistingSource) Token() (*oauth2.Token, error) {
 
 // signIn runs the MCP authorization flow for the server: it asks the
 // server, unauthenticated, for the challenge that names its authorization
-// server, then has the SDK's handler discover it, register Kleia (or use
-// the user's client), open the consent page and exchange the code. The
-// session is written to the keychain, client first.
+// server, then has the SDK's handler discover it, use the user's client,
+// else Kleia's own client for that server, else register Kleia, open the
+// consent page and exchange the code. The session is written to the
+// keychain, client first.
 func (d *Deps) signIn(ctx context.Context, cfg ports.MCPServerConfig) error {
 	if d.Open == nil || d.Secrets == nil {
 		return errors.New("mcp: no browser or no keychain")
 	}
-	port := 0
+	var creds *oauthex.ClientCredentials
 	if cfg.OAuthClientID != "" {
+		creds = &oauthex.ClientCredentials{ClientID: cfg.OAuthClientID}
+		if secret, err := d.Secrets.Get(ctx, ports.MCPOAuthRef(cfg.ID, ports.MCPOAuthClientSecret)); err == nil && secret != "" {
+			creds.ClientSecretAuth = &oauthex.ClientSecretAuth{ClientSecret: secret}
+		}
+	} else if k, ok := d.KleiaClients.For(cfg.URL); ok {
+		creds = &oauthex.ClientCredentials{ClientID: k.ID}
+		if k.Secret != "" {
+			creds.ClientSecretAuth = &oauthex.ClientSecretAuth{ClientSecret: k.Secret}
+		}
+	}
+	port := 0
+	if creds != nil {
 		port = d.OwnClientPort
 		if port == 0 {
 			port = OwnClientPort
@@ -196,11 +230,7 @@ func (d *Deps) signIn(ctx context.Context, cfg ports.MCPServerConfig) error {
 			return oauth2.StaticTokenSource(t), nil
 		},
 	}
-	if cfg.OAuthClientID != "" {
-		creds := &oauthex.ClientCredentials{ClientID: cfg.OAuthClientID}
-		if secret, err := d.Secrets.Get(ctx, ports.MCPOAuthRef(cfg.ID, ports.MCPOAuthClientSecret)); err == nil && secret != "" {
-			creds.ClientSecretAuth = &oauthex.ClientSecretAuth{ClientSecret: secret}
-		}
+	if creds != nil {
 		hc.PreregisteredClient = creds
 	} else {
 		hc.DynamicClientRegistrationConfig = &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{
