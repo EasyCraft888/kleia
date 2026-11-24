@@ -48,12 +48,25 @@ describe('accountKindBrand', () => {
 })
 
 describe('BrandIcon', () => {
-  it('paints a monochrome mark with the text colour', () => {
-    const { container } = render(<BrandIcon brand="anthropic" />)
-    const icon = container.querySelector('[data-brand="anthropic"]')
+  it('paints a black mark with the text colour', () => {
+    const { container } = render(<BrandIcon brand="openai" />)
+    const icon = container.querySelector('[data-brand="openai"]')
     expect(icon?.tagName).toBe('SPAN')
     expect(icon).toHaveAttribute('aria-hidden')
     expect(icon).toHaveClass('bg-current')
+  })
+
+  it("paints a one-colour mark with its brand's colour", () => {
+    const { container } = render(<BrandIcon brand="hubspot" />)
+    const icon = container.querySelector<HTMLElement>('[data-brand="hubspot"]')
+    expect(icon?.tagName).toBe('SPAN')
+    expect(icon).not.toHaveClass('bg-current')
+    expect(icon?.style.backgroundColor).toBe('rgb(255, 122, 89)')
+  })
+
+  it('shows the full-colour logo of a provider', () => {
+    const { container } = render(<BrandIcon brand="anthropic" />)
+    expect(container.querySelector('[data-brand="anthropic"]')?.tagName).toBe('IMG')
   })
 
   it('keeps the colours of a coloured mark', () => {

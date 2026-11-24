@@ -1,10 +1,10 @@
 import type { CSSProperties } from 'react'
 import airtable from '@/shared/assets/brands/airtable.svg'
-import anthropic from '@/shared/assets/brands/anthropic.svg'
 import appleMail from '@/shared/assets/brands/apple-mail.svg'
 import asana from '@/shared/assets/brands/asana.svg'
 import atlassian from '@/shared/assets/brands/atlassian.svg'
 import calendly from '@/shared/assets/brands/calendly.svg'
+import claude from '@/shared/assets/brands/claude.svg'
 import clickup from '@/shared/assets/brands/clickup.svg'
 import github from '@/shared/assets/brands/github.svg'
 import gmail from '@/shared/assets/brands/gmail.svg'
@@ -24,35 +24,43 @@ import { cn } from '@/shared/lib/cn'
 import { providerName } from '@/shared/lib/providers'
 
 /**
- * A brand logo (sources and licenses in shared/assets/brands/README.md).
- * Monochrome marks are painted with the text colour, so they follow the
- * theme; coloured marks keep their colours.
+ * How a logo is painted, in its brand's own colours so it is recognised at
+ * a glance (sources, licenses and colours in shared/assets/brands/README.md):
+ * - "image": a full-colour file, shown as it is;
+ * - a hex colour: a one-colour mark, painted with the brand's colour;
+ * - "text": a black mark (OpenAI, GitHub…), painted with the text colour so
+ *   it stays visible on a dark theme.
  */
-const BRANDS = {
-  anthropic: { src: anthropic, mono: true },
-  openai: { src: openai, mono: true },
-  openrouter: { src: openrouter, mono: true },
-  lmstudio: { src: lmstudio, mono: true },
-  ollama: { src: ollama, mono: true },
-  gmail: { src: gmail, mono: false },
-  outlook: { src: outlook, mono: false },
-  appleMail: { src: appleMail, mono: false },
-  notion: { src: notion, mono: true },
-  github: { src: github, mono: true },
-  linear: { src: linear, mono: true },
-  hubspot: { src: hubspot, mono: true },
-  airtable: { src: airtable, mono: true },
-  stripe: { src: stripe, mono: true },
-  atlassian: { src: atlassian, mono: true },
-  clickup: { src: clickup, mono: true },
-  asana: { src: asana, mono: true },
-  miro: { src: miro, mono: true },
-  calendly: { src: calendly, mono: true },
-  intercom: { src: intercom, mono: true },
-  paypal: { src: paypal, mono: true },
-} as const
+type Paint = 'image' | 'text' | `#${string}`
 
-export type Brand = keyof typeof BRANDS
+export type Brand =
+  | 'anthropic' | 'openai' | 'openrouter' | 'lmstudio' | 'ollama' | 'gmail' | 'outlook' | 'appleMail'
+  | 'notion' | 'github' | 'linear' | 'hubspot' | 'airtable' | 'stripe' | 'atlassian' | 'clickup'
+  | 'asana' | 'miro' | 'calendly' | 'intercom' | 'paypal'
+
+const BRANDS: Record<Brand, { src: string; paint: Paint }> = {
+  anthropic: { src: claude, paint: 'image' },
+  openai: { src: openai, paint: 'text' },
+  openrouter: { src: openrouter, paint: 'text' },
+  lmstudio: { src: lmstudio, paint: 'text' },
+  ollama: { src: ollama, paint: 'text' },
+  gmail: { src: gmail, paint: 'image' },
+  outlook: { src: outlook, paint: 'image' },
+  appleMail: { src: appleMail, paint: 'image' },
+  notion: { src: notion, paint: 'text' },
+  github: { src: github, paint: 'text' },
+  linear: { src: linear, paint: 'image' },
+  hubspot: { src: hubspot, paint: '#FF7A59' },
+  airtable: { src: airtable, paint: '#18BFFF' },
+  stripe: { src: stripe, paint: 'image' },
+  atlassian: { src: atlassian, paint: 'image' },
+  clickup: { src: clickup, paint: 'image' },
+  asana: { src: asana, paint: 'image' },
+  miro: { src: miro, paint: 'text' },
+  calendly: { src: calendly, paint: '#006BFF' },
+  intercom: { src: intercom, paint: '#1F8DED' },
+  paypal: { src: paypal, paint: 'image' },
+}
 
 const lookup = (table: Record<string, Brand>, id: string): Brand | undefined =>
   Object.hasOwn(table, id) ? table[id] : undefined
@@ -111,14 +119,16 @@ export interface BrandIconProps {
 
 /** A decorative 16px brand logo: the name next to it is what is read. */
 export function BrandIcon({ brand, className }: BrandIconProps) {
-  const { src, mono } = BRANDS[brand]
+  const { src, paint } = BRANDS[brand]
   const classes = cn('inline-block size-4 shrink-0', className)
-  if (!mono) {
+  if (paint === 'image') {
     return <img src={src} alt="" aria-hidden data-brand={brand} className={cn(classes, 'object-contain')} />
   }
   const mask = `url("${src}") center / contain no-repeat`
-  const style: CSSProperties = { mask, WebkitMask: mask }
-  return <span aria-hidden data-brand={brand} className={cn(classes, 'bg-current')} style={style} />
+  const style: CSSProperties = { mask, WebkitMask: mask, ...(paint === 'text' ? {} : { backgroundColor: paint }) }
+  return (
+    <span aria-hidden data-brand={brand} className={cn(classes, paint === 'text' && 'bg-current')} style={style} />
+  )
 }
 
 /** A provider's display name, preceded by its logo when it has one. */
