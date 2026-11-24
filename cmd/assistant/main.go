@@ -47,6 +47,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/email/outlook"
 	"github.com/easycraft/kleia/internal/modules/email/smtp"
 	"github.com/easycraft/kleia/internal/modules/files"
+	"github.com/easycraft/kleia/internal/modules/help"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/modules/memory"
 	"github.com/easycraft/kleia/internal/modules/module"
@@ -66,7 +67,8 @@ import (
 // systemPrompt frames the assistant. Tools come with their own descriptions.
 const systemPrompt = "You are Kleia, an executive assistant running on the user's computer. " +
 	"Answer in the user's language, concisely, in Markdown. Use the available tools to act; " +
-	"the user validates sensitive actions."
+	"the user validates sensitive actions. When the user asks how Kleia works or how to do something in it, " +
+	"look it up in the user guide with the help tools before answering, and name the page you used."
 
 // webSearchTimeout bounds a request to the web search provider, or a page
 // read.
@@ -242,6 +244,16 @@ func run() error {
 	notesChanged := func() { desktop.Emit(wails.NotesChangedEvent) }
 	if err := registerTools(core, tools, notes.Handlers(notes.Deps{Store: noteStore, Changed: notesChanged})); err != nil {
 		return fmt.Errorf("notes: %w", err)
+	}
+	// Help module (ADR 0006): the user guide embedded in the binary, read by
+	// the assistant to explain Kleia. Trusted content, read on its own.
+	guide, err := help.Load(kleia.UserGuide)
+	if err != nil {
+		return fmt.Errorf("help: %w", err)
+	}
+	helpDeps := help.Deps{Guide: guide, Language: func() string { return config.Current().Language }}
+	if err := registerTools(core, tools, help.Handlers(helpDeps)); err != nil {
+		return fmt.Errorf("help: %w", err)
 	}
 
 	// Skills (E18, ADR 0017): folders of instructions in the data folder. The
@@ -525,7 +537,8 @@ func wrapAll(core *command.Core, handlers []command.Handler) ([]*command.Command
 // tainted conversation, a memory save still asks, ADR 0005); in the allowed
 // folders, reading, creating and moving run on their own while deleting asks
 // the user (files.Defaults); every task and note tool runs on its own
-// (todo.Defaults, notes.Defaults), and so do the knowledge search
+// (todo.Defaults, notes.Defaults), and so do reading the user guide
+// (help.Defaults), the knowledge search
 // (knowledge.Defaults: read-only, its result still taints the conversation),
 // loading a skill (skills.Defaults) and reading mail (email.DefaultRules).
 func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
@@ -536,6 +549,7 @@ func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 	}, files.Defaults()...)
 	defaults = append(defaults, todo.Defaults()...)
 	defaults = append(defaults, notes.Defaults()...)
+	defaults = append(defaults, help.Defaults()...)
 	defaults = append(defaults, knowledge.Defaults()...)
 	defaults = append(defaults, skills.Defaults()...)
 	defaults = append(defaults, email.DefaultRules...)

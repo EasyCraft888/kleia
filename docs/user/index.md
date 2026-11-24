@@ -28,3 +28,6 @@ page), Kleia takes extra care. See [External content](external-content.md).
 1. Choose a model provider and save its key:
    [Configuration](configuration.md#model-providers).
 2. Write your request in the conversation, as you would to an assistant.
+
+Not sure how to do something in Kleia? Ask the assistant: it reads this guide
+to answer you and tells you which page it used.

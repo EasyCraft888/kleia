@@ -17,6 +17,9 @@ toujours « à confirmer » tant que vous n'avez rien changé.
 
 ## Valeurs par défaut des outils intégrés
 
+- `help.list`, `help.read` et `help.search` ne font que lire ce guide, qui
+  fait partie de l'application : ils s'exécutent automatiquement et ne
+  comptent jamais comme du contenu externe.
 - `email.list`, `email.search` et `email.read` ne font que lire votre courrier
   et ne marquent jamais un message comme lu : ils s'exécutent
   automatiquement, même dans une conversation contenant du contenu externe.

@@ -17,6 +17,9 @@ change something.
 
 ## Defaults of the built-in tools
 
+- `help.list`, `help.read` and `help.search` only read this guide, which is
+  part of the application: they run automatically and never count as
+  external content.
 - `email.list`, `email.search` and `email.read` only read your mail and never
   mark a message as read: they run automatically, even in a conversation
   with external content. What they return is external content: the

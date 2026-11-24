@@ -29,3 +29,7 @@ page web), Kleia redouble de prudence. Voir
 1. Choisissez un fournisseur de modèle et enregistrez sa clé :
    [Configuration](configuration.md#fournisseurs-de-modeles).
 2. Écrivez votre demande dans la conversation, comme à une assistante.
+
+Vous ne savez pas comment faire quelque chose dans Kleia ? Demandez-le à
+l'assistante : elle consulte ce guide pour vous répondre et vous indique la
+page utilisée.
