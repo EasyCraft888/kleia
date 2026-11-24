@@ -23,6 +23,7 @@ import { ModelHeader } from "@/features/models";
 import {
   NotesPanel,
   noteResultViews,
+  scratchpadResultViews,
   type LeaveGuard,
   type NoteRequest,
 } from "@/features/notes";
@@ -150,8 +151,14 @@ export function App() {
   // opens its preview in the side panel, the tasks show their live state
   // (E8-5), a note opens in the notes panel (E8-7), which guards its own
   // unsaved changes.
-  const resultViews = useMemo(
-    () => ({
+  const resultViews = useMemo(() => {
+    const openNote = (id: string) => {
+      setNoteRequest((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }));
+      const next: PanelView = { kind: "module", id: "notes" };
+      setView(next);
+      setLastView(next);
+    };
+    return {
       ...fileResultViews({
         onOpen: (path) => {
           show({ kind: "file", path });
@@ -163,17 +170,11 @@ export function App() {
       ...taskResultViews(),
       // Which skill a load used (E18-8).
       ...skillResultViews(),
-      ...noteResultViews({
-        onOpen: (id) => {
-          setNoteRequest((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }));
-          const next: PanelView = { kind: "module", id: "notes" };
-          setView(next);
-          setLastView(next);
-        },
-      }),
-    }),
-    [show],
-  );
+      ...noteResultViews({ onOpen: openNote }),
+      // The scratchpad saved as a note opens in the notes panel (ADR 0052).
+      ...scratchpadResultViews({ onOpen: openNote }),
+    };
+  }, [show]);
 
   const open = (next: SidebarView) => {
     if (next.kind === "settings") {

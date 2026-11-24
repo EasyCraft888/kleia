@@ -424,6 +424,21 @@ its arguments, its status and how long it took.
 
 Click a finished block to see its arguments and its result.
 
+### The scratchpad
+
+On a long task, the assistant keeps its working notes in the conversation's
+scratchpad: its plan, how far it got ("3/10 emails done"), the decisions it
+took. This saves it from repeating them in its answers. The scratchpad
+appears as a folded `scratchpad.write` or `scratchpad.read` block. Open the
+block to read it.
+
+- Each conversation has its own scratchpad. It is deleted with the
+  conversation.
+- It is not a note, and no search finds it.
+- An incognito conversation keeps its scratchpad in memory only.
+- To keep it, click **Save as note** under the block: a note is created
+  with its text and opens in the side panel.
+
 ## Keyboard
 
 Every control can be reached with Tab and activated with Enter or Space. The

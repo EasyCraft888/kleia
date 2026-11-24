@@ -80,6 +80,10 @@ Une liste ou une recherche de l'assistante montre les notes trouvées. Cliquez
 sur **Ouvrir**, ou sur une note de la liste, pour l'ouvrir dans le panneau
 latéral.
 
+Le brouillon de travail de l'assistante n'est pas une note. Pour le garder
+comme note, utilisez **Enregistrer comme note** sous son bloc (voir
+[Le brouillon de travail](interface.md#le-brouillon-de-travail)).
+
 Le panneau suit chaque modification, la vôtre ou celle de l'assistante, ainsi
 que vos modifications des fichiers de notes quand vous revenez dans Kleia.
 

@@ -490,4 +490,50 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
     })
     And('the editor still shows the text {string}', showsText)
   })
+
+  Scenario('the scratchpad of the assistant stays folded and is saved as a note', ({ Given, When, Then, And }) => {
+    Given(
+      'a conversation where the assistant wrote the scratchpad {string} on {string}',
+      (_ctx, content: string, updated: string) => {
+        backend.state.toolCall = {
+          id: 'c1t1',
+          name: 'scratchpad.write',
+          args: { content },
+          status: 'success',
+          result: 'Scratchpad saved (16 bytes).',
+          data: { content, updated, size: new TextEncoder().encode(content).length },
+        }
+      },
+    )
+    When('I open the conversation', openConversation)
+    Then('the block {string} is folded and says {string}', async (_ctx, name: string, text: string) => {
+      expect(await screen.findByRole('button', { name: `Details of ${name}` })).toHaveAttribute('aria-expanded', 'false')
+      expect(within(thread()).getByText(text)).toBeVisible()
+    })
+    When('I click {string} under the scratchpad', async (_ctx, name: string) => {
+      await user.click(within(thread()).getByRole('button', { name }))
+    })
+    Then('the note {string} is created with the text {string}', async (_ctx, title: string, text: string) => {
+      await waitFor(() => {
+        expect(backend.state.calls).toContain(`create ${title} | ${text}`)
+      })
+    })
+    And('the side panel {string} shows the note {string} in the editor', async (_ctx, name: string, title: string) => {
+      const side = within(await panel(name))
+      await waitFor(() => {
+        expect(side.getByRole('textbox', { name: 'Title' })).toHaveValue(title)
+      })
+    })
+  })
+
+  Scenario('an empty scratchpad offers nothing to save', ({ Given, When, Then }) => {
+    Given('a conversation where the assistant read an empty scratchpad', () => {
+      toolCall('scratchpad.read', { content: '', updated: '0001-01-01T00:00:00Z', size: 0 }, 'The scratchpad is empty.')
+    })
+    When('I open the conversation', openConversation)
+    Then('the thread offers no {string}', async (_ctx, name: string) => {
+      await screen.findByRole('button', { name: 'Details of scratchpad.read' })
+      expect(within(thread()).queryByRole('button', { name })).toBeNull()
+    })
+  })
 })

@@ -1253,6 +1253,13 @@
     "loading": "Loading the tasks…",
     "deleted": "Task deleted"
   },
+  "scratchpad": {
+    "summary_one": "Scratchpad · {{count}} byte",
+    "summary_other": "Scratchpad · {{count}} bytes",
+    "saveAsNote": "Save as note",
+    "saving": "Saving…",
+    "noteTitle": "Scratchpad of {{date}}"
+  },
   "notes": {
     "list": "Notes",
     "search": "Search the notes",

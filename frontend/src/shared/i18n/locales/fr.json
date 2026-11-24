@@ -1253,6 +1253,13 @@
     "loading": "Chargement des tâches…",
     "deleted": "Tâche supprimée"
   },
+  "scratchpad": {
+    "summary_one": "Brouillon de travail · {{count}} octet",
+    "summary_other": "Brouillon de travail · {{count}} octets",
+    "saveAsNote": "Enregistrer comme note",
+    "saving": "Enregistrement…",
+    "noteTitle": "Brouillon de travail du {{date}}"
+  },
   "notes": {
     "list": "Notes",
     "search": "Rechercher dans les notes",

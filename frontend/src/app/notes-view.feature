@@ -139,3 +139,18 @@ Feature: Notes view
     When I click "Delete" and choose "Cancel" in "Delete “Garden”?"
     Then the note "n1" was not deleted
     And the editor still shows the text "Plant the **tulips** in March."
+
+  @E36-3
+  Scenario: the scratchpad of the assistant stays folded and is saved as a note
+    Given a conversation where the assistant wrote the scratchpad "3/10 emails done" on "2026-11-22T09:00:00Z"
+    When I open the conversation
+    Then the block "scratchpad.write" is folded and says "Scratchpad · 16 bytes"
+    When I click "Save as note" under the scratchpad
+    Then the note "Scratchpad of Nov 22, 2026" is created with the text "3/10 emails done"
+    And the side panel "Notes" shows the note "Scratchpad of Nov 22, 2026" in the editor
+
+  @E36-3
+  Scenario: an empty scratchpad offers nothing to save
+    Given a conversation where the assistant read an empty scratchpad
+    When I open the conversation
+    Then the thread offers no "Save as note"

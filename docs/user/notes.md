@@ -72,6 +72,9 @@ the start of its text.
 A list or a search of the assistant shows the notes found. Click **Open**,
 or a note of the list, to open it in the side panel.
 
+The assistant's scratchpad is not a note. To keep it as one, use **Save as
+note** under its block (see [The scratchpad](interface.md#the-scratchpad)).
+
 The panel follows every change, yours or the assistant's, and your edits of
 the note files when you come back to Kleia.
 

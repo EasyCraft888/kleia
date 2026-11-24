@@ -470,6 +470,21 @@ de ses arguments, son statut et le temps qu'il a pris.
 
 Cliquez sur un bloc terminé pour voir ses arguments et son résultat.
 
+### Le brouillon de travail
+
+Sur une tâche longue, l'assistante garde ses notes de travail dans le
+brouillon de la conversation : son plan, où elle en est (« 3/10 e-mails
+traités »), les décisions prises. Elle n'a ainsi pas à les répéter dans ses
+réponses. Le brouillon apparaît sous forme de bloc `scratchpad.write` ou
+`scratchpad.read` replié. Ouvrez le bloc pour le lire.
+
+- Chaque conversation a son propre brouillon. Il est supprimé avec la
+  conversation.
+- Ce n'est pas une note, et aucune recherche ne le trouve.
+- Une conversation incognito ne garde son brouillon qu'en mémoire.
+- Pour le conserver, cliquez sur **Enregistrer comme note** sous le bloc :
+  une note est créée avec son texte et s'ouvre dans le panneau latéral.
+
 ## Clavier
 
 Chaque contrôle peut être atteint avec Tab et activé avec Entrée ou Espace. Le
