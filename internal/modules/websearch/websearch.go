@@ -34,7 +34,21 @@ const Name = ID + ".search"
 // in the keychain under module.SecretRef(ID, APIKeyPointer).
 const APIKeyPointer = "/api_key"
 
-const configSchema = `{"type":"object","properties":{"api_key":{"type":"string","format":"password"}}}`
+// The providers the user chooses from, by their value in the module's
+// configuration.
+const (
+	ProviderTavily  = "tavily"
+	ProviderSearXNG = "searxng"
+)
+
+const configSchema = `{
+  "type": "object",
+  "properties": {
+    "provider": {"type": "string", "enum": ["tavily", "searxng"], "default": "tavily"},
+    "api_key": {"type": "string", "format": "password"},
+    "searxng_url": {"type": "string", "format": "uri", "pattern": "^https?://[^\\s/?#]+([/?#]\\S*)?$"}
+  }
+}`
 
 const inputSchema = `{
   "type": "object",
@@ -48,10 +62,12 @@ const inputSchema = `{
 
 // Texts the model receives when a search fails.
 const (
-	textNotConfigured = "web search is not configured: the user must add the API key in Settings > Modules and plugins > Web search"
-	textUnauthorized  = "the API key was rejected"
-	textRateLimited   = "rate limited, try later"
-	textUnavailable   = "web search is unavailable"
+	textNotConfigured        = "web search is not configured: the user must add the API key in Settings > Modules and plugins > Web search"
+	textSearXNGNotConfigured = "web search is not configured: the user must set the SearXNG address in Settings > Modules and plugins > Web search"
+	textUnauthorized         = "the API key was rejected"
+	textSearXNGRefused       = "the SearXNG instance refused the request: its JSON output must be enabled (add json to search.formats in its settings.yml)"
+	textRateLimited          = "rate limited, try later"
+	textUnavailable          = "web search is unavailable"
 )
 
 // Manifest is the module's manifest: off until the user enables it, its
@@ -64,14 +80,54 @@ func Manifest() module.Manifest {
 	}
 }
 
-// Handler is the websearch.search tool.
-type Handler struct {
-	search ports.WebSearch
+// Config is the module's configuration, as the settings save it.
+type Config struct {
+	Provider   string `json:"provider"`    // ProviderTavily (default) or ProviderSearXNG
+	SearXNGURL string `json:"searxng_url"` // the SearXNG instance, for ProviderSearXNG
 }
 
-// New creates the tool on this search provider.
+// ParseConfig reads the module's configuration. An empty or unreadable one,
+// or an unknown provider, gives Tavily: the default.
+func ParseConfig(raw json.RawMessage) Config {
+	var cfg Config
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &cfg)
+	}
+	if cfg.Provider != ProviderSearXNG {
+		cfg.Provider = ProviderTavily
+	}
+	return cfg
+}
+
+// Providers are the search providers the user chooses from.
+type Providers struct {
+	Tavily  ports.WebSearch
+	SearXNG ports.WebSearch
+}
+
+// Handler is the websearch.search tool.
+type Handler struct {
+	config    func() Config
+	providers Providers
+}
+
+// New creates the tool on the Tavily provider alone.
 func New(search ports.WebSearch) command.Handler {
-	return &Handler{search: search}
+	return &Handler{config: func() Config { return Config{Provider: ProviderTavily} }, providers: Providers{Tavily: search}}
+}
+
+// NewSelecting creates the tool on the provider the configuration names,
+// read on every search: a change of the settings applies from the next one.
+func NewSelecting(config func() Config, providers Providers) command.Handler {
+	return &Handler{config: config, providers: providers}
+}
+
+// provider is the provider of the current configuration, and its name.
+func (h *Handler) provider() (string, ports.WebSearch) {
+	if name := h.config().Provider; name == ProviderSearXNG {
+		return name, h.providers.SearXNG
+	}
+	return ProviderTavily, h.providers.Tavily
 }
 
 // Spec implements command.Handler.
@@ -102,9 +158,13 @@ func (h *Handler) Run(ctx context.Context, args json.RawMessage) (command.Output
 	if strings.TrimSpace(in.Query) == "" {
 		return command.Output{}, fmt.Errorf("websearch: empty query: %w", command.ErrInvalidArgs)
 	}
-	results, err := h.search.Search(ctx, ports.WebQuery{Text: in.Query, MaxResults: in.MaxResults})
+	name, search := h.provider()
+	if search == nil {
+		return command.Output{}, failure(ctx, name, ports.ErrWebSearchNotConfigured)
+	}
+	results, err := search.Search(ctx, ports.WebQuery{Text: in.Query, MaxResults: in.MaxResults})
 	if err != nil {
-		return command.Output{}, failure(ctx, err)
+		return command.Output{}, failure(ctx, name, err)
 	}
 	kept := webResults(results)
 	data, err := json.Marshal(viewData{Results: kept})
@@ -149,16 +209,22 @@ func isWebLink(link string) bool {
 	return scheme == "http" || scheme == "https"
 }
 
-// failure is the error the model is told: a fixed text per port sentinel,
-// never the provider's body or the wrapped error's text. A cancelled or
-// expired call keeps its context error, for the core to report it as such.
-func failure(ctx context.Context, err error) error {
+// failure is the error the model is told: a fixed text per port sentinel
+// and provider, never the provider's body or the wrapped error's text. A
+// cancelled or expired call keeps its context error, for the core to report
+// it as such. SearXNG has no key: a refusal means its JSON output is off.
+func failure(ctx context.Context, provider string, err error) error {
 	if ctx.Err() != nil {
 		return fmt.Errorf("websearch: %w", ctx.Err())
 	}
+	searxng := provider == ProviderSearXNG
 	switch {
-	case errors.Is(err, ports.ErrSecretNotFound):
+	case searxng && errors.Is(err, ports.ErrWebSearchNotConfigured):
+		return errors.New(textSearXNGNotConfigured)
+	case errors.Is(err, ports.ErrSecretNotFound), errors.Is(err, ports.ErrWebSearchNotConfigured):
 		return errors.New(textNotConfigured)
+	case searxng && errors.Is(err, ports.ErrWebSearchUnauthorized):
+		return errors.New(textSearXNGRefused)
 	case errors.Is(err, ports.ErrWebSearchUnauthorized):
 		return errors.New(textUnauthorized)
 	case errors.Is(err, ports.ErrWebSearchRateLimited):

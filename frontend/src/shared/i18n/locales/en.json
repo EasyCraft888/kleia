@@ -953,7 +953,19 @@
     "websearch": {
       "name": "Web search",
       "fields": {
-        "api_key": "API key"
+        "provider": "Search provider",
+        "api_key": "API key",
+        "searxng_url": "SearXNG address",
+        "options": {
+          "provider": {
+            "tavily": "Tavily",
+            "searxng": "SearXNG (self-hosted)"
+          }
+        },
+        "help": {
+          "api_key": "Tavily only. Kept in the system keychain.",
+          "searxng_url": "SearXNG only: the address of your instance, for example http://localhost:8080. Its JSON output must be enabled (json in search.formats of its settings.yml)."
+        }
       }
     },
     "memory": {

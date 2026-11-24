@@ -1,25 +1,63 @@
 # Web search
 
 With the web search module, Kleia can look things up on the web while it
-works for you. The model sends a query to the search provider,
-[Tavily](https://tavily.com), and reads back a numbered list of results, each
-with its title, its source address and a short extract.
+works for you. The model sends a query to the search provider you choose,
+[Tavily](https://tavily.com) or your own [SearXNG](https://docs.searxng.org)
+instance, and reads back a numbered list of results, each with its title, its
+source address and a short extract.
 
 ## Turn it on
 
 The module is off until you enable it: Kleia never queries a third party
 before you have chosen to.
 
+Open **Settings › Modules and plugins › Web search**, switch **Enabled** on,
+choose the **Search provider**, then **Save**.
+
+The change applies from your next message, without restarting Kleia; turning
+the module off removes the tool from the model the same way. Changing the
+provider applies from the next search.
+
+### With Tavily
+
+Tavily is a search service: it needs an account and an API key.
+
 1. Create an API key on [Tavily](https://tavily.com).
-2. Open **Settings › Modules and plugins › Web search**.
-3. Switch **Enabled** on, paste the key in **API key**, then **Save**.
+2. Choose **Tavily** as the search provider and paste the key in **API key**.
 
 The key is kept in your system's keychain, never in the configuration file.
-The change applies from your next message, without restarting Kleia; turning
-the module off removes the tool from the model the same way.
-
 Without a key, the model is told that web search is not configured and that
 you need to add the key in the settings.
+
+### With SearXNG
+
+[SearXNG](https://docs.searxng.org) is a free, open-source search engine you
+run yourself: it asks several search engines for you and gathers their
+results. It needs no account and no key.
+
+1. Run an instance, for example with Docker:
+
+   ```sh
+   docker run -d --name searxng -p 8080:8080 searxng/searxng
+   ```
+
+2. Enable its JSON output: in the instance's `settings.yml` (in the container,
+   `/etc/searxng/settings.yml`), add `json` to the formats, then restart it:
+
+   ```yaml
+   search:
+     formats:
+       - html
+       - json
+   ```
+
+3. Choose **SearXNG (self-hosted)** as the search provider and enter the
+   address of the instance in **SearXNG address**, for example
+   `http://localhost:8080`.
+
+Without an address, the model is told to set it in the settings. If the JSON
+output is not enabled, the instance refuses the request and the model tells
+you how to enable it.
 
 ## Results
 
@@ -70,8 +108,10 @@ button that opens the settings; your past searches stay listed below it.
 
 ## What leaves your machine
 
-Only the search query, and the number of results asked for, is sent to
-Tavily, with your key. Nothing else from the conversation goes with it.
+Only the search query is sent to the provider: to Tavily with your key and
+the number of results asked for, or to your SearXNG instance, which then
+queries the search engines it is set up with. Nothing else from the
+conversation goes with it.
 
 Each search is an action that leaves your machine: unless you set it to
 automatic, Kleia asks you before it runs (see [Validate actions](validation.md)).

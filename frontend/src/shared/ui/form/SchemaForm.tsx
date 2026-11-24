@@ -31,7 +31,8 @@ export interface SchemaFormProps {
   /**
    * Locale key prefix of a built-in module's labels ("modules.notes.fields"):
    * <prefix>.<field> when it exists, else the schema title; the help shown
-   * under a field is <prefix>.help.<field>, when it exists. Plugin labels
+   * under a field is <prefix>.help.<field>, when it exists; an enum value is
+   * labelled <prefix>.options.<field>.<value>, when it exists. Plugin labels
    * are shown as provided.
    */
   labelKey?: string
@@ -113,6 +114,10 @@ export function SchemaForm({
     help: (name) => {
       const key = labelKey === undefined ? undefined : `${labelKey}.help.${name}`
       return key !== undefined && i18n.exists(key) ? tr(key) : undefined
+    },
+    option: (name, value, fallback) => {
+      const key = labelKey === undefined ? undefined : `${labelKey}.options.${name}.${value}`
+      return key !== undefined && i18n.exists(key) ? tr(key) : fallback
     },
   }
   const ui = useMemo(() => defaultUi(schema, uiSchema), [schema, uiSchema])

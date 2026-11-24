@@ -38,6 +38,9 @@ var (
 	ErrWebSearchUnauthorized = errors.New("web search: unauthorized")
 	// ErrWebSearchRateLimited: the provider's rate limit is reached (429).
 	ErrWebSearchRateLimited = errors.New("web search: rate limited")
+	// ErrWebSearchNotConfigured: the provider lacks a setting it needs to be
+	// reached (a missing or invalid address); nothing was sent.
+	ErrWebSearchNotConfigured = errors.New("web search: not configured")
 	// ErrWebSearchUnavailable: the provider cannot answer (any other non-2xx
 	// status, network failure or unreadable response).
 	ErrWebSearchUnavailable = errors.New("web search: unavailable")

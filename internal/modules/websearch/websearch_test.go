@@ -206,3 +206,84 @@ func TestUnreadableArguments(t *testing.T) {
 		t.Fatalf("error %v, want invalid arguments", err)
 	}
 }
+
+// selecting runs websearch.search on the provider the configuration names.
+func selecting(t *testing.T, cfg *websearch.Config, p websearch.Providers, args string) command.Result {
+	t.Helper()
+	env := commandtest.NewEnv(t, command.Deps{}, websearch.Name, "auto")
+	h := websearch.NewSelecting(func() websearch.Config { return *cfg }, p)
+	res, err := env.Wrap(t, h).Execute(context.Background(), command.Invocation{Conversation: "c"}, json.RawMessage(args))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func TestSelectsTheConfiguredProvider(t *testing.T) {
+	tav := &provider{results: []ports.WebResult{{Title: "T", URL: "https://t.example", Snippet: "t"}}}
+	sx := &provider{results: []ports.WebResult{{Title: "S", URL: "https://s.example", Snippet: "s"}}}
+	cfg := websearch.Config{Provider: websearch.ProviderSearXNG}
+	p := websearch.Providers{Tavily: tav, SearXNG: sx}
+	if res := selecting(t, &cfg, p, `{"query":"q"}`); !strings.Contains(res.Output.Text, "https://s.example") {
+		t.Errorf("searxng output %q", res.Output.Text)
+	}
+	cfg.Provider = websearch.ProviderTavily
+	if res := selecting(t, &cfg, p, `{"query":"q"}`); !strings.Contains(res.Output.Text, "https://t.example") {
+		t.Errorf("tavily output %q", res.Output.Text)
+	}
+	if len(tav.queries) != 1 || len(sx.queries) != 1 {
+		t.Errorf("queries: tavily %d, searxng %d, want 1 each", len(tav.queries), len(sx.queries))
+	}
+}
+
+func TestSearXNGFailureTexts(t *testing.T) {
+	cases := map[error]string{
+		ports.ErrWebSearchNotConfigured: "set the SearXNG address",
+		ports.ErrWebSearchUnauthorized:  "add json to search.formats",
+		ports.ErrWebSearchRateLimited:   "rate limited",
+		ports.ErrWebSearchUnavailable:   "unavailable",
+	}
+	cfg := websearch.Config{Provider: websearch.ProviderSearXNG}
+	for sentinel, want := range cases {
+		p := websearch.Providers{SearXNG: &provider{err: fmt.Errorf("searxng: %w: raw body", sentinel)}}
+		res := selecting(t, &cfg, p, `{"query":"q"}`)
+		if !strings.Contains(res.Note, want) || strings.Contains(res.Note, "raw body") {
+			t.Errorf("%v: output %q, want %q and no provider text", sentinel, res.Note, want)
+		}
+	}
+}
+
+func TestMissingProviderIsNotConfigured(t *testing.T) {
+	cfg := websearch.Config{Provider: websearch.ProviderSearXNG}
+	if res := selecting(t, &cfg, websearch.Providers{}, `{"query":"q"}`); !strings.Contains(res.Note, "SearXNG address") {
+		t.Errorf("output %q", res.Note)
+	}
+	cfg.Provider = websearch.ProviderTavily
+	if res := selecting(t, &cfg, websearch.Providers{}, `{"query":"q"}`); !strings.Contains(res.Note, "add the API key") {
+		t.Errorf("output %q", res.Note)
+	}
+}
+
+func TestParseConfig(t *testing.T) {
+	cases := map[string]websearch.Config{
+		``:                    {Provider: "tavily"},
+		`{}`:                  {Provider: "tavily"},
+		`not json`:            {Provider: "tavily"},
+		`{"provider":"bing"}`: {Provider: "tavily"},
+		`{"provider":"searxng","searxng_url":"http://localhost:8080"}`: {Provider: "searxng", SearXNGURL: "http://localhost:8080"},
+	}
+	for raw, want := range cases {
+		if got := websearch.ParseConfig(json.RawMessage(raw)); got != want {
+			t.Errorf("%q: %+v, want %+v", raw, got, want)
+		}
+	}
+	m := websearch.Manifest()
+	for _, raw := range []string{`{"provider":"searxng","searxng_url":"http://localhost:8080"}`, `{"provider":"tavily"}`} {
+		if fields, err := module.Validate(m, json.RawMessage(raw)); err != nil || fields != nil {
+			t.Errorf("%s refused: %v %v", raw, fields, err)
+		}
+	}
+	if fields, _ := module.Validate(m, json.RawMessage(`{"provider":"bing"}`)); fields == nil {
+		t.Error("an unknown provider was accepted")
+	}
+}

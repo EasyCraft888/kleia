@@ -23,6 +23,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/websearch"
+	"github.com/easycraft/kleia/internal/modules/websearch/searxng"
 	"github.com/easycraft/kleia/internal/modules/websearch/tavily"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/llmtest"
@@ -294,7 +295,19 @@ func moduleWorld() (*searchModuleWorld, error) {
 	if err != nil {
 		return nil, fmt.Errorf("tavily adapter: %w", err)
 	}
-	search, err := core.Wrap(websearch.New(provider))
+	// The provider is picked from the saved settings on every search, as the
+	// composition root does (E9-6).
+	webConfig := func() websearch.Config {
+		return websearch.ParseConfig(w.store.Current().Modules[webSearchModuleID].Config)
+	}
+	searx, err := searxng.New(searxng.Config{
+		BaseURL:    func() string { return webConfig().SearXNGURL },
+		HTTPClient: &http.Client{Transport: webSearch.transport, Timeout: providerTimeout},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("searxng adapter: %w", err)
+	}
+	search, err := core.Wrap(websearch.NewSelecting(webConfig, websearch.Providers{Tavily: provider, SearXNG: searx}))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", webSearchToolName, err)
 	}

@@ -678,7 +678,7 @@ By default, deleting files and sending emails are to confirm. The configuration 
 
 ### 6. Web search
 
-Through an API (Brave, Tavily…) behind a port, to switch providers easily.
+Through an API (Brave, Tavily…) or a self-hosted SearXNG instance, behind a port, to switch providers easily.
 
 ### 7. Generative interface
 

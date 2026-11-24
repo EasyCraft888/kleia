@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -255,7 +256,9 @@ func (s *mutableSecrets) remove(ref ports.SecretRef) {
 // searchRequest is a request received by the fake provider.
 type searchRequest struct {
 	method string
+	host   string
 	path   string
+	query  url.Values
 	header http.Header
 	body   []byte
 }
@@ -280,7 +283,7 @@ func (t *webSearchTransport) RoundTrip(req *http.Request) (*http.Response, error
 	}
 	t.mu.Lock()
 	t.requests = append(t.requests, searchRequest{
-		method: req.Method, path: req.URL.Path, header: req.Header.Clone(), body: raw,
+		method: req.Method, host: req.URL.Host, path: req.URL.Path, query: req.URL.Query(), header: req.Header.Clone(), body: raw,
 	})
 	t.mu.Unlock()
 	if t.cassette == "" {

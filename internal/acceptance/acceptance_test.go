@@ -63,6 +63,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initAccounts(sc, google, microsoft, mail)
 	initWebSearch(sc)
 	initWebSearchModule(sc)
+	initWebSearchSearXNG(sc)
 	initWebSearchResults(sc)
 	initWebSearchHistory(sc)
 	initMemory(sc)

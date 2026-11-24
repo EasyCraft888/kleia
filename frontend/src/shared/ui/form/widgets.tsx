@@ -113,7 +113,11 @@ export function SwitchWidget(props: WidgetProps) {
 
 /** Choice among the enum values. */
 export function SelectWidget(props: WidgetProps) {
-  const options = (props.options.enumOptions ?? []) as { label: string; value: unknown }[]
+  const context = props.registry.formContext as SchemaFormContext | undefined
+  const options = ((props.options.enumOptions ?? []) as { label: string; value: unknown }[]).map((o) => ({
+    ...o,
+    label: context?.option?.(props.name, String(o.value), o.label) ?? o.label,
+  }))
   const index = options.findIndex((o) => o.value === props.value)
   return (
     <Select

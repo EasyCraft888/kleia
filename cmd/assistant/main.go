@@ -55,6 +55,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/skills"
 	"github.com/easycraft/kleia/internal/modules/todo"
 	"github.com/easycraft/kleia/internal/modules/websearch"
+	"github.com/easycraft/kleia/internal/modules/websearch/searxng"
 	"github.com/easycraft/kleia/internal/modules/websearch/tavily"
 	"github.com/easycraft/kleia/internal/plugins/installer"
 	"github.com/easycraft/kleia/internal/ports"
@@ -277,7 +278,7 @@ func run() error {
 	// the user's settings enable the module; the email accounts are reread
 	// on every call.
 	mail := mailDeps(config.Current, secrets, oauth.NewCache(), desktop.OpenURL)
-	modules, err := builtinModules(core, tools, secrets, store, mail, semantic.search())
+	modules, err := builtinModules(core, tools, config.Current, secrets, store, mail, semantic.search())
 	if err != nil {
 		return err
 	}
@@ -421,17 +422,28 @@ func (x manifestOf) Manifest() module.Manifest { return x.m }
 
 // builtinModules wraps the tools of the built-in modules with the security
 // core, in a catalog that registers them in tools.
-func builtinModules(core *command.Core, tools *registry.Registry, secrets ports.Secrets, memories ports.MemoryStore,
-	mail email.Deps, knowledgeSearch command.Handler,
+func builtinModules(core *command.Core, tools *registry.Registry, settings func() ports.Settings, secrets ports.Secrets,
+	memories ports.MemoryStore, mail email.Deps, knowledgeSearch command.Handler,
 ) (*builtin.Catalog, error) {
-	provider, err := tavily.New(secrets, tavily.Config{
+	// The provider is the one the module's settings name, read on every
+	// search, as is the SearXNG address.
+	webConfig := func() websearch.Config { return websearch.ParseConfig(settings().Modules[websearch.ID].Config) }
+	client := &http.Client{Timeout: webSearchTimeout}
+	tavilySearch, err := tavily.New(secrets, tavily.Config{
 		APIKey:     module.SecretRef(websearch.ID, websearch.APIKeyPointer),
-		HTTPClient: &http.Client{Timeout: webSearchTimeout},
+		HTTPClient: client,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("web search: %w", err)
 	}
-	search, err := core.Wrap(websearch.New(provider))
+	searxngSearch, err := searxng.New(searxng.Config{
+		BaseURL:    func() string { return webConfig().SearXNGURL },
+		HTTPClient: client,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("web search: %w", err)
+	}
+	search, err := core.Wrap(websearch.NewSelecting(webConfig, websearch.Providers{Tavily: tavilySearch, SearXNG: searxngSearch}))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", websearch.Name, err)
 	}
