@@ -16,3 +16,6 @@ coverage
 .claude/worktrees/
 .pnpm-store/
 .env
+
+# MCPs data
+.playwright-mcp
