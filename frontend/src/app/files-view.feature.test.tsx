@@ -195,6 +195,33 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
   })
 
+  Scenario('a Markdown file previews rendered, its source one click away', ({ Given, When, Then }) => {
+    Given('a conversation where the assistant read the file {string} reading {string}', (_ctx, name: string, content: string) => {
+      const path = `/Users/me/Documents/${name}`
+      backend.state.toolCall = {
+        id: 't1',
+        name: 'files.read',
+        args: { path },
+        status: 'success',
+        result: content,
+        data: { path, size: content.length, content, truncated: false, downloaded: false },
+      }
+    })
+    When('I open the conversation', openConversation)
+    Then('the preview of {string} shows {string} in bold', async (_ctx, name: string, text: string) => {
+      const preview = await screen.findByRole('figure', { name: `Preview of ${name}` })
+      expect(within(preview).getByText(text).tagName).toBe('STRONG')
+    })
+    When('I switch the preview to {string}', async (_ctx, view: string) => {
+      await user.click(within(screen.getByRole('figure')).getByRole('radio', { name: view }))
+    })
+    Then('the preview of {string} shows {string} as plain text', async (_ctx, name: string, content: string) => {
+      const preview = await screen.findByRole('figure', { name: `Preview of ${name}` })
+      expect(within(preview).getByText(content)).toBeVisible()
+      expect(preview.querySelector('strong')).toBeNull()
+    })
+  })
+
   Scenario('a result without usable data keeps the text of the tool block', ({ Given, When, Then, And }) => {
     Given(
       'a conversation where the search of the assistant returned unreadable data and the text {string}',

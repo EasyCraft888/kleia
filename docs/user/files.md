@@ -28,8 +28,13 @@ text, in a monospace font:
   badge. Its content is external: reading it marks the conversation (see
   [External content](external-content.md#downloaded-files)).
 
-Files are always shown as text: a file that contains web page markup or
-formatting is displayed as is, never interpreted.
+Files are shown as text: a file that contains web page markup is
+displayed as is, never interpreted. A Markdown file (`.md`) is the
+exception: it is formatted by the [reader](reading.md), with its headings,
+lists, tables, code, math and diagrams. Switch to **Source** to see its text
+as is, and back to **Rendered**. Even formatted, its web page markup is
+never run, its images from the Internet are not loaded and its links open in
+your browser.
 
 ## Deleting files
 

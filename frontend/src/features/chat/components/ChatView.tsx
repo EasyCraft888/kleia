@@ -1,12 +1,12 @@
 import { Upload } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { ErrorMessage, useErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { useChat } from '../model/useChat'
 import { useFileDrag } from '../model/useFileDrag'
 import { useModelSelection } from '../model/useModelReads'
 import { resultView, type ResultViews } from '../model/resultViews'
-import { progress } from '../model/thread'
+import { progress, type ToolCall } from '../model/thread'
 import { AssistantTurn } from './AssistantTurn'
 import { useQuestions } from '../model/useQuestions'
 import { Composer, type SkillOption } from './Composer'
@@ -54,6 +54,11 @@ export function ChatView({
   const dragging = useFileDrag()
   const end = useRef<HTMLDivElement>(null)
   const last = thread.turns.at(-1)
+  // Stable, so the memoised earlier turns do not render again on each chunk.
+  const renderToolCall = useCallback(
+    (call: ToolCall) => <ToolCallBlock call={call} view={resultView(resultViews, call)} />,
+    [resultViews],
+  )
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
@@ -98,7 +103,7 @@ export function ChatView({
                   turn={turn}
                   currency={thread.currency ?? 'USD'}
                   streaming={thread.running && turn === last}
-                  renderToolCall={(call) => <ToolCallBlock call={call} view={resultView(resultViews, call)} />}
+                  renderToolCall={renderToolCall}
                 />
               ),
             )}

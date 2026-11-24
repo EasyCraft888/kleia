@@ -4,7 +4,57 @@
   },
   "markdown": {
     "imageBlocked": "[image]",
-    "imageBlockedWithAlt": "[image: {{alt}}]"
+    "imageBlockedWithAlt": "[image: {{alt}}]",
+    "copied": "Copied",
+    "code": {
+      "plain": "Code",
+      "copy": "Copy code",
+      "wrap": "Wrap lines",
+      "showAll_one": "Show {{count}} line",
+      "showAll_other": "Show all {{count}} lines",
+      "collapse": "Collapse"
+    },
+    "table": {
+      "copy": "Copy table"
+    },
+    "diagram": {
+      "label": "Diagram",
+      "source": "Source",
+      "preview": "Diagram",
+      "view": "Diagram display",
+      "copySource": "Copy diagram source",
+      "copySvg": "Copy as SVG",
+      "rendering": "Drawing the diagram…",
+      "failed": "This diagram could not be drawn: its source is shown instead."
+    },
+    "callout": {
+      "note": "Note",
+      "tip": "Tip",
+      "important": "Important",
+      "warning": "Warning",
+      "caution": "Caution"
+    },
+    "message": {
+      "actions": "Answer actions",
+      "copy": "Copy as Markdown",
+      "copyText": "Copy as text"
+    },
+    "find": {
+      "open": "Find in document",
+      "field": "Find in document",
+      "placeholder": "Find",
+      "count": "{{current}} of {{total}}",
+      "none": "No results",
+      "next": "Next match",
+      "previous": "Previous match",
+      "close": "Close search"
+    },
+    "toc": "On this page",
+    "view": {
+      "label": "Display",
+      "rendered": "Rendered",
+      "source": "Source"
+    }
   },
   "errors": {
     "unknown": "Unexpected error ({{code}}).",
@@ -319,6 +369,9 @@
       "pages_one": "{{count}} page",
       "pages_other": "{{count}} pages",
       "openFile": "Open {{name}}",
+      "read": "Read",
+      "readFile": "Read {{name}}",
+      "reading": "Loading {{name}}…",
       "saveFile": "Save as… {{name}}",
       "lines_one": "{{lines}} line",
       "lines_other": "{{lines}} lines",
@@ -1138,7 +1191,9 @@
     "body": "Text of the note (Markdown)",
     "mode": "Display",
     "edit": "Edit",
+    "split": "Split",
     "preview": "Preview",
+    "resizeSplit": "Resize the editor and the preview",
     "emptyPreview": "Nothing to preview.",
     "save": "Save",
     "saving": "Saving…",

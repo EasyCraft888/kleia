@@ -293,6 +293,19 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
     })
   })
 
+  Scenario('the split view shows the text beside its live preview', ({ Given, When, Then, And }) => {
+    Given('the note {string} is open in the editor', openInEditor)
+    When('I switch to {string}', async (_ctx, mode: string) => {
+      await user.click(within(await panel()).getByRole('radio', { name: mode }))
+    })
+    And('I changed its text to {string}', changeText)
+    Then('the live preview shows {string} in bold', async (_ctx, text: string) => {
+      const preview = within(await panel()).getByRole('region', { name: 'Preview' })
+      expect((await within(preview).findByText(text)).tagName).toBe('STRONG')
+    })
+    And('the editor still shows the text {string}', showsText)
+  })
+
   Scenario('creating a note', ({ Given, When, Then, And }) => {
     Given('the side panel {string} is open', openPanel)
     When('I create the note {string} with the text {string}', async (_ctx, title: string, text: string) => {

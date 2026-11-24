@@ -239,7 +239,9 @@ image, with its name; **Previous image** and **Next image**, or the Left and
 Right arrow keys, go through the images of the same message, and Esc closes
 the view without stopping the assistant. Other files appear as cards, with
 the icon of their kind, their name, their size, and their page count, line
-count or duration when Kleia knows it. **Open** opens a copy of the file, under its
+count or duration when Kleia knows it. A Markdown file (`.md`) also offers
+**Read**, which shows it formatted inside Kleia by the
+[reader](reading.md), with **Source** to see its text as is. **Open** opens a copy of the file, under its
 original name, in the application your system uses for that kind of file;
 the copies are deleted when you quit Kleia. When a file's name does not
 match its content (a text file named `run.command`, for example), Kleia

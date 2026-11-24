@@ -9,6 +9,7 @@ import { attachmentUrl, openAttachment, saveAttachment } from '../api/chat'
 import type { Attachment } from '../model/thread'
 import { AttachmentLightbox } from './AttachmentLightbox'
 import { KIND_ICONS } from './kindIcons'
+import { isMarkdownAttachment, MarkdownAttachmentDialog } from './MarkdownAttachmentDialog'
 import { DerivedNotice } from './OverflowChoice'
 import { SheetNotes } from './SheetNotes'
 import { TranscriptDialog } from './TranscriptDialog'
@@ -37,9 +38,11 @@ interface FileCardProps {
   onAction: (action: Action) => void
   /** Shows the transcript of an audio or a video (E17-13). */
   onShowTranscript: () => void
+  /** Reads a Markdown file in the app, rendered. */
+  onRead: () => void
 }
 
-function FileCard({ attachment, onAction, onShowTranscript }: FileCardProps) {
+function FileCard({ attachment, onAction, onShowTranscript, onRead }: FileCardProps) {
   const { t, i18n } = useTranslation()
   const Icon = KIND_ICONS[attachment.kind]
   const details = attachment.available
@@ -80,6 +83,16 @@ function FileCard({ attachment, onAction, onShowTranscript }: FileCardProps) {
         >
           <FileText aria-hidden className="size-3.5" />
           {t('chat.attachments.transcript.show')}
+        </Button>
+      )}
+      {isMarkdownAttachment(attachment) && attachment.available && (
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={t('chat.attachments.readFile', { name: attachment.name })}
+          onClick={onRead}
+        >
+          {t('chat.attachments.read')}
         </Button>
       )}
       <Button
@@ -126,6 +139,7 @@ export function TurnAttachments({ conversationId, attachments }: TurnAttachments
   const [viewing, setViewing] = useState<number | undefined>()
   const [failure, setFailure] = useState<AppError | undefined>()
   const [transcript, setTranscript] = useState<Attachment | undefined>()
+  const [reading, setReading] = useState<Attachment | undefined>()
   const images = attachments.filter((a) => a.kind === 'image')
   // The lightbox goes through the images whose bytes are stored.
   const shown = images.filter((a) => a.available)
@@ -191,6 +205,9 @@ export function TurnAttachments({ conversationId, attachments }: TurnAttachments
               onShowTranscript={() => {
                 setTranscript(file)
               }}
+              onRead={() => {
+                setReading(file)
+              }}
             />
           ))}
         </ul>
@@ -201,6 +218,12 @@ export function TurnAttachments({ conversationId, attachments }: TurnAttachments
         </p>
       )}
       <AttachmentLightbox images={shown} index={viewing} onIndex={setViewing} onBroken={markBroken} broken={broken} />
+      <MarkdownAttachmentDialog
+        attachment={reading}
+        onClose={() => {
+          setReading(undefined)
+        }}
+      />
       <TranscriptDialog
         conversationId={conversationId}
         attachment={transcript}

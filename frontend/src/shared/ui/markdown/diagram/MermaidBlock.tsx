@@ -1,0 +1,139 @@
+import { Check, Code2, Copy, FileImage, Workflow } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useTranslation } from '@/shared/i18n'
+import { useIsDark } from '@/shared/ui/theme'
+import { CodeBlock } from '../code/CodeBlock'
+import { useCopy } from '../copy'
+import { renderDiagram, svgDataUrl, type Diagram } from './render'
+
+export interface MermaidBlockProps {
+  source: string
+  /** The fence is closed: before that the source streams as code. */
+  complete: boolean
+}
+
+type State = { key: string } & ({ status: 'drawn'; diagram: Diagram } | { status: 'failed' })
+
+/**
+ * A ```mermaid fence drawn as a diagram, with a Diagram / Source switch,
+ * copy of the source and of the SVG. A diagram that cannot be drawn falls
+ * back to its source as a code block, with a notice.
+ */
+export function MermaidBlock({ source, complete }: MermaidBlockProps) {
+  const { t } = useTranslation()
+  const dark = useIsDark()
+  const svgCopy = useCopy()
+  const sourceCopy = useCopy()
+  const [showSource, setShowSource] = useState(false)
+  const [state, setState] = useState<State>()
+  const key = `${String(dark)}\0${source}`
+
+  useEffect(() => {
+    if (!complete) {
+      return
+    }
+    let live = true
+    renderDiagram(source, dark).then(
+      (diagram) => {
+        if (live) {
+          setState({ key, status: 'drawn', diagram })
+        }
+      },
+      () => {
+        if (live) {
+          setState({ key, status: 'failed' })
+        }
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [source, dark, complete, key])
+
+  const current = state?.key === key ? state : undefined
+  if (!complete || current?.status === 'failed') {
+    return (
+      <div className="md-diagram-fallback">
+        <CodeBlock code={source} language="mermaid" complete={complete} />
+        {current?.status === 'failed' && (
+          <p role="note" className="md-diagram-failed">
+            {t('markdown.diagram.failed')}
+          </p>
+        )}
+      </div>
+    )
+  }
+
+  const diagram = current?.diagram
+  return (
+    <figure className="md-diagram" aria-label={t('markdown.diagram.label')}>
+      <div className="md-code-header">
+        <span className="md-code-language">{t('markdown.diagram.label')}</span>
+        <span className="md-code-actions">
+          <span role="group" aria-label={t('markdown.diagram.view')} className="md-segmented">
+            <button
+              type="button"
+              aria-pressed={!showSource}
+              onClick={() => {
+                setShowSource(false)
+              }}
+            >
+              <Workflow aria-hidden className="size-3.5" />
+              {t('markdown.diagram.preview')}
+            </button>
+            <button
+              type="button"
+              aria-pressed={showSource}
+              onClick={() => {
+                setShowSource(true)
+              }}
+            >
+              <Code2 aria-hidden className="size-3.5" />
+              {t('markdown.diagram.source')}
+            </button>
+          </span>
+          {diagram !== undefined && (
+            <button
+              type="button"
+              className="md-icon-button"
+              aria-label={svgCopy.copied ? t('markdown.copied') : t('markdown.diagram.copySvg')}
+              onClick={() => {
+                svgCopy.copy(diagram.svg)
+              }}
+            >
+              {svgCopy.copied ? <Check aria-hidden className="size-3.5" /> : <FileImage aria-hidden className="size-3.5" />}
+            </button>
+          )}
+          <button
+            type="button"
+            className="md-icon-button"
+            aria-label={sourceCopy.copied ? t('markdown.copied') : t('markdown.diagram.copySource')}
+            onClick={() => {
+              sourceCopy.copy(source)
+            }}
+          >
+            {sourceCopy.copied ? <Check aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
+          </button>
+        </span>
+      </div>
+      {showSource ? (
+        <pre className="md-code-body">
+          <code>{source}</code>
+        </pre>
+      ) : diagram === undefined ? (
+        <p role="status" className="md-diagram-pending">
+          {t('markdown.diagram.rendering')}
+        </p>
+      ) : (
+        <div className="md-diagram-canvas">
+          <img
+            src={svgDataUrl(diagram.svg)}
+            alt={t('markdown.diagram.label')}
+            draggable={false}
+            style={diagram.width === undefined ? undefined : { maxWidth: `${String(diagram.width)}px` }}
+          />
+        </div>
+      )}
+    </figure>
+  )
+}

@@ -3,6 +3,7 @@
   "pages": [
     "index",
     "interface",
+    "reading",
     "validation",
     "external-content",
     "web-search",

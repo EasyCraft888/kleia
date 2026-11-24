@@ -30,9 +30,14 @@ texte brut, dans une police à chasse fixe :
   fiable**. Son contenu est externe : le lire marque la conversation (voir
   [Contenu externe](external-content.md#fichiers-telecharges)).
 
-Les fichiers sont toujours affichés comme du texte : un fichier qui contient
-du balisage de page web ou une mise en forme est affiché tel quel, jamais
-interprété.
+Les fichiers sont affichés comme du texte : un fichier qui contient du
+balisage de page web est affiché tel quel, jamais interprété. Un fichier
+Markdown (`.md`) fait exception : il est mis en forme par le
+[lecteur](reading.md), avec ses titres, listes, tableaux, code, formules et
+diagrammes. Passez à **Source** pour voir son texte tel quel, puis revenez à
+**Rendu**. Même mis en forme, son balisage de page web n'est jamais exécuté,
+ses images d'Internet ne sont pas chargées et ses liens s'ouvrent dans votre
+navigateur.
 
 ## Supprimer des fichiers
 

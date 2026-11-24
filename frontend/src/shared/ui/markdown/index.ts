@@ -1,2 +1,5 @@
+export { CodeBlock, type CodeBlockProps } from './code/CodeBlock'
+export { copyText, plainText, useCopy } from './copy'
 export { Markdown, type MarkdownProps } from './Markdown'
+export { MarkdownDocument, type MarkdownDocumentProps } from './MarkdownDocument'
 export { slugify } from './slugify'

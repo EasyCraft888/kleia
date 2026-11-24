@@ -250,6 +250,44 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
   })
 
+  Scenario('a Markdown file is read in the app, rendered', ({ Given, When, Then }) => {
+    const fetched: string[] = []
+    Given(
+      'a reopened conversation whose turn {string} holds the Markdown file {string} reading {string}',
+      async (_ctx, text: string, name: string, content: string) => {
+        // The asset route answers the attachment; the Wails runtime's own
+        // calls go through fetch too and never settle, as in the setup.
+        vi.stubGlobal(
+          'fetch',
+          vi.fn((input: unknown) => {
+            if (typeof input !== 'string' || !input.startsWith('/attachments/')) {
+              return new Promise(() => undefined)
+            }
+            fetched.push(input)
+            return Promise.resolve(new Response(content, { headers: { 'content-type': 'text/plain; charset=utf-8' } }))
+          }),
+        )
+        await reopen(text, [info(name)])
+      },
+    )
+    When('I click {string} on the card {string}', clickOn)
+    Then(
+      'the reader {string} shows {string} in bold, read from the attachment route',
+      async (_ctx, name: string, text: string) => {
+        const dialog = await screen.findByRole('dialog', { name })
+        expect((await within(dialog).findByText(text)).tagName).toBe('STRONG')
+        expect(fetched).toEqual([`/attachments/id-${name}`])
+      },
+    )
+    When('I switch the reader to {string}', async (_ctx, view: string) => {
+      await user.click(within(screen.getByRole('dialog')).getByRole('radio', { name: view }))
+    })
+    Then('the reader {string} shows the source {string}', (_ctx, name: string, source: string) => {
+      expect(within(screen.getByRole('dialog', { name })).getByText(source)).toBeVisible()
+      vi.unstubAllGlobals()
+    })
+  })
+
   Scenario('a failed action shows the message of its code', ({ Given, When, Then, And }) => {
     Given('a reopened conversation whose turn {string} holds {string}, {string} and {string}', threeFiles)
     And('opening a file fails with {string} for {string}', (_ctx, code: string, name: string) => {

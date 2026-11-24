@@ -248,6 +248,20 @@ export function toBase64(data: Uint8Array): string {
   return btoa(binary)
 }
 
+/**
+ * Text of a stored text attachment, decoded in the charset it was served
+ * with (UTF-16 and Windows-1252 files are kept as their bytes). Read from
+ * Kleia's local asset handler, never from the network.
+ */
+export async function readAttachmentText(id: string): Promise<string> {
+  const response = await fetch(attachmentUrl(id))
+  if (!response.ok) {
+    throw new Error('files.not_found', { cause: JSON.stringify({ code: 'files.not_found' }) })
+  }
+  const charset = /charset=([\w-]+)/i.exec(response.headers.get('content-type') ?? '')?.[1] ?? 'utf-8'
+  return new TextDecoder(charset).decode(await response.arrayBuffer())
+}
+
 /** URL of an attachment's bytes, served by Kleia's local asset handler, by id. */
 export function attachmentUrl(id: string, name?: string): string {
   const url = `/attachments/${encodeURIComponent(id)}`

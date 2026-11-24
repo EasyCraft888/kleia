@@ -7,8 +7,9 @@ Feature: Attachments in the thread
   thumbnail opens the image in a lightbox, with its name and previous /
   next among the images of the message; Esc closes the lightbox and never
   stops the agent. A card offers "Open" (a copy, in the default
-  application) and "Save as…". The bytes come only from Kleia's local asset
-  route. An attachment whose bytes are gone reads "File no longer
+  application) and "Save as…"; a Markdown file also offers "Read", which
+  renders it in the app through the shared reader, with its source one
+  click away. The bytes come only from Kleia's local asset route. An attachment whose bytes are gone reads "File no longer
   available", and cannot be opened or saved.
 
   Scenario: a reopened conversation shows the attachments of a turn above its text
@@ -54,6 +55,13 @@ Feature: Attachments in the thread
     Then Kleia is asked to open "report.pdf" of this conversation
     When I choose "Save as…" on the card "report.pdf"
     Then Kleia is asked to save "report.pdf" of this conversation
+
+  Scenario: a Markdown file is read in the app, rendered
+    Given a reopened conversation whose turn "Summarise it" holds the Markdown file "plan.md" reading "Plant the **roses** first."
+    When I click "Read" on the card "plan.md"
+    Then the reader "plan.md" shows "roses" in bold, read from the attachment route
+    When I switch the reader to "Source"
+    Then the reader "plan.md" shows the source "Plant the **roses** first."
 
   Scenario: a failed action shows the message of its code
     Given a reopened conversation whose turn "Compare them" holds "photo.png", "holiday.jpg" and "report.pdf"

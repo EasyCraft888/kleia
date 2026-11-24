@@ -267,7 +267,10 @@ son nom ; **Image précédente** et **Image suivante**, ou les flèches gauche e
 droite, parcourent les images du même message, et Échap ferme la vue sans
 arrêter l'assistante. Les autres fichiers apparaissent sous forme de cartes,
 avec l'icône de leur type, leur nom, leur taille, et leur nombre de pages, de
-lignes ou leur durée quand Kleia les connaît. **Ouvrir** ouvre une copie du
+lignes ou leur durée quand Kleia les connaît. Un fichier Markdown (`.md`)
+propose aussi **Lire**, qui l'affiche mis en forme dans Kleia par le
+[lecteur](reading.md), avec **Source** pour voir son texte tel quel.
+**Ouvrir** ouvre une copie du
 fichier, sous son nom d'origine, dans l'application que votre système utilise
 pour ce type de fichier ; les copies sont supprimées quand vous quittez Kleia.
 Quand le nom d'un fichier ne correspond pas à son contenu (un fichier texte

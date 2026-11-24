@@ -33,6 +33,13 @@ Feature: Files view
     And the preview says it is truncated
     And the preview is badged "Downloaded · untrusted"
 
+  Scenario: a Markdown file previews rendered, its source one click away
+    Given a conversation where the assistant read the file "plan.md" reading "Plant the **roses** first."
+    When I open the conversation
+    Then the preview of "plan.md" shows "roses" in bold
+    When I switch the preview to "Source"
+    Then the preview of "plan.md" shows "Plant the **roses** first." as plain text
+
   Scenario: a result without usable data keeps the text of the tool block
     Given a conversation where the search of the assistant returned unreadable data and the text "meeting.txt 1200 B"
     When I open the conversation

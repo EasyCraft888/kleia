@@ -4,7 +4,57 @@
   },
   "markdown": {
     "imageBlocked": "[image]",
-    "imageBlockedWithAlt": "[image : {{alt}}]"
+    "imageBlockedWithAlt": "[image : {{alt}}]",
+    "copied": "Copié",
+    "code": {
+      "plain": "Code",
+      "copy": "Copier le code",
+      "wrap": "Retour à la ligne",
+      "showAll_one": "Afficher {{count}} ligne",
+      "showAll_other": "Afficher les {{count}} lignes",
+      "collapse": "Replier"
+    },
+    "table": {
+      "copy": "Copier le tableau"
+    },
+    "diagram": {
+      "label": "Diagramme",
+      "source": "Source",
+      "preview": "Diagramme",
+      "view": "Affichage du diagramme",
+      "copySource": "Copier la source du diagramme",
+      "copySvg": "Copier en SVG",
+      "rendering": "Dessin du diagramme…",
+      "failed": "Ce diagramme n'a pas pu être dessiné : sa source est affichée à la place."
+    },
+    "callout": {
+      "note": "Note",
+      "tip": "Astuce",
+      "important": "Important",
+      "warning": "Attention",
+      "caution": "Prudence"
+    },
+    "message": {
+      "actions": "Actions sur la réponse",
+      "copy": "Copier en Markdown",
+      "copyText": "Copier en texte"
+    },
+    "find": {
+      "open": "Rechercher dans le document",
+      "field": "Rechercher dans le document",
+      "placeholder": "Rechercher",
+      "count": "{{current}} sur {{total}}",
+      "none": "Aucun résultat",
+      "next": "Occurrence suivante",
+      "previous": "Occurrence précédente",
+      "close": "Fermer la recherche"
+    },
+    "toc": "Sur cette page",
+    "view": {
+      "label": "Affichage",
+      "rendered": "Rendu",
+      "source": "Source"
+    }
   },
   "errors": {
     "unknown": "Erreur inattendue ({{code}}).",
@@ -319,6 +369,9 @@
       "pages_one": "{{count}} page",
       "pages_other": "{{count}} pages",
       "openFile": "Ouvrir {{name}}",
+      "read": "Lire",
+      "readFile": "Lire {{name}}",
+      "reading": "Chargement de {{name}}…",
       "saveFile": "Enregistrer sous… {{name}}",
       "lines_one": "{{lines}} ligne",
       "lines_other": "{{lines}} lignes",
@@ -1138,7 +1191,9 @@
     "body": "Texte de la note (Markdown)",
     "mode": "Affichage",
     "edit": "Modifier",
+    "split": "Côte à côte",
     "preview": "Aperçu",
+    "resizeSplit": "Redimensionner l'éditeur et l'aperçu",
     "emptyPreview": "Rien à afficher.",
     "save": "Enregistrer",
     "saving": "Enregistrement…",

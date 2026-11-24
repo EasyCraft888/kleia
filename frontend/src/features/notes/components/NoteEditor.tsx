@@ -1,12 +1,13 @@
 import { ArrowLeft, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type UIEvent } from 'react'
 import { ErrorMessage, toAppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { formatDate } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/dialog'
 import { Input } from '@/shared/ui/input'
-import { Markdown } from '@/shared/ui/markdown'
+import { MarkdownDocument } from '@/shared/ui/markdown'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/shared/ui/resizable'
 import { Textarea } from '@/shared/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
 import { createNote, deleteNote, getNote, openExternal, updateNote } from '../api/notes'
@@ -24,6 +25,103 @@ export interface NoteEditorProps {
   onDirtyChange: (dirty: boolean) => void
   /** Asks the user before dropping the unsaved changes, then runs `proceed`. */
   confirmDiscard: LeaveGuard
+}
+
+type Mode = 'edit' | 'split' | 'preview'
+
+function isMode(value: string): value is Mode {
+  return value === 'edit' || value === 'split' || value === 'preview'
+}
+
+/** From this width the split view puts the preview beside the text, else below it. */
+const SIDE_BY_SIDE = 560
+
+interface BodyProps {
+  body: string
+  onBody: (body: string) => void
+  onScroll?: (event: UIEvent<HTMLTextAreaElement>) => void
+}
+
+function BodyEditor({ body, onBody, onScroll }: BodyProps) {
+  const { t } = useTranslation()
+  return (
+    <Textarea
+      aria-label={t('notes.body')}
+      className="h-full min-h-64 rounded-md border font-mono text-[13px]"
+      value={body}
+      onChange={(e) => {
+        onBody(e.target.value)
+      }}
+      onScroll={onScroll}
+    />
+  )
+}
+
+function Preview({ body }: { body: string }) {
+  const { t } = useTranslation()
+  return body.trim() === '' ? (
+    <p className="text-muted-foreground">{t('notes.emptyPreview')}</p>
+  ) : (
+    <MarkdownDocument onOpenLink={openExternal}>{body}</MarkdownDocument>
+  )
+}
+
+/** Whether an element is at least `min` pixels wide, live. */
+function useWide(min: number): [(element: HTMLDivElement | null) => void, boolean] {
+  const [wide, setWide] = useState(false)
+  const observer = useRef<ResizeObserver | undefined>(undefined)
+  const ref = useCallback(
+    (element: HTMLDivElement | null) => {
+      observer.current?.disconnect()
+      if (element === null) {
+        return
+      }
+      observer.current = new ResizeObserver(([entry]) => {
+        setWide((entry?.contentRect.width ?? 0) >= min)
+      })
+      observer.current.observe(element)
+    },
+    [min],
+  )
+  return [ref, wide]
+}
+
+/**
+ * The text and its live preview, side by side when the panel is wide enough
+ * and stacked otherwise, resizable. The preview follows the editor's scroll,
+ * proportionally.
+ */
+function SplitView({ body, onBody }: Omit<BodyProps, 'onScroll'>) {
+  const { t } = useTranslation()
+  const [measure, wide] = useWide(SIDE_BY_SIDE)
+  const preview = useRef<HTMLDivElement>(null)
+  const follow = (event: UIEvent<HTMLTextAreaElement>) => {
+    const source = event.currentTarget
+    const target = preview.current
+    const range = source.scrollHeight - source.clientHeight
+    if (target !== null && range > 0) {
+      target.scrollTop = (source.scrollTop / range) * (target.scrollHeight - target.clientHeight)
+    }
+  }
+  return (
+    <div ref={measure} className="h-full min-h-80">
+      <ResizablePanelGroup orientation={wide ? 'horizontal' : 'vertical'}>
+        <ResizablePanel id="note-source" minSize={120}>
+          <BodyEditor body={body} onBody={onBody} onScroll={follow} />
+        </ResizablePanel>
+        <ResizableHandle aria-label={t('notes.resizeSplit')} className={
+            wide
+              ? undefined
+              : 'h-px w-full after:inset-x-0 after:inset-y-auto after:top-1/2 after:left-0 after:h-1 after:w-full after:translate-x-0 after:-translate-y-1/2'
+          } />
+        <ResizablePanel id="note-preview" minSize={120}>
+          <div ref={preview} aria-label={t('notes.preview')} role="region" className="h-full overflow-y-auto px-3 py-1">
+            <Preview body={body} />
+          </div>
+        </ResizablePanel>
+      </ResizablePanelGroup>
+    </div>
+  )
 }
 
 async function fetchNote(id: string): Promise<NoteItem> {
@@ -47,7 +145,7 @@ export function NoteEditor({ id, onBack, onDeleted, onDirtyChange, confirmDiscar
   const [failure, setFailure] = useState<unknown>(undefined)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
-  const [mode, setMode] = useState<'edit' | 'preview'>('edit')
+  const [mode, setMode] = useState<Mode>('edit')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<unknown>(undefined)
   const [conflict, setConflict] = useState<unknown>(undefined)
@@ -236,12 +334,13 @@ export function NoteEditor({ id, onBack, onDeleted, onDirtyChange, confirmDiscar
             aria-label={t('notes.mode')}
             value={mode}
             onValueChange={(v) => {
-              if (v === 'edit' || v === 'preview') {
+              if (isMode(v)) {
                 setMode(v)
               }
             }}
           >
             <ToggleGroupItem value="edit">{t('notes.edit')}</ToggleGroupItem>
+            <ToggleGroupItem value="split">{t('notes.split')}</ToggleGroupItem>
             <ToggleGroupItem value="preview">{t('notes.preview')}</ToggleGroupItem>
           </ToggleGroup>
           <span className="mr-auto truncate">
@@ -293,19 +392,12 @@ export function NoteEditor({ id, onBack, onDeleted, onDirtyChange, confirmDiscar
         )}
       </div>
       <div className="min-h-0 flex-1 px-3 pb-3">
-        {mode === 'edit' ? (
-          <Textarea
-            aria-label={t('notes.body')}
-            className="min-h-64 rounded-md border font-mono text-[13px]"
-            value={body}
-            onChange={(e) => {
-              setBody(e.target.value)
-            }}
-          />
-        ) : body.trim() === '' ? (
-          <p className="text-muted-foreground">{t('notes.emptyPreview')}</p>
+        {mode === 'split' ? (
+          <SplitView body={body} onBody={setBody} />
+        ) : mode === 'edit' ? (
+          <BodyEditor body={body} onBody={setBody} />
         ) : (
-          <Markdown onOpenLink={openExternal}>{body}</Markdown>
+          <Preview body={body} />
         )}
       </div>
     </div>

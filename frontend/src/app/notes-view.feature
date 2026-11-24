@@ -43,6 +43,13 @@ Feature: Notes view
     When I switch to "Preview"
     Then the preview shows "tulips" in bold
 
+  Scenario: the split view shows the text beside its live preview
+    Given the note "Garden" is open in the editor
+    When I switch to "Split"
+    And I changed its text to "Plant the **roses** first."
+    Then the live preview shows "roses" in bold
+    And the editor still shows the text "Plant the **roses** first."
+
   Scenario: creating a note
     Given the side panel "Notes" is open
     When I create the note "Groceries" with the text "- bread"

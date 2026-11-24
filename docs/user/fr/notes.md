@@ -33,8 +33,13 @@ Cliquez sur une note pour l'ouvrir ; **Nouvelle note** en démarre une vide.
 
 Une note a un titre et un texte écrit en Markdown, affiché tel quel, dans une
 police à chasse fixe. Passez à **Aperçu** pour le voir mis en forme (titres,
-listes, gras, liens…), puis revenez à **Modifier** pour le changer. Les liens
-s'ouvrent dans votre navigateur ; les images ne sont pas chargées.
+listes, gras, liens, code, formules, diagrammes…), puis revenez à
+**Modifier** pour le changer. **Côte à côte** affiche le texte et son aperçu
+ensemble : à côté quand le panneau est large, en dessous sinon. Faites
+glisser la ligne qui les sépare pour les redimensionner ; l'aperçu suit le
+défilement du texte. Les liens s'ouvrent dans votre navigateur ; les images
+ne sont pas chargées. Voir [Lire les réponses et les documents](reading.md)
+pour tout ce que l'aperçu met en forme.
 
 Vos modifications ne sont enregistrées que lorsque vous cliquez sur
 **Enregistrer** ou appuyez sur ⌘S (Ctrl+S) ; d'ici là, l'éditeur affiche

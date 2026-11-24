@@ -133,6 +133,7 @@ export default withMermaid(
               { text: '0043 – A catalog of well-known MCP servers', link: '/adr/0043-mcp-catalog' },
               { text: '0044 – OAuth sign-in for remote MCP servers', link: '/adr/0044-mcp-oauth-sign-in' },
               { text: '0045 – An optional Kleia server and account', link: '/adr/0045-optional-kleia-server' },
+              { text: '0046 – Rich Markdown rendering: code, math, diagrams', link: '/adr/0046-rich-markdown-rendering' },
             ],
           },
         ],

@@ -11,7 +11,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0003](0003-wasm-plugins.md) | WebAssembly as the default plugin format | Accepted |
 | [0004](0004-mcp-rather-than-grpc.md) | MCP rather than gRPC for the plugin protocol | Accepted |
 | [0005](0005-command-model.md) | Command model for tool execution | Accepted (amended by 0021, 0025) |
-| [0006](0006-embedded-user-documentation.md) | Embedded user documentation and Markdown rendering | Accepted (amended in part by 0040) |
+| [0006](0006-embedded-user-documentation.md) | Embedded user documentation and Markdown rendering | Accepted (amended in part by 0040 and 0046) |
 | [0007](0007-test-strategy.md) | Test strategy and Gherkin scenarios | Accepted (language superseded by 0008) |
 | [0008](0008-english-repository-language.md) | English as the repository language | Accepted |
 | [0009](0009-generated-forms-json-schema.md) | Generated forms from JSON Schema | Accepted |
@@ -49,5 +49,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0043](0043-mcp-catalog.md) | A catalog of well-known MCP servers | Accepted (amended in part by 0044) |
 | [0044](0044-mcp-oauth-sign-in.md) | OAuth sign-in for remote MCP servers | Accepted (amends 0043 in part) |
 | [0045](0045-optional-kleia-server.md) | An optional Kleia server and account | Proposed |
+| [0046](0046-rich-markdown-rendering.md) | Rich Markdown rendering: code, math, diagrams | Accepted (amends 0006 in part) |
 
 To add a decision, copy an existing record with the next number.

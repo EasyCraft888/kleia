@@ -1,6 +1,6 @@
 # 0006 – Embedded user documentation and Markdown rendering
 
-- Status: accepted (location and language amended by [0040](0040-user-guide-language-and-layout.md))
+- Status: accepted (location and language amended by [0040](0040-user-guide-language-and-layout.md); rich rendering and streaming amended by [0046](0046-rich-markdown-rendering.md))
 - Date: 2026-11-21
 
 ## Context

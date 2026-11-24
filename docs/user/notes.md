@@ -31,8 +31,12 @@ takes you back to the list.
 
 A note has a title and a text written in Markdown, shown as is, in a
 fixed-width font. Switch to **Preview** to see it formatted (headings,
-lists, bold, links…), and back to **Edit** to change it. Links open in your
-browser; images are not loaded.
+lists, bold, links, code, math, diagrams…), and back to **Edit** to change
+it. **Split** shows the text and its formatted preview together: beside it
+when the panel is wide, below it otherwise. Drag the line between them to
+resize them; the preview follows as you scroll the text. Links open in your
+browser; images are not loaded. See [Reading answers and
+documents](reading.md) for everything the preview formats.
 
 Your changes are saved only when you click **Save** or press ⌘S (Ctrl+S);
 until then, the editor says **Unsaved changes**. What you save applies at
