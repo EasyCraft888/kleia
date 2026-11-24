@@ -2,7 +2,8 @@
 
 Avec le module Recherche web, Kleia peut chercher sur le web pendant qu'elle
 travaille pour vous. Le modèle envoie une requête au moteur de recherche que
-vous choisissez, [Tavily](https://tavily.com) ou votre propre instance
+vous choisissez, [Brave Search](https://brave.com/search/api/) (par défaut),
+[Tavily](https://tavily.com) ou votre propre instance
 [SearXNG](https://docs.searxng.org), et reçoit en retour une liste numérotée
 de résultats, chacun avec son titre, l'adresse de sa source et un court
 extrait.
@@ -19,19 +20,37 @@ Le changement s'applique dès votre prochain message, sans redémarrer Kleia ;
 désactiver le module retire l'outil du modèle de la même façon. Changer de
 moteur s'applique dès la recherche suivante.
 
+### Avec Brave Search (recommandé)
+
+Brave Search interroge son propre index du web. Il demande un compte gratuit
+et une clé d'API ; son offre gratuite couvre un usage courant.
+
+1. Créez une clé d'API sur le
+   [tableau de bord de l'API Brave Search](https://api-dashboard.search.brave.com).
+2. Choisissez **Brave Search** comme moteur de recherche et collez la clé dans
+   **Clé d'API Brave Search**.
+
+La clé est conservée dans le trousseau de votre système, jamais dans le
+fichier de configuration. Sans clé, le modèle est informé qu'il faut l'ajouter
+dans les réglages.
+
 ### Avec Tavily
 
 Tavily est un service de recherche : il demande un compte et une clé d'API.
 
 1. Créez une clé d'API sur [Tavily](https://tavily.com).
 2. Choisissez **Tavily** comme moteur de recherche et collez la clé dans
-   **Clé d'API**.
+   **Clé d'API Tavily**.
+
+Si vous avez configuré la recherche web avant l'arrivée de Brave Search, Kleia
+continue de chercher avec Tavily ; la liste **Moteur de recherche** reste vide
+tant que vous n'en choisissez pas un.
 
 La clé est conservée dans le trousseau de votre système, jamais dans le
 fichier de configuration. Sans clé, le modèle est informé que la recherche web
 n'est pas configurée et que vous devez ajouter la clé dans les réglages.
 
-### Avec SearXNG
+### Avec SearXNG (avancé)
 
 [SearXNG](https://docs.searxng.org) est un moteur de recherche libre et
 gratuit que vous faites tourner vous-même : il interroge plusieurs moteurs de
@@ -140,8 +159,8 @@ dessous.
 
 ## Ce qui quitte votre machine
 
-Seule la requête de recherche est envoyée au moteur : à Tavily avec votre clé
-et le nombre de résultats demandés, ou à votre instance SearXNG, qui interroge
+Seule la requête de recherche est envoyée au moteur : à Brave Search ou à
+Tavily avec votre clé et le nombre de résultats demandés, ou à votre instance SearXNG, qui interroge
 alors les moteurs de recherche pour lesquels elle est configurée. Rien d'autre
 de la conversation ne part avec.
 

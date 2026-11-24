@@ -1,0 +1,3 @@
+HTTP 429 application/json
+
+{"type":"ErrorResponse","error":{"id":"5f1c0b5e-0000-4000-8000-000000000001","status":429,"code":"RATE_LIMITED","detail":"Request rate limit exceeded for plan.","meta":{"plan":"Free","rate_limit":1,"rate_current":2}},"time":1795540000}

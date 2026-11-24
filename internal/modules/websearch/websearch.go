@@ -30,13 +30,19 @@ const ID = "websearch"
 // Name is the tool's name.
 const Name = ID + ".search"
 
-// APIKeyPointer is the configuration field of the provider's API key, kept
-// in the keychain under module.SecretRef(ID, APIKeyPointer).
+// APIKeyPointer is the configuration field of Tavily's API key, kept in the
+// keychain under module.SecretRef(ID, APIKeyPointer). It predates the other
+// providers, hence its name.
 const APIKeyPointer = "/api_key"
+
+// BraveAPIKeyPointer is the configuration field of Brave Search's API key,
+// kept in the keychain under module.SecretRef(ID, BraveAPIKeyPointer).
+const BraveAPIKeyPointer = "/brave_api_key" //nolint:gosec // G101: a field pointer, not a credential
 
 // The providers the user chooses from, by their value in the module's
 // configuration.
 const (
+	ProviderBrave   = "brave"
 	ProviderTavily  = "tavily"
 	ProviderSearXNG = "searxng"
 )
@@ -44,7 +50,8 @@ const (
 const configSchema = `{
   "type": "object",
   "properties": {
-    "provider": {"type": "string", "enum": ["tavily", "searxng"], "default": "tavily"},
+    "provider": {"type": "string", "enum": ["brave", "tavily", "searxng"]},
+    "brave_api_key": {"type": "string", "format": "password"},
     "api_key": {"type": "string", "format": "password"},
     "searxng_url": {"type": "string", "format": "uri", "pattern": "^https?://[^\\s/?#]+([/?#]\\S*)?$"}
   }
@@ -63,6 +70,7 @@ const inputSchema = `{
 // Texts the model receives when a search fails.
 const (
 	textNotConfigured        = "web search is not configured: the user must add the API key in Settings > Modules and plugins > Web search"
+	textBraveNotConfigured   = "web search is not configured: the user must add the Brave Search API key in Settings > Modules and plugins > Web search"
 	textSearXNGNotConfigured = "web search is not configured: the user must set the SearXNG address in Settings > Modules and plugins > Web search"
 	textUnauthorized         = "the API key was rejected"
 	textSearXNGRefused       = "the SearXNG instance refused the request: its JSON output must be enabled (add json to search.formats in its settings.yml)"
@@ -70,30 +78,37 @@ const (
 	textUnavailable          = "web search is unavailable"
 )
 
-// Manifest is the module's manifest: off until the user enables it, its
-// only setting the provider's API key.
+// Manifest is the module's manifest: off until the user enables it; a new
+// setup searches with Brave Search.
 func Manifest() module.Manifest {
 	return module.Manifest{
 		ID:            ID,
 		ConfigSchema:  json.RawMessage(configSchema),
-		DefaultConfig: json.RawMessage(`{}`),
+		DefaultConfig: json.RawMessage(`{"provider":"brave"}`),
 	}
 }
 
 // Config is the module's configuration, as the settings save it.
 type Config struct {
-	Provider   string `json:"provider"`    // ProviderTavily (default) or ProviderSearXNG
+	Provider   string `json:"provider"`    // ProviderBrave, ProviderTavily or ProviderSearXNG
 	SearXNGURL string `json:"searxng_url"` // the SearXNG instance, for ProviderSearXNG
 }
 
-// ParseConfig reads the module's configuration. An empty or unreadable one,
-// or an unknown provider, gives Tavily: the default.
+// ParseConfig reads the module's configuration. A configuration without a
+// provider was saved when Tavily was the only one (before E9-6): it keeps
+// Tavily, whose key the user stored. An unreadable one, or an unknown
+// provider, gives Tavily too. A new setup names Brave: the settings form
+// starts from the manifest's DefaultConfig. The schema has no default, so
+// the form never shows Brave for a saved configuration that searches with
+// Tavily.
 func ParseConfig(raw json.RawMessage) Config {
 	var cfg Config
 	if len(raw) > 0 {
 		_ = json.Unmarshal(raw, &cfg)
 	}
-	if cfg.Provider != ProviderSearXNG {
+	switch cfg.Provider {
+	case ProviderBrave, ProviderSearXNG:
+	default:
 		cfg.Provider = ProviderTavily
 	}
 	return cfg
@@ -101,6 +116,7 @@ func ParseConfig(raw json.RawMessage) Config {
 
 // Providers are the search providers the user chooses from.
 type Providers struct {
+	Brave   ports.WebSearch
 	Tavily  ports.WebSearch
 	SearXNG ports.WebSearch
 }
@@ -124,10 +140,14 @@ func NewSelecting(config func() Config, providers Providers) command.Handler {
 
 // provider is the provider of the current configuration, and its name.
 func (h *Handler) provider() (string, ports.WebSearch) {
-	if name := h.config().Provider; name == ProviderSearXNG {
+	switch name := h.config().Provider; name {
+	case ProviderBrave:
+		return name, h.providers.Brave
+	case ProviderSearXNG:
 		return name, h.providers.SearXNG
+	default:
+		return ProviderTavily, h.providers.Tavily
 	}
-	return ProviderTavily, h.providers.Tavily
 }
 
 // Spec implements command.Handler.
@@ -221,6 +241,8 @@ func failure(ctx context.Context, provider string, err error) error {
 	switch {
 	case searxng && errors.Is(err, ports.ErrWebSearchNotConfigured):
 		return errors.New(textSearXNGNotConfigured)
+	case provider == ProviderBrave && (errors.Is(err, ports.ErrSecretNotFound) || errors.Is(err, ports.ErrWebSearchNotConfigured)):
+		return errors.New(textBraveNotConfigured)
 	case errors.Is(err, ports.ErrSecretNotFound), errors.Is(err, ports.ErrWebSearchNotConfigured):
 		return errors.New(textNotConfigured)
 	case searxng && errors.Is(err, ports.ErrWebSearchUnauthorized):

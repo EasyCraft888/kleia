@@ -23,6 +23,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/websearch"
+	"github.com/easycraft/kleia/internal/modules/websearch/brave"
 	"github.com/easycraft/kleia/internal/modules/websearch/searxng"
 	"github.com/easycraft/kleia/internal/modules/websearch/tavily"
 	"github.com/easycraft/kleia/internal/modules/websearch/webpage"
@@ -301,6 +302,13 @@ func moduleWorld() (*searchModuleWorld, error) {
 	webConfig := func() websearch.Config {
 		return websearch.ParseConfig(w.store.Current().Modules[webSearchModuleID].Config)
 	}
+	braveSearch, err := brave.New(webSearch.vault, brave.Config{
+		APIKey:     module.SecretRef(webSearchModuleID, "/brave_api_key"),
+		HTTPClient: &http.Client{Transport: webSearch.transport, Timeout: providerTimeout},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("brave adapter: %w", err)
+	}
 	searx, err := searxng.New(searxng.Config{
 		BaseURL:    func() string { return webConfig().SearXNGURL },
 		HTTPClient: &http.Client{Transport: webSearch.transport, Timeout: providerTimeout},
@@ -308,7 +316,7 @@ func moduleWorld() (*searchModuleWorld, error) {
 	if err != nil {
 		return nil, fmt.Errorf("searxng adapter: %w", err)
 	}
-	search, err := core.Wrap(websearch.NewSelecting(webConfig, websearch.Providers{Tavily: provider, SearXNG: searx}))
+	search, err := core.Wrap(websearch.NewSelecting(webConfig, websearch.Providers{Brave: braveSearch, Tavily: provider, SearXNG: searx}))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", webSearchToolName, err)
 	}

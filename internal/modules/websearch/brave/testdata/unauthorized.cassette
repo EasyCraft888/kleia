@@ -1,0 +1,3 @@
+HTTP 422 application/json
+
+{"type":"ErrorResponse","error":{"id":"5f1c0b5e-0000-4000-8000-000000000000","status":422,"code":"SUBSCRIPTION_TOKEN_INVALID","detail":"The provided subscription token is invalid.","meta":{"component":"authentication"}},"time":1795540000}

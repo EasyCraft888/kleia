@@ -50,8 +50,8 @@ func TestManifest(t *testing.T) {
 		t.Fatalf("manifest %+v, want websearch, disabled by default", m)
 	}
 	st := module.Resolve([]module.Module{fake{m}}, ports.Settings{})[0]
-	if st.Problem != "" || st.Enabled || string(st.Config) != "{}" {
-		t.Fatalf("default status %+v, want valid, disabled, {}", st)
+	if st.Problem != "" || st.Enabled || string(st.Config) != `{"provider":"brave"}` {
+		t.Fatalf("default status %+v, want valid, disabled, Brave", st)
 	}
 	fields, err := module.Validate(m, json.RawMessage(`{"api_key":"tvly-key"}`))
 	if err != nil || fields != nil {
@@ -266,10 +266,11 @@ func TestMissingProviderIsNotConfigured(t *testing.T) {
 
 func TestParseConfig(t *testing.T) {
 	cases := map[string]websearch.Config{
-		``:                    {Provider: "tavily"},
-		`{}`:                  {Provider: "tavily"},
-		`not json`:            {Provider: "tavily"},
-		`{"provider":"bing"}`: {Provider: "tavily"},
+		``:                     {Provider: "tavily"},
+		`{}`:                   {Provider: "tavily"},
+		`not json`:             {Provider: "tavily"},
+		`{"provider":"bing"}`:  {Provider: "tavily"},
+		`{"provider":"brave"}`: {Provider: "brave"},
 		`{"provider":"searxng","searxng_url":"http://localhost:8080"}`: {Provider: "searxng", SearXNGURL: "http://localhost:8080"},
 	}
 	for raw, want := range cases {
@@ -285,5 +286,29 @@ func TestParseConfig(t *testing.T) {
 	}
 	if fields, _ := module.Validate(m, json.RawMessage(`{"provider":"bing"}`)); fields == nil {
 		t.Error("an unknown provider was accepted")
+	}
+}
+
+func TestSelectsBrave(t *testing.T) {
+	brave := &provider{results: []ports.WebResult{{Title: "B", URL: "https://b.example", Snippet: "b"}}}
+	cfg := websearch.Config{Provider: websearch.ProviderBrave}
+	p := websearch.Providers{Brave: brave, Tavily: &provider{}, SearXNG: &provider{}}
+	if res := selecting(t, &cfg, p, `{"query":"q"}`); !strings.Contains(res.Output.Text, "https://b.example") {
+		t.Errorf("brave output %q", res.Output.Text)
+	}
+	if len(brave.queries) != 1 {
+		t.Errorf("brave received %d queries", len(brave.queries))
+	}
+	for sentinel, want := range map[error]string{
+		ports.ErrSecretNotFound:        "add the Brave Search API key",
+		ports.ErrWebSearchUnauthorized: "the API key was rejected",
+	} {
+		p := websearch.Providers{Brave: &provider{err: fmt.Errorf("brave: %w", sentinel)}}
+		if res := selecting(t, &cfg, p, `{"query":"q"}`); !strings.Contains(res.Note, want) {
+			t.Errorf("%v: note %q, want %q", sentinel, res.Note, want)
+		}
+	}
+	if res := selecting(t, &cfg, websearch.Providers{}, `{"query":"q"}`); !strings.Contains(res.Note, "Brave Search API key") {
+		t.Errorf("no brave provider: note %q", res.Note)
 	}
 }

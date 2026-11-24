@@ -2,6 +2,7 @@
 
 With the web search module, Kleia can look things up on the web while it
 works for you. The model sends a query to the search provider you choose,
+[Brave Search](https://brave.com/search/api/) (the default),
 [Tavily](https://tavily.com) or your own [SearXNG](https://docs.searxng.org)
 instance, and reads back a numbered list of results, each with its title, its
 source address and a short extract.
@@ -18,18 +19,36 @@ The change applies from your next message, without restarting Kleia; turning
 the module off removes the tool from the model the same way. Changing the
 provider applies from the next search.
 
+### With Brave Search (recommended)
+
+Brave Search searches its own index of the web. It needs a free account and
+an API key; its free plan covers everyday use.
+
+1. Create an API key on the
+   [Brave Search API dashboard](https://api-dashboard.search.brave.com).
+2. Choose **Brave Search** as the search provider and paste the key in
+   **Brave Search API key**.
+
+The key is kept in your system's keychain, never in the configuration file.
+Without a key, the model is told to add it in the settings.
+
 ### With Tavily
 
 Tavily is a search service: it needs an account and an API key.
 
 1. Create an API key on [Tavily](https://tavily.com).
-2. Choose **Tavily** as the search provider and paste the key in **API key**.
+2. Choose **Tavily** as the search provider and paste the key in
+   **Tavily API key**.
+
+If you set up web search before Brave Search was available, Kleia keeps
+searching with Tavily; the **Search provider** list stays empty until you
+pick one.
 
 The key is kept in your system's keychain, never in the configuration file.
 Without a key, the model is told that web search is not configured and that
 you need to add the key in the settings.
 
-### With SearXNG
+### With SearXNG (advanced)
 
 [SearXNG](https://docs.searxng.org) is a free, open-source search engine you
 run yourself: it asks several search engines for you and gathers their
@@ -130,9 +149,9 @@ button that opens the settings; your past searches stay listed below it.
 
 ## What leaves your machine
 
-Only the search query is sent to the provider: to Tavily with your key and
-the number of results asked for, or to your SearXNG instance, which then
-queries the search engines it is set up with. Nothing else from the
+Only the search query is sent to the provider: to Brave Search or Tavily
+with your key and the number of results asked for, or to your SearXNG
+instance, which then queries the search engines it is set up with. Nothing else from the
 conversation goes with it.
 
 To read a page, its address is sent to the site that hosts it, the way your
