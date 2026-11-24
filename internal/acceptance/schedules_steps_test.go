@@ -110,6 +110,8 @@ type schedulesWorld struct {
 	ids   map[string]ports.ScheduleID // by the schedule's text
 	mark  int                         // waits armed when the clock last moved
 	err   error
+	// incognito are the conversations created incognito (E22-3).
+	incognito map[ports.ConversationID]bool
 }
 
 func newSchedulesWorld() (*schedulesWorld, error) {
@@ -127,6 +129,8 @@ func newSchedulesWorld() (*schedulesWorld, error) {
 		clock: &scheduleClock{now: scheduleDay},
 		notes: &noteLog{},
 		ids:   map[string]ports.ScheduleID{},
+
+		incognito: map[ports.ConversationID]bool{},
 	}, nil
 }
 
@@ -140,13 +144,15 @@ func (w *schedulesWorld) open() error {
 	if err != nil {
 		return err
 	}
-	svc, err := schedule.New(schedule.Deps{
+	deps := schedule.Deps{
 		Schedules: store,
 		Jobs:      store,
 		Notifier:  w.notes,
 		Next:      cronNext,
 		Clock:     w.clock,
-	})
+	}
+	withScheduleIncognito(&deps, func(id ports.ConversationID) bool { return w.incognito[id] })
+	svc, err := schedule.New(deps)
 	if err != nil {
 		_ = store.Close()
 		return err
@@ -347,6 +353,7 @@ func sameNote(got ports.Notification, want ports.Notification) error {
 func initSchedules(sc *godog.ScenarioContext) {
 	var w *schedulesWorld
 	initSchedulesScreen(sc, func() *schedulesWorld { return w })
+	initSchedulesTool(sc, func() *schedulesWorld { return w })
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		var err error
 		w, err = newSchedulesWorld()

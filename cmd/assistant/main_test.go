@@ -19,6 +19,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/email/oauth"
 	"github.com/easycraft/kleia/internal/modules/memory"
 	"github.com/easycraft/kleia/internal/modules/module"
+	"github.com/easycraft/kleia/internal/modules/schedules"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
 )
@@ -217,6 +218,9 @@ func TestCorePolicyDefaults(t *testing.T) {
 	}
 	if got := p.Level("websearch.search").Level; got != policy.DefaultLevel {
 		t.Errorf("websearch.search: level %s, want the default", got)
+	}
+	if got := p.Level(schedules.CreateName).Level; got != ports.LevelConfirm {
+		t.Errorf("%s: level %s, want confirm by default", schedules.CreateName, got)
 	}
 	p, err = corePolicy([]ports.PermissionRule{{Pattern: "memory.*", Level: ports.LevelConfirm}})
 	if err != nil {

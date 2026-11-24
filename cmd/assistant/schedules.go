@@ -31,9 +31,11 @@ func cronNext(expr string, from time.Time) (time.Time, error) {
 
 // newSchedules opens schedules.db and builds the schedules service over
 // it; the caller starts the loops, and stops them before closing the store.
-// changed is called after each committed write of a schedule.
+// changed is called after each committed write of a schedule; isIncognito
+// tells the conversations created incognito, where no agent schedule goes.
 func newSchedules(
 	ctx context.Context, dirs appdirs.Dirs, notifier ports.Notifier, changed func(),
+	isIncognito func(ports.ConversationID) bool,
 ) (*sqlite.Schedules, *schedule.Service, error) {
 	store, err := sqlite.OpenSchedules(ctx, dirs.Schedules)
 	if err != nil {
@@ -41,6 +43,7 @@ func newSchedules(
 	}
 	svc, err := schedule.New(schedule.Deps{
 		Schedules: store, Jobs: store, Notifier: notifier, Next: cronNext, Changed: changed,
+		IsIncognito: isIncognito,
 	})
 	if err != nil {
 		_ = store.Close()

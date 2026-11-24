@@ -54,6 +54,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/notes"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
+	"github.com/easycraft/kleia/internal/modules/schedules"
 	"github.com/easycraft/kleia/internal/modules/skills"
 	"github.com/easycraft/kleia/internal/modules/todo"
 	"github.com/easycraft/kleia/internal/modules/websearch"
@@ -187,18 +188,19 @@ func run() error {
 	// delivers them. Their Stop is deferred last, next to Start, so it runs
 	// first: both loops and the jobs in flight end before the database, the
 	// journal and everything else deferred here close.
-	scheduleStore, schedules, err := newSchedules(ctx, dirs, feed,
-		func() { desktop.Emit(wails.SchedulesChangedEvent) })
+	// The incognito conversation predicate comes from the history router
+	// built below; the schedules and the tracker read it lazily.
+	var convs *history.History
+	isIncognito := func(id ports.ConversationID) bool { return convs != nil && convs.IsIncognito(id) }
+	scheduleStore, scheduleSvc, err := newSchedules(ctx, dirs, feed,
+		func() { desktop.Emit(wails.SchedulesChangedEvent) }, isIncognito)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = scheduleStore.Close() }()
 
-	// The incognito conversation predicate comes from the history router
-	// built below; the tracker reads it lazily.
-	var convs *history.History
 	tracker, err := cost.NewTracker(store, config.Current, cost.WithNotifier(feed), cost.WithIncognito(incog),
-		cost.WithIncognitoConversation(func(id ports.ConversationID) bool { return convs != nil && convs.IsIncognito(id) }))
+		cost.WithIncognitoConversation(isIncognito))
 	if err != nil {
 		return fmt.Errorf("costs: %w", err)
 	}
@@ -291,6 +293,11 @@ func run() error {
 	})
 	if err := registerTools(core, tools, []command.Handler{skills.New(skillStore)}); err != nil {
 		return fmt.Errorf("skills: %w", err)
+	}
+	// Schedules (E22-3): schedules.create writes through the schedules
+	// service; once only, confirmed by default (no corePolicy entry).
+	if err := registerTools(core, tools, []command.Handler{schedules.New(scheduleSvc)}); err != nil {
+		return fmt.Errorf("schedules: %w", err)
 	}
 
 	// Semantic search (E16): the indexer runs in the background until Kleia
@@ -406,7 +413,7 @@ func run() error {
 		// The tasks view: direct actions of the user on the task file.
 		Tasks: wails.NewTasksService(tasks),
 		// The screen reads and sends times in the machine's zone (D2, D18).
-		Schedules: wails.NewSchedulesService(schedules, time.Local),
+		Schedules: wails.NewSchedulesService(scheduleSvc, time.Local),
 		// The notes view: direct actions of the user on the notes folder.
 		Notes: wails.NewNotesService(noteStore, notesChanged),
 		// The MCP servers section: a change starts or stops the server at once.
@@ -449,8 +456,8 @@ func run() error {
 		Lock: wails.NewLockService(appLock, config),
 	})
 	// The last defer registered: it runs before every other one.
-	defer schedules.Stop()
-	schedules.Start(ctx)
+	defer scheduleSvc.Stop()
+	scheduleSvc.Start(ctx)
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)
 	}

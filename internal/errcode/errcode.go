@@ -409,6 +409,8 @@ const (
 	// with a next occurrence (no @ descriptor, no time zone prefix).
 	ScheduleCronInvalid Code = "schedule.cron_invalid"
 	// ScheduleTimePast: the time of a one-shot schedule is not in the future.
+	// {now} is the current local time in RFC 3339 and {weekday} its English
+	// weekday ("Monday"), for the model to resolve a relative date.
 	ScheduleTimePast Code = "schedule.time_past"
 	// ScheduleTimeNonexistent: the local time does not exist (skipped by a
 	// daylight saving change).
@@ -418,6 +420,9 @@ const (
 	// ScheduleTimeInvalid: the time of a one-shot schedule is not a local
 	// date and time (empty, or not YYYY-MM-DDTHH:MM[:SS]).
 	ScheduleTimeInvalid Code = "schedule.time_invalid"
+	// ScheduleIncognito: an agent schedule cannot be attached to a
+	// conversation created incognito.
+	ScheduleIncognito Code = "schedule.incognito"
 	// ScheduleState: the schedule {id} is not in a state that allows the
 	// action (already run, dismissed, cancelled, unknown, or upcoming).
 	ScheduleState Code = "schedule.state"
@@ -467,7 +472,7 @@ func Catalogue() []Code {
 		LockPassphraseTooShort, LockPassphraseWrong, LockFactorWrong, LockFactorUnavailable,
 		LockLocked, LockNotEnrolled, LockBackoff, LockNotEnabled, LockAlreadyEnabled,
 		ScheduleCronInvalid, ScheduleTimePast, ScheduleTimeNonexistent, ScheduleTextEmpty, ScheduleTimeInvalid,
-		ScheduleState, ScheduleJobPending,
+		ScheduleIncognito, ScheduleState, ScheduleJobPending,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

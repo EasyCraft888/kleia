@@ -359,3 +359,48 @@ func TestDueFailureWaits(t *testing.T) {
 		t.Errorf("woke before 30 s: %d waits", r.clock.arms())
 	}
 }
+
+// Validate holds the rules of Create and writes nothing; an agent_turn on
+// a conversation created incognito is refused, a reminder from it is not
+// (D17); a past time tells the current local time and its weekday (D18).
+func TestValidateAndIncognito(t *testing.T) {
+	store := newMemStore()
+	svc, err := schedule.New(schedule.Deps{
+		Schedules: store, Jobs: store, Notifier: &notes{}, Next: everyMinute, Clock: &fakeClock{now: t0},
+		IsIncognito: func(id ports.ConversationID) bool { return id == "secret" },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	soon := t0.Add(time.Hour)
+	agent := schedule.Draft{Kind: ports.ScheduleAgentTurn, Conversation: "secret", Text: "x", At: soon}
+	if err := svc.Validate(ctx, agent); codeOf(err) != errcode.ScheduleIncognito {
+		t.Errorf("validate an agent_turn in incognito: %v", err)
+	}
+	if _, err := svc.Create(ctx, agent); codeOf(err) != errcode.ScheduleIncognito {
+		t.Errorf("create an agent_turn in incognito: %v", err)
+	}
+	reminder := schedule.Draft{Kind: ports.ScheduleReminder, Conversation: "secret", Text: "x", At: soon}
+	if err := svc.Validate(ctx, reminder); err != nil {
+		t.Errorf("validate a reminder from an incognito conversation: %v", err)
+	}
+	clean := schedule.Draft{Kind: ports.ScheduleAgentTurn, Conversation: "open", Text: "x", At: soon}
+	if err := svc.Validate(ctx, clean); err != nil {
+		t.Errorf("validate an agent_turn: %v", err)
+	}
+	if len(store.schedules) != 0 {
+		t.Errorf("Validate wrote: %+v", store.schedules)
+	}
+	err = svc.Validate(ctx, schedule.Draft{Kind: ports.ScheduleReminder, Text: "x", At: t0.Add(-time.Minute)})
+	c, ok := errcode.As(err)
+	local := t0.Local()
+	if !ok || c.Code != errcode.ScheduleTimePast ||
+		c.Params["now"] != local.Format(time.RFC3339) || c.Params["weekday"] != local.Weekday().String() {
+		t.Errorf("a past time: %v, want time_past now=%s weekday=%s", err, local.Format(time.RFC3339), local.Weekday())
+	}
+	// Without IsIncognito, no conversation is incognito.
+	if err := newRig(t, everyMinute).svc.Validate(ctx, agent); err != nil {
+		t.Errorf("no incognito predicate: %v", err)
+	}
+}

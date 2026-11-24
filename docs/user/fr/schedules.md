@@ -48,6 +48,20 @@ Cliquez ensuite sur **Ajouter le rappel**. Le panneau ne crée que des
 rappels : une tâche planifiée pour l'assistante se crée depuis une
 conversation, en le lui demandant.
 
+## Demander à l'assistante
+
+Dans une conversation, vous pouvez aussi demander à l'assistante de planifier
+quelque chose : « rappelle-moi demain à 9 h d'appeler la banque », ou
+« chaque lundi à 09:00, résume ma boîte de réception ». Elle crée soit un
+rappel, délivré comme ci-dessus, soit une tâche planifiée : à cette heure,
+l'assistante reçoit de nouveau votre texte comme un message dans cette même
+conversation. Une tâche planifiée ne peut pas être créée dans une
+conversation incognito.
+
+L'assistante vous demande toujours avant de créer une planification, à
+chaque fois : il n'y a pas de choix « pour cette session ». Sa demande montre
+le type, le texte et l'heure locale ou l'expression cron qu'elle a choisis.
+
 ## Planifications manquées
 
 Kleia ne délivre un rappel que lorsqu'il est lancé. Un rappel arrivé à

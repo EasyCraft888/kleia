@@ -44,6 +44,19 @@ Then click **Add the reminder**. The panel only creates reminders: a
 scheduled task for the assistant is created from a conversation, by asking
 the assistant.
 
+## Asking the assistant
+
+In a conversation, you can also ask the assistant to schedule something:
+"remind me tomorrow at 9 to call the bank", or "every Monday at 09:00,
+summarise my inbox". It creates either a reminder, delivered as above, or a
+scheduled task: at that time, the assistant receives your text again as a
+message in that same conversation. A scheduled task cannot be created in an
+incognito conversation.
+
+The assistant always asks you before it creates a schedule, every time:
+there is no "for this session" choice. Its request shows the kind, the text
+and the local time or the cron expression it chose.
+
 ## Missed schedules
 
 Kleia delivers a reminder only while it is running. A reminder that came

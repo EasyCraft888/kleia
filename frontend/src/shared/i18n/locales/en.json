@@ -205,6 +205,7 @@
       "time_past": "This time is already past.",
       "time_nonexistent": "This local time does not exist: the clocks skip it.",
       "time_invalid": "Enter a date and time.",
+      "incognito": "An agent task cannot be scheduled from an incognito conversation: schedule a reminder instead.",
       "state": "This schedule has changed meanwhile: the list is up to date again.",
       "job_pending": "This schedule is still being carried out: try again once it is done.",
       "text_empty": "Write what the schedule is about: the text is empty."

@@ -62,6 +62,10 @@ type Deps struct {
 	// (create, cancel, dismiss, run, missed, dispatched), outside the
 	// transaction: the screen reloads. Nil does nothing.
 	Changed func()
+	// IsIncognito tells whether a conversation was created incognito
+	// (history.IsIncognito in cmd/assistant): an agent_turn is refused on
+	// one (D17). Nil: no conversation is incognito.
+	IsIncognito func(ports.ConversationID) bool
 }
 
 // Draft is a schedule to create: a one-shot time (At) or a cron, not both.
@@ -99,6 +103,9 @@ func New(d Deps) (*Service, error) {
 	if d.Changed == nil {
 		d.Changed = func() {}
 	}
+	if d.IsIncognito == nil {
+		d.IsIncognito = func(ports.ConversationID) bool { return false }
+	}
 	return &Service{
 		d:          d,
 		wakeCron:   make(chan struct{}, 1),
@@ -113,10 +120,19 @@ func newID() ports.ScheduleID {
 	return ports.ScheduleID(hex.EncodeToString(b[:]))
 }
 
+// Validate checks a draft with the rules of Create and writes nothing: the
+// schedules.create tool runs it before asking the user (D18).
+func (s *Service) Validate(_ context.Context, d Draft) error {
+	_, err := s.validate(d)
+	return err
+}
+
 // Create validates and stores a schedule, then wakes the cron loop. An
 // empty text (or only spaces) is schedule.text_empty, an invalid cron
-// schedule.cron_invalid, a time not in the future schedule.time_past;
-// nothing is written then.
+// schedule.cron_invalid, a time not in the future schedule.time_past
+// {now, weekday} (the service's current local time, in RFC 3339, and its
+// English weekday), an agent_turn on an incognito conversation
+// schedule.incognito; nothing is written then.
 func (s *Service) Create(ctx context.Context, d Draft) (ports.ScheduleID, error) {
 	sc, err := s.validate(d)
 	if err != nil {
@@ -138,6 +154,9 @@ func (s *Service) validate(d Draft) (ports.Schedule, error) {
 	case ports.ScheduleAgentTurn:
 		if d.Conversation == "" {
 			return ports.Schedule{}, errors.New("schedule: an agent_turn needs a conversation")
+		}
+		if s.d.IsIncognito(d.Conversation) {
+			return ports.Schedule{}, fmt.Errorf("schedule: %w", errcode.New(errcode.ScheduleIncognito))
 		}
 	default:
 		return ports.Schedule{}, fmt.Errorf("schedule: unknown kind %q", d.Kind)
@@ -162,7 +181,9 @@ func (s *Service) validate(d Draft) (ports.Schedule, error) {
 		return sc, nil
 	}
 	if !d.At.After(now) {
-		return ports.Schedule{}, fmt.Errorf("schedule: %w", errcode.New(errcode.ScheduleTimePast))
+		local := now.Local()
+		return ports.Schedule{}, fmt.Errorf("schedule: %w", errcode.New(errcode.ScheduleTimePast,
+			"now", local.Format(time.RFC3339), "weekday", local.Weekday().String()))
 	}
 	return sc, nil
 }

@@ -205,6 +205,7 @@
       "time_past": "Cette heure est déjà passée.",
       "time_nonexistent": "Cette heure locale n’existe pas : l’horloge la saute.",
       "time_invalid": "Indiquez une date et une heure.",
+      "incognito": "Impossible de programmer une tâche de l’agent depuis une conversation incognito : programmez plutôt un rappel.",
       "state": "Cette planification a changé entre-temps : la liste est de nouveau à jour.",
       "job_pending": "Cette planification est encore en cours d’exécution : réessayez une fois qu’elle est terminée.",
       "text_empty": "Écrivez l’objet de la planification : le texte est vide."
