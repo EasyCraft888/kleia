@@ -143,7 +143,15 @@ export default withMermaid(
     mermaid: {},
 
     // Mermaid weighs more than 500 kB: Rollup's warning adds nothing.
-    vite: { build: { chunkSizeWarningLimit: 4000 } },
+    vite: {
+      build: { chunkSizeWarningLimit: 4000 },
+      // vitepress-plugin-mermaid pre-bundles a hard-coded list of mermaid's
+      // CommonJS deps by bare name, which pnpm cannot resolve from docs/ and
+      // which misses newer ones (fastdom). Unbundled, mermaid's ESM imports
+      // of them throw in dev and every page stays blank. Pre-bundling
+      // mermaid itself covers all its deps.
+      optimizeDeps: { include: ['mermaid'] },
+    },
 
   }),
 )
