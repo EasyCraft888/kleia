@@ -65,9 +65,16 @@ type MessageUsage struct {
 	Model        string
 	InputTokens  int
 	OutputTokens int
-	Cost         float64
-	// Priced: the model was in the price grid (a remote model missing from it
-	// has an unknown cost).
+	// CacheReadTokens and CacheWriteTokens are the parts of InputTokens read
+	// from and written to the provider's prompt cache.
+	CacheReadTokens  int
+	CacheWriteTokens int
+	Cost             float64
+	// Reported: Cost is the amount the provider charged, as it reported it
+	// (OpenRouter), in US dollars, rather than computed from a price grid.
+	Reported bool
+	// Priced: the cost is known: reported by the provider, or the model was
+	// in a price grid (a remote model missing from it has an unknown cost).
 	Priced bool
 	// Local: the model runs locally (cost zero).
 	Local bool
@@ -287,8 +294,18 @@ const (
 
 // Usage is the token consumption of a request.
 type Usage struct {
+	// InputTokens are all the input tokens, cached ones included.
 	InputTokens  int
 	OutputTokens int
+	// CacheReadTokens are the part of InputTokens read from the prompt
+	// cache, CacheWriteTokens the part written to it: both are billed at
+	// their own rate.
+	CacheReadTokens  int
+	CacheWriteTokens int
+	// Cost is the amount the provider reports it charged, in US dollars,
+	// when Reported (OpenRouter); otherwise it is computed from a price grid.
+	Cost     float64
+	Reported bool
 }
 
 // Capabilities describes what a model can do.

@@ -1,5 +1,6 @@
-// Package cost computes the cost of token consumption from the user's price
-// grid, records it and watches the monthly budget.
+// Package cost computes the cost of token consumption (reported by the
+// provider, or from the user's price grid, or from the built-in list prices),
+// records it and watches the monthly budget.
 package cost
 
 import (
@@ -72,19 +73,70 @@ func Price(rules []ports.PriceRule, provider, model string) (ports.PriceRule, bo
 	return best, bestScore >= 0
 }
 
-// Compute returns the cost of a consumption and whether it is known. A local
-// model costs zero; a remote model absent from the grid has an unknown cost.
+// DefaultCurrency is the currency of the costs when no budget sets one: the
+// one the providers bill, report and publish their prices in.
+const DefaultCurrency = "USD"
+
+// Currency is the currency of the costs: the budget's, DefaultCurrency
+// otherwise.
+func Currency(s ports.Settings) string {
+	if s.Budget != nil && s.Budget.Currency != "" {
+		return s.Budget.Currency
+	}
+	return DefaultCurrency
+}
+
+// Compute returns the cost of a consumption and whether it is known, from
+// the first source that has it:
+//
+//  1. a local model costs zero;
+//  2. the amount the provider reports it charged (OpenRouter);
+//  3. the user's price grid;
+//  4. the built-in list prices of the provider's own API (Anthropic, OpenAI).
+//
+// The reported amounts and the built-in prices are in US dollars: with a
+// budget in another currency, only the user's grid prices a call, as there is
+// no exchange rate. Otherwise the cost is unknown.
 func Compute(settings ports.Settings, providerID, model string, u ports.Usage) (cost float64, priced bool) {
+	var provider ports.ProviderConfig
 	for _, p := range settings.Providers {
-		if p.ID == providerID && IsLocal(p) {
-			return 0, true
+		if p.ID == providerID {
+			provider = p
 		}
 	}
+	if provider.ID != "" && IsLocal(provider) {
+		return 0, true
+	}
+	usd := Currency(settings) == DefaultCurrency
+	if u.Reported && usd {
+		return u.Cost, true
+	}
 	r, ok := Price(settings.Pricing, providerID, model)
+	if !ok && usd && provider.ID != "" {
+		r, ok = builtin(provider, model, u.InputTokens)
+	}
 	if !ok {
 		return 0, false
 	}
-	return (float64(u.InputTokens)*r.InputPerM + float64(u.OutputTokens)*r.OutputPerM) / 1e6, true
+	return apply(r, u), true
+}
+
+// apply prices a consumption: the cached input tokens at their own rate
+// (the input rate when the rule has none), the rest of the input at the
+// input rate.
+func apply(r ports.PriceRule, u ports.Usage) float64 {
+	read, write := r.CacheReadPerM, r.CacheWritePerM
+	if read == 0 {
+		read = r.InputPerM
+	}
+	if write == 0 {
+		write = r.InputPerM
+	}
+	uncached := max(u.InputTokens-u.CacheReadTokens-u.CacheWriteTokens, 0)
+	return (float64(uncached)*r.InputPerM +
+		float64(u.CacheReadTokens)*read +
+		float64(u.CacheWriteTokens)*write +
+		float64(u.OutputTokens)*r.OutputPerM) / 1e6
 }
 
 // BudgetState is the state of the month's budget.

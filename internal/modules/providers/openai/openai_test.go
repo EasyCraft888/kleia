@@ -252,3 +252,57 @@ func TestToolResultDataIsNotSent(t *testing.T) {
 		t.Fatalf("the view data reaches the model: %s", raw)
 	}
 }
+
+// OpenRouter reports what it charged and the cached tokens at the end of the
+// stream; with the user's own key (BYOK), the upstream inference is billed
+// on top of OpenRouter's fee.
+func TestUsageReportsCostAndCachedTokens(t *testing.T) {
+	cases := map[string]struct {
+		usage string
+		want  ports.Usage
+	}{
+		"openrouter": {
+			`{"prompt_tokens":1000,"completion_tokens":50,"prompt_tokens_details":{"cached_tokens":800,"cache_write_tokens":100},"cost":0.0123}`,
+			ports.Usage{InputTokens: 1000, OutputTokens: 50, CacheReadTokens: 800, CacheWriteTokens: 100, Cost: 0.0123, Reported: true},
+		},
+		"byok": {
+			`{"prompt_tokens":10,"completion_tokens":5,"cost":0.001,"is_byok":true,"cost_details":{"upstream_inference_cost":0.02}}`,
+			ports.Usage{InputTokens: 10, OutputTokens: 5, Cost: 0.021, Reported: true},
+		},
+		"free model": {
+			`{"prompt_tokens":10,"completion_tokens":5,"cost":0}`,
+			ports.Usage{InputTokens: 10, OutputTokens: 5, Reported: true},
+		},
+		"openai": {
+			`{"prompt_tokens":10,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":4}}`,
+			ports.Usage{InputTokens: 10, OutputTokens: 5, CacheReadTokens: 4},
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"},\"finish_reason\":\"stop\"}]}\n\n"+
+					"data: {\"choices\":[],\"usage\":"+c.usage+"}\n\ndata: [DONE]\n\n")
+			}))
+			t.Cleanup(srv.Close)
+			a, err := openai.New(secrets{}, openai.Config{BaseURL: srv.URL, Model: "m"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var done ports.Done
+			for _, e := range collect(t, a, ports.Request{Messages: []ports.Message{user("Hi")}}) {
+				if d, ok := e.(ports.Done); ok {
+					done = d
+				}
+			}
+			got := done.Usage
+			if got.Cost-c.want.Cost > 1e-12 || c.want.Cost-got.Cost > 1e-12 {
+				t.Errorf("cost = %v, want %v", got.Cost, c.want.Cost)
+			}
+			got.Cost, c.want.Cost = 0, 0
+			if got != c.want {
+				t.Errorf("usage = %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}

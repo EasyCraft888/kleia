@@ -135,29 +135,61 @@ budget:
 ```
 
 Kleia compte les tokens de chaque échange avec un modèle, par conversation,
-fournisseur et modèle. Le coût est calculé depuis la grille de prix
-ci-dessous. Une notification vous alerte la première fois que le budget du mois
-est dépassé ; elle ne contient que les montants.
+fournisseur et modèle, et en calcule le coût (voir
+[Prix des modèles](#prix-des-modeles)). Une notification vous alerte la
+première fois que le budget du mois est dépassé ; elle ne contient que les
+montants.
+
+Sans budget, ou sans `currency`, les montants sont en dollars américains
+(`USD`), la devise dans laquelle les fournisseurs facturent et publient leurs
+prix.
 
 ## Prix des modèles
 
-Les tarifs changent : la grille est à vous de la tenir à jour. Les prix sont
-exprimés dans la devise du budget, **par million de tokens**.
+Kleia prend le coût de chaque appel au modèle à la première source qui le
+connaît :
+
+1. **Un modèle local** ne coûte rien : un fournisseur joint par `localhost`
+   l'est automatiquement ; pour un serveur de votre réseau, ajoutez
+   `local: true` au fournisseur. Ses tokens restent comptés.
+2. **Le montant annoncé par le fournisseur** : OpenRouter envoie ce qu'il a
+   facturé avec chaque réponse, quel que soit le modèle. Avec votre propre
+   clé (BYOK), la facture du fournisseur d'origine s'ajoute aux frais
+   d'OpenRouter.
+3. **Votre grille de prix**, `pricing` ci-dessous.
+4. **Les prix publics intégrés** des API d'Anthropic et d'OpenAI (relevés sur
+   leurs pages de tarifs le 24 novembre 2026), quand le fournisseur est joint
+   à son adresse publique (`api.anthropic.com`, `api.openai.com`). Un modèle
+   est reconnu par son nom exact ou une version datée
+   (`claude-sonnet-4-5-20250929`) : une variante absente de la liste garde un
+   coût inconnu plutôt qu'un coût deviné.
+
+Sinon, l'appel est compté, mais son coût est signalé comme inconnu.
+
+Les montants annoncés et les prix intégrés sont en dollars américains. Avec un
+budget dans une autre devise, Kleia n'a pas de taux de change : seule votre
+grille donne un prix à un appel, exprimé dans la devise du budget.
+
+### Grille de prix
+
+Les tarifs changent, et les prix intégrés sont un relevé : ajoutez une règle
+pour en corriger un, ou pour donner un prix à un modèle que la liste ne couvre
+pas. Les prix sont exprimés dans la devise du budget, **par million de
+tokens**.
 
 ```yaml
 pricing:
-  - {provider: anthropic, model: "claude-opus-*", input: 5, output: 25}
+  - {provider: anthropic, model: "claude-opus-*", input: 5, output: 25, cache_read: 0.5, cache_write: 6.25}
   - {provider: anthropic, model: "claude-*", input: 3, output: 15}
   - {provider: "*", model: "*", input: 1, output: 2}
 ```
 
 - `model` est un nom exact, un début de nom suivi de `*`, ou `*` ; la règle la
-  plus précise l'emporte.
-- Un modèle absent de la grille est compté, mais son coût est signalé comme
-  inconnu.
-- Les modèles locaux ne coûtent rien : un fournisseur joint par `localhost`
-  l'est automatiquement ; pour un serveur de votre réseau, ajoutez
-  `local: true` au fournisseur. Leurs tokens restent comptés.
+  plus précise l'emporte. Une règle de la grille l'emporte sur les prix
+  intégrés.
+- `cache_read` et `cache_write` donnent le prix des tokens d'entrée lus dans
+  et écrits dans le cache de prompt du fournisseur ; sans eux, ces tokens
+  sont facturés au tarif `input`.
 
 ## Comptes email
 

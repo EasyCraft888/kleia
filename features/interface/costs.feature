@@ -24,6 +24,7 @@ Feature: Costs screen
       | 2026-11-21 | Follow-ups   | anthropic  | claude-sonnet-5-5 | 1000000 | 0       |
 
   Scenario: one row per conversation with its top-cost model and the other models
+    Given a monthly budget of 20.00 EUR
     When the user opens the costs screen
     Then the costs screen shows the month "2026-11" in "EUR"
     And the costs screen lists the conversations:
@@ -66,6 +67,10 @@ Feature: Costs screen
       | 20.00 | ok       |
       | 10.00 | warning  |
       | 8.00  | exceeded |
+
+  Scenario: without a budget, the costs are in US dollars, the providers' currency
+    When the user opens the costs screen
+    Then the costs screen shows the month "2026-11" in "USD"
 
   Scenario: a past month carries no budget state
     Given a monthly budget of 10.00 EUR

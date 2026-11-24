@@ -63,7 +63,10 @@ func Marshal(s ports.Settings) ([]byte, error) {
 		f.Budget = &budgetFile{MonthlyLimit: b.MonthlyLimit, Currency: b.Currency}
 	}
 	for _, p := range s.Pricing {
-		f.Pricing = append(f.Pricing, priceFile{Provider: p.Provider, Model: p.Model, Input: p.InputPerM, Output: p.OutputPerM})
+		f.Pricing = append(f.Pricing, priceFile{
+			Provider: p.Provider, Model: p.Model, Input: p.InputPerM, Output: p.OutputPerM,
+			CacheRead: p.CacheReadPerM, CacheWrite: p.CacheWritePerM,
+		})
 	}
 	f.MCP = mcpToFile(s.MCPServers)
 	f.Attachments = attachmentsToFile(s.Attachments)

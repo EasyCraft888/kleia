@@ -334,14 +334,17 @@ func queryStrings(ctx context.Context, q querier, query string, args ...any) ([]
 }
 
 type storedUsage struct {
-	Provider     string  `json:"provider,omitempty"`
-	Model        string  `json:"model,omitempty"`
-	InputTokens  int     `json:"in"`
-	OutputTokens int     `json:"out"`
-	Cost         float64 `json:"cost"`
-	Priced       bool    `json:"priced,omitempty"`
-	Local        bool    `json:"local,omitempty"`
-	SkillTokens  int     `json:"skills,omitempty"`
+	Provider         string  `json:"provider,omitempty"`
+	Model            string  `json:"model,omitempty"`
+	InputTokens      int     `json:"in"`
+	OutputTokens     int     `json:"out"`
+	CacheReadTokens  int     `json:"cache_read,omitempty"`
+	CacheWriteTokens int     `json:"cache_write,omitempty"`
+	Cost             float64 `json:"cost"`
+	Reported         bool    `json:"reported,omitempty"`
+	Priced           bool    `json:"priced,omitempty"`
+	Local            bool    `json:"local,omitempty"`
+	SkillTokens      int     `json:"skills,omitempty"`
 }
 
 func encodeUsage(u *ports.MessageUsage) (sql.NullString, error) {

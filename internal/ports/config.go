@@ -182,12 +182,15 @@ type BudgetConfig struct {
 
 // PriceRule gives the price of a model, in units of the budget currency per
 // million tokens. Model is an exact name, a prefix followed by "*"
-// (claude-*) or "*".
+// (claude-*) or "*". CacheReadPerM and CacheWritePerM price the input tokens
+// read from and written to the prompt cache; zero: billed as InputPerM.
 type PriceRule struct {
-	Provider   string
-	Model      string
-	InputPerM  float64
-	OutputPerM float64
+	Provider       string
+	Model          string
+	InputPerM      float64
+	OutputPerM     float64
+	CacheReadPerM  float64
+	CacheWritePerM float64
 }
 
 // ConfigChange signals a new version of the configuration. External

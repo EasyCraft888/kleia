@@ -218,8 +218,20 @@ func finalEvents(msg sdk.BetaMessage) []ports.Event {
 	}
 	return append(events, ports.Done{
 		Reason: stopReason(msg.StopReason),
-		Usage:  ports.Usage{InputTokens: int(msg.Usage.InputTokens), OutputTokens: int(msg.Usage.OutputTokens)},
+		Usage:  usage(msg.Usage),
 	})
+}
+
+// usage converts the consumption: Anthropic counts the input tokens read
+// from and written to the prompt cache apart from input_tokens.
+func usage(u sdk.BetaUsage) ports.Usage {
+	read, write := int(u.CacheReadInputTokens), int(u.CacheCreationInputTokens)
+	return ports.Usage{
+		InputTokens:      int(u.InputTokens) + read + write,
+		OutputTokens:     int(u.OutputTokens),
+		CacheReadTokens:  read,
+		CacheWriteTokens: write,
+	}
 }
 
 func stopReason(r sdk.BetaStopReason) ports.StopReason {

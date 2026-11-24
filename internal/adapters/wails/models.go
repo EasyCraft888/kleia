@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -33,7 +34,7 @@ type ModelCapabilities struct {
 type ConversationUsage struct {
 	Tokens int     `json:"tokens"`
 	Cost   float64 `json:"cost"`
-	// Currency is an ISO 4217 code (the budget's, EUR by default).
+	// Currency is an ISO 4217 code (the budget's, USD by default).
 	Currency string `json:"currency"`
 	// Unpriced counts exchanges whose cost is unknown (model not priced).
 	Unpriced int `json:"unpriced"`
@@ -44,8 +45,8 @@ type UsageTotals interface {
 	Totals(ctx context.Context, q ports.UsageQuery) ([]ports.UsageTotal, error)
 }
 
-// DefaultCurrency is the currency of the prices when no budget sets one.
-const DefaultCurrency = "EUR"
+// DefaultCurrency is the currency of the costs when no budget sets one.
+const DefaultCurrency = cost.DefaultCurrency
 
 // ModelService lists the models, changes a conversation's model and gives
 // its usage.

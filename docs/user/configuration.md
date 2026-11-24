@@ -127,29 +127,55 @@ budget:
 ```
 
 Kleia counts the tokens of every exchange with a model, per conversation,
-provider and model. The cost is computed from the price grid below. A
-notification warns you the first time the month's budget is exceeded; it
+provider and model, and works out its cost (see [Model prices](#model-prices)).
+A notification warns you the first time the month's budget is exceeded; it
 contains only the amounts.
+
+Without a budget, or without a `currency`, amounts are in US dollars (`USD`),
+the currency providers bill and publish their prices in.
 
 ## Model prices
 
-Rates change: keeping the grid up to date is up to you. Prices are expressed
-in the budget's currency, **per million tokens**.
+Kleia takes the cost of each model call from the first source that has it:
+
+1. **A local model** costs nothing: a provider reached through `localhost`
+   is one automatically; for a server on your network, add `local: true` to
+   the provider. Its tokens are still counted.
+2. **The amount the provider reports**: OpenRouter sends what it charged
+   with each answer, whatever the model. With a key of your own (BYOK), the
+   upstream provider's bill is added to OpenRouter's fee.
+3. **Your price grid**, `pricing` below.
+4. **The built-in list prices** of Anthropic's and OpenAI's own APIs (taken
+   from their pricing pages on 24 November 2026), when the provider is
+   reached at its public address (`api.anthropic.com`, `api.openai.com`).
+   A model is matched by its exact name or a dated snapshot of it
+   (`claude-sonnet-4-5-20250929`): an unlisted variant keeps an unknown cost
+   rather than a guessed one.
+
+Otherwise the call is counted, but its cost is reported as unknown.
+
+The reported amounts and the built-in prices are in US dollars. With a budget
+in another currency, Kleia has no exchange rate: only your grid prices a
+call, and it is expressed in the budget's currency.
+
+### Price grid
+
+Rates change, and the built-in prices are a snapshot: add a rule to correct
+one, or to price a model the list does not cover. Prices are expressed in the
+budget's currency, **per million tokens**.
 
 ```yaml
 pricing:
-  - {provider: anthropic, model: "claude-opus-*", input: 5, output: 25}
+  - {provider: anthropic, model: "claude-opus-*", input: 5, output: 25, cache_read: 0.5, cache_write: 6.25}
   - {provider: anthropic, model: "claude-*", input: 3, output: 15}
   - {provider: "*", model: "*", input: 1, output: 2}
 ```
 
 - `model` is an exact name, a name prefix followed by `*`, or `*`; the most
-  specific rule wins.
-- A model missing from the grid is counted, but its cost is reported as
-  unknown.
-- Local models cost nothing: a provider reached through `localhost` is one
-  automatically; for a server on your network, add `local: true` to the
-  provider. Their tokens are still counted.
+  specific rule wins. A rule of the grid wins over the built-in prices.
+- `cache_read` and `cache_write` price the input tokens read from and
+  written to the provider's prompt cache; without them, those tokens are
+  billed at the `input` rate.
 
 ## Email accounts
 

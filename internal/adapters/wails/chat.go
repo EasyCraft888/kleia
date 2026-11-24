@@ -63,7 +63,7 @@ type ChatState struct {
 	Provider string        `json:"provider,omitempty"`
 	Model    string        `json:"model,omitempty"`
 	Messages []ChatMessage `json:"messages"`
-	// Currency of the costs (ISO 4217): the budget's, EUR by default.
+	// Currency of the costs (ISO 4217): the budget's, USD by default.
 	Currency string `json:"currency"`
 }
 
@@ -106,7 +106,7 @@ func WithTextExtractor(x ports.TextExtractor) ChatOption {
 // NewChatService creates the service; attachments registers the attached
 // files (nil: attaching fails), never from the protected zones
 // (appdirs.Dirs.Protected); settings gives the budget currency and the
-// attachment limits (nil: EUR, the default limits).
+// attachment limits (nil: USD, the default limits).
 func NewChatService(sessions *session.Manager, store ports.ConversationStore, attachments Registrar, protected []string, settings func() ports.Settings, opts ...ChatOption) *ChatService {
 	s := &ChatService{sessions: sessions, store: store, attachments: attachments, protected: protected, settings: settings}
 	for _, opt := range opts {

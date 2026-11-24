@@ -380,7 +380,12 @@ func (r *reply) message() ports.Message {
 	}
 	m := ports.Message{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: parts}
 	if r.done.Usage.InputTokens > 0 || r.done.Usage.OutputTokens > 0 {
-		m.Usage = &ports.MessageUsage{InputTokens: r.done.Usage.InputTokens, OutputTokens: r.done.Usage.OutputTokens}
+		u := r.done.Usage
+		m.Usage = &ports.MessageUsage{
+			InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+			CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens,
+			Cost: u.Cost, Reported: u.Reported,
+		}
 	}
 	return m
 }

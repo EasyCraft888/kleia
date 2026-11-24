@@ -320,8 +320,9 @@ switch to a model that can't read images, a notice in the thread tells you
 once that this model gets only the file names of the earlier images.
 
 On the right, the conversation's usage: tokens and cost, in the currency of
-your budget (euros by default). A local model costs nothing; a model missing
-from the price grid shows "cost unknown".
+your budget (US dollars by default). A local model costs nothing; a model
+Kleia cannot price (see [Model prices](configuration.md#model-prices)) shows
+"cost unknown".
 
 Under each answer, a discreet line shows what it cost: input → output
 tokens and the amount, for example "1,240 → 380 tokens · €0.02". When the
@@ -351,9 +352,9 @@ For the month, the panel shows:
   shown as "Deleted conversation". The costs shown under its answers add up
   to its row.
 
-Amounts are in the currency of your budget (euros by default). A model call
-with a model missing from the price grid counts its tokens but shows "cost
-unknown"; the total then reads "excludes usage with unknown cost (1)", with
+Amounts are in the currency of your budget (US dollars by default). A model
+call Kleia cannot price counts its tokens but shows "cost unknown"; the total
+then reads "excludes usage with unknown cost (1)", with
 the number of such model calls (an answer that used tools can make several). A month without any usage reads "No usage this
 month".
 

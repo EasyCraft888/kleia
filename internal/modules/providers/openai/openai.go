@@ -331,13 +331,45 @@ type chunk struct {
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
-	Usage *struct {
-		PromptTokens     int `json:"prompt_tokens"`
-		CompletionTokens int `json:"completion_tokens"`
-	} `json:"usage"`
+	Usage *usage `json:"usage"`
 	Error *struct {
 		Message string `json:"message"`
 	} `json:"error"`
+}
+
+// usage is the consumption of a request. Cost and the cache write tokens
+// are OpenRouter's: the amount charged, in credits (US dollars), always sent
+// at the end of the stream; with a key of the user's own (BYOK), the
+// upstream provider bills the inference on top of OpenRouter's fee.
+type usage struct {
+	PromptTokens        int `json:"prompt_tokens"`
+	CompletionTokens    int `json:"completion_tokens"`
+	PromptTokensDetails struct {
+		CachedTokens     int `json:"cached_tokens"`
+		CacheWriteTokens int `json:"cache_write_tokens"`
+	} `json:"prompt_tokens_details"`
+	Cost        *float64 `json:"cost"`
+	IsBYOK      bool     `json:"is_byok"`
+	CostDetails struct {
+		UpstreamInferenceCost float64 `json:"upstream_inference_cost"`
+	} `json:"cost_details"`
+}
+
+// toPorts converts the usage: prompt_tokens include the cached tokens.
+func (u usage) toPorts() ports.Usage {
+	out := ports.Usage{
+		InputTokens:      u.PromptTokens,
+		OutputTokens:     u.CompletionTokens,
+		CacheReadTokens:  u.PromptTokensDetails.CachedTokens,
+		CacheWriteTokens: u.PromptTokensDetails.CacheWriteTokens,
+	}
+	if u.Cost != nil {
+		out.Cost, out.Reported = *u.Cost, true
+		if u.IsBYOK {
+			out.Cost += u.CostDetails.UpstreamInferenceCost
+		}
+	}
+	return out
 }
 
 type pendingCall struct {
@@ -370,7 +402,7 @@ func readStream(body io.Reader, send func(ports.Event) bool) {
 			return
 		}
 		if c.Usage != nil {
-			done.Usage = ports.Usage{InputTokens: c.Usage.PromptTokens, OutputTokens: c.Usage.CompletionTokens}
+			done.Usage = c.Usage.toPorts()
 		}
 		for _, choice := range c.Choices {
 			if choice.Delta.Content != "" && !send(ports.TextDelta{Text: choice.Delta.Content}) {

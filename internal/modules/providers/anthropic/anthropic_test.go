@@ -314,3 +314,17 @@ func TestToolResultDataIsNotSent(t *testing.T) {
 		t.Fatalf("the view data reaches the model: %s", with)
 	}
 }
+
+// Anthropic counts the cached input tokens apart from input_tokens: the
+// usage adds them up and keeps the part read from and written to the cache.
+func TestUsageCountsCachedTokens(t *testing.T) {
+	sse := strings.Replace(fixture(t, "text.sse"), `"usage":{"input_tokens":12,"output_tokens":1}`,
+		`"usage":{"input_tokens":12,"cache_read_input_tokens":800,"cache_creation_input_tokens":100,"output_tokens":1}`, 1)
+	s := newServer(t, http.StatusOK, sse)
+	events := collect(t, newAdapter(t, s, anthropic.Config{}), ports.Request{Messages: []ports.Message{userText("Hi")}})
+	done, ok := events[len(events)-1].(ports.Done)
+	want := ports.Usage{InputTokens: 912, OutputTokens: 7, CacheReadTokens: 800, CacheWriteTokens: 100}
+	if !ok || done.Usage != want {
+		t.Errorf("done = %#v, want usage %+v", events[len(events)-1], want)
+	}
+}

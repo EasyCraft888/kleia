@@ -152,7 +152,7 @@ func (s *CostService) titles(ctx context.Context) (map[ports.ConversationID]stri
 	return out, nil
 }
 
-// currency is the currency of the amounts: the budget's, EUR by default.
+// currency is the currency of the amounts: the budget's, USD by default.
 func currency(s ports.Settings) string {
 	if b := s.Budget; b != nil && b.Currency != "" {
 		return b.Currency

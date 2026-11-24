@@ -407,10 +407,12 @@ type notificationsFile struct {
 }
 
 type priceFile struct {
-	Provider string  `yaml:"provider"`
-	Model    string  `yaml:"model"`
-	Input    float64 `yaml:"input"`
-	Output   float64 `yaml:"output"`
+	Provider   string  `yaml:"provider"`
+	Model      string  `yaml:"model"`
+	Input      float64 `yaml:"input"`
+	Output     float64 `yaml:"output"`
+	CacheRead  float64 `yaml:"cache_read,omitempty"`
+	CacheWrite float64 `yaml:"cache_write,omitempty"`
 }
 
 type budgetFile struct {
@@ -529,10 +531,13 @@ func (f *file) validate() (ports.Settings, []string) {
 		} else if p.Provider != "*" && !ids[p.Provider] {
 			add("%s: unknown provider %q", where, p.Provider)
 		}
-		if p.Input < 0 || p.Output < 0 {
+		if p.Input < 0 || p.Output < 0 || p.CacheRead < 0 || p.CacheWrite < 0 {
 			add("%s: prices must be positive", where)
 		}
-		out.Pricing = append(out.Pricing, ports.PriceRule{Provider: p.Provider, Model: p.Model, InputPerM: p.Input, OutputPerM: p.Output})
+		out.Pricing = append(out.Pricing, ports.PriceRule{
+			Provider: p.Provider, Model: p.Model, InputPerM: p.Input, OutputPerM: p.Output,
+			CacheReadPerM: p.CacheRead, CacheWritePerM: p.CacheWrite,
+		})
 	}
 	out.MCPServers, problems = f.MCP.servers(problems)
 	out.Attachments = f.Attachments.limits(add)

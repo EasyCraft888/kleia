@@ -96,7 +96,7 @@ export function ChatView({
                 <AssistantTurn
                   key={i}
                   turn={turn}
-                  currency={thread.currency ?? 'EUR'}
+                  currency={thread.currency ?? 'USD'}
                   streaming={thread.running && turn === last}
                   renderToolCall={(call) => <ToolCallBlock call={call} view={resultView(resultViews, call)} />}
                 />

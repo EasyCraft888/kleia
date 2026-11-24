@@ -355,8 +355,9 @@ les images, un avis dans le fil vous indique une fois que ce modèle ne reçoit
 que les noms de fichier des images précédentes.
 
 À droite, la consommation de la conversation : tokens et coût, dans la devise
-de votre budget (l'euro par défaut). Un modèle local ne coûte rien ; un modèle
-absent de la grille tarifaire affiche « coût inconnu ».
+de votre budget (le dollar américain par défaut). Un modèle local ne coûte
+rien ; un modèle que Kleia ne sait pas tarifer (voir
+[Prix des modèles](configuration.md#prix-des-modeles)) affiche « coût inconnu ».
 
 Sous chaque réponse, une ligne discrète indique ce qu'elle a coûté : tokens en
 entrée → en sortie et le montant, par exemple « 1 240 → 380 tokens · 0,02 € ».
@@ -388,9 +389,9 @@ Pour le mois, le panneau affiche :
   affichée comme « Conversation supprimée ». Les coûts affichés sous ses
   réponses s'additionnent pour donner sa ligne.
 
-Les montants sont dans la devise de votre budget (l'euro par défaut). Un appel
-au modèle avec un modèle absent de la grille tarifaire compte ses tokens mais
-affiche « coût inconnu » ; le total indique alors « hors consommation au coût
+Les montants sont dans la devise de votre budget (le dollar américain par
+défaut). Un appel au modèle que Kleia ne sait pas tarifer compte ses tokens
+mais affiche « coût inconnu » ; le total indique alors « hors consommation au coût
 inconnu (1) », avec le nombre de ces appels au modèle (une réponse qui a
 utilisé des outils peut en faire plusieurs). Un mois sans aucune consommation
 indique « Aucune consommation ce mois-ci ».

@@ -534,7 +534,11 @@ func (m *Manager) price(conv *ports.Conversation, first int, model Model) []port
 		if conv.Messages[i].Role != ports.RoleAssistant || u == nil || u.Provider != "" {
 			continue
 		}
-		call := ports.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}
+		call := ports.Usage{
+			InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+			CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens,
+			Cost: u.Cost, Reported: u.Reported,
+		}
 		priced := *u
 		priced.Provider, priced.Model = model.Provider, model.Model
 		if m.d.Usage != nil {
