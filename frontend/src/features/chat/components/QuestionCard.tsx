@@ -1,10 +1,11 @@
 import { MessageCircleQuestion, ShieldAlert } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { toAppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import { SchemaForm } from '@/shared/ui/form'
 import { answerQuestion, type QuestionView } from '../api/questions'
+import { toUiSchema } from '../model/uiHints'
 
 /** The schema defaults, sections included, as the form's first value. */
 function defaults(schema: unknown): Record<string, unknown> {
@@ -39,6 +40,7 @@ export function QuestionCard({ question }: { question: QuestionView }) {
   const [value, setValue] = useState<unknown>(() => defaults(question.schema))
   const [failure, setFailure] = useState<unknown>(undefined)
   const [sending, setSending] = useState(false)
+  const ui = useMemo(() => toUiSchema(question.ui), [question.ui])
   const plugin = (question.chain ?? [])
     .filter((c) => c.startsWith('plugin:'))
     .at(-1)
@@ -71,6 +73,7 @@ export function QuestionCard({ question }: { question: QuestionView }) {
       <div className="px-3">
         <SchemaForm
           schema={question.schema as unknown}
+          uiSchema={ui}
           value={value}
           onChange={setValue}
           errors={fields.map((f) => ({ instancePath: f.instancePath, keyword: f.keyword, params: f.params ?? {} }))}

@@ -12,6 +12,7 @@ interface Question {
   tainted: boolean
   message: string
   schema: unknown
+  ui?: unknown
   askedAt: string
 }
 
@@ -170,7 +171,7 @@ describeFeature(feature, ({ Background, Scenario }) => {
     })
   })
 
-  const replace = (message: string, schema: unknown) => {
+  const replace = (message: string, schema: unknown, ui?: unknown) => {
     backend.state.questions = [
       {
         id: 'q2',
@@ -179,6 +180,7 @@ describeFeature(feature, ({ Background, Scenario }) => {
         tainted: false,
         message,
         schema,
+        ui,
         askedAt: '2026-11-21T10:00:00Z',
       },
     ]
@@ -238,6 +240,56 @@ describeFeature(feature, ({ Background, Scenario }) => {
     Then('the question is answered "accept" with {"trip": {"nights": 2}}', async () => {
       await waitFor(() => {
         expect(backend.state.answers).toEqual([['q2', 'accept', { trip: { nights: 2 } }]])
+      })
+    })
+  })
+
+  Scenario('a long text is asked in a text area with its placeholder', ({ Given, When, And, Then }) => {
+    Given(
+      'the question instead asks {string} with a field {string} shown as a text area reading {string}',
+      (_ctx, message: string, title: string, placeholder: string) => {
+        replace(
+          message,
+          { type: 'object', properties: { notes: { type: 'string', title } } },
+          { fields: { notes: { widget: 'textarea', placeholder } } },
+        )
+      },
+    )
+    When('the conversation is open', open)
+    And('I type {string} in the text area {string} and click {string}', async (_ctx, text: string, field: string, button: string) => {
+      const area = within(card()).getByRole('textbox', { name: field })
+      expect(area.tagName).toBe('TEXTAREA')
+      expect(area).toHaveAttribute('placeholder', 'Dietary needs, access…')
+      await userEvent.type(area, text)
+      await userEvent.click(within(card()).getByRole('button', { name: button }))
+    })
+    Then('the question is answered "accept" with {"notes": "No nuts"}', async () => {
+      await waitFor(() => {
+        expect(backend.state.answers).toEqual([['q2', 'accept', { notes: 'No nuts' }]])
+      })
+    })
+  })
+
+  Scenario('a choice is shown as radio buttons', ({ Given, When, And, Then }) => {
+    Given(
+      'the question instead asks {string} with a choice {string} among {string} and {string} shown as radio buttons',
+      (_ctx, message: string, title: string, a: string, b: string) => {
+        replace(
+          message,
+          { type: 'object', properties: { room: { type: 'string', title, enum: [a, b] } } },
+          { fields: { room: { widget: 'radio' } } },
+        )
+      },
+    )
+    When('the conversation is open', open)
+    And('I pick the radio button {string} and click {string}', async (_ctx, option: string, button: string) => {
+      const group = within(card()).getByRole('radiogroup', { name: 'Room' })
+      await userEvent.click(within(group).getByRole('radio', { name: option }))
+      await userEvent.click(within(card()).getByRole('button', { name: button }))
+    })
+    Then('the question is answered "accept" with {"room": "B"}', async () => {
+      await waitFor(() => {
+        expect(backend.state.answers).toEqual([['q2', 'accept', { room: 'B' }]])
       })
     })
   })

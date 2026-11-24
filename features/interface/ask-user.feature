@@ -91,3 +91,41 @@ Feature: Ask-user tool
     When the user asks the assistant "Book a room"
     Then the call to "core.ask_user" ends "invalid_args" without any question shown
     And the model is told the schema is refused, naming "keyword=if"
+
+  Scenario: presentation hints reach the interface
+    Given the model asks the user "Anything to add?" with the schema:
+      """
+      {"type": "object", "properties": {"notes": {"type": "string"}}}
+      """
+    And the model gives the presentation hints:
+      """
+      {"fields": {"notes": {"widget": "textarea", "placeholder": "Dietary needs, access…"}}}
+      """
+    When the user asks the assistant "Book a room"
+    Then the pending question carries the widget "textarea" for "notes"
+
+  Scenario: a hint that does not fit its field is refused before anything is shown
+    Given the model asks the user "How many?" with the schema:
+      """
+      {"type": "object", "properties": {"people": {"type": "integer"}}}
+      """
+    And the model gives the presentation hints:
+      """
+      {"fields": {"people": {"widget": "textarea"}}}
+      """
+    When the user asks the assistant "Book a room"
+    Then the call to "core.ask_user" ends "invalid_args" without any question shown
+    And the model is told the schema is refused, naming "keyword=widget"
+
+  Scenario: a hint on a field the schema does not have is refused
+    Given the model asks the user "How many?" with the schema:
+      """
+      {"type": "object", "properties": {"people": {"type": "integer"}}}
+      """
+    And the model gives the presentation hints:
+      """
+      {"order": ["people", "pets"]}
+      """
+    When the user asks the assistant "Book a room"
+    Then the call to "core.ask_user" ends "invalid_args" without any question shown
+    And the model is told the schema is refused, naming "keyword=order"

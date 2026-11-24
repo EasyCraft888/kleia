@@ -440,6 +440,9 @@ Un formulaire peut contenir du texte, des nombres, des dates, des
 interrupteurs et des choix. Il peut aussi contenir des listes que vous
 remplissez une entrée à la fois, des cases à cocher quand plusieurs réponses
 sont possibles, et des sections titrées qui regroupent des champs liés.
+L'assistante peut aussi choisir l'apparence d'un champ : une zone de texte
+plus grande pour une réponse longue, toutes les options affichées d'un coup
+plutôt qu'une liste, un exemple dans un champ vide, ou l'ordre des champs.
 
 Dans une conversation avec du contenu externe, un avertissement vous rappelle
 que la question peut venir de ce contenu : ne saisissez rien que vous ne

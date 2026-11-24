@@ -105,9 +105,14 @@ func initAskUser(sc *godog.ScenarioContext) {
 		}
 		return ctx, nil
 	})
-	ask := func(message, schema string) {
-		args, _ := json.Marshal(map[string]any{"message": message, "schema": json.RawMessage(schema)})
+	var asked map[string]any
+	call := func() {
+		args, _ := json.Marshal(asked)
 		w.llm = llmtest.New(llmtest.Calls("", llmtest.Call("t1", askuser.Name, string(args))), llmtest.Text("Done."))
+	}
+	ask := func(message, schema string) {
+		asked = map[string]any{"message": message, "schema": json.RawMessage(schema)}
+		call()
 	}
 	step(sc, `^the model asks the user "([^"]+)" with a required choice "([^"]+)" among "([^"]+)" and "([^"]+)"$`,
 		func(message, field, a, b string) {
@@ -118,6 +123,25 @@ func initAskUser(sc *godog.ScenarioContext) {
 	})
 	step(sc, `^the model asks the user "([^"]+)" with the schema:$`, func(message string, schema *godog.DocString) {
 		ask(message, schema.Content)
+	})
+	step(sc, `^the model gives the presentation hints:$`, func(ui *godog.DocString) {
+		asked["ui"] = json.RawMessage(ui.Content)
+		call()
+	})
+	step(sc, `^the pending question carries the widget "([^"]+)" for "([^"]+)"$`, func(widget, field string) error {
+		p, err := w.pending()
+		if err != nil {
+			return err
+		}
+		var ui struct {
+			Fields map[string]struct {
+				Widget string `json:"widget"`
+			} `json:"fields"`
+		}
+		if err := json.Unmarshal(p[0].UI, &ui); err != nil || ui.Fields[field].Widget != widget {
+			return fmt.Errorf("ui %s", p[0].UI)
+		}
+		return nil
 	})
 	step(sc, `^the user asks the assistant "([^"]+)"$`, func(text string) error { return w.start(text) })
 	step(sc, `^the question is pending in the interface$`, func() error {

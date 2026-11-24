@@ -395,7 +395,10 @@ password or a key.
 
 A form can hold text, numbers, dates, switches and choices. It can also hold
 lists you fill one entry at a time, groups of boxes when several answers are
-allowed, and titled sections that group related fields.
+allowed, and titled sections that group related fields. The assistant can
+also choose how a field looks: a larger text area for a long answer, all the
+options shown at once instead of a list, an example in an empty field, or the
+order of the fields.
 
 In a conversation with external content, a warning reminds you the question
 may come from that content: do not enter anything you would not share.

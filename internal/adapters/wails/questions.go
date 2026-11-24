@@ -27,6 +27,8 @@ type QuestionView struct {
 	Tainted bool            `json:"tainted"`
 	Message string          `json:"message"`
 	Schema  json.RawMessage `json:"schema"`
+	// UI holds the presentation hints (field order, widget, placeholder).
+	UI json.RawMessage `json:"ui,omitempty"`
 	// AskedAt is an RFC 3339 date.
 	AskedAt string `json:"askedAt"`
 }
@@ -60,7 +62,7 @@ func NewQuestionService(emit func(event string)) *QuestionService {
 func (s *QuestionService) Ask(ctx context.Context, q ports.Question) (ports.QuestionAnswer, error) {
 	v := QuestionView{
 		ID: q.ID, Conversation: string(q.Conversation), Tainted: q.Contaminated,
-		Message: q.Message, Schema: q.Schema, AskedAt: s.now().Format(time.RFC3339),
+		Message: q.Message, Schema: q.Schema, UI: q.UI, AskedAt: s.now().Format(time.RFC3339),
 	}
 	for _, c := range q.Chain {
 		v.Chain = append(v.Chain, string(c.Kind)+":"+c.ID)

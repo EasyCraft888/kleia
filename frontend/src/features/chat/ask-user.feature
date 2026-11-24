@@ -51,3 +51,15 @@ Feature: Questions from the agent
     Then the section "Trip" is shown
     When I click "Send"
     Then the question is answered "accept" with {"trip": {"nights": 2}}
+
+  Scenario: a long text is asked in a text area with its placeholder
+    Given the question instead asks "Anything to add?" with a field "Notes" shown as a text area reading "Dietary needs, access…"
+    When the conversation is open
+    And I type "No nuts" in the text area "Notes" and click "Send"
+    Then the question is answered "accept" with {"notes": "No nuts"}
+
+  Scenario: a choice is shown as radio buttons
+    Given the question instead asks "Which room?" with a choice "Room" among "A" and "B" shown as radio buttons
+    When the conversation is open
+    And I pick the radio button "B" and click "Send"
+    Then the question is answered "accept" with {"room": "B"}

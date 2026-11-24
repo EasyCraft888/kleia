@@ -9,6 +9,7 @@ import { Input } from '../input'
 import { Label } from '../label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../select'
 import { Switch } from '../switch'
+import { Textarea } from '../textarea'
 import type { SchemaFormContext } from './context'
 
 function invalid(props: WidgetProps): boolean {
@@ -67,10 +68,74 @@ export function TextWidget(props: WidgetProps) {
   )
 }
 
+/** Long free text (uiSchema widget "TextareaWidget"). */
+export function TextareaWidget(props: WidgetProps) {
+  const value = typeof props.value === 'string' ? props.value : ''
+  const placeholder = typeof props.placeholder === 'string' ? props.placeholder : ''
+  return (
+    <Textarea
+      id={props.id}
+      rows={3}
+      className="min-h-20 rounded-md border border-input bg-background px-2.5 py-2 text-[13px] aria-invalid:border-primary"
+      value={value}
+      placeholder={placeholder}
+      disabled={props.disabled === true || props.readonly === true}
+      aria-invalid={invalid(props)}
+      aria-describedby={described(props)}
+      onChange={(e) => {
+        props.onChange(e.target.value === '' ? undefined : e.target.value)
+      }}
+      onBlur={() => {
+        props.onBlur(props.id, value)
+      }}
+    />
+  )
+}
+
+/** Choice among the enum values, all shown at once (uiSchema widget "RadioWidget"). */
+export function RadioWidget(props: WidgetProps) {
+  const context = props.registry.formContext as SchemaFormContext | undefined
+  const choices: unknown[] = Array.isArray(props.schema.enum) ? props.schema.enum : []
+  const disabled = props.disabled === true || props.readonly === true
+  return (
+    <div
+      id={props.id}
+      role="radiogroup"
+      aria-labelledby={`${props.id}__label`}
+      aria-invalid={invalid(props)}
+      aria-describedby={described(props)}
+      className="flex flex-col gap-1.5"
+    >
+      {choices.map((choice, i) => {
+        const id = `${props.id}-${String(i)}`
+        return (
+          <div key={id} className="flex items-center gap-2">
+            <input
+              id={id}
+              type="radio"
+              name={props.id}
+              className="size-4 cursor-pointer accent-primary"
+              checked={props.value === choice}
+              disabled={disabled}
+              onChange={() => {
+                props.onChange(choice)
+              }}
+            />
+            <Label htmlFor={id} className="font-normal">
+              {context?.option?.(props.name, String(choice), String(choice)) ?? String(choice)}
+            </Label>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 /** Number with an optional unit (uiSchema option "unit"). */
 export function NumberWidget(props: WidgetProps) {
   const unit = typeof props.options['unit'] === 'string' ? props.options['unit'] : undefined
   const value = typeof props.value === 'number' ? String(props.value) : ''
+  const placeholder = typeof props.placeholder === 'string' ? props.placeholder : ''
   return (
     <div className="flex items-center gap-2">
       <Input
@@ -78,6 +143,7 @@ export function NumberWidget(props: WidgetProps) {
         type="number"
         className="w-32"
         value={value}
+        placeholder={placeholder}
         step={props.schema.type === 'integer' ? 1 : 'any'}
         disabled={props.disabled === true || props.readonly === true}
         aria-invalid={invalid(props)}
@@ -294,4 +360,6 @@ export const widgets = {
   PasswordWidget: SecretWidget,
   TagsWidget,
   CheckboxesWidget,
+  TextareaWidget,
+  RadioWidget,
 }

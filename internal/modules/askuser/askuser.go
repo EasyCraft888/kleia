@@ -29,7 +29,8 @@ const inputSchema = `{
   "required": ["message", "schema"],
   "properties": {
     "message": {"type": "string", "minLength": 1, "description": "The question, shown to the user as is."},
-    "schema": {"type": "object", "description": "A JSON Schema object of the fields to fill. Fields: string (formats email, uri, date, date-time), number, integer, boolean, enum; arrays of those (items.enum gives a multi-select; minItems, maxItems, uniqueItems); one level of object fields as sections. Keywords: title, description, default, required, minimum, maximum, minLength, maxLength, pattern. No secret field. Example: {\"type\":\"object\",\"required\":[\"room\"],\"properties\":{\"room\":{\"type\":\"string\",\"enum\":[\"A\",\"B\"]},\"tags\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"x\",\"y\"]}}}}"}
+    "schema": {"type": "object", "description": "A JSON Schema object of the fields to fill. Fields: string (formats email, uri, date, date-time), number, integer, boolean, enum; arrays of those (items.enum gives a multi-select; minItems, maxItems, uniqueItems); one level of object fields as sections. Keywords: title, description, default, required, minimum, maximum, minLength, maxLength, pattern. No secret field. Example: {\"type\":\"object\",\"required\":[\"room\"],\"properties\":{\"room\":{\"type\":\"string\",\"enum\":[\"A\",\"B\"]},\"tags\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"x\",\"y\"]}}}}"},
+    "ui": {"type": "object", "description": "Optional presentation hints mirroring the schema: {\"order\": [field names], \"fields\": {\"<field>\": {\"widget\": \"textarea\" (free string) | \"radio\" | \"select\" (enum) | \"checkboxes\" (array of enum values), \"placeholder\": \"…\" (free string or number, 200 characters at most)}, \"<section>\": {\"order\": […], \"fields\": {…}}}}."}
   },
   "additionalProperties": false
 }`
@@ -62,10 +63,10 @@ func (h *Handler) Effects() command.Effects {
 }
 
 // CheckQuestion refuses a schema the form cannot show: outside the shared
-// form subset (ADR 0009, ADR 0050), without any field, or with a secret
-// field anywhere. The error names the path and the keyword, so the model
+// form subset (ADR 0009, ADR 0050), without any field, with a secret field
+// anywhere, or with presentation hints (ui) that do not fit it. The error names the path and the keyword, so the model
 // can fix its schema.
-func CheckQuestion(raw json.RawMessage) error {
+func CheckQuestion(raw, ui json.RawMessage) error {
 	if err := schemaform.CheckSubset(raw); err != nil {
 		return fmt.Errorf("ask_user: %w: %w", err, command.ErrInvalidArgs)
 	}
@@ -79,6 +80,9 @@ func CheckQuestion(raw json.RawMessage) error {
 		return fmt.Errorf("ask_user: field %s: a secret cannot be asked for: %w", secrets[0], command.ErrInvalidArgs)
 	}
 	if _, err := schemaform.Compile("ask_user", raw); err != nil {
+		return fmt.Errorf("ask_user: %w: %w", err, command.ErrInvalidArgs)
+	}
+	if err := schemaform.CheckUI(raw, ui); err != nil {
 		return fmt.Errorf("ask_user: %w: %w", err, command.ErrInvalidArgs)
 	}
 	return nil
@@ -100,17 +104,18 @@ func (h *Handler) Run(ctx context.Context, args json.RawMessage) (command.Output
 	var in struct {
 		Message string          `json:"message"`
 		Schema  json.RawMessage `json:"schema"`
+		UI      json.RawMessage `json:"ui"`
 	}
 	if err := json.Unmarshal(args, &in); err != nil {
 		return command.Output{}, fmt.Errorf("ask_user: %w", command.ErrInvalidArgs)
 	}
-	if err := CheckQuestion(in.Schema); err != nil {
+	if err := CheckQuestion(in.Schema, in.UI); err != nil {
 		return command.Output{}, err
 	}
 	inv, _ := command.InvocationFrom(ctx)
 	answer, err := h.questioner.Ask(ctx, ports.Question{
 		ID: newID(), Conversation: inv.Conversation, Chain: inv.Chain, Contaminated: inv.Contaminated,
-		Message: in.Message, Schema: in.Schema,
+		Message: in.Message, Schema: in.Schema, UI: in.UI,
 	})
 	if err != nil {
 		if ctx.Err() != nil {

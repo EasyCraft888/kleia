@@ -24,6 +24,9 @@ type Question struct {
 	Message string
 	// Schema is a form of the shared subset (ADR 0009, ADR 0050), no secret.
 	Schema json.RawMessage
+	// UI holds optional presentation hints (schemaform.CheckUI): field order,
+	// widget, placeholder. Empty: the defaults.
+	UI json.RawMessage
 }
 
 // QuestionAction is the outcome of a question.

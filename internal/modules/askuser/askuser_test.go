@@ -124,3 +124,25 @@ func TestStoppingTheAgentCancelsTheQuestion(t *testing.T) {
 		t.Errorf("%+v %v", res, err)
 	}
 }
+
+func TestPresentationHintsReachTheQuestion(t *testing.T) {
+	args := `{"message":"x","schema":{"type":"object","properties":{"notes":{"type":"string"}}},
+		"ui":{"fields":{"notes":{"widget":"textarea","placeholder":"Anything else?"}}}}`
+	q := &scripted{answer: ports.QuestionAnswer{Action: ports.QuestionDecline}}
+	if res := run(t, q, args, command.Invocation{}); res.Status != command.StatusSuccess {
+		t.Fatalf("%+v", res)
+	}
+	if len(q.asked) != 1 || !strings.Contains(string(q.asked[0].UI), `"textarea"`) {
+		t.Errorf("asked %+v", q.asked)
+	}
+}
+
+func TestHintsThatDoNotFitAreRefusedBeforeAsking(t *testing.T) {
+	args := `{"message":"x","schema":{"type":"object","properties":{"n":{"type":"integer"}}},
+		"ui":{"fields":{"n":{"widget":"textarea"}}}}`
+	q := &scripted{}
+	res := run(t, q, args, command.Invocation{})
+	if res.Status != command.StatusInvalidArgs || len(q.asked) != 0 || !strings.Contains(res.Note, "keyword=widget") {
+		t.Errorf("%+v, asked %d", res, len(q.asked))
+	}
+}
