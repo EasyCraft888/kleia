@@ -244,6 +244,16 @@
       "unreadable": "The recording can’t be read: nothing was recorded, or its sound is damaged.",
       "too_long": "The dictation lasts longer than the limit of {{limit}} minutes per recording.",
       "too_long_one": "The dictation lasts longer than the limit of {{limit}} minute per recording."
+    },
+    "cli": {
+      "binary_missing": "{{binary}} is not installed on this computer. Install it, then try again.",
+      "process_failed": "{{binary}} is installed but could not start.",
+      "unknown_command": "{{command}} is not a command Kleia may run.",
+      "forbidden_command": "Kleia never runs {{command}}.",
+      "flag_not_allowed": "The option {{flag}} is not allowed for this command.",
+      "flag_value": "The value of the option {{flag}} is missing or not allowed.",
+      "too_many_arguments": "Too many arguments: this command takes at most {{max}}.",
+      "wrong_effect": "{{command}} belongs to another tool: {{tool}}."
     }
   },
   "shell": {
@@ -556,7 +566,19 @@
     "bcc": "Bcc",
     "recipientsHint": "Separate addresses with a comma or a semicolon.",
     "noRecipient": "The email has no recipient: add at least one address.",
-    "replyTo": "In reply to {{original}}"
+    "replyTo": "In reply to {{original}}",
+    "command": {
+      "title": "Command",
+      "folder": "Folder",
+      "effect": "Effect",
+      "effects": {
+        "read": "Reads only",
+        "write": "Creates or changes something",
+        "destructive": "Removes or closes something"
+      },
+      "method": "Method",
+      "path": "Path"
+    }
   },
   "notifications": {
     "title": "Notifications",
@@ -723,7 +745,11 @@
       "enabled": "Enabled",
       "save": "Save",
       "cancel": "Cancel",
-      "version": "Version {{version}}"
+      "version": "Version {{version}}",
+      "privileged": "This module runs programs installed on this computer, with your rights. Each call is checked against an allowlist; review what it may run before enabling it.",
+      "programMissing": "{{program}} is not installed on this computer: install it, then come back.",
+      "programInstalled": "{{program}} is installed.",
+      "programs": "Programs this module runs"
     },
     "mcp": {
       "description": "MCP servers give the assistant more tools. Their tools ask you before every call until you change their rule in Permissions, and what they return taints the conversation.",
@@ -986,7 +1012,9 @@
         "downloaded_file": "Downloaded files",
         "downloaded_fileHint": "A file that came from the internet, read or searched by the assistant.",
         "imported_skill": "Imported skills",
-        "imported_skillHint": "A skill you imported rather than created."
+        "imported_skillHint": "A skill you imported rather than created.",
+        "cli": "Command-line programs",
+        "cliHint": "What a program installed on this computer prints, run by the assistant."
       },
       "exceptions": "Tools that never taint",
       "exceptionsHint": "A tool name or a pattern, as in the permissions: notion.* covers every tool of the MCP server notion.",

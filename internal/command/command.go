@@ -6,6 +6,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -108,6 +109,10 @@ type Result struct {
 	// not hold (ADR 0026); nil otherwise.
 	Edited json.RawMessage
 	Note   string // reason for a refusal or a failure, returned to the model
+	// Error is the coded error a failed handler returned (wrapped in its
+	// error, errcode.As), for the interface: "cli.binary_missing" with the
+	// program's name. Nil for any other outcome; the model reads Note.
+	Error *errcode.Error
 }
 
 // editedNotice opens the note telling the model the user edited the

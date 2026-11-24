@@ -11,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip'
 import type { Answer, PendingApproval } from '../api/approvals'
 import { approveLabel, chainLabels, describeAction, filesOf, parseArgs } from '../model/describe'
 import { draftArgs, draftOf, draftProblems, draftTextOf, replyToOf, type DraftText } from '../model/draft'
+import { CommandView } from './CommandView'
 import { EmailView } from './EmailView'
 import { FilesView } from './FilesView'
 
@@ -19,11 +20,14 @@ export interface ValidationDialogProps {
   onAnswer: (id: string, answer: Answer) => void
 }
 
-type View = 'email' | 'files' | 'generic'
+type View = 'email' | 'files' | 'command' | 'generic'
 
 function viewOf(approval: PendingApproval): View {
   if (approval.view === 'email') {
     return 'email'
+  }
+  if (approval.view === 'command' && (approval.details?.['command'] ?? '') !== '') {
+    return 'command'
   }
   if (approval.view === 'files' || approval.tool === 'files.delete') {
     return 'files'
@@ -177,6 +181,7 @@ function Request({ approval, position, total, onAnswer }: {
             }}
           />
         )}
+        {view === 'command' && <CommandView details={approval.details ?? {}} />}
         {view === 'generic' &&
           (approval.schema !== undefined && approval.schema !== null ? (
             <div className="max-h-72 overflow-y-auto rounded-md border bg-background px-3">

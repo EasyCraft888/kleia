@@ -140,6 +140,7 @@ export default withMermaid(
               { text: '0050 – ask_user uses the full form subset', link: '/adr/0050-ask-user-full-form-subset' },
               { text: '0051 – Repeated groups and conditional fields', link: '/adr/0051-repeated-groups-conditional-fields' },
               { text: '0052 – Conversation scratchpad', link: '/adr/0052-conversation-scratchpad' },
+              { text: '0053 – Allowlisted CLI runner', link: '/adr/0053-allowlisted-cli-runner' },
             ],
           },
         ],

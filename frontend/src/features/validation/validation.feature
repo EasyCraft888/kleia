@@ -154,3 +154,10 @@ Feature: Validation dialog
     Given a pending deletion of 12 files named "report-{n}.txt"
     Then the dialog is titled "Delete 12 files"
     And each of the 12 files is listed, checked, to be deleted
+
+  @E13-1
+  Scenario: a program the assistant wants to run is shown exactly as it will run
+    Given a pending run of 'gh issue create --title "Fix; rm -rf ~"' in "/Users/me/work" that writes
+    Then the command line reads 'gh issue create --title "Fix; rm -rf ~"'
+    And the folder reads "/Users/me/work"
+    And the effect reads "Creates or changes something"

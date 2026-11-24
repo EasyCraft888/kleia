@@ -545,4 +545,28 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       }
     })
   })
+
+  Scenario('a program the assistant wants to run is shown exactly as it will run', ({ Given, Then, And }) => {
+    Given('a pending run of {string} in {string} that writes', (_ctx, command: string, folder: string) => {
+      show([
+        approval({
+          tool: 'gh.write',
+          view: 'command',
+          args: { args: ['issue', 'create', '--title', 'Fix; rm -rf ~'] },
+          chain: ['agent:agent'],
+          details: { command, folder, effect: 'write' },
+        }),
+      ])
+    })
+    Then('the command line reads {string}', (_ctx, command: string) => {
+      const section = screen.getByRole('region', { name: sourceText('validation.command.title') })
+      expect(within(section).getByText(command)).toBeInTheDocument()
+    })
+    And('the folder reads {string}', (_ctx, folder: string) => {
+      expect(screen.getByText(sourceText('validation.command.folder')).nextElementSibling).toHaveTextContent(folder)
+    })
+    And('the effect reads {string}', (_ctx, effect: string) => {
+      expect(screen.getByText(sourceText('validation.command.effect')).nextElementSibling).toHaveTextContent(effect)
+    })
+  })
 })

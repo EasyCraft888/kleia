@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/domain/policy"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -140,7 +141,7 @@ func (e *execution) prepare(ctx context.Context) (res *Result) {
 		if errors.Is(err, ErrInvalidArgs) {
 			status = StatusInvalidArgs
 		}
-		return &Result{Status: status, Note: err.Error()}
+		return &Result{Status: status, Note: err.Error(), Error: coded(err)}
 	}
 	e.details = prepared.Details
 	if len(bytes.TrimSpace(prepared.Args)) == 0 {
@@ -399,5 +400,14 @@ func cancelled(ctx context.Context) (Result, error) {
 // issue turns an error of the call into a result returned to the model: it is
 // not an execution error of the Command.
 func issue(status Status, err error) (Result, error) {
-	return Result{Status: status, Note: err.Error()}, nil
+	return Result{Status: status, Note: err.Error(), Error: coded(err)}, nil
+}
+
+// coded is the coded error in err's chain, if any: what the interface shows
+// of a failed call.
+func coded(err error) *errcode.Error {
+	if c, ok := errcode.As(err); ok {
+		return c
+	}
+	return nil
 }

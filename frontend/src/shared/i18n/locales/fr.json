@@ -244,6 +244,16 @@
       "unreadable": "L’enregistrement est illisible : rien n’a été enregistré, ou son son est endommagé.",
       "too_long": "La dictée dure plus que la limite de {{limit}} minutes par enregistrement.",
       "too_long_one": "La dictée dure plus que la limite de {{limit}} minute par enregistrement."
+    },
+    "cli": {
+      "binary_missing": "{{binary}} n’est pas installé sur cet ordinateur. Installez-le, puis réessayez.",
+      "process_failed": "{{binary}} est installé mais n’a pas pu démarrer.",
+      "unknown_command": "{{command}} n’est pas une commande que Kleia peut lancer.",
+      "forbidden_command": "Kleia ne lance jamais {{command}}.",
+      "flag_not_allowed": "L’option {{flag}} n’est pas autorisée pour cette commande.",
+      "flag_value": "La valeur de l’option {{flag}} manque ou n’est pas autorisée.",
+      "too_many_arguments": "Trop d’arguments : cette commande en prend au plus {{max}}.",
+      "wrong_effect": "{{command}} relève d’un autre outil : {{tool}}."
     }
   },
   "shell": {
@@ -556,7 +566,19 @@
     "bcc": "Cci",
     "recipientsHint": "Séparez les adresses par une virgule ou un point-virgule.",
     "noRecipient": "L'email n'a aucun destinataire : ajoutez au moins une adresse.",
-    "replyTo": "En réponse à {{original}}"
+    "replyTo": "En réponse à {{original}}",
+    "command": {
+      "title": "Commande",
+      "folder": "Dossier",
+      "effect": "Effet",
+      "effects": {
+        "read": "Lecture seule",
+        "write": "Crée ou modifie quelque chose",
+        "destructive": "Supprime ou ferme quelque chose"
+      },
+      "method": "Méthode",
+      "path": "Chemin"
+    }
   },
   "notifications": {
     "title": "Notifications",
@@ -723,7 +745,11 @@
       "enabled": "Activé",
       "save": "Enregistrer",
       "cancel": "Annuler",
-      "version": "Version {{version}}"
+      "version": "Version {{version}}",
+      "privileged": "Ce module lance des programmes installés sur cet ordinateur, avec vos droits. Chaque appel est vérifié contre une liste autorisée ; regardez ce qu’il peut lancer avant de l’activer.",
+      "programMissing": "{{program}} n’est pas installé sur cet ordinateur : installez-le, puis revenez ici.",
+      "programInstalled": "{{program}} est installé.",
+      "programs": "Programmes que lance ce module"
     },
     "mcp": {
       "description": "Les serveurs MCP donnent plus d’outils à l’assistant. Leurs outils vous demandent votre accord à chaque appel tant que vous ne changez pas leur règle dans Permissions, et ce qu’ils renvoient contamine la conversation.",
@@ -986,7 +1012,9 @@
         "downloaded_file": "Fichiers téléchargés",
         "downloaded_fileHint": "Un fichier venu d’internet, lu ou fouillé par l’assistant.",
         "imported_skill": "Skills importés",
-        "imported_skillHint": "Un skill que vous avez importé plutôt que créé."
+        "imported_skillHint": "Un skill que vous avez importé plutôt que créé.",
+        "cli": "Programmes en ligne de commande",
+        "cliHint": "Ce qu’affiche un programme installé sur cet ordinateur, lancé par l’assistant."
       },
       "exceptions": "Outils qui ne contaminent jamais",
       "exceptionsHint": "Un nom d’outil ou un motif, comme dans les permissions : notion.* couvre tous les outils du serveur MCP notion.",

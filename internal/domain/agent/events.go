@@ -50,6 +50,10 @@ type ToolCallFinished struct {
 	// Data is the structured data of a successful result for its view
 	// (ADR 0011); never sent to the model.
 	Data json.RawMessage
+	// Error is the coded error of a failed call, when its tool gave one
+	// (command.Result.Error): the interface shows it instead of the
+	// generic failure.
+	Error *errcode.Error
 }
 
 // ToolsUnavailable signals that the model does not handle tool calls:

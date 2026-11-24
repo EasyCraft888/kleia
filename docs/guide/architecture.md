@@ -20,13 +20,13 @@ flowchart LR
 
   subgraph core["Core"]
     domain["internal/domain<br/>agent · conversation · policy · summary<br/>attachment"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · Incognito"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · Incognito<br/>ProcessRunner · BinaryLocator"]
     security["internal/command · internal/registry<br/>security core"]
   end
 
   subgraph impl["Implementations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docextract"]
-    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>providers (anthropic, openai)"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docextract · execrun"]
+    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (gh, pandoc…)<br/>providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
 
@@ -1467,6 +1467,50 @@ matter gives `name`, `description`, and optionally `version` and
   usage line. Incognito mode (E15) has no special case: a load is a tool
   call like any other.
 
+## CLI runner
+
+`internal/modules/cli` runs programs installed on the computer for the
+agent, through profiles ([ADR 0053](../adr/0053-allowlisted-cli-runner.md)).
+A `cli.Profile` names the binary, the variables of Kleia's environment it
+gets (nothing else), a timeout, an output cap, the subcommands allowed with
+their flags and their effect class (`read`, `write`, `destructive`), the
+subcommands forbidden, and an optional `Refine` hook for what the format
+cannot say. Each profile is a built-in module, disabled by default and
+flagged `Privileged` in its manifest; `Programs` lets the settings page say
+whether its binary is installed (`ProgramCatalog`, through the locator).
+
+Each effect class present in a profile is a tool: `<id>.read` (`ReadOnly`),
+`<id>.write` and `<id>.destructive` (`SideEffect`, `OnceOnly` for the
+latter), all `Untrusted` with the source `cli`. `cli.Defaults(profile)` makes
+a read automatic and the two others "to confirm", under the user's rules.
+The tool's arguments are `{args: [...], cwd?}`: an argv, never a command
+line.
+
+`Prepare` and `Run` both match the argv against the profile: the longest
+subcommand path, then every token a declared flag, its value or a positional
+argument; anything else is refused with a `cli.*` code
+(`cli.unknown_command`, `cli.forbidden_command`, `cli.flag_not_allowed`,
+`cli.flag_value`, `cli.too_many_arguments`, `cli.wrong_effect`) and
+`invalid_args`. The working folder and every path argument go through
+`fsguard` (write for an output) and reach the program absolute. `Prepare`
+gives the approval window the `command` view: `Details.command` is the
+command line as it will run (`cli.Display`, quoted for reading only),
+`folder` and `effect`.
+
+`Run` finds the binary through `ports.BinaryLocator` (`execrun.Locator`:
+`PATH`, then the package managers' folders, the path remembered once found;
+a missing one is `cli.binary_missing`) and runs it through
+`ports.ProcessRunner` (`execrun.Runner`): `exec` without a shell, the exact
+environment of the request, its own process group (a job object on
+Windows) killed on cancellation and at the end of the call, each output
+capped. The model reads `exit code: N`, then `stdout:` and `stderr:`, and
+a line when the output was cut; a non-zero exit is a successful call.
+
+A failed handler can wrap an `errcode.Error`: `command.Result.Error` keeps
+it, `agent.ToolCallFinished.Error` carries it, and the Wails tool event
+sends it instead of `tool.failed`, so the tool block shows "gh is not
+installed" rather than a generic failure.
+
 ## Feature-based frontend
 
 `frontend/src` is split into `app/` (shell and composition), `features/<name>/`
@@ -1673,7 +1717,7 @@ reads ([ADR 0011](../adr/0011-structured-tool-results.md)).
 | `internal/command`, `internal/registry` | security core: Command and tool registry |
 | `internal/ports` | port interfaces |
 | `internal/adapters` | Wails, SQLite, keyring, YAML, Wasm, MCP… |
-| `internal/modules` | modules (tasks, notes, files, emails…) and LLM providers |
+| `internal/modules` | modules (tasks, notes, files, emails, CLI profiles…) and LLM providers |
 | `internal/plugins` | catalogue, installation, signing, lifecycle |
 | `pkg/sdk`, `sdk-ts` | public SDKs for plugin authors |
 | `frontend` | React interface |

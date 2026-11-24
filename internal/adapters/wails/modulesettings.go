@@ -31,6 +31,23 @@ type ModuleView struct {
 	AccountKinds map[string]AccountKindView `json:"accountKinds,omitempty"`
 	// Accounts are the module's accounts, sorted by id.
 	Accounts []AccountView `json:"accounts,omitempty"`
+	// Privileged: the module runs programs installed on the computer
+	// (ADR 0053).
+	Privileged bool `json:"privileged,omitempty"`
+	// Programs are the programs it runs, and whether each is installed.
+	Programs []ProgramView `json:"programs,omitempty"`
+}
+
+// ProgramView is a program a module runs.
+type ProgramView struct {
+	Name      string `json:"name"`
+	Installed bool   `json:"installed"`
+}
+
+// ProgramCatalog is a ModuleCatalog that can tell whether the programs of
+// its modules are installed (ADR 0053).
+type ProgramCatalog interface {
+	ProgramInstalled(name string) bool
 }
 
 // ModuleCatalog lists the built-in modules.
@@ -77,6 +94,18 @@ func (s *SettingsService) kindAvailable(moduleID string) func(kind string) bool 
 	return c.KindAvailable(moduleID)
 }
 
+func (s *SettingsService) programViews(names []string) []ProgramView {
+	c, ok := s.modules.(ProgramCatalog)
+	if !ok || len(names) == 0 {
+		return nil
+	}
+	out := make([]ProgramView, 0, len(names))
+	for _, n := range names {
+		out = append(out, ProgramView{Name: n, Installed: c.ProgramInstalled(n)})
+	}
+	return out
+}
+
 func (s *SettingsService) tester(moduleID string) module.AccountTester {
 	c, ok := s.modules.(TesterCatalog)
 	if !ok {
@@ -112,6 +141,8 @@ func (s *SettingsService) Modules(ctx context.Context) []ModuleView {
 		if st.Error != nil {
 			v.Error = payload(st.Error)
 		}
+		v.Privileged = man.Privileged
+		v.Programs = s.programViews(man.Programs)
 		v.AccountKinds = accountKindViews(man, s.kindAvailable(man.ID))
 		v.Accounts = s.accountViews(ctx, man, st, settings.Modules[man.ID].Accounts)
 		for _, p := range schemaform.Secrets(man.ConfigSchema) {
