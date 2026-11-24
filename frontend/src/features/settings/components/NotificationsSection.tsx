@@ -3,7 +3,7 @@ import { Label } from '@/shared/ui/label'
 import { Switch } from '@/shared/ui/switch'
 import type { NotificationsView } from '../api/settings'
 
-const SOURCES = ['validation', 'budget'] as const
+const SOURCES = ['validation', 'budget', 'schedules'] as const
 
 export interface NotificationsSectionProps {
   notifications: NotificationsView

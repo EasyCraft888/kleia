@@ -1,0 +1,66 @@
+# Schedules
+
+A schedule makes Kleia remind you of something at a given time, once or on
+a repeating rhythm. When a reminder comes due, Kleia sends a notification;
+the notification never shows your text, only that a reminder is due. Click
+it to open the schedules panel on that reminder.
+
+## The schedules panel
+
+Click **Schedules** in the sidebar, next to **Tasks**, to open your
+schedules in the side panel. It shows one list:
+
+- first the **Missed** reminders and the **Delivered** ones, the oldest
+  first;
+- then the upcoming ones, the soonest first.
+
+Each line shows its text, its date and time, and the actions its state
+allows:
+
+- an upcoming schedule can be cancelled with **Cancel**;
+- a missed one can be run now with **Run**, put aside with **Dismiss**, or
+  cancelled with **Cancel**;
+- a delivered reminder stays in the list, with its text, until you click
+  **Dismiss**.
+
+What you do in the panel applies at once, without the assistant and without
+confirmation: there is no undo. A schedule the assistant created from a
+conversation carries the tag **Agent** and a link, **Open conversation**.
+
+## Adding a reminder
+
+At the top of the panel, type what to remind you of, then choose:
+
+- **Once**: pick a date and a time. The time is your computer's local time.
+  A time already past is refused, and so is a time your clocks skip when
+  they move forward for daylight saving time.
+- **Repeat**: type a cron expression of exactly five fields, in your
+  computer's local time: minute, hour, day of the month, month, day of the
+  week. For example, `0 9 * * 1` reminds you every Monday at 09:00, and
+  `*/30 9-17 * * 1-5` every half hour from 09:00 to 17:30 on weekdays.
+  Shortcuts such as `@daily` and time zone prefixes are refused.
+
+Then click **Add the reminder**. The panel only creates reminders: a
+scheduled task for the assistant is created from a conversation, by asking
+the assistant.
+
+## Missed schedules
+
+Kleia delivers a reminder only while it is running. A reminder that came
+due while Kleia was closed, or while your computer was asleep for more than
+a minute, is **Missed**: it is not delivered late on its own, and Kleia
+tells you once that schedules were missed. From the panel:
+
+- **Run** delivers it now; a repeating one then waits for its next time;
+- **Dismiss** puts it aside: a one-time reminder is deleted, a repeating one
+  waits for its next time.
+
+## Notifications
+
+Reminders are notifications from the source **Schedules**. In the settings,
+under notifications, turning off **Schedules** silences your reminders:
+they are no longer shown at all, neither in the notification centre nor as
+system notifications.
+
+A permission granted for this session also applies to scheduled tasks in
+that conversation, until you quit Kleia.

@@ -415,6 +415,15 @@ const (
 	ScheduleTimeNonexistent Code = "schedule.time_nonexistent"
 	// ScheduleTextEmpty: the text of a schedule is empty or only spaces.
 	ScheduleTextEmpty Code = "schedule.text_empty"
+	// ScheduleTimeInvalid: the time of a one-shot schedule is not a local
+	// date and time (empty, or not YYYY-MM-DDTHH:MM[:SS]).
+	ScheduleTimeInvalid Code = "schedule.time_invalid"
+	// ScheduleState: the schedule {id} is not in a state that allows the
+	// action (already run, dismissed, cancelled, unknown, or upcoming).
+	ScheduleState Code = "schedule.state"
+	// ScheduleJobPending: the schedule {id} still has a job waiting or
+	// running; it cannot be run again yet.
+	ScheduleJobPending Code = "schedule.job_pending"
 )
 
 // Catalogue returns every code, sorted.
@@ -457,7 +466,8 @@ func Catalogue() []Code {
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 		LockPassphraseTooShort, LockPassphraseWrong, LockFactorWrong, LockFactorUnavailable,
 		LockLocked, LockNotEnrolled, LockBackoff, LockNotEnabled, LockAlreadyEnabled,
-		ScheduleCronInvalid, ScheduleTimePast, ScheduleTimeNonexistent, ScheduleTextEmpty,
+		ScheduleCronInvalid, ScheduleTimePast, ScheduleTimeNonexistent, ScheduleTextEmpty, ScheduleTimeInvalid,
+		ScheduleState, ScheduleJobPending,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

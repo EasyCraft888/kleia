@@ -45,6 +45,10 @@ L'incognito arrête l'enregistrement, pas les vérifications :
 - les écritures en mémoire fonctionnent comme d'habitude : enregistrer un fait
   est une action explicite que vous approuvez, et ce qui est enregistré le
   reste ;
+- les rappels que vous planifiez sont conservés et délivrés comme d'habitude :
+  en créer un est une action explicite, comme enregistrer un fait (une tâche
+  planifiée pour l'assistante ne peut pas être créée dans une conversation
+  incognito) ;
 - les coûts sont toujours comptabilisés, donc votre budget mensuel continue de
   fonctionner, mais sans la conversation à laquelle ils appartiennent : ils
   apparaissent sur une ligne anonyme « Navigation privée » ;

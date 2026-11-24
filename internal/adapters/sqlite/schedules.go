@@ -54,8 +54,8 @@ var (
 
 // OpenSchedules opens (or creates) the schedules database.
 func OpenSchedules(ctx context.Context, path string) (*Schedules, error) {
-	// Dispatch reads, then writes, while the worker writes on another
-	// connection: its transaction takes the write lock at once.
+	// Dispatch and Dismiss read, then write, while the worker writes on
+	// another connection: their transactions take the write lock at once.
 	db, err := openWith(ctx, path, scheduleMigrations, url.Values{"_txlock": {"immediate"}})
 	if err != nil {
 		return nil, err
@@ -163,7 +163,7 @@ FROM schedules WHERE id = ?`, string(id))
 	if err != nil {
 		return err
 	}
-	if sc.Cancelled || sc.Phase != ports.SchedulePending || !sc.NextDue.Equal(due) {
+	if sc.Cancelled || sc.Phase == ports.ScheduleFired || !sc.NextDue.Equal(due) {
 		return ports.ErrScheduleState
 	}
 	if sc.Cron != "" && !next.After(due) {
@@ -190,13 +190,14 @@ VALUES (?, ?, ?, ?, 'queued', ?) ON CONFLICT DO NOTHING`,
 }
 
 // consume applies the schedules ADR to a dispatched occurrence: a cron
-// moves to next, a one-shot reminder is fired, a one-shot agent_turn is
-// deleted.
+// is pending at next (a missed one included), a one-shot reminder is
+// fired, a one-shot agent_turn is deleted.
 func consume(ctx context.Context, tx *sql.Tx, sc ports.Schedule, next time.Time) error {
 	var err error
 	switch {
 	case sc.Cron != "":
-		_, err = tx.ExecContext(ctx, `UPDATE schedules SET next_due = ? WHERE id = ?`, nanos(next), string(sc.ID))
+		_, err = tx.ExecContext(ctx, `UPDATE schedules SET next_due = ?, phase = 'pending' WHERE id = ?`,
+			nanos(next), string(sc.ID))
 	case sc.Kind == ports.ScheduleAgentTurn:
 		_, err = tx.ExecContext(ctx, `DELETE FROM schedules WHERE id = ?`, string(sc.ID))
 	default:
@@ -204,6 +205,66 @@ func consume(ctx context.Context, tx *sql.Tx, sc ports.Schedule, next time.Time)
 	}
 	if err != nil {
 		return fmt.Errorf("sqlite: dispatch: consume: %w", err)
+	}
+	return nil
+}
+
+// List implements ports.ScheduleStore.
+func (s *Schedules) List(ctx context.Context) ([]ports.Schedule, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, conversation, text, cron, next_due, phase, cancelled
+FROM schedules WHERE cancelled = 0 ORDER BY next_due, id`)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: list schedules: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []ports.Schedule
+	for rows.Next() {
+		sc, err := scanSchedule(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, sc)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("sqlite: list schedules: %w", err)
+	}
+	return out, nil
+}
+
+// Dismiss implements ports.ScheduleStore: a missed cron moves to next, any
+// other missed or fired schedule is deleted.
+func (s *Schedules) Dismiss(ctx context.Context, id ports.ScheduleID, next time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("sqlite: dismiss: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	row := tx.QueryRowContext(ctx, `SELECT id, kind, conversation, text, cron, next_due, phase, cancelled
+FROM schedules WHERE id = ?`, string(id))
+	sc, err := scanSchedule(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ports.ErrScheduleNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if sc.Cancelled || sc.Phase == ports.SchedulePending {
+		return ports.ErrScheduleState
+	}
+	if sc.Cron != "" && sc.Phase == ports.ScheduleMissed {
+		if !next.After(sc.NextDue) {
+			return fmt.Errorf("sqlite: dismiss: the next occurrence of %s is not after its due time", id)
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE schedules SET next_due = ?, phase = 'pending' WHERE id = ?`,
+			nanos(next), string(id))
+	} else {
+		_, err = tx.ExecContext(ctx, `DELETE FROM schedules WHERE id = ?`, string(id))
+	}
+	if err != nil {
+		return fmt.Errorf("sqlite: dismiss: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("sqlite: dismiss: %w", err)
 	}
 	return nil
 }

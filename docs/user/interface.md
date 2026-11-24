@@ -4,8 +4,8 @@ Kleia's window has three columns.
 
 - **The sidebar**, on the left: the notification bell, the button to start a
   new conversation, the search field, your conversations, the modules
-  (Tasks, Notes, Emails, Files, Web search), your plugins, and at the bottom
-  Costs, Settings and Help.
+  (Tasks, Schedules, Notes, Emails, Files, Web search), your plugins, and at
+  the bottom Costs, Settings and Help.
 - **The conversation**, in the centre: what you write to the assistant and
   its answers.
 - **The side panel**, on the right: the module (for example your

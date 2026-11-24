@@ -80,6 +80,14 @@ export function formatDate(date: Date, locale: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date)
 }
 
+/**
+ * "Nov 20, 2026, 09:00" / "20 nov. 2026, 09:00": a date and its time in the
+ * order and with the separator of the locale, 24-hour clock.
+ */
+export function formatDateTime(date: Date, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' }).format(date)
+}
+
 /** A length in seconds as a clock: "3:05", "1:02:09". */
 export function formatDuration(seconds: number): string {
   const total = Math.max(0, Math.round(seconds))

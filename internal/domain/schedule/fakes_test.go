@@ -18,6 +18,7 @@ type memStore struct {
 	jobs      []ports.Job
 	putErr    error
 	dueErr    error
+	listErr   error
 }
 
 func newMemStore() *memStore {
@@ -86,7 +87,7 @@ func (m *memStore) Dispatch(_ context.Context, id ports.ScheduleID, due, next ti
 	if !ok {
 		return ports.ErrScheduleNotFound
 	}
-	if s.Phase != ports.SchedulePending || s.Cancelled || !s.NextDue.Equal(due) {
+	if s.Phase == ports.ScheduleFired || s.Cancelled || !s.NextDue.Equal(due) {
 		return ports.ErrScheduleState
 	}
 	for _, j := range m.jobs {
@@ -100,7 +101,7 @@ func (m *memStore) Dispatch(_ context.Context, id ports.ScheduleID, due, next ti
 	})
 	switch {
 	case s.Cron != "":
-		s.NextDue = next
+		s.NextDue, s.Phase = next, ports.SchedulePending
 		m.schedules[id] = s
 	case s.Kind == ports.ScheduleAgentTurn:
 		delete(m.schedules, id)
@@ -108,6 +109,41 @@ func (m *memStore) Dispatch(_ context.Context, id ports.ScheduleID, due, next ti
 		s.Phase = ports.ScheduleFired
 		m.schedules[id] = s
 	}
+	return nil
+}
+
+func (m *memStore) List(context.Context) ([]ports.Schedule, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.listErr != nil {
+		return nil, m.listErr
+	}
+	var out []ports.Schedule
+	for _, s := range m.schedules {
+		if !s.Cancelled {
+			out = append(out, s)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].NextDue.Before(out[j].NextDue) })
+	return out, nil
+}
+
+func (m *memStore) Dismiss(_ context.Context, id ports.ScheduleID, next time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.schedules[id]
+	if !ok {
+		return ports.ErrScheduleNotFound
+	}
+	if s.Cancelled || s.Phase == ports.SchedulePending {
+		return ports.ErrScheduleState
+	}
+	if s.Cron != "" && s.Phase == ports.ScheduleMissed {
+		s.NextDue, s.Phase = next, ports.SchedulePending
+		m.schedules[id] = s
+		return nil
+	}
+	delete(m.schedules, id)
 	return nil
 }
 

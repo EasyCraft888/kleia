@@ -37,6 +37,9 @@ Incognito stops the recording, not the checks:
   usual: Kleia still asks you before an action that needs your approval;
 - memory writes still work as usual: saving a fact is an explicit action you
   approve, and what is saved stays saved;
+- reminders you schedule are kept and delivered as usual: creating one is an
+  explicit action, like saving a fact (a scheduled task for the assistant
+  cannot be created in an incognito conversation);
 - costs are still counted, so your monthly budget keeps working, but without
   the conversation they belong to: they appear as an anonymous “incognito”
   line;

@@ -30,6 +30,7 @@ import {
   Notifications,
   type NotificationEntry,
 } from "@/features/notifications";
+import { SchedulesPanel, type ScheduleRequest } from "@/features/schedules";
 import { SettingsView, useLanguagePreference } from "@/features/settings";
 import {
   SkillsSection,
@@ -107,6 +108,10 @@ export function App() {
   const [noteRequest, setNoteRequest] = useState<NoteRequest | undefined>(
     undefined,
   );
+  // The schedule a reminder notification names, marked on arrival (E22-2).
+  const [scheduleRequest, setScheduleRequest] = useState<
+    ScheduleRequest | undefined
+  >(undefined);
   const report = (error: unknown) => {
     logger.error("conversations:", error);
   };
@@ -119,6 +124,14 @@ export function App() {
         setScreen("settings");
       } else if (entry.view === "costs") {
         show({ kind: "costs" });
+      } else if (entry.view === "schedules") {
+        const id = entry.params?.["schedule"];
+        setScheduleRequest((prev) =>
+          id === undefined || id === ""
+            ? undefined
+            : { id, seq: (prev?.seq ?? 0) + 1 },
+        );
+        show({ kind: "module", id: "schedules" });
       }
     },
     [setActiveId, show],
@@ -187,6 +200,9 @@ export function App() {
       }
       setNoteRequest(undefined);
     }
+    if (next.kind === "module" && next.id === "schedules") {
+      setScheduleRequest(undefined);
+    }
     show(next);
   };
 
@@ -231,6 +247,14 @@ export function App() {
             }) ??
               (view.id === "tasks" ? (
                 <TasksPanel />
+              ) : view.id === "schedules" ? (
+                <SchedulesPanel
+                  request={scheduleRequest}
+                  onOpenConversation={setActiveId}
+                  onOpenGuide={() => {
+                    open({ kind: "help", target: "schedules" });
+                  }}
+                />
               ) : view.id === "notes" ? (
                 <NotesPanel
                   request={noteRequest}

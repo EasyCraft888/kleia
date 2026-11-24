@@ -101,13 +101,22 @@ type ScheduleStore interface {
 	// MarkMissed moves a pending, not cancelled schedule whose next due time
 	// is due to missed; otherwise ErrScheduleState.
 	MarkMissed(ctx context.Context, id ScheduleID, due time.Time) error
-	// Dispatch consumes the occurrence due of a pending schedule and
-	// inserts its job (not before due), in one transaction: a one-shot
-	// reminder becomes fired, a one-shot agent_turn is deleted, a cron
-	// schedule's next due time becomes next. ErrJobPending when the schedule
-	// already has a queued or running job (nothing changes), ErrScheduleState
-	// when the stored next due time is not due or the schedule is not pending.
+	// Dispatch consumes the occurrence due of a pending or missed schedule
+	// (a missed one when the user runs it) and inserts its job (not before
+	// due), in one transaction: a one-shot reminder becomes fired, a one-shot
+	// agent_turn is deleted, a cron schedule becomes pending at next.
+	// ErrJobPending when the schedule already has a queued or running job
+	// (nothing changes), ErrScheduleState when the stored next due time is
+	// not due, the schedule is fired or cancelled.
 	Dispatch(ctx context.Context, id ScheduleID, due, next time.Time) error
+	// List returns the schedules not cancelled, whatever their phase, by
+	// next due time then id.
+	List(ctx context.Context) ([]Schedule, error)
+	// Dismiss puts aside a missed or fired schedule: a missed one-shot and
+	// a fired reminder are deleted, a missed cron becomes pending at next.
+	// ErrScheduleState when the schedule is pending or cancelled,
+	// ErrScheduleNotFound when unknown.
+	Dismiss(ctx context.Context, id ScheduleID, next time.Time) error
 }
 
 // JobStore keeps the jobs.

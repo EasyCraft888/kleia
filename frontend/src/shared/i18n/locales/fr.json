@@ -204,6 +204,9 @@
       "cron_invalid": "Cette expression cron n’est pas valide : utilisez cinq champs, par exemple 0 9 * * 1.",
       "time_past": "Cette heure est déjà passée.",
       "time_nonexistent": "Cette heure locale n’existe pas : l’horloge la saute.",
+      "time_invalid": "Indiquez une date et une heure.",
+      "state": "Cette planification a changé entre-temps : la liste est de nouveau à jour.",
+      "job_pending": "Cette planification est encore en cours d’exécution : réessayez une fois qu’elle est terminée.",
       "text_empty": "Écrivez l’objet de la planification : le texte est vide."
     }
   },
@@ -231,6 +234,7 @@
     "emptyPanel": "Rien à afficher pour l'instant.",
     "module": {
       "tasks": "Tâches",
+      "schedules": "Planifications",
       "notes": "Notes",
       "emails": "Emails",
       "files": "Fichiers",
@@ -651,7 +655,8 @@
       "sources": "Sources",
       "source": {
         "validation": "Validations",
-        "budget": "Alertes de budget"
+        "budget": "Alertes de budget",
+        "schedules": "Planifications (les désactiver rend vos rappels silencieux)"
       }
     },
     "budget": {
@@ -1028,6 +1033,34 @@
     "noneOpen": "Aucune tâche à faire.",
     "loading": "Chargement des tâches…",
     "deleted": "Tâche supprimée"
+  },
+  "schedules": {
+    "list": "Planifications",
+    "loading": "Chargement des planifications…",
+    "none": "Aucune planification pour l’instant.",
+    "agent": "Agent",
+    "phase": {
+      "missed": "Manquée",
+      "fired": "Délivrée"
+    },
+    "next": "prochaine : {{when}}",
+    "run": "Lancer",
+    "dismiss": "Écarter",
+    "cancel": "Annuler",
+    "openConversation": "Ouvrir la conversation",
+    "form": {
+      "text": "Rappel",
+      "textPlaceholder": "Me rappeler de…",
+      "mode": "Quand",
+      "once": "Une fois",
+      "repeat": "Répéter",
+      "at": "Date et heure",
+      "cron": "Expression cron",
+      "cronPlaceholder": "0 9 * * 1",
+      "cronHint": "Cinq champs en heure locale : minute, heure, jour, mois, jour de la semaine. 0 9 * * 1 signifie chaque lundi à 09:00.",
+      "guide": "Lire le guide",
+      "add": "Ajouter le rappel"
+    }
   },
   "notes": {
     "list": "Notes",

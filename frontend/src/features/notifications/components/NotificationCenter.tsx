@@ -1,5 +1,5 @@
 import { Bell, CircleDollarSign, ListChecks, Puzzle, ShieldCheck } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
 import { formatListDate } from '@/shared/lib/format'
@@ -19,6 +19,9 @@ const ICONS: Record<Kind, ReactNode> = {
 }
 
 const ACCENT: ReadonlySet<Kind> = new Set(['validation', 'plugin'])
+
+/** Views that move the focus onto the opened entry's target themselves. */
+const FOCUSING_VIEWS: ReadonlySet<string> = new Set(['schedules'])
 
 export interface NotificationCenterProps {
   entries: readonly NotificationEntry[]
@@ -74,6 +77,10 @@ export function NotificationCenter({
 }: NotificationCenterProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  // Opening an entry of a view that focuses its own target (the schedules
+  // panel focuses the line) keeps the focus there; any other entry gives it
+  // back to the bell, as closing the centre does.
+  const leaving = useRef(false)
   const [filter, setFilter] = useState<'all' | 'validations'>('all')
   const shown = filter === 'all' ? entries : entries.filter((e) => kindOf(e) === 'validation')
   const bellLabel =
@@ -91,7 +98,17 @@ export function NotificationCenter({
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[420px] bg-card" aria-label={t('notifications.title')}>
+      <PopoverContent
+        align="start"
+        className="w-[420px] bg-card"
+        aria-label={t('notifications.title')}
+        onCloseAutoFocus={(e) => {
+          if (leaving.current) {
+            leaving.current = false
+            e.preventDefault()
+          }
+        }}
+      >
         <div className="flex items-center gap-2 px-4 pt-3.5 pb-2">
           <h2 className="mr-auto text-[16px] font-semibold">{t('notifications.title')}</h2>
           <Button size="sm" variant="link" onClick={onMarkAllRead}>
@@ -121,6 +138,7 @@ export function NotificationCenter({
               entry={entry}
               now={now}
               onOpen={() => {
+                leaving.current = FOCUSING_VIEWS.has(entry.view ?? '')
                 setOpen(false)
                 onOpen(entry)
               }}

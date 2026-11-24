@@ -48,12 +48,14 @@ type Services struct {
 	WebSearch     *WebSearchService
 	Files         *FilesService
 	Tasks         *TasksService
-	Notes         *NotesService
-	MCP           *MCPService
-	Knowledge     *KnowledgeService
-	Skills        *SkillsService
-	Incognito     *IncognitoService
-	Plugins       *PluginService
+	// Schedules is the schedules screen (E22-2).
+	Schedules *SchedulesService
+	Notes     *NotesService
+	MCP       *MCPService
+	Knowledge *KnowledgeService
+	Skills    *SkillsService
+	Incognito *IncognitoService
+	Plugins   *PluginService
 	// Speech offers the speech model of the local transcription (E17-13).
 	Speech *SpeechModelService
 	// Dictation transcribes what the composer recorded (E17-14).
@@ -89,6 +91,7 @@ func (s Services) Bound() []application.Service {
 	list = appendGated(list, s.WebSearch, gate)
 	list = appendGated(list, s.Files, gate)
 	list = appendGated(list, s.Tasks, gate)
+	list = appendGated(list, s.Schedules, gate)
 	list = appendGated(list, s.Notes, gate)
 	list = appendGated(list, s.MCP, gate)
 	list = appendGated(list, s.Knowledge, gate)

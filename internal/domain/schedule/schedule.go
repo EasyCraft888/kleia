@@ -58,6 +58,10 @@ type Deps struct {
 	Clock Clock
 	// NewID makes schedule ids: 12 random bytes in hex when nil.
 	NewID func() ports.ScheduleID
+	// Changed is called once after each committed write of a schedule
+	// (create, cancel, dismiss, run, missed, dispatched), outside the
+	// transaction: the screen reloads. Nil does nothing.
+	Changed func()
 }
 
 // Draft is a schedule to create: a one-shot time (At) or a cron, not both.
@@ -92,6 +96,9 @@ func New(d Deps) (*Service, error) {
 	if d.NewID == nil {
 		d.NewID = newID
 	}
+	if d.Changed == nil {
+		d.Changed = func() {}
+	}
 	return &Service{
 		d:          d,
 		wakeCron:   make(chan struct{}, 1),
@@ -119,6 +126,7 @@ func (s *Service) Create(ctx context.Context, d Draft) (ports.ScheduleID, error)
 	if err := s.d.Schedules.Put(ctx, sc); err != nil {
 		return "", fmt.Errorf("schedule: create: %w", err)
 	}
+	s.d.Changed()
 	poke(s.wakeCron)
 	return sc.ID, nil
 }
@@ -187,8 +195,83 @@ func (s *Service) Cancel(ctx context.Context, id ports.ScheduleID) error {
 	if err := s.d.Schedules.Cancel(ctx, id); err != nil {
 		return fmt.Errorf("schedule: cancel: %w", err)
 	}
+	s.d.Changed()
 	poke(s.wakeCron)
 	return nil
+}
+
+// List returns the schedules not cancelled: pending, missed and fired.
+func (s *Service) List(ctx context.Context) ([]ports.Schedule, error) {
+	list, err := s.d.Schedules.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("schedule: list: %w", err)
+	}
+	return list, nil
+}
+
+// Dismiss puts aside a missed or fired schedule: a missed cron goes back
+// to pending at its next future occurrence, any other one is deleted.
+// A pending, cancelled or unknown one is ports.ErrScheduleState or
+// ports.ErrScheduleNotFound.
+func (s *Service) Dismiss(ctx context.Context, id ports.ScheduleID) error {
+	sc, err := s.find(ctx, id)
+	if err != nil {
+		return fmt.Errorf("schedule: dismiss: %w", err)
+	}
+	var next time.Time
+	if sc.Cron != "" && sc.Phase == ports.ScheduleMissed {
+		if next, err = s.cronNext(sc.Cron, s.d.Clock.Now()); err != nil {
+			return fmt.Errorf("schedule: dismiss: %w", err)
+		}
+	}
+	if err := s.d.Schedules.Dismiss(ctx, id, next); err != nil {
+		return fmt.Errorf("schedule: dismiss: %w", err)
+	}
+	s.d.Changed()
+	poke(s.wakeCron)
+	return nil
+}
+
+// Run inserts the job of a missed schedule at once, with no grace: a
+// one-shot reminder becomes fired, a one-shot agent_turn is deleted, a
+// cron goes back to pending at its next future occurrence. Anything but a
+// missed schedule is ports.ErrScheduleState; a schedule whose previous
+// job is still queued or running is ports.ErrJobPending.
+func (s *Service) Run(ctx context.Context, id ports.ScheduleID) error {
+	sc, err := s.find(ctx, id)
+	if err != nil {
+		return fmt.Errorf("schedule: run: %w", err)
+	}
+	if sc.Phase != ports.ScheduleMissed {
+		return fmt.Errorf("schedule: run: %w", ports.ErrScheduleState)
+	}
+	var next time.Time
+	if sc.Cron != "" {
+		if next, err = s.cronNext(sc.Cron, s.d.Clock.Now()); err != nil {
+			return fmt.Errorf("schedule: run: %w", err)
+		}
+	}
+	if err := s.d.Schedules.Dispatch(ctx, id, sc.NextDue, next); err != nil {
+		return fmt.Errorf("schedule: run: %w", err)
+	}
+	s.d.Changed()
+	poke(s.wakeWorker)
+	poke(s.wakeCron)
+	return nil
+}
+
+// find reads a schedule not cancelled; any other is ErrScheduleNotFound.
+func (s *Service) find(ctx context.Context, id ports.ScheduleID) (ports.Schedule, error) {
+	list, err := s.d.Schedules.List(ctx)
+	if err != nil {
+		return ports.Schedule{}, fmt.Errorf("list: %w", err)
+	}
+	for _, sc := range list {
+		if sc.ID == id {
+			return sc, nil
+		}
+	}
+	return ports.Schedule{}, ports.ErrScheduleNotFound
 }
 
 // poke wakes a loop without blocking; one pending wake is enough.

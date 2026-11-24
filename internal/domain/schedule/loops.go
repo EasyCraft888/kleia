@@ -130,6 +130,7 @@ func (s *Service) markMissed(ctx context.Context, sc ports.Schedule) bool {
 		}
 		return false
 	}
+	s.d.Changed()
 	return true
 }
 
@@ -161,6 +162,7 @@ func (s *Service) dispatch(ctx context.Context, sc ports.Schedule) (time.Time, o
 	err := s.d.Schedules.Dispatch(ctx, sc.ID, sc.NextDue, next)
 	switch {
 	case err == nil:
+		s.d.Changed()
 		return next, dispatchedJob
 	case errors.Is(err, ports.ErrJobPending), errors.Is(err, ports.ErrScheduleState),
 		errors.Is(err, ports.ErrScheduleNotFound):

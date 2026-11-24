@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -187,8 +188,86 @@ func TestScheduleCancelAndMissed(t *testing.T) {
 	if sc, _ := scheduleRow(t, s, "m"); sc.Phase != ports.ScheduleMissed {
 		t.Errorf("phase %s, want missed", sc.Phase)
 	}
-	if err := s.Dispatch(ctx, "m", scheduleT0, time.Time{}); !errors.Is(err, ports.ErrScheduleState) {
+	// A missed one-shot is run once: fired, then never again.
+	if err := s.Dispatch(ctx, "m", scheduleT0, time.Time{}); err != nil {
 		t.Errorf("missed dispatch: %v", err)
+	}
+	if sc, _ := scheduleRow(t, s, "m"); sc.Phase != ports.ScheduleFired {
+		t.Errorf("phase %s, want fired", sc.Phase)
+	}
+	if err := s.Dispatch(ctx, "m", scheduleT0, time.Time{}); !errors.Is(err, ports.ErrScheduleState) {
+		t.Errorf("fired dispatch: %v", err)
+	}
+}
+
+// List shows every phase but the cancelled; Dismiss deletes a missed
+// one-shot and a fired reminder, moves a missed cron to next, and refuses
+// a pending or cancelled one.
+func TestListAndDismiss(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openSchedules(t)
+	next := scheduleT0.Add(24 * time.Hour)
+	putSchedule(t, s, ports.Schedule{ID: "p", Kind: ports.ScheduleReminder, NextDue: scheduleT0.Add(time.Hour)})
+	putSchedule(t, s, ports.Schedule{ID: "m", Kind: ports.ScheduleReminder, NextDue: scheduleT0,
+		Phase: ports.ScheduleMissed})
+	putSchedule(t, s, ports.Schedule{ID: "f", Kind: ports.ScheduleReminder, NextDue: scheduleT0.Add(-time.Hour),
+		Phase: ports.ScheduleFired})
+	putSchedule(t, s, ports.Schedule{ID: "c", Kind: ports.ScheduleReminder, Cron: "0 9 * * *", NextDue: scheduleT0,
+		Phase: ports.ScheduleMissed})
+	putSchedule(t, s, ports.Schedule{ID: "x", Kind: ports.ScheduleReminder, NextDue: scheduleT0,
+		Phase: ports.ScheduleMissed, Cancelled: true})
+	list, err := s.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []ports.ScheduleID
+	for _, sc := range list {
+		ids = append(ids, sc.ID)
+	}
+	if want := []ports.ScheduleID{"f", "c", "m", "p"}; !slices.Equal(ids, want) {
+		t.Fatalf("listed %v, want %v", ids, want)
+	}
+	for _, id := range []ports.ScheduleID{"p", "x"} {
+		if err := s.Dismiss(ctx, id, next); !errors.Is(err, ports.ErrScheduleState) {
+			t.Errorf("dismiss %s: %v, want ErrScheduleState", id, err)
+		}
+	}
+	if err := s.Dismiss(ctx, "nope", next); !errors.Is(err, ports.ErrScheduleNotFound) {
+		t.Errorf("dismiss unknown: %v", err)
+	}
+	if err := s.Dismiss(ctx, "c", scheduleT0); err == nil {
+		t.Error("a cron dismissed to a next not after its due time")
+	}
+	for _, id := range []ports.ScheduleID{"m", "f", "c"} {
+		if err := s.Dismiss(ctx, id, next); err != nil {
+			t.Fatalf("dismiss %s: %v", id, err)
+		}
+	}
+	for _, id := range []ports.ScheduleID{"m", "f"} {
+		if _, ok := scheduleRow(t, s, id); ok {
+			t.Errorf("%s is still stored", id)
+		}
+	}
+	if sc, _ := scheduleRow(t, s, "c"); sc.Phase != ports.SchedulePending || !sc.NextDue.Equal(next) {
+		t.Errorf("cron %+v, want pending at %v", sc, next)
+	}
+}
+
+// Run on a missed cron: one job, the schedule pending at next.
+func TestDispatchOnAMissedCron(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openSchedules(t)
+	next := scheduleT0.Add(24 * time.Hour)
+	putSchedule(t, s, ports.Schedule{ID: "c", Kind: ports.ScheduleReminder, Cron: "0 9 * * *", NextDue: scheduleT0,
+		Phase: ports.ScheduleMissed})
+	if err := s.Dispatch(ctx, "c", scheduleT0, next); err != nil {
+		t.Fatal(err)
+	}
+	if sc, _ := scheduleRow(t, s, "c"); sc.Phase != ports.SchedulePending || !sc.NextDue.Equal(next) {
+		t.Errorf("cron %+v, want pending at %v", sc, next)
+	}
+	if n := jobCount(t, s); n != 1 {
+		t.Errorf("%d jobs, want 1", n)
 	}
 }
 

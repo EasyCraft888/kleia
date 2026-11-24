@@ -204,6 +204,9 @@
       "cron_invalid": "This cron expression is not valid: use five fields, such as 0 9 * * 1.",
       "time_past": "This time is already past.",
       "time_nonexistent": "This local time does not exist: the clocks skip it.",
+      "time_invalid": "Enter a date and time.",
+      "state": "This schedule has changed meanwhile: the list is up to date again.",
+      "job_pending": "This schedule is still being carried out: try again once it is done.",
       "text_empty": "Write what the schedule is about: the text is empty."
     }
   },
@@ -231,6 +234,7 @@
     "emptyPanel": "Nothing to show yet.",
     "module": {
       "tasks": "Tasks",
+      "schedules": "Schedules",
       "notes": "Notes",
       "emails": "Emails",
       "files": "Files",
@@ -651,7 +655,8 @@
       "sources": "Sources",
       "source": {
         "validation": "Validations",
-        "budget": "Budget alerts"
+        "budget": "Budget alerts",
+        "schedules": "Schedules (turning this off silences your reminders)"
       }
     },
     "budget": {
@@ -1028,6 +1033,34 @@
     "noneOpen": "No open tasks.",
     "loading": "Loading the tasks…",
     "deleted": "Task deleted"
+  },
+  "schedules": {
+    "list": "Schedules",
+    "loading": "Loading the schedules…",
+    "none": "No schedule yet.",
+    "agent": "Agent",
+    "phase": {
+      "missed": "Missed",
+      "fired": "Delivered"
+    },
+    "next": "next: {{when}}",
+    "run": "Run",
+    "dismiss": "Dismiss",
+    "cancel": "Cancel",
+    "openConversation": "Open conversation",
+    "form": {
+      "text": "Reminder",
+      "textPlaceholder": "Remind me to…",
+      "mode": "When",
+      "once": "Once",
+      "repeat": "Repeat",
+      "at": "Date and time",
+      "cron": "Cron expression",
+      "cronPlaceholder": "0 9 * * 1",
+      "cronHint": "Five fields in local time: minute, hour, day, month, weekday. 0 9 * * 1 is every Monday at 09:00.",
+      "guide": "Read the guide",
+      "add": "Add the reminder"
+    }
   },
   "notes": {
     "list": "Notes",

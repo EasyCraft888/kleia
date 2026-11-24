@@ -187,7 +187,8 @@ func run() error {
 	// delivers them. Their Stop is deferred last, next to Start, so it runs
 	// first: both loops and the jobs in flight end before the database, the
 	// journal and everything else deferred here close.
-	scheduleStore, schedules, err := newSchedules(ctx, dirs, feed)
+	scheduleStore, schedules, err := newSchedules(ctx, dirs, feed,
+		func() { desktop.Emit(wails.SchedulesChangedEvent) })
 	if err != nil {
 		return err
 	}
@@ -404,6 +405,8 @@ func run() error {
 		Files: wails.NewFilesService(filesDeps),
 		// The tasks view: direct actions of the user on the task file.
 		Tasks: wails.NewTasksService(tasks),
+		// The screen reads and sends times in the machine's zone (D2, D18).
+		Schedules: wails.NewSchedulesService(schedules, time.Local),
 		// The notes view: direct actions of the user on the notes folder.
 		Notes: wails.NewNotesService(noteStore, notesChanged),
 		// The MCP servers section: a change starts or stops the server at once.

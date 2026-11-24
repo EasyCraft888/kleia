@@ -31,12 +31,17 @@ func cronNext(expr string, from time.Time) (time.Time, error) {
 
 // newSchedules opens schedules.db and builds the schedules service over
 // it; the caller starts the loops, and stops them before closing the store.
-func newSchedules(ctx context.Context, dirs appdirs.Dirs, notifier ports.Notifier) (*sqlite.Schedules, *schedule.Service, error) {
+// changed is called after each committed write of a schedule.
+func newSchedules(
+	ctx context.Context, dirs appdirs.Dirs, notifier ports.Notifier, changed func(),
+) (*sqlite.Schedules, *schedule.Service, error) {
 	store, err := sqlite.OpenSchedules(ctx, dirs.Schedules)
 	if err != nil {
 		return nil, nil, fmt.Errorf("schedules: %w", err)
 	}
-	svc, err := schedule.New(schedule.Deps{Schedules: store, Jobs: store, Notifier: notifier, Next: cronNext})
+	svc, err := schedule.New(schedule.Deps{
+		Schedules: store, Jobs: store, Notifier: notifier, Next: cronNext, Changed: changed,
+	})
 	if err != nil {
 		_ = store.Close()
 		return nil, nil, fmt.Errorf("schedules: %w", err)

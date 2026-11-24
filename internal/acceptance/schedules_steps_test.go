@@ -346,6 +346,7 @@ func sameNote(got ports.Notification, want ports.Notification) error {
 
 func initSchedules(sc *godog.ScenarioContext) {
 	var w *schedulesWorld
+	initSchedulesScreen(sc, func() *schedulesWorld { return w })
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		var err error
 		w, err = newSchedulesWorld()
@@ -488,7 +489,7 @@ func initSchedules(sc *godog.ScenarioContext) {
 			Target: ports.NotificationTarget{View: "schedules"},
 		})
 	})
-	step(sc, `^the schedule "([^"]+)" has exactly one job, (succeeded|failed)$`, func(text, state string) error {
+	step(sc, `^the schedule "([^"]+)" has exactly one job, (queued|succeeded|failed)$`, func(text, state string) error {
 		id, err := w.id(text)
 		if err != nil {
 			return err

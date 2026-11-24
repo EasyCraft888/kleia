@@ -21,3 +21,7 @@ func PendingConnections(s *SettingsService) int {
 	defer s.connections.mu.Unlock()
 	return len(s.connections.pending)
 }
+
+// SchedulesError is the code a refused call of the schedules screen gets
+// (tests only).
+var SchedulesError = schedulesError

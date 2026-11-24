@@ -44,8 +44,8 @@ epic.
   without notifying: a cancelled schedule's job never runs. A `running` job
   is left alone; neither loop cancels a running turn.
 - Its transactions begin `IMMEDIATE` (`_txlock=immediate`): `Dispatch`
-  reads, then writes, while the worker writes on another connection of the
-  pool. A deferred transaction that turns from a read into a write gets
+  (and `Dismiss`, E22-2) read, then write, while the worker writes on
+  another connection of the pool. A deferred transaction that turns from a read into a write gets
   `SQLITE_BUSY` at once instead of waiting on `busy_timeout`; an immediate
   one takes the write lock at `BEGIN` and waits (E22-1).
 

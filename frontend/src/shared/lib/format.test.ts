@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { formatAmount, formatBytes, formatCompact, formatDuration, formatListDate, formatSeconds } from './format'
+import {
+  formatAmount,
+  formatBytes,
+  formatCompact,
+  formatDateTime,
+  formatDuration,
+  formatListDate,
+  formatSeconds,
+} from './format'
 
 const now = new Date(2026, 10, 21, 15, 0) // Saturday 21 Nov 2026
 
@@ -47,5 +55,12 @@ describe('formatDuration', () => {
     expect(formatDuration(65.4)).toBe('1:05')
     expect(formatDuration(3729)).toBe('1:02:09')
     expect(formatDuration(-3)).toBe('0:00')
+  })
+})
+
+describe('formatDateTime', () => {
+  it('writes a date and its time in the order of the locale', () => {
+    expect(formatDateTime(new Date(2026, 10, 20, 9, 0), 'en')).toBe('Nov 20, 2026, 09:00')
+    expect(formatDateTime(new Date(2026, 10, 20, 21, 5), 'fr')).toBe('20 nov. 2026, 21:05')
   })
 })
