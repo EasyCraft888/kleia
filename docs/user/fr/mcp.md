@@ -24,8 +24,8 @@ prêts à ajouter :
 | Serveur | Type | Ce que vous faites |
 |---|---|---|
 | Notion, Linear, Atlassian (Jira, Confluence), monday.com, ClickUp, Miro, Canva, Calendly, Granola, Attio, Close, Intercom, Airtable, Stripe, PayPal | serveur distant | vous connecter avec votre compte |
-| Asana | serveur distant | vous connecter, avec une application à vous (voir [Votre propre client OAuth](#votre-propre-client-oauth)) |
-| GitHub | serveur distant | saisir un jeton d'accès personnel |
+| Asana, GitHub | serveur distant | vous connecter, avec une application à vous (voir [Votre propre client OAuth](#votre-propre-client-oauth)) |
+| GitHub (token) | serveur distant | saisir un jeton d'accès personnel |
 | n8n | serveur distant | saisir l'adresse de votre n8n, puis vous connecter (voir [n8n](#n8n)) |
 | n8n (token) | serveur distant | saisir l'adresse de votre n8n et son jeton d'accès MCP |
 | HubSpot | programme local | saisir un jeton d'accès d'application privée |
@@ -129,6 +129,12 @@ développeur du serveur, déclarez l'URI de redirection
 `http://127.0.0.1:53134`, et saisissez l'**Identifiant client** et le
 **Secret client** de l'application dans le formulaire. Le secret est saisi
 masqué et enregistré dans le trousseau.
+
+Pour GitHub : dans **Settings → Developer settings → OAuth Apps → New OAuth
+App**, donnez un nom et une page d'accueil quelconques, indiquez
+`http://127.0.0.1:53134` comme **Authorization callback URL**, puis générez
+un secret client. Vous préférez saisir un jeton d'accès personnel ? Utilisez
+**GitHub (token)**.
 
 ## État et outils
 

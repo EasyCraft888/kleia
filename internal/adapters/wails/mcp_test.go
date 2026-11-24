@@ -167,7 +167,7 @@ func TestMCPPresets(t *testing.T) {
 		return noRuntime(name)
 	}))
 	ctx := context.Background()
-	if err := svc.AddPreset(ctx, "github", map[string]string{"Authorization": " ghp_1 "}); err != nil {
+	if err := svc.AddPreset(ctx, "github_token", map[string]string{"Authorization": " ghp_1 "}); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.AddPreset(ctx, "linear", nil); err != nil {
@@ -176,7 +176,7 @@ func TestMCPPresets(t *testing.T) {
 	if err := svc.AddPreset(ctx, "asana", map[string]string{"clientId": " app-1 ", "clientSecret": "shh"}); err != nil {
 		t.Fatal(err)
 	}
-	if secrets["mcp/github/header/authorization"] != "Bearer ghp_1" || secrets["mcp/asana/oauth/clientsecret"] != "shh" {
+	if secrets["mcp/github_token/header/authorization"] != "Bearer ghp_1" || secrets["mcp/asana/oauth/clientsecret"] != "shh" {
 		t.Errorf("keychain %v", secrets)
 	}
 	servers := store.Current().MCPServers
@@ -188,8 +188,11 @@ func TestMCPPresets(t *testing.T) {
 	for _, p := range svc.Presets() {
 		got[p.ID] = p
 	}
-	if !got["github"].Added || got["notion"].Added || !got["github"].Remote || got["github"].RuntimeMissing || got["github"].OAuth {
-		t.Errorf("github %+v, notion %+v", got["github"], got["notion"])
+	if gh := got["github_token"]; !gh.Added || got["notion"].Added || !gh.Remote || gh.RuntimeMissing || gh.OAuth {
+		t.Errorf("github_token %+v, notion %+v", gh, got["notion"])
+	}
+	if gh := got["github"]; gh.Added || !gh.OAuth || !gh.NeedsClient || len(gh.Inputs) != 2 {
+		t.Errorf("github %+v", gh)
 	}
 	if got["notion_local"].RuntimeMissing || !got["time"].RuntimeMissing || got["time"].Runtime != "uvx" {
 		t.Errorf("runtimes: notion %+v, time %+v", got["notion_local"], got["time"])
@@ -210,7 +213,7 @@ func TestMCPPresets(t *testing.T) {
 	if code(svc.AddPreset(ctx, "notion_local", nil)) != errcode.MCPMissingSecret {
 		t.Error("a preset without its token is refused")
 	}
-	if code(svc.AddPreset(ctx, "github", map[string]string{"Authorization": "x"})) != errcode.MCPDuplicateServer {
+	if code(svc.AddPreset(ctx, "github_token", map[string]string{"Authorization": "x"})) != errcode.MCPDuplicateServer {
 		t.Error("a preset added twice is refused")
 	}
 	if code(svc.AddPreset(ctx, "nope", nil)) != errcode.MCPUnknownPreset {

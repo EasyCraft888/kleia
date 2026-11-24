@@ -91,6 +91,7 @@ const MCP_SERVERS: Record<string, Brand> = {
   intercom: 'intercom',
   paypal: 'paypal',
   github: 'github',
+  github_token: 'github',
   n8n: 'n8n',
   n8n_token: 'n8n',
   linear: 'linear',

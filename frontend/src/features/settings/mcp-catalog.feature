@@ -11,14 +11,14 @@ Feature: Catalog of MCP servers in the settings
     Given the catalog:
       | id           | name           | transport | runtime | runtime missing | added | input              |
       | notion_local | Notion (local) | stdio     | npx     | no              | no    | NOTION_TOKEN       |
-      | github       | GitHub         | http      |         | no              | yes   | Authorization      |
+      | github_token | GitHub (token) | http      |         | no              | yes   | Authorization      |
       | time         | Time           | stdio     | uvx     | yes             | no    |                    |
       | n8n_token    | n8n (token)    | http      |         | no              | no    | url, Authorization |
 
   Scenario: the catalog shows what each server needs
     When I open the section "MCP servers"
-    Then the suggested server "GitHub" shows "Remote" and "Added"
-    And the button "Add GitHub" is disabled
+    Then the suggested server "GitHub (token)" shows "Remote" and "Added"
+    And the button "Add GitHub (token)" is disabled
     And the suggested server "Time" shows "Needs uv: “uvx” was not found."
 
   Scenario: add a suggested server with its token

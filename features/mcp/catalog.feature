@@ -17,9 +17,9 @@ Feature: Catalog of MCP servers
 
   Scenario: the bearer prefix of a remote preset is added once
     Given the MCP settings
-    When the user adds the preset "github" with "Authorization" set to "ghp_1"
-    Then the keychain holds "Bearer ghp_1" under the reference "mcp/github/header/authorization"
-    And the server "github" is started with the header "Authorization" set to "Bearer ghp_1"
+    When the user adds the preset "github_token" with "Authorization" set to "ghp_1"
+    Then the keychain holds "Bearer ghp_1" under the reference "mcp/github_token/header/authorization"
+    And the server "github_token" is started with the header "Authorization" set to "Bearer ghp_1"
 
   Scenario: the catalog tells which presets are added and which runtime is missing
     Given the MCP settings
@@ -31,6 +31,7 @@ Feature: Catalog of MCP servers
       | notion_local | no    | no              |
       | time         | no    | yes             |
       | github       | no    | no              |
+      | github_token | no    | no              |
       | n8n          | no    | no              |
       | n8n_token    | no    | no              |
 
@@ -61,6 +62,17 @@ Feature: Catalog of MCP servers
     Then the settings hold the OAuth server "asana" at "https://mcp.asana.com/v2/mcp" with the client "app-1"
     And the settings file holds no "shh"
     And the keychain holds "shh" under the reference "mcp/asana/oauth/clientsecret"
+
+  @E8-11
+  Scenario: GitHub signs in with the user's own OAuth app
+    GitHub lets no client register itself: the user creates an OAuth app on
+    GitHub, with Kleia's redirect URI, and types its ID and secret.
+    Given the MCP settings
+    When the user adds the preset "github" with the client "Iv1.app" and the secret "gh_shh"
+    Then the settings hold the OAuth server "github" at "https://api.githubcopilot.com/mcp/" with the client "Iv1.app"
+    And the server "github" waits for a sign-in
+    And the settings file holds no "gh_shh"
+    And the keychain holds "gh_shh" under the reference "mcp/github/oauth/clientsecret"
 
   @E32-3 @network
   Scenario: every OAuth preset still signs in the way Kleia expects
