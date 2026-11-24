@@ -293,4 +293,66 @@ describeFeature(feature, ({ Background, Scenario }) => {
       })
     })
   })
+
+  Scenario('add a guest to a repeated group', ({ Given, When, And, Then }) => {
+    Given(
+      'the question instead asks {string} with a group {string} of {string}',
+      (_ctx, message: string, title: string, field: string) => {
+        replace(message, {
+          type: 'object',
+          properties: {
+            guests: {
+              type: 'array',
+              title,
+              items: { type: 'object', properties: { name: { type: 'string', title: field } } },
+            },
+          },
+        })
+      },
+    )
+    When('the conversation is open', open)
+    And(
+      'I add an item to {string} and type {string} in its {string}, then click {string}',
+      async (_ctx, group: string, text: string, field: string, button: string) => {
+        const box = within(card()).getByRole('group', { name: group })
+        await userEvent.click(within(box).getByRole('button', { name: 'Add' }))
+        const item = within(box).getByRole('region', { name: 'Item 1' })
+        await userEvent.type(within(item).getByRole('textbox', { name: field }), text)
+        await userEvent.click(within(card()).getByRole('button', { name: button }))
+      },
+    )
+    Then('the question is answered "accept" with {"guests": [{"name": "Ann"}]}', async () => {
+      await waitFor(() => {
+        expect(backend.state.answers).toEqual([['q2', 'accept', { guests: [{ name: 'Ann' }] }]])
+      })
+    })
+  })
+
+  Scenario('a field appears when its condition holds', ({ Given, When, Then }) => {
+    Given(
+      'the question instead asks {string} with a switch {string} that reveals {string}',
+      (_ctx, message: string, toggle: string, field: string) => {
+        replace(message, {
+          type: 'object',
+          properties: { parking: { type: 'boolean', title: toggle } },
+          allOf: [
+            {
+              if: { properties: { parking: { const: true } }, required: ['parking'] },
+              then: { properties: { plate: { type: 'string', title: field } }, required: ['plate'] },
+            },
+          ],
+        })
+      },
+    )
+    When('the conversation is open', open)
+    Then('there is no field {string}', (_ctx, field: string) => {
+      expect(within(card()).queryByRole('textbox', { name: field })).toBeNull()
+    })
+    When('I turn on {string}', async (_ctx, toggle: string) => {
+      await userEvent.click(within(card()).getByRole('switch', { name: toggle }))
+    })
+    Then('the field {string} is shown', async (_ctx, field: string) => {
+      expect(await within(card()).findByRole('textbox', { name: field })).toBeVisible()
+    })
+  })
 })

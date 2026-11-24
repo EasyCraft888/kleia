@@ -129,3 +129,76 @@ Feature: Ask-user tool
     When the user asks the assistant "Book a room"
     Then the call to "core.ask_user" ends "invalid_args" without any question shown
     And the model is told the schema is refused, naming "keyword=order"
+
+  Scenario: a repeated group collects several guests
+    Given the model asks the user "Who is coming?" with the schema:
+      """
+      {"type": "object", "required": ["guests"], "properties": {
+        "guests": {"type": "array", "minItems": 1, "maxItems": 5, "items": {
+          "type": "object", "required": ["name"],
+          "properties": {"name": {"type": "string"}, "email": {"type": "string", "format": "email"}}}}}}
+      """
+    When the user asks the assistant "Book a dinner"
+    And the question is pending in the interface
+    And the user answers {"guests": [{"name": "Ann"}, {"name": "Bob", "email": "bob@example.com"}, {"name": "Cy"}]}
+    Then the model receives the tool result {"action":"accept","content":{"guests":[{"name":"Ann"},{"name":"Bob","email":"bob@example.com"},{"name":"Cy"}]}}
+
+  Scenario: an item of a group missing a required field is refused
+    Given the model asks the user "Who is coming?" with the schema:
+      """
+      {"type": "object", "properties": {
+        "guests": {"type": "array", "items": {
+          "type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}}}}}
+      """
+    When the user asks the assistant "Book a dinner"
+    And the question is pending in the interface
+    Then the answer {"guests": [{"name": "Ann"}, {}]} is refused with the error code "question.invalid_answer"
+    And the question is still pending
+
+  Scenario: a conditional field is required only when its condition holds
+    Given the model asks the user "Parking?" with the schema:
+      """
+      {"type": "object", "required": ["parking"], "properties": {"parking": {"type": "boolean"}},
+       "allOf": [{"if": {"properties": {"parking": {"const": true}}, "required": ["parking"]},
+                  "then": {"properties": {"plate": {"type": "string"}}, "required": ["plate"]}}]}
+      """
+    When the user asks the assistant "Book a room"
+    And the question is pending in the interface
+    Then the answer {"parking": true} is refused with the error code "question.invalid_answer"
+    And the user answers {"parking": true, "plate": "AB-123"}
+    And the model receives the tool result {"action":"accept","content":{"parking":true,"plate":"AB-123"}}
+
+  Scenario: a condition is not needed when it does not hold
+    Given the model asks the user "Parking?" with the schema:
+      """
+      {"type": "object", "required": ["parking"], "properties": {"parking": {"type": "boolean"}},
+       "allOf": [{"if": {"properties": {"parking": {"const": true}}, "required": ["parking"]},
+                  "then": {"properties": {"plate": {"type": "string"}}, "required": ["plate"]}}]}
+      """
+    When the user asks the assistant "Book a room"
+    And the question is pending in the interface
+    And the user answers {"parking": false}
+    Then the model receives the tool result {"action":"accept","content":{"parking":false}}
+
+  Scenario: a condition with an else is refused before anything is shown
+    Given the model asks the user "Parking?" with the schema:
+      """
+      {"type": "object", "properties": {"parking": {"type": "boolean"}},
+       "allOf": [{"if": {"properties": {"parking": {"const": true}}, "required": ["parking"]},
+                  "then": {"properties": {"plate": {"type": "string"}}},
+                  "else": {"properties": {"why": {"type": "string"}}}}]}
+      """
+    When the user asks the assistant "Book a room"
+    Then the call to "core.ask_user" ends "invalid_args" without any question shown
+    And the model is told the schema is refused, naming "keyword=else"
+
+  Scenario: a secret inside a group is refused before anything is shown
+    Given the model asks the user "Accounts?" with the schema:
+      """
+      {"type": "object", "properties": {
+        "accounts": {"type": "array", "items": {"type": "object", "properties": {
+          "login": {"type": "string"}, "password": {"type": "string", "format": "password"}}}}}}
+      """
+    When the user asks the assistant "Set up my accounts"
+    Then the call to "core.ask_user" ends "invalid_args" without any question shown
+    And the model is told the schema is refused, naming "a secret cannot be asked for"

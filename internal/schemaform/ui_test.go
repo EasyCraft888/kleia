@@ -75,3 +75,33 @@ func TestCheckUIRefuses(t *testing.T) {
 		t.Error("unreadable schema accepted")
 	}
 }
+
+func TestCheckUIOnGroupsAndBranches(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","properties":{
+	  "p":{"type":"boolean"},
+	  "g":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"diet":{"enum":["a","b"]}}}}},
+	  "allOf":[{"if":{"properties":{"p":{"const":true}},"required":["p"]},"then":{"properties":{"why":{"type":"string"}}}}]}`)
+	ok := []string{
+		`{"order": ["p", "why", "g"], "fields": {"why": {"widget": "textarea"}}}`,
+		`{"fields": {"g": {"items": {"order": ["diet"], "fields": {"diet": {"widget": "radio"}}}}}}`,
+		`{"fields": {"g": {}}}`,
+	}
+	for _, ui := range ok {
+		if err := schemaform.CheckUI(schema, json.RawMessage(ui)); err != nil {
+			t.Errorf("%s: %v", ui, err)
+		}
+	}
+	bad := map[string][2]string{
+		`{"fields": {"g": {"widget": "textarea"}}}`:                               {"/ui/fields/g", "widget"},
+		`{"fields": {"g": {"items": []}}}`:                                        {"/ui/fields/g/items", "hint"},
+		`{"fields": {"g": {"items": {"fields": {"nope": {}}}}}}`:                  {"/ui/fields/g/items/fields/nope", "field"},
+		`{"fields": {"g": {"items": {"fields": {"name": {"widget": "radio"}}}}}}`: {"/ui/fields/g/items/fields/name", "widget"},
+	}
+	for ui, want := range bad {
+		err := schemaform.CheckUI(schema, json.RawMessage(ui))
+		coded, ok := errcode.As(err)
+		if !ok || coded.Params["path"] != want[0] || coded.Params["keyword"] != want[1] {
+			t.Errorf("%s: %v, want %s %s", ui, err, want[0], want[1])
+		}
+	}
+}

@@ -63,3 +63,16 @@ Feature: Questions from the agent
     When the conversation is open
     And I pick the radio button "B" and click "Send"
     Then the question is answered "accept" with {"room": "B"}
+
+  Scenario: add a guest to a repeated group
+    Given the question instead asks "Who is coming?" with a group "Guests" of "Name"
+    When the conversation is open
+    And I add an item to "Guests" and type "Ann" in its "Name", then click "Send"
+    Then the question is answered "accept" with {"guests": [{"name": "Ann"}]}
+
+  Scenario: a field appears when its condition holds
+    Given the question instead asks "Parking?" with a switch "Parking" that reveals "Plate"
+    When the conversation is open
+    Then there is no field "Plate"
+    When I turn on "Parking"
+    Then the field "Plate" is shown

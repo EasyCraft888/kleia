@@ -5,7 +5,14 @@ import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { pointer, type SchemaFormContext } from './context'
 import { keywordMessage, toErrorSchema, translateErrors, type FieldError } from './errors'
-import { ErrorListTemplate, FieldErrorTemplate, FieldTemplate, ObjectFieldTemplate } from './templates'
+import {
+  ArrayFieldItemTemplate,
+  ArrayFieldTemplate,
+  ErrorListTemplate,
+  FieldErrorTemplate,
+  FieldTemplate,
+  ObjectFieldTemplate,
+} from './templates'
 import { validator } from './validator'
 import { widgets } from './widgets'
 
@@ -14,6 +21,8 @@ const templates = {
   FieldTemplate,
   FieldErrorTemplate,
   ObjectFieldTemplate,
+  ArrayFieldTemplate,
+  ArrayFieldItemTemplate,
   ErrorListTemplate,
   ButtonTemplates: { ...generateTemplates().ButtonTemplates, SubmitButton: () => null },
 }
@@ -50,20 +59,36 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** The fields of an object, the ones its conditions add included (ADR 0051). */
+function fieldsOf(schema: unknown): Record<string, unknown> {
+  if (!isRecord(schema)) {
+    return {}
+  }
+  const out: Record<string, unknown> = isRecord(schema['properties']) ? { ...schema['properties'] } : {}
+  for (const branch of Array.isArray(schema['allOf']) ? (schema['allOf'] as unknown[]) : []) {
+    const then = isRecord(branch) ? branch['then'] : undefined
+    if (isRecord(then) && isRecord(then['properties'])) {
+      Object.assign(out, then['properties'])
+    }
+  }
+  return out
+}
+
 /**
  * Default presentation from the schema: checkboxes for arrays of enum values,
- * tags for other arrays, secrets masked.
+ * tags for other arrays, repeated groups item by item, secrets masked.
  */
 function defaultUi(schema: unknown, ui: unknown): UiSchema {
   const out: Record<string, unknown> = isRecord(ui) ? { ...ui } : {}
-  const props = isRecord(schema) && isRecord(schema['properties']) ? schema['properties'] : {}
-  for (const [name, field] of Object.entries(props)) {
+  for (const [name, field] of Object.entries(fieldsOf(schema))) {
     if (!isRecord(field)) {
       continue
     }
     const own: Record<string, unknown> = isRecord(out[name]) ? { ...out[name] } : {}
-    if (field['type'] === 'array' && own['ui:widget'] === undefined) {
-      const items = isRecord(field['items']) ? field['items'] : {}
+    const items = isRecord(field['items']) ? field['items'] : {}
+    if (field['type'] === 'array' && items['type'] === 'object') {
+      own['items'] = defaultUi(items, own['items'])
+    } else if (field['type'] === 'array' && own['ui:widget'] === undefined) {
       own['ui:widget'] = items['enum'] === undefined ? 'TagsWidget' : 'CheckboxesWidget'
     }
     if (

@@ -27,12 +27,14 @@ var uiWidgets = map[string]func(field map[string]any) bool{
 //
 //	{"order": ["b", "a"], "fields": {
 //	  "a": {"widget": "textarea", "placeholder": "…"},
-//	  "s": {"order": […], "fields": {…}}}}   // a section
+//	  "s": {"order": […], "fields": {…}},    // a section
+//	  "g": {"items": {"order": […], "fields": {…}}}}}  // a repeated group
 //
 // widget is one of textarea (free string), radio and select (enum),
 // checkboxes (array of enum values); placeholder fits a free string or a
-// number. Every name must be a field of the schema. An empty or null ui is
-// valid. The schema must already be within the subset (CheckSubset).
+// number. Every name must be a field of the schema, or a field one of its
+// conditions adds. An empty or null ui is valid. The schema must already be
+// within the subset (CheckSubset).
 func CheckUI(schema, ui json.RawMessage) error {
 	if len(ui) == 0 || string(ui) == "null" {
 		return nil
@@ -51,7 +53,7 @@ func checkObjectUI(schema, hints map[string]any, path string) error {
 	if err := strictKeys(hints, path, "order", "fields"); err != nil {
 		return err
 	}
-	props, _ := schema["properties"].(map[string]any)
+	props := fieldsOf(schema)
 	if order, set := hints["order"]; set {
 		list, ok := order.([]any)
 		if !ok {
@@ -90,9 +92,13 @@ func checkObjectUI(schema, hints map[string]any, path string) error {
 			return unsupported(at, "hint")
 		}
 		var err error
-		if field["type"] == "object" {
+		items, _ := field["items"].(map[string]any)
+		switch {
+		case field["type"] == "object":
 			err = checkObjectUI(field, hint, at)
-		} else {
+		case items != nil && items["type"] == "object":
+			err = checkGroupUI(items, hint, at)
+		default:
 			err = checkFieldUI(field, hint, at)
 		}
 		if err != nil {
@@ -100,6 +106,43 @@ func checkObjectUI(schema, hints map[string]any, path string) error {
 		}
 	}
 	return nil
+}
+
+// fieldsOf lists the fields of an object, the ones its conditions add
+// included (ADR 0051).
+func fieldsOf(schema map[string]any) map[string]any {
+	out := map[string]any{}
+	props, _ := schema["properties"].(map[string]any)
+	for name, f := range props {
+		out[name] = f
+	}
+	branches, _ := schema["allOf"].([]any)
+	for _, b := range branches {
+		branch, _ := b.(map[string]any)
+		then, _ := branch["then"].(map[string]any)
+		added, _ := then["properties"].(map[string]any)
+		for name, f := range added {
+			out[name] = f
+		}
+	}
+	return out
+}
+
+// checkGroupUI checks the hints of a repeated group: {"items": {"order",
+// "fields"}}, the hints of each item.
+func checkGroupUI(items, hint map[string]any, path string) error {
+	if err := strictKeys(hint, path, "items"); err != nil {
+		return err
+	}
+	each, set := hint["items"]
+	if !set {
+		return nil
+	}
+	h, ok := each.(map[string]any)
+	if !ok {
+		return unsupported(path+"/items", "hint")
+	}
+	return checkObjectUI(items, h, path+"/items")
 }
 
 func checkFieldUI(field, hint map[string]any, path string) error {

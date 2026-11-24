@@ -1156,6 +1156,11 @@
     "add": "Add…",
     "addItem": "Add {{value}}",
     "removeItem": "Remove {{value}}",
+    "group": {
+      "add": "Add",
+      "item": "Item {{n}}",
+      "remove": "Remove item {{n}}"
+    },
     "replace": "Replace",
     "secretStored": "Stored in the keychain",
     "secretLabel": "New value of {{label}}"

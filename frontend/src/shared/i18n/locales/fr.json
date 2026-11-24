@@ -1156,6 +1156,11 @@
     "add": "Ajouter…",
     "addItem": "Ajouter {{value}}",
     "removeItem": "Retirer {{value}}",
+    "group": {
+      "add": "Ajouter",
+      "item": "Élément {{n}}",
+      "remove": "Retirer l'élément {{n}}"
+    },
     "replace": "Remplacer",
     "secretStored": "Stocké dans le trousseau",
     "secretLabel": "Nouvelle valeur de {{label}}"

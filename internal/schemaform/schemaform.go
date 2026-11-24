@@ -41,9 +41,11 @@ func unsupported(path, keyword string) error {
 
 // CheckSubset refuses a schema outside the supported subset: an object of
 // primitive fields (string with the formats email, uri, date, date-time,
-// password; number; integer; boolean; enum), arrays of primitives, and one
-// level of nested objects (sections); constraints required, minimum,
-// maximum, minLength, maxLength, pattern, minItems, maxItems, default.
+// password; number; integer; boolean; enum), arrays of primitives, one level
+// of nested objects (sections), arrays of objects of primitive fields
+// (repeated groups, top level only) and conditional fields (ADR 0051);
+// constraints required, minimum, maximum, minLength, maxLength, pattern,
+// minItems, maxItems, default.
 func CheckSubset(raw json.RawMessage) error {
 	var root map[string]any
 	if err := json.Unmarshal(raw, &root); err != nil {
@@ -74,8 +76,17 @@ func keywords(s map[string]any, path string, allowed ...string) error {
 }
 
 func checkObject(s map[string]any, path string, depth int) error {
-	if err := keywords(s, path, "type", "properties", "required", "additionalProperties"); err != nil {
+	allowed := []string{"type", "properties", "required", "additionalProperties"}
+	if depth == 0 {
+		allowed = append(allowed, "allOf")
+	}
+	if err := keywords(s, path, allowed...); err != nil {
 		return err
+	}
+	if _, set := s["allOf"]; set {
+		if err := checkConditionals(s); err != nil {
+			return err
+		}
 	}
 	if ap, set := s["additionalProperties"]; set {
 		if _, isBool := ap.(bool); !isBool {
@@ -117,6 +128,9 @@ func checkField(s map[string]any, path string, depth int) error {
 			return unsupported(path, "items")
 		}
 		itemType, _ := items["type"].(string)
+		if itemType == "object" && depth == 0 {
+			return checkItemObject(items, path+"/items")
+		}
 		if !primitives[itemType] {
 			return unsupported(path+"/items", "type")
 		}
@@ -128,6 +142,179 @@ func checkField(s map[string]any, path string, depth int) error {
 	default:
 		return unsupported(path, "type")
 	}
+}
+
+// checkScalar accepts a primitive or enum field: the fields of a repeated
+// group and of a conditional branch.
+func checkScalar(s map[string]any, path string) error {
+	typ, _ := s["type"].(string)
+	switch {
+	case primitives[typ]:
+		return checkPrimitive(s, path, typ)
+	case typ == "" && s["enum"] != nil:
+		return keywords(s, path, "enum")
+	default:
+		return unsupported(path, "type")
+	}
+}
+
+func checkScalars(props map[string]any, path string) error {
+	names := make([]string, 0, len(props))
+	for name := range props {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		field, ok := props[name].(map[string]any)
+		if !ok {
+			return unsupported(path+"/"+name, "schema")
+		}
+		if err := checkScalar(field, path+"/"+name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkItemObject checks the item of a repeated group: an object of
+// primitive fields, no nesting.
+func checkItemObject(s map[string]any, path string) error {
+	if err := keywords(s, path, "type", "properties", "required", "additionalProperties"); err != nil {
+		return err
+	}
+	if ap, set := s["additionalProperties"]; set {
+		if _, isBool := ap.(bool); !isBool {
+			return unsupported(path, "additionalProperties")
+		}
+	}
+	props, _ := s["properties"].(map[string]any)
+	if len(props) == 0 {
+		return unsupported(path, "properties")
+	}
+	return checkScalars(props, path)
+}
+
+// checkConditionals checks the conditional fields of the root object, in
+// the one form the subset accepts:
+//
+//	"allOf": [{"if": {"properties": {"f": {"const": v}}, "required": ["f"]},
+//	           "then": {"properties": {…}, "required": […]}}]
+//
+// f is a top-level enum or boolean field and v one of its values; then adds
+// primitive fields and may make fields required. No else.
+func checkConditionals(root map[string]any) error {
+	if root["additionalProperties"] == false {
+		// Draft 2020-12: the fields of a branch would be "additional".
+		return unsupported("", "additionalProperties")
+	}
+	list, ok := root["allOf"].([]any)
+	if !ok || len(list) == 0 {
+		return unsupported("/allOf", "allOf")
+	}
+	props, _ := root["properties"].(map[string]any)
+	for i, entry := range list {
+		path := "/allOf/" + strconv.Itoa(i)
+		branch, ok := entry.(map[string]any)
+		if !ok {
+			return unsupported(path, "schema")
+		}
+		if err := strictly(branch, path, "if", "then"); err != nil {
+			return err
+		}
+		cond, _ := branch["if"].(map[string]any)
+		then, _ := branch["then"].(map[string]any)
+		if cond == nil || then == nil {
+			return unsupported(path, "if")
+		}
+		if err := checkCondition(cond, props, path+"/if"); err != nil {
+			return err
+		}
+		if err := checkBranch(then, props, path+"/then"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkCondition(cond, props map[string]any, path string) error {
+	if err := strictly(cond, path, "properties", "required"); err != nil {
+		return err
+	}
+	on, _ := cond["properties"].(map[string]any)
+	if len(on) != 1 {
+		return unsupported(path, "properties")
+	}
+	for name, v := range on {
+		test, _ := v.(map[string]any)
+		if err := strictly(test, path+"/properties/"+name, "const"); err != nil {
+			return err
+		}
+		value, set := test["const"]
+		field, _ := props[name].(map[string]any)
+		if !set || field == nil || !fits(field, value) {
+			return unsupported(path+"/properties/"+name, "const")
+		}
+		// Without "required", a missing field would satisfy the condition.
+		req, _ := cond["required"].([]any)
+		if len(req) != 1 || req[0] != name {
+			return unsupported(path, "required")
+		}
+	}
+	return nil
+}
+
+// fits says whether a condition value is one the field can take: one of its
+// enum values, or a boolean for a boolean field.
+func fits(field map[string]any, value any) bool {
+	if field["type"] == "boolean" {
+		_, ok := value.(bool)
+		return ok
+	}
+	values, _ := field["enum"].([]any)
+	for _, v := range values {
+		if v == value {
+			return true
+		}
+	}
+	return false
+}
+
+func checkBranch(then, props map[string]any, path string) error {
+	if err := strictly(then, path, "properties", "required"); err != nil {
+		return err
+	}
+	added, _ := then["properties"].(map[string]any)
+	for name := range added {
+		if _, exists := props[name]; exists {
+			return unsupported(path+"/properties/"+name, "properties")
+		}
+	}
+	if err := checkScalars(added, path+"/properties"); err != nil {
+		return err
+	}
+	if r, set := then["required"]; set {
+		req, ok := r.([]any)
+		if !ok {
+			return unsupported(path, "required")
+		}
+		for _, n := range req {
+			name, _ := n.(string)
+			_, top := props[name]
+			_, here := added[name]
+			if !top && !here {
+				return unsupported(path, "required")
+			}
+		}
+	}
+	return nil
+}
+
+// strictly refuses any keyword outside allowed, annotations included.
+func strictly(s map[string]any, path string, allowed ...string) error {
+	if s == nil {
+		return unsupported(path, "schema")
+	}
+	return strictKeys(s, path, allowed...)
 }
 
 func checkPrimitive(s map[string]any, path, typ string) error {
@@ -286,7 +473,7 @@ func fieldError(e *jsonschema.ValidationError) errcode.FieldError {
 }
 
 // Secrets lists the secret fields of a schema ("format": "password"), top
-// level and sections, as JSON pointers.
+// level, sections, repeated groups and conditional fields, as JSON pointers.
 func Secrets(raw json.RawMessage) []string {
 	var root map[string]any
 	if err := json.Unmarshal(raw, &root); err != nil {
@@ -303,6 +490,20 @@ func Secrets(raw json.RawMessage) []string {
 			}
 			if field["type"] == "object" {
 				walk(field, path+"/"+name)
+			}
+			if items, _ := field["items"].(map[string]any); items != nil {
+				if items["format"] == "password" {
+					out = append(out, path+"/"+name+"/items")
+				}
+				walk(items, path+"/"+name+"/items")
+			}
+		}
+		// The fields a condition adds (ADR 0051).
+		branches, _ := s["allOf"].([]any)
+		for _, b := range branches {
+			branch, _ := b.(map[string]any)
+			if then, _ := branch["then"].(map[string]any); then != nil {
+				walk(then, path)
 			}
 		}
 	}

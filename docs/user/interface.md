@@ -400,6 +400,11 @@ also choose how a field looks: a larger text area for a long answer, all the
 options shown at once instead of a list, an example in an empty field, or the
 order of the fields.
 
+Some forms repeat a group of fields, one per person or item: click **Add**
+for each new one, and the bin icon to remove one. Some fields only appear
+once an earlier answer calls for them, such as a car plate once you ask for
+parking.
+
 In a conversation with external content, a warning reminds you the question
 may come from that content: do not enter anything you would not share.
 

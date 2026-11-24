@@ -38,4 +38,10 @@ describe('toUiSchema', () => {
       trip: { 'ui:order': ['why', '*'], why: { 'ui:widget': 'TextareaWidget' } },
     })
   })
+
+  it('recurses into the items of a repeated group', () => {
+    expect(toUiSchema({ fields: { guests: { items: { fields: { notes: { widget: 'textarea' } } } } } })).toEqual({
+      guests: { items: { notes: { 'ui:widget': 'TextareaWidget' } } },
+    })
+  })
 })

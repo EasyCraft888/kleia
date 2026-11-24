@@ -4,7 +4,8 @@
  * uiSchema the form understands.
  *
  *   {"order": ["b"], "fields": {"a": {"widget": "textarea", "placeholder": "…"},
- *                               "s": {"order": […], "fields": {…}}}}
+ *                               "s": {"order": […], "fields": {…}},
+ *                               "g": {"items": {"order": […], "fields": {…}}}}}
  */
 
 const widgets: Record<string, string> = {
@@ -30,6 +31,10 @@ export function toUiSchema(ui: unknown): Record<string, unknown> {
   const fields = isRecord(ui['fields']) ? ui['fields'] : {}
   for (const [name, hint] of Object.entries(fields)) {
     if (!isRecord(hint)) {
+      continue
+    }
+    if ('items' in hint) {
+      out[name] = { items: toUiSchema(hint['items']) }
       continue
     }
     if ('fields' in hint || 'order' in hint) {

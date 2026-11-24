@@ -444,6 +444,12 @@ L'assistante peut aussi choisir l'apparence d'un champ : une zone de texte
 plus grande pour une réponse longue, toutes les options affichées d'un coup
 plutôt qu'une liste, un exemple dans un champ vide, ou l'ordre des champs.
 
+Certains formulaires répètent un groupe de champs, un par personne ou par
+élément : cliquez sur **Ajouter** pour chaque nouveau, et sur l'icône de
+corbeille pour en retirer un. Certains champs n'apparaissent que lorsqu'une
+réponse précédente les rend utiles, comme une plaque d'immatriculation une
+fois le parking demandé.
+
 Dans une conversation avec du contenu externe, un avertissement vous rappelle
 que la question peut venir de ce contenu : ne saisissez rien que vous ne
 partageriez pas.

@@ -14,7 +14,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0006](0006-embedded-user-documentation.md) | Embedded user documentation and Markdown rendering | Accepted (amended in part by 0040 and 0046) |
 | [0007](0007-test-strategy.md) | Test strategy and Gherkin scenarios | Accepted (language superseded by 0008) |
 | [0008](0008-english-repository-language.md) | English as the repository language | Accepted |
-| [0009](0009-generated-forms-json-schema.md) | Generated forms from JSON Schema | Accepted (amended in part by 0050) |
+| [0009](0009-generated-forms-json-schema.md) | Generated forms from JSON Schema | Accepted (amended in part by 0050, 0051) |
 | [0010](0010-i18n-library.md) | i18next for the interface translations | Accepted |
 | [0011](0011-structured-tool-results.md) | Structured tool results for views | Accepted |
 | [0012](0012-handler-raises-untrusted-mark.md) | A handler can raise the untrusted mark, never lower it | Accepted (supplements 0005) |
@@ -54,5 +54,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0048](0048-configurable-contamination.md) | Configurable contamination and session approvals in a tainted conversation | Accepted (amends 0005 in part) |
 | [0049](0049-kleia-github-client.md) | Kleia's own GitHub OAuth app for GitHub's MCP server | Accepted (amends 0044 in part) |
 | [0050](0050-ask-user-full-form-subset.md) | ask_user uses the full form subset | Accepted (amends 0009 in part) |
+| [0051](0051-repeated-groups-conditional-fields.md) | Repeated groups and conditional fields in generated forms | Accepted (amends 0009 in part) |
 
 To add a decision, copy an existing record with the next number.
