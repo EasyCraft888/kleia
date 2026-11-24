@@ -1190,6 +1190,9 @@
           "unsandboxed": "Windows n’a pas de bac à sable : un script s’exécuterait avec tous vos droits. Laissez désactivé sauf si vous relisez chaque script."
         }
       }
+    },
+    "pandoc": {
+      "name": "Conversion de documents (pandoc)"
     }
   },
   "form": {

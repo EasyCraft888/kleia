@@ -337,6 +337,19 @@ func (p *Profile) commandNames(class Effect) []string {
 	return out
 }
 
+// flagNames lists the flags that raise a call to a class.
+func (p *Profile) flagNames(class Effect) []string {
+	var out []string
+	for _, c := range p.Commands {
+		for _, f := range c.Flags {
+			if f.Effect == class && !slices.Contains(out, f.Names[0]) {
+				out = append(out, f.Names[0])
+			}
+		}
+	}
+	return out
+}
+
 func hasPrefix(argv, prefix []string) bool {
 	if len(prefix) > len(argv) {
 		return false

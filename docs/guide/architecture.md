@@ -1528,6 +1528,20 @@ module's `repos` setting (`owner/name`, `owner/*`) refuses any other
 colour (`Profile.FixedEnv`); its exit status 4 is `gh.not_authenticated`
 (`Profile.Inspect`), its output withheld.
 
+### pandoc profile
+
+`internal/modules/pandoc` (E13-4) has no subcommand: one command, reading
+(`pandoc.read`, the result printed), raised to a write by `--output` or
+`--extract-media` (`pandoc.write`), both `PathOut` through `fsguard`; the
+inputs and `--reference-doc` are `PathIn`. `Profile.FixedArgs` puts
+`--sandbox` first. Filters, Lua, `--data-dir`, `--defaults`, templates and
+`--pdf-engine` are not declared. For a PDF output (`--to pdf` or an
+`.pdf` output), `Refine` refuses a `--metadata` or `--variable` value with
+a backslash and appends `--from=<markdown reader>-raw_tex-raw_attribute`
+(replacing the model's `--from`), since LaTeX reads any file an `\input`
+names and `--sandbox` does not cover the PDF engine. A tool exists for each
+class a subcommand **or a flag** reaches.
+
 ### Bash tool
 
 `internal/modules/bash` provides `bash.run` (`{script, cwd?}`,

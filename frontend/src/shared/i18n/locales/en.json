@@ -1190,6 +1190,9 @@
           "unsandboxed": "Windows has no sandbox: a script would run with all your rights. Leave it off unless you review every script."
         }
       }
+    },
+    "pandoc": {
+      "name": "Document conversion (pandoc)"
     }
   },
   "form": {

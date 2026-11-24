@@ -85,9 +85,14 @@ func TestHandlersOnePerClassPresent(t *testing.T) {
 	for _, h := range hs {
 		names = append(names, h.Spec().Name)
 	}
-	if strings.Join(names, ",") != "tool.read,tool.destructive" {
+	// --save raises a get to a write: the class has its tool.
+	if strings.Join(names, ",") != "tool.read,tool.write,tool.destructive" {
 		t.Fatalf("tools %v", names)
 	}
+	if !strings.Contains(hs[1].Spec().Description, "any allowed call with --save") {
+		t.Fatalf("description %s", hs[1].Spec().Description)
+	}
+	hs = []command.Handler{hs[0], hs[2]}
 	if !hs[1].Spec().OnceOnly || hs[0].Spec().OnceOnly {
 		t.Fatal("only the destructive tool is once-only")
 	}

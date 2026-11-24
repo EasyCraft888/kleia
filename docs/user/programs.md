@@ -33,6 +33,21 @@ ask again. Kleia looks for it where your system's package managers put it
 (Homebrew, `~/.local/bin`, WinGet…), even when it is not in the `PATH` of
 the application.
 
+## Document conversion (pandoc)
+
+The **Document conversion** module runs [pandoc](https://pandoc.org) to
+convert a document between Markdown, Word (`.docx`), OpenDocument (`.odt`),
+HTML and PDF: ask the assistant to draft a memo and export it to Word, for
+instance. Printing the converted text runs on its own; writing the
+converted file asks for your approval, and the file must be in your allowed
+folders, like the files it reads. A PDF needs a LaTeX installation
+(TeX Live, MacTeX or MiKTeX).
+
+pandoc always runs with its `--sandbox` option. Filters, Lua scripts, a
+data folder, a defaults file, templates and the PDF engine cannot be chosen.
+For a PDF, raw LaTeX in the Markdown is ignored, since it could read any
+file of your computer.
+
 ## Bash
 
 The **Bash** module lets the assistant run a bash script it writes, when no

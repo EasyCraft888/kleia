@@ -25,7 +25,9 @@ import (
 	"github.com/easycraft/kleia/internal/modules/bash"
 	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/modules/cli/clitest"
+	"github.com/easycraft/kleia/internal/modules/files"
 	"github.com/easycraft/kleia/internal/modules/gh"
+	"github.com/easycraft/kleia/internal/modules/pandoc"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/llmtest"
 	"github.com/easycraft/kleia/internal/registry"
@@ -68,8 +70,9 @@ func (s *fakeSandbox) Wrap(req ports.ProcessRequest, p ports.SandboxPolicy) (por
 
 // cliProfiles are the profiles the scenarios know, by id.
 var cliProfiles = map[string]func() cli.Profile{
-	"demo": demoProfile,
-	"gh":   gh.Profile,
+	"demo":   demoProfile,
+	"gh":     gh.Profile,
+	"pandoc": pandoc.Profile,
 }
 
 // demoProfile is the profile of runner.feature.
@@ -154,7 +157,9 @@ func (w *cliWorld) run(tool string, args json.RawMessage) error {
 		handlers = append(handlers, cli.Handlers(p, w.deps())...)
 	}
 	defaults = append(defaults, bash.Defaults()...)
+	defaults = append(defaults, files.Defaults()...)
 	handlers = append(handlers, bash.New(bash.Deps{Deps: w.deps(), Sandbox: w.sandbox}))
+	handlers = append(handlers, files.Handlers(files.Deps{Settings: w.settings})...)
 	handlers = append(handlers, w.extra...)
 	rules, err := policy.WithDefaults(nil, defaults...)
 	if err != nil {
@@ -423,6 +428,30 @@ func cliSteps(sc *godog.ScenarioContext, with func(func(*cliWorld) error) error)
 			f := entries[0].Facts
 			if f["script"] != script || f["exit_code"] != code || f["output_bytes"] == "" || f["output_bytes"] == "0" {
 				return fmt.Errorf("facts %v", f)
+			}
+			return nil
+		})
+	})
+	sc.Step(`^the model writes the file "([^"]*)" with:$`, func(path string, body *godog.DocString) error {
+		return with(func(w *cliWorld) error {
+			raw, err := json.Marshal(map[string]string{"path": path, "content": body.Content})
+			if err != nil {
+				return err
+			}
+			if err := w.run(files.CreateName, raw); err != nil {
+				return err
+			}
+			return w.endsWith("success", "", "")
+		})
+	})
+	sc.Step(`^the allowed folder holds "([^"]*)", converted from:$`, func(path string, body *godog.DocString) error {
+		return with(func(w *cliWorld) error {
+			got, err := os.ReadFile(filepath.Join(w.allowed, filepath.FromSlash(path)))
+			if err != nil {
+				return err
+			}
+			if want := "converted by pandoc\n" + body.Content; strings.TrimSpace(string(got)) != strings.TrimSpace(want) {
+				return fmt.Errorf("%s holds %q, want %q", path, got, want)
 			}
 			return nil
 		})

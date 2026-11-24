@@ -34,6 +34,21 @@ puis redemandez. Kleia le cherche là où les gestionnaires de paquets de
 votre système le mettent (Homebrew, `~/.local/bin`, WinGet…), même s’il
 n’est pas dans le `PATH` de l’application.
 
+## Conversion de documents (pandoc)
+
+Le module **Conversion de documents** lance [pandoc](https://pandoc.org) pour
+convertir un document entre Markdown, Word (`.docx`), OpenDocument
+(`.odt`), HTML et PDF : demandez par exemple à l’assistant de rédiger une
+note et de l’exporter en Word. Afficher le texte converti se lance seul ;
+écrire le fichier converti demande votre validation, et le fichier doit être
+dans vos dossiers autorisés, comme ceux qu’il lit. Un PDF demande une
+installation LaTeX (TeX Live, MacTeX ou MiKTeX).
+
+pandoc s’exécute toujours avec son option `--sandbox`. Filtres, scripts
+Lua, dossier de données, fichier de valeurs par défaut, modèles et moteur
+PDF ne peuvent pas être choisis. Pour un PDF, le LaTeX brut du Markdown est
+ignoré, car il pourrait lire n’importe quel fichier de votre ordinateur.
+
 ## Bash
 
 Le module **Bash** permet à l’assistant de lancer un script bash qu’il

@@ -11,13 +11,14 @@ import (
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/modules/gh"
+	"github.com/easycraft/kleia/internal/modules/pandoc"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
 // cliProfiles are the programs the CLI runner knows (E13, ADR 0053): each
 // is a built-in module, disabled until the user enables it.
 func cliProfiles() []cli.Profile {
-	return []cli.Profile{gh.Profile()}
+	return []cli.Profile{gh.Profile(), pandoc.Profile()}
 }
 
 // newCLIDeps is the runner of the CLI tools: programs found once, run
