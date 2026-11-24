@@ -281,7 +281,11 @@ export function onAgentEvent(listener: (event: AgentEvent) => void): () => void 
 
 /** Opens a link of an answer in the system browser, never in the app. */
 export function openExternal(url: string): void {
-  void Browser.OpenURL(url)
+  // Only web and mail links leave the app: an answer or an attachment is
+  // untrusted text, whatever the reader already filtered.
+  if (/^(https?:|mailto:)/i.test(url)) {
+    void Browser.OpenURL(url)
+  }
 }
 
 /** The conversation was saved (end of a request): costs are known. */

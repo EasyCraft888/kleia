@@ -40,6 +40,7 @@ export type MarkdownDocumentProps = Omit<MarkdownProps, 'headingIds' | 'streamin
 export function MarkdownDocument({ className, children, ...props }: MarkdownDocumentProps) {
   const { t } = useTranslation()
   const body = useRef<HTMLDivElement>(null)
+  const container = useRef<HTMLDivElement>(null)
   const [finding, setFinding] = useState(false)
   const [query, setQuery] = useState('')
   const [headings, setHeadings] = useState<Heading[]>([])
@@ -65,8 +66,10 @@ export function MarkdownDocument({ className, children, ...props }: MarkdownDocu
   const toc = headings.length >= TOC_MIN
 
   return (
-    // The shortcut works wherever the focus is inside the document.
-    <div className={cn('md-document', className)} onKeyDown={onKeyDown}>
+    // The shortcut works wherever the focus is inside the document; a click
+    // in the text focuses the document itself (tabIndex -1), so it works
+    // there too.
+    <div ref={container} tabIndex={-1} className={cn('md-document', className)} onKeyDown={onKeyDown}>
       <div className="md-document-toolbar">
         {finding ? (
           <FindBar
@@ -75,6 +78,9 @@ export function MarkdownDocument({ className, children, ...props }: MarkdownDocu
             find={find}
             onClose={() => {
               setFinding(false)
+              // The field goes away: the focus stays in the document, so
+              // Cmd/Ctrl+F opens the bar again.
+              container.current?.focus({ preventScroll: true })
             }}
           />
         ) : (

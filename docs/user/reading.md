@@ -40,8 +40,9 @@ $$
 ```
 
 Formulas written as `\( … \)` and `\[ … \]`, as many models do, are typeset
-too. A single `$` is never a formula, so "$5 or $10" stays text. A formula
-that cannot be read is shown as its source, in red.
+too. A single `$` is never a formula, so "$5 or $10" stays text, and nor is
+an escaped bracket such as `\[optional\]`. A formula that cannot be read is
+shown as its source, in red.
 
 ## Diagrams
 
@@ -59,6 +60,9 @@ Switch between **Diagram** and **Source** to see what it was drawn from.
 **Copy diagram source** copies the Mermaid text, and **Copy as SVG** copies
 the drawing to paste into a document. A diagram that cannot be drawn is shown
 as its source, with a notice.
+
+A diagram is always drawn in Kleia's light or dark theme: its own settings
+(`%%{init: …}%%`), styles that load a picture and image shapes are ignored.
 
 ## Callouts
 
@@ -82,9 +86,9 @@ Hover over a finished answer to show its actions below it:
 
 A note preview, a Markdown file and a Markdown attachment show:
 
-- **Find in document**: the magnifier at the top right, or ⌘F (Ctrl+F). Each
-  match is highlighted. Enter goes to the next one, Shift+Enter to the
-  previous one, and Esc closes the search;
+- **Find in document**: the magnifier at the top right, or ⌘F (Ctrl+F) once
+  you have clicked in the document. Each match is highlighted. Enter goes to
+  the next one, Shift+Enter to the previous one, and Esc closes the search;
 - **On this page**: when the document has at least three headings and the
   panel is wide enough, a table of contents beside the text. Click a heading
   to jump to it.
@@ -97,7 +101,8 @@ page the assistant read. The reader treats it as text:
 - web page markup (HTML) is shown as is, never run;
 - images from the Internet are not loaded, because their address could leak
   what you read. The reader shows `[image]` in their place;
-- a link opens in your browser, never inside Kleia;
+- a link opens in your browser, never inside Kleia. A link to a footnote or
+  to a heading of the same document scrolls to it instead;
 - diagrams are drawn as images that run nothing and load nothing.
 
 Everything the reader needs to colour code, typeset math and draw diagrams

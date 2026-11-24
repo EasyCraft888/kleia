@@ -60,8 +60,30 @@ describe('MermaidBlock', () => {
     await screen.findByRole('img', { name: 'Diagram' })
     document.documentElement.classList.add('dark')
     await vi.waitFor(() => {
-      expect(drawing.renderDiagram).toHaveBeenLastCalledWith('graph TD; A-->B', true)
+      expect(drawing.renderDiagram.mock.lastCall?.slice(0, 2)).toEqual(['graph TD; A-->B', true])
     })
     document.documentElement.classList.remove('dark')
+  })
+
+  it('names the image after the diagram title', async () => {
+    drawing.renderDiagram.mockResolvedValue({ svg: SVG, width: 120, title: 'Release flow' })
+    render(<MermaidBlock source="graph TD; A-->B" complete />)
+    expect(await screen.findByRole('img', { name: 'Release flow' })).toBeVisible()
+  })
+
+  it('keeps the drawing while a changed source settles, and draws only the last one', async () => {
+    drawing.renderDiagram.mockResolvedValue({ svg: SVG, width: 120 })
+    const { rerender } = render(<MermaidBlock source="graph TD; A-->B" complete />)
+    await screen.findByRole('img', { name: 'Diagram' })
+    drawing.renderDiagram.mockClear()
+    rerender(<MermaidBlock source="graph TD; A-->C" complete />)
+    rerender(<MermaidBlock source="graph TD; A-->CD" complete />)
+    // The previous drawing stays on screen, with no "Drawing…" in between.
+    expect(screen.getByRole('img', { name: 'Diagram' })).toBeVisible()
+    expect(screen.queryByRole('status')).toBeNull()
+    await vi.waitFor(() => {
+      expect(drawing.renderDiagram).toHaveBeenCalledTimes(1)
+    })
+    expect(drawing.renderDiagram.mock.lastCall?.[0]).toBe('graph TD; A-->CD')
   })
 })

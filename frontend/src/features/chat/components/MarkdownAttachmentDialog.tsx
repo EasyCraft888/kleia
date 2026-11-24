@@ -104,6 +104,12 @@ export function MarkdownAttachmentDialog({ attachment, onClose }: MarkdownAttach
           aria-describedby={undefined}
           closeLabel={t('chat.attachments.lightbox.close')}
           className="h-[min(80vh,760px)] gap-3 p-5 sm:max-w-[min(92vw,960px)]"
+          onEscapeKeyDown={(event) => {
+            // Esc in the find bar closes the bar, not the dialog.
+            if (event.target instanceof Element && event.target.closest('.md-find') !== null) {
+              event.preventDefault()
+            }
+          }}
         >
           <Content key={attachment.id} attachment={attachment} />
         </DialogContent>

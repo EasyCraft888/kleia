@@ -38,7 +38,10 @@ The third option. In `shared/ui/markdown`:
   chunks of the bundle. Tokens become React elements and their colours are
   set through the CSSOM, never through markup.
 - **Math** is `$$…$$`, inline or as a block, plus `\(…\)` and `\[…\]`, which
-  become `$$`. A single `$` is never math, so prices stay text.
+  become `$$`. A single `$` is never math, so prices stay text. A `\[…\]`
+  with no TeX in it (`\[optional\]`, `\[1\]`) is an escaped bracket, as
+  Markdown exports write it, and stays text. Code, fenced, indented or
+  inline, is never rewritten.
   - KaTeX renders it through `rehype-katex`, loaded on the first formula, with
     `trust: false`. That means no `\href`, `\url`, `\includegraphics` or HTML
     extension.
@@ -49,6 +52,19 @@ The third option. In `shared/ui/markdown`:
 - **Diagrams** come from a closed ```` ```mermaid ```` fence.
   - Mermaid is a lazy chunk. It runs with `securityLevel: 'strict'` and
     `htmlLabels: false`, so it produces no `foreignObject`.
+  - Mermaid draws in the live document, to measure text, before any of
+    Kleia's cleaning. So the source itself cannot be trusted to configure or
+    style that drawing:
+    - its configuration directives (`%%{init}%%`) are dropped, and its front
+      matter keeps only its title;
+    - Mermaid's `secure` list locks the theme, its CSS and variables, the
+      fonts, the label settings and the label sanitiser against any
+      directive that would get through;
+    - CSS functions that fetch (`url(`, `image-set(`…) and `@import` are
+      broken in the source, so a `style` or `classDef` line loads nothing;
+    - image shapes (`@{ img: … }`) are disabled;
+    - Mermaid's own label sanitiser drops every tag and attribute that
+      loads (`img`, `style`, `src`, `href`…).
   - DOMPurify then cleans the SVG with its SVG profile. It forbids `a`,
     `image`, `use`, `foreignObject` and `script`, every `href`, and any CSS
     `@import` or `url()` that is not a `#` reference.
@@ -82,8 +98,11 @@ The third option. In `shared/ui/markdown`:
 - The future strict CSP (K-15) needs three things:
   - `img-src data:` for diagrams;
   - `font-src 'self'` for the KaTeX fonts;
-  - `style-src 'self' 'unsafe-inline'` for the inline styles of KaTeX output.
-  Highlighting needs nothing more: its colours go through the CSSOM.
+  - `style-src 'self' 'unsafe-inline'` for Mermaid, which writes a `<style>`
+    element and `style` attributes into the live document while it draws.
+  KaTeX and highlighting need nothing more: React applies their styles
+  through the CSSOM, which a strict `style-src` allows. The CSP will also be
+  the last guard of the drawing step, which runs before the cleaning.
 - Help pages stay GFM that VitePress renders. Callouts use the GitHub alert
   syntax VitePress already reads. A help page must not rely on math or
   diagrams until the docs site enables them.

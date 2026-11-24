@@ -27,9 +27,10 @@ export interface MarkdownProps {
   /** Adds VitePress-style identifiers (anchors) to headings. */
   headingIds?: boolean
   /**
-   * The text is still growing (a streamed answer): only its last block
-   * renders again on each chunk, half-written syntax is closed, and code
-   * and diagrams wait for their fence to close.
+   * The text is still growing (a streamed answer): half-written syntax in
+   * its last block is closed, and code and diagrams wait for their fence to
+   * close. An answer renders block by block, so only a changed block
+   * renders again.
    */
   streaming?: boolean
   /** The rendered element (copy as text, find in document). */
@@ -80,7 +81,12 @@ export const Markdown = memo(function Markdown({
     [katex, headingIds],
   )
   const options = useMemo<ReaderOptions>(() => ({ onOpenLink, resolveImage }), [onOpenLink, resolveImage])
-  const blocks = streaming ? splitBlocks(source) : [source]
+  // An answer is split even once complete: when it stops streaming it keeps
+  // its blocks, so nothing remounts (code stays highlighted, diagrams stay
+  // drawn, a block keeps its wrap or expanded state). A document with
+  // heading ids is one block: its duplicate headings are numbered across
+  // the whole text, as VitePress does.
+  const blocks = useMemo(() => (headingIds ? [source] : splitBlocks(source)), [source, headingIds])
   const last = blocks.length - 1
   return (
     <ReaderContext.Provider value={options}>

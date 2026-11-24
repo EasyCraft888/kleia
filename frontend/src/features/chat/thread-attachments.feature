@@ -63,6 +63,12 @@ Feature: Attachments in the thread
     When I switch the reader to "Source"
     Then the reader "plan.md" shows the source "Plant the **roses** first."
 
+  Scenario: Escape in the reader's find bar closes the bar, not the reader
+    Given a reopened conversation whose turn "Summarise it" holds the Markdown file "plan.md" reading "Plant the **roses** first."
+    When I click "Read" on the card "plan.md"
+    And I search the reader for "roses" and press Escape
+    Then the find bar is closed and the reader "plan.md" is still open
+
   Scenario: a failed action shows the message of its code
     Given a reopened conversation whose turn "Compare them" holds "photo.png", "holiday.jpg" and "report.pdf"
     And opening a file fails with "attachment.open_failed" for "report.pdf"

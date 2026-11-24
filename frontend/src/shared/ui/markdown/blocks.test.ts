@@ -42,6 +42,7 @@ describe('repairTail', () => {
     ['a dangling opening marker', 'Next: **', 'Next: '],
     ['a dangling closing marker', 'It is **bold**', 'It is **bold**'],
     ['bold inside code', 'Use `a**b` here', 'Use `a**b` here'],
+    ['an image whose address streams', 'See ![pixel](https://tra', 'See '],
   ])('closes %s', (_, block, expected) => {
     expect(repairTail(block)).toBe(expected)
   })
@@ -49,11 +50,35 @@ describe('repairTail', () => {
   it('leaves a fence alone: the parser runs it to the end', () => {
     expect(repairTail('```ts\nconst a = `x')).toBe('```ts\nconst a = `x')
   })
+
+  it('appends nothing inside an open fence in a list item', () => {
+    expect(repairTail('1. Run:\n   ```sh\n   ls -la')).toBe('1. Run:\n   ```sh\n   ls -la')
+    expect(repairTail('1. Do:\n   ```')).toBe('1. Do:\n   ```')
+    expect(repairTail('- ```py\n  f(**kw')).toBe('- ```py\n  f(**kw')
+  })
+
+  it('does not count markers inside closed fenced code', () => {
+    const block = '1. Define:\n   ```py\n   def f(**kwargs): pass\n   ```\n2. Then call it'
+    expect(repairTail(block)).toBe(block)
+    expect(repairTail('1. Define:\n   ```py\n   x = `\n   ```')).toBe('1. Define:\n   ```py\n   x = `\n   ```')
+  })
 })
 
 describe('normalizeMath', () => {
   it('turns \\( \\) and \\[ \\] into $$ math', () => {
     expect(normalizeMath('Inline \\(a+b\\) and\n\\[\n\\sum x\n\\]')).toBe('Inline $$a+b$$ and\n\n$$\n\\sum x\n$$\n')
+  })
+
+  it('leaves escaped brackets as text', () => {
+    expect(normalizeMath('Options are \\[optional\\] and \\[x\\], see \\[1\\].')).toBe(
+      'Options are \\[optional\\] and \\[x\\], see \\[1\\].',
+    )
+    expect(normalizeMath('Solve \\[x^2 = 4\\]')).toBe('Solve \n$$\nx^2 = 4\n$$\n')
+  })
+
+  it('leaves indented code and multi-backtick spans alone', () => {
+    expect(normalizeMath('Text\n\n    \\(raw\\)\n')).toBe('Text\n\n    \\(raw\\)\n')
+    expect(normalizeMath('Use `` a ` \\(b\\) `` here')).toBe('Use `` a ` \\(b\\) `` here')
   })
 
   it('leaves code and single dollars alone', () => {

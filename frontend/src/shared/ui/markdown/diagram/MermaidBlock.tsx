@@ -4,7 +4,7 @@ import { useTranslation } from '@/shared/i18n'
 import { useIsDark } from '@/shared/ui/theme'
 import { CodeBlock } from '../code/CodeBlock'
 import { useCopy } from '../copy'
-import { renderDiagram, svgDataUrl, type Diagram } from './render'
+import { drawnDiagram, renderDiagram, svgDataUrl, type Diagram } from './render'
 
 export interface MermaidBlockProps {
   source: string
@@ -13,6 +13,12 @@ export interface MermaidBlockProps {
 }
 
 type State = { key: string } & ({ status: 'drawn'; diagram: Diagram } | { status: 'failed' })
+
+/**
+ * Wait before drawing a source that changes in place (a note being typed):
+ * each keystroke would otherwise queue a full render.
+ */
+const SETTLE_MS = 300
 
 /**
  * A ```mermaid fence drawn as a diagram, with a Diagram / Source switch,
@@ -28,35 +34,48 @@ export function MermaidBlock({ source, complete }: MermaidBlockProps) {
   const [state, setState] = useState<State>()
   const key = `${String(dark)}\0${source}`
 
+  const cached = complete ? drawnDiagram(source, dark) : undefined
+
   useEffect(() => {
-    if (!complete) {
+    if (!complete || cached !== undefined) {
       return
     }
-    let live = true
-    renderDiagram(source, dark).then(
-      (diagram) => {
-        if (live) {
-          setState({ key, status: 'drawn', diagram })
-        }
-      },
+    const abort = new AbortController()
+    // The first drawing of a block starts at once; a redraw waits for the
+    // source to settle.
+    const timer = setTimeout(
       () => {
-        if (live) {
-          setState({ key, status: 'failed' })
-        }
+        renderDiagram(source, dark, abort.signal).then(
+          (diagram) => {
+            if (!abort.signal.aborted) {
+              setState({ key, status: 'drawn', diagram })
+            }
+          },
+          () => {
+            if (!abort.signal.aborted) {
+              setState({ key, status: 'failed' })
+            }
+          },
+        )
       },
+      state === undefined ? 0 : SETTLE_MS,
     )
     return () => {
-      live = false
+      clearTimeout(timer)
+      abort.abort()
     }
-  }, [source, dark, complete, key])
+    // `state` only picks the delay: a new state must not restart the render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, dark, complete, key, cached])
 
-  const current = state?.key === key ? state : undefined
+  const current: State | undefined =
+    cached === undefined ? (state?.key === key ? state : undefined) : { key, status: 'drawn', diagram: cached }
   if (!complete || current?.status === 'failed') {
     return (
       <div className="md-diagram-fallback">
         <CodeBlock code={source} language="mermaid" complete={complete} />
         {current?.status === 'failed' && (
-          <p role="note" className="md-diagram-failed">
+          <p role="note" className="md-diagram-failed" data-md-chrome="">
             {t('markdown.diagram.failed')}
           </p>
         )}
@@ -64,10 +83,11 @@ export function MermaidBlock({ source, complete }: MermaidBlockProps) {
     )
   }
 
-  const diagram = current?.diagram
+  // While a changed source is drawn again, the previous drawing stays.
+  const diagram = current?.diagram ?? (state?.status === 'drawn' ? state.diagram : undefined)
   return (
     <figure className="md-diagram" aria-label={t('markdown.diagram.label')}>
-      <div className="md-code-header">
+      <div className="md-code-header" data-md-chrome="">
         <span className="md-code-language">{t('markdown.diagram.label')}</span>
         <span className="md-code-actions">
           <span role="group" aria-label={t('markdown.diagram.view')} className="md-segmented">
@@ -121,14 +141,14 @@ export function MermaidBlock({ source, complete }: MermaidBlockProps) {
           <code>{source}</code>
         </pre>
       ) : diagram === undefined ? (
-        <p role="status" className="md-diagram-pending">
+        <p role="status" className="md-diagram-pending" data-md-chrome="">
           {t('markdown.diagram.rendering')}
         </p>
       ) : (
         <div className="md-diagram-canvas">
           <img
             src={svgDataUrl(diagram.svg)}
-            alt={t('markdown.diagram.label')}
+            alt={diagram.title ?? t('markdown.diagram.label')}
             draggable={false}
             style={diagram.width === undefined ? undefined : { maxWidth: `${String(diagram.width)}px` }}
           />

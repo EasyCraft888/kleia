@@ -54,6 +54,11 @@ export async function resolveLanguage(language: string): Promise<string | undefi
   return id in bundledLanguages ? id : undefined
 }
 
+/** The highlighted lines already computed for `code`, read synchronously. */
+export function highlighted(code: string, language: string): Token[][] | undefined {
+  return cache.get(`${language}\0${code}`)
+}
+
 /**
  * Highlights `code` in `language`, or resolves undefined when the language
  * is unknown or the block too large: the caller keeps the plain text.

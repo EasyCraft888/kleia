@@ -45,8 +45,8 @@ $$
 
 Les formules écrites `\( … \)` et `\[ … \]`, comme le font beaucoup de
 modèles, sont composées aussi. Un `$` seul n'est jamais une formule : « 5 $
-ou 10 $ » reste du texte. Une formule illisible s'affiche telle quelle, en
-rouge.
+ou 10 $ » reste du texte, tout comme un crochet échappé tel que
+`\[facultatif\]`. Une formule illisible s'affiche telle quelle, en rouge.
 
 ## Diagrammes
 
@@ -65,6 +65,10 @@ Passez de **Diagramme** à **Source** pour voir le texte qui l'a produit.
 **Copier la source du diagramme** copie le texte Mermaid, et **Copier en
 SVG** copie le dessin pour le coller dans un document. Un diagramme qui ne
 peut pas être dessiné s'affiche sous forme de source, avec un avis.
+
+Un diagramme est toujours dessiné dans le thème clair ou sombre de Kleia :
+ses propres réglages (`%%{init: …}%%`), les styles qui chargent une image et
+les formes image sont ignorés.
 
 ## Encadrés
 
@@ -91,7 +95,8 @@ L'aperçu d'une note, un fichier Markdown et une pièce jointe Markdown
 proposent :
 
 - **Rechercher dans le document** : la loupe en haut à droite, ou ⌘F
-  (Ctrl+F). Chaque occurrence est surlignée. Entrée passe à la suivante,
+  (Ctrl+F) après avoir cliqué dans le document. Chaque occurrence est
+  surlignée. Entrée passe à la suivante,
   Maj+Entrée à la précédente, et Échap ferme la recherche ;
 - **Sur cette page** : quand le document a au moins trois titres et que le
   panneau est assez large, un sommaire à côté du texte. Cliquez sur un titre
@@ -105,7 +110,8 @@ d'une page web lue par l'assistante. Le lecteur le traite comme du texte :
 - le balisage de page web (HTML) s'affiche tel quel, jamais exécuté ;
 - les images d'Internet ne sont pas chargées, car leur adresse pourrait
   trahir ce que vous lisez. Le lecteur affiche `[image]` à leur place ;
-- un lien s'ouvre dans votre navigateur, jamais dans Kleia ;
+- un lien s'ouvre dans votre navigateur, jamais dans Kleia. Un lien vers une
+  note de bas de page ou un titre du même document y fait défiler le texte ;
 - les diagrammes sont dessinés en images qui n'exécutent rien et ne chargent
   rien.
 

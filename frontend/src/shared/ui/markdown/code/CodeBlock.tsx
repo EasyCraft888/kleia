@@ -3,7 +3,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
 import { useCopy } from '../copy'
-import { highlight, type Token } from './highlight'
+import { highlight, highlighted, type Token } from './highlight'
 
 export interface CodeBlockProps {
   code: string
@@ -26,8 +26,10 @@ const NUMBER_LINES = 8
 function useHighlight(code: string, language: string, enabled: boolean): Token[][] | undefined {
   const key = `${language}\0${code}`
   const [result, setResult] = useState<{ key: string; lines: Token[][] | undefined }>()
+  // A block that remounts with code already highlighted shows it at once.
+  const ready = enabled && language !== '' ? highlighted(code, language) : undefined
   useEffect(() => {
-    if (!enabled || language === '') {
+    if (!enabled || language === '' || ready !== undefined) {
       return
     }
     let live = true
@@ -44,8 +46,8 @@ function useHighlight(code: string, language: string, enabled: boolean): Token[]
     return () => {
       live = false
     }
-  }, [code, language, enabled, key])
-  return enabled && result?.key === key ? result.lines : undefined
+  }, [code, language, enabled, key, ready])
+  return ready ?? (enabled && result?.key === key ? result.lines : undefined)
 }
 
 /** Diff line kinds, from their first character. */
@@ -95,7 +97,7 @@ export function CodeBlock({ code, language = '', complete = true, actions }: Cod
 
   return (
     <div className="md-code" data-language={language || undefined}>
-      <div className="md-code-header">
+      <div className="md-code-header" data-md-chrome="">
         <span className="md-code-language">{language || t('markdown.code.plain')}</span>
         <span className="md-code-actions">
           {actions}
@@ -143,6 +145,8 @@ export function CodeBlock({ code, language = '', complete = true, actions }: Cod
         <button
           type="button"
           className="md-code-toggle"
+          data-md-chrome=""
+          aria-expanded={expanded}
           onClick={() => {
             setExpanded((e) => !e)
           }}

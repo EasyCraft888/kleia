@@ -124,6 +124,25 @@ function Blockquote({ node, children }: { node?: Element | undefined; children?:
   )
 }
 
+/**
+ * The element an in-document link points to, inside the same reader. GFM
+ * prefixes footnote ids (`user-content-`); headings are matched either way.
+ */
+function anchorTarget(link: HTMLElement, id: string): HTMLElement | undefined {
+  const root = link.closest('.md')
+  if (root === null || id === '') {
+    return undefined
+  }
+  let wanted = id
+  try {
+    wanted = decodeURIComponent(id)
+  } catch {
+    // A malformed escape: the id as written.
+  }
+  const ids = new Set([wanted, `user-content-${wanted}`])
+  return Array.from(root.querySelectorAll<HTMLElement>('[id]')).find((element) => ids.has(element.id))
+}
+
 function Link({ href, children }: { href?: string | undefined; children?: ReactNode }) {
   const { onOpenLink } = useContext(ReaderContext)
   if (href === undefined || href === '') {
@@ -131,6 +150,11 @@ function Link({ href, children }: { href?: string | undefined; children?: ReactN
   }
   const open = (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault()
+    if (href.startsWith('#')) {
+      // A footnote or a heading of this document: scroll to it, never open it.
+      anchorTarget(event.currentTarget, href.slice(1))?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      return
+    }
     onOpenLink(href)
   }
   return (

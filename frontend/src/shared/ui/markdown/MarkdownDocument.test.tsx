@@ -65,6 +65,35 @@ describe('MarkdownDocument', () => {
     await user.keyboard('{Meta>}f{/Meta}')
     expect(screen.getByRole('searchbox')).toBeVisible()
   })
+
+  it('opens the find bar with Cmd+F after a click in the text, and again after Escape', async () => {
+    const user = userEvent.setup()
+    render(<MarkdownDocument onOpenLink={() => undefined}>{DOC}</MarkdownDocument>)
+    await user.click(screen.getByText('Plant the tulips.'))
+    await user.keyboard('{Meta>}f{/Meta}')
+    expect(screen.getByRole('searchbox')).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('searchbox')).toBeNull()
+    await user.keyboard('{Control>}f{/Control}')
+    expect(screen.getByRole('searchbox')).toBeVisible()
+  })
+
+  it('does not scroll back to the match when the content changes', async () => {
+    const user = userEvent.setup()
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const { rerender } = render(<MarkdownDocument onOpenLink={() => undefined}>{DOC}</MarkdownDocument>)
+    await user.click(screen.getByRole('button', { name: 'Find in document' }))
+    await user.type(screen.getByRole('searchbox'), 'water')
+    await waitFor(() => {
+      expect(screen.getByText('1 of 1')).toBeVisible()
+    })
+    scroll.mockClear()
+    rerender(<MarkdownDocument onOpenLink={() => undefined}>{`${DOC}\n\nMore text.`}</MarkdownDocument>)
+    await screen.findByText('More text.')
+    await new Promise((r) => requestAnimationFrame(r))
+    expect(scroll).not.toHaveBeenCalled()
+    expect(screen.getByText('1 of 1')).toBeVisible()
+  })
 })
 
 describe('findRanges', () => {
@@ -73,5 +102,18 @@ describe('findRanges', () => {
     root.innerHTML = '<p>Café, CAFE and cafe</p><p>no</p>'
     expect(findRanges(root, 'cafe').map((r) => r.toString())).toEqual(['Café', 'CAFE', 'cafe'])
     expect(findRanges(root, '')).toEqual([])
+  })
+
+  it('finds text written decomposed (NFD), as macOS file names are', () => {
+    const root = document.createElement('div')
+    root.innerHTML = `<p>${'Café'.normalize('NFD')} and été</p>`
+    expect(findRanges(root, 'cafe').map((r) => r.toString())).toEqual(['Café'.normalize('NFD')])
+    expect(findRanges(root, 'ete').map((r) => r.toString())).toEqual(['été'])
+  })
+
+  it("skips the reader's own controls", () => {
+    const root = document.createElement('div')
+    root.innerHTML = '<div data-md-chrome=""><span>Copy code</span></div><p>copy that</p>'
+    expect(findRanges(root, 'copy').map((r) => r.startContainer.parentElement?.tagName)).toEqual(['P'])
   })
 })

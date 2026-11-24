@@ -288,6 +288,37 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
   })
 
+  Scenario("Escape in the reader's find bar closes the bar, not the reader", ({ Given, When, And, Then }) => {
+    Given(
+      'a reopened conversation whose turn {string} holds the Markdown file {string} reading {string}',
+      async (_ctx, text: string, name: string, content: string) => {
+        vi.stubGlobal(
+          'fetch',
+          vi.fn((input: unknown) =>
+            typeof input === 'string' && input.startsWith('/attachments/')
+              ? Promise.resolve(new Response(content, { headers: { 'content-type': 'text/plain; charset=utf-8' } }))
+              : new Promise(() => undefined),
+          ),
+        )
+        await reopen(text, [info(name)])
+      },
+    )
+    When('I click {string} on the card {string}', clickOn)
+    And('I search the reader for {string} and press Escape', async (_ctx, query: string) => {
+      const dialog = await screen.findByRole('dialog')
+      await within(dialog).findByText('roses')
+      await user.click(within(dialog).getByRole('button', { name: 'Find in document' }))
+      await user.type(within(dialog).getByRole('searchbox'), query)
+      await user.keyboard('{Escape}')
+    })
+    Then('the find bar is closed and the reader {string} is still open', (_ctx, name: string) => {
+      const dialog = screen.getByRole('dialog', { name })
+      expect(within(dialog).queryByRole('searchbox')).toBeNull()
+      expect(dialog).toBeVisible()
+      vi.unstubAllGlobals()
+    })
+  })
+
   Scenario('a failed action shows the message of its code', ({ Given, When, Then, And }) => {
     Given('a reopened conversation whose turn {string} holds {string}, {string} and {string}', threeFiles)
     And('opening a file fails with {string} for {string}', (_ctx, code: string, name: string) => {

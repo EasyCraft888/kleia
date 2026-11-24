@@ -60,8 +60,30 @@ export function tableToTsv(table: HTMLTableElement): string {
     .join('\n')
 }
 
-/** Text of rendered Markdown, with its line breaks. */
+/**
+ * Marks the reader's own controls (code header, collapse toggle, diagram
+ * toolbar…): they are not part of the text, so copy and find skip them.
+ */
+export const CHROME = 'data-md-chrome'
+
+/** Text of rendered Markdown, with its line breaks, without the reader's controls. */
 export function plainText(element: HTMLElement): string {
-  // jsdom has no innerText (no layout): textContent is the fallback.
-  return ((element as { innerText?: string }).innerText ?? element.textContent).trim()
+  // innerText follows the layout (line breaks): the controls are hidden
+  // for the time of the read, by the stylesheet rule on this attribute.
+  element.setAttribute('data-md-copying', '')
+  try {
+    const text = (element as { innerText?: string }).innerText
+    if (text !== undefined) {
+      return text.trim()
+    }
+    // jsdom has no innerText (no layout): the text of a copy without the
+    // controls is the fallback.
+    const copy = element.cloneNode(true) as HTMLElement
+    for (const chrome of copy.querySelectorAll(`[${CHROME}]`)) {
+      chrome.remove()
+    }
+    return copy.textContent.trim()
+  } finally {
+    element.removeAttribute('data-md-copying')
+  }
 }

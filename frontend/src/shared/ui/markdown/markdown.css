@@ -581,6 +581,16 @@
   position: relative;
 }
 
+/* Focusable so Cmd/Ctrl+F works after a click in the text: no ring for it. */
+.md-document:focus {
+  outline: none;
+}
+
+/* The reader's own controls are not text: hidden while the text is read. */
+.md[data-md-copying] [data-md-chrome] {
+  display: none !important;
+}
+
 .md-document-toolbar {
   display: flex;
   justify-content: flex-end;
@@ -608,8 +618,13 @@
 
 .md-find input {
   background: transparent;
+  border-radius: var(--radius-sm);
   outline: none;
   width: 12em;
+}
+
+.md-find:focus-within {
+  box-shadow: 0 0 0 2px var(--ring);
 }
 
 .md-find-count {

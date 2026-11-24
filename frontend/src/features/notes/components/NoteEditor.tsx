@@ -76,6 +76,9 @@ function useWide(min: number): [(element: HTMLDivElement | null) => void, boolea
       if (element === null) {
         return
       }
+      // Measured at mount, before the first paint: the split does not
+      // first show stacked and then flip side by side.
+      setWide(element.getBoundingClientRect().width >= min)
       observer.current = new ResizeObserver(([entry]) => {
         setWide((entry?.contentRect.width ?? 0) >= min)
       })
