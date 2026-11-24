@@ -185,6 +185,21 @@ const (
 	MCPMissingSecret Code = "mcp.missing_secret" //nolint:gosec // G101: an error code, not a credential
 	// MCPUnknownPreset: the catalog of MCP servers has no preset {id}.
 	MCPUnknownPreset Code = "mcp.unknown_preset"
+	// MCPSignInRequired: the server {id} signs in with OAuth and has no
+	// valid session; the user signs in from the settings (ADR 0044).
+	MCPSignInRequired Code = "mcp.sign_in_required"
+	// MCPSignInFailed: the sign-in to the server {id} failed.
+	MCPSignInFailed Code = "mcp.sign_in_failed"
+	// MCPSignInDenied: the user refused the access to the server {id}.
+	MCPSignInDenied Code = "mcp.sign_in_denied"
+	// MCPSignInTimeout: the sign-in to the server {id} did not complete in
+	// time.
+	MCPSignInTimeout Code = "mcp.sign_in_timeout"
+	// MCPSignInCancelled: the sign-in to the server {id} was cancelled.
+	MCPSignInCancelled Code = "mcp.sign_in_cancelled"
+	// MCPOAuthUnsupported: the server {id} does not let Kleia register
+	// itself; it needs a client ID of the user's.
+	MCPOAuthUnsupported Code = "mcp.oauth_unsupported"
 	// AttachmentTooLarge: the file {name} is {size} bytes, over the limit of
 	// {limit} bytes per file.
 	AttachmentTooLarge Code = "attachment.too_large"
@@ -402,6 +417,7 @@ func Catalogue() []Code {
 		TasksNotFound, TasksInvalid, NotesNotFound, NotesInvalid, NotesConflict,
 		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
 		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret, MCPUnknownPreset,
+		MCPSignInRequired, MCPSignInFailed, MCPSignInDenied, MCPSignInTimeout, MCPSignInCancelled, MCPOAuthUnsupported,
 		AttachmentTooLarge, AttachmentTooMany, AttachmentMessageTooLarge, AttachmentUnsupportedType,
 		AttachmentNotFound, AttachmentKindNotSupported, AttachmentIsDirectory, AttachmentUnreadable,
 		AttachmentUnsupportedByModel, AttachmentImagesOmitted, AttachmentMissingOmitted,

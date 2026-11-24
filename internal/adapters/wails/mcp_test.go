@@ -2,6 +2,7 @@ package wails_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,8 +16,25 @@ import (
 )
 
 type fakeMCPManager struct {
-	status  []mcpclient.Status
-	applied [][]ports.MCPServerConfig
+	status    []mcpclient.Status
+	applied   [][]ports.MCPServerConfig
+	signIn    error
+	signOut   error
+	signedIn  []string
+	cancelled []string
+	signedOut []string
+}
+
+func (f *fakeMCPManager) SignIn(_ context.Context, id string) error {
+	f.signedIn = append(f.signedIn, id)
+	return f.signIn
+}
+
+func (f *fakeMCPManager) CancelSignIn(id string) { f.cancelled = append(f.cancelled, id) }
+
+func (f *fakeMCPManager) SignOut(_ context.Context, id string) error {
+	f.signedOut = append(f.signedOut, id)
+	return f.signOut
 }
 
 func (f *fakeMCPManager) Servers() []mcpclient.Status { return f.status }
@@ -186,5 +204,73 @@ func TestMCPPresets(t *testing.T) {
 	}
 	if err := svc.AddPreset(ctx, "playwright", nil); err != nil {
 		t.Errorf("a preset without input: %v", err)
+	}
+}
+
+func TestMCPOAuthServer(t *testing.T) {
+	svc, store, secrets, manager := newMCP(t)
+	ctx := context.Background()
+	oauth := wails.MCPServerDraft{
+		ID: "slack", Transport: ports.MCPHTTP, URL: "https://mcp.slack.com/mcp", Auth: ports.MCPAuthOAuth,
+		OAuthClientID: " 123.456 ", OAuthClientSecret: "shh", Enabled: true,
+	}
+	if err := svc.Add(ctx, oauth); err != nil {
+		t.Fatal(err)
+	}
+	cfg := store.Current().MCPServers[0]
+	if cfg.Auth != ports.MCPAuthOAuth || cfg.OAuthClientID != "123.456" {
+		t.Errorf("config %+v", cfg)
+	}
+	if secrets["mcp/slack/oauth/clientsecret"] != "shh" {
+		t.Errorf("client secret not in the keychain: %v", secrets)
+	}
+	views := svc.List(ctx)
+	if views[0].SignedIn || !views[0].OAuthClientSecretStored || views[0].OAuthClientSecret != "" {
+		t.Errorf("view %+v", views[0])
+	}
+	secrets["mcp/slack/oauth/token"] = `{"access_token":"a"}`
+	secrets["mcp/slack/oauth/client"] = `{}`
+	if !svc.List(ctx)[0].SignedIn {
+		t.Error("a stored session is signed in")
+	}
+
+	if err := svc.SignIn(ctx, "slack"); err != nil || len(manager.signedIn) != 1 {
+		t.Errorf("sign in: %v %v", err, manager.signedIn)
+	}
+	manager.signIn = errcode.New(errcode.MCPSignInDenied, "id", "slack")
+	if c := code(svc.SignIn(ctx, "slack")); c != errcode.MCPSignInDenied {
+		t.Errorf("got %s, want %s", c, errcode.MCPSignInDenied)
+	}
+	if c := code(svc.SignIn(ctx, "nope")); c != errcode.MCPUnknownServer {
+		t.Errorf("got %s, want %s", c, errcode.MCPUnknownServer)
+	}
+	svc.CancelSignIn("slack")
+	if len(manager.cancelled) != 1 {
+		t.Error("cancel not passed on")
+	}
+	if err := svc.SignOut(ctx, "slack"); err != nil || len(manager.signedOut) != 1 {
+		t.Errorf("sign out: %v", err)
+	}
+	manager.signOut = errors.New("locked")
+	if c := code(svc.SignOut(ctx, "slack")); c != errcode.SettingsKeychainUnavailable {
+		t.Errorf("got %s, want %s", c, errcode.SettingsKeychainUnavailable)
+	}
+	if c := code(svc.SignOut(ctx, "nope")); c != errcode.MCPUnknownServer {
+		t.Errorf("got %s, want %s", c, errcode.MCPUnknownServer)
+	}
+
+	if err := svc.Remove(ctx, "slack"); err != nil {
+		t.Fatal(err)
+	}
+	for ref := range secrets {
+		if strings.HasPrefix(string(ref), "mcp/slack/") {
+			t.Errorf("%s left in the keychain", ref)
+		}
+	}
+
+	stray := oauth
+	stray.ID, stray.Auth = "stray", ""
+	if c := code(svc.Add(ctx, stray)); c != errcode.MCPInvalidServer {
+		t.Errorf("got %s, want %s", c, errcode.MCPInvalidServer)
 	}
 }

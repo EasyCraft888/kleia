@@ -51,7 +51,17 @@ func (s secrets) Get(_ context.Context, ref ports.SecretRef) (string, error) {
 	return "", errors.New("not found")
 }
 
-func newManager(t *testing.T, tools *registry.Registry, sec ports.Secrets, dial Dialer) *Manager {
+func (s secrets) Set(_ context.Context, ref ports.SecretRef, v string) error {
+	s[ref] = v
+	return nil
+}
+
+func (s secrets) Delete(_ context.Context, ref ports.SecretRef) error {
+	delete(s, ref)
+	return nil
+}
+
+func newManager(t *testing.T, tools *registry.Registry, sec SecretStore, dial Dialer) *Manager {
 	t.Helper()
 	env := commandtest.NewEnv(t, command.Deps{}, "*", "auto")
 	m := New(Deps{Core: env.Core, Registry: tools, Secrets: sec, Dial: dial})

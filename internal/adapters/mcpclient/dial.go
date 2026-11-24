@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/easycraft/kleia/internal/ports"
@@ -19,6 +20,8 @@ type Endpoint struct {
 	Config  ports.MCPServerConfig
 	Env     map[string]string // stdio: environment added to the subprocess
 	Headers map[string]string // http: headers of every request
+	// OAuth signs the requests of an OAuth server in (ADR 0044); nil: none.
+	OAuth auth.OAuthHandler
 }
 
 // Dialer opens the transport of a server. An error, or an error of the
@@ -51,7 +54,7 @@ func Dial(_ context.Context, e Endpoint) (mcp.Transport, error) {
 		return startTransport{&mcp.CommandTransport{Command: cmd}}, nil
 	case ports.MCPHTTP:
 		client := &http.Client{Transport: headerTransport{base: http.DefaultTransport, headers: e.Headers}}
-		return startTransport{&mcp.StreamableClientTransport{Endpoint: e.Config.URL, HTTPClient: client}}, nil
+		return startTransport{&mcp.StreamableClientTransport{Endpoint: e.Config.URL, HTTPClient: client, OAuthHandler: e.OAuth}}, nil
 	default:
 		return nil, fmt.Errorf("mcp: unknown transport %q", e.Config.Transport)
 	}

@@ -286,8 +286,9 @@ func run() error {
 	}
 	// MCP servers (E8-8): their tools join the registry as "<server>.<tool>",
 	// through the same security core; each server is supervised on its own.
+	// An OAuth server signs in through the system browser (ADR 0044).
 	mcpServers := mcpclient.New(mcpclient.Deps{
-		Core: core, Registry: tools, Secrets: secrets,
+		Core: core, Registry: tools, Secrets: secrets, Open: desktop.OpenURL,
 		Changed: func() { desktop.Emit(wails.MCPChangedEvent) },
 	})
 	mcpServers.Start(ctx, config.Current().MCPServers)

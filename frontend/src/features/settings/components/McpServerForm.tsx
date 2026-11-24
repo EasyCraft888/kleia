@@ -154,6 +154,9 @@ export function McpServerForm({ onAdd, onCancel, initial }: McpServerFormProps) 
           env: stdio ? toVariables(env) : [],
           url: stdio ? '' : url.trim(),
           headers: stdio ? [] : toVariables(headers),
+          auth: '',
+          oauthClientId: '',
+          oauthClientSecret: '',
           enabled: true,
         })
       }}

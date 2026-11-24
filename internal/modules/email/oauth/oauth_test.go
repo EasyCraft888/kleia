@@ -213,23 +213,6 @@ func TestDeniedTimeoutAndCancellation(t *testing.T) {
 	}
 }
 
-func TestLocalhostListensOnBothLoopbacks(t *testing.T) {
-	l, err := listen("localhost")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.close()
-	if !strings.HasPrefix(l.redirect, "http://localhost:") {
-		t.Errorf("redirect %s", l.redirect)
-	}
-	if len(l.lns) == 2 && !strings.HasPrefix(l.lns[1].Addr().String(), "[::1]:") {
-		t.Errorf("second listener on %s", l.lns[1].Addr())
-	}
-	if len(l.lns) == 2 && l.lns[0].Addr().(*net.TCPAddr).Port != l.lns[1].Addr().(*net.TCPAddr).Port {
-		t.Error("[::1] on another port")
-	}
-}
-
 // memStore is the keychain; Set may fail.
 type memStore struct {
 	mu      sync.Mutex

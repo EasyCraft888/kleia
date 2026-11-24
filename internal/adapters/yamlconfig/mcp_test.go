@@ -15,6 +15,8 @@ func TestMCPServersRoundTrip(t *testing.T) {
 			Env: []ports.MCPVariable{{Name: "GITHUB_TOKEN", Value: "leaked", Secret: true}, {Name: "LOG", Value: "debug"}}},
 		{ID: "linear", Transport: ports.MCPHTTP, URL: "https://mcp.linear.app/mcp",
 			Headers: []ports.MCPVariable{{Name: "Authorization", Secret: true}}},
+		{ID: "notion", Transport: ports.MCPHTTP, URL: "https://mcp.notion.com/mcp", Auth: ports.MCPAuthOAuth, Enabled: true},
+		{ID: "slack", Transport: ports.MCPHTTP, URL: "https://mcp.slack.com/mcp", Auth: ports.MCPAuthOAuth, OAuthClientID: "123.456"},
 	}
 	s := yamlconfig.Defaults()
 	s.MCPServers = servers

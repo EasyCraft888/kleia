@@ -30,6 +30,20 @@ func TestMCPServerInvalid(t *testing.T) {
 		{with(http, func(c *ports.MCPServerConfig) { c.URL = "https://user:pw@x" }), "url"},
 		{with(http, func(c *ports.MCPServerConfig) { c.Command = "x" }), "url"},
 		{with(http, func(c *ports.MCPServerConfig) { c.Headers = []ports.MCPVariable{{Name: "Bad Header"}} }), "headers"},
+		{with(http, func(c *ports.MCPServerConfig) { c.Auth = ports.MCPAuthOAuth }), ""},
+		{with(http, func(c *ports.MCPServerConfig) { c.Auth = ports.MCPAuthOAuth; c.OAuthClientID = "abc" }), ""},
+		{with(http, func(c *ports.MCPServerConfig) {
+			c.Auth = ports.MCPAuthOAuth
+			c.Headers = []ports.MCPVariable{{Name: "X-Org", Value: "1"}}
+		}), ""},
+		{with(http, func(c *ports.MCPServerConfig) {
+			c.Auth = ports.MCPAuthOAuth
+			c.Headers = []ports.MCPVariable{{Name: "authorization", Secret: true}}
+		}), "auth"},
+		{with(http, func(c *ports.MCPServerConfig) { c.Auth = ports.MCPAuthOAuth; c.OAuthClientID = " abc" }), "auth"},
+		{with(http, func(c *ports.MCPServerConfig) { c.OAuthClientID = "abc" }), "auth"},
+		{with(http, func(c *ports.MCPServerConfig) { c.Auth = "basic" }), "auth"},
+		{with(stdio, func(c *ports.MCPServerConfig) { c.Auth = ports.MCPAuthOAuth }), "auth"},
 	}
 	for i, c := range cases {
 		if got := c.cfg.Invalid(); got != c.want {
@@ -38,6 +52,12 @@ func TestMCPServerInvalid(t *testing.T) {
 	}
 	if !http.Remote() || stdio.Remote() {
 		t.Error("only an http server is remote")
+	}
+	if !with(http, func(c *ports.MCPServerConfig) { c.Auth = ports.MCPAuthOAuth }).OAuth() || http.OAuth() {
+		t.Error("OAuth follows Auth")
+	}
+	if ref := ports.MCPOAuthRef("linear", ports.MCPOAuthToken); ref != "mcp/linear/oauth/token" || !ref.Valid() {
+		t.Errorf("oauth ref %q", ref)
 	}
 	if ref := ports.MCPSecretRef("gh", ports.MCPHeaderKind, "X-Api-Key"); ref != "mcp/gh/header/x-api-key" || !ref.Valid() {
 		t.Errorf("ref %q", ref)

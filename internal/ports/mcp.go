@@ -20,6 +20,23 @@ const (
 	MCPHeaderKind = "header"
 )
 
+// MCPAuthOAuth is the authentication of a remote server that signs in with
+// the MCP authorization flow (ADR 0044). The default, "", sends the
+// server's headers only.
+const MCPAuthOAuth = "oauth"
+
+// Names of a server's OAuth entries in the keychain (MCPOAuthRef).
+const (
+	// MCPOAuthClient is the client the sign-in used (JSON: id, secret,
+	// endpoints), registered on the fly or the user's own.
+	MCPOAuthClient = "client"
+	// MCPOAuthToken is the session (JSON: access token, refresh token,
+	// expiry); a rotated refresh token replaces it.
+	MCPOAuthToken = "token"
+	// MCPOAuthClientSecret is the secret of the user's own client.
+	MCPOAuthClientSecret = "clientsecret" //nolint:gosec // G101: a keychain entry name, not a credential
+)
+
 // MCPServerConfig is an MCP server declared by the user (E8-8). Its tools
 // are offered as "<ID>.<tool>". A secret variable keeps no value here: the
 // value is in the keychain, under MCPSecretRef.
@@ -32,7 +49,12 @@ type MCPServerConfig struct {
 	Env       []MCPVariable // stdio: environment of the subprocess
 	URL       string        // http: the endpoint
 	Headers   []MCPVariable // http: headers of every request
-	Enabled   bool
+	// Auth is "" (headers only) or MCPAuthOAuth (http only).
+	Auth string
+	// OAuthClientID is the user's own OAuth client; empty: the client
+	// registers itself with the server (dynamic client registration).
+	OAuthClientID string
+	Enabled       bool
 }
 
 // MCPVariable is an environment variable or an HTTP header of an MCP
@@ -55,6 +77,15 @@ func (c MCPServerConfig) Clone() MCPServerConfig {
 	return c
 }
 
+// OAuth tells whether the server signs in with OAuth.
+func (c MCPServerConfig) OAuth() bool { return c.Auth == MCPAuthOAuth }
+
+// MCPOAuthRef is the keychain reference of an OAuth entry of a server:
+// mcp/<id>/oauth/<name>.
+func MCPOAuthRef(server, name string) SecretRef {
+	return SecretRef("mcp/" + server + "/oauth/" + name)
+}
+
 // MCPSecretRef is the keychain reference of a secret variable of a server:
 // mcp/<id>/<env|header>/<name in lowercase>.
 func MCPSecretRef(server, kind, name string) SecretRef {
@@ -68,8 +99,9 @@ var (
 )
 
 // Invalid returns the first invalid field of the server ("id", "transport",
-// "command", "url", "env", "headers"), or "" when the configuration is
-// valid. A secret variable must not carry its value; two variables of the
+// "command", "url", "env", "headers", "auth"), or "" when the configuration
+// is valid. OAuth is for a remote server only, and replaces its
+// Authorization header. A secret variable must not carry its value; two variables of the
 // same kind may not share a name, whatever its case (one keychain entry).
 func (c MCPServerConfig) Invalid() string {
 	switch {
@@ -91,6 +123,27 @@ func (c MCPServerConfig) Invalid() string {
 		}
 	default:
 		return "transport"
+	}
+	return c.invalidAuth()
+}
+
+func (c MCPServerConfig) invalidAuth() string {
+	switch c.Auth {
+	case "":
+		if c.OAuthClientID != "" {
+			return "auth"
+		}
+	case MCPAuthOAuth:
+		if c.Transport != MCPHTTP || strings.TrimSpace(c.OAuthClientID) != c.OAuthClientID {
+			return "auth"
+		}
+		for _, h := range c.Headers {
+			if strings.EqualFold(h.Name, "Authorization") {
+				return "auth"
+			}
+		}
+	default:
+		return "auth"
 	}
 	return ""
 }

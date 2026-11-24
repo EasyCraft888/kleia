@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
+	"github.com/easycraft/kleia/internal/adapters/mcpclient/mcpoauthtest"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
 	"github.com/easycraft/kleia/internal/command"
@@ -142,16 +143,25 @@ type mcpWorld struct {
 
 	dir     string
 	store   *yamlconfig.Store
-	secrets keychain
+	secrets *lockedKeychain
 	service *wails.MCPService
-	missing map[string]bool // runtimes not on the PATH
-	refusal error           // the last refused preset
+
+	// OAuth (ADR 0044)
+	oauth     *mcpoauthtest.Server
+	browser   *mcpoauthtest.Browser
+	port      int             // redirect port of the user's own client
+	timeout   time.Duration   // of a sign-in
+	signInErr error           // the last sign-in
+	session   string          // the session of the last sign-in, as stored
+	missing   map[string]bool // runtimes not on the PATH
+	refusal   error           // the last refused preset
 }
 
 func newMCPWorld() *mcpWorld {
 	return &mcpWorld{
 		fakes: map[string]*fakeMCP{}, clock: &mcpClock{}, tools: registry.New(),
-		endpoints: map[string]mcpclient.Endpoint{}, starts: map[string]int{}, secrets: keychain{},
+		endpoints: map[string]mcpclient.Endpoint{}, starts: map[string]int{}, secrets: &lockedKeychain{k: keychain{}},
+		browser: &mcpoauthtest.Browser{},
 	}
 }
 
@@ -174,6 +184,9 @@ func (w *mcpWorld) dial(ctx context.Context, e mcpclient.Endpoint) (mcp.Transpor
 	w.endpoints[id] = e
 	w.starts[id]++
 	w.mu.Unlock()
+	if w.oauth != nil && e.Config.URL == w.oauth.URL {
+		return mcpclient.Dial(ctx, e) // a real Streamable HTTP client, on loopback
+	}
 	f := w.fake(id)
 	f.mu.Lock()
 	failAt, next := f.failAt, f.failNext > 0
@@ -221,6 +234,7 @@ func (w *mcpWorld) start(servers []ports.MCPServerConfig) error {
 	}
 	w.manager = mcpclient.New(mcpclient.Deps{
 		Core: core, Registry: w.tools, Secrets: w.secrets, Dial: w.dial, Clock: w.clock,
+		Open: w.browser.Open, OwnClientPort: w.port, SignInTimeout: w.timeout,
 	})
 	w.manager.Start(context.Background(), servers)
 	return eventually(func() error {
@@ -345,13 +359,17 @@ func (w *mcpWorld) settings(servers []ports.MCPServerConfig) error {
 	if err := w.start(w.store.Current().MCPServers); err != nil {
 		return err
 	}
+	w.newService()
+	return nil
+}
+
+func (w *mcpWorld) newService() {
 	w.service = wails.NewMCPService(w.store, w.secrets, w.manager, wails.WithLookPath(func(name string) (string, error) {
 		if w.missing[name] {
 			return "", exec.ErrNotFound
 		}
 		return "/usr/bin/" + name, nil
 	}))
-	return nil
 }
 
 func initMCP(sc *godog.ScenarioContext) {
@@ -504,6 +522,7 @@ func initMCP(sc *godog.ScenarioContext) {
 	initMCPLifecycle(sc, func() *mcpWorld { return w })
 	initMCPSettings(sc, func() *mcpWorld { return w })
 	initMCPCatalog(sc, func() *mcpWorld { return w })
+	initMCPOAuth(sc, func() *mcpWorld { return w })
 }
 
 func initMCPLifecycle(sc *godog.ScenarioContext, world func() *mcpWorld) {
@@ -650,7 +669,7 @@ func initMCPSettings(sc *godog.ScenarioContext, world func() *mcpWorld) {
 		return nil
 	})
 	step(sc, `^the keychain holds "([^"]+)" under the reference "([^"]+)"$`, func(value, ref string) error {
-		if got := world().secrets[ports.SecretRef(ref)]; got != value {
+		if got := world().secrets.get(ports.SecretRef(ref)); got != value {
 			return fmt.Errorf("keychain %s = %q, want %q", ref, got, value)
 		}
 		return nil

@@ -21,6 +21,9 @@ const MCPChangedEvent = "mcp:changed"
 type MCPManager interface {
 	Servers() []mcpclient.Status
 	Apply(servers []ports.MCPServerConfig)
+	SignIn(ctx context.Context, id string) error
+	CancelSignIn(id string)
+	SignOut(ctx context.Context, id string) error
 }
 
 // MCPVariableView is an environment variable or a header of a server. A
@@ -51,7 +54,14 @@ type MCPServerDraft struct {
 	Env       []MCPVariableView `json:"env"`
 	URL       string            `json:"url"`
 	Headers   []MCPVariableView `json:"headers"`
-	Enabled   bool              `json:"enabled"`
+	// Auth: "" (headers) or "oauth": the server signs in (ADR 0044).
+	Auth string `json:"auth"`
+	// OAuthClientID: the user's own client; empty, Kleia registers itself.
+	OAuthClientID string `json:"oauthClientId"`
+	// OAuthClientSecret: the secret of the user's own client, written to
+	// the keychain; never sent back.
+	OAuthClientSecret string `json:"oauthClientSecret"`
+	Enabled           bool   `json:"enabled"`
 }
 
 // MCPServerView is a server of the settings, with its status.
@@ -63,6 +73,11 @@ type MCPServerView struct {
 	State string        `json:"state"`
 	Error *ErrorPayload `json:"error,omitempty"`
 	Tools []MCPToolView `json:"tools"`
+	// SignedIn: an OAuth server has a session in the keychain.
+	SignedIn bool `json:"signedIn"`
+	// OAuthClientSecretStored: the keychain holds the secret of the
+	// user's own client.
+	OAuthClientSecretStored bool `json:"oauthClientSecretStored,omitempty"`
 }
 
 // MCPService is the MCP servers section of the settings. A change is saved
@@ -105,9 +120,15 @@ func (s *MCPService) List(ctx context.Context) []MCPServerView {
 			MCPServerDraft: MCPServerDraft{
 				ID: c.ID, Name: c.Name, Transport: c.Transport, Command: c.Command, Args: append([]string{}, c.Args...),
 				Env: s.variables(ctx, c.ID, ports.MCPEnvKind, c.Env), URL: c.URL,
-				Headers: s.variables(ctx, c.ID, ports.MCPHeaderKind, c.Headers), Enabled: c.Enabled,
+				Headers: s.variables(ctx, c.ID, ports.MCPHeaderKind, c.Headers), Auth: c.Auth,
+				OAuthClientID: c.OAuthClientID, Enabled: c.Enabled,
 			},
 			Remote: c.Remote(), State: string(mcpclient.StateDisabled), Tools: []MCPToolView{},
+		}
+		if c.OAuth() && s.secrets != nil {
+			v.SignedIn = mcpclient.SignedIn(ctx, s.secrets, c.ID)
+			secret, err := s.secrets.Get(ctx, ports.MCPOAuthRef(c.ID, ports.MCPOAuthClientSecret))
+			v.OAuthClientSecretStored = err == nil && secret != ""
 		}
 		if st, ok := status[c.ID]; ok {
 			v.State = string(st.State)
@@ -144,15 +165,24 @@ func (s *MCPService) variables(ctx context.Context, id, kind string, vars []port
 }
 
 // Add adds a server. Secret values go to the keychain under
-// mcp/<id>/<env|header>/<name>, never to the settings file. Refusals:
+// mcp/<id>/<env|header>/<name>, and the secret of the user's own OAuth
+// client under mcp/<id>/oauth/clientsecret, never to the settings file. An
+// OAuth server is added signed out: SignIn follows. Refusals:
 // mcp.invalid_server (field), mcp.duplicate_server, mcp.missing_secret,
 // settings.keychain_unavailable.
 func (s *MCPService) Add(ctx context.Context, d MCPServerDraft) error {
 	cfg := ports.MCPServerConfig{
 		ID: strings.TrimSpace(d.ID), Name: strings.TrimSpace(d.Name), Transport: d.Transport,
 		Command: strings.TrimSpace(d.Command), Args: d.Args, URL: strings.TrimSpace(d.URL), Enabled: d.Enabled,
+		Auth: d.Auth, OAuthClientID: strings.TrimSpace(d.OAuthClientID),
 	}
 	secrets := map[ports.SecretRef]string{}
+	if secret := strings.TrimSpace(d.OAuthClientSecret); secret != "" {
+		if cfg.Auth != ports.MCPAuthOAuth || cfg.OAuthClientID == "" {
+			return fail(errcode.New(errcode.MCPInvalidServer, "field", "auth"))
+		}
+		secrets[ports.MCPOAuthRef(cfg.ID, ports.MCPOAuthClientSecret)] = secret
+	}
 	var err error
 	if cfg.Env, err = draftVariables(cfg.ID, ports.MCPEnvKind, d.Env, secrets); err != nil {
 		return fail(err)
@@ -233,6 +263,42 @@ func (s *MCPService) Remove(ctx context.Context, id string) error {
 				}
 			}
 		}
+		if removed.OAuth() {
+			for _, name := range []string{ports.MCPOAuthToken, ports.MCPOAuthClient, ports.MCPOAuthClientSecret} {
+				_ = s.secrets.Delete(ctx, ports.MCPOAuthRef(id, name))
+			}
+		}
+	}
+	return nil
+}
+
+// SignIn signs an OAuth server in (ADR 0044): the consent page opens in
+// the system browser; the call returns once the session is in the
+// keychain and the server restarted with it. Refusals: mcp.unknown_server,
+// mcp.invalid_server (not an OAuth server), mcp.sign_in_denied,
+// mcp.sign_in_timeout, mcp.sign_in_cancelled, mcp.oauth_unsupported,
+// mcp.sign_in_failed.
+func (s *MCPService) SignIn(ctx context.Context, id string) error {
+	if !slices.ContainsFunc(s.store.Current().MCPServers, func(c ports.MCPServerConfig) bool { return c.ID == id }) {
+		return fail(errcode.New(errcode.MCPUnknownServer, "id", id))
+	}
+	if err := s.manager.SignIn(ctx, id); err != nil {
+		return fail(err)
+	}
+	return nil
+}
+
+// CancelSignIn cancels the sign-in in progress for a server.
+func (s *MCPService) CancelSignIn(id string) { s.manager.CancelSignIn(id) }
+
+// SignOut removes the OAuth session of a server; it then waits for a
+// sign-in. Refusals: mcp.unknown_server, settings.keychain_unavailable.
+func (s *MCPService) SignOut(ctx context.Context, id string) error {
+	if !slices.ContainsFunc(s.store.Current().MCPServers, func(c ports.MCPServerConfig) bool { return c.ID == id }) {
+		return fail(errcode.New(errcode.MCPUnknownServer, "id", id))
+	}
+	if err := s.manager.SignOut(ctx, id); err != nil {
+		return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 	}
 	return nil
 }

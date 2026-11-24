@@ -23,7 +23,11 @@ type mcpServerFile struct {
 	Env       []mcpVariableFile `yaml:"env,omitempty"`
 	URL       string            `yaml:"url,omitempty"`
 	Headers   []mcpVariableFile `yaml:"headers,omitempty"`
-	Enabled   *bool             `yaml:"enabled,omitempty"`
+	Auth      string            `yaml:"auth,omitempty"`
+	// OAuthClientID: the user's own OAuth client; its secret, the
+	// session and the registered client are in the keychain (ADR 0044).
+	OAuthClientID string `yaml:"oauthClientId,omitempty"`
+	Enabled       *bool  `yaml:"enabled,omitempty"`
 }
 
 type mcpVariableFile struct {
@@ -45,7 +49,7 @@ func (m *mcpFile) servers(problems []string) ([]ports.MCPServerConfig, []string)
 		where := fmt.Sprintf("mcp.servers[%d] (%s)", i, f.ID)
 		c := ports.MCPServerConfig{
 			ID: f.ID, Name: f.Name, Transport: f.Transport, Command: f.Command, Args: f.Args,
-			Env: variables(f.Env), URL: f.URL, Headers: variables(f.Headers), Enabled: f.Enabled == nil || *f.Enabled,
+			Env: variables(f.Env), URL: f.URL, Headers: variables(f.Headers), Auth: f.Auth, OAuthClientID: f.OAuthClientID, Enabled: f.Enabled == nil || *f.Enabled,
 		}
 		if field := c.Invalid(); field != "" {
 			problems = append(problems, fmt.Sprintf("%s: invalid %s (a secret value is never written in the file)", where, field))
@@ -76,7 +80,7 @@ func mcpToFile(servers []ports.MCPServerConfig) *mcpFile {
 		enabled := c.Enabled
 		f.Servers = append(f.Servers, mcpServerFile{
 			ID: c.ID, Name: c.Name, Transport: c.Transport, Command: c.Command, Args: c.Args,
-			Env: variablesToFile(c.Env), URL: c.URL, Headers: variablesToFile(c.Headers), Enabled: &enabled,
+			Env: variablesToFile(c.Env), URL: c.URL, Headers: variablesToFile(c.Headers), Auth: c.Auth, OAuthClientID: c.OAuthClientID, Enabled: &enabled,
 		})
 	}
 	return f

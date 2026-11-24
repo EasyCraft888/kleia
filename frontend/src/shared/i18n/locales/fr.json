@@ -102,7 +102,13 @@
       "duplicate_server": "Un serveur a déjà l’identifiant « {{id}} ».",
       "unknown_server": "Le serveur « {{id}} » n’existe plus.",
       "missing_secret": "Le secret « {{name}} » n’a pas de valeur.",
-      "unknown_preset": "Le catalogue n’a pas de serveur « {{id}} »."
+      "unknown_preset": "Le catalogue n’a pas de serveur « {{id}} ».",
+      "sign_in_required": "Le serveur « {{id}} » demande que vous vous connectiez.",
+      "sign_in_failed": "La connexion à « {{id}} » a échoué. Réessayez.",
+      "sign_in_denied": "L’accès à « {{id}} » a été refusé.",
+      "sign_in_timeout": "La connexion à « {{id}} » n’a pas abouti à temps.",
+      "sign_in_cancelled": "La connexion à « {{id}} » a été annulée.",
+      "oauth_unsupported": "« {{id}} » ne laisse pas Kleia s’enregistrer : saisissez l’identifiant client d’une application créée sur sa console développeur."
     },
     "attachment": {
       "too_large": "« {{name}} » est trop volumineux pour être joint (limite : {{limit}} par fichier).",

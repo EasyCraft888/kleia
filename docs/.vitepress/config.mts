@@ -129,6 +129,7 @@ export default withMermaid(
               { text: "0041 – Kleia's own Google OAuth client", link: '/adr/0041-kleia-google-client' },
               { text: "0042 – Gmail signs in with Kleia's client only", link: '/adr/0042-gmail-kleia-client-only' },
               { text: '0043 – A catalog of well-known MCP servers', link: '/adr/0043-mcp-catalog' },
+              { text: '0044 – OAuth sign-in for remote MCP servers', link: '/adr/0044-mcp-oauth-sign-in' },
             ],
           },
         ],

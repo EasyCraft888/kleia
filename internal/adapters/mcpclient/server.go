@@ -52,6 +52,9 @@ const (
 	StateRunning  State = "running"
 	StateFailed   State = "failed"  // could not start; retried after a delay
 	StateCrashed  State = "crashed" // stopped while running; restarted after a delay
+	// StateSignInRequired: an OAuth server without a valid session; it
+	// waits for the user to sign in, without retrying (ADR 0044).
+	StateSignInRequired State = "sign_in_required"
 )
 
 // Tool is a tool of a server, registered or skipped.
@@ -134,6 +137,10 @@ func (s *supervisor) loop(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
+		if errors.Is(err, errSignInRequired) {
+			<-ctx.Done() // a sign-in restarts the server
+			return
+		}
 		if errors.Is(err, errCrashed) && s.deps.Clock.Now().Sub(up) >= MaxBackoff {
 			attempt = 0
 		}
@@ -155,7 +162,11 @@ func (s *supervisor) session(ctx context.Context) error {
 	id := s.cfg.ID
 	cs, code, err := s.connect(ctx)
 	if err != nil {
-		if ctx.Err() == nil {
+		switch {
+		case ctx.Err() != nil:
+		case errors.Is(err, errSignInRequired):
+			s.set(StateSignInRequired, errcode.Wrap(errcode.MCPSignInRequired, err, "id", id), nil)
+		default:
 			slog.Warn("mcp server did not start", "server", id, "err", err)
 			s.set(StateFailed, errcode.Wrap(code, err, "id", id), nil)
 		}
@@ -195,9 +206,14 @@ func (s *supervisor) session(ctx context.Context) error {
 }
 
 func (s *supervisor) connect(ctx context.Context) (*mcp.ClientSession, errcode.Code, error) {
-	endpoint, err := s.endpoint(ctx)
+	endpoint, err := endpointOf(ctx, s.cfg, s.deps.Secrets)
 	if err != nil {
 		return nil, errcode.MCPStartFailed, err
+	}
+	if s.cfg.OAuth() {
+		if endpoint.OAuth, err = s.deps.sessionHandler(ctx, s.cfg.ID); err != nil {
+			return nil, errcode.MCPSignInRequired, fmt.Errorf("mcp: %s: %w", s.cfg.ID, err)
+		}
 	}
 	transport, err := s.deps.Dial(ctx, endpoint)
 	if err != nil {
@@ -215,6 +231,8 @@ func (s *supervisor) connect(ctx context.Context) (*mcp.ClientSession, errcode.C
 	defer cancel()
 	cs, err := client.Connect(hctx, transport, nil)
 	switch {
+	case errors.Is(err, errSignInRequired):
+		return nil, errcode.MCPSignInRequired, fmt.Errorf("mcp: %s: %w", s.cfg.ID, err)
 	case errors.Is(err, errStart):
 		return nil, errcode.MCPStartFailed, fmt.Errorf("mcp: %s: %w", s.cfg.ID, err)
 	case err != nil:
@@ -223,18 +241,18 @@ func (s *supervisor) connect(ctx context.Context) (*mcp.ClientSession, errcode.C
 	return cs, "", nil
 }
 
-// endpoint reads the secret variables from the keychain.
-func (s *supervisor) endpoint(ctx context.Context) (Endpoint, error) {
-	e := Endpoint{Config: s.cfg, Env: map[string]string{}, Headers: map[string]string{}}
+// endpointOf reads the secret variables of a server from the keychain.
+func endpointOf(ctx context.Context, cfg ports.MCPServerConfig, secrets ports.Secrets) (Endpoint, error) {
+	e := Endpoint{Config: cfg, Env: map[string]string{}, Headers: map[string]string{}}
 	read := func(kind string, vars []ports.MCPVariable, into map[string]string) error {
 		for _, v := range vars {
 			value := v.Value
 			if v.Secret {
 				var err error
-				if s.deps.Secrets == nil {
+				if secrets == nil {
 					return errors.New("mcp: no keychain")
 				}
-				if value, err = s.deps.Secrets.Get(ctx, ports.MCPSecretRef(s.cfg.ID, kind, v.Name)); err != nil {
+				if value, err = secrets.Get(ctx, ports.MCPSecretRef(cfg.ID, kind, v.Name)); err != nil {
 					return fmt.Errorf("mcp: secret %s %s: %w", kind, v.Name, err)
 				}
 			}
@@ -242,10 +260,10 @@ func (s *supervisor) endpoint(ctx context.Context) (Endpoint, error) {
 		}
 		return nil
 	}
-	if err := read(ports.MCPEnvKind, s.cfg.Env, e.Env); err != nil {
+	if err := read(ports.MCPEnvKind, cfg.Env, e.Env); err != nil {
 		return e, err
 	}
-	return e, read(ports.MCPHeaderKind, s.cfg.Headers, e.Headers)
+	return e, read(ports.MCPHeaderKind, cfg.Headers, e.Headers)
 }
 
 // sync lists the server's tools and replaces its tools in the registry. A
