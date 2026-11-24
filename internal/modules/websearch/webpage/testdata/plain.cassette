@@ -1,0 +1,4 @@
+HTTP 200 text/plain
+
+RFC-style notes on ports and adapters.
+The core depends on ports only.

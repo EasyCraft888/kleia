@@ -134,6 +134,7 @@ export default withMermaid(
               { text: '0044 – OAuth sign-in for remote MCP servers', link: '/adr/0044-mcp-oauth-sign-in' },
               { text: '0045 – An optional Kleia server and account', link: '/adr/0045-optional-kleia-server' },
               { text: '0046 – Rich Markdown rendering: code, math, diagrams', link: '/adr/0046-rich-markdown-rendering' },
+              { text: '0047 – Local web page reading', link: '/adr/0047-local-web-page-reading' },
             ],
           },
         ],

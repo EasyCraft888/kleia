@@ -1,0 +1,23 @@
+HTTP 200 text/html
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hexagonal architecture explained | Example Engineering Blog</title>
+<meta property="og:title" content="Hexagonal architecture explained">
+</head>
+<body>
+<header><nav><a href="/">Home</a> <a href="/blog">Blog</a> <a href="/about">About us</a> <a href="/careers">Careers</a></nav></header>
+<div class="cookie-banner">We use cookies to improve your experience. Accept all cookies?</div>
+<main>
+<article>
+<h1>Hexagonal architecture explained</h1>
+<p>The hexagonal architecture, also called ports and adapters, puts the business logic at the centre of the application. The core defines ports: interfaces that describe what it needs from the outside world, such as storing data or sending a message.</p>
+<p>Adapters implement those ports for a given technology. A database adapter implements the storage port, an HTTP adapter drives the core from web requests, and a test double implements the same port in memory, so the core can be tested without any infrastructure.</p>
+<p>Because the dependencies point inwards, the core never imports an adapter. Replacing a database or a search provider means writing a new adapter, while the business rules stay untouched.</p>
+</article>
+</main>
+<footer><p>Copyright 2026 Example Engineering. All rights reserved.</p><a href="/privacy">Privacy policy</a> <a href="/terms">Terms of use</a></footer>
+</body>
+</html>

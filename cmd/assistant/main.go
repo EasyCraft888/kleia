@@ -57,6 +57,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/websearch"
 	"github.com/easycraft/kleia/internal/modules/websearch/searxng"
 	"github.com/easycraft/kleia/internal/modules/websearch/tavily"
+	"github.com/easycraft/kleia/internal/modules/websearch/webpage"
 	"github.com/easycraft/kleia/internal/plugins/installer"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
@@ -67,7 +68,8 @@ const systemPrompt = "You are Kleia, an executive assistant running on the user'
 	"Answer in the user's language, concisely, in Markdown. Use the available tools to act; " +
 	"the user validates sensitive actions."
 
-// webSearchTimeout bounds a request to the web search provider.
+// webSearchTimeout bounds a request to the web search provider, or a page
+// read.
 const webSearchTimeout = 30 * time.Second
 
 func main() {
@@ -447,6 +449,11 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", websearch.Name, err)
 	}
+	// The page reader connects only to public addresses (E9-7).
+	fetch, err := core.Wrap(websearch.NewFetch(webpage.New(webpage.Config{HTTPClient: webpage.NewClient(webSearchTimeout)})))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", websearch.FetchName, err)
+	}
 	remember, err := wrapAll(core, memory.New(memories, time.Now))
 	if err != nil {
 		return nil, err
@@ -460,7 +467,7 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 		return nil, fmt.Errorf("%s: %w", knowledge.SearchName, err)
 	}
 	return builtin.New(tools,
-		builtin.Module{Manifest: websearch.Manifest(), Commands: []*command.Command{search}},
+		builtin.Module{Manifest: websearch.Manifest(), Commands: []*command.Command{search, fetch}},
 		builtin.Module{Manifest: memory.Manifest(), Commands: remember},
 		builtin.Module{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
 		builtin.Module{Manifest: email.Module{}.Manifest(), Commands: mailTools},

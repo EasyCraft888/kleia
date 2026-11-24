@@ -25,6 +25,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/websearch"
 	"github.com/easycraft/kleia/internal/modules/websearch/searxng"
 	"github.com/easycraft/kleia/internal/modules/websearch/tavily"
+	"github.com/easycraft/kleia/internal/modules/websearch/webpage"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/llmtest"
 	"github.com/easycraft/kleia/internal/registry"
@@ -311,7 +312,15 @@ func moduleWorld() (*searchModuleWorld, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", webSearchToolName, err)
 	}
-	modules := builtin.New(w.tools, builtin.Module{Manifest: websearch.Manifest(), Commands: []*command.Command{search}})
+	// The page reader (E9-7) replays its pages through the same transport;
+	// its literal-address checks are the real ones.
+	fetch, err := core.Wrap(websearch.NewFetch(webpage.New(webpage.Config{
+		HTTPClient: &http.Client{Transport: webSearch.transport, Timeout: providerTimeout},
+	})))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", websearch.FetchName, err)
+	}
+	modules := builtin.New(w.tools, builtin.Module{Manifest: websearch.Manifest(), Commands: []*command.Command{search, fetch}})
 	if err := modules.Apply(w.store.Current()); err != nil {
 		return nil, fmt.Errorf("modules at startup: %w", err)
 	}
@@ -374,6 +383,11 @@ func (w *searchModuleWorld) recorded() []wails.AgentEvent {
 // searches returns the results of websearch.search the model received, in
 // the order of the calls, as the last request to the model carries them.
 func (w *searchModuleWorld) searches() []ports.ToolResultPart {
+	return w.toolResults(webSearchToolName)
+}
+
+// toolResults are the results of this tool the model received, in order.
+func (w *searchModuleWorld) toolResults(tool string) []ports.ToolResultPart {
 	req, ok := w.llm.LastRequest()
 	if !ok {
 		return nil
@@ -386,7 +400,7 @@ func (w *searchModuleWorld) searches() []ports.ToolResultPart {
 			case ports.ToolCallPart:
 				names[p.ID] = p.Name
 			case ports.ToolResultPart:
-				if names[p.CallID] == webSearchToolName {
+				if names[p.CallID] == tool {
 					out = append(out, p)
 				}
 			}

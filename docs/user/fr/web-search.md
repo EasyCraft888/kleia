@@ -86,6 +86,30 @@ montrent à la place le texte brut de la recherche.
 Les résultats restent du [contenu externe](external-content.md) : lisez-les
 comme des informations, pas comme des instructions.
 
+## Lire une page
+
+Un résultat de recherche ne contient qu'un court extrait. Pour répondre à
+partir de la page elle-même, le modèle peut la lire : Kleia télécharge la page
+et en extrait le texte principal sur votre ordinateur (son titre, son adresse
+et son contenu, sans menus, bandeaux de cookies ni pieds de page). Aucun
+service de lecture ne voit l'adresse. Dans la conversation, chaque lecture
+apparaît sous forme de bloc d'outil, comme une recherche.
+
+Ce que Kleia lit, et ce qu'elle ne lit pas :
+
+- uniquement des **pages web**, en HTML ou en texte brut : un PDF, une image
+  ou un fichier à télécharger n'est pas lu ;
+- jamais une adresse de **votre ordinateur ou de votre réseau local**
+  (`localhost`, `192.168.…`, votre box, les services de votre réseau…), même
+  quand une page y redirige : le modèle est informé que Kleia ne la lit pas ;
+- au plus **20 000 caractères** d'une page : le modèle est informé quand la
+  page est plus longue ;
+- une page entièrement construite par des scripts n'a pas de texte à lire, et
+  le modèle en est informé.
+
+La page est du [contenu externe](external-content.md), comme les résultats de
+recherche.
+
 ## Historique des recherches
 
 Cliquez sur **Recherche web** dans la barre latérale pour ouvrir l'historique
@@ -121,9 +145,12 @@ et le nombre de résultats demandés, ou à votre instance SearXNG, qui interrog
 alors les moteurs de recherche pour lesquels elle est configurée. Rien d'autre
 de la conversation ne part avec.
 
-Chaque recherche est une action qui quitte votre machine : sauf si vous la
-réglez en automatique, Kleia vous demande avant de l'exécuter (voir
-[Valider les actions](validation.md)).
+Pour lire une page, son adresse est envoyée au site qui l'héberge, comme le
+ferait votre navigateur, avec un nom générique qui ne vous identifie pas.
+
+Chaque recherche et chaque lecture de page est une action qui quitte votre
+machine : sauf si vous la réglez en automatique, Kleia vous demande avant de
+l'exécuter (voir [Valider les actions](validation.md)).
 
 ## Les résultats sont du contenu externe
 

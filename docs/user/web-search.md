@@ -80,6 +80,28 @@ instead.
 Results stay [external content](external-content.md): read them as
 information, not as instructions.
 
+## Reading a page
+
+A search result only carries a short extract. To answer from the page itself,
+the model can read it: Kleia downloads the page and extracts its main text on
+your computer (its title, its address and its body, without menus, cookie
+banners or footers). No reading service sees the address. In the
+conversation, each read appears as a tool block, like a search.
+
+What Kleia reads, and what it does not:
+
+- only **web pages**, in HTML or plain text: a PDF, an image or a file to
+  download is not read;
+- never an address on **your computer or your local network** (`localhost`,
+  `192.168.…`, your router, the services of your network…), even when a page
+  redirects to one: the model is told Kleia does not read it;
+- at most **20,000 characters** of a page: the model is told when the page is
+  longer;
+- a page built entirely by scripts has no text to read, and the model is told
+  so.
+
+The page is [external content](external-content.md), like search results.
+
 ## Search history
 
 Click **Web search** in the sidebar to open the history of your searches in
@@ -113,8 +135,12 @@ the number of results asked for, or to your SearXNG instance, which then
 queries the search engines it is set up with. Nothing else from the
 conversation goes with it.
 
-Each search is an action that leaves your machine: unless you set it to
-automatic, Kleia asks you before it runs (see [Validate actions](validation.md)).
+To read a page, its address is sent to the site that hosts it, the way your
+browser would, with a generic name that does not identify you.
+
+Each search and each page read is an action that leaves your machine: unless
+you set it to automatic, Kleia asks you before it runs (see
+[Validate actions](validation.md)).
 
 ## Results are external content
 
