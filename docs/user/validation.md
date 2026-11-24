@@ -17,6 +17,10 @@ change something.
 
 ## Defaults of the built-in tools
 
+- `scratchpad.write` and `scratchpad.read` only touch the conversation's own
+  scratchpad: they run automatically, even in a conversation with external
+  content. In such a conversation, what the scratchpad returns counts as
+  external content.
 - `help.list`, `help.read` and `help.search` only read this guide, which is
   part of the application: they run automatically and never count as
   external content.

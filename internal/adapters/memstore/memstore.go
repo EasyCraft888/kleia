@@ -13,11 +13,17 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-var _ ports.ConversationStore = (*Store)(nil)
+var (
+	_ ports.ConversationStore = (*Store)(nil)
+	_ ports.ScratchpadStore   = (*Store)(nil)
+)
 
+// entry is a conversation and what goes with it: forgetting or deleting it
+// drops its scratchpad too.
 type entry struct {
-	conv   ports.Conversation
-	pinned bool
+	conv       ports.Conversation
+	pinned     bool
+	scratchpad ports.Scratchpad
 }
 
 // Store keeps conversations in memory.

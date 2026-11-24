@@ -17,6 +17,10 @@ toujours « à confirmer » tant que vous n'avez rien changé.
 
 ## Valeurs par défaut des outils intégrés
 
+- `scratchpad.write` et `scratchpad.read` ne touchent que le brouillon de la
+  conversation : ils s'exécutent automatiquement, même dans une conversation
+  avec du contenu externe. Dans une telle conversation, ce que renvoie le
+  brouillon compte comme du contenu externe.
 - `help.list`, `help.read` et `help.search` ne font que lire ce guide, qui
   fait partie de l'application : ils s'exécutent automatiquement et ne
   comptent jamais comme du contenu externe.

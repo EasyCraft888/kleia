@@ -104,6 +104,10 @@ type Deps struct {
 	// listed in the system prompt at each message, and the skills.load tool
 	// is offered only while one is enabled.
 	Skills ports.SkillStore
+	// Scratchpads are the conversations' scratchpads (ADR 0052, optional):
+	// a non-empty one is recalled in the system prompt at each message, so
+	// the model finds its working state again.
+	Scratchpads ports.ScratchpadStore
 	// Changed is called once a conversation and its usage have been saved
 	// (list and costs refresh).
 	Changed func(ports.ConversationID)
@@ -291,6 +295,7 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 		}
 	})
 	system, tools, index := m.skills(ctx)
+	system = m.scratchpad(ctx, system, conv.ID)
 	a, err := agent.New(llm, tools, agent.Config{Model: model.Model, System: system, SkillTokens: skill.Tokens(index)}, agent.WithHub(hub), agent.WithBlobs(m.d.Blobs), agent.WithImageCache(m.images), agent.WithAttachmentLimits(m.limits()), agent.WithTextExtractor(m.d.Extractor))
 	if err != nil {
 		m.release(ctx, ids, false)
@@ -358,6 +363,28 @@ func (m *Manager) skills(ctx context.Context) (system string, tools agent.Tools,
 		return m.d.System, without{m.d.Tools, skill.LoadTool}, ""
 	}
 	return skill.WithIndex(m.d.System, list), m.d.Tools, index
+}
+
+// scratchpad adds to the system prompt a one-line recall of the
+// conversation's scratchpad, if it has a non-empty one: its size and date,
+// not its content (the model reads it with scratchpad.read when it needs
+// it). An unreadable store adds nothing.
+func (m *Manager) scratchpad(ctx context.Context, system string, id ports.ConversationID) string {
+	if m.d.Scratchpads == nil {
+		return system
+	}
+	p, err := m.d.Scratchpads.Scratchpad(ctx, id)
+	if err != nil || p.Content == "" {
+		return system
+	}
+	return system + "\n\n" + ScratchpadRecall(len(p.Content), p.UpdatedAt)
+}
+
+// ScratchpadRecall is the line recalling a non-empty scratchpad in the
+// system prompt.
+func ScratchpadRecall(size int, updated time.Time) string {
+	return fmt.Sprintf("This conversation has a scratchpad (%d bytes, updated %s): your working notes for it. "+
+		"Call scratchpad.read before resuming a task.", size, updated.UTC().Format(time.RFC3339))
 }
 
 // without hides one tool: it is neither offered to the model nor run.

@@ -54,6 +54,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/notes"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
+	"github.com/easycraft/kleia/internal/modules/scratchpad"
 	"github.com/easycraft/kleia/internal/modules/skills"
 	"github.com/easycraft/kleia/internal/modules/todo"
 	"github.com/easycraft/kleia/internal/modules/websearch"
@@ -186,9 +187,10 @@ func run() error {
 	}
 	// Conversations go through the history switch: incognito ones stay in
 	// memory (ADR 0036). Everything that reads conversations uses it.
+	inMemory := memstore.New()
 	convs, err = history.New(history.Deps{
 		Persisted: store,
-		Memory:    memstore.New(),
+		Memory:    inMemory,
 		Mode:      incog,
 		OnCurrent: func(id ports.ConversationID) { desktop.EmitData(wails.CurrentConversationEvent, string(id)) },
 	})
@@ -246,6 +248,12 @@ func run() error {
 	notesChanged := func() { desktop.Emit(wails.NotesChangedEvent) }
 	if err := registerTools(core, tools, notes.Handlers(notes.Deps{Store: noteStore, Changed: notesChanged})); err != nil {
 		return fmt.Errorf("notes: %w", err)
+	}
+	// Scratchpad module (ADR 0052): the model's working document of each
+	// conversation, kept with it (in memory for an incognito one).
+	scratchpads := convs.Scratchpads(store, inMemory)
+	if err := registerTools(core, tools, scratchpad.Handlers(scratchpad.Deps{Store: scratchpads})); err != nil {
+		return fmt.Errorf("scratchpad: %w", err)
 	}
 	// Help module (ADR 0006): the user guide embedded in the binary, read by
 	// the assistant to explain Kleia. Trusted content, read on its own.
@@ -355,6 +363,8 @@ func run() error {
 		Transcriber: transcriber,
 		// The skills of the user (E18).
 		Skills: skillStore,
+		// The scratchpads, recalled in the system prompt (ADR 0052).
+		Scratchpads: scratchpads,
 		Changed: func(ports.ConversationID) {
 			desktop.Emit(wails.ConversationsChangedEvent)
 		},
@@ -548,8 +558,8 @@ func wrapAll(core *command.Core, handlers []command.Handler) ([]*command.Command
 // needs no validation of its own, nor do saving and searching a memory (in a
 // tainted conversation, a memory save still asks, ADR 0005); in the allowed
 // folders, reading, creating and moving run on their own while deleting asks
-// the user (files.Defaults); every task and note tool runs on its own
-// (todo.Defaults, notes.Defaults), and so do reading the user guide
+// the user (files.Defaults); every task, note and scratchpad tool runs on its
+// own (todo.Defaults, notes.Defaults, scratchpad.Defaults), and so do reading the user guide
 // (help.Defaults), the knowledge search
 // (knowledge.Defaults: read-only, its result still taints the conversation),
 // loading a skill (skills.Defaults) and reading mail (email.DefaultRules).
@@ -563,6 +573,7 @@ func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationS
 	}, files.Defaults()...)
 	defaults = append(defaults, todo.Defaults()...)
 	defaults = append(defaults, notes.Defaults()...)
+	defaults = append(defaults, scratchpad.Defaults()...)
 	defaults = append(defaults, help.Defaults()...)
 	defaults = append(defaults, knowledge.Defaults()...)
 	defaults = append(defaults, skills.Defaults()...)

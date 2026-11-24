@@ -139,6 +139,7 @@ export default withMermaid(
               { text: '0049 – Kleia\'s own GitHub OAuth app', link: '/adr/0049-kleia-github-client' },
               { text: '0050 – ask_user uses the full form subset', link: '/adr/0050-ask-user-full-form-subset' },
               { text: '0051 – Repeated groups and conditional fields', link: '/adr/0051-repeated-groups-conditional-fields' },
+              { text: '0052 – Conversation scratchpad', link: '/adr/0052-conversation-scratchpad' },
             ],
           },
         ],

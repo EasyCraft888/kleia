@@ -108,4 +108,13 @@ CREATE TRIGGER memories_fts_delete AFTER DELETE ON memories BEGIN
 	INSERT INTO memories_fts (memories_fts, rowid, text) VALUES ('delete', old.id, old.text);
 END;
 `},
+	{name: "scratchpads", sql: `
+-- Scratchpad of a conversation (ADR 0052): the model's working document. No
+-- full-text index, so no search reads it; it goes with its conversation.
+CREATE TABLE scratchpads (
+	conversation_id TEXT    PRIMARY KEY REFERENCES conversations (id) ON DELETE CASCADE,
+	content         TEXT    NOT NULL,
+	updated_at      INTEGER NOT NULL
+);
+`},
 }
