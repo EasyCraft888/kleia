@@ -56,6 +56,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
 	"github.com/easycraft/kleia/internal/modules/scratchpad"
 	"github.com/easycraft/kleia/internal/modules/skills"
+	"github.com/easycraft/kleia/internal/modules/subagent"
 	"github.com/easycraft/kleia/internal/modules/todo"
 	"github.com/easycraft/kleia/internal/modules/websearch"
 	"github.com/easycraft/kleia/internal/modules/websearch/brave"
@@ -344,6 +345,15 @@ func run() error {
 		semantic.settingsSaved(s)
 	}
 	models := catalog.New(config.Current, secrets)
+	// Sub-agents (E37-1, ADR 0053): a core tool, always registered, whose
+	// sub-agent calls the tools of this same registry (read on each call)
+	// through the security core. Registered after the MCP servers started,
+	// it keeps its name all the same: the "core." prefix is already taken by
+	// core.ask_user, registered first, so no MCP server named "core" can
+	// claim it (mcpclient refuses a prefix a foreign tool uses).
+	if err := registerTools(core, tools, []command.Handler{subagent.New(tools, models)}); err != nil {
+		return fmt.Errorf("delegate: %w", err)
+	}
 	sessions, err := session.New(session.Deps{
 		Store:  convs,
 		Models: models,
@@ -562,7 +572,9 @@ func wrapAll(core *command.Core, handlers []command.Handler) ([]*command.Command
 // own (todo.Defaults, notes.Defaults, scratchpad.Defaults), and so do reading the user guide
 // (help.Defaults), the knowledge search
 // (knowledge.Defaults: read-only, its result still taints the conversation),
-// loading a skill (skills.Defaults) and reading mail (email.DefaultRules).
+// loading a skill (skills.Defaults), delegating to a sub-agent
+// (subagent.Defaults: each of its calls has its own level) and reading mail
+// (email.DefaultRules).
 // The contamination settings say which sources mark a conversation and
 // whether it still offers session approvals (ADR 0048).
 func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationSettings) (*policy.Policy, error) {
@@ -577,6 +589,7 @@ func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationS
 	defaults = append(defaults, help.Defaults()...)
 	defaults = append(defaults, knowledge.Defaults()...)
 	defaults = append(defaults, skills.Defaults()...)
+	defaults = append(defaults, subagent.Defaults()...)
 	defaults = append(defaults, email.DefaultRules...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {

@@ -94,7 +94,10 @@ export function approveLabel(t: TFunction, exists: (key: string) => boolean, too
   return t('validation.approve')
 }
 
-/** "Assistant › Docker plugin › email.send" segments, the tool excluded. */
+/**
+ * "Assistant › Docker plugin › email.send" segments, the tool excluded; a
+ * sub-agent link reads "sub-agent “research”" (E37-1).
+ */
 export function chainLabels(t: TFunction, chain: readonly string[]): string[] {
   return chain.map((link) => {
     const [kind, id = ''] = link.split(':', 2)
@@ -103,6 +106,8 @@ export function chainLabels(t: TFunction, chain: readonly string[]): string[] {
         return t('validation.agent')
       case 'plugin':
         return t('validation.plugin', { name: id })
+      case 'subagent':
+        return t('validation.subagent', { name: id })
       default:
         return id
     }

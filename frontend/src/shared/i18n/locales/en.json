@@ -516,6 +516,7 @@
     },
     "agent": "Assistant",
     "plugin": "{{name}} plugin",
+    "subagent": "sub-agent “{{name}}”",
     "explanation": "The assistant asks for your approval before this action.",
     "reason": {
       "policy": "<code>{{tool}}</code> is set to <strong>Ask</strong>.",

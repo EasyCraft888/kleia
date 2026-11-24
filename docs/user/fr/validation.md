@@ -17,6 +17,9 @@ toujours « à confirmer » tant que vous n'avez rien changé.
 
 ## Valeurs par défaut des outils intégrés
 
+- `core.delegate` confie une tâche à un sous-agent : il s'exécute
+  automatiquement, et chaque action du sous-agent suit son propre niveau
+  (voir [Sous-agents](sub-agents.md)).
 - `scratchpad.write` et `scratchpad.read` ne touchent que le brouillon de la
   conversation : ils s'exécutent automatiquement, même dans une conversation
   avec du contenu externe. Dans une telle conversation, ce que renvoie le

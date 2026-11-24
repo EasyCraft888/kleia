@@ -182,3 +182,24 @@ func TestFailures(t *testing.T) {
 		t.Fatalf("invalid args: %s", res.Status)
 	}
 }
+
+// A store in the context (a sub-agent's own scratchpad, E37-1) replaces the
+// conversation's, for reading and writing alike.
+func TestContextStoreWins(t *testing.T) {
+	w := newWorld(t, newFake("c1"))
+	run(t, w.write, conv, `{"content": "Parent plan"}`)
+	own := newFake("c1")
+	ctx := ports.WithScratchpadStore(context.Background(), own)
+	for _, args := range []string{`{"content": "Sub notes"}`, `{"content": "more", "mode": "append"}`} {
+		if res, err := w.write.Execute(ctx, conv, json.RawMessage(args)); err != nil || res.Status != command.StatusSuccess {
+			t.Fatalf("write %s: %+v, %v", args, res, err)
+		}
+	}
+	res, err := w.read.Execute(ctx, conv, json.RawMessage(`{}`))
+	if err != nil || !strings.Contains(res.Output.Text, "Sub notes\nmore") || strings.Contains(res.Output.Text, "Parent") {
+		t.Fatalf("read in the context store: %+v, %v", res, err)
+	}
+	if got := w.store.pads["c1"].Content; got != "Parent plan" {
+		t.Fatalf("the conversation's scratchpad is %q", got)
+	}
+}

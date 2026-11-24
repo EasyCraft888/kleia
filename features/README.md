@@ -11,7 +11,7 @@ Scenarios are written in English (`# language: en`, see
 | Folder | Domain |
 | --- | --- |
 | `security/` | Command, argument validation, policy, taint, registry |
-| `agent/` | agent loop, event stream, summary |
+| `agent/` | agent loop, event stream, summary, delegation to sub-agents |
 | `providers/` | LLM adapters, replayed from `testdata/` |
 | `config/` | configuration, secrets, forbidden zones, external changes |
 | `persistence/` | conversations, search, journal, costs |

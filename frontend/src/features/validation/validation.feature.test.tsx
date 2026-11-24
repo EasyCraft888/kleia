@@ -157,6 +157,34 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
   })
 
+  /** A note the sub-agent "name" wants to create (E37-1): the chain carries its link. */
+  const subagentNote = (name: string) =>
+    approval({ tool: 'notes.create', args: { title: 'Summary' }, chain: ['agent:agent', `subagent:${name}`] })
+  const chainReads = (_ctx: unknown, a: string, b: string, c: string) => {
+    for (const text of [a, b, c]) {
+      expect(screen.getAllByText(text)[0]).toBeVisible()
+    }
+  }
+
+  Scenario('an action asked by a sub-agent names it in the call chain', ({ Given, Then }) => {
+    Given('a pending validation of "notes.create" asked by the sub-agent {string}', (_ctx, name: string) => {
+      show([subagentNote(name)])
+    })
+    Then('the call chain reads {string}, {string} then {string}', chainReads)
+  })
+
+  Scenario('the sub-agent in the call chain is translated', ({ Given, Then }) => {
+    Given('a pending validation of "notes.create" asked by the sub-agent {string}, shown in "fr"', (_ctx, name: string) => {
+      renderInLocale(
+        <TooltipProvider>
+          <ValidationDialog queue={[subagentNote(name)]} onAnswer={() => undefined} />
+        </TooltipProvider>,
+        'fr',
+      )
+    })
+    Then('the call chain reads {string}, {string} then {string}', chainReads)
+  })
+
   Scenario('approve for this session', ({ Given, When, Then }) => {
     Given(
       'a pending validation of "email.send" to "Julien Morel", called by the plugin "docker", set to Ask',

@@ -99,7 +99,7 @@ func (r *Read) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	if err != nil {
 		return command.Output{}, err
 	}
-	p, err := r.d.Store.Scratchpad(ctx, inv.Conversation)
+	p, err := store(ctx, r.d).Scratchpad(ctx, inv.Conversation)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", ReadName, err)
 	}
@@ -143,7 +143,7 @@ func (w *Write) Run(ctx context.Context, args json.RawMessage) (command.Output, 
 	}
 	content := in.Content
 	if in.Mode == "append" {
-		p, err := w.d.Store.Scratchpad(ctx, inv.Conversation)
+		p, err := store(ctx, w.d).Scratchpad(ctx, inv.Conversation)
 		if err != nil {
 			return command.Output{}, fmt.Errorf("%s: %w", WriteName, err)
 		}
@@ -158,11 +158,20 @@ func (w *Write) Run(ctx context.Context, args json.RawMessage) (command.Output, 
 	if !utf8.ValidString(content) {
 		return command.Output{}, fmt.Errorf("%s: not UTF-8 text: %w", WriteName, command.ErrInvalidArgs)
 	}
-	p, err := w.d.Store.SetScratchpad(ctx, inv.Conversation, content, w.d.Now())
+	p, err := store(ctx, w.d).SetScratchpad(ctx, inv.Conversation, content, w.d.Now())
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", WriteName, err)
 	}
 	return output(p, fmt.Sprintf("Scratchpad saved (%d bytes).", len(p.Content)))
+}
+
+// store is the scratchpad of the call: a sub-agent's own one when the
+// context carries it (E37-1), the conversation's otherwise.
+func store(ctx context.Context, d Deps) ports.ScratchpadStore {
+	if s, ok := ports.ScratchpadStoreFrom(ctx); ok {
+		return s
+	}
+	return d.Store
 }
 
 // errNoConversation: a call outside a conversation has no scratchpad.

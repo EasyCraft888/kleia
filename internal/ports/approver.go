@@ -89,6 +89,9 @@ const (
 	// CallerUser: the user asked for the call directly (a skill invoked
 	// from the composer, E18-8).
 	CallerUser CallerKind = "user"
+	// CallerSubagent: a sub-agent the agent delegated a task to (E37-1);
+	// its ID is the sub-agent's name.
+	CallerSubagent CallerKind = "subagent"
 )
 
 // Caller is a link in the call chain (agent -> docker plugin -> ...).

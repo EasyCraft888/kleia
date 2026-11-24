@@ -26,7 +26,7 @@ flowchart LR
 
   subgraph impl["Implementations"]
     adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docextract"]
-    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>providers (anthropic, openai)"]
+    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>subagent · providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
 
@@ -1466,6 +1466,56 @@ matter gives `name`, `description`, and optionally `version` and
   of the index plus the skills loaded so far; the chat shows it in the
   usage line. Incognito mode (E15) has no special case: a load is a tool
   call like any other.
+
+## Sub-agents
+
+The agent can hand a sub-task to a sub-agent with the core tool
+`core.delegate` ([ADR 0053](../adr/0053-sub-agents.md), plan in
+[Sub-agents](../design/subagents.md)). Its arguments are a `name` (a slug),
+the `task`, the `tools` the sub-agent may use, and an optional `model`
+(`<provider>/<model>`).
+
+- `internal/modules/subagent` holds the tool. `subagent.New(tools, models)`
+  takes the registry it is registered in, read on each call, and a
+  module-local `Models` (`Available`, `Discover`, `LLM`) that the provider catalogue
+  satisfies. `subagent.Defaults()` makes it Automatic: it is `ReadOnly` and
+  `Trusted`, and each call of the sub-agent has its own level.
+- The sub-agent is an `agent.Agent` with a fixed system prompt
+  (`subagent.System`), its own limit of `subagent.MaxTurns` (10) model calls,
+  and an in-memory conversation with the parent's id and taint, which starts
+  with the task alone. It has no hub, summariser or skill index: the journal
+  is the trace of its work. The tool's `Spec.Timeout` is 10 minutes, the
+  user's confirmations included.
+- Its tools are an unexported wrapper of `agent.Tools`. It offers only the
+  delegated subset and refuses any other tool as unknown. It runs each call
+  through the registry on the parent's conversation, with the parent's chain
+  followed by `ports.CallerSubagent` and the sub-agent's name, so the policy,
+  the approvals, the session grants and the journal apply as for the agent.
+  A delegation outside an invocation fails closed.
+- Checks, in `Prepare` (so before any approval, ADR 0021) and again in
+  `Run` (the offered models may change), each refused with `invalid_args`: a blank
+  task, a name that is not a slug, a tool the agent does not have,
+  `core.delegate` or `core.ask_user` in the subset, a model that is not
+  offered (the note lists the offered ids), and a remote model from a
+  conversation on a local one (a model no longer offered counts as local).
+- Without a model, the sub-agent runs on the conversation's model:
+  `session.Manager` puts it in the context of the request
+  (`session.WithModel`, read with `session.ModelFrom`). Without it the call
+  fails; it never falls back to the default model. The model is discovered
+  (`Models.Discover`) before the sub-agent calls it, so a model without
+  tools is offered none.
+- Taint: the result raises `Output.External` when the sub-agent's
+  conversation became tainted or any of its results was untrusted, so the
+  parent conversation is tainted in turn.
+- Outcomes are mapped by the Command: a cancelled request gives
+  `cancelled`, the 10 minutes give `timeout`, and the turn limit or a model
+  failure give `failed`, the code first in the note (`agent.turn_limit`,
+  `model.failed`). An empty answer is a failure.
+- The sub-agent's scratchpad is its own: an in-memory store passed through
+  the context (`ports.WithScratchpadStore`), which the scratchpad tools
+  prefer to the conversation's, dropped when the call returns.
+- The confirmation window renders the chain link `subagent:<name>` with the
+  locale key `validation.subagent`, the name as data.
 
 ## Feature-based frontend
 

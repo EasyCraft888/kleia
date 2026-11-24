@@ -29,6 +29,21 @@ type Model struct {
 	Model    string
 }
 
+type modelKey struct{}
+
+// WithModel returns a context carrying the model of the running request:
+// what a tool reads to run on the conversation's model (a sub-agent
+// without a model of its own, E37-1).
+func WithModel(ctx context.Context, model Model) context.Context {
+	return context.WithValue(ctx, modelKey{}, model)
+}
+
+// ModelFrom returns the model of the running request, false outside one.
+func ModelFrom(ctx context.Context) (Model, bool) {
+	m, ok := ctx.Value(modelKey{}).(Model)
+	return m, ok
+}
+
 // ModelInfo is a model offered to the user.
 type ModelInfo struct {
 	Model
@@ -286,6 +301,8 @@ type message struct {
 
 func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, msg message) error {
 	ids := msg.refs
+	// The tools of the request know its model (a sub-agent runs on it).
+	ctx = WithModel(ctx, model)
 	// What the model reads (attachments, tools) is known before the call.
 	m.d.Models.Discover(ctx, model)
 	first := len(conv.Messages)

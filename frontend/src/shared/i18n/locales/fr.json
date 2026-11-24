@@ -516,6 +516,7 @@
     },
     "agent": "Assistant",
     "plugin": "Plugin {{name}}",
+    "subagent": "sous-agent « {{name}} »",
     "explanation": "L'assistant demande votre accord avant cette action.",
     "reason": {
       "policy": "<code>{{tool}}</code> est réglé sur <strong>À confirmer</strong>.",

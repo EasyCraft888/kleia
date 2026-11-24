@@ -56,5 +56,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0050](0050-ask-user-full-form-subset.md) | ask_user uses the full form subset | Accepted (amends 0009 in part) |
 | [0051](0051-repeated-groups-conditional-fields.md) | Repeated groups and conditional fields in generated forms | Accepted (amends 0009 in part) |
 | [0052](0052-conversation-scratchpad.md) | Conversation scratchpad | Accepted |
+| [0053](0053-sub-agents.md) | Sub-agents | Accepted |
 
 To add a decision, copy an existing record with the next number.
