@@ -75,15 +75,14 @@ type AppAccount struct {
 // OAuthAccount is the OAuth 2.0 client of an account and the keychain
 // references of its secrets (ADR 0027).
 type OAuthAccount struct {
-	// ClientID is the user's own OAuth client; empty for the provider's
-	// default one, Kleia's (ADR 0041).
+	// ClientID is the user's own OAuth client (outlook), a public one;
+	// empty for the provider's default one, Kleia's (gmail, ADR 0042).
 	ClientID string
 	// Tenant is the directory of a Microsoft account ("common" by
 	// default); empty for Google.
 	Tenant string
-	// ClientSecret and RefreshToken are keychain references; a public
-	// client (outlook) and Kleia's own have no ClientSecret.
-	ClientSecret, RefreshToken ports.SecretRef
+	// RefreshToken is the keychain reference of the refresh token.
+	RefreshToken ports.SecretRef
 }
 
 // Query selects the messages List returns.

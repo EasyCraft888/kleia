@@ -183,8 +183,9 @@ The email module reads and sends with several accounts at once. Add them in
 **Settings › Modules › Emails**, under **Accounts**:
 
 - **Add an account** opens a form. Its **Name** is the account's id, of
-  your choice: lowercase letters, digits and `_`, at most 32 characters. It
-  appears in your conversations and **never changes**: to rename an account,
+  your choice: lowercase letters, digits and `_`, at most 32 characters;
+  what you type is converted as you go ("Greg Gmail" becomes `greg_gmail`).
+  It appears in your conversations and **never changes**: to rename an account,
   remove it and add it again. The other fields are the account's username,
   password, email address, and its IMAP (reading) and SMTP (sending)
   servers, with the usual ports by default.
@@ -194,8 +195,7 @@ The email module reads and sends with several accounts at once. Add them in
   **Sign in with Google** in your browser, nothing else to type. The
   address is the one Google reports, shown read-only, and the account can
   only be saved once signed in; **Sign in again** in its form renews the
-  sign-in. The [Gmail](gmail.md) page explains it, and how to use a Google
-  client of your own instead of Kleia's.
+  sign-in. The [Gmail](gmail.md) page explains it.
 - The kind **Outlook** reads and sends through Microsoft Graph, for an
   Outlook.com or Microsoft 365 account: give the **Client ID** of your own
   Microsoft Entra app, and a **Tenant** only if your organisation requires

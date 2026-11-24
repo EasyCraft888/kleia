@@ -63,8 +63,9 @@ GOOGLE_CLIENT_SECRET=…
 
 `task dev` and `task build` then pass both to `go build` as
 `-ldflags -X main.googleClientID=… -X main.googleClientSecret=…`. Without
-them the app builds and runs, but a Gmail account needs a client ID of the
-user's own. The tests never use them.
+them the app builds and runs, but does not offer Gmail
+([ADR 0042](../adr/0042-gmail-kleia-client-only.md)). The tests never use
+them.
 
 ## Tickets and commits
 

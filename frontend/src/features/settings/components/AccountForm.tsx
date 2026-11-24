@@ -1,5 +1,5 @@
 import { Mail } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ErrorMessage, toAppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
@@ -17,7 +17,7 @@ export function AccountKindIcon({ kind }: { kind: string }) {
   const brand = accountKindBrand(kind)
   return brand === undefined ? <Mail aria-hidden className="size-4 shrink-0" /> : <BrandIcon brand={brand} />
 }
-import { MAX_ACCOUNT_ID, nameProblem } from '../model/useAccounts'
+import { MAX_ACCOUNT_ID, nameProblem, normalizeAccountName } from '../model/useAccounts'
 import { useConnection } from '../model/useConnection'
 import { accountWidgets, ConnectContext, type ConnectContextValue } from './ConnectWidget'
 
@@ -79,9 +79,20 @@ export function AccountForm({ module, kinds, taken, account, onSave, onTest, onC
     apply,
   )
   const ready = id !== '' && problem === undefined
+  // A sign-in that just completed hands the focus to Save: the next step.
+  const saveButton = useRef<HTMLButtonElement>(null)
+  const wasConnecting = useRef(false)
+  useEffect(() => {
+    if (wasConnecting.current && !connection.connecting && connection.signedIn) {
+      saveButton.current?.focus()
+    }
+    wasConnecting.current = connection.connecting
+  }, [connection.connecting, connection.signedIn])
   const connectContext: ConnectContextValue = {
     module,
     kind,
+    ready,
+    named: id !== '',
     connection,
     connect: () => {
       connection.connect(config)
@@ -138,7 +149,7 @@ export function AccountForm({ module, kinds, taken, account, onSave, onTest, onC
               aria-invalid={problem !== undefined}
               aria-describedby={problem === undefined ? 'account-name-help' : 'account-name-help account-name-error'}
               onChange={(e) => {
-                setId(e.target.value)
+                setId(editing ? e.target.value : normalizeAccountName(e.target.value))
               }}
             />
             <span id="account-name-help" className="text-[12px] text-muted-foreground">
@@ -209,6 +220,7 @@ export function AccountForm({ module, kinds, taken, account, onSave, onTest, onC
           </Button>
           <Button onClick={close}>{t('settings.accounts.cancel')}</Button>
           <Button
+            ref={saveButton}
             variant="primary"
             disabled={!ready || saving || !connection.signedIn}
             onClick={() => {

@@ -21,23 +21,21 @@ const imapSmtpSchema = {
   additionalProperties: false,
 }
 
-// The gmail kind as the backend sends it in ModuleView.accountKinds (E10-7
-// framing): the address is filled by the connect step, the refresh token is
-// a hidden secret.
+// The gmail kind as the backend sends it in ModuleView.accountKinds (E10-7,
+// ADR 0042): nothing to type; the address is filled by the connect step,
+// the refresh token is a hidden secret.
 const gmailKind = {
   schema: {
     type: 'object',
-    required: ['clientId', 'address'],
+    required: ['address'],
     properties: {
-      clientId: { type: 'string', minLength: 1, maxLength: 256 },
-      clientsecret: { type: 'string', format: 'password' },
       refreshtoken: { type: 'string', format: 'password' },
       address: { type: 'string', format: 'email' },
     },
     additionalProperties: false,
   },
   uiSchema: {
-    'ui:order': ['clientId', 'clientsecret', 'address', 'refreshtoken'],
+    'ui:order': ['address', 'refreshtoken'],
     address: { 'ui:widget': 'connect' },
     refreshtoken: { 'ui:widget': 'hidden' },
   },
@@ -209,15 +207,19 @@ const openPage = async () => {
   await waitFor(() => accounts())
 }
 
-const startAdding = async (kind: string, id: string, clientId: string, secret: string) => {
+const startAdding = async (kind: string, id: string) => {
   await userEvent.click(within(accounts()).getByRole('button', { name: 'Add an account' }))
   const picker = within(form()).getByRole('combobox', { name: 'Kind' })
   picker.focus()
   await userEvent.keyboard('{Enter}')
   await userEvent.click(await screen.findByRole('option', { name: kind }))
-  await userEvent.type(within(form()).getByLabelText('Name'), id)
-  await userEvent.type(within(form()).getByLabelText('Client ID'), clientId)
-  await userEvent.type(within(form()).getByLabelText('Client secret'), secret)
+  if (id !== '') {
+    await userEvent.type(within(form()).getByLabelText('Name'), id)
+  }
+}
+
+const startAddingNamed = async (_ctx: unknown, kind: string, id: string) => {
+  await startAdding(kind, id)
 }
 
 const click = async (_ctx: unknown, name: string) => {
@@ -251,8 +253,8 @@ const discarded = async (_ctx: unknown, id: string) => {
 const signedInAs = (id: string, address: string) => ({
   id,
   kind: 'gmail',
-  config: { clientId: 'kleia-desktop', address },
-  secrets: { '/clientsecret': true, '/refreshtoken': true },
+  config: { address },
+  secrets: { '/refreshtoken': true },
 })
 
 /** The Emails module the backend offers. */
@@ -334,42 +336,61 @@ describeFeature(feature, ({ Background, Scenario }) => {
 
   Scenario('a new Gmail account signs in, shows its address read-only, then is saved', ({ When, And, Then }) => {
     When('I open the Emails page', openPage)
-    And(
-      'I start adding a {string} account {string} with the client ID {string} and the client secret {string}',
-      async (_ctx, kind: string, id: string, clientId: string, secret: string) => {
-        await startAdding(kind, id, clientId, secret)
-      },
-    )
+    And('I start adding a {string} account {string}', startAddingNamed)
     Then('{string} is disabled', isDisabled)
     And('no address can be typed', noAddressTyped)
+    And('the form has no {string} field', (_ctx, label: string) => {
+      expect(within(form()).queryByLabelText(label)).toBeNull()
+    })
     When('I click {string}', click)
     Then(
-      'the backend is asked to sign {string} in, of kind {string}, with the client ID {string} and the client secret {string}',
-      async (_ctx, id: string, kind: string, clientId: string, secret: string) => {
+      'the backend is asked to sign {string} in, of kind {string}, with nothing typed',
+      async (_ctx, id: string, kind: string) => {
         await waitFor(() => {
           expect(calls('ConnectAccount')).toHaveLength(1)
         })
         const [module, sentId, sentKind, config] = lastCall('ConnectAccount')
         expect([module, sentId, sentKind]).toEqual(['email', id, kind])
-        expect(config).toMatchObject({ clientId, clientsecret: secret })
+        expect(Object.values(config as Record<string, unknown>).filter((v) => v !== undefined && v !== '')).toEqual([])
       },
     )
     And('the form shows {string}', shows)
     And('the address shown cannot be edited', noAddressTyped)
+    And('{string} has the focus', async (_ctx, name: string) => {
+      await waitFor(() => {
+        expect(button(name)).toHaveFocus()
+      })
+    })
     When('I save the account', async () => {
       await userEvent.click(button('Save'))
     })
     Then(
-      'the account {string} of kind {string} is sent to the backend with the client ID {string} and the address {string}',
-      async (_ctx, id: string, kind: string, clientId: string, address: string) => {
+      'the account {string} of kind {string} is sent to the backend with only the address {string}',
+      async (_ctx, id: string, kind: string, address: string) => {
         await waitFor(() => {
           expect(calls('AddAccount')).toHaveLength(1)
         })
         const [module, sentId, sentKind, config] = lastCall('AddAccount')
         expect([module, sentId, sentKind]).toEqual(['email', id, kind])
-        expect(config).toMatchObject({ clientId, address })
+        expect(config).toEqual({ address })
       },
     )
+  })
+
+  Scenario('the account\'s name is converted as it is typed, and the sign-in waits for it', ({ When, And, Then }) => {
+    When('I open the Emails page', openPage)
+    And('I start adding a {string} account with no name', async (_ctx, kind: string) => {
+      await startAdding(kind, '')
+    })
+    Then('{string} is disabled', isDisabled)
+    And('the form shows {string}', shows)
+    When('I type the name {string}', async (_ctx, name: string) => {
+      await userEvent.type(within(form()).getByLabelText('Name'), name)
+    })
+    Then('the name reads {string}', (_ctx, name: string) => {
+      expect(within(form()).getByLabelText('Name')).toHaveValue(name)
+    })
+    And('{string} is enabled', isEnabled)
   })
 
   Scenario('a refused sign-in shows its error, and the button can be clicked again', ({ Given, When, And, Then }) => {
@@ -377,12 +398,7 @@ describeFeature(feature, ({ Background, Scenario }) => {
       backend.state.connect.refusal = code
     })
     When('I open the Emails page', openPage)
-    And(
-      'I start adding a {string} account {string} with the client ID {string} and the client secret {string}',
-      async (_ctx, kind: string, id: string, clientId: string, secret: string) => {
-        await startAdding(kind, id, clientId, secret)
-      },
-    )
+    And('I start adding a {string} account {string}', startAddingNamed)
     And('I click {string}', click)
     Then('the error of {string} for the account {string} is shown', async (_ctx, code: string, id: string) => {
       const key = `errors.${code}`
@@ -395,40 +411,9 @@ describeFeature(feature, ({ Background, Scenario }) => {
     And('{string} is disabled', isDisabled)
   })
 
-  Scenario('changing the client ID after signing in discards the sign-in', ({ When, And, Then }) => {
-    When('I open the Emails page', openPage)
-    And(
-      'I start adding a {string} account {string} with the client ID {string} and the client secret {string}',
-      async (_ctx, kind: string, id: string, clientId: string, secret: string) => {
-        await startAdding(kind, id, clientId, secret)
-      },
-    )
-    And('I click {string}', async (_ctx, name: string) => {
-      await userEvent.click(button(name))
-      await waitFor(() => {
-        expect(within(form()).getByText(/alice\.martin@gmail\.test/)).toBeVisible()
-      })
-    })
-    And('I change the client ID to {string}', async (_ctx, clientId: string) => {
-      const input = within(form()).getByLabelText('Client ID')
-      await userEvent.clear(input)
-      await userEvent.type(input, clientId)
-    })
-    Then('the form no longer shows {string}', (_ctx, text: string) => {
-      expect(within(form()).queryByText(text)).toBeNull()
-    })
-    And('the backend is told to discard the sign-in of {string}', discarded)
-    And('{string} is disabled', isDisabled)
-  })
-
   Scenario('closing the form after signing in discards the sign-in', ({ When, And, Then }) => {
     When('I open the Emails page', openPage)
-    And(
-      'I start adding a {string} account {string} with the client ID {string} and the client secret {string}',
-      async (_ctx, kind: string, id: string, clientId: string, secret: string) => {
-        await startAdding(kind, id, clientId, secret)
-      },
-    )
+    And('I start adding a {string} account {string}', startAddingNamed)
     And('I click {string}', async (_ctx, name: string) => {
       await userEvent.click(button(name))
       await waitFor(() => {

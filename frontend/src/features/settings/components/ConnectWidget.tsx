@@ -1,4 +1,5 @@
 import type { WidgetProps } from '@rjsf/utils'
+import { CircleCheck } from 'lucide-react'
 import { createContext, useContext } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
@@ -10,6 +11,10 @@ import type { Connection } from '../model/useConnection'
 export interface ConnectContextValue {
   module: string
   kind: string
+  /** The account's name is valid: the sign-in may start. */
+  ready: boolean
+  /** A name was typed: when not, the widget asks for it first. */
+  named: boolean
   connection: Connection
   /** Starts the sign-in with the form as typed. */
   connect: () => void
@@ -39,7 +44,12 @@ export function ConnectWidget(props: WidgetProps) {
   const address = typeof props.value === 'string' ? props.value : ''
   return (
     <div id={props.id} className="flex flex-col items-start gap-2">
-      {c.signedIn && address !== '' && <p className="text-[13px]">{tr(key('connected'), { address })}</p>}
+      {c.signedIn && address !== '' && (
+        <p role="status" className="flex items-center gap-2 text-sm font-medium">
+          <CircleCheck aria-hidden className="size-4 shrink-0" />
+          {tr(key('connected'), { address })}
+        </p>
+      )}
       {c.identities.length > 1 && (
         <Select
           value={c.chosen >= 0 ? String(c.chosen) : ''}
@@ -60,9 +70,10 @@ export function ConnectWidget(props: WidgetProps) {
         </Select>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <Button disabled={c.connecting || props.disabled === true} onClick={ctx.connect}>
+        <Button disabled={c.connecting || !ctx.ready || props.disabled === true} onClick={ctx.connect}>
           {tr(key(c.signedIn ? 'signInAgain' : 'connect'))}
         </Button>
+        {!ctx.named && <p className="text-[12px] text-muted-foreground">{t('settings.accounts.nameFirst')}</p>}
         {i18n.exists(key('permission')) && (
           <p className="text-[12px] text-muted-foreground">{tr(key('permission'))}</p>
         )}

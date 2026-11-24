@@ -26,7 +26,7 @@ func TestConnectorSignsAnOutlookAccountInWithNoSecret(t *testing.T) {
 			t.Fatalf("%s: %+v, %v", cfg, ids, err)
 		}
 	}
-	if o := got[0].OAuth; o == nil || o.ClientID != "kleia-entra" || o.Tenant != "common" || o.ClientSecret != "" ||
+	if o := got[0].OAuth; o == nil || o.ClientID != "kleia-entra" || o.Tenant != "common" ||
 		o.RefreshToken != "module/email/accounts/office/refreshtoken" {
 		t.Errorf("account %+v", got[0].OAuth)
 	}

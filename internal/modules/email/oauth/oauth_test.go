@@ -262,11 +262,11 @@ func (s *memStore) Set(_ context.Context, ref ports.SecretRef, v string) error {
 }
 
 var account = email.Account{Address: "a@gmail.test", OAuth: &email.OAuthAccount{
-	ClientID: "client", ClientSecret: "module/email/accounts/a/clientsecret", RefreshToken: "module/email/accounts/a/refreshtoken",
+	ClientID: "client", RefreshToken: "module/email/accounts/a/refreshtoken",
 }}
 
 func newStore() *memStore {
-	return &memStore{values: map[ports.SecretRef]string{account.OAuth.RefreshToken: "rt-0", account.OAuth.ClientSecret: "secret"}}
+	return &memStore{values: map[ports.SecretRef]string{account.OAuth.RefreshToken: "rt-0"}}
 }
 
 func TestSourceCachesAndRefreshes(t *testing.T) {
@@ -540,13 +540,13 @@ func TestAnAccountWithoutClientUsesTheProvidersDefault(t *testing.T) {
 	if a.client != "kleia" || a.secret != "kleia-secret" {
 		t.Errorf("refreshed as %q/%q, want Kleia's client", a.client, a.secret)
 	}
-	// An account's own client wins over the default.
+	// An account's own client, a public one, wins over the default.
 	src, _ = NewCache().Source(p, account, newStore())
 	if _, err := src.Token(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if a.client != "client" || a.secret != "secret" {
-		t.Errorf("refreshed as %q/%q, want the account's client", a.client, a.secret)
+	if a.client != "client" || a.secret != "" {
+		t.Errorf("refreshed as %q/%q, want the account's public client", a.client, a.secret)
 	}
 	if g := Google(Client{ID: "x"}); g.Default.ID != "x" {
 		t.Errorf("Google's default client %+v", g.Default)

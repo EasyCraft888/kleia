@@ -754,7 +754,8 @@
       "addTitle": "Ajouter un compte",
       "editTitle": "Modifier le compte « {{id}} »",
       "name": "Nom",
-      "nameHint": "Lettres minuscules, chiffres et _, {{max}} caractères au plus. Il apparaît dans vos conversations.",
+      "nameHint": "Converti en lettres minuscules, chiffres et _ pendant la saisie, {{max}} caractères au plus. Il apparaît dans vos conversations.",
+      "nameFirst": "Donnez d’abord un nom au compte.",
       "nameFixed": "Ce nom apparaît dans vos conversations et ne pourra plus être changé ; pour renommer, supprimez le compte puis ajoutez-le à nouveau.",
       "kind": "Type",
       "save": "Enregistrer",
@@ -817,13 +818,9 @@
           "signInAgain": "Se reconnecter",
           "pick": "Compte à utiliser",
           "fields": {
-            "clientId": "ID client",
-            "clientsecret": "Code secret du client",
             "address": "Compte Google",
             "refreshtoken": "Jeton d’actualisation",
             "help": {
-              "clientId": "Facultatif. Laissez vide pour vous connecter avec le client Google de Kleia. À remplir seulement pour utiliser votre propre client OAuth « Application de bureau », créé dans votre console Google Cloud ; la page « Gmail » du guide, dans l’Aide, explique comment.",
-              "clientsecret": "Seulement avec votre propre ID client : le code secret de ce client.",
               "address": "Rempli par Google à la connexion : l’adresse du compte choisi dans le navigateur."
             }
           }

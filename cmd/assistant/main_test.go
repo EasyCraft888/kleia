@@ -97,6 +97,16 @@ func TestCheckGmail(t *testing.T) {
 	if d.Connect[email.KindGmail] == nil {
 		t.Error("no sign-in for gmail")
 	}
+	// Gmail is offered only by a build that carries Kleia's client (ADR 0042).
+	if d.Available[email.KindGmail]() {
+		t.Error("gmail offered without Kleia's Google client")
+	}
+	prev := googleClientID
+	googleClientID = "kleia.apps.googleusercontent.com"
+	t.Cleanup(func() { googleClientID = prev })
+	if !mailDeps(nil, nil, cache, func(string) error { return nil }).Available[email.KindGmail]() {
+		t.Error("gmail not offered with Kleia's Google client")
+	}
 	if _, err := d.Open[email.KindGmail](email.Account{}); err == nil {
 		t.Error("a gmail mailbox without OAuth")
 	}

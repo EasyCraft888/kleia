@@ -198,7 +198,8 @@ dans **Réglages › Modules › E-mails**, sous **Comptes** :
 
 - **Ajouter un compte** ouvre un formulaire. Son **Nom** est l'identifiant du
   compte, à votre choix : lettres minuscules, chiffres et `_`, 32 caractères
-  au plus. Il apparaît dans vos conversations et **ne change jamais** : pour
+  au plus ; ce que vous tapez est converti au fil de la saisie (« Greg
+  Gmail » devient `greg_gmail`). Il apparaît dans vos conversations et **ne change jamais** : pour
   renommer un compte, supprimez-le puis ajoutez-le à nouveau. Les autres
   champs sont l'identifiant, le mot de passe et l'adresse email du compte,
   ainsi que ses serveurs IMAP (lecture) et SMTP (envoi), avec les ports
@@ -210,9 +211,7 @@ dans **Réglages › Modules › E-mails**, sous **Comptes** :
   avec Google** dans votre navigateur, rien d'autre à saisir. L'adresse est
   celle que Google indique, affichée en lecture seule, et le compte ne peut
   être enregistré qu'une fois connecté ; **Se reconnecter** dans son
-  formulaire renouvelle la connexion. La page [Gmail](gmail.md) l'explique,
-  ainsi que l'utilisation de votre propre client Google à la place de celui
-  de Kleia.
+  formulaire renouvelle la connexion. La page [Gmail](gmail.md) l'explique.
 - Le type **Outlook** lit et envoie via Microsoft Graph, pour un compte
   Outlook.com ou Microsoft 365 : indiquez l'**ID client** de votre propre
   application Microsoft Entra, et un **Locataire** seulement si votre

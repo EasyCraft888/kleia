@@ -293,6 +293,17 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline }) => {
     })
   })
 
+  ScenarioOutline('a typed account name is converted into one the backend accepts', ({ When, And, Then }, variables) => {
+    When('I open the Emails page', openPage)
+    And('I start adding an account named "<typed>"', async () => {
+      await userEvent.click(within(accounts()).getByRole('button', { name: 'Add an account' }))
+      await userEvent.type(within(form()).getByLabelText('Name'), String(variables['typed']))
+    })
+    Then('the name reads "<name>"', () => {
+      expect(within(form()).getByLabelText('Name')).toHaveValue(String(variables['name']))
+    })
+  })
+
   Scenario('the connection test shows one result per side and saves nothing', ({ Given, When, And, Then }) => {
     Given(
       "the backend's connection test answers the reading side succeeded and the sending side failed with {string}",

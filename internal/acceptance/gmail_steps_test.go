@@ -40,8 +40,17 @@ func initGoogle(sc *godog.ScenarioContext) func() *googleFake {
 	})
 
 	// Google and its mailboxes.
-	step(sc, `^Google's sign-in, faked on loopback, knows the client "([^"]+)" with the secret "([^"]+)" and the Google account "([^"]+)"$`,
-		func(client, secret, user string) error { return g.knows(client, secret, user) })
+	step(sc, `^Google's sign-in, faked on loopback, knows Kleia's client "([^"]+)" with the secret "([^"]+)" and the Google account "([^"]+)"$`,
+		func(client, secret, user string) error {
+			if err := g.knows(client, secret, user); err != nil {
+				return err
+			}
+			g.set(func() { g.kleia = [2]string{client, secret} })
+			return nil
+		})
+	step(sc, `^Kleia is built without a Google client of its own$`, func() {
+		g.set(func() { g.kleia = [2]string{} })
+	})
 	step(sc, `^the Gmail mailbox of "([^"]+)" holds the messages:$`, func(user string, table *godog.Table) error {
 		rows, err := tableRows(table)
 		if err != nil {
@@ -278,30 +287,27 @@ func gmailSentMessage(g *googleFake) (*mail.Reader, error) {
 
 // gmailAccount is a Gmail account of the tools' settings.
 type gmailAccount struct {
-	id, address, client string
+	id, address string
 }
 
 // gmailTools is the Gmail side of the tools' world.
 type gmailTools struct {
 	accounts []gmailAccount
-	keychain *accountKeychain // the refresh tokens and client secrets
+	keychain *accountKeychain // the refresh tokens
 	cache    any              // Kleia's token cache, kept for the scenario
 }
 
 func initGmail(sc *godog.ScenarioContext, world func() *emailToolsWorld, google func() *googleFake) {
-	step(sc, `^the Gmail account "([^"]+)" of "([^"]+)" was signed in from the settings with the client "([^"]+)"$`,
-		func(id, user, client string) error {
+	step(sc, `^the Gmail account "([^"]+)" of "([^"]+)" was signed in from the settings$`,
+		func(id, user string) error {
 			w := world()
+			client, _ := google().kleiaClient()
 			refresh, err := google().signedIn(client, user)
 			if err != nil {
 				return err
 			}
-			google().mu.Lock()
-			secret := google().clients[client]
-			google().mu.Unlock()
-			w.gmail.accounts = append(w.gmail.accounts, gmailAccount{id: id, address: user, client: client})
+			w.gmail.accounts = append(w.gmail.accounts, gmailAccount{id: id, address: user})
 			w.gmail.keychain.values[module.AccountSecretRef(email.ID, id, "refreshtoken")] = refresh
-			w.gmail.keychain.values[module.AccountSecretRef(email.ID, id, "clientsecret")] = secret
 			return nil
 		})
 	step(sc, `^the model sees only the subjects (.+)$`, func(subjects string) error {
@@ -356,10 +362,10 @@ func initGmail(sc *godog.ScenarioContext, world func() *emailToolsWorld, google 
 }
 
 // gmailSettings adds the Gmail accounts to the tools' settings, as Save
-// writes them to config.yaml: the client ID and the address, no secret.
+// writes them to config.yaml: the address, no secret.
 func (w *emailToolsWorld) gmailSettings(accounts map[string]ports.AccountConfig) {
 	for _, a := range w.gmail.accounts {
-		cfg, _ := json.Marshal(map[string]string{"clientId": a.client, "address": a.address})
+		cfg, _ := json.Marshal(map[string]string{"address": a.address})
 		accounts[a.id] = ports.AccountConfig{Kind: gmailKind, Config: cfg}
 	}
 }
@@ -375,8 +381,10 @@ func (w *emailToolsWorld) withGmailAccounts(d email.Deps) (email.Deps, error) {
 	if err != nil {
 		return d, err
 	}
+	kleia, secret := g.kleiaClient()
 	return withGmail(d, gmailRig{
 		authURL: g.authURL(), tokenURL: g.tokenURL(), apiBase: g.apiBase(), client: client,
 		store: w.gmail.keychain, open: g.open, cache: &w.gmail.cache,
+		builtinClient: kleia, builtinSecret: secret,
 	})
 }

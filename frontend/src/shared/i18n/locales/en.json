@@ -754,7 +754,8 @@
       "addTitle": "Add an account",
       "editTitle": "Edit the account “{{id}}”",
       "name": "Name",
-      "nameHint": "Lowercase letters, digits and _, at most {{max}} characters. It appears in your conversations.",
+      "nameHint": "Converted to lowercase letters, digits and _ as you type, at most {{max}} characters. It appears in your conversations.",
+      "nameFirst": "Give the account a name first.",
       "nameFixed": "This name appears in your conversations and cannot be changed later; to rename, remove the account and add it again.",
       "kind": "Kind",
       "save": "Save",
@@ -817,13 +818,9 @@
           "signInAgain": "Sign in again",
           "pick": "Account to use",
           "fields": {
-            "clientId": "Client ID",
-            "clientsecret": "Client secret",
             "address": "Google account",
             "refreshtoken": "Refresh token",
             "help": {
-              "clientId": "Optional. Leave empty to sign in with Kleia's own Google client. Fill in only to use a “Desktop app” OAuth client of your own, from your Google Cloud console; the user guide page “Gmail”, in Help, explains how.",
-              "clientsecret": "Only with a client ID of your own: that client's secret.",
               "address": "Filled in by Google when you sign in: the address of the account you choose in the browser."
             }
           }

@@ -22,7 +22,7 @@ func (s typedSecrets) Get(_ context.Context, ref ports.SecretRef) (string, error
 	return "", errors.New("not found")
 }
 
-var gmailTyped = json.RawMessage(`{"clientId":"kleia-desktop"}`)
+var gmailTyped = json.RawMessage(`{}`)
 
 func TestConnectorSignsAGmailAccountIn(t *testing.T) {
 	var got email.Account
@@ -32,13 +32,11 @@ func TestConnectorSignsAGmailAccountIn(t *testing.T) {
 			return []module.Identity{{Address: "alice@gmail.test"}}, nil
 		},
 	}})
-	secrets := typedSecrets{"module/email/accounts/perso/clientsecret": "s1"}
-	ids, err := c.ConnectAccount(context.Background(), "perso", email.KindGmail, gmailTyped, secrets)
+	ids, err := c.ConnectAccount(context.Background(), "perso", email.KindGmail, gmailTyped, typedSecrets{})
 	if err != nil || len(ids) != 1 {
 		t.Fatalf("identities %+v, %v", ids, err)
 	}
-	if got.OAuth == nil || got.OAuth.ClientID != "kleia-desktop" ||
-		got.OAuth.RefreshToken != "module/email/accounts/perso/refreshtoken" || got.OAuth.ClientSecret != "module/email/accounts/perso/clientsecret" {
+	if got.OAuth == nil || got.OAuth.ClientID != "" || got.OAuth.RefreshToken != "module/email/accounts/perso/refreshtoken" {
 		t.Errorf("account %+v", got)
 	}
 }
@@ -50,13 +48,9 @@ func TestConnectorRefusals(t *testing.T) {
 		}
 	}
 	c := email.NewAccountConnector(email.Deps{Connect: map[string]email.ConnectFunc{email.KindGmail: fails(email.ErrSignInDenied)}})
-	secrets := typedSecrets{"module/email/accounts/perso/clientsecret": "s1"}
+	secrets := typedSecrets{}
 
-	_, err := c.ConnectAccount(context.Background(), "perso", email.KindGmail, gmailTyped, typedSecrets{})
-	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsInvalidConfig || len(coded.Fields) != 1 || coded.Fields[0].InstancePath != "/clientsecret" {
-		t.Errorf("no client secret: %v", err)
-	}
-	_, err = c.ConnectAccount(context.Background(), "perso", email.KindGmail, gmailTyped, secrets)
+	_, err := c.ConnectAccount(context.Background(), "perso", email.KindGmail, gmailTyped, secrets)
 	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.EmailSignInDenied || coded.Params["account"] != "perso" {
 		t.Errorf("denied: %v", err)
 	}
@@ -73,23 +67,17 @@ func TestConnectorRefusals(t *testing.T) {
 	}
 }
 
-// TestConnectorWithoutClient: a gmail account that names no client signs in
-// with Kleia's own, with no client secret asked; a build without one asks
-// for the client ID (ADR 0041).
+// TestConnectorWithoutClient: a build without Kleia's Google client
+// refuses the sign-in as an invalid account (ADR 0042).
 func TestConnectorWithoutClient(t *testing.T) {
-	var got email.Account
 	c := email.NewAccountConnector(email.Deps{Connect: map[string]email.ConnectFunc{
-		email.KindGmail: func(_ context.Context, _ string, acc email.Account, _ ports.Secrets) ([]module.Identity, error) {
-			got = acc
+		email.KindGmail: func(context.Context, string, email.Account, ports.Secrets) ([]module.Identity, error) {
 			return nil, email.ErrNoClient
 		},
 	}})
-	_, err := c.ConnectAccount(context.Background(), "perso", email.KindGmail, json.RawMessage(`{}`), typedSecrets{})
-	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsInvalidConfig || len(coded.Fields) != 1 || coded.Fields[0].InstancePath != "/clientId" {
+	_, err := c.ConnectAccount(context.Background(), "perso", email.KindGmail, gmailTyped, typedSecrets{})
+	if !errors.Is(err, email.ErrNoClient) {
 		t.Errorf("no client: %v", err)
-	}
-	if got.OAuth == nil || got.OAuth.ClientID != "" || got.OAuth.ClientSecret != "" || got.OAuth.RefreshToken != "module/email/accounts/perso/refreshtoken" {
-		t.Errorf("account %+v", got)
 	}
 }
 

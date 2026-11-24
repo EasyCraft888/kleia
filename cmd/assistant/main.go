@@ -584,7 +584,8 @@ func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oa
 				return f, nil
 			},
 		},
-		Connect: map[string]email.ConnectFunc{},
+		Connect:   map[string]email.ConnectFunc{},
+		Available: map[string]func() bool{},
 	}
 	google := googleProvider()
 	d.Open[email.KindGmail] = func(acc email.Account) (email.Mailbox, error) {
@@ -605,6 +606,8 @@ func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oa
 		return checkGmail(ctx, side, acc, tokens, oauth.ReadOnly(typed))
 	}
 	d.Connect[email.KindGmail] = gmail.Connect(google, open)
+	// A build without Kleia's Google client does not offer Gmail (ADR 0042).
+	d.Available[email.KindGmail] = func() bool { return google.Default.ID != "" }
 	d.Open[email.KindOutlook] = func(acc email.Account) (email.Mailbox, error) {
 		src, err := outlookTokens(acc, tokens, secrets)
 		if err != nil {
@@ -705,10 +708,10 @@ func checkOutlook(ctx context.Context, side string, acc email.Account, tokens *o
 }
 
 // Kleia's own Google OAuth client, a "Desktop app" one (ADR 0041): the
-// client of a Gmail account that names none. Set at build time from
+// client of every Gmail account (ADR 0042). Set at build time from
 // GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (.env locally, the CI's secrets
-// for a release) with -ldflags -X; empty in a build without them, where a
-// Gmail account needs a client of the user's own. An installed app cannot
+// for a release) with -ldflags -X; empty in a build without them, which
+// does not offer Gmail (ADR 0042). An installed app cannot
 // keep a secret: Google's sign-in rests on PKCE and the loopback redirect.
 var googleClientID, googleClientSecret string
 

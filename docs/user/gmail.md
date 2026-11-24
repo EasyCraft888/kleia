@@ -30,39 +30,11 @@ In **Settings › Modules › Emails**, under **Accounts**, **Add an account**:
    one Google reports. **Save**.
 
 The account cannot be saved before it is signed in. The sign-in belongs to
-the form: closing the form, or changing the client ID, discards it. Nothing
-is saved before **Save**.
-
-## Use a Google client of your own (optional)
-
-Leave **Client ID** and **Client secret** empty unless you want Kleia to
-reach Gmail through a client you own, for instance in an organization that
-only allows its own apps. In the
-[Google Cloud console](https://console.cloud.google.com/):
-
-1. **Create a project** (any name), and select it.
-2. **Enable the Gmail API**: *APIs & Services › Library*, search for
-   "Gmail API", then **Enable**.
-3. **Set up the consent screen**: *Google Auth Platform › Branding*. Choose
-   the **External** audience (or **Internal** in a Google Workspace
-   organization), give an app name and your own address as the support and
-   developer contact.
-4. **Publish the app**: under *Audience*, set the publishing status to
-   **In production**. Left in **Testing**, Google signs you out every 7
-   days.
-5. **Create the client**: *Google Auth Platform › Clients › Create client*,
-   application type **Desktop app**. Keep its **Client ID** and **Client
-   secret**: Google shows the secret only once.
-
-You do not register a redirect address: a Desktop app client accepts
-Kleia's, `http://127.0.0.1` on a port chosen at each sign-in. Paste both
-values in the account's form **before** you click **Sign in with Google**.
-An account moved from Kleia's client to your own, or back, signs in again.
+the form: closing the form discards it. Nothing is saved before **Save**.
 
 ## What Kleia stores
 
-- The configuration file holds the address, and the client ID when you
-  use a client of your own:
+- The configuration file holds the address only:
 
   ```yaml
   modules:
@@ -75,24 +47,21 @@ An account moved from Kleia's client to your own, or back, signs in again.
   ```
 
 - Google's refresh token is in the system keychain only, under
-  `module/email/accounts/perso/refreshtoken`; with a client of your own,
-  its secret too, under `module/email/accounts/perso/clientsecret`. Kleia
-  renews its access by itself with the refresh token, and keeps the new one
+  `module/email/accounts/perso/refreshtoken`. Kleia renews its access by itself with the refresh token, and keeps the new one
   when Google replaces it.
-- **Remove** deletes the account and its secrets from the keychain.
+- **Remove** deletes the account and its token from the keychain.
 
 ## When the account fails
 
 - **The mail server of "perso" refused the credentials**: Google no longer
-  accepts the sign-in (you revoked the access, changed your password, or
-  your own client's app is still in **Testing**). **Edit** the account and
-  **Sign in again**.
+  accepts the sign-in (you revoked the access or changed your password).
+  **Edit** the account and **Sign in again**.
 - **The mail server of "perso" does not answer**: Google cannot be reached
   right now; your sign-in is kept, try again later.
 
 ## Revoke Kleia's access
 
 In your Google account, *Security › Your connections to third-party apps &
-services*, choose Kleia (or your own app), then **Delete all connections**.
+services*, choose Kleia, then **Delete all connections**.
 Remove the account from Kleia as well: its tokens are then deleted from your
 keychain.

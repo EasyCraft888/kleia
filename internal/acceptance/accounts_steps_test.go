@@ -94,11 +94,20 @@ func (accountsCatalog) Manifests() []module.Manifest {
 	return []module.Manifest{email.Module{}.Manifest()}
 }
 
-func (accountsCatalog) Tester(moduleID string) module.AccountTester {
+func (c accountsCatalog) Tester(moduleID string) module.AccountTester {
 	if moduleID != email.ID {
 		return nil
 	}
-	return email.NewAccountTester(email.Deps{Check: map[string]email.CheckFunc{
+	// The world's kinds (gmail, E10-7) bring their own connection test.
+	d, err := c.w.deps()
+	if err != nil {
+		return nil
+	}
+	checks := maps.Clone(d.Check)
+	if checks == nil {
+		checks = map[string]email.CheckFunc{}
+	}
+	maps.Copy(checks, map[string]email.CheckFunc{
 		email.KindIMAPSMTP: func(ctx context.Context, side string, acc email.Account, secrets ports.Secrets) error {
 			tc, err := testCertificate()
 			if err != nil {
@@ -117,7 +126,8 @@ func (accountsCatalog) Tester(moduleID string) module.AccountTester {
 			}
 			return s.Check(ctx)
 		},
-	}})
+	})
+	return email.NewAccountTester(email.Deps{Check: checks})
 }
 
 type accountsWorld struct {
@@ -145,9 +155,6 @@ type accountsWorld struct {
 	// cancelSignIn cancels the pending sign-in, as closing the form does (E10-7).
 	cancelSignIn context.CancelFunc
 	page         *panelPage // the inbox as the user opened it last (E10-7)
-	// builtinGoogle is Kleia's own Google client and its secret, as the
-	// build links them in (ADR 0041); empty for a build without one.
-	builtinGoogle [2]string
 
 	microsoft func() *microsoftFake // Microsoft, faked on loopback (E10-8)
 
@@ -508,9 +515,14 @@ func (w *accountsWorld) remove(id string) {
 }
 
 func (w *accountsWorld) test(id, username, password string) error {
+	return w.testAccount(id, email.KindIMAPSMTP, w.form(username, username, password))
+}
+
+// testAccount runs the settings' connection test of an account of a kind,
+// as typed in its form.
+func (w *accountsWorld) testAccount(id, kind string, cfg json.RawMessage) error {
 	w.remember()
-	out, err := settingsCall(w.service, "TestAccount",
-		context.Background(), email.ID, id, email.KindIMAPSMTP, w.form(username, username, password))
+	out, err := settingsCall(w.service, "TestAccount", context.Background(), email.ID, id, kind, cfg)
 	if err != nil {
 		return fmt.Errorf("the connection test was refused: %s", described(err))
 	}
@@ -679,10 +691,11 @@ func (w *accountsWorld) deps() (email.Deps, error) {
 		if err != nil {
 			return d, err
 		}
+		kleia, secret := g.kleiaClient()
 		if d, err = withGmail(d, gmailRig{
 			authURL: g.authURL(), tokenURL: g.tokenURL(), apiBase: g.apiBase(), client: client,
 			store: w.keychain, open: g.open, cache: &w.cache,
-			builtinClient: w.builtinGoogle[0], builtinSecret: w.builtinGoogle[1],
+			builtinClient: kleia, builtinSecret: secret,
 		}); err != nil {
 			return d, err
 		}

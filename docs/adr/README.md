@@ -44,6 +44,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0038](0038-audio-video-transcripts.md) | Audio and video attachments: the model reads a stored transcript | Proposed |
 | [0039](0039-dictation.md) | Dictation: captured by the webview, transcribed locally, nothing kept | Proposed |
 | [0040](0040-user-guide-language-and-layout.md) | User guide: English source, French translation | Accepted (amends 0006 in part) |
-| [0041](0041-kleia-google-client.md) | Kleia's own Google OAuth client, linked in at build time | Accepted (amends 0027 in part) |
+| [0041](0041-kleia-google-client.md) | Kleia's own Google OAuth client, linked in at build time | Accepted (amends 0027 in part; amended in part by 0042) |
+| [0042](0042-gmail-kleia-client-only.md) | Gmail signs in with Kleia's client only | Accepted (amends 0041 in part) |
 
 To add a decision, copy an existing record with the next number.

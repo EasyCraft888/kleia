@@ -11,6 +11,23 @@ export interface NameProblem {
 }
 
 /**
+ * An account name as typed, turned into one the backend accepts: accents
+ * dropped, lowercase, spaces, "-" and "." as "_", anything else removed,
+ * no "_" twice nor first ("Greg Gmail" → "greg_gmail"). The length is
+ * left to nameProblem.
+ */
+export function normalizeAccountName(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[\s.-]+/g, '_')
+    .replace(/[^a-z0-9_]/g, '')
+    .replace(/_+/g, '_')
+    .replace(/^_/, '')
+}
+
+/**
  * Checks an account name as it is typed, with the backend's rules:
  * lowercase letters, digits and "_", at most 32 characters, not taken.
  */

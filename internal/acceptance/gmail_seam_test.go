@@ -54,7 +54,7 @@ type gmailRig struct {
 	store             tokenStore   // the system keychain
 	open              func(url string) error
 	// builtinClient and builtinSecret are Kleia's own Google client, as the
-	// build links it in (ADR 0041): empty for a build without one.
+	// build links it in (ADR 0042): empty for a build without one.
 	builtinClient, builtinSecret string
 	// cache is the world's token cache (oauth.NewCache), created on first
 	// use and kept for the whole scenario, as cmd/assistant keeps one.
@@ -77,6 +77,12 @@ func withGmail(d email.Deps, rig gmailRig) (email.Deps, error) {
 	d.Open = maps.Clone(d.Open)
 	d.OpenSender = maps.Clone(d.OpenSender)
 	d.Connect = maps.Clone(d.Connect)
+	d.Available = maps.Clone(d.Available)
+	if d.Available == nil {
+		d.Available = map[string]func() bool{}
+	}
+	// A build without Kleia's Google client does not offer Gmail (ADR 0042).
+	d.Available[email.KindGmail] = func() bool { return p.Default.ID != "" }
 	if d.Open == nil {
 		d.Open = map[string]func(email.Account) (email.Mailbox, error){}
 	}
@@ -101,6 +107,30 @@ func withGmail(d email.Deps, rig gmailRig) (email.Deps, error) {
 		return gmail.NewSender(acc, src, opts...)
 	}
 	d.Connect[email.KindGmail] = gmail.Connect(p, rig.open, opts...)
+	d.Check = maps.Clone(d.Check)
+	if d.Check == nil {
+		d.Check = map[string]email.CheckFunc{}
+	}
+	// The connection test, as cmd/assistant's checkGmail: a refresh token
+	// replaced during the test is not written back.
+	d.Check[email.KindGmail] = func(ctx context.Context, side string, acc email.Account, typed ports.Secrets) error {
+		src, err := tokens.Source(p, acc, oauth.ReadOnly(typed))
+		if err != nil {
+			return err
+		}
+		if side == module.SideRead {
+			mb, err := gmail.New(acc, src, opts...)
+			if err != nil {
+				return err
+			}
+			return mb.Check(ctx)
+		}
+		s, err := gmail.NewSender(acc, src, opts...)
+		if err != nil {
+			return err
+		}
+		return s.Check(ctx)
+	}
 	return d, nil
 }
 

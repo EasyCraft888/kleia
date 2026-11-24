@@ -14,7 +14,6 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -35,12 +34,9 @@ import (
 const signInTimeout = 10 * time.Second
 
 func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
-	signIn := func(id, client, secret string) {
-		world().signIn(id, client, secret)
-	}
-	signedIn := func(id, client, secret string) error {
+	signedIn := func(id string) error {
 		w := world()
-		w.signIn(id, client, secret)
+		w.signIn(id)
 		if w.err != nil {
 			return fmt.Errorf("the sign-in of %q was refused: %s", id, described(w.err))
 		}
@@ -48,11 +44,11 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 	}
 
 	// Actions, and the same actions as scenery.
-	step(sc, `^the user signs in, from the settings, the Gmail account "([^"]+)" with the client "([^"]+)" and the secret "([^"]+)"$`, signIn)
-	step(sc, `^the user signed in, from the settings, the Gmail account "([^"]+)" with the client "([^"]+)" and the secret "([^"]+)"$`, signedIn)
-	step(sc, `^the user signed in, from the settings, the Gmail account "([^"]+)" with the client "([^"]+)" and the secret "([^"]+)", then closed the form$`,
-		func(id, client, secret string) error {
-			if err := signedIn(id, client, secret); err != nil {
+	step(sc, `^the user signs in, from the settings, the Gmail account "([^"]+)"$`, func(id string) { world().signIn(id) })
+	step(sc, `^the user signed in, from the settings, the Gmail account "([^"]+)"$`, signedIn)
+	step(sc, `^the user signed in, from the settings, the Gmail account "([^"]+)", then closed the form$`,
+		func(id string) error {
+			if err := signedIn(id); err != nil {
 				return err
 			}
 			_, err := settingsCall(world().service, "DiscardConnection", email.ID, id)
@@ -61,9 +57,9 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 			}
 			return nil
 		})
-	step(sc, `^the user signed in and saved, from the settings, the Gmail account "([^"]+)" with the client "([^"]+)" and the secret "([^"]+)"$`,
-		func(id, client, secret string) error {
-			if err := signedIn(id, client, secret); err != nil {
+	step(sc, `^the user signed in and saved, from the settings, the Gmail account "([^"]+)"$`,
+		func(id string) error {
+			if err := signedIn(id); err != nil {
 				return err
 			}
 			w := world()
@@ -71,7 +67,7 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 			if err != nil {
 				return err
 			}
-			w.saveGmail(id, client, secret, address)
+			w.saveGmail(id, address)
 			if w.err != nil {
 				return fmt.Errorf("saving %q was refused: %s", id, described(w.err))
 			}
@@ -83,8 +79,12 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		}
 		return nil
 	})
-	step(sc, `^the user saves the Gmail account "([^"]+)" with the client "([^"]+)", the secret "([^"]+)" and the address "([^"]+)"$`,
-		func(id, client, secret, address string) { world().saveGmail(id, client, secret, address) })
+	step(sc, `^the user tests the Gmail account "([^"]+)" with the address "([^"]+)"$`, func(id, address string) error {
+		cfg, _ := json.Marshal(map[string]string{"address": address})
+		return world().testAccount(id, gmailKind, cfg)
+	})
+	step(sc, `^the user saves the Gmail account "([^"]+)" with the address "([^"]+)"$`,
+		func(id, address string) { world().saveGmail(id, address) })
 	step(sc, `^the user closes the account form while Google's page is open$`, func() {
 		w := world()
 		g := w.google()
@@ -124,32 +124,9 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 		return err
 	})
 
-	// Kleia's own Google client (ADR 0041).
-	step(sc, `^Kleia is built with its own Google client "([^"]+)" and the secret "([^"]+)"$`, func(client, secret string) {
-		world().builtinGoogle = [2]string{client, secret}
-	})
-	step(sc, `^the user signs in, from the settings, the Gmail account "([^"]+)" with no client of their own$`, func(id string) {
-		world().signIn(id, "", "")
-	})
-	step(sc, `^the user saves the Gmail account "([^"]+)" with no client of their own and the address "([^"]+)"$`, func(id, address string) {
-		world().saveGmail(id, "", "", address)
-	})
-	step(sc, `^the configuration file gives the Gmail account "([^"]+)" only the address "([^"]+)", and no secret$`,
-		func(id, address string) error { return world().expectGmailAccount(id, "", address) })
-	step(sc, `^the sign-in is refused, asking for the field "([^"]+)"$`, func(field string) error {
-		got, err := world().refusal(string(errcode.SettingsInvalidConfig))
-		if err != nil {
-			return err
-		}
-		if len(got.Fields) != 1 || got.Fields[0].InstancePath != "/"+field || got.Fields[0].Keyword != "required" {
-			return fmt.Errorf("refused with the fields %+v, expected %s required", got.Fields, field)
-		}
-		return nil
-	})
-
 	// The configuration file and the keychain.
-	step(sc, `^the configuration file gives the Gmail account "([^"]+)" the client "([^"]+)" and the address "([^"]+)", and no secret$`,
-		func(id, client, address string) error { return world().expectGmailAccount(id, client, address) })
+	step(sc, `^the configuration file gives the Gmail account "([^"]+)" only the address "([^"]+)", and no secret$`,
+		func(id, address string) error { return world().expectGmailAccount(id, address) })
 	step(sc, `^the system keychain (?:still )?holds Google's refresh token for "([^"]+)" under "([^"]+)"$`, func(user, ref string) error {
 		w := world()
 		want, err := w.google().latestRefresh(user)
@@ -201,15 +178,14 @@ func initConnect(sc *godog.ScenarioContext, world func() *accountsWorld) {
 
 // signIn calls the settings' connect step, as the account form does when
 // the user clicks "Sign in with Google": the form's fields, typed, with the
-// client secret. What it returns is kept as the JSON the interface receives.
-func (w *accountsWorld) signIn(id, client, secret string) {
+// What it returns is kept as the JSON the interface receives.
+func (w *accountsWorld) signIn(id string) {
 	w.remember()
 	w.connected = nil
 	ctx, cancel := context.WithTimeout(context.Background(), signInTimeout)
 	defer cancel()
 	w.cancelSignIn = cancel
-	cfg, _ := json.Marshal(typedClient(client, secret, ""))
-	out, err := settingsCall(w.service, "ConnectAccount", ctx, email.ID, id, gmailKind, json.RawMessage(cfg))
+	out, err := settingsCall(w.service, "ConnectAccount", ctx, email.ID, id, gmailKind, json.RawMessage(`{}`))
 	w.err = err
 	if err != nil {
 		return
@@ -264,28 +240,16 @@ func (w *accountsWorld) offeredAddress() (string, error) {
 }
 
 // saveGmail saves the account form as it stands after the sign-in: the
-// client ID and secret typed, the address Google gave.
-func (w *accountsWorld) saveGmail(id, client, secret, address string) {
-	cfg, _ := json.Marshal(typedClient(client, secret, address))
+// address Google gave, nothing typed.
+func (w *accountsWorld) saveGmail(id, address string) {
+	cfg, _ := json.Marshal(map[string]string{"address": address})
 	w.remember()
 	_, w.err = settingsCall(w.service, "AddAccount", context.Background(), email.ID, id, gmailKind, json.RawMessage(cfg))
 }
 
-// typedClient is the Gmail account form as typed: the fields left empty
-// are not sent, as the form leaves them out.
-func typedClient(client, secret, address string) map[string]string {
-	cfg := map[string]string{}
-	for k, v := range map[string]string{"clientId": client, "clientsecret": secret, "address": address} {
-		if v != "" {
-			cfg[k] = v
-		}
-	}
-	return cfg
-}
-
 // expectGmailAccount checks the account's fields in config.yaml: the
-// address, and the client ID unless client is empty (Kleia's own client).
-func (w *accountsWorld) expectGmailAccount(id, client, address string) error {
+// address only.
+func (w *accountsWorld) expectGmailAccount(id, address string) error {
 	accounts, err := w.savedAccounts()
 	if err != nil {
 		return err
@@ -298,17 +262,12 @@ func (w *accountsWorld) expectGmailAccount(id, client, address string) error {
 	if err := json.Unmarshal(a.Config, &cfg); err != nil {
 		return fmt.Errorf("account %q: %w", id, err)
 	}
-	want := []string{"address", "clientId"}
-	if client == "" {
-		want = []string{"address"}
+	if keys := slices.Sorted(maps.Keys(cfg)); !slices.Equal(keys, []string{"address"}) {
+		return fmt.Errorf("config.yaml gives the account %q the fields %q, expected only address", id, keys)
 	}
-	if keys := slices.Sorted(maps.Keys(cfg)); !slices.Equal(keys, want) {
-		return fmt.Errorf("config.yaml gives the account %q the fields %q, expected only %q", id, keys, want)
-	}
-	gotClient, _ := cfg["clientId"].(string)
+	kleia, kleiaSecret := w.google().kleiaClient()
 	if err := errors.Join(
 		sameValue("kind", a.Kind, gmailKind),
-		sameValue("client", gotClient, client),
 		sameValue("address", fmt.Sprint(cfg["address"]), address),
 	); err != nil {
 		return err
@@ -317,7 +276,7 @@ func (w *accountsWorld) expectGmailAccount(id, client, address string) error {
 	if err != nil {
 		return fmt.Errorf("read config.yaml: %w", err)
 	}
-	for _, secret := range append(w.google().tokens(), "client-secret-1", w.builtinGoogle[1]) {
+	for _, secret := range append(w.google().tokens(), kleia, kleiaSecret) {
 		if secret == "" {
 			continue
 		}

@@ -34,40 +34,12 @@ compte** :
    **Enregistrer**.
 
 Le compte ne peut pas être enregistré avant d'être connecté. La connexion
-appartient au formulaire : fermer le formulaire, ou changer l'ID client, la
-supprime. Rien n'est enregistré avant **Enregistrer**.
-
-## Utiliser votre propre client Google (facultatif)
-
-Laissez **ID client** et **Code secret du client** vides, sauf si vous voulez
-que Kleia passe par un client qui vous appartient, par exemple dans une
-organisation qui n'autorise que ses propres applications. Dans la
-[console Google Cloud](https://console.cloud.google.com/) :
-
-1. **Créez un projet** (le nom que vous voulez), et sélectionnez-le.
-2. **Activez l'API Gmail** : *API et services › Bibliothèque*, cherchez
-   « Gmail API », puis **Activer**.
-3. **Configurez l'écran de consentement** : *Google Auth Platform ›
-   Branding*. Choisissez l'audience **Externe** (ou **Interne** dans une
-   organisation Google Workspace), indiquez un nom d'application et votre
-   propre adresse comme contact d'assistance et contact développeur.
-4. **Publiez l'application** : sous *Audience*, réglez l'état de publication
-   sur **En production**. Laissée en **Test**, Google vous déconnecte tous
-   les 7 jours.
-5. **Créez le client** : *Google Auth Platform › Clients › Créer un client*,
-   type d'application **Application de bureau**. Gardez son **ID client** et
-   son **Code secret du client** : Google n'affiche le secret qu'une fois.
-
-Vous n'enregistrez aucune adresse de redirection : un client de type
-Application de bureau accepte celle de Kleia, `http://127.0.0.1` sur un port
-choisi à chaque connexion. Collez les deux valeurs dans le formulaire du
-compte **avant** de cliquer sur **Se connecter avec Google**. Un compte qui
-passe du client de Kleia au vôtre, ou l'inverse, se reconnecte.
+appartient au formulaire : fermer le formulaire la supprime. Rien n'est
+enregistré avant **Enregistrer**.
 
 ## Ce que Kleia conserve
 
-- Le fichier de configuration contient l'adresse, et l'ID client si vous
-  utilisez votre propre client :
+- Le fichier de configuration ne contient que l'adresse :
 
   ```yaml
   modules:
@@ -80,18 +52,16 @@ passe du client de Kleia au vôtre, ou l'inverse, se reconnecte.
   ```
 
 - Le jeton d'actualisation de Google est uniquement dans le trousseau du
-  système, sous `module/email/accounts/perso/refreshtoken` ; avec votre
-  propre client, son code secret aussi, sous
-  `module/email/accounts/perso/clientsecret`. Kleia renouvelle elle-même son
+  système, sous `module/email/accounts/perso/refreshtoken`. Kleia renouvelle elle-même son
   accès avec le jeton d'actualisation, et conserve le nouveau quand Google le
   remplace.
-- **Supprimer** supprime le compte et ses secrets du trousseau.
+- **Supprimer** supprime le compte et son jeton du trousseau.
 
 ## Quand le compte échoue
 
 - **Le serveur de messagerie de « perso » a refusé les identifiants** : Google
   n'accepte plus la connexion (vous avez révoqué l'accès, changé votre mot de
-  passe, ou l'application de votre propre client est encore en **Test**). **Modifiez** le compte et
+  passe). **Modifiez** le compte et
   **Reconnectez-vous**.
 - **Le serveur de messagerie de « perso » ne répond pas** : Google est
   injoignable pour le moment ; votre connexion est conservée, réessayez plus
@@ -100,6 +70,6 @@ passe du client de Kleia au vôtre, ou l'inverse, se reconnecte.
 ## Révoquer l'accès de Kleia
 
 Dans votre compte Google, *Sécurité › Vos connexions à des applications et
-services tiers*, choisissez Kleia (ou votre application), puis **Supprimer toutes les
+services tiers*, choisissez Kleia, puis **Supprimer toutes les
 connexions**. Supprimez aussi le compte de Kleia : ses jetons sont alors
 effacés de votre trousseau.

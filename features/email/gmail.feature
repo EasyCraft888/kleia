@@ -18,8 +18,8 @@ Feature: Reading and sending from a Gmail account
 
   Background:
     Given the email module is enabled
-    And Google's sign-in, faked on loopback, knows the client "kleia-desktop" with the secret "client-secret-1" and the Google account "alice@gmail.test"
-    And the Gmail account "perso" of "alice@gmail.test" was signed in from the settings with the client "kleia-desktop"
+    And Google's sign-in, faked on loopback, knows Kleia's client "kleia-desktop" with the secret "client-secret-1" and the Google account "alice@gmail.test"
+    And the Gmail account "perso" of "alice@gmail.test" was signed in from the settings
     And the Gmail mailbox of "alice@gmail.test" holds the messages:
       | id    | thread    | from                                   | subject          | date                 | seen |
       | 18c1a | t-welcome | Google <no-reply@accounts.google.test> | Welcome to Gmail | 2026-11-18T08:00:00Z | yes  |

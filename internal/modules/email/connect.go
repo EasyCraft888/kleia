@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -19,9 +18,9 @@ var (
 	ErrSignInDenied = errors.New("email: the sign-in was refused")
 	// ErrSignInTimeout: the sign-in did not complete in time.
 	ErrSignInTimeout = errors.New("email: the sign-in did not complete in time")
-	// ErrNoClient: the account names no OAuth client, and the build carries
-	// none of Kleia's own for its provider (ADR 0041).
-	ErrNoClient = errors.New("email: the account names no OAuth client")
+	// ErrNoClient: the build carries no client of Kleia's own for the
+	// account's provider (ADR 0042); the kind is not offered then.
+	ErrNoClient = fmt.Errorf("%w: the build carries no OAuth client for this provider", ErrInvalidAccount)
 	// ErrSendNotGranted: the account may read but was not granted sending.
 	ErrSendNotGranted = errors.New("email: the account was not granted sending; sign it in again from the settings")
 )
@@ -58,15 +57,7 @@ func (c *AccountConnector) ConnectAccount(ctx context.Context, accountID, kind s
 	if err != nil {
 		return nil, err
 	}
-	if o := ends.imap.OAuth; o != nil && o.ClientSecret != "" {
-		if v, err := secrets.Get(ctx, o.ClientSecret); err != nil || v == "" {
-			return nil, fieldRequired("clientsecret")
-		}
-	}
 	ids, err := connect(ctx, accountID, ends.imap, secrets)
-	if errors.Is(err, ErrNoClient) {
-		return nil, fieldRequired("clientId")
-	}
 	coded := checkError(accountID, err)
 	code := ""
 	if coded != nil {
@@ -77,14 +68,4 @@ func (c *AccountConnector) ConnectAccount(ctx context.Context, accountID, kind s
 		return nil, coded
 	}
 	return ids, nil
-}
-
-// fieldRequired is the refusal of a connect step that misses the field
-// name of the account's form.
-func fieldRequired(name string) error {
-	//nolint:wrapcheck // a coded error of the settings, built here
-	return errcode.New(errcode.SettingsInvalidConfig).WithFields([]errcode.FieldError{{
-		InstancePath: "/" + name, Keyword: "required",
-		Params: map[string]string{"missingProperty": name},
-	}})
 }

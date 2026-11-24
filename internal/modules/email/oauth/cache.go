@@ -112,12 +112,11 @@ func (s *Source) Token(ctx context.Context) (Token, error) {
 	if e.token.Valid() {
 		return Token{Access: e.token.AccessToken, Scopes: e.scopes}, nil
 	}
+	// The account's own client is a public one (outlook); without one,
+	// the provider's default, Kleia's (gmail, ADR 0042).
 	clientID, secret := s.acc.ClientID, ""
-	switch {
-	case clientID == "":
+	if clientID == "" {
 		clientID, secret = s.p.Default.ID, s.p.Default.Secret
-	case s.acc.ClientSecret.Valid():
-		secret, _ = s.store.Get(ctx, s.acc.ClientSecret) // a public client has none
 	}
 	tok, err := s.p.config(clientID, secret, "").TokenSource(tokenContext(ctx), &oauth2.Token{RefreshToken: refresh}).Token()
 	if err != nil {

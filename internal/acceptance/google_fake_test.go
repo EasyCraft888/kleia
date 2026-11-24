@@ -53,7 +53,10 @@ type googleFake struct {
 	auth *httptest.Server // the authorization server (plain HTTP)
 	api  *httptest.Server // the Gmail API (TLS)
 
-	clients  map[string]string // client id → client secret
+	clients map[string]string // client id → client secret
+	// kleia is Kleia's own client and its secret, as the build links them
+	// in (ADR 0042): empty for a build without one.
+	kleia    [2]string
 	accounts map[string]*googleAccount
 	user     string // the Google account the browser is signed in to
 
@@ -332,6 +335,14 @@ func (g *googleFake) tokens() []string {
 }
 
 // set changes how Google behaves, under its lock.
+// kleiaClient is Kleia's own client and its secret, as the build carries
+// them.
+func (g *googleFake) kleiaClient() (string, string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.kleia[0], g.kleia[1]
+}
+
 func (g *googleFake) set(change func()) {
 	g.mu.Lock()
 	defer g.mu.Unlock()

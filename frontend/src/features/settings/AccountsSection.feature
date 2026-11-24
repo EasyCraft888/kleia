@@ -38,9 +38,19 @@ Feature: Email accounts in the settings
 
     Examples:
       | name                              | error                                   |
-      | Work Mail                         | Lowercase letters, digits and _ only.   |
       | a_name_of_thirty_three_characters | At most 32 characters.                  |
       | home                              | An account named “home” already exists. |
+
+  Scenario Outline: a typed account name is converted into one the backend accepts
+    When I open the Emails page
+    And I start adding an account named "<typed>"
+    Then the name reads "<name>"
+
+    Examples:
+      | typed         | name         |
+      | Work Mail     | work_mail    |
+      | Élodie-Perso  | elodie_perso |
+      | _a  b.c!      | a_b_c        |
 
   Scenario: the connection test shows one result per side and saves nothing
     Given the backend's connection test answers the reading side succeeded and the sending side failed with "email.auth_failed"
