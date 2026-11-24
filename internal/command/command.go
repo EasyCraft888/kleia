@@ -98,6 +98,11 @@ type Result struct {
 	Decision  ports.DecisionKind
 	Output    Output
 	Untrusted bool
+	// Contaminates: the untrusted result marks the conversation as
+	// contaminated. False for a source the user no longer counts, or a tool
+	// in the exceptions (ADR 0048); the result stays Untrusted all the same,
+	// and is still presented to the model as external content.
+	Contaminates bool
 	// Edited holds the arguments the tool ran with when the user edited them
 	// before approving (ADR 0023), minus the fixed ones the model's call did
 	// not hold (ADR 0026); nil otherwise.

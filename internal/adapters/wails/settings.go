@@ -58,6 +58,16 @@ type IncognitoView struct {
 	Logs     bool `json:"logs"`
 }
 
+// ContaminationView says what contaminates a conversation (ADR 0048).
+// Sources holds every known source: true, its results contaminate.
+// SessionApproval: a contaminated conversation still offers "for this
+// session", behind a warning.
+type ContaminationView struct {
+	Sources         map[string]bool `json:"sources"`
+	Exceptions      []string        `json:"exceptions"`
+	SessionApproval bool            `json:"sessionApproval"`
+}
+
 // BudgetView is the monthly budget; a zero limit means no budget.
 type BudgetView struct {
 	MonthlyLimit float64 `json:"monthlyLimit"`
@@ -74,6 +84,7 @@ type SettingsView struct {
 	Budget         BudgetView        `json:"budget"`
 	Language       string            `json:"language"`
 	Incognito      IncognitoView     `json:"incognito"`
+	Contamination  ContaminationView `json:"contamination"`
 	// SafeMode: the configuration file is invalid; nothing is enabled.
 	SafeMode bool `json:"safeMode"`
 }
@@ -163,6 +174,7 @@ func (s *SettingsService) Get(ctx context.Context) SettingsView {
 		Notifications:  NotificationsView{Native: cur.Notifications.Native, Sources: map[string]bool{}},
 		Language:       cur.Language,
 		Incognito:      IncognitoView(cur.Incognito),
+		Contamination:  contaminationView(cur.Contamination),
 		SafeMode:       cur.SafeMode,
 		Permissions:    []PermissionView{},
 	}
@@ -262,6 +274,44 @@ func (s *SettingsService) SaveNotifications(n NotificationsView) error {
 func (s *SettingsService) SaveIncognito(v IncognitoView) error {
 	settings := s.store.Current()
 	settings.Incognito = ports.IncognitoSettings(v)
+	return s.save(settings)
+}
+
+func contaminationView(c ports.ContaminationSettings) ContaminationView {
+	v := ContaminationView{
+		Sources:         map[string]bool{},
+		Exceptions:      append([]string{}, c.Exceptions...),
+		SessionApproval: !c.StrictSession,
+	}
+	for _, src := range ports.TaintSources() {
+		v.Sources[string(src)] = !slices.Contains(c.Ignored, src)
+	}
+	return v
+}
+
+// SaveContamination saves what contaminates a conversation and whether a
+// contaminated one still offers session approvals (ADR 0048). A source the
+// view leaves out keeps contaminating; an invalid exception is refused with
+// its code. The session approvals already given are forgotten, as with any
+// change of the policy.
+func (s *SettingsService) SaveContamination(v ContaminationView) error {
+	out := ports.ContaminationSettings{StrictSession: !v.SessionApproval}
+	for _, src := range ports.TaintSources() {
+		if on, ok := v.Sources[string(src)]; ok && !on {
+			out.Ignored = append(out.Ignored, src)
+		}
+	}
+	for _, e := range v.Exceptions {
+		e = strings.TrimSpace(e)
+		if _, err := policy.New([]ports.PermissionRule{{Pattern: e, Level: ports.LevelAuto}}); err != nil {
+			return fail(errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", e))
+		}
+		if !slices.Contains(out.Exceptions, e) {
+			out.Exceptions = append(out.Exceptions, e)
+		}
+	}
+	settings := s.store.Current()
+	settings.Contamination = out
 	return s.save(settings)
 }
 

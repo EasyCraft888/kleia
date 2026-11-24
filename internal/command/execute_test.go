@@ -204,7 +204,8 @@ func TestContaminatedSessionConfirmsSideEffects(t *testing.T) {
 		t.Errorf("write in contaminated session: %+v", res)
 	}
 	reqs := e.approver.Requests()
-	if len(reqs) != 1 || reqs[0].Reason != ports.ReasonContaminated || !slices.Equal(reqs[0].Scopes, []ports.Scope{ports.ScopeOnce}) {
+	if len(reqs) != 1 || reqs[0].Reason != ports.ReasonContaminated || !reqs[0].Contaminated ||
+		!slices.Equal(reqs[0].Scopes, []ports.Scope{ports.ScopeOnce, ports.ScopeSession}) {
 		t.Errorf("demandes = %+v", reqs)
 	}
 }
@@ -244,8 +245,55 @@ func TestSessionScope(t *testing.T) {
 	}
 }
 
-func TestContaminatedSessionNeverGrantsSession(t *testing.T) {
+func TestContaminatedSessionGrants(t *testing.T) {
+	e := newEnv(t, command.Deps{}, "files.write", "auto", "files.delete", "confirm")
+	e.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
+		return ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeSession}, nil
+	}
+	write := e.wrap(t, e.handler("files.write", command.SideEffect, command.Trusted))
+	del := e.wrap(t, e.handler("files.delete", command.SideEffect, command.Trusted))
+	contaminated := inv()
+	contaminated.Contaminated = true
+
+	// Escalated by the contamination or set to confirm: both are granted.
+	execute(t, write, contaminated, `{"path":"a"}`)
+	execute(t, write, contaminated, `{"path":"a"}`)
+	execute(t, del, contaminated, `{"path":"a"}`)
+	execute(t, del, contaminated, `{"path":"a"}`)
+	if n := len(e.approver.Requests()); n != 2 {
+		t.Fatalf("session grants in a contaminated conversation: %d requests, want 2", n)
+	}
+	// A grant given while contaminated never covers the sound state.
+	execute(t, del, inv(), `{"path":"a"}`)
+	if n := len(e.approver.Requests()); n != 3 {
+		t.Fatalf("contaminated grant applied to the sound conversation: %d requests", n)
+	}
+}
+
+func TestContaminationRevokesGrants(t *testing.T) {
+	e := newEnv(t, command.Deps{}, "files.delete", "confirm")
+	e.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
+		return ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeSession}, nil
+	}
+	del := e.wrap(t, e.handler("files.delete", command.SideEffect, command.Trusted))
+	contaminated := inv()
+	contaminated.Contaminated = true
+
+	execute(t, del, inv(), `{"path":"a"}`)
+	execute(t, del, contaminated, `{"path":"a"}`)
+	execute(t, del, contaminated, `{"path":"a"}`)
+	if n := len(e.approver.Requests()); n != 2 {
+		t.Fatalf("revoked on contamination, then granted again: %d requests, want 2", n)
+	}
+}
+
+func TestStrictSessionNeverGrantsWhenContaminated(t *testing.T) {
 	e := newEnv(t, command.Deps{}, "files.write", "auto")
+	p, err := e.core.Policy().WithContamination(ports.ContaminationSettings{StrictSession: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.core.SetPolicy(p)
 	e.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
 		return ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeSession}, nil
 	}
@@ -254,8 +302,41 @@ func TestContaminatedSessionNeverGrantsSession(t *testing.T) {
 	contaminated.Contaminated = true
 	execute(t, cmd, contaminated, `{"path":"a"}`)
 	execute(t, cmd, contaminated, `{"path":"a"}`)
-	if n := len(e.approver.Requests()); n != 2 {
-		t.Fatalf("\"session\" scope accepted in contaminated session: %d requests", n)
+	reqs := e.approver.Requests()
+	if len(reqs) != 2 || !slices.Equal(reqs[0].Scopes, []ports.Scope{ports.ScopeOnce}) {
+		t.Fatalf("strict rule: %d requests, scopes %v", len(reqs), reqs[0].Scopes)
+	}
+}
+
+func TestIgnoredSourceDoesNotContaminate(t *testing.T) {
+	e := newEnv(t, command.Deps{}, "*", "auto")
+	p, err := e.core.Policy().WithContamination(ports.ContaminationSettings{
+		Ignored: []ports.TaintSource{ports.SourceWebSearch}, Exceptions: []string{"notion.*"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.core.SetPolicy(p)
+	run := func(name string, source ports.TaintSource) command.Result {
+		h := e.handler(name, command.ReadOnly, command.Untrusted)
+		h.Source = source
+		return execute(t, e.wrap(t, h), inv(), `{"path":"a"}`)
+	}
+	cases := []struct {
+		name         string
+		source       ports.TaintSource
+		contaminates bool
+	}{
+		{"web.search", ports.SourceWebSearch, false},
+		{"notion.search", ports.SourceMCP, false},
+		{"github.search", ports.SourceMCP, true},
+		{"old.tool", "", true},
+	}
+	for _, c := range cases {
+		res := run(c.name, c.source)
+		if !res.Untrusted || res.Contaminates != c.contaminates {
+			t.Errorf("%s: untrusted %v, contaminates %v, want true, %v", c.name, res.Untrusted, res.Contaminates, c.contaminates)
+		}
 	}
 }
 

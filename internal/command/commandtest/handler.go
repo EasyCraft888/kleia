@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // Handler is a spy handler. Fn, if set, replaces the default execution (which
@@ -17,11 +18,14 @@ type Handler struct {
 	Schema string
 	Impact command.Impact
 	Trust  command.Trust
-	Text   string
-	Fn     func(ctx context.Context, args json.RawMessage) (command.Output, error)
-	OnRun  func() // called at the start of Run, to check the order of the steps
-	mu     sync.Mutex
-	calls  []json.RawMessage
+	Source ports.TaintSource // family of an untrusted output (ADR 0048)
+	// OnceOnly restricts the tool's approvals to "once" (command.Spec).
+	OnceOnly bool
+	Text     string
+	Fn       func(ctx context.Context, args json.RawMessage) (command.Output, error)
+	OnRun    func() // called at the start of Run, to check the order of the steps
+	mu       sync.Mutex
+	calls    []json.RawMessage
 }
 
 // NewHandler creates a read-only handler with a trusted output and no
@@ -36,12 +40,12 @@ func (h *Handler) Spec() command.Spec {
 	if schema == "" {
 		schema = `{"type":"object"}`
 	}
-	return command.Spec{Name: h.Name, Description: "test tool " + h.Name, InputSchema: json.RawMessage(schema)}
+	return command.Spec{Name: h.Name, Description: "test tool " + h.Name, InputSchema: json.RawMessage(schema), OnceOnly: h.OnceOnly}
 }
 
 // Effects implements command.Handler.
 func (h *Handler) Effects() command.Effects {
-	return command.Effects{Impact: h.Impact, Output: h.Trust}
+	return command.Effects{Impact: h.Impact, Output: h.Trust, Source: h.Source}
 }
 
 // Run implements command.Handler.

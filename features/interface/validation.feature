@@ -25,6 +25,7 @@ Feature: Validation through the interface
     Then "email.send" ran 0 times
     And no validation is pending any more
 
-  Scenario: a tainted conversation only offers "once"
+  @E2-9
+  Scenario: a tainted conversation still offers "session", flagged as tainted
     When the agent calls "email.send" in a tainted conversation
-    Then the pending validation offers only the scope "once"
+    Then the pending validation offers the scopes "once" and "session", flagged as tainted

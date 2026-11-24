@@ -14,6 +14,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/fsguard"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // Search limits.
@@ -69,7 +70,7 @@ func (s *Search) Spec() command.Spec {
 // Effects implements command.Handler: searching changes nothing; a content
 // match in a downloaded file raises the untrusted mark of the result.
 func (s *Search) Effects() command.Effects {
-	return command.Effects{Impact: command.ReadOnly, Output: command.Trusted}
+	return command.Effects{Impact: command.ReadOnly, Output: command.Trusted, Source: ports.SourceDownloadedFile}
 }
 
 type query struct {

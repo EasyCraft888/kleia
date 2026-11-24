@@ -32,13 +32,16 @@ const (
 
 // ApprovalRequest is a validation request presented to the user.
 type ApprovalRequest struct {
-	ID           ApprovalID
-	Tool         string
-	Args         json.RawMessage
-	View         ViewType
-	Chain        []Caller
-	Reason       ApprovalReason
-	Scopes       []Scope // offered scopes; "once" only if contaminated
+	ID     ApprovalID
+	Tool   string
+	Args   json.RawMessage
+	View   ViewType
+	Chain  []Caller
+	Reason ApprovalReason
+	Scopes []Scope // offered scopes; "once" only for a once-only tool, or if contaminated under the strict rule
+	// Contaminated: the conversation holds untrusted content, whatever the
+	// Reason; approving for the session then deserves a warning (ADR 0048).
+	Contaminated bool
 	Conversation ConversationID
 	// Schema is the tool's InputSchema: without a dedicated view, the user
 	// edits the arguments in a form generated from it (ADR 0009).

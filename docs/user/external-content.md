@@ -17,6 +17,29 @@ As soon as external content enters a conversation:
 These rules stay in force until the end of the conversation: there is no way
 to know for certain which action follows from which text.
 
+You can still approve an action "For this session" in such a conversation:
+Kleia warns you first and asks for a second click. The approvals you gave
+before the external content arrived are cancelled, and you can give them
+again. See [Validation](validation.md#the-validation-dialog).
+
+## Choosing what counts as external content
+
+In **Settings › Contamination**, you choose:
+
+- **the sources** that mark a conversation: web search, web pages, MCP
+  servers, plugins, emails, semantic search, downloaded files and imported
+  skills. All are on by default;
+- **tools that never mark it**, by name or pattern, as in the permissions:
+  `notion.*` covers every tool of the MCP server `notion`;
+- whether a marked conversation still offers **"For this session"**. Turn it
+  off to have every action asked each time.
+
+Content from a source you turn off is still flagged to the model as
+untrusted: only the conversation is no longer marked. Turn off only the
+sources you trust: an instruction hidden in their content could then trigger
+an action without asking you. In the configuration file, this is the
+`contamination` section (see [Configuration](configuration.md#contamination)).
+
 ## Downloaded files
 
 A file you downloaded from the Internet is external content too, even inside

@@ -3,7 +3,9 @@ Feature: Taint rule
   External content (email, web page, result of an untrusted tool) can
   contain a prompt injection. As soon as a conversation contains some, it is
   tainted for good: no side effect is triggered in it any more without the
-  user's confirmation.
+  user's confirmation. Approving a tool "for the session" stays possible in a
+  tainted conversation, behind a warning; the approvals given before the
+  taint are revoked (ADR 0048).
 
   Background:
     Given a rule "files.*" at level "auto"
@@ -18,7 +20,8 @@ Feature: Taint rule
     And the user approves
     When the model calls the tool "files.write"
     Then a validation is requested because of the taint
-    And the validation offers only the scope "once"
+    And the validation offers the scopes "once" and "session"
+    And the validation warns that the conversation is tainted
     And the call ends with "succeeded"
 
   @E2-5
@@ -42,8 +45,9 @@ Feature: Taint rule
     When the model calls the tool "notes.create"
     Then a validation is requested because of the configuration
     And the validation offers the scopes "once" and "session"
+    And the validation does not warn that the conversation is tainted
 
-  @E2-5
+  @E2-5 @E2-9
   Scenario: an approval "for the session" no longer holds once the conversation is tainted
     Given a rule "notes.*" at level "confirm"
     And a side-effect tool "notes.create"
@@ -52,7 +56,7 @@ Feature: Taint rule
     When the conversation is already tainted
     And the model calls the tool "notes.create"
     Then 2 validations have been requested
-    And the validation offers only the scope "once"
+    And the validation warns that the conversation is tainted
 
   @E2-6 @E3-5
   Scenario: the output of an untrusted tool is marked by the Command

@@ -42,9 +42,11 @@ type coreWorld struct {
 	buildErr error
 
 	contaminated bool
-	result       command.Result
-	execErr      error
-	called       bool
+	// contamination is what the user set about the taint (ADR 0048).
+	contamination ports.ContaminationSettings
+	result        command.Result
+	execErr       error
+	called        bool
 }
 
 // world is the core of the running scenario. Scenarios run one after the
@@ -70,6 +72,9 @@ func (w *coreWorld) build() error {
 	w.buildErr = func() error {
 		p, err := policy.New(w.rules)
 		if err != nil {
+			return fmt.Errorf("policy: %w", err)
+		}
+		if p, err = p.WithContamination(w.contamination); err != nil {
 			return fmt.Errorf("policy: %w", err)
 		}
 		c, err := command.NewCore(command.Deps{Policy: p, Approver: w.approver, Journal: w.journal, Incognito: w.incognito, Timeout: testTimeout})

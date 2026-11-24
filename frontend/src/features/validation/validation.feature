@@ -3,7 +3,8 @@
 Feature: Validation dialog
   An action set to "Ask", or any action of a tainted conversation, waits for
   the user's answer in a dialog: the action in plain language, its call
-  chain and the reason. No answer, no execution.
+  chain and the reason. No answer, no execution. In a tainted conversation,
+  approving for the session takes a warning and a second click (ADR 0048).
 
   Scenario: an action set to Ask is described in plain language
     Given a pending validation of "email.send" to "Julien Morel", called by the plugin "docker", set to Ask
@@ -26,10 +27,31 @@ Feature: Validation dialog
     When I press Esc
     Then the validation is answered "rejected"
 
-  Scenario: in a tainted conversation, "For this session" is unavailable
+  @E2-9
+  Scenario: in a tainted conversation, approving for the session takes a warning and a second click
     Given a pending validation of "files.write" in a tainted conversation
     Then the reason says the conversation contains external content
-    And "For this session" is disabled
+    When I choose "For this session" and click "Approve"
+    Then a warning says the tool will run without asking for the rest of the tainted session
+    And no answer has been sent yet
+    When I click "Approve for this session anyway"
+    Then the validation is answered "approved" for the scope "session"
+
+  @E2-9
+  Scenario: in a tainted conversation, approving once needs no second click
+    Given a pending validation of "files.write" in a tainted conversation
+    When I click "Approve"
+    Then the validation is answered "approved" for the scope "once"
+
+  @E2-9
+  Scenario: a tool set to Ask in a tainted conversation is flagged as tainted
+    Given a pending validation of "notes.create", set to Ask, in a tainted conversation
+    Then the reason says the conversation contains external content
+
+  @E2-9
+  Scenario: an action offered "once" only cannot be approved for the session
+    Given a pending validation of "email.send" offered "once" only
+    Then "For this session" is disabled
 
   Scenario: uncheck files to keep them
     Given a pending deletion of "a.txt" weighing 1000000 bytes and "b.txt" weighing 800000 bytes

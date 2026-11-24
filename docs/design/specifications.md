@@ -372,6 +372,7 @@ Any external content is considered untrusted. Any action with a side effect that
 - **Provenance**: each message carries its origin (user, tool, external content). External content is wrapped and flagged as such to the model.
 - **Tool marking**: each tool declares whether its result is untrusted (e.g. `email.read`, `web.search`, reading downloaded files).
 - **Session taint**: as soon as an untrusted result enters the context, the conversation is marked as tainted. There is no reliable way to know which action stems from which text: any outgoing action or action with a side effect (sending, writing, deletion, web request) becomes "to confirm", whatever the configuration.
+- **Configurable sources**: each untrusted tool declares the family of its content (web search, web page, MCP, plugin, email, semantic search, downloaded file, imported skill). The user can choose that a family, or a tool pattern, no longer taints; its content is still flagged as external to the model ([ADR 0048](../adr/0048-configurable-contamination.md)).
 - Marking the content is only one defence among others: the model can still be manipulated, validation is what is authoritative.
 
 **Information banner**: as soon as a conversation is tainted, a banner tells the user, for example "This conversation contains external content: every action will require human validation".
@@ -500,7 +501,7 @@ type Decision struct {
 - **EditedArgs**: the user edits before validating (e.g. email draft); the edited arguments are validated again against the tool's schema.
 - **Reason**: the interface displays the cause of the request (configuration or tainted session).
 - **Note**: explanation of the refusal passed on to the model, which adjusts its proposal.
-- **Scope**: "once" or "for this session", never "always"; a permanent change is made only in the settings. Tainted session: only "once" is offered.
+- **Scope**: "once" or "for this session", never "always"; a permanent change is made only in the settings. Tainted session: "for this session" stays offered behind a warning and a second click, the grants given before the taint are revoked, and the user can restore "once" only ([ADR 0048](../adr/0048-configurable-contamination.md)).
 - Without an answer, the request counts as a refusal; never an automatic validation on expiry.
 
 ### Conversation, JournalEntry and Settings types

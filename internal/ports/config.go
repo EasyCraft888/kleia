@@ -47,6 +47,9 @@ type Settings struct {
 	// Incognito is the configuration of the incognito mode (E15): what it
 	// disables once the user turns it on.
 	Incognito IncognitoSettings
+	// Contamination is what marks a conversation as contaminated and whether
+	// a contaminated conversation still offers "for this session" (ADR 0048).
+	Contamination ContaminationSettings
 	// SafeMode flags a fallback configuration: the file was
 	// invalid, nothing is enabled and everything needs confirmation.
 	SafeMode bool
@@ -95,6 +98,8 @@ func (s Settings) Clone() Settings {
 	}
 	out.Pricing = append([]PriceRule(nil), s.Pricing...)
 	out.Knowledge.Sources = append([]string(nil), s.Knowledge.Sources...)
+	out.Contamination.Ignored = append([]TaintSource(nil), s.Contamination.Ignored...)
+	out.Contamination.Exceptions = append([]string(nil), s.Contamination.Exceptions...)
 	out.MCPServers = nil
 	for _, m := range s.MCPServers {
 		out.MCPServers = append(out.MCPServers, m.Clone())
@@ -238,6 +243,47 @@ type IncognitoSettings struct {
 	History bool
 	// Logs suspends the application log, file and console.
 	Logs bool
+}
+
+// TaintSource is the family of untrusted content a tool can bring into a
+// conversation (ADR 0048). A tool declares it with its effects.
+type TaintSource string
+
+// Known taint sources.
+const (
+	SourceWebSearch      TaintSource = "web_search"
+	SourceWebPage        TaintSource = "web_page"
+	SourceMCP            TaintSource = "mcp"
+	SourcePlugin         TaintSource = "plugin"
+	SourceEmail          TaintSource = "email"
+	SourceKnowledge      TaintSource = "knowledge"
+	SourceDownloadedFile TaintSource = "downloaded_file"
+	SourceImportedSkill  TaintSource = "imported_skill"
+)
+
+// TaintSources lists the known taint sources, in the order of the settings.
+func TaintSources() []TaintSource {
+	return []TaintSource{
+		SourceWebSearch, SourceWebPage, SourceMCP, SourcePlugin,
+		SourceEmail, SourceKnowledge, SourceDownloadedFile, SourceImportedSkill,
+	}
+}
+
+// ContaminationSettings say what contaminates a conversation (ADR 0048).
+// The zero value is the default: every source contaminates, no exception,
+// and a contaminated conversation still offers "for this session" behind a
+// warning. An ignored source or an exception never stops the content from
+// being presented to the model as external: it only spares the conversation
+// the contaminated mark.
+type ContaminationSettings struct {
+	// Ignored are the sources whose results no longer contaminate.
+	Ignored []TaintSource
+	// Exceptions are tool patterns (files.read, or notion.* for every tool of an MCP server) whose results
+	// never contaminate, whatever their source.
+	Exceptions []string
+	// StrictSession restores the strict rule: a contaminated conversation
+	// offers "once" only, and no session grant applies in it.
+	StrictSession bool
 }
 
 // DefaultTranscriptionModelSize is the speech model used when the user chose

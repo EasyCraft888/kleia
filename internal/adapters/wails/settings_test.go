@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/adapters/wails"
@@ -189,6 +191,48 @@ func TestFoldersNotificationsBudget(t *testing.T) {
 	}
 	if err := svc.SaveBudget(wails.BudgetView{}); err != nil || store.Current().Budget != nil {
 		t.Errorf("budget not removed: %v", err)
+	}
+}
+
+func TestSaveContamination(t *testing.T) {
+	svc, store, _, applied := newSettings(t)
+	view := svc.Get(context.Background()).Contamination
+	if len(view.Sources) != len(ports.TaintSources()) || !view.SessionApproval || len(view.Exceptions) != 0 {
+		t.Fatalf("default view %+v", view)
+	}
+	for src, on := range view.Sources {
+		if !on {
+			t.Errorf("source %s off by default", src)
+		}
+	}
+	view.Sources["web_search"] = false
+	view.Exceptions = []string{" notion.* ", "notion.*"}
+	view.SessionApproval = false
+	if err := svc.SaveContamination(view); err != nil {
+		t.Fatal(err)
+	}
+	cur := store.Current().Contamination
+	if !slices.Equal(cur.Ignored, []ports.TaintSource{ports.SourceWebSearch}) ||
+		!slices.Equal(cur.Exceptions, []string{"notion.*"}) || !cur.StrictSession {
+		t.Errorf("saved %+v", cur)
+	}
+	if len(*applied) != 1 {
+		t.Errorf("applied %d", len(*applied))
+	}
+	got := svc.Get(context.Background()).Contamination
+	if got.Sources["web_search"] || !got.Sources["mcp"] || got.SessionApproval {
+		t.Errorf("view after save %+v", got)
+	}
+}
+
+func TestSaveContaminationInvalidException(t *testing.T) {
+	svc, store, _, applied := newSettings(t)
+	err := svc.SaveContamination(wails.ContaminationView{Exceptions: []string{"Not A Pattern"}, SessionApproval: true})
+	if err == nil || !strings.Contains(err.Error(), "settings.invalid_pattern") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(*applied) != 0 || len(store.Current().Contamination.Exceptions) != 0 {
+		t.Error("an invalid exception must save nothing")
 	}
 }
 

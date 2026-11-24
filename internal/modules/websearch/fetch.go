@@ -61,7 +61,7 @@ func (h *FetchHandler) Spec() command.Spec {
 // Effects implements command.Handler: the address leaves the machine, and
 // the page comes from a third party.
 func (h *FetchHandler) Effects() command.Effects {
-	return command.Effects{Impact: command.SideEffect, Output: command.Untrusted}
+	return command.Effects{Impact: command.SideEffect, Output: command.Untrusted, Source: ports.SourceWebPage}
 }
 
 // Run implements command.Handler.

@@ -90,8 +90,9 @@ func (c *Core) Wrap(h Handler) (*Command, error) {
 	return &Command{core: c, handler: h, prepare: prepare, spec: spec, effects: effects, schema: schema}, nil
 }
 
-// grants remembers the "for this session" approvals, per conversation and per
-// tool. They never apply in a contaminated conversation.
+// grants remembers the "for this session" approvals, per conversation, per
+// tool and per contamination state: an approval given while the
+// conversation was sound never applies once it is contaminated.
 type grants struct {
 	mu  sync.Mutex
 	set map[grantKey]struct{}
@@ -100,22 +101,36 @@ type grants struct {
 type grantKey struct {
 	conversation ports.ConversationID
 	tool         string
+	contaminated bool
 }
 
-func (g *grants) add(conv ports.ConversationID, tool string) {
+func (g *grants) add(k grantKey) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.set == nil {
 		g.set = make(map[grantKey]struct{})
 	}
-	g.set[grantKey{conv, tool}] = struct{}{}
+	g.set[k] = struct{}{}
 }
 
-func (g *grants) has(conv ports.ConversationID, tool string) bool {
+func (g *grants) has(k grantKey) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	_, ok := g.set[grantKey{conv, tool}]
+	_, ok := g.set[k]
 	return ok
+}
+
+// revoke forgets the approvals a conversation got while it was sound, once it
+// is contaminated (ADR 0048). They no longer apply anyway, the key holding
+// the contamination state: this only frees them.
+func (g *grants) revoke(conv ports.ConversationID) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for k := range g.set {
+		if k.conversation == conv && !k.contaminated {
+			delete(g.set, k)
+		}
+	}
 }
 
 func (g *grants) reset() {

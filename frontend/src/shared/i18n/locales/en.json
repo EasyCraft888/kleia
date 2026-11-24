@@ -530,7 +530,12 @@
     "scope": "Scope",
     "once": "Once",
     "session": "For this session",
-    "sessionUnavailable": "Unavailable: tainted conversation",
+    "sessionUnavailable": "Unavailable: this action asks every time",
+    "taintedSession": {
+      "warning": "This conversation contains external content that may try to steer the assistant. Approving for the session lets this tool run again without asking until the end of the session.",
+      "confirm": "Click again to confirm: this tool will run without asking for the rest of this tainted session.",
+      "approve": "Approve for this session anyway"
+    },
     "note": "Note for the model if you refuse (optional)",
     "shortcuts": "⌘↵ approve · Esc refuse",
     "refuse": "Refuse",
@@ -601,6 +606,7 @@
       "general": "General",
       "providers": "Providers and models",
       "permissions": "Permissions",
+      "contamination": "Contamination",
       "folders": "Allowed folders",
       "notifications": "Notifications",
       "budget": "Budget",
@@ -958,6 +964,36 @@
       "succeeded": "Connection succeeded.",
       "removeQuestion": "Remove the account “{{id}}”?",
       "removeConsequence": "Its password is deleted from the system keychain. Messages of this account cited in your conversations will no longer open, even if you add an account with the same name again."
+    },
+    "contamination": {
+      "description": "External content can contain instructions meant to steer the assistant. Once a conversation holds some, it is tainted: every action with an effect asks for your approval. Choose what taints a conversation. Content from a source you turn off is still shown to the model as external.",
+      "sources": "Sources that taint a conversation",
+      "source": {
+        "web_search": "Web search",
+        "web_searchHint": "The results of a web search.",
+        "web_page": "Web pages",
+        "web_pageHint": "A web page the assistant reads.",
+        "mcp": "MCP servers",
+        "mcpHint": "Any result of a tool of an MCP server.",
+        "plugin": "Plugins",
+        "pluginHint": "Any result of a tool of a plugin.",
+        "email": "Emails",
+        "emailHint": "The emails the assistant lists, searches or reads.",
+        "knowledge": "Semantic search",
+        "knowledgeHint": "The passages found in your indexed documents.",
+        "downloaded_file": "Downloaded files",
+        "downloaded_fileHint": "A file that came from the internet, read or searched by the assistant.",
+        "imported_skill": "Imported skills",
+        "imported_skillHint": "A skill you imported rather than created."
+      },
+      "exceptions": "Tools that never taint",
+      "exceptionsHint": "A tool name or a pattern, as in the permissions: notion.* covers every tool of the MCP server notion.",
+      "pattern": "Tool or pattern",
+      "patternPlaceholder": "notion.*",
+      "addException": "Add",
+      "removeException": "Remove {{pattern}}",
+      "sessionApproval": "Approve for the session in a tainted conversation",
+      "sessionApprovalHint": "Offers “For this session” in a tainted conversation, behind a warning and a second click. The approvals given before the taint are revoked. Off: every action asks each time."
     },
     "incognito": {
       "note": "A change applies the next time incognito is turned on.",

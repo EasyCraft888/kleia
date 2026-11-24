@@ -57,6 +57,7 @@ func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMess
 	// 9. Marking of the untrusted result. The handler can only raise the mark
 	// (Output.External), never lower it (ADR 0012).
 	res.Untrusted = run.ran && (c.effects.Output == Untrusted || res.Output.External)
+	res.Contaminates = res.Untrusted && c.core.Policy().Contaminates(c.spec.Name, c.effects.Source)
 	if run.ran && run.edited {
 		res.Edited = editedNote(run.args, run.proposed, c.spec.Fixed)
 	}
@@ -157,8 +158,18 @@ func (e *execution) prepare(ctx context.Context) (res *Result) {
 // (refusal, invalid edited arguments, cancellation).
 func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (*Result, error) {
 	c := e.cmd
-	grantable := !e.inv.Contaminated && !c.spec.OnceOnly && resolution.Reason == ports.ReasonPolicy
-	if grantable && c.core.grants.has(e.inv.Conversation, c.spec.Name) {
+	// A session grant covers both reasons of a confirmation. In a
+	// contaminated conversation it applies only if the user allows it, and
+	// only grants given while contaminated count: those of the sound
+	// conversation were revoked by the contamination (ADR 0048).
+	grantable := !c.spec.OnceOnly &&
+		(resolution.Reason == ports.ReasonPolicy || resolution.Reason == ports.ReasonContaminated) &&
+		(!e.inv.Contaminated || c.core.Policy().SessionWhenContaminated())
+	key := grantKey{conversation: e.inv.Conversation, tool: c.spec.Name, contaminated: e.inv.Contaminated}
+	if e.inv.Contaminated {
+		c.core.grants.revoke(e.inv.Conversation)
+	}
+	if grantable && c.core.grants.has(key) {
 		e.decision = ports.DecisionApproved
 		return nil, nil
 	}
@@ -171,6 +182,7 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		Chain:        e.inv.Chain,
 		Reason:       resolution.Reason,
 		Scopes:       resolution.Scopes,
+		Contaminated: resolution.Contaminated,
 		Conversation: e.inv.Conversation,
 		Schema:       c.spec.InputSchema,
 		Details:      e.details,
@@ -207,7 +219,7 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		e.args, e.edited = edited, changed
 	}
 	if grantable && decision.Scope == ports.ScopeSession {
-		c.core.grants.add(e.inv.Conversation, c.spec.Name)
+		c.core.grants.add(key)
 	}
 	return nil, nil
 }

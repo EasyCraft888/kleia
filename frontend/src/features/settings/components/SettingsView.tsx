@@ -11,6 +11,7 @@ import {
   Puzzle,
   Search,
   Server,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -31,6 +32,7 @@ import { saveLanguagePreference } from '../api/language'
 import { saveModuleConfig, saveSettings } from '../api/settings'
 import { useSettings } from '../model/useSettings'
 import { BudgetSection } from './BudgetSection'
+import { ContaminationSection } from './ContaminationSection'
 import { FoldersSection } from './FoldersSection'
 import { GeneralSection } from './GeneralSection'
 import { IncognitoSection } from './IncognitoSection'
@@ -46,6 +48,7 @@ export const SECTIONS = [
   'general',
   'providers',
   'permissions',
+  'contamination',
   'folders',
   'knowledge',
   'notifications',
@@ -62,6 +65,7 @@ const SECTION_ICONS: Record<Section, LucideIcon> = {
   general: SlidersHorizontal,
   providers: Bot,
   permissions: ShieldCheck,
+  contamination: ShieldAlert,
   folders: FolderLock,
   knowledge: Sparkles,
   notifications: Bell,
@@ -170,6 +174,14 @@ export function SettingsView({
           <NotificationsSection
             notifications={settings.notifications}
             onSave={(n) => run(() => saveSettings.notifications(n))}
+          />
+        )
+        break
+      case 'contamination':
+        content = (
+          <ContaminationSection
+            contamination={settings.contamination}
+            onSave={(v) => run(() => saveSettings.contamination(v))}
           />
         )
         break

@@ -73,6 +73,7 @@ func Marshal(s ports.Settings) ([]byte, error) {
 	f.Knowledge = knowledgeToFile(s.Knowledge)
 	f.Transcription = transcriptionToFile(s.Transcription)
 	f.Incognito = incognitoToFile(s.Incognito)
+	f.Contamination = contaminationToFile(s.Contamination)
 	data, err := yaml.Marshal(f)
 	if err != nil {
 		return nil, fmt.Errorf("yamlconfig: %w", err)

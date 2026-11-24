@@ -81,7 +81,7 @@ func (h *searchHandler) Spec() command.Spec {
 // Effects: read-only; the passages come from files, which anyone may have
 // written, so the output is untrusted.
 func (h *searchHandler) Effects() command.Effects {
-	return command.Effects{Impact: command.ReadOnly, Output: command.Untrusted}
+	return command.Effects{Impact: command.ReadOnly, Output: command.Untrusted, Source: ports.SourceKnowledge}
 }
 
 // Result is a passage, as the result view receives it (Output.Data).

@@ -59,7 +59,7 @@ func (h *Handler) Spec() command.Spec {
 // Effects implements command.Handler: loading reads text and changes
 // nothing.
 func (h *Handler) Effects() command.Effects {
-	return command.Effects{Impact: command.ReadOnly, Output: command.Trusted}
+	return command.Effects{Impact: command.ReadOnly, Output: command.Trusted, Source: ports.SourceImportedSkill}
 }
 
 type args struct {

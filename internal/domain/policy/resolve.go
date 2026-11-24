@@ -17,16 +17,20 @@ type Resolution struct {
 	Pattern string               // rule applied, empty for the default level
 	Reason  ports.ApprovalReason // cause of the confirmation, if Level is confirm
 	Scopes  []ports.Scope        // scopes offered to the user, if Level is confirm
+	// Contaminated: the call comes from a contaminated conversation, whatever
+	// the reason of the confirmation (ADR 0048).
+	Contaminated bool
 }
 
 // Resolve applies the configuration then the contamination rule: in a
 // contaminated conversation, a tool with a side effect is "to confirm" even
-// if the configuration says automatic, and only the "once" scope is
-// offered. A forbidden tool stays so in every case. A once-only tool is
-// offered the scope "once" only, in every conversation.
+// if the configuration says automatic. "For this session" stays offered
+// there, unless the user restored the strict rule (ADR 0048). A forbidden
+// tool stays so in every case. A once-only tool is offered the scope "once"
+// only, in every conversation.
 func (p *Policy) Resolve(c Call) Resolution {
 	match := p.Level(c.Tool)
-	res := Resolution{Level: match.Level, Pattern: match.Pattern}
+	res := Resolution{Level: match.Level, Pattern: match.Pattern, Contaminated: c.Contaminated}
 	switch match.Level {
 	case ports.LevelForbidden:
 		return res
@@ -39,7 +43,7 @@ func (p *Policy) Resolve(c Call) Resolution {
 	case ports.LevelConfirm:
 		res.Reason = ports.ReasonPolicy
 	}
-	if c.Contaminated || c.OnceOnly {
+	if c.OnceOnly || (c.Contaminated && !p.SessionWhenContaminated()) {
 		res.Scopes = []ports.Scope{ports.ScopeOnce}
 	} else {
 		res.Scopes = []ports.Scope{ports.ScopeOnce, ports.ScopeSession}

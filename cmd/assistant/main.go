@@ -179,7 +179,7 @@ func run() error {
 	// Security core: every tool call goes through policy → Command → journal
 	// (ADR 0005). Validations are relayed to the interface by the hub.
 	approvals := wails.NewApprovalService(center)
-	rules, err := corePolicy(config.Current().Permissions)
+	rules, err := corePolicy(config.Current().Permissions, config.Current().Contamination)
 	if err != nil {
 		rules = nil // invalid rules: everything asks for validation
 	}
@@ -323,7 +323,7 @@ func run() error {
 		return fmt.Errorf("plugins: %w", err)
 	}
 	apply := func(s ports.Settings) {
-		if p, err := corePolicy(s.Permissions); err == nil {
+		if p, err := corePolicy(s.Permissions, s.Contamination); err == nil {
 			core.SetPolicy(p)
 		}
 		if err := modules.Apply(s); err != nil {
@@ -549,7 +549,9 @@ func wrapAll(core *command.Core, handlers []command.Handler) ([]*command.Command
 // (help.Defaults), the knowledge search
 // (knowledge.Defaults: read-only, its result still taints the conversation),
 // loading a skill (skills.Defaults) and reading mail (email.DefaultRules).
-func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
+// The contamination settings say which sources mark a conversation and
+// whether it still offers session approvals (ADR 0048).
+func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationSettings) (*policy.Policy, error) {
 	defaults := append([]ports.PermissionRule{
 		{Pattern: askuser.Name, Level: ports.LevelAuto},
 		{Pattern: memory.SaveName, Level: ports.LevelAuto},
@@ -563,6 +565,9 @@ func corePolicy(rules []ports.PermissionRule) (*policy.Policy, error) {
 	defaults = append(defaults, email.DefaultRules...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
+		return nil, fmt.Errorf("policy: %w", err)
+	}
+	if p, err = p.WithContamination(contamination); err != nil {
 		return nil, fmt.Errorf("policy: %w", err)
 	}
 	return p, nil

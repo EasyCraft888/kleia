@@ -204,21 +204,18 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	step(sc, `^the second search asked the user because the conversation is tainted, offering only the scope "([^"]+)"$`,
-		func(word string) error {
+	step(sc, `^the second search asked the user because the conversation is tainted, offering the scopes "([^"]+)" and "([^"]+)"$`,
+		func(a, b string) error {
 			reqs := searchModule.approver.Requests()
 			if len(reqs) != 1 {
 				return fmt.Errorf("%d validations asked, want 1 for the second search", len(reqs))
 			}
 			req := reqs[0]
-			scope, err := lookup(map[string]ports.Scope{"once": ports.ScopeOnce, "session": ports.ScopeSession}, "scope", word)
-			if err != nil {
-				return err
-			}
+			want := []ports.Scope{ports.Scope(a), ports.Scope(b)}
 			if req.Tool != webSearchToolName || req.Reason != ports.ReasonContaminated ||
-				!slices.Equal(req.Scopes, []ports.Scope{scope}) {
-				return fmt.Errorf("validation for %s, reason %q, scopes %q; want %s, tainted conversation, only %q",
-					req.Tool, req.Reason, req.Scopes, webSearchToolName, scope)
+				!slices.Equal(req.Scopes, want) {
+				return fmt.Errorf("validation for %s, reason %q, scopes %q; want %s, tainted conversation, %q",
+					req.Tool, req.Reason, req.Scopes, webSearchToolName, want)
 			}
 			return nil
 		})

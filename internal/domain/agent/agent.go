@@ -250,8 +250,11 @@ func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []
 			Untrusted: res.Untrusted,
 			Data:      data,
 		})
-		// Immediate contamination: the next call of the same turn already sees it.
-		if res.Untrusted && !conv.Contaminated {
+		// Immediate contamination: the next call of the same turn already sees
+		// it. An untrusted result the user's settings spare still goes to the
+		// model as external content, without marking the conversation
+		// (ADR 0048).
+		if res.Contaminates && !conv.Contaminated {
 			conversation.MarkContaminated(conv)
 			a.hub.emit(conv.ID, Contaminated{})
 		}

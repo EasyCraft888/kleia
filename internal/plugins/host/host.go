@@ -217,7 +217,7 @@ func (r *relay) Spec() command.Spec {
 
 // Effects is fixed. The host does not trust an effects declaration from the guest.
 func (r *relay) Effects() command.Effects {
-	return command.Effects{Impact: command.SideEffect, Output: command.Untrusted}
+	return command.Effects{Impact: command.SideEffect, Output: command.Untrusted, Source: ports.SourcePlugin}
 }
 
 func (r *relay) Run(ctx context.Context, args json.RawMessage) (command.Output, error) {

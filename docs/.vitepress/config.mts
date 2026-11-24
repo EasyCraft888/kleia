@@ -135,6 +135,7 @@ export default withMermaid(
               { text: '0045 – An optional Kleia server and account', link: '/adr/0045-optional-kleia-server' },
               { text: '0046 – Rich Markdown rendering: code, math, diagrams', link: '/adr/0046-rich-markdown-rendering' },
               { text: '0047 – Local web page reading', link: '/adr/0047-local-web-page-reading' },
+              { text: '0048 – Configurable contamination', link: '/adr/0048-configurable-contamination' },
             ],
           },
         ],

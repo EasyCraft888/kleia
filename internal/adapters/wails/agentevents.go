@@ -62,6 +62,10 @@ type ApprovalEvent struct {
 	Reason  string          `json:"reason,omitempty"`
 	Scopes  []string        `json:"scopes,omitempty"`
 	Verdict string          `json:"verdict,omitempty"`
+	// Contaminated: the conversation holds untrusted content, whatever the
+	// reason; approving for the session asks for a second confirmation
+	// (ADR 0048).
+	Contaminated bool `json:"contaminated,omitempty"`
 	// Schema is the tool's InputSchema, for the generated form of a tool
 	// without a dedicated view.
 	Schema json.RawMessage `json:"schema,omitempty"`
@@ -148,7 +152,7 @@ func ToolErrorCode(s command.Status) (errcode.Code, bool) {
 // approvalEvent describes a validation request for the interface: codes and
 // data only; the frontend builds the sentences.
 func approvalEvent(r ports.ApprovalRequest) ApprovalEvent {
-	a := ApprovalEvent{ID: string(r.ID), Tool: r.Tool, Args: r.Args, View: string(r.View), Reason: string(r.Reason), Schema: r.Schema, Details: r.Details}
+	a := ApprovalEvent{ID: string(r.ID), Tool: r.Tool, Args: r.Args, View: string(r.View), Reason: string(r.Reason), Contaminated: r.Contaminated, Schema: r.Schema, Details: r.Details}
 	for _, c := range r.Chain {
 		a.Chain = append(a.Chain, string(c.Kind)+":"+c.ID)
 	}

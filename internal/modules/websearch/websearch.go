@@ -163,7 +163,7 @@ func (h *Handler) Spec() command.Spec {
 // Effects implements command.Handler: the query leaves the machine, and the
 // results come from third parties.
 func (h *Handler) Effects() command.Effects {
-	return command.Effects{Impact: command.SideEffect, Output: command.Untrusted}
+	return command.Effects{Impact: command.SideEffect, Output: command.Untrusted, Source: ports.SourceWebSearch}
 }
 
 // Run implements command.Handler.

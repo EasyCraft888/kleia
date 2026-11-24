@@ -46,7 +46,7 @@ func run(t *testing.T, h command.Handler, args string) (map[string]any, error) {
 func TestToolSpecs(t *testing.T) {
 	handlers := email.Tools(email.Deps{})
 	names := map[string]bool{}
-	read := command.Effects{Impact: command.ReadOnly, Output: command.Untrusted}
+	read := command.Effects{Impact: command.ReadOnly, Output: command.Untrusted, Source: ports.SourceEmail}
 	send := command.Effects{Impact: command.SideEffect, Output: command.Trusted}
 	for _, h := range handlers {
 		s := h.Spec()

@@ -70,6 +70,12 @@ const (
 type Effects struct {
 	Impact Impact
 	Output Trust
+	// Source is the family of the untrusted content the tool can bring
+	// (ADR 0048), set with an Untrusted output or by a Trusted tool that
+	// raises Output.External. The user can choose that a source no longer
+	// contaminates the conversation; without a source, an untrusted result
+	// always does.
+	Source ports.TaintSource
 }
 
 func (e Effects) valid() bool {

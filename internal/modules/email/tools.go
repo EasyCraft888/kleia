@@ -37,7 +37,7 @@ func Tools(d Deps) []command.Handler {
 }
 
 // readEffects: mail is external content, and reading changes nothing.
-var readEffects = command.Effects{Impact: command.ReadOnly, Output: command.Untrusted}
+var readEffects = command.Effects{Impact: command.ReadOnly, Output: command.Untrusted, Source: ports.SourceEmail}
 
 const listSchema = `{
   "type": "object",

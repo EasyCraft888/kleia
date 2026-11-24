@@ -18,7 +18,6 @@ func TestResolveContamination(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	once := []ports.Scope{ports.ScopeOnce}
 	both := []ports.Scope{ports.ScopeOnce, ports.ScopeSession}
 	cases := []struct {
 		name   string
@@ -28,11 +27,11 @@ func TestResolveContamination(t *testing.T) {
 		scopes []ports.Scope
 	}{
 		{"automatic, sound session", policy.Call{Tool: "files.write", SideEffect: true}, ports.LevelAuto, "", nil},
-		{"contaminated + side effect: auto becomes confirm", policy.Call{Tool: "files.write", SideEffect: true, Contaminated: true}, ports.LevelConfirm, ports.ReasonContaminated, once},
+		{"contaminated + side effect: auto becomes confirm", policy.Call{Tool: "files.write", SideEffect: true, Contaminated: true}, ports.LevelConfirm, ports.ReasonContaminated, both},
 		{"contaminated + read-only: stays auto", policy.Call{Tool: "files.read", Contaminated: true}, ports.LevelAuto, "", nil},
 		{"confirm, sound session: two scopes", policy.Call{Tool: "files.delete", SideEffect: true}, ports.LevelConfirm, ports.ReasonPolicy, both},
-		{"confirm, contaminated: once only", policy.Call{Tool: "files.delete", SideEffect: true, Contaminated: true}, ports.LevelConfirm, ports.ReasonPolicy, once},
-		{"no rule, contaminated: once only", policy.Call{Tool: "notes.read", Contaminated: true}, ports.LevelConfirm, ports.ReasonPolicy, once},
+		{"confirm, contaminated: session still offered", policy.Call{Tool: "files.delete", SideEffect: true, Contaminated: true}, ports.LevelConfirm, ports.ReasonPolicy, both},
+		{"no rule, contaminated: session still offered", policy.Call{Tool: "notes.read", Contaminated: true}, ports.LevelConfirm, ports.ReasonPolicy, both},
 		{"forbidden, contaminated: stays forbidden", policy.Call{Tool: "email.send", SideEffect: true, Contaminated: true}, ports.LevelForbidden, "", nil},
 		{"forbidden, sound session", policy.Call{Tool: "email.send", SideEffect: true}, ports.LevelForbidden, "", nil},
 	}
@@ -70,5 +69,38 @@ func TestResolveOnceOnly(t *testing.T) {
 				t.Errorf("%+v, want %s / %v", got, c.level, c.scopes)
 			}
 		})
+	}
+}
+
+func TestResolveStrictSession(t *testing.T) {
+	base, err := policy.New(rules("files.write", "auto", "files.delete", "confirm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := base.WithContamination(ports.ContaminationSettings{StrictSession: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	once := []ports.Scope{ports.ScopeOnce}
+	both := []ports.Scope{ports.ScopeOnce, ports.ScopeSession}
+	cases := []struct {
+		name   string
+		call   policy.Call
+		scopes []ports.Scope
+	}{
+		{"contaminated, escalated: once only", policy.Call{Tool: "files.write", SideEffect: true, Contaminated: true}, once},
+		{"contaminated, confirm: once only", policy.Call{Tool: "files.delete", SideEffect: true, Contaminated: true}, once},
+		{"sound conversation: two scopes", policy.Call{Tool: "files.delete", SideEffect: true}, both},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := p.Resolve(c.call)
+			if !slices.Equal(got.Scopes, c.scopes) || got.Contaminated != c.call.Contaminated {
+				t.Errorf("%+v, want %v", got, c.scopes)
+			}
+		})
+	}
+	if base.Resolve(policy.Call{Tool: "files.delete"}).Level != p.Resolve(policy.Call{Tool: "files.delete"}).Level {
+		t.Error("WithContamination must keep the rules")
 	}
 }

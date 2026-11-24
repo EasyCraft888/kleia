@@ -86,6 +86,27 @@ permissions:
 `level` is `auto`, `confirm` or `forbidden`. See
 [Validating actions](validation.md).
 
+## Contamination
+
+```yaml
+contamination:
+  ignored_sources: [web_search, knowledge]
+  exceptions: ["notion.*"]
+  session_approval: false
+```
+
+What marks a conversation as containing [external content](external-content.md).
+Without this section, every source marks it, no tool is an exception, and
+"For this session" stays offered behind a warning.
+
+- `ignored_sources`: the sources that no longer mark a conversation, among
+  `web_search`, `web_page`, `mcp`, `plugin`, `email`, `knowledge`,
+  `downloaded_file` and `imported_skill`.
+- `exceptions`: tool names or patterns, as in the
+  [validation rules](#validation-rules), whose results never mark it.
+- `session_approval: false`: a conversation with external content offers
+  "Once" only.
+
 ## Allowed folders
 
 ```yaml
@@ -311,6 +332,9 @@ permissions change; every change is saved to the file and applies at once.
   The most specific rule wins; in a conversation with external content,
   any action that changes something or leaves your machine asks for
   validation, whatever the rule (see [External content](external-content.md)).
+- **Contamination**: which sources mark a conversation as containing
+  external content, the tools that never do, and whether "For this session"
+  stays offered there; see [Contamination](#contamination).
 - **Allowed folders**, **Notifications**, **Budget**: the same settings as
   in the file below.
 - **MCP servers**: the MCP servers that give the assistant more tools,

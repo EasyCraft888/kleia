@@ -29,13 +29,13 @@ Feature: Web search module
       | Hexagonal Architecture in Go      | https://example.org/go-hexagonal                                 | A practical guide to ports and adapters with Go interfaces.                                                        |
     And the provider received the query "hexagonal architecture" for 5 results
 
-  Scenario: search results taint the conversation, so the next search asks for confirmation once
+  Scenario: search results taint the conversation, so the next search asks for confirmation
     Given the user enabled the web search module in the settings with the API key "tvly-module-key"
     And the model searches the web for "hexagonal architecture", then for "ports and adapters", then answers "Done."
     When the user asks Kleia "Compare these two topics"
     Then the conversation is tainted
     And the first search ran without asking the user
-    And the second search asked the user because the conversation is tainted, offering only the scope "once"
+    And the second search asked the user because the conversation is tainted, offering the scopes "once" and "session"
     And the provider received exactly 2 requests
 
   Scenario: without an API key the model is told the search is not configured

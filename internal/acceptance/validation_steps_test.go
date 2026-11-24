@@ -142,13 +142,13 @@ func initValidation(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	step(sc, `^the pending validation offers only the scope "([^"]+)"$`, func(scope string) error {
+	step(sc, `^the pending validation offers the scopes "([^"]+)" and "([^"]+)", flagged as tainted$`, func(a, b string) error {
 		p, err := w.pending()
 		if err != nil {
 			return err
 		}
-		if !slices.Equal(p.Scopes, []string{scope}) {
-			return fmt.Errorf("scopes %v", p.Scopes)
+		if !slices.Equal(p.Scopes, []string{a, b}) || !p.Contaminated {
+			return fmt.Errorf("scopes %v, contaminated %v", p.Scopes, p.Contaminated)
 		}
 		return nil
 	})

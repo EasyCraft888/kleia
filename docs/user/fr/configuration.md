@@ -89,6 +89,28 @@ permissions:
 `level` vaut `auto`, `confirm` ou `forbidden`. Voir
 [Valider les actions](validation.md).
 
+## Contamination
+
+```yaml
+contamination:
+  ignored_sources: [web_search, knowledge]
+  exceptions: ["notion.*"]
+  session_approval: false
+```
+
+Ce qui signale qu'une conversation contient du [contenu externe](external-content.md).
+Sans cette section, toutes les sources la signalent, aucun outil ne fait
+exception, et « Pour cette session » reste proposé derrière un avertissement.
+
+- `ignored_sources` : les sources qui ne signalent plus la conversation,
+  parmi `web_search`, `web_page`, `mcp`, `plugin`, `email`, `knowledge`,
+  `downloaded_file` et `imported_skill`.
+- `exceptions` : des noms d'outils ou des motifs, comme dans les
+  [règles de validation](#regles-de-validation), dont les résultats ne la
+  signalent jamais.
+- `session_approval: false` : une conversation contenant du contenu externe
+  ne propose que « Une fois ».
+
 ## Dossiers autorisés
 
 ```yaml
@@ -334,6 +356,9 @@ immédiatement.
   contenant du contenu externe, toute action qui modifie quelque chose ou sort
   de votre machine demande une validation, quelle que soit la règle (voir
   [Contenu externe](external-content.md)).
+- **Contamination** : quelles sources signalent qu'une conversation contient
+  du contenu externe, les outils qui ne le font jamais, et si « Pour cette
+  session » y reste proposé ; voir [Contamination](#contamination).
 - **Dossiers autorisés**, **Notifications**, **Budget** : les mêmes réglages
   que dans le fichier ci-dessous.
 - **Serveurs MCP** : les serveurs MCP qui donnent plus d'outils à

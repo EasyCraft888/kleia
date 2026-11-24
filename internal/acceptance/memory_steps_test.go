@@ -275,20 +275,17 @@ func initMemory(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	step(sc, `^saving the memory asked the user because the conversation is tainted, offering only the scope "([^"]+)"$`,
-		func(word string) error {
+	step(sc, `^saving the memory asked the user because the conversation is tainted, offering the scopes "([^"]+)" and "([^"]+)"$`,
+		func(a, b string) error {
 			req, err := mem.onlyApproval()
 			if err != nil {
 				return err
 			}
-			scope, err := lookup(map[string]ports.Scope{"once": ports.ScopeOnce, "session": ports.ScopeSession}, "scope", word)
-			if err != nil {
-				return err
-			}
-			if req.Tool != memorySaveTool || req.Reason != ports.ReasonContaminated ||
-				!slices.Equal(req.Scopes, []ports.Scope{scope}) {
-				return fmt.Errorf("confirmation for %s, reason %q, scopes %q; want %s, tainted conversation, only %q",
-					req.Tool, req.Reason, req.Scopes, memorySaveTool, scope)
+			want := []ports.Scope{ports.Scope(a), ports.Scope(b)}
+			if req.Tool != memorySaveTool || req.Reason != ports.ReasonContaminated || !req.Contaminated ||
+				!slices.Equal(req.Scopes, want) {
+				return fmt.Errorf("confirmation for %s, reason %q, scopes %q; want %s, tainted conversation, %q",
+					req.Tool, req.Reason, req.Scopes, memorySaveTool, want)
 			}
 			return nil
 		})

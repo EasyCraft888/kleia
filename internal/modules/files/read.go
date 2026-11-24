@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // MaxReadBytes caps the content returned by files.read; a longer file is
@@ -55,7 +56,7 @@ func (r *Read) Spec() command.Spec {
 // Effects implements command.Handler: reading changes nothing; a downloaded
 // file raises the untrusted mark of its own result.
 func (r *Read) Effects() command.Effects {
-	return command.Effects{Impact: command.ReadOnly, Output: command.Trusted}
+	return command.Effects{Impact: command.ReadOnly, Output: command.Trusted, Source: ports.SourceDownloadedFile}
 }
 
 // Run implements command.Handler.

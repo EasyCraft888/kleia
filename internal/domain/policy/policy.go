@@ -33,6 +33,7 @@ type wildcard struct {
 type Policy struct {
 	exact     map[string]ports.PermissionLevel
 	wildcards []wildcard // from the longest prefix to the shortest
+	trust     trust      // contamination settings (ADR 0048)
 }
 
 // New validates the user's rules and builds the policy.

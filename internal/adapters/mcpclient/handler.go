@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // toolHandler relays the calls of one tool to its server's session. It is
@@ -26,7 +27,7 @@ func (h *toolHandler) Spec() command.Spec { return h.spec }
 // verified (specifications: "always a side effect and an untrusted
 // output").
 func (h *toolHandler) Effects() command.Effects {
-	return command.Effects{Impact: command.SideEffect, Output: command.Untrusted}
+	return command.Effects{Impact: command.SideEffect, Output: command.Untrusted, Source: ports.SourceMCP}
 }
 
 // Run calls the tool. The context carries the Command's time limit and the

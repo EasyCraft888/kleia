@@ -71,8 +71,12 @@ When an action waits for you, a dialog opens over the window:
   where you uncheck those to keep, or, for other actions, a form with the
   action's details that you can correct before approving;
 - **the scope**: "Once", or "For this session" to stop asking for this tool
-  in this conversation. In a conversation with external content, only "Once"
-  is available, and some actions (sending an email) are always "Once".
+  in this conversation. Some actions (sending an email) are always "Once".
+  In a conversation with external content, choosing "For this session" shows
+  a warning, and the button becomes "Approve for this session anyway": a
+  second click confirms. When a conversation receives external content, the
+  "For this session" approvals given before are cancelled. To keep only
+  "Once" there, see [External content](external-content.md#choosing-what-counts-as-external-content).
 
 Click the precise action button (for example "Approve and send") or press
 ⌘↵ to approve. "Refuse", the cross or Esc refuse; the optional note tells the

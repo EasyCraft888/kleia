@@ -1,6 +1,7 @@
 import { ShieldAlert } from 'lucide-react'
 import { useState, type KeyboardEvent } from 'react'
 import { Trans, useTranslation } from '@/shared/i18n'
+import { Alert, AlertDescription } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/ui/dialog'
 import { SchemaForm } from '@/shared/ui/form'
@@ -42,7 +43,9 @@ function Request({ approval, position, total, onAnswer }: {
   const tool = approval.tool ?? ''
   const view = viewOf(approval)
   const sessionOffered = (approval.scopes ?? []).includes('session')
-  const tainted = approval.reason === 'contaminated'
+  // Tainted whatever the reason: a tool set to Ask has the reason "policy" in a
+  // tainted conversation too (ADR 0048).
+  const tainted = approval.contaminated === true || approval.reason === 'contaminated'
 
   const files = filesOf(args)
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
@@ -50,6 +53,9 @@ function Request({ approval, position, total, onAnswer }: {
   const [formArgs, setFormArgs] = useState<unknown>(undefined)
   const [scope, setScope] = useState<'once' | 'session'>('once')
   const [note, setNote] = useState('')
+  // Approving for the session in a tainted conversation takes a second click.
+  const [confirming, setConfirming] = useState(false)
+  const taintedSession = tainted && sessionOffered && scope === 'session'
 
   const selected = new Set(files.map((f) => f.path).filter((p) => !kept.has(p)))
   // The email draft (E10-5), checked as the user types: the backend checks again.
@@ -74,6 +80,10 @@ function Request({ approval, position, total, onAnswer }: {
     (view === 'email' && (problems.noRecipient || problems.fields.length > 0))
   const approve = () => {
     if (blocked) {
+      return
+    }
+    if (taintedSession && !confirming) {
+      setConfirming(true)
       return
     }
     const answer: Answer = { verdict: 'approved', scope: sessionOffered ? scope : 'once' }
@@ -185,6 +195,7 @@ function Request({ approval, position, total, onAnswer }: {
             onValueChange={(value) => {
               if (value === 'once' || value === 'session') {
                 setScope(value)
+                setConfirming(false)
               }
             }}
           >
@@ -214,6 +225,14 @@ function Request({ approval, position, total, onAnswer }: {
             }}
           />
         </div>
+        {taintedSession && (
+          <Alert variant="taint" className="rounded-md border">
+            <ShieldAlert aria-hidden />
+            <AlertDescription>
+              {t(confirming ? 'validation.taintedSession.confirm' : 'validation.taintedSession.warning')}
+            </AlertDescription>
+          </Alert>
+        )}
       </div>
       <div className="flex items-center gap-2 border-t px-6 py-3">
         {view === 'files' && kept.size > 0 ? (
@@ -225,7 +244,7 @@ function Request({ approval, position, total, onAnswer }: {
           {t('validation.refuse')}
         </Button>
         <Button variant="primary" onClick={approve} disabled={blocked}>
-          {approveLabel(t, exists, tool, count)}
+          {confirming && taintedSession ? t('validation.taintedSession.approve') : approveLabel(t, exists, tool, count)}
         </Button>
       </div>
     </DialogContent>

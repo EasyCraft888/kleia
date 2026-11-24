@@ -530,7 +530,12 @@
     "scope": "Portée",
     "once": "Une fois",
     "session": "Pour cette session",
-    "sessionUnavailable": "Indisponible : conversation contaminée",
+    "sessionUnavailable": "Indisponible : cette action demande à chaque fois",
+    "taintedSession": {
+      "warning": "Cette conversation contient du contenu extérieur qui peut chercher à orienter l'assistant. Approuver pour la session laisse cet outil s'exécuter sans redemander jusqu'à la fin de la session.",
+      "confirm": "Cliquez à nouveau pour confirmer : cet outil s'exécutera sans demander pour le reste de cette session contaminée.",
+      "approve": "Approuver quand même pour la session"
+    },
     "note": "Note pour le modèle si vous refusez (facultatif)",
     "shortcuts": "⌘↵ approuver · Échap refuser",
     "refuse": "Refuser",
@@ -601,6 +606,7 @@
       "general": "Général",
       "providers": "Fournisseurs et modèles",
       "permissions": "Permissions",
+      "contamination": "Contamination",
       "folders": "Dossiers autorisés",
       "notifications": "Notifications",
       "budget": "Budget",
@@ -958,6 +964,36 @@
       "succeeded": "Connexion réussie.",
       "removeQuestion": "Supprimer le compte « {{id}} » ?",
       "removeConsequence": "Son mot de passe est effacé du trousseau du système. Les messages de ce compte cités dans vos conversations ne s’ouvriront plus, même si vous ajoutez à nouveau un compte du même nom."
+    },
+    "contamination": {
+      "description": "Un contenu extérieur peut contenir des instructions destinées à orienter l’assistant. Dès qu’une conversation en contient, elle est contaminée : toute action avec un effet demande votre accord. Choisissez ce qui contamine une conversation. Le contenu d’une source désactivée reste présenté au modèle comme extérieur.",
+      "sources": "Sources qui contaminent une conversation",
+      "source": {
+        "web_search": "Recherche web",
+        "web_searchHint": "Les résultats d’une recherche web.",
+        "web_page": "Pages web",
+        "web_pageHint": "Une page web que l’assistant lit.",
+        "mcp": "Serveurs MCP",
+        "mcpHint": "Tout résultat d’un outil d’un serveur MCP.",
+        "plugin": "Plugins",
+        "pluginHint": "Tout résultat d’un outil d’un plugin.",
+        "email": "Emails",
+        "emailHint": "Les emails que l’assistant liste, cherche ou lit.",
+        "knowledge": "Recherche sémantique",
+        "knowledgeHint": "Les passages trouvés dans vos documents indexés.",
+        "downloaded_file": "Fichiers téléchargés",
+        "downloaded_fileHint": "Un fichier venu d’internet, lu ou fouillé par l’assistant.",
+        "imported_skill": "Skills importés",
+        "imported_skillHint": "Un skill que vous avez importé plutôt que créé."
+      },
+      "exceptions": "Outils qui ne contaminent jamais",
+      "exceptionsHint": "Un nom d’outil ou un motif, comme dans les permissions : notion.* couvre tous les outils du serveur MCP notion.",
+      "pattern": "Outil ou motif",
+      "patternPlaceholder": "notion.*",
+      "addException": "Ajouter",
+      "removeException": "Retirer {{pattern}}",
+      "sessionApproval": "Approuver pour la session dans une conversation contaminée",
+      "sessionApprovalHint": "Propose « Pour cette session » dans une conversation contaminée, derrière un avertissement et un second clic. Les accords donnés avant la contamination sont révoqués. Désactivé : chaque action demande à chaque fois."
     },
     "incognito": {
       "note": "Une modification s’applique la prochaine fois que le mode incognito est activé.",

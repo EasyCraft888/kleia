@@ -36,11 +36,11 @@ Feature: Memory module
       | text                                 | saved at             |
       | Paul is the head of the finance team | 2026-11-21T09:30:00Z |
 
-  Scenario: in a tainted conversation, saving a memory asks the user once, showing the text
+  Scenario: in a tainted conversation, saving a memory asks the user, showing the text
     Given the conversation is already tainted by external content
     And the model saves the memory "Claire now lives in Lyon" then answers "Noted."
     When the user tells Kleia "Summarise this page"
-    Then saving the memory asked the user because the conversation is tainted, offering only the scope "once"
+    Then saving the memory asked the user because the conversation is tainted, offering the scopes "once" and "session"
     And the confirmation shows the text "Claire now lives in Lyon"
     And once the user approved, the memory list shows exactly:
       | text                     | saved at             |

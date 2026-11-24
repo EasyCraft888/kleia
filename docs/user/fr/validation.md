@@ -76,9 +76,13 @@ l'application :
   actions, un formulaire avec le détail de l'action que vous pouvez corriger
   avant d'approuver ;
 - **la portée** : « Une fois », ou « Pour cette session » pour ne plus
-  demander cet outil dans cette conversation. Dans une conversation
-  contenant du contenu externe, seul « Une fois » est disponible, et
-  certaines actions (envoyer un email) sont toujours « Une fois ».
+  demander cet outil dans cette conversation. Certaines actions (envoyer un
+  email) sont toujours « Une fois ». Dans une conversation contenant du
+  contenu externe, choisir « Pour cette session » affiche un avertissement,
+  et le bouton devient « Approuver quand même pour la session » : un second
+  clic confirme. Quand une conversation reçoit du contenu externe, les
+  accords « Pour cette session » donnés avant sont annulés. Pour n'y garder
+  que « Une fois », voir [Contenu externe](external-content.md#choisir-ce-qui-compte-comme-contenu-externe).
 
 Cliquez sur le bouton d'action précis (par exemple « Approuver et envoyer ») ou
 appuyez sur ⌘↵ pour approuver. « Refuser », la croix ou Échap refusent ; la
