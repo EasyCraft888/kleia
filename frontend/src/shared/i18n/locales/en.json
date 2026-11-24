@@ -731,20 +731,27 @@
         "add": "Add {{name}}",
         "added": "Added",
         "remote": "Remote",
+        "oauth": "Sign-in",
         "runtimeMissing": {
           "npx": "Needs Node.js: “npx” was not found.",
           "uvx": "Needs uv: “uvx” was not found."
         },
         "dialogTitle": "Add {{name}}",
         "noInput": "This server needs no account: it is added as it is.",
+        "oauthNoInput": "You sign in with your {{name}} account in your browser; Kleia keeps the session in the system keychain.",
+        "ownClient": "Create an app on the developer console of {{name}}, declare the redirect URI {{uri}}, then type its client ID and secret.",
         "confirm": "Add the server",
+        "signIn": "Sign in with {{name}}",
         "custom": "Custom setup",
         "presets": {
           "notion": {
-            "description": "Search, read and edit the pages and databases of your Notion workspace.",
-            "input": {
-              "NOTION_TOKEN": "Integration token (Notion → Settings → Integrations)"
-            }
+            "description": "Search, read and edit the pages and databases of your Notion workspace."
+          },
+          "linear": {
+            "description": "Issues, projects and cycles of your Linear workspace."
+          },
+          "atlassian": {
+            "description": "Jira issues and Confluence pages of your Atlassian site."
           },
           "github": {
             "description": "Issues, pull requests and repositories of your GitHub account.",
@@ -752,11 +759,36 @@
               "Authorization": "Personal access token"
             }
           },
-          "linear": {
-            "description": "Issues, projects and cycles of your Linear workspace.",
+          "monday": {
+            "description": "Boards, items and updates of your monday.com account."
+          },
+          "clickup": {
+            "description": "Tasks, lists and docs of your ClickUp workspace."
+          },
+          "asana": {
+            "description": "Tasks and projects of your Asana workspace. Needs an app of yours on the Asana developer console.",
             "input": {
-              "Authorization": "API key (Linear → Settings → Security & access)"
+              "clientId": "Client ID of your app",
+              "clientSecret": "Client secret of your app"
             }
+          },
+          "miro": {
+            "description": "Read and add to the boards of your Miro account."
+          },
+          "canva": {
+            "description": "Search, create and export your Canva designs."
+          },
+          "calendly": {
+            "description": "Event types, scheduled meetings and invitees of your Calendly account."
+          },
+          "granola": {
+            "description": "Notes and transcripts of the meetings Granola recorded."
+          },
+          "attio": {
+            "description": "Contacts, companies and deals of your Attio CRM."
+          },
+          "close": {
+            "description": "Leads, contacts and opportunities of your Close CRM."
           },
           "hubspot": {
             "description": "Contacts, companies and deals of your HubSpot CRM.",
@@ -764,16 +796,22 @@
               "PRIVATE_APP_ACCESS_TOKEN": "Private app access token"
             }
           },
+          "intercom": {
+            "description": "Conversations, contacts and help articles of your Intercom workspace."
+          },
           "airtable": {
-            "description": "Read and edit the records of your Airtable bases.",
-            "input": {
-              "AIRTABLE_API_KEY": "Personal access token"
-            }
+            "description": "Read and edit the records of your Airtable bases."
           },
           "stripe": {
-            "description": "Customers, payments and invoices of your Stripe account.",
+            "description": "Customers, payments and invoices of your Stripe account."
+          },
+          "paypal": {
+            "description": "Invoices, orders and transactions of your PayPal business account."
+          },
+          "notion_local": {
+            "description": "Notion through a program on your computer, with an integration token instead of a sign-in.",
             "input": {
-              "Authorization": "Restricted API key"
+              "NOTION_TOKEN": "Integration token (Notion → Settings → Integrations)"
             }
           },
           "playwright": {

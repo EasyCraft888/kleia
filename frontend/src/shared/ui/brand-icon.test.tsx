@@ -19,12 +19,13 @@ describe('providerBrand', () => {
 
 describe('mcpServerBrand', () => {
   it('knows the branded servers of the MCP catalog', () => {
-    for (const id of ['notion', 'github', 'linear', 'hubspot', 'airtable', 'stripe']) {
+    for (const id of ['notion', 'github', 'linear', 'hubspot', 'airtable', 'stripe', 'atlassian', 'clickup', 'asana', 'miro', 'calendly', 'intercom', 'paypal']) {
       expect(mcpServerBrand(id)).toBe(id)
     }
   })
 
   it('has no logo for a server without a brand nor for another brand', () => {
+    expect(mcpServerBrand('notion_local')).toBe('notion')
     expect(mcpServerBrand('time')).toBeUndefined()
     expect(mcpServerBrand('custom')).toBeUndefined()
     expect(mcpServerBrand('anthropic')).toBeUndefined()

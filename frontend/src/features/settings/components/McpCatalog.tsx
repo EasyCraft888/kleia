@@ -104,7 +104,17 @@ function PresetDialog({
         {preset.runtimeMissing && runtime !== '' && (
           <Warning text={text.runtimeMissing(runtime)} />
         )}
-        {inputs.length === 0 && <p className="text-muted-foreground">{t('settings.mcp.catalog.noInput')}</p>}
+        {preset.oauth && !preset.needsClient && (
+          <p className="text-muted-foreground">{t('settings.mcp.catalog.oauthNoInput', { name })}</p>
+        )}
+        {preset.needsClient && (
+          <p className="text-muted-foreground">
+            {t('settings.mcp.catalog.ownClient', { name, uri: preset.redirect ?? '' })}
+          </p>
+        )}
+        {inputs.length === 0 && !preset.oauth && (
+          <p className="text-muted-foreground">{t('settings.mcp.catalog.noInput')}</p>
+        )}
         {inputs.map((input) => (
           <div key={input.name} className="grid gap-1">
             <Label htmlFor={`${ids}-${input.name}`}>{text.input(preset.id, input.name)}</Label>
@@ -146,7 +156,7 @@ function PresetDialog({
             </Button>
           </DialogClose>
           <Button type="submit" disabled={busy || inputs.some((i) => (values[i.name] ?? '').trim() === '')}>
-            {t('settings.mcp.catalog.confirm')}
+            {preset.oauth ? t('settings.mcp.catalog.signIn', { name }) : t('settings.mcp.catalog.confirm')}
           </Button>
         </DialogFooter>
       </form>
@@ -154,7 +164,10 @@ function PresetDialog({
   )
 }
 
-/** Well-known MCP servers, added with their token only (ADR 0043). */
+/**
+ * Well-known MCP servers, added with their token only (ADR 0043), or
+ * signed in with OAuth once added (ADR 0044).
+ */
 export function McpCatalog({ presets, onAdd, onCustom }: McpCatalogProps) {
   const { t } = useTranslation()
   const text = usePresetText()
@@ -178,6 +191,7 @@ export function McpCatalog({ presets, onAdd, onCustom }: McpCatalogProps) {
                 <McpServerIcon id={p.id} />
                 <span className="font-medium">{name}</span>
                 {p.remote && <Badge variant="outline">{t('settings.mcp.catalog.remote')}</Badge>}
+                {p.oauth && <Badge variant="outline">{t('settings.mcp.catalog.oauth')}</Badge>}
                 {p.added && <Badge>{t('settings.mcp.catalog.added')}</Badge>}
               </div>
               <p className="text-[12px] text-muted-foreground">{text.description(p.id)}</p>

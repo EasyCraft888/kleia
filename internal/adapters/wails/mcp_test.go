@@ -170,30 +170,44 @@ func TestMCPPresets(t *testing.T) {
 	if err := svc.AddPreset(ctx, "github", map[string]string{"Authorization": " ghp_1 "}); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.AddPreset(ctx, "linear", map[string]string{"Authorization": "bearer lin_1"}); err != nil {
+	if err := svc.AddPreset(ctx, "linear", nil); err != nil {
 		t.Fatal(err)
 	}
-	if secrets["mcp/github/header/authorization"] != "Bearer ghp_1" || secrets["mcp/linear/header/authorization"] != "bearer lin_1" {
+	if err := svc.AddPreset(ctx, "asana", map[string]string{"clientId": " app-1 ", "clientSecret": "shh"}); err != nil {
+		t.Fatal(err)
+	}
+	if secrets["mcp/github/header/authorization"] != "Bearer ghp_1" || secrets["mcp/asana/oauth/clientsecret"] != "shh" {
 		t.Errorf("keychain %v", secrets)
+	}
+	servers := store.Current().MCPServers
+	if servers[1].ID != "linear" || !servers[1].OAuth() || servers[1].OAuthClientID != "" ||
+		servers[2].OAuthClientID != "app-1" || !servers[2].OAuth() {
+		t.Errorf("oauth servers %+v", servers[1:])
 	}
 	got := map[string]wails.MCPPresetView{}
 	for _, p := range svc.Presets() {
 		got[p.ID] = p
 	}
-	if !got["github"].Added || got["notion"].Added || !got["github"].Remote || got["github"].RuntimeMissing {
+	if !got["github"].Added || got["notion"].Added || !got["github"].Remote || got["github"].RuntimeMissing || got["github"].OAuth {
 		t.Errorf("github %+v, notion %+v", got["github"], got["notion"])
 	}
-	if got["notion"].RuntimeMissing || !got["time"].RuntimeMissing || got["time"].Runtime != "uvx" {
-		t.Errorf("runtimes: notion %+v, time %+v", got["notion"], got["time"])
+	if got["notion_local"].RuntimeMissing || !got["time"].RuntimeMissing || got["time"].Runtime != "uvx" {
+		t.Errorf("runtimes: notion %+v, time %+v", got["notion_local"], got["time"])
 	}
-	notion := got["notion"]
+	if n := got["notion"]; !n.OAuth || n.NeedsClient || len(n.Inputs) != 0 || n.Draft.Auth != ports.MCPAuthOAuth {
+		t.Errorf("notion %+v", n)
+	}
+	if a := got["asana"]; !a.OAuth || !a.NeedsClient || a.Redirect != "http://127.0.0.1:53134" || len(a.Inputs) != 2 {
+		t.Errorf("asana %+v", a)
+	}
+	notion := got["notion_local"]
 	if len(notion.Inputs) != 1 || notion.Inputs[0] != (wails.MCPPresetInputView{Kind: "env", Name: "NOTION_TOKEN", Secret: true}) {
 		t.Errorf("inputs %+v", notion.Inputs)
 	}
 	if notion.Draft.Command != "npx" || len(notion.Draft.Env) != 1 || notion.Draft.Env[0].Value != "" || !notion.Draft.Enabled {
 		t.Errorf("draft %+v", notion.Draft)
 	}
-	if code(svc.AddPreset(ctx, "notion", nil)) != errcode.MCPMissingSecret {
+	if code(svc.AddPreset(ctx, "notion_local", nil)) != errcode.MCPMissingSecret {
 		t.Error("a preset without its token is refused")
 	}
 	if code(svc.AddPreset(ctx, "github", map[string]string{"Authorization": "x"})) != errcode.MCPDuplicateServer {

@@ -9,11 +9,11 @@ Feature: Catalog of MCP servers
 
   Scenario: a preset is added with its token, kept in the keychain
     Given the MCP settings
-    When the user adds the preset "notion" with "NOTION_TOKEN" set to "ntn_123"
-    Then the settings hold the server "notion" running "npx" with the arguments "-y, @notionhq/notion-mcp-server@2.6.1"
+    When the user adds the preset "notion_local" with "NOTION_TOKEN" set to "ntn_123"
+    Then the settings hold the server "notion_local" running "npx" with the arguments "-y, @notionhq/notion-mcp-server@2.6.1"
     And the settings file does not contain "ntn_123"
-    And the keychain holds "ntn_123" under the reference "mcp/notion/env/notion_token"
-    And the server "notion" is started with the variable "NOTION_TOKEN" set to "ntn_123"
+    And the keychain holds "ntn_123" under the reference "mcp/notion_local/env/notion_token"
+    And the server "notion_local" is started with the variable "NOTION_TOKEN" set to "ntn_123"
 
   Scenario: the bearer prefix of a remote preset is added once
     Given the MCP settings
@@ -26,11 +26,11 @@ Feature: Catalog of MCP servers
     And "npx" is on the PATH but not "uvx"
     When the user adds the preset "playwright" with nothing
     Then the catalog shows:
-      | preset     | added | runtime missing |
-      | playwright | yes   | no              |
-      | notion     | no    | no              |
-      | time       | no    | yes             |
-      | github     | no    | no              |
+      | preset       | added | runtime missing |
+      | playwright   | yes   | no              |
+      | notion_local | no    | no              |
+      | time         | no    | yes             |
+      | github       | no    | no              |
 
   Scenario Outline: a preset is refused (<case>)
     Given the MCP settings
@@ -39,7 +39,32 @@ Feature: Catalog of MCP servers
     Then the preset is refused with "<code>"
 
     Examples:
-      | case          | preset     | code                 |
-      | missing token | notion     | mcp.missing_secret   |
-      | already added | playwright | mcp.duplicate_server |
-      | unknown       | nope       | mcp.unknown_preset   |
+      | case          | preset       | code                 |
+      | missing token | notion_local | mcp.missing_secret   |
+      | already added | playwright   | mcp.duplicate_server |
+      | unknown       | nope         | mcp.unknown_preset   |
+
+  @E32-3
+  Scenario: an OAuth preset is added signed out, waiting for a sign-in
+    Given the MCP settings
+    When the user adds the preset "linear" with nothing
+    Then the settings hold the OAuth server "linear" at "https://mcp.linear.app/mcp"
+    And the server "linear" waits for a sign-in
+    And no consent page was opened
+
+  @E32-3
+  Scenario: a preset that needs the user's own client keeps its secret in the keychain
+    Given the MCP settings
+    When the user adds the preset "asana" with the client "app-1" and the secret "shh"
+    Then the settings hold the OAuth server "asana" at "https://mcp.asana.com/v2/mcp" with the client "app-1"
+    And the settings file holds no "shh"
+    And the keychain holds "shh" under the reference "mcp/asana/oauth/clientsecret"
+
+  @E32-3 @network
+  Scenario: every OAuth preset still signs in the way Kleia expects
+    The servers change upstream: run with -godog.tags=@network to check that
+    each OAuth preset still asks for a sign-in, names its authorization
+    server, and lets Kleia register itself unless it needs the user's client.
+    When Kleia asks every OAuth preset of the catalog for its sign-in
+    Then each one answers with an authorization server
+    And each one that needs no client of the user's allows dynamic client registration

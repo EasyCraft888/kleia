@@ -731,20 +731,27 @@
         "add": "Ajouter {{name}}",
         "added": "Ajouté",
         "remote": "Distant",
+        "oauth": "Connexion",
         "runtimeMissing": {
           "npx": "Nécessite Node.js : « npx » est introuvable.",
           "uvx": "Nécessite uv : « uvx » est introuvable."
         },
         "dialogTitle": "Ajouter {{name}}",
         "noInput": "Ce serveur ne demande aucun compte : il est ajouté tel quel.",
+        "oauthNoInput": "Vous vous connectez avec votre compte {{name}} dans votre navigateur ; Kleia garde la session dans le trousseau du système.",
+        "ownClient": "Créez une application sur la console développeur de {{name}}, déclarez l’URI de redirection {{uri}}, puis saisissez son identifiant client et son secret.",
         "confirm": "Ajouter le serveur",
+        "signIn": "Se connecter avec {{name}}",
         "custom": "Configuration personnalisée",
         "presets": {
           "notion": {
-            "description": "Cherche, lit et modifie les pages et bases de votre espace Notion.",
-            "input": {
-              "NOTION_TOKEN": "Jeton d’intégration (Notion → Paramètres → Intégrations)"
-            }
+            "description": "Cherche, lit et modifie les pages et bases de votre espace Notion."
+          },
+          "linear": {
+            "description": "Tickets, projets et cycles de votre espace Linear."
+          },
+          "atlassian": {
+            "description": "Tickets Jira et pages Confluence de votre site Atlassian."
           },
           "github": {
             "description": "Issues, pull requests et dépôts de votre compte GitHub.",
@@ -752,11 +759,36 @@
               "Authorization": "Jeton d’accès personnel"
             }
           },
-          "linear": {
-            "description": "Tickets, projets et cycles de votre espace Linear.",
+          "monday": {
+            "description": "Tableaux, éléments et mises à jour de votre compte monday.com."
+          },
+          "clickup": {
+            "description": "Tâches, listes et documents de votre espace ClickUp."
+          },
+          "asana": {
+            "description": "Tâches et projets de votre espace Asana. Nécessite une application à vous sur la console développeur d’Asana.",
             "input": {
-              "Authorization": "Clé d’API (Linear → Paramètres → Sécurité et accès)"
+              "clientId": "Identifiant client de votre application",
+              "clientSecret": "Secret client de votre application"
             }
+          },
+          "miro": {
+            "description": "Lit et complète les tableaux de votre compte Miro."
+          },
+          "canva": {
+            "description": "Cherche, crée et exporte vos designs Canva."
+          },
+          "calendly": {
+            "description": "Types d’événements, rendez-vous et invités de votre compte Calendly."
+          },
+          "granola": {
+            "description": "Notes et transcriptions des réunions enregistrées par Granola."
+          },
+          "attio": {
+            "description": "Contacts, entreprises et transactions de votre CRM Attio."
+          },
+          "close": {
+            "description": "Prospects, contacts et opportunités de votre CRM Close."
           },
           "hubspot": {
             "description": "Contacts, entreprises et transactions de votre CRM HubSpot.",
@@ -764,16 +796,22 @@
               "PRIVATE_APP_ACCESS_TOKEN": "Jeton d’accès d’application privée"
             }
           },
+          "intercom": {
+            "description": "Conversations, contacts et articles d’aide de votre espace Intercom."
+          },
           "airtable": {
-            "description": "Lit et modifie les enregistrements de vos bases Airtable.",
-            "input": {
-              "AIRTABLE_API_KEY": "Jeton d’accès personnel"
-            }
+            "description": "Lit et modifie les enregistrements de vos bases Airtable."
           },
           "stripe": {
-            "description": "Clients, paiements et factures de votre compte Stripe.",
+            "description": "Clients, paiements et factures de votre compte Stripe."
+          },
+          "paypal": {
+            "description": "Factures, commandes et transactions de votre compte PayPal professionnel."
+          },
+          "notion_local": {
+            "description": "Notion par un programme sur votre ordinateur, avec un jeton d’intégration au lieu d’une connexion.",
             "input": {
-              "Authorization": "Clé d’API restreinte"
+              "NOTION_TOKEN": "Jeton d’intégration (Notion → Paramètres → Intégrations)"
             }
           },
           "playwright": {

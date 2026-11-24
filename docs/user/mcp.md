@@ -19,18 +19,19 @@ Only add servers you trust.
 Under your servers, **Settings → MCP servers** suggests well-known ones,
 ready to add:
 
-| Server | Kind | What you type |
+| Server | Kind | What you do |
 |---|---|---|
-| Notion | local program | an integration token |
-| GitHub | remote server | a personal access token |
-| Linear | remote server | an API key |
-| HubSpot | local program | a private app access token |
-| Airtable | local program | a personal access token |
-| Stripe | remote server | a restricted API key |
+| Notion, Linear, Atlassian (Jira, Confluence), monday.com, ClickUp, Miro, Canva, Calendly, Granola, Attio, Close, Intercom, Airtable, Stripe, PayPal | remote server | sign in with your account |
+| Asana | remote server | sign in, with an app of yours (see [Your own OAuth client](#your-own-oauth-client)) |
+| GitHub | remote server | type a personal access token |
+| HubSpot | local program | type a private app access token |
+| Notion (local) | local program | type an integration token |
 | Playwright (a web browser) | local program | nothing |
 | Time (time zones) | local program | nothing |
 
-Click **Add …**, paste the token (it is typed masked and saved to the
+For a server you sign in to, click **Add …**, then **Sign in with …**: your
+browser opens its consent page (see [Sign in with OAuth](#sign-in-with-oauth)).
+For the others, click **Add …**, paste the token (it is typed masked and saved to the
 system keychain), then **Add the server**. Kleia starts the exact version of
 the server it was tested with. Once added, it is an ordinary server: its
 tools ask for your validation like any other. **Custom setup** opens the
@@ -83,7 +84,7 @@ from the keychain; removing the server does too.
 
 ### Your own OAuth client
 
-A few servers do not let Kleia register itself (Slack, Asana, Box…): the
+A few servers do not let Kleia register itself (Asana, for example): the
 sign-in then says so. Create an app on the server's developer console,
 declare the redirect URI `http://127.0.0.1:53134`, and type the app's
 **Client ID** and **Client secret** in the form. The secret is typed masked

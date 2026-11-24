@@ -33,6 +33,10 @@ func TestEveryPresetIsAValidServer(t *testing.T) {
 					c.Env = append(c.Env, v)
 				case ports.MCPHeaderKind:
 					c.Headers = append(c.Headers, v)
+				case mcpcatalog.InputOAuthClient:
+					if in.Name == mcpcatalog.ClientID {
+						c.OAuthClientID = "user-app"
+					}
 				default:
 					t.Fatalf("input %s: kind %q", in.Name, in.Kind)
 				}
@@ -45,6 +49,16 @@ func TestEveryPresetIsAValidServer(t *testing.T) {
 			}
 			if c.Remote() != (p.Runtime == "") {
 				t.Errorf("runtime %q for transport %s", p.Runtime, c.Transport)
+			}
+			if p.OAuth() {
+				if !strings.HasPrefix(c.URL, "https://") || len(c.Headers) > 0 {
+					t.Errorf("an OAuth preset is https without header: %+v", c)
+				}
+				for _, in := range p.Inputs {
+					if in.Kind != mcpcatalog.InputOAuthClient {
+						t.Errorf("an OAuth preset asks for %s", in.Name)
+					}
+				}
 			}
 			if c.Transport == ports.MCPStdio {
 				if c.Command != p.Runtime {
@@ -60,13 +74,13 @@ func TestEveryPresetIsAValidServer(t *testing.T) {
 }
 
 func TestFindReturnsACopy(t *testing.T) {
-	p, ok := mcpcatalog.Find("notion")
+	p, ok := mcpcatalog.Find("notion_local")
 	if !ok {
 		t.Fatal("notion is in the catalog")
 	}
 	p.Server.Args[0] = "changed"
 	p.Inputs[0].Name = "changed"
-	again, _ := mcpcatalog.Find("notion")
+	again, _ := mcpcatalog.Find("notion_local")
 	if again.Server.Args[0] == "changed" || again.Inputs[0].Name == "changed" {
 		t.Error("the catalog was changed through a copy")
 	}

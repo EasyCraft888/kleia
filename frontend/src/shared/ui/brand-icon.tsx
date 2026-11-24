@@ -2,16 +2,23 @@ import type { CSSProperties } from 'react'
 import airtable from '@/shared/assets/brands/airtable.svg'
 import anthropic from '@/shared/assets/brands/anthropic.svg'
 import appleMail from '@/shared/assets/brands/apple-mail.svg'
+import asana from '@/shared/assets/brands/asana.svg'
+import atlassian from '@/shared/assets/brands/atlassian.svg'
+import calendly from '@/shared/assets/brands/calendly.svg'
+import clickup from '@/shared/assets/brands/clickup.svg'
 import github from '@/shared/assets/brands/github.svg'
 import gmail from '@/shared/assets/brands/gmail.svg'
 import hubspot from '@/shared/assets/brands/hubspot.svg'
+import intercom from '@/shared/assets/brands/intercom.svg'
 import linear from '@/shared/assets/brands/linear.svg'
 import lmstudio from '@/shared/assets/brands/lmstudio.svg'
+import miro from '@/shared/assets/brands/miro.svg'
 import notion from '@/shared/assets/brands/notion.svg'
 import ollama from '@/shared/assets/brands/ollama.svg'
 import openai from '@/shared/assets/brands/openai.svg'
 import openrouter from '@/shared/assets/brands/openrouter.svg'
 import outlook from '@/shared/assets/brands/outlook.svg'
+import paypal from '@/shared/assets/brands/paypal.svg'
 import stripe from '@/shared/assets/brands/stripe.svg'
 import { cn } from '@/shared/lib/cn'
 import { providerName } from '@/shared/lib/providers'
@@ -36,6 +43,13 @@ const BRANDS = {
   hubspot: { src: hubspot, mono: true },
   airtable: { src: airtable, mono: true },
   stripe: { src: stripe, mono: true },
+  atlassian: { src: atlassian, mono: true },
+  clickup: { src: clickup, mono: true },
+  asana: { src: asana, mono: true },
+  miro: { src: miro, mono: true },
+  calendly: { src: calendly, mono: true },
+  intercom: { src: intercom, mono: true },
+  paypal: { src: paypal, mono: true },
 } as const
 
 export type Brand = keyof typeof BRANDS
@@ -58,6 +72,14 @@ export function providerBrand(id: string): Brand | undefined {
 
 const MCP_SERVERS: Record<string, Brand> = {
   notion: 'notion',
+  notion_local: 'notion',
+  atlassian: 'atlassian',
+  clickup: 'clickup',
+  asana: 'asana',
+  miro: 'miro',
+  calendly: 'calendly',
+  intercom: 'intercom',
+  paypal: 'paypal',
   github: 'github',
   linear: 'linear',
   hubspot: 'hubspot',

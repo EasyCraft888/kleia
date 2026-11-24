@@ -290,6 +290,9 @@ export function McpSection() {
         onAdd={async (id, values) => {
           await addMCPPreset(id, values)
           reload()
+          if (presets.some((p) => p.id === id && p.oauth)) {
+            void signIn(id)
+          }
         }}
         onCustom={(initial) => {
           setAdding({ initial, key: Date.now() })

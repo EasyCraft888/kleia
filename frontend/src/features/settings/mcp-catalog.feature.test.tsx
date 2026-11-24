@@ -144,7 +144,7 @@ describeFeature(feature, ({ Background, Scenario }) => {
 
   Scenario('a refused suggested server shows its error in the dialog', ({ Given, When, And, Then }) => {
     Given('the backend refuses the preset with {string}', (_ctx, code: string) => {
-      backend.state.refusal = new Error(code, { cause: { code, params: { id: 'notion' } } })
+      backend.state.refusal = new Error(code, { cause: { code, params: { id: 'notion_local' } } })
     })
     When('I open the section {string}', openSection)
     And('I click {string}', click)

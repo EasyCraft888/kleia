@@ -21,18 +21,20 @@ N'ajoutez que des serveurs de confiance.
 Sous vos serveurs, **Réglages → Serveurs MCP** suggère des serveurs connus,
 prêts à ajouter :
 
-| Serveur | Type | Ce que vous saisissez |
+| Serveur | Type | Ce que vous faites |
 |---|---|---|
-| Notion | programme local | un jeton d'intégration |
-| GitHub | serveur distant | un jeton d'accès personnel |
-| Linear | serveur distant | une clé d'API |
-| HubSpot | programme local | un jeton d'accès d'application privée |
-| Airtable | programme local | un jeton d'accès personnel |
-| Stripe | serveur distant | une clé d'API restreinte |
+| Notion, Linear, Atlassian (Jira, Confluence), monday.com, ClickUp, Miro, Canva, Calendly, Granola, Attio, Close, Intercom, Airtable, Stripe, PayPal | serveur distant | vous connecter avec votre compte |
+| Asana | serveur distant | vous connecter, avec une application à vous (voir [Votre propre client OAuth](#votre-propre-client-oauth)) |
+| GitHub | serveur distant | saisir un jeton d'accès personnel |
+| HubSpot | programme local | saisir un jeton d'accès d'application privée |
+| Notion (local) | programme local | saisir un jeton d'intégration |
 | Playwright (un navigateur web) | programme local | rien |
 | Time (fuseaux horaires) | programme local | rien |
 
-Cliquez sur **Ajouter …**, collez le jeton (il est saisi masqué et enregistré
+Pour un serveur auquel vous vous connectez, cliquez sur **Ajouter …**, puis
+sur **Se connecter avec …** : votre navigateur ouvre sa page d'autorisation
+(voir [Se connecter avec OAuth](#se-connecter-avec-oauth)). Pour les autres,
+cliquez sur **Ajouter …**, collez le jeton (il est saisi masqué et enregistré
 dans le trousseau du système), puis sur **Ajouter le serveur**. Kleia démarre
 la version exacte du serveur avec laquelle il a été testé. Une fois ajouté,
 c'est un serveur comme les autres : ses outils demandent votre validation.
@@ -92,7 +94,7 @@ déconnecter** efface la session du trousseau ; supprimer le serveur aussi.
 
 ### Votre propre client OAuth
 
-Quelques serveurs ne laissent pas Kleia s'enregistrer (Slack, Asana, Box…) :
+Quelques serveurs ne laissent pas Kleia s'enregistrer (Asana, par exemple) :
 la connexion l'indique alors. Créez une application sur la console
 développeur du serveur, déclarez l'URI de redirection
 `http://127.0.0.1:53134`, et saisissez l'**Identifiant client** et le

@@ -6,14 +6,19 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/cucumber/godog"
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
+	"github.com/easycraft/kleia/internal/adapters/mcpcatalog"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient/mcpoauthtest"
 	"github.com/easycraft/kleia/internal/adapters/wails"
@@ -329,6 +334,67 @@ func initMCPOAuth(sc *godog.ScenarioContext, world func() *mcpWorld) {
 		w.refusal = w.service.Add(context.Background(), d)
 		return nil
 	})
+	step(sc, `^the user adds the preset "([^"]+)" with the client "([^"]+)" and the secret "([^"]+)"$`, func(id, client, secret string) error {
+		return world().service.AddPreset(context.Background(), id, map[string]string{"clientId": client, "clientSecret": secret})
+	})
+	oauthServer := func(id, url, client string) error {
+		for _, c := range world().store.Current().MCPServers {
+			if c.ID == id {
+				if !c.OAuth() || c.URL != url || c.OAuthClientID != client || len(c.Headers) != 0 {
+					return fmt.Errorf("server %+v", c)
+				}
+				return nil
+			}
+		}
+		return fmt.Errorf("no server %s", id)
+	}
+	step(sc, `^the settings hold the OAuth server "([^"]+)" at "([^"]+)"$`, func(id, url string) error {
+		return oauthServer(id, url, "")
+	})
+	step(sc, `^the settings hold the OAuth server "([^"]+)" at "([^"]+)" with the client "([^"]+)"$`, oauthServer)
+	step(sc, `^the settings file holds no "([^"]+)"$`, func(text string) error {
+		data, err := os.ReadFile(world().store.Path())
+		if err != nil {
+			return err
+		}
+		if strings.Contains(string(data), text) {
+			return fmt.Errorf("the settings file contains %q:\n%s", text, data)
+		}
+		return nil
+	})
+	var probes []presetProbe
+	step(sc, `^Kleia asks every OAuth preset of the catalog for its sign-in$`, func(ctx context.Context) {
+		probes = nil
+		for _, p := range mcpcatalog.All() {
+			if p.OAuth() {
+				probes = append(probes, probePreset(ctx, p))
+			}
+		}
+	})
+	step(sc, `^each one answers with an authorization server$`, func() error {
+		var bad []string
+		for _, p := range probes {
+			if p.err != nil {
+				bad = append(bad, fmt.Sprintf("%s: %v", p.id, p.err))
+			}
+		}
+		if len(bad) > 0 {
+			return errors.New(strings.Join(bad, "\n"))
+		}
+		return nil
+	})
+	step(sc, `^each one that needs no client of the user's allows dynamic client registration$`, func() error {
+		var bad []string
+		for _, p := range probes {
+			if !p.needsClient && !p.registration {
+				bad = append(bad, p.id)
+			}
+		}
+		if len(bad) > 0 {
+			return fmt.Errorf("no registration endpoint: %s", strings.Join(bad, ", "))
+		}
+		return nil
+	})
 	step(sc, `^the server is refused with "([^"]+)" on "([^"]+)"$`, func(code, field string) error {
 		c, ok := errcode.As(world().refusal)
 		if !ok || string(c.Code) != code || c.Params["field"] != field {
@@ -336,4 +402,95 @@ func initMCPOAuth(sc *godog.ScenarioContext, world func() *mcpWorld) {
 		}
 		return nil
 	})
+}
+
+// presetProbe is what an OAuth preset answered (@network).
+type presetProbe struct {
+	id           string
+	needsClient  bool
+	registration bool
+	err          error
+}
+
+// probePreset draws the challenge of a preset's server and follows it to
+// its authorization server, as the sign-in does (ADR 0044).
+func probePreset(ctx context.Context, p mcpcatalog.Preset) presetProbe {
+	out := presetProbe{id: p.ID()}
+	for _, in := range p.Inputs {
+		out.needsClient = out.needsClient || in.Kind == mcpcatalog.InputOAuthClient
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	body := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kleia","version":"0"}}}`)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.Server.URL, body)
+	if err != nil {
+		out.err = err
+		return out
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		out.err = err
+		return out
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden {
+		out.err = fmt.Errorf("answered %d without a sign-in", resp.StatusCode)
+		return out
+	}
+	issuer := ""
+	challenges, _ := oauthex.ParseWWWAuthenticate(resp.Header.Values("WWW-Authenticate"))
+	metadata := ""
+	for _, c := range challenges {
+		if u := c.Params["resource_metadata"]; u != "" {
+			metadata = u
+		}
+	}
+	u, _ := url.Parse(p.Server.URL)
+	candidates := []string{metadata,
+		u.Scheme + "://" + u.Host + "/.well-known/oauth-protected-resource" + strings.TrimSuffix(u.Path, "/"),
+		u.Scheme + "://" + u.Host + "/.well-known/oauth-protected-resource"}
+	for _, m := range candidates {
+		if m == "" {
+			continue
+		}
+		var prm struct {
+			Servers []string `json:"authorization_servers"`
+		}
+		if getJSON(ctx, m, &prm) == nil && len(prm.Servers) > 0 {
+			issuer = prm.Servers[0]
+			break
+		}
+	}
+	if issuer == "" {
+		issuer = u.Scheme + "://" + u.Host // servers older than the 2025-06-18 spec
+	}
+	asm, err := auth.GetAuthServerMetadata(ctx, issuer, http.DefaultClient)
+	switch {
+	case err != nil:
+		out.err = fmt.Errorf("authorization server metadata at %s: %w", issuer, err)
+		return out
+	case asm == nil:
+		out.err = fmt.Errorf("no authorization server metadata at %s", issuer)
+		return out
+	}
+	out.registration = asm.RegistrationEndpoint != ""
+	return out
+}
+
+func getJSON(ctx context.Context, u string, into any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s: %d", u, resp.StatusCode)
+	}
+	return json.NewDecoder(resp.Body).Decode(into)
 }

@@ -320,7 +320,7 @@ func (s *MCPService) save(settings ports.Settings) error {
 
 // MCPPresetInputView is a value the user types to add a preset.
 type MCPPresetInputView struct {
-	Kind   string `json:"kind"` // env or header
+	Kind   string `json:"kind"` // env, header or oauth_client
 	Name   string `json:"name"`
 	Secret bool   `json:"secret"`
 }
@@ -342,6 +342,12 @@ type MCPPresetView struct {
 	Draft MCPServerDraft `json:"draft"`
 	// Remote: data leaves the machine (the interface warns).
 	Remote bool `json:"remote"`
+	// OAuth: the server signs in with OAuth once added (ADR 0044).
+	OAuth bool `json:"oauth"`
+	// NeedsClient: the server lets no client register itself; the user
+	// types the ID and secret of their own app, registered with Redirect.
+	NeedsClient bool   `json:"needsClient"`
+	Redirect    string `json:"redirect,omitempty"`
 }
 
 // Presets returns the catalog of MCP servers.
@@ -355,7 +361,7 @@ func (s *MCPService) Presets() []MCPPresetView {
 	for _, p := range all {
 		v := MCPPresetView{
 			ID: p.ID(), Runtime: p.Runtime, Added: added[p.ID()], Inputs: []MCPPresetInputView{},
-			Draft: presetDraft(p, nil), Remote: p.Server.Remote(),
+			Draft: presetDraft(p, nil), Remote: p.Server.Remote(), OAuth: p.OAuth(),
 		}
 		if p.Runtime != "" {
 			_, err := s.lookPath(p.Runtime)
@@ -363,6 +369,9 @@ func (s *MCPService) Presets() []MCPPresetView {
 		}
 		for _, in := range p.Inputs {
 			v.Inputs = append(v.Inputs, MCPPresetInputView{Kind: in.Kind, Name: in.Name, Secret: in.Secret})
+			if in.Kind == mcpcatalog.InputOAuthClient {
+				v.NeedsClient, v.Redirect = true, s.OAuthRedirect()
+			}
 		}
 		out = append(out, v)
 	}
@@ -371,7 +380,8 @@ func (s *MCPService) Presets() []MCPPresetView {
 
 // AddPreset adds a server of the catalog with the values the user typed,
 // by input name; a prefix ("Bearer ") is added when the value lacks it.
-// The server then goes through Add: same validation, same keychain.
+// The server then goes through Add: same validation, same keychain. An
+// OAuth preset is added signed out: SignIn follows.
 // Refusals: mcp.unknown_preset, and those of Add.
 func (s *MCPService) AddPreset(ctx context.Context, id string, values map[string]string) error {
 	p, ok := mcpcatalog.Find(id)
@@ -385,10 +395,18 @@ func presetDraft(p mcpcatalog.Preset, values map[string]string) MCPServerDraft {
 	c := p.Server
 	d := MCPServerDraft{
 		ID: c.ID, Name: c.Name, Transport: c.Transport, Command: c.Command, Args: append([]string{}, c.Args...),
-		Env: []MCPVariableView{}, URL: c.URL, Headers: []MCPVariableView{}, Enabled: true,
+		Env: []MCPVariableView{}, URL: c.URL, Headers: []MCPVariableView{}, Auth: c.Auth, Enabled: true,
 	}
 	for _, in := range p.Inputs {
 		value := strings.TrimSpace(values[in.Name])
+		if in.Kind == mcpcatalog.InputOAuthClient {
+			if in.Name == mcpcatalog.ClientID {
+				d.OAuthClientID = value
+			} else {
+				d.OAuthClientSecret = value
+			}
+			continue
+		}
 		if value != "" && !strings.HasPrefix(strings.ToLower(value), strings.ToLower(in.Prefix)) {
 			value = in.Prefix + value
 		}
