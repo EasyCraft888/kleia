@@ -812,6 +812,19 @@
               "Authorization": "Jeton d’accès personnel"
             }
           },
+          "n8n": {
+            "description": "Recherche et lance les workflows de votre instance n8n rendus disponibles en MCP. Vous vous connectez avec votre compte n8n.",
+            "input": {
+              "url": "Adresse de votre n8n (https://vous.app.n8n.cloud)"
+            }
+          },
+          "n8n_token": {
+            "description": "n8n avec un jeton d’accès MCP au lieu d’une connexion, par exemple pour un n8n de votre réseau local.",
+            "input": {
+              "url": "Adresse de votre n8n (https://vous.app.n8n.cloud)",
+              "Authorization": "Jeton d’accès MCP (n8n → Settings → Instance-level MCP)"
+            }
+          },
           "monday": {
             "description": "Tableaux, éléments et mises à jour de votre compte monday.com."
           },

@@ -722,6 +722,15 @@ func initMCPCatalog(sc *godog.ScenarioContext, world func() *mcpWorld) {
 	step(sc, `^the user adds the preset "([^"]+)" with "([^"]+)" set to "([^"]+)"$`, func(id, name, value string) error {
 		return added(id, map[string]string{name: value})
 	})
+	// The refusal of "adds … with:" is checked by a next step: a value may
+	// be missing on purpose.
+	step(sc, `^the user adds the preset "([^"]+)" with:$`, func(id string, table *godog.Table) error {
+		values := map[string]string{}
+		for _, row := range table.Rows {
+			values[row.Cells[0].Value] = row.Cells[1].Value
+		}
+		return add(id, values)
+	})
 	// The refusal of "adds … with nothing" is checked by the next step; an
 	// earlier preset ("added") must succeed.
 	step(sc, `^the user adds the preset "([^"]+)" with nothing$`, func(id string) error {
@@ -741,6 +750,21 @@ func initMCPCatalog(sc *godog.ScenarioContext, world func() *mcpWorld) {
 		for _, c := range world().store.Current().MCPServers {
 			if c.ID == id {
 				if c.Command != command || strings.Join(c.Args, ", ") != args || !c.Enabled {
+					return fmt.Errorf("server %s: %+v", id, c)
+				}
+				return nil
+			}
+		}
+		return fmt.Errorf("no server %s in the settings", id)
+	})
+	step(sc, `^the settings hold the remote server "([^"]+)" at "([^"]+)"$`, func(id, url string) error {
+		w := world()
+		if w.refusal != nil {
+			return w.refusal
+		}
+		for _, c := range w.store.Current().MCPServers {
+			if c.ID == id {
+				if !c.Remote() || c.URL != url || c.OAuth() || !c.Enabled {
 					return fmt.Errorf("server %s: %+v", id, c)
 				}
 				return nil

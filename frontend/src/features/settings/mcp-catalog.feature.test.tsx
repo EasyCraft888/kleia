@@ -80,24 +80,29 @@ describeFeature(feature, ({ Background, Scenario }) => {
       backend.state.refusal = undefined
       backend.state.presets = rows.map((r) => {
         const http = r['transport'] === 'http'
-        const input = r['input'] ?? ''
-        const variable = { name: input, value: '', secret: true }
+        // "url" is the address of the instance, typed in clear; the others
+        // are tokens, typed masked.
+        const names = (r['input'] ?? '').split(',').map((n) => n.trim()).filter((n) => n !== '')
+        const tokens = names.filter((n) => n !== 'url')
+        const variables = tokens.map((name) => ({ name, value: '', secret: true }))
         return {
           id: r['id'],
           runtime: r['runtime'] === '' ? undefined : r['runtime'],
           runtimeMissing: r['runtime missing'] === 'yes',
           added: r['added'] === 'yes',
           remote: http,
-          inputs: input === '' ? [] : [{ kind: http ? 'header' : 'env', name: input, secret: true }],
+          inputs: names.map((name) =>
+            name === 'url' ? { kind: 'url', name, secret: false } : { kind: http ? 'header' : 'env', name, secret: true },
+          ),
           draft: {
             id: r['id'],
             name: r['name'],
             transport: r['transport'],
             command: http ? '' : r['runtime'],
             args: http ? [] : ['-y', `${r['id'] ?? ''}-mcp@1.0.0`],
-            env: http || input === '' ? [] : [variable],
-            url: http ? `https://${r['id'] ?? ''}.example/mcp` : '',
-            headers: http ? [variable] : [],
+            env: http ? [] : variables,
+            url: http && !names.includes('url') ? `https://${r['id'] ?? ''}.example/mcp` : '',
+            headers: http ? variables : [],
             enabled: true,
           },
         }
@@ -166,6 +171,32 @@ describeFeature(feature, ({ Background, Scenario }) => {
         expect(within(form).getByRole('textbox', { name: 'Identifier' })).toHaveValue(id)
         expect(within(form).getByRole('textbox', { name: 'Command' })).toHaveValue(command)
         expect(within(form).getByLabelText('Value')).toHaveAttribute('type', 'password')
+      },
+    )
+  })
+
+  Scenario('n8n with a token asks for the address of the instance and its token', ({ When, And, Then }) => {
+    When('I open the section {string}', openSection)
+    And('I click {string}', click)
+    Then('the field {string} is in clear', async (_ctx, label: string) => {
+      expect(await screen.findByLabelText(label)).toHaveAttribute('type', 'text')
+    })
+    And('the field {string} is masked', (_ctx, label: string) => {
+      expect(screen.getByLabelText(label)).toHaveAttribute('type', 'password')
+    })
+    And('the button {string} is disabled', (_ctx, name: string) => {
+      expect(screen.getByRole('button', { name })).toBeDisabled()
+    })
+    When('I type {string} in {string}', type)
+    And('I type {string} in {string}', type)
+    And('I confirm with {string}', click)
+    Then(
+      'the preset {string} is added with {string} set to {string} and {string} set to {string}',
+      async (_ctx, id: string, a: string, va: string, b: string, vb: string) => {
+        await waitFor(() => {
+          expect(backend.state.calls).toEqual([['addPreset', [id, { [a]: va, [b]: vb }]]])
+        })
+        expect(suggested('n8n (token)').querySelector('[data-brand="n8n"]')).not.toBeNull()
       },
     )
   })

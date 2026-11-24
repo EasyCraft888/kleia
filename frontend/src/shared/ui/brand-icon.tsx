@@ -13,6 +13,7 @@ import intercom from '@/shared/assets/brands/intercom.svg'
 import linear from '@/shared/assets/brands/linear.svg'
 import lmstudio from '@/shared/assets/brands/lmstudio.svg'
 import miro from '@/shared/assets/brands/miro.svg'
+import n8n from '@/shared/assets/brands/n8n.svg'
 import notion from '@/shared/assets/brands/notion.svg'
 import ollama from '@/shared/assets/brands/ollama.svg'
 import openai from '@/shared/assets/brands/openai.svg'
@@ -36,7 +37,7 @@ type Paint = 'image' | 'text' | `#${string}`
 export type Brand =
   | 'anthropic' | 'openai' | 'openrouter' | 'lmstudio' | 'ollama' | 'gmail' | 'outlook' | 'appleMail'
   | 'notion' | 'github' | 'linear' | 'hubspot' | 'airtable' | 'stripe' | 'atlassian' | 'clickup'
-  | 'asana' | 'miro' | 'calendly' | 'intercom' | 'paypal'
+  | 'asana' | 'miro' | 'calendly' | 'intercom' | 'paypal' | 'n8n'
 
 const BRANDS: Record<Brand, { src: string; paint: Paint }> = {
   anthropic: { src: claude, paint: 'image' },
@@ -60,6 +61,7 @@ const BRANDS: Record<Brand, { src: string; paint: Paint }> = {
   calendly: { src: calendly, paint: '#006BFF' },
   intercom: { src: intercom, paint: '#1F8DED' },
   paypal: { src: paypal, paint: 'image' },
+  n8n: { src: n8n, paint: '#EA4B71' },
 }
 
 const lookup = (table: Record<string, Brand>, id: string): Brand | undefined =>
@@ -89,6 +91,8 @@ const MCP_SERVERS: Record<string, Brand> = {
   intercom: 'intercom',
   paypal: 'paypal',
   github: 'github',
+  n8n: 'n8n',
+  n8n_token: 'n8n',
   linear: 'linear',
   hubspot: 'hubspot',
   airtable: 'airtable',

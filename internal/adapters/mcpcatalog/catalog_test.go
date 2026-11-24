@@ -26,6 +26,7 @@ func TestEveryPresetIsAValidServer(t *testing.T) {
 			seen[p.ID()] = true
 			c := p.Server.Clone()
 			c.Enabled = true
+			typed := 0
 			for _, in := range p.Inputs {
 				v := ports.MCPVariable{Name: in.Name, Secret: in.Secret}
 				switch in.Kind {
@@ -33,6 +34,12 @@ func TestEveryPresetIsAValidServer(t *testing.T) {
 					c.Env = append(c.Env, v)
 				case ports.MCPHeaderKind:
 					c.Headers = append(c.Headers, v)
+				case mcpcatalog.InputURL:
+					typed++
+					if !strings.HasPrefix(in.Suffix, "/") || in.Secret {
+						t.Errorf("address input %+v", in)
+					}
+					c.URL = "https://acme.example" + in.Suffix
 				case mcpcatalog.InputOAuthClient:
 					if in.Name == mcpcatalog.ClientID {
 						c.OAuthClientID = "user-app"
@@ -40,6 +47,9 @@ func TestEveryPresetIsAValidServer(t *testing.T) {
 				default:
 					t.Fatalf("input %s: kind %q", in.Name, in.Kind)
 				}
+			}
+			if c.Remote() && (p.Server.URL == "") != (typed == 1) {
+				t.Errorf("a remote preset has a fixed address or one typed address: %+v", p)
 			}
 			if field := c.Invalid(); field != "" {
 				t.Fatalf("invalid %s: %+v", field, c)
@@ -51,11 +61,11 @@ func TestEveryPresetIsAValidServer(t *testing.T) {
 				t.Errorf("runtime %q for transport %s", p.Runtime, c.Transport)
 			}
 			if p.OAuth() {
-				if !strings.HasPrefix(c.URL, "https://") || len(c.Headers) > 0 {
-					t.Errorf("an OAuth preset is https without header: %+v", c)
+				if (p.Server.URL != "" && !strings.HasPrefix(p.Server.URL, "https://")) || len(c.Headers) > 0 {
+					t.Errorf("an OAuth preset is https, or typed, without header: %+v", c)
 				}
 				for _, in := range p.Inputs {
-					if in.Kind != mcpcatalog.InputOAuthClient {
+					if in.Kind != mcpcatalog.InputOAuthClient && in.Kind != mcpcatalog.InputURL {
 						t.Errorf("an OAuth preset asks for %s", in.Name)
 					}
 				}

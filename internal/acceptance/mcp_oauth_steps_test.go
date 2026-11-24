@@ -366,7 +366,9 @@ func initMCPOAuth(sc *godog.ScenarioContext, world func() *mcpWorld) {
 	step(sc, `^Kleia asks every OAuth preset of the catalog for its sign-in$`, func(ctx context.Context) {
 		probes = nil
 		for _, p := range mcpcatalog.All() {
-			if p.OAuth() {
+			// A preset at the address of the user's own instance has no
+			// server to ask.
+			if p.OAuth() && p.Server.URL != "" {
 				probes = append(probes, probePreset(ctx, p))
 			}
 		}

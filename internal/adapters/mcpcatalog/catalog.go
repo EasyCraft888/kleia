@@ -6,7 +6,8 @@
 // Every package is pinned to a version: an update of a server is a reviewed
 // commit of this file, never whatever "latest" is on the day it starts. A
 // remote server that only accepts an OAuth sign-in is added signed out, then
-// signed in (ADR 0044).
+// signed in (ADR 0044). A server the user hosts (n8n) has no fixed address:
+// the user types it, as an InputURL, then signs in or types a token.
 // No human text lives here: the description of a preset and the label of
 // its fields come from the locale files, under settings.mcp.catalog.<id>.
 package mcpcatalog
@@ -24,6 +25,10 @@ const (
 // ClientSecret.
 const InputOAuthClient = "oauth_client"
 
+// InputURL is the kind of the input of a remote preset that has no fixed
+// address: the user types the address of their own instance.
+const InputURL = "url"
+
 // Names of the inputs of InputOAuthClient.
 const (
 	ClientID     = "clientId"
@@ -31,13 +36,14 @@ const (
 )
 
 // Input is a value the user types when adding a preset: an environment
-// variable (stdio), a header (http) of the server, or the user's own OAuth
-// client (InputOAuthClient).
+// variable (stdio), a header (http) of the server, the address of the
+// server (InputURL), or the user's own OAuth client (InputOAuthClient).
 type Input struct {
-	Kind   string // ports.MCPEnvKind, ports.MCPHeaderKind or InputOAuthClient
+	Kind   string // ports.MCPEnvKind, ports.MCPHeaderKind, InputURL or InputOAuthClient
 	Name   string // the variable or header name
 	Secret bool   // typed masked, stored in the keychain
 	Prefix string // put before the typed value ("Bearer ")
+	Suffix string // InputURL: the path put after the typed address ("/mcp-server/http")
 }
 
 // Preset is a well-known MCP server.
@@ -63,6 +69,21 @@ func npx(id, name, pkg string, inputs ...Input) Preset {
 
 func remote(id, name, url string, inputs ...Input) Preset {
 	return Preset{Server: ports.MCPServerConfig{ID: id, Name: name, Transport: ports.MCPHTTP, URL: url}, Inputs: inputs}
+}
+
+// instance is a remote server the user hosts: they type the address of
+// their instance, the endpoint path is put after it.
+func instance(id, name, path string, inputs ...Input) Preset {
+	address := Input{Kind: InputURL, Name: "url", Suffix: path}
+	return remote(id, name, "", append([]Input{address}, inputs...)...)
+}
+
+// oauthInstance is a server the user hosts that signs in with OAuth, Kleia
+// registering itself with it: the user types only its address.
+func oauthInstance(id, name, path string) Preset {
+	p := instance(id, name, path)
+	p.Server.Auth = ports.MCPAuthOAuth
+	return p
 }
 
 // oauth is a remote server that signs in with OAuth, Kleia registering
@@ -101,6 +122,8 @@ var presets = []Preset{
 	oauth("linear", "Linear", "https://mcp.linear.app/mcp"),
 	oauth("atlassian", "Atlassian", "https://mcp.atlassian.com/v1/mcp"),
 	remote("github", "GitHub", "https://api.githubcopilot.com/mcp/", bearer()),
+	oauthInstance("n8n", "n8n", "/mcp-server/http"),
+	instance("n8n_token", "n8n (token)", "/mcp-server/http", bearer()),
 	oauth("monday", "monday.com", "https://mcp.monday.com/mcp"),
 	oauth("clickup", "ClickUp", "https://mcp.clickup.com/mcp"),
 	ownClient("asana", "Asana", "https://mcp.asana.com/v2/mcp"),

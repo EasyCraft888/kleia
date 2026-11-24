@@ -24,6 +24,8 @@ ready to add:
 | Notion, Linear, Atlassian (Jira, Confluence), monday.com, ClickUp, Miro, Canva, Calendly, Granola, Attio, Close, Intercom, Airtable, Stripe, PayPal | remote server | sign in with your account |
 | Asana | remote server | sign in, with an app of yours (see [Your own OAuth client](#your-own-oauth-client)) |
 | GitHub | remote server | type a personal access token |
+| n8n | remote server | type the address of your n8n, then sign in (see [n8n](#n8n)) |
+| n8n (token) | remote server | type the address of your n8n and its MCP access token |
 | HubSpot | local program | type a private app access token |
 | Notion (local) | local program | type an integration token |
 | Playwright (a web browser) | local program | nothing |
@@ -41,6 +43,29 @@ The local programs need **Node.js** (`npx`) or **uv** (`uvx`). When Kleia
 cannot find them, the suggestion says so. A desktop app does not always see
 the programs a terminal sees: if Node.js is installed but not found, use
 **Custom setup** and give the full path of `npx` (`/opt/homebrew/bin/npx`).
+
+### n8n
+
+The n8n server is your own instance, on n8n Cloud or hosted by you: it lets
+the assistant search the workflows you made available and run them. In n8n:
+
+1. **Settings → Instance-level MCP**: enable MCP access (an owner or admin of
+   the instance does it once);
+2. open each workflow the assistant may use and make it available in MCP.
+
+In Kleia, click **Add n8n**, type the address of your n8n
+(`https://you.app.n8n.cloud`, or `http://localhost:5678` for an instance on
+your computer), then **Sign in with n8n**: your browser opens the consent
+page of your n8n. You can also paste the full server address n8n shows,
+ending in `/mcp-server/http`. The clients signed in this way are listed, and
+can be revoked, in n8n under **Settings → Instance-level MCP**.
+
+The sign-in needs an `https` address, or an instance on your computer. For an
+n8n of your local network in plain `http` (`http://192.168.1.20:5678`), or if
+the sign-in fails, use **n8n (token)**: type the address and paste the
+**access token** shown in n8n under the connection details. Generating a new
+token in n8n revokes the previous one: remove the server in Kleia and add it
+again with the new token.
 
 ## Add a server
 

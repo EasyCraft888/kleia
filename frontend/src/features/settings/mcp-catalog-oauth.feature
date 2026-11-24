@@ -4,13 +4,15 @@ Feature: OAuth servers in the catalog
   The catalog also suggests remote servers that sign in with OAuth
   (ADR 0044). They ask for no token: adding one opens its sign-in in the
   browser. A server that lets no client register itself asks for the ID and
-  secret of the user's own app, and shows the redirect URI to declare.
+  secret of the user's own app, and shows the redirect URI to declare. A
+  server the user hosts (n8n) first asks for the address of their instance.
 
   Background:
     Given the OAuth presets:
-      | id     | name   | needs client |
-      | linear | Linear | no          |
-      | asana  | Asana  | yes          |
+      | id     | name   | needs client | typed address |
+      | linear | Linear | no           | no            |
+      | asana  | Asana  | yes          | no            |
+      | n8n    | n8n    | no           | yes           |
 
   Scenario: the catalog marks the servers that sign in
     When I open the section "MCP servers"
@@ -34,3 +36,14 @@ Feature: OAuth servers in the catalog
     When I click "Sign in with Asana"
     Then the preset "asana" is added with the client "app-1" and the secret "shh"
     And the sign-in of "asana" starts
+
+  @E8-10
+  Scenario: a server the user hosts asks for its address, then signs in
+    When I open the section "MCP servers"
+    And I click "Add n8n"
+    Then the field "Address of your n8n (https://you.app.n8n.cloud)" is in clear
+    And the button "Sign in with n8n" is disabled
+    When I type "https://acme.app.n8n.cloud" in "Address of your n8n (https://you.app.n8n.cloud)"
+    And I confirm with "Sign in with n8n"
+    Then the preset "n8n" is added with "url" set to "https://acme.app.n8n.cloud"
+    And the sign-in of "n8n" starts

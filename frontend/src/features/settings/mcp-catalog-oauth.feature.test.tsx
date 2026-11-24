@@ -87,6 +87,7 @@ describeFeature(feature, ({ Background, Scenario }) => {
       backend.state.calls = []
       backend.state.presets = rows.map((r) => {
         const own = r['needs client'] === 'yes'
+        const typed = r['typed address'] === 'yes'
         return {
           id: r['id'],
           runtimeMissing: false,
@@ -100,7 +101,9 @@ describeFeature(feature, ({ Background, Scenario }) => {
                 { kind: 'oauth_client', name: 'clientId', secret: false },
                 { kind: 'oauth_client', name: 'clientSecret', secret: true },
               ]
-            : [],
+            : typed
+              ? [{ kind: 'url', name: 'url', secret: false }]
+              : [],
           draft: {
             id: r['id'],
             name: r['name'],
@@ -108,7 +111,7 @@ describeFeature(feature, ({ Background, Scenario }) => {
             command: '',
             args: [],
             env: [],
-            url: `https://${r['id'] ?? ''}.example/mcp`,
+            url: typed ? '' : `https://${r['id'] ?? ''}.example/mcp`,
             headers: [],
             auth: 'oauth',
             oauthClientId: '',
@@ -169,6 +172,28 @@ describeFeature(feature, ({ Background, Scenario }) => {
         })
       },
     )
+    And('the sign-in of {string} starts', signInStarts)
+  })
+
+  Scenario('a server the user hosts asks for its address, then signs in', ({ When, And, Then }) => {
+    When('I open the section {string}', openSection)
+    And('I click {string}', click)
+    Then('the field {string} is in clear', async (_ctx, label: string) => {
+      expect(await screen.findByLabelText(label)).toHaveAttribute('type', 'text')
+    })
+    And('the button {string} is disabled', (_ctx, name: string) => {
+      expect(screen.getByRole('button', { name })).toBeDisabled()
+    })
+    When('I type {string} in {string}', async (_ctx, value: string, label: string) => {
+      await userEvent.type(screen.getByLabelText(label), value)
+    })
+    And('I confirm with {string}', click)
+    Then('the preset {string} is added with {string} set to {string}', async (_ctx, id: string, name: string, value: string) => {
+      await waitFor(() => {
+        expect(calls('addPreset')).toEqual([[id, { [name]: value }]])
+      })
+      expect(suggested('n8n').querySelector('[data-brand="n8n"]')).not.toBeNull()
+    })
     And('the sign-in of {string} starts', signInStarts)
   })
 })

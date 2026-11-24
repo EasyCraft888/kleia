@@ -812,6 +812,19 @@
               "Authorization": "Personal access token"
             }
           },
+          "n8n": {
+            "description": "Search and run the workflows of your n8n instance that you made available in MCP. You sign in with your n8n account.",
+            "input": {
+              "url": "Address of your n8n (https://you.app.n8n.cloud)"
+            }
+          },
+          "n8n_token": {
+            "description": "n8n with an MCP access token instead of a sign-in, for instance on an n8n of your local network.",
+            "input": {
+              "url": "Address of your n8n (https://you.app.n8n.cloud)",
+              "Authorization": "MCP access token (n8n → Settings → Instance-level MCP)"
+            }
+          },
           "monday": {
             "description": "Boards, items and updates of your monday.com account."
           },

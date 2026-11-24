@@ -31,6 +31,8 @@ Feature: Catalog of MCP servers
       | notion_local | no    | no              |
       | time         | no    | yes             |
       | github       | no    | no              |
+      | n8n          | no    | no              |
+      | n8n_token    | no    | no              |
 
   Scenario Outline: a preset is refused (<case>)
     Given the MCP settings
@@ -65,6 +67,57 @@ Feature: Catalog of MCP servers
     The servers change upstream: run with -godog.tags=@network to check that
     each OAuth preset still asks for a sign-in, names its authorization
     server, and lets Kleia register itself unless it needs the user's client.
+    A preset at the address of the user's own instance (n8n) has no server
+    to ask: it is left out.
     When Kleia asks every OAuth preset of the catalog for its sign-in
     Then each one answers with an authorization server
     And each one that needs no client of the user's allows dynamic client registration
+
+  @E8-10
+  Scenario Outline: n8n is added at the address of the user's instance, waiting for a sign-in (<case>)
+    The address of n8n is the user's own instance: n8n Cloud or self-hosted.
+    The user types it, or pastes the full address n8n shows; the server then
+    signs in with OAuth, Kleia registering itself with it.
+    Given the MCP settings
+    When the user adds the preset "n8n" with "url" set to "<address>"
+    Then the settings hold the OAuth server "n8n" at "<url>"
+    And the server "n8n" waits for a sign-in
+    And no consent page was opened
+
+    Examples:
+      | case             | address                                    | url                                        |
+      | instance address | https://acme.app.n8n.cloud/                | https://acme.app.n8n.cloud/mcp-server/http |
+      | full address     | https://acme.app.n8n.cloud/mcp-server/http | https://acme.app.n8n.cloud/mcp-server/http |
+      | self-hosted      | http://localhost:5678                      | http://localhost:5678/mcp-server/http      |
+
+  @E8-10
+  Scenario Outline: n8n is added with an access token instead of a sign-in (<case>)
+    The token of n8n is a bearer header kept in the keychain.
+    Given the MCP settings
+    When the user adds the preset "n8n_token" with:
+      | url           | <address> |
+      | Authorization | tok_1     |
+    Then the settings hold the remote server "n8n_token" at "<url>"
+    And the settings file does not contain "tok_1"
+    And the keychain holds "Bearer tok_1" under the reference "mcp/n8n_token/header/authorization"
+    And the server "n8n_token" is started with the header "Authorization" set to "Bearer tok_1"
+
+    Examples:
+      | case             | address                    | url                                        |
+      | instance address | https://acme.app.n8n.cloud | https://acme.app.n8n.cloud/mcp-server/http |
+      | self-hosted      | http://192.168.1.20:5678/  | http://192.168.1.20:5678/mcp-server/http   |
+
+  @E8-10
+  Scenario Outline: n8n is refused (<case>)
+    Given the MCP settings
+    When the user adds the preset "<preset>" with:
+      | url           | <address> |
+      | Authorization | <token>   |
+    Then the preset is refused with "<code>"
+
+    Examples:
+      | case                     | preset    | address                    | token | code               |
+      | missing address          | n8n       |                            |       | mcp.invalid_server |
+      | missing token            | n8n_token | https://acme.app.n8n.cloud |       | mcp.missing_secret |
+      | missing address, token   | n8n_token |                            | tok_1 | mcp.invalid_server |
+      | invalid address          | n8n_token | acme.app.n8n.cloud         | tok_1 | mcp.invalid_server |

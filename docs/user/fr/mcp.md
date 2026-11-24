@@ -26,6 +26,8 @@ prêts à ajouter :
 | Notion, Linear, Atlassian (Jira, Confluence), monday.com, ClickUp, Miro, Canva, Calendly, Granola, Attio, Close, Intercom, Airtable, Stripe, PayPal | serveur distant | vous connecter avec votre compte |
 | Asana | serveur distant | vous connecter, avec une application à vous (voir [Votre propre client OAuth](#votre-propre-client-oauth)) |
 | GitHub | serveur distant | saisir un jeton d'accès personnel |
+| n8n | serveur distant | saisir l'adresse de votre n8n, puis vous connecter (voir [n8n](#n8n)) |
+| n8n (token) | serveur distant | saisir l'adresse de votre n8n et son jeton d'accès MCP |
 | HubSpot | programme local | saisir un jeton d'accès d'application privée |
 | Notion (local) | programme local | saisir un jeton d'intégration |
 | Playwright (un navigateur web) | programme local | rien |
@@ -46,6 +48,33 @@ Quand Kleia ne les trouve pas, la suggestion le signale. Une application de
 bureau ne voit pas toujours les programmes qu'un terminal voit : si Node.js
 est installé mais introuvable, passez par **Configuration personnalisée** et
 indiquez le chemin complet de `npx` (`/opt/homebrew/bin/npx`).
+
+### n8n
+
+Le serveur n8n est votre propre instance, sur n8n Cloud ou hébergée par vous :
+il permet à l'assistant de chercher les workflows que vous avez rendus
+disponibles et de les lancer. Dans n8n :
+
+1. **Settings → Instance-level MCP** : activez l'accès MCP (un propriétaire
+   ou un administrateur de l'instance le fait une fois) ;
+2. ouvrez chaque workflow que l'assistant peut utiliser et rendez-le
+   disponible en MCP.
+
+Dans Kleia, cliquez sur **Ajouter n8n**, saisissez l'adresse de votre n8n
+(`https://vous.app.n8n.cloud`, ou `http://localhost:5678` pour une instance
+sur votre ordinateur), puis sur **Se connecter avec n8n** : votre navigateur
+ouvre la page d'autorisation de votre n8n. Vous pouvez aussi coller l'adresse
+complète du serveur affichée par n8n, qui se termine par `/mcp-server/http`.
+Les clients connectés ainsi sont listés, et révocables, dans n8n sous
+**Settings → Instance-level MCP**.
+
+La connexion demande une adresse `https`, ou une instance sur votre
+ordinateur. Pour un n8n de votre réseau local en `http` simple
+(`http://192.168.1.20:5678`), ou si la connexion échoue, utilisez
+**n8n (token)** : saisissez l'adresse et collez le **jeton d'accès** affiché
+dans n8n dans les détails de connexion. Générer un nouveau jeton dans n8n
+révoque le précédent : supprimez le serveur dans Kleia et ajoutez-le à
+nouveau avec le nouveau jeton.
 
 ## Ajouter un serveur
 

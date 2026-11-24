@@ -320,7 +320,7 @@ func (s *MCPService) save(settings ports.Settings) error {
 
 // MCPPresetInputView is a value the user types to add a preset.
 type MCPPresetInputView struct {
-	Kind   string `json:"kind"` // env, header or oauth_client
+	Kind   string `json:"kind"` // env, header, url or oauth_client
 	Name   string `json:"name"`
 	Secret bool   `json:"secret"`
 }
@@ -407,6 +407,10 @@ func presetDraft(p mcpcatalog.Preset, values map[string]string) MCPServerDraft {
 			}
 			continue
 		}
+		if in.Kind == mcpcatalog.InputURL {
+			d.URL = instanceURL(value, in.Suffix)
+			continue
+		}
 		if value != "" && !strings.HasPrefix(strings.ToLower(value), strings.ToLower(in.Prefix)) {
 			value = in.Prefix + value
 		}
@@ -418,4 +422,14 @@ func presetDraft(p mcpcatalog.Preset, values map[string]string) MCPServerDraft {
 		}
 	}
 	return d
+}
+
+// instanceURL is the endpoint of a server at the address the user typed:
+// the address of the instance, or the full endpoint pasted from it.
+func instanceURL(address, suffix string) string {
+	address = strings.TrimRight(address, "/")
+	if address == "" || strings.HasSuffix(address, suffix) {
+		return address
+	}
+	return address + suffix
 }
