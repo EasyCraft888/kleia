@@ -22,7 +22,7 @@ type Question struct {
 	Contaminated bool
 	// Message is the model's text, shown as is.
 	Message string
-	// Schema is a flat object of primitive fields (MCP elicitation subset).
+	// Schema is a form of the shared subset (ADR 0009, ADR 0050), no secret.
 	Schema json.RawMessage
 }
 

@@ -12,7 +12,8 @@ function typeKind(props: FieldTemplateProps): string {
     return 'choice'
   }
   if (s.type === 'array') {
-    return 'list'
+    const items = typeof s.items === 'object' && !Array.isArray(s.items) ? s.items : {}
+    return items.enum === undefined ? 'list' : 'choices'
   }
   return typeof s.type === 'string' && ['number', 'integer', 'boolean'].includes(s.type) ? s.type : 'text'
 }
@@ -44,7 +45,9 @@ export function FieldTemplate(props: FieldTemplateProps) {
   return (
     <div className="grid grid-cols-[220px_1fr] gap-x-6 gap-y-1 border-b py-3 last:border-b-0">
       <div className="flex flex-col">
-        <Label htmlFor={props.id}>{label}</Label>
+        <Label id={`${props.id}__label`} htmlFor={props.id}>
+          {label}
+        </Label>
         <span className="text-[12px] text-muted-foreground">{hint}</span>
       </div>
       <div className="flex min-w-0 flex-col gap-1">

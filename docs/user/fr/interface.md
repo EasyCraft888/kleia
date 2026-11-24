@@ -436,6 +436,11 @@ a appelé. Remplissez-le et cliquez sur **Envoyer**, ou **Refuser** ; les
 erreurs sont affichées sous le champ. Arrêter l'assistante (Arrêter, Échap)
 annule la question. Une question ne demande jamais un mot de passe ni une clé.
 
+Un formulaire peut contenir du texte, des nombres, des dates, des
+interrupteurs et des choix. Il peut aussi contenir des listes que vous
+remplissez une entrée à la fois, des cases à cocher quand plusieurs réponses
+sont possibles, et des sections titrées qui regroupent des champs liés.
+
 Dans une conversation avec du contenu externe, un avertissement vous rappelle
 que la question peut venir de ce contenu : ne saisissez rien que vous ne
 partageriez pas.

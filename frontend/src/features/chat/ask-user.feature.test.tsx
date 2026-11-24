@@ -169,4 +169,76 @@ describeFeature(feature, ({ Background, Scenario }) => {
       expect(within(card()).getByRole('button', { name: b })).toBeVisible()
     })
   })
+
+  const replace = (message: string, schema: unknown) => {
+    backend.state.questions = [
+      {
+        id: 'q2',
+        conversation: 'c1',
+        chain: ['agent:agent'],
+        tainted: false,
+        message,
+        schema,
+        askedAt: '2026-11-21T10:00:00Z',
+      },
+    ]
+  }
+
+  Scenario('choose several values', ({ Given, When, Then }) => {
+    Given(
+      'the question instead asks {string} with the choices {string} among {string}, {string} and {string}',
+      (_ctx, message: string, title: string, a: string, b: string, c: string) => {
+        replace(message, {
+          type: 'object',
+          properties: { days: { type: 'array', title, uniqueItems: true, items: { type: 'string', enum: [a, b, c] } } },
+        })
+      },
+    )
+    When('the conversation is open', open)
+    Then('the field {string} reads {string}', (_ctx, field: string, hint: string) => {
+      const group = within(card()).getByRole('group', { name: field })
+      expect(within(group).getAllByRole('checkbox')).toHaveLength(3)
+      expect(card()).toHaveTextContent(hint)
+    })
+    When('I tick {string} then {string} and click {string}', async (_ctx, a: string, b: string, button: string) => {
+      await userEvent.click(within(card()).getByRole('checkbox', { name: a }))
+      await userEvent.click(within(card()).getByRole('checkbox', { name: b }))
+      await userEvent.click(within(card()).getByRole('button', { name: button }))
+    })
+    Then('the question is answered "accept" with {"days": ["Mon", "Wed"]}', async () => {
+      await waitFor(() => {
+        expect(backend.state.answers).toEqual([['q2', 'accept', { days: ['Mon', 'Wed'] }]])
+      })
+    })
+  })
+
+  Scenario('a default inside a section is sent', ({ Given, When, Then }) => {
+    Given(
+      'the question instead asks {string} with a section {string} whose field {string} defaults to {int}',
+      (_ctx, message: string, section: string, field: string, value: number) => {
+        replace(message, {
+          type: 'object',
+          properties: {
+            trip: {
+              type: 'object',
+              title: section,
+              properties: { nights: { type: 'integer', title: field, default: value } },
+            },
+          },
+        })
+      },
+    )
+    When('the conversation is open', open)
+    Then('the section {string} is shown', (_ctx, section: string) => {
+      expect(within(card()).getByRole('group', { name: section })).toBeVisible()
+    })
+    When('I click {string}', async (_ctx, name: string) => {
+      await userEvent.click(within(card()).getByRole('button', { name }))
+    })
+    Then('the question is answered "accept" with {"trip": {"nights": 2}}', async () => {
+      await waitFor(() => {
+        expect(backend.state.answers).toEqual([['q2', 'accept', { trip: { nights: 2 } }]])
+      })
+    })
+  })
 })

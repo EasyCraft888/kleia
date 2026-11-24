@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -69,19 +70,43 @@ func TestInvalidAnswerIsRefused(t *testing.T) {
 }
 
 func TestSchemaOutsideTheSubsetIsRefusedBeforeAsking(t *testing.T) {
-	bad := []string{
-		`{"message":"x","schema":{"type":"object","properties":{"pw":{"type":"string","format":"password"}}}}`,
-		`{"message":"x","schema":{"type":"object","properties":{"o":{"type":"object"}}}}`,
-		`{"message":"x","schema":{"type":"object","properties":{"a":{"type":"array","items":{"type":"string"}}}}}`,
-		`{"message":"x","schema":{"type":"object","properties":{"a":{"type":"string","oneOf":[]}}}}`,
-		`{"message":"x","schema":{"type":"object","properties":{}}}`,
+	bad := map[string]string{
+		`{"message":"x","schema":{"type":"object","properties":{"pw":{"type":"string","format":"password"}}}}`:                                      "a secret cannot be asked for",
+		`{"message":"x","schema":{"type":"object","properties":{"s":{"type":"object","properties":{"pw":{"type":"string","format":"password"}}}}}}`: "field /s/pw: a secret",
+		`{"message":"x","schema":{"type":"object","properties":{"a":{"type":"string","oneOf":[]}}}}`:                                                "keyword=oneOf",
+		`{"message":"x","schema":{"type":"object","if":{},"properties":{"a":{"type":"string"}}}}`:                                                   "keyword=if",
+		`{"message":"x","schema":{"type":"object","properties":{"a":{"type":"array","items":{"type":"object"}}}}}`:                                  "path=/a/items",
+		`{"message":"x","schema":{"type":"object","properties":{}}}`:                                                                                "an object with fields",
 	}
-	for _, args := range bad {
+	for args, note := range bad {
 		q := &scripted{}
 		res := run(t, q, args, command.Invocation{})
-		if res.Status != command.StatusInvalidArgs || len(q.asked) != 0 {
-			t.Errorf("%s: %+v, asked %d", args, res, len(q.asked))
+		if res.Status != command.StatusInvalidArgs || len(q.asked) != 0 || !strings.Contains(res.Note, note) {
+			t.Errorf("%s: %+v, asked %d, want note %q", args, res, len(q.asked), note)
 		}
+	}
+}
+
+func TestRichSchemasAreAsked(t *testing.T) {
+	cases := map[string]string{
+		`{"message":"x","schema":{"type":"object","properties":{"tags":{"type":"array","items":{"type":"string","enum":["a","b"]},"minItems":1,"uniqueItems":true}}}}`:                           `{"tags":["a","b"]}`,
+		`{"message":"x","schema":{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"},"maxItems":3}}}}`:                                                              `{"names":["Ann","Bob"]}`,
+		`{"message":"x","schema":{"type":"object","properties":{"trip":{"type":"object","required":["city"],"properties":{"city":{"type":"string"},"nights":{"type":"integer","minimum":1}}}}}}`: `{"trip":{"city":"Lyon","nights":2}}`,
+	}
+	for args, content := range cases {
+		q := &scripted{answer: ports.QuestionAnswer{Action: ports.QuestionAccept, Content: json.RawMessage(content)}}
+		res := run(t, q, args, command.Invocation{})
+		if res.Status != command.StatusSuccess || res.Output.Text != `{"action":"accept","content":`+content+`}` {
+			t.Errorf("%s: %+v", args, res)
+		}
+	}
+}
+
+func TestRichAnswerOutsideTheSchemaIsRefused(t *testing.T) {
+	args := `{"message":"x","schema":{"type":"object","properties":{"tags":{"type":"array","items":{"type":"string","enum":["a","b"]},"maxItems":1}}}}`
+	q := &scripted{answer: ports.QuestionAnswer{Action: ports.QuestionAccept, Content: json.RawMessage(`{"tags":["a","b"]}`)}}
+	if res := run(t, q, args, command.Invocation{}); res.Status == command.StatusSuccess {
+		t.Errorf("answer over maxItems accepted: %+v", res)
 	}
 }
 

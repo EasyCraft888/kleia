@@ -37,3 +37,17 @@ Feature: Questions from the agent
   Scenario: the question is translated
     When the conversation is open in "fr"
     Then the buttons read "Envoyer" and "Refuser"
+
+  Scenario: choose several values
+    Given the question instead asks "Which days?" with the choices "Days" among "Mon", "Tue" and "Wed"
+    When the conversation is open
+    Then the field "Days" reads "multiple choice"
+    When I tick "Wed" then "Mon" and click "Send"
+    Then the question is answered "accept" with {"days": ["Mon", "Wed"]}
+
+  Scenario: a default inside a section is sent
+    Given the question instead asks "Your trip?" with a section "Trip" whose field "Nights" defaults to 2
+    When the conversation is open
+    Then the section "Trip" is shown
+    When I click "Send"
+    Then the question is answered "accept" with {"trip": {"nights": 2}}

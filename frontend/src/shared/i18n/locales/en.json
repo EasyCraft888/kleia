@@ -1148,6 +1148,7 @@
       "boolean": "boolean",
       "choice": "choice",
       "list": "pattern list",
+      "choices": "multiple choice",
       "secret": "secret · keychain",
       "required": "{{type}} · required",
       "unit": "{{type}} · {{unit}}"

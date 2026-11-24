@@ -137,6 +137,7 @@ export default withMermaid(
               { text: '0047 – Local web page reading', link: '/adr/0047-local-web-page-reading' },
               { text: '0048 – Configurable contamination', link: '/adr/0048-configurable-contamination' },
               { text: '0049 – Kleia\'s own GitHub OAuth app', link: '/adr/0049-kleia-github-client' },
+              { text: '0050 – ask_user uses the full form subset', link: '/adr/0050-ask-user-full-form-subset' },
             ],
           },
         ],

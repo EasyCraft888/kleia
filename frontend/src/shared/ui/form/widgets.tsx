@@ -4,7 +4,9 @@ import { useState, type KeyboardEvent } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { Badge } from '../badge'
 import { Button } from '../button'
+import { Checkbox } from '../checkbox'
 import { Input } from '../input'
+import { Label } from '../label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../select'
 import { Switch } from '../switch'
 import type { SchemaFormContext } from './context'
@@ -237,6 +239,48 @@ export function TagsWidget(props: WidgetProps) {
   )
 }
 
+/** Array of enum values: one checkbox per value (multi-select). */
+export function CheckboxesWidget(props: WidgetProps) {
+  const context = props.registry.formContext as SchemaFormContext | undefined
+  const items = typeof props.schema.items === 'object' && !Array.isArray(props.schema.items) ? props.schema.items : {}
+  const choices: unknown[] = Array.isArray(items.enum) ? items.enum : []
+  const values: unknown[] = Array.isArray(props.value) ? (props.value as unknown[]) : []
+  const disabled = props.disabled === true || props.readonly === true
+  const toggle = (choice: unknown, checked: boolean) => {
+    // Keep the order of the schema, whatever the order of the clicks.
+    props.onChange(choices.filter((c) => (c === choice ? checked : values.includes(c))))
+  }
+  return (
+    <div
+      id={props.id}
+      role="group"
+      aria-labelledby={`${props.id}__label`}
+      aria-invalid={invalid(props)}
+      aria-describedby={described(props)}
+      className="flex flex-col gap-1.5"
+    >
+      {choices.map((choice, i) => {
+        const id = `${props.id}-${String(i)}`
+        return (
+          <div key={id} className="flex items-center gap-2">
+            <Checkbox
+              id={id}
+              checked={values.includes(choice)}
+              disabled={disabled}
+              onCheckedChange={(checked) => {
+                toggle(choice, checked === true)
+              }}
+            />
+            <Label htmlFor={id} className="font-normal">
+              {context?.option?.(props.name, String(choice), String(choice)) ?? String(choice)}
+            </Label>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export const widgets = {
   TextWidget,
   EmailWidget: TextWidget,
@@ -249,4 +293,5 @@ export const widgets = {
   SelectWidget,
   PasswordWidget: SecretWidget,
   TagsWidget,
+  CheckboxesWidget,
 }

@@ -50,7 +50,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** Default presentation from the schema: tags for arrays, secrets masked. */
+/**
+ * Default presentation from the schema: checkboxes for arrays of enum values,
+ * tags for other arrays, secrets masked.
+ */
 function defaultUi(schema: unknown, ui: unknown): UiSchema {
   const out: Record<string, unknown> = isRecord(ui) ? { ...ui } : {}
   const props = isRecord(schema) && isRecord(schema['properties']) ? schema['properties'] : {}
@@ -60,7 +63,8 @@ function defaultUi(schema: unknown, ui: unknown): UiSchema {
     }
     const own: Record<string, unknown> = isRecord(out[name]) ? { ...out[name] } : {}
     if (field['type'] === 'array' && own['ui:widget'] === undefined) {
-      own['ui:widget'] = 'TagsWidget'
+      const items = isRecord(field['items']) ? field['items'] : {}
+      own['ui:widget'] = items['enum'] === undefined ? 'TagsWidget' : 'CheckboxesWidget'
     }
     if (
       (field['type'] === 'number' || field['type'] === 'integer') &&

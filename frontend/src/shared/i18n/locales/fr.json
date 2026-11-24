@@ -1148,6 +1148,7 @@
       "boolean": "booléen",
       "choice": "choix",
       "list": "liste de motifs",
+      "choices": "choix multiple",
       "secret": "secret · trousseau",
       "required": "{{type}} · requis",
       "unit": "{{type}} · {{unit}}"

@@ -6,15 +6,23 @@ import { Button } from '@/shared/ui/button'
 import { SchemaForm } from '@/shared/ui/form'
 import { answerQuestion, type QuestionView } from '../api/questions'
 
+/** The schema defaults, sections included, as the form's first value. */
 function defaults(schema: unknown): Record<string, unknown> {
   const out: Record<string, unknown> = {}
-  if (typeof schema === 'object' && schema !== null && 'properties' in schema) {
-    const props = (schema).properties
-    if (typeof props === 'object' && props !== null) {
-      for (const [name, field] of Object.entries(props)) {
-        if (typeof field === 'object' && field !== null && 'default' in field) {
-          out[name] = (field as { default: unknown }).default
-        }
+  const props = typeof schema === 'object' && schema !== null && 'properties' in schema ? schema.properties : undefined
+  if (typeof props !== 'object' || props === null) {
+    return out
+  }
+  for (const [name, field] of Object.entries(props)) {
+    if (typeof field !== 'object' || field === null) {
+      continue
+    }
+    if ('default' in field) {
+      out[name] = (field as { default: unknown }).default
+    } else if ((field as { type?: unknown }).type === 'object') {
+      const nested = defaults(field)
+      if (Object.keys(nested).length > 0) {
+        out[name] = nested
       }
     }
   }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/cucumber/godog"
@@ -30,6 +31,7 @@ type askWorld struct {
 	finished  []agent.ToolCallFinished
 	refused   error
 	outcome   error // result of the agent run
+	ended     bool
 }
 
 func (w *askWorld) start(text string) error {
@@ -70,8 +72,12 @@ func (w *askWorld) start(text string) error {
 }
 
 func (w *askWorld) wait() error {
+	if w.ended {
+		return nil
+	}
 	select {
 	case w.outcome = <-w.done:
+		w.ended = true
 		return nil
 	case <-time.After(2 * time.Second):
 		return errors.New("the agent did not finish")
@@ -110,6 +116,9 @@ func initAskUser(sc *godog.ScenarioContext) {
 	step(sc, `^the model asks the user "([^"]+)" with a secret field "([^"]+)"$`, func(message, field string) {
 		ask(message, fmt.Sprintf(`{"type":"object","properties":{%q:{"type":"string","format":"password"}}}`, field))
 	})
+	step(sc, `^the model asks the user "([^"]+)" with the schema:$`, func(message string, schema *godog.DocString) {
+		ask(message, schema.Content)
+	})
 	step(sc, `^the user asks the assistant "([^"]+)"$`, func(text string) error { return w.start(text) })
 	step(sc, `^the question is pending in the interface$`, func() error {
 		_, err := w.pending()
@@ -145,6 +154,23 @@ func initAskUser(sc *godog.ScenarioContext) {
 			for _, part := range m.Parts {
 				if r, ok := part.(ports.ToolResultPart); ok && r.CallID == "t1" {
 					if r.Content != want || r.IsError {
+						return fmt.Errorf("result %+v", r)
+					}
+					return nil
+				}
+			}
+		}
+		return errors.New("no tool result")
+	})
+	step(sc, `^the model is told the schema is refused, naming "([^"]+)"$`, func(want string) error {
+		if err := w.wait(); err != nil {
+			return err
+		}
+		reqs := w.llm.Requests()
+		for _, m := range reqs[len(reqs)-1].Messages {
+			for _, part := range m.Parts {
+				if r, ok := part.(ports.ToolResultPart); ok && r.CallID == "t1" {
+					if !r.IsError || !strings.Contains(r.Content, want) {
 						return fmt.Errorf("result %+v", r)
 					}
 					return nil

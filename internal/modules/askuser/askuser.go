@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
@@ -30,7 +29,7 @@ const inputSchema = `{
   "required": ["message", "schema"],
   "properties": {
     "message": {"type": "string", "minLength": 1, "description": "The question, shown to the user as is."},
-    "schema": {"type": "object", "description": "A flat JSON Schema object of the fields to fill: string, number, integer, boolean or enum fields, with title, description, default and the constraints minimum, maximum, minLength, maxLength, pattern, format (email, uri, date, date-time). No secret field."}
+    "schema": {"type": "object", "description": "A JSON Schema object of the fields to fill. Fields: string (formats email, uri, date, date-time), number, integer, boolean, enum; arrays of those (items.enum gives a multi-select; minItems, maxItems, uniqueItems); one level of object fields as sections. Keywords: title, description, default, required, minimum, maximum, minLength, maxLength, pattern. No secret field. Example: {\"type\":\"object\",\"required\":[\"room\"],\"properties\":{\"room\":{\"type\":\"string\",\"enum\":[\"A\",\"B\"]},\"tags\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"x\",\"y\"]}}}}"}
   },
   "additionalProperties": false
 }`
@@ -62,53 +61,22 @@ func (h *Handler) Effects() command.Effects {
 	return command.Effects{Impact: command.ReadOnly, Output: command.Trusted}
 }
 
-var allowed = map[string]bool{
-	"type": true, "title": true, "description": true, "default": true, "enum": true,
-	"minimum": true, "maximum": true, "minLength": true, "maxLength": true, "pattern": true, "format": true,
-}
-
-var fieldTypes = map[string]bool{"string": true, "number": true, "integer": true, "boolean": true}
-
-// CheckElicitation refuses a schema outside the MCP elicitation subset: a
-// flat object of primitive or enum fields, no secret.
-func CheckElicitation(raw json.RawMessage) error {
+// CheckQuestion refuses a schema the form cannot show: outside the shared
+// form subset (ADR 0009, ADR 0050), without any field, or with a secret
+// field anywhere. The error names the path and the keyword, so the model
+// can fix its schema.
+func CheckQuestion(raw json.RawMessage) error {
+	if err := schemaform.CheckSubset(raw); err != nil {
+		return fmt.Errorf("ask_user: %w: %w", err, command.ErrInvalidArgs)
+	}
 	var s struct {
-		Type       string                    `json:"type"`
-		Properties map[string]map[string]any `json:"properties"`
-		Required   []string                  `json:"required"`
+		Properties map[string]json.RawMessage `json:"properties"`
 	}
-	if err := json.Unmarshal(raw, &s); err != nil {
-		return fmt.Errorf("ask_user: unreadable schema: %w", command.ErrInvalidArgs)
-	}
-	var top map[string]any
-	_ = json.Unmarshal(raw, &top)
-	for k := range top {
-		if k != "type" && k != "properties" && k != "required" && k != "title" && k != "description" && k != "$schema" {
-			return fmt.Errorf("ask_user: unsupported keyword %q: %w", k, command.ErrInvalidArgs)
-		}
-	}
-	if s.Type != "object" || len(s.Properties) == 0 {
+	if err := json.Unmarshal(raw, &s); err != nil || len(s.Properties) == 0 {
 		return fmt.Errorf("ask_user: the schema must be an object with fields: %w", command.ErrInvalidArgs)
 	}
-	names := make([]string, 0, len(s.Properties))
-	for name := range s.Properties {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		field := s.Properties[name]
-		for k := range field {
-			if !allowed[k] {
-				return fmt.Errorf("ask_user: field %s: unsupported keyword %q: %w", name, k, command.ErrInvalidArgs)
-			}
-		}
-		typ, _ := field["type"].(string)
-		if !fieldTypes[typ] && field["enum"] == nil {
-			return fmt.Errorf("ask_user: field %s: unsupported type %q: %w", name, typ, command.ErrInvalidArgs)
-		}
-		if field["format"] == "password" {
-			return fmt.Errorf("ask_user: field %s: a secret cannot be asked for: %w", name, command.ErrInvalidArgs)
-		}
+	if secrets := schemaform.Secrets(raw); len(secrets) > 0 {
+		return fmt.Errorf("ask_user: field %s: a secret cannot be asked for: %w", secrets[0], command.ErrInvalidArgs)
 	}
 	if _, err := schemaform.Compile("ask_user", raw); err != nil {
 		return fmt.Errorf("ask_user: %w: %w", err, command.ErrInvalidArgs)
@@ -136,7 +104,7 @@ func (h *Handler) Run(ctx context.Context, args json.RawMessage) (command.Output
 	if err := json.Unmarshal(args, &in); err != nil {
 		return command.Output{}, fmt.Errorf("ask_user: %w", command.ErrInvalidArgs)
 	}
-	if err := CheckElicitation(in.Schema); err != nil {
+	if err := CheckQuestion(in.Schema); err != nil {
 		return command.Output{}, err
 	}
 	inv, _ := command.InvocationFrom(ctx)
