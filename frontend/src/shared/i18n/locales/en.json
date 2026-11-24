@@ -254,6 +254,12 @@
       "flag_value": "The value of the option {{flag}} is missing or not allowed.",
       "too_many_arguments": "Too many arguments: this command takes at most {{max}}.",
       "wrong_effect": "{{command}} belongs to another tool: {{tool}}."
+    },
+    "gh": {
+      "not_authenticated": "gh is not signed in to GitHub. Run gh auth login in a terminal, then try again.",
+      "repo_not_allowed": "The repository {{repo}} is not in the repositories allowed in the settings.",
+      "repo_required": "The settings restrict the repositories: the call must name one.",
+      "endpoint_refused": "gh api takes a path of the GitHub API, not an address ({{endpoint}})."
     }
   },
   "shell": {
@@ -1152,6 +1158,15 @@
         "checks": {
           "read": "Reading (IMAP)",
           "send": "Sending (SMTP)"
+        }
+      }
+    },
+    "gh": {
+      "name": "GitHub CLI",
+      "fields": {
+        "repos": "Allowed repositories",
+        "help": {
+          "repos": "owner/name or owner/*, one per line. Empty: any repository your gh sign-in reaches. When set, every call must name its repository."
         }
       }
     }

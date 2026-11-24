@@ -254,6 +254,12 @@
       "flag_value": "La valeur de l’option {{flag}} manque ou n’est pas autorisée.",
       "too_many_arguments": "Trop d’arguments : cette commande en prend au plus {{max}}.",
       "wrong_effect": "{{command}} relève d’un autre outil : {{tool}}."
+    },
+    "gh": {
+      "not_authenticated": "gh n’est pas connecté à GitHub. Lancez gh auth login dans un terminal, puis réessayez.",
+      "repo_not_allowed": "Le dépôt {{repo}} ne fait pas partie des dépôts autorisés dans les réglages.",
+      "repo_required": "Les réglages limitent les dépôts : l’appel doit en nommer un.",
+      "endpoint_refused": "gh api prend un chemin de l’API GitHub, pas une adresse ({{endpoint}})."
     }
   },
   "shell": {
@@ -1152,6 +1158,15 @@
         "checks": {
           "read": "Lecture (IMAP)",
           "send": "Envoi (SMTP)"
+        }
+      }
+    },
+    "gh": {
+      "name": "GitHub CLI",
+      "fields": {
+        "repos": "Dépôts autorisés",
+        "help": {
+          "repos": "propriétaire/nom ou propriétaire/*, un par ligne. Vide : tout dépôt que votre connexion gh atteint. Une fois renseigné, chaque appel doit nommer son dépôt."
         }
       }
     }

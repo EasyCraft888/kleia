@@ -136,11 +136,17 @@ func (t *Tool) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 		return command.Output{}, Missing(t.profile.Binary, err)
 	}
 	res, err := t.deps.Runner.Run(ctx, ports.ProcessRequest{
-		Path: path, Args: call.Argv, Dir: call.Dir, Env: Environment(t.profile.Env, t.deps.Environ),
+		Path: path, Args: call.Argv, Dir: call.Dir,
+		Env:       append(Environment(t.profile.Env, t.deps.Environ), t.profile.FixedEnv...),
 		MaxOutput: t.profile.MaxOutput,
 	})
 	if err != nil {
 		return command.Output{}, runFailure(ctx, t.profile.Binary, err)
+	}
+	if t.profile.Inspect != nil {
+		if err := t.profile.Inspect(res); err != nil {
+			return command.Output{}, err
+		}
 	}
 	return command.Output{Text: Format(res)}, nil
 }

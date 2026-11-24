@@ -24,6 +24,7 @@ import (
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/modules/cli/clitest"
+	"github.com/easycraft/kleia/internal/modules/gh"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/llmtest"
 	"github.com/easycraft/kleia/internal/registry"
@@ -50,6 +51,7 @@ type cliWorld struct {
 // cliProfiles are the profiles the scenarios know, by id.
 var cliProfiles = map[string]func() cli.Profile{
 	"demo": demoProfile,
+	"gh":   gh.Profile,
 }
 
 // demoProfile is the profile of runner.feature.
@@ -345,6 +347,16 @@ func cliSteps(sc *godog.ScenarioContext, with func(func(*cliWorld) error) error)
 			return nil
 		})
 	})
+	sc.Step(`^the GitHub CLI may touch only "([^"]*)"$`, func(repo string) error {
+		return with(func(w *cliWorld) error {
+			raw, err := json.Marshal(gh.Config{Repos: []string{repo}})
+			w.config[gh.ID] = raw
+			return err
+		})
+	})
+	sc.Step(`^gh is not signed in$`, func() error {
+		return with(func(w *cliWorld) error { return clitest.Mark(w.bin, "unauthenticated") })
+	})
 	sc.Step(`^the user refuses every confirmation$`, func() error {
 		return with(func(w *cliWorld) error { w.refuse = true; return nil })
 	})
@@ -416,7 +428,8 @@ func cliSteps(sc *godog.ScenarioContext, with func(func(*cliWorld) error) error)
 			return nil
 		})
 	})
-	sc.Step(`^a confirmation was asked, showing "([^"]*)"$`, func(line string) error {
+	sc.Step(`^a confirmation was asked, showing (?:"([^"]*)"|'([^']*)')$`, func(dq, sq string) error {
+		line := dq + sq
 		return with(func(w *cliWorld) error {
 			req, err := w.request()
 			if err != nil {

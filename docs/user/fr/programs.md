@@ -1,0 +1,63 @@
+# Programmes de votre ordinateur
+
+Kleia peut lancer pour vous certains programmes installés sur votre
+ordinateur, comme la GitHub CLI. Chacun est un module de **Réglages ›
+Modules**, désactivé tant que vous ne l’activez pas. Sa page indique qu’il
+lance un programme avec vos droits, et si ce programme est installé.
+
+## Ce que Kleia peut lancer
+
+Kleia ne donne jamais à l’assistant une ligne de commande ou un shell. Pour
+chaque programme, elle connaît la liste de ce qui peut être lancé : les
+sous-commandes, leurs options, et ce que fait chacune :
+
+- **lit** (lister les pull requests) : se lance seule ;
+- **crée ou modifie** quelque chose (ouvrir une issue) : demande votre
+  validation ;
+- **supprime ou ferme** quelque chose (fusionner, supprimer) : demande à
+  chaque fois, jamais « pour cette session ».
+
+Tout ce qui n’est pas dans la liste est refusé avant que le programme ne
+démarre. La fenêtre de validation montre la commande exactement telle
+qu’elle sera lancée, le dossier où elle s’exécute et ce qu’elle fait.
+
+Le programme s’exécute dans un de vos [dossiers autorisés](files.md), et
+chaque fichier qu’on lui donne doit s’y trouver. Il ne voit ni les clés
+d’API de Kleia ni aucun autre de ses secrets : seulement les quelques
+réglages dont il a besoin (votre langue, votre dossier personnel). Ce qu’il
+affiche est du [contenu externe](external-content.md) : la conversation est
+signalée, sauf si vous désactivez la source « Programmes en ligne de
+commande ».
+
+Quand un programme n’est pas installé, l’assistant le dit : installez-le,
+puis redemandez. Kleia le cherche là où les gestionnaires de paquets de
+votre système le mettent (Homebrew, `~/.local/bin`, WinGet…), même s’il
+n’est pas dans le `PATH` de l’application.
+
+## GitHub CLI
+
+Le module **GitHub CLI** lance [`gh`](https://cli.github.com) tel que vous
+l’avez connecté, dans un terminal, avec `gh auth login` : Kleia ne lit ni ne
+garde jamais son jeton. Si `gh` n’est pas connecté, l’assistant vous dit de
+lancer cette commande.
+
+- **Se lancent seules** : pull requests et issues (lister, voir, diff,
+  checks), dépôts, releases, exécutions de workflows, labels, recherches, et
+  `gh api` en `GET`.
+- **Demandent** : créer ou modifier une issue ou une pull request,
+  commenter, faire une revue, créer un label, et `gh api` avec toute autre
+  méthode. La fenêtre de validation montre la méthode et le chemin d’un
+  appel d’API.
+- **Demandent à chaque fois** : fusionner ou fermer une pull request,
+  fermer ou supprimer une issue, supprimer une release, supprimer ou
+  archiver un dépôt, `gh api` en `DELETE`.
+- **Jamais** : `gh auth`, `gh secret`, `gh extension`, `gh alias`,
+  `gh config`, les clés SSH et GPG, les codespaces. `gh api` ne peut pas
+  joindre une autre adresse que l’API de GitHub, lire un fichier dans un
+  champ, ni envoyer d’autres en-têtes que `Accept` et
+  `X-GitHub-Api-Version`.
+
+**Dépôts autorisés** : laissez la liste vide pour que l’assistant atteigne
+tout dépôt que votre connexion atteint, ou indiquez `propriétaire/nom` ou
+`propriétaire/*`. Une fois la liste renseignée, chaque appel doit nommer son
+dépôt, et tout autre est refusé.

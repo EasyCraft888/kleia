@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // Effect is the effect class of a call. The zero value is invalid.
@@ -117,6 +118,12 @@ type Profile struct {
 	// Env lists the variables of Kleia's environment passed on to the
 	// program, by name; nothing else is.
 	Env []string
+	// FixedEnv are variables always set ("NAME=value"), after Env: they
+	// turn off prompts, pagers and colours.
+	FixedEnv []string
+	// FixedArgs are passed first, before the model's argv (pandoc's
+	// --sandbox); they are shown in the approval window.
+	FixedArgs []string
 	// Timeout is the longest a call runs; zero: the core's.
 	Timeout time.Duration
 	// MaxOutput caps each output kept; zero: ports.DefaultMaxOutput.
@@ -134,6 +141,10 @@ type Profile struct {
 	// settings, a method), and may raise the call's Effect or add Details
 	// for the approval window. It never runs the program. Nil: nothing.
 	Refine func(call *Call, config json.RawMessage) error
+	// Inspect reads a finished run and may turn it into a failure (gh's
+	// "not signed in"); the output is then not passed on. Nil: every run
+	// is a result.
+	Inspect func(res ports.ProcessResult) error
 }
 
 // Call is an argv matched against its profile.
@@ -198,6 +209,7 @@ func (p *Profile) match(argv []string, resolve resolvePath) (*Call, error) {
 	}
 	call := &Call{Command: cmd, Effect: cmd.Effect, Flags: map[string][]string{}}
 	call.Argv = append(call.Argv, cmd.Path...)
+	call.Argv = append(call.Argv, p.FixedArgs...)
 	rest := argv[len(cmd.Path):]
 	positional := false
 	for i := 0; i < len(rest); i++ {

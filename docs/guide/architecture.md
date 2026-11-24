@@ -1511,6 +1511,23 @@ it, `agent.ToolCallFinished.Error` carries it, and the Wails tool event
 sends it instead of `tool.failed`, so the tool block shows "gh is not
 installed" rather than a generic failure.
 
+### gh profile
+
+`internal/modules/gh` is the first profile (E13-2). Its tools are
+`gh.read`, `gh.write` and `gh.destructive`; `auth`, `secret`, `extension`,
+`alias`, `config`, `ssh-key`, `gpg-key`, `variable` and `codespace` are
+forbidden. Its `Refine` classifies `gh api` by its method (`GET` reads,
+`DELETE` destroys, anything else writes; fields without `-X` are a `POST`;
+a GraphQL `query` without `mutation` reads), refuses an endpoint that is an
+address, a field read from a file (`@`) and any header but `Accept` and
+`X-GitHub-Api-Version`, and gives the window `method` and `path`. The
+module's `repos` setting (`owner/name`, `owner/*`) refuses any other
+`--repo`, positional repository or `repos/{owner}/{repo}` path
+(`gh.repo_not_allowed`), and a repository-bound call that names none
+(`gh.repo_required`). gh runs with `GH_PROMPT_DISABLED`, no pager and no
+colour (`Profile.FixedEnv`); its exit status 4 is `gh.not_authenticated`
+(`Profile.Inspect`), its output withheld.
+
 ## Feature-based frontend
 
 `frontend/src` is split into `app/` (shell and composition), `features/<name>/`

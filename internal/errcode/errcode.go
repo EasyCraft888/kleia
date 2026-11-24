@@ -420,6 +420,18 @@ const (
 	// CLIWrongEffect: {command} belongs to another effect class: the call
 	// goes to the tool {tool}.
 	CLIWrongEffect Code = "cli.wrong_effect"
+
+	// GHNotAuthenticated: gh is not signed in to GitHub (E13-2).
+	GHNotAuthenticated Code = "gh.not_authenticated"
+	// GHRepoNotAllowed: the repository {repo} is outside the allowlist of
+	// the settings.
+	GHRepoNotAllowed Code = "gh.repo_not_allowed"
+	// GHRepoRequired: the settings restrict the repositories, and the call
+	// names none.
+	GHRepoRequired Code = "gh.repo_required"
+	// GHEndpointRefused: gh api was given {endpoint}, an address rather
+	// than a path of the GitHub API.
+	GHEndpointRefused Code = "gh.endpoint_refused"
 )
 
 // Catalogue returns every code, sorted.
@@ -461,6 +473,7 @@ func Catalogue() []Code {
 		SkillsContextExceeded,
 		CLIBinaryMissing, CLIProcessFailed, CLIUnknownCommand, CLIForbiddenCommand,
 		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
+		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 	}
