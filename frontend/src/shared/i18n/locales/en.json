@@ -871,6 +871,12 @@
               "PRIVATE_APP_ACCESS_TOKEN": "Private app access token"
             }
           },
+          "slack": {
+            "description": "Read and search the channels, threads and direct messages of your Slack workspace.",
+            "input": {
+              "SLACK_MCP_XOXP_TOKEN": "User OAuth token (xoxp-…)"
+            }
+          },
           "intercom": {
             "description": "Conversations, contacts and help articles of your Intercom workspace."
           },

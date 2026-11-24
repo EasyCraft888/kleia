@@ -131,8 +131,9 @@ func bearer() Input {
 // Kleia (files, notes, tasks, email, memory, web search): those go through
 // their own rules. An OAuth server is listed when it lets Kleia register
 // itself, or accepts a loopback redirect for the user's own client and
-// publishes its authorization server metadata (Slack requires an https
-// redirect, Box publishes no metadata: neither is listed).
+// publishes its authorization server metadata (Slack's remote server
+// requires an https redirect, Box publishes no metadata: neither is listed;
+// Slack is offered as a local server with a user token).
 var presets = []Preset{
 	oauth("notion", "Notion", "https://mcp.notion.com/mcp"),
 	oauth("linear", "Linear", "https://mcp.linear.app/mcp"),
@@ -151,6 +152,7 @@ var presets = []Preset{
 	oauth("attio", "Attio", "https://mcp.attio.com/mcp"),
 	oauth("close", "Close", "https://mcp.close.com/mcp"),
 	npx("hubspot", "HubSpot", "@hubspot/mcp-server@0.4.0", secretEnv("PRIVATE_APP_ACCESS_TOKEN")),
+	npx("slack", "Slack", "slack-mcp-server@1.3.0", secretEnv("SLACK_MCP_XOXP_TOKEN")),
 	oauth("intercom", "Intercom", "https://mcp.intercom.com/mcp"),
 	oauth("airtable", "Airtable", "https://mcp.airtable.com/mcp"),
 	oauth("stripe", "Stripe", "https://mcp.stripe.com"),

@@ -871,6 +871,12 @@
               "PRIVATE_APP_ACCESS_TOKEN": "Jeton d’accès d’application privée"
             }
           },
+          "slack": {
+            "description": "Lire et rechercher les canaux, fils et messages directs de votre espace Slack.",
+            "input": {
+              "SLACK_MCP_XOXP_TOKEN": "Jeton OAuth utilisateur (xoxp-…)"
+            }
+          },
           "intercom": {
             "description": "Conversations, contacts et articles d’aide de votre espace Intercom."
           },

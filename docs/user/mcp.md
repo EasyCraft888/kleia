@@ -27,6 +27,7 @@ ready to add:
 | n8n | remote server | type the address of your n8n, then sign in (see [n8n](#n8n)) |
 | n8n (token) | remote server | type the address of your n8n and its MCP access token |
 | HubSpot | local program | type a private app access token |
+| Slack | local program | type a user OAuth token (see [Slack](#slack)) |
 | Notion (local) | local program | type an integration token |
 | Playwright (a web browser) | local program | nothing |
 | Time (time zones) | local program | nothing |
@@ -66,6 +67,26 @@ the sign-in fails, use **n8n (token)**: type the address and paste the
 **access token** shown in n8n under the connection details. Generating a new
 token in n8n revokes the previous one: remove the server in Kleia and add it
 again with the new token.
+
+### Slack
+
+The Slack server runs on your computer and reaches your workspace with a
+**user OAuth token** (`xoxp-…`), so the assistant sees what your account
+sees. To get one:
+
+1. at [api.slack.com/apps](https://api.slack.com/apps), **Create New App →
+   From scratch**, in your workspace;
+2. under **OAuth & Permissions → User Token Scopes**, add `channels:history`,
+   `channels:read`, `groups:history`, `groups:read`, `im:history`,
+   `im:read`, `mpim:history`, `mpim:read`, `users:read` and `search:read`;
+3. **Install to Workspace** (an admin may have to approve it), then copy the
+   **User OAuth Token**.
+
+In Kleia, click **Add Slack** and paste the token. The assistant can list
+channels, read messages and threads, and search them. Posting a message is
+off: to allow it, open **Custom setup** and add the variable
+`SLACK_MCP_ADD_MESSAGE_TOOL`, set to `true` or to a comma-separated list of
+channel IDs. Every post then asks for your validation like any other tool.
 
 ## Add a server
 

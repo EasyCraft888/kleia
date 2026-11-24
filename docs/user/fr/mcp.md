@@ -29,6 +29,7 @@ prêts à ajouter :
 | n8n | serveur distant | saisir l'adresse de votre n8n, puis vous connecter (voir [n8n](#n8n)) |
 | n8n (token) | serveur distant | saisir l'adresse de votre n8n et son jeton d'accès MCP |
 | HubSpot | programme local | saisir un jeton d'accès d'application privée |
+| Slack | programme local | saisir un jeton OAuth utilisateur (voir [Slack](#slack)) |
 | Notion (local) | programme local | saisir un jeton d'intégration |
 | Playwright (un navigateur web) | programme local | rien |
 | Time (fuseaux horaires) | programme local | rien |
@@ -75,6 +76,28 @@ ordinateur. Pour un n8n de votre réseau local en `http` simple
 dans n8n dans les détails de connexion. Générer un nouveau jeton dans n8n
 révoque le précédent : supprimez le serveur dans Kleia et ajoutez-le à
 nouveau avec le nouveau jeton.
+
+### Slack
+
+Le serveur Slack tourne sur votre ordinateur et accède à votre espace avec
+un **jeton OAuth utilisateur** (`xoxp-…`) : l'assistante voit ce que voit
+votre compte. Pour en obtenir un :
+
+1. sur [api.slack.com/apps](https://api.slack.com/apps), **Create New App →
+   From scratch**, dans votre espace ;
+2. sous **OAuth & Permissions → User Token Scopes**, ajoutez
+   `channels:history`, `channels:read`, `groups:history`, `groups:read`,
+   `im:history`, `im:read`, `mpim:history`, `mpim:read`, `users:read` et
+   `search:read` ;
+3. **Install to Workspace** (un administrateur devra peut-être l'approuver),
+   puis copiez le **User OAuth Token**.
+
+Dans Kleia, cliquez sur **Ajouter Slack** et collez le jeton. L'assistante
+peut lister les canaux, lire les messages et les fils, et y chercher.
+L'envoi de messages est désactivé : pour l'autoriser, ouvrez **Configuration
+personnalisée** et ajoutez la variable `SLACK_MCP_ADD_MESSAGE_TOOL`, à
+`true` ou à une liste d'identifiants de canaux séparés par des virgules.
+Chaque envoi demande alors votre validation, comme tout autre outil.
 
 ## Ajouter un serveur
 

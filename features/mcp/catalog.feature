@@ -15,6 +15,14 @@ Feature: Catalog of MCP servers
     And the keychain holds "ntn_123" under the reference "mcp/notion_local/env/notion_token"
     And the server "notion_local" is started with the variable "NOTION_TOKEN" set to "ntn_123"
 
+  Scenario: Slack is added with a user token, kept in the keychain
+    Given the MCP settings
+    When the user adds the preset "slack" with "SLACK_MCP_XOXP_TOKEN" set to "xoxp-1"
+    Then the settings hold the server "slack" running "npx" with the arguments "-y, slack-mcp-server@1.3.0"
+    And the settings file does not contain "xoxp-1"
+    And the keychain holds "xoxp-1" under the reference "mcp/slack/env/slack_mcp_xoxp_token"
+    And the server "slack" is started with the variable "SLACK_MCP_XOXP_TOKEN" set to "xoxp-1"
+
   Scenario: the bearer prefix of a remote preset is added once
     Given the MCP settings
     When the user adds the preset "github_token" with "Authorization" set to "ghp_1"
