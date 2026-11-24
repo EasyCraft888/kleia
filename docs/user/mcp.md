@@ -14,6 +14,33 @@ A server is either:
 
 Only add servers you trust.
 
+## Suggested servers
+
+Under your servers, **Settings → MCP servers** suggests well-known ones,
+ready to add:
+
+| Server | Kind | What you type |
+|---|---|---|
+| Notion | local program | an integration token |
+| GitHub | remote server | a personal access token |
+| Linear | remote server | an API key |
+| HubSpot | local program | a private app access token |
+| Airtable | local program | a personal access token |
+| Stripe | remote server | a restricted API key |
+| Playwright (a web browser) | local program | nothing |
+| Time (time zones) | local program | nothing |
+
+Click **Add …**, paste the token (it is typed masked and saved to the
+system keychain), then **Add the server**. Kleia starts the exact version of
+the server it was tested with. Once added, it is an ordinary server: its
+tools ask for your validation like any other. **Custom setup** opens the
+full form below, filled from the suggestion.
+
+The local programs need **Node.js** (`npx`) or **uv** (`uvx`). When Kleia
+cannot find them, the suggestion says so. A desktop app does not always see
+the programs a terminal sees: if Node.js is installed but not found, use
+**Custom setup** and give the full path of `npx` (`/opt/homebrew/bin/npx`).
+
 ## Add a server
 
 In **Settings → MCP servers**, click **Add a server**:
@@ -42,7 +69,8 @@ that fails or stops is started again after a delay that grows each time
 (1 second, 2, 4… up to a minute); while it is down, its tools are not
 offered to the assistant. The other servers keep working.
 
-Below, the server's tools, under the name the assistant sees. A tool Kleia
+Below, the server's tools, folded under **Tools (n)**: click it to unfold or
+fold them. Each tool shows the name the assistant sees. A tool Kleia
 cannot take (its arguments are described in a way Kleia does not support,
 or its name is already taken) is shown with the reason and is not offered.
 When the server changes its list of tools, the list follows.

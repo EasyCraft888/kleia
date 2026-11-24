@@ -7,6 +7,8 @@ export interface MCPServersState {
   failure: unknown
   /** Runs an action then reloads; the error, if any, is kept in `failure`. */
   run: (action: () => Promise<unknown>) => Promise<boolean>
+  /** Reloads the servers. */
+  reload: () => void
 }
 
 /** The MCP servers, reloaded whenever the backend reports a change. */
@@ -38,5 +40,5 @@ export function useMcpServers(): MCPServersState {
     [reload],
   )
 
-  return { servers, failure, run }
+  return { servers, failure, run, reload }
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -143,6 +144,8 @@ type mcpWorld struct {
 	store   *yamlconfig.Store
 	secrets keychain
 	service *wails.MCPService
+	missing map[string]bool // runtimes not on the PATH
+	refusal error           // the last refused preset
 }
 
 func newMCPWorld() *mcpWorld {
@@ -342,7 +345,12 @@ func (w *mcpWorld) settings(servers []ports.MCPServerConfig) error {
 	if err := w.start(w.store.Current().MCPServers); err != nil {
 		return err
 	}
-	w.service = wails.NewMCPService(w.store, w.secrets, w.manager)
+	w.service = wails.NewMCPService(w.store, w.secrets, w.manager, wails.WithLookPath(func(name string) (string, error) {
+		if w.missing[name] {
+			return "", exec.ErrNotFound
+		}
+		return "/usr/bin/" + name, nil
+	}))
 	return nil
 }
 
@@ -495,6 +503,7 @@ func initMCP(sc *godog.ScenarioContext) {
 	})
 	initMCPLifecycle(sc, func() *mcpWorld { return w })
 	initMCPSettings(sc, func() *mcpWorld { return w })
+	initMCPCatalog(sc, func() *mcpWorld { return w })
 }
 
 func initMCPLifecycle(sc *godog.ScenarioContext, world func() *mcpWorld) {
@@ -670,6 +679,81 @@ func initMCPSettings(sc *godog.ScenarioContext, world func() *mcpWorld) {
 		defer w.mu.Unlock()
 		if w.starts[id] != 1 {
 			return fmt.Errorf("server %s started %d times", id, w.starts[id])
+		}
+		return nil
+	})
+}
+
+func initMCPCatalog(sc *godog.ScenarioContext, world func() *mcpWorld) {
+	step(sc, `^the MCP settings$`, func() error {
+		return world().settings(nil)
+	})
+	step(sc, `^"([^"]+)" is on the PATH but not "([^"]+)"$`, func(_, missing string) {
+		world().missing = map[string]bool{missing: true}
+	})
+	add := func(id string, values map[string]string) error {
+		w := world()
+		w.refusal = w.service.AddPreset(context.Background(), id, values)
+		return nil
+	}
+	added := func(id string, values map[string]string) error {
+		_ = add(id, values)
+		return world().refusal
+	}
+	step(sc, `^the user adds the preset "([^"]+)" with "([^"]+)" set to "([^"]+)"$`, func(id, name, value string) error {
+		return added(id, map[string]string{name: value})
+	})
+	// The refusal of "adds … with nothing" is checked by the next step; an
+	// earlier preset ("added") must succeed.
+	step(sc, `^the user adds the preset "([^"]+)" with nothing$`, func(id string) error {
+		return add(id, nil)
+	})
+	step(sc, `^the user added the preset "([^"]+)" with nothing$`, func(id string) error {
+		return added(id, nil)
+	})
+	step(sc, `^the preset is refused with "([^"]+)"$`, func(code string) error {
+		coded, ok := errcode.As(world().refusal)
+		if !ok || string(coded.Code) != code {
+			return fmt.Errorf("refusal %w, want %s", world().refusal, code)
+		}
+		return nil
+	})
+	step(sc, `^the settings hold the server "([^"]+)" running "([^"]+)" with the arguments "([^"]+)"$`, func(id, command, args string) error {
+		for _, c := range world().store.Current().MCPServers {
+			if c.ID == id {
+				if c.Command != command || strings.Join(c.Args, ", ") != args || !c.Enabled {
+					return fmt.Errorf("server %s: %+v", id, c)
+				}
+				return nil
+			}
+		}
+		return fmt.Errorf("no server %s in the settings", id)
+	})
+	step(sc, `^the server "([^"]+)" is started with the variable "([^"]+)" set to "([^"]+)"$`, func(id, name, value string) error {
+		w := world()
+		return eventually(func() error {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			if got := w.endpoints[id].Env[name]; got != value {
+				return fmt.Errorf("variable %s = %q, want %q", name, got, value)
+			}
+			return nil
+		})
+	})
+	step(sc, `^the catalog shows:$`, func(table *godog.Table) error {
+		got := map[string]wails.MCPPresetView{}
+		for _, p := range world().service.Presets() {
+			got[p.ID] = p
+		}
+		for _, row := range table.Rows[1:] {
+			id := row.Cells[0].Value
+			p, ok := got[id]
+			if !ok {
+				return fmt.Errorf("the catalog has no %s", id)
+			}
+			if p.Added != (row.Cells[1].Value == "yes") || p.RuntimeMissing != (row.Cells[2].Value == "yes") {
+				return fmt.Errorf("%s: added %v, runtime missing %v", id, p.Added, p.RuntimeMissing)
+			}
 		}
 		return nil
 	})

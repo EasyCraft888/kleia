@@ -1,0 +1,45 @@
+# language: en
+@E8-9
+Feature: Catalog of MCP servers
+  The settings offer well-known MCP servers, ready to add (ADR 0043). A
+  preset is a pre-filled server: its package is pinned to a version, the
+  user types only its token, and once added it is an ordinary MCP server,
+  with the same validation, keychain and security core. A local preset tells
+  when the program it starts with (npx, uvx) is not on Kleia's PATH.
+
+  Scenario: a preset is added with its token, kept in the keychain
+    Given the MCP settings
+    When the user adds the preset "notion" with "NOTION_TOKEN" set to "ntn_123"
+    Then the settings hold the server "notion" running "npx" with the arguments "-y, @notionhq/notion-mcp-server@2.6.1"
+    And the settings file does not contain "ntn_123"
+    And the keychain holds "ntn_123" under the reference "mcp/notion/env/notion_token"
+    And the server "notion" is started with the variable "NOTION_TOKEN" set to "ntn_123"
+
+  Scenario: the bearer prefix of a remote preset is added once
+    Given the MCP settings
+    When the user adds the preset "github" with "Authorization" set to "ghp_1"
+    Then the keychain holds "Bearer ghp_1" under the reference "mcp/github/header/authorization"
+    And the server "github" is started with the header "Authorization" set to "Bearer ghp_1"
+
+  Scenario: the catalog tells which presets are added and which runtime is missing
+    Given the MCP settings
+    And "npx" is on the PATH but not "uvx"
+    When the user adds the preset "playwright" with nothing
+    Then the catalog shows:
+      | preset     | added | runtime missing |
+      | playwright | yes   | no              |
+      | notion     | no    | no              |
+      | time       | no    | yes             |
+      | github     | no    | no              |
+
+  Scenario Outline: a preset is refused (<case>)
+    Given the MCP settings
+    And the user added the preset "playwright" with nothing
+    When the user adds the preset "<preset>" with nothing
+    Then the preset is refused with "<code>"
+
+    Examples:
+      | case          | preset     | code                 |
+      | missing token | notion     | mcp.missing_secret   |
+      | already added | playwright | mcp.duplicate_server |
+      | unknown       | nope       | mcp.unknown_preset   |

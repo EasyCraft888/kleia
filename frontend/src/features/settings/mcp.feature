@@ -2,7 +2,8 @@
 @E8-8
 Feature: MCP servers in the settings
   The "MCP servers" section lists the servers the user declared, with their
-  status, the translated error of a failing one and their tools. A server
+  status, the translated error of a failing one and their tools, folded
+  under a "Tools (n)" button so a long list does not fill the page. A server
   is added as a local program (command, arguments, environment) or a remote
   server (address, headers); a secret value is typed masked and goes to the
   keychain. A remote server warns that data leaves the computer. A server
@@ -16,7 +17,11 @@ Feature: MCP servers in the settings
 
   Scenario: the servers are listed with their status, their error and their tools
     When I open the section "MCP servers"
-    Then the server "GitHub" shows "Running" and the tool "github.search_issues"
+    Then the server "GitHub" shows "Running" and its tools folded under "Tools (1)"
+    When I unfold "Tools (1)" of "GitHub"
+    Then the server "GitHub" shows the tool "github.search_issues"
+    When I fold "Tools (1)" of "GitHub"
+    Then the server "GitHub" hides the tool "github.search_issues"
     And the server "Weather" shows "Stopped" and "The server “weather” stopped. Kleia restarts it shortly."
 
   Scenario: a remote server warns that data leaves the computer

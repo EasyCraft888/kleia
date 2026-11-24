@@ -1,12 +1,18 @@
 import type { CSSProperties } from 'react'
+import airtable from '@/shared/assets/brands/airtable.svg'
 import anthropic from '@/shared/assets/brands/anthropic.svg'
 import appleMail from '@/shared/assets/brands/apple-mail.svg'
+import github from '@/shared/assets/brands/github.svg'
 import gmail from '@/shared/assets/brands/gmail.svg'
+import hubspot from '@/shared/assets/brands/hubspot.svg'
+import linear from '@/shared/assets/brands/linear.svg'
 import lmstudio from '@/shared/assets/brands/lmstudio.svg'
+import notion from '@/shared/assets/brands/notion.svg'
 import ollama from '@/shared/assets/brands/ollama.svg'
 import openai from '@/shared/assets/brands/openai.svg'
 import openrouter from '@/shared/assets/brands/openrouter.svg'
 import outlook from '@/shared/assets/brands/outlook.svg'
+import stripe from '@/shared/assets/brands/stripe.svg'
 import { cn } from '@/shared/lib/cn'
 import { providerName } from '@/shared/lib/providers'
 
@@ -24,15 +30,44 @@ const BRANDS = {
   gmail: { src: gmail, mono: false },
   outlook: { src: outlook, mono: false },
   appleMail: { src: appleMail, mono: false },
+  notion: { src: notion, mono: true },
+  github: { src: github, mono: true },
+  linear: { src: linear, mono: true },
+  hubspot: { src: hubspot, mono: true },
+  airtable: { src: airtable, mono: true },
+  stripe: { src: stripe, mono: true },
 } as const
 
 export type Brand = keyof typeof BRANDS
 
-const isBrand = (id: string): id is Brand => Object.hasOwn(BRANDS, id)
+const lookup = (table: Record<string, Brand>, id: string): Brand | undefined =>
+  Object.hasOwn(table, id) ? table[id] : undefined
+
+const PROVIDERS: Record<string, Brand> = {
+  anthropic: 'anthropic',
+  openai: 'openai',
+  openrouter: 'openrouter',
+  lmstudio: 'lmstudio',
+  ollama: 'ollama',
+}
 
 /** The logo of an LLM provider id from the settings, if it has one. */
 export function providerBrand(id: string): Brand | undefined {
-  return isBrand(id) && BRANDS[id].mono ? id : undefined
+  return lookup(PROVIDERS, id)
+}
+
+const MCP_SERVERS: Record<string, Brand> = {
+  notion: 'notion',
+  github: 'github',
+  linear: 'linear',
+  hubspot: 'hubspot',
+  airtable: 'airtable',
+  stripe: 'stripe',
+}
+
+/** The logo of an MCP server, by its id (a preset of the catalog), if it has one. */
+export function mcpServerBrand(id: string): Brand | undefined {
+  return lookup(MCP_SERVERS, id)
 }
 
 const ACCOUNT_KINDS: Record<string, Brand> = {
@@ -44,7 +79,7 @@ const ACCOUNT_KINDS: Record<string, Brand> = {
 
 /** The logo of an account kind (email module), if it has one. */
 export function accountKindBrand(kind: string): Brand | undefined {
-  return Object.hasOwn(ACCOUNT_KINDS, kind) ? ACCOUNT_KINDS[kind] : undefined
+  return lookup(ACCOUNT_KINDS, kind)
 }
 
 export interface BrandIconProps {

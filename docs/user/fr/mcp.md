@@ -16,6 +16,35 @@ Un serveur est soit :
 
 N'ajoutez que des serveurs de confiance.
 
+## Serveurs suggérés
+
+Sous vos serveurs, **Réglages → Serveurs MCP** suggère des serveurs connus,
+prêts à ajouter :
+
+| Serveur | Type | Ce que vous saisissez |
+|---|---|---|
+| Notion | programme local | un jeton d'intégration |
+| GitHub | serveur distant | un jeton d'accès personnel |
+| Linear | serveur distant | une clé d'API |
+| HubSpot | programme local | un jeton d'accès d'application privée |
+| Airtable | programme local | un jeton d'accès personnel |
+| Stripe | serveur distant | une clé d'API restreinte |
+| Playwright (un navigateur web) | programme local | rien |
+| Time (fuseaux horaires) | programme local | rien |
+
+Cliquez sur **Ajouter …**, collez le jeton (il est saisi masqué et enregistré
+dans le trousseau du système), puis sur **Ajouter le serveur**. Kleia démarre
+la version exacte du serveur avec laquelle il a été testé. Une fois ajouté,
+c'est un serveur comme les autres : ses outils demandent votre validation.
+**Configuration personnalisée** ouvre le formulaire complet ci-dessous,
+rempli à partir de la suggestion.
+
+Les programmes locaux ont besoin de **Node.js** (`npx`) ou de **uv** (`uvx`).
+Quand Kleia ne les trouve pas, la suggestion le signale. Une application de
+bureau ne voit pas toujours les programmes qu'un terminal voit : si Node.js
+est installé mais introuvable, passez par **Configuration personnalisée** et
+indiquez le chemin complet de `npx` (`/opt/homebrew/bin/npx`).
+
 ## Ajouter un serveur
 
 Dans **Réglages → Serveurs MCP**, cliquez sur **Ajouter un serveur** :
@@ -47,7 +76,8 @@ redémarré après un délai qui augmente à chaque fois (1 seconde, 2, 4… jus
 une minute) ; tant qu'il est hors service, ses outils ne sont pas proposés à
 l'assistante. Les autres serveurs continuent de fonctionner.
 
-En dessous, les outils du serveur, sous le nom que voit l'assistante. Un outil
+En dessous, les outils du serveur, repliés sous **Outils (n)** : cliquez pour
+les déplier ou les replier. Chaque outil porte le nom que voit l'assistante. Un outil
 que Kleia ne peut pas prendre en charge (ses arguments sont décrits d'une
 manière que Kleia ne gère pas, ou son nom est déjà pris) est affiché avec la
 raison et n'est pas proposé. Quand le serveur change sa liste d'outils, la

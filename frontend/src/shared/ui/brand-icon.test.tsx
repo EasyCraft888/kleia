@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { accountKindBrand, BrandIcon, providerBrand, ProviderName } from './brand-icon'
+import { accountKindBrand, BrandIcon, mcpServerBrand, providerBrand, ProviderName } from './brand-icon'
 
 describe('providerBrand', () => {
   it('knows the LLM providers', () => {
@@ -12,7 +12,23 @@ describe('providerBrand', () => {
   it('has no logo for an unknown provider nor for an email brand', () => {
     expect(providerBrand('custom')).toBeUndefined()
     expect(providerBrand('gmail')).toBeUndefined()
+    expect(providerBrand('github')).toBeUndefined()
     expect(providerBrand('toString')).toBeUndefined()
+  })
+})
+
+describe('mcpServerBrand', () => {
+  it('knows the branded servers of the MCP catalog', () => {
+    for (const id of ['notion', 'github', 'linear', 'hubspot', 'airtable', 'stripe']) {
+      expect(mcpServerBrand(id)).toBe(id)
+    }
+  })
+
+  it('has no logo for a server without a brand nor for another brand', () => {
+    expect(mcpServerBrand('time')).toBeUndefined()
+    expect(mcpServerBrand('custom')).toBeUndefined()
+    expect(mcpServerBrand('anthropic')).toBeUndefined()
+    expect(mcpServerBrand('toString')).toBeUndefined()
   })
 })
 

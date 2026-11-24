@@ -183,6 +183,8 @@ const (
 	MCPUnknownServer Code = "mcp.unknown_server"
 	// MCPMissingSecret: the secret variable {name} has no value.
 	MCPMissingSecret Code = "mcp.missing_secret" //nolint:gosec // G101: an error code, not a credential
+	// MCPUnknownPreset: the catalog of MCP servers has no preset {id}.
+	MCPUnknownPreset Code = "mcp.unknown_preset"
 	// AttachmentTooLarge: the file {name} is {size} bytes, over the limit of
 	// {limit} bytes per file.
 	AttachmentTooLarge Code = "attachment.too_large"
@@ -399,7 +401,7 @@ func Catalogue() []Code {
 		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
 		TasksNotFound, TasksInvalid, NotesNotFound, NotesInvalid, NotesConflict,
 		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
-		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret,
+		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret, MCPUnknownPreset,
 		AttachmentTooLarge, AttachmentTooMany, AttachmentMessageTooLarge, AttachmentUnsupportedType,
 		AttachmentNotFound, AttachmentKindNotSupported, AttachmentIsDirectory, AttachmentUnreadable,
 		AttachmentUnsupportedByModel, AttachmentImagesOmitted, AttachmentMissingOmitted,

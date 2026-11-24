@@ -101,7 +101,8 @@
       "invalid_server": "The server is invalid: check its {{field}}.",
       "duplicate_server": "A server already has the identifier “{{id}}”.",
       "unknown_server": "The server “{{id}}” no longer exists.",
-      "missing_secret": "The secret “{{name}}” has no value."
+      "missing_secret": "The secret “{{name}}” has no value.",
+      "unknown_preset": "The catalog has no server “{{id}}”."
     },
     "attachment": {
       "too_large": "“{{name}}” is too large to attach (limit: {{limit}} per file).",
@@ -693,7 +694,7 @@
       "removeDescription": "Its tools are no longer offered to the assistant and its secrets are deleted from the keychain.",
       "confirmRemove": "Remove",
       "remote": "Remote server: the arguments of every call and the data they contain leave your computer.",
-      "tools": "Tools",
+      "toolsCount": "Tools ({{count}})",
       "noTools": "No tool",
       "state": {
         "disabled": "Disabled",
@@ -701,6 +702,65 @@
         "running": "Running",
         "failed": "Failed",
         "crashed": "Stopped"
+      },
+      "catalog": {
+        "title": "Suggested servers",
+        "description": "Well-known servers, ready to add. Kleia starts the exact version it was tested with.",
+        "add": "Add {{name}}",
+        "added": "Added",
+        "remote": "Remote",
+        "runtimeMissing": {
+          "npx": "Needs Node.js: “npx” was not found.",
+          "uvx": "Needs uv: “uvx” was not found."
+        },
+        "dialogTitle": "Add {{name}}",
+        "noInput": "This server needs no account: it is added as it is.",
+        "confirm": "Add the server",
+        "custom": "Custom setup",
+        "presets": {
+          "notion": {
+            "description": "Search, read and edit the pages and databases of your Notion workspace.",
+            "input": {
+              "NOTION_TOKEN": "Integration token (Notion → Settings → Integrations)"
+            }
+          },
+          "github": {
+            "description": "Issues, pull requests and repositories of your GitHub account.",
+            "input": {
+              "Authorization": "Personal access token"
+            }
+          },
+          "linear": {
+            "description": "Issues, projects and cycles of your Linear workspace.",
+            "input": {
+              "Authorization": "API key (Linear → Settings → Security & access)"
+            }
+          },
+          "hubspot": {
+            "description": "Contacts, companies and deals of your HubSpot CRM.",
+            "input": {
+              "PRIVATE_APP_ACCESS_TOKEN": "Private app access token"
+            }
+          },
+          "airtable": {
+            "description": "Read and edit the records of your Airtable bases.",
+            "input": {
+              "AIRTABLE_API_KEY": "Personal access token"
+            }
+          },
+          "stripe": {
+            "description": "Customers, payments and invoices of your Stripe account.",
+            "input": {
+              "Authorization": "Restricted API key"
+            }
+          },
+          "playwright": {
+            "description": "Lets the assistant drive a web browser: open pages, click, fill in forms."
+          },
+          "time": {
+            "description": "Current time and conversions between time zones."
+          }
+        }
       }
     },
     "knowledge": {

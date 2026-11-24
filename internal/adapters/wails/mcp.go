@@ -3,9 +3,11 @@ package wails
 import (
 	"context"
 	"fmt"
+	"os/exec"
 	"slices"
 	"strings"
 
+	"github.com/easycraft/kleia/internal/adapters/mcpcatalog"
 	"github.com/easycraft/kleia/internal/adapters/mcpclient"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
@@ -66,14 +68,28 @@ type MCPServerView struct {
 // MCPService is the MCP servers section of the settings. A change is saved
 // to the settings and applied at once to the affected server only.
 type MCPService struct {
-	store   SettingsStore
-	secrets SecretStore
-	manager MCPManager
+	store    SettingsStore
+	secrets  SecretStore
+	manager  MCPManager
+	lookPath func(string) (string, error)
+}
+
+// MCPOption configures the MCP service.
+type MCPOption func(*MCPService)
+
+// WithLookPath replaces exec.LookPath, which tells whether the runtime of a
+// preset (npx, uvx) is on the PATH Kleia starts its servers with.
+func WithLookPath(lookPath func(string) (string, error)) MCPOption {
+	return func(s *MCPService) { s.lookPath = lookPath }
 }
 
 // NewMCPService creates the service.
-func NewMCPService(store SettingsStore, secrets SecretStore, manager MCPManager) *MCPService {
-	return &MCPService{store: store, secrets: secrets, manager: manager}
+func NewMCPService(store SettingsStore, secrets SecretStore, manager MCPManager, opts ...MCPOption) *MCPService {
+	s := &MCPService{store: store, secrets: secrets, manager: manager, lookPath: exec.LookPath}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // List returns the servers of the settings with their status and tools.
@@ -227,4 +243,88 @@ func (s *MCPService) save(settings ports.Settings) error {
 	}
 	s.manager.Apply(settings.MCPServers)
 	return nil
+}
+
+// MCPPresetInputView is a value the user types to add a preset.
+type MCPPresetInputView struct {
+	Kind   string `json:"kind"` // env or header
+	Name   string `json:"name"`
+	Secret bool   `json:"secret"`
+}
+
+// MCPPresetView is a server of the catalog (ADR 0043). Its description and
+// the labels of its inputs are locale keys of its id.
+type MCPPresetView struct {
+	ID string `json:"id"`
+	// Runtime: the program a local server needs on the PATH (npx, uvx).
+	Runtime string `json:"runtime,omitempty"`
+	// RuntimeMissing: the runtime is not on the PATH Kleia sees; the
+	// server would fail to start.
+	RuntimeMissing bool `json:"runtimeMissing"`
+	// Added: a server of the settings already has this id.
+	Added  bool                 `json:"added"`
+	Inputs []MCPPresetInputView `json:"inputs"`
+	// Draft is the server the preset adds, its inputs empty: the custom
+	// form starts from it.
+	Draft MCPServerDraft `json:"draft"`
+	// Remote: data leaves the machine (the interface warns).
+	Remote bool `json:"remote"`
+}
+
+// Presets returns the catalog of MCP servers.
+func (s *MCPService) Presets() []MCPPresetView {
+	added := map[string]bool{}
+	for _, c := range s.store.Current().MCPServers {
+		added[c.ID] = true
+	}
+	all := mcpcatalog.All()
+	out := make([]MCPPresetView, 0, len(all))
+	for _, p := range all {
+		v := MCPPresetView{
+			ID: p.ID(), Runtime: p.Runtime, Added: added[p.ID()], Inputs: []MCPPresetInputView{},
+			Draft: presetDraft(p, nil), Remote: p.Server.Remote(),
+		}
+		if p.Runtime != "" {
+			_, err := s.lookPath(p.Runtime)
+			v.RuntimeMissing = err != nil
+		}
+		for _, in := range p.Inputs {
+			v.Inputs = append(v.Inputs, MCPPresetInputView{Kind: in.Kind, Name: in.Name, Secret: in.Secret})
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// AddPreset adds a server of the catalog with the values the user typed,
+// by input name; a prefix ("Bearer ") is added when the value lacks it.
+// The server then goes through Add: same validation, same keychain.
+// Refusals: mcp.unknown_preset, and those of Add.
+func (s *MCPService) AddPreset(ctx context.Context, id string, values map[string]string) error {
+	p, ok := mcpcatalog.Find(id)
+	if !ok {
+		return fail(errcode.New(errcode.MCPUnknownPreset, "id", id))
+	}
+	return s.Add(ctx, presetDraft(p, values))
+}
+
+func presetDraft(p mcpcatalog.Preset, values map[string]string) MCPServerDraft {
+	c := p.Server
+	d := MCPServerDraft{
+		ID: c.ID, Name: c.Name, Transport: c.Transport, Command: c.Command, Args: append([]string{}, c.Args...),
+		Env: []MCPVariableView{}, URL: c.URL, Headers: []MCPVariableView{}, Enabled: true,
+	}
+	for _, in := range p.Inputs {
+		value := strings.TrimSpace(values[in.Name])
+		if value != "" && !strings.HasPrefix(strings.ToLower(value), strings.ToLower(in.Prefix)) {
+			value = in.Prefix + value
+		}
+		v := MCPVariableView{Name: in.Name, Value: value, Secret: in.Secret}
+		if in.Kind == ports.MCPHeaderKind {
+			d.Headers = append(d.Headers, v)
+		} else {
+			d.Env = append(d.Env, v)
+		}
+	}
+	return d
 }

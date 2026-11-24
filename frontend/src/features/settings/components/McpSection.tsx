@@ -1,10 +1,12 @@
-import { Plus, Trash2, TriangleAlert, Wrench } from 'lucide-react'
+import { ChevronDown, Plus, Trash2, TriangleAlert, Wrench } from 'lucide-react'
 import { useState } from 'react'
 import { ErrorMessage } from '@/shared/errors'
+import { cn } from '@/shared/lib/cn'
 import { useTranslation } from '@/shared/i18n'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/shared/ui/collapsible'
 import {
   Dialog,
   DialogClose,
@@ -15,9 +17,19 @@ import {
   DialogTitle,
 } from '@/shared/ui/dialog'
 import { Switch } from '@/shared/ui/switch'
-import { addMCPServer, removeMCPServer, setMCPServerEnabled, type MCPServerView } from '../api/mcp'
+import {
+  addMCPPreset,
+  addMCPServer,
+  removeMCPServer,
+  setMCPServerEnabled,
+  type MCPServerDraft,
+  type MCPServerView,
+} from '../api/mcp'
+import { useMcpPresets } from '../model/useMcpPresets'
 import { useMcpServers } from '../model/useMcpServers'
+import { McpCatalog } from './McpCatalog'
 import { McpServerForm } from './McpServerForm'
+import { McpServerIcon } from './McpServerIcon'
 
 const STATES = ['disabled', 'starting', 'running', 'failed', 'crashed'] as const
 type State = (typeof STATES)[number]
@@ -34,6 +46,7 @@ function ServerCard({
   onRemove: () => void
 }) {
   const { t } = useTranslation()
+  const [unfolded, setUnfolded] = useState(false)
   const name = server.name === '' ? server.id : server.name
   const state = stateOf(server.state)
   const tools = server.tools ?? []
@@ -41,7 +54,10 @@ function ServerCard({
   return (
     <Card aria-label={name}>
       <CardHeader>
-        <CardTitle>{name}</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          <McpServerIcon id={server.id} fallback={false} />
+          {name}
+        </CardTitle>
         <Badge variant={state === 'running' ? 'default' : 'outline'}>{t(`settings.mcp.state.${state}`)}</Badge>
         <Switch
           className="ml-auto"
@@ -69,10 +85,15 @@ function ServerCard({
             <ErrorMessage error={server.error} />
           </p>
         )}
-        <div className="text-[12px] font-medium text-muted-foreground">{t('settings.mcp.tools')}</div>
         {tools.length === 0 ? (
           <p className="text-muted-foreground">{t('settings.mcp.noTools')}</p>
         ) : (
+          <Collapsible open={unfolded} onOpenChange={setUnfolded} className="flex flex-col gap-1">
+            <CollapsibleTrigger className="flex cursor-pointer items-center gap-1 self-start rounded-md text-[12px] font-medium text-muted-foreground hover:text-foreground">
+              {t('settings.mcp.toolsCount', { count: tools.length })}
+              <ChevronDown aria-hidden className={cn('size-3.5 transition-transform', unfolded && 'rotate-180')} />
+            </CollapsibleTrigger>
+            <CollapsibleContent>
           <ul className="flex flex-col gap-1">
             {tools.map((tool) => (
               <li key={tool.server} className="flex flex-col gap-0.5">
@@ -91,17 +112,26 @@ function ServerCard({
               </li>
             ))}
           </ul>
+            </CollapsibleContent>
+          </Collapsible>
         )}
       </CardContent>
     </Card>
   )
 }
 
-/** The MCP servers: status, tools, add, disable, remove. */
+/** The form being filled: empty, or started from a preset. */
+interface Adding {
+  initial?: MCPServerDraft
+  key: number
+}
+
+/** The MCP servers: status, tools, add (custom or from the catalog), disable, remove. */
 export function McpSection() {
   const { t } = useTranslation()
-  const { servers, failure, run } = useMcpServers()
-  const [adding, setAdding] = useState(false)
+  const { servers, failure, run, reload } = useMcpServers()
+  const presets = useMcpPresets(servers)
+  const [adding, setAdding] = useState<Adding | undefined>(undefined)
   const [removing, setRemoving] = useState<MCPServerView | undefined>(undefined)
   const removingName = removing === undefined ? '' : removing.name === '' ? removing.id : removing.name
 
@@ -124,30 +154,42 @@ export function McpSection() {
           }}
         />
       ))}
-      {adding ? (
+      {adding !== undefined ? (
         <McpServerForm
+          key={adding.key}
+          initial={adding.initial}
           onAdd={async (draft) => {
             const ok = await run(() => addMCPServer(draft))
             if (ok) {
-              setAdding(false)
+              setAdding(undefined)
             }
             return ok
           }}
           onCancel={() => {
-            setAdding(false)
+            setAdding(undefined)
           }}
         />
       ) : (
         <Button
           className="self-start"
           onClick={() => {
-            setAdding(true)
+            setAdding({ key: Date.now() })
           }}
         >
           <Plus aria-hidden className="size-4" />
           {t('settings.mcp.add')}
         </Button>
       )}
+      <McpCatalog
+        presets={presets}
+        onAdd={async (id, values) => {
+          await addMCPPreset(id, values)
+          reload()
+        }}
+        onCustom={(initial) => {
+          setAdding({ initial, key: Date.now() })
+        }}
+      />
       <Dialog
         open={removing !== undefined}
         onOpenChange={(open) => {

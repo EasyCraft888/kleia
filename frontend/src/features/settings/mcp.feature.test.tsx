@@ -19,6 +19,7 @@ const backend = vi.hoisted(() => {
     state,
     mcp: {
       List: () => Promise.resolve(state.servers),
+      Presets: () => Promise.resolve([]),
       Add: record('add'),
       SetEnabled: record('setEnabled'),
       Remove: record('remove'),
@@ -111,10 +112,28 @@ describeFeature(feature, ({ Background, Scenario }) => {
 
   Scenario('the servers are listed with their status, their error and their tools', ({ When, Then, And }) => {
     When('I open the section {string}', openSection)
-    Then('the server {string} shows {string} and the tool {string}', async (_ctx, name: string, state: string, tool: string) => {
-      const c = await waitFor(() => card(name))
-      expect(within(c).getByText(state)).toBeVisible()
-      expect(within(c).getByText(tool)).toBeVisible()
+    Then(
+      'the server {string} shows {string} and its tools folded under {string}',
+      async (_ctx, name: string, state: string, button: string) => {
+        const c = await waitFor(() => card(name))
+        expect(within(c).getByText(state)).toBeVisible()
+        expect(within(c).getByRole('button', { name: button })).toHaveAttribute('aria-expanded', 'false')
+        expect(within(c).queryByText('github.search_issues')).toBeNull()
+      },
+    )
+    When('I unfold {string} of {string}', async (_ctx, button: string, name: string) => {
+      await userEvent.click(within(card(name)).getByRole('button', { name: button }))
+    })
+    Then('the server {string} shows the tool {string}', (_ctx, name: string, tool: string) => {
+      expect(within(card(name)).getByText(tool)).toBeVisible()
+    })
+    When('I fold {string} of {string}', async (_ctx, button: string, name: string) => {
+      await userEvent.click(within(card(name)).getByRole('button', { name: button }))
+    })
+    Then('the server {string} hides the tool {string}', async (_ctx, name: string, tool: string) => {
+      await waitFor(() => {
+        expect(within(card(name)).queryByText(tool)).toBeNull()
+      })
     })
     And('the server {string} shows {string} and {string}', (_ctx, name: string, state: string, error: string) => {
       expect(within(card(name)).getByText(state)).toBeVisible()

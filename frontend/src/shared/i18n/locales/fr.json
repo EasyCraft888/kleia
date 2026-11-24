@@ -101,7 +101,8 @@
       "invalid_server": "Le serveur est invalide : vérifiez le champ {{field}}.",
       "duplicate_server": "Un serveur a déjà l’identifiant « {{id}} ».",
       "unknown_server": "Le serveur « {{id}} » n’existe plus.",
-      "missing_secret": "Le secret « {{name}} » n’a pas de valeur."
+      "missing_secret": "Le secret « {{name}} » n’a pas de valeur.",
+      "unknown_preset": "Le catalogue n’a pas de serveur « {{id}} »."
     },
     "attachment": {
       "too_large": "« {{name}} » est trop volumineux pour être joint (limite : {{limit}} par fichier).",
@@ -693,7 +694,7 @@
       "removeDescription": "Ses outils ne sont plus proposés à l’assistant et ses secrets sont effacés du trousseau.",
       "confirmRemove": "Supprimer",
       "remote": "Serveur distant : les arguments de chaque appel et les données qu’ils contiennent quittent votre ordinateur.",
-      "tools": "Outils",
+      "toolsCount": "Outils ({{count}})",
       "noTools": "Aucun outil",
       "state": {
         "disabled": "Désactivé",
@@ -701,6 +702,65 @@
         "running": "En marche",
         "failed": "En échec",
         "crashed": "Arrêté"
+      },
+      "catalog": {
+        "title": "Serveurs suggérés",
+        "description": "Des serveurs connus, prêts à ajouter. Kleia lance la version exacte avec laquelle il a été testé.",
+        "add": "Ajouter {{name}}",
+        "added": "Ajouté",
+        "remote": "Distant",
+        "runtimeMissing": {
+          "npx": "Nécessite Node.js : « npx » est introuvable.",
+          "uvx": "Nécessite uv : « uvx » est introuvable."
+        },
+        "dialogTitle": "Ajouter {{name}}",
+        "noInput": "Ce serveur ne demande aucun compte : il est ajouté tel quel.",
+        "confirm": "Ajouter le serveur",
+        "custom": "Configuration personnalisée",
+        "presets": {
+          "notion": {
+            "description": "Cherche, lit et modifie les pages et bases de votre espace Notion.",
+            "input": {
+              "NOTION_TOKEN": "Jeton d’intégration (Notion → Paramètres → Intégrations)"
+            }
+          },
+          "github": {
+            "description": "Issues, pull requests et dépôts de votre compte GitHub.",
+            "input": {
+              "Authorization": "Jeton d’accès personnel"
+            }
+          },
+          "linear": {
+            "description": "Tickets, projets et cycles de votre espace Linear.",
+            "input": {
+              "Authorization": "Clé d’API (Linear → Paramètres → Sécurité et accès)"
+            }
+          },
+          "hubspot": {
+            "description": "Contacts, entreprises et transactions de votre CRM HubSpot.",
+            "input": {
+              "PRIVATE_APP_ACCESS_TOKEN": "Jeton d’accès d’application privée"
+            }
+          },
+          "airtable": {
+            "description": "Lit et modifie les enregistrements de vos bases Airtable.",
+            "input": {
+              "AIRTABLE_API_KEY": "Jeton d’accès personnel"
+            }
+          },
+          "stripe": {
+            "description": "Clients, paiements et factures de votre compte Stripe.",
+            "input": {
+              "Authorization": "Clé d’API restreinte"
+            }
+          },
+          "playwright": {
+            "description": "Permet à l’assistant de piloter un navigateur : ouvrir des pages, cliquer, remplir des formulaires."
+          },
+          "time": {
+            "description": "Heure actuelle et conversions entre fuseaux horaires."
+          }
+        }
       }
     },
     "knowledge": {

@@ -133,3 +133,58 @@ func TestMCPWithoutKeychain(t *testing.T) {
 		t.Errorf("error %v", err)
 	}
 }
+
+func noRuntime(string) (string, error) { return "", os.ErrNotExist }
+
+func TestMCPPresets(t *testing.T) {
+	store := yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml"))
+	if _, err := store.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	secrets := memSecrets{}
+	svc := wails.NewMCPService(store, secrets, &fakeMCPManager{}, wails.WithLookPath(func(name string) (string, error) {
+		if name == "npx" {
+			return "/usr/local/bin/npx", nil
+		}
+		return noRuntime(name)
+	}))
+	ctx := context.Background()
+	if err := svc.AddPreset(ctx, "github", map[string]string{"Authorization": " ghp_1 "}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.AddPreset(ctx, "linear", map[string]string{"Authorization": "bearer lin_1"}); err != nil {
+		t.Fatal(err)
+	}
+	if secrets["mcp/github/header/authorization"] != "Bearer ghp_1" || secrets["mcp/linear/header/authorization"] != "bearer lin_1" {
+		t.Errorf("keychain %v", secrets)
+	}
+	got := map[string]wails.MCPPresetView{}
+	for _, p := range svc.Presets() {
+		got[p.ID] = p
+	}
+	if !got["github"].Added || got["notion"].Added || !got["github"].Remote || got["github"].RuntimeMissing {
+		t.Errorf("github %+v, notion %+v", got["github"], got["notion"])
+	}
+	if got["notion"].RuntimeMissing || !got["time"].RuntimeMissing || got["time"].Runtime != "uvx" {
+		t.Errorf("runtimes: notion %+v, time %+v", got["notion"], got["time"])
+	}
+	notion := got["notion"]
+	if len(notion.Inputs) != 1 || notion.Inputs[0] != (wails.MCPPresetInputView{Kind: "env", Name: "NOTION_TOKEN", Secret: true}) {
+		t.Errorf("inputs %+v", notion.Inputs)
+	}
+	if notion.Draft.Command != "npx" || len(notion.Draft.Env) != 1 || notion.Draft.Env[0].Value != "" || !notion.Draft.Enabled {
+		t.Errorf("draft %+v", notion.Draft)
+	}
+	if code(svc.AddPreset(ctx, "notion", nil)) != errcode.MCPMissingSecret {
+		t.Error("a preset without its token is refused")
+	}
+	if code(svc.AddPreset(ctx, "github", map[string]string{"Authorization": "x"})) != errcode.MCPDuplicateServer {
+		t.Error("a preset added twice is refused")
+	}
+	if code(svc.AddPreset(ctx, "nope", nil)) != errcode.MCPUnknownPreset {
+		t.Error("an unknown preset is refused")
+	}
+	if err := svc.AddPreset(ctx, "playwright", nil); err != nil {
+		t.Errorf("a preset without input: %v", err)
+	}
+}

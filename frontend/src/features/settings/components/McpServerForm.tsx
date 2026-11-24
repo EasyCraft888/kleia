@@ -21,6 +21,8 @@ interface Row {
 export interface McpServerFormProps {
   onAdd: (draft: MCPServerDraft) => Promise<boolean>
   onCancel: () => void
+  /** A server to start from (a preset of the catalog). */
+  initial?: MCPServerDraft | undefined
 }
 
 /** Rows of environment variables or headers; a secret value is typed masked. */
@@ -102,21 +104,26 @@ function Variables({
   )
 }
 
+type Variable = Pick<Row, 'name' | 'value' | 'secret'>
+
+const toRows = (vars: readonly Variable[] | null | undefined): Row[] =>
+  (vars ?? []).map((v, i) => ({ key: -1 - i, name: v.name, value: v.value, secret: v.secret }))
+
 const toVariables = (rows: readonly Row[]) =>
   rows.filter((r) => r.name.trim() !== '').map((r) => ({ name: r.name.trim(), value: r.value, secret: r.secret }))
 
 /** Form to add an MCP server: a local program or a remote server. */
-export function McpServerForm({ onAdd, onCancel }: McpServerFormProps) {
+export function McpServerForm({ onAdd, onCancel, initial }: McpServerFormProps) {
   const { t } = useTranslation()
   const ids = useId()
-  const [id, setId] = useState('')
-  const [name, setName] = useState('')
-  const [transport, setTransport] = useState<Transport>('stdio')
-  const [command, setCommand] = useState('')
-  const [args, setArgs] = useState('')
-  const [url, setUrl] = useState('')
-  const [env, setEnv] = useState<Row[]>([])
-  const [headers, setHeaders] = useState<Row[]>([])
+  const [id, setId] = useState(initial?.id ?? '')
+  const [name, setName] = useState(initial?.name ?? '')
+  const [transport, setTransport] = useState<Transport>(initial?.transport === 'http' ? 'http' : 'stdio')
+  const [command, setCommand] = useState(initial?.command ?? '')
+  const [args, setArgs] = useState((initial?.args ?? []).join('\n'))
+  const [url, setUrl] = useState(initial?.url ?? '')
+  const [env, setEnv] = useState<Row[]>(() => toRows(initial?.env))
+  const [headers, setHeaders] = useState<Row[]>(() => toRows(initial?.headers))
   const stdio = transport === 'stdio'
 
   const field = (key: string, label: string, input: ReactNode, hint?: string) => (
