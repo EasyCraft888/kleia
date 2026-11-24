@@ -330,6 +330,95 @@ func TestJobLifecycle(t *testing.T) {
 	}
 }
 
+// Release puts a running job back in the queue at its new not_before, in
+// nanoseconds; a job that is not running is ErrJobState, and the released
+// job keeps its schedule's single pending slot.
+func TestJobRelease(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openSchedules(t)
+	putSchedule(t, s, ports.Schedule{ID: "a", Kind: ports.ScheduleAgentTurn, Conversation: "conv-1",
+		Text: "a", NextDue: scheduleT0, Cron: "* * * * *"})
+	if err := s.Dispatch(ctx, "a", scheduleT0, scheduleT0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Release(ctx, 1, scheduleT0); !errors.Is(err, ports.ErrJobState) {
+		t.Errorf("release of a queued job: %v", err)
+	}
+	j, ok, err := s.Claim(ctx, scheduleT0)
+	if err != nil || !ok {
+		t.Fatalf("claim %+v %v %v", j, ok, err)
+	}
+	later := scheduleT0.Add(time.Minute + 123*time.Nanosecond)
+	if err := s.Release(ctx, j.ID, later); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Release(ctx, j.ID, later); !errors.Is(err, ports.ErrJobState) {
+		t.Errorf("second release: %v", err)
+	}
+	if err := s.Dispatch(ctx, "a", scheduleT0.Add(time.Minute), scheduleT0.Add(2*time.Minute)); !errors.Is(err, ports.ErrJobPending) {
+		t.Errorf("dispatch while released job queued: %v", err)
+	}
+	if _, ok, _ := s.Claim(ctx, later.Add(-time.Nanosecond)); ok {
+		t.Error("claimed before the new not_before")
+	}
+	again, ok, err := s.Claim(ctx, later)
+	if err != nil || !ok || again.ID != j.ID || !again.NotBefore.Equal(later) {
+		t.Fatalf("claim after release %+v %v %v, want job %d not before %v", again, ok, err, j.ID, later)
+	}
+	if err := s.Release(ctx, 99, later); !errors.Is(err, ports.ErrJobState) {
+		t.Errorf("release of an unknown job: %v", err)
+	}
+}
+
+// CancelByConversation cancels every agent_turn of a conversation, and only
+// those; a conversation with none is not an error.
+func TestCancelByConversation(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openSchedules(t)
+	for _, sc := range []ports.Schedule{
+		{ID: "a1", Kind: ports.ScheduleAgentTurn, Conversation: "conv-1", Text: "a1", NextDue: scheduleT0, Cron: "* * * * *"},
+		{ID: "a2", Kind: ports.ScheduleAgentTurn, Conversation: "conv-1", Text: "a2", NextDue: scheduleT0, Phase: ports.ScheduleMissed},
+		{ID: "b", Kind: ports.ScheduleAgentTurn, Conversation: "conv-2", Text: "b", NextDue: scheduleT0, Cron: "* * * * *"},
+		{ID: "r", Kind: ports.ScheduleReminder, Text: "r", NextDue: scheduleT0},
+	} {
+		putSchedule(t, s, sc)
+	}
+	// a1 and b each have a queued job.
+	for _, id := range []ports.ScheduleID{"a1", "b"} {
+		if err := s.Dispatch(ctx, id, scheduleT0, scheduleT0.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.CancelByConversation(ctx, "conv-1"); err != nil {
+		t.Fatal(err)
+	}
+	// a1's queued job is failed with its schedule; b's stays queued.
+	if j, ok, err := s.Claim(ctx, scheduleT0); err != nil || !ok || j.Schedule != "b" {
+		t.Errorf("claim %+v %v %v, want b's job", j, ok, err)
+	}
+	if _, ok, err := s.Claim(ctx, scheduleT0); err != nil || ok {
+		t.Errorf("a job of a cancelled schedule is still queued: %v %v", ok, err)
+	}
+	list, err := s.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var left []ports.ScheduleID
+	for _, sc := range list {
+		left = append(left, sc.ID)
+	}
+	slices.Sort(left)
+	if want := []ports.ScheduleID{"b", "r"}; !slices.Equal(left, want) {
+		t.Errorf("left %v, want %v", left, want)
+	}
+	if err := s.CancelByConversation(ctx, "conv-1"); err != nil {
+		t.Errorf("again: %v", err)
+	}
+	if err := s.CancelByConversation(ctx, "none"); err != nil {
+		t.Errorf("no schedule: %v", err)
+	}
+}
+
 // A Dispatch while another connection holds the write lock waits for it
 // instead of failing: its transaction takes the lock at BEGIN, before its
 // read, so the busy timeout applies.

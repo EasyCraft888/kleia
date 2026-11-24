@@ -197,7 +197,8 @@ func (s *Service) claim(ctx context.Context) {
 		default:
 			return // four in flight: a finishing job wakes the worker
 		}
-		job, ok, err := s.d.Jobs.Claim(ctx, s.d.Clock.Now())
+		now := s.d.Clock.Now()
+		job, ok, err := s.d.Jobs.Claim(ctx, now)
 		if err != nil || !ok {
 			<-s.slots
 			if err != nil && ctx.Err() == nil {
@@ -206,19 +207,24 @@ func (s *Service) claim(ctx context.Context) {
 			return
 		}
 		s.wg.Add(1)
-		go s.run(ctx, job)
+		go s.run(ctx, job, now)
 	}
 }
 
-// run delivers one job. Its step runs to the end on a context that the
-// shutdown does not cancel: Stop waits for it.
-func (s *Service) run(ctx context.Context, job ports.Job) {
+// run delivers one job, claimed at now. Its step runs to the end on a
+// context that the shutdown does not cancel: Stop waits for it. The
+// watcher of an accepted turn starts once the slot is free, untracked.
+func (s *Service) run(ctx context.Context, job ports.Job, now time.Time) {
 	defer s.wg.Done()
+	ctx = context.WithoutCancel(ctx)
+	var done <-chan error
 	defer func() {
 		<-s.slots
 		poke(s.wakeWorker)
+		if done != nil {
+			go s.watch(ctx, job, done)
+		}
 	}()
-	ctx = context.WithoutCancel(ctx)
 	switch job.Kind {
 	case ports.ScheduleReminder:
 		err := s.d.Notifier.Notify(ctx, ports.Notification{
@@ -235,9 +241,7 @@ func (s *Service) run(ctx context.Context, job ports.Job) {
 			slog.Warn("schedules: succeed job", "job", int64(job.ID), "err", err)
 		}
 	default:
-		// Scheduled turns are wired by E22-4; until then the job fails.
-		slog.Warn("schedules: job failed", "job", int64(job.ID), "code", "schedule.runner_unavailable")
-		s.fail(ctx, job)
+		done = s.startTurn(ctx, job, now)
 	}
 }
 
@@ -255,8 +259,13 @@ func (s *Service) notifyFailed(ctx context.Context, job ports.Job) {
 	if job.Kind == ports.ScheduleAgentTurn && job.Conversation != "" {
 		target = ports.NotificationTarget{Conversation: job.Conversation}
 	}
+	s.notifyTo(ctx, ports.NotifyScheduleFailed, job, target)
+}
+
+// notifyTo sends a notification that names the job's schedule, no text.
+func (s *Service) notifyTo(ctx context.Context, code string, job ports.Job, target ports.NotificationTarget) {
 	s.notify(ctx, ports.Notification{
-		Source: Source, Code: ports.NotifyScheduleFailed,
+		Source: Source, Code: code,
 		Params: map[string]string{"schedule": string(job.Schedule)}, Target: target,
 	})
 }

@@ -557,6 +557,10 @@
         "failed": {
           "title": "Schedule failed",
           "body": "A scheduled job could not be carried out."
+        },
+        "finished": {
+          "title": "Scheduled task finished",
+          "body": "A scheduled task has finished in its conversation."
         }
       }
     },

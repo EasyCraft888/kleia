@@ -66,6 +66,9 @@ type Deps struct {
 	// (history.IsIncognito in cmd/assistant): an agent_turn is refused on
 	// one (D17). Nil: no conversation is incognito.
 	IsIncognito func(ports.ConversationID) bool
+	// Runner starts the turn of an agent job (session.Manager in
+	// cmd/assistant). Nil: every agent job fails, schedule.runner_unavailable.
+	Runner Runner
 }
 
 // Draft is a schedule to create: a one-shot time (At) or a cron, not both.
@@ -215,6 +218,17 @@ func (s *Service) cronNext(expr string, from time.Time) (time.Time, error) {
 func (s *Service) Cancel(ctx context.Context, id ports.ScheduleID) error {
 	if err := s.d.Schedules.Cancel(ctx, id); err != nil {
 		return fmt.Errorf("schedule: cancel: %w", err)
+	}
+	s.d.Changed()
+	poke(s.wakeCron)
+	return nil
+}
+
+// CancelByConversation cancels every agent schedule of a deleted
+// conversation (D19); a conversation with none is not an error.
+func (s *Service) CancelByConversation(ctx context.Context, id ports.ConversationID) error {
+	if err := s.d.Schedules.CancelByConversation(ctx, id); err != nil {
+		return fmt.Errorf("schedule: cancel by conversation: %w", err)
 	}
 	s.d.Changed()
 	poke(s.wakeCron)

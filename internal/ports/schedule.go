@@ -117,6 +117,10 @@ type ScheduleStore interface {
 	// ErrScheduleState when the schedule is pending or cancelled,
 	// ErrScheduleNotFound when unknown.
 	Dismiss(ctx context.Context, id ScheduleID, next time.Time) error
+	// CancelByConversation cancels every agent_turn schedule of a
+	// conversation, once it is deleted, and fails their queued jobs, as
+	// Cancel does; none is not an error.
+	CancelByConversation(ctx context.Context, conv ConversationID) error
 }
 
 // JobStore keeps the jobs.
@@ -128,6 +132,9 @@ type JobStore interface {
 	Succeed(ctx context.Context, id JobID) error
 	// Fail ends a running job as failed; otherwise ErrJobState.
 	Fail(ctx context.Context, id JobID) error
+	// Release puts a running job back to queued, not claimed before
+	// notBefore (its conversation was busy); otherwise ErrJobState.
+	Release(ctx context.Context, id JobID, notBefore time.Time) error
 	// FailRunning fails every running job, at startup, and returns them:
 	// a running job is never claimed again.
 	FailRunning(ctx context.Context) ([]Job, error)

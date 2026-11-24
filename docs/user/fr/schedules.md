@@ -75,6 +75,21 @@ manquées. Depuis le panneau :
 - **Écarter** le met de côté : un rappel unique est supprimé, un rappel
   répété attend sa prochaine heure.
 
+## Quand une tâche planifiée s'exécute
+
+À son heure, une tâche planifiée envoie son texte dans sa conversation comme
+si vous l'aviez tapé : le même modèle, les mêmes outils, les mêmes
+confirmations. Une action qui demande votre accord vous le demande dans la
+fenêtre habituelle ; si vous quittez Kleia pendant qu'elle attend, la
+fenêtre disparaît et l'action n'est pas rejouée. Si la conversation est
+occupée par une autre réponse, la tâche attend une minute de plus ;
+annuler sa planification entre-temps l'arrête, mais une tâche déjà en cours
+n'est pas arrêtée par une annulation. Quand la
+réponse se termine, Kleia vous signale que la tâche est terminée, ou qu'elle
+a échoué ; un clic sur la notification ouvre la conversation. Arrêter
+vous-même la réponse ne signale rien. Supprimer une conversation annule ses
+tâches planifiées.
+
 ## Notifications
 
 Les rappels sont des notifications de la source **Planifications**. Dans les

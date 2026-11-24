@@ -180,3 +180,29 @@ func TestDeleteConversation(t *testing.T) {
 		t.Errorf("blob failure: %v", err)
 	}
 }
+
+// The delete hook hears of a conversation once it is gone, before its
+// blobs, on a context the caller's cancel does not reach; not of one the
+// store failed to delete.
+func TestDeleteConversationHook(t *testing.T) {
+	blobs := &memBlobs{blobs: map[string][]byte{"a": nil}}
+	var heard []ports.ConversationID
+	var blobsLeft int
+	var hookErr error
+	hook := attachment.WithOnConversationDeleted(func(ctx context.Context, id ports.ConversationID) {
+		heard = append(heard, id)
+		blobsLeft, hookErr = len(blobs.blobs), ctx.Err()
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	k := attachment.NewKeeper(convs{orphans: []string{"a"}}, blobs, nil, hook)
+	cancel()
+	_ = k.DeleteConversation(ctx, "c")
+	if len(heard) != 1 || heard[0] != "c" || blobsLeft != 1 || hookErr != nil {
+		t.Errorf("heard %v, blobs left %d, ctx %v; want c before its blob, not cancelled", heard, blobsLeft, hookErr)
+	}
+	heard = nil
+	_ = attachment.NewKeeper(convs{err: ports.ErrConversationNotFound}, blobs, nil, hook).DeleteConversation(context.Background(), "x")
+	if len(heard) != 0 {
+		t.Errorf("heard %v for a conversation not deleted", heard)
+	}
+}

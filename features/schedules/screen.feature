@@ -130,7 +130,7 @@ Feature: The schedules screen
     And the schedule "Stretch" has exactly one job, queued
     And the schedule "Stretch" is missed
 
-  Scenario: running a missed agent task inserts one job, which fails while scheduled turns are not wired
+  Scenario: running a missed agent task inserts one job, which a service built without a runner fails
     Given the conversation "conv-1" scheduled the agent task "Summarise my inbox" at 09:01
     And Kleia stays closed until 09:10
     And Kleia starts

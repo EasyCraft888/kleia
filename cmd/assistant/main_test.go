@@ -9,9 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
 	"github.com/easycraft/kleia/internal/domain/policy"
+	"github.com/easycraft/kleia/internal/domain/schedule"
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/mailapp"
@@ -324,3 +326,39 @@ func TestCronNext(t *testing.T) {
 		}
 	}
 }
+
+// The schedules of the composition root: the late-bound runner forwards to
+// the session manager's Start, and the Keeper's hook cancels the agent
+// schedules of a deleted conversation.
+func TestSchedulesWiring(t *testing.T) {
+	ctx := context.Background()
+	var gotText string
+	runner := startFunc(func(_ context.Context, _ ports.ConversationID, text string, _ ...ports.AttachmentRef) (<-chan error, error) {
+		gotText = text
+		return nil, errors.New("refused")
+	})
+	if _, err := runner.Start(ctx, "conv-1", "hello"); err == nil || gotText != "hello" {
+		t.Errorf("runner: %v, text %q", err, gotText)
+	}
+	dirs := appdirs.In(t.TempDir())
+	store, svc, err := newSchedules(ctx, dirs, notifierFunc(func(context.Context, ports.Notification) error { return nil }),
+		func() {}, nil, runner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Create(ctx, schedule.Draft{
+		Kind: ports.ScheduleAgentTurn, Conversation: "conv-1", Text: "x", At: time.Now().Add(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cancelSchedulesOf(svc)(ctx, "conv-1")
+	if list, err := svc.List(ctx); err != nil || len(list) != 0 {
+		t.Errorf("schedules left %+v, %v", list, err)
+	}
+	_ = store.Close()
+	cancelSchedulesOf(svc)(ctx, "conv-1") // a closed store: logged, not raised
+}
+
+type notifierFunc func(context.Context, ports.Notification) error
+
+func (f notifierFunc) Notify(ctx context.Context, n ports.Notification) error { return f(ctx, n) }

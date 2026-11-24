@@ -114,6 +114,28 @@ func (s *Schedules) Cancel(ctx context.Context, id ports.ScheduleID) error {
 	return nil
 }
 
+// CancelByConversation implements ports.ScheduleStore: the schedules and
+// their queued jobs, in one transaction.
+func (s *Schedules) CancelByConversation(ctx context.Context, conv ports.ConversationID) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("sqlite: cancel schedules of a conversation: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `UPDATE jobs SET state = 'failed' WHERE state = 'queued' AND schedule IN
+(SELECT id FROM schedules WHERE kind = 'agent_turn' AND conversation = ?)`, string(conv)); err != nil {
+		return fmt.Errorf("sqlite: cancel queued jobs of a conversation: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE schedules SET cancelled = 1
+WHERE kind = 'agent_turn' AND conversation = ? AND cancelled = 0`, string(conv)); err != nil {
+		return fmt.Errorf("sqlite: cancel schedules of a conversation: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("sqlite: cancel schedules of a conversation: %w", err)
+	}
+	return nil
+}
+
 // Due implements ports.ScheduleStore.
 func (s *Schedules) Due(ctx context.Context) ([]ports.Schedule, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, conversation, text, cron, next_due, phase, cancelled
@@ -299,6 +321,16 @@ func (s *Schedules) end(ctx context.Context, id ports.JobID, state ports.JobStat
 		string(state), int64(id))
 	if err != nil {
 		return fmt.Errorf("sqlite: end job: %w", err)
+	}
+	return oneRow(res, ports.ErrJobState)
+}
+
+// Release implements ports.JobStore.
+func (s *Schedules) Release(ctx context.Context, id ports.JobID, notBefore time.Time) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE jobs SET state = 'queued', not_before = ? WHERE id = ? AND state = 'running'`,
+		nanos(notBefore), int64(id))
+	if err != nil {
+		return fmt.Errorf("sqlite: release job: %w", err)
 	}
 	return oneRow(res, ports.ErrJobState)
 }

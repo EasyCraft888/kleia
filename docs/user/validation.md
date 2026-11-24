@@ -71,6 +71,10 @@ When an action waits for you, a dialog opens over the window:
   in this conversation. In a conversation with external content, only "Once"
   is available, and some actions (sending an email) are always "Once".
 
+A permission granted for this session also applies to scheduled tasks in
+that conversation, until you quit Kleia. Creating a schedule always asks,
+every time (see [Schedules](schedules.md)).
+
 Click the precise action button (for example "Approve and send") or press
 ⌘↵ to approve. "Refuse", the cross or Esc refuse; the optional note tells the
 model why. If several actions wait, the dialog shows them one after the

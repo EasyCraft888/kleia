@@ -192,8 +192,17 @@ func run() error {
 	// built below; the schedules and the tracker read it lazily.
 	var convs *history.History
 	isIncognito := func(id ports.ConversationID) bool { return convs != nil && convs.IsIncognito(id) }
+	// The worker runs an agent job as a user turn of the session manager,
+	// built below too; the loops start once it is.
+	var sessions *session.Manager
+	runner := startFunc(func(ctx context.Context, id ports.ConversationID, text string, refs ...ports.AttachmentRef) (<-chan error, error) {
+		if sessions == nil {
+			return nil, errors.New("sessions not built")
+		}
+		return sessions.Start(ctx, id, text, refs...)
+	})
 	scheduleStore, scheduleSvc, err := newSchedules(ctx, dirs, feed,
-		func() { desktop.Emit(wails.SchedulesChangedEvent) }, isIncognito)
+		func() { desktop.Emit(wails.SchedulesChangedEvent) }, isIncognito, runner)
 	if err != nil {
 		return err
 	}
@@ -234,7 +243,9 @@ func run() error {
 
 	attachments = attachment.NewKeeper(convs, blobs, func() ports.AttachmentLimits { return config.Current().Attachments },
 		attachment.WithOnDelete(copies.Forget), attachment.WithImageConverter(imageconv.New()),
-		attachment.WithTextExtractor(extractor))
+		attachment.WithTextExtractor(extractor),
+		// A deleted conversation takes its agent schedules with it (E22-4).
+		attachment.WithOnConversationDeleted(cancelSchedulesOf(scheduleSvc)))
 	if err := attachments.Sweep(ctx, time.Now(), attachment.SweepGrace); err != nil {
 		log.Printf("attachments sweep: %v", err)
 	}
@@ -363,7 +374,7 @@ func run() error {
 		semantic.settingsSaved(s)
 	}
 	models := catalog.New(config.Current, secrets)
-	sessions, err := session.New(session.Deps{
+	sessions, err = session.New(session.Deps{
 		Store:  convs,
 		Models: models,
 		Usage:  tracker,

@@ -1,6 +1,6 @@
 # 0043 – Schedules: a schedule table, a job table, a cron loop and a worker
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-24
 
 ## Context
@@ -45,9 +45,10 @@ epic.
   is left alone; neither loop cancels a running turn.
 - Its transactions begin `IMMEDIATE` (`_txlock=immediate`): `Dispatch`
   (and `Dismiss`, E22-2) read, then write, while the worker writes on
-  another connection of the pool. A deferred transaction that turns from a read into a write gets
-  `SQLITE_BUSY` at once instead of waiting on `busy_timeout`; an immediate
-  one takes the write lock at `BEGIN` and waits (E22-1).
+  another connection of the pool. A deferred transaction that turns from a
+  read into a write gets `SQLITE_BUSY` at once instead of waiting on
+  `busy_timeout`; an immediate one takes the write lock at `BEGIN` and
+  waits (E22-1).
 
 ### Cron (D2)
 
@@ -116,10 +117,15 @@ A fired reminder stays on the screen, with its text, until dismissed.
   the job (E22-4): an ordinary turn, through policy, confirmation,
   contamination and journal. No `registry.Execute` and no
   `Contaminated: false` on either loop. The job is `succeeded` when `Start`
-  accepts. Until E22-4 wires the runner, the worker fails that kind.
+  accepts. The runner is `schedule.Runner`, exactly the signature of
+  `Manager.Start`; the text is sent with no attachment, no skill and no
+  context value, as a `RoleUser`/`OriginUser` message, as if typed. A
+  service built without a runner fails that kind
+  (`schedule.runner_unavailable`).
 - Outcomes (D10): `agent.busy` puts the job back to `queued` with
-  `not_before = now + 1 min` (Start was not called); `model.not_configured`,
-  a deleted conversation or any other error fails it. The code is logged,
+  `not_before = now + 1 min` (`JobStore.Release`, now being the claim's
+  clock; Start was not called); `model.not_configured`, a deleted
+  conversation or any other error fails it. The code is logged,
   never the text.
 - `schedule.failed` (D11) is sent for every job the worker fails, with
   `Params{schedule: id}`; its click opens the conversation of an agent job,
@@ -130,6 +136,20 @@ A fired reminder stays on the screen, with its text, until dismissed.
   failed.
 - The notification source of all of them is `schedules`, mutable like any
   source: muting it silences reminders.
+
+### A deleted conversation (D19)
+
+- `attachment.Keeper.DeleteConversation` is the only path that deletes a
+  conversation. Its functional option `WithOnConversationDeleted` is called
+  once the conversation is gone and before its blobs are, on a context
+  detached with `WithoutCancel`; it returns nothing and never calls back
+  into the Keeper. `cmd/assistant` wires it to
+  `schedule.Service.CancelByConversation`, which cancels every agent
+  schedule of that conversation (`ScheduleStore.CancelByConversation`,
+  which fails their `queued` jobs as `Cancel` does),
+  best effort: a failure logs its code, and a job of that conversation then
+  fails with `schedule.failed` towards the schedules screen (D11). No
+  domain package imports the other.
 
 ### Restart and shutdown (D5, D9)
 
@@ -151,6 +171,10 @@ A fired reminder stays on the screen, with its text, until dismissed.
 - A "for this session" grant given on a clean conversation also covers a
   scheduled turn on that conversation until the app quits. There is no
   `Unattended` flag.
+- A scheduled turn may start while Kleia is locked (ADR 0042): background
+  work continues, the turn's stream is dropped by `AgentSink` while locked,
+  a confirmation it raises waits for the unlock, and the session grants
+  (D20) apply as for any turn.
 - Ended jobs, succeeded or failed, are kept. This epic purges nothing.
 
 ## Consequences

@@ -74,7 +74,7 @@ Feature: Schedules fire through one job each
       | 61 25 * * *               |
       | every monday at nine      |
 
-  Scenario: an agent job fails while scheduled turns are not wired yet
+  Scenario: a service built without a runner fails an agent job
     Given the conversation "conv-1" scheduled the agent task "Summarise my inbox" at 09:01
     And Kleia is running
     When the clock reaches 09:01

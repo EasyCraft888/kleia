@@ -45,6 +45,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0039](0039-dictation.md) | Dictation: captured by the webview, transcribed locally, nothing kept | Proposed |
 | [0040](0040-user-guide-language-and-layout.md) | User guide: English source, French translation | Accepted (amends 0006 in part) |
 | [0042](0042-local-unlock.md) | Local unlock: one owner, a passphrase chosen once, an optional second factor | Accepted |
-| [0043](0043-schedules.md) | Schedules: a schedule table, a job table, a cron loop and a worker | Proposed |
+| [0043](0043-schedules.md) | Schedules: a schedule table, a job table, a cron loop and a worker | Accepted |
 
 To add a decision, copy an existing record with the next number.

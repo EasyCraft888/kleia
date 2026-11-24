@@ -368,7 +368,11 @@ ends it once the message is saved (the registrations are spent) or refused
 through `ConversationStore.Delete`, which returns, in the same transaction,
 the attachment ids no remaining message references, and deletes those
 blobs but the held ones: a blob registered for, or being saved in, another
-message is never removed. `Discard`, at quit, deletes the blobs registered
+message is never removed. Once the conversation is gone and before its
+blobs are, the option `WithOnConversationDeleted` is told its id, on a
+context the caller cannot cancel: `cmd/assistant` cancels the agent
+schedules of that conversation there (ADR 0043, E22-4); the hook reports
+nothing and never calls the Keeper. `Discard`, at quit, deletes the blobs registered
 and never sent that no message references
 (`ConversationStore.AttachmentIDs`). `Sweep`, at startup, deletes the
 stored blobs (`AttachmentStore.List`, with their stored time) that no

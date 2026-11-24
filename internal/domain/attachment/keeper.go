@@ -31,6 +31,8 @@ type Keeper struct {
 
 	// onDelete is told each blob deleted (the copies of the interface).
 	onDelete func(id string)
+	// onConvDeleted is told each conversation deleted (its schedules).
+	onConvDeleted func(ctx context.Context, id ports.ConversationID)
 	// converter turns HEIC photos into JPEG; nil: none.
 	converter ports.ImageConverter
 	// extractor reads the text of documents (PDF); nil: none.
@@ -51,6 +53,15 @@ type KeeperOption func(*Keeper)
 // with it. fn must not call the Keeper.
 func WithOnDelete(fn func(id string)) KeeperOption {
 	return func(k *Keeper) { k.onDelete = fn }
+}
+
+// WithOnConversationDeleted calls fn with the id of each conversation the
+// Keeper deletes, once it is gone and before its blobs are: the schedules
+// of that conversation are cancelled (E22-4). fn runs under the Keeper's
+// lock, on a context the caller cannot cancel; it reports nothing and must
+// not call the Keeper.
+func WithOnConversationDeleted(fn func(ctx context.Context, id ports.ConversationID)) KeeperOption {
+	return func(k *Keeper) { k.onConvDeleted = fn }
 }
 
 // OnForget calls fn with the id of each attachment no one holds any more
@@ -388,6 +399,9 @@ func (k *Keeper) DeleteConversation(ctx context.Context, id ports.ConversationID
 	}
 	if err != nil {
 		return fmt.Errorf("attachment: %w", err)
+	}
+	if k.onConvDeleted != nil {
+		k.onConvDeleted(context.WithoutCancel(ctx), id)
 	}
 	return k.delete(ctx, slices.DeleteFunc(orphans, k.isHeld))
 }

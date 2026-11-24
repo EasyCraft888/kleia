@@ -112,6 +112,9 @@ type schedulesWorld struct {
 	err   error
 	// incognito are the conversations created incognito (E22-3).
 	incognito map[ports.ConversationID]bool
+	// wire completes the service's dependencies each time it is built
+	// (the runner and the notifier of the scheduled turns, E22-4).
+	wire []func(*schedule.Deps)
 }
 
 func newSchedulesWorld() (*schedulesWorld, error) {
@@ -152,6 +155,9 @@ func (w *schedulesWorld) open() error {
 		Clock:     w.clock,
 	}
 	withScheduleIncognito(&deps, func(id ports.ConversationID) bool { return w.incognito[id] })
+	for _, wire := range w.wire {
+		wire(&deps)
+	}
 	svc, err := schedule.New(deps)
 	if err != nil {
 		_ = store.Close()
@@ -354,6 +360,8 @@ func initSchedules(sc *godog.ScenarioContext) {
 	var w *schedulesWorld
 	initSchedulesScreen(sc, func() *schedulesWorld { return w })
 	initSchedulesTool(sc, func() *schedulesWorld { return w })
+	// Registered before the world's After: the turns stop before it quits.
+	initScheduledTurns(sc, func() *schedulesWorld { return w })
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		var err error
 		w, err = newSchedulesWorld()

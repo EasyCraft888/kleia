@@ -28,13 +28,16 @@ const (
 	NotifyScheduleMissed = "schedule.missed"
 	// NotifyScheduleFailed: the job of a schedule failed; param schedule.
 	NotifyScheduleFailed = "schedule.failed"
+	// NotifyScheduleFinished: a scheduled turn ended normally; param
+	// schedule, target its conversation.
+	NotifyScheduleFinished = "schedule.finished"
 )
 
 // NotificationCodes lists the notification codes.
 func NotificationCodes() []string {
 	return []string{
 		NotifyBudgetExceeded, NotifyValidationPending, NotifyPluginFailed,
-		NotifyScheduleDue, NotifyScheduleMissed, NotifyScheduleFailed,
+		NotifyScheduleDue, NotifyScheduleMissed, NotifyScheduleFailed, NotifyScheduleFinished,
 	}
 }
 

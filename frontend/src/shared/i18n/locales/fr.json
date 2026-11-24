@@ -557,6 +557,10 @@
         "failed": {
           "title": "Planification en échec",
           "body": "Une tâche planifiée n’a pas pu être exécutée."
+        },
+        "finished": {
+          "title": "Tâche planifiée terminée",
+          "body": "Une tâche planifiée s’est terminée dans sa conversation."
         }
       }
     },

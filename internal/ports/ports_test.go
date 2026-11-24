@@ -54,6 +54,21 @@ func TestPorts(t *testing.T) {
 			t.Errorf("port %s must be a non-empty interface", name)
 		}
 	}
+	// The schedule ports grow ticket by ticket (E22-1, E22-2, E22-4).
+	methods := map[string][]string{
+		"ScheduleStore": {"Put", "Cancel", "Due", "MarkMissed", "Dispatch", "List", "Dismiss", "CancelByConversation"},
+		"JobStore":      {"Claim", "Succeed", "Fail", "Release", "FailRunning"},
+	}
+	for name, list := range methods {
+		for _, m := range list {
+			if _, ok := want[name].MethodByName(m); !ok {
+				t.Errorf("port %s has no method %s", name, m)
+			}
+		}
+		if got := want[name].NumMethod(); got != len(list) {
+			t.Errorf("port %s has %d methods, want %d", name, got, len(list))
+		}
+	}
 }
 
 // The ports depend only on the standard library.

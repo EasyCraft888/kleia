@@ -77,6 +77,11 @@ l'application :
   contenant du contenu externe, seul « Une fois » est disponible, et
   certaines actions (envoyer un email) sont toujours « Une fois ».
 
+Une permission accordée pour cette session s'applique aussi aux tâches
+planifiées de cette conversation, jusqu'à ce que vous quittiez Kleia. Créer
+une planification vous demande toujours, à chaque fois (voir
+[Planifications](schedules.md)).
+
 Cliquez sur le bouton d'action précis (par exemple « Approuver et envoyer ») ou
 appuyez sur ⌘↵ pour approuver. « Refuser », la croix ou Échap refusent ; la
 note facultative explique la raison au modèle. Si plusieurs actions attendent,

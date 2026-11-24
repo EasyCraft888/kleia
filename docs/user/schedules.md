@@ -68,6 +68,20 @@ tells you once that schedules were missed. From the panel:
 - **Dismiss** puts it aside: a one-time reminder is deleted, a repeating one
   waits for its next time.
 
+## When a scheduled task runs
+
+At its time, a scheduled task sends its text in its conversation as if you
+had typed it: the same model, the same tools, the same confirmations. An
+action that needs your approval asks in the usual dialog; if you quit Kleia
+while it waits, the dialog is gone and the action is not replayed. If the
+conversation is busy with another answer, the task waits one more minute;
+cancelling its schedule meanwhile stops it, but a task already running is
+not stopped by a cancel.
+When the answer ends, Kleia tells you that the task finished, or that it
+failed; clicking the notification opens the conversation. Stopping the
+answer yourself tells nothing. Deleting a conversation cancels its scheduled
+tasks.
+
 ## Notifications
 
 Reminders are notifications from the source **Schedules**. In the settings,

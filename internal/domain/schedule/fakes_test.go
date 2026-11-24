@@ -19,6 +19,7 @@ type memStore struct {
 	putErr    error
 	dueErr    error
 	listErr   error
+	cancelErr error
 }
 
 func newMemStore() *memStore {
@@ -175,6 +176,38 @@ func (m *memStore) Succeed(_ context.Context, id ports.JobID) error {
 	return m.end(id, ports.JobSucceeded)
 }
 func (m *memStore) Fail(_ context.Context, id ports.JobID) error { return m.end(id, ports.JobFailed) }
+
+func (m *memStore) Release(_ context.Context, id ports.JobID, notBefore time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, j := range m.jobs {
+		if j.ID == id && j.State == ports.JobRunning {
+			m.jobs[i].State, m.jobs[i].NotBefore = ports.JobQueued, notBefore
+			return nil
+		}
+	}
+	return ports.ErrJobState
+}
+
+func (m *memStore) CancelByConversation(_ context.Context, conv ports.ConversationID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.cancelErr != nil {
+		return m.cancelErr
+	}
+	for id, s := range m.schedules {
+		if s.Kind == ports.ScheduleAgentTurn && s.Conversation == conv {
+			s.Cancelled = true
+			m.schedules[id] = s
+			for i, j := range m.jobs {
+				if j.Schedule == id && j.State == ports.JobQueued {
+					m.jobs[i].State = ports.JobFailed
+				}
+			}
+		}
+	}
+	return nil
+}
 
 func (m *memStore) FailRunning(context.Context) ([]ports.Job, error) {
 	m.mu.Lock()
