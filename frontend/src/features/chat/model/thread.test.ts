@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { apply, EMPTY, fromState, progress, sent, toAttachment, toolStatus } from './thread'
+import { apply, EMPTY, fromState, progress, reopenedDelegate, sent, toAttachment, toolStatus, waitedNames, type ToolCall } from './thread'
 
 const ev = (kind: string, extra: object = {}) => ({ conversation: 'c', kind, ...extra })
 
@@ -22,7 +22,7 @@ describe('thread', () => {
     let t = sent(EMPTY, 'send it', new Date())
     t = apply(t, ev('tool_call_started', { toolCall: { id: '1', name: 'email.send', args: '{"to":"a"}' } }), 1000)
     expect(progress(t)).toEqual({ step: 1, activity: 'email.send' })
-    t = apply(t, ev('approval_requested', { approval: { id: 'a', tool: 'email.send', chain: ['agent:agent'] } }))
+    t = apply(t, ev('approval_requested', { approval: { id: 'a', tool: 'email.send', callId: '1', chain: ['agent:agent'] } }))
     expect(t.turns[1]?.toolCalls[0]).toMatchObject({ status: 'awaiting', args: { to: 'a' } })
     t = apply(t, ev('approval_resolved', { approval: { id: 'a', verdict: 'rejected' } }))
     t = apply(t, ev('tool_call_finished', { toolCall: { id: '1', name: 'email.send', status: 'rejected', durationMs: 400 } }))
@@ -155,5 +155,177 @@ describe('toAttachment', () => {
     ])
     expect(toAttachment({ ...info, sheets: null }).sheets).toBeUndefined()
     expect(toAttachment({ ...info, sheets: [{ sheet: 'Bad', shown: 3, total: -1 }] }).sheets).toBeUndefined()
+  })
+
+  describe('sub-agents (E37-3)', () => {
+    const delegated = (...names: string[]) => {
+      let t = sent(EMPTY, 'go', new Date())
+      for (const name of names) {
+        t = apply(t, ev('tool_call_started', { toolCall: { id: `d-${name}`, name: 'core.delegate', args: { name } } }))
+        t = apply(
+          t,
+          ev('tool_call_finished', {
+            toolCall: { id: `d-${name}`, name: 'core.delegate', status: 'success', data: { name, state: 'running' } },
+          }),
+        )
+      }
+      return t
+    }
+    const call = (t: ReturnType<typeof delegated>, id: string) => t.turns.flatMap((x) => x.toolCalls).find((c) => c.id === id)
+
+    it('keeps a delegate block running, then applies its end in any turn, after the answer finished', () => {
+      let t = delegated('minutes')
+      expect(call(t, 'd-minutes')).toMatchObject({ status: 'running', outcome: 'success' })
+      t = apply(t, ev('finished', {}))
+      t = sent(t, 'next', new Date())
+      t = apply(
+        t,
+        ev('subagent_ended', {
+          subAgent: {
+            callId: 'd-minutes',
+            name: 'minutes',
+            status: 'success',
+            result: 'Approved.',
+            untrusted: false,
+            usage: [{ inputTokens: 1, outputTokens: 2, cost: 0.1, priced: true, local: false, skillTokens: 0 }],
+          },
+        }),
+      )
+      expect(call(t, 'd-minutes')).toMatchObject({ status: 'success', result: 'Approved.' })
+      expect(t.turns[1]?.usage).toEqual([
+        { inputTokens: 1, outputTokens: 2, cost: 0.1, priced: true, local: false, skillTokens: 0, callId: 'd-minutes' },
+      ])
+      expect(apply(t, ev('subagent_ended', { subAgent: { callId: 'nope', name: 'x', status: 'success', untrusted: false } }))).toEqual(t)
+    })
+
+    it('reads a stop from its code and a failure from its status', () => {
+      let t = delegated('a', 'b', 'c')
+      t = apply(t, ev('subagent_ended', { subAgent: { callId: 'd-a', name: 'a', status: 'cancelled', untrusted: false, error: { code: 'subagent.stopped' } } }))
+      t = apply(t, ev('subagent_ended', { subAgent: { callId: 'd-b', name: 'b', status: 'failed', untrusted: false, error: { code: 'model.failed' } } }))
+      t = apply(t, ev('subagent_ended', { subAgent: { callId: 'd-c', name: 'c', status: 'timeout', untrusted: false, error: { code: 'tool.timeout' } } }))
+      expect(call(t, 'd-a')).toMatchObject({ status: 'stopped', error: { code: 'subagent.stopped' } })
+      expect(call(t, 'd-b')).toMatchObject({ status: 'error', error: { code: 'model.failed' } })
+      expect(call(t, 'd-c')).toMatchObject({ status: 'error', error: { code: 'tool.timeout' } })
+    })
+
+    it('attaches each confirmation to its delegate block by call id and restores the prior status by approval id', () => {
+      let t = delegated('minutes', 'summary')
+      const asks = (name: string) =>
+        ev('approval_requested', {
+          approval: { id: `a-${name}`, tool: 'notes.create', callId: `d-${name}`, chain: ['agent:agent', `subagent:${name}`] },
+        })
+      t = apply(apply(t, asks('summary')), asks('minutes'))
+      expect(call(t, 'd-minutes')).toMatchObject({ status: 'awaiting', approval: { id: 'a-minutes', prior: 'running' } })
+      expect(call(t, 'd-summary')?.status).toBe('awaiting')
+      // A sub-agent's request leaves the delegate block's name as is.
+      expect(call(t, 'd-summary')?.chain).toBeUndefined()
+      t = apply(t, ev('approval_resolved', { approval: { id: 'a-summary', verdict: 'approved' } }))
+      expect(call(t, 'd-summary')?.status).toBe('running')
+      expect(call(t, 'd-summary')?.approval).toBeUndefined()
+      expect(call(t, 'd-minutes')?.status).toBe('awaiting')
+      // Unknown ids change nothing.
+      expect(apply(t, ev('approval_resolved', { approval: { id: 'nope', verdict: 'approved' } }))).toEqual(t)
+      expect(apply(t, ev('approval_requested', { approval: { id: 'x', tool: 'notes.create', callId: 'nope' } }))).toEqual(t)
+      expect(apply(t, ev('approval_requested', { approval: { id: 'x', tool: 'notes.create' } }))).toEqual(t)
+    })
+
+    it('reopens a delegate block in the state of its late data', () => {
+      const block = (data: unknown): ToolCall => ({ id: 'd', name: 'core.delegate', args: {}, status: 'success', data })
+      expect(reopenedDelegate(block({ name: 'r', state: 'done' }), false)).toMatchObject({ status: 'success' })
+      expect(reopenedDelegate(block({ name: 'r', state: 'failed', code: 'agent.turn_limit' }), false)).toMatchObject({
+        status: 'error',
+        error: { code: 'agent.turn_limit' },
+      })
+      expect(
+        reopenedDelegate(block({ name: 'r', state: 'stopped', code: 'subagent.stopped_answer_ended' }), false),
+      ).toMatchObject({ status: 'stopped', error: { code: 'subagent.stopped_answer_ended' } })
+      // A lifetime's end shows as live: an error, not a stop.
+      expect(reopenedDelegate(block({ name: 'r', state: 'stopped', code: 'tool.timeout' }), false)).toMatchObject({
+        status: 'error',
+        error: { code: 'tool.timeout' },
+      })
+      expect(reopenedDelegate(block({ name: 'r', state: 'running' }), true).status).toBe('running')
+      expect(reopenedDelegate(block({ name: 'r', state: 'running' }), false).status).toBe('stopped')
+      expect(reopenedDelegate(block('garbage'), false).status).toBe('success')
+      const refused: ToolCall = { ...block({ state: 'stopped' }), status: 'error' }
+      expect(reopenedDelegate(refused, false)).toBe(refused)
+      const t = fromState({
+        id: 'c',
+        title: 'x',
+        tainted: false,
+        running: false,
+        currency: 'EUR',
+        messages: [
+          {
+            role: 'assistant',
+            text: '',
+            toolCalls: [
+              {
+                id: 'd',
+                name: 'core.delegate',
+                args: { name: 'r' },
+                status: 'success',
+                result: 'sub-agent r started',
+                data: { name: 'r', state: 'stopped', code: 'subagent.stopped_answer_ended' },
+              },
+            ],
+          },
+        ],
+      })
+      expect(t.turns[0]?.toolCalls[0]).toMatchObject({ status: 'stopped', error: { code: 'subagent.stopped_answer_ended' } })
+    })
+
+    it('keeps the end of a sub-agent that arrives before its delegate call finished', () => {
+      let t = sent(EMPTY, 'go', new Date())
+      t = apply(t, ev('tool_call_started', { toolCall: { id: 'd', name: 'core.delegate', args: { name: 'r' } } }))
+      t = apply(t, ev('subagent_ended', { subAgent: { callId: 'd', name: 'r', status: 'success', result: 'Done.', untrusted: false } }))
+      t = apply(
+        t,
+        ev('tool_call_finished', {
+          toolCall: { id: 'd', name: 'core.delegate', status: 'success', result: 'sub-agent r started', durationMs: 5, data: { name: 'r', state: 'running' } },
+        }),
+      )
+      expect(call(t, 'd')).toMatchObject({ status: 'success', result: 'Done.', outcome: 'success', durationMs: 5 })
+      // A stop that came first stays a stop.
+      t = sent(t, 'again', new Date())
+      t = apply(t, ev('tool_call_started', { toolCall: { id: 'e', name: 'core.delegate', args: { name: 's' } } }))
+      t = apply(t, ev('subagent_ended', { subAgent: { callId: 'e', name: 's', status: 'cancelled', untrusted: false, error: { code: 'subagent.stopped_answer_ended' } } }))
+      t = apply(
+        t,
+        ev('tool_call_finished', {
+          toolCall: { id: 'e', name: 'core.delegate', status: 'success', result: 'sub-agent s started', data: { name: 's', state: 'running' } },
+        }),
+      )
+      expect(call(t, 'e')).toMatchObject({ status: 'stopped', error: { code: 'subagent.stopped_answer_ended' } })
+    })
+
+    it('keeps a confirmation that arrives before its delegate call finished', () => {
+      let t = sent(EMPTY, 'go', new Date())
+      t = apply(t, ev('tool_call_started', { toolCall: { id: 'd', name: 'core.delegate', args: { name: 'r' } } }))
+      t = apply(t, ev('approval_requested', { approval: { id: 'a', tool: 'notes.create', callId: 'd' } }))
+      t = apply(
+        t,
+        ev('tool_call_finished', {
+          toolCall: { id: 'd', name: 'core.delegate', status: 'success', result: 'sub-agent r started', data: { name: 'r', state: 'running' } },
+        }),
+      )
+      expect(call(t, 'd')).toMatchObject({ status: 'awaiting', approval: { id: 'a', prior: 'running' }, result: 'sub-agent r started' })
+      t = apply(t, ev('approval_resolved', { approval: { id: 'a', verdict: 'approved' } }))
+      expect(call(t, 'd')?.status).toBe('running')
+    })
+
+    it('names the sub-agents a wait waits for', () => {
+      const wait = (args: unknown, data?: unknown): ToolCall => ({
+        id: 'w',
+        name: 'core.subagent_wait',
+        args,
+        status: 'success',
+        ...(data === undefined ? {} : { data }),
+      })
+      expect(waitedNames(wait({ names: ['minutes', 'budget'] }))).toEqual(['minutes', 'budget'])
+      expect(waitedNames(wait({}, { subagents: [{ name: 'a' }, { name: 'b' }, 3] }))).toEqual(['a', 'b'])
+      expect(waitedNames(wait({ names: [] }))).toEqual([])
+      expect(waitedNames(wait(null, 'garbage'))).toEqual([])
+    })
   })
 })

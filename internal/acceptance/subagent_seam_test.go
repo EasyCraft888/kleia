@@ -2,9 +2,11 @@ package acceptance_test
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/memstore"
+	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/session"
@@ -13,32 +15,47 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// E37-1 seam: the only place the delegation steps reach what E37-1 creates
-// (the subagent module), next to the scratchpad module it relies on (E36-1).
-// Before the subagent module exists, the delegate bodies below return
-// errSubagentNotWired and the delegation scenarios fail on it; the
-// implementation replaces those bodies, and only them, with the wiring of
-// cmd/assistant:
+// The seam of the sub-agents: the only place the steps reach the subagent
+// module (E37-1, E37-2, E37-3), next to the scratchpad module it relies on
+// (E36-1). Nothing else in the steps names these packages.
 //
-//	delegateTool: subagent.Name.
-//	newDelegate: return subagent.New(tools, models, usage), nil — models satisfies
-//	  the module-local Models (Available, LLM) through session.Models.
-//	delegateDefaults: return subagent.Defaults().
+// E37-3 made delegation non-blocking: core.delegate starts a sub-agent and
+// returns at once, core.subagent_wait reads its result, core.subagent_stop
+// stops it. Every delegation scenario runs on these three tools. Until they
+// exist, the two bodies below return a pending error and the scenarios fail
+// on it; the implementation replaces those bodies, and only them, with the
+// wiring of cmd/assistant:
 //
-// Nothing else in the steps names these packages.
+//	subagentTools: the handlers of subagent.New(tools, models, usage, sink,
+//	  maxParallel) — core.delegate, core.subagent_wait, core.subagent_stop —
+//	  over one registry of running sub-agents; models satisfies the
+//	  module-local Models through session.Models.
+//	saveSubAgents: return svc.SaveSubAgents(wails.SubAgentsView{MaxParallel: n}).
+//
+// delegateDefaults must give the default rules of the three tools (all
+// Automatic). The steps read the rest on the wire, as the frontend does:
+// the callId of a pending validation, the subagent_ended event, the
+// subAgents section of the settings view, the late state of a delegate call.
 
-// delegateTool is the name of the delegate tool (subagent.Name once it
-// exists): the scenarios name it literally.
+// delegateTool is the name of the delegate tool: the scenarios name it
+// literally.
 const delegateTool = subagent.Name
 
-// newDelegate builds the delegate handler on the parent's tools, the
-// offered models and the usage tracker (nil: the sub-agent's calls are
-// neither priced nor recorded), as cmd/assistant does.
-//
-// E37-2 seam: the tracker is passed, so the sub-agent's calls reach the
-// ledger and the answer's usage line.
-func newDelegate(tools agent.Tools, models session.Models, usage session.Usage) (command.Handler, error) {
-	return subagent.New(tools, models, usage), nil
+// subagentTools builds the sub-agent tools on the parent's tools, the
+// offered models, the usage tracker (nil: the sub-agents' calls are neither
+// priced nor recorded), the sink of their events (SubAgentEnded) and the
+// number of sub-agents at once, read at each delegation.
+func subagentTools(tools agent.Tools, models session.Models, usage session.Usage, sink agent.Sink, maxParallel func() int) ([]command.Handler, error) {
+	return subagent.New(tools, models, usage, sink, maxParallel).Handlers(), nil
+}
+
+// errSubAgentSettingsNotWired: the Sub-agents section is not saved yet.
+var errSubAgentSettingsNotWired = errors.New("pending E37-3: wails.SettingsService.SaveSubAgents does not exist")
+
+// saveSubAgents saves the number of sub-agents at once through the
+// settings service, as the Sub-agents section does.
+func saveSubAgents(svc *wails.SettingsService, n int) error {
+	return svc.SaveSubAgents(wails.SubAgentsView{MaxParallel: n}) //nolint:wrapcheck // the service's own coded error
 }
 
 // delegateDefaults are the default rules of the delegate tool.

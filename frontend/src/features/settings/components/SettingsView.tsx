@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Users,
   Wand2,
   type LucideIcon,
 } from 'lucide-react'
@@ -43,6 +44,7 @@ import { NotificationsSection } from './NotificationsSection'
 import { PermissionsSection } from './PermissionsSection'
 import { PluginsSection } from './PluginsSection'
 import { ProvidersSection } from './ProvidersSection'
+import { SubAgentsSection } from './SubAgentsSection'
 
 export const SECTIONS = [
   'general',
@@ -54,6 +56,7 @@ export const SECTIONS = [
   'notifications',
   'incognito',
   'budget',
+  'subagents',
   'plugins',
   'mcp',
   'skills',
@@ -71,6 +74,7 @@ const SECTION_ICONS: Record<Section, LucideIcon> = {
   notifications: Bell,
   incognito: EyeOff,
   budget: CircleDollarSign,
+  subagents: Users,
   plugins: Puzzle,
   mcp: Server,
   skills: Wand2,
@@ -192,6 +196,14 @@ export function SettingsView({
         break
       case 'budget':
         content = <BudgetSection budget={settings.budget} onSave={(b) => run(() => saveSettings.budget(b))} />
+        break
+      case 'subagents':
+        content = (
+          <SubAgentsSection
+            subAgents={settings.subAgents}
+            onSave={(v) => run(() => saveSettings.subAgents(v))}
+          />
+        )
         break
       case 'plugins':
         content = <PluginsSection />

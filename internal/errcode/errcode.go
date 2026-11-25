@@ -25,6 +25,14 @@ const (
 	AgentTurnLimit Code = "agent.turn_limit"
 	// AgentBusy: the conversation is already processing a message.
 	AgentBusy Code = "agent.busy"
+	// SubagentLimitReached: {max} sub-agents already work in the
+	// conversation; another starts once one ended (E37-3).
+	SubagentLimitReached Code = "subagent.limit_reached"
+	// SubagentStopped: the assistant stopped the sub-agent.
+	SubagentStopped Code = "subagent.stopped"
+	// SubagentStoppedAnswerEnded: the sub-agent was still working when the
+	// answer ended (or was cancelled): it was stopped.
+	SubagentStoppedAnswerEnded Code = "subagent.stopped_answer_ended"
 	// ModelFailed: the model provider returned an error.
 	ModelFailed Code = "model.failed"
 	// ModelNotConfigured: no provider or model is configured.
@@ -43,6 +51,9 @@ const (
 	SettingsInvalidPattern Code = "settings.invalid_pattern"
 	// SettingsInvalidBudget: the budget must be a positive amount.
 	SettingsInvalidBudget Code = "settings.invalid_budget"
+	// SettingsInvalidSubAgents: the number of sub-agents at once must be
+	// between 1 and {max}.
+	SettingsInvalidSubAgents Code = "settings.invalid_subagents"
 	// SettingsInvalidFolder: an allowed folder is empty.
 	SettingsInvalidFolder Code = "settings.invalid_folder"
 	// SettingsInvalidURL: a provider address is not an http or https URL.
@@ -405,6 +416,7 @@ const (
 func Catalogue() []Code {
 	codes := []Code{
 		Internal, Cancelled, AgentTurnLimit, AgentBusy, ModelFailed, ModelNotConfigured,
+		SubagentLimitReached, SubagentStopped, SubagentStoppedAnswerEnded, SettingsInvalidSubAgents,
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,

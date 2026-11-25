@@ -184,6 +184,7 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		Scopes:       resolution.Scopes,
 		Contaminated: resolution.Contaminated,
 		Conversation: e.inv.Conversation,
+		CallID:       e.inv.CallID,
 		Schema:       c.spec.InputSchema,
 		Details:      e.details,
 	})

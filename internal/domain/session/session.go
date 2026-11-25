@@ -17,6 +17,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/domain/conversation"
 	"github.com/easycraft/kleia/internal/domain/skill"
 	"github.com/easycraft/kleia/internal/domain/summary"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -331,7 +332,15 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 		}
 		preload = append(preload, ports.ToolCall{ID: "skill-" + msg.skill, Name: skill.LoadTool, Args: args})
 	}
-	sendErr := a.SendParts(ctx, conv, msg.text, parts, preload...)
+	// The message's scope (ADR 0055): a sub-agent started in it works until
+	// the message ends. Once the loop returned, what still works is stopped
+	// and waited for, and what each one left is written back on the call
+	// that started it, before the pricing and the save.
+	scope := newTurn(ctx)
+	sendErr := a.SendParts(ports.WithTurnScope(ctx, scope), conv, msg.text, parts, preload...)
+	for callID, late := range scope.close() {
+		conversation.SetLateResult(conv, callID, late)
+	}
 	// The agent added the user's message unless it refused it.
 	added := len(conv.Messages) > first
 	calls := m.price(conv, first, model)

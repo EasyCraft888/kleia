@@ -212,7 +212,7 @@ func TestCorePolicyDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tool := range []string{askuser.Name, subagent.Name, memory.SaveName, memory.SearchName} {
+	for _, tool := range []string{askuser.Name, subagent.Name, subagent.WaitName, subagent.StopName, memory.SaveName, memory.SearchName} {
 		if got := p.Level(tool).Level; got != ports.LevelAuto {
 			t.Errorf("%s: level %s, want auto by default", tool, got)
 		}

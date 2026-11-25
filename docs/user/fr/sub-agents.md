@@ -17,7 +17,30 @@ sous-agent utilise le modèle de la conversation.
 - Il ne peut utiliser que les outils qu'on lui a donnés, et ne vous pose
   jamais de questions.
 - Il ne peut pas confier de travail à un autre sous-agent.
-- Sa réponse revient à l'assistante, qui poursuit.
+- Il peut chercher dans vos [souvenirs](memory.md), mais n'en enregistre
+  jamais. Quand sa réponse mérite d'être gardée au-delà de la conversation,
+  l'assistante l'enregistre elle-même, une fois au plus par conversation.
+
+## Les sous-agents travaillent en arrière-plan
+
+Un sous-agent travaille à côté de l'assistante : l'assistante lui confie la
+tâche et poursuit aussitôt, puis attend sa réponse quand elle en a besoin.
+Elle peut lancer plusieurs sous-agents qui travaillent côte à côte, par
+exemple l'un sur le compte rendu et l'autre sur le budget, et arrêter celui
+dont elle n'a plus besoin. L'échec d'un sous-agent n'arrête jamais les
+autres.
+
+Dans la réponse, chaque sous-agent a son bloc (`core.delegate`), qui reste
+**En cours** tant que le sous-agent travaille, puis montre comment il a
+fini : **Réussi**, **Erreur** ou **Arrêté**. Ses validations s'affichent sur
+son propre bloc, même quand deux sous-agents demandent le même outil. Quand
+l'assistante attend ses sous-agents, la réponse montre une simple ligne,
+« En attente de minutes et budget ».
+
+Le nombre de sous-agents qui travaillent en même temps dans une conversation
+se règle dans **Réglages › Sous-agents** : de 1 à 8, 3 par défaut (voir
+[Configuration](configuration.md#sous-agents)). Au-delà, l'assistante est
+priée d'attendre qu'un sous-agent ait fini.
 
 Une conversation sur un modèle local ne délègue qu'à des modèles locaux : ce
 qui reste sur votre machine n'en sort pas par un sous-agent.
@@ -30,17 +53,21 @@ Quand l'une de ses actions vous est demandée, la fenêtre le nomme dans la
 chaîne d'appel : « Assistant › sous-agent « research » › notes.create ». Si
 vous refusez, le sous-agent en est informé et poursuit sans.
 
-La délégation elle-même (`core.delegate`) s'exécute automatiquement par
-défaut. Vous pouvez la régler sur « À confirmer » ou « Interdit » comme tout
-autre outil.
+Déléguer (`core.delegate`), attendre les sous-agents
+(`core.subagent_wait`) et en arrêter un (`core.subagent_stop`) s'exécutent
+automatiquement par défaut. Vous pouvez les régler sur « À confirmer » ou
+« Interdit » comme tout autre outil.
 
 ## Limites
 
-- Arrêter votre demande arrête aussi le sous-agent.
+- Arrêter votre demande arrête aussi tous les sous-agents.
+- Un sous-agent qui travaille encore à la fin de la réponse est arrêté : son
+  bloc indique « Arrêté : la réponse s'est terminée », et ses coûts sont
+  gardés.
 - Un sous-agent fait au plus 10 appels au modèle. Il s'arrête alors, et
   l'assistante apprend qu'il n'a pas terminé.
-- Une délégation peut durer jusqu'à 10 minutes, y compris le temps que vous
-  mettez à répondre à ses validations.
+- Un sous-agent peut travailler jusqu'à 10 minutes, y compris le temps que
+  vous mettez à répondre à ses validations.
 - Un sous-agent a son propre brouillon, vide au départ. Il est supprimé
   quand le sous-agent termine ou s'arrête, et le brouillon de la conversation
   reste tel quel.
@@ -57,8 +84,8 @@ atteint envoie son alerte ; il n'arrête pas le sous-agent.
 
 Un sous-agent d'une conversation contenant du contenu externe démarre avec
 les mêmes restrictions. Quand un sous-agent lit du contenu externe (une page
-web, un email), sa réponse compte comme du contenu externe et la
-conversation est traitée comme telle (voir
-[Contenu externe](external-content.md)). C'est vrai même pour une source
+web, un email), sa réponse compte comme du contenu externe, et la
+conversation est traitée comme telle dès que l'assistante lit cette réponse
+(voir [Contenu externe](external-content.md)). C'est vrai même pour une source
 que vous avez épargnée dans **Réglages › Contamination** : Kleia ne peut pas
 savoir de quelle source vient la réponse du sous-agent.

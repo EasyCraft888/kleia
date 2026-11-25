@@ -424,8 +424,16 @@ its arguments, its status and how long it took.
 | Succeeded | the tool ran |
 | Refused | you refused the action, or your settings forbid it |
 | Error | the tool failed; open the block to see why |
+| Stopped | a sub-agent was stopped before it finished; open the block to see why |
 
 Click a finished block to see its arguments and its result.
+
+A [sub-agent](sub-agents.md)'s block (`core.delegate`) stays **Running**
+while the sub-agent works, even once the assistant has moved on; its
+validations appear on it, and its end shows on it when it comes. A
+sub-agent still working when the answer ends shows "Stopped: the answer
+ended". When the assistant waits for its sub-agents, a plain line says so:
+"Waiting for minutes and budget".
 
 ### The scratchpad
 

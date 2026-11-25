@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/subagent"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/llmtest"
@@ -65,85 +65,101 @@ func (u *tracker) wait(t *testing.T, n int) []recorded {
 	return u.records()
 }
 
-// A successful delegation records each call of the sub-agent on the user's
-// conversation with the sub-agent's model, and returns them priced.
-func TestSucceededDelegationRecordsAndReturnsItsCalls(t *testing.T) {
+// late is what the sub-agent of the first delegate call left on it.
+func late(t *testing.T, w *world, args string, model session.Model) (command.Result, ports.LateResult) {
+	t.Helper()
+	sc := newScope()
+	ctx := in(sc, model)
+	if d := w.run(ctx, args); d.Status != command.StatusSuccess {
+		t.Fatalf("delegate %+v", d)
+	}
+	res := w.waitFor(ctx, `{}`)
+	return res, sc.close()["d1"]
+}
+
+// A successful sub-agent records each of its calls on the user's
+// conversation with its model, and leaves them priced on its delegate call
+// and in its end.
+func TestSucceededSubAgentRecordsAndLeavesItsCalls(t *testing.T) {
 	u := newTracker(nil)
 	w := newPricedWorld(t, llmtest.New(llmtest.Calls("", llmtest.Call("1", "notes.read", `{}`)), llmtest.Text("done")), u)
-	res := w.run(on(remote), `{"name": "r", "task": "t", "tools": ["notes.read"], "model": "lmstudio/qwen"}`)
-	if res.Status != command.StatusSuccess || len(res.Output.Warnings) != 0 {
-		t.Fatalf("result %+v", res)
+	res, l := late(t, w, `{"name": "r", "task": "t", "tools": ["notes.read"], "model": "lmstudio/qwen"}`, remote)
+	if res.Status != command.StatusSuccess || len(res.Output.Warnings) != 0 || len(res.Output.Usage) != 0 {
+		t.Fatalf("wait %+v", res)
 	}
 	got := u.records()
 	if len(got) != 2 || got[0].conv != "c" || got[0].provider != "lmstudio" || got[0].model != "qwen" || got[0].usage.InputTokens != 10 {
 		t.Fatalf("records %+v", got)
 	}
 	want := ports.MessageUsage{Provider: "lmstudio", Model: "qwen", InputTokens: 10, OutputTokens: 5, Cost: 0.01, Priced: true}
-	if len(res.Output.Usage) != 2 || res.Output.Usage[0] != want || res.Output.Usage[1] != want {
-		t.Fatalf("usage %+v, expected twice %+v", res.Output.Usage, want)
+	if len(l.Usage) != 2 || l.Usage[0] != want || l.Usage[1] != want {
+		t.Fatalf("usage %+v, expected twice %+v", l.Usage, want)
+	}
+	if ends := w.sink.all(); len(ends) != 1 || len(ends[0].Usage) != 2 || ends[0].Usage[0] != want {
+		t.Fatalf("ends %+v", ends)
 	}
 }
 
-// A failed delegation still records the calls made and returns them, the
-// result keeping no text.
-func TestFailedDelegationRecordsItsCalls(t *testing.T) {
+// A failed sub-agent still records the calls made and leaves them.
+func TestFailedSubAgentRecordsItsCalls(t *testing.T) {
 	u := newTracker(nil)
 	w := newPricedWorld(t, llmtest.New(
 		llmtest.Calls("", llmtest.Call("1", "notes.read", `{}`)),
 		llmtest.Fail(errors.New("overloaded"), false),
 	), u)
-	res := w.run(on(remote), `{"name": "r", "task": "t", "tools": ["notes.read"]}`)
-	if res.Status != command.StatusFailed || !strings.HasPrefix(res.Note, "model.failed") {
-		t.Fatalf("result %+v", res)
+	res, l := late(t, w, `{"name": "r", "task": "t", "tools": ["notes.read"]}`, remote)
+	if res.Output.Text != "r (failed: model.failed)" {
+		t.Fatalf("wait %+v", res)
 	}
-	if len(u.records()) != 1 || len(res.Output.Usage) != 1 || res.Output.Usage[0].Provider != "anthropic" || res.Output.Text != "" {
-		t.Fatalf("records %+v, output %+v", u.records(), res.Output)
+	if len(u.records()) != 1 || len(l.Usage) != 1 || l.Usage[0].Provider != "anthropic" {
+		t.Fatalf("records %+v, late %+v", u.records(), l)
 	}
 }
 
-// A cancelled delegation records the calls made, on a context that is no
-// longer cancelled.
-func TestCancelledDelegationRecordsItsCalls(t *testing.T) {
-	ctx, cancel := context.WithCancel(on(remote))
-	defer cancel()
-	llm := &cancelOnCall{LLM: llmtest.New(
-		llmtest.Calls("", llmtest.Call("1", "notes.read", `{}`)),
-		llmtest.Hang(),
-	), n: 2, cancel: cancel}
+// A sub-agent stopped by the end of the message records the calls made, on
+// a context that is no longer cancelled.
+func TestStoppedSubAgentRecordsItsCalls(t *testing.T) {
+	llm := llmtest.New(llmtest.Calls("", llmtest.Call("1", "notes.read", `{}`)), llmtest.Hang())
 	u := newTracker(nil)
 	w := newPricedWorld(t, llm, u)
-	if res := w.run(ctx, `{"name": "r", "task": "t", "tools": ["notes.read"]}`); res.Status != command.StatusCancelled {
-		t.Fatalf("result %+v", res)
+	sc := newScope()
+	if d := w.run(in(sc, remote), `{"name": "r", "task": "t", "tools": ["notes.read"]}`); d.Status != command.StatusSuccess {
+		t.Fatalf("delegate %+v", d)
 	}
+	waitHanging(t, llm, 2)
+	l := sc.close()["d1"]
 	if got := u.wait(t, 1); len(got) != 1 || got[0].cancelled || got[0].conv != "c" {
 		t.Fatalf("records %+v", got)
 	}
+	if len(l.Usage) != 1 {
+		t.Fatalf("late %+v", l)
+	}
 }
 
-// A successful delegation whose usage is not recorded succeeds with a
-// warning, its calls still on its result.
-func TestUnrecordedUsageWarnsOnSuccess(t *testing.T) {
+// A sub-agent whose usage is not recorded still answers, the wait warning
+// of it, its calls still left on its delegate call.
+func TestUnrecordedUsageWarnsOnTheWait(t *testing.T) {
 	u := newTracker(errors.New("disk full"))
 	w := newPricedWorld(t, llmtest.New(llmtest.Calls("", llmtest.Call("1", "notes.read", `{}`)), llmtest.Text("done")), u)
-	res := w.run(on(remote), `{"name": "r", "task": "t", "tools": ["notes.read"]}`)
+	res, l := late(t, w, `{"name": "r", "task": "t", "tools": ["notes.read"]}`, remote)
 	if res.Status != command.StatusSuccess || !slices.Equal(res.Output.Warnings, []string{subagent.WarnUsageNotRecorded}) {
-		t.Fatalf("result %+v", res)
+		t.Fatalf("wait %+v", res)
 	}
 	// The first failure stops the recording, not the pricing.
-	if len(u.records()) != 1 || len(res.Output.Usage) != 2 {
-		t.Fatalf("records %+v, usage %+v", u.records(), res.Output.Usage)
+	if len(u.records()) != 1 || len(l.Usage) != 2 {
+		t.Fatalf("records %+v, usage %+v", u.records(), l.Usage)
 	}
 }
 
-// A failed delegation whose usage is not recorded says both.
-func TestUnrecordedUsageJoinsTheFailure(t *testing.T) {
+// A failed sub-agent whose usage is not recorded says both.
+func TestUnrecordedUsageOfAFailure(t *testing.T) {
 	u := newTracker(errors.New("disk full"))
 	w := newPricedWorld(t, llmtest.New(llmtest.Text("  ")), u)
-	res := w.run(on(remote), `{"name": "r", "task": "t", "tools": []}`)
-	if res.Status != command.StatusFailed || !strings.Contains(res.Note, "no answer") || !strings.Contains(res.Note, "disk full") {
-		t.Fatalf("result %+v", res)
+	res, l := late(t, w, `{"name": "r", "task": "t", "tools": []}`, remote)
+	if res.Output.Text != "r (failed: tool.failed)" || !slices.Equal(res.Output.Warnings, []string{subagent.WarnUsageNotRecorded}) {
+		t.Fatalf("wait %+v", res)
 	}
-	if len(res.Output.Usage) != 1 {
-		t.Fatalf("usage %+v", res.Output.Usage)
+	if len(l.Usage) != 1 {
+		t.Fatalf("usage %+v", l.Usage)
 	}
 }

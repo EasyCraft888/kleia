@@ -11,6 +11,7 @@ const backend = vi.hoisted(() => {
     view: {} as Record<string, unknown>,
     saved: [] as [string, unknown][],
     refusePattern: '',
+    refuseSubAgents: 0,
     modules: [] as unknown[],
     moduleError: undefined as unknown,
   }
@@ -37,6 +38,16 @@ const backend = vi.hoisted(() => {
       SaveFolders: record('folders'),
       SaveNotifications: record('notifications'),
       SaveBudget: record('budget'),
+      SaveSubAgents: (view: { maxParallel: number }) => {
+        if (state.refuseSubAgents !== 0 && view.maxParallel === state.refuseSubAgents) {
+          return Promise.reject(
+            new Error('settings.invalid_subagents', {
+              cause: { code: 'settings.invalid_subagents', params: { max: '8' } },
+            }),
+          )
+        }
+        return record('subAgents')(view)
+      },
       SaveDefaultModel: record('defaultModel'),
       SaveProviderModels: record('providerModels'),
       SaveProviderKey: record('providerKey'),
@@ -76,6 +87,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
       (_ctx, masked: string, pattern: string, level: string) => {
         backend.state.saved = []
         backend.state.refusePattern = ''
+        backend.state.refuseSubAgents = 0
         backend.state.modules = []
         backend.state.moduleError = undefined
         backend.state.view = {
@@ -115,6 +127,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
           allowedFolders: [],
           notifications: { native: true, sources: {} },
           budget: { monthlyLimit: 0, currency: 'EUR' },
+          subAgents: { maxParallel: 3 },
           language: '',
           safeMode: false,
         }
@@ -323,6 +336,37 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
       await waitFor(() => {
         expect(row(label)).toHaveTextContent(text)
       })
+    })
+  })
+
+  const subAgentsAtOnce = () => screen.getByRole('spinbutton', { name: 'Sub-agents at once' })
+  const setSubAgents = async (_ctx: unknown, n: number) => {
+    await userEvent.clear(subAgentsAtOnce())
+    await userEvent.type(subAgentsAtOnce(), String(n))
+    await userEvent.click(screen.getByRole('button', { name: 'Save the sub-agents setting' }))
+  }
+
+  Scenario('choose how many sub-agents work at once', ({ When, Then }) => {
+    When('I open the section {string}', openSection)
+    Then('the number of sub-agents at once is {int}', (_ctx, n: number) => {
+      expect(subAgentsAtOnce()).toHaveValue(n)
+    })
+    When('I set the number of sub-agents at once to {int}', setSubAgents)
+    Then('the sub-agents setting is saved at {int}', async (_ctx, n: number) => {
+      await waitFor(() => {
+        expect(saved('subAgents')).toEqual([{ maxParallel: n }])
+      })
+    })
+  })
+
+  Scenario('a number of sub-agents at once out of range is refused with its message', ({ Given, When, And, Then }) => {
+    Given('the backend refuses {int} sub-agents at once', (_ctx, n: number) => {
+      backend.state.refuseSubAgents = n
+    })
+    When('I open the section {string}', openSection)
+    And('I set the number of sub-agents at once to {int}', setSubAgents)
+    Then('the error {string} is shown', async (_ctx, text: string) => {
+      expect(await screen.findByRole('alert')).toHaveTextContent(text)
     })
   })
 })

@@ -94,7 +94,8 @@
       "unknown_account": "Le module « {{module}} » n’a pas de compte « {{id}} ».",
       "unknown_account_kind": "Le type de compte « {{kind}} » n’existe pas.",
       "account_test_unsupported": "Les comptes du module « {{module}} » ne peuvent pas être testés.",
-      "sign_in_required": "Connectez le compte « {{id}} » avant de l’enregistrer."
+      "sign_in_required": "Connectez le compte « {{id}} » avant de l’enregistrer.",
+      "invalid_subagents": "Choisissez entre 1 et {{max}} sous-agents à la fois."
     },
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides."
@@ -244,6 +245,11 @@
       "unreadable": "L’enregistrement est illisible : rien n’a été enregistré, ou son son est endommagé.",
       "too_long": "La dictée dure plus que la limite de {{limit}} minutes par enregistrement.",
       "too_long_one": "La dictée dure plus que la limite de {{limit}} minute par enregistrement."
+    },
+    "subagent": {
+      "limit_reached": "{{max}} sous-agents travaillent déjà dans cette conversation : un autre démarre dès que l'un d'eux a terminé.",
+      "stopped": "L'assistant a arrêté ce sous-agent.",
+      "stopped_answer_ended": "Ce sous-agent travaillait encore à la fin de la réponse : il a été arrêté."
     }
   },
   "shell": {
@@ -458,6 +464,10 @@
       "menu": "Skills",
       "chip": "Skill {{name}}",
       "remove": "Retirer le skill {{name}}"
+    },
+    "subagents": {
+      "waiting": "En attente de {{names}}",
+      "waitingAll": "En attente des sous-agents"
     }
   },
   "attachmentKinds": {
@@ -474,7 +484,9 @@
       "running": "En cours",
       "awaiting": "En attente de validation",
       "refused": "Refusé",
-      "error": "Erreur"
+      "error": "Erreur",
+      "stopped": "Arrêté",
+      "stoppedAnswerEnded": "Arrêté : la réponse s'est terminée"
     },
     "arguments": "Arguments",
     "result": "Résultat",
@@ -617,7 +629,8 @@
       "mcp": "Serveurs MCP",
       "knowledge": "Recherche sémantique",
       "skills": "Skills",
-      "incognito": "Incognito"
+      "incognito": "Incognito",
+      "subagents": "Sous-agents"
     },
     "general": {
       "language": "Langue de l'interface",
@@ -1007,6 +1020,11 @@
       "historyHint": "La conversation reste en mémoire seulement et est perdue quand l’incognito prend fin.",
       "logs": "Journaux",
       "logsHint": "Rien n’est écrit dans le journal de l’application."
+    },
+    "subagents": {
+      "description": "L'assistant peut confier des sous-tâches à des sous-agents qui travaillent côte à côte. Choisissez combien travaillent à la fois dans une conversation (de 1 à 8).",
+      "maxParallel": "Sous-agents à la fois",
+      "save": "Enregistrer le réglage des sous-agents"
     }
   },
   "modules": {

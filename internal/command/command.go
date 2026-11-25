@@ -73,6 +73,10 @@ type Invocation struct {
 	Conversation ports.ConversationID
 	Chain        []ports.Caller // from the agent down to the direct caller
 	Contaminated bool
+	// CallID is the model's tool call at the root of the chain: the call
+	// itself, or the delegate call of a sub-agent for each of its calls
+	// (E37-3); empty for a call the model did not make.
+	CallID string
 }
 
 // Status is the outcome of a call, as presented to the model.

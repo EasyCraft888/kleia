@@ -98,9 +98,10 @@ type Output struct {
 	// Untrusted declaration always marks the result (ADR 0012).
 	External bool
 
-	// Usage are the model calls the handler made, priced (a sub-agent's,
-	// ADR 0054). Unlike the rest of the output, they are kept when the
-	// handler fails: the calls were made, and paid, whatever the outcome.
+	// Usage are the model calls the handler made, priced (ADR 0054). Unlike
+	// the rest of the output, they are kept when the handler fails: the
+	// calls were made, and paid, whatever the outcome. A sub-agent's come
+	// later, in its ports.LateResult (ADR 0055).
 	Usage []ports.MessageUsage
 }
 

@@ -50,6 +50,9 @@ type Settings struct {
 	// Contamination is what marks a conversation as contaminated and whether
 	// a contaminated conversation still offers "for this session" (ADR 0048).
 	Contamination ContaminationSettings
+	// SubAgents is how many sub-agents work at once in a conversation
+	// (E37-3).
+	SubAgents SubAgentSettings
 	// SafeMode flags a fallback configuration: the file was
 	// invalid, nothing is enabled and everything needs confirmation.
 	SafeMode bool
@@ -267,6 +270,22 @@ func TaintSources() []TaintSource {
 		SourceWebSearch, SourceWebPage, SourceMCP, SourcePlugin,
 		SourceEmail, SourceKnowledge, SourceDownloadedFile, SourceImportedSkill,
 	}
+}
+
+// DefaultSubAgentsParallel is the number of sub-agents at once in a
+// conversation the user never changed.
+const DefaultSubAgentsParallel = 3
+
+// MaxSubAgentsParallel is the most sub-agents the user lets work at once in
+// a conversation.
+const MaxSubAgentsParallel = 8
+
+// SubAgentSettings is the Sub-agents section of the settings (E37-3).
+type SubAgentSettings struct {
+	// MaxParallel is how many sub-agents work at the same moment in a
+	// conversation, 1 to MaxSubAgentsParallel; DefaultSubAgentsParallel
+	// unless the user chose.
+	MaxParallel int
 }
 
 // ContaminationSettings say what contaminates a conversation (ADR 0048).

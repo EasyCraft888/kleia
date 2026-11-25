@@ -14,12 +14,15 @@ import (
 
 // scoped are the tools of a sub-agent: the agent's own, restricted to the
 // delegated subset, each call run on the user's conversation with the
-// sub-agent in its chain. It remembers whether a result was untrusted.
+// sub-agent in its chain and the delegate call's id (its confirmations land
+// on that call's block). It remembers whether a result was untrusted. One
+// sub-agent's loop calls it, one call at a time.
 type scoped struct {
 	tools   agent.Tools
 	allowed map[string]bool
 	conv    *ports.Conversation // the sub-agent's conversation
 	chain   []ports.Caller      // the parent's chain, then the sub-agent
+	callID  string              // the delegate call, never the sub-agent's own calls
 
 	sawUntrusted bool
 }
@@ -46,6 +49,7 @@ func (s *scoped) Execute(ctx context.Context, inv command.Invocation, call ports
 		Conversation: s.conv.ID,
 		Chain:        slices.Clone(s.chain),
 		Contaminated: inv.Contaminated || s.conv.Contaminated,
+		CallID:       s.callID,
 	}, call)
 	if res.Untrusted {
 		s.sawUntrusted = true
@@ -55,6 +59,9 @@ func (s *scoped) Execute(ctx context.Context, inv command.Invocation, call ports
 	}
 	return res, nil
 }
+
+// untrusted: a result of the sub-agent's calls was untrusted.
+func (s *scoped) untrusted() bool { return s.sawUntrusted }
 
 // pad is a sub-agent's own scratchpad, in memory: one per delegation,
 // dropped with it.

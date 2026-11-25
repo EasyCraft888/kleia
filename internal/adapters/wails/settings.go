@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -74,6 +75,12 @@ type BudgetView struct {
 	Currency     string  `json:"currency"`
 }
 
+// SubAgentsView is the Sub-agents section: how many sub-agents work at
+// once in a conversation (E37-3).
+type SubAgentsView struct {
+	MaxParallel int `json:"maxParallel"`
+}
+
 // SettingsView is everything the settings screen shows.
 type SettingsView struct {
 	Providers      []ProviderView    `json:"providers"`
@@ -82,6 +89,7 @@ type SettingsView struct {
 	AllowedFolders []string          `json:"allowedFolders"`
 	Notifications  NotificationsView `json:"notifications"`
 	Budget         BudgetView        `json:"budget"`
+	SubAgents      SubAgentsView     `json:"subAgents"`
 	Language       string            `json:"language"`
 	Incognito      IncognitoView     `json:"incognito"`
 	Contamination  ContaminationView `json:"contamination"`
@@ -175,6 +183,7 @@ func (s *SettingsService) Get(ctx context.Context) SettingsView {
 		Language:       cur.Language,
 		Incognito:      IncognitoView(cur.Incognito),
 		Contamination:  contaminationView(cur.Contamination),
+		SubAgents:      SubAgentsView{MaxParallel: cur.SubAgents.MaxParallel},
 		SafeMode:       cur.SafeMode,
 		Permissions:    []PermissionView{},
 	}
@@ -325,6 +334,17 @@ func (s *SettingsService) SaveBudget(b BudgetView) error {
 	if b.MonthlyLimit > 0 {
 		settings.Budget = &ports.BudgetConfig{MonthlyLimit: b.MonthlyLimit, Currency: b.Currency}
 	}
+	return s.save(settings)
+}
+
+// SaveSubAgents saves how many sub-agents work at once in a conversation,
+// 1 to ports.MaxSubAgentsParallel; it applies from the next delegation.
+func (s *SettingsService) SaveSubAgents(v SubAgentsView) error {
+	if v.MaxParallel < 1 || v.MaxParallel > ports.MaxSubAgentsParallel {
+		return fail(errcode.New(errcode.SettingsInvalidSubAgents, "max", strconv.Itoa(ports.MaxSubAgentsParallel)))
+	}
+	settings := s.store.Current()
+	settings.SubAgents = ports.SubAgentSettings{MaxParallel: v.MaxParallel}
 	return s.save(settings)
 }
 

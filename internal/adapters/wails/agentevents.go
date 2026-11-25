@@ -23,7 +23,7 @@ func init() {
 // AgentEvent is the serialized form of a loop event.
 type AgentEvent struct {
 	Conversation string         `json:"conversation"`
-	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_resolved, tool_call_finished, contaminated, tools_unavailable, notice, finished
+	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_resolved, tool_call_finished, subagent_ended, contaminated, tools_unavailable, notice, finished
 	Text         string         `json:"text,omitempty"`
 	ToolCall     *ToolCallEvent `json:"toolCall,omitempty"`
 	Approval     *ApprovalEvent `json:"approval,omitempty"`
@@ -32,6 +32,26 @@ type AgentEvent struct {
 	// Notice is the code and parameters of a notice (kind notice): the
 	// frontend maps the code to the locale key errors.<code>.
 	Notice *ErrorPayload `json:"notice,omitempty"`
+	// SubAgent is the end of a sub-agent (kind subagent_ended), on its
+	// delegate call (E37-3).
+	SubAgent *SubAgentEvent `json:"subAgent,omitempty"`
+}
+
+// SubAgentEvent is the end of a sub-agent working in the background.
+type SubAgentEvent struct {
+	// CallID is the delegate call that started it.
+	CallID string `json:"callId"`
+	Name   string `json:"name"`
+	// Status is command.Status: success, failed, timeout or cancelled.
+	Status string `json:"status"`
+	// Result is its answer, on success.
+	Result    string `json:"result,omitempty"`
+	Untrusted bool   `json:"untrusted"`
+	// Error is the code of an end other than a success
+	// (subagent.stopped, subagent.stopped_answer_ended, agent.turn_limit...).
+	Error *ErrorPayload `json:"error,omitempty"`
+	// Usage are its model calls, priced, tagged with the delegate call.
+	Usage []CallUsage `json:"usage,omitempty"`
 }
 
 // ToolCallEvent describes a tool call.
@@ -62,6 +82,9 @@ type ApprovalEvent struct {
 	Reason  string          `json:"reason,omitempty"`
 	Scopes  []string        `json:"scopes,omitempty"`
 	Verdict string          `json:"verdict,omitempty"`
+	// CallID is the model's tool call the request belongs to: the call
+	// itself, or the delegate call of the sub-agent that asks (E37-3).
+	CallID string `json:"callId,omitempty"`
 	// Contaminated: the conversation holds untrusted content, whatever the
 	// reason; approving for the session asks for a second confirmation
 	// (ADR 0048).
@@ -108,6 +131,9 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 			out.ToolCall.Result = e.Result
 			out.ToolCall.Data = e.Data
 		}
+	case agent.SubAgentEnded:
+		out.Kind = "subagent_ended"
+		out.SubAgent = subAgentEvent(e)
 	case agent.Contaminated:
 		out.Kind = "contaminated"
 	case agent.ToolsUnavailable:
@@ -149,10 +175,27 @@ func ToolErrorCode(s command.Status) (errcode.Code, bool) {
 	}
 }
 
+// subAgentEvent describes the end of a sub-agent for the interface.
+func subAgentEvent(e agent.SubAgentEnded) *SubAgentEvent {
+	out := &SubAgentEvent{CallID: e.CallID, Name: e.Name, Status: string(e.Status), Result: e.Result, Untrusted: e.Untrusted}
+	if e.Code != "" {
+		out.Error = &ErrorPayload{Code: e.Code}
+	}
+	for _, u := range e.Usage {
+		c := callUsage(&u)
+		c.CallID = e.CallID
+		out.Usage = append(out.Usage, c)
+	}
+	return out
+}
+
 // approvalEvent describes a validation request for the interface: codes and
 // data only; the frontend builds the sentences.
 func approvalEvent(r ports.ApprovalRequest) ApprovalEvent {
-	a := ApprovalEvent{ID: string(r.ID), Tool: r.Tool, Args: r.Args, View: string(r.View), Reason: string(r.Reason), Contaminated: r.Contaminated, Schema: r.Schema, Details: r.Details}
+	a := ApprovalEvent{
+		ID: string(r.ID), Tool: r.Tool, Args: r.Args, View: string(r.View), Reason: string(r.Reason), CallID: r.CallID,
+		Contaminated: r.Contaminated, Schema: r.Schema, Details: r.Details,
+	}
 	for _, c := range r.Chain {
 		a.Chain = append(a.Chain, string(c.Kind)+":"+c.ID)
 	}

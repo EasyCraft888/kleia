@@ -94,7 +94,8 @@
       "unknown_account": "The module “{{module}}” has no account “{{id}}”.",
       "unknown_account_kind": "The account kind “{{kind}}” does not exist.",
       "account_test_unsupported": "The accounts of the module “{{module}}” cannot be tested.",
-      "sign_in_required": "Sign the account “{{id}}” in before saving it."
+      "sign_in_required": "Sign the account “{{id}}” in before saving it.",
+      "invalid_subagents": "Choose between 1 and {{max}} sub-agents at once."
     },
     "command": {
       "invalid_arguments": "The tool arguments are invalid."
@@ -244,6 +245,11 @@
       "unreadable": "The recording can’t be read: nothing was recorded, or its sound is damaged.",
       "too_long": "The dictation lasts longer than the limit of {{limit}} minutes per recording.",
       "too_long_one": "The dictation lasts longer than the limit of {{limit}} minute per recording."
+    },
+    "subagent": {
+      "limit_reached": "{{max}} sub-agents already work in this conversation: another starts once one has ended.",
+      "stopped": "The assistant stopped this sub-agent.",
+      "stopped_answer_ended": "This sub-agent was still working when the answer ended: it was stopped."
     }
   },
   "shell": {
@@ -458,6 +464,10 @@
       "menu": "Skills",
       "chip": "Skill {{name}}",
       "remove": "Remove the skill {{name}}"
+    },
+    "subagents": {
+      "waiting": "Waiting for {{names}}",
+      "waitingAll": "Waiting for the sub-agents"
     }
   },
   "attachmentKinds": {
@@ -474,7 +484,9 @@
       "running": "Running",
       "awaiting": "Awaiting validation",
       "refused": "Refused",
-      "error": "Error"
+      "error": "Error",
+      "stopped": "Stopped",
+      "stoppedAnswerEnded": "Stopped: the answer ended"
     },
     "arguments": "Arguments",
     "result": "Result",
@@ -617,7 +629,8 @@
       "mcp": "MCP servers",
       "knowledge": "Semantic search",
       "skills": "Skills",
-      "incognito": "Incognito"
+      "incognito": "Incognito",
+      "subagents": "Sub-agents"
     },
     "general": {
       "language": "Interface language",
@@ -1007,6 +1020,11 @@
       "historyHint": "The conversation is kept in memory only and lost when incognito ends.",
       "logs": "Logs",
       "logsHint": "Nothing is written to the application log."
+    },
+    "subagents": {
+      "description": "The assistant can hand sub-tasks to sub-agents that work side by side. Choose how many work at once in a conversation (1 to 8).",
+      "maxParallel": "Sub-agents at once",
+      "save": "Save the sub-agents setting"
     }
   },
   "modules": {

@@ -29,12 +29,14 @@ import (
 )
 
 // Steps of the delegation to a sub-agent (E37-1): the real session, agent
-// loop and security core of the shared world, with the delegate tool wired
-// through subagent_seam_test.go, on models scripted with llmtest.
+// loop and security core of the shared world, with the sub-agent tools
+// (delegate, wait, stop) wired through subagent_seam_test.go, on models
+// scripted with llmtest.
 //
 // The usage of the sub-agents (E37-2): a scenario that sets a price list or a
 // budget runs on the real cost.Tracker over a real SQLite ledger, which also
-// holds the conversation (the delegate's result is saved with its usage); the
+// holds the conversation (the delegate call is saved with its sub-agent's
+// usage, written back once it ended); the
 // tracker is the session's and the delegate's, behind a spy that keeps each
 // record. The answer's line, the header total and the costs screen are read
 // through the wails services, as their JSON reaches the frontend.
@@ -55,17 +57,15 @@ const delegationConversation = ports.ConversationID("parent")
 var delegationNow = time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC)
 
 // scriptedModel is an offered model: the assistant's script, the
-// sub-agents' script, and the sub-agents' turns that hang or are slow.
+// sub-agents' script, and whether the sub-agents' turns are slow.
 type scriptedModel struct {
 	info      session.ModelInfo
 	assistant *llmtest.LLM
 	sub       *llmtest.LLM
 	world     *delegationWorld
 
-	mu       sync.Mutex
-	subCalls int
-	hangs    map[int]bool
-	slow     bool
+	mu   sync.Mutex
+	slow bool
 }
 
 // id is the model as the scenarios write it: "provider/model".
@@ -100,16 +100,21 @@ func (m *scriptedModel) Capabilities() ports.Capabilities {
 	return ports.Capabilities{Tools: true, ContextWindow: 200_000}
 }
 
-// Complete routes the request to the assistant's script or the sub-agents'.
+// Complete routes the request to the assistant's script, a named
+// sub-agent's (E37-3) or the sub-agents' shared one.
 func (m *scriptedModel) Complete(ctx context.Context, req ports.Request) (<-chan ports.Event, error) {
-	if req.System == delegationSystem {
+	if strings.HasPrefix(req.System, delegationSystem) {
+		if err := m.world.bg.beforeAssistant(ctx, m); err != nil {
+			return nil, err
+		}
 		events, err := m.assistant.Complete(ctx, req)
 		return m.spend(ctx, events, err)
 	}
+	if s := m.world.bg.subFor(req); s != nil {
+		return s.complete(ctx, m, req)
+	}
 	m.mu.Lock()
-	turn := m.subCalls
-	m.subCalls++
-	hang, slow := m.hangs[turn], m.slow
+	slow := m.slow
 	m.mu.Unlock()
 	if slow {
 		select {
@@ -119,12 +124,6 @@ func (m *scriptedModel) Complete(ctx context.Context, req ports.Request) (<-chan
 		}
 	}
 	events, err := m.sub.Complete(ctx, req)
-	if hang && err == nil {
-		select {
-		case m.world.blocked <- struct{}{}:
-		default:
-		}
-	}
 	return m.spend(ctx, events, err)
 }
 
@@ -164,7 +163,6 @@ type delegationWorld struct {
 	scratch   bool   // the assistant has the scratchpad tools
 	store     *memstore.Store
 	manager   *session.Manager
-	blocked   chan struct{} // a sub-agent's model hangs
 	outcome   error
 	requested bool
 
@@ -180,6 +178,9 @@ type delegationWorld struct {
 	mu       sync.Mutex
 	finished []agent.ToolCallFinished
 	alerts   []ports.Notification
+
+	// The background sub-agents (E37-3).
+	bg *background
 }
 
 // priced: the scenario counts the usage.
@@ -237,7 +238,9 @@ func (s *usageSpy) recorded() []delegatedUsage {
 var delegation *delegationWorld
 
 func newDelegationWorld() *delegationWorld {
-	return &delegationWorld{models: map[string]*scriptedModel{}, spends: map[string]ports.Usage{}, blocked: make(chan struct{}, 1)}
+	w := &delegationWorld{models: map[string]*scriptedModel{}, spends: map[string]ports.Usage{}}
+	w.bg = newBackground(w)
+	return w
 }
 
 func (w *delegationWorld) model(id string) (*scriptedModel, error) {
@@ -289,7 +292,11 @@ func (w *delegationWorld) start(ctx context.Context) error {
 	if p, err = p.WithContamination(world.contamination); err != nil {
 		return fmt.Errorf("policy: %w", err)
 	}
-	core, err := command.NewCore(command.Deps{Policy: p, Approver: world.approver, Journal: world.journal, Timeout: testTimeout})
+	var approver ports.Approver = world.approver
+	if w.bg.dialog != nil {
+		approver = w.bg.dialog
+	}
+	core, err := command.NewCore(command.Deps{Policy: p, Approver: approver, Journal: world.journal, Timeout: testTimeout})
 	if err != nil {
 		return fmt.Errorf("core: %w", err)
 	}
@@ -311,12 +318,14 @@ func (w *delegationWorld) start(ctx context.Context) error {
 			return err
 		}
 	}
-	delegate, err := newDelegate(reg, delegationModels{w}, usage)
+	delegates, err := w.delegateHandlers(reg, usage)
 	if err != nil {
 		return err
 	}
-	if err := register(delegate); err != nil {
-		return err
+	for _, h := range delegates {
+		if err := register(h); err != nil {
+			return err
+		}
 	}
 	if err := w.conversations.Save(ctx, ports.Conversation{
 		ID: delegationConversation, Provider: parent.info.Provider, Model: parent.info.Model.Model,
@@ -327,7 +336,8 @@ func (w *delegationWorld) start(ctx context.Context) error {
 	w.manager, err = session.New(session.Deps{
 		Store: w.conversations, Models: delegationModels{w}, Tools: reg, System: delegationSystem, Usage: usage,
 		Now: func() time.Time { return delegationNow },
-		Sink: func(_ ports.ConversationID, e agent.Event) {
+		Sink: func(id ports.ConversationID, e agent.Event) {
+			w.bg.sink(id, e)
 			if f, ok := e.(agent.ToolCallFinished); ok {
 				w.mu.Lock()
 				defer w.mu.Unlock()
@@ -341,9 +351,8 @@ func (w *delegationWorld) start(ctx context.Context) error {
 	return nil
 }
 
-// ask sends the user's message; stop cancels it once a sub-agent's model
-// hangs.
-func (w *delegationWorld) ask(ctx context.Context, text string, stop bool) error {
+// ask sends the user's message and waits for its end.
+func (w *delegationWorld) ask(ctx context.Context, text string) error {
 	if err := w.start(ctx); err != nil {
 		return err
 	}
@@ -352,18 +361,7 @@ func (w *delegationWorld) ask(ctx context.Context, text string, stop bool) error
 		return fmt.Errorf("session: %w", err)
 	}
 	w.requested = true
-	if stop {
-		select {
-		case <-w.blocked:
-			w.manager.Cancel(delegationConversation)
-		case err := <-done:
-			w.outcome = err
-			return fmt.Errorf("the request ended before any sub-agent worked: %s", outcomeText(err))
-		case <-time.After(waitTimeout):
-			w.manager.Cancel(delegationConversation)
-			return errors.New("no sub-agent ever worked")
-		}
-	}
+	defer w.bg.answerDialog()()
 	select {
 	case w.outcome = <-done:
 		return nil
@@ -447,6 +445,7 @@ func initDelegation(sc *godog.ScenarioContext) {
 		delegation = newDelegationWorld()
 		return ctx, nil
 	})
+	backgroundSteps(sc)
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if delegation.ledger != nil {
 			_ = delegation.ledger.Close()
@@ -466,7 +465,7 @@ func initDelegation(sc *godog.ScenarioContext) {
 			}
 			w.models[id] = &scriptedModel{
 				info:      session.ModelInfo{Model: session.Model{Provider: provider, Model: model}, Local: runs == "local"},
-				assistant: llmtest.New(), sub: llmtest.New(), world: w, hangs: map[int]bool{},
+				assistant: llmtest.New(), sub: llmtest.New(), world: w,
 			}
 			w.order = append(w.order, id)
 		}
@@ -488,6 +487,9 @@ func initDelegation(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
+		if err := delegation.bg.learnTasks(table); err != nil {
+			return err
+		}
 		m.assistant.Push(turns...)
 		return nil
 	})
@@ -496,12 +498,9 @@ func initDelegation(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		turns, hangs, err := parseTurns(table)
+		turns, _, err := parseTurns(table)
 		if err != nil {
 			return err
-		}
-		for turn := range hangs {
-			m.hangs[turn] = true
 		}
 		m.sub.Push(turns...)
 		return nil
@@ -528,10 +527,7 @@ func initDelegation(sc *godog.ScenarioContext) {
 
 	// Actions.
 	step(sc, `^the user requests "([^"]*)"$`, func(ctx context.Context, text string) error {
-		return delegation.ask(ctx, text, false)
-	})
-	step(sc, `^the user requests "([^"]*)" then stops the request while the sub-agent works$`, func(ctx context.Context, text string) error {
-		return delegation.ask(ctx, text, true)
+		return delegation.ask(ctx, text)
 	})
 
 	// Checks: the delegation and its result.
@@ -567,34 +563,6 @@ func initDelegation(sc *godog.ScenarioContext) {
 		}
 		return expectResults(req, table)
 	})
-	step(sc, `^the result of the delegation reaches the assistant's model as external content$`, func() error {
-		m, err := delegation.model(delegation.parent)
-		if err != nil {
-			return err
-		}
-		req, ok := m.assistant.LastRequest()
-		if !ok {
-			return errors.New("the assistant's model was not called")
-		}
-		calls := map[string]bool{}
-		for _, msg := range req.Messages {
-			for _, p := range msg.Parts {
-				switch p := p.(type) {
-				case ports.ToolCallPart:
-					calls[p.ID] = p.Name == delegateTool
-				case ports.ToolResultPart:
-					if calls[p.CallID] {
-						if !p.Untrusted {
-							return fmt.Errorf("the delegation's result %q reaches the model as trusted content", p.Content)
-						}
-						return nil
-					}
-				}
-			}
-		}
-		return errors.New("no result of the delegation reaches the assistant's model")
-	})
-
 	// Checks: the sub-agent.
 	step(sc, `^no sub-agent model was called$`, func() error {
 		for _, id := range delegation.order {
@@ -917,7 +885,7 @@ func delegationUsageSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	step(sc, `^once the conversation is reopened, the answer's usage line holds (\d+) calls of the sub-agent on "([^"]+)", tagged with the delegation$`, func(ctx context.Context, n int, model string) error {
+	step(sc, `^once the conversation is reopened, the answer's usage line holds (\d+) calls? of the sub-agent on "([^"]+)", tagged with the delegation$`, func(ctx context.Context, n int, model string) error {
 		line, delegates, err := delegation.answerLine(ctx)
 		if err != nil {
 			return err

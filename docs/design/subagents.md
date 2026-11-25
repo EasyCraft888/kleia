@@ -1,11 +1,13 @@
 # Plan: sub-agents
 
 The agent can hand a sub-task to a sub-agent. A sub-agent has its own
-context, a subset of the agent's tools and a model of its choice, and its
-final answer comes back as a tool result. This is epic
+context, a subset of the agent's tools and a model of its choice. It works
+in the background while the agent goes on, and its final answer comes back
+through a wait. This is epic
 [E37](https://github.com/EasyCraft888/kleia/issues/396), which replaces
-E13-21. The decisions are [ADR 0053](../adr/0053-sub-agents.md) and, for
-the usage, [ADR 0054](../adr/0054-tool-model-usage.md).
+E13-21. The decisions are [ADR 0053](../adr/0053-sub-agents.md), for the
+usage [ADR 0054](../adr/0054-tool-model-usage.md), and for the background
+sub-agents [ADR 0055](../adr/0055-background-sub-agents.md).
 
 ## Security
 
@@ -15,11 +17,13 @@ These rules win over every later section.
    through the same registry, `Command`, policy, approvals and journal as
    the agent's, on the user's conversation. Its chain is the parent's chain
    followed by `subagent:<name>`.
-2. Taint flows both ways. A sub-agent starts with the conversation's taint,
-   and a sub-agent that sees untrusted content taints the conversation
-   through its result.
-3. A sub-agent never gets `core.delegate` (depth is one) nor
-   `core.ask_user`. It only gets tools the agent has.
+2. Taint flows both ways. A sub-agent starts with the conversation's taint
+   at the time of the delegation, and a sub-agent that sees untrusted
+   content taints the conversation through the wait that reads its answer.
+3. A sub-agent never gets `core.delegate`, `core.subagent_wait` nor
+   `core.subagent_stop` (depth is one), `core.ask_user` (it works on its
+   own) nor `memory.save` (what outlives the conversation is saved by the
+   agent). It only gets tools the agent has.
 4. A conversation on a local model only delegates to local models.
 
 ## Tickets
@@ -28,7 +32,7 @@ These rules win over every later section.
 | --- | --- | --- |
 | [E37-1](https://github.com/EasyCraft888/kleia/issues/397) | The `core.delegate` tool | Built |
 | [E37-2](https://github.com/EasyCraft888/kleia/issues/398) | Sub-agent usage on the parent conversation's ledger and budget | Built |
-| [E37-3](https://github.com/EasyCraft888/kleia/issues/399) | Parallel sub-agents under a concurrency limit, call ids on events | Planned |
+| [E37-3](https://github.com/EasyCraft888/kleia/issues/399) | Background sub-agents under a limit, wait and stop tools, call ids on confirmations | Built |
 | [E37-4](https://github.com/EasyCraft888/kleia/issues/400) | Running sub-agents in the interface, cancelling one | Planned |
 
 ## E37-1: the delegate tool (built)
@@ -79,11 +83,39 @@ These rules win over every later section.
 - Known gap: a delegation timed out or cancelled before the tool returns is
   on the ledger but not on the line.
 
-## E37-3: parallel sub-agents (planned)
+## E37-3: background sub-agents (built)
 
-Several `core.delegate` calls of one turn run in parallel, under a
-concurrency limit. Tool events carry call ids, so the chat can tie a
-sub-agent's approval to its thread call.
+[ADR 0055](../adr/0055-background-sub-agents.md). Supersedes, for the
+delegation, the blocking call of E37-1 and the transport of E37-2.
+
+- `subagent.New(tools, models, usage, sink, maxParallel)` gives three
+  handlers over one registry (`map[conversation]map[name]*running` under a
+  mutex): `core.delegate` returns at once (`sub-agent <name> started`, data
+  `{"name","state":"running"}`); `core.subagent_wait {names?}` blocks until
+  the named sub-agents, by default those not read yet, ended, and returns
+  one section each, `<name> (done|failed: <code>|stopped: <code>)` then the
+  answer, marked external when one saw untrusted content;
+  `core.subagent_stop {name}` stops one and returns once it ended
+  (`stopped`, or `already ended: <state>`). `Handler.Stop(conv, name)` is
+  for E37-4. `cmd/assistant` passes `desktop.AgentSink()` and the setting.
+- The sub-agent runs in the scope of the message (`ports.TurnScope`, set by
+  `session.Manager`), with its own lifetime of `subagent.Timeout`. Once it
+  ended it records its usage, emits `agent.SubAgentEnded`, stays readable
+  by the wait until the message ends, then returns a `ports.LateResult`
+  (its usage and `{"name","state","code"}`) that the session writes on the
+  delegate call's result before the save. A sub-agent still working when
+  the message ends is stopped with `subagent.stopped_answer_ended`.
+- At most `subagents.max_parallel` (1 to 8, 3 by default, Settings ›
+  Sub-agents) work at once in a conversation; over it the delegation is
+  refused with `subagent.limit_reached`, in `Prepare` and again atomically
+  in `Run`. A name stays taken until the message ends, unless its
+  sub-agent ended and a wait read it.
+- `command.Invocation.CallID` (the model's call; the delegate call's for a
+  sub-agent's inner calls) reaches `ports.ApprovalRequest.CallID` and the
+  `callId` of the interface's validation, so the chat attaches each
+  confirmation to its delegate block. The block stays running until
+  `subagent_ended`; a reopened one reads its state from the late data. A
+  wait is a plain line, `waiting for <names>`.
 
 ## E37-4: running sub-agents in the interface (planned)
 
@@ -93,5 +125,7 @@ stopping the others or the user's request.
 ## Out of scope
 
 - A sub-agent delegating to another sub-agent.
-- Sub-agents that outlive the parent turn or run in the background.
-- A library of named sub-agent profiles, and configurable limits.
+- Sub-agents that outlive the user's message, an automatic wait at the end
+  of the answer, and a queue at the limit.
+- A library of named sub-agent profiles, and a configurable turn limit or
+  lifetime.

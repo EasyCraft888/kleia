@@ -352,7 +352,13 @@ func run() error {
 	// core.ask_user, registered first, so no MCP server named "core" can
 	// claim it (mcpclient refuses a prefix a foreign tool uses). The
 	// sub-agent's calls are priced and recorded by the tracker (E37-2).
-	if err := registerTools(core, tools, []command.Handler{subagent.New(tools, models, tracker)}); err != nil {
+	// Sub-agents work in the background (E37-3, ADR 0055): the wait and
+	// stop tools share the delegate's running sub-agents, whose ends reach
+	// the interface; the number at once is read from the settings at each
+	// delegation.
+	delegate := subagent.New(tools, models, tracker, desktop.AgentSink(),
+		func() int { return config.Current().SubAgents.MaxParallel })
+	if err := registerTools(core, tools, delegate.Handlers()); err != nil {
 		return fmt.Errorf("delegate: %w", err)
 	}
 	sessions, err := session.New(session.Deps{

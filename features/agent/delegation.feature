@@ -4,23 +4,40 @@ Feature: Delegating a sub-task to a sub-agent
   "core.delegate": a name, the task, the tools it may use (a subset of the
   assistant's own) and optionally a model among the offered ones, the
   conversation's model otherwise. The sub-agent starts from the task alone,
-  not from the conversation, and its final answer is the tool's result.
+  not from the conversation, and the assistant reads its final answer with
+  "core.subagent_wait".
 
   A sub-agent never escapes the security core: each of its calls goes
   through the same policy, confirmations and journal as the assistant's, on
   the user's conversation, and says who asks ("agent > subagent:<name>"). It
   inherits the conversation's taint and passes its own back. It stops with
-  the user's request, after 10 turns of its own at most, and is not cut by
-  the default tool timeout. It has its own scratchpad, gone with the call.
+  the user's message, after 10 turns of its own at most, and is not cut by
+  the default tool timeout. It has its own scratchpad, gone with it.
 
   A conversation on a local model only delegates to local models.
 
   Each model call of a sub-agent is priced at the time of the exchange and
   recorded on the user's conversation with the sub-agent's provider and
-  model, whatever the outcome of the delegation. It is saved with the
-  delegation's result, so the answer's usage line, the conversation's total,
-  the costs screen and the monthly budget all count it. A budget reached
-  sends its alert; it does not stop the sub-agent.
+  model, whatever the outcome of the delegation. It is saved on the delegate
+  call once the sub-agent ended, so the answer's usage line, the
+  conversation's total, the costs screen and the monthly budget all count
+  it. A budget reached sends its alert; it does not stop the sub-agent.
+
+  Sub-agents work in the background (E37-3): "core.delegate" starts one and
+  returns at once, the assistant keeps working, reads the results with
+  "core.subagent_wait" (default: every sub-agent not read yet) and stops one
+  with "core.subagent_stop". At most the number chosen in Settings ›
+  Sub-agents run at the same moment in a conversation (1 to 8, 3 by
+  default); over it, a delegation is refused with "subagent.limit_reached".
+  A failure of one sub-agent never stops another. Each confirmation of a
+  sub-agent carries its delegate call and the sub-agent's name, so the
+  interface attaches it to that delegate block. A sub-agent still running
+  when the user's message ends is stopped, and its delegate block keeps that
+  state and its usage. A sub-agent's result taints the conversation when the
+  assistant reads it through the wait. A sub-agent never gets the delegate,
+  wait or stop tools, the question to the user, nor the saving of a memory:
+  it may search the memories, and what must outlive the conversation is
+  saved by the assistant.
 
   Background:
     Given the models offered are:
@@ -40,22 +57,30 @@ Feature: Delegating a sub-task to a sub-agent
     And a read-only tool "web.search" whose output is untrusted
     And a rule "core.ask_user" at level "auto"
     And a read-only tool "core.ask_user"
+    And a rule "memory.save" at level "auto"
+    And a side-effect tool "memory.save"
+    And a rule "memory.search" at level "auto"
+    And a read-only tool "memory.search"
 
-  @E37-1
-  Scenario: a sub-agent works from the task alone with its tools and its answer is the result
+  @E37-1 @E37-3
+  Scenario: a sub-agent works from the task alone with its tools and its answer comes back through the wait
     Given the conversation runs on "anthropic/claude"
     And the assistant's model answers in turn:
       | turn | answer                                                                                                                       |
       | 1    | call core.delegate {"name": "research", "task": "Compare notes A, B and C", "tools": ["notes.read"], "model": "lmstudio/qwen"} |
-      | 2    | text "Here is the comparison."                                                                                               |
+      | 2    | call core.subagent_wait {}                                                                                                   |
+      | 3    | text "Here is the comparison."                                                                                               |
     And the sub-agent's model "lmstudio/qwen" answers in turn:
       | turn | answer                         |
       | 1    | call notes.read {}             |
       | 2    | text "A and C agree, B differs." |
     When the user requests "Compare my three notes"
     Then at turn 2, the assistant's model receives the following results:
-      | tool          | issue   | extract                   |
-      | core.delegate | success | A and C agree, B differs. |
+      | tool          | issue   | extract                    |
+      | core.delegate | success | sub-agent research started |
+    And at turn 3, the wait returns:
+      | sub-agent | ends      | extract                   |
+      | research  | succeeded | A and C agree, B differs. |
     And the sub-agent runs on "lmstudio/qwen"
     And the sub-agent's model "lmstudio/qwen" receives only the task "Compare notes A, B and C"
     And the sub-agent's model "lmstudio/qwen" is offered only the tools "notes.read"
@@ -68,12 +93,15 @@ Feature: Delegating a sub-task to a sub-agent
     And the assistant's model answers in turn:
       | turn | answer                                                                                     |
       | 1    | call core.delegate {"name": "research", "task": "Summarise note A", "tools": ["notes.read"]} |
-      | 2    | text "Done."                                                                               |
+      | 2    | call core.subagent_wait {}                                                                 |
+      | 3    | text "Done."                                                                               |
     And the sub-agent's model "openai/gpt" answers in turn:
       | turn | answer                   |
       | 1    | text "Budget 2027: 40k." |
     When the user requests "Summarise note A"
-    Then the delegation ends with "succeeded"
+    Then at turn 3, the wait returns:
+      | sub-agent | ends      | extract           |
+      | research  | succeeded | Budget 2027: 40k. |
     And the sub-agent runs on "openai/gpt"
 
   @E37-1
@@ -82,12 +110,15 @@ Feature: Delegating a sub-task to a sub-agent
     And the assistant's model answers in turn:
       | turn | answer                                                                                                                 |
       | 1    | call core.delegate {"name": "research", "task": "Summarise note A", "tools": ["notes.read"], "model": "ollama/llama"} |
-      | 2    | text "Done."                                                                                                           |
+      | 2    | call core.subagent_wait {}                                                                                             |
+      | 3    | text "Done."                                                                                                           |
     And the sub-agent's model "ollama/llama" answers in turn:
       | turn | answer                   |
       | 1    | text "Budget 2027: 40k." |
     When the user requests "Summarise note A"
-    Then the delegation ends with "succeeded"
+    Then at turn 3, the wait returns:
+      | sub-agent | ends      | extract           |
+      | research  | succeeded | Budget 2027: 40k. |
     And the sub-agent runs on "ollama/llama"
 
   @E37-1
@@ -111,6 +142,14 @@ Feature: Delegating a sub-task to a sub-agent
       | a name that is not a slug    | anthropic/claude   | {"name": "Research Team", "task": "Compare", "tools": ["notes.read"]}                                        |
       | a remote model from a local one | lmstudio/qwen   | {"name": "research", "task": "Compare", "tools": ["notes.read"], "model": "anthropic/claude"}               |
 
+    @E37-3
+    Examples: the tools a sub-agent never gets
+      | case                         | conversation model | arguments                                                                                                    |
+      | the wait for sub-agents      | anthropic/claude   | {"name": "research", "task": "Compare", "tools": ["notes.read", "core.subagent_wait"]}                      |
+      | the stop of a sub-agent      | anthropic/claude   | {"name": "research", "task": "Compare", "tools": ["notes.read", "core.subagent_stop"]}                      |
+      | the memory                   | anthropic/claude   | {"name": "research", "task": "Compare", "tools": ["notes.read", "memory.save"]}                             |
+
+
   @E37-1
   Scenario: a confirmation asked by a sub-agent names it, and a refusal goes back to it
     Given the conversation runs on "anthropic/claude"
@@ -118,7 +157,8 @@ Feature: Delegating a sub-task to a sub-agent
     And the assistant's model answers in turn:
       | turn | answer                                                                                          |
       | 1    | call core.delegate {"name": "research", "task": "File the summary", "tools": ["notes.create"]} |
-      | 2    | text "The sub-agent could not file it."                                                        |
+      | 2    | call core.subagent_wait {}                                                                      |
+      | 3    | text "The sub-agent could not file it."                                                        |
     And the sub-agent's model "anthropic/claude" answers in turn:
       | turn | answer                                   |
       | 1    | call notes.create {"title": "Summary"}   |
@@ -128,7 +168,9 @@ Feature: Delegating a sub-task to a sub-agent
     And at turn 2, the sub-agent's model "anthropic/claude" receives the following results:
       | tool         | issue | extract |
       | notes.create | error | Not now |
-    And the delegation ends with "succeeded"
+    And at turn 3, the wait returns:
+      | sub-agent | ends      | extract                    |
+      | research  | succeeded | The user refused the note. |
 
   @E37-1
   Scenario: a sub-agent of a tainted conversation starts tainted
@@ -138,7 +180,8 @@ Feature: Delegating a sub-task to a sub-agent
     And the assistant's model answers in turn:
       | turn | answer                                                                                         |
       | 1    | call core.delegate {"name": "research", "task": "Save the summary", "tools": ["files.write"]} |
-      | 2    | text "Saved."                                                                                  |
+      | 2    | call core.subagent_wait {}                                                                     |
+      | 3    | text "Saved."                                                                                  |
     And the sub-agent's model "anthropic/claude" answers in turn:
       | turn | answer                                   |
       | 1    | call files.write {"path": "summary.md"}  |
@@ -147,36 +190,47 @@ Feature: Delegating a sub-task to a sub-agent
     Then a validation is requested because of the taint
     And a validation is requested for "files.write" on the user's conversation with the chain "agent > subagent:research"
 
-  @E37-1
-  Scenario: a sub-agent that reads external content taints the conversation
+  @E37-1 @E37-3
+  Scenario: a sub-agent that reads external content taints the conversation through the wait
     Given the conversation runs on "anthropic/claude"
     And the assistant's model answers in turn:
       | turn | answer                                                                                         |
       | 1    | call core.delegate {"name": "research", "task": "Search the web", "tools": ["web.search"]}    |
-      | 2    | text "Here is what the web says."                                                              |
+      | 2    | call core.subagent_wait {}                                                                     |
+      | 3    | text "Here is what the web says."                                                              |
     And the sub-agent's model "anthropic/claude" answers in turn:
       | turn | answer                          |
       | 1    | call web.search {}              |
       | 2    | text "The web says 42."         |
     When the user requests "Search the web"
-    Then the delegation ends with "succeeded"
-    And the result of the delegation reaches the assistant's model as external content
+    Then at turn 3, the wait returns:
+      | sub-agent | ends      | extract          |
+      | research  | succeeded | The web says 42. |
+    And the result of the wait reaches the assistant's model as external content
     And the user's conversation is tainted
 
-  @E37-1
-  Scenario: stopping the user's request stops the sub-agent
+  @E37-1 @E37-3
+  Scenario: cancelling the user's message stops every sub-agent still working
     Given the conversation runs on "anthropic/claude"
     And the assistant's model answers in turn:
-      | turn | answer                                                                                        |
-      | 1    | call core.delegate {"name": "research", "task": "Compare the notes", "tools": ["notes.read"]} |
-      | 2    | text "Never reached."                                                                         |
-    And the sub-agent's model "anthropic/claude" answers in turn:
+      | turn | answer                                                                                              |
+      | 1    | call core.delegate {"name": "research", "task": "Compare the offers", "tools": ["notes.read"]}     |
+      | 1    | call core.delegate {"name": "minutes", "task": "Summarise the minutes", "tools": ["notes.read"]}   |
+      | 2    | call core.subagent_wait {}                                                                          |
+      | 3    | text "Never reached."                                                                               |
+    And the sub-agent "research" answers in turn:
       | turn | answer |
       | 1    | hang   |
-    When the user requests "Compare my notes" then stops the request while the sub-agent works
+    And the sub-agent "minutes" answers in turn:
+      | turn | answer |
+      | 1    | hang   |
+    When the user requests "Compare the offers and summarise the minutes" then stops the request while the assistant waits for its sub-agents
     Then the user's request is cancelled
-    And the delegation ends with "cancelled"
-    And the assistant's model was called 1 time
+    And the interface is told the end of the sub-agents:
+      | sub-agent | ends                      |
+      | research  | stopped, the answer ended |
+      | minutes   | stopped, the answer ended |
+    And the assistant's model was called 2 times
 
   @E37-1
   Scenario: a sub-agent that never concludes stops after its own 10 turns
@@ -184,13 +238,13 @@ Feature: Delegating a sub-task to a sub-agent
     And the assistant's model answers in turn:
       | turn | answer                                                                                        |
       | 1    | call core.delegate {"name": "research", "task": "Compare the notes", "tools": ["notes.read"]} |
-      | 2    | text "The sub-agent did not conclude."                                                       |
+      | 2    | call core.subagent_wait {}                                                                    |
+      | 3    | text "The sub-agent did not conclude."                                                       |
     And the sub-agent's model "anthropic/claude" requests "notes.read" at every turn, without ever concluding
     When the user requests "Compare my notes"
-    Then the delegation ends with "failed"
-    And at turn 2, the assistant's model receives the following results:
-      | tool          | issue | extract          |
-      | core.delegate | error | agent.turn_limit |
+    Then at turn 3, the wait returns:
+      | sub-agent | ends   | extract          |
+      | research  | failed | agent.turn_limit |
     And the sub-agent's model "anthropic/claude" was called 10 times
 
   @E37-1
@@ -199,24 +253,29 @@ Feature: Delegating a sub-task to a sub-agent
     And the assistant's model answers in turn:
       | turn | answer                                                                                       |
       | 1    | call core.delegate {"name": "research", "task": "Think it over", "tools": ["notes.read"]}   |
-      | 2    | text "Done."                                                                                 |
+      | 2    | call core.subagent_wait {}                                                                   |
+      | 3    | text "Done."                                                                                 |
     And the sub-agent's model "anthropic/claude" answers in turn:
       | turn | answer                 |
       | 1    | text "Thought it over." |
     And the sub-agent's model "anthropic/claude" takes longer than the default tool timeout to answer
     When the user requests "Think it over"
-    Then the delegation ends with "succeeded"
+    Then at turn 3, the wait returns:
+      | sub-agent | ends      | extract          |
+      | research  | succeeded | Thought it over. |
 
   @E37-1
-  Scenario: a sub-agent has its own scratchpad, and nothing of it outlives the call
+  Scenario: a sub-agent has its own scratchpad, and nothing of it outlives the sub-agent
     Given the conversation runs on "anthropic/claude"
     And the assistant has the scratchpad tools
     And the assistant's model answers in turn:
       | turn | answer                                                                                                                  |
       | 1    | call scratchpad.write {"content": "Parent plan"}                                                                        |
       | 2    | call core.delegate {"name": "research", "task": "Take notes", "tools": ["scratchpad.read", "scratchpad.write"]}        |
-      | 3    | call core.delegate {"name": "research", "task": "Read your notes", "tools": ["scratchpad.read"]}                       |
-      | 4    | text "Done."                                                                                                            |
+      | 3    | call core.subagent_wait {}                                                                                              |
+      | 4    | call core.delegate {"name": "review", "task": "Read your notes", "tools": ["scratchpad.read"]}                         |
+      | 5    | call core.subagent_wait {}                                                                                              |
+      | 6    | text "Done."                                                                                                            |
     And the sub-agent's model "anthropic/claude" answers in turn:
       | turn | answer                                           |
       | 1    | call scratchpad.read {}                          |
@@ -243,20 +302,23 @@ Feature: Delegating a sub-task to a sub-agent
     And the assistant's model answers in turn:
       | turn | answer                                                                                                                 |
       | 1    | call core.delegate {"name": "research", "task": "Compare notes A and B", "tools": ["notes.read"], "model": "openai/gpt"} |
-      | 2    | text "Here is the comparison."                                                                                         |
+      | 2    | call core.subagent_wait {}                                                                                             |
+      | 3    | text "Here is the comparison."                                                                                         |
     And the sub-agent's model "openai/gpt" answers in turn:
       | turn | answer                 |
       | 1    | call notes.read {}     |
       | 2    | text "A and B agree."  |
     When the user requests "Compare my notes"
-    Then the delegation ends with "succeeded"
+    Then at turn 3, the wait returns:
+      | sub-agent | ends      | extract        |
+      | research  | succeeded | A and B agree. |
     And the usage ledger holds, for the user's conversation:
-      | provider  | model  | calls | input   | output  | cost |
-      | anthropic | claude | 2     | 2000000 | 200000  | 9.00 |
-      | openai    | gpt    | 2     | 2000000 | 1000000 | 4.00 |
+      | provider  | model  | calls | input   | output  | cost  |
+      | anthropic | claude | 3     | 3000000 | 300000  | 13.50 |
+      | openai    | gpt    | 2     | 2000000 | 1000000 | 4.00  |
 
-  @E37-2
-  Scenario: the answer's usage line, the conversation's total and the costs screen include the sub-agent's calls
+  @E37-2 @E37-3
+  Scenario: the answer's usage line, the conversation's total and the costs screen include the sub-agent's calls, on its delegate call
     Given the price list of the delegation, in euros per million tokens:
       | provider  | model  | input | output |
       | anthropic | claude | 3     | 15     |
@@ -267,7 +329,8 @@ Feature: Delegating a sub-task to a sub-agent
     And the assistant's model answers in turn:
       | turn | answer                                                                                                                 |
       | 1    | call core.delegate {"name": "research", "task": "Compare notes A and B", "tools": ["notes.read"], "model": "openai/gpt"} |
-      | 2    | text "Here is the comparison."                                                                                         |
+      | 2    | call core.subagent_wait {}                                                                                             |
+      | 3    | text "Here is the comparison."                                                                                         |
     And the sub-agent's model "openai/gpt" answers in turn:
       | turn | answer                 |
       | 1    | call notes.read {}     |
@@ -279,8 +342,9 @@ Feature: Delegating a sub-task to a sub-agent
       | the delegation | openai/gpt      | 1000000 | 500000 | 2.00 |
       | the delegation | openai/gpt      | 1000000 | 500000 | 2.00 |
       | the assistant  |                 | 1000000 | 100000 | 4.50 |
-    And the conversation's total in the header is 13.00 EUR, the sum of the answer's usage line
-    And the costs screen counts 13.00 EUR for the user's conversation, on the models "claude (anthropic), gpt (openai)"
+      | the assistant  |                 | 1000000 | 100000 | 4.50 |
+    And the conversation's total in the header is 17.50 EUR, the sum of the answer's usage line
+    And the costs screen counts 17.50 EUR for the user's conversation, on the models "claude (anthropic), gpt (openai)"
 
   @E37-2
   Scenario: a sub-agent that never concludes still has each of its model calls recorded and on the answer's line
@@ -294,13 +358,16 @@ Feature: Delegating a sub-task to a sub-agent
     And the assistant's model answers in turn:
       | turn | answer                                                                                                                  |
       | 1    | call core.delegate {"name": "research", "task": "Compare the notes", "tools": ["notes.read"], "model": "openai/gpt"}   |
-      | 2    | text "The sub-agent did not conclude."                                                                                 |
+      | 2    | call core.subagent_wait {}                                                                                              |
+      | 3    | text "The sub-agent did not conclude."                                                                                 |
     And the sub-agent's model "openai/gpt" requests "notes.read" at every turn, without ever concluding
     When the user requests "Compare my notes"
-    Then the delegation ends with "failed"
+    Then at turn 3, the wait returns:
+      | sub-agent | ends   | extract          |
+      | research  | failed | agent.turn_limit |
     And the usage ledger holds, for the user's conversation:
       | provider  | model  | calls | input    | output  | cost  |
-      | anthropic | claude | 2     | 2000000  | 200000  | 9.00  |
+      | anthropic | claude | 3     | 3000000  | 300000  | 13.50 |
       | openai    | gpt    | 10    | 10000000 | 5000000 | 20.00 |
     And once the conversation is reopened, the answer's usage line holds 10 calls of the sub-agent on "openai/gpt", tagged with the delegation
 
@@ -317,12 +384,264 @@ Feature: Delegating a sub-task to a sub-agent
     And the assistant's model answers in turn:
       | turn | answer                                                                                                                 |
       | 1    | call core.delegate {"name": "research", "task": "Compare notes A and B", "tools": ["notes.read"], "model": "openai/gpt"} |
-      | 2    | text "Here is the comparison."                                                                                         |
+      | 2    | call core.subagent_wait {}                                                                                             |
+      | 3    | text "Here is the comparison."                                                                                         |
     And the sub-agent's model "openai/gpt" answers in turn:
       | turn | answer                 |
       | 1    | call notes.read {}     |
       | 2    | text "A and B agree."  |
     When the user requests "Compare my notes"
-    Then the delegation ends with "succeeded"
+    Then at turn 3, the wait returns:
+      | sub-agent | ends      | extract        |
+      | research  | succeeded | A and B agree. |
     And one budget alert was sent, for 4.00 EUR spent of 3.00 EUR
-    And the monthly budget of the delegation is "exceeded" with 4.90 EUR spent of 3.00 EUR
+    And the monthly budget of the delegation is "exceeded" with 5.35 EUR spent of 3.00 EUR
+
+  @E37-3
+  Scenario: a sub-agent may search the memories
+    Given the conversation runs on "anthropic/claude"
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                                         |
+      | 1    | call core.delegate {"name": "research", "task": "Recall the budget", "tools": ["notes.read", "memory.search"]} |
+      | 2    | call core.subagent_wait {}                                                                                     |
+      | 3    | text "The budget is 40k."                                                                                      |
+    And the sub-agent "research" answers in turn:
+      | turn | answer                  |
+      | 1    | call memory.search {}   |
+      | 2    | text "Budget: 40k."     |
+    When the user requests "Recall the budget"
+    Then the sub-agent "research" is offered only the tools "memory.search, notes.read"
+    And at turn 3, the wait returns:
+      | sub-agent | ends      | extract      |
+      | research  | succeeded | Budget: 40k. |
+
+  @E37-3
+  Scenario: a delegation returns at once, two sub-agents work side by side, and the wait returns both results
+    Given the conversation runs on "anthropic/claude"
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                              |
+      | 1    | call core.delegate {"name": "minutes", "task": "Summarise the minutes", "tools": ["notes.read"]}   |
+      | 1    | call core.delegate {"name": "budget", "task": "Check the budget", "tools": ["notes.read"]}         |
+      | 2    | call core.subagent_wait {}                                                                          |
+      | 3    | text "The minutes are approved and the budget is 40k."                                              |
+    And the sub-agent "minutes" answers in turn:
+      | turn | answer                     |
+      | 1    | text "Minutes: approved."  |
+    And the sub-agent "budget" answers in turn:
+      | turn | answer                 |
+      | 1    | text "Budget: 40k."    |
+    And the sub-agents answer only once the assistant's model has been called 2 times
+    When the user requests "Prepare the committee"
+    Then at turn 2, the assistant's model receives the following results:
+      | tool          | issue   | extract                  |
+      | core.delegate | success | sub-agent minutes started |
+      | core.delegate | success | sub-agent budget started  |
+    And 2 sub-agents worked at the same moment, never more
+    And at turn 3, the wait returns:
+      | sub-agent | ends      | extract            |
+      | minutes   | succeeded | Minutes: approved. |
+      | budget    | succeeded | Budget: 40k.       |
+
+  @E37-3
+  Scenario: over the number of sub-agents at once, a delegation is refused, and accepted again once one has ended
+    Given the user lets at most 2 sub-agents work at once
+    And the conversation runs on "anthropic/claude"
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                              |
+      | 1    | call core.delegate {"name": "minutes", "task": "Summarise the minutes", "tools": ["notes.read"]}   |
+      | 1    | call core.delegate {"name": "budget", "task": "Check the budget", "tools": ["notes.read"]}         |
+      | 1    | call core.delegate {"name": "travel", "task": "Book the train", "tools": ["notes.read"]}           |
+      | 2    | call core.subagent_wait {"names": ["minutes"]}                                                      |
+      | 3    | call core.delegate {"name": "travel", "task": "Book the train", "tools": ["notes.read"]}           |
+      | 4    | call core.subagent_wait {}                                                                          |
+      | 5    | text "All done."                                                                                    |
+    And the sub-agent "minutes" answers in turn:
+      | turn | answer                     |
+      | 1    | text "Minutes: approved."  |
+    And the sub-agent "budget" answers in turn:
+      | turn | answer              |
+      | 1    | text "Budget: 40k." |
+    And the sub-agent "travel" answers in turn:
+      | turn | answer                 |
+      | 1    | text "Train booked."   |
+    And the sub-agent "minutes" answers only once the assistant's model has been called 2 times
+    And the sub-agent "budget" answers only once the assistant's model has been called 4 times
+    When the user requests "Prepare the trip and the committee"
+    Then at turn 2, the assistant's model receives the following results:
+      | tool          | issue   | extract                   |
+      | core.delegate | success | sub-agent minutes started |
+      | core.delegate | success | sub-agent budget started  |
+      | core.delegate | error   | subagent.limit_reached    |
+    And at turn 4, the assistant's model receives the following results:
+      | tool          | issue   | extract                  |
+      | core.delegate | success | sub-agent travel started |
+    And 2 sub-agents worked at the same moment, never more
+
+  @E37-3
+  Scenario: stopping one sub-agent leaves the other running
+    Given the conversation runs on "anthropic/claude"
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                              |
+      | 1    | call core.delegate {"name": "research", "task": "Compare the offers", "tools": ["notes.read"]}     |
+      | 1    | call core.delegate {"name": "minutes", "task": "Summarise the minutes", "tools": ["notes.read"]}   |
+      | 2    | call core.subagent_stop {"name": "research"}                                                        |
+      | 3    | call core.subagent_wait {"names": ["minutes"]}                                                      |
+      | 4    | text "The minutes are approved."                                                                    |
+    And the sub-agent "research" answers in turn:
+      | turn | answer |
+      | 1    | hang   |
+    And the sub-agent "minutes" answers in turn:
+      | turn | answer                     |
+      | 1    | text "Minutes: approved."  |
+    And the sub-agent "minutes" answers only once the assistant's model has been called 3 times
+    When the user requests "Drop the offers, keep the minutes"
+    Then at turn 3, the assistant's model receives the following results:
+      | tool                | issue   | extract |
+      | core.subagent_stop  | success | stopped |
+    And at turn 4, the wait returns:
+      | sub-agent | ends      | extract            |
+      | minutes   | succeeded | Minutes: approved. |
+    And the interface is told the end of the sub-agents:
+      | sub-agent | ends                     |
+      | research  | stopped by the assistant |
+      | minutes   | succeeded                |
+
+  @E37-3
+  Scenario: a sub-agent that fails does not stop the other one
+    Given the conversation runs on "anthropic/claude"
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                              |
+      | 1    | call core.delegate {"name": "research", "task": "Compare the offers", "tools": ["notes.read"]}     |
+      | 1    | call core.delegate {"name": "minutes", "task": "Summarise the minutes", "tools": ["notes.read"]}   |
+      | 2    | call core.subagent_wait {}                                                                          |
+      | 3    | text "The minutes are approved; the comparison failed."                                             |
+    And the sub-agent "research" answers in turn:
+      | turn | answer                     |
+      | 1    | failure "provider down"    |
+    And the sub-agent "minutes" answers in turn:
+      | turn | answer                     |
+      | 1    | text "Minutes: approved."  |
+    And the sub-agent "minutes" answers only once the sub-agent "research" has ended
+    When the user requests "Compare the offers and summarise the minutes"
+    Then at turn 3, the wait returns:
+      | sub-agent | ends      | extract            |
+      | research  | failed    | model.failed       |
+      | minutes   | succeeded | Minutes: approved. |
+    And the interface is told the end of the sub-agents:
+      | sub-agent | ends      |
+      | research  | failed    |
+      | minutes   | succeeded |
+
+  @E37-3
+  Scenario: two sub-agents asking for the same tool each get their own confirmation, on their own delegate call, none lost
+    Given the conversation runs on "anthropic/claude"
+    And the user answers each confirmation in the validation dialog, approving it
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                             |
+      | 1    | call core.delegate {"name": "minutes", "task": "File the minutes", "tools": ["notes.create"]}     |
+      | 1    | call core.delegate {"name": "summary", "task": "File the summary", "tools": ["notes.create"]}     |
+      | 2    | call core.subagent_wait {}                                                                         |
+      | 3    | text "Both are filed."                                                                             |
+    And the sub-agent "minutes" answers in turn:
+      | turn | answer                                  |
+      | 1    | call notes.create {"title": "Minutes"}  |
+      | 2    | text "Minutes filed."                   |
+    And the sub-agent "summary" answers in turn:
+      | turn | answer                                  |
+      | 1    | call notes.create {"title": "Summary"}  |
+      | 2    | text "Summary filed."                   |
+    When the user requests "File the minutes and the summary"
+    Then the validation dialog held 2 confirmations at once
+    And the validation dialog showed these confirmations:
+      | tool         | asked by                  | delegate call |
+      | notes.create | agent > subagent:minutes  | 1             |
+      | notes.create | agent > subagent:summary  | 2             |
+    And the tool "notes.create" ran 2 times
+    And at turn 3, the wait returns:
+      | sub-agent | ends      | extract         |
+      | minutes   | succeeded | Minutes filed.  |
+      | summary   | succeeded | Summary filed.  |
+
+  @E37-3
+  Scenario: a sub-agent still working when the answer ends is stopped, and its delegate block keeps that state and its usage
+    Given the price list of the delegation, in euros per million tokens:
+      | provider  | model  | input | output |
+      | anthropic | claude | 3     | 15     |
+    And the conversation runs on "anthropic/claude"
+    And each call to "anthropic/claude" uses 1000000 input and 100000 output tokens
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                          |
+      | 1    | call core.delegate {"name": "research", "task": "Compare the offers", "tools": ["notes.read"]} |
+      | 2    | text "I started the comparison."                                                                |
+    And the sub-agent "research" answers in turn:
+      | turn | answer             |
+      | 1    | call notes.read {} |
+      | 2    | hang               |
+    And the assistant's model answers its turn 2 only once the sub-agent "research" is on its turn 2
+    When the user requests "Compare the offers"
+    Then the interface is told the end of the sub-agents:
+      | sub-agent | ends                       |
+      | research  | stopped, the answer ended  |
+    And once the conversation is reopened, the delegate call of "research" shows the state "stopped" with the code "subagent.stopped_answer_ended"
+    And once the conversation is reopened, the answer's usage line holds 1 call of the sub-agent on "anthropic/claude", tagged with the delegation
+
+  @E37-3
+  Scenario: a sub-agent's external content taints the conversation only once the assistant reads it through the wait
+    Given the conversation runs on "anthropic/claude"
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                       |
+      | 1    | call core.delegate {"name": "web", "task": "Search the web", "tools": ["web.search"]}       |
+      | 2    | call files.write {"path": "plan.md"}                                                         |
+      | 3    | call core.subagent_wait {}                                                                   |
+      | 4    | call files.write {"path": "summary.md"}                                                      |
+      | 5    | text "Saved."                                                                                |
+    And the sub-agent "web" answers in turn:
+      | turn | answer                   |
+      | 1    | call web.search {}       |
+      | 2    | text "The web says 42."  |
+    And the assistant's model answers its turn 2 only once the sub-agent "web" has ended
+    When the user requests "Search the web, then save a summary"
+    Then the result of the wait reaches the assistant's model as external content
+    And the validations requested are:
+      | tool        | because of | asked by |
+      | files.write | the taint  | agent    |
+    And the user's conversation is tainted
+
+  @E37-3
+  Scenario Outline: the user chooses how many sub-agents work at once, from 1 to 8 (<number>)
+    Given the user never chose the number of sub-agents at once
+    When the user saves <number> sub-agents at once in the settings
+    Then the settings show <number> sub-agents at once
+    And the configuration file sets the sub-agents at once to <number>
+
+    Examples:
+      | number |
+      | 1      |
+      | 5      |
+      | 8      |
+
+  @E37-3
+  Scenario Outline: a number of sub-agents at once outside 1 to 8 is refused with a code, and nothing changes (<number>)
+    Given the user never chose the number of sub-agents at once
+    When the user saves <number> sub-agents at once in the settings
+    Then the settings refuse it with the error code "settings.invalid_subagents" and the maximum 8
+    And the settings show 3 sub-agents at once
+    And the configuration file does not set the sub-agents at once
+
+    Examples:
+      | number |
+      | 0      |
+      | 9      |
+      | -1     |
+
+  @E37-3
+  Scenario: a settings file with a number of sub-agents at once out of range starts the application in safe mode
+    Given a configuration file containing:
+      """yaml
+      version: 1
+      subagents:
+        max_parallel: 9
+      """
+    When the application loads the configuration
+    Then loading reports an invalid configuration that mentions "subagents.max_parallel"
+    And the application starts in safe mode

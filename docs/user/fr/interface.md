@@ -469,8 +469,16 @@ de ses arguments, son statut et le temps qu'il a pris.
 | Réussi | l'outil s'est exécuté |
 | Refusé | vous avez refusé l'action, ou vos réglages l'interdisent |
 | Erreur | l'outil a échoué ; ouvrez le bloc pour voir pourquoi |
+| Arrêté | un sous-agent a été arrêté avant d'avoir fini ; ouvrez le bloc pour voir pourquoi |
 
 Cliquez sur un bloc terminé pour voir ses arguments et son résultat.
+
+Le bloc d'un [sous-agent](sub-agents.md) (`core.delegate`) reste **En
+cours** tant que le sous-agent travaille, même quand l'assistante est passée
+à la suite ; ses validations s'y affichent, et sa fin s'y inscrit quand elle
+arrive. Un sous-agent qui travaille encore à la fin de la réponse indique
+« Arrêté : la réponse s'est terminée ». Quand l'assistante attend ses
+sous-agents, une simple ligne le dit : « En attente de minutes et budget ».
 
 ### Le brouillon de travail
 

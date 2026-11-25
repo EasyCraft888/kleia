@@ -166,6 +166,18 @@ Sans budget, ou sans `currency`, les montants sont en dollars américains
 (`USD`), la devise dans laquelle les fournisseurs facturent et publient leurs
 prix.
 
+## Sous-agents
+
+```yaml
+subagents:
+  max_parallel: 5
+```
+
+Le nombre de [sous-agents](sub-agents.md) qui travaillent en même temps dans
+une conversation, de 1 à 8 ; 3 quand la section est absente. Un nouveau
+nombre s'applique dès la prochaine délégation de l'assistante. Un nombre
+hors de 1 à 8 rend le fichier invalide, et Kleia démarre en mode sans échec.
+
 ## Prix des modèles
 
 Kleia prend le coût de chaque appel au modèle à la première source qui le
@@ -361,6 +373,8 @@ immédiatement.
   session » y reste proposé ; voir [Contamination](#contamination).
 - **Dossiers autorisés**, **Notifications**, **Budget** : les mêmes réglages
   que dans le fichier ci-dessous.
+- **Sous-agents** : le nombre de sous-agents qui travaillent à la fois dans
+  une conversation, de 1 à 8 ; voir [Sous-agents](#sous-agents).
 - **Serveurs MCP** : les serveurs MCP qui donnent plus d'outils à
   l'assistante, leur état et leurs outils ; voir [Serveurs MCP](mcp.md).
 - **Modules et plugins** : une page par module ou plugin, générée à partir de

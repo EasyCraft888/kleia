@@ -6,13 +6,14 @@ import { useChat } from '../model/useChat'
 import { useFileDrag } from '../model/useFileDrag'
 import { useModelSelection } from '../model/useModelReads'
 import { resultView, type ResultViews } from '../model/resultViews'
-import { progress, type ToolCall } from '../model/thread'
+import { progress, WAIT_TOOL, type ToolCall } from '../model/thread'
 import { AssistantTurn } from './AssistantTurn'
 import { useQuestions } from '../model/useQuestions'
 import { Composer, type SkillOption } from './Composer'
 import { QuestionCard } from './QuestionCard'
 import { TaintBanner } from './TaintBanner'
 import { ToolCallBlock } from './ToolCallBlock'
+import { WaitLine } from './WaitLine'
 import { UserTurn } from './UserTurn'
 
 export interface ChatViewProps {
@@ -56,7 +57,8 @@ export function ChatView({
   const last = thread.turns.at(-1)
   // Stable, so the memoised earlier turns do not render again on each chunk.
   const renderToolCall = useCallback(
-    (call: ToolCall) => <ToolCallBlock call={call} view={resultView(resultViews, call)} />,
+    (call: ToolCall) =>
+      call.name === WAIT_TOOL ? <WaitLine call={call} /> : <ToolCallBlock call={call} view={resultView(resultViews, call)} />,
     [resultViews],
   )
 

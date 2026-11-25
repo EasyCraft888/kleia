@@ -1469,33 +1469,66 @@ matter gives `name`, `description`, and optionally `version` and
 
 ## Sub-agents
 
-The agent can hand a sub-task to a sub-agent with the core tool
-`core.delegate` ([ADR 0053](../adr/0053-sub-agents.md), plan in
-[Sub-agents](../design/subagents.md)). Its arguments are a `name` (a slug),
-the `task`, the `tools` the sub-agent may use, and an optional `model`
-(`<provider>/<model>`).
+The agent can hand a sub-task to a sub-agent that works in the background
+([ADR 0053](../adr/0053-sub-agents.md),
+[ADR 0055](../adr/0055-background-sub-agents.md), plan in
+[Sub-agents](../design/subagents.md)). Three core tools share the running
+sub-agents: `core.delegate {name, task, tools, model?}` starts one and
+returns at once, `core.subagent_wait {names?}` reads the answers of those
+that ended, `core.subagent_stop {name}` stops one.
 
-- `internal/modules/subagent` holds the tool. `subagent.New(tools, models)`
-  takes the registry it is registered in, read on each call, and a
-  module-local `Models` (`Available`, `Discover`, `LLM`) that the provider catalogue
-  satisfies. `subagent.Defaults()` makes it Automatic: it is `ReadOnly` and
-  `Trusted`, and each call of the sub-agent has its own level.
+- `internal/modules/subagent` holds the tools. `subagent.New(tools, models,
+  usage, sink, maxParallel)` takes the registry it is registered in, read on
+  each call, a module-local `Models` (`Available`, `Discover`, `LLM`) that the
+  provider catalogue satisfies, the cost tracker, the sink told the end of
+  each sub-agent (`desktop.AgentSink()`) and the number at once, read at each
+  delegation (`config.Current().SubAgents.MaxParallel`). `Handlers()` gives
+  the three tools over one registry of running sub-agents, by conversation
+  and name; `Handler.Stop(conv, name)` stops one (for E37-4).
+  `subagent.Defaults()` makes all three Automatic: they are `ReadOnly` and
+  `Trusted`, and each call of a sub-agent has its own level.
+- **The scope of the message.** `session.Manager` puts a `ports.TurnScope`
+  in the context of each message (`ports.WithTurnScope`). `Go(ctx, callID,
+  f)` runs `f` in the background on a context that carries the call's
+  values and is cancelled when the message ends or is cancelled. Once the
+  agent loop returned, the session closes the scope (cancel, wait) and
+  writes each `ports.LateResult{Usage, Data}` back on the result of the
+  call that started it (`conversation.SetLateResult`), before pricing and
+  saving. The busy guard covers that wait. A closed scope refuses new work
+  (`Go` returns false). Without a scope, or once it closed, a delegation
+  fails closed.
 - The sub-agent is an `agent.Agent` with a fixed system prompt
   (`subagent.System`), its own limit of `subagent.MaxTurns` (10) model calls,
-  and an in-memory conversation with the parent's id and taint, which starts
-  with the task alone. It has no hub, summariser or skill index: the journal
-  is the trace of its work. The tool's `Spec.Timeout` is 10 minutes, the
-  user's confirmations included.
+  and an in-memory conversation with the parent's id and its taint at the
+  time of the delegation, which starts with the task alone. It has no hub,
+  summariser or skill index: the journal is the trace of its work. It works
+  for `subagent.Timeout` (10 minutes) at most, the user's confirmations
+  included; a wait lasts up to `subagent.WaitTimeout`, 30 seconds more. Once its loop returned it records its usage, emits
+  `agent.SubAgentEnded`, stays readable by the wait until the message ends,
+  then leaves its usage and its final state (`{"name","state","code"}`) for
+  the delegate call. States: `running`, then `done`, `failed` (its code) or
+  `stopped` (`subagent.stopped` by the stop tool,
+  `subagent.stopped_answer_ended` at the end of the message, `tool.timeout`
+  at its lifetime).
+- At most the number of Settings › Sub-agents (`subagents.max_parallel`, 1
+  to 8, 3 by default) work at once in a conversation. Over it a delegation
+  is refused with `subagent.limit_reached`, in `Prepare` and again
+  atomically in `Run`. A name stays taken until the message ends, unless its
+  sub-agent ended and a wait read it.
 - Its tools are an unexported wrapper of `agent.Tools`. It offers only the
   delegated subset and refuses any other tool as unknown. It runs each call
   through the registry on the parent's conversation, with the parent's chain
-  followed by `ports.CallerSubagent` and the sub-agent's name, so the policy,
-  the approvals, the session grants and the journal apply as for the agent.
-  A delegation outside an invocation fails closed.
+  followed by `ports.CallerSubagent` and the sub-agent's name, and the
+  delegate call's id as `command.Invocation.CallID`, so the policy, the
+  approvals, the session grants and the journal apply as for the agent, and
+  each confirmation (`ports.ApprovalRequest.CallID`, `callId` on the wire)
+  lands on the delegate block. The agent sets `CallID` to the model's call
+  id; a plugin keeps it.
 - Checks, in `Prepare` (so before any approval, ADR 0021) and again in
-  `Run` (the offered models may change), each refused with `invalid_args`: a blank
-  task, a name that is not a slug, a tool the agent does not have,
-  `core.delegate` or `core.ask_user` in the subset, a model that is not
+  `Run` (the offered models may change), each refused with `invalid_args`: a
+  blank task, a name that is not a slug or is taken, a tool the agent does
+  not have, `core.delegate`, `core.subagent_wait`, `core.subagent_stop`,
+  `core.ask_user` or `memory.save` in the subset, a model that is not
   offered (the note lists the offered ids), and a remote model from a
   conversation on a local one (a model no longer offered counts as local).
 - Without a model, the sub-agent runs on the conversation's model:
@@ -1504,17 +1537,23 @@ the `task`, the `tools` the sub-agent may use, and an optional `model`
   fails; it never falls back to the default model. The model is discovered
   (`Models.Discover`) before the sub-agent calls it, so a model without
   tools is offered none.
-- Taint: the result raises `Output.External` when the sub-agent's
-  conversation became tainted or any of its results was untrusted, so the
-  parent conversation is tainted in turn.
-- Outcomes are mapped by the Command: a cancelled request gives
-  `cancelled`, the 10 minutes give `timeout`, and the turn limit or a model
-  failure give `failed`, the code first in the note (`agent.turn_limit`,
-  `model.failed`). An empty answer is a failure.
+- Taint: the wait's result raises `Output.External` when a sub-agent it
+  returns became tainted or saw an untrusted result, so the parent
+  conversation is tainted when the agent reads it, not before.
 - The sub-agent's scratchpad is its own: an in-memory store passed through
   the context (`ports.WithScratchpadStore`), which the scratchpad tools
-  prefer to the conversation's, dropped when the call returns.
-- The confirmation window renders the chain link `subagent:<name>` with the
+  prefer to the conversation's, dropped when the sub-agent ends.
+- **The sink.** An `agent.Sink` may be called from several goroutines at
+  once: the agent loop, the validations, and each sub-agent's end. The events
+  of one goroutine keep their order; a sink that keeps state locks it.
+  `SubAgentEnded` reaches the interface as `subagent_ended` (`subAgent
+  {callId, name, status, result, untrusted, error, usage}`), possibly after
+  the message's `finished`.
+- The chat keeps a delegate block running until its `subagent_ended`,
+  attaches a confirmation to the block of its `callId` and restores the
+  prior status when it is answered; a reopened block reads its state from
+  the delegate call's data. A wait is a plain line, `waiting for <names>`.
+  The confirmation window renders the chain link `subagent:<name>` with the
   locale key `validation.subagent`, the name as data.
 
 ## Feature-based frontend
@@ -1692,12 +1731,15 @@ reads ([ADR 0011](../adr/0011-structured-tool-results.md)).
   under the `raw` key. Older rows have none.
 - It never reaches a model: providers and the summary read
   `ToolResultPart.Content` only. The journal never records it.
-- A tool that calls a model (a sub-agent) prices and records each call
-  itself and returns them in `command.Output.Usage`, kept even when it
-  fails ([ADR 0054](../adr/0054-tool-model-usage.md)). The agent copies them
-  into `ports.ToolResultPart.Usage`, SQLite keeps them in the parts JSON
-  under `usage`, and the chat adds them to the answer's usage line, tagged
-  with the call id (`CallUsage.callId`). The session never records them.
+- A tool that calls a model prices and records each call itself and
+  returns them in `command.Output.Usage`, kept even when it fails
+  ([ADR 0054](../adr/0054-tool-model-usage.md)); the agent copies them into
+  `ports.ToolResultPart.Usage`. A sub-agent's calls come later, in the
+  `ports.LateResult` the session writes on its delegate call's result
+  before the save ([ADR 0055](../adr/0055-background-sub-agents.md)).
+  SQLite keeps them in the parts JSON under `usage`, and the chat adds them
+  to the answer's usage line, tagged with the call id (`CallUsage.callId`).
+  The session never records them.
 - `features/chat` exposes `ResultViews`: tool name → `(data, call) =>
   ReactNode`, passed to `ChatView` as `resultViews`. `app/` registers the
   views of each feature and binds their callbacks: `fileResultViews({ onOpen

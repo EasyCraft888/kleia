@@ -17,7 +17,29 @@ uses the model of the conversation.
   conversation.
 - It can only use the tools it was given, and never asks you questions.
 - It cannot hand work to another sub-agent.
-- Its answer comes back to the assistant, which carries on.
+- It may search your [memories](memory.md), but never saves one. When its
+  answer is worth keeping beyond the conversation, the assistant saves it
+  itself, at most once per conversation.
+
+## Sub-agents work in the background
+
+A sub-agent works alongside the assistant: the assistant hands it the task
+and carries on at once, then waits for its answer when it needs it. It can
+start several sub-agents that work side by side, for example one on the
+minutes and one on the budget, and stop one whose answer it no longer
+needs. One sub-agent failing never stops the others.
+
+In the answer, each sub-agent has its block (`core.delegate`), which stays
+**Running** while the sub-agent works and then shows how it ended:
+**Succeeded**, **Error**, or **Stopped**. Its validations appear on its own
+block, even when two sub-agents ask for the same tool. When the assistant
+waits for its sub-agents, the answer shows a plain line, "Waiting for
+minutes and budget".
+
+How many sub-agents work at the same moment in a conversation is set in
+**Settings › Sub-agents**: from 1 to 8, 3 by default (see
+[Configuration](configuration.md#sub-agents)). Over that number, the
+assistant is told to wait for one to end first.
 
 A conversation on a local model only delegates to local models: what stays
 on your machine does not leave it through a sub-agent.
@@ -30,15 +52,19 @@ When one of its actions asks you, the window names it in the call chain:
 "Assistant › sub-agent “research” › notes.create". If you refuse, the
 sub-agent is told and carries on without it.
 
-Delegating itself (`core.delegate`) runs automatically by default. You can
-set it to "Ask" or "Forbidden" like any other tool.
+Delegating (`core.delegate`), waiting for the sub-agents
+(`core.subagent_wait`) and stopping one (`core.subagent_stop`) run
+automatically by default. You can set them to "Ask" or "Forbidden" like any
+other tool.
 
 ## Limits
 
-- Stopping your request stops the sub-agent too.
+- Stopping your request stops every sub-agent too.
+- A sub-agent still working when the answer ends is stopped: its block
+  shows "Stopped: the answer ended", and its costs are kept.
 - A sub-agent makes 10 model calls at most. It then stops, and the
   assistant is told that it did not finish.
-- A delegation may last up to 10 minutes, including the time you take to
+- A sub-agent may work up to 10 minutes, including the time you take to
   answer its validations.
 - A sub-agent has its own scratchpad, empty at the start. It is deleted
   when the sub-agent finishes or stops, and the conversation's scratchpad
@@ -56,7 +82,8 @@ sends its alert; it does not stop the sub-agent.
 
 A sub-agent of a conversation with external content starts with the same
 restrictions. When a sub-agent reads external content (a web page, an
-email), its answer counts as external content and the conversation is
-treated as such (see [External content](external-content.md)). This holds
+email), its answer counts as external content, and the conversation is
+treated as such from the moment the assistant reads that answer (see
+[External content](external-content.md)). This holds
 even for a source you spared in **Settings › Contamination**: Kleia cannot
 tell which source the sub-agent's answer comes from.

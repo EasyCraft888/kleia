@@ -14,6 +14,7 @@ import type {
   PermissionView,
   ProviderView,
   SettingsView,
+  SubAgentsView,
 } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import * as ModelService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice'
 import * as SettingsService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/settingsservice'
@@ -34,6 +35,7 @@ export type {
   PermissionView,
   ProviderView,
   SettingsView,
+  SubAgentsView,
 }
 
 export async function loadSettings(): Promise<SettingsView> {
@@ -56,6 +58,7 @@ export const saveSettings = {
   incognito: (v: IncognitoView) => SettingsService.SaveIncognito(v),
   contamination: (v: ContaminationView) => SettingsService.SaveContamination(v),
   budget: (b: BudgetView) => SettingsService.SaveBudget(b),
+  subAgents: (v: SubAgentsView) => SettingsService.SaveSubAgents(v),
   defaultModel: (name: string) => SettingsService.SaveDefaultModel(name),
   providerModels: (id: string, models: string[]) => SettingsService.SaveProviderModels(id, models),
   providerKey: (id: string, key: string) => SettingsService.SaveProviderKey(id, key),

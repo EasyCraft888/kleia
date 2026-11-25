@@ -109,11 +109,13 @@ func (w *incCostWorld) send(ctx context.Context, in, out int) error {
 	}
 }
 
-// delegate runs one turn of the current conversation in which the
-// assistant delegates to a sub-agent on the model (E37-2): the assistant's
-// own calls use no tokens, the sub-agent's answer uses the given ones. The
-// delegate tool goes through the security core of the shared world, with
-// the tracker as its usage.
+// delegate runs one message of the current conversation in which the
+// assistant delegates to a sub-agent on the model then waits for it (E37-2,
+// E37-3): the assistant's own calls use no tokens, the sub-agent's answer
+// uses the given ones. The sub-agent tools go through the security core of
+// the shared world, with the tracker as their usage. The assistant's
+// requests (no system prompt) and the sub-agent's are scripted apart: they
+// run side by side.
 func (w *incCostWorld) delegate(ctx context.Context, provider, model string, in, out int) error {
 	if w.hist.Current() == "" {
 		if _, err := w.hist.Open(ctx); err != nil {
@@ -123,18 +125,24 @@ func (w *incCostWorld) delegate(ctx context.Context, provider, model string, in,
 	if w.manager != nil {
 		return errors.New("a delegation is the conversation's first message in these scenarios")
 	}
-	tools, err := delegationTools(fixedModels{llm: w.llm}, w.tracker)
+	sub := llmtest.New()
+	models := fixedModels{llm: parentOrSub{parent: w.llm, sub: sub}}
+	tools, err := delegationTools(models, w.tracker)
 	if err != nil {
 		return err
 	}
-	if w.manager, err = session.New(session.Deps{Store: w.hist, Models: fixedModels{llm: w.llm}, Usage: w.tracker, Tools: tools}); err != nil {
+	if w.manager, err = session.New(session.Deps{Store: w.hist, Models: models, Usage: w.tracker, Tools: tools}); err != nil {
 		return err
 	}
 	args := fmt.Sprintf(`{"name": "research", "task": "Summarise my notes", "tools": [], "model": %q}`, provider+"/"+model)
-	asks, answers := llmtest.Calls("", llmtest.Call("delegate-1", delegateTool, args)), llmtest.Text("Done.")
+	asks := llmtest.Calls("", llmtest.Call("delegate-1", delegateTool, args))
+	waits := llmtest.Calls("", llmtest.Call("wait-1", "core.subagent_wait", `{}`))
+	answers := llmtest.Text("Done.")
 	asks.Events[len(asks.Events)-1] = ports.Done{Reason: ports.StopToolUse}
+	waits.Events[len(waits.Events)-1] = ports.Done{Reason: ports.StopToolUse}
 	answers.Events[len(answers.Events)-1] = ports.Done{Reason: ports.StopEndTurn}
-	w.llm.Push(asks, spent(in, out), answers)
+	w.llm.Push(asks, waits, answers)
+	sub.Push(spent(in, out))
 	done, err := w.manager.Start(ctx, w.hist.Current(), "Summarise my notes")
 	if err != nil {
 		return fmt.Errorf("sending: %w", err)
@@ -147,8 +155,21 @@ func (w *incCostWorld) delegate(ctx context.Context, provider, model string, in,
 	}
 }
 
-// delegationTools are the delegate tool alone, behind the security core of
-// the shared world.
+// parentOrSub serves the assistant's requests (no system prompt) from one
+// script and the sub-agent's from another.
+type parentOrSub struct{ parent, sub *llmtest.LLM }
+
+func (l parentOrSub) Capabilities() ports.Capabilities { return l.parent.Capabilities() }
+
+func (l parentOrSub) Complete(ctx context.Context, req ports.Request) (<-chan ports.Event, error) {
+	if req.System == "" {
+		return l.parent.Complete(ctx, req) //nolint:wrapcheck // the fake's own errors
+	}
+	return l.sub.Complete(ctx, req) //nolint:wrapcheck // the fake's own errors
+}
+
+// delegationTools are the sub-agent tools alone, behind the security core
+// of the shared world.
 func delegationTools(models session.Models, usage session.Usage) (agent.Tools, error) {
 	p, err := policy.WithDefaults(world.rules, delegateDefaults()...)
 	if err != nil {
@@ -159,15 +180,20 @@ func delegationTools(models session.Models, usage session.Usage) (agent.Tools, e
 		return nil, fmt.Errorf("core: %w", err)
 	}
 	reg := registry.New()
-	h, err := newDelegate(reg, models, usage)
+	handlers, err := subagentTools(reg, models, usage, func(ports.ConversationID, agent.Event) {}, func() int { return defaultSubAgentsAtOnce })
 	if err != nil {
 		return nil, err
 	}
-	cmd, err := core.Wrap(h)
-	if err != nil {
-		return nil, fmt.Errorf("tool %s: %w", h.Spec().Name, err)
+	for _, h := range handlers {
+		cmd, err := core.Wrap(h)
+		if err != nil {
+			return nil, fmt.Errorf("tool %s: %w", h.Spec().Name, err)
+		}
+		if err := reg.Register(cmd); err != nil {
+			return nil, err //nolint:wrapcheck // the registry's own errors
+		}
 	}
-	return reg, reg.Register(cmd)
+	return reg, nil
 }
 
 func (w *incCostWorld) open(ctx context.Context) error {

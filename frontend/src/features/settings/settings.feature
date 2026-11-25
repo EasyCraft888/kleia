@@ -66,3 +66,17 @@ Feature: Settings
     When the backend refuses the save with "minLength" on "/host" with the limit 3
     And I click "Save"
     Then the error "At least 3 characters." is shown under "Host"
+
+  @E37-3
+  Scenario: choose how many sub-agents work at once
+    When I open the section "Sub-agents"
+    Then the number of sub-agents at once is 3
+    When I set the number of sub-agents at once to 5
+    Then the sub-agents setting is saved at 5
+
+  @E37-3
+  Scenario: a number of sub-agents at once out of range is refused with its message
+    Given the backend refuses 9 sub-agents at once
+    When I open the section "Sub-agents"
+    And I set the number of sub-agents at once to 9
+    Then the error "Choose between 1 and 8 sub-agents at once." is shown

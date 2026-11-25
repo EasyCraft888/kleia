@@ -1,4 +1,4 @@
-import { Ban, Check, ChevronDown, CircleAlert, Hourglass, LoaderCircle } from 'lucide-react'
+import { Ban, Check, ChevronDown, CircleAlert, CircleStop, Hourglass, LoaderCircle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
@@ -13,6 +13,14 @@ const ICONS: Record<ToolStatus, ReactNode> = {
   awaiting: <Hourglass aria-hidden />,
   refused: <Ban aria-hidden />,
   error: <CircleAlert aria-hidden />,
+  stopped: <CircleStop aria-hidden />,
+}
+
+/** A sub-agent stopped because the answer ended says so; any other status is its own label. */
+function statusKey(call: ToolCall) {
+  return call.status === 'stopped' && call.error?.code === 'subagent.stopped_answer_ended'
+    ? 'tool.status.stoppedAnswerEnded'
+    : (`tool.status.${call.status}` as const)
 }
 
 /** `key="value", n=3`: a one-line preview of the arguments. */
@@ -80,7 +88,7 @@ export function ToolCallBlock({ call, view }: ToolCallBlockProps) {
       <span className="font-semibold">{name}</span>
       <span className="min-w-0 flex-1 truncate text-muted-foreground">{previewArgs(call.args)}</span>
       <span className={cn('flex-none font-sans text-[12px]', accent && 'text-primary')}>
-        {t(`tool.status.${call.status}`)}
+        {t(statusKey(call))}
       </span>
       {elapsed !== undefined && (
         <span className="flex-none text-muted-foreground">{formatSeconds(elapsed, i18n.language)}</span>
