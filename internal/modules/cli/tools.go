@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -336,9 +337,11 @@ func quote(s string) string {
 	return s
 }
 
-// plain tells whether a character reads the same unquoted.
+// plain tells whether a character reads the same unquoted. On Windows the
+// backslash is the path separator: quoted, every path would show doubled.
 func plain(r rune) bool {
-	return r < utf8.RuneSelf && (r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./=:,+@%", r))
+	return r < utf8.RuneSelf && (r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' ||
+		strings.ContainsRune("-_./=:,+@%", r) || (r == '\\' && runtime.GOOS == "windows"))
 }
 
 // refuse is a refusal of the arguments: the call ends with invalid_args, the

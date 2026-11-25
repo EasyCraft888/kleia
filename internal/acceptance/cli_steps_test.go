@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -126,8 +127,21 @@ func (w *cliWorld) close() {
 }
 
 // expand replaces <allowed> and <outside> by the scenario's folders.
+// placeholder is a folder of the scenario and the path that follows it,
+// written with slashes: "<allowed>/notes/a.md".
+var placeholder = regexp.MustCompile(`<(allowed|outside)>((?:/[\w.\-]+)*)`)
+
+// expand replaces each placeholder by its folder, and the path after it by
+// the system's separators: only those, so "acme/site" stays as it is.
 func (w *cliWorld) expand(s string) string {
-	return strings.NewReplacer("<allowed>", w.allowed, "<outside>", w.outside).Replace(s)
+	return placeholder.ReplaceAllStringFunc(s, func(m string) string {
+		parts := placeholder.FindStringSubmatch(m)
+		base := w.allowed
+		if parts[1] == "outside" {
+			base = w.outside
+		}
+		return base + filepath.FromSlash(parts[2])
+	})
 }
 
 func (w *cliWorld) settings() ports.Settings {
@@ -272,7 +286,7 @@ func (w *cliWorld) ranWith(program, argv, dir string) error {
 		return err
 	}
 	for i := range want {
-		want[i] = filepath.FromSlash(w.expand(want[i]))
+		want[i] = w.expand(want[i])
 	}
 	c, err := w.lastCall(program)
 	if err != nil {
@@ -283,7 +297,7 @@ func (w *cliWorld) ranWith(program, argv, dir string) error {
 	}
 	wantDir := w.allowed
 	if dir != "" {
-		wantDir = filepath.FromSlash(w.expand(dir))
+		wantDir = w.expand(dir)
 	}
 	if got, _ := filepath.EvalSymlinks(c.Dir); got != wantDir {
 		return fmt.Errorf("%s ran in %s, want %s", program, c.Dir, wantDir)

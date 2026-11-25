@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -209,6 +210,14 @@ func TestDisplayQuotes(t *testing.T) {
 	got := cli.Display("gh", []string{"issue", "create", "--title", "Fix; rm", "", "é", "a=b"})
 	if got != `gh issue create --title "Fix; rm" "" "é" a=b` {
 		t.Fatalf("%s", got)
+	}
+	// A Windows path reads as it is; elsewhere a backslash is no separator.
+	want := `pandoc "C:\\a\\b.md"`
+	if runtime.GOOS == "windows" {
+		want = `pandoc C:\a\b.md`
+	}
+	if got := cli.Display("pandoc", []string{`C:\a\b.md`}); got != want {
+		t.Fatalf("%s, want %s", got, want)
 	}
 }
 
