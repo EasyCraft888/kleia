@@ -58,5 +58,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0052](0052-conversation-scratchpad.md) | Conversation scratchpad | Accepted |
 | [0053](0053-allowlisted-cli-runner.md) | Allowlisted CLI runner and profile format | Accepted (supplements 0003, 0005) |
 | [0054](0054-bash-tool-sandbox.md) | Bash tool: sandboxing per OS | Accepted (amends 0025 in part) |
+| [0055](0055-pdf-text-and-ocr.md) | PDF text and OCR: pdftotext first, behind a port | Accepted |
 
 To add a decision, copy an existing record with the next number.

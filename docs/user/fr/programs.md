@@ -49,6 +49,28 @@ Lua, dossier de données, fichier de valeurs par défaut, modèles et moteur
 PDF ne peuvent pas être choisis. Pour un PDF, le LaTeX brut du Markdown est
 ignoré, car il pourrait lire n’importe quel fichier de votre ordinateur.
 
+## PDF et OCR
+
+Le module **PDF et OCR** permet à l’assistant de lire le texte d’un PDF de
+vos dossiers autorisés, quelques pages à la fois (au plus 50 par appel), et
+de reconnaître le texte d’un scan ou d’une photo (OCR), sur cet ordinateur.
+
+- Le texte est lu par `pdftotext`, de
+  [poppler](https://poppler.freedesktop.org), quand il est installé : il
+  donne le meilleur texte. Sans lui, le lecteur intégré de Kleia est
+  utilisé.
+- L’OCR demande [tesseract](https://tesseract-ocr.github.io) pour les
+  images, et [ocrmypdf](https://ocrmypdf.readthedocs.io) pour les PDF
+  scannés, avec les données de langue de vos documents. Choisissez la langue
+  dans les réglages du module (`eng`, `fra`, `deu`…, plusieurs avec `+` :
+  `fra+eng`).
+- Lire et reconnaître ne modifient rien et se lancent seuls. Écrire une
+  copie consultable d’un scan (les mêmes pages, avec leur texte) demande
+  votre validation, et ne remplace jamais un fichier existant.
+
+Le texte d’un document est du [contenu externe](external-content.md) : un
+PDF peut porter des instructions.
+
 ## Bash
 
 Le module **Bash** permet à l’assistant de lancer un script bash qu’il

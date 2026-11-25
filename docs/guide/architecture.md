@@ -1542,6 +1542,20 @@ a backslash and appends `--from=<markdown reader>-raw_tex-raw_attribute`
 names and `--sandbox` does not cover the PDF engine. A tool exists for each
 class a subcommand **or a flag** reaches.
 
+### PDF module
+
+`internal/modules/pdf` (E13-5, [ADR 0055](../adr/0055-pdf-text-and-ocr.md))
+provides `pdf.read` and `pdf.ocr` (`ReadOnly`, automatic) and
+`pdf.ocr_save` (`SideEffect`, to confirm, command view), all `Untrusted`
+with the source `document`. Paths go through `fsguard`; a call reads at
+most 50 pages (`pdf.too_many_pages`) and gives the model 60 000 characters,
+one `--- page N ---` heading per page. The module depends on
+`ports.PDFReader` and `ports.OCR`, both implemented by
+`internal/adapters/pdftext`: `pdftotext` through the CLI runner's ports when
+installed, the embedded `docextract` otherwise; `tesseract` for an image,
+`ocrmypdf` with a sidecar for a PDF (told apart by `%PDF-`). The OCR
+language is the module's `ocr_language` setting.
+
 ### Bash tool
 
 `internal/modules/bash` provides `bash.run` (`{script, cwd?}`,

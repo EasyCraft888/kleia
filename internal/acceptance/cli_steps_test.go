@@ -16,6 +16,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/adapters/execrun"
 	"github.com/easycraft/kleia/internal/adapters/memstore"
+	"github.com/easycraft/kleia/internal/adapters/pdftext"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
 	"github.com/easycraft/kleia/internal/domain/agent"
@@ -28,6 +29,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/files"
 	"github.com/easycraft/kleia/internal/modules/gh"
 	"github.com/easycraft/kleia/internal/modules/pandoc"
+	"github.com/easycraft/kleia/internal/modules/pdf"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/llmtest"
 	"github.com/easycraft/kleia/internal/registry"
@@ -160,6 +162,10 @@ func (w *cliWorld) run(tool string, args json.RawMessage) error {
 	defaults = append(defaults, files.Defaults()...)
 	handlers = append(handlers, bash.New(bash.Deps{Deps: w.deps(), Sandbox: w.sandbox}))
 	handlers = append(handlers, files.Handlers(files.Deps{Settings: w.settings})...)
+	defaults = append(defaults, pdf.Defaults()...)
+	reader := pdftext.New(pdftext.Deps{Runner: execrun.New(), Locator: execrun.NewLocator(func() []string { return []string{w.bin} }),
+		Embedded: lazyExtractor{}, Environ: func() []string { return w.environ }})
+	handlers = append(handlers, pdf.Handlers(pdf.Deps{Reader: reader, OCR: reader, Settings: w.settings})...)
 	handlers = append(handlers, w.extra...)
 	rules, err := policy.WithDefaults(nil, defaults...)
 	if err != nil {
@@ -456,6 +462,46 @@ func cliSteps(sc *godog.ScenarioContext, with func(func(*cliWorld) error) error)
 			return nil
 		})
 	})
+	sc.Step(`^the allowed folder holds the PDF "([^"]*)" of the extractor's tests$`, func(name string) error {
+		return with(func(w *cliWorld) error {
+			data, err := os.ReadFile(filepath.Join(testDocuments, name))
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(filepath.Join(w.allowed, name), data, 0o600)
+		})
+	})
+	sc.Step(`^the allowed folder holds the scan "([^"]*)"$`, func(name string) error {
+		return with(func(w *cliWorld) error {
+			content := "%PDF-1.4 scanned pages"
+			if strings.HasSuffix(name, ".png") {
+				content = "\x89PNG\r\n\x1a\n image"
+			}
+			return os.WriteFile(filepath.Join(w.allowed, name), []byte(content), 0o600)
+		})
+	})
+	sc.Step(`^the model calls the document tool "([^"]*)" with (\{.*\})$`, func(tool, args string) error {
+		return with(func(w *cliWorld) error { return w.run(tool, json.RawMessage(w.expand(args))) })
+	})
+	sc.Step(`^the PDF settings are (\{.*\})$`, func(cfg string) error {
+		return with(func(w *cliWorld) error { w.config[pdf.ID] = json.RawMessage(cfg); return nil })
+	})
+	sc.Step(`^the allowed folder holds a file "([^"]*)"$`, func(name string) error {
+		return with(func(w *cliWorld) error {
+			if _, err := os.Stat(filepath.Join(w.allowed, name)); err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+			return nil
+		})
+	})
+	sc.Step(`^the allowed folder holds no file "([^"]*)"$`, func(name string) error {
+		return with(func(w *cliWorld) error {
+			if _, err := os.Stat(filepath.Join(w.allowed, name)); err == nil {
+				return fmt.Errorf("%s exists", name)
+			}
+			return nil
+		})
+	})
 	sc.Step(`^gh is not signed in$`, func() error {
 		return with(func(w *cliWorld) error { return clitest.Mark(w.bin, "unauthenticated") })
 	})
@@ -658,4 +704,16 @@ func (w *cliWorld) policy(network bool) error {
 		return fmt.Errorf("TMPDIR is not the private folder: %v", c.Env)
 	}
 	return nil
+}
+
+// lazyExtractor compiles the embedded extractor only when a scenario reads
+// a PDF without pdftotext.
+type lazyExtractor struct{}
+
+func (lazyExtractor) Extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
+	e, err := embeddedExtractor(ctx)
+	if err != nil {
+		return ports.ExtractedText{}, err
+	}
+	return e.Extract(ctx, data, mediaType)
 }

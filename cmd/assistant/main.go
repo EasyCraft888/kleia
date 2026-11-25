@@ -306,7 +306,7 @@ func run() error {
 	// The CLI runner (E13-1, ADR 0053): installed programs, through their
 	// profiles, each a privileged module the user enables.
 	cliDeps, programs := newCLIDeps(config.Current, dirs)
-	modules, err := builtinModules(core, tools, config.Current, secrets, store, mail, semantic.search(), cliDeps)
+	modules, err := builtinModules(core, tools, config.Current, secrets, store, mail, semantic.search(), cliDeps, extractor)
 	if err != nil {
 		return err
 	}
@@ -458,6 +458,7 @@ func (x manifestOf) Manifest() module.Manifest { return x.m }
 // core, in a catalog that registers them in tools.
 func builtinModules(core *command.Core, tools *registry.Registry, settings func() ports.Settings, secrets ports.Secrets,
 	memories ports.MemoryStore, mail email.Deps, knowledgeSearch command.Handler, cliDeps cli.Deps,
+	documents ports.TextExtractor,
 ) (*builtin.Catalog, error) {
 	// The provider is the one the module's settings name, read on every
 	// search, as is the SearXNG address.
@@ -505,7 +506,7 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", knowledge.SearchName, err)
 	}
-	programs, err := cliModules(core, cliDeps)
+	programs, err := cliModules(core, cliDeps, documents)
 	if err != nil {
 		return nil, err
 	}

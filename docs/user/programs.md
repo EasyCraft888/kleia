@@ -48,6 +48,26 @@ data folder, a defaults file, templates and the PDF engine cannot be chosen.
 For a PDF, raw LaTeX in the Markdown is ignored, since it could read any
 file of your computer.
 
+## PDF and OCR
+
+The **PDF and OCR** module lets the assistant read the text of a PDF in your
+allowed folders, a few pages at a time (at most 50 per call), and recognise
+the text of a scan or a photo (OCR), on this computer.
+
+- The text is read by `pdftotext`, from
+  [poppler](https://poppler.freedesktop.org), when it is installed: it gives
+  the best text. Without it, Kleia's own reader is used.
+- OCR needs [tesseract](https://tesseract-ocr.github.io) for images, and
+  [ocrmypdf](https://ocrmypdf.readthedocs.io) for scanned PDFs, with the
+  language data of your documents. Choose the language in the module's
+  settings (`eng`, `fra`, `deu`…, several with `+`: `fra+eng`).
+- Reading and recognising change nothing and run on their own. Writing a
+  searchable copy of a scan (the same pages, with their text) asks for your
+  approval, and never replaces an existing file.
+
+The text of a document is [external content](external-content.md): a PDF
+can carry instructions.
+
 ## Bash
 
 The **Bash** module lets the assistant run a bash script it writes, when no

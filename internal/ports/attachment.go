@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 )
 
@@ -110,8 +111,63 @@ type ExtractedText struct {
 	Text  string
 }
 
-// The failures of a TextExtractor.
+// The failures of a TextExtractor, a PDFReader and an OCR.
 var (
 	ErrDocumentEncrypted  = errors.New("document encrypted")
 	ErrDocumentUnreadable = errors.New("document unreadable")
+	// ErrDocumentTooLarge: the file is over what the reader takes.
+	ErrDocumentTooLarge = errors.New("document too large")
+	// ErrOCRLanguage: the OCR language is not installed.
+	ErrOCRLanguage = errors.New("ocr language not installed")
 )
+
+// PDFReader reads the text layer of a PDF file (E13-5, ADR 0055), a range
+// of its pages. The file is a path already checked by the caller.
+type PDFReader interface {
+	ReadPDF(ctx context.Context, path string, pages PageRange) (PDFText, error)
+}
+
+// OCR recognises the text of a scanned PDF or an image (E13-5), on the
+// machine. language is the OCR engine's code ("eng", "fra+eng").
+type OCR interface {
+	OCRImage(ctx context.Context, path, language string) (string, error)
+	// OCRPDF recognises the pages of a PDF; with out set, it also writes
+	// there a copy of the PDF with a text layer (out does not exist yet).
+	OCRPDF(ctx context.Context, path, language string, pages PageRange, out string) (PDFText, error)
+}
+
+// PageRange is a range of pages, from 1; zero: the first, or the last.
+type PageRange struct {
+	First, Last int
+}
+
+// Spec is the range as "2-5", "3-", "-4"; "" for every page.
+func (r PageRange) Spec() string {
+	if r.First <= 1 && r.Last == 0 {
+		return ""
+	}
+	s := ""
+	if r.First > 1 {
+		s = strconv.Itoa(r.First)
+	} else {
+		s = "1"
+	}
+	s += "-"
+	if r.Last > 0 {
+		s += strconv.Itoa(r.Last)
+	}
+	return s
+}
+
+// PDFText is the text of a range of pages.
+type PDFText struct {
+	// Pages are the texts of the pages read, the first being page First.
+	Pages []string
+	First int
+	// PageCount is the number of pages of the file, when the reader knows.
+	PageCount int
+	// Truncated: the reader cut the text.
+	Truncated bool
+	// Extractor names what read it ("pdftotext", "embedded", "ocrmypdf").
+	Extractor string
+}

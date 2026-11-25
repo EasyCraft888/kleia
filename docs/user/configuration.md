@@ -101,8 +101,9 @@ Without this section, every source marks it, no tool is an exception, and
 
 - `ignored_sources`: the sources that no longer mark a conversation, among
   `web_search`, `web_page`, `mcp`, `plugin`, `email`, `knowledge`,
-  `downloaded_file`, `imported_skill` and `cli` (what a program installed
-  on the computer prints).
+  `downloaded_file`, `imported_skill`, `cli` (what a program installed
+  on the computer prints) and `document` (the text of a PDF, a scan or an
+  image the assistant reads).
 - `exceptions`: tool names or patterns, as in the
   [validation rules](#validation-rules), whose results never mark it.
 - `session_approval: false`: a conversation with external content offers

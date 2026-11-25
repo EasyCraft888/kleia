@@ -261,6 +261,9 @@ const (
 	SourceImportedSkill  TaintSource = "imported_skill"
 	// SourceCLI is what an installed program prints (E13-1, ADR 0053).
 	SourceCLI TaintSource = "cli"
+	// SourceDocument is the text read from a document by a tool: a PDF, a
+	// scan or an image (E13-5).
+	SourceDocument TaintSource = "document"
 )
 
 // TaintSources lists the known taint sources, in the order of the settings.
@@ -268,7 +271,7 @@ func TaintSources() []TaintSource {
 	return []TaintSource{
 		SourceWebSearch, SourceWebPage, SourceMCP, SourcePlugin,
 		SourceEmail, SourceKnowledge, SourceDownloadedFile, SourceImportedSkill,
-		SourceCLI,
+		SourceCLI, SourceDocument,
 	}
 }
 

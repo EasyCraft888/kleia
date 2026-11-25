@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/easycraft/kleia/internal/adapters/execrun"
+	"github.com/easycraft/kleia/internal/adapters/pdftext"
 	"github.com/easycraft/kleia/internal/adapters/sandbox"
 	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/command"
@@ -12,6 +13,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/modules/gh"
 	"github.com/easycraft/kleia/internal/modules/pandoc"
+	"github.com/easycraft/kleia/internal/modules/pdf"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -30,12 +32,23 @@ func newCLIDeps(settings func() ports.Settings, dirs appdirs.Dirs) (cli.Deps, *e
 
 // cliModules wraps the tools of every profile, and the bash tool, confined
 // by the system's sandbox (E13-3, ADR 0054).
-func cliModules(core *command.Core, d cli.Deps) ([]builtin.Module, error) {
+// The PDF module (E13-5, ADR 0055) reads with pdftotext when installed,
+// the embedded extractor otherwise, and runs OCR with tesseract and
+// ocrmypdf.
+func cliModules(core *command.Core, d cli.Deps, embedded ports.TextExtractor) ([]builtin.Module, error) {
 	run, err := core.Wrap(bash.New(bash.Deps{Deps: d, Sandbox: sandbox.New(d.Locator)}))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", bash.RunName, err)
 	}
-	out := []builtin.Module{{Manifest: bash.Manifest(), Commands: []*command.Command{run}}}
+	reader := pdftext.New(pdftext.Deps{Runner: d.Runner, Locator: d.Locator, Embedded: embedded})
+	documents, err := wrapAll(core, pdf.Handlers(pdf.Deps{Reader: reader, OCR: reader, Settings: d.Settings, Protected: d.Protected}))
+	if err != nil {
+		return nil, err
+	}
+	out := []builtin.Module{
+		{Manifest: bash.Manifest(), Commands: []*command.Command{run}},
+		{Manifest: pdf.Manifest(), Commands: documents},
+	}
 	for _, p := range cliProfiles() {
 		cmds, err := wrapAll(core, cli.Handlers(p, d))
 		if err != nil {
@@ -49,7 +62,7 @@ func cliModules(core *command.Core, d cli.Deps) ([]builtin.Module, error) {
 // cliDefaults are the levels of the profiles' tools: a read runs on its
 // own, a write or a destructive call asks.
 func cliDefaults() []ports.PermissionRule {
-	out := bash.Defaults()
+	out := append(bash.Defaults(), pdf.Defaults()...)
 	for _, p := range cliProfiles() {
 		out = append(out, cli.Defaults(p)...)
 	}

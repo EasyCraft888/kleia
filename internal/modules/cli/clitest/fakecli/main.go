@@ -43,6 +43,12 @@ func main() {
 		pandoc(args)
 	case "gh":
 		gh(args)
+	case "pdftotext":
+		pdftotext(args)
+	case "tesseract":
+		tesseract(args)
+	case "ocrmypdf":
+		ocrmypdf(args)
 	}
 	if len(args) > 0 {
 		switch args[0] {
@@ -125,4 +131,63 @@ func record(path string, c call) {
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, err)
 	os.Exit(2)
+}
+
+// flagValue is the value after a flag, or "".
+func flagValue(args []string, name string) string {
+	for i, a := range args {
+		if a == name && i+1 < len(args) {
+			return args[i+1]
+		}
+	}
+	return ""
+}
+
+// pdftotext prints five pages, "-f" to "-l", each ended by a form feed;
+// a file named "encrypted…" is locked (exit 3).
+func pdftotext(args []string) {
+	in := args[len(args)-2]
+	if strings.HasPrefix(filepath.Base(in), "encrypted") {
+		fmt.Fprintln(os.Stderr, "Command Line Error: Incorrect password")
+		os.Exit(3)
+	}
+	first, last := 1, 5
+	_, _ = fmt.Sscan(flagValue(args, "-f"), &first)
+	_, _ = fmt.Sscan(flagValue(args, "-l"), &last)
+	for p := first; p <= min(last, 5); p++ {
+		fmt.Printf("Text of page %d\f", p)
+	}
+	os.Exit(0)
+}
+
+// tesseract prints the text it "recognised", with its language; "xyz" is
+// not installed.
+func tesseract(args []string) {
+	lang := flagValue(args, "-l")
+	if lang == "xyz" {
+		fmt.Fprintln(os.Stderr, "Failed loading language 'xyz'")
+		os.Exit(1)
+	}
+	fmt.Printf("Recognised text of the image (%s)\n", lang)
+	os.Exit(0)
+}
+
+// ocrmypdf writes the sidecar of two pages and the output PDF.
+func ocrmypdf(args []string) {
+	lang := flagValue(args, "-l")
+	sidecar := flagValue(args, "--sidecar")
+	out := args[len(args)-1]
+	in := args[len(args)-2]
+	data, err := os.ReadFile(in) //nolint:gosec // a test fake
+	if err != nil {
+		fail(err)
+	}
+	text := fmt.Sprintf("Scanned page 1 (%s)\fScanned page 2 (%s)\f", lang, lang)
+	if err := os.WriteFile(sidecar, []byte(text), 0o600); err != nil { //nolint:gosec // a test fake
+		fail(err)
+	}
+	if err := os.WriteFile(out, append(data, []byte("\n%ocr")...), 0o600); err != nil { //nolint:gosec // a test fake
+		fail(err)
+	}
+	os.Exit(0)
 }

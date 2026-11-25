@@ -436,6 +436,19 @@ const (
 	// BashSandboxUnavailable: the computer has no sandbox for scripts, and
 	// the settings do not allow them without one (E13-3).
 	BashSandboxUnavailable Code = "bash.sandbox_unavailable"
+
+	// PDFInvalidPages: the last page asked comes before the first (E13-5).
+	PDFInvalidPages Code = "pdf.invalid_pages"
+	// PDFTooManyPages: a call reads at most {max} pages.
+	PDFTooManyPages Code = "pdf.too_many_pages"
+	// PDFOutputExists: the file {path} to write already exists.
+	PDFOutputExists Code = "pdf.output_exists"
+	// PDFNotPDF: {path} must be a PDF file.
+	PDFNotPDF Code = "pdf.not_pdf"
+	// PDFOCRLanguage: the OCR language is not installed.
+	PDFOCRLanguage Code = "pdf.ocr_language"
+	// PDFTooLarge: the PDF is too large to read.
+	PDFTooLarge Code = "pdf.too_large"
 )
 
 // Catalogue returns every code, sorted.
@@ -479,6 +492,7 @@ func Catalogue() []Code {
 		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
 		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused,
 		BashSandboxUnavailable,
+		PDFInvalidPages, PDFTooManyPages, PDFOutputExists, PDFNotPDF, PDFOCRLanguage, PDFTooLarge,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 	}

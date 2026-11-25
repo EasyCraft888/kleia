@@ -142,6 +142,7 @@ export default withMermaid(
               { text: '0052 – Conversation scratchpad', link: '/adr/0052-conversation-scratchpad' },
               { text: '0053 – Allowlisted CLI runner', link: '/adr/0053-allowlisted-cli-runner' },
               { text: '0054 – Bash tool sandbox', link: '/adr/0054-bash-tool-sandbox' },
+              { text: '0055 – PDF text and OCR', link: '/adr/0055-pdf-text-and-ocr' },
             ],
           },
         ],

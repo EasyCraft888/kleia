@@ -263,6 +263,14 @@
     },
     "bash": {
       "sandbox_unavailable": "This computer has no sandbox for scripts. You can allow them without one in Settings › Modules › Bash."
+    },
+    "pdf": {
+      "invalid_pages": "The last page comes before the first.",
+      "too_many_pages": "A call reads at most {{max}} pages.",
+      "output_exists": "{{path}} already exists: Kleia never overwrites it.",
+      "not_pdf": "{{path}} must be a PDF file.",
+      "ocr_language": "The OCR language is not installed. Install its tesseract language data, or choose another language in Settings › Modules › PDF.",
+      "too_large": "The PDF is too large to read without pdftotext. Install poppler, then try again."
     }
   },
   "shell": {
@@ -1030,7 +1038,9 @@
         "imported_skill": "Imported skills",
         "imported_skillHint": "A skill you imported rather than created.",
         "cli": "Command-line programs",
-        "cliHint": "What a program installed on this computer prints, run by the assistant."
+        "cliHint": "What a program installed on this computer prints, run by the assistant.",
+        "document": "Documents",
+        "documentHint": "The text of a PDF, a scan or an image, read by the assistant."
       },
       "exceptions": "Tools that never taint",
       "exceptionsHint": "A tool name or a pattern, as in the permissions: notion.* covers every tool of the MCP server notion.",
@@ -1193,6 +1203,15 @@
     },
     "pandoc": {
       "name": "Document conversion (pandoc)"
+    },
+    "pdf": {
+      "name": "PDF and OCR",
+      "fields": {
+        "ocr_language": "OCR language",
+        "help": {
+          "ocr_language": "tesseract's code of the language of your scans: eng, fra, deu… Several with +: fra+eng."
+        }
+      }
     }
   },
   "form": {

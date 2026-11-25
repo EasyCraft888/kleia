@@ -18,6 +18,7 @@ const SOURCES = [
   'downloaded_file',
   'imported_skill',
   'cli',
+  'document',
 ] as const
 
 export interface ContaminationSectionProps {
