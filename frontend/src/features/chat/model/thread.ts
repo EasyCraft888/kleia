@@ -338,7 +338,7 @@ export function apply(thread: Thread, event: AgentEvent, now: number = Date.now(
           next.data = call.data
         }
         if (call.error != null) {
-          next.error = { code: call.error.code, params: {} }
+          next.error = { code: call.error.code, params: params(call.error.params) }
         }
         return next
       })

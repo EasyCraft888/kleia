@@ -259,6 +259,8 @@ const (
 	SourceKnowledge      TaintSource = "knowledge"
 	SourceDownloadedFile TaintSource = "downloaded_file"
 	SourceImportedSkill  TaintSource = "imported_skill"
+	// SourceCLI is what an installed program prints (E13-1, ADR 0053).
+	SourceCLI TaintSource = "cli"
 )
 
 // TaintSources lists the known taint sources, in the order of the settings.
@@ -266,6 +268,7 @@ func TaintSources() []TaintSource {
 	return []TaintSource{
 		SourceWebSearch, SourceWebPage, SourceMCP, SourcePlugin,
 		SourceEmail, SourceKnowledge, SourceDownloadedFile, SourceImportedSkill,
+		SourceCLI,
 	}
 }
 

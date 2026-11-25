@@ -38,6 +38,9 @@ func TestNewAgentEvent(t *testing.T) {
 			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"2","name":"files.read","status":"failed","decision":"auto","error":{"code":"tool.failed"}}}`},
 		{agent.ToolCallFinished{CallID: "3", Name: "websearch.search", Status: command.StatusSuccess, Decision: ports.DecisionAuto, Result: "No results.", Data: json.RawMessage(`{"results":[]}`)},
 			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"3","name":"websearch.search","status":"success","decision":"auto","result":"No results.","data":{"results":[]}}}`},
+		// A coded failure reaches the interface with its code (E13-1).
+		{agent.ToolCallFinished{CallID: "4", Name: "gh.read", Status: command.StatusFailed, Error: errcode.New(errcode.CLIBinaryMissing, "binary", "gh")},
+			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"4","name":"gh.read","status":"failed","error":{"code":"cli.binary_missing","params":{"binary":"gh"}}}}`},
 		{agent.Contaminated{}, `{"conversation":"c","kind":"contaminated"}`},
 		{agent.ToolsUnavailable{}, `{"conversation":"c","kind":"tools_unavailable"}`},
 		{agent.Notice{Code: errcode.AttachmentImagesOmitted, Params: map[string]string{"model": "qwen3-8b"}},

@@ -38,8 +38,8 @@ const (
 	OutcomeNotRun    Outcome = "not_run"
 )
 
-// JournalEntry is a journal entry: metadata only, except Detail, which is
-// filled in debug mode.
+// JournalEntry is a journal entry: metadata only, except Facts, which a
+// tool declares, and Detail, which is filled in debug mode.
 type JournalEntry struct {
 	At           time.Time
 	Conversation ConversationID
@@ -54,5 +54,9 @@ type JournalEntry struct {
 	// Warnings are the codes a successful call reported, e.g.
 	// "email.sent_copy_failed" (ADR 0025).
 	Warnings []string
-	Detail   json.RawMessage
+	// Facts are what a successful call's tool asks to keep of it
+	// (command.Output.Journal): the bash tool's script, its exit code and
+	// the size of its output (ADR 0054). Never its output.
+	Facts  map[string]string
+	Detail json.RawMessage
 }

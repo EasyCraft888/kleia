@@ -40,6 +40,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/builtin"
+	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/gmail"
 	"github.com/easycraft/kleia/internal/modules/email/imap"
@@ -302,7 +303,10 @@ func run() error {
 	// the user's settings enable the module; the email accounts are reread
 	// on every call.
 	mail := mailDeps(config.Current, secrets, oauth.NewCache(), desktop.OpenURL)
-	modules, err := builtinModules(core, tools, config.Current, secrets, store, mail, semantic.search())
+	// The CLI runner (E13-1, ADR 0053): installed programs, through their
+	// profiles, each a privileged module the user enables.
+	cliDeps, programs := newCLIDeps(config.Current, dirs)
+	modules, err := builtinModules(core, tools, config.Current, secrets, store, mail, semantic.search(), cliDeps)
 	if err != nil {
 		return err
 	}
@@ -430,6 +434,7 @@ func run() error {
 			testers:    map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)},
 			connectors: map[string]module.AccountConnector{email.ID: email.NewAccountConnector(mail)},
 			available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
+			programs:   programs,
 		}), models),
 		Plugins: wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
 		// The speech model, downloaded only when the user asks for it.
@@ -452,7 +457,7 @@ func (x manifestOf) Manifest() module.Manifest { return x.m }
 // builtinModules wraps the tools of the built-in modules with the security
 // core, in a catalog that registers them in tools.
 func builtinModules(core *command.Core, tools *registry.Registry, settings func() ports.Settings, secrets ports.Secrets,
-	memories ports.MemoryStore, mail email.Deps, knowledgeSearch command.Handler,
+	memories ports.MemoryStore, mail email.Deps, knowledgeSearch command.Handler, cliDeps cli.Deps,
 ) (*builtin.Catalog, error) {
 	// The provider is the one the module's settings name, read on every
 	// search, as is the SearXNG address.
@@ -500,12 +505,16 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", knowledge.SearchName, err)
 	}
-	return builtin.New(tools,
-		builtin.Module{Manifest: websearch.Manifest(), Commands: []*command.Command{search, fetch}},
-		builtin.Module{Manifest: memory.Manifest(), Commands: remember},
-		builtin.Module{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
-		builtin.Module{Manifest: email.Module{}.Manifest(), Commands: mailTools},
-	), nil
+	programs, err := cliModules(core, cliDeps)
+	if err != nil {
+		return nil, err
+	}
+	return builtin.New(tools, append([]builtin.Module{
+		{Manifest: websearch.Manifest(), Commands: []*command.Command{search, fetch}},
+		{Manifest: memory.Manifest(), Commands: remember},
+		{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
+		{Manifest: email.Module{}.Manifest(), Commands: mailTools},
+	}, programs...)...), nil
 }
 
 // filesDeps are the dependencies of the files module, shared by its tools and
@@ -578,6 +587,7 @@ func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationS
 	defaults = append(defaults, knowledge.Defaults()...)
 	defaults = append(defaults, skills.Defaults()...)
 	defaults = append(defaults, email.DefaultRules...)
+	defaults = append(defaults, cliDefaults()...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)
@@ -595,6 +605,17 @@ type catalogue struct {
 	testers    map[string]module.AccountTester
 	connectors map[string]module.AccountConnector
 	available  map[string]func(kind string) bool
+	programs   ports.BinaryLocator
+}
+
+// ProgramInstalled tells the settings whether a module's program is
+// installed (ADR 0053).
+func (c catalogue) ProgramInstalled(name string) bool {
+	if c.programs == nil {
+		return false
+	}
+	_, err := c.programs.Locate(name)
+	return err == nil
 }
 
 func (c catalogue) Tester(moduleID string) module.AccountTester {

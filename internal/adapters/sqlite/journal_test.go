@@ -147,3 +147,20 @@ func TestJournalWarningsMigration(t *testing.T) {
 		t.Errorf("old entry %+v", got[1])
 	}
 }
+
+// TestJournalKeepsFacts: the facts a tool declares are kept outside debug
+// mode (ADR 0054).
+func TestJournalKeepsFacts(t *testing.T) {
+	c := &clock{time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)}
+	j, _ := openJournal(t, JournalOptions{Now: c.now})
+	ctx := context.Background()
+	e := entry(c.t)
+	e.Tool, e.Facts = "bash.run", map[string]string{"script": "echo hi", "exit_code": "0"}
+	if err := j.Record(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	got, err := j.Entries(ctx, "", 0)
+	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0].Facts, e.Facts) {
+		t.Fatalf("%+v, %v", got, err)
+	}
+}
