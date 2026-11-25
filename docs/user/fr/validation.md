@@ -19,7 +19,9 @@ toujours « à confirmer » tant que vous n'avez rien changé.
 
 - `core.delegate` confie une tâche à un sous-agent : il s'exécute
   automatiquement, et chaque action du sous-agent suit son propre niveau
-  (voir [Sous-agents](sub-agents.md)).
+  (voir [Sous-agents](sub-agents.md)). `core.subagent_wait` (lire les
+  réponses des sous-agents) et `core.subagent_stop` (en arrêter un)
+  s'exécutent automatiquement eux aussi.
 - `scratchpad.write` et `scratchpad.read` ne touchent que le brouillon de la
   conversation : ils s'exécutent automatiquement, même dans une conversation
   avec du contenu externe. Dans une telle conversation, ce que renvoie le

@@ -19,7 +19,9 @@ change something.
 
 - `core.delegate` hands a task to a sub-agent: it runs automatically, and
   each action of the sub-agent follows its own level (see
-  [Sub-agents](sub-agents.md)).
+  [Sub-agents](sub-agents.md)). `core.subagent_wait` (reading the
+  sub-agents' answers) and `core.subagent_stop` (stopping one) run
+  automatically too.
 - `scratchpad.write` and `scratchpad.read` only touch the conversation's own
   scratchpad: they run automatically, even in a conversation with external
   content. In such a conversation, what the scratchpad returns counts as

@@ -6,7 +6,7 @@
   the tool timeout, the outcomes mapped by the Command, the taint on the
   delegate result, "configurable limits")
 - Amends in part: [ADR 0058](0058-tool-model-usage.md) (how the usage
-  travels)
+  travels, and § Record failure: where the warning goes)
 
 ## Context
 
@@ -72,7 +72,14 @@ Delegation is non-blocking. The agent loop is unchanged.
   for the same tool.
 - **Taint.** A sub-agent starts from the conversation's taint at the time
   of the delegation. Its answer taints the conversation through the wait
-  that reads it (`Output.External`), not through the delegate call.
+  that reads it (`Output.External`), not through the delegate call. One
+  effect comes earlier: a sub-agent's calls run on the parent's
+  conversation id, so the first confirmation a tainted sub-agent asks
+  revokes that conversation's "for this session" grants (the `Command`
+  revokes the grants of a contaminated invocation's conversation,
+  [ADR 0048](0048-configurable-contamination.md)), before the parent itself
+  is tainted at the wait. The parent then asks again for what it had
+  granted: this fails safe.
 - **The journal.** Each tool is its own `Command` call. A sub-agent's inner
   calls are journaled with their chain; its outcome is journaled through
   the wait that reads it.
@@ -85,8 +92,14 @@ Delegation is non-blocking. The agent loop is unchanged.
 - **Usage (amends ADR 0058).** The sub-agent's priced calls no longer travel
   in the delegate call's `Output.Usage`: they travel in its `LateResult`,
   written on the delegate call's result before the save, and in
-  `SubAgentEnded`. The pricing, the recording, the persistence and the
-  usage line are unchanged.
+  `SubAgentEnded`. The pricing, the persistence and the usage line are
+  unchanged.
+- **Record failure (amends ADR 0058 § Record failure).** A sub-agent whose
+  usage could not all be recorded no longer warns on the delegate call,
+  which returned long before: the wait that returns it carries the warning
+  `subagent.usage_not_recorded`, whatever the sub-agent's outcome (done,
+  failed or stopped), journaled with the wait's success. The record error
+  is no longer joined to a failure.
 - **Memories.** A sub-agent never gets `memory.save`; it may search the
   memories. What must outlive the conversation is saved by the agent: the
   tool descriptions ask for at most one memory per conversation, and only
@@ -105,7 +118,8 @@ Delegation is non-blocking. The agent loop is unchanged.
   its usage off the answer's line, though it is on the ledger.
 - Two sub-agents may both ask for the same tool before a session approval
   exists; the second asks again.
-- The user's list of running sub-agents and the cancel of one (E37-4)
-  reuse `Handler.Stop`. Sub-agents that outlive the message, a queue at
+- Following the running sub-agents and cancelling one (E37-4) is recorded
+  by [ADR 0060](0060-running-sub-agents-in-the-interface.md), through
+  `Handler.Cancel(conv, callID)`. Sub-agents that outlive the message, a queue at
   the limit, and a configurable turn limit or lifetime would each need a new
   decision.
