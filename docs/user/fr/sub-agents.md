@@ -37,6 +37,21 @@ son propre bloc, même quand deux sous-agents demandent le même outil. Quand
 l'assistante attend ses sous-agents, la réponse montre une simple ligne,
 « En attente de minutes et budget ».
 
+## Suivre et annuler un sous-agent
+
+Tant qu'un sous-agent travaille, son bloc montre son nom, le modèle sur
+lequel il tourne et ce qu'il fait : l'outil qu'il exécute (`notes.read`),
+**Réflexion** entre deux outils, ou **En attente de votre confirmation**
+quand l'une de ses actions vous attend. Cliquez sur **Annuler** dans le bloc
+pour annuler ce seul sous-agent : le bloc indique **Annulé par vous**,
+l'assistante l'apprend à sa prochaine attente, et votre demande comme les
+autres sous-agents continuent. Ce que le sous-agent a déjà dépensé est
+gardé. Une validation qu'il attendait quitte la fenêtre de validation. Une
+fois le sous-agent terminé, Annuler disparaît.
+
+Le bouton **Arrêter** de la conversation arrête toujours toute la demande,
+et chaque sous-agent avec elle.
+
 Le nombre de sous-agents qui travaillent en même temps dans une conversation
 se règle dans **Réglages › Sous-agents** : de 1 à 8, 3 par défaut (voir
 [Configuration](configuration.md#sous-agents)). Au-delà, l'assistante est

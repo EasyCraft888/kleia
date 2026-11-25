@@ -33,6 +33,9 @@ const (
 	// SubagentStoppedAnswerEnded: the sub-agent was still working when the
 	// answer ended (or was cancelled): it was stopped.
 	SubagentStoppedAnswerEnded Code = "subagent.stopped_answer_ended"
+	// SubagentCancelledByUser: the user cancelled the sub-agent from its
+	// block (E37-4).
+	SubagentCancelledByUser Code = "subagent.cancelled_by_user"
 	// ModelFailed: the model provider returned an error.
 	ModelFailed Code = "model.failed"
 	// ModelNotConfigured: no provider or model is configured.
@@ -416,7 +419,7 @@ const (
 func Catalogue() []Code {
 	codes := []Code{
 		Internal, Cancelled, AgentTurnLimit, AgentBusy, ModelFailed, ModelNotConfigured,
-		SubagentLimitReached, SubagentStopped, SubagentStoppedAnswerEnded, SettingsInvalidSubAgents,
+		SubagentLimitReached, SubagentStopped, SubagentStoppedAnswerEnded, SubagentCancelledByUser, SettingsInvalidSubAgents,
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,

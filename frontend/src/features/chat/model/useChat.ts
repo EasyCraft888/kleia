@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toAppError, type AppError } from '@/shared/errors'
-import { cancelChat, onAgentEvent, onConversationSaved, openChat, sendMessage } from '../api/chat'
+import { cancelChat, cancelSubAgent, onAgentEvent, onConversationSaved, openChat, sendMessage } from '../api/chat'
 import { toRef } from './attachments'
 import { apply, EMPTY, fromState, sent, type Attachment, type Thread } from './thread'
 
@@ -17,6 +17,8 @@ export interface Chat {
   /** Changes when the user opens another conversation, not when the first message creates one. */
   scope: number
   cancel: () => void
+  /** Cancels the sub-agent of a delegate call, alone (E37-4). */
+  cancelSubAgent: (callId: string) => void
 }
 
 /**
@@ -154,5 +156,23 @@ export function useChat(
     }
   }, [current])
 
-  return { thread, failure: failure === undefined ? undefined : toAppError(failure), send, cancel, scope }
+  const cancelOne = useCallback(
+    (callId: string) => {
+      if (current !== undefined) {
+        cancelSubAgent(current, callId).catch((error: unknown) => {
+          setFailure(error)
+        })
+      }
+    },
+    [current],
+  )
+
+  return {
+    thread,
+    failure: failure === undefined ? undefined : toAppError(failure),
+    send,
+    cancel,
+    cancelSubAgent: cancelOne,
+    scope,
+  }
 }

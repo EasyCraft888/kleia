@@ -477,7 +477,11 @@ Le bloc d'un [sous-agent](sub-agents.md) (`core.delegate`) reste **En
 cours** tant que le sous-agent travaille, même quand l'assistante est passée
 à la suite ; ses validations s'y affichent, et sa fin s'y inscrit quand elle
 arrive. Un sous-agent qui travaille encore à la fin de la réponse indique
-« Arrêté : la réponse s'est terminée ». Quand l'assistante attend ses
+« Arrêté : la réponse s'est terminée ». Tant qu'il travaille, le bloc
+montre aussi le nom du sous-agent, son modèle, son étape (l'outil qu'il
+exécute, « Réflexion » ou « En attente de votre confirmation ») et un bouton
+**Annuler** qui annule ce seul sous-agent ; il indique alors « Annulé par
+vous » (voir [Sous-agents](sub-agents.md#suivre-et-annuler-un-sous-agent)). Quand l'assistante attend ses
 sous-agents, une simple ligne le dit : « En attente de minutes et budget ».
 
 ### Le brouillon de travail

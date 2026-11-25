@@ -1484,7 +1484,10 @@ that ended, `core.subagent_stop {name}` stops one.
   each sub-agent (`desktop.AgentSink()`) and the number at once, read at each
   delegation (`config.Current().SubAgents.MaxParallel`). `Handlers()` gives
   the three tools over one registry of running sub-agents, by conversation
-  and name; `Handler.Stop(conv, name)` stops one (for E37-4).
+  and name; `Handler.Cancel(conv, callID)` is the user's cancel of one, by
+  its delegate call (E37-4, [ADR 0056](../adr/0056-running-sub-agents-in-the-interface.md)):
+  it ends `subagent.cancelled_by_user`, the first stop code winning, and
+  returns false once the sub-agent ended.
   `subagent.Defaults()` makes all three Automatic: they are `ReadOnly` and
   `Trusted`, and each call of a sub-agent has its own level.
 - **The scope of the message.** `session.Manager` puts a `ports.TurnScope`
@@ -1507,7 +1510,8 @@ that ended, `core.subagent_stop {name}` stops one.
   `agent.SubAgentEnded`, stays readable by the wait until the message ends,
   then leaves its usage and its final state (`{"name","state","code"}`) for
   the delegate call. States: `running`, then `done`, `failed` (its code) or
-  `stopped` (`subagent.stopped` by the stop tool,
+  `stopped` (`subagent.stopped` by the stop tool, `subagent.cancelled_by_user`
+  by the user,
   `subagent.stopped_answer_ended` at the end of the message, `tool.timeout`
   at its lifetime).
 - At most the number of Settings › Sub-agents (`subagents.max_parallel`, 1
@@ -1548,7 +1552,18 @@ that ended, `core.subagent_stop {name}` stops one.
   of one goroutine keep their order; a sink that keeps state locks it.
   `SubAgentEnded` reaches the interface as `subagent_ended` (`subAgent
   {callId, name, status, result, untrusted, error, usage}`), possibly after
-  the message's `finished`.
+  the message's `finished`. `SubAgentStep{CallID, Name, Tool}`, emitted by
+  the sub-agent's tools around each inner call (the tool, then "" once it
+  returned, never its arguments), reaches it as `subagent_step` (`step
+  {callId, name, tool?}`); it is never saved. The delegate call's data names
+  the resolved model (`model`, `provider/model`).
+- **The chat service.** `wails.ChatService.CancelSubAgent(conversation,
+  callID) bool` reaches the module through the adapter's `SubAgents`
+  interface (`Cancel(conv, callID) bool`), given by `wails.WithSubAgents`;
+  without it, it cancels nothing. The click is not journaled.
+- While its sub-agent works, the delegate block shows its name, model, step
+  ("Thinking", "Awaiting your confirmation", or the tool's name) and a
+  Cancel button; a cancelled one reads "Cancelled by you".
 - The chat keeps a delegate block running until its `subagent_ended`,
   attaches a confirmation to the block of its `callId` and restores the
   prior status when it is answered; a reopened block reads its state from

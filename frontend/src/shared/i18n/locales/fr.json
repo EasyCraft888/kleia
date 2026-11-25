@@ -249,7 +249,8 @@
     "subagent": {
       "limit_reached": "{{max}} sous-agents travaillent déjà dans cette conversation : un autre démarre dès que l'un d'eux a terminé.",
       "stopped": "L'assistant a arrêté ce sous-agent.",
-      "stopped_answer_ended": "Ce sous-agent travaillait encore à la fin de la réponse : il a été arrêté."
+      "stopped_answer_ended": "Ce sous-agent travaillait encore à la fin de la réponse : il a été arrêté.",
+      "cancelled_by_user": "Vous avez annulé ce sous-agent."
     }
   },
   "shell": {
@@ -467,7 +468,11 @@
     },
     "subagents": {
       "waiting": "En attente de {{names}}",
-      "waitingAll": "En attente des sous-agents"
+      "waitingAll": "En attente des sous-agents",
+      "thinking": "Réflexion",
+      "awaiting": "En attente de votre confirmation",
+      "cancel": "Annuler le sous-agent {{name}}",
+      "cancelLabel": "Annuler"
     }
   },
   "attachmentKinds": {
@@ -486,7 +491,8 @@
       "refused": "Refusé",
       "error": "Erreur",
       "stopped": "Arrêté",
-      "stoppedAnswerEnded": "Arrêté : la réponse s'est terminée"
+      "stoppedAnswerEnded": "Arrêté : la réponse s'est terminée",
+      "cancelledByUser": "Annulé par vous"
     },
     "arguments": "Arguments",
     "result": "Résultat",

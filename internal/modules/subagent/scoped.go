@@ -23,6 +23,9 @@ type scoped struct {
 	conv    *ports.Conversation // the sub-agent's conversation
 	chain   []ports.Caller      // the parent's chain, then the sub-agent
 	callID  string              // the delegate call, never the sub-agent's own calls
+	// step tells the interface the tool the sub-agent runs, "" once the
+	// call returned (E37-4); nil: no one.
+	step func(tool string)
 
 	sawUntrusted bool
 }
@@ -44,6 +47,10 @@ func (s *scoped) Tools() []ports.ToolSpec {
 func (s *scoped) Execute(ctx context.Context, inv command.Invocation, call ports.ToolCall) (command.Result, error) {
 	if !s.allowed[call.Name] {
 		return command.Result{Status: command.StatusUnknownTool, Decision: ports.DecisionNone, Note: "unknown tool: " + call.Name}, nil
+	}
+	if s.step != nil {
+		s.step(call.Name)
+		defer s.step("")
 	}
 	res, err := s.tools.Execute(ctx, command.Invocation{
 		Conversation: s.conv.ID,

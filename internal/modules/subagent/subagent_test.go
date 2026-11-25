@@ -124,16 +124,24 @@ func (s *scope) close() map[string]ports.LateResult {
 
 // sink keeps the ends of the sub-agents.
 type sink struct {
-	mu   sync.Mutex
-	ends []agent.SubAgentEnded
+	mu     sync.Mutex
+	ends   []agent.SubAgentEnded
+	events []agent.Event
 }
 
 func (k *sink) receive(_ ports.ConversationID, e agent.Event) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.events = append(k.events, e)
 	if end, ok := e.(agent.SubAgentEnded); ok {
-		k.mu.Lock()
 		k.ends = append(k.ends, end)
-		k.mu.Unlock()
 	}
+}
+
+func (k *sink) eventsCopy() []agent.Event {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return append([]agent.Event(nil), k.events...)
 }
 
 func (k *sink) all() []agent.SubAgentEnded {
@@ -278,7 +286,7 @@ func TestDelegationReturnsAtOnceAndTheWaitReadsTheAnswer(t *testing.T) {
 	ctx := in(s, remote)
 	d := w.run(ctx, `{"name": "research", "task": "t", "tools": ["notes.read"]}`)
 	if d.Status != command.StatusSuccess || d.Output.Text != "sub-agent research started" ||
-		string(d.Output.Data) != `{"name":"research","state":"running"}` || d.Untrusted {
+		string(d.Output.Data) != `{"name":"research","state":"running","model":"anthropic/claude"}` || d.Untrusted {
 		t.Fatalf("delegate %+v", d)
 	}
 	res := w.waitFor(ctx, `{}`)
@@ -293,7 +301,7 @@ func TestDelegationReturnsAtOnceAndTheWaitReadsTheAnswer(t *testing.T) {
 		t.Fatalf("second wait %+v", again)
 	}
 	late := s.close()
-	if string(late["d1"].Data) != `{"name":"research","state":"done"}` {
+	if string(late["d1"].Data) != `{"name":"research","state":"done","model":"anthropic/claude"}` {
 		t.Fatalf("late %+v", late)
 	}
 	ends := w.sink.all()
@@ -499,15 +507,15 @@ func TestMessageEndStopsWhatStillWorks(t *testing.T) {
 	}
 	waitHanging(t, llm, 1)
 	late := s.close()
-	if string(late["d1"].Data) != `{"name":"r","state":"stopped","code":"subagent.stopped_answer_ended"}` {
+	if string(late["d1"].Data) != `{"name":"r","state":"stopped","code":"subagent.stopped_answer_ended","model":"anthropic/claude"}` {
 		t.Fatalf("late %+v", late)
 	}
 	if ends := w.sink.all(); len(ends) != 1 || ends[0].Status != command.StatusCancelled || ends[0].Code != errcode.SubagentStoppedAnswerEnded {
 		t.Fatalf("ends %+v", ends)
 	}
 	// Gone with the message: the name is free, the stop knows it no more.
-	if w.handler.Stop("c", "r") {
-		t.Fatal("stopped a sub-agent of an ended message")
+	if w.handler.Cancel("c", "d1") {
+		t.Fatal("cancelled a sub-agent of an ended message")
 	}
 }
 
@@ -536,8 +544,8 @@ func TestStopOnAnEndedSubAgent(t *testing.T) {
 	if res := w.stopNamed(ctx, "r"); res.Status != command.StatusSuccess || res.Output.Text != "already ended: done" {
 		t.Fatalf("stop %+v", res)
 	}
-	if w.handler.Stop("c", "r") {
-		t.Fatal("Stop stopped an ended sub-agent")
+	if w.handler.Cancel("c", "d1") {
+		t.Fatal("Cancel cancelled an ended sub-agent")
 	}
 	if res := w.stopNamed(ctx, "nobody"); res.Status != command.StatusInvalidArgs {
 		t.Fatalf("stop of an unknown one %+v", res)
@@ -545,21 +553,83 @@ func TestStopOnAnEndedSubAgent(t *testing.T) {
 	s.close()
 }
 
-// Handler.Stop stops a working sub-agent without waiting for it.
-func TestHandlerStop(t *testing.T) {
+// Handler.Cancel cancels a working sub-agent by its delegate call, without
+// waiting for it; the wait reports the user's cancel. An unknown call, or
+// another conversation's, cancels nothing.
+func TestHandlerCancel(t *testing.T) {
 	llm := llmtest.New(llmtest.Hang())
 	w := newWorld(t, llm)
 	s := newScope()
 	ctx := in(s, remote)
 	w.run(ctx, `{"name": "r", "task": "t", "tools": []}`)
 	waitHanging(t, llm, 1)
-	if !w.handler.Stop("c", "r") || w.handler.Stop("other", "r") {
-		t.Fatal("Stop")
+	if w.handler.Cancel("c", "nope") || w.handler.Cancel("other", "d1") {
+		t.Fatal("cancelled an unknown call")
 	}
-	if res := w.waitFor(ctx, `{}`); res.Output.Text != "r (stopped: subagent.stopped)" {
+	if !w.handler.Cancel("c", "d1") {
+		t.Fatal("Cancel refused a working sub-agent")
+	}
+	// The first code wins: the assistant's stop afterwards changes nothing.
+	if w.handler.Cancel("c", "d1") {
+		t.Fatal("cancelled twice")
+	}
+	if res := w.stopNamed(ctx, "r"); res.Output.Text != "already ended: stopped" {
+		t.Fatalf("stop after the cancel %+v", res)
+	}
+	if res := w.waitFor(ctx, `{}`); res.Output.Text != "r (stopped: subagent.cancelled_by_user)" {
 		t.Fatalf("wait %+v", res)
 	}
-	s.close()
+	late := s.close()
+	if string(late["d1"].Data) != `{"name":"r","state":"stopped","code":"subagent.cancelled_by_user","model":"anthropic/claude"}` {
+		t.Fatalf("late %s", late["d1"].Data)
+	}
+	if ends := w.sink.all(); len(ends) != 1 || ends[0].Code != errcode.SubagentCancelledByUser || ends[0].Status != command.StatusCancelled {
+		t.Fatalf("ends %+v", ends)
+	}
+}
+
+// A cancel racing the sub-agent's own end: whichever comes first is the
+// end, the other changes nothing.
+func TestCancelRacingANaturalEnd(t *testing.T) {
+	for range 20 {
+		w := newWorld(t, llmtest.New(llmtest.Text("done")))
+		s := newScope()
+		ctx := in(s, remote)
+		w.run(ctx, `{"name": "r", "task": "t", "tools": []}`)
+		cancelled := w.handler.Cancel("c", "d1")
+		res := w.waitFor(ctx, `{}`)
+		switch {
+		case res.Output.Text == "r (done)\ndone":
+		case cancelled && res.Output.Text == "r (stopped: subagent.cancelled_by_user)":
+		default:
+			t.Fatalf("cancel %v, wait %+v", cancelled, res)
+		}
+		if w.handler.Cancel("c", "d1") {
+			t.Fatal("cancelled an ended sub-agent")
+		}
+		s.close()
+	}
+}
+
+// Each inner call of a sub-agent is a step on its delegate call: the tool,
+// then "" once it returned; an unknown tool is no step.
+func TestStepsOfASubAgent(t *testing.T) {
+	llm := llmtest.New(
+		llmtest.Calls("", llmtest.Call("1", "notes.read", `{"q": "x"}`), llmtest.Call("2", "files.delete", `{}`)),
+		llmtest.Text("done"),
+	)
+	w := newWorld(t, llm)
+	w.delegateAndWait(t, remote, `{"name": "r", "task": "t", "tools": ["notes.read"]}`)
+	var got []agent.SubAgentStep
+	for _, e := range w.sink.eventsCopy() {
+		if step, ok := e.(agent.SubAgentStep); ok {
+			got = append(got, step)
+		}
+	}
+	want := []agent.SubAgentStep{{CallID: "d1", Name: "r", Tool: "notes.read"}, {CallID: "d1", Name: "r"}}
+	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("steps %+v", got)
+	}
 }
 
 // A wait naming a sub-agent the conversation does not have is invalid,
@@ -705,7 +775,7 @@ func TestNameReusedOnceReadInTheSameMessage(t *testing.T) {
 		t.Fatalf("second wait %+v", res)
 	}
 	late := s.close()
-	if len(late) != 2 || string(late["d2"].Data) != `{"name":"r","state":"done"}` {
+	if len(late) != 2 || string(late["d2"].Data) != `{"name":"r","state":"done","model":"anthropic/claude"}` {
 		t.Fatalf("late %+v", late)
 	}
 }
@@ -721,7 +791,7 @@ func TestDelegationAfterTheMessageEndedFails(t *testing.T) {
 	if res.Status != command.StatusFailed || !strings.Contains(res.Note, "no message") {
 		t.Fatalf("delegate %+v", res)
 	}
-	if len(llm.Requests()) != 0 || w.handler.Stop("c", "r") {
+	if len(llm.Requests()) != 0 || w.handler.Cancel("c", "d1") {
 		t.Fatal("a sub-agent started")
 	}
 	live := newScope()

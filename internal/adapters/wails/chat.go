@@ -93,6 +93,20 @@ type ChatService struct {
 	dropEmit func(name string, data any)
 	// extractor reads the text of a PDF just attached (E17-10).
 	extractor ports.TextExtractor
+	// subAgents cancels a running sub-agent (E37-4).
+	subAgents SubAgents
+}
+
+// SubAgents are the sub-agents working in the background
+// (subagent.Handler): the user cancels one by its delegate call.
+type SubAgents interface {
+	Cancel(conv ports.ConversationID, callID string) bool
+}
+
+// WithSubAgents lets CancelSubAgent reach the running sub-agents; without
+// it, CancelSubAgent cancels nothing.
+func WithSubAgents(s SubAgents) ChatOption {
+	return func(c *ChatService) { c.subAgents = s }
 }
 
 // ChatOption completes a ChatService.
@@ -190,6 +204,16 @@ func (s *ChatService) Send(ctx context.Context, id, text, skill string, attachme
 // Cancel stops the running request of the conversation, immediately.
 func (s *ChatService) Cancel(id string) bool {
 	return s.sessions.Cancel(ports.ConversationID(id))
+}
+
+// CancelSubAgent cancels the sub-agent the delegate call callID started in
+// the conversation, alone: the request and the other sub-agents go on. It
+// returns false when no such sub-agent is working (already ended).
+func (s *ChatService) CancelSubAgent(conversation, callID string) bool {
+	if s.subAgents == nil {
+		return false
+	}
+	return s.subAgents.Cancel(ports.ConversationID(conversation), callID)
 }
 
 // Transcript turns the history into turns: tool results are attached to

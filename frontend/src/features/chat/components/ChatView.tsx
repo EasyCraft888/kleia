@@ -49,7 +49,7 @@ export function ChatView({
 }: ChatViewProps) {
   const { t } = useTranslation()
   const message = useErrorMessage()
-  const { thread, failure, send, cancel, scope } = useChat(conversationId, createConversation, onConversationCreated)
+  const { thread, failure, send, cancel, cancelSubAgent, scope } = useChat(conversationId, createConversation, onConversationCreated)
   const questions = useQuestions(conversationId)
   const { reads, model } = useModelSelection(conversationId)
   const dragging = useFileDrag()
@@ -58,8 +58,18 @@ export function ChatView({
   // Stable, so the memoised earlier turns do not render again on each chunk.
   const renderToolCall = useCallback(
     (call: ToolCall) =>
-      call.name === WAIT_TOOL ? <WaitLine call={call} /> : <ToolCallBlock call={call} view={resultView(resultViews, call)} />,
-    [resultViews],
+      call.name === WAIT_TOOL ? (
+        <WaitLine call={call} />
+      ) : (
+        <ToolCallBlock
+          call={call}
+          view={resultView(resultViews, call)}
+          onCancelSubAgent={() => {
+            cancelSubAgent(call.id)
+          }}
+        />
+      ),
+    [resultViews, cancelSubAgent],
   )
 
   useEffect(() => {

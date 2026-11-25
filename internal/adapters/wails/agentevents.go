@@ -23,7 +23,7 @@ func init() {
 // AgentEvent is the serialized form of a loop event.
 type AgentEvent struct {
 	Conversation string         `json:"conversation"`
-	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_resolved, tool_call_finished, subagent_ended, contaminated, tools_unavailable, notice, finished
+	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_resolved, tool_call_finished, subagent_ended, subagent_step, contaminated, tools_unavailable, notice, finished
 	Text         string         `json:"text,omitempty"`
 	ToolCall     *ToolCallEvent `json:"toolCall,omitempty"`
 	Approval     *ApprovalEvent `json:"approval,omitempty"`
@@ -35,6 +35,18 @@ type AgentEvent struct {
 	// SubAgent is the end of a sub-agent (kind subagent_ended), on its
 	// delegate call (E37-3).
 	SubAgent *SubAgentEvent `json:"subAgent,omitempty"`
+	// Step is what a sub-agent does (kind subagent_step), on its delegate
+	// call (E37-4).
+	Step *SubAgentStepEvent `json:"step,omitempty"`
+}
+
+// SubAgentStepEvent is a step of a sub-agent: the tool it runs, absent once
+// that call returned. Never the call's arguments nor its result.
+type SubAgentStepEvent struct {
+	// CallID is the delegate call that started it.
+	CallID string `json:"callId"`
+	Name   string `json:"name"`
+	Tool   string `json:"tool,omitempty"`
 }
 
 // SubAgentEvent is the end of a sub-agent working in the background.
@@ -134,6 +146,9 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 	case agent.SubAgentEnded:
 		out.Kind = "subagent_ended"
 		out.SubAgent = subAgentEvent(e)
+	case agent.SubAgentStep:
+		out.Kind = "subagent_step"
+		out.Step = &SubAgentStepEvent{CallID: e.CallID, Name: e.Name, Tool: e.Tool}
 	case agent.Contaminated:
 		out.Kind = "contaminated"
 	case agent.ToolsUnavailable:

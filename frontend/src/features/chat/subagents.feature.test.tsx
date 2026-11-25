@@ -11,8 +11,12 @@ import { ChatView } from './components/ChatView'
 
 const backend = vi.hoisted(() => {
   const listeners = new Set<(event: { data: unknown }) => void>()
+  // Each step is a test and mock calls are cleared between tests: the
+  // cancels are recorded here.
+  const cancels: [string, string][] = []
   return {
     listeners,
+    cancels,
     emit(data: object) {
       listeners.forEach((l) => {
         l({ data: { conversation: 'c1', ...data } })
@@ -22,6 +26,10 @@ const backend = vi.hoisted(() => {
       Open: () => Promise.resolve({ id: 'c1', title: 'x', tainted: false, running: false, messages: [], currency: 'EUR' }),
       Send: () => Promise.resolve(),
       Cancel: () => Promise.resolve(true),
+      CancelSubAgent: (conversation: string, callId: string) => {
+        cancels.push([conversation, callId])
+        return Promise.resolve(true)
+      },
     },
   }
 })
@@ -59,7 +67,10 @@ const callId = (name: string) => `delegate-${name}`
 const approvalId = (name: string) => `approval-${name}`
 
 /** The assistant delegates to each sub-agent; each delegate call returns at once. */
-const delegate = async (...names: string[]) => {
+const delegate = (...names: string[]) => delegateOn(undefined, ...names)
+
+/** The assistant delegates to sub-agents on a model (the delegate data names it). */
+const delegateOn = async (model: string | undefined, ...names: string[]) => {
   render(view)
   await waitFor(() => {
     expect(backend.listeners.size).toBe(1)
@@ -77,7 +88,7 @@ const delegate = async (...names: string[]) => {
           name: 'core.delegate',
           status: 'success',
           result: `sub-agent ${name} started`,
-          data: { name, state: 'running' },
+          data: model === undefined ? { name, state: 'running' } : { name, state: 'running', model },
         },
       })
     }
@@ -111,7 +122,19 @@ const shows = async (_ctx: unknown, name: string, status: string) => {
 describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   BeforeEachScenario(() => {
     backend.listeners.clear()
+    backend.cancels.length = 0
   })
+  const delegatedOn = (_ctx: unknown, name: string, model: string) => delegateOn(model, name)
+  const step = (name: string, tool: string) => {
+    act(() => {
+      backend.emit({ kind: 'subagent_step', step: { callId: callId(name), name, tool } })
+    })
+  }
+  const stepReads = async (_ctx: unknown, name: string, label: string) => {
+    await waitFor(() => {
+      expect(within(block(name)).getByText(label)).toBeVisible()
+    })
+  }
 
   Scenario('a delegate block stays running until its sub-agent ends, then shows its answer', ({ Given, Then, When }) => {
     Given('an open conversation where the assistant delegated to {string}', (_ctx, name: string) => delegate(name))
@@ -193,5 +216,83 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       })
     })
     Then('the delegate block of {string} shows {string}', shows)
+  })
+
+  Scenario('while it works, the delegate block shows the sub-agent\'s name, model, step and a Cancel button', ({ Given, Then, And }) => {
+    Given('an open conversation where the assistant delegated to {string} on {string}', delegatedOn)
+    Then(
+      'the delegate block of {string} reads {string}, {string} and {string}',
+      async (_ctx, name: string, a: string, b: string, c: string) => {
+        await waitFor(() => {
+          for (const text of [a, b, c]) {
+            expect(within(block(name)).getByText(text)).toBeVisible()
+          }
+        })
+      },
+    )
+    And('the delegate block of {string} offers the button {string}', (_ctx, name: string, label: string) => {
+      expect(within(block(name)).getByRole('button', { name: label })).toBeVisible()
+    })
+  })
+
+  Scenario('the step of a sub-agent follows its calls and its confirmations', ({ Given, When, Then }) => {
+    Given('an open conversation where the assistant delegated to {string} on {string}', delegatedOn)
+    When('the sub-agent {string} runs {string}', (_ctx, name: string, tool: string) => {
+      step(name, tool)
+    })
+    Then('the step of {string} reads {string}', stepReads)
+    When('the call of {string} returns', (_ctx, name: string) => {
+      step(name, '')
+    })
+    Then('the step of {string} is back to {string}', stepReads)
+    When('the sub-agent {string} asks to confirm {string}', (_ctx, name: string, tool: string) => {
+      act(() => {
+        asks(name, tool)
+      })
+    })
+    Then('the step of {string} turns to {string}', stepReads)
+  })
+
+  Scenario('Cancel asks to cancel that sub-agent alone, by its delegate call', ({ Given, When, Then }) => {
+    Given('an open conversation where the assistant delegated to {string} on {string}', delegatedOn)
+    When('I click {string}', async (_ctx, label: string) => {
+      await userEvent.click(screen.getByRole('button', { name: label }))
+    })
+    Then(
+      'the sub-agent of the delegate call of {string} is cancelled in the conversation {string}',
+      async (_ctx, name: string, conversation: string) => {
+        await waitFor(() => {
+          expect(backend.cancels).toEqual([[conversation, callId(name)]])
+        })
+      },
+    )
+  })
+
+  Scenario('a sub-agent cancelled by the user says so, without its model, step or Cancel button', ({ Given, When, Then, And }) => {
+    Given('an open conversation where the assistant delegated to {string} on {string}', delegatedOn)
+    When('the sub-agent {string} ends cancelled by the user', (_ctx, name: string) => {
+      act(() => {
+        backend.emit({
+          kind: 'subagent_ended',
+          subAgent: {
+            callId: callId(name),
+            name,
+            status: 'cancelled',
+            untrusted: false,
+            error: { code: 'subagent.cancelled_by_user' },
+          },
+        })
+      })
+    })
+    Then('the delegate block of {string} shows {string}', shows)
+    And(
+      'the delegate block of {string} no longer shows {string}, a step or a Cancel button',
+      (_ctx, name: string, model: string) => {
+        const b = within(block(name))
+        expect(b.queryByText(model)).toBeNull()
+        expect(b.queryByText('Thinking')).toBeNull()
+        expect(b.queryByRole('button', { name: /^Cancel sub-agent/ })).toBeNull()
+      },
+    )
   })
 })

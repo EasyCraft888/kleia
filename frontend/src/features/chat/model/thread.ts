@@ -8,7 +8,7 @@ export const DELEGATE_TOOL = 'core.delegate'
 export const WAIT_TOOL = 'core.subagent_wait'
 
 /** The codes of a sub-agent's stop: the stop is read from the code, never the status. */
-const STOP_CODES = ['subagent.stopped', 'subagent.stopped_answer_ended']
+const STOP_CODES = ['subagent.stopped', 'subagent.stopped_answer_ended', 'subagent.cancelled_by_user']
 
 export interface ToolCall {
   id: string
@@ -27,6 +27,8 @@ export interface ToolCall {
   error?: ThreadError
   /** The validation awaited on this block and the status to restore once answered (E37-3). */
   approval?: { id: string; prior: ToolStatus }
+  /** A running sub-agent's step (E37-4): the tool it runs, "" between calls; live only, never saved. */
+  step?: string
 }
 
 /** Usage and cost of one model call, computed at the time of the exchange. */
@@ -219,6 +221,25 @@ export function reopenedDelegate(call: ToolCall, running: boolean): ToolCall {
       break
   }
   return next
+}
+
+/** A delegate call's sub-agent has started and works: its data says so (not before its call returned). */
+export function subAgentWorking(call: ToolCall): boolean {
+  return (
+    call.name === DELEGATE_TOOL &&
+    (call.status === 'running' || call.status === 'awaiting') &&
+    subAgentState(call.data).state === 'running'
+  )
+}
+
+/** The model a delegate call's sub-agent runs on, "provider/model"; none on calls saved before E37-4. */
+export function delegateModel(call: ToolCall): string | undefined {
+  const data = call.data
+  if (data === null || typeof data !== 'object') {
+    return undefined
+  }
+  const { model } = data as Record<string, unknown>
+  return typeof model === 'string' && model !== '' ? model : undefined
 }
 
 /** The sub-agents a wait block waits for: the named ones, then those its result read; empty: every one. */
@@ -447,7 +468,9 @@ export function apply(thread: Thread, event: AgentEvent, now: number = Date.now(
         if (call.result !== undefined && call.result !== '' && !(ahead && c.result !== undefined)) {
           next.result = call.result
         }
-        if (call.data != null && !ahead) {
+        // An ended sub-agent keeps its data; one awaiting a confirmation
+        // gets the data that says it started.
+        if (call.data != null && !(ahead && c.status !== 'awaiting')) {
           next.data = call.data
         }
         if (call.error != null) {
@@ -458,6 +481,13 @@ export function apply(thread: Thread, event: AgentEvent, now: number = Date.now(
     }
     case 'subagent_ended':
       return subAgentEnded(thread, event)
+    case 'subagent_step': {
+      const step = event.step
+      if (step == null || findCall(thread, (c) => c.id === step.callId) === undefined) {
+        return thread
+      }
+      return updateCall(thread, step.callId, (c) => ({ ...c, step: step.tool ?? '' }))
+    }
     case 'contaminated':
       return { ...thread, tainted: true }
     case 'notice':
@@ -489,6 +519,7 @@ function subAgentEnded(thread: Thread, event: AgentEvent): Thread {
     const next: ToolCall = { ...c, status }
     delete next.approval
     delete next.error
+    delete next.step
     if (end.result !== undefined && end.result !== '') {
       next.result = end.result
     }

@@ -58,6 +58,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0052](0052-conversation-scratchpad.md) | Conversation scratchpad | Accepted |
 | [0053](0053-sub-agents.md) | Sub-agents | Accepted (completed by 0054, superseded in part by 0055) |
 | [0054](0054-tool-model-usage.md) | Usage of a tool's model calls | Accepted (amended by 0055) |
-| [0055](0055-background-sub-agents.md) | Background sub-agents | Accepted |
+| [0055](0055-background-sub-agents.md) | Background sub-agents | Accepted (completed by 0056) |
+| [0056](0056-running-sub-agents-in-the-interface.md) | Running sub-agents in the interface | Accepted (completes 0055) |
 
 To add a decision, copy an existing record with the next number.

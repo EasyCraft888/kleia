@@ -39,6 +39,15 @@ Feature: Delegating a sub-task to a sub-agent
   it may search the memories, and what must outlive the conversation is
   saved by the assistant.
 
+  While a sub-agent works, its delegate block shows its name, the model it
+  runs on (the conversation's when none was named), its current step and a
+  Cancel button (E37-4). The user cancels one sub-agent alone, by its
+  delegate call: it ends "subagent.cancelled_by_user", the assistant's next
+  wait reports it, its usage is kept, a confirmation it was waiting for
+  leaves the dialog, and the request and the other sub-agents go on. A
+  cancel once the sub-agent ended changes nothing. A step tells the tool a
+  sub-agent runs and when the call returned, never its arguments.
+
   Background:
     Given the models offered are:
       | model            | runs   |
@@ -209,7 +218,7 @@ Feature: Delegating a sub-task to a sub-agent
     And the result of the wait reaches the assistant's model as external content
     And the user's conversation is tainted
 
-  @E37-1 @E37-3
+  @E37-1 @E37-3 @E37-4
   Scenario: cancelling the user's message stops every sub-agent still working
     Given the conversation runs on "anthropic/claude"
     And the assistant's model answers in turn:
@@ -645,3 +654,122 @@ Feature: Delegating a sub-task to a sub-agent
     When the application loads the configuration
     Then loading reports an invalid configuration that mentions "subagents.max_parallel"
     And the application starts in safe mode
+
+  @E37-4
+  Scenario: the user cancels one of two sub-agents; the wait reports it, the other one answers, and its usage is kept
+    Given the price list of the delegation, in euros per million tokens:
+      | provider  | model  | input | output |
+      | anthropic | claude | 3     | 15     |
+      | openai    | gpt    | 1     | 2      |
+    And the conversation runs on "anthropic/claude"
+    And each call to "anthropic/claude" uses 1000000 input and 100000 output tokens
+    And each call to "openai/gpt" uses 1000000 input and 500000 output tokens
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                                                 |
+      | 1    | call core.delegate {"name": "research", "task": "Compare the offers", "tools": ["notes.read"], "model": "openai/gpt"} |
+      | 1    | call core.delegate {"name": "minutes", "task": "Summarise the minutes", "tools": ["notes.read"]}                     |
+      | 2    | call core.subagent_wait {}                                                                                             |
+      | 3    | text "The minutes are approved; you cancelled the comparison."                                                        |
+    And the sub-agent "research" answers in turn:
+      | turn | answer             |
+      | 1    | call notes.read {} |
+      | 2    | hang               |
+    And the sub-agent "minutes" answers in turn:
+      | turn | answer                     |
+      | 1    | text "Minutes: approved."  |
+    And the sub-agent "minutes" answers only once the sub-agent "research" has ended
+    When the user requests "Compare the offers and summarise the minutes" and cancels the sub-agent "research" while it works
+    Then the cancel is accepted
+    And the user's request ends without error
+    And at turn 3, the wait returns:
+      | sub-agent | ends                  | extract                    |
+      | research  | cancelled by the user | subagent.cancelled_by_user |
+      | minutes   | succeeded             | Minutes: approved.         |
+    And the interface is told the end of the sub-agents:
+      | sub-agent | ends                  |
+      | research  | cancelled by the user |
+      | minutes   | succeeded             |
+    And once the conversation is reopened, the delegate call of "research" shows the state "stopped" with the code "subagent.cancelled_by_user"
+    And once the conversation is reopened, the answer's usage line holds 1 call of the sub-agent on "openai/gpt", tagged with the delegation
+
+  @E37-4
+  Scenario: a cancel once the sub-agent has ended changes nothing
+    Given the conversation runs on "anthropic/claude"
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                          |
+      | 1    | call core.delegate {"name": "research", "task": "Compare the offers", "tools": ["notes.read"]} |
+      | 2    | call core.subagent_wait {}                                                                      |
+      | 3    | text "Here is the comparison."                                                                  |
+    And the sub-agent "research" answers in turn:
+      | turn | answer                      |
+      | 1    | text "Offer B is cheaper."  |
+    When the user requests "Compare the offers", then cancels the sub-agent "research" once the answer has ended
+    Then the cancel is refused
+    And the interface is told the end of the sub-agents:
+      | sub-agent | ends      |
+      | research  | succeeded |
+    And once the conversation is reopened, the delegate call of "research" shows the state "done"
+
+  @E37-4
+  Scenario: a confirmation the cancelled sub-agent was waiting for leaves the validation dialog
+    Given the conversation runs on "anthropic/claude"
+    And the user leaves every confirmation in the validation dialog unanswered
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                         |
+      | 1    | call core.delegate {"name": "minutes", "task": "File the minutes", "tools": ["notes.create"]} |
+      | 2    | call core.subagent_wait {}                                                                     |
+      | 3    | text "You cancelled the filing."                                                               |
+    And the sub-agent "minutes" answers in turn:
+      | turn | answer                                  |
+      | 1    | call notes.create {"title": "Minutes"}  |
+      | 2    | text "Minutes filed."                   |
+    When the user requests "File the minutes" and cancels the sub-agent "minutes" while its confirmation waits
+    Then the cancel is accepted
+    And the validation dialog is empty
+    And the tool "notes.create" ran 0 times
+    And at turn 3, the wait returns:
+      | sub-agent | ends                  | extract                    |
+      | minutes   | cancelled by the user | subagent.cancelled_by_user |
+
+  @E37-4
+  Scenario: the interface is told each step of a sub-agent by its delegate call, never its arguments
+    Given the conversation runs on "anthropic/claude"
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                                    |
+      | 1    | call core.delegate {"name": "research", "task": "Compare the offers", "tools": ["notes.read", "web.search"]} |
+      | 2    | call core.subagent_wait {}                                                                                |
+      | 3    | text "Here is the comparison."                                                                            |
+    And the sub-agent "research" answers in turn:
+      | turn | answer                                   |
+      | 1    | call notes.read {"query": "offer prices"} |
+      | 2    | call web.search {"query": "offer prices"} |
+      | 3    | text "Offer B is cheaper."               |
+    When the user requests "Compare the offers"
+    Then the interface is told the steps of "research", in order:
+      | tool       |
+      | notes.read |
+      | (returned) |
+      | web.search |
+      | (returned) |
+    And no step of a sub-agent carries more than its delegate call, its name and its tool
+
+  @E37-4
+  Scenario: each delegate call names the model its sub-agent runs on, the conversation's when none was named
+    Given the conversation runs on "anthropic/claude"
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                                              |
+      | 1    | call core.delegate {"name": "research", "task": "Compare the offers", "tools": ["notes.read"], "model": "openai/gpt"} |
+      | 1    | call core.delegate {"name": "minutes", "task": "Summarise the minutes", "tools": ["notes.read"]}                    |
+      | 2    | call core.subagent_wait {}                                                                                          |
+      | 3    | text "Done."                                                                                                        |
+    And the sub-agent "research" answers in turn:
+      | turn | answer                      |
+      | 1    | text "Offer B is cheaper."  |
+    And the sub-agent "minutes" answers in turn:
+      | turn | answer                     |
+      | 1    | text "Minutes: approved."  |
+    When the user requests "Compare the offers and summarise the minutes"
+    Then the delegate calls show the models, as they start and once the conversation is reopened:
+      | sub-agent | model            |
+      | research  | openai/gpt       |
+      | minutes   | anthropic/claude |

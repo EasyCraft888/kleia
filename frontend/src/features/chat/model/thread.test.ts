@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { apply, EMPTY, fromState, progress, reopenedDelegate, sent, toAttachment, toolStatus, waitedNames, type ToolCall } from './thread'
+import { apply, delegateModel, EMPTY, fromState, progress, reopenedDelegate, sent, toAttachment, toolStatus, waitedNames, type ToolCall } from './thread'
 
 const ev = (kind: string, extra: object = {}) => ({ conversation: 'c', kind, ...extra })
 
@@ -309,9 +309,61 @@ describe('toAttachment', () => {
           toolCall: { id: 'd', name: 'core.delegate', status: 'success', result: 'sub-agent r started', data: { name: 'r', state: 'running' } },
         }),
       )
-      expect(call(t, 'd')).toMatchObject({ status: 'awaiting', approval: { id: 'a', prior: 'running' }, result: 'sub-agent r started' })
+      expect(call(t, 'd')).toMatchObject({
+        status: 'awaiting',
+        approval: { id: 'a', prior: 'running' },
+        result: 'sub-agent r started',
+        data: { name: 'r', state: 'running' },
+      })
       t = apply(t, ev('approval_resolved', { approval: { id: 'a', verdict: 'approved' } }))
       expect(call(t, 'd')?.status).toBe('running')
+    })
+
+    it('follows the steps of a sub-agent by its delegate call in any turn, until its end (E37-4)', () => {
+      let t = delegated('research')
+      t = sent(apply(t, ev('finished', {})), 'next', new Date())
+      t = apply(t, ev('subagent_step', { step: { callId: 'd-research', name: 'research', tool: 'notes.read' } }))
+      expect(call(t, 'd-research')?.step).toBe('notes.read')
+      t = apply(t, ev('subagent_step', { step: { callId: 'd-research', name: 'research' } }))
+      expect(call(t, 'd-research')?.step).toBe('')
+      expect(apply(t, ev('subagent_step', { step: { callId: 'nope', name: 'x', tool: 'a' } }))).toEqual(t)
+      expect(apply(t, ev('subagent_step', {}))).toEqual(t)
+      t = apply(t, ev('subagent_step', { step: { callId: 'd-research', name: 'research', tool: 'web.search' } }))
+      t = apply(t, ev('subagent_ended', { subAgent: { callId: 'd-research', name: 'research', status: 'cancelled', untrusted: false, error: { code: 'subagent.cancelled_by_user' } } }))
+      expect(call(t, 'd-research')).toMatchObject({ status: 'stopped', error: { code: 'subagent.cancelled_by_user' } })
+      expect(call(t, 'd-research')?.step).toBeUndefined()
+    })
+
+    it('reopens a delegate block with no step, and with no model when saved before E37-4', () => {
+      const t = fromState({
+        id: 'c',
+        title: 'x',
+        tainted: false,
+        running: true,
+        currency: 'EUR',
+        messages: [
+          {
+            role: 'assistant',
+            text: '',
+            toolCalls: [
+              { id: 'old', name: 'core.delegate', args: { name: 'a' }, status: 'success', data: { name: 'a', state: 'running' } },
+              {
+                id: 'new',
+                name: 'core.delegate',
+                args: { name: 'b' },
+                status: 'success',
+                data: { name: 'b', state: 'running', model: 'openai/gpt' },
+              },
+            ],
+          },
+        ],
+      })
+      const [old, recent] = t.turns[0]?.toolCalls ?? []
+      expect(old?.step).toBeUndefined()
+      expect(recent?.step).toBeUndefined()
+      expect(old === undefined ? 'missing' : delegateModel(old)).toBeUndefined()
+      expect(recent === undefined ? undefined : delegateModel(recent)).toBe('openai/gpt')
+      expect(delegateModel({ id: 'x', name: 'core.delegate', args: {}, status: 'running', data: 'garbage' })).toBeUndefined()
     })
 
     it('names the sub-agents a wait waits for', () => {

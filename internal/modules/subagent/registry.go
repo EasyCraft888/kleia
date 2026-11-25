@@ -21,7 +21,7 @@ type running struct {
 	seq    int    // the order of the delegations
 
 	// stopCtx is cancelled to stop the sub-agent (the stop tool,
-	// Handler.Stop).
+	// Handler.Cancel).
 	stopCtx context.Context
 	stopFn  context.CancelFunc
 
@@ -30,9 +30,9 @@ type running struct {
 	end  ending
 
 	// Under the registry's lock.
-	ended         bool
-	read          bool // returned by a wait
-	stoppedByTool bool
+	ended    bool
+	read     bool         // returned by a wait
+	stopCode errcode.Code // why it was asked to stop; the first one wins
 }
 
 // registry holds the sub-agents of each conversation, by name.
@@ -121,23 +121,36 @@ func (g *registry) lookup(conv ports.ConversationID, name string) (*running, boo
 	return r, ok
 }
 
-// stop asks a working sub-agent to stop; false once it ended.
-func (g *registry) stop(r *running) bool {
+// stop asks a working sub-agent to stop, with the code of its end; false
+// once it ended or was already asked (the first code wins).
+func (g *registry) stop(r *running, code errcode.Code) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if r.ended {
+	if r.ended || r.stopCode != "" {
 		return false
 	}
-	r.stoppedByTool = true
+	r.stopCode = code
 	r.stopFn()
 	return true
 }
 
-// stopped tells whether a sub-agent was asked to stop.
-func (g *registry) stopped(r *running) bool {
+// stopCode is why a sub-agent was asked to stop, "" when it was not.
+func (g *registry) stopCodeOf(r *running) errcode.Code {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return r.stoppedByTool
+	return r.stopCode
+}
+
+// byCall finds a sub-agent of a conversation by its delegate call.
+func (g *registry) byCall(conv ports.ConversationID, callID string) (*running, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, r := range g.convs[conv] {
+		if r.callID == callID {
+			return r, true
+		}
+	}
+	return nil, false
 }
 
 // pick returns the named sub-agents of a conversation, or without names

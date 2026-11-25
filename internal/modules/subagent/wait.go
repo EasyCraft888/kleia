@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/errcode"
 )
 
 // WaitTimeout is how long a wait may last: a sub-agent's lifetime and a
@@ -160,15 +161,14 @@ func (s *stopHandler) Run(ctx context.Context, args json.RawMessage) (command.Ou
 	if !ok {
 		return command.Output{}, fmt.Errorf("subagent: no sub-agent named %s in this conversation: %w", in.Name, command.ErrInvalidArgs)
 	}
-	if !s.h.reg.stop(r) {
-		return command.Output{Text: "already ended: " + r.end.state}, nil
-	}
+	// Asked already (by the user) or ended: the stop reports how it ended.
+	asked := s.h.reg.stop(r, errcode.SubagentStopped)
 	select {
 	case <-r.done:
 	case <-ctx.Done():
 		return command.Output{}, fmt.Errorf("subagent: %w", ctx.Err())
 	}
-	if r.end.state != StateStopped {
+	if !asked || r.end.code != errcode.SubagentStopped {
 		return command.Output{Text: "already ended: " + r.end.state}, nil
 	}
 	return command.Output{Text: "stopped"}, nil

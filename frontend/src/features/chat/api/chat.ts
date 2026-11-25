@@ -272,6 +272,11 @@ export async function cancelChat(id: string): Promise<boolean> {
   return ChatService.Cancel(id)
 }
 
+/** Cancels the sub-agent a delegate call started, alone (E37-4); false once it ended. */
+export async function cancelSubAgent(conversation: string, callId: string): Promise<boolean> {
+  return ChatService.CancelSubAgent(conversation, callId)
+}
+
 /** Streams the agent events of every conversation. */
 export function onAgentEvent(listener: (event: AgentEvent) => void): () => void {
   return Events.On('agent:event', (event) => {

@@ -39,6 +39,11 @@ func TestNewAgentEvent(t *testing.T) {
 			`{"conversation":"c","kind":"subagent_ended","subAgent":{"callId":"d1","name":"minutes","status":"success","result":"Approved.","untrusted":true,"usage":[{"inputTokens":3,"outputTokens":4,"cost":0.5,"priced":true,"local":false,"skillTokens":0,"provider":"openai","model":"gpt","callId":"d1"}]}}`},
 		{agent.SubAgentEnded{CallID: "d2", Name: "research", Status: command.StatusCancelled, Code: errcode.SubagentStoppedAnswerEnded},
 			`{"conversation":"c","kind":"subagent_ended","subAgent":{"callId":"d2","name":"research","status":"cancelled","untrusted":false,"error":{"code":"subagent.stopped_answer_ended"}}}`},
+		// A step names the tool, then nothing once the call returned (E37-4).
+		{agent.SubAgentStep{CallID: "d1", Name: "minutes", Tool: "notes.read"},
+			`{"conversation":"c","kind":"subagent_step","step":{"callId":"d1","name":"minutes","tool":"notes.read"}}`},
+		{agent.SubAgentStep{CallID: "d1", Name: "minutes"},
+			`{"conversation":"c","kind":"subagent_step","step":{"callId":"d1","name":"minutes"}}`},
 		{agent.ApprovalResolved{ID: "a1", Verdict: ports.VerdictRejected}, `{"conversation":"c","kind":"approval_resolved","approval":{"id":"a1","verdict":"rejected"}}`},
 		{agent.ToolCallFinished{CallID: "1", Name: "files.read", Status: command.StatusSuccess, Decision: ports.DecisionAuto, Duration: 1500 * time.Millisecond, Result: "content"},
 			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"1","name":"files.read","status":"success","decision":"auto","durationMs":1500,"result":"content"}}`},

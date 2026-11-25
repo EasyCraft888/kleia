@@ -6,8 +6,10 @@ in the background while the agent goes on, and its final answer comes back
 through a wait. This is epic
 [E37](https://github.com/EasyCraft888/kleia/issues/396), which replaces
 E13-21. The decisions are [ADR 0053](../adr/0053-sub-agents.md), for the
-usage [ADR 0054](../adr/0054-tool-model-usage.md), and for the background
-sub-agents [ADR 0055](../adr/0055-background-sub-agents.md).
+usage [ADR 0054](../adr/0054-tool-model-usage.md), for the background
+sub-agents [ADR 0055](../adr/0055-background-sub-agents.md), and for the
+running sub-agents in the interface
+[ADR 0056](../adr/0056-running-sub-agents-in-the-interface.md).
 
 ## Security
 
@@ -33,7 +35,7 @@ These rules win over every later section.
 | [E37-1](https://github.com/EasyCraft888/kleia/issues/397) | The `core.delegate` tool | Built |
 | [E37-2](https://github.com/EasyCraft888/kleia/issues/398) | Sub-agent usage on the parent conversation's ledger and budget | Built |
 | [E37-3](https://github.com/EasyCraft888/kleia/issues/399) | Background sub-agents under a limit, wait and stop tools, call ids on confirmations | Built |
-| [E37-4](https://github.com/EasyCraft888/kleia/issues/400) | Running sub-agents in the interface, cancelling one | Planned |
+| [E37-4](https://github.com/EasyCraft888/kleia/issues/400) | Running sub-agents on their delegate block, cancelling one | Built |
 
 ## E37-1: the delegate tool (built)
 
@@ -96,8 +98,8 @@ delegation, the blocking call of E37-1 and the transport of E37-2.
   one section each, `<name> (done|failed: <code>|stopped: <code>)` then the
   answer, marked external when one saw untrusted content;
   `core.subagent_stop {name}` stops one and returns once it ended
-  (`stopped`, or `already ended: <state>`). `Handler.Stop(conv, name)` is
-  for E37-4. `cmd/assistant` passes `desktop.AgentSink()` and the setting.
+  (`stopped`, or `already ended: <state>`). `Handler.Cancel(conv, callID)` is
+  the user's cancel (E37-4). `cmd/assistant` passes `desktop.AgentSink()` and the setting.
 - The sub-agent runs in the scope of the message (`ports.TurnScope`, set by
   `session.Manager`), with its own lifetime of `subagent.Timeout`. Once it
   ended it records its usage, emits `agent.SubAgentEnded`, stays readable
@@ -117,10 +119,28 @@ delegation, the blocking call of E37-1 and the transport of E37-2.
   `subagent_ended`; a reopened one reads its state from the late data. A
   wait is a plain line, `waiting for <names>`.
 
-## E37-4: running sub-agents in the interface (planned)
+## E37-4: running sub-agents in the interface (built)
 
-The interface lists the running sub-agents and cancels one without
-stopping the others or the user's request.
+[ADR 0056](../adr/0056-running-sub-agents-in-the-interface.md). There is no
+separate list: the delegate block is where the user follows and cancels a
+sub-agent.
+
+- The `scoped` tools emit `agent.SubAgentStep{CallID, Name, Tool}` through
+  the module's sink: the tool before each inner call, `Tool` "" once it
+  returned, never its arguments nor its result. The wire kind is
+  `subagent_step`, `step {callId, name, tool?}`; steps are never saved.
+- The delegate call's data names the resolved model (`"model":
+  "provider/model"`), at the start and in the late data.
+- `Handler.Cancel(conv, callID) bool` stops one sub-agent with
+  `subagent.cancelled_by_user` (the registry keeps the first stop code), so
+  the next wait reports `stopped: subagent.cancelled_by_user`; false for an
+  unknown call or a sub-agent already ended. The chat reaches it through
+  `wails.ChatService.CancelSubAgent(conversation, callID)` and the
+  `SubAgents` interface (`wails.WithSubAgents`).
+- While its sub-agent works, the delegate block shows its name, model, step
+  ("Thinking" between calls, "Awaiting your confirmation" while one is
+  pending, else the raw tool name) and Cancel (aria "Cancel sub-agent
+  {name}"); a cancelled one reads "Cancelled by you".
 
 ## Out of scope
 
@@ -129,3 +149,5 @@ stopping the others or the user's request.
   of the answer, and a queue at the limit.
 - A library of named sub-agent profiles, and a configurable turn limit or
   lifetime.
+- A separate list of sub-agents, a history of a sub-agent's steps, nested
+  blocks for its inner calls, and undoing a cancel.

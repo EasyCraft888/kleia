@@ -432,7 +432,10 @@ A [sub-agent](sub-agents.md)'s block (`core.delegate`) stays **Running**
 while the sub-agent works, even once the assistant has moved on; its
 validations appear on it, and its end shows on it when it comes. A
 sub-agent still working when the answer ends shows "Stopped: the answer
-ended". When the assistant waits for its sub-agents, a plain line says so:
+ended". While it works, the block also shows the sub-agent's name, its model,
+its step (the tool it runs, "Thinking", or "Awaiting your confirmation") and
+a **Cancel** button that cancels that sub-agent alone; it then reads
+"Cancelled by you" (see [Sub-agents](sub-agents.md#following-and-cancelling-a-sub-agent)). When the assistant waits for its sub-agents, a plain line says so:
 "Waiting for minutes and budget".
 
 ### The scratchpad

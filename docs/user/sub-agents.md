@@ -36,6 +36,20 @@ block, even when two sub-agents ask for the same tool. When the assistant
 waits for its sub-agents, the answer shows a plain line, "Waiting for
 minutes and budget".
 
+## Following and cancelling a sub-agent
+
+While a sub-agent works, its block shows its name, the model it runs on and
+what it is doing: the tool it is running (`notes.read`), **Thinking**
+between two tools, or **Awaiting your confirmation** while one of its
+actions waits for you. Click **Cancel** on the block to cancel that
+sub-agent alone: the block reads **Cancelled by you**, the assistant learns
+it at its next wait, and your request and the other sub-agents go on. What
+the sub-agent already spent is kept. A validation it was waiting for leaves
+the dialog. Once a sub-agent has ended, Cancel is gone.
+
+The **Stop** button of the conversation still stops the whole request, and
+every sub-agent with it.
+
 How many sub-agents work at the same moment in a conversation is set in
 **Settings › Sub-agents**: from 1 to 8, 3 by default (see
 [Configuration](configuration.md#sub-agents)). Over that number, the

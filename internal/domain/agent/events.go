@@ -88,6 +88,16 @@ type SubAgentEnded struct {
 	Usage []ports.MessageUsage
 }
 
+// SubAgentStep tells what a sub-agent working in the background does
+// (E37-4): the tool it runs, then Tool "" once that call returned. It never
+// carries the call's arguments nor its result.
+type SubAgentStep struct {
+	// CallID is the delegate call that started the sub-agent.
+	CallID string
+	Name   string
+	Tool   string
+}
+
 // Finished ends the processing of a message. Err is nil on success.
 type Finished struct {
 	Usage ports.Usage
@@ -103,6 +113,7 @@ func (Contaminated) isAgentEvent()      {}
 func (Notice) isAgentEvent()            {}
 func (ToolsUnavailable) isAgentEvent()  {}
 func (SubAgentEnded) isAgentEvent()     {}
+func (SubAgentStep) isAgentEvent()      {}
 func (Finished) isAgentEvent()          {}
 
 // Sink receives the events of a conversation. It may be called from several

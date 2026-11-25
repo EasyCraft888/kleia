@@ -131,8 +131,10 @@ func (e subEnd) code() string {
 var endWords = map[string]func(subEnd) bool{
 	"succeeded": func(e subEnd) bool { return e.Status == string(command.StatusSuccess) },
 	"failed": func(e subEnd) bool {
-		return e.Status != string(command.StatusSuccess) && !strings.HasPrefix(e.code(), "subagent.stopped")
+		return e.Status != string(command.StatusSuccess) && !strings.HasPrefix(e.code(), "subagent.stopped") &&
+			e.code() != "subagent.cancelled_by_user"
 	},
+	"cancelled by the user":     func(e subEnd) bool { return e.code() == "subagent.cancelled_by_user" },
 	"stopped by the assistant":  func(e subEnd) bool { return e.code() == "subagent.stopped" },
 	"stopped, the answer ended": func(e subEnd) bool { return e.code() == "subagent.stopped_answer_ended" },
 }
@@ -144,6 +146,7 @@ var waitSections = map[string]string{
 	"failed":                    " (failed",
 	"stopped by the assistant":  " (stopped",
 	"stopped, the answer ended": " (stopped",
+	"cancelled by the user":     " (stopped",
 }
 
 // background is the state of the background sub-agents of a scenario.
@@ -155,6 +158,8 @@ type background struct {
 	tasks          map[string]string      // the names, by task
 	assistantGates map[int]func() bool    // conditions before the assistant's turn n
 	dialog         *wails.ApprovalService // the validation dialog, when the user answers there
+	silent         bool                   // the user leaves the dialog unanswered
+	module         subagents              // the sub-agent module of the conversation
 
 	mu        sync.Mutex
 	working   map[string]bool
@@ -163,12 +168,16 @@ type background struct {
 	maxAtOnce int
 	dialogMax int
 	seen      map[string]map[string]any // the pending validations, by id, as JSON
+	delegates map[string]string         // the delegate call ids, by sub-agent name
+	steps     []map[string]any          // the subagent_step payloads, as JSON
+	cancelled *bool                     // the answer of the user's cancel
 }
 
 func newBackground(w *delegationWorld) *background {
 	return &background{
 		w: w, subs: map[string]*namedSub{}, tasks: map[string]string{}, assistantGates: map[int]func() bool{},
 		working: map[string]bool{}, hanging: map[string]bool{}, seen: map[string]map[string]any{},
+		delegates: map[string]string{},
 	}
 }
 
@@ -183,7 +192,8 @@ func (b *background) maxParallel() int {
 // delegateHandlers are the sub-agent tools of the scenario: delegate, wait
 // and stop.
 func (w *delegationWorld) delegateHandlers(reg agent.Tools, usage session.Usage) ([]command.Handler, error) {
-	return subagentTools(reg, delegationModels{w}, usage, w.bg.sink, w.bg.maxParallel)
+	w.bg.module = newSubagents(reg, delegationModels{w}, usage, w.bg.sink, w.bg.maxParallel)
+	return subagentHandlers(w.bg.module), nil
 }
 
 // learnTasks reads the names and tasks of the delegate calls of the
@@ -304,12 +314,33 @@ func (b *background) ended(name string) bool {
 // sink receives the events of the loop and of the sub-agents: the end of a
 // sub-agent is read as the interface reads it.
 func (b *background) sink(conv ports.ConversationID, e agent.Event) {
+	if c, ok := e.(agent.ToolCallStarted); ok && c.Call.Name == delegateTool {
+		var args struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(c.Call.Args, &args) == nil {
+			b.mu.Lock()
+			b.delegates[args.Name] = c.Call.ID
+			b.mu.Unlock()
+		}
+	}
 	ev := wails.NewAgentEvent(conv, e)
-	if ev.Kind != "subagent_ended" {
+	if ev.Kind != "subagent_ended" && ev.Kind != "subagent_step" {
 		return
 	}
 	raw, err := json.Marshal(ev)
 	if err != nil {
+		return
+	}
+	if ev.Kind == "subagent_step" {
+		var wire struct {
+			Step map[string]any `json:"step"`
+		}
+		if json.Unmarshal(raw, &wire) == nil {
+			b.mu.Lock()
+			b.steps = append(b.steps, wire.Step)
+			b.mu.Unlock()
+		}
 		return
 	}
 	var wire struct {
@@ -356,7 +387,7 @@ func (b *background) answerDialog() func() {
 			if len(pending) != size {
 				size, since = len(pending), time.Now()
 			}
-			if len(pending) == 0 || (len(pending) < 2 && time.Since(since) < dialogSettle) {
+			if b.silent || len(pending) == 0 || (len(pending) < 2 && time.Since(since) < dialogSettle) {
 				continue
 			}
 			_ = b.dialog.Respond(pending[0].ID, wails.ApprovalResponse{Verdict: string(ports.VerdictApproved)})
@@ -722,56 +753,74 @@ func backgroundSteps(sc *godog.ScenarioContext) {
 	})
 
 	// Checks: the reopened conversation.
-	step(sc, `^once the conversation is reopened, the delegate call of "([^"]+)" shows the state "([^"]+)" with the code "([^"]+)"$`,
+	step(sc, `^once the conversation is reopened, the delegate call of "([^"]+)" shows the state "([^"]+)"(?: with the code "([^"]+)")?$`,
 		func(ctx context.Context, name, state, code string) error {
-			w := delegation
-			if w.manager == nil {
-				return errors.New("no request sent")
-			}
-			view, err := wails.NewChatService(w.manager, w.conversations, nil, nil, w.settings).Open(ctx, string(delegationConversation))
-			if err != nil {
-				return fmt.Errorf("reopening: %w", err)
-			}
-			raw, err := json.Marshal(view)
+			calls, err := delegation.reopenedDelegates(ctx)
 			if err != nil {
 				return err
 			}
-			var reopened struct {
-				Messages []struct {
-					ToolCalls []struct {
-						Name string          `json:"name"`
-						Args json.RawMessage `json:"args"`
-						Data json.RawMessage `json:"data"`
-					} `json:"toolCalls"`
-				} `json:"messages"`
+			raw, ok := calls[name]
+			if !ok {
+				return fmt.Errorf("no delegate call of %q in the reopened conversation", name)
 			}
-			if err := json.Unmarshal(raw, &reopened); err != nil {
-				return err
+			var data delegateData
+			_ = json.Unmarshal(raw, &data)
+			if data.State != state || data.Code != code {
+				return fmt.Errorf("the reopened delegate call of %q shows %s, expected the state %q with the code %q", name, raw, state, code)
 			}
-			for _, m := range reopened.Messages {
-				for _, c := range m.ToolCalls {
-					var args struct {
-						Name string `json:"name"`
-					}
-					if c.Name != delegateTool || json.Unmarshal(c.Args, &args) != nil || args.Name != name {
-						continue
-					}
-					var data struct {
-						Name  string `json:"name"`
-						State string `json:"state"`
-						Code  string `json:"code"`
-					}
-					_ = json.Unmarshal(c.Data, &data)
-					if data.State != state || data.Code != code {
-						return fmt.Errorf("the reopened delegate call of %q shows %s, expected the state %q with the code %q", name, c.Data, state, code)
-					}
-					return nil
-				}
-			}
-			return fmt.Errorf("no delegate call of %q in the reopened conversation", name)
+			return nil
 		})
 
+	runningSubAgentSteps(sc)
 	subAgentSettingsSteps(sc)
+}
+
+// delegateData is the data of a delegate call, as the frontend reads it.
+type delegateData struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+	Code  string `json:"code"`
+	Model string `json:"model"`
+}
+
+// reopenedDelegates reopens the user's conversation and returns the data
+// of its delegate calls, by sub-agent name.
+func (w *delegationWorld) reopenedDelegates(ctx context.Context) (map[string]json.RawMessage, error) {
+	if w.manager == nil {
+		return nil, errors.New("no request sent")
+	}
+	view, err := wails.NewChatService(w.manager, w.conversations, nil, nil, w.settings).Open(ctx, string(delegationConversation))
+	if err != nil {
+		return nil, fmt.Errorf("reopening: %w", err)
+	}
+	raw, err := json.Marshal(view)
+	if err != nil {
+		return nil, err
+	}
+	var reopened struct {
+		Messages []struct {
+			ToolCalls []struct {
+				Name string          `json:"name"`
+				Args json.RawMessage `json:"args"`
+				Data json.RawMessage `json:"data"`
+			} `json:"toolCalls"`
+		} `json:"messages"`
+	}
+	if err := json.Unmarshal(raw, &reopened); err != nil {
+		return nil, err
+	}
+	out := map[string]json.RawMessage{}
+	for _, m := range reopened.Messages {
+		for _, c := range m.ToolCalls {
+			var args struct {
+				Name string `json:"name"`
+			}
+			if c.Name == delegateTool && json.Unmarshal(c.Args, &args) == nil {
+				out[args.Name] = c.Data
+			}
+		}
+	}
+	return out, nil
 }
 
 // subAgentSettings is the Sub-agents section of the settings, on a real

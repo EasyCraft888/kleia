@@ -16,7 +16,7 @@ import (
 )
 
 // The seam of the sub-agents: the only place the steps reach the subagent
-// module (E37-1, E37-2, E37-3), next to the scratchpad module it relies on
+// module (E37-1 to E37-4), next to the scratchpad module it relies on
 // (E36-1). Nothing else in the steps names these packages.
 //
 // E37-3 made delegation non-blocking: core.delegate starts a sub-agent and
@@ -41,12 +41,45 @@ import (
 // literally.
 const delegateTool = subagent.Name
 
-// subagentTools builds the sub-agent tools on the parent's tools, the
-// offered models, the usage tracker (nil: the sub-agents' calls are neither
-// priced nor recorded), the sink of their events (SubAgentEnded) and the
+// subagents is the sub-agent module of a scenario: its tools, and what the
+// interface reaches of it (E37-4: the user's cancel).
+type subagents = *subagent.Handler
+
+// newSubagents builds the module on the parent's tools, the offered models,
+// the usage tracker (nil: the sub-agents' calls are neither priced nor
+// recorded), the sink of their events (SubAgentEnded, SubAgentStep) and the
 // number of sub-agents at once, read at each delegation.
+func newSubagents(tools agent.Tools, models session.Models, usage session.Usage, sink agent.Sink, maxParallel func() int) subagents {
+	return subagent.New(tools, models, usage, sink, maxParallel)
+}
+
+// subagentHandlers are the module's tools: delegate, wait and stop.
+func subagentHandlers(s subagents) []command.Handler { return s.Handlers() }
+
+// subagentTools builds the module and returns its tools alone.
 func subagentTools(tools agent.Tools, models session.Models, usage session.Usage, sink agent.Sink, maxParallel func() int) ([]command.Handler, error) {
-	return subagent.New(tools, models, usage, sink, maxParallel).Handlers(), nil
+	return subagentHandlers(newSubagents(tools, models, usage, sink, maxParallel)), nil
+}
+
+// E37-4 seam: the user cancels one sub-agent from its delegate block. Until
+// the cancel exists, the body below returns a pending error and the cancel
+// scenarios fail on it; the implementation replaces it, and only it, with
+// the wiring of cmd/assistant:
+//
+//	return wails.NewChatService(sessions, store, nil, nil, settings,
+//	  wails.WithSubAgents(s)).CancelSubAgent(string(conv), callID), nil
+//
+// (subagent.Handler.Cancel(conv, callID) bool behind the wails SubAgents
+// interface). The steps read the rest on the wire: the subagent_step
+// events, the model in the delegate call's data.
+
+// cancelSubAgent is the user's click on Cancel in the delegate block of a
+// call, through the chat service as the frontend calls it: true when a
+// running sub-agent was cancelled.
+func cancelSubAgent(sessions *session.Manager, store ports.ConversationStore, settings func() ports.Settings, s subagents,
+	conv ports.ConversationID, callID string,
+) (bool, error) {
+	return wails.NewChatService(sessions, store, nil, nil, settings, wails.WithSubAgents(s)).CancelSubAgent(string(conv), callID), nil
 }
 
 // errSubAgentSettingsNotWired: the Sub-agents section is not saved yet.

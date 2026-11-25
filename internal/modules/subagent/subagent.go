@@ -151,14 +151,16 @@ func (h *Handler) Handlers() []command.Handler {
 	return []command.Handler{h, &waitHandler{h: h}, &stopHandler{h: h}}
 }
 
-// Stop stops the sub-agent of a conversation by its name, without waiting
-// for its end; false when no such sub-agent is working.
-func (h *Handler) Stop(conv ports.ConversationID, name string) bool {
-	r, ok := h.reg.lookup(conv, name)
+// Cancel is the user's cancel of the sub-agent a delegate call started
+// (E37-4), without waiting for its end: it ends with
+// subagent.cancelled_by_user, which the next wait reports. False when no
+// such sub-agent is working (unknown call, already ended or stopping).
+func (h *Handler) Cancel(conv ports.ConversationID, callID string) bool {
+	r, ok := h.reg.byCall(conv, callID)
 	if !ok {
 		return false
 	}
-	return h.reg.stop(r)
+	return h.reg.stop(r, errcode.SubagentCancelledByUser)
 }
 
 // limit is the number of sub-agents at once.
@@ -204,6 +206,9 @@ type request struct {
 	tools map[string]bool
 	model session.Model
 }
+
+// modelID is a resolved model as the interface shows it: "provider/model".
+func modelID(m session.Model) string { return m.Provider + "/" + m.Model }
 
 // Prepare implements command.Preparer: an invalid delegation, a name in
 // use or a delegation over the number at once is refused before any
@@ -255,7 +260,7 @@ func (h *Handler) Run(ctx context.Context, args json.RawMessage) (command.Output
 		h.reg.remove(inv.Conversation, r)
 		return command.Output{}, errNoMessage
 	}
-	data, err := json.Marshal(stateData{Name: req.name, State: StateRunning})
+	data, err := json.Marshal(stateData{Name: req.name, State: StateRunning, Model: modelID(req.model)})
 	if err != nil {
 		return command.Output{}, fmt.Errorf("delegate: %w", err)
 	}
@@ -268,6 +273,9 @@ type stateData struct {
 	Name  string `json:"name"`
 	State string `json:"state"`
 	Code  string `json:"code,omitempty"`
+	// Model is the resolved model the sub-agent runs on, "provider/model"
+	// (E37-4).
+	Model string `json:"model,omitempty"`
 }
 
 // work runs the sub-agent until it ends, tells its end, keeps it readable
@@ -281,9 +289,9 @@ func (h *Handler) work(fctx context.Context, inv command.Invocation, req request
 	end := h.run(rctx, inv, req, llm)
 	if rctx.Err() != nil && end.state != StateDone {
 		end.state, end.status, end.text = StateStopped, command.StatusCancelled, ""
-		switch {
-		case h.reg.stopped(r):
-			end.code = errcode.SubagentStopped
+		switch code := h.reg.stopCodeOf(r); {
+		case code != "":
+			end.code = code
 		case fctx.Err() != nil:
 			end.code = errcode.SubagentStoppedAnswerEnded
 		default:
@@ -299,7 +307,7 @@ func (h *Handler) work(fctx context.Context, inv command.Invocation, req request
 	h.reg.finish(r, end)
 	<-fctx.Done()
 	h.reg.remove(inv.Conversation, r)
-	data, _ := json.Marshal(stateData{Name: r.name, State: end.state, Code: string(end.code)}) //nolint:errchkjson // plain strings
+	data, _ := json.Marshal(stateData{Name: r.name, State: end.state, Code: string(end.code), Model: modelID(req.model)}) //nolint:errchkjson // plain strings
 	return ports.LateResult{Usage: end.usage, Data: data}
 }
 
@@ -310,6 +318,11 @@ func (h *Handler) run(ctx context.Context, inv command.Invocation, req request, 
 	tools := &scoped{
 		tools: h.tools, allowed: req.tools, conv: sub, callID: inv.CallID,
 		chain: append(slices.Clone(inv.Chain), ports.Caller{Kind: ports.CallerSubagent, ID: req.name}),
+	}
+	if h.sink != nil {
+		tools.step = func(tool string) {
+			h.sink(inv.Conversation, agent.SubAgentStep{CallID: inv.CallID, Name: req.name, Tool: tool})
+		}
 	}
 	end := ending{state: StateFailed, status: command.StatusFailed}
 	a, err := agent.New(llm, tools, agent.Config{Model: req.model.Model, System: System, MaxTurns: MaxTurns})
