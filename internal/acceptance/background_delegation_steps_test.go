@@ -82,7 +82,13 @@ func (s *namedSub) complete(ctx context.Context, m *scriptedModel, req ports.Req
 		s.world.started(s.name)
 	}
 	if gate := s.gates[turn]; gate != nil {
-		if err := until(ctx, gate); err != nil {
+		// A held first turn also waits for every running sub-agent of the
+		// scenario to have started: overlap by construction, not by timing.
+		cond := gate
+		if turn == 0 {
+			cond = func() bool { return gate() && s.world.allStarted() }
+		}
+		if err := until(ctx, cond); err != nil {
 			return nil, fmt.Errorf("sub-agent %s, turn %d: %w", s.name, turn+1, err)
 		}
 	}
@@ -163,6 +169,8 @@ type background struct {
 
 	mu        sync.Mutex
 	working   map[string]bool
+	entered   map[string]bool // the sub-agents that made their first model call
+	launched  map[string]bool // the sub-agents whose delegation succeeded
 	hanging   map[string]bool
 	ends      []subEnd
 	maxAtOnce int
@@ -176,7 +184,7 @@ type background struct {
 func newBackground(w *delegationWorld) *background {
 	return &background{
 		w: w, subs: map[string]*namedSub{}, tasks: map[string]string{}, assistantGates: map[int]func() bool{},
-		working: map[string]bool{}, hanging: map[string]bool{}, seen: map[string]map[string]any{},
+		working: map[string]bool{}, entered: map[string]bool{}, launched: map[string]bool{}, hanging: map[string]bool{}, seen: map[string]map[string]any{},
 		delegates: map[string]string{},
 	}
 }
@@ -251,7 +259,21 @@ func (b *background) started(name string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.working[name] = true
+	b.entered[name] = true
 	b.maxAtOnce = max(b.maxAtOnce, len(b.working))
+}
+
+// allStarted: every scripted sub-agent whose delegation succeeded so far
+// has made its first model call.
+func (b *background) allStarted() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for name := range b.launched {
+		if _, scripted := b.subs[name]; scripted && !b.entered[name] {
+			return false
+		}
+	}
+	return true
 }
 
 func (b *background) hung(name string) {
@@ -314,6 +336,15 @@ func (b *background) ended(name string) bool {
 // sink receives the events of the loop and of the sub-agents: the end of a
 // sub-agent is read as the interface reads it.
 func (b *background) sink(conv ports.ConversationID, e agent.Event) {
+	if f, ok := e.(agent.ToolCallFinished); ok && f.Name == delegateTool && f.Status == command.StatusSuccess {
+		b.mu.Lock()
+		for name, id := range b.delegates {
+			if id == f.CallID {
+				b.launched[name] = true
+			}
+		}
+		b.mu.Unlock()
+	}
 	if c, ok := e.(agent.ToolCallStarted); ok && c.Call.Name == delegateTool {
 		var args struct {
 			Name string `json:"name"`
