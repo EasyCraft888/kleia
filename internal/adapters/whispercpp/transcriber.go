@@ -48,6 +48,17 @@ type Options struct {
 	Supervisor string
 	// Env is added to the environment of the processes.
 	Env []string
+	// Local, when set, replaces the pinned downloads by programs and a model
+	// already on the computer: a development setup only (the release build
+	// never sets it). Nothing is downloaded or checked against a pin, and
+	// the model size of the settings is ignored: the model is Local.Model.
+	Local *Local
+}
+
+// Local is a transcription runtime installed by hand: absolute paths of
+// whisper-cli, of ffmpeg and of a ggml speech model.
+type Local struct {
+	Whisper, FFmpeg, Model string
 }
 
 // Transcriber implements ports.Transcriber and ports.TranscriptionModels
@@ -114,6 +125,9 @@ func modelPinned(s embedmodel.Spec) bool {
 // a target without a pinned runtime, is not missing: it is
 // ErrTranscriberUnavailable.
 func (t *Transcriber) Missing() (*ports.ModelMissingError, error) {
+	if t.opts.Local != nil {
+		return nil, nil
+	}
 	spec, err := t.modelSpec()
 	if err != nil {
 		return nil, err
@@ -151,11 +165,26 @@ func (t *Transcriber) pendingRuntime() (int64, bool) {
 	return size, true
 }
 
+// modelPath is the file of the speech model whisper-cli loads.
+func (t *Transcriber) modelPath() (string, error) {
+	if t.opts.Local != nil {
+		return t.opts.Local.Model, nil
+	}
+	spec, err := t.modelSpec()
+	if err != nil {
+		return "", err
+	}
+	return t.models.Path(spec), nil
+}
+
 // Download fetches what transcribing needs, the user having accepted it:
 // the runtime archives not installed yet, then the speech model of the
 // configured size. Its progress counts the bytes of all of them, as Missing
 // adds them up.
 func (t *Transcriber) Download(ctx context.Context, progress func(percent int)) error {
+	if t.opts.Local != nil {
+		return nil
+	}
 	spec, err := t.modelSpec()
 	if err != nil {
 		return err
@@ -257,6 +286,9 @@ func (t *Transcriber) EnsureRuntime(ctx context.Context) error {
 }
 
 func (t *Transcriber) runtime(ctx context.Context, onBytes func(file string, done int64)) (whisper, ffmpeg string, err error) {
+	if l := t.opts.Local; l != nil {
+		return l.Whisper, l.FFmpeg, nil
+	}
 	rel, ok := t.opts.Releases[t.target]
 	if !ok {
 		return "", "", fmt.Errorf("%w: no runtime for %s", ports.ErrTranscriberUnavailable, t.target)
@@ -283,7 +315,7 @@ func (t *Transcriber) Transcribe(ctx context.Context, req ports.TranscribeReques
 	if err := checkAudio(req.Data); err != nil {
 		return ports.Transcript{}, err
 	}
-	spec, err := t.modelSpec()
+	model, err := t.modelPath()
 	if err != nil {
 		return ports.Transcript{}, err
 	}
@@ -315,7 +347,7 @@ func (t *Transcriber) Transcribe(ctx context.Context, req ports.TranscribeReques
 		return ports.Transcript{}, err
 	}
 	out := filepath.Join(work, "transcript")
-	args := []string{"-m", t.models.Path(spec), "-f", wav, "-l", lang, "-oj", "-of", out, "--print-progress"}
+	args := []string{"-m", model, "-f", wav, "-l", lang, "-oj", "-of", out, "--print-progress"}
 	err = t.run(ctx, whisper, args, func(line string) {
 		if p, ok := progressOf(line); ok {
 			report(p)

@@ -420,3 +420,55 @@ func TestTheDecodeIsCappedAndALongerAudioIsRefusedBeforeWhisper(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+func TestALocalRuntimeIsUsedAsItIs(t *testing.T) {
+	r := newRig(t)
+	exe, err := whispercpptest.Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	data, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	suffix := ""
+	if runtimeIsWindows() {
+		suffix = ".exe"
+	}
+	local := &whispercpp.Local{
+		Whisper: filepath.Join(bin, "whisper-cli"+suffix),
+		FFmpeg:  filepath.Join(bin, "ffmpeg"+suffix),
+		Model:   filepath.Join(bin, "ggml-medium.bin"),
+	}
+	if err := os.WriteFile(local.Model, r.model, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{local.Whisper, local.FFmpeg} {
+		if err := os.WriteFile(p, data, 0o700); err != nil { //nolint:gosec // an executable of the test
+			t.Fatal(err)
+		}
+	}
+	// Nothing is pinned and the size of the settings is unknown: neither
+	// matters with a local runtime.
+	r.releases, r.specs = map[string]whispercpp.Release{}, nil
+	r.settings.ModelSize = "large"
+	r.opts.Local = local
+	tr := r.transcriber()
+	if miss, err := tr.Missing(); miss != nil || err != nil {
+		t.Fatalf("missing %v %v", miss, err)
+	}
+	if err := tr.Download(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Data: r.audio("memo.mp3")}, nil); err != nil {
+		t.Fatal(err)
+	}
+	wh, _ := whispercpptest.Calls(r.record, "whisper-cli")
+	if len(wh) != 1 || !slices.Contains(wh[0].Args, local.Model) {
+		t.Fatalf("whisper-cli calls %+v, want the local model", wh)
+	}
+	if got := r.requested(); len(got) != 0 {
+		t.Errorf("downloaded %v", got)
+	}
+}

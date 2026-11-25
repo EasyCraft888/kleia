@@ -24,5 +24,6 @@ func newTranscriber(dirs appdirs.Dirs, settings func() ports.Settings) (*whisper
 		ModelsDir:  dirs.Models,
 		Settings:   func() ports.TranscriptionSettings { return settings().Transcription },
 		Supervisor: self,
+		Local:      localTranscription(),
 	}), nil
 }

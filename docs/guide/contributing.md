@@ -67,6 +67,22 @@ them the app builds and runs, but does not offer Gmail
 ([ADR 0042](../adr/0042-gmail-kleia-client-only.md)). The tests never use
 them.
 
+## Local transcription in development
+
+Until the transcription runtime is published and pinned (ADR 0037), the app
+says local transcription is not available. A development build can use
+programs installed by hand instead (macOS, Homebrew):
+
+```sh
+task transcription:dev            # SIZE=base|small|medium, small by default
+```
+
+It installs `whisper-cpp` and `ffmpeg`, downloads the speech model into
+`~/.cache/kleia-dev/`, and prints three lines to add to `.env`:
+`KLEIA_WHISPER_CLI`, `KLEIA_FFMPEG` and `KLEIA_WHISPER_MODEL`. `task dev`
+then transcribes with them, and nothing is downloaded or checked against a
+pin. A release build (`-tags production`) never reads these variables.
+
 ## Tickets and commits
 
 Work is split into tickets: a ticket `E<epic>-<ticket>` is a deliverable,
