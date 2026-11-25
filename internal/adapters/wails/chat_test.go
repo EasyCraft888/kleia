@@ -39,3 +39,37 @@ func TestTranscript(t *testing.T) {
 		t.Errorf("%+v", calls)
 	}
 }
+
+// The model calls of a delegation's sub-agent join the answer's usage, in
+// order, tagged with the delegate call (ADR 0054).
+func TestTranscriptCarriesToolUsage(t *testing.T) {
+	msgs := []ports.Message{
+		{Role: ports.RoleUser, Parts: []ports.Part{ports.TextPart{Text: "Compare"}}},
+		{Role: ports.RoleAssistant, Parts: []ports.Part{ports.ToolCallPart{ID: "d1", Name: "core.delegate", Args: json.RawMessage(`{}`)}},
+			Usage: &ports.MessageUsage{Provider: "anthropic", Model: "claude", InputTokens: 100, Priced: true}},
+		{Role: ports.RoleTool, Parts: []ports.Part{ports.ToolResultPart{CallID: "d1", Content: "Done.", Usage: []ports.MessageUsage{
+			{Provider: "openai", Model: "gpt", InputTokens: 10, Cost: 1, Priced: true},
+			{Provider: "openai", Model: "gpt", InputTokens: 20, Cost: 2, Priced: true},
+		}}}},
+		{Role: ports.RoleAssistant, Parts: []ports.Part{ports.TextPart{Text: "Here."}},
+			Usage: &ports.MessageUsage{Provider: "anthropic", Model: "claude", InputTokens: 200, Priced: true}},
+	}
+	got := wails.Transcript(msgs)
+	if len(got) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	want := []wails.CallUsage{
+		{InputTokens: 100, Priced: true, Provider: "anthropic", Model: "claude"},
+		{InputTokens: 10, Cost: 1, Priced: true, Provider: "openai", Model: "gpt", CallID: "d1"},
+		{InputTokens: 20, Cost: 2, Priced: true, Provider: "openai", Model: "gpt", CallID: "d1"},
+		{InputTokens: 200, Priced: true, Provider: "anthropic", Model: "claude"},
+	}
+	if len(got[1].Usage) != len(want) {
+		t.Fatalf("usage %+v", got[1].Usage)
+	}
+	for i := range want {
+		if got[1].Usage[i] != want[i] {
+			t.Errorf("call %d: %+v, want %+v", i+1, got[1].Usage[i], want[i])
+		}
+	}
+}

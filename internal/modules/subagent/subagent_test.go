@@ -79,6 +79,12 @@ type world struct {
 // the delegate tool on them, all automatic.
 func newWorld(t *testing.T, llm ports.LLM, rules ...string) *world {
 	t.Helper()
+	return newPricedWorld(t, llm, nil, rules...)
+}
+
+// newPricedWorld is newWorld with the delegate's usage tracker.
+func newPricedWorld(t *testing.T, llm ports.LLM, usage session.Usage, rules ...string) *world {
+	t.Helper()
 	env := commandtest.NewEnv(t, command.Deps{}, append([]string{"*", "auto"}, rules...)...)
 	reg := registry.New()
 	p := &pads{}
@@ -90,7 +96,7 @@ func newWorld(t *testing.T, llm ports.LLM, rules ...string) *world {
 		}
 	}
 	m := &models{llm: llm}
-	d := env.Wrap(t, subagent.New(reg, m))
+	d := env.Wrap(t, subagent.New(reg, m, usage))
 	if err := reg.Register(d); err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +115,7 @@ func on(model session.Model) context.Context {
 }
 
 func TestSpecAndDefaults(t *testing.T) {
-	h := subagent.New(registry.New(), &models{})
+	h := subagent.New(registry.New(), &models{}, nil)
 	if s := h.Spec(); s.Name != "core.delegate" || s.Timeout != 10*time.Minute {
 		t.Fatalf("spec %s, timeout %s", s.Name, s.Timeout)
 	}
@@ -190,7 +196,7 @@ func TestUnknownModelListsTheOfferedOnes(t *testing.T) {
 
 // A call outside an invocation (never through the core) fails closed.
 func TestNoInvocationFails(t *testing.T) {
-	h := subagent.New(registry.New(), &models{llm: llmtest.New(llmtest.Text("done"))})
+	h := subagent.New(registry.New(), &models{llm: llmtest.New(llmtest.Text("done"))}, nil)
 	if _, err := h.Run(on(remote), json.RawMessage(`{"name": "r", "task": "t", "tools": []}`)); err == nil {
 		t.Fatal("ran without an invocation")
 	}

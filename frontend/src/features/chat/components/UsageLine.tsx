@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { formatAmount } from '@/shared/lib/format'
-import type { CallUsage } from '../model/thread'
+import type { CallUsage, ToolCall } from '../model/thread'
 
 function useLine(currency: string) {
   const { t, i18n } = useTranslation()
@@ -23,14 +23,37 @@ function useLine(currency: string) {
   }
 }
 
+/** The name of the sub-agent of a delegate call (its `name` argument), if any. */
+function subagentName(call: ToolCall | undefined): string | undefined {
+  const args = call?.args
+  if (typeof args !== 'object' || args === null || !('name' in args)) {
+    return undefined
+  }
+  return typeof args.name === 'string' ? args.name : undefined
+}
+
+export interface UsageLineProps {
+  usage: readonly CallUsage[]
+  /** The turn's tool calls: a sub-agent's model call is named after its delegation (E37-2). */
+  toolCalls?: readonly ToolCall[]
+  currency: string
+}
+
 /**
  * Tokens and cost of an answer, discreet under it (E7-14): the sum of its
- * model calls, with the detail of each call on demand.
+ * model calls, the sub-agents' included (E37-2), with the detail of each
+ * call on demand.
  */
-export function UsageLine({ usage, currency }: { usage: readonly CallUsage[]; currency: string }) {
+export function UsageLine({ usage, toolCalls = [], currency }: UsageLineProps) {
   const { t } = useTranslation()
   const line = useLine(currency)
   const [open, setOpen] = useState(false)
+  const label = (call: CallUsage, n: number) => {
+    const name = call.callId === undefined ? undefined : subagentName(toolCalls.find((c) => c.id === call.callId))
+    return name === undefined
+      ? t('chat.usage.call', { n, line: line([call]) })
+      : t('chat.usage.subagentCall', { n, name, model: call.model ?? '', line: line([call]) })
+  }
   return (
     <div role="group" aria-label={t('chat.usage.usage')} className="font-mono text-[11px] text-muted-foreground">
       <div className="flex items-center gap-2">
@@ -51,7 +74,7 @@ export function UsageLine({ usage, currency }: { usage: readonly CallUsage[]; cu
       {open && (
         <ol className="mt-1 flex flex-col gap-0.5">
           {usage.map((call, i) => (
-            <li key={i}>{t('chat.usage.call', { n: i + 1, line: line([call]) })}</li>
+            <li key={i}>{label(call, i + 1)}</li>
           ))}
         </ol>
       )}

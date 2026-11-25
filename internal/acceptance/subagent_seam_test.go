@@ -21,7 +21,7 @@ import (
 // cmd/assistant:
 //
 //	delegateTool: subagent.Name.
-//	newDelegate: return subagent.New(tools, models), nil — models satisfies
+//	newDelegate: return subagent.New(tools, models, usage), nil — models satisfies
 //	  the module-local Models (Available, LLM) through session.Models.
 //	delegateDefaults: return subagent.Defaults().
 //
@@ -31,10 +31,14 @@ import (
 // exists): the scenarios name it literally.
 const delegateTool = subagent.Name
 
-// newDelegate builds the delegate handler on the parent's tools and the
-// offered models, as cmd/assistant does.
-func newDelegate(tools agent.Tools, models session.Models) (command.Handler, error) {
-	return subagent.New(tools, models), nil
+// newDelegate builds the delegate handler on the parent's tools, the
+// offered models and the usage tracker (nil: the sub-agent's calls are
+// neither priced nor recorded), as cmd/assistant does.
+//
+// E37-2 seam: the tracker is passed, so the sub-agent's calls reach the
+// ledger and the answer's usage line.
+func newDelegate(tools agent.Tools, models session.Models, usage session.Usage) (command.Handler, error) {
+	return subagent.New(tools, models, usage), nil
 }
 
 // delegateDefaults are the default rules of the delegate tool.

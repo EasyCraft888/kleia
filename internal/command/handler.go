@@ -97,6 +97,11 @@ type Output struct {
 	// declared Trusted). It can only raise the mark, never lower it: an
 	// Untrusted declaration always marks the result (ADR 0012).
 	External bool
+
+	// Usage are the model calls the handler made, priced (a sub-agent's,
+	// ADR 0054). Unlike the rest of the output, they are kept when the
+	// handler fails: the calls were made, and paid, whatever the outcome.
+	Usage []ports.MessageUsage
 }
 
 // ErrInvalidArgs lets a handler refuse arguments the schema cannot describe

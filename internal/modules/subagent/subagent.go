@@ -8,6 +8,10 @@
 // "<parent chain> > subagent:<name>". It starts with the conversation's
 // taint and passes its own back through the result. It has its own
 // scratchpad, in memory, gone when the call ends.
+//
+// Each model call of the sub-agent is priced and recorded on the user's
+// conversation, whatever the outcome, and travels back in the result's
+// usage, saved with the conversation (ADR 0054).
 package subagent
 
 import (
@@ -38,6 +42,10 @@ const Timeout = 10 * time.Minute
 
 // MaxTurns is the sub-agent's own limit of model calls.
 const MaxTurns = 10
+
+// WarnUsageNotRecorded is the warning of a delegation whose usage could
+// not all be recorded on the ledger (the delegation itself succeeded).
+const WarnUsageNotRecorded = "subagent.usage_not_recorded"
 
 // System is the sub-agent's system prompt.
 const System = "You are a sub-agent of Kleia, a desktop assistant. You were given one task by the assistant, " +
@@ -85,12 +93,14 @@ func Defaults() []ports.PermissionRule {
 type Handler struct {
 	tools  agent.Tools
 	models Models
+	usage  session.Usage
 }
 
-// New creates the tool on the agent's tools (read on each call) and the
-// offered models.
-func New(tools agent.Tools, models Models) *Handler {
-	return &Handler{tools: tools, models: models}
+// New creates the tool on the agent's tools (read on each call), the
+// offered models and the usage tracker that prices and records the
+// sub-agent's calls (nil: they are neither priced nor recorded).
+func New(tools agent.Tools, models Models, usage session.Usage) *Handler {
+	return &Handler{tools: tools, models: models, usage: usage}
 }
 
 // Spec implements command.Handler.
@@ -160,17 +170,58 @@ func (h *Handler) Run(ctx context.Context, args json.RawMessage) (command.Output
 	}
 	// The sub-agent's own scratchpad: created here, dropped on return,
 	// whatever the outcome.
-	if err := a.Send(ports.WithScratchpadStore(ctx, &pad{}), sub, req.task); err != nil {
-		return command.Output{}, failure(err)
+	sendErr := a.Send(ports.WithScratchpadStore(ctx, &pad{}), sub, req.task)
+	// The calls made are priced and recorded at once, whatever the outcome:
+	// the budget counts them before the parent's next call.
+	usage, recErr := h.record(ctx, inv.Conversation, req.model, sub.Messages)
+	if sendErr != nil {
+		return command.Output{Usage: usage}, errors.Join(failure(sendErr), recErr)
 	}
 	text := ""
 	if n := len(sub.Messages); n > 0 && sub.Messages[n-1].Role == ports.RoleAssistant {
 		text = strings.TrimSpace(conversation.Text(sub.Messages[n-1]))
 	}
 	if text == "" {
-		return command.Output{}, errors.New("delegate: the sub-agent gave no answer")
+		return command.Output{Usage: usage}, errors.Join(errors.New("delegate: the sub-agent gave no answer"), recErr)
 	}
-	return command.Output{Text: text, External: sub.Contaminated || tools.sawUntrusted}, nil
+	out := command.Output{Text: text, External: sub.Contaminated || tools.sawUntrusted, Usage: usage}
+	if recErr != nil {
+		out.Warnings = []string{WarnUsageNotRecorded}
+	}
+	return out, nil
+}
+
+// record prices each model call of the sub-agent on its model and records
+// it on the user's conversation, even once the call is cancelled. The
+// calls are returned priced; the first failure to record stops the
+// recording, not the pricing.
+func (h *Handler) record(ctx context.Context, conv ports.ConversationID, model session.Model, msgs []ports.Message) ([]ports.MessageUsage, error) {
+	if h.usage == nil {
+		return nil, nil
+	}
+	var out []ports.MessageUsage
+	var recErr error
+	for _, m := range msgs {
+		u := m.Usage
+		if m.Role != ports.RoleAssistant || u == nil {
+			continue
+		}
+		call := ports.Usage{
+			InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+			CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens,
+			Cost: u.Cost, Reported: u.Reported,
+		}
+		priced := *u
+		priced.Provider, priced.Model = model.Provider, model.Model
+		priced.Cost, priced.Priced, priced.Local = h.usage.Price(model.Provider, model.Model, call)
+		out = append(out, priced)
+		if recErr == nil {
+			if err := h.usage.Record(context.WithoutCancel(ctx), conv, model.Provider, model.Model, call); err != nil {
+				recErr = fmt.Errorf("delegate: usage not recorded: %w", err)
+			}
+		}
+	}
+	return out, recErr
 }
 
 // failure is the error of a sub-agent that did not answer: its code

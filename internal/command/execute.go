@@ -254,24 +254,34 @@ func (e *execution) run(ctx context.Context) (Result, error) {
 
 	select {
 	case r := <-done:
-		if ctx.Err() != nil {
-			return cancelled(ctx)
+		if r.err == nil && ctx.Err() == nil {
+			return Result{Status: StatusSuccess, Output: r.out}, nil
 		}
-		if r.err != nil {
-			if errors.Is(r.err, context.DeadlineExceeded) && runCtx.Err() != nil {
-				return e.timeout()
-			}
-			if errors.Is(r.err, ErrInvalidArgs) {
-				return issue(StatusInvalidArgs, r.err)
-			}
-			return issue(StatusFailed, r.err)
-		}
-		return Result{Status: StatusSuccess, Output: r.out}, nil
+		// A handler that returned kept the usage of its model calls, whatever
+		// the outcome; the rest of its output is the success's only.
+		res, err := e.failed(ctx, runCtx, r.err)
+		res.Output = Output{Usage: r.out.Usage}
+		return res, err
 	case <-runCtx.Done():
 		if ctx.Err() != nil {
 			return cancelled(ctx)
 		}
 		return e.timeout()
+	}
+}
+
+// failed is the result of a handler that returned without success: the
+// call was cancelled, timed out, or the handler refused or failed.
+func (e *execution) failed(ctx, runCtx context.Context, err error) (Result, error) {
+	switch {
+	case ctx.Err() != nil:
+		return cancelled(ctx)
+	case errors.Is(err, context.DeadlineExceeded) && runCtx.Err() != nil:
+		return e.timeout()
+	case errors.Is(err, ErrInvalidArgs):
+		return issue(StatusInvalidArgs, err)
+	default:
+		return issue(StatusFailed, err)
 	}
 }
 

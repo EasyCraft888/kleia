@@ -1692,6 +1692,12 @@ reads ([ADR 0011](../adr/0011-structured-tool-results.md)).
   under the `raw` key. Older rows have none.
 - It never reaches a model: providers and the summary read
   `ToolResultPart.Content` only. The journal never records it.
+- A tool that calls a model (a sub-agent) prices and records each call
+  itself and returns them in `command.Output.Usage`, kept even when it
+  fails ([ADR 0054](../adr/0054-tool-model-usage.md)). The agent copies them
+  into `ports.ToolResultPart.Usage`, SQLite keeps them in the parts JSON
+  under `usage`, and the chat adds them to the answer's usage line, tagged
+  with the call id (`CallUsage.callId`). The session never records them.
 - `features/chat` exposes `ResultViews`: tool name → `(data, call) =>
   ReactNode`, passed to `ChatView` as `resultViews`. `app/` registers the
   views of each feature and binds their callbacks: `fileResultViews({ onOpen

@@ -142,6 +142,7 @@ export default withMermaid(
               { text: '0051 – Repeated groups and conditional fields', link: '/adr/0051-repeated-groups-conditional-fields' },
               { text: '0052 – Conversation scratchpad', link: '/adr/0052-conversation-scratchpad' },
               { text: '0053 – Sub-agents', link: '/adr/0053-sub-agents' },
+              { text: '0054 – Usage of a tool\'s model calls', link: '/adr/0054-tool-model-usage' },
             ],
           },
         ],

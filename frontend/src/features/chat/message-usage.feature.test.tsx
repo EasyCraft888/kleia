@@ -1,5 +1,5 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, vi } from 'vitest'
 import { isLocale } from '@/shared/i18n'
@@ -12,6 +12,10 @@ interface Usage {
   cost: number
   priced: boolean
   local: boolean
+  /** A call of a sub-agent (E37-2): its model and the delegate call it was made for. */
+  provider?: string
+  model?: string
+  callId?: string
 }
 
 const backend = vi.hoisted(() => {
@@ -53,6 +57,21 @@ const answer = (text: string, usage?: Usage[]) => ({
   text,
   ...(usage === undefined ? {} : { usage }),
 })
+// A call of the sub-agent of the delegate call callId, on the model.
+const subCall = (callId: string, model: string, usage: Usage): Usage => ({
+  ...usage,
+  provider: 'openai',
+  model,
+  callId,
+})
+// The delegate call callId, as the backend sends it, to the sub-agent name.
+const delegation = (callId: string, name: string, model: string) => ({
+  id: callId,
+  name: 'core.delegate',
+  args: { name, task: 'Compare my notes', tools: ['notes.read'], model: `openai/${model}` },
+  status: 'success',
+  result: 'Done.',
+})
 
 const open = async (locale: string) => {
   if (!isLocale(locale)) {
@@ -79,6 +98,7 @@ const firstLine = (): HTMLElement => {
   return line
 }
 const lines = () => screen.queryAllByRole('group', { name: /Usage of this answer|Consommation de cette réponse/ })
+const detail = () => within(firstLine()).getAllByRole('listitem').map((li) => text(li))
 
 describeFeature(feature, ({ Scenario, ScenarioOutline }) => {
   ScenarioOutline('an answer shows its tokens and cost in the active locale', ({ Given, When, Then }, variables) => {
@@ -134,6 +154,53 @@ describeFeature(feature, ({ Scenario, ScenarioOutline }) => {
     When('the conversation is opened in {string}', (_ctx, locale: string) => open(locale))
     Then('the answer shows no cost line', () => {
       expect(lines()).toHaveLength(0)
+    })
+  })
+
+  Scenario('the detail of an answer that delegated names the sub-agent and its model', ({ Given, And, When, Then }) => {
+    Given(
+      'an answer that delegated to the sub-agent "research", made of a call of 800 → 120 tokens for 0.01 EUR, a call of the sub-agent on "gpt-5" of 300 → 60 tokens for 0.01 EUR and a call of 100 → 20 tokens for 0.00 EUR',
+      () => {
+        backend.state.messages = [
+          { role: 'user', text: 'Compare my notes' },
+          {
+            ...answer('Answer', [call(800, 120, 0.01), subCall('d1', 'gpt-5', call(300, 60, 0.01)), call(100, 20, 0)]),
+            toolCalls: [delegation('d1', 'research', 'gpt-5')],
+          },
+        ]
+      },
+    )
+    And('the conversation is opened in {string}', (_ctx, locale: string) => open(locale))
+    When('I open the detail {string}', async (_ctx, name: string) => {
+      await userEvent.click(within(firstLine()).getByRole('button', { name }))
+    })
+    Then('the answer shows {string}', (_ctx, line: string) => {
+      expect(text(firstLine())).toContain(line)
+    })
+    And('the detail lists, in order:', (_ctx, table: { call: string }[]) => {
+      expect(detail()).toEqual(table.map((r) => r.call))
+    })
+  })
+
+  Scenario('each call of a sub-agent is named after its own delegation', ({ Given, And, When, Then }) => {
+    Given(
+      'an answer that delegated to the sub-agents "research" on "gpt-5" then "review" on "qwen-3", each call using 100 → 10 tokens for 0.00 EUR',
+      () => {
+        backend.state.messages = [
+          { role: 'user', text: 'Compare then review my notes' },
+          {
+            ...answer('Answer', [subCall('d1', 'gpt-5', call(100, 10, 0)), subCall('d2', 'qwen-3', call(100, 10, 0))]),
+            toolCalls: [delegation('d1', 'research', 'gpt-5'), delegation('d2', 'review', 'qwen-3')],
+          },
+        ]
+      },
+    )
+    And('the conversation is opened in {string}', (_ctx, locale: string) => open(locale))
+    When('I open the detail {string}', async (_ctx, name: string) => {
+      await userEvent.click(within(firstLine()).getByRole('button', { name }))
+    })
+    Then('the detail lists, in order:', (_ctx, table: { call: string }[]) => {
+      expect(detail()).toEqual(table.map((r) => r.call))
     })
   })
 })

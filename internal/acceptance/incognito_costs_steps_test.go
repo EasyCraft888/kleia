@@ -15,12 +15,16 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/memstore"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/history"
 	"github.com/easycraft/kleia/internal/domain/incognito"
+	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/llmtest"
+	"github.com/easycraft/kleia/internal/registry"
 )
 
 // Steps of the incognito costs (E15-5, ADR 0036): a turn is driven through
@@ -103,6 +107,67 @@ func (w *incCostWorld) send(ctx context.Context, in, out int) error {
 	case <-time.After(2 * time.Second):
 		return errors.New("the request did not end")
 	}
+}
+
+// delegate runs one turn of the current conversation in which the
+// assistant delegates to a sub-agent on the model (E37-2): the assistant's
+// own calls use no tokens, the sub-agent's answer uses the given ones. The
+// delegate tool goes through the security core of the shared world, with
+// the tracker as its usage.
+func (w *incCostWorld) delegate(ctx context.Context, provider, model string, in, out int) error {
+	if w.hist.Current() == "" {
+		if _, err := w.hist.Open(ctx); err != nil {
+			return err
+		}
+	}
+	if w.manager != nil {
+		return errors.New("a delegation is the conversation's first message in these scenarios")
+	}
+	tools, err := delegationTools(fixedModels{llm: w.llm}, w.tracker)
+	if err != nil {
+		return err
+	}
+	if w.manager, err = session.New(session.Deps{Store: w.hist, Models: fixedModels{llm: w.llm}, Usage: w.tracker, Tools: tools}); err != nil {
+		return err
+	}
+	args := fmt.Sprintf(`{"name": "research", "task": "Summarise my notes", "tools": [], "model": %q}`, provider+"/"+model)
+	asks, answers := llmtest.Calls("", llmtest.Call("delegate-1", delegateTool, args)), llmtest.Text("Done.")
+	asks.Events[len(asks.Events)-1] = ports.Done{Reason: ports.StopToolUse}
+	answers.Events[len(answers.Events)-1] = ports.Done{Reason: ports.StopEndTurn}
+	w.llm.Push(asks, spent(in, out), answers)
+	done, err := w.manager.Start(ctx, w.hist.Current(), "Summarise my notes")
+	if err != nil {
+		return fmt.Errorf("sending: %w", err)
+	}
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(waitTimeout):
+		return errors.New("the request did not end")
+	}
+}
+
+// delegationTools are the delegate tool alone, behind the security core of
+// the shared world.
+func delegationTools(models session.Models, usage session.Usage) (agent.Tools, error) {
+	p, err := policy.WithDefaults(world.rules, delegateDefaults()...)
+	if err != nil {
+		return nil, fmt.Errorf("policy: %w", err)
+	}
+	core, err := command.NewCore(command.Deps{Policy: p, Approver: world.approver, Journal: world.journal, Timeout: testTimeout})
+	if err != nil {
+		return nil, fmt.Errorf("core: %w", err)
+	}
+	reg := registry.New()
+	h, err := newDelegate(reg, models, usage)
+	if err != nil {
+		return nil, err
+	}
+	cmd, err := core.Wrap(h)
+	if err != nil {
+		return nil, fmt.Errorf("tool %s: %w", h.Spec().Name, err)
+	}
+	return reg, reg.Register(cmd)
 }
 
 func (w *incCostWorld) open(ctx context.Context) error {
@@ -261,6 +326,21 @@ func initIncognitoCosts(sc *godog.ScenarioContext) {
 		n := w.notes[0]
 		if n.Code != ports.NotifyBudgetExceeded || n.Params["spent"] != spentEUR || n.Params["limit"] != limit {
 			return fmt.Errorf("notification %+v", n)
+		}
+		return nil
+	})
+
+	step(sc, `^the user sends a message that a sub-agent on "([^"]+)" "([^"]+)" carries out with (\d+) input and (\d+) output tokens$`,
+		func(ctx context.Context, provider, model string, in, out int) error {
+			return w.delegate(ctx, provider, model, in, out)
+		})
+	step(sc, `^nothing of the incognito conversation is saved$`, func(ctx context.Context) error {
+		saved, err := w.store.List(ctx)
+		if err != nil {
+			return err
+		}
+		if len(saved) != 0 {
+			return fmt.Errorf("%d conversation(s) saved %+v, expected none", len(saved), saved)
 		}
 		return nil
 	})

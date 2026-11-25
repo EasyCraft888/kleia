@@ -249,6 +249,7 @@ func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []
 			IsError:   res.Status != command.StatusSuccess,
 			Untrusted: res.Untrusted,
 			Data:      data,
+			Usage:     res.Output.Usage,
 		})
 		// Immediate contamination: the next call of the same turn already sees
 		// it. An untrusted result the user's settings spare still goes to the

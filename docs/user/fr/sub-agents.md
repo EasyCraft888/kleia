@@ -45,6 +45,14 @@ autre outil.
   quand le sous-agent termine ou s'arrête, et le brouillon de la conversation
   reste tel quel.
 
+## Coûts
+
+Chaque appel au modèle d'un sous-agent compte sur votre conversation, sur le
+modèle du sous-agent, même s'il ne termine pas. Vous le voyez dans la ligne
+de consommation sous la réponse, le total de la conversation, l'écran des
+coûts et le budget mensuel (voir [Interface](interface.md#couts)). Un budget
+atteint envoie son alerte ; il n'arrête pas le sous-agent.
+
 ## Contenu externe
 
 Un sous-agent d'une conversation contenant du contenu externe démarre avec

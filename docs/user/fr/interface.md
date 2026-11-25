@@ -366,9 +366,11 @@ Sous chaque réponse, une ligne discrète indique ce qu'elle a coûté : tokens 
 entrée → en sortie et le montant, par exemple « 1 240 → 380 tokens · 0,02 € ».
 Quand l'assistante a appelé le modèle plusieurs fois pour une réponse (pour
 utiliser des outils), la ligne affiche la somme ; cliquez sur « 2 appels au
-modèle » pour voir chaque appel. Le coût est celui calculé au moment où la
-réponse a été écrite : modifier la grille tarifaire plus tard ne le change pas.
-Les réponses écrites avant cette version n'affichent aucune ligne de coût.
+modèle » pour voir chaque appel. Les appels d'un [sous-agent](sub-agents.md)
+en font partie, chacun nommé d'après le sous-agent et son modèle : « Appel 2,
+sous-agent research (gpt-5) : 300 → 60 tokens · 0,01 € ». Le coût est celui
+calculé au moment où la réponse a été écrite : modifier la grille tarifaire
+plus tard ne le change pas. Les réponses écrites avant cette version n'affichent aucune ligne de coût.
 
 ## Coûts
 

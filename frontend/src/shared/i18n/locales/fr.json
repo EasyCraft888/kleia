@@ -336,6 +336,7 @@
       "calls_one": "{{count}} appel au modèle",
       "calls_other": "{{count}} appels au modèle",
       "call": "Appel {{n}} : {{line}}",
+      "subagentCall": "Appel {{n}}, sous-agent {{name}} ({{model}}) : {{line}}",
       "skills": "~{{tokens}} tokens de skills"
     },
     "estimate": {

@@ -109,6 +109,9 @@ type ToolResultPart struct {
 	// Data is the structured data for the result view (ADR 0011); never
 	// sent to the model.
 	Data json.RawMessage
+	// Usage are the model calls the tool made, priced at the time of the
+	// exchange (a sub-agent's, ADR 0054); never sent to the model.
+	Usage []MessageUsage
 }
 
 // ImagePart is an image attached to a message.

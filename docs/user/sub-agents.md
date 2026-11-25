@@ -44,6 +44,14 @@ set it to "Ask" or "Forbidden" like any other tool.
   when the sub-agent finishes or stops, and the conversation's scratchpad
   is left as it was.
 
+## Costs
+
+Each model call of a sub-agent counts on your conversation, on the
+sub-agent's model, even when it does not finish. You see it in the usage
+line under the answer, the conversation's total, the costs screen and the
+monthly budget (see [Interface](interface.md#costs)). A budget reached
+sends its alert; it does not stop the sub-agent.
+
 ## External content
 
 A sub-agent of a conversation with external content starts with the same

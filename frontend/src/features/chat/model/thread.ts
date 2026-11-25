@@ -29,6 +29,11 @@ export interface CallUsage {
   local: boolean
   /** Estimated tokens of skills in the call, included in inputTokens (E18-9). */
   skillTokens?: number
+  /** The model called, when the backend knows it. */
+  provider?: string
+  model?: string
+  /** The tool call that made this model call: a sub-agent's delegation (E37-2); absent for the assistant's own. */
+  callId?: string
 }
 
 /** Kind of an attachment (ADR 0030). */

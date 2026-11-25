@@ -329,7 +329,10 @@ Kleia cannot price (see [Model prices](configuration.md#model-prices)) shows
 Under each answer, a discreet line shows what it cost: input → output
 tokens and the amount, for example "1,240 → 380 tokens · €0.02". When the
 assistant called the model several times for one answer (to use tools),
-the line shows the sum; click "2 model calls" to see each call. The cost is
+the line shows the sum; click "2 model calls" to see each call. The calls of
+a [sub-agent](sub-agents.md) are part of it, each named after the sub-agent
+and its model: "Call 2, sub-agent research (gpt-5): 300 → 60 tokens ·
+€0.01". The cost is
 the one computed when the answer was written: changing the price grid later
 does not change it. Answers written before this version show no cost line.
 

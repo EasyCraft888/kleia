@@ -25,9 +25,12 @@ type storedPart struct {
 	Data      []byte          `json:"data,omitempty"`
 	Provider  string          `json:"provider,omitempty"`
 	Raw       json.RawMessage `json:"raw,omitempty"`
-	Size      int64           `json:"size,omitempty"`
-	Kind      string          `json:"kind,omitempty"`
-	Pages     int             `json:"pages,omitempty"`
+	// Usage are the model calls of a tool result (ADR 0054); none in the
+	// rows saved before.
+	Usage []storedUsage `json:"usage,omitempty"`
+	Size  int64         `json:"size,omitempty"`
+	Kind  string        `json:"kind,omitempty"`
+	Pages int           `json:"pages,omitempty"`
 	// DurationMs is the length of an audio or video attachment.
 	DurationMs int64 `json:"durationMs,omitempty"`
 	// Lines is the line count of a text attachment.
@@ -105,7 +108,10 @@ func encodeParts(parts []ports.Part) ([]byte, error) {
 			out = append(out, storedPart{Type: partToolCall, ID: p.ID, Name: p.Name, Args: p.Args})
 		case ports.ToolResultPart:
 			// The view data goes in "raw": "data" is the bytes of an image (ADR 0011).
-			out = append(out, storedPart{Type: partToolResult, CallID: p.CallID, Content: p.Content, IsError: p.IsError, Untrusted: p.Untrusted, Raw: p.Data})
+			out = append(out, storedPart{
+				Type: partToolResult, CallID: p.CallID, Content: p.Content, IsError: p.IsError, Untrusted: p.Untrusted,
+				Raw: p.Data, Usage: storedUsages(p.Usage),
+			})
 		case ports.ImagePart:
 			out = append(out, storedPart{Type: partImage, MediaType: p.MediaType, Data: p.Data})
 		case ports.ProviderPart:
@@ -136,7 +142,10 @@ func decodeParts(data []byte) ([]ports.Part, error) {
 		case partToolCall:
 			parts = append(parts, ports.ToolCallPart{ID: p.ID, Name: p.Name, Args: p.Args})
 		case partToolResult:
-			parts = append(parts, ports.ToolResultPart{CallID: p.CallID, Content: p.Content, IsError: p.IsError, Untrusted: p.Untrusted, Data: p.Raw})
+			parts = append(parts, ports.ToolResultPart{
+				CallID: p.CallID, Content: p.Content, IsError: p.IsError, Untrusted: p.Untrusted,
+				Data: p.Raw, Usage: p.usages(),
+			})
 		case partImage:
 			parts = append(parts, ports.ImagePart{MediaType: p.MediaType, Data: p.Data})
 		case partProvider:
@@ -148,6 +157,28 @@ func decodeParts(data []byte) ([]ports.Part, error) {
 		}
 	}
 	return parts, nil
+}
+
+func storedUsages(us []ports.MessageUsage) []storedUsage {
+	if len(us) == 0 {
+		return nil
+	}
+	out := make([]storedUsage, len(us))
+	for i, u := range us {
+		out[i] = storedUsage(u)
+	}
+	return out
+}
+
+func (p storedPart) usages() []ports.MessageUsage {
+	if len(p.Usage) == 0 {
+		return nil
+	}
+	out := make([]ports.MessageUsage, len(p.Usage))
+	for i, u := range p.Usage {
+		out[i] = ports.MessageUsage(u)
+	}
+	return out
 }
 
 // searchableText returns the text of a message indexed for search: the

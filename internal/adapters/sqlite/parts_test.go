@@ -49,3 +49,45 @@ func TestOldToolResultHasNoData(t *testing.T) {
 		t.Fatalf("parts %+v, want %+v", got, want)
 	}
 }
+
+// The model calls of a tool result (a sub-agent's, ADR 0054) are stored
+// with it and read back as is.
+func TestToolResultUsageRoundTrip(t *testing.T) {
+	want := []ports.Part{ports.ToolResultPart{
+		CallID: "call-1", Content: "A and B agree.",
+		Usage: []ports.MessageUsage{
+			{Provider: "openai", Model: "gpt", InputTokens: 1000, OutputTokens: 500, CacheReadTokens: 100, Cost: 2, Priced: true},
+			{Provider: "lmstudio", Model: "qwen", InputTokens: 10, OutputTokens: 5, Local: true, Reported: true, SkillTokens: 3},
+		},
+	}}
+	raw, err := encodeParts(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := decodeParts(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("parts %+v, want %+v", got, want)
+	}
+}
+
+// A tool result saved before ADR 0054, or of a tool that called no model,
+// has no usage: none is stored, and it decodes without.
+func TestToolResultWithoutUsage(t *testing.T) {
+	raw, err := encodeParts([]ports.Part{ports.ToolResultPart{CallID: "call-1", Content: "text"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != `[{"type":"tool_result","callId":"call-1","content":"text"}]` {
+		t.Fatalf("stored %s", raw)
+	}
+	got, err := decodeParts(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := got[0].(ports.ToolResultPart); r.Usage != nil {
+		t.Fatalf("usage %+v", r.Usage)
+	}
+}

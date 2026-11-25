@@ -350,8 +350,9 @@ func run() error {
 	// through the security core. Registered after the MCP servers started,
 	// it keeps its name all the same: the "core." prefix is already taken by
 	// core.ask_user, registered first, so no MCP server named "core" can
-	// claim it (mcpclient refuses a prefix a foreign tool uses).
-	if err := registerTools(core, tools, []command.Handler{subagent.New(tools, models)}); err != nil {
+	// claim it (mcpclient refuses a prefix a foreign tool uses). The
+	// sub-agent's calls are priced and recorded by the tracker (E37-2).
+	if err := registerTools(core, tools, []command.Handler{subagent.New(tools, models, tracker)}); err != nil {
 		return fmt.Errorf("delegate: %w", err)
 	}
 	sessions, err := session.New(session.Deps{

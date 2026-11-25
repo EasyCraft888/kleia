@@ -15,6 +15,13 @@ Feature: Delegating a sub-task to a sub-agent
 
   A conversation on a local model only delegates to local models.
 
+  Each model call of a sub-agent is priced at the time of the exchange and
+  recorded on the user's conversation with the sub-agent's provider and
+  model, whatever the outcome of the delegation. It is saved with the
+  delegation's result, so the answer's usage line, the conversation's total,
+  the costs screen and the monthly budget all count it. A budget reached
+  sends its alert; it does not stop the sub-agent.
+
   Background:
     Given the models offered are:
       | model            | runs   |
@@ -223,3 +230,99 @@ Feature: Delegating a sub-task to a sub-agent
       | scratchpad.write | success |         |
     And the sub-agents read their scratchpad 2 times, never finding "Parent plan" nor "Sub notes"
     And the scratchpad of the user's conversation is "Parent plan"
+
+  @E37-2
+  Scenario: each model call of a sub-agent is recorded on the user's conversation with the sub-agent's model
+    Given the price list of the delegation, in euros per million tokens:
+      | provider  | model  | input | output |
+      | anthropic | claude | 3     | 15     |
+      | openai    | gpt    | 1     | 2      |
+    And the conversation runs on "anthropic/claude"
+    And each call to "anthropic/claude" uses 1000000 input and 100000 output tokens
+    And each call to "openai/gpt" uses 1000000 input and 500000 output tokens
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                                                 |
+      | 1    | call core.delegate {"name": "research", "task": "Compare notes A and B", "tools": ["notes.read"], "model": "openai/gpt"} |
+      | 2    | text "Here is the comparison."                                                                                         |
+    And the sub-agent's model "openai/gpt" answers in turn:
+      | turn | answer                 |
+      | 1    | call notes.read {}     |
+      | 2    | text "A and B agree."  |
+    When the user requests "Compare my notes"
+    Then the delegation ends with "succeeded"
+    And the usage ledger holds, for the user's conversation:
+      | provider  | model  | calls | input   | output  | cost |
+      | anthropic | claude | 2     | 2000000 | 200000  | 9.00 |
+      | openai    | gpt    | 2     | 2000000 | 1000000 | 4.00 |
+
+  @E37-2
+  Scenario: the answer's usage line, the conversation's total and the costs screen include the sub-agent's calls
+    Given the price list of the delegation, in euros per million tokens:
+      | provider  | model  | input | output |
+      | anthropic | claude | 3     | 15     |
+      | openai    | gpt    | 1     | 2      |
+    And the conversation runs on "anthropic/claude"
+    And each call to "anthropic/claude" uses 1000000 input and 100000 output tokens
+    And each call to "openai/gpt" uses 1000000 input and 500000 output tokens
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                                                 |
+      | 1    | call core.delegate {"name": "research", "task": "Compare notes A and B", "tools": ["notes.read"], "model": "openai/gpt"} |
+      | 2    | text "Here is the comparison."                                                                                         |
+    And the sub-agent's model "openai/gpt" answers in turn:
+      | turn | answer                 |
+      | 1    | call notes.read {}     |
+      | 2    | text "A and B agree."  |
+    When the user requests "Compare my notes"
+    Then once the conversation is reopened, the answer's usage line holds these calls, in order:
+      | call of        | sub-agent model | input   | output | cost |
+      | the assistant  |                 | 1000000 | 100000 | 4.50 |
+      | the delegation | openai/gpt      | 1000000 | 500000 | 2.00 |
+      | the delegation | openai/gpt      | 1000000 | 500000 | 2.00 |
+      | the assistant  |                 | 1000000 | 100000 | 4.50 |
+    And the conversation's total in the header is 13.00 EUR, the sum of the answer's usage line
+    And the costs screen counts 13.00 EUR for the user's conversation, on the models "claude (anthropic), gpt (openai)"
+
+  @E37-2
+  Scenario: a sub-agent that never concludes still has each of its model calls recorded and on the answer's line
+    Given the price list of the delegation, in euros per million tokens:
+      | provider  | model  | input | output |
+      | anthropic | claude | 3     | 15     |
+      | openai    | gpt    | 1     | 2      |
+    And the conversation runs on "anthropic/claude"
+    And each call to "anthropic/claude" uses 1000000 input and 100000 output tokens
+    And each call to "openai/gpt" uses 1000000 input and 500000 output tokens
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                                                  |
+      | 1    | call core.delegate {"name": "research", "task": "Compare the notes", "tools": ["notes.read"], "model": "openai/gpt"}   |
+      | 2    | text "The sub-agent did not conclude."                                                                                 |
+    And the sub-agent's model "openai/gpt" requests "notes.read" at every turn, without ever concluding
+    When the user requests "Compare my notes"
+    Then the delegation ends with "failed"
+    And the usage ledger holds, for the user's conversation:
+      | provider  | model  | calls | input    | output  | cost  |
+      | anthropic | claude | 2     | 2000000  | 200000  | 9.00  |
+      | openai    | gpt    | 10    | 10000000 | 5000000 | 20.00 |
+    And once the conversation is reopened, the answer's usage line holds 10 calls of the sub-agent on "openai/gpt", tagged with the delegation
+
+  @E37-2
+  Scenario: the spending of a sub-agent counts toward the monthly budget and its alert fires, without stopping it
+    Given the price list of the delegation, in euros per million tokens:
+      | provider  | model  | input | output |
+      | anthropic | claude | 3     | 15     |
+      | openai    | gpt    | 1     | 2      |
+    And a monthly budget of 3.00 EUR for the delegation
+    And the conversation runs on "anthropic/claude"
+    And each call to "anthropic/claude" uses 100000 input and 10000 output tokens
+    And each call to "openai/gpt" uses 1000000 input and 500000 output tokens
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                                                 |
+      | 1    | call core.delegate {"name": "research", "task": "Compare notes A and B", "tools": ["notes.read"], "model": "openai/gpt"} |
+      | 2    | text "Here is the comparison."                                                                                         |
+    And the sub-agent's model "openai/gpt" answers in turn:
+      | turn | answer                 |
+      | 1    | call notes.read {}     |
+      | 2    | text "A and B agree."  |
+    When the user requests "Compare my notes"
+    Then the delegation ends with "succeeded"
+    And one budget alert was sent, for 4.00 EUR spent of 3.00 EUR
+    And the monthly budget of the delegation is "exceeded" with 4.90 EUR spent of 3.00 EUR

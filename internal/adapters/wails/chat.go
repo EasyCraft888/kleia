@@ -37,6 +37,13 @@ type CallUsage struct {
 	Local  bool `json:"local"`
 	// SkillTokens estimates the tokens of skills in the call (E18-9).
 	SkillTokens int `json:"skillTokens"`
+	// Provider and Model are the model called, empty for an answer saved
+	// before they were stamped.
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
+	// CallID is the tool call that made the model call (a delegation's
+	// sub-agent, ADR 0054); empty for the assistant's own calls.
+	CallID string `json:"callId,omitempty"`
 }
 
 // ChatMessage is a turn of the conversation as the interface shows it. An
@@ -225,6 +232,7 @@ func Transcript(msgs []ports.Message) []ChatMessage {
 				calls[last.ToolCalls[i].ID] = &last.ToolCalls[i]
 			}
 		case ports.RoleTool:
+			appendToolUsage(out, m)
 			for _, p := range m.Parts {
 				if r, ok := p.(ports.ToolResultPart); ok {
 					if call := calls[r.CallID]; call != nil {
@@ -261,7 +269,30 @@ func resultStatus(r ports.ToolResultPart) string {
 }
 
 func callUsage(u *ports.MessageUsage) CallUsage {
-	return CallUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Cost: u.Cost, Priced: u.Priced, Local: u.Local, SkillTokens: u.SkillTokens}
+	return CallUsage{
+		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Cost: u.Cost, Priced: u.Priced, Local: u.Local,
+		SkillTokens: u.SkillTokens, Provider: u.Provider, Model: u.Model,
+	}
+}
+
+// appendToolUsage adds the model calls the tools of a message made (a
+// sub-agent's) to the answer being built, tagged with their tool call.
+func appendToolUsage(out []ChatMessage, m ports.Message) {
+	n := len(out)
+	if n == 0 || out[n-1].Role != string(ports.RoleAssistant) {
+		return
+	}
+	for _, p := range m.Parts {
+		r, ok := p.(ports.ToolResultPart)
+		if !ok {
+			continue
+		}
+		for _, u := range r.Usage {
+			c := callUsage(&u)
+			c.CallID = r.CallID
+			out[n-1].Usage = append(out[n-1].Usage, c)
+		}
+	}
 }
 
 // appendAssistant adds a following model call to an assistant turn.

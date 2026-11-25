@@ -10,7 +10,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0002](0002-wails-v3.md) | Wails v3 for the desktop application | Accepted |
 | [0003](0003-wasm-plugins.md) | WebAssembly as the default plugin format | Accepted |
 | [0004](0004-mcp-rather-than-grpc.md) | MCP rather than gRPC for the plugin protocol | Accepted |
-| [0005](0005-command-model.md) | Command model for tool execution | Accepted (amended by 0021, 0025) |
+| [0005](0005-command-model.md) | Command model for tool execution | Accepted (amended by 0021, 0025, 0054) |
 | [0006](0006-embedded-user-documentation.md) | Embedded user documentation and Markdown rendering | Accepted (amended in part by 0040 and 0046) |
 | [0007](0007-test-strategy.md) | Test strategy and Gherkin scenarios | Accepted (language superseded by 0008) |
 | [0008](0008-english-repository-language.md) | English as the repository language | Accepted |
@@ -56,6 +56,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0050](0050-ask-user-full-form-subset.md) | ask_user uses the full form subset | Accepted (amends 0009 in part) |
 | [0051](0051-repeated-groups-conditional-fields.md) | Repeated groups and conditional fields in generated forms | Accepted (amends 0009 in part) |
 | [0052](0052-conversation-scratchpad.md) | Conversation scratchpad | Accepted |
-| [0053](0053-sub-agents.md) | Sub-agents | Accepted |
+| [0053](0053-sub-agents.md) | Sub-agents | Accepted (completed by 0054) |
+| [0054](0054-tool-model-usage.md) | Usage of a tool's model calls | Accepted |
 
 To add a decision, copy an existing record with the next number.

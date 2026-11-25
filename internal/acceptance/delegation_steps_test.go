@@ -2,9 +2,12 @@ package acceptance_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -12,9 +15,12 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/easycraft/kleia/internal/adapters/memstore"
+	"github.com/easycraft/kleia/internal/adapters/sqlite"
+	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/conversation"
+	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/ports"
@@ -25,6 +31,13 @@ import (
 // Steps of the delegation to a sub-agent (E37-1): the real session, agent
 // loop and security core of the shared world, with the delegate tool wired
 // through subagent_seam_test.go, on models scripted with llmtest.
+//
+// The usage of the sub-agents (E37-2): a scenario that sets a price list or a
+// budget runs on the real cost.Tracker over a real SQLite ledger, which also
+// holds the conversation (the delegate's result is saved with its usage); the
+// tracker is the session's and the delegate's, behind a spy that keeps each
+// record. The answer's line, the header total and the costs screen are read
+// through the wails services, as their JSON reaches the frontend.
 //
 // Each offered model has two scripts: the assistant's (requests carrying the
 // conversation's system prompt) and the sub-agents' (every other request),
@@ -55,6 +68,34 @@ type scriptedModel struct {
 	slow     bool
 }
 
+// id is the model as the scenarios write it: "provider/model".
+func (m *scriptedModel) id() string { return m.info.Provider + "/" + m.info.Model.Model }
+
+// spend gives every call of the stream the usage the scenario set for the
+// model, if any.
+func (m *scriptedModel) spend(ctx context.Context, events <-chan ports.Event, err error) (<-chan ports.Event, error) {
+	u, ok := m.world.spending(m.id())
+	if err != nil || !ok {
+		return events, err
+	}
+	out := make(chan ports.Event)
+	go func() {
+		defer close(out)
+		for e := range events {
+			if d, done := e.(ports.Done); done {
+				d.Usage = u
+				e = d
+			}
+			select {
+			case out <- e:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return out, nil
+}
+
 func (m *scriptedModel) Capabilities() ports.Capabilities {
 	return ports.Capabilities{Tools: true, ContextWindow: 200_000}
 }
@@ -62,7 +103,8 @@ func (m *scriptedModel) Capabilities() ports.Capabilities {
 // Complete routes the request to the assistant's script or the sub-agents'.
 func (m *scriptedModel) Complete(ctx context.Context, req ports.Request) (<-chan ports.Event, error) {
 	if req.System == delegationSystem {
-		return m.assistant.Complete(ctx, req) //nolint:wrapcheck // the double's own errors
+		events, err := m.assistant.Complete(ctx, req)
+		return m.spend(ctx, events, err)
 	}
 	m.mu.Lock()
 	turn := m.subCalls
@@ -83,7 +125,7 @@ func (m *scriptedModel) Complete(ctx context.Context, req ports.Request) (<-chan
 		default:
 		}
 	}
-	return events, err //nolint:wrapcheck // the double's own errors
+	return m.spend(ctx, events, err)
 }
 
 // delegationModels are the offered models (session.Models).
@@ -126,14 +168,76 @@ type delegationWorld struct {
 	outcome   error
 	requested bool
 
+	// The usage (E37-2): set by the scenario, read by the tracker.
+	prices        []ports.PriceRule
+	budget        *ports.BudgetConfig
+	spends        map[string]ports.Usage // the usage of each call, by model
+	conversations ports.ConversationStore
+	ledger        *sqlite.Store
+	tracker       *cost.Tracker
+	usage         *usageSpy
+
 	mu       sync.Mutex
 	finished []agent.ToolCallFinished
+	alerts   []ports.Notification
+}
+
+// priced: the scenario counts the usage.
+func (w *delegationWorld) priced() bool { return len(w.prices) > 0 || w.budget != nil }
+
+func (w *delegationWorld) settings() ports.Settings {
+	return ports.Settings{Pricing: w.prices, Budget: w.budget}
+}
+
+func (w *delegationWorld) spending(id string) (ports.Usage, bool) {
+	u, ok := w.spends[id]
+	return u, ok
+}
+
+// Notify receives the tracker's budget alerts.
+func (w *delegationWorld) Notify(_ context.Context, n ports.Notification) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.alerts = append(w.alerts, n)
+	return nil
+}
+
+// delegatedUsage is a usage the tracker was asked to record.
+type delegatedUsage struct {
+	conv            ports.ConversationID
+	provider, model string
+	usage           ports.Usage
+}
+
+// usageSpy is the tracker, keeping what it is asked to record.
+type usageSpy struct {
+	tracker *cost.Tracker
+
+	mu      sync.Mutex
+	records []delegatedUsage
+}
+
+func (s *usageSpy) Price(provider, model string, u ports.Usage) (cost float64, priced, local bool) {
+	return s.tracker.Price(provider, model, u)
+}
+
+func (s *usageSpy) Record(ctx context.Context, conv ports.ConversationID, provider, model string, u ports.Usage) error {
+	s.mu.Lock()
+	s.records = append(s.records, delegatedUsage{conv: conv, provider: provider, model: model, usage: u})
+	s.mu.Unlock()
+	return s.tracker.Record(ctx, conv, provider, model, u) //nolint:wrapcheck // the tracker's own errors
+}
+
+func (s *usageSpy) recorded() []delegatedUsage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.records)
 }
 
 var delegation *delegationWorld
 
 func newDelegationWorld() *delegationWorld {
-	return &delegationWorld{models: map[string]*scriptedModel{}, blocked: make(chan struct{}, 1)}
+	return &delegationWorld{models: map[string]*scriptedModel{}, spends: map[string]ports.Usage{}, blocked: make(chan struct{}, 1)}
 }
 
 func (w *delegationWorld) model(id string) (*scriptedModel, error) {
@@ -155,6 +259,20 @@ func (w *delegationWorld) start(ctx context.Context) error {
 		return err
 	}
 	w.store = memstore.New()
+	w.conversations = w.store
+	var usage session.Usage
+	if w.priced() {
+		if w.ledger, err = openStore(ctx, ":memory:"); err != nil {
+			return err
+		}
+		w.tracker, err = cost.NewTracker(w.ledger, w.settings,
+			cost.WithClock(func() time.Time { return delegationNow }), cost.WithNotifier(w))
+		if err != nil {
+			return fmt.Errorf("tracker: %w", err)
+		}
+		w.usage = &usageSpy{tracker: w.tracker}
+		usage, w.conversations = w.usage, w.ledger
+	}
 	defaults := delegateDefaults()
 	var extra []command.Handler
 	if w.scratch {
@@ -193,21 +311,21 @@ func (w *delegationWorld) start(ctx context.Context) error {
 			return err
 		}
 	}
-	delegate, err := newDelegate(reg, delegationModels{w})
+	delegate, err := newDelegate(reg, delegationModels{w}, usage)
 	if err != nil {
 		return err
 	}
 	if err := register(delegate); err != nil {
 		return err
 	}
-	if err := w.store.Save(ctx, ports.Conversation{
+	if err := w.conversations.Save(ctx, ports.Conversation{
 		ID: delegationConversation, Provider: parent.info.Provider, Model: parent.info.Model.Model,
 		Contaminated: world.contaminated, CreatedAt: delegationNow, UpdatedAt: delegationNow,
 	}); err != nil {
 		return fmt.Errorf("store: %w", err)
 	}
 	w.manager, err = session.New(session.Deps{
-		Store: w.store, Models: delegationModels{w}, Tools: reg, System: delegationSystem,
+		Store: w.conversations, Models: delegationModels{w}, Tools: reg, System: delegationSystem, Usage: usage,
 		Now: func() time.Time { return delegationNow },
 		Sink: func(_ ports.ConversationID, e agent.Event) {
 			if f, ok := e.(agent.ToolCallFinished); ok {
@@ -329,6 +447,13 @@ func initDelegation(sc *godog.ScenarioContext) {
 		delegation = newDelegationWorld()
 		return ctx, nil
 	})
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		if delegation.ledger != nil {
+			_ = delegation.ledger.Close()
+		}
+		return ctx, nil
+	})
+	delegationUsageSteps(sc)
 
 	// The models.
 	step(sc, `^the models offered are:$`, func(table *godog.Table) error {
@@ -593,7 +718,7 @@ func initDelegation(sc *godog.ScenarioContext) {
 		if delegation.store == nil {
 			return errors.New("no request sent")
 		}
-		conv, err := delegation.store.Load(ctx, delegationConversation)
+		conv, err := delegation.conversations.Load(ctx, delegationConversation)
 		if err != nil {
 			return fmt.Errorf("store: %w", err)
 		}
@@ -632,6 +757,262 @@ func initDelegation(sc *godog.ScenarioContext) {
 		}
 		if got != want {
 			return fmt.Errorf("the conversation's scratchpad is %q, expected %q", got, want)
+		}
+		return nil
+	})
+}
+
+// lineCallJSON is a model call of the answer's usage line, as its JSON
+// reaches the frontend. provider, model and callId are the wire contract of
+// E37-2: the call of a sub-agent names its model and the delegate call.
+type lineCallJSON struct {
+	InputTokens  int     `json:"inputTokens"`
+	OutputTokens int     `json:"outputTokens"`
+	Cost         float64 `json:"cost"`
+	Provider     string  `json:"provider"`
+	Model        string  `json:"model"`
+	CallID       string  `json:"callId"`
+}
+
+type lineStateJSON struct {
+	Messages []struct {
+		Role      string `json:"role"`
+		ToolCalls []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"toolCalls"`
+		Usage []lineCallJSON `json:"usage"`
+	} `json:"messages"`
+}
+
+// answerLine reopens the user's conversation and returns the usage line of
+// the answer that delegated, with the ids of its delegate calls.
+func (w *delegationWorld) answerLine(ctx context.Context) ([]lineCallJSON, map[string]bool, error) {
+	if w.manager == nil || !w.priced() {
+		return nil, nil, errors.New("no request sent on a priced conversation")
+	}
+	state, err := wails.NewChatService(w.manager, w.conversations, nil, nil, w.settings).Open(ctx, string(delegationConversation))
+	if err != nil {
+		return nil, nil, fmt.Errorf("reopening: %w", err)
+	}
+	raw, err := json.Marshal(state)
+	if err != nil {
+		return nil, nil, err
+	}
+	var opened lineStateJSON
+	if err := json.Unmarshal(raw, &opened); err != nil {
+		return nil, nil, err
+	}
+	for _, m := range opened.Messages {
+		ids := map[string]bool{}
+		for _, c := range m.ToolCalls {
+			if c.Name == delegateTool {
+				ids[c.ID] = true
+			}
+		}
+		if m.Role == string(ports.RoleAssistant) && len(ids) > 0 {
+			return m.Usage, ids, nil
+		}
+	}
+	return nil, nil, errors.New("no answer delegated in the reopened conversation")
+}
+
+func lineText(calls []lineCallJSON) string {
+	out := make([]string, 0, len(calls))
+	for _, c := range calls {
+		out = append(out, fmt.Sprintf("%s/%s for %q: %d → %d, %s", c.Provider, c.Model, c.CallID, c.InputTokens, c.OutputTokens, amount(c.Cost)))
+	}
+	return strings.Join(out, "; ")
+}
+
+func delegationUsageSteps(sc *godog.ScenarioContext) {
+	step(sc, `^the price list of the delegation, in euros per million tokens:$`, func(table *godog.Table) error {
+		for _, row := range table.Rows[1:] {
+			in, err := strconv.ParseFloat(row.Cells[2].Value, 64)
+			if err != nil {
+				return err
+			}
+			out, err := strconv.ParseFloat(row.Cells[3].Value, 64)
+			if err != nil {
+				return err
+			}
+			delegation.prices = append(delegation.prices, ports.PriceRule{
+				Provider: row.Cells[0].Value, Model: row.Cells[1].Value, InputPerM: in, OutputPerM: out,
+			})
+		}
+		return nil
+	})
+	step(sc, `^each call to "([^"]+)" uses (\d+) input and (\d+) output tokens$`, func(id string, in, out int) error {
+		if _, err := delegation.model(id); err != nil {
+			return err
+		}
+		delegation.spends[id] = ports.Usage{InputTokens: in, OutputTokens: out}
+		return nil
+	})
+	step(sc, `^a monthly budget of ([\d.]+) EUR for the delegation$`, func(limit float64) {
+		delegation.budget = &ports.BudgetConfig{MonthlyLimit: limit, Currency: "EUR"}
+	})
+
+	step(sc, `^the usage ledger holds, for the user's conversation:$`, func(ctx context.Context, table *godog.Table) error {
+		w := delegation
+		if w.usage == nil {
+			return errors.New("no request sent on a priced conversation")
+		}
+		calls := map[string]int{}
+		for _, r := range w.usage.recorded() {
+			if r.conv != delegationConversation {
+				return fmt.Errorf("a usage of %s/%s is recorded on the conversation %q, expected %q", r.provider, r.model, r.conv, delegationConversation)
+			}
+			calls[r.provider+"/"+r.model]++
+		}
+		rows, err := w.ledger.UsageTotals(ctx, ports.UsageQuery{Group: ports.GroupConversationModel})
+		if err != nil {
+			return fmt.Errorf("ledger: %w", err)
+		}
+		var got, want []string
+		for _, r := range rows {
+			got = append(got, fmt.Sprintf("%s | %s | %s | %d | %d | %d | %s",
+				r.Key, r.Provider, r.Model, calls[r.Provider+"/"+r.Model], r.InputTokens, r.OutputTokens, amount(r.Cost)))
+		}
+		for _, row := range table.Rows[1:] {
+			c := row.Cells
+			want = append(want, fmt.Sprintf("%s | %s | %s | %s | %s | %s | %s",
+				delegationConversation, c[0].Value, c[1].Value, c[2].Value, c[3].Value, c[4].Value, c[5].Value))
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			return fmt.Errorf("ledger (conversation | provider | model | calls | input | output | cost):\n%s\nexpected:\n%s",
+				strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+		return nil
+	})
+
+	step(sc, `^once the conversation is reopened, the answer's usage line holds these calls, in order:$`, func(ctx context.Context, table *godog.Table) error {
+		line, delegates, err := delegation.answerLine(ctx)
+		if err != nil {
+			return err
+		}
+		if len(line) != len(table.Rows)-1 {
+			return fmt.Errorf("the answer's usage line holds %d calls (%s), expected %d", len(line), lineText(line), len(table.Rows)-1)
+		}
+		for i, row := range table.Rows[1:] {
+			c, who, model := line[i], row.Cells[0].Value, row.Cells[1].Value
+			in, out, eur := row.Cells[2].Value, row.Cells[3].Value, row.Cells[4].Value
+			if strconv.Itoa(c.InputTokens) != in || strconv.Itoa(c.OutputTokens) != out || amount(c.Cost) != eur {
+				return fmt.Errorf("call %d of the line: %s, expected %s → %s for %s", i+1, lineText([]lineCallJSON{c}), in, out, eur)
+			}
+			switch who {
+			case "the assistant":
+				if c.CallID != "" {
+					return fmt.Errorf("call %d of the line is tagged with the call %q, expected the assistant's own", i+1, c.CallID)
+				}
+			case "the delegation":
+				if !delegates[c.CallID] || c.Provider+"/"+c.Model != model {
+					return fmt.Errorf("call %d of the line: %s, expected a call of %s tagged with the delegate call", i+1, lineText([]lineCallJSON{c}), model)
+				}
+			default:
+				return fmt.Errorf("call of %q: expected \"the assistant\" or \"the delegation\"", who)
+			}
+		}
+		return nil
+	})
+	step(sc, `^once the conversation is reopened, the answer's usage line holds (\d+) calls of the sub-agent on "([^"]+)", tagged with the delegation$`, func(ctx context.Context, n int, model string) error {
+		line, delegates, err := delegation.answerLine(ctx)
+		if err != nil {
+			return err
+		}
+		var found int
+		for _, c := range line {
+			if delegates[c.CallID] && c.Provider+"/"+c.Model == model {
+				found++
+			}
+		}
+		if found != n {
+			return fmt.Errorf("the answer's usage line holds %d calls of the sub-agent on %s (%s), expected %d", found, model, lineText(line), n)
+		}
+		return nil
+	})
+	step(sc, `^the conversation's total in the header is ([\d.]+) EUR, the sum of the answer's usage line$`, func(ctx context.Context, eur string) error {
+		w := delegation
+		line, _, err := w.answerLine(ctx)
+		if err != nil {
+			return err
+		}
+		var sum float64
+		var tokens int
+		for _, c := range line {
+			sum += c.Cost
+			tokens += c.InputTokens + c.OutputTokens
+		}
+		total, err := wails.NewModelService(w.manager, delegationModels{w}, w.tracker, w.settings).Usage(ctx, string(delegationConversation))
+		if err != nil {
+			return fmt.Errorf("header: %w", err)
+		}
+		if amount(total.Cost) != eur || math.Abs(total.Cost-sum) > 1e-9 || total.Tokens != tokens {
+			return fmt.Errorf("the header shows %s EUR for %d tokens, the answer's line sums %s EUR for %d tokens, expected %s EUR for both",
+				amount(total.Cost), total.Tokens, amount(sum), tokens, eur)
+		}
+		return nil
+	})
+	step(sc, `^the costs screen counts ([\d.]+) EUR for the user's conversation, on the models "([^"]+)"$`, func(ctx context.Context, eur, models string) error {
+		w := delegation
+		if w.tracker == nil {
+			return errors.New("no request sent on a priced conversation")
+		}
+		summary, err := wails.NewCostService(w.tracker, w.conversations, w.settings).Summary(ctx, "")
+		if err != nil {
+			return fmt.Errorf("costs screen: %w", err)
+		}
+		raw, err := json.Marshal(summary)
+		if err != nil {
+			return err
+		}
+		var screen incScreenJSON
+		if err := json.Unmarshal(raw, &screen); err != nil {
+			return err
+		}
+		want := strings.Split(models, ", ")
+		slices.Sort(want)
+		for _, l := range screen.Conversations {
+			if l.ID != string(delegationConversation) {
+				continue
+			}
+			got := make([]string, 0, len(l.Models))
+			for _, m := range l.Models {
+				got = append(got, fmt.Sprintf("%s (%s)", m.Model, m.Provider))
+			}
+			slices.Sort(got)
+			if amount(l.Cost) != eur || !slices.Equal(got, want) {
+				return fmt.Errorf("the costs screen counts %s EUR on %q for the conversation, expected %s EUR on %q", amount(l.Cost), got, eur, want)
+			}
+			return nil
+		}
+		return fmt.Errorf("the costs screen has no line for the conversation: %+v", screen.Conversations)
+	})
+
+	step(sc, `^the monthly budget of the delegation is "([^"]+)" with ([\d.]+) EUR spent of ([\d.]+) EUR$`, func(ctx context.Context, state, spentEUR, limit string) error {
+		if delegation.tracker == nil {
+			return errors.New("no request sent on a priced conversation")
+		}
+		b, err := delegation.tracker.Budget(ctx)
+		if err != nil {
+			return err
+		}
+		if string(b.State) != state || amount(b.Spent) != spentEUR || amount(b.Limit) != limit {
+			return fmt.Errorf("budget %q with %s spent of %s, expected %q with %s of %s", b.State, amount(b.Spent), amount(b.Limit), state, spentEUR, limit)
+		}
+		return nil
+	})
+	step(sc, `^one budget alert was sent, for ([\d.]+) EUR spent of ([\d.]+) EUR$`, func(spentEUR, limit string) error {
+		delegation.mu.Lock()
+		alerts := slices.Clone(delegation.alerts)
+		delegation.mu.Unlock()
+		if len(alerts) != 1 {
+			return fmt.Errorf("%d budget alerts %+v, expected 1", len(alerts), alerts)
+		}
+		if n := alerts[0]; n.Code != ports.NotifyBudgetExceeded || n.Params["spent"] != spentEUR || n.Params["limit"] != limit {
+			return fmt.Errorf("budget alert %+v, expected %s spent of %s", n, spentEUR, limit)
 		}
 		return nil
 	})
