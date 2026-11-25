@@ -139,6 +139,9 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 		}
 		if code, failed := ToolErrorCode(e.Status); failed {
 			out.ToolCall.Error = &ErrorPayload{Code: code}
+			if e.Error != nil {
+				out.ToolCall.Error = payload(e.Error)
+			}
 		} else {
 			out.ToolCall.Result = e.Result
 			out.ToolCall.Data = e.Data

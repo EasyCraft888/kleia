@@ -251,6 +251,25 @@
       "stopped": "The assistant stopped this sub-agent.",
       "stopped_answer_ended": "This sub-agent was still working when the answer ended: it was stopped.",
       "cancelled_by_user": "You cancelled this sub-agent."
+    },
+    "cli": {
+      "binary_missing": "{{binary}} is not installed on this computer. Install it, then try again.",
+      "process_failed": "{{binary}} is installed but could not start.",
+      "unknown_command": "{{command}} is not a command Kleia may run.",
+      "forbidden_command": "Kleia never runs {{command}}.",
+      "flag_not_allowed": "The option {{flag}} is not allowed for this command.",
+      "flag_value": "The value of the option {{flag}} is missing or not allowed.",
+      "too_many_arguments": "Too many arguments: this command takes at most {{max}}.",
+      "wrong_effect": "{{command}} belongs to another tool: {{tool}}."
+    },
+    "gh": {
+      "not_authenticated": "gh is not signed in to GitHub. Run gh auth login in a terminal, then try again.",
+      "repo_not_allowed": "The repository {{repo}} is not in the repositories allowed in the settings.",
+      "repo_required": "The settings restrict the repositories: the call must name one.",
+      "endpoint_refused": "gh api takes a path of the GitHub API, not an address ({{endpoint}})."
+    },
+    "bash": {
+      "sandbox_unavailable": "This computer has no sandbox for scripts. You can allow them without one in Settings › Modules › Bash."
     }
   },
   "shell": {
@@ -576,7 +595,26 @@
     "bcc": "Bcc",
     "recipientsHint": "Separate addresses with a comma or a semicolon.",
     "noRecipient": "The email has no recipient: add at least one address.",
-    "replyTo": "In reply to {{original}}"
+    "replyTo": "In reply to {{original}}",
+    "command": {
+      "title": "Command",
+      "folder": "Folder",
+      "effect": "Effect",
+      "effects": {
+        "read": "Reads only",
+        "write": "Creates or changes something",
+        "destructive": "Removes or closes something"
+      },
+      "method": "Method",
+      "path": "Path",
+      "sandbox": "Sandbox",
+      "network": "Network",
+      "networks": {
+        "on": "Allowed",
+        "off": "Cut off"
+      },
+      "noSandbox": "None: the script runs with all your rights"
+    }
   },
   "notifications": {
     "title": "Notifications",
@@ -744,7 +782,11 @@
       "enabled": "Enabled",
       "save": "Save",
       "cancel": "Cancel",
-      "version": "Version {{version}}"
+      "version": "Version {{version}}",
+      "privileged": "This module runs programs installed on this computer, with your rights. Each call is checked against an allowlist; review what it may run before enabling it.",
+      "programMissing": "{{program}} is not installed on this computer: install it, then come back.",
+      "programInstalled": "{{program}} is installed.",
+      "programs": "Programs this module runs"
     },
     "mcp": {
       "description": "MCP servers give the assistant more tools. Their tools ask you before every call until you change their rule in Permissions, and what they return taints the conversation.",
@@ -1007,7 +1049,9 @@
         "downloaded_file": "Downloaded files",
         "downloaded_fileHint": "A file that came from the internet, read or searched by the assistant.",
         "imported_skill": "Imported skills",
-        "imported_skillHint": "A skill you imported rather than created."
+        "imported_skillHint": "A skill you imported rather than created.",
+        "cli": "Command-line programs",
+        "cliHint": "What a program installed on this computer prints, run by the assistant."
       },
       "exceptions": "Tools that never taint",
       "exceptionsHint": "A tool name or a pattern, as in the permissions: notion.* covers every tool of the MCP server notion.",
@@ -1152,6 +1196,29 @@
           "send": "Sending (SMTP)"
         }
       }
+    },
+    "gh": {
+      "name": "GitHub CLI",
+      "fields": {
+        "repos": "Allowed repositories",
+        "help": {
+          "repos": "owner/name or owner/*, one per line. Empty: any repository your gh sign-in reaches. When set, every call must name its repository."
+        }
+      }
+    },
+    "bash": {
+      "name": "Bash",
+      "fields": {
+        "network": "Let scripts reach the network",
+        "unsandboxed": "Run scripts without a sandbox where the system has none",
+        "help": {
+          "network": "Off by default: a script cannot send anything out.",
+          "unsandboxed": "Windows has no sandbox: a script would run with all your rights. Leave it off unless you review every script."
+        }
+      }
+    },
+    "pandoc": {
+      "name": "Document conversion (pandoc)"
     }
   },
   "form": {

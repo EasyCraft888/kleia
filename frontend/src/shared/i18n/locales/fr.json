@@ -251,6 +251,25 @@
       "stopped": "L'assistant a arrêté ce sous-agent.",
       "stopped_answer_ended": "Ce sous-agent travaillait encore à la fin de la réponse : il a été arrêté.",
       "cancelled_by_user": "Vous avez annulé ce sous-agent."
+    },
+    "cli": {
+      "binary_missing": "{{binary}} n’est pas installé sur cet ordinateur. Installez-le, puis réessayez.",
+      "process_failed": "{{binary}} est installé mais n’a pas pu démarrer.",
+      "unknown_command": "{{command}} n’est pas une commande que Kleia peut lancer.",
+      "forbidden_command": "Kleia ne lance jamais {{command}}.",
+      "flag_not_allowed": "L’option {{flag}} n’est pas autorisée pour cette commande.",
+      "flag_value": "La valeur de l’option {{flag}} manque ou n’est pas autorisée.",
+      "too_many_arguments": "Trop d’arguments : cette commande en prend au plus {{max}}.",
+      "wrong_effect": "{{command}} relève d’un autre outil : {{tool}}."
+    },
+    "gh": {
+      "not_authenticated": "gh n’est pas connecté à GitHub. Lancez gh auth login dans un terminal, puis réessayez.",
+      "repo_not_allowed": "Le dépôt {{repo}} ne fait pas partie des dépôts autorisés dans les réglages.",
+      "repo_required": "Les réglages limitent les dépôts : l’appel doit en nommer un.",
+      "endpoint_refused": "gh api prend un chemin de l’API GitHub, pas une adresse ({{endpoint}})."
+    },
+    "bash": {
+      "sandbox_unavailable": "Cet ordinateur n’a pas de bac à sable pour les scripts. Vous pouvez les autoriser sans dans Réglages › Modules › Bash."
     }
   },
   "shell": {
@@ -576,7 +595,26 @@
     "bcc": "Cci",
     "recipientsHint": "Séparez les adresses par une virgule ou un point-virgule.",
     "noRecipient": "L'email n'a aucun destinataire : ajoutez au moins une adresse.",
-    "replyTo": "En réponse à {{original}}"
+    "replyTo": "En réponse à {{original}}",
+    "command": {
+      "title": "Commande",
+      "folder": "Dossier",
+      "effect": "Effet",
+      "effects": {
+        "read": "Lecture seule",
+        "write": "Crée ou modifie quelque chose",
+        "destructive": "Supprime ou ferme quelque chose"
+      },
+      "method": "Méthode",
+      "path": "Chemin",
+      "sandbox": "Bac à sable",
+      "network": "Réseau",
+      "networks": {
+        "on": "Autorisé",
+        "off": "Coupé"
+      },
+      "noSandbox": "Aucun : le script s’exécute avec tous vos droits"
+    }
   },
   "notifications": {
     "title": "Notifications",
@@ -744,7 +782,11 @@
       "enabled": "Activé",
       "save": "Enregistrer",
       "cancel": "Annuler",
-      "version": "Version {{version}}"
+      "version": "Version {{version}}",
+      "privileged": "Ce module lance des programmes installés sur cet ordinateur, avec vos droits. Chaque appel est vérifié contre une liste autorisée ; regardez ce qu’il peut lancer avant de l’activer.",
+      "programMissing": "{{program}} n’est pas installé sur cet ordinateur : installez-le, puis revenez ici.",
+      "programInstalled": "{{program}} est installé.",
+      "programs": "Programmes que lance ce module"
     },
     "mcp": {
       "description": "Les serveurs MCP donnent plus d’outils à l’assistant. Leurs outils vous demandent votre accord à chaque appel tant que vous ne changez pas leur règle dans Permissions, et ce qu’ils renvoient contamine la conversation.",
@@ -1007,7 +1049,9 @@
         "downloaded_file": "Fichiers téléchargés",
         "downloaded_fileHint": "Un fichier venu d’internet, lu ou fouillé par l’assistant.",
         "imported_skill": "Skills importés",
-        "imported_skillHint": "Un skill que vous avez importé plutôt que créé."
+        "imported_skillHint": "Un skill que vous avez importé plutôt que créé.",
+        "cli": "Programmes en ligne de commande",
+        "cliHint": "Ce qu’affiche un programme installé sur cet ordinateur, lancé par l’assistant."
       },
       "exceptions": "Outils qui ne contaminent jamais",
       "exceptionsHint": "Un nom d’outil ou un motif, comme dans les permissions : notion.* couvre tous les outils du serveur MCP notion.",
@@ -1152,6 +1196,29 @@
           "send": "Envoi (SMTP)"
         }
       }
+    },
+    "gh": {
+      "name": "GitHub CLI",
+      "fields": {
+        "repos": "Dépôts autorisés",
+        "help": {
+          "repos": "propriétaire/nom ou propriétaire/*, un par ligne. Vide : tout dépôt que votre connexion gh atteint. Une fois renseigné, chaque appel doit nommer son dépôt."
+        }
+      }
+    },
+    "bash": {
+      "name": "Bash",
+      "fields": {
+        "network": "Laisser les scripts accéder au réseau",
+        "unsandboxed": "Lancer les scripts sans bac à sable là où le système n’en a pas",
+        "help": {
+          "network": "Désactivé par défaut : un script ne peut rien envoyer.",
+          "unsandboxed": "Windows n’a pas de bac à sable : un script s’exécuterait avec tous vos droits. Laissez désactivé sauf si vous relisez chaque script."
+        }
+      }
+    },
+    "pandoc": {
+      "name": "Conversion de documents (pandoc)"
     }
   },
   "form": {

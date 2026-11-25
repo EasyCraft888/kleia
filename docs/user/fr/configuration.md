@@ -104,7 +104,8 @@ exception, et « Pour cette session » reste proposé derrière un avertissement
 
 - `ignored_sources` : les sources qui ne signalent plus la conversation,
   parmi `web_search`, `web_page`, `mcp`, `plugin`, `email`, `knowledge`,
-  `downloaded_file` et `imported_skill`.
+  `downloaded_file`, `imported_skill` et `cli` (ce qu’affiche un programme
+  installé sur l’ordinateur).
 - `exceptions` : des noms d'outils ou des motifs, comme dans les
   [règles de validation](#regles-de-validation), dont les résultats ne la
   signalent jamais.

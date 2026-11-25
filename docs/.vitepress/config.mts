@@ -141,6 +141,8 @@ export default withMermaid(
               { text: '0050 – ask_user uses the full form subset', link: '/adr/0050-ask-user-full-form-subset' },
               { text: '0051 – Repeated groups and conditional fields', link: '/adr/0051-repeated-groups-conditional-fields' },
               { text: '0052 – Conversation scratchpad', link: '/adr/0052-conversation-scratchpad' },
+              { text: '0053 – Allowlisted CLI runner', link: '/adr/0053-allowlisted-cli-runner' },
+              { text: '0054 – Bash tool sandbox', link: '/adr/0054-bash-tool-sandbox' },
               { text: '0053 – Sub-agents', link: '/adr/0053-sub-agents' },
               { text: '0054 – Usage of a tool\'s model calls', link: '/adr/0054-tool-model-usage' },
               { text: '0055 – Background sub-agents', link: '/adr/0055-background-sub-agents' },

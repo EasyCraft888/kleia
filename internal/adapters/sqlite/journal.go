@@ -41,6 +41,11 @@ CREATE INDEX journal_conversation ON journal (conversation, at);
 	{name: "journal_warnings", sql: `
 ALTER TABLE journal ADD COLUMN warnings TEXT NOT NULL DEFAULT '';
 `},
+	// What a tool asks to keep of a call, as JSON (ADR 0054): the bash
+	// tool's script, exit code and output size.
+	{name: "journal_facts", sql: `
+ALTER TABLE journal ADD COLUMN facts TEXT NOT NULL DEFAULT '';
+`},
 }
 
 // JournalOptions configures the journal.
@@ -111,15 +116,23 @@ func (j *Journal) Record(ctx context.Context, e ports.JournalEntry) error {
 	if j.opts.Debug && len(e.Detail) > 0 {
 		detail = sql.NullString{String: string(e.Detail), Valid: true}
 	}
+	facts := ""
+	if len(e.Facts) > 0 {
+		raw, err := json.Marshal(e.Facts)
+		if err != nil {
+			return fmt.Errorf("sqlite: journal: %w", err)
+		}
+		facts = string(raw)
+	}
 	at := e.At
 	if at.IsZero() {
 		at = j.opts.Now()
 	}
 	if _, err := j.db.ExecContext(ctx, `
-INSERT INTO journal (at, conversation, chain, tool, args_digest, decision, outcome, duration_ns, warnings, detail)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+INSERT INTO journal (at, conversation, chain, tool, args_digest, decision, outcome, duration_ns, warnings, facts, detail)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		at.UnixNano(), string(e.Conversation), encodeChain(e.Chain), e.Tool, e.ArgsDigest,
-		string(e.Decision), string(e.Outcome), int64(e.Duration), strings.Join(e.Warnings, ","), detail,
+		string(e.Decision), string(e.Outcome), int64(e.Duration), strings.Join(e.Warnings, ","), facts, detail,
 	); err != nil {
 		return fmt.Errorf("sqlite: journal: %w", err)
 	}
@@ -160,7 +173,7 @@ func (j *Journal) Entries(ctx context.Context, conv ports.ConversationID, limit 
 		limit = -1
 	}
 	rows, err := j.db.QueryContext(ctx, `
-SELECT at, conversation, chain, tool, args_digest, decision, outcome, duration_ns, warnings, detail FROM journal
+SELECT at, conversation, chain, tool, args_digest, decision, outcome, duration_ns, warnings, facts, detail FROM journal
 WHERE ?1 = '' OR conversation = ?1 ORDER BY at DESC, id DESC LIMIT ?2`, string(conv), limit)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
@@ -170,9 +183,9 @@ WHERE ?1 = '' OR conversation = ?1 ORDER BY at DESC, id DESC LIMIT ?2`, string(c
 	for rows.Next() {
 		var e ports.JournalEntry
 		var at, dur int64
-		var conversation, chain, decision, outcome, warnings string
+		var conversation, chain, decision, outcome, warnings, facts string
 		var detail sql.NullString
-		if err := rows.Scan(&at, &conversation, &chain, &e.Tool, &e.ArgsDigest, &decision, &outcome, &dur, &warnings, &detail); err != nil {
+		if err := rows.Scan(&at, &conversation, &chain, &e.Tool, &e.ArgsDigest, &decision, &outcome, &dur, &warnings, &facts, &detail); err != nil {
 			return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
 		}
 		e.At, e.Duration = time.Unix(0, at), time.Duration(dur)
@@ -180,6 +193,11 @@ WHERE ?1 = '' OR conversation = ?1 ORDER BY at DESC, id DESC LIMIT ?2`, string(c
 		e.Decision, e.Outcome = ports.DecisionKind(decision), ports.Outcome(outcome)
 		if warnings != "" {
 			e.Warnings = strings.Split(warnings, ",")
+		}
+		if facts != "" {
+			if err := json.Unmarshal([]byte(facts), &e.Facts); err != nil {
+				return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
+			}
 		}
 		if detail.Valid {
 			e.Detail = json.RawMessage(detail.String)

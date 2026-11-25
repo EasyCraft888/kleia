@@ -27,8 +27,8 @@ again. See [Validation](validation.md#the-validation-dialog).
 In **Settings › Contamination**, you choose:
 
 - **the sources** that mark a conversation: web search, web pages, MCP
-  servers, plugins, emails, semantic search, downloaded files and imported
-  skills. All are on by default;
+  servers, plugins, emails, semantic search, downloaded files, imported
+  skills and command-line programs. All are on by default;
 - **tools that never mark it**, by name or pattern, as in the permissions:
   `notion.*` covers every tool of the MCP server `notion`;
 - whether a marked conversation still offers **"For this session"**. Turn it

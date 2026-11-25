@@ -241,7 +241,7 @@ func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []
 		data := viewData(res)
 		a.hub.emit(conv.ID, ToolCallFinished{
 			CallID: call.ID, Name: call.Name, Status: res.Status, Decision: res.Decision,
-			Untrusted: res.Untrusted, Duration: time.Since(start), Result: res.Text(), Data: data,
+			Untrusted: res.Untrusted, Duration: time.Since(start), Result: res.Text(), Data: data, Error: res.Error,
 		})
 		results = append(results, ports.ToolResultPart{
 			CallID:    call.ID,

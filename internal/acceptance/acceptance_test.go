@@ -98,6 +98,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initConversationDelete(sc)
 	initIncognitoLogs(sc)
 	initIncognitoCosts(sc)
+	initCLI(sc)
 }
 
 func TestFeatures(t *testing.T) {
