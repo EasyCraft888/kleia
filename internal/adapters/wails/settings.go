@@ -84,7 +84,10 @@ type SettingsView struct {
 	Budget         BudgetView        `json:"budget"`
 	Language       string            `json:"language"`
 	Incognito      IncognitoView     `json:"incognito"`
-	Contamination  ContaminationView `json:"contamination"`
+	// Transcription is the language and the size of the speech model
+	// (E13-6).
+	Transcription TranscriptionView `json:"transcription"`
+	Contamination ContaminationView `json:"contamination"`
 	// SafeMode: the configuration file is invalid; nothing is enabled.
 	SafeMode bool `json:"safeMode"`
 }
@@ -174,6 +177,7 @@ func (s *SettingsService) Get(ctx context.Context) SettingsView {
 		Notifications:  NotificationsView{Native: cur.Notifications.Native, Sources: map[string]bool{}},
 		Language:       cur.Language,
 		Incognito:      IncognitoView(cur.Incognito),
+		Transcription:  transcriptionView(cur.Transcription),
 		Contamination:  contaminationView(cur.Contamination),
 		SafeMode:       cur.SafeMode,
 		Permissions:    []PermissionView{},
@@ -267,6 +271,39 @@ func (s *SettingsService) SaveNotifications(n NotificationsView) error {
 		settings.Notifications.Sources[k] = on
 	}
 	return s.save(settings)
+}
+
+// TranscriptionView is the local transcription's settings: the language of
+// the speech ("" detects it) and the size of the speech model.
+type TranscriptionView struct {
+	Language  string   `json:"language"`
+	ModelSize string   `json:"modelSize"`
+	Sizes     []string `json:"sizes"`
+}
+
+func transcriptionView(t ports.TranscriptionSettings) TranscriptionView {
+	size := t.ModelSize
+	if size == "" {
+		size = ports.DefaultTranscriptionModelSize
+	}
+	return TranscriptionView{Language: t.Language, ModelSize: size, Sizes: ports.TranscriptionModelSizes()}
+}
+
+// SaveTranscription saves the language and the size of the speech model.
+// A size Kleia does not know, or a language that is not a two-letter ISO
+// 639-1 code, is settings.invalid_transcription.
+func (s *SettingsService) SaveTranscription(v TranscriptionView) error {
+	lang := strings.ToLower(strings.TrimSpace(v.Language))
+	if !slices.Contains(ports.TranscriptionModelSizes(), v.ModelSize) || (lang != "" && !isLanguageCode(lang)) {
+		return fail(errcode.New(errcode.SettingsInvalidTranscription))
+	}
+	settings := s.store.Current()
+	settings.Transcription = ports.TranscriptionSettings{Language: lang, ModelSize: v.ModelSize}
+	return s.save(settings)
+}
+
+func isLanguageCode(s string) bool {
+	return len(s) == 2 && s[0] >= 'a' && s[0] <= 'z' && s[1] >= 'a' && s[1] <= 'z'
 }
 
 // SaveIncognito saves the switches of the incognito mode and nothing else.

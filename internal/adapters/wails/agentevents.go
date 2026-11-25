@@ -50,6 +50,9 @@ type ToolCallEvent struct {
 	// Data is the structured data of a successful result for its view
 	// (ADR 0011).
 	Data json.RawMessage `json:"data,omitempty"`
+	// Progress is how far a running call is, from 0 to 100
+	// (tool_call_progress).
+	Progress *int `json:"progress,omitempty"`
 }
 
 // ApprovalEvent describes an approval request or its answer.
@@ -111,6 +114,10 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 			out.ToolCall.Result = e.Result
 			out.ToolCall.Data = e.Data
 		}
+	case agent.ToolCallProgress:
+		percent := e.Percent
+		out.Kind = "tool_call_progress"
+		out.ToolCall = &ToolCallEvent{ID: e.CallID, Progress: &percent}
 	case agent.Contaminated:
 		out.Kind = "contaminated"
 	case agent.ToolsUnavailable:

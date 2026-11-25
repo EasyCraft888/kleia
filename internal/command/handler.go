@@ -136,3 +136,20 @@ func InvocationFrom(ctx context.Context) (Invocation, bool) {
 	inv, ok := ctx.Value(invocationKey{}).(Invocation)
 	return inv, ok
 }
+
+type progressKey struct{}
+
+// WithProgress gives the calls run with ctx a reporter of their progress
+// (E13-6): the agent shows it in the tool's block. It is not part of the
+// security sequence: a handler that reports nothing changes nothing.
+func WithProgress(ctx context.Context, report func(percent int)) context.Context {
+	return context.WithValue(ctx, progressKey{}, report)
+}
+
+// ReportProgress tells how far the running call is, from 0 to 100; it does
+// nothing when no one listens.
+func ReportProgress(ctx context.Context, percent int) {
+	if report, ok := ctx.Value(progressKey{}).(func(int)); ok && report != nil {
+		report(min(max(percent, 0), 100))
+	}
+}

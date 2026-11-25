@@ -420,3 +420,21 @@ func TestTheDecodeIsCappedAndALongerAudioIsRefusedBeforeWhisper(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+// A file on the machine is decoded where it is (E13-6); a missing one is
+// unreadable.
+func TestTranscribeAFileByItsPath(t *testing.T) {
+	r := newRig(t)
+	r.installModel()
+	path := filepath.Join(t.TempDir(), "meeting.mp3")
+	if err := os.WriteFile(path, r.audio("meeting.mp3"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.transcriber().Transcribe(context.Background(), ports.TranscribeRequest{Path: path}, nil)
+	if err != nil || len(got.Segments) != 2 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := r.transcriber().Transcribe(context.Background(), ports.TranscribeRequest{Path: path + ".gone"}, nil); !errors.Is(err, ports.ErrAudioUnreadable) {
+		t.Fatalf("%v", err)
+	}
+}

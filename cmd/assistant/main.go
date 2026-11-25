@@ -58,6 +58,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/scratchpad"
 	"github.com/easycraft/kleia/internal/modules/skills"
 	"github.com/easycraft/kleia/internal/modules/todo"
+	"github.com/easycraft/kleia/internal/modules/transcribe"
 	"github.com/easycraft/kleia/internal/modules/websearch"
 	"github.com/easycraft/kleia/internal/modules/websearch/brave"
 	"github.com/easycraft/kleia/internal/modules/websearch/searxng"
@@ -306,7 +307,17 @@ func run() error {
 	// The CLI runner (E13-1, ADR 0053): installed programs, through their
 	// profiles, each a privileged module the user enables.
 	cliDeps, programs := newCLIDeps(config.Current, dirs)
-	modules, err := builtinModules(core, tools, config.Current, secrets, store, mail, semantic.search(), cliDeps, extractor)
+	// Meeting transcription (E13-6): a local file, on the same transcriber
+	// as the attachments, saved as a note.
+	transcribeTool, err := core.Wrap(transcribe.New(transcribe.Deps{
+		Transcriber: transcriber, Notes: noteStore, NotesChanged: notesChanged,
+		Settings: config.Current, Protected: dirs.Protected(),
+	}))
+	if err != nil {
+		return fmt.Errorf("%s: %w", transcribe.FileName, err)
+	}
+	modules, err := builtinModules(core, tools, config.Current, secrets, store, mail, semantic.search(), cliDeps, extractor,
+		builtin.Module{Manifest: transcribe.Manifest(), Commands: []*command.Command{transcribeTool}})
 	if err != nil {
 		return err
 	}
@@ -458,7 +469,7 @@ func (x manifestOf) Manifest() module.Manifest { return x.m }
 // core, in a catalog that registers them in tools.
 func builtinModules(core *command.Core, tools *registry.Registry, settings func() ports.Settings, secrets ports.Secrets,
 	memories ports.MemoryStore, mail email.Deps, knowledgeSearch command.Handler, cliDeps cli.Deps,
-	documents ports.TextExtractor,
+	documents ports.TextExtractor, extra ...builtin.Module,
 ) (*builtin.Catalog, error) {
 	// The provider is the one the module's settings name, read on every
 	// search, as is the SearXNG address.
@@ -515,7 +526,7 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 		{Manifest: memory.Manifest(), Commands: remember},
 		{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
 		{Manifest: email.Module{}.Manifest(), Commands: mailTools},
-	}, programs...)...), nil
+	}, append(programs, extra...)...)...), nil
 }
 
 // filesDeps are the dependencies of the files module, shared by its tools and
@@ -589,6 +600,7 @@ func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationS
 	defaults = append(defaults, skills.Defaults()...)
 	defaults = append(defaults, email.DefaultRules...)
 	defaults = append(defaults, cliDefaults()...)
+	defaults = append(defaults, transcribe.Defaults()...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)

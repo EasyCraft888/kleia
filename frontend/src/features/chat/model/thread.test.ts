@@ -31,6 +31,24 @@ describe('thread', () => {
     expect(progress(t)).toEqual({ step: 2, activity: 'writing' })
   })
 
+  it('shows the progress of a running call, and the code of its failure (E13-6, E13-1)', () => {
+    let t = sent(EMPTY, 'transcribe', new Date())
+    t = apply(t, ev('tool_call_started', { toolCall: { id: '1', name: 'transcribe.file', args: '{}' } }), 1000)
+    t = apply(t, ev('tool_call_progress', { toolCall: { id: '1', name: '', progress: 42 } }))
+    expect(t.turns[1]?.toolCalls[0]?.progress).toBe(42)
+    t = apply(t, ev('tool_call_progress', { toolCall: { id: '1', name: '' } }))
+    expect(t.turns[1]?.toolCalls[0]?.progress).toBe(42)
+    t = apply(
+      t,
+      ev('tool_call_finished', {
+        toolCall: { id: '1', name: 'transcribe.file', status: 'failed', error: { code: 'cli.binary_missing', params: { binary: 'gh' } } },
+      }),
+    )
+    expect(t.turns[1]?.toolCalls[0]?.error).toEqual({ code: 'cli.binary_missing', params: { binary: 'gh' } })
+    t = apply(t, ev('tool_call_progress', { toolCall: { id: '1', name: '', progress: 99 } }))
+    expect(t.turns[1]?.toolCalls[0]?.progress).toBe(42)
+  })
+
   it('keeps the error code and the taint', () => {
     let t = apply(sent(EMPTY, 'x', new Date()), ev('contaminated'))
     t = apply(t, ev('finished', { error: { code: 'agent.turn_limit', params: { max: '20' } } }))

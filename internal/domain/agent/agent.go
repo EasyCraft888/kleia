@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
@@ -237,7 +238,8 @@ func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []
 		}
 		a.hub.emit(conv.ID, ToolCallStarted{Call: call})
 		start := time.Now()
-		res, err := a.execute(ctx, conv, call, caller)
+		callCtx := command.WithProgress(ctx, a.progress(conv.ID, call.ID))
+		res, err := a.execute(callCtx, conv, call, caller)
 		data := viewData(res)
 		a.hub.emit(conv.ID, ToolCallFinished{
 			CallID: call.ID, Name: call.Name, Status: res.Status, Decision: res.Decision,
@@ -419,4 +421,20 @@ func (a *Agent) complete(ctx context.Context, conv ports.ConversationID, req por
 		return nil, fmt.Errorf("agent: %w", err)
 	}
 	return r, nil
+}
+
+// progress emits the progress a call reports, once per new value; a
+// handler may report from any goroutine.
+func (a *Agent) progress(conv ports.ConversationID, callID string) func(int) {
+	var mu sync.Mutex
+	last := -1
+	return func(p int) {
+		mu.Lock()
+		changed := p != last
+		last = p
+		mu.Unlock()
+		if changed {
+			a.hub.emit(conv, ToolCallProgress{CallID: callID, Percent: p})
+		}
+	}
 }

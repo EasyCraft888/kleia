@@ -41,6 +41,8 @@ func TestNewAgentEvent(t *testing.T) {
 		// A coded failure reaches the interface with its code (E13-1).
 		{agent.ToolCallFinished{CallID: "4", Name: "gh.read", Status: command.StatusFailed, Error: errcode.New(errcode.CLIBinaryMissing, "binary", "gh")},
 			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"4","name":"gh.read","status":"failed","error":{"code":"cli.binary_missing","params":{"binary":"gh"}}}}`},
+		{agent.ToolCallProgress{CallID: "5", Percent: 0},
+			`{"conversation":"c","kind":"tool_call_progress","toolCall":{"id":"5","name":"","progress":0}}`},
 		{agent.Contaminated{}, `{"conversation":"c","kind":"contaminated"}`},
 		{agent.ToolsUnavailable{}, `{"conversation":"c","kind":"tools_unavailable"}`},
 		{agent.Notice{Code: errcode.AttachmentImagesOmitted, Params: map[string]string{"model": "qwen3-8b"}},

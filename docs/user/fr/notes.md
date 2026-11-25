@@ -87,6 +87,23 @@ comme note, utilisez **Enregistrer comme note** sous son bloc (voir
 Le panneau suit chaque modification, la vôtre ou celle de l'assistante, ainsi
 que vos modifications des fichiers de notes quand vous revenez dans Kleia.
 
+## Transcrire une réunion
+
+Demandez à l’assistant de transcrire un enregistrement de vos dossiers
+autorisés, un fichier audio ou vidéo (« transcris reunion.m4a et
+résume-la »). Il est transcrit sur cet ordinateur, rien n’est envoyé, et la
+transcription est enregistrée comme note, « Transcript of reunion.m4a », une
+ligne par passage avec son heure (`[00:12:40] …`). L’assistant a ensuite la
+transcription pour la résumer, ou répondre à vos questions.
+
+Un long enregistrement prend du temps : le bloc de l’outil montre où il en
+est, et arrêter la conversation l’arrête. Le modèle de parole, sa taille et
+la langue se choisissent dans **Réglages › Transcription**, où vous
+téléchargez le modèle la première fois. Un enregistrement plus long que la
+limite du module (240 minutes par défaut, dans **Réglages › Modules ›
+Transcription de réunions**) est refusé. Ce qui a été dit est du
+[contenu externe](external-content.md).
+
 ## Où se trouvent vos notes
 
 Ce sont les notes propres à Kleia, conservées sur votre ordinateur sous forme

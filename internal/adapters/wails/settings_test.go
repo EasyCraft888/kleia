@@ -256,3 +256,21 @@ func TestSaveIncognito(t *testing.T) {
 		t.Errorf("applied %d, view %+v", len(*applied), svc.Get(context.Background()).Incognito)
 	}
 }
+
+func TestSaveTranscription(t *testing.T) {
+	svc, store, _, _ := newSettings(t)
+	if got := svc.Get(context.Background()).Transcription; got.ModelSize != "small" || len(got.Sizes) != 3 {
+		t.Fatalf("default %+v", got)
+	}
+	if err := svc.SaveTranscription(wails.TranscriptionView{Language: " FR ", ModelSize: "medium"}); err != nil {
+		t.Fatal(err)
+	}
+	if cur := store.Current().Transcription; cur != (ports.TranscriptionSettings{Language: "fr", ModelSize: "medium"}) {
+		t.Fatalf("saved %+v", cur)
+	}
+	for _, bad := range []wails.TranscriptionView{{ModelSize: "huge"}, {Language: "french", ModelSize: "small"}} {
+		if err := svc.SaveTranscription(bad); err == nil || !strings.Contains(err.Error(), "settings.invalid_transcription") {
+			t.Errorf("%+v: %v", bad, err)
+		}
+	}
+}

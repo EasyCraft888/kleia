@@ -449,6 +449,10 @@ const (
 	PDFOCRLanguage Code = "pdf.ocr_language"
 	// PDFTooLarge: the PDF is too large to read.
 	PDFTooLarge Code = "pdf.too_large"
+
+	// SettingsInvalidTranscription: the size of the speech model is not
+	// one Kleia knows, or the language is not a two-letter code (E13-6).
+	SettingsInvalidTranscription Code = "settings.invalid_transcription"
 )
 
 // Catalogue returns every code, sorted.
@@ -493,6 +497,7 @@ func Catalogue() []Code {
 		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused,
 		BashSandboxUnavailable,
 		PDFInvalidPages, PDFTooManyPages, PDFOutputExists, PDFNotPDF, PDFOCRLanguage, PDFTooLarge,
+		SettingsInvalidTranscription,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 	}

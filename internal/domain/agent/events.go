@@ -56,6 +56,13 @@ type ToolCallFinished struct {
 	Error *errcode.Error
 }
 
+// ToolCallProgress tells how far a running call is, from 0 to 100, when
+// its tool reports it (command.ReportProgress): a transcription.
+type ToolCallProgress struct {
+	CallID  string
+	Percent int
+}
+
 // ToolsUnavailable signals that the model does not handle tool calls:
 // the request goes out without tools.
 type ToolsUnavailable struct{}
@@ -82,6 +89,7 @@ func (ToolCallStarted) isAgentEvent()   {}
 func (ApprovalRequested) isAgentEvent() {}
 func (ApprovalResolved) isAgentEvent()  {}
 func (ToolCallFinished) isAgentEvent()  {}
+func (ToolCallProgress) isAgentEvent()  {}
 func (Contaminated) isAgentEvent()      {}
 func (Notice) isAgentEvent()            {}
 func (ToolsUnavailable) isAgentEvent()  {}

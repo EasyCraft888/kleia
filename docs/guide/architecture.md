@@ -1572,6 +1572,27 @@ module's `network` setting says. Without a sandbox it fails with
 Its `Output.Journal` (script, exit code, output size) is kept in
 `JournalEntry.Facts`.
 
+## Meeting transcription
+
+`internal/modules/transcribe` provides `transcribe.file`
+([ADR 0056](../adr/0056-meeting-transcription-tool.md)): a file of the
+allowed folders, transcribed by `ports.Transcriber` with
+`TranscribeRequest.Path` (decoded where it is), at most the module's
+`max_minutes`, saved through `ports.NoteStore` as "Transcript of" and the
+file's name
+with one `[hh:mm:ss]` line per segment, and returned to the model (60 000
+characters at most). `SideEffect`, `Untrusted` (source `document`),
+automatic, four hours of timeout. Its failures reuse the attachments'
+codes (`transcription.model_missing`, `attachment.too_long`…).
+
+The tool reports its progress with `command.ReportProgress`: the agent
+passes every call a reporter (`command.WithProgress`) and emits
+`agent.ToolCallProgress` once per new value, sent as the Wails event kind
+`tool_call_progress` and shown in the tool block. **Settings ›
+Transcription** (`SettingsService.SaveTranscription`, refused with
+`settings.invalid_transcription`) sets the model size and the language and
+downloads the model through `SpeechModelService`.
+
 ## Feature-based frontend
 
 `frontend/src` is split into `app/` (shell and composition), `features/<name>/`

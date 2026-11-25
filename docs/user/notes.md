@@ -78,6 +78,22 @@ note** under its block (see [The scratchpad](interface.md#the-scratchpad)).
 The panel follows every change, yours or the assistant's, and your edits of
 the note files when you come back to Kleia.
 
+## Transcribing a meeting
+
+Ask the assistant to transcribe a recording in your allowed folders, an
+audio or a video file ("transcribe meeting.m4a and summarise it"). It is
+transcribed on this computer, nothing is uploaded, and the transcript is
+saved as a note, "Transcript of meeting.m4a", one line per passage with its
+time (`[00:12:40] …`). The assistant then has the transcript to summarise
+it, or to answer your questions about it.
+
+A long recording takes a while: the tool's block shows how far it is, and
+stopping the conversation stops it. The speech model, its size and the
+language are chosen in **Settings › Transcription**, where you download the
+model the first time. A recording longer than the module's limit (240
+minutes by default, in **Settings › Modules › Meeting transcription**) is
+refused. What was said is [external content](external-content.md).
+
 ## Where your notes live
 
 These are Kleia's own notes, kept on your computer as plain text files: one

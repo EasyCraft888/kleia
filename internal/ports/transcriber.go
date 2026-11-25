@@ -39,6 +39,10 @@ type TranscribeRequest struct {
 	// Data are the bytes of the audio or video file (an attachment, at most
 	// the per-file limit): the adapter writes its own temporary copy.
 	Data []byte
+	// Path, when set instead of Data, is a file on the machine, already
+	// checked by the caller (a meeting recording, E13-6): it is decoded
+	// where it is, never read into memory.
+	Path string
 	// Language is an ISO 639-1 code; "" uses the language of the settings,
 	// and, if there is none, detects it.
 	Language string

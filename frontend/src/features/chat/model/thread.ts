@@ -18,6 +18,8 @@ export interface ToolCall {
   chain?: string[]
   /** Error code of a failed call (E7-12). */
   error?: ThreadError
+  /** How far a running call is, 0 to 100, when its tool says (E13-6). */
+  progress?: number
 }
 
 /** Usage and cost of one model call, computed at the time of the exchange. */
@@ -317,6 +319,14 @@ export function apply(thread: Thread, event: AgentEvent, now: number = Date.now(
       const turn = thread.turns.at(-1)
       const call = turn?.toolCalls.find((c) => c.status === 'awaiting')
       return call === undefined ? thread : updateCall(thread, call.id, (c) => ({ ...c, status: 'running' }))
+    }
+    case 'tool_call_progress': {
+      const call = event.toolCall
+      if (call?.progress == null) {
+        return thread
+      }
+      const percent = call.progress
+      return updateCall(thread, call.id, (c) => (c.status === 'running' ? { ...c, progress: percent } : c))
     }
     case 'tool_call_finished': {
       const call = event.toolCall

@@ -94,7 +94,8 @@
       "unknown_account": "The module “{{module}}” has no account “{{id}}”.",
       "unknown_account_kind": "The account kind “{{kind}}” does not exist.",
       "account_test_unsupported": "The accounts of the module “{{module}}” cannot be tested.",
-      "sign_in_required": "Sign the account “{{id}}” in before saving it."
+      "sign_in_required": "Sign the account “{{id}}” in before saving it.",
+      "invalid_transcription": "Choose one of the speech models, and a two-letter language code or nothing."
     },
     "command": {
       "invalid_arguments": "The tool arguments are invalid."
@@ -507,7 +508,9 @@
     "noArguments": "No arguments",
     "details": "Details of {{name}}",
     "open": "Open",
-    "chain": "Called by {{chain}}"
+    "chain": "Called by {{chain}}",
+    "progress": "Progress of {{name}}",
+    "percent": "{{percent}} %"
   },
   "models": {
     "selector": "Model: {{model}} ({{location}})",
@@ -661,7 +664,8 @@
       "mcp": "MCP servers",
       "knowledge": "Semantic search",
       "skills": "Skills",
-      "incognito": "Incognito"
+      "incognito": "Incognito",
+      "transcription": "Transcription"
     },
     "general": {
       "language": "Interface language",
@@ -1040,7 +1044,7 @@
         "cli": "Command-line programs",
         "cliHint": "What a program installed on this computer prints, run by the assistant.",
         "document": "Documents",
-        "documentHint": "The text of a PDF, a scan or an image, read by the assistant."
+        "documentHint": "The text of a PDF, a scan, an image or a recording, read by the assistant."
       },
       "exceptions": "Tools that never taint",
       "exceptionsHint": "A tool name or a pattern, as in the permissions: notion.* covers every tool of the MCP server notion.",
@@ -1059,6 +1063,27 @@
       "historyHint": "The conversation is kept in memory only and lost when incognito ends.",
       "logs": "Logs",
       "logsHint": "Nothing is written to the application log."
+    },
+    "transcription": {
+      "description": "Kleia transcribes speech on this computer, with whisper.cpp: recordings you attach, dictation, and meetings the assistant transcribes. No audio is ever sent anywhere.",
+      "size": "Speech model",
+      "sizes": {
+        "base": "Base (fast)",
+        "small": "Small",
+        "medium": "Medium (accurate)"
+      },
+      "sizeHint": "A larger model is more accurate and slower, and takes more disk space.",
+      "language": "Language of the speech",
+      "languageHint": "A two-letter code (en, fr, de…). Leave it empty to detect the language of each recording.",
+      "save": "Save",
+      "model": "Model on this computer",
+      "installed": "The {{size}} model is on this computer.",
+      "missing": "The {{size}} model is not downloaded yet: {{bytes}} from {{source}}.",
+      "download": "Download",
+      "downloading": "Downloading the speech model",
+      "progress": "Downloading… {{percent}} %",
+      "cancel": "Cancel",
+      "languagePlaceholder": "en"
     }
   },
   "modules": {
@@ -1210,6 +1235,15 @@
         "ocr_language": "OCR language",
         "help": {
           "ocr_language": "tesseract's code of the language of your scans: eng, fra, deu… Several with +: fra+eng."
+        }
+      }
+    },
+    "transcribe": {
+      "name": "Meeting transcription",
+      "fields": {
+        "max_minutes": "Longest recording (minutes)",
+        "help": {
+          "max_minutes": "A longer file is refused before it is transcribed."
         }
       }
     }

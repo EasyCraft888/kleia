@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -280,7 +281,13 @@ func (t *Transcriber) Transcribe(ctx context.Context, req ports.TranscribeReques
 	if err != nil {
 		return ports.Transcript{}, err
 	}
-	if err := checkAudio(req.Data); err != nil {
+	head := req.Data
+	if req.Path != "" {
+		if head, err = readHead(req.Path); err != nil {
+			return ports.Transcript{}, err
+		}
+	}
+	if err := checkAudio(head); err != nil {
 		return ports.Transcript{}, err
 	}
 	spec, err := t.modelSpec()
@@ -303,9 +310,12 @@ func (t *Transcriber) Transcribe(ctx context.Context, req ports.TranscribeReques
 		return ports.Transcript{}, fmt.Errorf("%w: %w", ports.ErrTranscriberUnavailable, err)
 	}
 	defer func() { _ = os.RemoveAll(work) }()
-	in := filepath.Join(work, "input")
-	if err := os.WriteFile(in, req.Data, 0o600); err != nil {
-		return ports.Transcript{}, fmt.Errorf("%w: %w", ports.ErrTranscriberUnavailable, err)
+	in := req.Path
+	if in == "" {
+		in = filepath.Join(work, "input")
+		if err := os.WriteFile(in, req.Data, 0o600); err != nil {
+			return ports.Transcript{}, fmt.Errorf("%w: %w", ports.ErrTranscriberUnavailable, err)
+		}
 	}
 	report := monotonic(progress)
 	report(0)
@@ -370,6 +380,21 @@ func (t *Transcriber) language(req ports.TranscribeRequest) (string, error) {
 
 // checkAudio refuses bytes that are not audio or video, by their content
 // and never a name.
+// readHead reads the first bytes of a file, enough to tell its format.
+func readHead(path string) ([]byte, error) {
+	f, err := os.Open(path) //nolint:gosec // checked by the caller (fsguard)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ports.ErrAudioUnreadable, err)
+	}
+	defer func() { _ = f.Close() }()
+	head := make([]byte, sniffSize)
+	n, err := io.ReadFull(f, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%w: %w", ports.ErrAudioUnreadable, err)
+	}
+	return head[:n], nil
+}
+
 func checkAudio(data []byte) error {
 	_, kind, ok := attachment.Detect(data[:min(len(data), sniffSize)])
 	if !ok || (kind != ports.AttachmentAudio && kind != ports.AttachmentVideo) {

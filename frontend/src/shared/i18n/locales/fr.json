@@ -94,7 +94,8 @@
       "unknown_account": "Le module « {{module}} » n’a pas de compte « {{id}} ».",
       "unknown_account_kind": "Le type de compte « {{kind}} » n’existe pas.",
       "account_test_unsupported": "Les comptes du module « {{module}} » ne peuvent pas être testés.",
-      "sign_in_required": "Connectez le compte « {{id}} » avant de l’enregistrer."
+      "sign_in_required": "Connectez le compte « {{id}} » avant de l’enregistrer.",
+      "invalid_transcription": "Choisissez un des modèles de parole, et un code de langue à deux lettres ou rien."
     },
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides."
@@ -507,7 +508,9 @@
     "noArguments": "Aucun argument",
     "details": "Détails de {{name}}",
     "open": "Ouvrir",
-    "chain": "Appelé par {{chain}}"
+    "chain": "Appelé par {{chain}}",
+    "progress": "Avancement de {{name}}",
+    "percent": "{{percent}} %"
   },
   "models": {
     "selector": "Modèle : {{model}} ({{location}})",
@@ -661,7 +664,8 @@
       "mcp": "Serveurs MCP",
       "knowledge": "Recherche sémantique",
       "skills": "Skills",
-      "incognito": "Incognito"
+      "incognito": "Incognito",
+      "transcription": "Transcription"
     },
     "general": {
       "language": "Langue de l'interface",
@@ -1040,7 +1044,7 @@
         "cli": "Programmes en ligne de commande",
         "cliHint": "Ce qu’affiche un programme installé sur cet ordinateur, lancé par l’assistant.",
         "document": "Documents",
-        "documentHint": "Le texte d’un PDF, d’un scan ou d’une image, lu par l’assistant."
+        "documentHint": "Le texte d’un PDF, d’un scan, d’une image ou d’un enregistrement, lu par l’assistant."
       },
       "exceptions": "Outils qui ne contaminent jamais",
       "exceptionsHint": "Un nom d’outil ou un motif, comme dans les permissions : notion.* couvre tous les outils du serveur MCP notion.",
@@ -1059,6 +1063,27 @@
       "historyHint": "La conversation reste en mémoire seulement et est perdue quand l’incognito prend fin.",
       "logs": "Journaux",
       "logsHint": "Rien n’est écrit dans le journal de l’application."
+    },
+    "transcription": {
+      "description": "Kleia transcrit la parole sur cet ordinateur, avec whisper.cpp : les enregistrements que vous joignez, la dictée, et les réunions que l’assistant transcrit. Aucun son n’est jamais envoyé.",
+      "size": "Modèle de parole",
+      "sizes": {
+        "base": "Base (rapide)",
+        "small": "Petit",
+        "medium": "Moyen (précis)"
+      },
+      "sizeHint": "Un modèle plus grand est plus précis et plus lent, et prend plus de place sur le disque.",
+      "language": "Langue de la parole",
+      "languageHint": "Un code à deux lettres (fr, en, de…). Laissez vide pour détecter la langue de chaque enregistrement.",
+      "save": "Enregistrer",
+      "model": "Modèle sur cet ordinateur",
+      "installed": "Le modèle {{size}} est sur cet ordinateur.",
+      "missing": "Le modèle {{size}} n’est pas encore téléchargé : {{bytes}} depuis {{source}}.",
+      "download": "Télécharger",
+      "downloading": "Téléchargement du modèle de parole",
+      "progress": "Téléchargement… {{percent}} %",
+      "cancel": "Annuler",
+      "languagePlaceholder": "fr"
     }
   },
   "modules": {
@@ -1210,6 +1235,15 @@
         "ocr_language": "Langue de l’OCR",
         "help": {
           "ocr_language": "Le code tesseract de la langue de vos scans : eng, fra, deu… Plusieurs avec + : fra+eng."
+        }
+      }
+    },
+    "transcribe": {
+      "name": "Transcription de réunions",
+      "fields": {
+        "max_minutes": "Enregistrement le plus long (minutes)",
+        "help": {
+          "max_minutes": "Un fichier plus long est refusé avant d’être transcrit."
         }
       }
     }

@@ -419,9 +419,10 @@ transcription:
   model_size: small   # base, small (the default) or medium
 ```
 
-A larger model is more accurate and slower, and takes more disk space. The
+**Settings › Transcription** sets both, and downloads the model. A larger
+model is more accurate and slower, and takes more disk space. The
 speech model is downloaded only when you accept it, never on its own: the
-chip of the first recording you attach offers it (see
+settings, or the chip of the first recording you attach, offer it (see
 [Writing to the assistant](interface.md#writing-to-the-assistant)). A
 `language` that is not a two-letter ISO 639-1 code, or a `model_size` other
 than `base`, `small` or `medium`, is reported when Kleia reads the file.

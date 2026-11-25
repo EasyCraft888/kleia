@@ -449,10 +449,11 @@ transcription:
   model_size: small   # base, small (par défaut) ou medium
 ```
 
-Un modèle plus grand est plus précis et plus lent, et prend plus d'espace
+**Réglages › Transcription** règle les deux, et télécharge le modèle. Un
+modèle plus grand est plus précis et plus lent, et prend plus d'espace
 disque. Le modèle de parole n'est téléchargé que lorsque vous l'acceptez,
-jamais de lui-même : la pastille du premier enregistrement que vous joignez le
-propose (voir [Écrire à l'assistante](interface.md#ecrire-a-l-assistante)). Une
+jamais de lui-même : les réglages, ou la pastille du premier enregistrement
+que vous joignez, le proposent (voir [Écrire à l'assistante](interface.md#ecrire-a-l-assistante)). Une
 `language` qui n'est pas un code ISO 639-1 à deux lettres, ou une `model_size`
 autre que `base`, `small` ou `medium`, est signalée quand Kleia lit le
 fichier.

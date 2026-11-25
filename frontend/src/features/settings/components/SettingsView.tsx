@@ -1,20 +1,25 @@
 import {
+  AudioLines,
   Bell,
   Blocks,
   Bot,
   Brain,
   CircleDollarSign,
   EyeOff,
+  FileType,
   FolderLock,
+  GitBranch,
   Globe,
   Mail,
   Puzzle,
+  ScanText,
   Search,
   Server,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  SquareTerminal,
   Wand2,
   type LucideIcon,
 } from 'lucide-react'
@@ -43,6 +48,7 @@ import { NotificationsSection } from './NotificationsSection'
 import { PermissionsSection } from './PermissionsSection'
 import { PluginsSection } from './PluginsSection'
 import { ProvidersSection } from './ProvidersSection'
+import { TranscriptionSection } from './TranscriptionSection'
 
 export const SECTIONS = [
   'general',
@@ -53,6 +59,7 @@ export const SECTIONS = [
   'knowledge',
   'notifications',
   'incognito',
+  'transcription',
   'budget',
   'plugins',
   'mcp',
@@ -70,6 +77,7 @@ const SECTION_ICONS: Record<Section, LucideIcon> = {
   knowledge: Sparkles,
   notifications: Bell,
   incognito: EyeOff,
+  transcription: AudioLines,
   budget: CircleDollarSign,
   plugins: Puzzle,
   mcp: Server,
@@ -83,6 +91,11 @@ const MODULE_ICONS: Partial<Record<string, LucideIcon>> = {
   email: Mail,
   memory: Brain,
   knowledge: Search,
+  gh: GitBranch,
+  pandoc: FileType,
+  pdf: ScanText,
+  bash: SquareTerminal,
+  transcribe: AudioLines,
 }
 
 /** Same row style as the main sidebar's NavItem (app/shell, not importable here). */
@@ -188,6 +201,14 @@ export function SettingsView({
       case 'incognito':
         content = (
           <IncognitoSection incognito={settings.incognito} onSave={(v) => run(() => saveSettings.incognito(v))} />
+        )
+        break
+      case 'transcription':
+        content = (
+          <TranscriptionSection
+            transcription={settings.transcription}
+            onSave={(v) => run(() => saveSettings.transcription(v))}
+          />
         )
         break
       case 'budget':

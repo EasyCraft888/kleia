@@ -79,6 +79,18 @@ export function ToolCallBlock({ call, view }: ToolCallBlockProps) {
       <span className="flex-none [&_svg]:size-3.5">{ICONS[call.status]}</span>
       <span className="font-semibold">{name}</span>
       <span className="min-w-0 flex-1 truncate text-muted-foreground">{previewArgs(call.args)}</span>
+      {call.status === 'running' && call.progress !== undefined && (
+        <span
+          className="flex-none font-sans text-[12px] text-primary"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={call.progress}
+          aria-label={t('tool.progress', { name })}
+        >
+          {t('tool.percent', { percent: call.progress })}
+        </span>
+      )}
       <span className={cn('flex-none font-sans text-[12px]', accent && 'text-primary')}>
         {t(`tool.status.${call.status}`)}
       </span>
