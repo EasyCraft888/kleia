@@ -144,6 +144,7 @@ export default withMermaid(
               { text: '0054 – Bash tool sandbox', link: '/adr/0054-bash-tool-sandbox' },
               { text: '0055 – PDF text and OCR', link: '/adr/0055-pdf-text-and-ocr' },
               { text: '0056 – Meeting transcription tool', link: '/adr/0056-meeting-transcription-tool' },
+              { text: '0057 – Provider choice per capability', link: '/adr/0057-provider-choice-per-capability' },
             ],
           },
         ],

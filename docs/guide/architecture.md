@@ -195,6 +195,23 @@ conversation. The email HTML it shows is rendered sandboxed
 See [Agent loop](../design/specifications.md#agent-loop)
 and [ADR 0005 – Command model](../adr/0005-command-model.md).
 
+## Provider choice per capability
+
+[ADR 0057](../adr/0057-provider-choice-per-capability.md) decides the rule
+every capability besides the conversation model — `transcription`,
+`document_analysis`, `embedding`, `vector_store` — adopts as epic E38
+lands; today only the embedder can be remote, and the document routing
+table arrives with E38-4. Each capability has a built-in local default and
+may use a remote provider the user picks explicitly
+(`ports.CapabilityChoice`, an empty provider being the local one). A model
+provider is an entry of the settings' providers; a service that serves no
+model (Qdrant, docling-serve) is an endpoint in its capability's settings.
+Content sent to a host other than loopback, and not marked `trusted` by
+the user, asks a consent once, stored with the choice; a failing provider
+returns its error, never a silent fallback; incognito keeps the chosen
+providers but never writes to a remote store. With E38-4, documents
+will go through a routing table, an ordered list of modules per type.
+
 ## Files module
 
 `internal/modules/files` provides `files.search` (by name and/or content),

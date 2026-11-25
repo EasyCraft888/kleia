@@ -40,9 +40,9 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0034](0034-wasm-host-abi.md) | Wasm host ABI | Accepted |
 | [0035](0035-plugin-signature-envelope.md) | Plugin signature envelope | Accepted |
 | [0036](0036-incognito-mode.md) | Incognito mode: suspending the recording, never the checks | Accepted (amends 0005 in part) |
-| [0037](0037-local-transcription.md) | Local transcription: whisper.cpp and an LGPL ffmpeg, fetched at first use | Proposed |
+| [0037](0037-local-transcription.md) | Local transcription: whisper.cpp and an LGPL ffmpeg, fetched at first use | Proposed (amended in part by 0057) |
 | [0038](0038-audio-video-transcripts.md) | Audio and video attachments: the model reads a stored transcript | Proposed |
-| [0039](0039-dictation.md) | Dictation: captured by the webview, transcribed locally, nothing kept | Proposed |
+| [0039](0039-dictation.md) | Dictation: captured by the webview, transcribed locally, nothing kept | Proposed (amended in part by 0057) |
 | [0040](0040-user-guide-language-and-layout.md) | User guide: English source, French translation | Accepted (amends 0006 in part) |
 | [0041](0041-kleia-google-client.md) | Kleia's own Google OAuth client, linked in at build time | Accepted (amends 0027 in part; amended in part by 0042) |
 | [0042](0042-gmail-kleia-client-only.md) | Gmail signs in with Kleia's client only | Accepted (amends 0041 in part) |
@@ -60,5 +60,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0054](0054-bash-tool-sandbox.md) | Bash tool: sandboxing per OS | Accepted (amends 0025 in part) |
 | [0055](0055-pdf-text-and-ocr.md) | PDF text and OCR: pdftotext first, behind a port | Accepted |
 | [0056](0056-meeting-transcription-tool.md) | Meeting transcription as a tool, with its progress | Accepted (supplements 0037, 0038) |
+| [0057](0057-provider-choice-per-capability.md) | Provider choice per capability | Accepted (amends 0037 and 0039 in part) |
 
 To add a decision, copy an existing record with the next number.

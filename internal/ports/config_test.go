@@ -40,3 +40,23 @@ func TestCloneCopiesIncognito(t *testing.T) {
 		t.Errorf("original %+v clone %+v", orig.Incognito, c.Incognito)
 	}
 }
+
+// TestZeroCapabilityChoiceIsLocal: with no provider chosen, a capability
+// runs on the built-in local provider (ADR 0057).
+func TestZeroCapabilityChoiceIsLocal(t *testing.T) {
+	if !(ports.CapabilityChoice{}).Local() {
+		t.Fatal("the zero CapabilityChoice must be local")
+	}
+	if !(ports.CapabilityChoice{Model: "small"}).Local() {
+		t.Fatal("a model without a provider must be local")
+	}
+}
+
+// TestCapabilityChoiceWithProviderIsNotLocal: a chosen provider, even one
+// the user marked local, is not the built-in local provider.
+func TestCapabilityChoiceWithProviderIsNotLocal(t *testing.T) {
+	c := ports.CapabilityChoice{Provider: "openai", Model: "whisper-1"}
+	if c.Local() {
+		t.Fatal("a CapabilityChoice with a provider must not be local")
+	}
+}

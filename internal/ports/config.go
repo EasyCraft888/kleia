@@ -209,6 +209,23 @@ type ConfigChange struct {
 	Problems []string // the modified file is invalid: the change cannot be applied
 }
 
+// CapabilityChoice is the provider the user chose for a capability
+// (transcription, embedding, vector_store; ADR 0057). Provider is the id
+// of an entry of Settings.Providers for a model provider, or the endpoint
+// kind for a service ("qdrant"): a non-empty Provider is that configured
+// provider or endpoint, an empty Provider is the built-in local provider.
+// Model is the provider's model, "" for its default. Each capability's
+// settings embed it next to their own typed options; document_analysis
+// does not, its setting being a routing table of module ids.
+type CapabilityChoice struct {
+	Provider string
+	Model    string
+}
+
+// Local tells whether the built-in local provider is chosen. A provider of
+// the settings is not, even one with ProviderConfig.Local set.
+func (c CapabilityChoice) Local() bool { return c.Provider == "" }
+
 // KnowledgeSettings is the semantic search of the user (E16). Nothing is
 // indexed but the sources the user chose.
 type KnowledgeSettings struct {
