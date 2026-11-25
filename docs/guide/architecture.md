@@ -195,6 +195,30 @@ conversation. The email HTML it shows is rendered sandboxed
 See [Agent loop](../design/specifications.md#agent-loop)
 and [ADR 0005 – Command model](../adr/0005-command-model.md).
 
+## Provider choice per capability
+
+[ADR 0057](../adr/0057-provider-choice-per-capability.md) decides the rule
+the capabilities besides the conversation model — `transcription`,
+`document_analysis`, `embedding`, `vector_store` — adopt as epic E38
+lands. Kleia ships no runtime for the first three: the user picks a
+provider per capability (`ports.CapabilityChoice`), the Kleia toolkit
+being preselected by the setup wizard, and a capability with no provider
+answers `<capability>.not_configured`. The local SQLite index stays the
+default vector store. A model provider is an entry of the settings'
+providers; a service that serves no model (Qdrant, docling-serve) is an
+endpoint in its capability's settings; the toolkit uses the Kleia account.
+Content sent to a host other than loopback, and not marked `trusted`,
+asks a consent once, stored with the choice; a failing provider returns
+its error, never a silent fallback; incognito keeps the chosen providers
+but never writes to a remote store. Documents go through a routing table,
+an ordered list of modules per type (`pdf`, `image`, `office`, `other`);
+the embedded anydoc reader is the module `embedded` of the default table
+until it is removed, after which the table is empty until the wizard or
+the settings fill it. Today the embedder can already be remote, and the
+runtimes are still in the code: E38-16 removes the local whisper.cpp
+runtime, E38-17 the embedded llama-server and E38-18 anydoc, each after
+its replacement.
+
 ## Files module
 
 `internal/modules/files` provides `files.search` (by name and/or content),

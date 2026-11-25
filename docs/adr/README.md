@@ -19,7 +19,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0011](0011-structured-tool-results.md) | Structured tool results for views | Accepted |
 | [0012](0012-handler-raises-untrusted-mark.md) | A handler can raise the untrusted mark, never lower it | Accepted (supplements 0005) |
 | [0013](0013-mcp-client.md) | MCP client: the official Go SDK, and MCP tools are never trusted | Accepted (supplements 0004) |
-| [0014](0014-local-semantic-search.md) | Local semantic search: sqlite-vec, an Embedder port and an embedded llama-server | Accepted |
+| [0014](0014-local-semantic-search.md) | Local semantic search: sqlite-vec, an Embedder port and an embedded llama-server | Accepted (superseded in part by 0057) |
 | [0017](0017-skills.md) | Skills: Agent Skills folders, instructions only | Accepted |
 | [0018](0018-imap-library.md) | go-imap v2 for the IMAP adapter | Accepted (amended by 0024) |
 | [0019](0019-module-accounts.md) | Module accounts | Accepted |
@@ -40,9 +40,9 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0034](0034-wasm-host-abi.md) | Wasm host ABI | Accepted |
 | [0035](0035-plugin-signature-envelope.md) | Plugin signature envelope | Accepted |
 | [0036](0036-incognito-mode.md) | Incognito mode: suspending the recording, never the checks | Accepted (amends 0005 in part) |
-| [0037](0037-local-transcription.md) | Local transcription: whisper.cpp and an LGPL ffmpeg, fetched at first use | Proposed |
+| [0037](0037-local-transcription.md) | Local transcription: whisper.cpp and an LGPL ffmpeg, fetched at first use | Proposed (superseded in part by 0057) |
 | [0038](0038-audio-video-transcripts.md) | Audio and video attachments: the model reads a stored transcript | Proposed |
-| [0039](0039-dictation.md) | Dictation: captured by the webview, transcribed locally, nothing kept | Proposed |
+| [0039](0039-dictation.md) | Dictation: captured by the webview, transcribed locally, nothing kept | Proposed (superseded in part by 0057) |
 | [0040](0040-user-guide-language-and-layout.md) | User guide: English source, French translation | Accepted (amends 0006 in part) |
 | [0041](0041-kleia-google-client.md) | Kleia's own Google OAuth client, linked in at build time | Accepted (amends 0027 in part; amended in part by 0042) |
 | [0042](0042-gmail-kleia-client-only.md) | Gmail signs in with Kleia's client only | Accepted (amends 0041 in part) |
@@ -58,5 +58,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0052](0052-conversation-scratchpad.md) | Conversation scratchpad | Accepted |
 | [0053](0053-allowlisted-cli-runner.md) | Allowlisted CLI runner and profile format | Accepted (supplements 0003, 0005) |
 | [0054](0054-bash-tool-sandbox.md) | Bash tool: sandboxing per OS | Accepted (amends 0025 in part) |
+| [0057](0057-provider-choice-per-capability.md) | Provider choice per capability | Accepted (supersedes in part 0014, 0037, 0039) |
 
 To add a decision, copy an existing record with the next number.

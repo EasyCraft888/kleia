@@ -209,6 +209,27 @@ type ConfigChange struct {
 	Problems []string // the modified file is invalid: the change cannot be applied
 }
 
+// CapabilityChoice is the provider the user chose for a capability
+// (transcription, embedding, vector_store; ADR 0057). Provider is the id
+// of an entry of Settings.Providers, for a model provider or the Kleia
+// toolkit (the entry of kind "kleia"), or the endpoint kind for a service
+// that serves no model ("qdrant"). Model is the provider's model, "" for
+// its default. An empty Provider means no provider is chosen: the
+// capability is not configured and answers "<capability>.not_configured",
+// never a hidden default. The one exception is vector_store, whose empty
+// choice is the local SQLite index. Until a capability's embedded runtime
+// is removed, its empty choice still means that runtime (ADR 0057, the
+// transition). Each capability's settings embed it next to their own typed options;
+// document_analysis does not, its setting being a routing table of module
+// ids.
+type CapabilityChoice struct {
+	Provider string
+	Model    string
+}
+
+// Chosen tells whether a provider is chosen. A model alone is no choice.
+func (c CapabilityChoice) Chosen() bool { return c.Provider != "" }
+
 // KnowledgeSettings is the semantic search of the user (E16). Nothing is
 // indexed but the sources the user chose.
 type KnowledgeSettings struct {

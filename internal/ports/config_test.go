@@ -40,3 +40,27 @@ func TestCloneCopiesIncognito(t *testing.T) {
 		t.Errorf("original %+v clone %+v", orig.Incognito, c.Incognito)
 	}
 }
+
+// TestZeroCapabilityChoiceIsNotChosen: with no provider, the capability is
+// not configured; a model alone does not make a choice (ADR 0057).
+func TestZeroCapabilityChoiceIsNotChosen(t *testing.T) {
+	if (ports.CapabilityChoice{}).Chosen() {
+		t.Fatal("the zero CapabilityChoice must not be chosen")
+	}
+	if (ports.CapabilityChoice{Model: "whisper-1"}).Chosen() {
+		t.Fatal("a model without a provider must not be chosen")
+	}
+}
+
+// TestCapabilityChoiceWithProviderIsChosen: a provider, with or without a
+// model, is a choice.
+func TestCapabilityChoiceWithProviderIsChosen(t *testing.T) {
+	for _, c := range []ports.CapabilityChoice{
+		{Provider: "kleia"},
+		{Provider: "openai", Model: "whisper-1"},
+	} {
+		if !c.Chosen() {
+			t.Errorf("%+v must be chosen", c)
+		}
+	}
+}
