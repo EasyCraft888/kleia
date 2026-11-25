@@ -1,5 +1,5 @@
-// Package subagent holds the core tools of the sub-agents (ADR 0053, ADR
-// 0055): core.delegate starts a sub-agent in the background, an agent loop
+// Package subagent holds the core tools of the sub-agents (ADR 0057, ADR
+// 0059): core.delegate starts a sub-agent in the background, an agent loop
 // of its own that starts from the task alone, with a subset of the agent's
 // tools and a model among the offered ones, and returns at once;
 // core.subagent_wait reads the answers of the sub-agents once they ended;
@@ -17,7 +17,7 @@
 //
 // Each model call of the sub-agent is priced and recorded on the user's
 // conversation once it ended, whatever the outcome, and written back on its
-// delegate call before the conversation is saved (ADR 0054, ADR 0055).
+// delegate call before the conversation is saved (ADR 0058, ADR 0059).
 package subagent
 
 import (

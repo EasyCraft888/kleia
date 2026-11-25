@@ -50,7 +50,7 @@ func TestOldToolResultHasNoData(t *testing.T) {
 	}
 }
 
-// The model calls of a tool result (a sub-agent's, ADR 0054) are stored
+// The model calls of a tool result (a sub-agent's, ADR 0058) are stored
 // with it and read back as is.
 func TestToolResultUsageRoundTrip(t *testing.T) {
 	want := []ports.Part{ports.ToolResultPart{
@@ -73,7 +73,7 @@ func TestToolResultUsageRoundTrip(t *testing.T) {
 	}
 }
 
-// A tool result saved before ADR 0054, or of a tool that called no model,
+// A tool result saved before ADR 0058, or of a tool that called no model,
 // has no usage: none is stored, and it decodes without.
 func TestToolResultWithoutUsage(t *testing.T) {
 	raw, err := encodeParts([]ports.Part{ports.ToolResultPart{CallID: "call-1", Content: "text"}})

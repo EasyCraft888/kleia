@@ -1,4 +1,4 @@
-# 0053 – Sub-agents
+# 0057 – Sub-agents
 
 - Status: accepted
 - Date: 2026-11-25

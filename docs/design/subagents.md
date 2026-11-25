@@ -5,11 +5,11 @@ context, a subset of the agent's tools and a model of its choice. It works
 in the background while the agent goes on, and its final answer comes back
 through a wait. This is epic
 [E37](https://github.com/EasyCraft888/kleia/issues/396), which replaces
-E13-21. The decisions are [ADR 0053](../adr/0053-sub-agents.md), for the
-usage [ADR 0054](../adr/0054-tool-model-usage.md), for the background
-sub-agents [ADR 0055](../adr/0055-background-sub-agents.md), and for the
+E13-21. The decisions are [ADR 0057](../adr/0057-sub-agents.md), for the
+usage [ADR 0058](../adr/0058-tool-model-usage.md), for the background
+sub-agents [ADR 0059](../adr/0059-background-sub-agents.md), and for the
 running sub-agents in the interface
-[ADR 0056](../adr/0056-running-sub-agents-in-the-interface.md).
+[ADR 0060](../adr/0060-running-sub-agents-in-the-interface.md).
 
 ## Security
 
@@ -65,7 +65,7 @@ These rules win over every later section.
 
 ## E37-2: usage on the parent conversation (built)
 
-[ADR 0054](../adr/0054-tool-model-usage.md).
+[ADR 0058](../adr/0058-tool-model-usage.md).
 
 - After the sub-agent's loop returns, whatever the outcome, the tool prices
   each of its model calls on the sub-agent's model and records it on the
@@ -87,7 +87,7 @@ These rules win over every later section.
 
 ## E37-3: background sub-agents (built)
 
-[ADR 0055](../adr/0055-background-sub-agents.md). Supersedes, for the
+[ADR 0059](../adr/0059-background-sub-agents.md). Supersedes, for the
 delegation, the blocking call of E37-1 and the transport of E37-2.
 
 - `subagent.New(tools, models, usage, sink, maxParallel)` gives three
@@ -121,7 +121,7 @@ delegation, the blocking call of E37-1 and the transport of E37-2.
 
 ## E37-4: running sub-agents in the interface (built)
 
-[ADR 0056](../adr/0056-running-sub-agents-in-the-interface.md). There is no
+[ADR 0060](../adr/0060-running-sub-agents-in-the-interface.md). There is no
 separate list: the delegate block is where the user follows and cancels a
 sub-agent.
 

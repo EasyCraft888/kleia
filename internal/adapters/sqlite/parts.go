@@ -25,7 +25,7 @@ type storedPart struct {
 	Data      []byte          `json:"data,omitempty"`
 	Provider  string          `json:"provider,omitempty"`
 	Raw       json.RawMessage `json:"raw,omitempty"`
-	// Usage are the model calls of a tool result (ADR 0054); none in the
+	// Usage are the model calls of a tool result (ADR 0058); none in the
 	// rows saved before.
 	Usage []storedUsage `json:"usage,omitempty"`
 	Size  int64         `json:"size,omitempty"`

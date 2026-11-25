@@ -349,14 +349,14 @@ func run() error {
 		semantic.settingsSaved(s)
 	}
 	models := catalog.New(config.Current, secrets)
-	// Sub-agents (E37-1, ADR 0053): a core tool, always registered, whose
+	// Sub-agents (E37-1, ADR 0057): a core tool, always registered, whose
 	// sub-agent calls the tools of this same registry (read on each call)
 	// through the security core. Registered after the MCP servers started,
 	// it keeps its name all the same: the "core." prefix is already taken by
 	// core.ask_user, registered first, so no MCP server named "core" can
 	// claim it (mcpclient refuses a prefix a foreign tool uses). The
 	// sub-agent's calls are priced and recorded by the tracker (E37-2).
-	// Sub-agents work in the background (E37-3, ADR 0055): the wait and
+	// Sub-agents work in the background (E37-3, ADR 0059): the wait and
 	// stop tools share the delegate's running sub-agents, whose ends reach
 	// the interface; the number at once is read from the settings at each
 	// delegation.

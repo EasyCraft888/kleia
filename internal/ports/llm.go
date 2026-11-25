@@ -110,8 +110,8 @@ type ToolResultPart struct {
 	// sent to the model.
 	Data json.RawMessage
 	// Usage are the model calls the tool made, priced at the time of the
-	// exchange (ADR 0054; a sub-agent's are written back on its delegate
-	// call through ports.LateResult, ADR 0055); never sent to the model.
+	// exchange (ADR 0058; a sub-agent's are written back on its delegate
+	// call through ports.LateResult, ADR 0059); never sent to the model.
 	Usage []MessageUsage
 }
 

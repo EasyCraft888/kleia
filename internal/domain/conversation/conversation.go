@@ -65,7 +65,7 @@ func ToolMessage(results []ports.ToolResultPart) ports.Message {
 }
 
 // SetLateResult writes back, on the result of the tool call callID, what
-// the work it started in the background left once it ended (ADR 0055): its
+// the work it started in the background left once it ended (ADR 0059): its
 // model calls join the result's usage and its data replaces the result's.
 // It reports whether the result was found; the latest one counts.
 func SetLateResult(c *ports.Conversation, callID string, r ports.LateResult) bool {

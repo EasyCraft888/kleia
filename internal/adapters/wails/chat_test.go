@@ -41,7 +41,7 @@ func TestTranscript(t *testing.T) {
 }
 
 // The model calls of a delegation's sub-agent join the answer's usage, in
-// order, tagged with the delegate call (ADR 0054).
+// order, tagged with the delegate call (ADR 0058).
 func TestTranscriptCarriesToolUsage(t *testing.T) {
 	msgs := []ports.Message{
 		{Role: ports.RoleUser, Parts: []ports.Part{ports.TextPart{Text: "Compare"}}},

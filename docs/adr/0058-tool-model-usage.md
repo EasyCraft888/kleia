@@ -1,11 +1,11 @@
-# 0054 – Usage of a tool's model calls
+# 0058 – Usage of a tool's model calls
 
 - Status: accepted
 - Date: 2026-11-25
 
 ## Context
 
-A sub-agent ([ADR 0053](0053-sub-agents.md)) calls a model of its own, often
+A sub-agent ([ADR 0057](0057-sub-agents.md)) calls a model of its own, often
 another one than the conversation's. Its calls cost money. The user must
 see them where they see the cost of an answer: the usage line under it, the
 conversation's total in the header, the costs screen and the monthly budget.

@@ -8,7 +8,7 @@ import (
 )
 
 // turn is the scope of the user's message being answered (ports.TurnScope,
-// ADR 0055): the work a tool started in the background (a sub-agent)
+// ADR 0059): the work a tool started in the background (a sub-agent)
 // lives in it until the message ends. close cancels what still runs, waits
 // for it and returns what each piece of work left, by the tool call that
 // started it.

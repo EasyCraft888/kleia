@@ -332,7 +332,7 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 		}
 		preload = append(preload, ports.ToolCall{ID: "skill-" + msg.skill, Name: skill.LoadTool, Args: args})
 	}
-	// The message's scope (ADR 0055): a sub-agent started in it works until
+	// The message's scope (ADR 0059): a sub-agent started in it works until
 	// the message ends. Once the loop returned, what still works is stopped
 	// and waited for, and what each one left is written back on the call
 	// that started it, before the pricing and the save.

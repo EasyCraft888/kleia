@@ -42,7 +42,7 @@ type CallUsage struct {
 	Provider string `json:"provider,omitempty"`
 	Model    string `json:"model,omitempty"`
 	// CallID is the tool call that made the model call (a delegation's
-	// sub-agent, ADR 0054); empty for the assistant's own calls.
+	// sub-agent, ADR 0058); empty for the assistant's own calls.
 	CallID string `json:"callId,omitempty"`
 }
 

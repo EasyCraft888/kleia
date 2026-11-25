@@ -72,7 +72,7 @@ type Notice struct {
 }
 
 // SubAgentEnded signals the end of a sub-agent working in the background
-// (E37-3, ADR 0055), on the delegate call that started it: it may come
+// (E37-3, ADR 0059), on the delegate call that started it: it may come
 // after the call finished, and after the message's Finished when the end
 // of the message stopped it.
 type SubAgentEnded struct {
