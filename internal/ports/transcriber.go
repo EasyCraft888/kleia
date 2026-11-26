@@ -9,8 +9,10 @@ import (
 
 // Transcriber is the transcription port (E17-12): it turns an audio file, or
 // the audio track of a video, into text with timestamps, on the user's
-// machine (ADR 0037). A transcription is not a tool call: the application
-// runs it, never the agent.
+// machine (ADR 0037) or on a provider of the settings the user chose
+// (E38-2: an OpenAI-compatible /audio/transcriptions endpoint). A
+// transcription is not a tool call: the application runs it, never the
+// agent.
 type Transcriber interface {
 	// Transcribe decodes the bytes of req.Data and transcribes them. progress,
 	// if not nil, receives 0 to 100, never decreasing. Cancelling ctx stops
@@ -43,7 +45,9 @@ type TranscribeRequest struct {
 	// and, if there is none, detects it.
 	Language string
 	// MaxDuration is the longest audio transcribed; a longer one is
-	// ErrAudioTooLong, found before the speech model runs. Zero: no limit.
+	// ErrAudioTooLong, found before the speech model runs (a remote adapter
+	// that cannot decode the file locally finds it in the provider's
+	// answer, and drops the text). Zero: no limit.
 	MaxDuration time.Duration
 }
 
@@ -55,7 +59,8 @@ type Transcript struct {
 	Duration time.Duration
 	Segments []TranscriptSegment
 	// Decoder names what decoded the file to 16 kHz mono WAV
-	// ("ffmpeg-downloaded").
+	// ("ffmpeg-downloaded", "ffmpeg-system"); "" when the file was sent
+	// as it is to a provider.
 	Decoder string
 }
 
@@ -78,7 +83,11 @@ type TranscriptSegment struct {
 }
 
 // Failures of a transcription. Adapters wrap them; callers test them with
-// errors.Is. They carry codes, never text for the user.
+// errors.Is. They carry codes, never text for the user. A remote adapter
+// may wrap the sentinel in an errcode.Error of its own: a settings.* code
+// of its provider (settings.provider_unauthorized {id}…),
+// transcription.file_too_large {limit} or transcription.format_unsupported
+// {format}; callers pass such a code through unchanged.
 var (
 	// ErrTranscriberUnavailable: the runtime cannot run (no pinned runtime
 	// for this target, a download that failed, a runtime that does not match

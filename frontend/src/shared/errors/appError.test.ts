@@ -49,6 +49,19 @@ describe('errorMessage', () => {
     )
   })
 
+  it('tells a part the transcription provider refused from a file too large to send', () => {
+    expect(errorMessage(translator, { code: 'transcription.file_too_large', params: { limit: '25', source: 'provider' } })).toBe(
+      'Le fournisseur a refusé comme trop grande une partie de 25 Mio : baissez sa limite d’envoi.',
+    )
+    expect(errorMessage(translator, { code: 'transcription.file_too_large', params: { limit: '25' } })).toContain(
+      'dépasse les 25 Mio',
+    )
+    // A source without a variant (a newer backend) reads the plain message.
+    expect(errorMessage(translator, { code: 'transcription.file_too_large', params: { limit: '25', source: 'proxy' } })).toContain(
+      'dépasse les 25 Mio',
+    )
+  })
+
   it('says a limit of one minute in the singular', () => {
     expect(errorMessage(translator, { code: 'dictation.too_long', params: { limit: '1' } })).toBe(
       'La dictée dure plus que la limite de 1 minute par enregistrement.',

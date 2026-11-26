@@ -85,6 +85,7 @@
       "provider_unreachable": "The server did not answer: check that it is running and its address.",
       "provider_unauthorized": "The provider refused the API key.",
       "provider_key_missing": "Save an API key to list the models.",
+      "provider_unsupported": "The provider “{{id}}” doesn’t offer this service: it takes an OpenAI-compatible provider whose address serves it.",
       "keychain_unavailable": "The system keychain refused the key.",
       "invalid_config": "The configuration is invalid: check the highlighted fields.",
       "unknown_module": "The module “{{id}}” does not exist.",
@@ -240,7 +241,10 @@
       "unavailable": "Local transcription isn’t available on this computer.",
       "language_unsupported": "The speech model doesn’t know the language “{{language}}” of the settings.",
       "language_unsupported§unknown": "The speech model doesn’t know the language of this recording.",
-      "model_missing": "The speech model “{{modelSize}}” isn’t on this computer: {{size}} to download from {{source}}."
+      "model_missing": "The speech model “{{modelSize}}” isn’t on this computer: {{size}} to download from {{source}}.",
+      "file_too_large": "The recording is larger than the {{limit}} MiB the transcription provider takes. Install ffmpeg on this computer to send it in parts.",
+      "file_too_large§provider": "The provider refused a part of {{limit}} MiB as too large: lower its upload limit.",
+      "format_unsupported": "The transcription provider doesn’t take “{{format}}” recordings. Install ffmpeg on this computer to convert it."
     },
     "dictation": {
       "unreadable": "The recording can’t be read: nothing was recorded, or its sound is damaged.",

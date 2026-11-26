@@ -1,0 +1,3 @@
+HTTP 200 application/json
+
+{"task": "transcribe", "language": "english", "duration": 6.0, "text": "Hello everyone Let us begin", "segments": [{"id": 0, "seek": 0, "start": 0.0, "end": 2.5, "text": " Hello everyone", "tokens": [50364, 2425, 1518, 13], "temperature": 0.0, "avg_logprob": -0.21, "compression_ratio": 0.93, "no_speech_prob": 0.012}, {"id": 1, "seek": 0, "start": 2.5, "end": 6.0, "text": " Let us begin", "tokens": [50365, 2425, 1518, 13], "temperature": 0.0, "avg_logprob": -0.21, "compression_ratio": 0.93, "no_speech_prob": 0.012}], "usage": {"type": "duration", "seconds": 6}}

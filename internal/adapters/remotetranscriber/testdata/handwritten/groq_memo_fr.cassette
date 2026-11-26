@@ -1,0 +1,3 @@
+HTTP 200 application/json
+
+{"task": "transcribe", "language": "French", "duration": 6.2, "text": "Bonjour à tous. Commençons.", "segments": [{"id": 0, "seek": 0, "start": 0.0, "end": 3.1, "text": " Bonjour à tous.", "tokens": [50364, 2425, 1518, 13], "temperature": 0.0, "avg_logprob": -0.21, "compression_ratio": 0.93, "no_speech_prob": 0.012}, {"id": 1, "seek": 0, "start": 3.1, "end": 6.2, "text": " Commençons.", "tokens": [50365, 2425, 1518, 13], "temperature": 0.0, "avg_logprob": -0.21, "compression_ratio": 0.93, "no_speech_prob": 0.012}], "x_groq": {"id": "req_handwritten0000000000000"}}

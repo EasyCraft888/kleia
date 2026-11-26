@@ -96,7 +96,13 @@ export function errorMessage(translator: Translator, error: AppError): string {
     const params = withCount(error.code, error.params, localizedParams(translator, error.code, error.params))
     const missing = UNKNOWN_CONTEXT[error.code]
     // The message without the parameter, when the backend could not give it.
-    return translator.t(key, missing !== undefined && error.params[missing] === undefined ? { ...params, context: 'unknown' } : params)
+    if (missing !== undefined && error.params[missing] === undefined) {
+      return translator.t(key, { ...params, context: 'unknown' })
+    }
+    // The variant a parameter names (errors.<code>§<value>), when it has one.
+    const named = CONTEXT_PARAMS[error.code]
+    const context = named === undefined ? undefined : error.params[named]
+    return translator.t(key, context !== undefined && translator.exists(`${key}§${context}`) ? { ...params, context } : params)
   }
   logger.error(`errors: no translation for the code "${error.code}"`, error.params)
   return translator.t('errors.unknown', { code: error.code })
@@ -127,6 +133,16 @@ const PARAM_FORMATS: Readonly<Record<string, Readonly<Record<string, ParamFormat
  */
 const UNKNOWN_CONTEXT: Readonly<Record<string, string>> = {
   'transcription.language_unsupported': 'language',
+}
+
+/**
+ * The codes whose message has variants named by a parameter: its value is
+ * the context of the message (`errors.<code>§<value>`, E38-2: a
+ * `transcription.file_too_large` with `source: provider` is a part the
+ * provider refused).
+ */
+const CONTEXT_PARAMS: Readonly<Record<string, string>> = {
+  'transcription.file_too_large': 'source',
 }
 
 /**

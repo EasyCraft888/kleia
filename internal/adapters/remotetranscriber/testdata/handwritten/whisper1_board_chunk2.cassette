@@ -1,0 +1,3 @@
+HTTP 200 application/json
+
+{"task": "transcribe", "language": "english", "duration": 600.0, "text": "The first item is the rent.", "segments": [{"id": 0, "seek": 0, "start": 0.0, "end": 5.5, "text": " The first item is the rent.", "tokens": [50364, 2425, 1518, 13], "temperature": 0.0, "avg_logprob": -0.21, "compression_ratio": 0.93, "no_speech_prob": 0.012}], "usage": {"type": "duration", "seconds": 600}}

@@ -65,6 +65,17 @@ func TestTranscriptionFailuresAreCoded(t *testing.T) {
 		{ports.ErrAudioTooLong, errcode.AttachmentTooLong, map[string]string{"name": "memo.mp3", "limit": "15"}},
 		{ports.ErrLanguageUnsupported, errcode.TranscriptionLanguageUnsupported, map[string]string{"language": "xx"}},
 		{missing, errcode.TranscriptionModelMissing, map[string]string{"modelSize": "small", "size": "488636416", "source": "https://x/ggml-small.bin"}},
+		// A remote transcriber's own codes pass through unchanged.
+		{errcode.Wrap(errcode.SettingsProviderUnauthorized, ports.ErrTranscriberUnavailable, "id", "openai"),
+			errcode.SettingsProviderUnauthorized, map[string]string{"id": "openai"}},
+		{errcode.Wrap(errcode.SettingsProviderUnsupported, ports.ErrTranscriberUnavailable, "id", "openai", "capability", "transcription"),
+			errcode.SettingsProviderUnsupported, map[string]string{"id": "openai", "capability": "transcription"}},
+		{errcode.Wrap(errcode.TranscriptionFileTooLarge, ports.ErrTranscriberUnavailable, "limit", "25"),
+			errcode.TranscriptionFileTooLarge, map[string]string{"limit": "25"}},
+		{errcode.Wrap(errcode.TranscriptionFormatUnsupported, ports.ErrTranscriberUnavailable, "format", "mov"),
+			errcode.TranscriptionFormatUnsupported, map[string]string{"format": "mov"}},
+		// Another coded failure is still the transcription's.
+		{errcode.Wrap(errcode.ToolFailed, ports.ErrTranscriberUnavailable), errcode.TranscriptionUnavailable, nil},
 	} {
 		fake := &transcribertest.Fake{}
 		fake.Fail(c.err)

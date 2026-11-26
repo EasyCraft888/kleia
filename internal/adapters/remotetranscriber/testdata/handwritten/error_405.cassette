@@ -1,0 +1,3 @@
+HTTP 405 application/json
+
+{"detail": "Method Not Allowed"}

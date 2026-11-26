@@ -1,0 +1,3 @@
+HTTP 429 application/json
+
+{"error": {"message": "Rate limit reached for whisper-1 in organization org-handwritten on requests per min (RPM): Limit 50, Used 50, Requested 1.", "type": "requests", "param": null, "code": "rate_limit_exceeded"}}

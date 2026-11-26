@@ -93,3 +93,18 @@ func translated(tree map[string]any, key string) bool {
 	s, ok := node.(string)
 	return ok && s != ""
 }
+
+func TestPassesThroughTranscription(t *testing.T) {
+	for code, want := range map[errcode.Code]bool{
+		errcode.SettingsProviderUnauthorized:   true,
+		errcode.SettingsProviderUnsupported:    true,
+		errcode.TranscriptionFileTooLarge:      true,
+		errcode.TranscriptionFormatUnsupported: true,
+		errcode.TranscriptionUnavailable:       false,
+		errcode.ToolFailed:                     false,
+	} {
+		if got := errcode.PassesThroughTranscription(code); got != want {
+			t.Errorf("%s: %v", code, got)
+		}
+	}
+}

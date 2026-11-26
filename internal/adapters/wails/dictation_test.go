@@ -36,6 +36,22 @@ func TestDictationEdges(t *testing.T) {
 	if c, ok := errcode.As(err); !ok || c.Code != errcode.TranscriptionLanguageUnsupported || len(c.Params) != 0 {
 		t.Errorf("detected language: %v", err)
 	}
+	// A remote transcriber's own codes pass through unchanged.
+	for _, kept := range []*errcode.Error{
+		errcode.Wrap(errcode.SettingsProviderUnauthorized, ports.ErrTranscriberUnavailable, "id", "openai"),
+		errcode.Wrap(errcode.TranscriptionFileTooLarge, ports.ErrTranscriberUnavailable, "limit", "25"),
+		errcode.Wrap(errcode.TranscriptionFormatUnsupported, ports.ErrTranscriberUnavailable, "format", "mov"),
+	} {
+		fake.Fail(fmt.Errorf("remote: %w", kept))
+		_, err = svc.Transcribe(ctx, []byte("sound"))
+		if c, ok := errcode.As(err); !ok || c.Code != kept.Code || fmt.Sprint(c.Params) != fmt.Sprint(kept.Params) {
+			t.Errorf("%s: %v", kept.Code, err)
+		}
+	}
+	fake.Fail(errcode.Wrap(errcode.ToolFailed, ports.ErrTranscriberUnavailable))
+	if _, err := svc.Transcribe(ctx, []byte("sound")); !hasCode(err, errcode.TranscriptionUnavailable) {
+		t.Errorf("another code: %v", err)
+	}
 	fake.Fail(errors.New("whisper crashed"))
 	if _, err := svc.Transcribe(ctx, []byte("sound")); !hasCode(err, errcode.TranscriptionUnavailable) {
 		t.Errorf("any failure: %v", err)

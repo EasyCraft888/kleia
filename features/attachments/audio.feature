@@ -112,6 +112,11 @@ Feature: Audio and video attachments
       | the transcription language is "xx", which the speech model does not support                                                  | transcription.language_unsupported | language=xx                                                                                                  |
       | the speech model is missing: "small", of 488636416 bytes, from "https://huggingface.co/ggerganov/whisper.cpp/ggml-small.bin" | transcription.model_missing        | modelSize=small; size=488636416; source=https://huggingface.co/ggerganov/whisper.cpp/ggml-small.bin         |
 
+    @E38-2
+    Examples: a remote transcription provider keeps the settings code of the provider
+      | situation                                               | code                           | parameters |
+      | the transcription provider "openai" refuses its API key | settings.provider_unauthorized | id=openai  |
+
   Scenario: a transcription can be cancelled, and nothing is kept of it
     Given the transcriber takes a long time
     And the user registered "memo.mp3" holding an MP3 recording

@@ -85,6 +85,7 @@
       "provider_unreachable": "Le serveur n'a pas répondu : vérifiez qu'il tourne et son adresse.",
       "provider_unauthorized": "Le fournisseur a refusé la clé d'API.",
       "provider_key_missing": "Enregistrez une clé d'API pour lister les modèles.",
+      "provider_unsupported": "Le fournisseur « {{id}} » ne propose pas ce service : il faut un fournisseur compatible OpenAI dont l’adresse le sert.",
       "keychain_unavailable": "Le trousseau du système a refusé la clé.",
       "invalid_config": "La configuration est invalide : vérifiez les champs signalés.",
       "unknown_module": "Le module « {{id}} » n'existe pas.",
@@ -240,7 +241,10 @@
       "unavailable": "La transcription locale n’est pas disponible sur cet ordinateur.",
       "language_unsupported": "Le modèle vocal ne connaît pas la langue « {{language}} » des réglages.",
       "language_unsupported§unknown": "Le modèle vocal ne connaît pas la langue de cet enregistrement.",
-      "model_missing": "Le modèle vocal « {{modelSize}} » n’est pas sur cet ordinateur : {{size}} à télécharger depuis {{source}}."
+      "model_missing": "Le modèle vocal « {{modelSize}} » n’est pas sur cet ordinateur : {{size}} à télécharger depuis {{source}}.",
+      "file_too_large": "L’enregistrement dépasse les {{limit}} Mio que prend le fournisseur de transcription. Installez ffmpeg sur cet ordinateur pour l’envoyer en plusieurs parties.",
+      "file_too_large§provider": "Le fournisseur a refusé comme trop grande une partie de {{limit}} Mio : baissez sa limite d’envoi.",
+      "format_unsupported": "Le fournisseur de transcription ne prend pas les enregistrements « {{format}} ». Installez ffmpeg sur cet ordinateur pour le convertir."
     },
     "dictation": {
       "unreadable": "L’enregistrement est illisible : rien n’a été enregistré, ou son son est endommagé.",

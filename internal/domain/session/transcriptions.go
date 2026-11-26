@@ -24,7 +24,9 @@ import (
 // the Transcriber are coded: transcription.unavailable,
 // attachment.audio_unreadable {name}, attachment.too_long {name, limit in
 // minutes}, transcription.language_unsupported {language},
-// transcription.model_missing {modelSize, size, source}.
+// transcription.model_missing {modelSize, size, source}. A remote
+// transcriber's own code (settings.* of its provider,
+// transcription.file_too_large, transcription.format_unsupported) is kept.
 func (m *Manager) Transcribe(ctx context.Context, ref ports.AttachmentRef, language string, progress func(percent int)) (ports.AttachmentPart, error) {
 	sums, err := m.summaries()
 	if err != nil {
@@ -71,6 +73,9 @@ func transcriptionFailure(err error, name, language string, limit time.Duration)
 	var missing *ports.ModelMissingError
 	var coded *errcode.Error
 	switch {
+	case errors.As(err, &coded) && errcode.PassesThroughTranscription(coded.Code):
+		// A remote transcriber's own code, kept as it is.
+		return fmt.Errorf("session: %w", err)
 	case errors.As(err, &missing):
 		coded = errcode.Wrap(errcode.TranscriptionModelMissing, err,
 			"modelSize", missing.ModelSize, "size", strconv.FormatInt(missing.Size, 10), "source", missing.Source)

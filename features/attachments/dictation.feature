@@ -51,6 +51,11 @@ Feature: Dictation
       | the transcription language is "xx", which the speech model does not support                                                  | transcription.language_unsupported | language=xx                                                                                          | 1     |
       | the speech model is missing: "small", of 488636416 bytes, from "https://huggingface.co/ggerganov/whisper.cpp/ggml-small.bin" | transcription.model_missing        | modelSize=small; size=488636416; source=https://huggingface.co/ggerganov/whisper.cpp/ggml-small.bin | 1     |
 
+    @E38-2
+    Examples: a remote transcription provider keeps the settings code of the provider
+      | situation                                               | code                           | parameters | asked |
+      | the transcription provider "openai" refuses its API key | settings.provider_unauthorized | id=openai  | 1     |
+
   Scenario: a dictation is cancelled with its call, and nothing is kept of it
     Given the user recorded a WebM recording
     And the transcriber takes a long time

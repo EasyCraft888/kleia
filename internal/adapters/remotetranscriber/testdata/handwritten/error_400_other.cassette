@@ -1,0 +1,3 @@
+HTTP 400 application/json
+
+{"error": {"message": "Audio file might be corrupted or unsupported", "type": "invalid_request_error", "param": "file", "code": "invalid_value"}}

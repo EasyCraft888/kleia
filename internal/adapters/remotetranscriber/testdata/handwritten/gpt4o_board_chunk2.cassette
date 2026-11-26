@@ -1,0 +1,3 @@
+HTTP 200 application/json
+
+{"text": "The first item is the rent.", "usage": {"type": "tokens", "input_tokens": 4800, "input_token_details": {"text_tokens": 0, "audio_tokens": 4800}, "output_tokens": 8, "total_tokens": 4808}}

@@ -311,6 +311,12 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		a.fake.Fail(err)
 		a.fake.Unavailable(err)
 	})
+	step(sc, `^the transcription provider "([^"]+)" refuses its API key$`, func(id string) {
+		// What the remote transcriber (E38-2) fails with on a 401: the
+		// settings code of the provider, over the port's sentinel.
+		a.fake.Fail(errcode.Wrap(errcode.SettingsProviderUnauthorized,
+			fmt.Errorf("status 401: %w", ports.ErrTranscriberUnavailable), "id", id))
+	})
 	step(sc, `^the transcriber cannot read the audio of the file$`, func() {
 		a.fake.Fail(fmt.Errorf("decoder exited 1: %w", ports.ErrAudioUnreadable))
 	})

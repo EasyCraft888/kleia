@@ -1,11 +1,16 @@
 package ports
 
 // Capability is a capability of Kleia the user picks a provider or modules
-// for (ADR 0057), as the application log and the error codes name it.
+// for (ADR 0057), as the application log and the error codes name it: a
+// provider that cannot serve it is refused with the code
+// settings.provider_unsupported {id, capability}.
 type Capability string
 
 // The capabilities.
 const (
+	// CapabilityTranscription: turning a recording into text
+	// (Transcriber).
+	CapabilityTranscription Capability = "transcription"
 	// CapabilityEmbedding is the embedding of the semantic search.
 	CapabilityEmbedding Capability = "embedding"
 	// CapabilityDocumentAnalysis is the text of documents: the router of

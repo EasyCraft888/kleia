@@ -68,9 +68,14 @@ func tooLong(limit time.Duration, err error) *errcode.Error {
 // dictationFailure codes a failure of the Transcriber.
 func dictationFailure(ctx context.Context, err error, language string, limit time.Duration) *errcode.Error {
 	var missing *ports.ModelMissingError
+	kept, coded := errcode.As(err)
 	switch {
 	case ctx.Err() != nil:
 		return errcode.Wrap(errcode.Cancelled, fmt.Errorf("dictation: %w", ctx.Err()))
+	case coded && errcode.PassesThroughTranscription(kept.Code):
+		// A remote transcriber's own code: the settings code of its
+		// provider, or the limit or format the provider refused.
+		return kept
 	case errors.As(err, &missing):
 		return errcode.Wrap(errcode.TranscriptionModelMissing, err,
 			"modelSize", missing.ModelSize, "size", strconv.FormatInt(missing.Size, 10), "source", missing.Source)

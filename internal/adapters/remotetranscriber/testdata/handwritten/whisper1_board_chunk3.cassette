@@ -1,0 +1,3 @@
+HTTP 200 application/json
+
+{"task": "transcribe", "language": "english", "duration": 300.0, "text": "Thank you, see you next week.", "segments": [{"id": 0, "seek": 0, "start": 1.5, "end": 6.0, "text": " Thank you, see you next week.", "tokens": [50364, 2425, 1518, 13], "temperature": 0.0, "avg_logprob": -0.21, "compression_ratio": 0.93, "no_speech_prob": 0.012}], "usage": {"type": "duration", "seconds": 300}}

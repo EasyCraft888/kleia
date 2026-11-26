@@ -911,6 +911,37 @@ drops the segments that only name what is not speech (`[BLANK_AUDIO]`,
 `[MUSIC]`, `(silence)`: one short bracketed annotation of letters).
 `ChatService.AttachmentLimits()` gives the composer `maxAudioSeconds`.
 
+`internal/adapters/remotetranscriber` (E38-2) is a second
+`ports.Transcriber`, on a provider of the settings of kind `openai`
+(`New(Options{Provider, Model, MaxUploadBytes, Secrets, HTTP, Locator,
+Runner})`; another kind, or no address, is `settings.provider_unsupported`
+{`id`, `capability`}). It posts a multipart form to
+`<BaseURL>/audio/transcriptions`, no retry. A recording whose sniffed format
+the endpoint takes (flac, m4a, mp3, mp4, mpeg, mpga, ogg, wav, webm) and no
+larger than `MaxUploadBytes` (25 MiB by default) is sent as it is; any other
+needs a system ffmpeg (`ports.BinaryLocator`, run by `ports.ProcessRunner`
+with a fixed argv, no shell, capped by `-t` at `MaxDuration` + 1 s), which
+decodes the sound alone to 16 kHz mono WAV, cut in Go into chunks of
+min(10 min, (`MaxUploadBytes` − 64 KiB) / 32 000 B/s) sent one after
+another, their times moved by the chunk's offset. Without it, such a
+recording is `transcription.format_unsupported` {`format`} or
+`transcription.file_too_large` {`limit`, MiB} before anything is sent. It
+asks for `verbose_json` (the language name normalised to its ISO 639-1
+code); a 400 on `response_format` on the first request switches the call to
+`json`, one segment per upload timed by it. Provider failures keep a port
+sentinel under a code: 401/403 `settings.provider_unauthorized`, 404/405
+`settings.provider_unsupported` (a `model_not_found` is unavailable), 413
+`transcription.file_too_large` with `source` `provider` (the message of the
+`§provider` context, `CONTEXT_PARAMS` in `shared/errors/appError.ts`), a
+missing key
+`settings.provider_key_missing`, no answer `settings.provider_unreachable`;
+each failed call logs one `transcription: remote provider failed` line
+(provider, status, error; never the sound, the text or the key), as does a
+recording dropped after its upload because the provider measured it over
+`MaxDuration`; a cancel none. An empty decode is unreadable. The session and the dictation pass a `settings.*`,
+`transcription.file_too_large` or `transcription.format_unsupported` code
+through unchanged (`errcode.PassesThroughTranscription`).
+
 `features/chat/model/useDictation.ts` is the state machine: `idle` →
 `starting` (`SpeechModelService.Missing()`, then the microphone) →
 `recording` (elapsed time) → `transcribing` → `idle`, or `modelMissing` (the

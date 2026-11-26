@@ -58,6 +58,10 @@ const (
 	// SettingsProviderKeyMissing: the provider {id} needs an API key before
 	// its models can be listed.
 	SettingsProviderKeyMissing Code = "settings.provider_key_missing"
+	// SettingsProviderUnsupported: the provider {id} cannot serve the
+	// capability {capability} (not an OpenAI-compatible provider, no
+	// address, or a server without the endpoint).
+	SettingsProviderUnsupported Code = "settings.provider_unsupported"
 	// SettingsUnknownModule: the module {id} does not exist.
 	SettingsUnknownModule Code = "settings.unknown_module"
 	// SettingsKeychainUnavailable: the system keychain refused the secret.
@@ -337,6 +341,15 @@ const (
 	// machine; downloading it takes {size} bytes from {source}, only once
 	// the user asks for it.
 	TranscriptionModelMissing Code = "transcription.model_missing"
+	// TranscriptionFileTooLarge: the recording is larger than the upload
+	// limit of {limit} MiB of the transcription provider, and no system
+	// ffmpeg can cut it; with {source} "provider", the provider refused a
+	// part of {limit} MiB as too large (its own limit is lower).
+	TranscriptionFileTooLarge Code = "transcription.file_too_large"
+	// TranscriptionFormatUnsupported: the transcription provider does not
+	// take recordings of the format {format}, and no system ffmpeg can
+	// convert it.
+	TranscriptionFormatUnsupported Code = "transcription.format_unsupported"
 	// DictationUnreadable: the recording of a dictation is empty or its
 	// sound cannot be decoded (E17-14).
 	DictationUnreadable Code = "dictation.unreadable"
@@ -455,7 +468,7 @@ func Catalogue() []Code {
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
-		SettingsProviderUnreachable, SettingsProviderUnauthorized, SettingsProviderKeyMissing,
+		SettingsProviderUnreachable, SettingsProviderUnauthorized, SettingsProviderKeyMissing, SettingsProviderUnsupported,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		SettingsAccountIDInvalid, SettingsAccountIDTooLong, SettingsAccountExists, SettingsUnknownAccount,
 		SettingsUnknownAccountKind, SettingsAccountTestUnsupported, SettingsSignInRequired,
@@ -476,6 +489,7 @@ func Catalogue() []Code {
 		AttachmentPDFAsText, AttachmentDocumentsOmitted, AttachmentLegacyOffice, AttachmentOfficeUnreadable,
 		AttachmentOfficeOmitted, AttachmentTranscriptMissing, AttachmentAudioUnreadable, AttachmentTooLong,
 		TranscriptionUnavailable, TranscriptionLanguageUnsupported, TranscriptionModelMissing,
+		TranscriptionFileTooLarge, TranscriptionFormatUnsupported,
 		DictationUnreadable, DictationTooLong,
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
 		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
@@ -495,6 +509,14 @@ func Catalogue() []Code {
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes
+}
+
+// PassesThroughTranscription tells a code a remote transcriber gives its
+// failures that the callers of ports.Transcriber keep as it is: a settings
+// code of its provider, or the limit or format the provider refused.
+func PassesThroughTranscription(code Code) bool {
+	return strings.HasPrefix(string(code), "settings.") ||
+		code == TranscriptionFileTooLarge || code == TranscriptionFormatUnsupported
 }
 
 // Error is an error with a code and its parameters. Error() returns the code

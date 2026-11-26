@@ -1,0 +1,3 @@
+HTTP 413 application/json
+
+{"error": {"message": "Maximum content size limit (26214400) exceeded (26842112 bytes read)", "type": "server_error", "param": null, "code": null}}
