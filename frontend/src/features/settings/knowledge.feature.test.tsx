@@ -616,12 +616,13 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     And('the scope "Work" lists the source "/Users/me/Projects"', () => {
       expect(within(scopeArticle('Work')).getByText('/Users/me/Projects')).toBeVisible()
     })
-    And('only files, folders and the notes are offered as sources', () => {
+    And('only files, folders, the notes and the conversations are offered as sources', () => {
       for (const name of ['Default', 'Work']) {
         const scope = within(scopeArticle(name))
         expect(scope.getAllByRole('button', { name: /^Add/ }).map((b) => b.textContent)).toEqual([
           'Add files or folders',
           'Add the notes',
+          'Add the conversations',
         ])
       }
       expect(screen.queryByText(/email/i)).toBeNull()
@@ -883,4 +884,106 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
       listed('report.pdf')
     })
   })
+
+  // E25-4: the past conversations as a source of a scope.
+  const conversationsDialog = () => screen.getByRole('dialog', { name: 'Add your conversations?' })
+  const clickAddConversations = async (name: string) => {
+    await userEvent.click(within(scopeArticle(name)).getByRole('button', { name: 'Add the conversations' }))
+  }
+  const conversationsAdded = async (scope: string) => {
+    await waitFor(() => {
+      expect(calls('addKind')).toEqual([[scope, 'conversation']])
+    })
+  }
+
+  Scenario(
+    'the conversations are added to a scope at once, with no reference and no rule',
+    ({ Given, And, When, Then }) => {
+      Given('the embedder is "lmstudio" / "nomic-embed-text" / 768', localEmbedder)
+      And('the scope "Work" holds the conversations', () => {
+        backend.state.scopes = [
+          {
+            id: 'work',
+            name: 'Work',
+            default: false,
+            sources: [{ path: '', kind: 'conversation', files: 4, chunks: 12 }],
+          },
+        ]
+      })
+      When('I open the section "Semantic search"', openSection)
+      And('I click "Add the conversations" in the scope "Default"', async () => {
+        await clickAddConversations('Default')
+      })
+      Then('the conversations are added to the scope "Default", without a picker nor a confirmation', async () => {
+        await conversationsAdded('default')
+        expect(calls('choose')).toEqual([])
+        expect(calls('add')).toEqual([])
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
+      And('the scope "Work" lists the source "Conversations", with no folder to exclude', () => {
+        const work = within(scopeArticle('Work'))
+        expect(work.getByText('Conversations')).toBeVisible()
+        expect(work.queryByRole('button', { name: /^Exclude a folder from/ })).toBeNull()
+      })
+      And('the scope "Work" does not offer "Add the conversations" again', () => {
+        expect(within(scopeArticle('Work')).queryByRole('button', { name: 'Add the conversations' })).toBeNull()
+      })
+    },
+  )
+
+  Scenario(
+    'adding the conversations while the embedder is remote asks for a confirmation first',
+    ({ Given, When, And, Then }) => {
+      Given('the embedder is "openai" / "text-embedding-3-small" / 1536', () => {
+        backend.state.embedder = { provider: 'openai', model: 'text-embedding-3-small', dimensions: 1536 }
+      })
+      When('I open the section "Semantic search"', openSection)
+      And('I click "Add the conversations" in the scope "Default"', async () => {
+        await clickAddConversations('Default')
+      })
+      Then('the dialog "Add your conversations?" says "Your conversations leave for openai."', async () => {
+        expect(await screen.findByRole('dialog', { name: 'Add your conversations?' })).toBeVisible()
+        expect(within(conversationsDialog()).getByText('Your conversations leave for openai.')).toBeVisible()
+      })
+      And('the conversations are not added yet', () => {
+        expect(calls('addKind')).toEqual([])
+      })
+      When('I click "Add the conversations" in the dialog', async () => {
+        await userEvent.click(within(conversationsDialog()).getByRole('button', { name: 'Add the conversations' }))
+      })
+      Then('the conversations are added to the scope "Default"', async () => {
+        await conversationsAdded('default')
+      })
+    },
+  )
+
+  Scenario(
+    'adding the conversations while the vector store is remote asks for a confirmation first',
+    ({ Given, And, When, Then }) => {
+      Given('the embedder is "lmstudio" / "nomic-embed-text" / 768', localEmbedder)
+      And('the vector store is Qdrant at "https://qdrant.example.com:6333", not trusted', () => {
+        backend.state.store = {
+          ...LOCAL_STORE,
+          kind: 'qdrant',
+          url: 'https://qdrant.example.com:6333',
+          collection: 'kleia',
+          consentedAt: '2026-11-26T09:00:00Z',
+        }
+      })
+      When('I open the section "Semantic search"', openSection)
+      And('I click "Add the conversations" in the scope "Default"', async () => {
+        await clickAddConversations('Default')
+      })
+      Then(
+        'the dialog "Add your conversations?" says "Your conversations leave for qdrant.example.com."',
+        async () => {
+          expect(await screen.findByRole('dialog', { name: 'Add your conversations?' })).toBeVisible()
+          expect(within(conversationsDialog()).getByText('Your conversations leave for qdrant.example.com.')).toBeVisible()
+        },
+      )
+      And('the conversations are not added yet', () => {
+        expect(calls('addKind')).toEqual([])
+      })
+    },
+  )
 })

@@ -175,7 +175,7 @@ Feature: Semantic search in the settings
     When I open the section "Semantic search"
     Then the scope "Default" is marked as the default one
     And the scope "Work" lists the source "/Users/me/Projects"
-    And only files, folders and the notes are offered as sources
+    And only files, folders, the notes and the conversations are offered as sources
 
   @E23-5
   Scenario: create a scope
@@ -275,3 +275,38 @@ Feature: Semantic search in the settings
     Then the section shows "Not indexed (2)"
     And "scans.pdf" is listed as not indexed, with a translated reason
     And "report.pdf" is listed as not indexed, with a translated reason
+
+  # E25-4: "Conversations" is a source kind of its own — every past
+  # conversation of Kleia, with no reference and no rule (no date limit in
+  # the interface). Like the notes, the conversations leaving the computer
+  # are confirmed: adding them while the embedder or the vector store is
+  # remote asks first, and names where they go.
+
+  @E25-4
+  Scenario: the conversations are added to a scope at once, with no reference and no rule
+    Given the embedder is "lmstudio" / "nomic-embed-text" / 768
+    And the scope "Work" holds the conversations
+    When I open the section "Semantic search"
+    And I click "Add the conversations" in the scope "Default"
+    Then the conversations are added to the scope "Default", without a picker nor a confirmation
+    And the scope "Work" lists the source "Conversations", with no folder to exclude
+    And the scope "Work" does not offer "Add the conversations" again
+
+  @E25-4
+  Scenario: adding the conversations while the embedder is remote asks for a confirmation first
+    Given the embedder is "openai" / "text-embedding-3-small" / 1536
+    When I open the section "Semantic search"
+    And I click "Add the conversations" in the scope "Default"
+    Then the dialog "Add your conversations?" says "Your conversations leave for openai."
+    And the conversations are not added yet
+    When I click "Add the conversations" in the dialog
+    Then the conversations are added to the scope "Default"
+
+  @E25-4
+  Scenario: adding the conversations while the vector store is remote asks for a confirmation first
+    Given the embedder is "lmstudio" / "nomic-embed-text" / 768
+    And the vector store is Qdrant at "https://qdrant.example.com:6333", not trusted
+    When I open the section "Semantic search"
+    And I click "Add the conversations" in the scope "Default"
+    Then the dialog "Add your conversations?" says "Your conversations leave for qdrant.example.com."
+    And the conversations are not added yet

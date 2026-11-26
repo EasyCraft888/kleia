@@ -143,6 +143,9 @@ type KnowledgeClause struct {
 	// Refs are the exact references the chunk's source must be one of;
 	// empty is any reference of the kind.
 	Refs []string
+	// ExceptRefs are references the chunk's source must not be: the
+	// conversation a search runs in (ADR 0066).
+	ExceptRefs []string
 	// Meta are predicates on the chunk's metadata, all to be met.
 	Meta []KnowledgeMatch
 	// Since, when set, keeps the chunks dated that instant or later; a
@@ -171,7 +174,7 @@ func (f KnowledgeFilter) Matches(ref KnowledgeRef, meta KnowledgeMeta) bool {
 }
 
 func (c KnowledgeClause) matches(ref KnowledgeRef, meta KnowledgeMeta) bool {
-	if c.Kind != ref.Kind || (len(c.Refs) > 0 && !slices.Contains(c.Refs, ref.Ref)) {
+	if c.Kind != ref.Kind || (len(c.Refs) > 0 && !slices.Contains(c.Refs, ref.Ref)) || slices.Contains(c.ExceptRefs, ref.Ref) {
 		return false
 	}
 	if !c.Since.IsZero() && (meta.Date.IsZero() || meta.Date.Before(c.Since)) {

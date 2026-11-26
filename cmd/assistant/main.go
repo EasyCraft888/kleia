@@ -208,7 +208,26 @@ func run() error {
 		return fmt.Errorf("history: %w", err)
 	}
 
-	attachments = attachment.NewKeeper(convs, blobs, func() ports.AttachmentLimits { return config.Current().Attachments },
+	// Kleia's notes, one Markdown file per note in the data folder: a source
+	// of the semantic search, and the store of the notes module below.
+	notesFiles := notesfs.New(notesfs.Deps{Dir: filepath.Join(dirs.Data, notesfs.FolderName)})
+	// Semantic search (E16): the indexer runs in the background until Kleia
+	// stops; a change of the settings asks for a pass at once.
+	// The past conversations are a source too (ADR 0066).
+	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, notesFiles, convs, documents, desktop.EmitData)
+	if err != nil {
+		return err
+	}
+	knowledgeCtx, stopKnowledge := context.WithCancel(ctx)
+	defer func() {
+		stopKnowledge() // the pass in flight stops before the index closes
+		semantic.Close()
+	}()
+	semantic.indexer.Start(knowledgeCtx)
+
+	// The attachments keeper deletes the conversations: through Kleia, a
+	// deleted conversation leaves the knowledge index at once.
+	attachments = attachment.NewKeeper(semantic.conversations(convs), blobs, func() ports.AttachmentLimits { return config.Current().Attachments },
 		attachment.WithOnDelete(copies.Forget), attachment.WithImageConverter(imageconv.New()),
 		attachment.WithTextExtractor(documents))
 	if err := attachments.Sweep(ctx, time.Now(), attachment.SweepGrace); err != nil {
@@ -249,22 +268,6 @@ func run() error {
 	if err := registerTools(core, tools, tasks.Handlers()); err != nil {
 		return fmt.Errorf("tasks: %w", err)
 	}
-	// Kleia's notes, one Markdown file per note in the data folder: a source
-	// of the semantic search, and the store of the notes module below.
-	notesFiles := notesfs.New(notesfs.Deps{Dir: filepath.Join(dirs.Data, notesfs.FolderName)})
-	// Semantic search (E16): the indexer runs in the background until Kleia
-	// stops; a change of the settings asks for a pass at once.
-	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, notesFiles, documents, desktop.EmitData)
-	if err != nil {
-		return err
-	}
-	knowledgeCtx, stopKnowledge := context.WithCancel(ctx)
-	defer func() {
-		stopKnowledge() // the pass in flight stops before the index closes
-		semantic.Close()
-	}()
-	semantic.indexer.Start(knowledgeCtx)
-
 	// Notes module (E8-6): Kleia's own Markdown notes, one file per note in
 	// the data folder. The tools only know the NoteStore port; they and the
 	// notes view (E8-7) share one store, and every write of either refreshes

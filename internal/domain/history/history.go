@@ -131,7 +131,9 @@ func (h *History) open(ctx context.Context) (ports.ConversationID, error) {
 	st := h.d.Mode.State()
 	inc := st.Active && st.Switches.History
 	now := h.d.Now()
-	c := ports.Conversation{ID: h.d.NewID(), CreatedAt: now, UpdatedAt: now}
+	// Created with incognito on, it stays incognito even when the History
+	// switch off persists it: it is never indexed (ADR 0066).
+	c := ports.Conversation{ID: h.d.NewID(), Incognito: st.Active, CreatedAt: now, UpdatedAt: now}
 	store := h.d.Persisted
 	if inc {
 		store = h.d.Memory

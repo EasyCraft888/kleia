@@ -37,7 +37,7 @@ best AS (
 		(SELECT h2.snip FROM hits h2 WHERE h2.cid = hits.cid AND h2.snip <> '' ORDER BY h2.score LIMIT 1) AS snip
 	FROM hits GROUP BY cid
 )
-SELECT c.id, c.title, c.pinned, c.contaminated, c.updated_at, COALESCE(best.snip, '')
+SELECT c.id, c.title, c.pinned, c.contaminated, c.incognito, c.updated_at, COALESCE(best.snip, '')
 FROM best JOIN conversations c ON c.id = best.cid
 ORDER BY best.score, c.updated_at DESC
 LIMIT 100`, match, titleWeight)

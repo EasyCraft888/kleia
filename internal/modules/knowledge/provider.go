@@ -30,6 +30,10 @@ type Provider interface {
 type Item struct {
 	Ref         string
 	Fingerprint string
+	// Later: the item is still changing (a conversation going on); the
+	// pass leaves it as it is indexed, or not indexed, and reads no
+	// fingerprint.
+	Later bool
 }
 
 // Section is a part of an item, chunked on its own; its chunks carry its
@@ -103,7 +107,7 @@ func (ix *Indexer) listProviders(ctx context.Context, indexed []ports.KnowledgeS
 			fingerprints[s.Ref] = s.Fingerprint
 		}
 		for _, it := range items {
-			out = append(out, pending{provider: p, Item: it, indexed: fingerprints[it.Ref] == it.Fingerprint})
+			out = append(out, pending{provider: p, Item: it, indexed: it.Later || fingerprints[it.Ref] == it.Fingerprint})
 		}
 	}
 	return out, nil

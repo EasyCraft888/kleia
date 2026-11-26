@@ -52,10 +52,14 @@ type Conversation struct {
 	Messages     []Message
 	Summary      *Summary
 	Contaminated bool
-	Provider     string
-	Model        string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// Incognito: the conversation was created with incognito on. It is
+	// persisted when the History switch is off, and stays incognito: it is
+	// never indexed (ADR 0066).
+	Incognito bool
+	Provider  string
+	Model     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // Summary is the summary of the older messages of a long conversation.
@@ -72,5 +76,6 @@ type ConversationSummary struct {
 	Snippet      string
 	Pinned       bool
 	Contaminated bool
+	Incognito    bool
 	UpdatedAt    time.Time
 }

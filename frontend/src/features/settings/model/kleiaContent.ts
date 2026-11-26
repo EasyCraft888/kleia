@@ -5,6 +5,9 @@ import { TOOLKIT } from './setupChoices'
 /** The kind of the notes, a source with no reference (E25-3). */
 export const NOTES = 'note'
 
+/** The kind of the past conversations, a source with no reference (E25-4). */
+export const CONVERSATIONS = 'conversation'
+
 /**
  * Where Kleia's own content added to a scope would leave this computer for
  * (ADR 0066): the remote embedder (its provider id, or TOOLKIT), else the

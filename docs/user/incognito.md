@@ -25,6 +25,10 @@ In **Settings › Incognito**, three switches say what incognito turns off:
   searched or saved, and it is lost when incognito ends.
 - **Logs**: nothing is written to the application log.
 
+Whatever the switches, an incognito conversation is never indexed for
+[semantic search](semantic-search.md): even kept with the **History**
+switch off, it is never found by meaning.
+
 All three are on by default. A change is saved at once, but it applies the
 next time incognito is turned on: the switches in effect are the ones the
 mode had when you turned it on, and the bar shows exactly those.

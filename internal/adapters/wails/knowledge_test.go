@@ -386,8 +386,16 @@ func TestKnowledgeScopeKinds(t *testing.T) {
 	if c, _ := errcode.As(svc.AddScopeKind("gone", ports.KnowledgeNote)); c == nil || c.Code != errcode.KnowledgeScopeNotFound {
 		t.Errorf("unknown scope: %v", c)
 	}
-	if err := svc.RemoveScopeKind("default", ports.KnowledgeNote); err != nil {
+	if err := svc.AddScopeKind("default", ports.KnowledgeConversation); err != nil {
 		t.Fatal(err)
+	}
+	if got := store.Current().Knowledge.Scopes[0].Sources; len(got) != 2 || got[1].Kind != ports.KnowledgeConversation {
+		t.Fatalf("sources %+v", got)
+	}
+	for _, kind := range []string{ports.KnowledgeNote, ports.KnowledgeConversation} {
+		if err := svc.RemoveScopeKind("default", kind); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if got := store.Current().Knowledge.Scopes[0].Sources; len(got) != 0 {
 		t.Fatalf("sources after removal %+v", got)

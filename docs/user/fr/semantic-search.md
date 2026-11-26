@@ -10,8 +10,8 @@ rien d'autre n'est jamais lu.
 
 Ouvrez **Réglages › Recherche sémantique**. Ce que vous indexez est regroupé
 en **périmètres de recherche** : un périmètre a un nom et contient des
-fichiers, des dossiers et vos notes. Kleia commence avec un périmètre, **Default**,
-celui où cherche l'assistante.
+fichiers, des dossiers, vos notes et vos conversations passées. Kleia
+commence avec un périmètre, **Default**, celui où cherche l'assistante.
 
 Dans un périmètre, cliquez sur **Ajouter des fichiers ou des dossiers** et
 choisissez un ou plusieurs fichiers et dossiers dans la fenêtre qui s'ouvre.
@@ -100,6 +100,35 @@ Si le moteur de recherche ou le stockage des vecteurs n'est pas sur cet
 ordinateur, vos notes y sont envoyées pour être indexées : Kleia vous
 demande d'abord de confirmer (« Vos notes partent vers … »).
 
+## Vos conversations passées
+
+L'assistante peut retrouver par le sens ce que vous vous êtes dit
+auparavant. Dans un périmètre, cliquez sur **Ajouter les conversations** :
+chaque conversation passée est indexée, échange par échange — ce que vous
+avez écrit et ce que l'assistante a répondu, jamais un résultat d'outil,
+une pièce jointe ou un résumé — et le périmètre affiche **Conversations**
+avec le nombre de conversations et de passages que contient l'index.
+Chaque passage indique la conversation dont il vient et sa date. Les
+conversations n'ont pas de règle : un périmètre les contient toutes ou
+aucune.
+
+Une conversation est indexée une fois restée calme quelques minutes : une
+conversation en cours n'est pas indexée de nouveau à chaque message. Une
+conversation que vous supprimez quitte l'index immédiatement. Une recherche
+ne renvoie jamais la conversation dans laquelle elle est lancée. Pour ne
+plus chercher dans vos conversations, cliquez sur la corbeille de
+**Conversations**.
+
+**Les conversations incognito ne sont jamais indexées**, quels que soient
+les interrupteurs de la [navigation privée](incognito.md). Un passage d'une
+conversation qui contenait du contenu extérieur (une page web, un e-mail)
+reste du contenu extérieur : la conversation qui le lit est marquée elle
+aussi.
+
+Si le moteur de recherche ou le stockage des vecteurs n'est pas sur cet
+ordinateur, vos conversations y sont envoyées pour être indexées : Kleia
+vous demande d'abord de confirmer (« Vos conversations partent vers … »).
+
 ## Périmètres de recherche
 
 Un périmètre est un ensemble nommé de sources, chacune avec ses **règles** :
@@ -119,9 +148,9 @@ nouveau …** pour le reprendre.
   trouve une recherche. Supprimer un périmètre retire de l'index ce
   qu'aucun autre périmètre ne contient.
 
-Des fichiers, des dossiers et vos notes peuvent être ajoutés aujourd'hui ;
-les e-mails, les conversations, la mémoire, les contacts et les événements
-arriveront avec leurs propres modules.
+Des fichiers, des dossiers, vos notes et vos conversations peuvent être
+ajoutés aujourd'hui ; les e-mails, la mémoire, les contacts et les
+événements arriveront avec leurs propres modules.
 
 **L'assistante ne modifie jamais un périmètre.** Elle ne voit pas vos
 périmètres, pas même leurs noms : Kleia lui transmet le périmètre par

@@ -1057,7 +1057,7 @@
       }
     },
     "knowledge": {
-      "description": "Kleia indexes the files and folders you choose here, and your notes if you add them, so the assistant can search them by meaning, not only by keyword. Plain-text files are read (text, Markdown, data such as CSV or JSON, source code), and PDF, Office and OpenDocument documents through the modules of the Documents section.",
+      "description": "Kleia indexes the files and folders you choose here, and your notes and past conversations if you add them, so the assistant can search them by meaning, not only by keyword. Plain-text files are read (text, Markdown, data such as CSV or JSON, source code), and PDF, Office and OpenDocument documents through the modules of the Documents section.",
       "sources": "Indexed sources",
       "empty": "Nothing is indexed yet.",
       "scopes": {
@@ -1086,6 +1086,16 @@
         "confirmTitle": "Add your notes?",
         "leaves": "Your notes leave for {{host}}.",
         "confirm": "Add the notes",
+        "cancel": "Cancel"
+      },
+      "conversations": {
+        "label": "Conversations",
+        "add": "Add the conversations",
+        "count_one": "{{count}} conversation",
+        "count_other": "{{count}} conversations",
+        "confirmTitle": "Add your conversations?",
+        "leaves": "Your conversations leave for {{host}}.",
+        "confirm": "Add the conversations",
         "cancel": "Cancel"
       },
       "remove": "Remove {{path}}",

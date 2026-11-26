@@ -1545,11 +1545,22 @@ documents and to Kleia's own content (epic E25).
   running one, unlike `Trigger` — and forgets an item's chunks at once on a
   delete, after `Indexer.Deleted` so that a running pass which listed the
   item does not store it again; the periodic pass catches the rest.
-- **Conversations and incognito.** A conversation is indexed exchange by
-  exchange (user and assistant text) once quiet for one rescan interval; an
-  incognito conversation never is, and no memory is saved during one.
-  `KnowledgeClause.ExceptRefs` keeps the current conversation out of its
-  own results, applied by both stores before fusion.
+- **Conversations and incognito.** `knowledge.Conversations` indexes a
+  conversation exchange by exchange (user and assistant text, dated by the
+  user's message) once quiet for one rescan interval: a conversation updated
+  more recently is listed as `Item.Later`, which the pass leaves as it is
+  indexed (neither embedded nor forgotten). Saving does not nudge; the
+  decorator `knowledge.IndexedConversations`, given to the attachments
+  keeper that deletes conversations, forgets a deleted one at once. An
+  incognito conversation is never indexed: `ports.Conversation.Incognito`
+  is set at creation by `history.History` whenever incognito is on, and
+  persisted (sticky, like the tainted state) when the History switch is off;
+  no memory is saved during one. `KnowledgeClause.ExceptRefs` keeps the
+  current conversation out of its own results: `knowledge.search` fills it
+  from `command.InvocationFrom` for the `conversation` clauses, and both
+  stores apply it before fusion (SQLite `ref NOT IN`, Qdrant `must_not`). A
+  result carries its `date` (YYYY-MM-DD), which the model reads next to the
+  conversation id.
 - **Consent.** Adding Notes, Conversations or Memory to a scope asks for
   confirmation when the embedder or the store is remote.
 

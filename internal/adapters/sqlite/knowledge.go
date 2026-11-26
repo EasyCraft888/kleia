@@ -412,6 +412,9 @@ func filterSQL(f *ports.KnowledgeFilter) (string, []any) {
 		if len(c.Refs) > 0 {
 			conds = append(conds, `s.ref IN `+set(c.Refs))
 		}
+		if len(c.ExceptRefs) > 0 {
+			conds = append(conds, `s.ref NOT IN `+set(c.ExceptRefs))
+		}
 		for _, m := range c.Meta {
 			column, ok := metaColumns[m.Field]
 			if !ok {

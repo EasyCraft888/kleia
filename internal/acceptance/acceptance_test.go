@@ -96,6 +96,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initKnowledgeSearch(sc)
 	initKnowledgeSettings(sc)
 	initNotesSource(sc)
+	initConversationsSource(sc)
 	initRemoteTranscription(sc)
 	initTranscriptionChoice(sc)
 	initToolkitTranscription(sc)

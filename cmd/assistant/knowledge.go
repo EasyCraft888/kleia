@@ -76,19 +76,21 @@ func (k *knowledgeEngine) rememberDocuments(s ports.Settings) bool {
 // the embedder, the provider the embedder runs on (its address, the Kleia
 // toolkit's URL for the toolkit), how many times that provider's key was
 // written to the keychain (a new key keeps the same reference in the
-// settings), the vector store, and whether a scope includes the notes.
+// settings), the vector store, and whether a scope includes the notes, the
+// conversations.
 type knowledgeInputs struct {
-	sources  []scope.FileSource
-	notes    bool
-	embedder ports.KnowledgeEmbedder
-	provider *ports.ProviderConfig
-	key      int
-	store    storeInputs
+	sources       []scope.FileSource
+	notes         bool
+	conversations bool
+	embedder      ports.KnowledgeEmbedder
+	provider      *ports.ProviderConfig
+	key           int
+	store         storeInputs
 }
 
 func (in knowledgeInputs) equal(o knowledgeInputs) bool {
 	// The consent date is not an input: the same choice embeds the same.
-	return reflect.DeepEqual(in.sources, o.sources) && in.notes == o.notes && in.embedder.CapabilityChoice == o.embedder.CapabilityChoice &&
+	return reflect.DeepEqual(in.sources, o.sources) && in.notes == o.notes && in.conversations == o.conversations && in.embedder.CapabilityChoice == o.embedder.CapabilityChoice &&
 		in.embedder.Dimensions == o.embedder.Dimensions && in.key == o.key &&
 		reflect.DeepEqual(in.provider, o.provider) && in.store == o.store
 }
@@ -97,7 +99,8 @@ func (in knowledgeInputs) equal(o knowledgeInputs) bool {
 func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
 	in := knowledgeInputs{
 		sources: scope.FileSources(s.Knowledge), notes: scope.Includes(s.Knowledge, ports.KnowledgeNote),
-		embedder: s.Knowledge.Embedder, store: k.storeInputsOf(s.Knowledge.Store),
+		conversations: scope.Includes(s.Knowledge, ports.KnowledgeConversation),
+		embedder:      s.Knowledge.Embedder, store: k.storeInputsOf(s.Knowledge.Store),
 	}
 	// The provider of the choice, the Kleia toolkit's endpoint included: a
 	// new toolkit URL re-applies the embedder.
@@ -185,11 +188,13 @@ func (k *knowledgeEngine) written(ref ports.SecretRef) {
 	k.keys[ref]++
 }
 
-// notes are Kleia's notes, a source while a scope includes them (ADR 0066).
+// notes are Kleia's notes, conversations its past conversations, each a
+// source while a scope includes it (ADR 0066); a conversation is indexed
+// once quiet for one rescan interval.
 // The documents of the indexed folders are read by documents, the router
 // of document analysis (ADR 0066), within the limits of the settings.
 func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.Settings, secrets ports.Secrets,
-	notes ports.NoteStore, documents ports.TextExtractor, emit func(string, any),
+	notes ports.NoteStore, conversations ports.ConversationStore, documents ports.TextExtractor, emit func(string, any),
 ) (*knowledgeEngine, error) {
 	local, err := sqlite.OpenKnowledge(ctx, dirs.Knowledge, nil)
 	if err != nil {
@@ -200,6 +205,7 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 	current := func() (ports.Embedder, error) {
 		return embedder.Select(settings(), secrets, nil)
 	}
+	included := func() ports.KnowledgeSettings { return settings().Knowledge }
 	indexer := knowledge.New(knowledge.Deps{
 		Index:     index,
 		Embedder:  current,
@@ -208,7 +214,8 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		Code:      knowledgeCode,
 		Changed:   func(p knowledge.Progress) { emit(wails.KnowledgeProgressEvent, p) },
 		Providers: []knowledge.Provider{
-			knowledge.WhileIncluded(func() ports.KnowledgeSettings { return settings().Knowledge }, knowledge.Notes(notes)),
+			knowledge.WhileIncluded(included, knowledge.Notes(notes)),
+			knowledge.WhileIncluded(included, knowledge.Conversations(conversations, knowledge.DefaultRescan, time.Now)),
 		},
 		Extractor: documents,
 		DocumentLimits: func() knowledge.DocumentLimits {
@@ -247,6 +254,12 @@ func (k *knowledgeEngine) service(store wails.SettingsStore, keychain wails.Secr
 // step (ADR 0066).
 func (k *knowledgeEngine) notes(store ports.NoteStore) ports.NoteStore {
 	return knowledge.IndexedNotes(store, k.indexer, k.index)
+}
+
+// conversations is store as Kleia deletes from it: a deleted conversation
+// leaves the index at once (ADR 0066).
+func (k *knowledgeEngine) conversations(store ports.ConversationStore) ports.ConversationStore {
+	return knowledge.IndexedConversations(store, k.indexer, k.index)
 }
 
 // search is the knowledge.search tool, on the same index and embedder.

@@ -564,6 +564,9 @@ func searchFilter(f ports.KnowledgeFilter) map[string]any {
 			must = append(must, isAny("ref", c.Refs))
 		}
 		var mustNot []any
+		if len(c.ExceptRefs) > 0 {
+			mustNot = append(mustNot, isAny("ref", c.ExceptRefs))
+		}
 		for _, m := range c.Meta {
 			switch {
 			case !metaFields[m.Field]:

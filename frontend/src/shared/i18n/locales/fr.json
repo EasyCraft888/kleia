@@ -1057,7 +1057,7 @@
       }
     },
     "knowledge": {
-      "description": "Kleia indexe les fichiers et dossiers que vous choisissez ici, et vos notes si vous les ajoutez, pour que l'assistant puisse y chercher par le sens, pas seulement par mot-clé. Les fichiers en texte brut sont lus (texte, Markdown, données comme CSV ou JSON, code source), ainsi que les documents PDF, Office et OpenDocument, par les modules de la section Documents.",
+      "description": "Kleia indexe les fichiers et dossiers que vous choisissez ici, et vos notes et conversations passées si vous les ajoutez, pour que l'assistant puisse y chercher par le sens, pas seulement par mot-clé. Les fichiers en texte brut sont lus (texte, Markdown, données comme CSV ou JSON, code source), ainsi que les documents PDF, Office et OpenDocument, par les modules de la section Documents.",
       "sources": "Sources indexées",
       "empty": "Rien n'est encore indexé.",
       "scopes": {
@@ -1086,6 +1086,16 @@
         "confirmTitle": "Ajouter vos notes ?",
         "leaves": "Vos notes partent vers {{host}}.",
         "confirm": "Ajouter les notes",
+        "cancel": "Annuler"
+      },
+      "conversations": {
+        "label": "Conversations",
+        "add": "Ajouter les conversations",
+        "count_one": "{{count}} conversation",
+        "count_other": "{{count}} conversations",
+        "confirmTitle": "Ajouter vos conversations ?",
+        "leaves": "Vos conversations partent vers {{host}}.",
+        "confirm": "Ajouter les conversations",
         "cancel": "Annuler"
       },
       "remove": "Retirer {{path}}",

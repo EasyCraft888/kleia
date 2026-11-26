@@ -588,3 +588,19 @@ func TestPageIsAPayloadFieldReadBack(t *testing.T) {
 		t.Fatalf("hits %+v, %v", hits, err)
 	}
 }
+
+// The references a clause excludes (ADR 0066) are a must_not of the
+// clause, on each prefetch: the candidates are outside them before fusion.
+func TestExceptRefsAreAMustNotOfEachPrefetch(t *testing.T) {
+	q := ports.KnowledgeQuery{Text: "hotel", Vector: []float32{1}, Filter: &ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{
+		{Kind: ports.KnowledgeConversation, ExceptRefs: []string{"conv-1"}},
+	}}}
+	raw, err := json.Marshal(searchQuery(q, 3, 20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const except = `"must_not":[{"key":"ref","match":{"any":["conv-1"]}}]`
+	if strings.Count(string(raw), except) != 2 || !strings.Contains(string(raw), `"fusion":"rrf"`) {
+		t.Fatalf("query %s: the excluded reference is not filtered out of each prefetch", raw)
+	}
+}

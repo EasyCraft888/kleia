@@ -8,9 +8,8 @@ English. You choose what is indexed; nothing else is ever read.
 ## Choose what is indexed
 
 Open **Settings › Semantic search**. What you index is grouped into
-**search scopes**: a scope has a name and holds files, folders and your
-notes. Kleia
-starts with one scope, **Default**, the one the assistant searches.
+**search scopes**: a scope has a name and holds files, folders, your notes
+and your past conversations. Kleia starts with one scope, **Default**, the one the assistant searches.
 
 In a scope, click **Add files or folders** and pick one or more files and
 folders in the window that opens. Kleia indexes them in the background;
@@ -94,6 +93,31 @@ If the search engine or the vector store is not on this computer, your
 notes are sent there to be indexed: Kleia asks you to confirm first
 (“Your notes leave for …”).
 
+## Your past conversations
+
+The assistant can find what you said together before, by meaning. In a
+scope, click **Add the conversations**: every past conversation is
+indexed, exchange by exchange — what you wrote and what the assistant
+answered, never a tool result, an attachment or a summary — and the scope
+lists **Conversations** with how many conversations and passages the index
+holds. Each passage comes with the conversation it belongs to and its date.
+The conversations have no rule: a scope holds all of them or none.
+
+A conversation is indexed once it has been quiet for a few minutes, so a
+conversation still going on is not indexed again at each message. A
+conversation you delete leaves the index at once. A search never returns
+the conversation it runs in. To stop searching your conversations, click
+the bin of **Conversations**.
+
+**Incognito conversations are never indexed**, whatever the
+[incognito](incognito.md) switches. A passage of a conversation that held
+external content (a web page, an email) stays external content: the
+conversation that reads it is marked as such too.
+
+If the search engine or the vector store is not on this computer, your
+conversations are sent there to be indexed: Kleia asks you to confirm first
+(“Your conversations leave for …”).
+
 ## Search scopes
 
 A scope is a named set of sources, each with its **rules**: what it keeps
@@ -111,8 +135,8 @@ click **Include … again** to take it back.
   scope only limits what a search finds. Deleting a scope removes from the
   index what no other scope holds.
 
-Files, folders and your notes can be added today; emails, conversations,
-memory, contacts and events come with their own modules.
+Files, folders, your notes and your conversations can be added today;
+emails, memory, contacts and events come with their own modules.
 
 **The assistant never changes a scope.** It does not see your scopes, not
 even their names: Kleia passes it the default scope as a limit, and the

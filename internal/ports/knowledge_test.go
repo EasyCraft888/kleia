@@ -22,6 +22,8 @@ func TestKnowledgeFilterMatches(t *testing.T) {
 		{name: "kind", filter: ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{Kind: "email"}}}, ref: email, meta: meta, want: true},
 		{name: "other kind", filter: ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{Kind: "file"}}}, ref: email, meta: meta},
 		{name: "refs", filter: ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{Kind: "email", Refs: []string{"msg-2"}}}}, ref: email, meta: meta},
+		{name: "except refs", filter: ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{Kind: "email", ExceptRefs: []string{"msg-1"}}}}, ref: email, meta: meta},
+		{name: "except other refs", filter: ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{Kind: "email", ExceptRefs: []string{"msg-2"}}}}, ref: email, meta: meta, want: true},
 		{name: "account", filter: ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{Kind: "email", Meta: []ports.KnowledgeMatch{
 			{Field: ports.KnowledgeFieldAccount, Values: []string{"work"}},
 		}}}}, ref: email, meta: meta, want: true},

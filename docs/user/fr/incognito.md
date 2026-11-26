@@ -30,6 +30,11 @@ désactive :
   l'incognito.
 - **Journaux** : rien n'est écrit dans le journal de l'application.
 
+Quels que soient les interrupteurs, une conversation incognito n'est jamais
+indexée pour la [recherche sémantique](semantic-search.md) : même conservée
+avec l'interrupteur **Historique** désactivé, elle n'est jamais retrouvée par
+le sens.
+
 Les trois sont activés par défaut. Une modification est enregistrée
 immédiatement, mais elle ne s'applique qu'à la prochaine activation de
 l'incognito : les interrupteurs en vigueur sont ceux que le mode avait quand
