@@ -57,3 +57,16 @@ func TestEmptyCountsAreFullyCovered(t *testing.T) {
 		t.Errorf("percent of nothing = %v, want 100", got)
 	}
 }
+
+// Profiles of unit tests and acceptance scenarios add up: a block covered in
+// either is covered.
+func TestRunMergesSeveralProfiles(t *testing.T) {
+	var out bytes.Buffer
+	profiles := fixture + "/cover.out," + fixture + "/acceptance.out"
+	if err := run([]string{"-root", fixture, "-profile", profiles, "-min", "100"}, &out); err != nil {
+		t.Fatalf("run: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "total: 100.0% (4/4 statements)") {
+		t.Errorf("unexpected report:\n%s", out.String())
+	}
+}

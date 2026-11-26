@@ -6,12 +6,16 @@
 //
 //	go run ./tools/covercheck -profile coverage/go.out -min 85
 //
+// -profile takes several comma-separated profiles (unit tests and acceptance
+// scenarios run apart in CI): a block covered in any of them is covered.
+//
 // Code that is not product logic (composition root, tooling, test doubles,
 // the acceptance harness, generated files) is left out of the total.
 package main
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -48,7 +52,7 @@ var errBelowMinimum = errors.New("coverage below minimum")
 
 func run(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("covercheck", flag.ContinueOnError)
-	profile := fs.String("profile", "coverage/go.out", "Go coverage profile")
+	profile := fs.String("profile", "coverage/go.out", "Go coverage profiles, comma-separated")
 	minimum := fs.Float64("min", 0, "minimum total statement coverage, in percent")
 	root := fs.String("root", ".", "module root (holds go.mod)")
 	if err := fs.Parse(args); err != nil {
@@ -59,7 +63,7 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	profiles, err := cover.ParseProfiles(*profile)
+	profiles, err := parseProfiles(strings.Split(*profile, ","))
 	if err != nil {
 		return fmt.Errorf("parse profile: %w", err)
 	}
@@ -72,6 +76,37 @@ func run(args []string, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "ok: %.1f%% >= %.1f%%\n", report.percent(), *minimum)
 	return nil
+}
+
+// parseProfiles reads several profiles of the same mode as one: the parser
+// merges the blocks they share, adding up their counts.
+func parseProfiles(paths []string) ([]*cover.Profile, error) {
+	var all bytes.Buffer
+	mode := ""
+	for _, path := range paths {
+		data, err := os.ReadFile(path) //nolint:gosec // profiles named on the command line
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", path, err)
+		}
+		first, rest, _ := bytes.Cut(data, []byte("\n"))
+		switch {
+		case mode == "":
+			mode = string(first)
+			all.Write(first)
+			all.WriteByte('\n')
+		case string(first) != mode:
+			return nil, fmt.Errorf("%s: %q, want %q", path, first, mode)
+		}
+		all.Write(rest)
+		if len(rest) > 0 && rest[len(rest)-1] != '\n' {
+			all.WriteByte('\n')
+		}
+	}
+	profiles, err := cover.ParseProfilesFromReader(&all)
+	if err != nil {
+		return nil, fmt.Errorf("parse: %w", err)
+	}
+	return profiles, nil
 }
 
 // counts holds statement counts for a package or the whole module.

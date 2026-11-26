@@ -155,7 +155,7 @@ func initSkillsInvoke(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		select {
 		case w.agent.outcome = <-done:
 			return nil
-		case <-time.After(5 * time.Second):
+		case <-time.After(settleLimit):
 			return errors.New("the request did not end")
 		}
 	})

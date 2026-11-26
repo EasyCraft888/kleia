@@ -5,6 +5,9 @@ version: '3'
 # The environment wins over the file; CI passes them as secrets.
 dotenv: ['.env']
 
+# Tasks run in parallel (check, lint, test): each line is prefixed with its task.
+output: prefixed
+
 vars:
   APP_NAME: "kleia"
   BIN_DIR: "bin"
@@ -49,20 +52,41 @@ tasks:
       - task: "{{.GOOS}}:run"
 
   test:
-    desc: Runs all tests
-    cmds:
-      - task: test:go
-      - task: test:frontend
+    desc: Runs all tests (Go and frontend in parallel)
+    deps: [test:go, test:frontend]
 
   test:go:
-    desc: Runs the Go tests (race detector on) and enforces the minimum coverage
+    desc: Runs the Go tests (race detector on), unit and acceptance side by side, and enforces the minimum coverage
+    deps: [test:go:unit, test:go:acceptance]
+    cmds:
+      - task: coverage:go
+
+  test:go:unit:
+    desc: Runs the Go unit tests (every package but the acceptance scenarios), with coverage
     deps: [frontend:dist]
+    vars:
+      UNIT_PKGS:
+        sh: go list -f '{{"{{"}}if ne .ImportPath "github.com/easycraft/kleia/internal/acceptance"{{"}}"}}{{"{{"}}.ImportPath{{"}}"}}{{"{{"}}end{{"}}"}}' ./...
     cmds:
       - mkdir -p coverage
       # -race requires cgo, missing by default on Windows.
-      # -coverpkg also counts code exercised by the Gherkin scenarios.
-      - go test {{if ne OS "windows"}}-race {{end}}-coverpkg=./... -coverprofile=coverage/go.out ./...
-      - go run ./tools/covercheck -profile coverage/go.out -min {{.GO_COVERAGE_MIN}}
+      # -coverpkg also counts code exercised from other packages.
+      - go test {{if ne OS "windows"}}-race {{end}}-coverpkg=./... -coverprofile=coverage/unit.out {{.UNIT_PKGS | catLines}}
+
+  test:go:acceptance:
+    desc: Runs the Gherkin scenarios (race detector on, parallel shards), with coverage
+    deps: [frontend:dist]
+    cmds:
+      - mkdir -p coverage
+      - go test {{if ne OS "windows"}}-race {{end}}-coverpkg=./... -coverprofile=coverage/acceptance.out ./internal/acceptance/
+
+  coverage:go:
+    desc: Enforces the minimum Go coverage over the unit and acceptance profiles together
+    vars:
+      UNIT_PROFILE: '{{.UNIT_PROFILE | default "coverage/unit.out"}}'
+      ACCEPTANCE_PROFILE: '{{.ACCEPTANCE_PROFILE | default "coverage/acceptance.out"}}'
+    cmds:
+      - go run ./tools/covercheck -profile {{.UNIT_PROFILE}},{{.ACCEPTANCE_PROFILE}} -min {{.GO_COVERAGE_MIN}}
 
   test:acceptance:
     desc: Runs the Gherkin scenarios in features/ (godog)
@@ -70,10 +94,8 @@ tasks:
       - go test ./internal/acceptance/ -count=1 {{.CLI_ARGS}}
 
   lint:
-    desc: Runs all linters
-    cmds:
-      - task: lint:go
-      - task: lint:frontend
+    desc: Runs all linters (Go and frontend in parallel)
+    deps: [lint:go, lint:frontend]
 
   lint:go:
     desc: Runs golangci-lint (hexagonal boundaries included)
@@ -120,11 +142,16 @@ tasks:
       - docker compose --profile qdrant --profile ollama --profile searxng down
 
   check:
-    desc: Lint, tests and build (what CI runs)
+    desc: Lint, tests and build (what CI runs), in parallel
     cmds:
-      - task: lint
-      - task: test
-      - task: build
+      # The frontend build rewrites frontend/dist, which the Go packages
+      # embed: it is done before any Go compilation starts.
+      - task: common:build:frontend
+      - task: check:parallel
+
+  check:parallel:
+    internal: true
+    deps: [lint, test, build]
 
   docs:deps:
     internal: true

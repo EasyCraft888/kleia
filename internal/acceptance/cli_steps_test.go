@@ -52,6 +52,7 @@ type cliWorld struct {
 	extra    []command.Handler // tools of other modules the scenario needs
 	sandbox  *fakeSandbox
 	journal  *commandtest.Journal
+	timeout  time.Duration // the demo profile's, when a scenario sets it
 }
 
 // fakeSandbox records the policy of each run and leaves the request as it
@@ -80,8 +81,10 @@ var cliProfiles = map[string]func() cli.Profile{
 func demoProfile() cli.Profile {
 	return cli.Profile{
 		ID: "demo", Binary: "demo", Description: "A demo program.",
-		Env:     []string{"HOME", "LANG", "PATH", "SystemRoot"},
-		Timeout: 2 * time.Second, MaxOutput: 4 << 10,
+		Env: []string{"HOME", "LANG", "PATH", "SystemRoot"},
+		// Generous: the fake must start in time on a loaded machine. The
+		// timeout scenario sets a short one of its own.
+		Timeout: settleLimit, MaxOutput: 4 << 10,
 		Commands: []cli.Command{
 			{Path: []string{"list"}, Effect: cli.Read, Flags: []cli.Flag{
 				{Names: []string{"--limit", "-L"}, Value: true},
@@ -167,6 +170,9 @@ func (w *cliWorld) run(tool string, args json.RawMessage) error {
 	var handlers []command.Handler
 	for _, mk := range cliProfiles {
 		p := mk()
+		if p.ID == "demo" && w.timeout != 0 {
+			p.Timeout = w.timeout
+		}
 		defaults = append(defaults, cli.Defaults(p)...)
 		handlers = append(handlers, cli.Handlers(p, w.deps())...)
 	}
@@ -487,6 +493,9 @@ func cliSteps(sc *godog.ScenarioContext, with func(func(*cliWorld) error) error)
 			}
 			return os.WriteFile(p, []byte("content of "+rel+"\n"), 0o600)
 		})
+	})
+	sc.Step(`^the profile "demo" stops a call after (\d+) seconds?$`, func(n int) error {
+		return with(func(w *cliWorld) error { w.timeout = time.Duration(n) * time.Second; return nil })
 	})
 	sc.Step(`^the model runs "([^"]*)" with (\[.*\])$`, func(tool, argv string) error {
 		return with(func(w *cliWorld) error { return w.runArgv(tool, argv, "") })

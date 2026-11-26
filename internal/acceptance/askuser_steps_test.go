@@ -79,13 +79,13 @@ func (w *askWorld) wait() error {
 	case w.outcome = <-w.done:
 		w.ended = true
 		return nil
-	case <-time.After(2 * time.Second):
+	case <-time.After(settleLimit):
 		return errors.New("the agent did not finish")
 	}
 }
 
 func (w *askWorld) pending() ([]wails.QuestionView, error) {
-	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+	for deadline := time.Now().Add(settleLimit); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
 		if p := w.questions.Pending("c1"); len(p) > 0 {
 			return p, nil
 		}
@@ -228,9 +228,15 @@ func initAskUser(sc *godog.ScenarioContext) {
 		w.cancel()
 		return w.wait()
 	})
+	// The question is withdrawn as the agent stops, possibly just after it
+	// reports the end of its run.
 	step(sc, `^no question is pending any more$`, func() error {
-		if p := w.questions.Pending("c1"); len(p) != 0 {
-			return fmt.Errorf("pending %+v", p)
+		deadline := time.Now().Add(settleLimit)
+		for p := w.questions.Pending("c1"); len(p) != 0; p = w.questions.Pending("c1") {
+			if time.Now().After(deadline) {
+				return fmt.Errorf("pending %+v", p)
+			}
+			time.Sleep(time.Millisecond)
 		}
 		return nil
 	})

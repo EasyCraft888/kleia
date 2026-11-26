@@ -75,7 +75,7 @@ func (w *chatWorld) wait() error {
 	select {
 	case w.outcome = <-w.done:
 		return nil
-	case <-time.After(2 * time.Second):
+	case <-time.After(settleLimit):
 		return errors.New("the request did not end")
 	}
 }
@@ -122,7 +122,7 @@ func initChat(sc *godog.ScenarioContext) {
 		if err := w.send(text); err != nil {
 			return err
 		}
-		for deadline := time.Now().Add(time.Second); !w.manager.Running(chatID); {
+		for deadline := time.Now().Add(settleLimit); !w.manager.Running(chatID); {
 			if time.Now().After(deadline) {
 				return errors.New("the agent did not start")
 			}

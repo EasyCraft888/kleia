@@ -615,7 +615,7 @@ func initMCPLifecycle(sc *godog.ScenarioContext, world func() *mcpWorld) {
 		select {
 		case <-world().fake(id).cancelled:
 			return nil
-		case <-time.After(5 * time.Second):
+		case <-time.After(settleLimit):
 			return fmt.Errorf("server %s never saw the cancellation", id)
 		}
 	})
@@ -627,7 +627,7 @@ func initMCPLifecycle(sc *godog.ScenarioContext, world func() *mcpWorld) {
 		go func() { done <- w.call(ctx, tool, `{"city":"Lyon"}`, true) }()
 		select {
 		case <-f.reached:
-		case <-time.After(5 * time.Second):
+		case <-time.After(settleLimit):
 			cancel()
 			return errors.New("the call never reached the server")
 		}

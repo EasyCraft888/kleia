@@ -123,6 +123,7 @@ Feature: Allowlisted CLI runner
 
   @E13-1
   Scenario: a program that runs too long is stopped
+    Given the profile "demo" stops a call after 1 second
     When the model runs "demo.read" with ["sleep"]
     Then the program call ends with "timeout"
 

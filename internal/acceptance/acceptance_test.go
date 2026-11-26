@@ -3,6 +3,7 @@ package acceptance_test
 import (
 	"flag"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/cucumber/godog"
@@ -30,6 +31,10 @@ func init() {
 		"report format: progress, pretty, cucumber, junit…")
 	flag.Int64Var(&opts.Randomize, "godog.random", opts.Randomize,
 		"runs the scenarios in a random order, with this seed (-1: random seed)")
+	flag.Func("godog.paths", "feature files or folders to play, comma-separated (default: all of features/)", func(v string) error {
+		opts.Paths = strings.Split(v, ",")
+		return nil
+	})
 }
 
 // initScenario registers the steps of every domain. Each domain resets its
@@ -111,6 +116,20 @@ func initScenario(sc *godog.ScenarioContext) {
 
 func TestFeatures(t *testing.T) {
 	o := opts
+	if k, n, ok := currentShard(); ok {
+		paths, err := shardPaths(o.Paths, k, n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(paths) == 0 {
+			return
+		}
+		t.Logf("shard %d/%d plays %s", k+1, n, strings.Join(paths, " "))
+		o.Paths = paths
+	} else if n := shardCount(); n > 1 {
+		runShards(t, n)
+		return
+	}
 	o.TestingT = t
 	t.Cleanup(removeScratch)
 	if o.Format == "progress" && testing.Verbose() {

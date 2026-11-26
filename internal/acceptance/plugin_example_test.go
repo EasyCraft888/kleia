@@ -275,7 +275,7 @@ func (w *exampleWorld) start(id string) error {
 }
 
 func (w *exampleWorld) wait(done func() bool) error {
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(settleLimit)
 	for {
 		if done() {
 			return nil

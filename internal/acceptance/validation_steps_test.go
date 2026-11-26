@@ -38,7 +38,7 @@ func (w *validationWorld) call(contaminated bool) {
 }
 
 func (w *validationWorld) pending() (wails.PendingApproval, error) {
-	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+	for deadline := time.Now().Add(settleLimit); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
 		if p := w.approvals.Pending(); len(p) > 0 {
 			return p[0], nil
 		}
@@ -51,7 +51,7 @@ func (w *validationWorld) result() (command.Result, error) {
 	case r := <-w.done:
 		w.done <- r
 		return r, nil
-	case <-time.After(time.Second):
+	case <-time.After(settleLimit):
 		return command.Result{}, errors.New("the call did not end")
 	}
 }

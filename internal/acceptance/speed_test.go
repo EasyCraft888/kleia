@@ -35,36 +35,43 @@ func step(sc *godog.ScenarioContext, expr string, fn any) {
 }
 
 var (
-	scratchOnce sync.Once
-	scratchDir  string
-	templateDB  string
-	scratchErr  error
-	memoryDBs   atomic.Int64
+	scratchMu  sync.Mutex
+	scratchDir string // "" until the first openStore of a TestFeatures run
+	memoryDBs  atomic.Int64
 )
 
-// scratch creates, once, the run's directory and in it a database migrated to
-// the current schema, copied by openStore.
+// scratch creates, the first time a run needs it, the run's directory and in
+// it a database migrated to the current schema, copied by openStore.
 func scratch() (string, error) {
-	scratchOnce.Do(func() {
-		if scratchDir, scratchErr = os.MkdirTemp("", "kleia-acceptance-run-"); scratchErr != nil {
-			return
-		}
-		templateDB = filepath.Join(scratchDir, "template.db")
-		s, err := sqlite.Open(context.Background(), templateDB)
-		if err != nil {
-			scratchErr = err
-			return
-		}
-		// Closing the last connection checkpoints the WAL into the file.
-		scratchErr = s.Close()
-	})
-	return scratchDir, scratchErr
+	scratchMu.Lock()
+	defer scratchMu.Unlock()
+	if scratchDir != "" {
+		return scratchDir, nil
+	}
+	dir, err := os.MkdirTemp("", "kleia-acceptance-run-")
+	if err != nil {
+		return "", err
+	}
+	s, err := sqlite.Open(context.Background(), filepath.Join(dir, "template.db"))
+	if err != nil {
+		return "", errors.Join(err, os.RemoveAll(dir))
+	}
+	// Closing the last connection checkpoints the WAL into the file.
+	if err := s.Close(); err != nil {
+		return "", errors.Join(err, os.RemoveAll(dir))
+	}
+	scratchDir = dir
+	return scratchDir, nil
 }
 
-// removeScratch deletes the run's directory, if it was created.
+// removeScratch deletes the run's directory, if it was created; the next
+// run (go test -count) creates its own.
 func removeScratch() {
+	scratchMu.Lock()
+	defer scratchMu.Unlock()
 	if scratchDir != "" {
 		_ = os.RemoveAll(scratchDir)
+		scratchDir = ""
 	}
 }
 
@@ -78,11 +85,12 @@ func openStore(ctx context.Context, path string) (*sqlite.Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("acceptance: template database: %w", err)
 	}
+	template := filepath.Join(dir, "template.db")
 	if path == ":memory:" {
 		path = filepath.Join(dir, fmt.Sprintf("memory-%d.db", memoryDBs.Add(1)))
 	}
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		if err := copyFile(templateDB, path); err != nil {
+		if err := copyFile(template, path); err != nil {
 			return nil, fmt.Errorf("acceptance: copying the template database: %w", err)
 		}
 	}

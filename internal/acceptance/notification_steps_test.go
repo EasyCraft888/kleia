@@ -50,7 +50,7 @@ func (w *notifyWorld) setup(native bool) {
 }
 
 func (w *notifyWorld) waitList(n int) ([]wails.NotificationEntry, error) {
-	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+	for deadline := time.Now().Add(settleLimit); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
 		if l := w.center.List(); len(l) == n {
 			return l, nil
 		}

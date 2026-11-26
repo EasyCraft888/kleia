@@ -320,7 +320,7 @@ func (w *sendWorld) send(ctx context.Context, conv ports.ConversationID, text st
 	if w.sendErr = w.chat.Send(ctx, string(conv), text, "", ids); w.sendErr != nil {
 		return nil
 	}
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(settleLimit)
 	select {
 	case <-w.changed:
 	// Preparing a large image is slow under the race detector.
