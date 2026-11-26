@@ -214,6 +214,7 @@ export function SettingsView({
               }
             }}
             onDeleteAgent={(name) => run(() => saveSettings.deleteAgent(name))}
+            onDraftAgent={(description) => saveSettings.draftAgent(description)}
           />
         )
         break

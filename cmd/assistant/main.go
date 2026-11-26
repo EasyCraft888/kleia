@@ -457,13 +457,16 @@ func run() error {
 		// The settings are the only way to change the permissions and the
 		// modules; a change applies to the security core and the registry at
 		// once, from the next message.
-		Settings: wails.WithUserAgents(wails.WithStandardAgents(wails.WithModelLister(wails.NewSettingsService(config, semantic.watchKeys(secrets), apply, catalogue{
+		// "Write with help" drafts a new agent of the user's with the default
+		// model, priced and recorded with no conversation (E39-4).
+		Settings: wails.WithAgentDrafter(wails.WithUserAgents(wails.WithStandardAgents(wails.WithModelLister(wails.NewSettingsService(config, semantic.watchKeys(secrets), apply, catalogue{
 			Catalog:    modules,
 			testers:    map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)},
 			connectors: map[string]module.AccountConnector{email.ID: email.NewAccountConnector(mail)},
 			available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
 			programs:   programs,
 		}), models), standardAgents), userAgents, tools.Tools, subagent.Forbidden()),
+			subagent.NewDrafter(models, tracker, tools.Tools)),
 		Plugins: wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
 		// The speech model, downloaded only when the user asks for it.
 		Speech: wails.NewSpeechModelService(transcriber, desktop.EmitData),

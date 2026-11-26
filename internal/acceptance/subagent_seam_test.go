@@ -254,6 +254,53 @@ func readAgentFile(content []byte) (agentDraft, error) {
 	return agentDraft{Name: p.Name, Description: p.Description, Tools: p.Tools, Model: p.Model, Prompt: p.Prompt}, nil
 }
 
+// E39-4 seam: an agent written with a model's help. Until the draft
+// exists, draftSubAgent returns errAgentDraftNotWired and the E39-4
+// scenarios fail on it; the implementation replaces these two bodies, and
+// only them, with the wiring of cmd/assistant:
+//
+//	draftingSettingsService: userAgentSettingsService's service also given
+//	  the drafter: one call to the default model of models
+//	  (models.Default(); none → model.not_configured), with no tool, a fixed
+//	  system prompt, the user's description as the user message, the tools
+//	  of tools minus subagent.Forbidden() (name + description) and the
+//	  models of models.Available(); priced and recorded through usage
+//	  (Price + Record) with an empty ConversationID.
+//	draftSubAgent: return svc.DraftSubAgent(ctx, description), as the
+//	  binding's profile view (wails.AgentProfileView), read back as a
+//	  draft: the answer parsed strictly (else subagent.draft_failed), the
+//	  tools kept only if the assistant has them and a sub-agent may get
+//	  them, a model not offered dropped (""), the name slugified to the
+//	  profile pattern, fields cut to the profile limits; a blank
+//	  description is command.invalid_arguments before any model call.
+//	  Nothing is written to the agents folder.
+
+// errAgentDraftNotWired: the draft of an agent does not exist yet.
+var errAgentDraftNotWired = errors.New("pending E39-4: wails.SettingsService.DraftSubAgent and its drafter do not exist")
+
+// draftingSettingsService is the settings service the editor of a new
+// agent calls, given the offered models (the default one drafts) and the
+// usage tracker that prices and records the drafting call.
+func draftingSettingsService(store *yamlconfig.Store, configDir string, tools func() []ports.ToolSpec,
+	models session.Models, usage session.Usage,
+) (*wails.SettingsService, error) {
+	svc, err := userAgentSettingsService(store, configDir, tools)
+	if err != nil {
+		return nil, err
+	}
+	return wails.WithAgentDrafter(svc, subagent.NewDrafter(models, usage, tools)), nil
+}
+
+// draftSubAgent is the user's Draft in "Write with help": the profile the
+// editor is filled with, unsaved.
+func draftSubAgent(ctx context.Context, svc *wails.SettingsService, description string) (agentDraft, error) {
+	v, err := svc.DraftSubAgent(ctx, description)
+	if err != nil {
+		return agentDraft{}, err //nolint:wrapcheck // the binding's coded refusal
+	}
+	return agentDraft{Name: v.Name, Description: v.Description, Tools: v.Tools, Model: v.Model, Prompt: v.Prompt}, nil
+}
+
 // E37-4 seam: the user cancels one sub-agent from its delegate block. Until
 // the cancel exists, the body below returns a pending error and the cancel
 // scenarios fail on it; the implementation replaces it, and only it, with

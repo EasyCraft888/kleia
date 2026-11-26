@@ -164,6 +164,8 @@ type SettingsService struct {
 	standard AgentCatalog
 	// users are the user's own agents (nil: none, E39-3).
 	users *userAgents
+	// drafter writes a user's agent with a model's help (nil: none, E39-4).
+	drafter AgentDrafter
 }
 
 // NewSettingsService creates the service. applied is called with the saved

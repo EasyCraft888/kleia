@@ -86,6 +86,33 @@ of a module you turned off since does not make the agent invalid: it is
 only left out, as for a standard agent. Your agent never gets more than the
 assistant has.
 
+### Write an agent with help
+
+In the editor of a new agent, **Write with help** lets your default model
+write a first draft for you. Describe in plain words the agent you want
+("an agent that sums up what changed in my notes each week", 2,000
+characters at most), then click **Draft**. While the model writes, the
+button reads **Drafting…**. The draft then fills the editor: a name, a
+description, the tools, a model and the instructions.
+
+- The draft is only a proposal: **nothing is saved** until you click **Save
+  the agent**, which checks it like any agent of yours (a name already
+  taken is refused at that point). Review it and change what you like
+  first.
+- The model only picks among the tools a sub-agent may get and your
+  models: a tool the assistant does not have, or that a sub-agent never
+  gets, is left out, and so is a model you do not have (the agent then uses
+  the conversation's model).
+- The model is called once, with no tool: it cannot act on anything, it
+  only writes the draft.
+- The call counts like any other in the costs screen and the monthly
+  budget, outside any conversation.
+- **Cancel** closes the dialog and leaves the editor as it was. When the
+  model's answer is not an agent, or no model is configured, the dialog
+  says so and you can try again.
+
+Write with help is offered for a new agent only, not when you edit one.
+
 ## Sub-agents work in the background
 
 A sub-agent works alongside the assistant: the assistant hands it the task

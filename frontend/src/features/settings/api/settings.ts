@@ -71,6 +71,8 @@ export const saveSettings = {
   createAgent: (profile: AgentProfileView) => SettingsService.CreateSubAgent(profile),
   updateAgent: (name: string, profile: AgentProfileView) => SettingsService.UpdateSubAgent(name, profile),
   deleteAgent: (name: string) => SettingsService.DeleteSubAgent(name),
+  /** "Write with help" (E39-4): the draft of the agent described, not saved. */
+  draftAgent: (description: string) => SettingsService.DraftSubAgent(description),
   defaultModel: (name: string) => SettingsService.SaveDefaultModel(name),
   providerModels: (id: string, models: string[]) => SettingsService.SaveProviderModels(id, models),
   providerKey: (id: string, key: string) => SettingsService.SaveProviderKey(id, key),

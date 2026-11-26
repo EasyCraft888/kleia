@@ -253,7 +253,8 @@
       "cancelled_by_user": "Vous avez annulé ce sous-agent.",
       "unknown_agent": "Il n’y a pas d’agent « {{agent}} » dans le catalogue.",
       "agent_unavailable": "Aucun des outils de l’agent « {{agent}} » n’est disponible pour l’instant : réactivez ses modules.",
-      "agent_disabled": "L’agent « {{agent}} » est désactivé dans Réglages › Sous-agents."
+      "agent_disabled": "L’agent « {{agent}} » est désactivé dans Réglages › Sous-agents.",
+      "draft_failed": "Le modèle n’a pas répondu par un agent. Réessayez, ou décrivez l’agent autrement."
     },
     "agent_profile": {
       "invalid_format": "Le profil d’agent doit commencer par un en-tête (name, description, tools, model) suivi de ses instructions.",
@@ -1111,7 +1112,12 @@
       "cancel": "Annuler",
       "deleteQuestion": "Supprimer l'agent « {{name}} » ?",
       "deleteConsequence": "Son fichier est retiré du dossier de configuration, et l'assistant ne peut plus le démarrer.",
-      "confirmDelete": "Supprimer"
+      "confirmDelete": "Supprimer",
+      "writeWithHelp": "Écrire avec de l'aide",
+      "writeWithHelpDescription": "Décrivez avec vos mots l'agent que vous voulez : votre modèle par défaut en rédige un brouillon. Relisez-le dans l'éditeur ; rien n'est enregistré tant que vous n'enregistrez pas l'agent.",
+      "describeAgent": "Décrivez l'agent",
+      "draft": "Rédiger",
+      "drafting": "Rédaction…"
     }
   },
   "modules": {

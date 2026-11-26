@@ -21,6 +21,8 @@ export interface AgentsListProps {
   onSaveAgent?: (name: string | undefined, profile: AgentProfileView) => Promise<unknown>
   /** Deletes one of the user's agents, once confirmed. */
   onDeleteAgent?: (name: string) => Promise<boolean>
+  /** Drafts a new agent from its description (E39-4); rejects with the coded refusal. */
+  onDraftAgent?: (description: string) => Promise<AgentProfileView>
 }
 
 /** What the editor shows: a new agent, or one of the user's. */
@@ -31,7 +33,15 @@ type Editing = { kind: 'new' } | { kind: 'edit'; agent: AgentView }
  * switch goes back. The user's own agents follow, marked as theirs, with
  * Edit and Delete; a file in error shows its message (E39-3).
  */
-export function AgentsList({ agents, onToggle, tools = [], models = [], onSaveAgent, onDeleteAgent }: AgentsListProps) {
+export function AgentsList({
+  agents,
+  onToggle,
+  tools = [],
+  models = [],
+  onSaveAgent,
+  onDeleteAgent,
+  onDraftAgent,
+}: AgentsListProps) {
   const { t } = useTranslation()
   const titleId = useId()
   // What the user switched, until the backend's view says the same.
@@ -68,6 +78,7 @@ export function AgentsList({ agents, onToggle, tools = [], models = [], onSaveAg
         <AgentEditor
           key={editing.kind === 'new' ? '' : editing.agent.name}
           {...(editing.kind === 'edit' ? { agent: editing.agent } : {})}
+          {...(editing.kind === 'new' && onDraftAgent !== undefined ? { onDraft: onDraftAgent } : {})}
           tools={tools}
           models={models}
           onSave={(profile) => onSaveAgent(editing.kind === 'new' ? undefined : editing.agent.name, profile)}

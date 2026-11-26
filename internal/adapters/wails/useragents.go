@@ -166,3 +166,36 @@ func (s *SettingsService) moveSwitch(from, to string, keep bool) error {
 	settings.SubAgents.Agents = agents
 	return s.save(settings)
 }
+
+// AgentDrafter writes the draft of a user's agent from its description
+// (E39-4, subagent.Drafter).
+type AgentDrafter interface {
+	Draft(ctx context.Context, description string) (agentprofile.Profile, error)
+}
+
+// WithAgentDrafter lets the editor of a new agent draft it with a model's
+// help (E39-4). A function, not a method: Wails would bind a method.
+func WithAgentDrafter(s *SettingsService, d AgentDrafter) *SettingsService {
+	s.drafter = d
+	return s
+}
+
+// DraftSubAgent is "Write with help" in the editor of a new agent: the
+// draft of the agent described, cleaned but not saved nor validated — the
+// user saves it with CreateSubAgent. A refusal carries its code:
+// command.invalid_arguments for a blank description, model.not_configured,
+// subagent.draft_failed for an answer that is not an agent.
+func (s *SettingsService) DraftSubAgent(ctx context.Context, description string) (AgentProfileView, error) {
+	if s.drafter == nil {
+		return AgentProfileView{}, fail(errcode.New(errcode.ModelNotConfigured))
+	}
+	p, err := s.drafter.Draft(ctx, description)
+	if err != nil {
+		return AgentProfileView{}, fail(err)
+	}
+	tools := slices.Clone(p.Tools)
+	if tools == nil {
+		tools = []string{}
+	}
+	return AgentProfileView{Name: p.Name, Description: p.Description, Tools: tools, Model: p.Model, Prompt: p.Prompt}, nil
+}

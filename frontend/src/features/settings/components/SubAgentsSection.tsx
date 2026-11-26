@@ -21,6 +21,8 @@ export interface SubAgentsSectionProps {
   onSaveAgent?: (name: string | undefined, profile: AgentProfileView) => Promise<unknown>
   /** Deletes one of the user's agents. */
   onDeleteAgent?: (name: string) => Promise<boolean>
+  /** Drafts a new agent from its description, with a model's help (E39-4); rejects with the coded refusal. */
+  onDraftAgent?: (description: string) => Promise<AgentProfileView>
 }
 
 /**
@@ -35,6 +37,7 @@ export function SubAgentsSection({
   models,
   onSaveAgent,
   onDeleteAgent,
+  onDraftAgent,
 }: SubAgentsSectionProps) {
   const { t } = useTranslation()
   const [value, setValue] = useState(String(subAgents.maxParallel))
@@ -75,6 +78,7 @@ export function SubAgentsSection({
         {...(models === undefined ? {} : { models })}
         {...(onSaveAgent === undefined ? {} : { onSaveAgent })}
         {...(onDeleteAgent === undefined ? {} : { onDeleteAgent })}
+        {...(onDraftAgent === undefined ? {} : { onDraftAgent })}
       />
     </div>
   )

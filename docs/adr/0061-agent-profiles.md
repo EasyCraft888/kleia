@@ -131,6 +131,36 @@ one by name.
     switches (`subagent.Switched` wraps the whole catalog). Renaming an
     agent moves its switch to the new name; deleting it drops its switch.
 
+- **Drafting an agent with help** (E39-4). In the editor of a new agent,
+  "Write with help" sends the user's description (at most 2,000
+  characters; blank is `command.invalid_arguments`) to
+  `subagent.Drafter`, wired by `cmd/assistant` behind
+  `wails.WithAgentDrafter` and bound as `SettingsService.DraftSubAgent`.
+  It makes one call to the default model of the settings (none:
+  `model.not_configured`), with **no tool**, a fixed English system prompt
+  listing the tools a sub-agent may get (the assistant's now minus the
+  forbidden ones, with their descriptions) and the offered models, the
+  description being the user's message. The answer must be one JSON object
+  of the profile's keys (a surrounding code fence is tolerated); anything
+  else is `subagent.draft_failed`. The draft is then cleaned, never
+  trusted: tools the assistant lacks or a sub-agent never gets are
+  dropped, a model not offered is dropped (the conversation's), the name
+  is made a slug of the name pattern, the description and prompt are cut
+  to their limits. It is **not validated**: the editor receives it even
+  when the save would refuse it (a name taken, no tool), and the save,
+  `CreateSubAgent`, checks it as any agent of the user's. Nothing is
+  written by the draft.
+  - *Not a Command.* Drafting is a settings action the user starts, not a
+    tool the agent calls: the call has no tools, can write nothing, and
+    the user's text and the model's answer are only data that end up in
+    an editor the user reviews. So it does not go through the security
+    core (policy, Command, journal), like the summaries of attachments the
+    user asks for.
+  - *Costs.* The call is recorded through `session.Usage` with no
+    conversation (an empty `ConversationID`, as the cost tracker accepts):
+    it counts in the costs screen and against the monthly budget. A
+    failure to record it is logged; the draft is still returned.
+
 ## Consequences
 
 - The assistant starts a well-instructed sub-agent with one word, and the
@@ -148,3 +178,5 @@ one by name.
 - Enable switches (E39-2), user agents (E39-3) and drafting one with the
   assistant (E39-4) each build on this format; letting a profile list
   another agent, or a forbidden tool, would need a new decision.
+- A draft costs one model call, counted outside any conversation; the
+  model's answer never reaches the disk without the user's Save.

@@ -1,3 +1,4 @@
+import { Sparkles } from 'lucide-react'
 import { useId, useState, type SyntheticEvent } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
@@ -8,6 +9,7 @@ import { Label } from '@/shared/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import { Textarea } from '@/shared/ui/textarea'
 import type { AgentProfileView, AgentView, ToolView } from '../api/settings'
+import { AgentDraftDialog } from './AgentDraftDialog'
 
 /** The value of "The conversation's model" in the picker: Radix refuses an empty value. */
 const CONVERSATION = 'conversation'
@@ -22,10 +24,12 @@ export interface AgentEditorProps {
   /** Saves; resolves to the refusal, undefined once saved. */
   onSave: (profile: AgentProfileView) => Promise<unknown>
   onClose: () => void
+  /** Drafts a new agent from its description (E39-4): "Write with help" is offered only with it. */
+  onDraft?: (description: string) => Promise<AgentProfileView>
 }
 
 /** The editor of one of the user's agents (E39-3): what it saves is checked again by the backend. */
-export function AgentEditor({ agent, tools, models, onSave, onClose }: AgentEditorProps) {
+export function AgentEditor({ agent, tools, models, onSave, onClose, onDraft }: AgentEditorProps) {
   const { t } = useTranslation()
   const id = useId()
   const [name, setName] = useState(agent?.name ?? '')
@@ -34,6 +38,16 @@ export function AgentEditor({ agent, tools, models, onSave, onClose }: AgentEdit
   const [model, setModel] = useState(agent?.model ?? '')
   const [prompt, setPrompt] = useState(agent?.prompt ?? '')
   const [refusal, setRefusal] = useState<unknown>(undefined)
+  const [helping, setHelping] = useState(false)
+  /** A draft fills the editor, unsaved. */
+  const fill = (draft: AgentProfileView) => {
+    setName(draft.name)
+    setDescription(draft.description)
+    setChosen(draft.tools ?? [])
+    setModel(draft.model)
+    setPrompt(draft.prompt)
+    setRefusal(undefined)
+  }
   // A tool of the agent no longer offered (its module turned off) stays visible, to be unticked.
   const offered = [
     ...tools,
@@ -64,9 +78,33 @@ export function AgentEditor({ agent, tools, models, onSave, onClose }: AgentEdit
       className="flex flex-col gap-3 rounded-md border bg-card p-4"
       onSubmit={(event) => void submit(event)}
     >
-      <h4 className="text-[14px] font-semibold">
-        {agent === undefined ? t('settings.subagents.editorNew') : t('settings.subagents.editorEdit', { name: agent.name })}
-      </h4>
+      <div className="flex items-center gap-2">
+        <h4 className="flex-1 text-[14px] font-semibold">
+          {agent === undefined ? t('settings.subagents.editorNew') : t('settings.subagents.editorEdit', { name: agent.name })}
+        </h4>
+        {onDraft !== undefined && (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setHelping(true)
+            }}
+          >
+            <Sparkles aria-hidden />
+            {t('settings.subagents.writeWithHelp')}
+          </Button>
+        )}
+      </div>
+      {onDraft !== undefined && (
+        <AgentDraftDialog
+          open={helping}
+          onDraft={onDraft}
+          onDrafted={fill}
+          onClose={() => {
+            setHelping(false)
+          }}
+        />
+      )}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${id}-name`}>{t('settings.subagents.name')}</Label>
         <Input

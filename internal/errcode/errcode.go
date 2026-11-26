@@ -45,6 +45,9 @@ const (
 	// SubagentAgentDisabled: the user turned the agent {agent} off in
 	// Settings › Sub-agents (E39-2).
 	SubagentAgentDisabled Code = "subagent.agent_disabled"
+	// SubagentDraftFailed: the model's answer to "Write with help" is not
+	// an agent (E39-4).
+	SubagentDraftFailed Code = "subagent.draft_failed"
 
 	// AgentProfileInvalidFormat: the profile is not a YAML front matter of
 	// the known keys followed by a prompt (E39-1, ADR 0061).
@@ -493,7 +496,7 @@ func Catalogue() []Code {
 	codes := []Code{
 		Internal, Cancelled, AgentTurnLimit, AgentBusy, ModelFailed, ModelNotConfigured,
 		SubagentLimitReached, SubagentStopped, SubagentStoppedAnswerEnded, SubagentCancelledByUser, SettingsInvalidSubAgents,
-		SubagentUnknownAgent, SubagentAgentUnavailable, SubagentAgentDisabled,
+		SubagentUnknownAgent, SubagentAgentUnavailable, SubagentAgentDisabled, SubagentDraftFailed,
 		AgentProfileInvalidFormat, AgentProfileInvalidName, AgentProfileMissingDescription, AgentProfileMissingPrompt,
 		AgentProfileNoTools, AgentProfileUnknownTool, AgentProfileForbiddenTool, AgentProfileInvalidModel,
 		AgentProfileTooLong, AgentProfileDuplicateName, AgentProfileNotFound,

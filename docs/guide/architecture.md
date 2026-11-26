@@ -1624,6 +1624,15 @@ that ended, `core.subagent_stop {name}` stops one.
   follows a rename) and `DeleteSubAgent` (the switch goes), checking on
   save against the tools now and the standard names
   (`agent_profile.duplicate_name`).
+- **Drafting an agent** (E39-4). `subagent.Drafter` (`NewDrafter(models,
+  usage, tools)`, `Draft(ctx, description)`) makes one call with no tool to
+  the default model of `session.Models`, parses its JSON answer
+  (`subagent.draft_failed` otherwise) and cleans it (eligible tools,
+  offered model, slug name, limits) without validating it; the usage is
+  recorded with an empty `ConversationID`. `wails.WithAgentDrafter` binds
+  it as `SettingsService.DraftSubAgent(description)`, which saves nothing.
+  It is a settings action, not a tool: it does not go through the Command
+  ([ADR 0061](../adr/0061-agent-profiles.md)).
 
 ## CLI runner
 

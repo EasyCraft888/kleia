@@ -94,6 +94,35 @@ module que vous avez désactivé depuis ne rend pas l'agent invalide : il est
 seulement laissé de côté, comme pour un agent standard. Votre agent ne
 reçoit jamais plus que ce qu'a l'assistante.
 
+### Écrire un agent avec de l'aide
+
+Dans l'éditeur d'un nouvel agent, **Écrire avec de l'aide** laisse votre
+modèle par défaut en rédiger un premier brouillon. Décrivez avec vos mots
+l'agent que vous voulez (« un agent qui résume ce qui a changé dans mes
+notes chaque semaine », 2 000 caractères au plus), puis cliquez sur
+**Rédiger**. Pendant que le modèle écrit, le bouton affiche
+**Rédaction…**. Le brouillon remplit ensuite l'éditeur : un nom, une
+description, les outils, un modèle et les instructions.
+
+- Le brouillon n'est qu'une proposition : **rien n'est enregistré** tant que
+  vous ne cliquez pas sur **Enregistrer l'agent**, qui le vérifie comme
+  n'importe lequel de vos agents (un nom déjà pris est refusé à ce
+  moment-là). Relisez-le et changez d'abord ce que vous voulez.
+- Le modèle ne choisit que parmi les outils qu'un sous-agent peut recevoir
+  et vos modèles : un outil que l'assistante n'a pas, ou qu'un sous-agent ne
+  reçoit jamais, est laissé de côté, de même qu'un modèle que vous n'avez
+  pas (l'agent utilise alors le modèle de la conversation).
+- Le modèle est appelé une fois, sans aucun outil : il ne peut agir sur
+  rien, il écrit seulement le brouillon.
+- L'appel compte comme les autres dans l'écran des coûts et le budget
+  mensuel, hors de toute conversation.
+- **Annuler** ferme la fenêtre et laisse l'éditeur tel qu'il était. Quand la
+  réponse du modèle n'est pas un agent, ou qu'aucun modèle n'est
+  configuré, la fenêtre le dit et vous pouvez réessayer.
+
+Écrire avec de l'aide n'est proposé que pour un nouvel agent, pas quand vous
+en modifiez un.
+
 ## Les sous-agents travaillent en arrière-plan
 
 Un sous-agent travaille à côté de l'assistante : l'assistante lui confie la

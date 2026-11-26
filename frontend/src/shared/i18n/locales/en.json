@@ -253,7 +253,8 @@
       "cancelled_by_user": "You cancelled this sub-agent.",
       "unknown_agent": "There is no agent “{{agent}}” in the catalog.",
       "agent_unavailable": "None of the tools of the agent “{{agent}}” is available right now: turn its modules back on.",
-      "agent_disabled": "The agent “{{agent}}” is turned off in Settings › Sub-agents."
+      "agent_disabled": "The agent “{{agent}}” is turned off in Settings › Sub-agents.",
+      "draft_failed": "The model did not answer with an agent. Try again, or describe the agent differently."
     },
     "agent_profile": {
       "invalid_format": "The agent profile must start with a front matter (name, description, tools, model) followed by its instructions.",
@@ -1111,7 +1112,12 @@
       "cancel": "Cancel",
       "deleteQuestion": "Delete the agent “{{name}}”?",
       "deleteConsequence": "Its file is removed from the configuration folder, and the assistant can no longer start it.",
-      "confirmDelete": "Delete"
+      "confirmDelete": "Delete",
+      "writeWithHelp": "Write with help",
+      "writeWithHelpDescription": "Describe in plain words the agent you want: your default model drafts it. Review the draft in the editor; nothing is saved until you save the agent.",
+      "describeAgent": "Describe the agent",
+      "draft": "Draft",
+      "drafting": "Drafting…"
     }
   },
   "modules": {

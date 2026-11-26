@@ -233,3 +233,31 @@ func TestUserAgentSwitchFollowsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// drafter answers its profile, or its error.
+type drafter struct {
+	profile agentprofile.Profile
+	err     error
+}
+
+func (d drafter) Draft(context.Context, string) (agentprofile.Profile, error) {
+	return d.profile, d.err
+}
+
+// "Write with help" returns the drafter's profile as the editor's view,
+// tools never null; with no drafter or a refusal, the coded error (E39-4).
+func TestDraftSubAgent(t *testing.T) {
+	svc, _, _, _ := newSettings(t)
+	if _, err := svc.DraftSubAgent(context.Background(), "x"); wails.Classify(err).Code != errcode.ModelNotConfigured {
+		t.Fatalf("no drafter: %v", err)
+	}
+	wails.WithAgentDrafter(svc, drafter{err: errcode.New(errcode.SubagentDraftFailed)})
+	if _, err := svc.DraftSubAgent(context.Background(), "x"); wails.Classify(err).Code != errcode.SubagentDraftFailed {
+		t.Fatalf("refusal: %v", err)
+	}
+	wails.WithAgentDrafter(svc, drafter{profile: agentprofile.Profile{Name: "a", Description: "b", Prompt: "c"}})
+	v, err := svc.DraftSubAgent(context.Background(), "x")
+	if err != nil || v.Name != "a" || v.Description != "b" || v.Prompt != "c" || v.Tools == nil {
+		t.Fatalf("draft %+v %v", v, err)
+	}
+}

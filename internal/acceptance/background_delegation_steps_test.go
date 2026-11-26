@@ -976,4 +976,5 @@ func subAgentSettingsSteps(sc *godog.ScenarioContext) {
 	})
 	agentSwitchSteps(sc, func() *subAgentSettings { return w })
 	userAgentSteps(sc, func() *subAgentSettings { return w })
+	agentDraftSteps(sc, func() *subAgentSettings { return w })
 }
