@@ -37,6 +37,9 @@ type filesWorld struct {
 	llm      *llmtest.LLM
 	conv     ports.Conversation
 	finished []agent.ToolCallFinished
+	// documents, once a scenario sets the document analysis, are its
+	// modules and the documents they read (E42-46).
+	documents *fileDocuments
 }
 
 func newFilesWorld() (*filesWorld, error) {
@@ -71,11 +74,15 @@ func writeFile(path, content string) error {
 
 // deps are the module's dependencies, as the composition root builds them.
 func (w *filesWorld) deps() files.Deps {
-	return files.Deps{
+	d := files.Deps{
 		Settings:   func() ports.Settings { return w.settings },
 		Protected:  w.app.Protected(),
 		Downloaded: files.DownloadDetector(filepath.Join(w.docs, "Downloads")),
 	}
+	if w.documents != nil {
+		withFilesExtractor(&d, w.documents)
+	}
+	return d
 }
 
 // call has the model call a files tool once, then answer.
@@ -304,6 +311,7 @@ func initFiles(sc *godog.ScenarioContext) {
 	})
 	initFileWrites(sc, func() *filesWorld { return w })
 	initFilesView(sc, func() *filesWorld { return w })
+	initFileDocuments(sc, func() *filesWorld { return w })
 	step(sc, `^the conversation (stays untainted|becomes tainted)$`, func(state string) error {
 		if w.conv.Contaminated != (state == "becomes tainted") {
 			return fmt.Errorf("contaminated: %v", w.conv.Contaminated)
