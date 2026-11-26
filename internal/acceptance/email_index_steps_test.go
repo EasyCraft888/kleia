@@ -237,14 +237,12 @@ func initEmailIndex(sc *godog.ScenarioContext) {
 		w.secrets[accountPassword(id)] = emailWrongPassword
 		return nil
 	})
-	step(sc, `^the email accounts "([^"]+)" \(Gmail\), "([^"]+)" \(Outlook\), "([^"]+)" \(Apple Mail\) and "([^"]+)" \(classic Outlook\) are configured$`,
-		func(gmail, outlook, mac, desk string) error {
+	step(sc, `^the email accounts "([^"]+)" \(Apple Mail\) and "([^"]+)" \(classic Outlook\) are configured$`,
+		func(mac, desk string) error {
 			w, err := existing()
 			if err != nil {
 				return err
 			}
-			w.others[gmail] = accountConfig(email.KindGmail, map[string]any{"address": gmail + "@gmail.test"})
-			w.others[outlook] = accountConfig(email.KindOutlook, map[string]any{"clientId": "client-1", "address": outlook + "@outlook.test"})
 			w.others[mac] = accountConfig(email.KindAppleMail, map[string]any{"appAccount": "mail-account-1", "address": mac + "@icloud.test"})
 			w.others[desk] = accountConfig(email.KindOutlookClassic, map[string]any{"appAccount": "0A1B2C", "address": desk + "@office.test"})
 			return nil

@@ -153,6 +153,9 @@ type request struct {
 	body        []byte
 	contentType string
 	prefer      []string
+	// link, when set, is the whole address to call, an @odata.nextLink of
+	// Graph's own host (sameOrigin); path and query are then unused.
+	link string
 }
 
 // encodeQuery writes the query as Graph reads it: the $ of the system
@@ -191,6 +194,9 @@ func (c *client) do(ctx context.Context, r request, out any, wrote func()) error
 	}
 	if len(r.query) > 0 {
 		u += "?" + encodeQuery(r.query)
+	}
+	if r.link != "" {
+		u = r.link
 	}
 	var body io.Reader
 	if r.body != nil {

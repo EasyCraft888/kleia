@@ -257,7 +257,7 @@
       "automation_denied": "Kleia n’a pas été autorisé à contrôler l’app de messagerie de « {{account}} ». Sur un Mac, autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Mail sous Kleia. Avec Outlook classique, choisissez Autoriser dans l’avertissement d’Outlook quand Kleia réessaie.",
       "app_unavailable": "L’app de messagerie de « {{account}} » n’est pas disponible sur cet ordinateur.",
       "app_account_missing": "L’app de messagerie ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages.",
-      "indexing_unsupported": "Les e-mails de « {{account}} » ne peuvent pas encore être recherchés : seuls les comptes IMAP sont indexés pour l’instant."
+      "indexing_unsupported": "Les e-mails de « {{account}} » ne peuvent pas encore être recherchés : seuls les comptes IMAP, Gmail et Outlook sont indexés pour l’instant."
     },
     "transcription": {
       "unavailable": "La transcription n’est pas disponible pour le moment.",

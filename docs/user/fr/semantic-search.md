@@ -204,12 +204,19 @@ Un périmètre peut aussi contenir le courrier d'un compte e-mail : cliquez
 sur **Ajouter des e-mails** dans le périmètre. Dans la fenêtre :
 
 - **Compte** : choisissez l'un des comptes de
-  [Réglages › Modules › E-mails](configuration.md#comptes-email). Seuls les
-  comptes IMAP peuvent être indexés pour l'instant ; les comptes Gmail et
-  Outlook, et ceux d'Apple Mail et d'Outlook classique, sont grisés avec la
-  raison.
+  [Réglages › Modules › E-mails](configuration.md#comptes-email). Les
+  comptes IMAP, Gmail et Outlook peuvent être indexés ; ceux d'Apple Mail et
+  d'Outlook classique sont grisés avec la raison.
 - **Dossiers** : les dossiers du compte, lus sur son serveur. Cochez ceux à
-  indexer ; aucun coché indexe tous les dossiers.
+  indexer ; aucun coché indexe tous les dossiers. Pour Gmail, les dossiers
+  sont ses libellés (`INBOX`, `SENT`, `SPAM`, `TRASH` et les vôtres) : un
+  message sous plusieurs libellés est indexé une seule fois avec tous, et
+  chacun d'eux peut le garder ou l'écarter. Les libellés qui sont un état
+  plutôt qu'un lieu (`UNREAD`, `STARRED`, `IMPORTANT`) ne sont pas
+  proposés. Sans libellé coché, tous les messages sont indexés, sauf le
+  spam et la corbeille. Pour Outlook, un sous-dossier est affiché avec son
+  chemin (`Projets/Kleia`) et ne fait pas partie de son parent : cochez-le
+  aussi pour l'indexer.
 - **Expéditeurs à inclure** et **Expéditeurs à exclure** : des adresses
   (`ana@example.com`) ou des domaines entiers (`@newsletter.example.com`),
   séparés par des virgules. Avec des expéditeurs à inclure, seul leur

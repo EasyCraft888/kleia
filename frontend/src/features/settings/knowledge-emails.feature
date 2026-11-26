@@ -5,8 +5,8 @@ Feature: Email sources in the semantic search settings
   an email account, folders of that account, senders or domains to include
   or exclude, and a since date. The presets "last 3 / 6 / 12 months" write a
   fixed date, computed from today; the field starts at 12 months ago.
-  Accounts that cannot be indexed yet (Gmail and Outlook until E24-8, the
-  mail apps) are shown greyed with the reason. When the embedder or the
+  IMAP, Gmail and Outlook accounts can be picked; the accounts that cannot
+  be indexed yet (the mail apps) are shown greyed with the reason. When the embedder or the
   index store sends content off the computer, saving the source asks a
   confirmation that names where the emails go (ADR 0068); nothing is saved
   until it is confirmed. Each email source shows the progress of its
@@ -16,10 +16,11 @@ Feature: Email sources in the semantic search settings
   Background:
     Given today is 2026-11-26
     And the email accounts:
-      | account     | kind       | indexable | reason                     |
-      | work        | imap_smtp  | yes       |                            |
-      | perso_gmail | gmail      | no        | email.indexing_unsupported |
-      | mac_mail    | apple_mail | no        | email.indexing_unsupported |
+      | account     | kind            | indexable | reason                     |
+      | work        | imap_smtp       | yes       |                            |
+      | perso_gmail | gmail           | yes       |                            |
+      | desk        | outlook_classic | no        | email.indexing_unsupported |
+      | mac_mail    | apple_mail      | no        | email.indexing_unsupported |
     And the account "work" has the folders "INBOX", "Archive" and "Newsletters"
     And the configured providers "openai" (remote) and "lmstudio" (local)
     And the embedder is "lmstudio" and the index is on this computer
@@ -36,10 +37,11 @@ Feature: Email sources in the semantic search settings
   Scenario: accounts that cannot be indexed yet are greyed with their reason
     When I open "Add emails" in the scope "Default"
     Then the account "work" can be picked
+    And the account "perso_gmail" can be picked
     And the accounts are greyed with their reason:
-      | account     | reason                                                                                   |
-      | perso_gmail | The mail of “perso_gmail” cannot be searched yet: only IMAP accounts are indexed for now. |
-      | mac_mail    | The mail of “mac_mail” cannot be searched yet: only IMAP accounts are indexed for now.    |
+      | account  | reason                                                                                                   |
+      | desk     | The mail of “desk” cannot be searched yet: only IMAP, Gmail and Outlook accounts are indexed for now.     |
+      | mac_mail | The mail of “mac_mail” cannot be searched yet: only IMAP, Gmail and Outlook accounts are indexed for now. |
     And the since date is "2025-11-26"
 
   Scenario: with a remote embedder, saving warns where the emails go, and Cancel saves nothing

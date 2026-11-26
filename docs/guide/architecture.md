@@ -1551,8 +1551,8 @@ declare is skipped, its mail forgotten; a declared account that cannot be
 used now (disabled, the module disabled, a configuration that does not
 decode) has its mail held. Whether an account can be indexed is decided by
 its kind, before anything is opened (no keychain, no mail app reached):
-IMAP only for now; Gmail, Outlook and the mail apps are
-`email.indexing_unsupported {account}` (E24-8). The mailbox must also offer
+IMAP, Gmail and Outlook (`email.IndexingSupported`); the mail apps are
+`email.indexing_unsupported {account}`. The mailbox must also offer
 the optional `email.IDLister` capability (`ListIDs(IDQuery{Mailboxes,
 Since})`: every message of the folders, all of them when none is named,
 since a day, with its folders, sender and date); the IMAP adapter does it in
@@ -1560,7 +1560,22 @@ one session: a `LIST`, then per folder a `UID SEARCH SENTSINCE` (the day
 before the since, the exact instant being checked after) and a `FETCH
 ENVELOPE`. A folder absent from the `LIST`, or refused as `[NONEXISTENT]`,
 holds nothing; any other refusal fails the account, so nothing is forgotten
-on a transient one. Reading goes through the optional `email.SessionReader`
+on a transient one. The Gmail adapter maps label names to ids
+(`labels.list`), runs `messages.list` per label (`labelIds`, `after:` the
+second before the since day, 500 per page; no label: all the mail but spam
+and trash, `includeSpamTrash` only for a SPAM or TRASH label), then reads
+the labels, `From` and the date of each message once in `format=metadata`,
+50 per batch request (`/batch/gmail/v1`); a message's folders are the names
+of all its labels but the state ones (`UNREAD`, `STARRED`, `IMPORTANT`),
+which would re-index a mail on each read. The Outlook adapter walks
+`mailFolders` and their `childFolders` into paths (`Projects/Kleia`), then
+lists `mailFolders/{id}/messages` (`$filter=receivedDateTime ge` the since
+day, `$select=id,from,receivedDateTime,parentFolderId`, following
+`@odata.nextLink` on Graph's own host only) with immutable ids, so a moved
+mail keeps its reference; a folder is matched by its path (INBOX in any
+case), never including its child folders. Both list their folders or
+labels for the settings (`email.FolderLister`). A 429 fails the account
+(`email.unreachable`), its mail held until the next pass. Reading goes through the optional `email.SessionReader`
 capability (one login per account per pass, `ReadSession`), else `Get`
 per mail. A mail gone since the listing (`email.message_not_found`,
 `email.invalid_message_id`) or unreadable is skipped; a failure of the

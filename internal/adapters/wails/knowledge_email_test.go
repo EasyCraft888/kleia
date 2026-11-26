@@ -60,8 +60,8 @@ func TestKnowledgeEmailAccounts(t *testing.T) {
 	want := []wails.KnowledgeEmailAccountView{
 		{ID: "classic", Kind: "outlook_classic", Reason: no},
 		{ID: "mac", Kind: "apple_mail", Reason: no},
-		{ID: "office", Kind: "outlook", Reason: no},
-		{ID: "perso", Kind: "gmail", Reason: no},
+		{ID: "office", Kind: "outlook", Indexable: true},
+		{ID: "perso", Kind: "gmail", Indexable: true},
 		{ID: "work", Kind: "imap_smtp", Indexable: true},
 	}
 	if !reflect.DeepEqual(got, want) {

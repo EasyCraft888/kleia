@@ -344,6 +344,7 @@ type graphMessage struct {
 	ReceivedDateTime time.Time   `json:"receivedDateTime"`
 	IsRead           bool        `json:"isRead"`
 	HasAttachments   bool        `json:"hasAttachments"`
+	ParentFolderID   string      `json:"parentFolderId"`
 	From             *recipient  `json:"from"`
 	ToRecipients     []recipient `json:"toRecipients"`
 	CcRecipients     []recipient `json:"ccRecipients"`

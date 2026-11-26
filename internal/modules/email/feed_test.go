@@ -171,7 +171,7 @@ func kindWorld(kind string) (*world, email.Deps) {
 	d := w.deps()
 	d.Settings = func() ports.Settings {
 		s := w.settings()
-		s.Modules[email.ID].Accounts["perso"] = ports.AccountConfig{Kind: kind, Config: json.RawMessage(`{"address":"perso@gmail.test"}`)}
+		s.Modules[email.ID].Accounts["perso"] = ports.AccountConfig{Kind: kind, Config: json.RawMessage(`{"appAccount":"mail-account-1","address":"perso@icloud.test"}`)}
 		return s
 	}
 	d.Open[kind] = func(email.Account) (email.Mailbox, error) { return nil, errors.New("opened") }
@@ -180,7 +180,7 @@ func kindWorld(kind string) (*world, email.Deps) {
 }
 
 func TestFeedTellsAnUnindexableKindWithoutOpeningIt(t *testing.T) {
-	_, d := kindWorld(email.KindGmail)
+	_, d := kindWorld(email.KindAppleMail)
 	f := email.NewFeed(d)
 	got, err := f.List(context.Background(), []ports.KnowledgeScopeSource{{Kind: "email", Ref: "perso"}}, nil)
 	if err != nil || len(got.Failures) != 1 {
@@ -315,7 +315,7 @@ func TestFeedFolders(t *testing.T) {
 	}
 	d.Settings = func() ports.Settings {
 		s := w.settings()
-		s.Modules[email.ID].Accounts["perso"] = ports.AccountConfig{Kind: email.KindGmail, Config: []byte(`{"address":"me@gmail.example"}`)}
+		s.Modules[email.ID].Accounts["perso"] = ports.AccountConfig{Kind: email.KindAppleMail, Config: []byte(`{"appAccount":"mail-account-1","address":"me@icloud.example"}`)}
 		return s
 	}
 	f := email.NewFeed(d)
@@ -334,6 +334,6 @@ func TestFeedFolders(t *testing.T) {
 		}
 	}
 	if len(w.opened) != 3 {
-		t.Errorf("opened %d mailboxes, want 3: the gmail account is refused before", len(w.opened))
+		t.Errorf("opened %d mailboxes, want 3: the mail-app account is refused before", len(w.opened))
 	}
 }

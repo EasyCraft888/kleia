@@ -186,12 +186,18 @@ A scope can also hold the mail of an email account: click **Add emails** in
 the scope. In the dialog:
 
 - **Account**: pick one of the accounts of
-  [Settings › Modules › Emails](configuration.md#email-accounts). Only IMAP
-  accounts can be indexed for now; Gmail and Outlook accounts, and the
-  accounts of Apple Mail and classic Outlook, are shown greyed with the
-  reason.
+  [Settings › Modules › Emails](configuration.md#email-accounts). IMAP,
+  Gmail and Outlook accounts can be indexed; the accounts of Apple Mail and
+  classic Outlook are shown greyed with the reason.
 - **Folders**: the folders of the account, read from its server. Check the
-  ones to index; none checked indexes every folder.
+  ones to index; none checked indexes every folder. For Gmail, the folders
+  are its labels (`INBOX`, `SENT`, `SPAM`, `TRASH` and yours): a message
+  under several labels is indexed once with all of them, and it is kept
+  or left out by any of them. The labels that are a state rather than a
+  place (`UNREAD`, `STARRED`, `IMPORTANT`) are not offered. With no label
+  checked, every message is indexed except spam and trash. For Outlook,
+  a child folder is shown with its path (`Projects/Kleia`) and is not part
+  of its parent: check it too to index it.
 - **Senders to include** and **Senders to exclude**: addresses
   (`ana@example.com`) or whole domains (`@newsletter.example.com`),
   separated by commas. With senders to include, only their mail is kept; a

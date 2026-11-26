@@ -13,8 +13,8 @@ Feature: Email indexing on IMAP accounts
   signature delimiter are not indexed. Each mail is stored as soon as it is
   embedded, so a pass stopped half-way resumes without duplicates. A failing
   account does not fail the pass: its indexed mail is held and its error
-  code is in the progress, per account. Gmail, Outlook and mail-app accounts
-  are reported as not indexable yet.
+  code is in the progress, per account. Mail-app accounts are reported as
+  not indexable yet; Gmail and Outlook accounts are indexed too (E24-8).
 
   The scenarios run the real indexer, the real SQLite index, the email
   module's feed and the real IMAP adapter against an in-memory IMAP server
@@ -100,9 +100,9 @@ Feature: Email indexing on IMAP accounts
       | kind  | account | code              |
       | email | home    | email.auth_failed |
 
-  Scenario: Gmail, Outlook and mail-app accounts are reported not indexable yet, the pass goes on
-    Given the email accounts "perso" (Gmail), "office" (Outlook), "mac" (Apple Mail) and "desk" (classic Outlook) are configured
-    And the default scope also holds the mail of the accounts "perso", "office", "mac" and "desk"
+  Scenario: mail-app accounts are reported not indexable yet, the pass goes on
+    Given the email accounts "mac" (Apple Mail) and "desk" (classic Outlook) are configured
+    And the default scope also holds the mail of the accounts "mac" and "desk"
     When the indexer indexes the mail
     Then the index holds exactly the mails:
       | Budget review |
@@ -110,8 +110,6 @@ Feature: Email indexing on IMAP accounts
       | kind  | account | code                       |
       | email | desk    | email.indexing_unsupported |
       | email | mac     | email.indexing_unsupported |
-      | email | office  | email.indexing_unsupported |
-      | email | perso   | email.indexing_unsupported |
 
   Scenario: a mail deleted from the mailbox is forgotten at the next pass
     Given the indexer indexed the mail

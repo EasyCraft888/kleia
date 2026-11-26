@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -48,6 +49,7 @@ func newAPI(t *testing.T, handle func(w http.ResponseWriter, r *http.Request)) *
 			b := make([]byte, 1<<20)
 			n, _ := r.Body.Read(b)
 			buf.Write(b[:n])
+			r.Body = io.NopCloser(strings.NewReader(buf.String())) // read again by the handler
 		}
 		a.mu.Lock()
 		a.requests = append(a.requests, r)

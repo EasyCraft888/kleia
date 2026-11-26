@@ -313,6 +313,9 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     Then('the account {string} can be picked', (_ctx, account: string) => {
       expect(within(addDialog()).getByRole('radio', { name: account })).toBeEnabled()
     })
+    And('the account {string} can be picked', (_ctx, account: string) => {
+      expect(within(addDialog()).getByRole('radio', { name: account })).toBeEnabled()
+    })
     And('the accounts are greyed with their reason:', (_ctx, table: Record<'account' | 'reason', string>[]) => {
       expect(table).toHaveLength(2)
       for (const { account, reason } of table) {
