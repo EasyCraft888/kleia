@@ -8,6 +8,9 @@ export const NOTES = 'note'
 /** The kind of the past conversations, a source with no reference (E25-4). */
 export const CONVERSATIONS = 'conversation'
 
+/** The kind of the memory, a source with no reference (E25-5). */
+export const MEMORY = 'memory'
+
 /**
  * Where Kleia's own content added to a scope would leave this computer for
  * (ADR 0066): the remote embedder (its provider id, or TOOLKIT), else the

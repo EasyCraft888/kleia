@@ -175,7 +175,7 @@ Feature: Semantic search in the settings
     When I open the section "Semantic search"
     Then the scope "Default" is marked as the default one
     And the scope "Work" lists the source "/Users/me/Projects"
-    And only files, folders, the notes and the conversations are offered as sources
+    And only files, folders, the notes, the conversations and the memory are offered as sources
 
   @E23-5
   Scenario: create a scope
@@ -310,3 +310,37 @@ Feature: Semantic search in the settings
     And I click "Add the conversations" in the scope "Default"
     Then the dialog "Add your conversations?" says "Your conversations leave for qdrant.example.com."
     And the conversations are not added yet
+
+  # E25-5: "Memory" is a source kind of its own — every memory Kleia saved,
+  # with no reference and no rule. Like the notes, Kleia's own content
+  # leaving the computer is confirmed: adding the memory while the embedder
+  # or the vector store is remote asks first, and names where it goes.
+
+  @E25-5
+  Scenario: the memory is added to a scope at once, with no reference and no rule
+    Given the embedder is "lmstudio" / "nomic-embed-text" / 768
+    And the scope "Work" holds the memory
+    When I open the section "Semantic search"
+    And I click "Add the memory" in the scope "Default"
+    Then the memory is added to the scope "Default", without a picker nor a confirmation
+    And the scope "Work" lists the source "Memory", with no folder to exclude
+    And the scope "Work" does not offer "Add the memory" again
+
+  @E25-5
+  Scenario: adding the memory while the embedder is remote asks for a confirmation first
+    Given the embedder is "openai" / "text-embedding-3-small" / 1536
+    When I open the section "Semantic search"
+    And I click "Add the memory" in the scope "Default"
+    Then the dialog "Add your memory?" says "Your memories leave for openai."
+    And the memory is not added yet
+    When I click "Add the memory" in the dialog
+    Then the memory is added to the scope "Default"
+
+  @E25-5
+  Scenario: adding the memory while the vector store is remote asks for a confirmation first
+    Given the embedder is "lmstudio" / "nomic-embed-text" / 768
+    And the vector store is Qdrant at "https://qdrant.example.com:6333", not trusted
+    When I open the section "Semantic search"
+    And I click "Add the memory" in the scope "Default"
+    Then the dialog "Add your memory?" says "Your memories leave for qdrant.example.com."
+    And the memory is not added yet

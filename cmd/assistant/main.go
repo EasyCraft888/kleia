@@ -213,8 +213,8 @@ func run() error {
 	notesFiles := notesfs.New(notesfs.Deps{Dir: filepath.Join(dirs.Data, notesfs.FolderName)})
 	// Semantic search (E16): the indexer runs in the background until Kleia
 	// stops; a change of the settings asks for a pass at once.
-	// The past conversations are a source too (ADR 0066).
-	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, notesFiles, convs, documents, desktop.EmitData)
+	// The past conversations and the memory are sources too (ADR 0066).
+	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, notesFiles, convs, store, documents, desktop.EmitData)
 	if err != nil {
 		return err
 	}
@@ -224,6 +224,9 @@ func run() error {
 		semantic.Close()
 	}()
 	semantic.indexer.Start(knowledgeCtx)
+	// Kleia's memory as the memory module and the memory list write to it:
+	// every save and deletion keeps the knowledge index in step.
+	memories := semantic.memories(store)
 
 	// The attachments keeper deletes the conversations: through Kleia, a
 	// deleted conversation leaves the knowledge index at once.
@@ -315,7 +318,7 @@ func run() error {
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
 	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
-	modules, err := builtinModules(core, tools, config.Current, secrets, store, mail, semantic.search(), cliDeps)
+	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, mail, semantic.search(), cliDeps)
 	if err != nil {
 		return err
 	}
@@ -459,7 +462,7 @@ func run() error {
 		Questions:     questions,
 		// The memory list is a user action, not a tool call: direct to the
 		// store, not journaled, available while the module is disabled.
-		Memory: wails.NewMemoryService(store),
+		Memory: wails.NewMemoryService(memories),
 		// The web search history is a user action too, read from the saved
 		// conversations; it says whether the module is on, by the single
 		// resolution rule of the modules.
@@ -527,7 +530,7 @@ func visionModule(settings func() ports.Settings, models *catalog.Catalog, ledge
 // builtinModules wraps the tools of the built-in modules with the security
 // core, in a catalog that registers them in tools.
 func builtinModules(core *command.Core, tools *registry.Registry, settings func() ports.Settings, secrets ports.Secrets,
-	memories ports.MemoryStore, mail email.Deps, knowledgeSearch command.Handler, cliDeps cli.Deps,
+	memories ports.MemoryStore, incognito ports.Incognito, mail email.Deps, knowledgeSearch command.Handler, cliDeps cli.Deps,
 ) (*builtin.Catalog, error) {
 	// The provider is the one the module's settings name, read on every
 	// search, as is the SearXNG address.
@@ -563,7 +566,7 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", websearch.FetchName, err)
 	}
-	remember, err := wrapAll(core, memory.New(memories, time.Now))
+	remember, err := wrapAll(core, memory.New(memories, time.Now, incognito))
 	if err != nil {
 		return nil, err
 	}

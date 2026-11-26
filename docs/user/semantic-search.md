@@ -8,8 +8,9 @@ English. You choose what is indexed; nothing else is ever read.
 ## Choose what is indexed
 
 Open **Settings › Semantic search**. What you index is grouped into
-**search scopes**: a scope has a name and holds files, folders, your notes
-and your past conversations. Kleia starts with one scope, **Default**, the one the assistant searches.
+**search scopes**: a scope has a name and holds files, folders, your notes,
+your past conversations and your memory. Kleia starts with one scope,
+**Default**, the one the assistant searches.
 
 In a scope, click **Add files or folders** and pick one or more files and
 folders in the window that opens. Kleia indexes them in the background;
@@ -118,6 +119,23 @@ If the search engine or the vector store is not on this computer, your
 conversations are sent there to be indexed: Kleia asks you to confirm first
 (“Your conversations leave for …”).
 
+## Your memory
+
+What the assistant [remembers](memory.md) can be searched by meaning too,
+where `memory.search` only matches its words. In a scope, click **Add the
+memory**: every memory is indexed, dated by the day it was saved, and the
+scope lists **Memory** with how many memories and passages the index holds.
+The memory has no rule: a scope holds all of it or none.
+
+The index follows the memory. A memory the assistant saves is indexed right
+away; a memory you delete in **Settings › Modules and plugins › Memory**
+leaves the index at once. To stop searching your memory, click the bin of
+**Memory**.
+
+If the search engine or the vector store is not on this computer, your
+memories are sent there to be indexed: Kleia asks you to confirm first
+(“Your memories leave for …”).
+
 ## Search scopes
 
 A scope is a named set of sources, each with its **rules**: what it keeps
@@ -135,8 +153,8 @@ click **Include … again** to take it back.
   scope only limits what a search finds. Deleting a scope removes from the
   index what no other scope holds.
 
-Files, folders, your notes and your conversations can be added today;
-emails, memory, contacts and events come with their own modules.
+Files, folders, your notes, your past conversations and your memory can be
+added today; emails, contacts and events come with their own modules.
 
 **The assistant never changes a scope.** It does not see your scopes, not
 even their names: Kleia passes it the default scope as a limit, and the

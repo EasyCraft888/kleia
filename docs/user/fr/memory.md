@@ -31,6 +31,13 @@ Kleia. Mais un souvenir retrouvé par le modèle lui est envoyé avec le reste d
 la conversation : avec un fournisseur distant (Anthropic, OpenAI, OpenRouter),
 il quitte votre machine à destination de ce fournisseur, comme vos messages.
 
+Pendant une conversation [incognito](incognito.md), aucun souvenir n'est
+enregistré : l'assistante peut toujours chercher dans sa mémoire, mais tout ce
+qu'elle essaie de retenir est refusé, et rien n'est conservé.
+
+Votre mémoire peut aussi être cherchée par le sens, une fois ajoutée à un
+périmètre de la [recherche sémantique](semantic-search.md#votre-memoire).
+
 ## Consulter et supprimer des souvenirs
 
 Ouvrez **Réglages › Modules et plugins › Mémoire**. Sous les réglages du

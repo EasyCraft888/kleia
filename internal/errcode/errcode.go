@@ -247,6 +247,9 @@ const (
 	KnowledgeStoreForeignCollection Code = "knowledge.store_foreign_collection"
 	// MemoryNotFound: the memory {id} does not exist.
 	MemoryNotFound Code = "memory.not_found"
+	// MemoryIncognito: no memory is saved during an incognito conversation
+	// (ADR 0066).
+	MemoryIncognito Code = "memory.incognito"
 	// FilesNoFolder: no folder is allowed, so no file can be opened.
 	FilesNoFolder Code = "files.no_folder"
 	// FilesOutsideFolders: the path is outside the allowed folders.
@@ -587,7 +590,7 @@ func Catalogue() []Code {
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		SettingsAccountIDInvalid, SettingsAccountIDTooLong, SettingsAccountExists, SettingsUnknownAccount,
 		SettingsUnknownAccountKind, SettingsAccountTestUnsupported, SettingsSignInRequired,
-		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth, MemoryNotFound,
+		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth, MemoryNotFound, MemoryIncognito,
 		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
 		TasksNotFound, TasksInvalid, NotesNotFound, NotesInvalid, NotesConflict,
 		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,

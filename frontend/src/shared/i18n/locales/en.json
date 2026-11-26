@@ -126,7 +126,8 @@
       "invalid_signature": "This plugin's signature is invalid."
     },
     "memory": {
-      "not_found": "This memory no longer exists."
+      "not_found": "This memory no longer exists.",
+      "incognito": "No memory is saved during an incognito conversation."
     },
     "files": {
       "no_folder": "No folder is allowed. Allow folders in the settings.",
@@ -1057,7 +1058,7 @@
       }
     },
     "knowledge": {
-      "description": "Kleia indexes the files and folders you choose here, and your notes and past conversations if you add them, so the assistant can search them by meaning, not only by keyword. Plain-text files are read (text, Markdown, data such as CSV or JSON, source code), and PDF, Office and OpenDocument documents through the modules of the Documents section.",
+      "description": "Kleia indexes the files and folders you choose here, and your notes, past conversations and memory if you add them, so the assistant can search them by meaning, not only by keyword. Plain-text files are read (text, Markdown, data such as CSV or JSON, source code), and PDF, Office and OpenDocument documents through the modules of the Documents section.",
       "sources": "Indexed sources",
       "empty": "Nothing is indexed yet.",
       "scopes": {
@@ -1096,6 +1097,16 @@
         "confirmTitle": "Add your conversations?",
         "leaves": "Your conversations leave for {{host}}.",
         "confirm": "Add the conversations",
+        "cancel": "Cancel"
+      },
+      "memory": {
+        "label": "Memory",
+        "add": "Add the memory",
+        "count_one": "{{count}} memory",
+        "count_other": "{{count}} memories",
+        "confirmTitle": "Add your memory?",
+        "leaves": "Your memories leave for {{host}}.",
+        "confirm": "Add the memory",
         "cancel": "Cancel"
       },
       "remove": "Remove {{path}}",

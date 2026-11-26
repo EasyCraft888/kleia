@@ -75,10 +75,10 @@ type KnowledgeSourceView struct {
 	// Path is the file or folder; empty for a kind with no reference.
 	Path string `json:"path"`
 	// Kind: folder, file, or missing (the path no longer exists); for a
-	// kind with no reference, the kind itself (note, conversation).
+	// kind with no reference, the kind itself (note, conversation, memory).
 	Kind string `json:"kind"`
 	// Files and Chunks are what the index holds of the source: files, or
-	// items of the kind (notes).
+	// items of the kind (notes, memories).
 	Files  int `json:"files"`
 	Chunks int `json:"chunks"`
 	// Excluded are the files and folders inside it the scope leaves out.
@@ -108,7 +108,7 @@ type KnowledgeProviderView struct {
 
 // KnowledgeScopeView is a named scope (ADR 0064) and its sources: files
 // and folders, then the kinds with no reference (the notes, the
-// conversations).
+// conversations, the memory).
 type KnowledgeScopeView struct {
 	ID      string                `json:"id"`
 	Name    string                `json:"name"`
@@ -198,7 +198,7 @@ func sourceViews(sc ports.KnowledgeScope, indexed []ports.KnowledgeSource) []Kno
 
 // offeredKinds are the kinds with no reference a scope can include: the
 // others come with their modules (ADR 0066).
-var offeredKinds = []string{ports.KnowledgeNote, ports.KnowledgeConversation}
+var offeredKinds = []string{ports.KnowledgeNote, ports.KnowledgeConversation, ports.KnowledgeMemory}
 
 // Choose opens the native picker and returns the files and folders the user
 // picked; nothing when they cancel.
@@ -273,8 +273,8 @@ func (s *KnowledgeService) AddScopeSources(id string, paths []string) error {
 }
 
 // AddScopeKind adds every item of a kind with no reference to the scope
-// id, once: the notes, the conversations (knowledge.unknown_kind for a
-// kind not offered).
+// id, once: the notes, the conversations, the memory
+// (knowledge.unknown_kind for a kind not offered).
 // Whether the user agreed to send them to a remote embedder or store is
 // asked before, by the section.
 func (s *KnowledgeService) AddScopeKind(id, kind string) error {

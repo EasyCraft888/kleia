@@ -126,7 +126,8 @@
       "invalid_signature": "La signature de ce plugin est invalide."
     },
     "memory": {
-      "not_found": "Ce souvenir n'existe plus."
+      "not_found": "Ce souvenir n'existe plus.",
+      "incognito": "Aucun souvenir n’est enregistré pendant une conversation incognito."
     },
     "files": {
       "no_folder": "Aucun dossier n’est autorisé. Autorisez des dossiers dans les réglages.",
@@ -1057,7 +1058,7 @@
       }
     },
     "knowledge": {
-      "description": "Kleia indexe les fichiers et dossiers que vous choisissez ici, et vos notes et conversations passées si vous les ajoutez, pour que l'assistant puisse y chercher par le sens, pas seulement par mot-clé. Les fichiers en texte brut sont lus (texte, Markdown, données comme CSV ou JSON, code source), ainsi que les documents PDF, Office et OpenDocument, par les modules de la section Documents.",
+      "description": "Kleia indexe les fichiers et dossiers que vous choisissez ici, et vos notes, conversations passées et votre mémoire si vous les ajoutez, pour que l'assistant puisse y chercher par le sens, pas seulement par mot-clé. Les fichiers en texte brut sont lus (texte, Markdown, données comme CSV ou JSON, code source), ainsi que les documents PDF, Office et OpenDocument, par les modules de la section Documents.",
       "sources": "Sources indexées",
       "empty": "Rien n'est encore indexé.",
       "scopes": {
@@ -1096,6 +1097,16 @@
         "confirmTitle": "Ajouter vos conversations ?",
         "leaves": "Vos conversations partent vers {{host}}.",
         "confirm": "Ajouter les conversations",
+        "cancel": "Annuler"
+      },
+      "memory": {
+        "label": "Mémoire",
+        "add": "Ajouter la mémoire",
+        "count_one": "{{count}} souvenir",
+        "count_other": "{{count}} souvenirs",
+        "confirmTitle": "Ajouter votre mémoire ?",
+        "leaves": "Vos souvenirs partent vers {{host}}.",
+        "confirm": "Ajouter la mémoire",
         "cancel": "Annuler"
       },
       "remove": "Retirer {{path}}",

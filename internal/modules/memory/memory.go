@@ -3,6 +3,10 @@
 // match a few keywords, whatever their case and accents. The memories live
 // behind the ports.MemoryStore port (Kleia's database).
 //
+// No memory is saved during an incognito conversation (ADR 0066, which
+// supersedes ADR 0036 § Memory): memory.save stays offered and fails with
+// memory.incognito.
+//
 // Both outputs are trusted: a memory is a fact the model wrote. Saving is a
 // side effect, so in a tainted conversation the security core asks the user
 // before every save (ADR 0005), which is the defence against poisoning.
@@ -17,6 +21,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -70,14 +75,16 @@ func Manifest() module.Manifest {
 }
 
 // New creates the tools memory.save and memory.search on this store; now
-// stamps the saved memories.
-func New(store ports.MemoryStore, now func() time.Time) []command.Handler {
-	return []command.Handler{&saveHandler{store: store, now: now}, &searchHandler{store: store}}
+// stamps the saved memories; memory.save stores nothing while incognito is
+// active.
+func New(store ports.MemoryStore, now func() time.Time, incognito ports.Incognito) []command.Handler {
+	return []command.Handler{&saveHandler{store: store, now: now, incognito: incognito}, &searchHandler{store: store}}
 }
 
 type saveHandler struct {
-	store ports.MemoryStore
-	now   func() time.Time
+	store     ports.MemoryStore
+	now       func() time.Time
+	incognito ports.Incognito
 }
 
 func (h *saveHandler) Spec() command.Spec {
@@ -105,6 +112,9 @@ func (h *saveHandler) Run(ctx context.Context, args json.RawMessage) (command.Ou
 	text := oneLine(in.Text)
 	if text == "" {
 		return command.Output{}, fmt.Errorf("memory.save: empty text: %w", command.ErrInvalidArgs)
+	}
+	if h.incognito.State().Active {
+		return command.Output{}, fmt.Errorf("no memory is saved during an incognito conversation: %w", errcode.New(errcode.MemoryIncognito))
 	}
 	if _, err := h.store.SaveMemory(ctx, ports.Memory{Text: text, CreatedAt: h.now()}); err != nil {
 		return command.Output{}, failure(ctx)

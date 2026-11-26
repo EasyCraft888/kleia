@@ -1540,7 +1540,9 @@ documents and to Kleia's own content (epic E25).
   kind (`knowledge.WhileIncluded`: a provider lists nothing while no scope
   includes its kind, so the pass forgets what it indexed). A pass runs the
   providers before the files and forgets the items they no longer list. A
-  store decorator (`knowledge.IndexedNotes` for the notes) calls
+  store decorator (`knowledge.IndexedNotes` for the notes,
+  `knowledge.IndexedMemories` for the memory, given to the memory module
+  and to `MemoryService`) calls
   `Indexer.Nudge()` on a write — it queues a pass and never cancels the
   running one, unlike `Trigger` — and forgets an item's chunks at once on a
   delete, after `Indexer.Deleted` so that a running pass which listed the
@@ -1676,6 +1678,12 @@ turned off. SQLite is untouched: the empty key groups into one
 `ConversationCost{ID: ""}`, which `wails.CostService` sends as
 `incognito: true` with no id, no title and never `deleted`. Only the monthly
 budget exists; there is no daily budget.
+
+The memory is not a switch: no memory is saved during an incognito
+conversation, whatever the switches ([ADR 0066](../adr/0066-local-sources-in-the-index.md),
+superseding ADR 0036 § Memory). `memory.New` takes the same `ports.Incognito`;
+while `State().Active`, `memory.save` stays offered, stores nothing and fails
+with `memory.incognito`. `memory.search` still reads.
 
 The history switch (E15-3) is `internal/domain/history`, the
 `ports.ConversationStore` everything uses (sessions, the Wails services),
@@ -2061,6 +2069,7 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | model provider failure (`agent.ErrModel`) | `model.failed` | |
 | unknown conversation (`ports.ErrConversationNotFound`) | `conversation.not_found` | `id` |
 | unknown memory (`ports.ErrMemoryNotFound`) | `memory.not_found` | `id` |
+| memory save during incognito (`memory.save`) | `memory.incognito` | |
 | unsupported interface language | `settings.unsupported_language` | `language` |
 | settings rejected on save (`yamlconfig.InvalidError`) | `settings.invalid` | |
 | malformed month (costs screen) | `costs.invalid_month` | `month` |

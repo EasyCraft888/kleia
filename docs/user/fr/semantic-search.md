@@ -10,8 +10,9 @@ rien d'autre n'est jamais lu.
 
 Ouvrez **Réglages › Recherche sémantique**. Ce que vous indexez est regroupé
 en **périmètres de recherche** : un périmètre a un nom et contient des
-fichiers, des dossiers, vos notes et vos conversations passées. Kleia
-commence avec un périmètre, **Default**, celui où cherche l'assistante.
+fichiers, des dossiers, vos notes, vos conversations passées et votre
+mémoire. Kleia commence avec un périmètre, **Default**, celui où cherche
+l'assistante.
 
 Dans un périmètre, cliquez sur **Ajouter des fichiers ou des dossiers** et
 choisissez un ou plusieurs fichiers et dossiers dans la fenêtre qui s'ouvre.
@@ -129,6 +130,24 @@ Si le moteur de recherche ou le stockage des vecteurs n'est pas sur cet
 ordinateur, vos conversations y sont envoyées pour être indexées : Kleia
 vous demande d'abord de confirmer (« Vos conversations partent vers … »).
 
+## Votre mémoire
+
+Ce dont l'assistante [se souvient](memory.md) peut aussi être cherché par le
+sens, là où `memory.search` ne trouve que ses mots. Dans un périmètre,
+cliquez sur **Ajouter la mémoire** : chaque souvenir est indexé, daté du
+jour de son enregistrement, et le périmètre affiche **Mémoire** avec le
+nombre de souvenirs et de passages que contient l'index. La mémoire n'a pas
+de règle : un périmètre la contient toute ou pas du tout.
+
+L'index suit la mémoire. Un souvenir que l'assistante enregistre est indexé
+aussitôt ; un souvenir que vous supprimez dans **Réglages › Modules et
+plugins › Mémoire** quitte l'index immédiatement. Pour ne plus chercher dans
+votre mémoire, cliquez sur la corbeille de **Mémoire**.
+
+Si le moteur de recherche ou le stockage des vecteurs n'est pas sur cet
+ordinateur, vos souvenirs y sont envoyés pour être indexés : Kleia vous
+demande d'abord de confirmer (« Vos souvenirs partent vers … »).
+
 ## Périmètres de recherche
 
 Un périmètre est un ensemble nommé de sources, chacune avec ses **règles** :
@@ -148,8 +167,8 @@ nouveau …** pour le reprendre.
   trouve une recherche. Supprimer un périmètre retire de l'index ce
   qu'aucun autre périmètre ne contient.
 
-Des fichiers, des dossiers, vos notes et vos conversations peuvent être
-ajoutés aujourd'hui ; les e-mails, la mémoire, les contacts et les
+Des fichiers, des dossiers, vos notes, vos conversations passées et votre
+mémoire peuvent être ajoutés aujourd'hui ; les e-mails, les contacts et les
 événements arriveront avec leurs propres modules.
 
 **L'assistante ne modifie jamais un périmètre.** Elle ne voit pas vos

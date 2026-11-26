@@ -377,7 +377,7 @@ func TestKnowledgeScopeKinds(t *testing.T) {
 		t.Fatalf("view %+v", v.Scopes[0].Sources)
 	}
 	for kind, want := range map[string]errcode.Code{
-		ports.KnowledgeMemory: errcode.KnowledgeUnknownKind, ports.KnowledgeFile: errcode.KnowledgeUnknownKind, "fax": errcode.KnowledgeUnknownKind,
+		ports.KnowledgeEmail: errcode.KnowledgeUnknownKind, ports.KnowledgeFile: errcode.KnowledgeUnknownKind, "fax": errcode.KnowledgeUnknownKind,
 	} {
 		if c, _ := errcode.As(svc.AddScopeKind("default", kind)); c == nil || c.Code != want {
 			t.Errorf("%s: %v, want %s", kind, c, want)
@@ -399,5 +399,12 @@ func TestKnowledgeScopeKinds(t *testing.T) {
 	}
 	if got := store.Current().Knowledge.Scopes[0].Sources; len(got) != 0 {
 		t.Fatalf("sources after removal %+v", got)
+	}
+	// The memory is offered too (E25-5).
+	if err := svc.AddScopeKind("default", ports.KnowledgeMemory); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Current().Knowledge.Scopes[0].Sources; len(got) != 1 || got[0].Kind != ports.KnowledgeMemory || got[0].Ref != "" {
+		t.Fatalf("sources %+v", got)
 	}
 }

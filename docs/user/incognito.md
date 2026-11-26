@@ -39,8 +39,9 @@ Incognito stops the recording, not the checks:
 
 - permissions, argument checks, approvals and timeouts apply exactly as
   usual: Kleia still asks you before an action that needs your approval;
-- memory writes still work as usual: saving a fact is an explicit action you
-  approve, and what is saved stays saved;
+- the assistant can still search its [memory](memory.md), but **no memory
+  is saved**: it is told it cannot remember anything during an incognito
+  conversation, and nothing reaches the memory list nor the semantic search;
 - costs are still counted, so your monthly budget keeps working, but without
   the conversation they belong to: they appear as an anonymous “incognito”
   line;

@@ -616,13 +616,14 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     And('the scope "Work" lists the source "/Users/me/Projects"', () => {
       expect(within(scopeArticle('Work')).getByText('/Users/me/Projects')).toBeVisible()
     })
-    And('only files, folders, the notes and the conversations are offered as sources', () => {
+    And('only files, folders, the notes, the conversations and the memory are offered as sources', () => {
       for (const name of ['Default', 'Work']) {
         const scope = within(scopeArticle(name))
         expect(scope.getAllByRole('button', { name: /^Add/ }).map((b) => b.textContent)).toEqual([
           'Add files or folders',
           'Add the notes',
           'Add the conversations',
+          'Add the memory',
         ])
       }
       expect(screen.queryByText(/email/i)).toBeNull()
@@ -982,6 +983,100 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
         },
       )
       And('the conversations are not added yet', () => {
+        expect(calls('addKind')).toEqual([])
+      })
+    },
+  )
+
+  // E25-5: the memory as a source of a scope.
+  const memoryDialog = () => screen.getByRole('dialog', { name: 'Add your memory?' })
+  const clickAddMemory = async (name: string) => {
+    await userEvent.click(within(scopeArticle(name)).getByRole('button', { name: 'Add the memory' }))
+  }
+  const memoryAdded = async (scope: string) => {
+    await waitFor(() => {
+      expect(calls('addKind')).toEqual([[scope, 'memory']])
+    })
+  }
+
+  Scenario(
+    'the memory is added to a scope at once, with no reference and no rule',
+    ({ Given, And, When, Then }) => {
+      Given('the embedder is "lmstudio" / "nomic-embed-text" / 768', localEmbedder)
+      And('the scope "Work" holds the memory', () => {
+        backend.state.scopes = [
+          { id: 'work', name: 'Work', default: false, sources: [{ path: '', kind: 'memory', files: 4, chunks: 4 }] },
+        ]
+      })
+      When('I open the section "Semantic search"', openSection)
+      And('I click "Add the memory" in the scope "Default"', async () => {
+        await clickAddMemory('Default')
+      })
+      Then('the memory is added to the scope "Default", without a picker nor a confirmation', async () => {
+        await memoryAdded('default')
+        expect(calls('choose')).toEqual([])
+        expect(calls('add')).toEqual([])
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
+      And('the scope "Work" lists the source "Memory", with no folder to exclude', () => {
+        const work = within(scopeArticle('Work'))
+        expect(work.getByText('Memory')).toBeVisible()
+        expect(work.queryByRole('button', { name: /^Exclude a folder from/ })).toBeNull()
+      })
+      And('the scope "Work" does not offer "Add the memory" again', () => {
+        expect(within(scopeArticle('Work')).queryByRole('button', { name: 'Add the memory' })).toBeNull()
+      })
+    },
+  )
+
+  Scenario(
+    'adding the memory while the embedder is remote asks for a confirmation first',
+    ({ Given, When, And, Then }) => {
+      Given('the embedder is "openai" / "text-embedding-3-small" / 1536', () => {
+        backend.state.embedder = { provider: 'openai', model: 'text-embedding-3-small', dimensions: 1536 }
+      })
+      When('I open the section "Semantic search"', openSection)
+      And('I click "Add the memory" in the scope "Default"', async () => {
+        await clickAddMemory('Default')
+      })
+      Then('the dialog "Add your memory?" says "Your memories leave for openai."', async () => {
+        expect(await screen.findByRole('dialog', { name: 'Add your memory?' })).toBeVisible()
+        expect(within(memoryDialog()).getByText('Your memories leave for openai.')).toBeVisible()
+      })
+      And('the memory is not added yet', () => {
+        expect(calls('addKind')).toEqual([])
+      })
+      When('I click "Add the memory" in the dialog', async () => {
+        await userEvent.click(within(memoryDialog()).getByRole('button', { name: 'Add the memory' }))
+      })
+      Then('the memory is added to the scope "Default"', async () => {
+        await memoryAdded('default')
+      })
+    },
+  )
+
+  Scenario(
+    'adding the memory while the vector store is remote asks for a confirmation first',
+    ({ Given, And, When, Then }) => {
+      Given('the embedder is "lmstudio" / "nomic-embed-text" / 768', localEmbedder)
+      And('the vector store is Qdrant at "https://qdrant.example.com:6333", not trusted', () => {
+        backend.state.store = {
+          ...LOCAL_STORE,
+          kind: 'qdrant',
+          url: 'https://qdrant.example.com:6333',
+          collection: 'kleia',
+          consentedAt: '2026-11-26T09:00:00Z',
+        }
+      })
+      When('I open the section "Semantic search"', openSection)
+      And('I click "Add the memory" in the scope "Default"', async () => {
+        await clickAddMemory('Default')
+      })
+      Then('the dialog "Add your memory?" says "Your memories leave for qdrant.example.com."', async () => {
+        expect(await screen.findByRole('dialog', { name: 'Add your memory?' })).toBeVisible()
+        expect(within(memoryDialog()).getByText('Your memories leave for qdrant.example.com.')).toBeVisible()
+      })
+      And('the memory is not added yet', () => {
         expect(calls('addKind')).toEqual([])
       })
     },

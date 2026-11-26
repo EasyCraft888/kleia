@@ -1,4 +1,5 @@
 import {
+  Brain,
   File,
   Folder,
   FolderMinus,
@@ -40,7 +41,7 @@ import {
   type KnowledgeSourceView,
   type KnowledgeView,
 } from '../api/knowledge'
-import { CONVERSATIONS, leavesFor, NOTES } from '../model/kleiaContent'
+import { CONVERSATIONS, leavesFor, MEMORY, NOTES } from '../model/kleiaContent'
 import { TOOLKIT } from '../model/setupChoices'
 
 type Run = (action: () => Promise<unknown>) => Promise<boolean>
@@ -49,9 +50,10 @@ type Run = (action: () => Promise<unknown>) => Promise<boolean>
  * The kinds of Kleia's own content a scope can include, with no reference
  * and no rule (ADR 0066): the notes (E25-3), the conversations (E25-4).
  */
-const KLEIA_KINDS: readonly { kind: string; keys: 'notes' | 'conversations'; Icon: LucideIcon }[] = [
+const KLEIA_KINDS: readonly { kind: string; keys: 'notes' | 'conversations' | 'memory'; Icon: LucideIcon }[] = [
   { kind: NOTES, keys: 'notes', Icon: NotebookPen },
   { kind: CONVERSATIONS, keys: 'conversations', Icon: MessagesSquare },
+  { kind: MEMORY, keys: 'memory', Icon: Brain },
 ]
 type KleiaKind = (typeof KLEIA_KINDS)[number]
 

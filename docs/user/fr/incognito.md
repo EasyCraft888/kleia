@@ -47,9 +47,10 @@ L'incognito arrête l'enregistrement, pas les vérifications :
 - les permissions, les contrôles d'arguments, les validations et les délais
   s'appliquent exactement comme d'habitude : Kleia vous demande toujours votre
   accord avant une action qui en a besoin ;
-- les écritures en mémoire fonctionnent comme d'habitude : enregistrer un fait
-  est une action explicite que vous approuvez, et ce qui est enregistré le
-  reste ;
+- l'assistante peut toujours chercher dans sa [mémoire](memory.md), mais
+  **aucun souvenir n'est enregistré** : elle est prévenue qu'elle ne peut rien
+  retenir pendant une conversation incognito, et rien n'arrive dans la liste
+  des souvenirs ni dans la recherche sémantique ;
 - les coûts sont toujours comptabilisés, donc votre budget mensuel continue de
   fonctionner, mais sans la conversation à laquelle ils appartiennent : ils
   apparaissent sur une ligne anonyme « Navigation privée » ;

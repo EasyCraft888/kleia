@@ -32,3 +32,9 @@ Feature: Tool call blocks
   Scenario: the block is translated
     Given the tool "tasks.list" succeeded in 400 ms, shown in "fr"
     Then the block shows "Réussi" and "0,4 s"
+
+  @E25-5
+  Scenario: a memory refused during an incognito conversation says why
+    Given the tool "memory.save" failed with the code "memory.incognito"
+    When I expand the block
+    Then the error "No memory is saved during an incognito conversation." is shown
