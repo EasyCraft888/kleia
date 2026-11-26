@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type { DocumentsView } from '../api/documents'
 import type { KnowledgeView } from '../api/knowledge'
 import {
+  attachmentModules,
   draftOf,
   emailDestinations,
   hasEmailSources,
@@ -110,14 +112,39 @@ describe('where the emails go', () => {
   it('names the remote embedder and the remote store', () => {
     expect(emailDestinations(view({}), name)).toEqual([])
     expect(emailDestinations(view({ embedder: { provider: '', model: '', dimensions: 0 } }), name)).toEqual([])
-    expect(emailDestinations(view({ embedder: { provider: 'openai', model: 'm', dimensions: 1 } }), name)).toEqual(['<openai>'])
+    expect(emailDestinations(view({ embedder: { provider: 'openai', model: 'm', dimensions: 1 } }), name)).toEqual([{ host: '<openai>', attachments: false }])
     const remoteStore = { kind: 'qdrant', url: 'https://q.example:6333', collection: 'k', trusted: false, remote: true, consentedAt: '', error: '' }
     expect(
       emailDestinations(
         view({ toolkit: { id: 'kleia_toolkit', remote: true }, embedder: { provider: 'kleia_toolkit', model: '', dimensions: 1 }, store: remoteStore }),
         name,
       ),
-    ).toEqual(['<kleia_toolkit>', 'q.example'])
+    ).toEqual([
+      { host: '<kleia_toolkit>', attachments: false },
+      { host: 'q.example', attachments: false },
+    ])
+  })
+  it('names the remote document modules with their consent that read the attachments', () => {
+    const documents = {
+      types: [
+        { type: 'pdf', modules: ['local_ocr', 'cloud_ocr', 'unconsented'] },
+        { type: 'image', modules: ['vision'] },
+        { type: 'office', modules: ['cloud_ocr', 'kleia_toolkit'] },
+        { type: 'other', modules: ['elsewhere'] },
+        { type: 'ebook', modules: null },
+      ],
+      modules: [
+        { id: 'local_ocr', remote: false, consented: false },
+        { id: 'cloud_ocr', remote: true, consented: true },
+        { id: 'unconsented', remote: true, consented: false },
+        { id: 'vision', remote: true, consented: true },
+        { id: 'kleia_toolkit', remote: true, consented: true },
+        { id: 'elsewhere', remote: true, consented: true },
+      ],
+    } as unknown as DocumentsView
+    expect(attachmentModules(undefined)).toEqual([])
+    expect(attachmentModules(documents)).toEqual(['cloud_ocr', 'kleia_toolkit'])
+    expect(emailDestinations(view({}), name, ['Cloud OCR'])).toEqual([{ host: 'Cloud OCR', attachments: true }])
   })
   it('tells whether a scope holds an email source', () => {
     expect(hasEmailSources(view({}))).toBe(false)

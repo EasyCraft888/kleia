@@ -1197,6 +1197,7 @@
         "cancel": "Cancel",
         "leavesTitle": "Send your emails off this computer?",
         "leaves": "The content of your indexed emails is sent to {{host}}.",
+        "leavesAttachments": "The attachments of your indexed emails are sent to {{host}}, which reads your documents.",
         "confirm": "Send and index",
         "reindexed": "Your indexed emails are indexed again too, read from their mail servers.",
         "progress": "{{done}} / {{total}} emails",

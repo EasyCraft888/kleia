@@ -1,3 +1,4 @@
+import type { DocumentsView } from '../api/documents'
 import type { EmailSource, KnowledgeView, Rule } from '../api/knowledge'
 import { remoteEmbedder, remoteStore } from './destinations'
 
@@ -121,14 +122,47 @@ export function sourceOf(draft: EmailDraft): EmailSource {
 }
 
 /**
- * Where the content of indexed emails goes off this computer: the
- * embedder, when remote (named by `name`), and the store's host, when
- * remote and not trusted. Empty: it stays here.
+ * The document types an attachment of an indexed email is read as, through
+ * the routes of document analysis (ADR 0068 § Attachments): the documents
+ * the index reads. A plain-text attachment is read as it is.
  */
-export function emailDestinations(view: KnowledgeView, name: (provider: string) => string): string[] {
+const ATTACHMENT_TYPES = new Set(['pdf', 'office', 'ebook'])
+
+/**
+ * The remote modules the routes give an attachment of an indexed email
+ * to: those listed for its types that already have their consent (a
+ * remote module without one reads nothing), in the order of the routes.
+ */
+export function attachmentModules(documents: DocumentsView | undefined): string[] {
+  const consented = new Set((documents?.modules ?? []).filter((m) => m.remote && m.consented).map((m) => m.id))
+  const ids = (documents?.types ?? []).filter((t) => ATTACHMENT_TYPES.has(t.type)).flatMap((t) => t.modules ?? [])
+  return [...new Set(ids.filter((id) => consented.has(id)))]
+}
+
+/** A place the indexed emails go off this computer: their content, or only their attachments. */
+export interface EmailDestination {
+  host: string
+  attachments: boolean
+}
+
+/**
+ * Where indexed emails go off this computer: their content to the
+ * embedder, when remote (named by `name`), and to the store's host, when
+ * remote and not trusted; their attachments to the remote modules of
+ * `modules` (attachmentModules, named). Empty: they stay here.
+ */
+export function emailDestinations(
+  view: KnowledgeView,
+  name: (provider: string) => string,
+  modules: string[] = [],
+): EmailDestination[] {
   const embedder = remoteEmbedder(view)
   const store = remoteStore(view)
-  return [...(embedder === undefined ? [] : [name(embedder)]), ...(store === undefined ? [] : [store])]
+  const content = [...(embedder === undefined ? [] : [name(embedder)]), ...(store === undefined ? [] : [store])]
+  return [
+    ...content.map((host) => ({ host, attachments: false })),
+    ...modules.map((host) => ({ host, attachments: true })),
+  ]
 }
 
 /** Whether a scope of the section holds an email source. */

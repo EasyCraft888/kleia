@@ -1199,6 +1199,7 @@
         "cancel": "Annuler",
         "leavesTitle": "Envoyer vos e-mails hors de cet ordinateur ?",
         "leaves": "Le contenu de vos e-mails indexés est envoyé à {{host}}.",
+        "leavesAttachments": "Les pièces jointes de vos e-mails indexés sont envoyées à {{host}}, qui lit vos documents.",
         "confirm": "Envoyer et indexer",
         "reindexed": "Vos e-mails indexés sont aussi indexés à nouveau, relus sur leurs serveurs de messagerie.",
         "progress": "{{done}} / {{total}} e-mails",

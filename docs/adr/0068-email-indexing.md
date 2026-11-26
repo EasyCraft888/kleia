@@ -188,7 +188,12 @@ are out: the settings show them as not indexable yet.
 
 Adding an email source while the embedder or the index store sends content
 off the machine (`ports.LeavesMachine`, not trusted) warns, naming the
-destination, and asks for confirmation. No new consent is persisted: the
+destination, and asks for confirmation. It also names the remote
+`document_analysis` modules that already have their `documents.consented`
+consent and are routed for a type an attachment is read as (PDF, Office,
+e-book; § Attachments): they read the attachments of the indexed mail. The
+settings compute them from the Documents section's view (routes, remote,
+consented), with no new backend call. No new consent is persisted: the
 confirmation saves the source.
 
 ### Attachments

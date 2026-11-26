@@ -4,7 +4,8 @@ import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import { removeEmailSource, type EmailSource, type KnowledgeScopeView, type KnowledgeView } from '../api/knowledge'
-import { emailDestinations } from '../model/emailSource'
+import { attachmentModules, emailDestinations } from '../model/emailSource'
+import { useDocuments } from '../model/useDocuments'
 import { EmailSourceDialog } from './EmailSourceDialog'
 
 /** The provider name of the Kleia toolkit (ADR 0065). */
@@ -102,14 +103,21 @@ export function EmailSources({
   onReconnect: ((account: string) => void) | undefined
   children: ReactNode
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [editor, setEditor] = useState<Editor | undefined>(undefined)
+  // The routes of document analysis: a remote module there reads the
+  // attachments of the indexed emails (E24-6).
+  const documents = useDocuments().view
   const sources: EmailSource[] = (scope.emails ?? []).map((e) => ({
     account: e.account,
     include: e.include ?? [],
     exclude: e.exclude ?? [],
   }))
   const name = (id: string) => (id === TOOLKIT ? t('settings.knowledge.embedder.toolkit') : id)
+  const moduleName = (id: string) => {
+    const key = `documents.modules.${id}`
+    return i18n.exists(key) ? (t as unknown as (k: string) => string)(key) : id
+  }
   return (
     <>
       {sources.length > 0 && (
@@ -170,7 +178,7 @@ export function EmailSources({
         <EmailSourceDialog
           scope={scope.id}
           {...(editor.mode === 'edit' ? { editing: editor.source } : {})}
-          destinations={emailDestinations(view, name)}
+          destinations={emailDestinations(view, name, attachmentModules(documents).map(moduleName))}
           onClose={() => {
             setEditor(undefined)
           }}

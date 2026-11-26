@@ -258,9 +258,13 @@ Quand le moteur est un fournisseur sur un autre ordinateur, ou que le
 stockage est un serveur Qdrant sur un autre ordinateur non marqué de
 confiance, enregistrer une source e-mail vous le demande d'abord et nomme
 où part le courrier (« Le contenu de vos e-mails indexés est envoyé à
-openai. ») ; **Annuler** n'enregistre rien. La question revient pour chaque
-source e-mail que vous ajoutez. Avec un moteur et un stockage sur cet
-ordinateur, ou de confiance, rien n'est demandé. Changer de moteur ou de
+openai. ») ; **Annuler** n'enregistre rien. Un module de documents sur un
+autre ordinateur que vous avez déjà autorisé à lire vos documents (voir
+[Documents](documents.md#les-documents-qui-quittent-cet-ordinateur)) est nommé aussi, puisqu'il lit
+les pièces jointes (« Les pièces jointes de vos e-mails indexés sont
+envoyées à …, qui lit vos documents. »). La question revient pour chaque
+source e-mail que vous ajoutez. Avec un moteur, un stockage et des modules
+de documents sur cet ordinateur, ou de confiance, rien n'est demandé. Changer de moteur ou de
 stockage le signale aussi pour vos e-mails.
 
 ### Pièces jointes

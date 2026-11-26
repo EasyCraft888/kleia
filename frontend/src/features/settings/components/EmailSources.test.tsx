@@ -14,6 +14,12 @@ const api = vi.hoisted(() => ({
 
 vi.mock('../api/knowledge', async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }))
 
+const documents = vi.hoisted(() => ({
+  getDocuments: vi.fn(() => Promise.resolve({ types: [], modules: [] } as unknown)),
+}))
+
+vi.mock('../api/documents', async (importOriginal) => ({ ...(await importOriginal<object>()), ...documents }))
+
 const SOURCE = {
   account: 'work',
   include: [
@@ -161,6 +167,32 @@ it('names every destination when both the embedder and the store are remote, and
     expect(onSaved).toHaveBeenCalledOnce()
   })
   expect(api.addEmailSource).toHaveBeenCalledOnce()
+})
+
+it('names a remote document module with its consent, which reads the attachments (E24-6)', async () => {
+  documents.getDocuments.mockImplementationOnce(() =>
+    Promise.resolve({
+      types: [{ type: 'pdf', modules: ['local_pdf', 'cloud_ocr'] }],
+      modules: [
+        { id: 'local_pdf', remote: false, state: 'ready', consented: false },
+        { id: 'cloud_ocr', remote: true, state: 'ready', consented: true },
+      ],
+    }),
+  )
+  const onSaved = renderSources(view({}, []))
+  await userEvent.click(screen.getByRole('button', { name: 'Add emails' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Add emails' })
+  await userEvent.click(await within(dialog).findByRole('radio', { name: 'work' }))
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  const confirmation = await screen.findByRole('alertdialog')
+  expect(
+    within(confirmation).getByText('The attachments of your indexed emails are sent to cloud_ocr, which reads your documents.'),
+  ).toBeVisible()
+  expect(within(confirmation).queryByText(/The content of your indexed emails/)).toBeNull()
+  await userEvent.click(within(confirmation).getByRole('button', { name: 'Send and index' }))
+  await waitFor(() => {
+    expect(onSaved).toHaveBeenCalledOnce()
+  })
 })
 
 it('removes a source', async () => {

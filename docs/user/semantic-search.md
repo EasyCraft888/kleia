@@ -233,9 +233,13 @@ vector store, like the content of your files. When the engine is a provider
 on another computer, or the store is a Qdrant server on another computer
 not marked trusted, saving an email source asks you first and names where
 the mail goes (“The content of your indexed emails is sent to openai.”);
-**Cancel** saves nothing. This is asked again for every email source you
-add. With an engine and a store on this computer, or trusted, nothing is
-asked. Changing the engine or the store says so for your emails too.
+**Cancel** saves nothing. A document module on another computer that you
+already allowed to read your documents (see
+[Documents](documents.md#documents-that-leave-this-computer)) is named too, since it reads
+the attachments (“The attachments of your indexed emails are sent to …,
+which reads your documents.”). This is asked again for every email source
+you add. With an engine, a store and document modules on this computer, or
+trusted, nothing is asked. Changing the engine or the store says so for your emails too.
 
 ### Attachments
 

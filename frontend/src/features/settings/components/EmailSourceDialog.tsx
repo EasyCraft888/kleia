@@ -28,6 +28,7 @@ import {
   senders,
   SINCE_PRESETS,
   sourceOf,
+  type EmailDestination,
   type EmailDraft,
 } from '../model/emailSource'
 
@@ -37,10 +38,11 @@ export interface EmailSourceDialogProps {
   /** The source edited; none adds one. */
   editing?: EmailSource
   /**
-   * Where the content of the indexed emails goes off this computer: the
-   * remote embedder, the remote store. Empty: no warning.
+   * Where the indexed emails go off this computer: their content to the
+   * remote embedder and the remote store, their attachments to the remote
+   * document modules. Empty: no warning.
    */
-  destinations: string[]
+  destinations: EmailDestination[]
   onClose: () => void
   /** Called once the source is saved. */
   onSaved: () => void
@@ -422,8 +424,12 @@ export function EmailSourceDialog({ scope, editing, destinations, onClose, onSav
             </DialogHeader>
             <DialogDescription asChild>
               <div className="flex flex-col gap-1 text-brand-800">
-                {destinations.map((host) => (
-                  <p key={host}>{t('settings.knowledge.emails.leaves', { host })}</p>
+                {destinations.map(({ host, attachments }) => (
+                  <p key={`${host}/${String(attachments)}`}>
+                    {attachments
+                      ? t('settings.knowledge.emails.leavesAttachments', { host })
+                      : t('settings.knowledge.emails.leaves', { host })}
+                  </p>
                 ))}
               </div>
             </DialogDescription>

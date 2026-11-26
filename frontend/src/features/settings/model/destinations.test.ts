@@ -41,7 +41,10 @@ describe('the destinations of what is indexed', () => {
     const both = view({ embedder: { provider: 'openai', model: 'm', dimensions: 8 }, store: remoteQdrant })
     expect(remoteEmbedder(both)).toBe('openai')
     expect(leavesFor(both)).toBe('openai')
-    expect(emailDestinations(both, (p) => `<${p}>`)).toEqual(['<openai>', 'q.example.com'])
+    expect(emailDestinations(both, (p) => `<${p}>`)).toEqual([
+      { host: '<openai>', attachments: false },
+      { host: 'q.example.com', attachments: false },
+    ])
     expect(remoteEmbedder(view({ embedder: { provider: '', model: '', dimensions: 0 } }))).toBeUndefined()
     const toolkit = view({ embedder: { provider: 'kleia_toolkit', model: '', dimensions: 8 }, toolkit: { id: 'kleia_toolkit', remote: true } })
     expect(remoteEmbedder(toolkit)).toBe('kleia_toolkit')
