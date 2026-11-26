@@ -62,13 +62,15 @@ const (
 
 type emailWorld struct {
 	// Fake server.
-	mem      *imapmemserver.Server
-	user     *imapmemserver.User
-	server   *imapserver.Server
-	listener net.Listener
-	logins   atomic.Int32
-	unseen   uint32      // unread messages appended by the scenario
-	folders  imapFolders // the Sent folder fixtures (E10-11)
+	mem    *imapmemserver.Server
+	user   *imapmemserver.User
+	server *imapserver.Server
+	// accepting is closed once the server serves: close waits for it.
+	accepting chan struct{}
+	listener  net.Listener
+	logins    atomic.Int32
+	unseen    uint32      // unread messages appended by the scenario
+	folders   imapFolders // the Sent folder fixtures (E10-11)
 
 	// What the adapter is given.
 	account email.Account
@@ -316,11 +318,7 @@ func (w *emailWorld) start(kind serverKind) error {
 		opts.InsecureAuth = true
 	}
 	w.listener = ln
-	// The goroutine serves its own server: a restart swaps w.server while
-	// the previous one is still being served.
-	srv := imapserver.New(opts)
-	w.server = srv
-	go func() { _ = srv.Serve(ln) }()
+	w.serve(imapserver.New(opts), ln)
 
 	addr, ok := ln.Addr().(*net.TCPAddr)
 	if !ok {
@@ -331,9 +329,35 @@ func (w *emailWorld) start(kind serverKind) error {
 	return nil
 }
 
+// serve serves srv on ln in the background. Serve adds to a WaitGroup that
+// Close waits on (imapserver v2 beta): closing before Serve got there is a
+// race, so close waits for the first Accept, which Serve calls right after.
+// The goroutine serves its own server: a restart swaps w.server while the
+// previous one is still being served.
+func (w *emailWorld) serve(srv *imapserver.Server, ln net.Listener) {
+	signal := &acceptSignal{Listener: ln, accepting: make(chan struct{})}
+	w.server, w.accepting = srv, signal.accepting
+	go func() { _ = srv.Serve(signal) }()
+}
+
+// acceptSignal closes accepting at the first Accept of its listener.
+type acceptSignal struct {
+	net.Listener
+	once      sync.Once
+	accepting chan struct{}
+}
+
+func (l *acceptSignal) Accept() (net.Conn, error) {
+	l.once.Do(func() { close(l.accepting) })
+	return l.Listener.Accept() //nolint:wrapcheck // the listener's own error
+}
+
 func (w *emailWorld) close() error {
 	if w == nil || w.server == nil {
 		return nil
+	}
+	if w.accepting != nil {
+		<-w.accepting
 	}
 	if err := w.server.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 		return fmt.Errorf("close the fake IMAP server: %w", err)

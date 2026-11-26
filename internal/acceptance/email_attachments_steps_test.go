@@ -167,9 +167,7 @@ func recordFetches(w *emailWorld, l *fetchLog) error {
 	}
 	ln = tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{tc.cert}, MinVersion: tls.VersionTLS12})
 	w.listener = ln
-	srv := imapserver.New(opts)
-	w.server = srv
-	go func() { _ = srv.Serve(ln) }()
+	w.serve(imapserver.New(opts), ln)
 	addr, ok := ln.Addr().(*net.TCPAddr)
 	if !ok {
 		return fmt.Errorf("listener address %v", ln.Addr())
