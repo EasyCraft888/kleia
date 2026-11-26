@@ -1050,8 +1050,7 @@
       "consent": {
         "title": "Les documents quittent cet ordinateur",
         "description": "Les documents de type « {{type}} » que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’il en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
-        "descriptionAll": "Tous les documents que vous joignez seront envoyés à {{module}}, hors de cet ordinateur, pour qu’elle en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
-        "descriptionAllIndexed": "Tous les documents que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’elle en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
+        "descriptionAll": "Tous les documents que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’elle en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
         "cancel": "Annuler",
         "give": "Donner mon accord",
         "confirm": "Ajouter le module",

@@ -91,7 +91,7 @@ Feature: The setup wizard
     When the setup wizard opens and I click "Next"
     And I choose "cloud_ocr" for "Documents"
     And I click "Finish"
-    Then the dialog "Content leaves this computer" shows the consent "Every document you attach will be sent to cloud_ocr, outside this computer, so that it reads its text. You are asked once for this module."
+    Then the dialog "Content leaves this computer" shows the consent "Every document you attach, and those of your indexed folders, will be sent to cloud_ocr, outside this computer, so that it reads its text. You are asked once for this module."
     When I click "Send and finish" in the dialog
     Then the consent to the module "cloud_ocr" is recorded, then every document type is saved with the module "cloud_ocr"
 

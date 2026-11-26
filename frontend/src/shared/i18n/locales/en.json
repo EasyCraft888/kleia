@@ -1050,8 +1050,7 @@
       "consent": {
         "title": "Documents leave this computer",
         "description": "The documents of type “{{type}}” you attach, and those of your indexed folders, will be sent to {{module}}, outside this computer, so that it reads their text. You are asked once for this module.",
-        "descriptionAll": "Every document you attach will be sent to {{module}}, outside this computer, so that it reads its text. You are asked once for this module.",
-        "descriptionAllIndexed": "Every document you attach, and those of your indexed folders, will be sent to {{module}}, outside this computer, so that it reads its text. You are asked once for this module.",
+        "descriptionAll": "Every document you attach, and those of your indexed folders, will be sent to {{module}}, outside this computer, so that it reads its text. You are asked once for this module.",
         "cancel": "Cancel",
         "give": "Give consent",
         "confirm": "Add the module",

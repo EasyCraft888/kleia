@@ -326,7 +326,7 @@ export function DocumentsSection() {
                       type: typeName(pending.type),
                       module: moduleName(pending.module),
                     })
-                  : t('settings.documents.consent.descriptionAllIndexed', { module: moduleName(pending.module) }))}
+                  : t('settings.documents.consent.descriptionAll', { module: moduleName(pending.module) }))}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
