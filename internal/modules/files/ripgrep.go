@@ -366,11 +366,14 @@ func (w *walker) addRecords(records []rgRecord) {
 
 // accept checks a path rg reported as the walker checks what it visits:
 // the guard, a regular file not seen yet, the name, and for a content
-// search a text file within the scan size.
+// search a text file within the scan size. The path is cleaned as the
+// walker's are: on Windows rg keeps the separators of the root it was
+// given, and a match must read the same whichever backend found it.
 func (w *walker) accept(path string) *rgFile {
 	if !filepath.IsAbs(path) {
 		return &rgFile{}
 	}
+	path = filepath.Clean(path)
 	resolved, err := w.guard.Check(path, fsguard.Read)
 	if err != nil || w.seen[resolved] {
 		return &rgFile{}
