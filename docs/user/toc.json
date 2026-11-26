@@ -3,6 +3,7 @@
   "pages": [
     "index",
     "interface",
+    "setup-wizard",
     "reading",
     "validation",
     "external-content",

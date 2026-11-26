@@ -360,6 +360,7 @@ type file struct {
 	Documents         *documentsFile        `yaml:"documents,omitempty"`
 	Transcription     *transcriptionFile    `yaml:"transcription,omitempty"`
 	Toolkit           *toolkitFile          `yaml:"toolkit,omitempty"`
+	Setup             *setupFile            `yaml:"setup,omitempty"`
 	Incognito         *incognitoFile        `yaml:"incognito,omitempty"`
 	Contamination     *contaminationFile    `yaml:"contamination,omitempty"`
 	SubAgents         *subAgentsFile        `yaml:"subagents,omitempty"`
@@ -555,6 +556,7 @@ func (f *file) validate() (ports.Settings, []string) {
 	out.Documents = f.Documents.settings(add)
 	out.Transcription = f.Transcription.settings(add)
 	out.Toolkit = f.Toolkit.settings(add)
+	out.Setup = f.Setup.settings(add)
 	out.Incognito = f.Incognito.incognito()
 	out.Contamination = f.Contamination.settings(add)
 	out.SubAgents = f.SubAgents.settings(add)

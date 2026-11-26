@@ -1071,6 +1071,21 @@ to `<url>/v1`). It logs one `toolkit endpoint changed` line (`kind`,
 root's `apply`, which moves the transcriber, the document router and the
 embedder at once.
 
+`wails.SetupService` (E38-15, ADR 0057) decides whether the setup wizard
+of the first launch opens: `Status` lists what the setup lacks (`llm` when
+`catalog.EffectiveDefault` finds no model, as the model selector does, then
+`ports.UnconfiguredCapabilities`: transcription with no choice, a routing
+table with no module for any type, no embedder) and is `needed` when
+something lacks and `Settings.Setup.CompletedAt` (YAML
+`setup.completed_at`, RFC 3339) is zero. `Complete` dates it and logs one
+`setup wizard completed` line with what still lacks. It saves nothing else:
+the wizard (`features/settings/components/SetupWizard.tsx`, shown by the
+app shell in the central area) saves each choice through the sections'
+services (`SettingsService` for the providers, `TranscriptionService.SetProvider`,
+`DocumentsService.Consent` and `SetRoutes`, `KnowledgeService.TestEmbedder`
+then `SetEmbedder`), so validation, consent records and log lines are the
+settings'. The vector store is not one of its steps.
+
 `features/chat/model/useDictation.ts` is the state machine: `idle` →
 `starting` (`DictationService.Ready()`, then the microphone) →
 `recording` (elapsed time) → `transcribing` → `idle`; a refused `Ready`

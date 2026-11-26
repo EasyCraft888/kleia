@@ -104,6 +104,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initDocumentsSettings(sc)
 	initToolkitStack(sc)
 	initToolkitSettings(sc)
+	initSetup(sc)
 }
 
 func TestFeatures(t *testing.T) {

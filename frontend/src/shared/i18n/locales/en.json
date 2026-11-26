@@ -1240,6 +1240,46 @@
       "describeAgent": "Describe the agent",
       "draft": "Draft",
       "drafting": "Drafting…"
+    },
+    "setup": {
+      "title": "Set up Kleia",
+      "progress": "Step {{step}} of {{count}}",
+      "skipAll": "Skip the setup",
+      "next": "Next",
+      "back": "Back",
+      "finish": "Finish",
+      "reopen": "Open the setup wizard",
+      "reopenHint": "The setup wizard of the first launch: the conversation model, then who transcribes, reads documents and computes the embeddings of the semantic search.",
+      "llm": {
+        "title": "Your conversation model",
+        "description": "Kleia talks with the model of your choice. Save the API key of your provider, or the address of a model running on this computer, then tick the models to offer."
+      },
+      "capabilities": {
+        "title": "Transcription, documents and semantic search",
+        "description": "Choose who transcribes your recordings, reads your documents and computes the embeddings of the semantic search. You can change each choice later in the settings.",
+        "checking": "Checking whether the Kleia toolkit answers…",
+        "answers": "The Kleia toolkit answers: it is chosen for the three capabilities. You can pick another provider or skip each one.",
+        "silent": "The Kleia toolkit does not answer. Install it to transcribe, read documents and search by meaning on your own computer, then check again.",
+        "guide": "Read “Self-hosted toolkit”",
+        "retry": "Check again",
+        "skip": "Skip: not configured",
+        "keep": "Keep the current table",
+        "toolkit": "Kleia toolkit",
+        "model": "Model",
+        "modelOf": "Model for {{capability}}",
+        "capability": {
+          "transcription": "Transcription",
+          "document_analysis": "Documents",
+          "embedding": "Semantic search"
+        },
+        "vectorStore": "The semantic index stays on this computer: you can change it in Settings › Semantic search."
+      },
+      "consent": {
+        "title": "Content leaves this computer",
+        "description": "Some of your choices send content to another computer:",
+        "confirm": "Send and finish",
+        "cancel": "Cancel"
+      }
     }
   },
   "modules": {
