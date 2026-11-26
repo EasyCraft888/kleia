@@ -1048,7 +1048,28 @@ line when the provider changes, `none` naming no choice) and
 local runtime is read and ignored, never written back. Whether content leaves
 the machine is `ports.LeavesMachine(baseURL, trusted)` for every capability:
 loopback or `ProviderConfig.Trusted` stays, anything else leaves;
-`ProviderConfig.Local` only means no cost.
+`ProviderConfig.Local` only means no cost. `SetProvider` takes
+`kleia_toolkit` with an empty model (the toolkit's), and `View` offers the
+toolkit apart from the providers (`TranscriptionView.toolkit`, with
+`remote`).
+
+`wails.ToolkitService` (E38-21, ADR 0065) is the "Kleia toolkit" section:
+`View` (the saved `url`, `defaultURL`, `trusted`, `remote` and the
+`capabilities` whose choice names the toolkit, `ports.ToolkitUsers`; it
+sends nothing), `Health` (`GET <url>/health` of the saved endpoint, bounded
+to 3 seconds, `{answers}`; the interface calls it after rendering the
+section, which never waits for it) and `Set({url, trusted, consent})`
+(`settings.invalid_url` for an address that is not http or https). A new
+endpoint (base URL or trust) withdraws the consents given for the previous
+one: the transcription's and the embedder's when they name the toolkit,
+`documents.consented_at[kleia_toolkit]`. When the new endpoint leaves the
+machine and a capability uses the toolkit, `Set` needs `consent`
+(`settings.consent_required` {`id: kleia_toolkit`} without it) and records
+it, dated by `ToolkitDeps.Now`, for each of them (the transcription's bound
+to `<url>/v1`). It logs one `toolkit endpoint changed` line (`kind`,
+`leaves_machine`, `capabilities`; no address) and calls the composition
+root's `apply`, which moves the transcriber, the document router and the
+embedder at once.
 
 `features/chat/model/useDictation.ts` is the state machine: `idle` →
 `starting` (`DictationService.Ready()`, then the microphone) →
@@ -1396,9 +1417,14 @@ model's failing with `ErrEmbeddingMismatch`, 401/403 →
   names (`settings.unknown_provider` when it is gone); an empty choice is
   no embedder, `embedding.not_configured` (E38-17), never a hidden
   default.
-  `ProviderOf` resolves the name: `kleia_toolkit` is the toolkit's
-  endpoint as a provider (`ports.ToolkitSettings.Provider()`, ADR 0065:
-  `<toolkit url>/v1`, no key), any other id a provider of the settings;
+  `ports.ResolveProvider(settings, id)` resolves the name, for the
+  embedder, the transcriber and their settings sections alike:
+  `kleia_toolkit` is the toolkit's endpoint as a provider
+  (`ports.ToolkitSettings.Provider()`, ADR 0065: `<toolkit url>/v1`, no
+  key), any other id a provider of the settings; `Check(settings)` (run by
+  `Select`, so on every pass and search) refuses a toolkit off loopback,
+  not trusted, with no `ConsentedAt` (`knowledge.embedder_consent_required`
+  {`id`}, E38-21), whatever the file says;
   `ModelOf` sends `ports.ToolkitEmbeddingModel` for the toolkit chosen with
   no model. The toolkit is a `Provider` like any other: its model is
   `kleia_toolkit/<model>`, its failures are the provider's codes, logged
@@ -1414,7 +1440,8 @@ model's failing with `ErrEmbeddingMismatch`, 401/403 →
   application log (`capability`, `provider`, `code`), never the texts or the
   key.
 - `Code(err)` maps a failure to its code: the code of a coded failure
-  (`embedding.not_configured`, `settings.unknown_provider`), otherwise
+  (`embedding.not_configured`, `settings.unknown_provider`,
+  `knowledge.embedder_consent_required`), otherwise
   `knowledge.embedder_unauthorized`, `knowledge.embedder_rate_limited` or
   `knowledge.embedder_unavailable`; the Wails classification uses it.
 
@@ -1492,7 +1519,8 @@ the vector store), `Choose` (the native
 picker of files and folders, `Desktop.PickFilesAndFolders`), `AddSources`,
 `RemoveSource`, `SetEmbedder` and `TestEmbedder`. Each change is saved to
 the configuration file and asks the indexer for a pass. Both take the
-provider `kleia_toolkit` (`embedder.ProviderOf`), whose model may be left
+provider `kleia_toolkit` (`ports.ResolveProvider`, offered apart as
+`KnowledgeView.toolkit` with its `remote` flag), whose model may be left
 empty for the toolkit's. `SetEmbedder` never
 calls the provider: choosing a remote one (`ports.LeavesMachine`)
 stamps `ConsentedAt` from the injected clock (`KnowledgeDeps.Now`), kept

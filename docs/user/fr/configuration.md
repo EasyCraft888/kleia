@@ -420,6 +420,9 @@ immédiatement.
 - **Documents** : pour chaque type de document que vous joignez, les modules
   qui en lisent le texte, dans l’ordre où ils sont essayés ; voir
   [Documents](documents.md).
+- **Boîte à outils Kleia** : l'adresse de la boîte à outils que vous faites
+  tourner, si elle répond, et les capacités qui l'utilisent ; voir
+  [Boîte à outils Kleia](#boite-a-outils-kleia).
 - **Modules et plugins** : une page par module ou plugin, générée à partir de
   ce que le module déclare : une ligne par réglage avec son type (« nombre ·
   jours », « secret · trousseau »…). Les erreurs s'affichent sous le champ
@@ -561,6 +564,44 @@ que vous faites tourner, à son adresse (`http://127.0.0.1:8765` par défaut),
 sur son propre modèle si `model` est omis. Elle ne demande aucune clé, ni votre
 accord sur cet ordinateur, et reçoit les longs enregistrements entiers, jamais
 découpés, quel que soit `max_upload_mib`.
+Dans la section **Transcription**, **Fournisseur** la propose sous le nom
+**Boîte à outils Kleia** : laissez **Modèle** vide pour le modèle de la
+boîte à outils. Sur un autre ordinateur, sans confiance, Kleia demande le
+même accord que pour tout fournisseur.
+
+## Boîte à outils Kleia
+
+La boîte à outils Kleia est la pile que vous faites tourner sur votre
+ordinateur avec Docker (voir [Boîte à outils auto-hébergée](toolkit.md)) :
+elle transcrit, lit les documents et calcule les embeddings de la recherche
+sémantique. La section `toolkit` est son adresse :
+
+```yaml
+toolkit:
+  url: http://127.0.0.1:8765  # la valeur par défaut ; omettez la section pour la garder
+  trusted: false              # true : une boîte à outils de votre réseau, aucun accord demandé
+```
+
+La section **Boîte à outils Kleia** des réglages fait le même choix :
+**Adresse** (vide : `http://127.0.0.1:8765`, la boîte à outils sur cet
+ordinateur) et **Boîte à outils de confiance**, puis **Enregistrer**. Une
+adresse qui n'est pas en http ou https est refusée. La section dit si la
+boîte à outils répond (« La boîte à outils répond. », ou « La boîte à
+outils ne répond pas ») ; elle s'affiche et enregistre tout de suite,
+qu'elle tourne ou non. Elle nomme aussi les capacités qui l'utilisent :
+chacune la choisit dans sa propre section, **Transcription**,
+**Documents** (« Utiliser la boîte à outils Kleia », voir
+[Documents](documents.md)) et **Recherche sémantique**.
+
+Une adresse sur un autre ordinateur, non marquée de confiance, signifie que
+ce que traitent ces capacités quitte cet ordinateur : Kleia demande d'abord,
+une fois pour toutes (« Envoyer votre contenu à toolkit.example.com ? »), et
+garde la date de votre accord avec chaque choix. Une nouvelle adresse retire
+les accords donnés pour la précédente ; Kleia n'envoie alors rien à une
+boîte à outils sur un autre ordinateur tant que vous n'avez pas de nouveau
+donné votre accord, même si le fichier a été modifié à la main :
+l'indexation s'arrête avec « Kleia a besoin de votre accord avant d'envoyer
+vos fichiers à la boîte à outils Kleia ».
 
 ## Recherche sémantique
 
@@ -606,7 +647,11 @@ knowledge:
 Sur cet ordinateur, la boîte à outils ne demande aucun accord ; sur un autre
 hôte, Kleia le demande, sauf si la boîte à outils est marquée `trusted`. Si
 elle ne répond pas, l'indexation s'arrête sur une erreur : vos fichiers ne
-sont jamais envoyés à un autre moteur.
+sont jamais envoyés à un autre moteur. Dans la section **Recherche
+sémantique**, choisissez **Avec un fournisseur**, puis **Boîte à outils
+Kleia** comme **Fournisseur** : laissez **Modèle** vide, et **Tester**
+remplit la taille des vecteurs. L'adresse se règle dans
+[Boîte à outils Kleia](#boite-a-outils-kleia).
 
 Seuls les fichiers texte et Markdown sont indexés (`.md`, `.markdown`, `.txt`,
 `.text`, jusqu'à 2 Mo) ; les dossiers cachés et les propres dossiers de Kleia

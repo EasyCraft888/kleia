@@ -192,6 +192,10 @@ const (
 	// KnowledgeEmbedderNoVector: the tested model answered without a vector:
 	// it is not an embedding model.
 	KnowledgeEmbedderNoVector Code = "knowledge.embedder_no_vector"
+	// KnowledgeEmbedderConsentRequired: the indexed content would leave the
+	// computer for the Kleia toolkit {id} with no consent given (a choice
+	// written by hand, or a toolkit moved since, E38-21).
+	KnowledgeEmbedderConsentRequired Code = "knowledge.embedder_consent_required"
 	// KnowledgeStoreUnreachable: the remote knowledge store (Qdrant) does
 	// not answer, or answers something unreadable (E38-11).
 	KnowledgeStoreUnreachable Code = "knowledge.store_unreachable"
@@ -569,7 +573,7 @@ func Catalogue() []Code {
 		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing,
 		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
-		KnowledgeEmbedderDimensionsMismatch, KnowledgeEmbedderNoVector,
+		KnowledgeEmbedderDimensionsMismatch, KnowledgeEmbedderNoVector, KnowledgeEmbedderConsentRequired,
 		KnowledgeStoreUnreachable, KnowledgeStoreUnauthorized, KnowledgeStoreRejected, KnowledgeStoreForeignCollection,
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,

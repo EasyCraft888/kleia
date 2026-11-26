@@ -60,7 +60,7 @@ func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
 	in := knowledgeInputs{sources: s.Knowledge.Sources, embedder: s.Knowledge.Embedder, store: k.storeInputsOf(s.Knowledge.Store)}
 	// The provider of the choice, the Kleia toolkit's endpoint included: a
 	// new toolkit URL re-applies the embedder.
-	if p, ok := embedder.ProviderOf(s, s.Knowledge.Embedder.Provider); ok && s.Knowledge.Embedder.Chosen() {
+	if p, ok := ports.ResolveProvider(s, s.Knowledge.Embedder.Provider); ok && s.Knowledge.Embedder.Chosen() {
 		in.provider = &p
 		in.key = k.keys[p.APIKey]
 	}

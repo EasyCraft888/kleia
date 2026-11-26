@@ -52,6 +52,8 @@ type Services struct {
 	Dictation *DictationService
 	// Transcription is the transcription provider of the settings (E38-3).
 	Transcription *TranscriptionService
+	// Toolkit is the Kleia toolkit endpoint of the settings (E38-21).
+	Toolkit *ToolkitService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -88,6 +90,7 @@ func (s Services) Bound() []application.Service {
 	list = appendBound(list, s.Plugins)
 	list = appendBound(list, s.Dictation)
 	list = appendBound(list, s.Transcription)
+	list = appendBound(list, s.Toolkit)
 	return list
 }
 

@@ -2,6 +2,7 @@ package embedder_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -44,7 +45,7 @@ func TestSelectTheToolkit(t *testing.T) {
 		t.Fatalf("toolkit: %v %v", e, err)
 	}
 	s.Toolkit = ports.ToolkitSettings{URL: "https://toolkit.example.com", Trusted: true}
-	p, ok := embedder.ProviderOf(s, ports.KleiaToolkit)
+	p, ok := ports.ResolveProvider(s, ports.KleiaToolkit)
 	if !ok || p.BaseURL != "https://toolkit.example.com/v1" || p.APIKey != "" || !p.Trusted {
 		t.Fatalf("toolkit provider: %+v", p)
 	}
@@ -53,6 +54,29 @@ func TestSelectTheToolkit(t *testing.T) {
 	}
 	if got := embedder.ModelOf(ports.CapabilityChoice{Provider: "lmstudio"}); got != "" {
 		t.Errorf("another provider without model: %s", got)
+	}
+}
+
+// A toolkit off loopback, not trusted, embeds nothing without a consent,
+// whatever the file says (E38-21).
+func TestSelectRefusesARemoteToolkitWithoutConsent(t *testing.T) {
+	s := settings(choice(ports.KleiaToolkit, "", 768), nil)
+	s.Toolkit = ports.ToolkitSettings{URL: "https://toolkit.example.com"}
+	_, err := embedder.Select(s, nil, nil)
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.KnowledgeEmbedderConsentRequired || c.Params["id"] != ports.KleiaToolkit {
+		t.Fatalf("no consent: %v", err)
+	}
+	if got := embedder.Code(err); got != errcode.KnowledgeEmbedderConsentRequired {
+		t.Errorf("Code = %s", got)
+	}
+	s.Knowledge.Embedder.ConsentedAt = time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	if _, err := embedder.Select(s, nil, nil); err != nil {
+		t.Fatalf("consented: %v", err)
+	}
+	s.Knowledge.Embedder.ConsentedAt = time.Time{}
+	s.Toolkit.Trusted = true
+	if err := embedder.Check(s); err != nil {
+		t.Fatalf("trusted: %v", err)
 	}
 }
 
