@@ -1,0 +1,3 @@
+HTTP 413 application/json
+
+{"type":"error","error":{"type":"api_error","message":"hand-written failure 413"}}

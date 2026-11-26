@@ -18,6 +18,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
 	"github.com/easycraft/kleia/internal/adapters/docextract"
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
+	"github.com/easycraft/kleia/internal/adapters/docvision"
 	"github.com/easycraft/kleia/internal/adapters/imageconv"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/mcpcatalog"
@@ -139,12 +140,14 @@ func run() error {
 		}
 	}()
 	secrets := keyring.New()
+	models := catalog.New(config.Current, secrets)
 	// Every reader of documents asks the router of document analysis
 	// (E38-4): the default table sends PDF and Office documents to the
-	// embedded extractor, the module "embedded". Mistral OCR (E38-7) and
-	// docling (E38-8) are registered with no route and no choice until
-	// their settings exist (E38-9).
-	documents, err := docrouter.Default(extractor, documentModules(config.Current, secrets, store)...)
+	// embedded extractor, the module "embedded". The vision module (E38-6),
+	// Mistral OCR (E38-7) and docling (E38-8) are registered with no route
+	// and no choice until their settings exist (E38-9).
+	documents, err := docrouter.Default(extractor,
+		append([]docrouter.Module{visionModule(config.Current, models, store)}, documentModules(config.Current, secrets, store)...)...)
 	if err != nil {
 		return fmt.Errorf("document analysis: %w", err)
 	}
@@ -357,7 +360,6 @@ func run() error {
 		}
 		semantic.settingsSaved(s)
 	}
-	models := catalog.New(config.Current, secrets)
 	sessions, err := session.New(session.Deps{
 		Store:  convs,
 		Models: models,
@@ -463,6 +465,23 @@ func run() error {
 type manifestOf struct{ m module.Manifest }
 
 func (x manifestOf) Manifest() module.Manifest { return x.m }
+
+// visionModule is the vision module of document analysis over the models
+// of the settings, its calls recorded in the usage ledger. Its choice of
+// model is the zero value until E38-9 persists it.
+func visionModule(settings func() ports.Settings, models *catalog.Catalog, ledger ports.UsageLedger) docrouter.Module {
+	return docvision.Module(docvision.Options{
+		Config:   func() docvision.Config { return docvision.Config{} },
+		Settings: settings,
+		LLM:      models.LLM,
+		Classify: catalog.FailureCode,
+		Ledger:   ledger,
+		Price: func(providerID, model string, u ports.Usage) (float64, bool) {
+			return cost.Compute(settings(), providerID, model, u)
+		},
+		Now: time.Now,
+	})
+}
 
 // builtinModules wraps the tools of the built-in modules with the security
 // core, in a catalog that registers them in tools.

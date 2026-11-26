@@ -25,7 +25,7 @@ flowchart LR
   end
 
   subgraph impl["Implementations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docextract · execrun"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docextract · docvision · execrun"]
     modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (gh, pandoc…)<br/>providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
@@ -800,6 +800,36 @@ text or the key, none on a cancel. `cmd/assistant` registers it through
 endpoint (E38-9). Whether a document sent to an endpoint leaves the machine
 (ADR 0057's consent) is `ports.LeavesMachine(url, trusted)`: false for a
 loopback host (`localhost`, `127.0.0.0/8`, `::1`) or a trusted endpoint.
+
+The vision module is `internal/adapters/docvision` (E38-6, ADR 0057),
+`docvision.Module(Options{Config, Settings, LLM, Classify, Ledger, Price,
+Now, Timeout})`, id `vision`: it reads a document by asking the provider and
+model of its `Config` (a `ports.CapabilityChoice`), a model of the settings
+given by `catalog.LLM`. It takes an image when the model reads images, a PDF
+only when it reads PDFs natively, sent as it is (Kleia never renders a PDF
+into images), never another type. One user message holds the document
+(`ImagePart` or `DocumentPart`) and a fixed transcription prompt, with no
+tool, no system prompt and the provider's default temperature (2 min
+timeout); the Markdown answer is the document's text, never trusted. With no
+model chosen the module is not configured; a provider the settings lack is
+`settings.unknown_provider`, a model that does not read the type
+`settings.provider_unsupported` (`capability`: `document_analysis`). A
+document over the model's image or PDF size (`limit` in `mib`) or over its
+PDF pages (`pages`, counted cheaply from the page objects in the clear) is
+`document_analysis.too_large`, an unreadable document, before anything is
+sent; an answer cut at the model's output limit is
+`document_analysis.too_large` (`tokens`) as well, never a text. A provider
+failure keeps the code it carries, otherwise `Classify` gives it one
+(`catalog.FailureCode`, shared with the listing of models: an Anthropic
+provider without a key `settings.provider_key_missing`, an HTTP 401 or 403
+`settings.provider_unauthorized`, anything else, a timeout included,
+`settings.provider_unreachable`); a cancellation is the context's error.
+Every failure but not configured or a cancellation is one `slog.Warn` line
+(capability, module, provider, code), never the content or a key. A call the
+model answers (cut or not) is one `UsageRecord` (tokens, cost from the price
+grid, local or not), outside any conversation. `cmd/assistant` registers it
+through `docrouter.Default(x, extra...)` with no route and no model until
+the settings (E38-9) choose them.
 
 The embedded extractor is `internal/adapters/docextract` (ADR 0030): anydoc compiled
 to WASI (`tools/anydoc-wasm`, rebuilt by `task anydoc:build`), embedded

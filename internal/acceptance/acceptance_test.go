@@ -101,6 +101,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initIncognitoCosts(sc)
 	initCLI(sc)
 	initDocumentAnalysis(sc)
+	initDocumentVision(sc)
 }
 
 func TestFeatures(t *testing.T) {

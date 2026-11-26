@@ -57,6 +57,15 @@ func (c *Catalog) ListModels(ctx context.Context, p ports.ProviderConfig) ([]str
 
 // listCode classifies a listing failure.
 func listCode(p ports.ProviderConfig, err error) errcode.Code {
+	return FailureCode(p, err)
+}
+
+// FailureCode classifies a failure of a provider's server, a listing or a
+// model call: an Anthropic provider without a key is
+// settings.provider_key_missing, an HTTP 401 or 403 of either adapter
+// settings.provider_unauthorized, anything else
+// settings.provider_unreachable.
+func FailureCode(p ports.ProviderConfig, err error) errcode.Code {
 	if p.APIKey == "" && p.Kind == "anthropic" {
 		return errcode.SettingsProviderKeyMissing
 	}

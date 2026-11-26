@@ -168,6 +168,29 @@ func TestDefaultSendsPDFAndOfficeToTheEmbeddedModule(t *testing.T) {
 	}
 }
 
+// The extra modules of Default are registered with no route: the default
+// table is unchanged, and an extra module cannot take an id already given.
+func TestDefaultRegistersExtraModulesWithNoRoute(t *testing.T) {
+	var asked, extra int
+	r, err := docrouter.Default(extractor(func() { asked++ }), module("vision", ports.ExtractedText{Text: "seen"}, nil, &extra))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = r.Extract(context.Background(), nil, "image/png")
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.DocumentAnalysisNotConfigured {
+		t.Errorf("an image read %v, want not configured", err)
+	}
+	if got, err := r.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != docrouter.EmbeddedModule {
+		t.Errorf("Extract = %+v, %v, want the embedded module", got, err)
+	}
+	if extra != 0 || asked != 1 {
+		t.Errorf("the extra module was asked %d times, the embedded one %d", extra, asked)
+	}
+	if _, err := docrouter.Default(extractor(func() {}), module(docrouter.EmbeddedModule, ports.ExtractedText{}, nil, &extra)); err == nil {
+		t.Error("an extra module took the id of the embedded one")
+	}
+}
+
 type extractor func()
 
 func (x extractor) Extract(context.Context, []byte, string) (ports.ExtractedText, error) {
