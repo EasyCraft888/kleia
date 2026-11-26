@@ -318,7 +318,7 @@ func run() error {
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
 	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
-	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, mail, semantic.search(), cliDeps)
+	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(), cliDeps)
 	if err != nil {
 		return err
 	}
@@ -530,7 +530,7 @@ func visionModule(settings func() ports.Settings, models *catalog.Catalog, ledge
 // builtinModules wraps the tools of the built-in modules with the security
 // core, in a catalog that registers them in tools.
 func builtinModules(core *command.Core, tools *registry.Registry, settings func() ports.Settings, secrets ports.Secrets,
-	memories ports.MemoryStore, incognito ports.Incognito, mail email.Deps, knowledgeSearch command.Handler, cliDeps cli.Deps,
+	memories ports.MemoryStore, incognito ports.Incognito, convs memory.Conversations, mail email.Deps, knowledgeSearch command.Handler, cliDeps cli.Deps,
 ) (*builtin.Catalog, error) {
 	// The provider is the one the module's settings name, read on every
 	// search, as is the SearXNG address.
@@ -566,7 +566,7 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", websearch.FetchName, err)
 	}
-	remember, err := wrapAll(core, memory.New(memories, time.Now, incognito))
+	remember, err := wrapAll(core, memory.New(memories, time.Now, incognito, convs))
 	if err != nil {
 		return nil, err
 	}

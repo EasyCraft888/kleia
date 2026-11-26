@@ -49,7 +49,8 @@ L'incognito arrête l'enregistrement, pas les vérifications :
   accord avant une action qui en a besoin ;
 - l'assistante peut toujours chercher dans sa [mémoire](memory.md), mais
   **aucun souvenir n'est enregistré** : elle est prévenue qu'elle ne peut rien
-  retenir pendant une conversation incognito, et rien n'arrive dans la liste
+  retenir pendant une conversation incognito, même gardée dans votre
+  historique et rouverte une fois l'incognito désactivé, et rien n'arrive dans la liste
   des souvenirs ni dans la recherche sémantique ;
 - les coûts sont toujours comptabilisés, donc votre budget mensuel continue de
   fonctionner, mais sans la conversation à laquelle ils appartiennent : ils

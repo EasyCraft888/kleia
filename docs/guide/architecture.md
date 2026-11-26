@@ -1707,9 +1707,13 @@ budget exists; there is no daily budget.
 
 The memory is not a switch: no memory is saved during an incognito
 conversation, whatever the switches ([ADR 0066](../adr/0066-local-sources-in-the-index.md),
-superseding ADR 0036 § Memory). `memory.New` takes the same `ports.Incognito`;
-while `State().Active`, `memory.save` stays offered, stores nothing and fails
-with `memory.incognito`. `memory.search` still reads.
+superseding ADR 0036 § Memory). `memory.New` takes the same `ports.Incognito`
+and the conversations (`memory.Conversations`, the history): while
+`State().Active`, or in a conversation created incognito (`Incognito`, kept
+on disk when the History switch is off and reopened later), `memory.save`
+stays offered, stores nothing and fails with `memory.incognito`; a
+conversation that cannot be read refuses the save too. `memory.search`
+still reads.
 
 The history switch (E15-3) is `internal/domain/history`, the
 `ports.ConversationStore` everything uses (sessions, the Wails services),

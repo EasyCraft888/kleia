@@ -44,5 +44,5 @@ func memoriesThroughKleia(store ports.MemoryStore, ix *knowledge.Indexer, index 
 
 // memoryTools are the tools of the memory module, aware of incognito.
 func memoryTools(store ports.MemoryStore, now func() time.Time, incognito ports.Incognito) []command.Handler {
-	return memory.New(store, now, incognito)
+	return memory.New(store, now, incognito, nil)
 }

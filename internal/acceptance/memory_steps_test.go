@@ -65,7 +65,7 @@ type memoryDelivery struct {
 // exists, its body becomes, in substance:
 //
 //	var cmds []*command.Command
-//	for _, h := range memory.New(store, now, incognito) { // memory.save, memory.search
+//	for _, h := range memory.New(store, now, incognito, conversations) { // memory.save, memory.search
 //		c, err := core.Wrap(h)
 //		if err != nil {
 //			return memoryDelivery{}, err
@@ -81,7 +81,7 @@ type memoryDelivery struct {
 func deliverMemory(core *command.Core, store *sqlite.Store, now func() time.Time) (memoryDelivery, error) {
 	var cmds []*command.Command
 	// Never incognito here: memory_source_steps_test.go covers it (E25-5).
-	for _, h := range memory.New(store, now, incognitotest.New()) { // memory.save, memory.search
+	for _, h := range memory.New(store, now, incognitotest.New(), nil) { // memory.save, memory.search
 		c, err := core.Wrap(h)
 		if err != nil {
 			return memoryDelivery{}, err

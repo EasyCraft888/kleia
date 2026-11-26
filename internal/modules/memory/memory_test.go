@@ -56,8 +56,15 @@ func execute(t *testing.T, s *store, name, args string, timeout time.Duration) c
 // executeIn runs a memory tool with this incognito mode.
 func executeIn(t *testing.T, s *store, incognito ports.Incognito, name, args string, timeout time.Duration) command.Result {
 	t.Helper()
+	return executeWith(t, s, incognito, nil, name, args, timeout)
+}
+
+// executeWith runs a memory tool in the conversation "c" of these
+// conversations.
+func executeWith(t *testing.T, s *store, incognito ports.Incognito, convs memory.Conversations, name, args string, timeout time.Duration) command.Result {
+	t.Helper()
 	env := commandtest.NewEnv(t, command.Deps{Timeout: timeout}, "memory.*", "auto")
-	for _, h := range memory.New(s, func() time.Time { return clock }, incognito) {
+	for _, h := range memory.New(s, func() time.Time { return clock }, incognito, convs) {
 		if h.Spec().Name != name {
 			continue
 		}
@@ -88,7 +95,7 @@ func TestTools(t *testing.T) {
 		memory.SaveName:   {Impact: command.SideEffect, Output: command.Trusted},
 		memory.SearchName: {Impact: command.ReadOnly, Output: command.Trusted},
 	}
-	handlers := memory.New(&store{}, time.Now, incognitotest.New())
+	handlers := memory.New(&store{}, time.Now, incognitotest.New(), nil)
 	if len(handlers) != len(want) {
 		t.Fatalf("%d tools, want %d", len(handlers), len(want))
 	}
@@ -191,5 +198,42 @@ func TestNoMemoryIsSavedWhileIncognito(t *testing.T) {
 	}
 	if res := executeIn(t, s, incognito, memory.SearchName, `{"query":"Lyon"}`, 0); res.Status != command.StatusSuccess {
 		t.Errorf("search during incognito: %+v", res)
+	}
+}
+
+// conversations answers one conversation, or an error.
+type conversations struct {
+	c   ports.Conversation
+	err error
+}
+
+func (c conversations) Load(context.Context, ports.ConversationID) (ports.Conversation, error) {
+	return c.c, c.err
+}
+
+// A conversation created incognito and kept on disk (History switch off)
+// may be reopened with incognito off: no memory is saved in it either.
+func TestNoMemoryIsSavedInAConversationCreatedIncognito(t *testing.T) {
+	const args = `{"text":"Claire now lives in Lyon"}`
+	cases := map[string]struct {
+		convs conversations
+		want  bool // saved
+	}{
+		"created incognito": {convs: conversations{c: ports.Conversation{ID: "c", Incognito: true}}},
+		"created normally":  {convs: conversations{c: ports.Conversation{ID: "c"}}, want: true},
+		"not found":         {convs: conversations{err: ports.ErrConversationNotFound}, want: true},
+		"cannot be read":    {convs: conversations{err: errors.New("disk")}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := &store{}
+			res := executeWith(t, s, incognitotest.New(), tc.convs, memory.SaveName, args, 0)
+			if saved := len(s.saved) == 1; saved != tc.want || (res.Status == command.StatusSuccess) != tc.want {
+				t.Fatalf("saved %v, result %+v; want saved %v", s.saved, res, tc.want)
+			}
+			if name == "created incognito" && (res.Error == nil || res.Error.Code != errcode.MemoryIncognito) {
+				t.Fatalf("result %+v, want %s", res, errcode.MemoryIncognito)
+			}
+		})
 	}
 }

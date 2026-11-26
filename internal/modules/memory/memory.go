@@ -74,17 +74,50 @@ func Manifest() module.Manifest {
 	}
 }
 
+// Conversations loads the conversation a call runs in, to know whether it
+// is incognito (ports.ConversationStore satisfies it).
+type Conversations interface {
+	Load(ctx context.Context, id ports.ConversationID) (ports.Conversation, error)
+}
+
 // New creates the tools memory.save and memory.search on this store; now
 // stamps the saved memories; memory.save stores nothing while incognito is
-// active.
-func New(store ports.MemoryStore, now func() time.Time, incognito ports.Incognito) []command.Handler {
-	return []command.Handler{&saveHandler{store: store, now: now, incognito: incognito}, &searchHandler{store: store}}
+// active, nor in a conversation created incognito (ADR 0066), which
+// conversations tells — nil: none is.
+func New(store ports.MemoryStore, now func() time.Time, incognito ports.Incognito, conversations Conversations) []command.Handler {
+	return []command.Handler{
+		&saveHandler{store: store, now: now, incognito: incognito, conversations: conversations},
+		&searchHandler{store: store},
+	}
 }
 
 type saveHandler struct {
-	store     ports.MemoryStore
-	now       func() time.Time
-	incognito ports.Incognito
+	store         ports.MemoryStore
+	now           func() time.Time
+	incognito     ports.Incognito
+	conversations Conversations
+}
+
+// inIncognito tells whether the call runs while incognito is active or in a
+// conversation created incognito: one the History switch kept on disk may be
+// reopened with incognito off. A conversation that cannot be read is
+// refused too.
+func (h *saveHandler) inIncognito(ctx context.Context) (bool, error) {
+	if h.incognito.State().Active {
+		return true, nil
+	}
+	inv, ok := command.InvocationFrom(ctx)
+	if !ok || inv.Conversation == "" || h.conversations == nil {
+		return false, nil
+	}
+	c, err := h.conversations.Load(ctx, inv.Conversation)
+	switch {
+	case errors.Is(err, ports.ErrConversationNotFound):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("memory.save: conversation: %w", err)
+	}
+	return c.Incognito, nil
 }
 
 func (h *saveHandler) Spec() command.Spec {
@@ -113,7 +146,11 @@ func (h *saveHandler) Run(ctx context.Context, args json.RawMessage) (command.Ou
 	if text == "" {
 		return command.Output{}, fmt.Errorf("memory.save: empty text: %w", command.ErrInvalidArgs)
 	}
-	if h.incognito.State().Active {
+	incognito, err := h.inIncognito(ctx)
+	if err != nil {
+		return command.Output{}, failure(ctx)
+	}
+	if incognito {
 		return command.Output{}, fmt.Errorf("no memory is saved during an incognito conversation: %w", errcode.New(errcode.MemoryIncognito))
 	}
 	if _, err := h.store.SaveMemory(ctx, ports.Memory{Text: text, CreatedAt: h.now()}); err != nil {
