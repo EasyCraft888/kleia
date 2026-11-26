@@ -53,10 +53,14 @@ type providerServer struct {
 	mu       sync.Mutex
 	status   int
 	requests []providerRequest
+	// vectors, when set, answers the texts (the E38-14 fake toolkit);
+	// nil answers vectors of 4 values.
+	vectors func(texts []string) [][]float32
 }
 
 type providerRequest struct {
-	auth, model string
+	auth, model, path string
+	texts             []string
 }
 
 func newProviderServer() *providerServer {
@@ -68,8 +72,8 @@ func newProviderServer() *providerServer {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		s.mu.Lock()
-		s.requests = append(s.requests, providerRequest{auth: r.Header.Get("Authorization"), model: req.Model})
-		status := s.status
+		s.requests = append(s.requests, providerRequest{auth: r.Header.Get("Authorization"), model: req.Model, path: r.URL.Path, texts: req.Input})
+		status, vectors := s.status, s.vectors
 		s.mu.Unlock()
 		if status != 0 {
 			http.Error(w, `{"error":{"message":"refused"}}`, status)
@@ -78,6 +82,11 @@ func newProviderServer() *providerServer {
 		data := []map[string]any{}
 		for i := range req.Input {
 			data = append(data, map[string]any{"index": i, "embedding": []float32{1, float32(i), 0, 0}})
+		}
+		if vectors != nil {
+			for i, v := range vectors(req.Input) {
+				data[i]["embedding"] = v
+			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
 	}))
@@ -198,7 +207,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 				Env: []string{"FAKE_ARGS_FILE=" + w.side("args"), "FAKE_INPUTS_FILE=" + w.side("inputs")},
 			})
 		}
-		w.used, w.err = embedder.Select(w.choice, w.providers, w.local, w, nil)
+		w.used, w.err = embedder.Select(ports.Settings{Providers: w.providers, Knowledge: ports.KnowledgeSettings{Embedder: w.choice}}, w.local, w, nil)
 		if w.used != nil {
 			w.vectors, w.err = w.used.Embed(ctx, purpose, texts)
 		}

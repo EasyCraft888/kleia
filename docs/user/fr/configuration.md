@@ -608,6 +608,23 @@ fichier écrit avant les périmètres, avec une liste `sources: [...]`, est lu
 comme le périmètre « Default » qui contient ces chemins, sans rien
 réindexer ; Kleia le réécrit en périmètres à la prochaine modification.
 
+Pour calculer les embeddings avec la boîte à outils Kleia, nommez-la comme
+fournisseur et omettez le modèle : Kleia envoie le modèle de la boîte à
+outils à `<url de la boîte à outils>/v1/embeddings`, sans clé ;
+`dimensions` est la taille des vecteurs de ce modèle.
+
+```yaml
+knowledge:
+  embedder:
+    provider: kleia_toolkit
+    dimensions: 768  # la taille des vecteurs du modèle de la boîte à outils
+```
+
+Sur cet ordinateur, la boîte à outils ne demande aucun accord ; sur un autre
+hôte, Kleia le demande, sauf si la boîte à outils est marquée `trusted`. Si
+elle ne répond pas, l'indexation s'arrête sur une erreur : vos fichiers ne
+sont jamais envoyés à un autre moteur.
+
 Seuls les fichiers texte et Markdown sont indexés (`.md`, `.markdown`, `.txt`,
 `.text`, jusqu'à 2 Mo) ; les dossiers cachés et les propres dossiers de Kleia
 sont ignorés. Un fournisseur reçoit le contenu des fichiers indexés. Changer

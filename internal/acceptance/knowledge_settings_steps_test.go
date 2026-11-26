@@ -33,6 +33,7 @@ type knowledgeSettingsWorld struct {
 	e38s    *storeChoiceWorld
 	// problems are what reading a configuration file found (E23-3).
 	problems []string
+	deps     wails.KnowledgeDeps // what the service was built with (E38-14 rebuilds it)
 }
 
 var ksv *knowledgeSettingsWorld
@@ -40,6 +41,7 @@ var ksv *knowledgeSettingsWorld
 func initKnowledgeSettings(sc *godog.ScenarioContext) {
 	initEmbedderChoice(sc)
 	initStoreChoice(sc)
+	initToolkitEmbedder(sc)
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		ksv = nil
 		return ctx, nil
@@ -95,6 +97,7 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		w.e38 = newEmbedderChoiceWorld(&deps)
 		w.e38s = newStoreChoiceWorld(&deps)
 		w.service = wails.NewKnowledgeService(deps)
+		w.deps = deps
 		return nil
 	})
 	step(sc, `^the user adds the folder "([^"]+)" and the file "([^"]+)" to the sources$`, func(folder, file string) error {

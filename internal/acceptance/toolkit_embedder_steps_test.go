@@ -1,0 +1,425 @@
+package acceptance_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/cucumber/godog"
+
+	"github.com/easycraft/kleia/internal/adapters/embedder"
+	"github.com/easycraft/kleia/internal/adapters/embedmodel"
+	"github.com/easycraft/kleia/internal/adapters/sqlite"
+	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/appdirs"
+	"github.com/easycraft/kleia/internal/domain/scope"
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/modules/knowledge"
+	"github.com/easycraft/kleia/internal/ports"
+	"github.com/easycraft/kleia/internal/ports/embeddertest"
+)
+
+// Toolkit embedder steps (E38-14, ADR 0065): the semantic search settings
+// service of the E16-8 steps, rebuilt with the real probe
+// (embedder.Probe, as the composition root wires it), and the indexer and
+// knowledge.search tool on a real SQLite index, whose embedder is
+// embedder.Select of the saved settings. The toolkit is a fake
+// OpenAI-compatible /v1/embeddings server on loopback (providerServer);
+// the provider "openai" of the Background is moved to another such server
+// and the local embedder downloads from a transport that only counts, so
+// that a fallback to either is seen.
+
+type toolkitEmbedderWorld struct {
+	toolkit, second *providerServer
+	elsewhere       *providerServer // the provider "openai"
+	local           *embedder.Local
+	localCalls      *countingTransport
+	runtimeCalls    int
+
+	index *sqlite.Knowledge
+	ix    *knowledge.Indexer
+	found knowledge.Results
+}
+
+// countingTransport counts the requests and answers none.
+type countingTransport struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (c *countingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	c.mu.Lock()
+	c.n++
+	c.mu.Unlock()
+	return nil, errors.New("the local embedder must not be used")
+}
+
+func (c *countingTransport) count() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.n
+}
+
+var tkw *toolkitEmbedderWorld
+
+// fakeToolkit is a loopback /v1/embeddings server answering the fake
+// embedder's vectors of dims values.
+func fakeToolkit(dims int) *providerServer {
+	s := newProviderServer()
+	fake := embeddertest.New(ports.EmbeddingModel{ID: "toolkit", Dimensions: dims})
+	s.vectors = func(texts []string) [][]float32 {
+		v, _ := fake.Embed(context.Background(), ports.EmbedDocument, texts)
+		return v
+	}
+	return s
+}
+
+func (w *toolkitEmbedderWorld) requests(s *providerServer) []providerRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]providerRequest(nil), s.requests...)
+}
+
+// embedderOf is the embedder of the saved settings, as the composition
+// root's knowledgeEngine.current selects it.
+func (w *toolkitEmbedderWorld) embedderOf() (ports.Embedder, error) {
+	return embedder.Select(ksv.store.Current(), w.local, nil, nil)
+}
+
+func initToolkitEmbedder(sc *godog.ScenarioContext) {
+	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
+		tkw = nil
+		return ctx, nil
+	})
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		if tkw != nil {
+			for _, s := range []*providerServer{tkw.toolkit, tkw.second, tkw.elsewhere} {
+				if s != nil {
+					s.Close()
+				}
+			}
+			if tkw.index != nil {
+				_ = tkw.index.Close()
+			}
+			_ = tkw.local.Close()
+		}
+		return ctx, nil
+	})
+	world := func() (*toolkitEmbedderWorld, error) {
+		if tkw == nil || ksv == nil {
+			return nil, errors.New("no toolkit: the Background declares it")
+		}
+		return tkw, nil
+	}
+	save := func(change func(*ports.Settings)) error {
+		s := ksv.store.Current()
+		change(&s)
+		return ksv.store.Save(s)
+	}
+
+	step(sc, `^a fake Kleia toolkit on this computer serves vectors of (\d+) values$`, func(dims int) error {
+		if ksv == nil {
+			return errors.New("no settings: the Background declares them")
+		}
+		w := &toolkitEmbedderWorld{toolkit: fakeToolkit(dims), elsewhere: fakeToolkit(dims), localCalls: &countingTransport{}}
+		tkw = w
+		w.local = embedder.NewLocal(embedder.LocalOptions{
+			Model: embedmodel.Spec{
+				ID: "local", URL: "http://local-model.invalid/model.gguf", File: "model.gguf", Size: 4,
+				SHA256: strings.Repeat("0", 64),
+			},
+			Models:  embedmodel.New(filepath.Join(ksv.dir, "models"), &http.Client{Transport: w.localCalls}),
+			Runtime: func() (string, error) { w.runtimeCalls++; return "", errors.New("the local embedder must not be used") },
+		})
+		if err := save(func(s *ports.Settings) {
+			s.Toolkit = ports.ToolkitSettings{URL: w.toolkit.URL}
+			for i := range s.Providers {
+				if s.Providers[i].ID == "openai" {
+					s.Providers[i].BaseURL, s.Providers[i].APIKey = w.elsewhere.URL+"/v1", ""
+				}
+			}
+		}); err != nil {
+			return err
+		}
+		ksv.deps.Probe = func(ctx context.Context, p ports.ProviderConfig, model string) (int, error) {
+			return embedder.Probe(ctx, embedder.ProbeOptions{Provider: p, Model: model})
+		}
+		ksv.service = wails.NewKnowledgeService(ksv.deps)
+		return nil
+	})
+	step(sc, `^the toolkit is at "([^"]+)", (trusted|not trusted)$`, func(url, trust string) error {
+		if _, err := world(); err != nil {
+			return err
+		}
+		return save(func(s *ports.Settings) { s.Toolkit = ports.ToolkitSettings{URL: url, Trusted: trust == "trusted"} })
+	})
+	step(sc, `^the fake Kleia toolkit is stopped$`, func() error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		w.toolkit.Close()
+		return nil
+	})
+	step(sc, `^the toolkit URL of the settings moves to a second fake toolkit on this computer$`, func() error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		w.second = fakeToolkit(8)
+		return save(func(s *ports.Settings) { s.Toolkit.URL = w.second.URL })
+	})
+
+	step(sc, `^the user tests the toolkit embedder, with no model and no size given$`, func(ctx context.Context) error {
+		if _, err := world(); err != nil {
+			return err
+		}
+		e := ksv.e38
+		out, err := ksv.service.TestEmbedder(ctx, wails.KnowledgeEmbedderView{Provider: ports.KleiaToolkit})
+		e.err = err
+		if err == nil {
+			if e.tested, err = json.Marshal(out); err != nil {
+				return fmt.Errorf("the test view is not JSON: %w", err)
+			}
+		}
+		return nil
+	})
+	step(sc, `^the user (?:chooses|chose) the toolkit embedder, with no model, with (\d+) dimensions$`, func(dims int) error {
+		if _, err := world(); err != nil {
+			return err
+		}
+		return ksv.service.SetEmbedder(wails.KnowledgeEmbedderView{Provider: ports.KleiaToolkit, Dimensions: dims})
+	})
+	step(sc, `^the source "([^"]+)" holds the file "([^"]+)" reading "([^"]+)"$`, func(folder, file, text string) error {
+		if _, err := world(); err != nil {
+			return err
+		}
+		dir := filepath.Join(ksv.dir, folder)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return fmt.Errorf("folder: %w", err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(text), 0o600); err != nil {
+			return fmt.Errorf("file: %w", err)
+		}
+		return ksv.service.AddScopeSources(scope.DefaultID, []string{dir})
+	})
+	step(sc, `^Kleia indexes the sources through the configured embedder$`, func(ctx context.Context) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if w.index == nil {
+			if w.index, err = sqlite.OpenKnowledge(ctx, filepath.Join(ksv.dir, "knowledge"), nil); err != nil {
+				return err
+			}
+			w.ix = knowledge.New(knowledge.Deps{
+				Index:     w.index,
+				Embedder:  w.embedderOf,
+				Sources:   func() []scope.FileSource { return scope.FileSources(ksv.store.Current().Knowledge) },
+				Protected: appdirs.In(filepath.Join(ksv.dir, "Kleia")).Protected(),
+				Code:      embedder.Code,
+			})
+		}
+		_ = w.ix.Run(ctx) // a failure is in the progress
+		return nil
+	})
+	step(sc, `^the model searches the knowledge for "([^"]+)" through the configured embedder$`, func(ctx context.Context, query string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		search := knowledge.NewSearch(knowledge.SearchDeps{Index: w.index, Embedder: w.embedderOf, Scope: func() ports.KnowledgeScope { return scope.Active(ksv.store.Current().Knowledge) }})
+		args, _ := json.Marshal(map[string]any{"query": query})
+		out, err := search.Run(ctx, args)
+		if err != nil {
+			return fmt.Errorf("knowledge.search: %w", err)
+		}
+		return json.Unmarshal(out.Data, &w.found)
+	})
+
+	step(sc, `^the toolkit received (\d+) embedding requests?, without credential, for the model "([^"]+)"$`, func(n int, model string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		reqs := w.requests(w.toolkit)
+		if len(reqs) != n {
+			return fmt.Errorf("the toolkit received %d requests, want %d: %+v", len(reqs), n, reqs)
+		}
+		return toolkitRequests(reqs, model)
+	})
+	step(sc, `^every request the toolkit received was without credential, for the model "([^"]+)"$`, func(model string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		reqs := w.requests(w.toolkit)
+		if len(reqs) == 0 {
+			return errors.New("the toolkit received no request")
+		}
+		return toolkitRequests(reqs, model)
+	})
+	step(sc, `^the toolkit received no embedding request$`, func() error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if reqs := w.requests(w.toolkit); len(reqs) != 0 {
+			return fmt.Errorf("the toolkit received %+v", reqs)
+		}
+		return nil
+	})
+	step(sc, `^the second toolkit received the embedding requests, and the first none$`, func() error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if reqs := w.requests(w.toolkit); len(reqs) != 0 {
+			return fmt.Errorf("the first toolkit received %+v", reqs)
+		}
+		if reqs := w.requests(w.second); len(reqs) == 0 {
+			return errors.New("the second toolkit received no request")
+		}
+		return nil
+	})
+	step(sc, `^nothing was embedded by another provider nor by the local embedder$`, func() error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if reqs := w.requests(w.elsewhere); len(reqs) != 0 {
+			return fmt.Errorf("the provider openai received %+v", reqs)
+		}
+		if n := w.localCalls.count() + w.runtimeCalls; n != 0 {
+			return fmt.Errorf("the local embedder was used %d times", n)
+		}
+		return nil
+	})
+	step(sc, `^the index holds (\d+) passages? of the model "([^"]+)"$`, func(ctx context.Context, n int, model string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if p := w.ix.Progress(); p.Error != "" {
+			return fmt.Errorf("the pass failed with %s", p.Error)
+		}
+		m, err := w.index.Model(ctx)
+		if err != nil {
+			return err
+		}
+		if m.ID != model {
+			return fmt.Errorf("the index is of the model %+v, want %s", m, model)
+		}
+		sources, err := w.index.Sources(ctx)
+		if err != nil {
+			return err
+		}
+		chunks := 0
+		for _, s := range sources {
+			chunks += s.Chunks
+		}
+		if chunks != n {
+			return fmt.Errorf("the index holds %d passages, want %d: %+v", chunks, n, sources)
+		}
+		return nil
+	})
+	step(sc, `^the search finds "([^"]+)" first, by meaning$`, func(file string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if w.found.KeywordOnly || len(w.found.Results) == 0 || filepath.Base(w.found.Results[0].Source) != file {
+			return fmt.Errorf("the search found %+v", w.found)
+		}
+		return nil
+	})
+	step(sc, `^the indexing pass fails with the code "([^"]+)"$`, func(code string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if p := w.ix.Progress(); p.State != knowledge.Failed || string(p.Error) != code {
+			return fmt.Errorf("the pass ended %+v, want failed with %s", p, code)
+		}
+		return nil
+	})
+	step(sc, `^the configuration file chooses the toolkit embedder, with no model, with (\d+) dimensions$`, func(ctx context.Context, dims int) error {
+		s, err := knowledgeReload(ctx)
+		if err != nil {
+			return err
+		}
+		if e := s.Knowledge.Embedder; e.Provider != ports.KleiaToolkit || e.Model != "" || e.Dimensions != dims {
+			return fmt.Errorf("embedder %+v", e)
+		}
+		return nil
+	})
+	step(sc, `^the configuration file records no consent to the embedder$`, func(ctx context.Context) error {
+		s, err := knowledgeReload(ctx)
+		if err != nil {
+			return err
+		}
+		if at := s.Knowledge.Embedder.ConsentedAt; !at.IsZero() {
+			return fmt.Errorf("consent recorded on %s", at.Format(time.RFC3339))
+		}
+		return nil
+	})
+	step(sc, `^the test fails with the code "([^"]+)"$`, func(code string) error {
+		if _, err := world(); err != nil {
+			return err
+		}
+		e := ksv.e38
+		if e.err == nil {
+			return fmt.Errorf("the test succeeded: %s", e.tested)
+		}
+		c, ok := errcode.As(e.err)
+		if !ok {
+			c = wails.Classify(e.err)
+		}
+		if string(c.Code) != code {
+			return fmt.Errorf("error %s, want the code %s", described(e.err), code)
+		}
+		return nil
+	})
+	step(sc, `^the application log records (\d+) failures? of the "([^"]+)" provider "([^"]+)" with the code "([^"]+)"$`, func(n int, capability, provider, code string) error {
+		if choiceLogs == nil {
+			return errors.New("the application log is not captured")
+		}
+		records, err := choiceLogs.records()
+		if err != nil {
+			return err
+		}
+		var failures []map[string]any
+		for _, r := range records {
+			if r["msg"] == "provider call failed" {
+				failures = append(failures, r)
+			}
+		}
+		if len(failures) != n {
+			return fmt.Errorf("%d provider failures logged, want %d: %v", len(failures), n, records)
+		}
+		for _, r := range failures {
+			if r["capability"] != capability || r["provider"] != provider || r["code"] != code {
+				return fmt.Errorf("logged %v, want capability=%s provider=%s code=%s", r, capability, provider, code)
+			}
+		}
+		return nil
+	})
+}
+
+// toolkitRequests checks that every request went to /v1/embeddings for the
+// model, without an Authorization header.
+func toolkitRequests(reqs []providerRequest, model string) error {
+	for _, r := range reqs {
+		if r.auth != "" || r.model != model || r.path != "/v1/embeddings" {
+			return fmt.Errorf("request %+v, want %s on /v1/embeddings without credential", r, model)
+		}
+	}
+	return nil
+}

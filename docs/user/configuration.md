@@ -569,6 +569,22 @@ scope and kept by another is indexed. A file written before scopes, with a
 with nothing indexed again; Kleia writes it back as scopes on the next
 change.
 
+To compute the embeddings with the Kleia toolkit, name it as the provider
+and leave the model out: Kleia sends the toolkit's model to
+`<toolkit url>/v1/embeddings`, with no key; `dimensions` is the size of
+that model's vectors.
+
+```yaml
+knowledge:
+  embedder:
+    provider: kleia_toolkit
+    dimensions: 768  # the size of the toolkit model's vectors
+```
+
+On this computer the toolkit needs no consent; on another host Kleia asks
+it, unless the toolkit is marked `trusted`. If the toolkit does not answer,
+indexing stops with an error: your files are never sent to another engine.
+
 Only text and Markdown files are indexed (`.md`, `.markdown`, `.txt`,
 `.text`, up to 2 MB); hidden folders and Kleia's own folders are skipped. A
 provider receives the content of the indexed files. Changing the embedder
