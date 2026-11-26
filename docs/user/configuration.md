@@ -461,34 +461,35 @@ other conversation uses.
 
 ## Transcription
 
-By default, Kleia transcribes speech on this computer: no sound is sent
-anywhere. The `transcription` section sets how, and may name a provider
-instead:
+Kleia does not transcribe speech by itself: the recordings you attach and
+your dictation are transcribed by the provider you choose, the
+[Kleia toolkit](toolkit.md) or a third party (an OpenAI-compatible
+transcription model). Until you choose one, nothing is transcribed: an
+attached recording and a dictation say "No transcription provider is
+chosen" and point to **Settings › Transcription**, and no sound is sent
+anywhere. The `transcription` section sets the choice:
 
 ```yaml
 transcription:
   language: fr        # ISO 639-1 code of the speech; leave it out to detect it
-  model_size: small   # base, small (the default) or medium, on this computer
-  # No provider: on this computer (the default).
-  provider: openai    # an OpenAI-compatible provider of the providers section
+  # No provider: nothing is transcribed (the default).
+  provider: openai    # kleia_toolkit, or an OpenAI-compatible provider of the providers section
   model: whisper-1
   max_upload_mib: 25  # the provider's upload limit, in MiB (default 25)
   consented_at: 2026-11-26T09:00:00Z  # written by Kleia: when you accepted to send your recordings
   consented_to: https://api.openai.com/v1  # written by Kleia: the address you accepted
 ```
 
-A larger model is more accurate and slower, and takes more disk space. The
-speech model is downloaded only when you accept it, never on its own: the
-chip of the first recording you attach offers it (see
-[Writing to the assistant](interface.md#writing-to-the-assistant)). A
-`language` that is not a two-letter ISO 639-1 code, or a `model_size` other
-than `base`, `small` or `medium`, is reported when Kleia reads the file.
+A `language` that is not a two-letter ISO 639-1 code is reported when Kleia
+reads the file. A `model_size` key left by an earlier version is ignored,
+and dropped the next time Kleia saves the file.
 
 The **Transcription** section of the settings makes the same choice: one
 choice for the recordings you attach and for the dictation. **Provider**
-offers "On this computer (current)" and the OpenAI-compatible providers of
-**Model providers**; pick one, type its transcription model (`whisper-1`,
-`gpt-4o-transcribe`…) and click **Save**. The change applies at once, with
+offers "None" and the OpenAI-compatible providers of **Model providers**;
+with "None", the section says that nothing is transcribed. Pick a
+provider, type its transcription model (`whisper-1`, `gpt-4o-transcribe`…)
+and click **Save**. The change applies at once, with
 no restart: the next recording and the next dictation go to the new choice.
 **Language** sets the language of the speech, or detects it
 (**Detect automatically**, the default); it is the `language` key above. A

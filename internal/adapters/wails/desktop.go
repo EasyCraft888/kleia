@@ -48,8 +48,6 @@ type Services struct {
 	Skills    *SkillsService
 	Incognito *IncognitoService
 	Plugins   *PluginService
-	// Speech offers the speech model of the local transcription (E17-13).
-	Speech *SpeechModelService
 	// Dictation transcribes what the composer recorded (E17-14).
 	Dictation *DictationService
 	// Transcription is the transcription provider of the settings (E38-3).
@@ -88,7 +86,6 @@ func (s Services) Bound() []application.Service {
 	list = appendBound(list, s.Skills)
 	list = appendBound(list, s.Email)
 	list = appendBound(list, s.Plugins)
-	list = appendBound(list, s.Speech)
 	list = appendBound(list, s.Dictation)
 	list = appendBound(list, s.Transcription)
 	return list

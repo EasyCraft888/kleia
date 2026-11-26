@@ -13,19 +13,15 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/remotetranscriber"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
-	"github.com/easycraft/kleia/internal/ports/transcribertest"
 )
 
 const hello = `{"text": "Hello", "language": "english", "duration": 1, "segments": [{"start": 0, "end": 1, "text": "Hello"}]}`
 
-func TestSelectAnEmptyChoiceIsThisComputer(t *testing.T) {
-	local := &transcribertest.Fake{}
-	got, err := remotetranscriber.Select(ports.Settings{}, local, remotetranscriber.Options{})
-	if err != nil || got != ports.Transcriber(local) {
+func TestSelectAnEmptyChoiceIsNotConfigured(t *testing.T) {
+	got, err := remotetranscriber.Select(ports.Settings{}, remotetranscriber.Options{})
+	c, ok := errcode.As(err)
+	if got != nil || !ok || c.Code != errcode.TranscriptionNotConfigured || !errors.Is(err, ports.ErrTranscriberUnavailable) {
 		t.Fatalf("%v %v", got, err)
-	}
-	if _, err := remotetranscriber.Select(ports.Settings{}, nil, remotetranscriber.Options{}); !errors.Is(err, ports.ErrTranscriberUnavailable) {
-		t.Errorf("no local runtime: %v", err)
 	}
 }
 
@@ -48,7 +44,7 @@ func TestSelectRefusesWhatItCannotBuild(t *testing.T) {
 			o.MaxUploadBytes = 1000
 		}
 		s := ports.Settings{Providers: providers, Transcription: ports.TranscriptionSettings{CapabilityChoice: c.choice}}
-		got, err := remotetranscriber.Select(s, &transcribertest.Fake{}, o)
+		got, err := remotetranscriber.Select(s, o)
 		if got != nil || err == nil {
 			t.Errorf("%s: built %v", name, got)
 			continue
@@ -73,12 +69,25 @@ func TestSelectRefusesWhatItCannotBuild(t *testing.T) {
 // transcriber it started on, and the next one goes to the new choice.
 func TestFollowingSwitchesWithoutMovingATranscriptionInFlight(t *testing.T) {
 	block := make(chan struct{})
-	local := &transcribertest.Fake{Block: block}
-	s := &server{answers: []func(http.ResponseWriter){status(200, hello)}}
-	srv := httptest.NewServer(s)
-	t.Cleanup(srv.Close)
-	settings := ports.Settings{Providers: []ports.ProviderConfig{{ID: "openai", Kind: "openai", BaseURL: srv.URL + "/v1"}}}
-	f := remotetranscriber.NewFollowing(local, remotetranscriber.Options{})
+	started := make(chan struct{}, 1)
+	first := &server{answers: []func(http.ResponseWriter){status(200, hello)}}
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		started <- struct{}{}
+		<-block
+		first.ServeHTTP(w, r)
+	}))
+	t.Cleanup(slow.Close)
+	second := &server{answers: []func(http.ResponseWriter){status(200, hello)}}
+	fast := httptest.NewServer(second)
+	t.Cleanup(fast.Close)
+	settings := ports.Settings{
+		Providers: []ports.ProviderConfig{
+			{ID: "box", Kind: "openai", BaseURL: slow.URL + "/v1", Trusted: true},
+			{ID: "openai", Kind: "openai", BaseURL: fast.URL + "/v1", Trusted: true},
+		},
+		Transcription: ports.TranscriptionSettings{CapabilityChoice: ports.CapabilityChoice{Provider: "box", Model: "whisper-1"}},
+	}
+	f := remotetranscriber.NewFollowing(remotetranscriber.Options{})
 	if err := f.Apply(settings); err != nil {
 		t.Fatal(err)
 	}
@@ -91,31 +100,33 @@ func TestFollowingSwitchesWithoutMovingATranscriptionInFlight(t *testing.T) {
 		tr, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil)
 		inFlight <- result{tr, err}
 	}()
-	for deadline := time.Now().Add(5 * time.Second); len(local.Requests()) == 0; {
-		if time.Now().After(deadline) {
-			t.Fatal("the local transcription never started")
-		}
-		time.Sleep(time.Millisecond)
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the first transcription never started")
 	}
 	settings.Transcription.CapabilityChoice = ports.CapabilityChoice{Provider: "openai", Model: "whisper-1"}
 	if err := f.Apply(settings); err != nil {
 		t.Fatal(err)
 	}
 	close(block)
-	if r := <-inFlight; r.err != nil || r.tr.Provider != "" || len(s.files) != 0 {
-		t.Fatalf("in flight: %+v %v, %d uploads", r.tr, r.err, len(s.files))
+	if r := <-inFlight; r.err != nil || r.tr.Provider != "box" || len(second.files) != 0 {
+		t.Fatalf("in flight: %+v %v, %d uploads", r.tr, r.err, len(second.files))
 	}
 	next, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil)
-	if err != nil || next.Provider != "openai" || len(s.files) != 1 || len(local.Requests()) != 1 {
-		t.Fatalf("next: %+v %v, %d uploads, %d local", next, err, len(s.files), len(local.Requests()))
+	if err != nil || next.Provider != "openai" || len(second.files) != 1 || len(first.files) != 1 {
+		t.Fatalf("next: %+v %v, %d and %d uploads", next, err, len(first.files), len(second.files))
 	}
 }
 
 // A choice that cannot be built fails every transcription with its code
-// until one that builds is applied: nothing goes to the earlier choice.
+// until one that builds is applied: nothing goes to the earlier choice,
+// and no choice at all is transcription.not_configured.
 func TestFollowingRefusesAChoiceItCannotBuild(t *testing.T) {
-	local := &transcribertest.Fake{}
-	f := remotetranscriber.NewFollowing(local, remotetranscriber.Options{})
+	s := &server{answers: []func(http.ResponseWriter){status(200, hello)}}
+	srv := httptest.NewServer(s)
+	t.Cleanup(srv.Close)
+	f := remotetranscriber.NewFollowing(remotetranscriber.Options{})
 	if _, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil); !errors.Is(err, ports.ErrTranscriberUnavailable) {
 		t.Errorf("before Apply: %v", err)
 	}
@@ -124,14 +135,25 @@ func TestFollowingRefusesAChoiceItCannotBuild(t *testing.T) {
 		t.Fatal("an unknown provider was applied")
 	}
 	_, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil)
-	if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsUnknownProvider || len(local.Requests()) != 0 {
-		t.Errorf("%v, %d local", err, len(local.Requests()))
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsUnknownProvider {
+		t.Errorf("%v", err)
 	}
-	if err := f.Apply(ports.Settings{}); err != nil {
+	if err := f.Apply(ports.Settings{}); err == nil {
+		t.Fatal("no choice was applied")
+	}
+	_, err = f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil)
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.TranscriptionNotConfigured {
+		t.Errorf("no choice: %v", err)
+	}
+	chosen := ports.Settings{
+		Providers:     []ports.ProviderConfig{{ID: "openai", Kind: "openai", BaseURL: srv.URL + "/v1", Trusted: true}},
+		Transcription: ports.TranscriptionSettings{CapabilityChoice: ports.CapabilityChoice{Provider: "openai"}},
+	}
+	if err := f.Apply(chosen); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil); err != nil || len(local.Requests()) != 1 {
-		t.Errorf("back to this computer: %v", err)
+	if _, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil); err != nil || len(s.files) != 1 {
+		t.Errorf("a choice that builds: %v", err)
 	}
 }
 
@@ -140,7 +162,7 @@ func TestFollowingAppliesTheUploadLimitOfTheSettings(t *testing.T) {
 	s := &server{}
 	srv := httptest.NewServer(s)
 	t.Cleanup(srv.Close)
-	f := remotetranscriber.NewFollowing(nil, remotetranscriber.Options{})
+	f := remotetranscriber.NewFollowing(remotetranscriber.Options{})
 	err := f.Apply(ports.Settings{
 		Providers: []ports.ProviderConfig{{ID: "openai", Kind: "openai", BaseURL: srv.URL + "/v1"}},
 		Transcription: ports.TranscriptionSettings{
@@ -213,7 +235,7 @@ func TestCheckRequiresAConsentForTheAddress(t *testing.T) {
 		case !c.refused && err != nil:
 			t.Errorf("%s: refused: %v", name, err)
 		}
-		f := remotetranscriber.NewFollowing(nil, remotetranscriber.Options{})
+		f := remotetranscriber.NewFollowing(remotetranscriber.Options{})
 		if applyErr := f.Apply(s); (applyErr != nil) != c.refused {
 			t.Errorf("%s: Apply: %v", name, applyErr)
 		}
@@ -223,8 +245,10 @@ func TestCheckRequiresAConsentForTheAddress(t *testing.T) {
 // Refresh reads the settings once the previous switch is done: the
 // transcriber ends on the last ones read.
 func TestFollowingRefreshEndsOnTheLastSettings(t *testing.T) {
-	local := &transcribertest.Fake{}
-	f := remotetranscriber.NewFollowing(local, remotetranscriber.Options{})
+	s := &server{answers: []func(http.ResponseWriter){status(200, hello)}}
+	srv := httptest.NewServer(s)
+	t.Cleanup(srv.Close)
+	f := remotetranscriber.NewFollowing(remotetranscriber.Options{})
 	var mu sync.Mutex
 	current := ports.Settings{Transcription: ports.TranscriptionSettings{CapabilityChoice: ports.CapabilityChoice{Provider: "gone"}}}
 	read := func() ports.Settings {
@@ -241,13 +265,16 @@ func TestFollowingRefreshEndsOnTheLastSettings(t *testing.T) {
 		}()
 	}
 	mu.Lock()
-	current = ports.Settings{}
+	current = ports.Settings{
+		Providers:     []ports.ProviderConfig{{ID: "openai", Kind: "openai", BaseURL: srv.URL + "/v1", Trusted: true}},
+		Transcription: ports.TranscriptionSettings{CapabilityChoice: ports.CapabilityChoice{Provider: "openai"}},
+	}
 	mu.Unlock()
 	wg.Wait()
 	if err := f.Refresh(read); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil); err != nil || len(local.Requests()) != 1 {
+	if _, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil); err != nil || len(s.files) != 1 {
 		t.Errorf("%v", err)
 	}
 }
@@ -267,7 +294,7 @@ func TestFollowingTranscribesOnTheToolkit(t *testing.T) {
 		s.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	f := remotetranscriber.NewFollowing(nil, remotetranscriber.Options{Locator: &ffmpeg{seconds: 900}, Runner: &ffmpeg{seconds: 900}})
+	f := remotetranscriber.NewFollowing(remotetranscriber.Options{Locator: &ffmpeg{seconds: 900}, Runner: &ffmpeg{seconds: 900}})
 	settings := ports.Settings{
 		Toolkit: ports.ToolkitSettings{URL: srv.URL + "/"},
 		Transcription: ports.TranscriptionSettings{

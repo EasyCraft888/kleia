@@ -15,8 +15,8 @@ import (
 // DictationService transcribes what the composer recorded from the
 // microphone (E17-14, ADR 0039): bytes in, plain text out, by the
 // transcription choice of the settings (E38-3, ADR 0057), the same as the
-// attachments': on this computer, or on the provider the user chose and
-// consented to. A dictation is not an attachment: nothing of it is stored
+// attachments': the provider the user chose and consented to, and with
+// none, transcription.not_configured (E38-16). A dictation is not an attachment: nothing of it is stored
 // and nothing goes to the model; it has no session, no conversation, no
 // event.
 type DictationService struct {
@@ -31,6 +31,21 @@ func NewDictationService(t ports.Transcriber, settings func() ports.Settings) *D
 	return &DictationService{transcriber: t, settings: settings}
 }
 
+// Ready tells, before the microphone is opened, whether a dictation can be
+// transcribed: nil when a provider is chosen for transcription;
+// transcription.not_configured when none is, the interface pointing to
+// Settings › Transcription; transcription.unavailable with no transcriber.
+// A choice that cannot be built is told by Transcribe, with its code.
+func (s *DictationService) Ready() error {
+	switch {
+	case s.transcriber == nil:
+		return fail(errcode.New(errcode.TranscriptionUnavailable))
+	case s.settings == nil || !s.settings().Transcription.Chosen():
+		return fail(errcode.New(errcode.TranscriptionNotConfigured))
+	}
+	return nil
+}
+
 // Transcribe answers the text spoken in the recording data (the bytes the
 // webview's MediaRecorder wrote): its segments, trimmed, empty ones skipped,
 // joined by one space; "" when nothing was said. It runs in the language of
@@ -38,9 +53,9 @@ func NewDictationService(t ports.Transcriber, settings func() ports.Settings) *D
 // limit. Cancelling the call cancels the transcription. Its failures are
 // coded: dictation.unreadable, dictation.too_long {limit in minutes},
 // transcription.unavailable, transcription.language_unsupported
-// {language}, transcription.model_missing {modelSize, size, source},
-// cancelled, and, passed through unchanged from a provider's transcriber,
-// a settings.* code of the choice (settings.unknown_provider,
+// {language}, cancelled, and, passed through unchanged from the
+// transcriber, transcription.not_configured with no provider chosen, a
+// settings.* code of the choice (settings.unknown_provider,
 // settings.provider_unsupported, settings.consent_required,
 // settings.provider_unauthorized, settings.provider_key_missing,
 // settings.provider_unreachable…), transcription.file_too_large {limit}
@@ -77,18 +92,14 @@ func tooLong(limit time.Duration, err error) *errcode.Error {
 
 // dictationFailure codes a failure of the Transcriber.
 func dictationFailure(ctx context.Context, err error, language string, limit time.Duration) *errcode.Error {
-	var missing *ports.ModelMissingError
 	kept, coded := errcode.As(err)
 	switch {
 	case ctx.Err() != nil:
 		return errcode.Wrap(errcode.Cancelled, fmt.Errorf("dictation: %w", ctx.Err()))
 	case coded && errcode.PassesThroughTranscription(kept.Code):
-		// A remote transcriber's own code: the settings code of its
-		// provider, or the limit or format the provider refused.
+		// The transcriber's own code: no provider chosen, the settings
+		// code of its provider, or the limit or format it refused.
 		return kept
-	case errors.As(err, &missing):
-		return errcode.Wrap(errcode.TranscriptionModelMissing, err,
-			"modelSize", missing.ModelSize, "size", strconv.FormatInt(missing.Size, 10), "source", missing.Source)
 	case errors.Is(err, ports.ErrAudioTooLong):
 		return tooLong(limit, err)
 	case errors.Is(err, ports.ErrAudioUnreadable):
@@ -99,7 +110,7 @@ func dictationFailure(ctx context.Context, err error, language string, limit tim
 		// Detected, not set: the language is not known here.
 		return errcode.Wrap(errcode.TranscriptionLanguageUnsupported, err)
 	default:
-		// The runtime unavailable, or any failure of it.
+		// The transcriber unavailable, or any failure of it.
 		return errcode.Wrap(errcode.TranscriptionUnavailable, err)
 	}
 }

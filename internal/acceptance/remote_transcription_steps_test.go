@@ -33,6 +33,19 @@ import (
 // system ffmpeg is a fake locator and runner writing silent 16 kHz mono WAV
 // as long as the recording. No network, no real ffmpeg.
 
+// magic is the start of a file of each format: what Kleia recognises a
+// format by.
+var magic = map[string]string{
+	"MP3":  "ID3\x04\x00\x00\x00\x00\x00\x00",
+	"M4A":  "\x00\x00\x00\x18ftypM4A \x00\x00\x00\x00",
+	"WAV":  "RIFF\x24\x00\x00\x00WAVEfmt ",
+	"OGG":  "OggS\x00\x02\x00\x00",
+	"FLAC": "fLaC\x00\x00\x00\x22",
+	"WebM": "\x1a\x45\xdf\xa3\x01\x00\x00\x00webm",
+	"MP4":  "\x00\x00\x00\x18ftypisom\x00\x00\x02\x00",
+	"MOV":  "\x00\x00\x00\x14ftypqt  \x00\x00\x00\x00",
+}
+
 // remoteCassettes is where the provider's answers are.
 var remoteCassettes = filepath.Join("..", "adapters", "remotetranscriber", "testdata", "handwritten")
 

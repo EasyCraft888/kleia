@@ -1,10 +1,10 @@
 import { Events } from '@wailsio/runtime'
 import * as ChatService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/chatservice'
-import * as SpeechModelService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/speechmodelservice'
 
 /**
- * Starts the transcription of a registered audio or video, on the user's
- * machine (E17-13): its progress comes through `onTranscription`.
+ * Starts the transcription of a registered audio or video, by the provider
+ * chosen for transcription (E17-13, E38-16): its progress comes through
+ * `onTranscription`.
  * `conversationId` is '' before the first message.
  */
 export async function transcribe(conversationId: string, id: string, name: string): Promise<void> {
@@ -72,57 +72,6 @@ function asTranscription(data: unknown): TranscriptionProgress | undefined {
 export function onTranscription(listener: (progress: TranscriptionProgress) => void): () => void {
   return Events.On('attachments:transcription', (event) => {
     const progress = asTranscription(event.data)
-    if (progress !== undefined) {
-      listener(progress)
-    }
-  })
-}
-
-/** What the speech model of the settings still needs to download, in bytes; undefined when it is in place. */
-export async function speechModelMissing(): Promise<{ size: number } | undefined> {
-  const need = await SpeechModelService.Missing()
-  return need === null ? undefined : { size: need.size }
-}
-
-/** Starts the download of the speech model the user asked for: its progress comes through `onSpeechModel`. */
-export async function downloadSpeechModel(): Promise<void> {
-  await SpeechModelService.Download()
-}
-
-/** Stops the download of the speech model. */
-export async function cancelSpeechModelDownload(): Promise<boolean> {
-  return SpeechModelService.CancelDownload()
-}
-
-/** A step of the download of the speech model. */
-export type SpeechModelProgress =
-  | { state: 'running'; percent: number }
-  | { state: 'done' }
-  | { state: 'cancelled' }
-  | { state: 'failed'; error: unknown }
-
-function asSpeechModel(data: unknown): SpeechModelProgress | undefined {
-  if (typeof data !== 'object' || data === null) {
-    return undefined
-  }
-  const { state, percent, error } = data as Record<string, unknown>
-  switch (state) {
-    case 'running':
-      return { state, percent: asNumber(percent) }
-    case 'done':
-    case 'cancelled':
-      return { state }
-    case 'failed':
-      return { state, error }
-    default:
-      return undefined
-  }
-}
-
-/** Calls `listener` at each step of the download of the speech model. */
-export function onSpeechModel(listener: (progress: SpeechModelProgress) => void): () => void {
-  return Events.On('speech:model', (event) => {
-    const progress = asSpeechModel(event.data)
     if (progress !== undefined) {
       listener(progress)
     }

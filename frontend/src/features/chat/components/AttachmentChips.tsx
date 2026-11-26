@@ -7,7 +7,7 @@ import { formatBytes, formatDuration } from '@/shared/lib/format'
 import { truncateMiddle } from '@/shared/lib/text'
 import { Button } from '@/shared/ui/button'
 import { attachmentUrl } from '../api/chat'
-import { chipWarning, type Chip, type ChipWarning, type SpeechDownload } from '../model/attachments'
+import { chipWarning, type Chip, type ChipWarning } from '../model/attachments'
 import { estimateKey } from '../model/useEstimate'
 import type { Attachment, TextOverflow } from '../model/thread'
 import { KIND_ICONS } from './kindIcons'
@@ -156,8 +156,6 @@ export interface ChipActions {
   /** The transcription of an audio or a video (E17-13). */
   onCancelTranscription: (key: string) => void
   onRetryTranscription: (key: string) => void
-  onDownloadSpeechModel: () => void
-  onCancelSpeechModelDownload: () => void
 }
 
 /** The control of a pasted text's chip that types it back in. */
@@ -184,11 +182,10 @@ interface ReadyChipProps {
   chip: Extract<Chip, { state: 'ready' }>
   reads: readonly string[] | undefined
   tokens: number | undefined
-  speech: SpeechDownload
   actions: ChipActions
 }
 
-function ReadyChip({ chip, reads, tokens, speech, actions }: ReadyChipProps) {
+function ReadyChip({ chip, reads, tokens, actions }: ReadyChipProps) {
   const { attachment, summary, key, transcription } = chip
   const warning = chipWarning(attachment, reads)
   const detail = useDetail(attachment)
@@ -239,7 +236,6 @@ function ReadyChip({ chip, reads, tokens, speech, actions }: ReadyChipProps) {
       <TranscriptionStatus
         name={attachment.name}
         transcription={transcription}
-        speech={speech}
         actions={{
           onCancel: () => {
             actions.onCancelTranscription(key)
@@ -247,8 +243,6 @@ function ReadyChip({ chip, reads, tokens, speech, actions }: ReadyChipProps) {
           onRetry: () => {
             actions.onRetryTranscription(key)
           },
-          onDownload: actions.onDownloadSpeechModel,
-          onCancelDownload: actions.onCancelSpeechModelDownload,
         }}
       />
     )
@@ -274,7 +268,7 @@ function ReadyChip({ chip, reads, tokens, speech, actions }: ReadyChipProps) {
       </>
     )
   }
-  const stopped = transcription?.step === 'failed' || transcription?.step === 'cancelled' || transcription?.step === 'modelMissing'
+  const stopped = transcription?.step === 'failed' || transcription?.step === 'cancelled'
   const frame: ChipFrameProps = {
     name: attachment.name,
     flagged: warning !== undefined || choosing || stopped,
@@ -298,11 +292,10 @@ interface ChipItemProps {
   chip: Chip
   reads: readonly string[] | undefined
   estimates: ReadonlyMap<string, number>
-  speech: SpeechDownload
   actions: ChipActions
 }
 
-function ChipItem({ chip, reads, estimates, speech, actions }: ChipItemProps) {
+function ChipItem({ chip, reads, estimates, actions }: ChipItemProps) {
   const onRemove = () => {
     actions.onRemove(chip.key)
   }
@@ -332,7 +325,6 @@ function ChipItem({ chip, reads, estimates, speech, actions }: ChipItemProps) {
           chip={chip}
           reads={reads}
           tokens={estimates.get(estimateKey(chip.attachment.id, chip.attachment.name))}
-          speech={speech}
           actions={actions}
         />
       )
@@ -345,20 +337,17 @@ export interface AttachmentChipsProps {
   reads: readonly string[] | undefined
   /** The estimated tokens of the attachments, by estimateKey (E17-15); none while unknown. */
   estimates?: ReadonlyMap<string, number>
-  /** The download of the speech model, for the chips waiting for it (E17-13). */
-  speech?: SpeechDownload
   actions: ChipActions
 }
 
 const NO_ESTIMATES: ReadonlyMap<string, number> = new Map()
-const IDLE: SpeechDownload = { state: 'idle' }
 
 /**
  * The files of the message being written, above the text field: they wrap,
  * then scroll. A polite live region, always mounted, announces the files
  * being attached; a refusal is announced by its chip's alert.
  */
-export function AttachmentChips({ chips, reads, estimates = NO_ESTIMATES, speech = IDLE, actions }: AttachmentChipsProps) {
+export function AttachmentChips({ chips, reads, estimates = NO_ESTIMATES, actions }: AttachmentChipsProps) {
   const { t } = useTranslation()
   const loading = chips.filter((c) => c.state === 'loading').length
   return (
@@ -372,7 +361,7 @@ export function AttachmentChips({ chips, reads, estimates = NO_ESTIMATES, speech
           className="flex max-h-[136px] flex-wrap gap-1.5 overflow-y-auto border-b p-2"
         >
           {chips.map((chip) => (
-            <ChipItem key={chip.key} chip={chip} reads={reads} estimates={estimates} speech={speech} actions={actions} />
+            <ChipItem key={chip.key} chip={chip} reads={reads} estimates={estimates} actions={actions} />
           ))}
         </ul>
       )}

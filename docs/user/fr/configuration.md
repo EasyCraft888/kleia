@@ -495,34 +495,36 @@ fichiers qu'aucune autre conversation n'utilise.
 
 ## Transcription
 
-Par défaut, Kleia transcrit la parole sur cet ordinateur : aucun son n'est
-envoyé ailleurs. La section `transcription` règle la manière de faire, et peut
-nommer un fournisseur à la place :
+Kleia ne transcrit pas la parole par lui-même : les enregistrements que vous
+joignez et votre dictée sont transcrits par le fournisseur que vous
+choisissez, la [boîte à outils Kleia](toolkit.md) ou un tiers (un modèle de
+transcription compatible OpenAI). Tant que vous n'en avez pas choisi, rien
+n'est transcrit : un enregistrement joint et une dictée indiquent « Aucun
+fournisseur de transcription n'est choisi » et renvoient à **Réglages ›
+Transcription**, et aucun son n'est envoyé nulle part. La section
+`transcription` règle ce choix :
 
 ```yaml
 transcription:
   language: fr        # code ISO 639-1 de la parole ; omettez-le pour la détecter
-  model_size: small   # base, small (par défaut) ou medium, sur cet ordinateur
-  # Sans fournisseur : sur cet ordinateur (par défaut).
-  provider: openai    # un fournisseur compatible OpenAI de la section providers
+  # Sans fournisseur : rien n'est transcrit (par défaut).
+  provider: openai    # kleia_toolkit, ou un fournisseur compatible OpenAI de la section providers
   model: whisper-1
   max_upload_mib: 25  # la limite d'envoi du fournisseur, en Mio (25 par défaut)
   consented_at: 2026-11-26T09:00:00Z  # écrit par Kleia : quand vous avez accepté d'envoyer vos enregistrements
   consented_to: https://api.openai.com/v1  # écrit par Kleia : l'adresse que vous avez acceptée
 ```
 
-Un modèle plus grand est plus précis et plus lent, et prend plus d'espace
-disque. Le modèle de parole n'est téléchargé que lorsque vous l'acceptez,
-jamais de lui-même : la pastille du premier enregistrement que vous joignez le
-propose (voir [Écrire à l'assistante](interface.md#ecrire-a-l-assistante)). Une
-`language` qui n'est pas un code ISO 639-1 à deux lettres, ou une `model_size`
-autre que `base`, `small` ou `medium`, est signalée quand Kleia lit le
+Une `language` qui n'est pas un code ISO 639-1 à deux lettres est signalée
+quand Kleia lit le fichier. Une clé `model_size` laissée par une version
+précédente est ignorée, et retirée la prochaine fois que Kleia enregistre le
 fichier.
 
 La section **Transcription** des réglages fait le même choix : un seul choix
 pour les enregistrements que vous joignez et pour la dictée. **Fournisseur**
-propose « Sur cet ordinateur (actuel) » et les fournisseurs compatibles OpenAI
-de **Fournisseurs et modèles** ; choisissez-en un, saisissez son modèle de
+propose « Aucun » et les fournisseurs compatibles OpenAI de **Fournisseurs et
+modèles** ; avec « Aucun », la section indique que rien n'est transcrit.
+Choisissez un fournisseur, saisissez son modèle de
 transcription (`whisper-1`, `gpt-4o-transcribe`…) et cliquez sur
 **Enregistrer**. Le changement s'applique tout de suite, sans redémarrer : le
 prochain enregistrement et la prochaine dictée vont au nouveau choix. Un

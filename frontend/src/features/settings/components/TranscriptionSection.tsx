@@ -54,7 +54,7 @@ function Choice({ view, run }: { view: TranscriptionView; run: Run }) {
             setDraft({ ...draft, provider: e.target.value })
           }}
         >
-          <option value="">{t('settings.transcription.local')}</option>
+          <option value="">{t('settings.transcription.none')}</option>
           {providers.map((p) => (
             <option key={p.id} value={p.id}>
               {p.id}
@@ -65,6 +65,11 @@ function Choice({ view, run }: { view: TranscriptionView; run: Run }) {
           )}
         </select>
       </label>
+      {view.provider === '' && (
+        <p role="status" className="rounded-md bg-brand-100 px-3 py-2 text-brand-800">
+          {t('settings.transcription.notConfigured')}
+        </p>
+      )}
       {unavailable && (
         <p role="alert" className="rounded-md bg-brand-100 px-3 py-2 text-brand-800">
           {t('settings.transcription.unavailableNotice', { provider: view.provider })}

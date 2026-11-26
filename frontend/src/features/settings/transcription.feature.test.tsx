@@ -107,18 +107,15 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
   })
 
   Scenario(
-    'the section offers this computer and the configured providers, for the attachments and the dictation',
+    'the section offers no provider and the configured providers, for the attachments and the dictation',
     ({ Given, When, Then, And }) => {
       Given('a system ffmpeg was found', () => {
         backend.state.ffmpeg = true
       })
       When('I open the section "Transcription"', openSection)
-      Then('the provider picker offers "On this computer (current)", "openai" and "lmstudio"', () => {
+      Then('the provider picker offers "None", "openai" and "lmstudio"', () => {
         const options = within(screen.getByRole('combobox', { name: 'Provider' })).getAllByRole('option')
-        expect(options.map((o) => o.textContent)).toEqual(['On this computer (current)', 'openai', 'lmstudio'])
-      })
-      And('the provider picker shows "On this computer (current)"', () => {
-        expect(screen.getByRole('option', { name: 'On this computer (current)' })).toHaveProperty('selected', true)
+        expect(options.map((o) => o.textContent)).toEqual(['None', 'openai', 'lmstudio'])
       })
       And('the section shows "Recordings you attach and your dictation are transcribed by this choice."', () => {
         expect(screen.getByText('Recordings you attach and your dictation are transcribed by this choice.')).toBeVisible()
@@ -128,6 +125,30 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
       })
     },
   )
+
+  Scenario('with no provider chosen, the section says nothing is transcribed', ({ When, Then, And }) => {
+    When('I open the section "Transcription"', openSection)
+    Then('the provider picker shows "None"', () => {
+      expect(screen.getByRole('option', { name: 'None' })).toHaveProperty('selected', true)
+    })
+    And('the section shows "No provider is chosen: the recordings you attach and your dictation aren’t transcribed."', () => {
+      expect(screen.getByText('No provider is chosen: the recordings you attach and your dictation aren’t transcribed.')).toBeVisible()
+    })
+  })
+
+  Scenario('once a provider is chosen, the section no longer says nothing is transcribed', ({ Given, When, Then, And }) => {
+    Given('the transcription choice is "lmstudio" with the model "whisper-large-v3"', () => {
+      backend.state.provider = 'lmstudio'
+      backend.state.model = 'whisper-large-v3'
+    })
+    When('I open the section "Transcription"', openSection)
+    Then('the provider picker shows "lmstudio"', () => {
+      expect(screen.getByRole('option', { name: 'lmstudio' })).toHaveProperty('selected', true)
+    })
+    And('the section does not show "No provider is chosen: the recordings you attach and your dictation aren’t transcribed."', () => {
+      expect(screen.queryByText('No provider is chosen: the recordings you attach and your dictation aren’t transcribed.')).toBeNull()
+    })
+  })
 
   Scenario(
     'choosing a remote provider asks for the consent, which says only the sound is sent',

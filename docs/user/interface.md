@@ -151,10 +151,11 @@ the new copy. So is a document protected by a password, or one Kleia
 cannot read.
 
 Kleia takes audio recordings and videos too: MP3, M4A, WAV, OGG, FLAC,
-WebM, MP4 and MOV. No model receives the sound: Kleia transcribes it, on
-your computer or with the transcription provider you chose (see
+WebM, MP4 and MOV. No model receives the sound: the transcription provider
+you chose, the Kleia toolkit or a third party, transcribes it (see
 [Transcription](configuration.md#transcription)), and the model receives
-the transcript, marked with the file's name, one line per stretch of speech, each after its time ("[00:02:05] Let us
+the transcript, marked with the file's name, one line per stretch of
+speech, each after its time ("[00:02:05] Let us
 begin"). Of a video, only the sound is transcribed. The transcription starts
 as soon as you attach the file: its chip shows its progress ("Transcribing…
 40%") and a **Cancel** button, then the length of the file ("3:05") once it
@@ -163,15 +164,12 @@ removed. A transcription that stops keeps its chip, with the reason: a file
 longer than the duration limit of
 [Attachment limits](configuration.md#attachment-limits) (60 minutes by
 default), a file whose sound cannot be read (a damaged file, a video without
-sound), a language the speech model does not know. **Retry** is there when
-trying again can help: after **Cancel**, or when the transcription could not
-run on this computer. The first time, the speech model is not on your
-computer yet: the chip offers **Download the speech model**, with the size
-still to download ("466 MB"). Nothing is downloaded until you choose it; the
-download shows its progress and a **Cancel** button on every chip waiting for
-it, and their transcriptions start once it is done (see
-[Transcription](configuration.md#transcription) for the language and the size
-of the model). The transcript is kept with the conversation: reopening it, or
+sound), a language the provider does not know. With no transcription
+provider chosen, the chip says "No transcription provider is chosen.
+Choose one in Settings › Transcription." **Retry** is there when trying
+again can help: after **Cancel**, when the transcription could not run, or
+once you have chosen a provider (see
+[Transcription](configuration.md#transcription)). The transcript is kept with the conversation: reopening it, or
 attaching the same file again, never transcribes it again. The card of a sent
 recording or video shows its length and a **Show transcript** button, which
 opens the transcript, line by line, read-only. A transcript is a text like
@@ -283,13 +281,10 @@ Settings → Privacy & Security → Microphone, turn on Kleia; on Windows, in
 Settings → Privacy & security → Microphone, allow desktop apps to use it;
 on Linux, in the sound or privacy settings of your desktop. Then click
 **Dictate** again. Without a microphone, or with one another application
-holds, the composer says so. The first time you dictate, the speech model
-may not be on your computer yet: instead of recording, the composer offers
-**Download the speech model**, with its size, then shows the progress of
-the download; once it is done, click **Dictate** again (see
-[Transcription](configuration.md#transcription)). If local transcription
-can't run on your computer, the composer says so as soon as you click
-**Dictate**, and nothing is recorded.
+holds, the composer says so. With no transcription provider chosen, the
+composer says so as soon as you click **Dictate**, pointing to
+**Settings › Transcription**, and nothing is recorded (see
+[Transcription](configuration.md#transcription)).
 
 ## Notifications
 

@@ -51,7 +51,8 @@ type TranscriptionProviderView struct {
 	Remote bool   `json:"remote"`
 }
 
-// TranscriptionView is the section. An empty provider is this computer.
+// TranscriptionView is the section. An empty provider is no choice:
+// transcription is not configured (E38-16).
 type TranscriptionView struct {
 	Provider  string                      `json:"provider"`
 	Model     string                      `json:"model"`
@@ -69,7 +70,7 @@ type TranscriptionView struct {
 }
 
 // TranscriptionChoiceView is the choice the section saves; an empty
-// provider is this computer.
+// provider is no choice.
 type TranscriptionChoiceView struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
@@ -98,12 +99,13 @@ func (s *TranscriptionService) View(context.Context) (TranscriptionView, error) 
 	return v, nil
 }
 
-// SetProvider chooses the transcription provider: no provider is this
-// computer; a provider needs an OpenAI-compatible provider of the settings
+// SetProvider chooses the transcription provider: no provider leaves
+// transcription not configured; a provider needs an OpenAI-compatible provider of the settings
 // and a model. Choosing one the sound leaves the computer for stores the
 // user's consent, dated, with the address it is given for; it is kept
-// while the same provider and model are saved again at the same address. A change of provider writes one line to the application
-// log. Nothing is sent to the provider.
+// while the same provider and model are saved again at the same address.
+// A change of provider writes one line to the application log, "none"
+// naming no choice. Nothing is sent to the provider.
 func (s *TranscriptionService) SetProvider(c TranscriptionChoiceView) error {
 	settings := s.deps.Store.Current()
 	previous := settings.Transcription
@@ -134,9 +136,19 @@ func (s *TranscriptionService) SetProvider(c TranscriptionChoiceView) error {
 	}
 	if previous.Provider != next.Provider {
 		slog.Info("provider choice changed", "capability", string(ports.CapabilityTranscription),
-			"from", choiceID(previous.CapabilityChoice), "to", choiceID(next.CapabilityChoice))
+			"from", transcriptionChoiceID(previous.CapabilityChoice), "to", transcriptionChoiceID(next.CapabilityChoice))
 	}
 	return nil
+}
+
+// transcriptionChoiceID names a transcription choice in the application
+// log: its provider, "none" for no choice (there is no local runtime any
+// more, E38-16).
+func transcriptionChoiceID(c ports.CapabilityChoice) string {
+	if !c.Chosen() {
+		return "none"
+	}
+	return c.Provider
 }
 
 var isoLanguage = regexp.MustCompile(`^[a-z]{2}$`)

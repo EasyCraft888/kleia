@@ -15,7 +15,7 @@ export async function getTranscription(): Promise<TranscriptionView> {
   return TranscriptionService.View()
 }
 
-/** Chooses who transcribes; an empty provider is this computer. */
+/** Chooses who transcribes; an empty provider is none: transcription is not configured. */
 export async function setTranscriptionProvider(choice: TranscriptionChoiceView): Promise<void> {
   return TranscriptionService.SetProvider(choice)
 }

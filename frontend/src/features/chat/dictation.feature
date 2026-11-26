@@ -2,12 +2,12 @@
 @E17-14
 Feature: Dictate a message in the composer
   The user dictates instead of typing. "Dictate" (the Mic icon) first checks
-  the speech model: without it, the composer offers its download, as the
-  chips of E17-13 do, and records nothing; once downloaded, the user chooses
-  "Dictate" again. Otherwise the webview records the microphone, and the
-  composer shows the elapsed time and a Stop of its own, named "Stop
-  dictation", distinct from the agent's Stop. Stopping sends the recording
-  to the local transcription and types the text in at the cursor, over the
+  that a transcription provider is chosen: with none, the composer says so,
+  pointing to Settings › Transcription, and records nothing (E38-16).
+  Otherwise the webview records the microphone, and the composer shows the
+  elapsed time and a Stop of its own, named "Stop dictation", distinct from
+  the agent's Stop. Stopping sends the recording to the chosen
+  transcription provider and types the text in at the cursor, over the
   selection, after a space only when the character before is not one;
   nothing is sent. Esc cancels the innermost thing first: the recording or
   its transcription, then, on a second Esc, the agent. The recording stops
@@ -20,7 +20,7 @@ Feature: Dictate a message in the composer
   Scenario: Dictate records, showing the elapsed time and a Stop of its own
     Given an open conversation
     When I dictate for 7 seconds
-    Then the speech model was checked before the microphone was opened
+    Then the transcription was checked before the microphone was opened
     And the composer shows "0:07"
     And the composer offers "Stop dictation", showing "Stop"
     And nothing is transcribed yet
@@ -84,17 +84,11 @@ Feature: Dictate a message in the composer
       | NotFoundError    | macOS   | No microphone was found                            |
       | NotReadableError | Windows | The microphone is already in use                   |
 
-  Scenario: without the speech model, Dictate offers its download and records nothing
-    Given an open conversation, without the speech model "small" of 488636416 bytes
+  @E38-16
+  Scenario: with no transcription provider chosen, Dictate records nothing and points to the settings
+    Given an open conversation, with no transcription provider chosen
     When I choose "Dictate"
-    Then the composer offers "Download the speech model (466 MB)"
-    And the microphone was not opened
-
-  Scenario: once the speech model is downloaded, the dictation waits for the user
-    Given an open conversation, without the speech model "small" of 488636416 bytes
-    And I chose "Dictate", then "Download the speech model (466 MB)"
-    When the speech model download is done
-    Then the speech model was downloaded once
+    Then the composer alerts "No transcription provider is chosen. Choose one in Settings › Transcription."
     And the microphone was not opened
     And "Dictate" is enabled
 
@@ -104,10 +98,9 @@ Feature: Dictate a message in the composer
     Then "Dictate" is <state>
 
     Examples:
-      | situation                               | state    |
-      | a dictation is being transcribed        | disabled |
-      | the speech model is being downloaded    | disabled |
-      | the agent is answering "Long task"      | enabled  |
+      | situation                          | state    |
+      | a dictation is being transcribed   | disabled |
+      | the agent is answering "Long task" | enabled  |
 
   Scenario: a dictation in which nothing was said types nothing in
     Given an open conversation
@@ -132,10 +125,11 @@ Feature: Dictate a message in the composer
     Then the composer alerts the "<locale>" message of "<code>"
 
     Examples:
-      | code                      | locale |
-      | dictation.unreadable      | en     |
-      | dictation.too_long        | fr     |
-      | transcription.unavailable | en     |
+      | code                         | locale |
+      | dictation.unreadable         | en     |
+      | dictation.too_long           | fr     |
+      | transcription.unavailable    | en     |
+      | transcription.not_configured | fr     |
 
   Scenario: switching to another conversation cancels the dictation
     Given an open conversation

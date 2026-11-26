@@ -31,7 +31,7 @@ func TestDictationEdges(t *testing.T) {
 		t.Errorf("request %+v", r)
 	}
 	// A language detected, not set, has no parameter.
-	fake.Fail(fmt.Errorf("whisper: %w", ports.ErrLanguageUnsupported))
+	fake.Fail(fmt.Errorf("provider: %w", ports.ErrLanguageUnsupported))
 	_, err = svc.Transcribe(ctx, []byte("sound"))
 	if c, ok := errcode.As(err); !ok || c.Code != errcode.TranscriptionLanguageUnsupported || len(c.Params) != 0 {
 		t.Errorf("detected language: %v", err)
@@ -39,6 +39,7 @@ func TestDictationEdges(t *testing.T) {
 	// A remote transcriber's own codes pass through unchanged.
 	for _, kept := range []*errcode.Error{
 		errcode.Wrap(errcode.SettingsProviderUnauthorized, ports.ErrTranscriberUnavailable, "id", "openai"),
+		errcode.Wrap(errcode.TranscriptionNotConfigured, ports.ErrTranscriberUnavailable),
 		errcode.Wrap(errcode.TranscriptionFileTooLarge, ports.ErrTranscriberUnavailable, "limit", "25"),
 		errcode.Wrap(errcode.TranscriptionFormatUnsupported, ports.ErrTranscriberUnavailable, "format", "mov"),
 	} {
@@ -52,9 +53,29 @@ func TestDictationEdges(t *testing.T) {
 	if _, err := svc.Transcribe(ctx, []byte("sound")); !hasCode(err, errcode.TranscriptionUnavailable) {
 		t.Errorf("another code: %v", err)
 	}
-	fake.Fail(errors.New("whisper crashed"))
+	fake.Fail(errors.New("provider crashed"))
 	if _, err := svc.Transcribe(ctx, []byte("sound")); !hasCode(err, errcode.TranscriptionUnavailable) {
 		t.Errorf("any failure: %v", err)
+	}
+}
+
+// Ready tells, before anything is recorded, whether a provider is chosen.
+func TestDictationReady(t *testing.T) {
+	if err := wails.NewDictationService(nil, nil).Ready(); !hasCode(err, errcode.TranscriptionUnavailable) {
+		t.Errorf("no transcriber: %v", err)
+	}
+	fake := &transcribertest.Fake{}
+	if err := wails.NewDictationService(fake, nil).Ready(); !hasCode(err, errcode.TranscriptionNotConfigured) {
+		t.Errorf("no settings: %v", err)
+	}
+	if err := wails.NewDictationService(fake, func() ports.Settings { return ports.Settings{} }).Ready(); !hasCode(err, errcode.TranscriptionNotConfigured) {
+		t.Errorf("no choice: %v", err)
+	}
+	chosen := func() ports.Settings {
+		return ports.Settings{Transcription: ports.TranscriptionSettings{CapabilityChoice: ports.CapabilityChoice{Provider: "openai"}}}
+	}
+	if err := wails.NewDictationService(fake, chosen).Ready(); err != nil {
+		t.Errorf("a choice: %v", err)
 	}
 }
 

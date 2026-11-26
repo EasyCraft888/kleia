@@ -168,10 +168,10 @@ ouvrez le fichier dans son application, enregistrez-le en .docx, .xlsx ou
 un mot de passe, ou que Kleia ne peut pas lire.
 
 Kleia accepte aussi les enregistrements audio et les vidéos : MP3, M4A, WAV,
-OGG, FLAC, WebM, MP4 et MOV. Aucun modèle ne reçoit le son : Kleia le
-transcrit, sur votre ordinateur ou avec le fournisseur de transcription que
-vous avez choisi (voir [Transcription](configuration.md#transcription)), et
-le modèle reçoit la transcription, marquée
+OGG, FLAC, WebM, MP4 et MOV. Aucun modèle ne reçoit le son : le fournisseur
+de transcription que vous avez choisi, la boîte à outils Kleia ou un tiers, le
+transcrit (voir [Transcription](configuration.md#transcription)), et le
+modèle reçoit la transcription, marquée
 du nom du fichier, une ligne par séquence de parole, chacune précédée de son
 horodatage (« [00:02:05] Commençons »). D'une vidéo, seul le son est transcrit.
 La transcription démarre dès que vous joignez le fichier : sa pastille affiche
@@ -182,16 +182,13 @@ s'arrête garde sa pastille, avec la raison : un fichier plus long que la limite
 de durée des
 [Limites des pièces jointes](configuration.md#limites-des-pieces-jointes) (60
 minutes par défaut), un fichier dont le son ne peut pas être lu (un fichier
-endommagé, une vidéo sans son), une langue que le modèle vocal ne connaît pas.
-**Réessayer** est là quand un nouvel essai peut aider : après **Annuler**, ou
-quand la transcription n'a pas pu s'exécuter sur cet ordinateur. La première
-fois, le modèle vocal n'est pas encore sur votre ordinateur : la pastille
-propose **Télécharger le modèle vocal**, avec la taille restant à télécharger
-(« 466 Mo »). Rien n'est téléchargé tant que vous ne le choisissez pas ; le
-téléchargement affiche sa progression et un bouton **Annuler** sur chaque
-pastille qui l'attend, et leurs transcriptions démarrent une fois qu'il est
-terminé (voir [Transcription](configuration.md#transcription) pour la langue et
-la taille du modèle). La transcription est conservée avec la conversation : la
+endommagé, une vidéo sans son), une langue que le fournisseur ne connaît pas.
+Sans fournisseur de transcription choisi, la pastille indique « Aucun
+fournisseur de transcription n'est choisi. Choisissez-en un dans Réglages ›
+Transcription. » **Réessayer** est là quand un nouvel essai peut aider :
+après **Annuler**, quand la transcription n'a pas pu s'exécuter, ou une fois
+un fournisseur choisi (voir [Transcription](configuration.md#transcription)).
+La transcription est conservée avec la conversation : la
 rouvrir, ou joindre de nouveau le même fichier, ne la retranscrit jamais. La
 carte d'un enregistrement ou d'une vidéo envoyé affiche sa durée et un bouton
 **Afficher la transcription**, qui ouvre la transcription, ligne par ligne, en
@@ -316,13 +313,10 @@ Windows, dans Paramètres → Confidentialité et sécurité → Microphone, aut
 les applications de bureau à l'utiliser ; sur Linux, dans les réglages de son
 ou de confidentialité de votre bureau. Cliquez ensuite de nouveau sur
 **Dicter**. Sans microphone, ou avec un microphone qu'une autre application
-utilise, la zone de saisie le dit. La première fois que vous dictez, le modèle
-vocal peut ne pas encore être sur votre ordinateur : au lieu d'enregistrer, la
-zone de saisie propose **Télécharger le modèle vocal**, avec sa taille, puis
-affiche la progression du téléchargement ; une fois terminé, cliquez de nouveau
-sur **Dicter** (voir [Transcription](configuration.md#transcription)). Si la
-transcription locale ne peut pas fonctionner sur votre ordinateur, la zone de
-saisie le dit dès que vous cliquez sur **Dicter**, et rien n'est enregistré.
+utilise, la zone de saisie le dit. Sans fournisseur de transcription choisi,
+la zone de saisie le dit dès que vous cliquez sur **Dicter**, en renvoyant à
+**Réglages › Transcription**, et rien n'est enregistré (voir
+[Transcription](configuration.md#transcription)).
 
 ## Notifications
 

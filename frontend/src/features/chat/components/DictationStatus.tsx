@@ -1,18 +1,13 @@
-import { Download, LoaderCircle, Square } from 'lucide-react'
+import { LoaderCircle, Square } from 'lucide-react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
-import { formatBytes } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { platform } from '../api/dictation'
-import type { SpeechDownload } from '../model/attachments'
 import { formatElapsed, type MicrophoneProblem } from '../model/dictation'
 import type { Dictation } from '../model/useDictation'
 
 interface DictationStatusProps {
   dictation: Dictation
-  /** The download of the speech model, shared with the chips (E17-13). */
-  speech: SpeechDownload
-  onDownload: () => void
 }
 
 const MICROPHONE_KEYS = {
@@ -42,11 +37,12 @@ const ROW = 'flex flex-wrap items-center gap-2 px-3 pt-2 text-[12px]'
 
 /**
  * The dictation in the composer (E17-14): the recording, its elapsed time
- * and its Stop; the transcription and its Cancel; the download of the
- * speech model when it is missing; then what the last dictation tells.
+ * and its Stop; the transcription and its Cancel; then what the last
+ * dictation tells, transcription.not_configured pointing to Settings ›
+ * Transcription (E38-16).
  */
-export function DictationStatus({ dictation, speech, onDownload }: DictationStatusProps) {
-  const { t, i18n } = useTranslation()
+export function DictationStatus({ dictation }: DictationStatusProps) {
+  const { t } = useTranslation()
   const microphone = useMicrophoneText()
   const { state, message } = dictation
   switch (state.step) {
@@ -81,31 +77,6 @@ export function DictationStatus({ dictation, speech, onDownload }: DictationStat
           >
             {t('chat.dictation.cancel')}
           </Button>
-        </div>
-      )
-    case 'modelMissing':
-      return (
-        <div className={ROW}>
-          {speech.state === 'running' ? (
-            <span role="status" className="flex items-center gap-1 text-muted-foreground">
-              <LoaderCircle aria-hidden className="size-3 animate-spin" />
-              {t('chat.attachments.transcription.downloading', { percent: speech.percent })}
-            </span>
-          ) : (
-            <>
-              {speech.state === 'failed' && <ErrorMessage error={speech.error} />}
-              <Button
-                variant="secondary"
-                size="sm"
-                className="h-6 px-2 text-[12px]"
-                aria-label={t('chat.dictation.download', { size: formatBytes(state.size, i18n.language, { binary: true }) })}
-                onClick={onDownload}
-              >
-                <Download aria-hidden className="size-3" />
-                {t('chat.attachments.transcription.download', { size: formatBytes(state.size, i18n.language, { binary: true }) })}
-              </Button>
-            </>
-          )}
         </div>
       )
     case 'idle':

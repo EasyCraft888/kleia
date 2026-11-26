@@ -53,7 +53,6 @@ func TestTranscribeGivesTheBytesWithinTheLimit(t *testing.T) {
 }
 
 func TestTranscriptionFailuresAreCoded(t *testing.T) {
-	missing := &ports.ModelMissingError{ModelSize: "small", Size: 488636416, Source: "https://x/ggml-small.bin"}
 	for _, c := range []struct {
 		err    error
 		code   errcode.Code
@@ -64,8 +63,9 @@ func TestTranscriptionFailuresAreCoded(t *testing.T) {
 		{ports.ErrAudioUnreadable, errcode.AttachmentAudioUnreadable, map[string]string{"name": "memo.mp3"}},
 		{ports.ErrAudioTooLong, errcode.AttachmentTooLong, map[string]string{"name": "memo.mp3", "limit": "15"}},
 		{ports.ErrLanguageUnsupported, errcode.TranscriptionLanguageUnsupported, map[string]string{"language": "xx"}},
-		{missing, errcode.TranscriptionModelMissing, map[string]string{"modelSize": "small", "size": "488636416", "source": "https://x/ggml-small.bin"}},
-		// A remote transcriber's own codes pass through unchanged.
+		// The transcriber's own codes pass through unchanged.
+		{errcode.Wrap(errcode.TranscriptionNotConfigured, ports.ErrTranscriberUnavailable),
+			errcode.TranscriptionNotConfigured, nil},
 		{errcode.Wrap(errcode.SettingsProviderUnauthorized, ports.ErrTranscriberUnavailable, "id", "openai"),
 			errcode.SettingsProviderUnauthorized, map[string]string{"id": "openai"}},
 		{errcode.Wrap(errcode.SettingsProviderUnsupported, ports.ErrTranscriberUnavailable, "id", "openai", "capability", "transcription"),
