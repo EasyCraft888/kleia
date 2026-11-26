@@ -309,8 +309,8 @@ dans **Réglages › Modules › E-mails**, sous **Comptes** :
 
 Pour que l'assistante cherche par le sens dans le courrier d'un compte,
 ajoutez-le à un périmètre de la
-[recherche sémantique](semantic-search.md#indexer-des-e-mails) (comptes IMAP
-pour l'instant).
+[recherche sémantique](semantic-search.md#indexer-des-e-mails) (comptes IMAP,
+Gmail et Outlook ; pas ceux d'Apple Mail et d'Outlook classique).
 
 Chaque modification atteint la boîte de réception et l'assistante
 immédiatement, sans redémarrage. Ajouter un compte n'active pas le module :

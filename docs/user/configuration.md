@@ -286,8 +286,8 @@ The email module reads and sends with several accounts at once. Add them in
   same name again: it is a new account.
 
 To let the assistant search the mail of an account by meaning, add it to
-a scope of [Semantic search](semantic-search.md#index-emails) (IMAP
-accounts for now).
+a scope of [Semantic search](semantic-search.md#index-emails) (IMAP, Gmail
+and Outlook accounts; not the accounts of Apple Mail and classic Outlook).
 
 Every change reaches the inbox and the assistant at once, without a
 restart. Adding an account does not switch the module on: use the

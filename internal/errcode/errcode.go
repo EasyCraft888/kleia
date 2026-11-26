@@ -507,7 +507,8 @@ const (
 	// behind {account}.
 	EmailAppAccountMissing Code = "email.app_account_missing"
 	// EmailIndexingUnsupported: the mail of {account} cannot be indexed
-	// for the semantic search yet (ADR 0068: IMAP accounts only).
+	// for the semantic search yet (ADR 0068): a mail-app account (Apple
+	// Mail, classic Outlook), or a mailbox that lists no ids or folders.
 	EmailIndexingUnsupported Code = "email.indexing_unsupported"
 	// SettingsSignInRequired: the account {id} must be signed in from its
 	// form before it is saved (ADR 0028).
