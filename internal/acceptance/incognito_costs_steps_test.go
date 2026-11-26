@@ -15,12 +15,16 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/memstore"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/history"
 	"github.com/easycraft/kleia/internal/domain/incognito"
+	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/llmtest"
+	"github.com/easycraft/kleia/internal/registry"
 )
 
 // Steps of the incognito costs (E15-5, ADR 0036): a turn is driven through
@@ -103,6 +107,93 @@ func (w *incCostWorld) send(ctx context.Context, in, out int) error {
 	case <-time.After(2 * time.Second):
 		return errors.New("the request did not end")
 	}
+}
+
+// delegate runs one message of the current conversation in which the
+// assistant delegates to a sub-agent on the model then waits for it (E37-2,
+// E37-3): the assistant's own calls use no tokens, the sub-agent's answer
+// uses the given ones. The sub-agent tools go through the security core of
+// the shared world, with the tracker as their usage. The assistant's
+// requests (no system prompt) and the sub-agent's are scripted apart: they
+// run side by side.
+func (w *incCostWorld) delegate(ctx context.Context, provider, model string, in, out int) error {
+	if w.hist.Current() == "" {
+		if _, err := w.hist.Open(ctx); err != nil {
+			return err
+		}
+	}
+	if w.manager != nil {
+		return errors.New("a delegation is the conversation's first message in these scenarios")
+	}
+	sub := llmtest.New()
+	models := fixedModels{llm: parentOrSub{parent: w.llm, sub: sub}}
+	tools, err := delegationTools(models, w.tracker)
+	if err != nil {
+		return err
+	}
+	if w.manager, err = session.New(session.Deps{Store: w.hist, Models: models, Usage: w.tracker, Tools: tools}); err != nil {
+		return err
+	}
+	args := fmt.Sprintf(`{"name": "research", "task": "Summarise my notes", "tools": [], "model": %q}`, provider+"/"+model)
+	asks := llmtest.Calls("", llmtest.Call("delegate-1", delegateTool, args))
+	waits := llmtest.Calls("", llmtest.Call("wait-1", "core.subagent_wait", `{}`))
+	answers := llmtest.Text("Done.")
+	asks.Events[len(asks.Events)-1] = ports.Done{Reason: ports.StopToolUse}
+	waits.Events[len(waits.Events)-1] = ports.Done{Reason: ports.StopToolUse}
+	answers.Events[len(answers.Events)-1] = ports.Done{Reason: ports.StopEndTurn}
+	w.llm.Push(asks, waits, answers)
+	sub.Push(spent(in, out))
+	done, err := w.manager.Start(ctx, w.hist.Current(), "Summarise my notes")
+	if err != nil {
+		return fmt.Errorf("sending: %w", err)
+	}
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(waitTimeout):
+		return errors.New("the request did not end")
+	}
+}
+
+// parentOrSub serves the assistant's requests (no system prompt) from one
+// script and the sub-agent's from another.
+type parentOrSub struct{ parent, sub *llmtest.LLM }
+
+func (l parentOrSub) Capabilities() ports.Capabilities { return l.parent.Capabilities() }
+
+func (l parentOrSub) Complete(ctx context.Context, req ports.Request) (<-chan ports.Event, error) {
+	if req.System == "" {
+		return l.parent.Complete(ctx, req) //nolint:wrapcheck // the fake's own errors
+	}
+	return l.sub.Complete(ctx, req) //nolint:wrapcheck // the fake's own errors
+}
+
+// delegationTools are the sub-agent tools alone, behind the security core
+// of the shared world.
+func delegationTools(models session.Models, usage session.Usage) (agent.Tools, error) {
+	p, err := policy.WithDefaults(world.rules, delegateDefaults()...)
+	if err != nil {
+		return nil, fmt.Errorf("policy: %w", err)
+	}
+	core, err := command.NewCore(command.Deps{Policy: p, Approver: world.approver, Journal: world.journal, Timeout: testTimeout})
+	if err != nil {
+		return nil, fmt.Errorf("core: %w", err)
+	}
+	reg := registry.New()
+	handlers, err := subagentTools(reg, models, usage, func(ports.ConversationID, agent.Event) {}, func() int { return defaultSubAgentsAtOnce })
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range handlers {
+		cmd, err := core.Wrap(h)
+		if err != nil {
+			return nil, fmt.Errorf("tool %s: %w", h.Spec().Name, err)
+		}
+		if err := reg.Register(cmd); err != nil {
+			return nil, err //nolint:wrapcheck // the registry's own errors
+		}
+	}
+	return reg, nil
 }
 
 func (w *incCostWorld) open(ctx context.Context) error {
@@ -261,6 +352,21 @@ func initIncognitoCosts(sc *godog.ScenarioContext) {
 		n := w.notes[0]
 		if n.Code != ports.NotifyBudgetExceeded || n.Params["spent"] != spentEUR || n.Params["limit"] != limit {
 			return fmt.Errorf("notification %+v", n)
+		}
+		return nil
+	})
+
+	step(sc, `^the user sends a message that a sub-agent on "([^"]+)" "([^"]+)" carries out with (\d+) input and (\d+) output tokens$`,
+		func(ctx context.Context, provider, model string, in, out int) error {
+			return w.delegate(ctx, provider, model, in, out)
+		})
+	step(sc, `^nothing of the incognito conversation is saved$`, func(ctx context.Context) error {
+		saved, err := w.store.List(ctx)
+		if err != nil {
+			return err
+		}
+		if len(saved) != 0 {
+			return fmt.Errorf("%d conversation(s) saved %+v, expected none", len(saved), saved)
 		}
 		return nil
 	})

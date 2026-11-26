@@ -27,6 +27,16 @@ Feature: Validation dialog
     When I press Esc
     Then the validation is answered "rejected"
 
+  @E37-1
+  Scenario: an action asked by a sub-agent names it in the call chain
+    Given a pending validation of "notes.create" asked by the sub-agent "research"
+    Then the call chain reads "Assistant", "sub-agent “research”" then "notes.create"
+
+  @E37-1
+  Scenario: the sub-agent in the call chain is translated
+    Given a pending validation of "notes.create" asked by the sub-agent "research", shown in "fr"
+    Then the call chain reads "Assistant", "sous-agent « research »" then "notes.create"
+
   @E2-9
   Scenario: in a tainted conversation, approving for the session takes a warning and a second click
     Given a pending validation of "files.write" in a tainted conversation

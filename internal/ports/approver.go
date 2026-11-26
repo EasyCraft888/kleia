@@ -43,6 +43,10 @@ type ApprovalRequest struct {
 	// Reason; approving for the session then deserves a warning (ADR 0048).
 	Contaminated bool
 	Conversation ConversationID
+	// CallID is the model's tool call the request belongs to: the call
+	// itself, or the delegate call of the sub-agent that asks (E37-3), so
+	// the interface attaches it to that call's block.
+	CallID string
 	// Schema is the tool's InputSchema: without a dedicated view, the user
 	// edits the arguments in a form generated from it (ADR 0009).
 	Schema json.RawMessage
@@ -89,6 +93,9 @@ const (
 	// CallerUser: the user asked for the call directly (a skill invoked
 	// from the composer, E18-8).
 	CallerUser CallerKind = "user"
+	// CallerSubagent: a sub-agent the agent delegated a task to (E37-1);
+	// its ID is the sub-agent's name.
+	CallerSubagent CallerKind = "subagent"
 )
 
 // Caller is a link in the call chain (agent -> docker plugin -> ...).

@@ -96,7 +96,8 @@
       "unknown_account": "The module “{{module}}” has no account “{{id}}”.",
       "unknown_account_kind": "The account kind “{{kind}}” does not exist.",
       "account_test_unsupported": "The accounts of the module “{{module}}” cannot be tested.",
-      "sign_in_required": "Sign the account “{{id}}” in before saving it."
+      "sign_in_required": "Sign the account “{{id}}” in before saving it.",
+      "invalid_subagents": "Choose between 1 and {{max}} sub-agents at once."
     },
     "command": {
       "invalid_arguments": "The tool arguments are invalid."
@@ -256,6 +257,29 @@
       "too_long": "The dictation lasts longer than the limit of {{limit}} minutes per recording.",
       "too_long_one": "The dictation lasts longer than the limit of {{limit}} minute per recording."
     },
+    "subagent": {
+      "limit_reached": "{{max}} sub-agents already work in this conversation: another starts once one has ended.",
+      "stopped": "The assistant stopped this sub-agent.",
+      "stopped_answer_ended": "This sub-agent was still working when the answer ended: it was stopped.",
+      "cancelled_by_user": "You cancelled this sub-agent.",
+      "unknown_agent": "There is no agent “{{agent}}” in the catalog.",
+      "agent_unavailable": "None of the tools of the agent “{{agent}}” is available right now: turn its modules back on.",
+      "agent_disabled": "The agent “{{agent}}” is turned off in Settings › Sub-agents.",
+      "draft_failed": "The model did not answer with an agent. Try again, or describe the agent differently."
+    },
+    "agent_profile": {
+      "invalid_format": "The agent profile must start with a front matter (name, description, tools, model) followed by its instructions.",
+      "invalid_name": "“{{name}}” is not a valid agent name: lowercase letters, digits and dashes, 32 characters at most.",
+      "missing_description": "The agent profile has no description.",
+      "missing_prompt": "The agent profile has no instructions.",
+      "no_tools": "The agent profile lists no tool.",
+      "unknown_tool": "The tool “{{tool}}” does not exist.",
+      "forbidden_tool": "The tool “{{tool}}” is never given to a sub-agent.",
+      "invalid_model": "“{{model}}” is not a model: write it as provider/model.",
+      "too_long": "The {{field}} of the agent profile is longer than {{max}}.",
+      "duplicate_name": "An agent named “{{name}}” already exists.",
+      "not_found": "There is no agent of yours named “{{name}}”."
+    },
     "cli": {
       "binary_missing": "{{binary}} is not installed on this computer. Install it, then try again.",
       "process_failed": "{{binary}} is installed but could not start.",
@@ -372,6 +396,7 @@
       "calls_one": "{{count}} model call",
       "calls_other": "{{count}} model calls",
       "call": "Call {{n}}: {{line}}",
+      "subagentCall": "Call {{n}}, sub-agent {{name}} ({{model}}): {{line}}",
       "skills": "~{{tokens}} skill tokens"
     },
     "estimate": {
@@ -493,6 +518,14 @@
       "menu": "Skills",
       "chip": "Skill {{name}}",
       "remove": "Remove the skill {{name}}"
+    },
+    "subagents": {
+      "waiting": "Waiting for {{names}}",
+      "waitingAll": "Waiting for the sub-agents",
+      "thinking": "Thinking",
+      "awaiting": "Awaiting your confirmation",
+      "cancel": "Cancel sub-agent {{name}}",
+      "cancelLabel": "Cancel"
     }
   },
   "attachmentKinds": {
@@ -520,7 +553,10 @@
       "running": "Running",
       "awaiting": "Awaiting validation",
       "refused": "Refused",
-      "error": "Error"
+      "error": "Error",
+      "stopped": "Stopped",
+      "stoppedAnswerEnded": "Stopped: the answer ended",
+      "cancelledByUser": "Cancelled by you"
     },
     "arguments": "Arguments",
     "result": "Result",
@@ -563,6 +599,7 @@
     },
     "agent": "Assistant",
     "plugin": "{{name}} plugin",
+    "subagent": "sub-agent “{{name}}”",
     "explanation": "The assistant asks for your approval before this action.",
     "reason": {
       "policy": "<code>{{tool}}</code> is set to <strong>Ask</strong>.",
@@ -683,7 +720,8 @@
       "transcription": "Transcription",
       "documents": "Documents",
       "skills": "Skills",
-      "incognito": "Incognito"
+      "incognito": "Incognito",
+      "subagents": "Sub-agents"
     },
     "general": {
       "language": "Interface language",
@@ -1149,6 +1187,37 @@
       "historyHint": "The conversation is kept in memory only and lost when incognito ends.",
       "logs": "Logs",
       "logsHint": "Nothing is written to the application log."
+    },
+    "subagents": {
+      "description": "The assistant can hand sub-tasks to sub-agents that work side by side. Choose how many work at once in a conversation (1 to 8).",
+      "maxParallel": "Sub-agents at once",
+      "save": "Save the sub-agents setting",
+      "agents": "Agents",
+      "agentsDescription": "The agents the assistant can start by name. Turn off the ones you do not want: it applies from the next message.",
+      "standard": "Standard",
+      "enable": "Enable the agent {{name}}",
+      "newAgent": "New agent",
+      "yours": "Yours",
+      "edit": "Edit the agent {{name}}",
+      "delete": "Delete the agent {{name}}",
+      "editorNew": "New agent",
+      "editorEdit": "The agent {{name}}",
+      "name": "Name",
+      "agentDescription": "Description",
+      "tools": "Tools",
+      "model": "Model",
+      "conversationModel": "The conversation's model",
+      "prompt": "Instructions",
+      "saveAgent": "Save the agent",
+      "cancel": "Cancel",
+      "deleteQuestion": "Delete the agent “{{name}}”?",
+      "deleteConsequence": "Its file is removed from the configuration folder, and the assistant can no longer start it.",
+      "confirmDelete": "Delete",
+      "writeWithHelp": "Write with help",
+      "writeWithHelpDescription": "Describe in plain words the agent you want: your default model drafts it. Review the draft in the editor; nothing is saved until you save the agent.",
+      "describeAgent": "Describe the agent",
+      "draft": "Draft",
+      "drafting": "Drafting…"
     }
   },
   "modules": {

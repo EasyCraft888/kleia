@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -55,6 +56,9 @@ type Settings struct {
 	// Contamination is what marks a conversation as contaminated and whether
 	// a contaminated conversation still offers "for this session" (ADR 0048).
 	Contamination ContaminationSettings
+	// SubAgents is how many sub-agents work at once in a conversation
+	// (E37-3).
+	SubAgents SubAgentSettings
 	// SafeMode flags a fallback configuration: the file was
 	// invalid, nothing is enabled and everything needs confirmation.
 	SafeMode bool
@@ -102,6 +106,7 @@ func (s Settings) Clone() Settings {
 		out.Budget = &b
 	}
 	out.Pricing = append([]PriceRule(nil), s.Pricing...)
+	out.SubAgents.Agents = maps.Clone(s.SubAgents.Agents)
 	out.Knowledge.Sources = append([]string(nil), s.Knowledge.Sources...)
 	out.Documents = s.Documents.Clone()
 	out.Contamination.Ignored = append([]TaintSource(nil), s.Contamination.Ignored...)
@@ -355,6 +360,26 @@ func TaintSources() []TaintSource {
 		SourceEmail, SourceKnowledge, SourceDownloadedFile, SourceImportedSkill,
 		SourceCLI,
 	}
+}
+
+// DefaultSubAgentsParallel is the number of sub-agents at once in a
+// conversation the user never changed.
+const DefaultSubAgentsParallel = 3
+
+// MaxSubAgentsParallel is the most sub-agents the user lets work at once in
+// a conversation.
+const MaxSubAgentsParallel = 8
+
+// SubAgentSettings is the Sub-agents section of the settings (E37-3).
+type SubAgentSettings struct {
+	// MaxParallel is how many sub-agents work at the same moment in a
+	// conversation, 1 to MaxSubAgentsParallel; DefaultSubAgentsParallel
+	// unless the user chose.
+	MaxParallel int
+	// Agents are the user's switches of the agents of the catalog (E39-2),
+	// name → enabled: an agent absent is on. A name outside the catalog is
+	// kept as it is and has no effect.
+	Agents map[string]bool
 }
 
 // ContaminationSettings say what contaminates a conversation (ADR 0048).

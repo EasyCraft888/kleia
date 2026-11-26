@@ -71,6 +71,37 @@ type Notice struct {
 	Params map[string]string
 }
 
+// SubAgentEnded signals the end of a sub-agent working in the background
+// (E37-3, ADR 0061), on the delegate call that started it: it may come
+// after the call finished, and after the message's Finished when the end
+// of the message stopped it.
+type SubAgentEnded struct {
+	// CallID is the delegate call that started the sub-agent.
+	CallID string
+	Name   string
+	// Status is success, or failed, timeout or cancelled (stopped).
+	Status command.Status
+	// Code says why it did not succeed (subagent.stopped,
+	// subagent.stopped_answer_ended, agent.turn_limit, model.failed...).
+	Code errcode.Code
+	// Result is the sub-agent's answer, on success.
+	Result string
+	// Untrusted: the answer may carry external content.
+	Untrusted bool
+	// Usage are the sub-agent's model calls, priced.
+	Usage []ports.MessageUsage
+}
+
+// SubAgentStep tells what a sub-agent working in the background does
+// (E37-4): the tool it runs, then Tool "" once that call returned. It never
+// carries the call's arguments nor its result.
+type SubAgentStep struct {
+	// CallID is the delegate call that started the sub-agent.
+	CallID string
+	Name   string
+	Tool   string
+}
+
 // Finished ends the processing of a message. Err is nil on success.
 type Finished struct {
 	Usage ports.Usage
@@ -85,10 +116,14 @@ func (ToolCallFinished) isAgentEvent()  {}
 func (Contaminated) isAgentEvent()      {}
 func (Notice) isAgentEvent()            {}
 func (ToolsUnavailable) isAgentEvent()  {}
+func (SubAgentEnded) isAgentEvent()     {}
+func (SubAgentStep) isAgentEvent()      {}
 func (Finished) isAgentEvent()          {}
 
-// Sink receives the events of a conversation. It is called from the
-// goroutine of Send, in order: it must return quickly.
+// Sink receives the events of a conversation. It may be called from several
+// goroutines at once (the loop, the sub-agents working in the background,
+// E37-3); the events of one goroutine keep their order. It must return
+// quickly.
 type Sink func(conv ports.ConversationID, e Event)
 
 // Hub broadcasts the events of the loop and of the validations to a Sink

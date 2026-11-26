@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -415,6 +416,31 @@ func TestHandlerFailures(t *testing.T) {
 		}
 		if entry := e.lastEntry(t); entry.Outcome != ports.OutcomeError || entry.Decision != ports.DecisionAuto {
 			t.Errorf("%s: entry = %+v", h.Name, entry)
+		}
+	}
+}
+
+// A handler that fails keeps the usage of its model calls on the result,
+// and only it: the text, data and warnings are the success's (ADR 0060).
+func TestHandlerFailureKeepsOnlyItsUsage(t *testing.T) {
+	e := newEnv(t, command.Deps{}, "*", "auto")
+	usage := []ports.MessageUsage{{Provider: "openai", Model: "gpt", InputTokens: 10, OutputTokens: 5, Cost: 0.5, Priced: true}}
+	failing := e.handler("test.fail", command.ReadOnly, command.Trusted)
+	failing.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+		return command.Output{Text: "partial", Data: json.RawMessage(`{"a":1}`), Warnings: []string{"test.warn"}, Usage: usage}, errors.New("boom")
+	}
+	refusing := e.handler("test.refuse", command.ReadOnly, command.Trusted)
+	refusing.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+		return command.Output{Text: "partial", Usage: usage}, fmt.Errorf("bad: %w", command.ErrInvalidArgs)
+	}
+	for h, status := range map[*commandtest.Handler]command.Status{failing: command.StatusFailed, refusing: command.StatusInvalidArgs} {
+		res := execute(t, e.wrap(t, h), inv(), `{"path":"a"}`)
+		out := res.Output
+		if res.Status != status || out.Text != "" || out.Data != nil || out.Warnings != nil || len(out.Usage) != 1 || out.Usage[0] != usage[0] {
+			t.Errorf("%s: %+v", h.Name, res)
+		}
+		if entry := e.lastEntry(t); entry.Warnings != nil {
+			t.Errorf("%s: warnings journaled %+v", h.Name, entry.Warnings)
 		}
 	}
 }

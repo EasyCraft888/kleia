@@ -6,13 +6,14 @@ import { useChat } from '../model/useChat'
 import { useFileDrag } from '../model/useFileDrag'
 import { useModelSelection } from '../model/useModelReads'
 import { resultView, type ResultViews } from '../model/resultViews'
-import { progress, type ToolCall } from '../model/thread'
+import { progress, WAIT_TOOL, type ToolCall } from '../model/thread'
 import { AssistantTurn } from './AssistantTurn'
 import { useQuestions } from '../model/useQuestions'
 import { Composer, type SkillOption } from './Composer'
 import { QuestionCard } from './QuestionCard'
 import { TaintBanner } from './TaintBanner'
 import { ToolCallBlock } from './ToolCallBlock'
+import { WaitLine } from './WaitLine'
 import { UserTurn } from './UserTurn'
 
 export interface ChatViewProps {
@@ -48,7 +49,7 @@ export function ChatView({
 }: ChatViewProps) {
   const { t } = useTranslation()
   const message = useErrorMessage()
-  const { thread, failure, send, cancel, scope } = useChat(conversationId, createConversation, onConversationCreated)
+  const { thread, failure, send, cancel, cancelSubAgent, scope } = useChat(conversationId, createConversation, onConversationCreated)
   const questions = useQuestions(conversationId)
   const { reads, model } = useModelSelection(conversationId)
   const dragging = useFileDrag()
@@ -56,8 +57,19 @@ export function ChatView({
   const last = thread.turns.at(-1)
   // Stable, so the memoised earlier turns do not render again on each chunk.
   const renderToolCall = useCallback(
-    (call: ToolCall) => <ToolCallBlock call={call} view={resultView(resultViews, call)} />,
-    [resultViews],
+    (call: ToolCall) =>
+      call.name === WAIT_TOOL ? (
+        <WaitLine call={call} />
+      ) : (
+        <ToolCallBlock
+          call={call}
+          view={resultView(resultViews, call)}
+          onCancelSubAgent={() => {
+            cancelSubAgent(call.id)
+          }}
+        />
+      ),
+    [resultViews, cancelSubAgent],
   )
 
   useEffect(() => {

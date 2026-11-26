@@ -41,6 +41,7 @@ The loop lives in the domain and depends on no provider and not on the UI.
 - Maximum number of turns per request, to avoid infinite loops.
 - The user can cancel at any time (propagated through `context.Context`).
 - A refusal by the user does not break the loop: the model receives a "refused by the user" result and can propose an alternative.
+- **Sub-agents** ([ADR 0059](../adr/0059-sub-agents.md), [ADR 0061](../adr/0061-background-sub-agents.md)): the core tool `core.delegate` starts a sub-agent in the background, an agent loop of its own on a subset of the tools, and returns at once; `core.subagent_wait` reads the answers of the sub-agents that ended, `core.subagent_stop` stops one. Every call of a sub-agent goes through the security core on the user's conversation. At most the number of the settings (1 to 8, 3 by default) work at once in a conversation; one still working when the user's message ends is stopped. A sub-agent never gets the sub-agent tools, `core.ask_user` nor `memory.save`.
 
 ### Validation port (Approver)
 
@@ -488,6 +489,7 @@ type ApprovalRequest struct {
     Chain        []Caller          // agent → docker plugin → email.send
     Reason       ApprovalReason    // policy or contaminated
     Conversation ConversationID
+    CallID       string            // the model's call: the call itself, or a sub-agent's delegate call
 }
 
 type Decision struct {
@@ -503,6 +505,7 @@ type Decision struct {
 - **Note**: explanation of the refusal passed on to the model, which adjusts its proposal.
 - **Scope**: "once" or "for this session", never "always"; a permanent change is made only in the settings. Tainted session: "for this session" stays offered behind a warning and a second click, the grants given before the taint are revoked, and the user can restore "once" only ([ADR 0048](../adr/0048-configurable-contamination.md)).
 - Without an answer, the request counts as a refusal; never an automatic validation on expiry.
+- **CallID**: the model's tool call the request belongs to. For a sub-agent's call it is the delegate call that started the sub-agent, so the interface attaches the confirmation to that call's block, even when two sub-agents ask for the same tool ([ADR 0061](../adr/0061-background-sub-agents.md)).
 
 ### Conversation, JournalEntry and Settings types
 
@@ -572,6 +575,7 @@ type Invocation struct {
     Conversation ConversationID
     Chain        []Caller
     Contaminated bool
+    CallID       string            // the model's call at the root of the chain
 }
 
 func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMessage) (Result, error)

@@ -17,6 +17,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/domain/conversation"
 	"github.com/easycraft/kleia/internal/domain/skill"
 	"github.com/easycraft/kleia/internal/domain/summary"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -27,6 +28,21 @@ import (
 type Model struct {
 	Provider string
 	Model    string
+}
+
+type modelKey struct{}
+
+// WithModel returns a context carrying the model of the running request:
+// what a tool reads to run on the conversation's model (a sub-agent
+// without a model of its own, E37-1).
+func WithModel(ctx context.Context, model Model) context.Context {
+	return context.WithValue(ctx, modelKey{}, model)
+}
+
+// ModelFrom returns the model of the running request, false outside one.
+func ModelFrom(ctx context.Context) (Model, bool) {
+	m, ok := ctx.Value(modelKey{}).(Model)
+	return m, ok
 }
 
 // ModelInfo is a model offered to the user.
@@ -286,6 +302,8 @@ type message struct {
 
 func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.LLM, model Model, msg message) error {
 	ids := msg.refs
+	// The tools of the request know its model (a sub-agent runs on it).
+	ctx = WithModel(ctx, model)
 	// What the model reads (attachments, tools) is known before the call.
 	m.d.Models.Discover(ctx, model)
 	first := len(conv.Messages)
@@ -314,7 +332,15 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 		}
 		preload = append(preload, ports.ToolCall{ID: "skill-" + msg.skill, Name: skill.LoadTool, Args: args})
 	}
-	sendErr := a.SendParts(ctx, conv, msg.text, parts, preload...)
+	// The message's scope (ADR 0061): a sub-agent started in it works until
+	// the message ends. Once the loop returned, what still works is stopped
+	// and waited for, and what each one left is written back on the call
+	// that started it, before the pricing and the save.
+	scope := newTurn(ctx)
+	sendErr := a.SendParts(ports.WithTurnScope(ctx, scope), conv, msg.text, parts, preload...)
+	for callID, late := range scope.close() {
+		conversation.SetLateResult(conv, callID, late)
+	}
 	// The agent added the user's message unless it refused it.
 	added := len(conv.Messages) > first
 	calls := m.price(conv, first, model)

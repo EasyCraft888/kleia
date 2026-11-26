@@ -25,6 +25,56 @@ const (
 	AgentTurnLimit Code = "agent.turn_limit"
 	// AgentBusy: the conversation is already processing a message.
 	AgentBusy Code = "agent.busy"
+	// SubagentLimitReached: {max} sub-agents already work in the
+	// conversation; another starts once one ended (E37-3).
+	SubagentLimitReached Code = "subagent.limit_reached"
+	// SubagentStopped: the assistant stopped the sub-agent.
+	SubagentStopped Code = "subagent.stopped"
+	// SubagentStoppedAnswerEnded: the sub-agent was still working when the
+	// answer ended (or was cancelled): it was stopped.
+	SubagentStoppedAnswerEnded Code = "subagent.stopped_answer_ended"
+	// SubagentCancelledByUser: the user cancelled the sub-agent from its
+	// block (E37-4).
+	SubagentCancelledByUser Code = "subagent.cancelled_by_user"
+	// SubagentUnknownAgent: the agent {agent} is not in the catalog of
+	// agents (E39-1).
+	SubagentUnknownAgent Code = "subagent.unknown_agent"
+	// SubagentAgentUnavailable: none of the tools of the agent {agent} is
+	// available now (their modules are disabled).
+	SubagentAgentUnavailable Code = "subagent.agent_unavailable"
+	// SubagentAgentDisabled: the user turned the agent {agent} off in
+	// Settings › Sub-agents (E39-2).
+	SubagentAgentDisabled Code = "subagent.agent_disabled"
+	// SubagentDraftFailed: the model's answer to "Write with help" is not
+	// an agent (E39-4).
+	SubagentDraftFailed Code = "subagent.draft_failed"
+
+	// AgentProfileInvalidFormat: the profile is not a YAML front matter of
+	// the known keys followed by a prompt (E39-1, ADR 0063).
+	AgentProfileInvalidFormat Code = "agent_profile.invalid_format"
+	// AgentProfileInvalidName: {name} is not a valid agent name.
+	AgentProfileInvalidName Code = "agent_profile.invalid_name"
+	// AgentProfileMissingDescription: the profile has no description.
+	AgentProfileMissingDescription Code = "agent_profile.missing_description"
+	// AgentProfileMissingPrompt: the profile has no prompt.
+	AgentProfileMissingPrompt Code = "agent_profile.missing_prompt"
+	// AgentProfileNoTools: the profile lists no tool.
+	AgentProfileNoTools Code = "agent_profile.no_tools"
+	// AgentProfileUnknownTool: the tool {tool} does not exist.
+	AgentProfileUnknownTool Code = "agent_profile.unknown_tool"
+	// AgentProfileForbiddenTool: the tool {tool} is never given to a
+	// sub-agent.
+	AgentProfileForbiddenTool Code = "agent_profile.forbidden_tool"
+	// AgentProfileInvalidModel: {model} is not "<provider>/<model>".
+	AgentProfileInvalidModel Code = "agent_profile.invalid_model"
+	// AgentProfileTooLong: the {field} (description, prompt or the whole
+	// profile) is longer than {max}.
+	AgentProfileTooLong Code = "agent_profile.too_long"
+	// AgentProfileDuplicateName: an agent named {name} already exists, a
+	// standard agent or one of the user's (E39-3).
+	AgentProfileDuplicateName Code = "agent_profile.duplicate_name"
+	// AgentProfileNotFound: the user has no agent named {name} (E39-3).
+	AgentProfileNotFound Code = "agent_profile.not_found"
 	// ModelFailed: the model provider returned an error.
 	ModelFailed Code = "model.failed"
 	// ModelNotConfigured: no provider or model is configured.
@@ -43,6 +93,9 @@ const (
 	SettingsInvalidPattern Code = "settings.invalid_pattern"
 	// SettingsInvalidBudget: the budget must be a positive amount.
 	SettingsInvalidBudget Code = "settings.invalid_budget"
+	// SettingsInvalidSubAgents: the number of sub-agents at once must be
+	// between 1 and {max}.
+	SettingsInvalidSubAgents Code = "settings.invalid_subagents"
 	// SettingsInvalidFolder: an allowed folder is empty.
 	SettingsInvalidFolder Code = "settings.invalid_folder"
 	// SettingsInvalidURL: a provider address is not an http or https URL.
@@ -482,6 +535,11 @@ const (
 func Catalogue() []Code {
 	codes := []Code{
 		Internal, Cancelled, AgentTurnLimit, AgentBusy, ModelFailed, ModelNotConfigured,
+		SubagentLimitReached, SubagentStopped, SubagentStoppedAnswerEnded, SubagentCancelledByUser, SettingsInvalidSubAgents,
+		SubagentUnknownAgent, SubagentAgentUnavailable, SubagentAgentDisabled, SubagentDraftFailed,
+		AgentProfileInvalidFormat, AgentProfileInvalidName, AgentProfileMissingDescription, AgentProfileMissingPrompt,
+		AgentProfileNoTools, AgentProfileUnknownTool, AgentProfileForbiddenTool, AgentProfileInvalidModel,
+		AgentProfileTooLong, AgentProfileDuplicateName, AgentProfileNotFound,
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,

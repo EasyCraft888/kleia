@@ -249,6 +249,7 @@ func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []
 			IsError:   res.Status != command.StatusSuccess,
 			Untrusted: res.Untrusted,
 			Data:      data,
+			Usage:     res.Output.Usage,
 		})
 		// Immediate contamination: the next call of the same turn already sees
 		// it. An untrusted result the user's settings spare still goes to the
@@ -283,6 +284,7 @@ func (a *Agent) execute(ctx context.Context, conv *ports.Conversation, call port
 		Conversation: conv.ID,
 		Chain:        []ports.Caller{caller},
 		Contaminated: conv.Contaminated,
+		CallID:       call.ID,
 	}
 	// A tool learns what remains of the context window (a skill too large
 	// for it is refused, E18-9). Attachments count as the estimator of the

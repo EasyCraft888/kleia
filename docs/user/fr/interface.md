@@ -372,9 +372,11 @@ Sous chaque réponse, une ligne discrète indique ce qu'elle a coûté : tokens 
 entrée → en sortie et le montant, par exemple « 1 240 → 380 tokens · 0,02 € ».
 Quand l'assistante a appelé le modèle plusieurs fois pour une réponse (pour
 utiliser des outils), la ligne affiche la somme ; cliquez sur « 2 appels au
-modèle » pour voir chaque appel. Le coût est celui calculé au moment où la
-réponse a été écrite : modifier la grille tarifaire plus tard ne le change pas.
-Les réponses écrites avant cette version n'affichent aucune ligne de coût.
+modèle » pour voir chaque appel. Les appels d'un [sous-agent](sub-agents.md)
+en font partie, chacun nommé d'après le sous-agent et son modèle : « Appel 2,
+sous-agent research (gpt-5) : 300 → 60 tokens · 0,01 € ». Le coût est celui
+calculé au moment où la réponse a été écrite : modifier la grille tarifaire
+plus tard ne le change pas. Les réponses écrites avant cette version n'affichent aucune ligne de coût.
 
 ## Coûts
 
@@ -473,8 +475,20 @@ de ses arguments, son statut et le temps qu'il a pris.
 | Réussi | l'outil s'est exécuté |
 | Refusé | vous avez refusé l'action, ou vos réglages l'interdisent |
 | Erreur | l'outil a échoué ; ouvrez le bloc pour voir pourquoi |
+| Arrêté | un sous-agent a été arrêté avant d'avoir fini ; ouvrez le bloc pour voir pourquoi |
 
 Cliquez sur un bloc terminé pour voir ses arguments et son résultat.
+
+Le bloc d'un [sous-agent](sub-agents.md) (`core.delegate`) reste **En
+cours** tant que le sous-agent travaille, même quand l'assistante est passée
+à la suite ; ses validations s'y affichent, et sa fin s'y inscrit quand elle
+arrive. Un sous-agent qui travaille encore à la fin de la réponse indique
+« Arrêté : la réponse s'est terminée ». Tant qu'il travaille, le bloc
+montre aussi le nom du sous-agent, son modèle, son étape (l'outil qu'il
+exécute, « Réflexion » ou « En attente de votre confirmation ») et un bouton
+**Annuler** qui annule ce seul sous-agent ; il indique alors « Annulé par
+vous » (voir [Sous-agents](sub-agents.md#suivre-et-annuler-un-sous-agent)). Quand l'assistante attend ses
+sous-agents, une simple ligne le dit : « En attente de minutes et budget ».
 
 ### Le brouillon de travail
 

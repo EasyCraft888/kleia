@@ -17,6 +17,14 @@ type Handler interface {
 	Run(ctx context.Context, args json.RawMessage) (Output, error)
 }
 
+// Describer is a handler whose description follows the settings while it
+// is registered (core.delegate lists the agents that can start, E39-2):
+// Command.Spec reads it at each call, hence at each tool listing. The name,
+// the schema and the effects stay those Wrap read.
+type Describer interface {
+	Describe() string
+}
+
 // Spec describes a tool.
 type Spec struct {
 	Name        string          // prefixed by the module or the plugin: files.delete
@@ -101,6 +109,12 @@ type Output struct {
 	// declared Trusted). It can only raise the mark, never lower it: an
 	// Untrusted declaration always marks the result (ADR 0012).
 	External bool
+
+	// Usage are the model calls the handler made, priced (ADR 0060). Unlike
+	// the rest of the output, they are kept when the handler fails: the
+	// calls were made, and paid, whatever the outcome. A sub-agent's come
+	// later, in its ports.LateResult (ADR 0061).
+	Usage []ports.MessageUsage
 }
 
 // ErrInvalidArgs lets a handler refuse arguments the schema cannot describe

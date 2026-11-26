@@ -335,7 +335,10 @@ Kleia cannot price (see [Model prices](configuration.md#model-prices)) shows
 Under each answer, a discreet line shows what it cost: input → output
 tokens and the amount, for example "1,240 → 380 tokens · €0.02". When the
 assistant called the model several times for one answer (to use tools),
-the line shows the sum; click "2 model calls" to see each call. The cost is
+the line shows the sum; click "2 model calls" to see each call. The calls of
+a [sub-agent](sub-agents.md) are part of it, each named after the sub-agent
+and its model: "Call 2, sub-agent research (gpt-5): 300 → 60 tokens ·
+€0.01". The cost is
 the one computed when the answer was written: changing the price grid later
 does not change it. Answers written before this version show no cost line.
 
@@ -427,8 +430,19 @@ its arguments, its status and how long it took.
 | Succeeded | the tool ran |
 | Refused | you refused the action, or your settings forbid it |
 | Error | the tool failed; open the block to see why |
+| Stopped | a sub-agent was stopped before it finished; open the block to see why |
 
 Click a finished block to see its arguments and its result.
+
+A [sub-agent](sub-agents.md)'s block (`core.delegate`) stays **Running**
+while the sub-agent works, even once the assistant has moved on; its
+validations appear on it, and its end shows on it when it comes. A
+sub-agent still working when the answer ends shows "Stopped: the answer
+ended". While it works, the block also shows the sub-agent's name, its model,
+its step (the tool it runs, "Thinking", or "Awaiting your confirmation") and
+a **Cancel** button that cancels that sub-agent alone; it then reads
+"Cancelled by you" (see [Sub-agents](sub-agents.md#following-and-cancelling-a-sub-agent)). When the assistant waits for its sub-agents, a plain line says so:
+"Waiting for minutes and budget".
 
 ### The scratchpad
 

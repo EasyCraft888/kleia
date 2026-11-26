@@ -1,11 +1,12 @@
-import { Ban, Check, ChevronDown, CircleAlert, Hourglass, LoaderCircle } from 'lucide-react'
+import { Ban, Check, ChevronDown, CircleAlert, CircleStop, Hourglass, LoaderCircle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
 import { formatSeconds } from '@/shared/lib/format'
+import { Button } from '@/shared/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/shared/ui/collapsible'
-import type { ToolCall, ToolStatus } from '../model/thread'
+import { delegateModel, subAgentWorking, type ToolCall, type ToolStatus } from '../model/thread'
 
 const ICONS: Record<ToolStatus, ReactNode> = {
   success: <Check aria-hidden />,
@@ -13,6 +14,58 @@ const ICONS: Record<ToolStatus, ReactNode> = {
   awaiting: <Hourglass aria-hidden />,
   refused: <Ban aria-hidden />,
   error: <CircleAlert aria-hidden />,
+  stopped: <CircleStop aria-hidden />,
+}
+
+/** A sub-agent stopped because the answer ended says so; any other status is its own label. */
+function statusKey(call: ToolCall) {
+  if (call.status === 'stopped' && call.error?.code === 'subagent.stopped_answer_ended') {
+    return 'tool.status.stoppedAnswerEnded'
+  }
+  if (call.status === 'stopped' && call.error?.code === 'subagent.cancelled_by_user') {
+    return 'tool.status.cancelledByUser'
+  }
+  return `tool.status.${call.status}` as const
+}
+
+/** The sub-agent's name, from its delegate call's arguments. */
+function subAgentName(call: ToolCall): string {
+  const args = call.args
+  if (args !== null && typeof args === 'object') {
+    const { name } = args as Record<string, unknown>
+    if (typeof name === 'string') {
+      return name
+    }
+  }
+  return ''
+}
+
+/**
+ * A running sub-agent (E37-4): its name, its model, its step (the tool it
+ * runs, "Thinking" between calls, "Awaiting your confirmation") and Cancel.
+ */
+function SubAgentRow({ call, onCancel }: { call: ToolCall; onCancel: (() => void) | undefined }) {
+  const { t } = useTranslation()
+  const name = subAgentName(call)
+  const model = delegateModel(call)
+  let step: string = t('chat.subagents.thinking')
+  if (call.status === 'awaiting') {
+    step = t('chat.subagents.awaiting')
+  } else if (call.step !== undefined && call.step !== '') {
+    step = call.step
+  }
+  return (
+    <div className="flex h-[34px] items-center gap-2.5 border-t px-2.5 font-sans text-[12px]">
+      <span className="font-semibold">{name}</span>
+      {model !== undefined && <span className="text-muted-foreground">{model}</span>}
+      <span className="min-w-0 flex-1 truncate font-mono text-primary">{step}</span>
+      {onCancel !== undefined && (
+        <Button size="sm" variant="ghost" aria-label={t('chat.subagents.cancel', { name })} onClick={onCancel}>
+          {t('chat.subagents.cancelLabel')}
+        </Button>
+      )}
+    </div>
+  )
 }
 
 /** `key="value", n=3`: a one-line preview of the arguments. */
@@ -58,6 +111,8 @@ export interface ToolCallBlockProps {
    * under the block; null or undefined: the text result, when expanded.
    */
   view?: ReactNode
+  /** Cancels a running sub-agent of a delegate block (E37-4). */
+  onCancelSubAgent?: () => void
 }
 
 /**
@@ -65,7 +120,7 @@ export interface ToolCallBlockProps {
  * duration, chevron; expands to the arguments and the result. A dedicated
  * view of the result is shown directly under it.
  */
-export function ToolCallBlock({ call, view }: ToolCallBlockProps) {
+export function ToolCallBlock({ call, view, onCancelSubAgent }: ToolCallBlockProps) {
   const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
   const elapsed = useElapsed(call)
@@ -80,7 +135,7 @@ export function ToolCallBlock({ call, view }: ToolCallBlockProps) {
       <span className="font-semibold">{name}</span>
       <span className="min-w-0 flex-1 truncate text-muted-foreground">{previewArgs(call.args)}</span>
       <span className={cn('flex-none font-sans text-[12px]', accent && 'text-primary')}>
-        {t(`tool.status.${call.status}`)}
+        {t(statusKey(call))}
       </span>
       {elapsed !== undefined && (
         <span className="flex-none text-muted-foreground">{formatSeconds(elapsed, i18n.language)}</span>
@@ -108,6 +163,8 @@ export function ToolCallBlock({ call, view }: ToolCallBlockProps) {
           {header}
         </div>
       )}
+      {/* Only once the sub-agent started: a delegate call awaiting its own confirmation has none yet. */}
+      {subAgentWorking(call) && <SubAgentRow call={call} onCancel={onCancelSubAgent} />}
       <CollapsibleContent className="border-t">
         <dl className="flex flex-col gap-2 p-3">
           <dt className="font-sans text-[12px] font-medium text-muted-foreground">{t('tool.arguments')}</dt>

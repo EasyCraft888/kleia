@@ -101,6 +101,7 @@ func Defaults() ports.Settings {
 		Incognito:     ports.IncognitoSettings{AuditLog: true, History: true, Logs: true},
 		Attachments:   attachment.DefaultLimits(),
 		Transcription: ports.TranscriptionSettings{ModelSize: ports.DefaultTranscriptionModelSize},
+		SubAgents:     ports.SubAgentSettings{MaxParallel: ports.DefaultSubAgentsParallel},
 	}
 }
 
@@ -361,6 +362,7 @@ type file struct {
 	Transcription     *transcriptionFile    `yaml:"transcription,omitempty"`
 	Incognito         *incognitoFile        `yaml:"incognito,omitempty"`
 	Contamination     *contaminationFile    `yaml:"contamination,omitempty"`
+	SubAgents         *subAgentsFile        `yaml:"subagents,omitempty"`
 }
 
 type providerFile struct {
@@ -552,6 +554,7 @@ func (f *file) validate() (ports.Settings, []string) {
 	out.Transcription = f.Transcription.settings(add)
 	out.Incognito = f.Incognito.incognito()
 	out.Contamination = f.Contamination.settings(add)
+	out.SubAgents = f.SubAgents.settings(add)
 	switch f.Language {
 	case "", "en", "fr":
 		out.Language = f.Language

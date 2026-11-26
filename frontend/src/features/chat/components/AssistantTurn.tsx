@@ -91,7 +91,7 @@ export const AssistantTurn = memo(function AssistantTurn({
       )}
       {!streaming && turn.text !== '' && <AnswerActions text={turn.text} rendered={() => body.current} />}
       {!streaming && turn.usage !== undefined && turn.usage.length > 0 && (
-        <UsageLine usage={turn.usage} currency={currency} />
+        <UsageLine usage={turn.usage} toolCalls={turn.toolCalls} currency={currency} />
       )}
     </div>
   )

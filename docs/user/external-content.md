@@ -48,6 +48,11 @@ downloads, or because it is in your Downloads folder. When the assistant
 reads such a file, or finds text in it, the conversation is treated as
 containing external content, with the same rules as above.
 
+## Sub-agents
+
+A sub-agent starts with the restrictions of its conversation, and its answer
+counts as external content when it read some (see [Sub-agents](sub-agents.md)).
+
 ## What you can do
 
 - Carefully read every action proposed after an email or a web page has been

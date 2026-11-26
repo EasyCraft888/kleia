@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia"
+	"github.com/easycraft/kleia/internal/adapters/agentfiles"
 	"github.com/easycraft/kleia/internal/adapters/applog"
 	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
 	"github.com/easycraft/kleia/internal/adapters/docextract"
@@ -59,6 +60,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
 	"github.com/easycraft/kleia/internal/modules/scratchpad"
 	"github.com/easycraft/kleia/internal/modules/skills"
+	"github.com/easycraft/kleia/internal/modules/subagent"
 	"github.com/easycraft/kleia/internal/modules/todo"
 	"github.com/easycraft/kleia/internal/modules/websearch"
 	"github.com/easycraft/kleia/internal/modules/websearch/brave"
@@ -366,6 +368,30 @@ func run() error {
 		applyTranscription(transcriber, config.Current)
 		documents.settingsSaved(s)
 	}
+	// Sub-agents (E37-1, ADR 0059): a core tool, always registered, whose
+	// sub-agent calls the tools of this same registry (read on each call)
+	// through the security core. Registered after the MCP servers started,
+	// it keeps its name all the same: the "core." prefix is already taken by
+	// core.ask_user, registered first, so no MCP server named "core" can
+	// claim it (mcpclient refuses a prefix a foreign tool uses). The
+	// sub-agent's calls are priced and recorded by the tracker (E37-2).
+	// Sub-agents work in the background (E37-3, ADR 0061): the wait and
+	// stop tools share the delegate's running sub-agents, whose ends reach
+	// the interface; the number at once is read from the settings at each
+	// delegation. The assistant starts the standard agents Kleia ships by
+	// name (E39-1, ADR 0063), and the user's own agents of the "agents"
+	// folder of the configuration folder (E39-3), those the user left on in
+	// the settings (E39-2).
+	userAgents := agentfiles.New(filepath.Join(dirs.Config, agentfiles.FolderName), subagent.Forbidden())
+	standardAgents, agents, err := agentCatalogs(config.Current, userAgents)
+	if err != nil {
+		return fmt.Errorf("delegate: %w", err)
+	}
+	delegate := subagent.New(tools, models, tracker, desktop.AgentSink(),
+		func() int { return config.Current().SubAgents.MaxParallel }, agents)
+	if err := registerTools(core, tools, delegate.Handlers()); err != nil {
+		return fmt.Errorf("delegate: %w", err)
+	}
 	sessions, err := session.New(session.Deps{
 		Store:  convs,
 		Models: models,
@@ -411,7 +437,9 @@ func run() error {
 		Chat: wails.NewChatService(sessions, convs, attachments, dirs.Protected(), config.Current,
 			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithFileDrops(desktop.FileDrops(), desktop.EmitData),
 			wails.WithBlobs(blobs), wails.WithTextExtractor(documents),
-			wails.WithOpener(desktop.FileOpener(), copies), wails.WithSaveDialog(desktop.SaveDialog())),
+			wails.WithOpener(desktop.FileOpener(), copies), wails.WithSaveDialog(desktop.SaveDialog()),
+			// The user cancels a running sub-agent from its block (E37-4).
+			wails.WithSubAgents(delegate)),
 		Models: wails.NewModelService(sessions, models, tracker, config.Current),
 		Costs:  wails.NewCostService(tracker, convs, config.Current),
 		// The email panel reads through the module's use case, outside the
@@ -449,13 +477,16 @@ func run() error {
 		// The settings are the only way to change the permissions and the
 		// modules; a change applies to the security core and the registry at
 		// once, from the next message.
-		Settings: wails.WithModelLister(wails.NewSettingsService(config, semantic.watchKeys(secrets), apply, catalogue{
+		// "Write with help" drafts a new agent of the user's with the default
+		// model, priced and recorded with no conversation (E39-4).
+		Settings: wails.WithAgentDrafter(wails.WithUserAgents(wails.WithStandardAgents(wails.WithModelLister(wails.NewSettingsService(config, semantic.watchKeys(secrets), apply, catalogue{
 			Catalog:    modules,
 			testers:    map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)},
 			connectors: map[string]module.AccountConnector{email.ID: email.NewAccountConnector(mail)},
 			available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
 			programs:   programs,
-		}), models),
+		}), models), standardAgents), userAgents, tools.Tools, subagent.Forbidden()),
+			subagent.NewDrafter(models, tracker, tools.Tools)),
 		Plugins: wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
 		// The speech model, downloaded only when the user asks for it.
 		Speech: wails.NewSpeechModelService(localTranscriber, desktop.EmitData),
@@ -605,6 +636,20 @@ func wrapAll(core *command.Core, handlers []command.Handler) ([]*command.Command
 	return cmds, nil
 }
 
+// agentCatalogs are the standard agents Kleia ships, every one listed in
+// Settings › Sub-agents, and the catalog the delegate starts them from:
+// the standard agents then the user's valid ones, read from users at each
+// call (E39-3), once the user's switches apply, read from the settings at
+// each call (E39-2).
+func agentCatalogs(current func() ports.Settings, users subagent.UserAgents) (*subagent.Profiles, subagent.Catalog, error) {
+	standard, err := subagent.Standard()
+	if err != nil {
+		return nil, nil, fmt.Errorf("agents: %w", err)
+	}
+	return standard, subagent.Switched(subagent.WithUserAgents(standard, users),
+		func() map[string]bool { return current().SubAgents.Agents }), nil
+}
+
 // corePolicy is the user's policy plus the defaults of the core tools, unless
 // a rule of the user says otherwise: asking the user a question (ask_user)
 // needs no validation of its own, nor do saving and searching a memory (in a
@@ -614,7 +659,9 @@ func wrapAll(core *command.Core, handlers []command.Handler) ([]*command.Command
 // own (todo.Defaults, notes.Defaults, scratchpad.Defaults), and so do reading the user guide
 // (help.Defaults), the knowledge search
 // (knowledge.Defaults: read-only, its result still taints the conversation),
-// loading a skill (skills.Defaults) and reading mail (email.DefaultRules).
+// loading a skill (skills.Defaults), delegating to a sub-agent
+// (subagent.Defaults: each of its calls has its own level) and reading mail
+// (email.DefaultRules).
 // The contamination settings say which sources mark a conversation and
 // whether it still offers session approvals (ADR 0048).
 func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationSettings) (*policy.Policy, error) {
@@ -629,6 +676,7 @@ func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationS
 	defaults = append(defaults, help.Defaults()...)
 	defaults = append(defaults, knowledge.Defaults()...)
 	defaults = append(defaults, skills.Defaults()...)
+	defaults = append(defaults, subagent.Defaults()...)
 	defaults = append(defaults, email.DefaultRules...)
 	defaults = append(defaults, cliDefaults()...)
 	p, err := policy.WithDefaults(rules, defaults...)

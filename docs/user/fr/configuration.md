@@ -167,6 +167,53 @@ Sans budget, ou sans `currency`, les montants sont en dollars américains
 (`USD`), la devise dans laquelle les fournisseurs facturent et publient leurs
 prix.
 
+## Sous-agents
+
+```yaml
+subagents:
+  max_parallel: 5
+  agents:
+    review: {enabled: false}
+```
+
+`max_parallel` est le nombre de [sous-agents](sub-agents.md) qui travaillent
+en même temps dans une conversation, de 1 à 8 ; 3 quand il est absent. Un
+nouveau nombre s'applique dès la prochaine délégation de l'assistante. Un
+nombre hors de 1 à 8 rend le fichier invalide, et Kleia démarre en mode sans
+échec.
+
+`agents` garde les interrupteurs des agents ([standard](sub-agents.md#desactiver-un-agent)
+ou [les vôtres](sub-agents.md#vos-propres-agents)) que vous avez désactivés : un agent qui n'y figure pas est activé. Kleia n'y
+écrit que les agents désactivés, et omet la section quand rien ne diffère
+des valeurs par défaut. Un nom qui n'est pas un agent du catalogue est gardé
+tel quel et ne change rien ; un nom qui n'est pas un nom d'agent valide
+(lettres minuscules, chiffres et tirets, 32 caractères au plus) rend le
+fichier invalide. Renommer [l'un de vos agents](sub-agents.md#vos-propres-agents)
+déplace son interrupteur ; le supprimer retire son interrupteur.
+
+### Les fichiers de vos agents
+
+Vos propres agents ne sont pas dans `config.yaml` : chacun est un fichier,
+`agents/<nom>.md` dans le même dossier de configuration (par exemple
+`~/Library/Application Support/Kleia/agents/weekly-digest.md` sur macOS),
+lisible par vous seul. Le fichier est au format d'un agent standard : un
+en-tête, puis les instructions.
+
+```markdown
+---
+name: weekly-digest
+description: Writes the weekly digest of your notes.
+tools: [notes.read, web.search]
+model: openai/gpt-4o   # facultatif : le modèle de la conversation s'il est absent
+---
+You are the digest agent. List what changed in the notes this week.
+```
+
+Le nom dans le fichier doit être celui du fichier. Une modification faite
+avec un éditeur de texte compte dès votre prochain message ; un fichier que
+Kleia ne peut pas lire est listé dans **Réglages › Sous-agents** avec sa
+raison, et n'est jamais proposé à l'assistante.
+
 ## Prix des modèles
 
 Kleia prend le coût de chaque appel au modèle à la première source qui le
@@ -364,6 +411,10 @@ immédiatement.
   que dans le fichier ci-dessous.
 - **Transcription** : qui transcrit les enregistrements que vous joignez et
   votre dictée ; voir [Transcription](#transcription).
+- **Sous-agents** : le nombre de sous-agents qui travaillent à la fois dans
+  une conversation, de 1 à 8, l'interrupteur de chaque agent, et vos propres
+  agents ; voir [Sous-agents](#sous-agents) et
+  [Vos propres agents](sub-agents.md#vos-propres-agents).
 - **Serveurs MCP** : les serveurs MCP qui donnent plus d'outils à
   l'assistante, leur état et leurs outils ; voir [Serveurs MCP](mcp.md).
 - **Documents** : pour chaque type de document que vous joignez, les modules

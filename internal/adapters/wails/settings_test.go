@@ -194,6 +194,30 @@ func TestFoldersNotificationsBudget(t *testing.T) {
 	}
 }
 
+// The number of sub-agents at once: 3 until the user chooses, 1 to 8,
+// anything else refused with its maximum and nothing saved.
+func TestSaveSubAgents(t *testing.T) {
+	svc, store, _, _ := newSettings(t)
+	if v := svc.Get(context.Background()).SubAgents; v.MaxParallel != ports.DefaultSubAgentsParallel {
+		t.Fatalf("default view %+v", v)
+	}
+	if err := svc.SaveSubAgents(wails.SubAgentsView{MaxParallel: 5}); err != nil {
+		t.Fatal(err)
+	}
+	if store.Current().SubAgents.MaxParallel != 5 || svc.Get(context.Background()).SubAgents.MaxParallel != 5 {
+		t.Fatalf("saved %+v", store.Current().SubAgents)
+	}
+	for _, n := range []int{0, 9, -1} {
+		err := svc.SaveSubAgents(wails.SubAgentsView{MaxParallel: n})
+		if c := wails.Classify(err); c == nil || c.Code != errcode.SettingsInvalidSubAgents || c.Params["max"] != "8" {
+			t.Errorf("%d: %v", n, err)
+		}
+	}
+	if store.Current().SubAgents.MaxParallel != 5 {
+		t.Fatalf("a refused number changed the setting: %+v", store.Current().SubAgents)
+	}
+}
+
 func TestSaveContamination(t *testing.T) {
 	svc, store, _, applied := newSettings(t)
 	view := svc.Get(context.Background()).Contamination

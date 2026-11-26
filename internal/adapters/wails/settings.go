@@ -3,11 +3,14 @@ package wails
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/easycraft/kleia/internal/domain/agentprofile"
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -74,6 +77,47 @@ type BudgetView struct {
 	Currency     string  `json:"currency"`
 }
 
+// SubAgentsView is the Sub-agents section: how many sub-agents work at
+// once in a conversation (E37-3), the agents of the catalog with their
+// switch (E39-2), shown only: SetSubAgentEnabled switches one, then the
+// user's own agents and the tools one may get (E39-3).
+type SubAgentsView struct {
+	MaxParallel int         `json:"maxParallel"`
+	Agents      []AgentView `json:"agents,omitempty"`
+	// Tools are the tools a user's agent may get: the assistant's now,
+	// minus the ones a sub-agent never gets.
+	Tools []ToolView `json:"tools,omitempty"`
+}
+
+// AgentView is an agent in the Sub-agents section: a standard one, or one
+// of the user's with its profile, or a file of the user's in error, named
+// after the file.
+type AgentView struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// Standard: Kleia ships the agent.
+	Standard bool `json:"standard"`
+	Enabled  bool `json:"enabled"`
+	// Tools, Model ("": the conversation's) and Prompt: a user's agent.
+	Tools  []string `json:"tools,omitempty"`
+	Model  string   `json:"model,omitempty"`
+	Prompt string   `json:"prompt,omitempty"`
+	// Error: the user's file cannot be used as an agent, and why.
+	Error *ErrorPayload `json:"error,omitempty"`
+}
+
+// ToolView is a tool a user's agent may get, as the editor offers it.
+type ToolView struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+// AgentCatalog lists the agents of the Sub-agents section, turned off ones
+// included (subagent.Profiles).
+type AgentCatalog interface {
+	Agents() []agentprofile.Profile
+}
+
 // SettingsView is everything the settings screen shows.
 type SettingsView struct {
 	Providers      []ProviderView    `json:"providers"`
@@ -82,6 +126,7 @@ type SettingsView struct {
 	AllowedFolders []string          `json:"allowedFolders"`
 	Notifications  NotificationsView `json:"notifications"`
 	Budget         BudgetView        `json:"budget"`
+	SubAgents      SubAgentsView     `json:"subAgents"`
 	Language       string            `json:"language"`
 	Incognito      IncognitoView     `json:"incognito"`
 	Contamination  ContaminationView `json:"contamination"`
@@ -115,6 +160,12 @@ type SettingsService struct {
 	// connections are the sign-ins not saved yet (ADR 0028).
 	connections *connections
 	lister      ModelLister
+	// standard are the agents Kleia ships (nil: none).
+	standard AgentCatalog
+	// users are the user's own agents (nil: none, E39-3).
+	users *userAgents
+	// drafter writes a user's agent with a model's help (nil: none, E39-4).
+	drafter AgentDrafter
 }
 
 // NewSettingsService creates the service. applied is called with the saved
@@ -131,6 +182,14 @@ func NewSettingsService(store SettingsStore, secrets SecretStore, applied func(p
 // (ProviderModels). A function, not a method: Wails would bind a method.
 func WithModelLister(s *SettingsService, l ModelLister) *SettingsService {
 	s.lister = l
+	return s
+}
+
+// WithStandardAgents lets the Sub-agents section list and switch the
+// standard agents of the catalog (E39-2). A function, not a method: Wails
+// would bind a method.
+func WithStandardAgents(s *SettingsService, c AgentCatalog) *SettingsService {
+	s.standard = c
 	return s
 }
 
@@ -175,6 +234,7 @@ func (s *SettingsService) Get(ctx context.Context) SettingsView {
 		Language:       cur.Language,
 		Incognito:      IncognitoView(cur.Incognito),
 		Contamination:  contaminationView(cur.Contamination),
+		SubAgents:      s.subAgentsView(cur.SubAgents),
 		SafeMode:       cur.SafeMode,
 		Permissions:    []PermissionView{},
 	}
@@ -326,6 +386,64 @@ func (s *SettingsService) SaveBudget(b BudgetView) error {
 		settings.Budget = &ports.BudgetConfig{MonthlyLimit: b.MonthlyLimit, Currency: b.Currency}
 	}
 	return s.save(settings)
+}
+
+// SaveSubAgents saves how many sub-agents work at once in a conversation,
+// 1 to ports.MaxSubAgentsParallel; it applies from the next delegation.
+func (s *SettingsService) SaveSubAgents(v SubAgentsView) error {
+	if v.MaxParallel < 1 || v.MaxParallel > ports.MaxSubAgentsParallel {
+		return fail(errcode.New(errcode.SettingsInvalidSubAgents, "max", strconv.Itoa(ports.MaxSubAgentsParallel)))
+	}
+	settings := s.store.Current()
+	settings.SubAgents.MaxParallel = v.MaxParallel
+	return s.save(settings)
+}
+
+// subAgentsView is the Sub-agents section: an agent the user never
+// switched is on.
+func (s *SettingsService) subAgentsView(cur ports.SubAgentSettings) SubAgentsView {
+	v := SubAgentsView{MaxParallel: cur.MaxParallel}
+	if s.standard == nil {
+		return v
+	}
+	for _, p := range s.standard.Agents() {
+		on, set := cur.Agents[p.Name]
+		v.Agents = append(v.Agents, AgentView{Name: p.Name, Description: p.Description, Standard: true, Enabled: on || !set})
+	}
+	s.userAgentsView(&v, cur)
+	return v
+}
+
+// SetSubAgentEnabled turns an agent of the catalog on or off; it applies
+// from the next message. Only a switch that differs from the default (on)
+// is kept; a name outside the catalog is refused with
+// subagent.unknown_agent.
+func (s *SettingsService) SetSubAgentEnabled(name string, enabled bool) error {
+	known := s.isStandard(name) || s.isUserAgent(name)
+	if !known {
+		return fail(errcode.New(errcode.SubagentUnknownAgent, "agent", name))
+	}
+	settings := s.store.Current()
+	agents := maps.Clone(settings.SubAgents.Agents)
+	if enabled {
+		delete(agents, name)
+	} else {
+		if agents == nil {
+			agents = map[string]bool{}
+		}
+		agents[name] = false
+	}
+	if len(agents) == 0 {
+		agents = nil
+	}
+	settings.SubAgents.Agents = agents
+	return s.save(settings)
+}
+
+// isStandard: name is an agent Kleia ships.
+func (s *SettingsService) isStandard(name string) bool {
+	return s.standard != nil &&
+		slices.ContainsFunc(s.standard.Agents(), func(p agentprofile.Profile) bool { return p.Name == name })
 }
 
 // effectiveDefault is the model a new conversation gets, as

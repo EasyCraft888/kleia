@@ -11,6 +11,8 @@ const backend = vi.hoisted(() => {
     view: {} as Record<string, unknown>,
     saved: [] as [string, unknown][],
     refusePattern: '',
+    refuseSubAgents: 0,
+    refuseAgent: undefined as { name: string; code: string } | undefined,
     modules: [] as unknown[],
     moduleError: undefined as unknown,
   }
@@ -37,6 +39,23 @@ const backend = vi.hoisted(() => {
       SaveFolders: record('folders'),
       SaveNotifications: record('notifications'),
       SaveBudget: record('budget'),
+      SaveSubAgents: (view: { maxParallel: number }) => {
+        if (state.refuseSubAgents !== 0 && view.maxParallel === state.refuseSubAgents) {
+          return Promise.reject(
+            new Error('settings.invalid_subagents', {
+              cause: { code: 'settings.invalid_subagents', params: { max: '8' } },
+            }),
+          )
+        }
+        return record('subAgents')(view)
+      },
+      SetSubAgentEnabled: (name: string, enabled: boolean) => {
+        const refusal = state.refuseAgent
+        if (refusal?.name === name) {
+          return Promise.reject(new Error(refusal.code, { cause: { code: refusal.code, params: { agent: name } } }))
+        }
+        return record('subAgentEnabled')(name, enabled)
+      },
       SaveDefaultModel: record('defaultModel'),
       SaveProviderModels: record('providerModels'),
       SaveProviderKey: record('providerKey'),
@@ -76,6 +95,8 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
       (_ctx, masked: string, pattern: string, level: string) => {
         backend.state.saved = []
         backend.state.refusePattern = ''
+        backend.state.refuseSubAgents = 0
+        backend.state.refuseAgent = undefined
         backend.state.modules = []
         backend.state.moduleError = undefined
         backend.state.view = {
@@ -115,6 +136,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
           allowedFolders: [],
           notifications: { native: true, sources: {} },
           budget: { monthlyLimit: 0, currency: 'EUR' },
+          subAgents: { maxParallel: 3 },
           language: '',
           safeMode: false,
         }
@@ -324,5 +346,114 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
         expect(row(label)).toHaveTextContent(text)
       })
     })
+  })
+
+  const subAgentsAtOnce = () => screen.getByRole('spinbutton', { name: 'Sub-agents at once' })
+  const setSubAgents = async (_ctx: unknown, n: number) => {
+    await userEvent.clear(subAgentsAtOnce())
+    await userEvent.type(subAgentsAtOnce(), String(n))
+    await userEvent.click(screen.getByRole('button', { name: 'Save the sub-agents setting' }))
+  }
+
+  Scenario('choose how many sub-agents work at once', ({ When, Then }) => {
+    When('I open the section {string}', openSection)
+    Then('the number of sub-agents at once is {int}', (_ctx, n: number) => {
+      expect(subAgentsAtOnce()).toHaveValue(n)
+    })
+    When('I set the number of sub-agents at once to {int}', setSubAgents)
+    Then('the sub-agents setting is saved at {int}', async (_ctx, n: number) => {
+      await waitFor(() => {
+        expect(saved('subAgents')).toEqual([{ maxParallel: n }])
+      })
+    })
+  })
+
+  Scenario('a number of sub-agents at once out of range is refused with its message', ({ Given, When, And, Then }) => {
+    Given('the backend refuses {int} sub-agents at once', (_ctx, n: number) => {
+      backend.state.refuseSubAgents = n
+    })
+    When('I open the section {string}', openSection)
+    And('I set the number of sub-agents at once to {int}', setSubAgents)
+    Then('the error {string} is shown', async (_ctx, text: string) => {
+      expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    })
+  })
+
+  /** An agent of the catalog as the backend sends it, and as the section shows it (E39-2). */
+  type AgentRow = Record<'agent' | 'description' | 'standard' | 'enabled', string>
+  type ShownAgent = Record<'agent' | 'description' | 'mark' | 'switch', string>
+
+  /** The catalog's agents of the Sub-agents section, as the backend sends them. */
+  const catalogAgents = (_ctx: unknown, table: AgentRow[]) => {
+    const view = backend.state.view
+    view['subAgents'] = {
+      ...(view['subAgents'] as object),
+      agents: table.map((row) => ({
+        name: row.agent,
+        description: row.description,
+        standard: row.standard === 'yes',
+        enabled: row.enabled === 'yes',
+      })),
+    }
+  }
+  const agentSwitch = (name: string) => screen.getByRole('switch', { name })
+  const switchIs = async (_ctx: unknown, name: string, state: string) => {
+    await waitFor(() => {
+      expect(agentSwitch(name)).toHaveAttribute('aria-checked', state === 'on' ? 'true' : 'false')
+    })
+  }
+
+  Scenario(
+    "the catalog's agents are listed with their description, the Standard mark and a switch",
+    ({ Given, When, Then }) => {
+      Given("the catalog's agents in the settings:", catalogAgents)
+      When('I open the section {string}', openSection)
+      Then('the list {string} shows, in this order:', (_ctx, name: string, table: ShownAgent[]) => {
+        const rows = within(screen.getByRole('list', { name })).getAllByRole('listitem')
+        expect(rows).toHaveLength(table.length)
+        table.forEach((want, i) => {
+          const row = rows[i]
+          if (row === undefined) {
+            throw new Error(`no row ${String(i + 1)} in the list ${name}`)
+          }
+          expect(within(row).getByText(want.agent)).toBeVisible()
+          expect(within(row).getByText(want.description)).toBeVisible()
+          expect(within(row).getByText(want.mark)).toBeVisible()
+          expect(within(row).getByRole('switch', { name: `Enable the agent ${want.agent}` })).toHaveAttribute(
+            'aria-checked',
+            want.switch === 'on' ? 'true' : 'false',
+          )
+        })
+      })
+    },
+  )
+
+  Scenario('turning an agent off saves it at once', ({ Given, When, And, Then }) => {
+    Given("the catalog's agents in the settings:", catalogAgents)
+    When('I open the section {string}', openSection)
+    And('I turn off {string}', async (_ctx, name: string) => {
+      await userEvent.click(agentSwitch(name))
+    })
+    Then('the agent {string} is saved turned off', async (_ctx, name: string) => {
+      await waitFor(() => {
+        expect(saved('subAgentEnabled')).toEqual([[name, false]])
+      })
+    })
+    And('the switch {string} is {word}', switchIs)
+  })
+
+  Scenario('a refused switch shows its message and goes back', ({ Given, And, When, Then }) => {
+    Given("the catalog's agents in the settings:", catalogAgents)
+    And('the backend refuses to switch the agent {string} with the code {string}', (_ctx, name: string, code: string) => {
+      backend.state.refuseAgent = { name, code }
+    })
+    When('I open the section {string}', openSection)
+    And('I turn on {string}', async (_ctx, name: string) => {
+      await userEvent.click(agentSwitch(name))
+    })
+    Then('the error {string} is shown', async (_ctx, text: string) => {
+      expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    })
+    And('the switch {string} is {word}', switchIs)
   })
 })

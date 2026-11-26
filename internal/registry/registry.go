@@ -62,19 +62,42 @@ func (r *Registry) UnregisterPrefix(prefix string) int {
 }
 
 // Tools returns the list of tools to offer the model, sorted by name. Tools
-// forbidden by the current configuration are excluded.
+// forbidden by the current configuration are excluded. The specifications
+// are read outside the lock: the description of a command.Describer may
+// itself read the registry (Offered).
 func (r *Registry) Tools() []ports.ToolSpec {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	tools := make([]ports.ToolSpec, 0, len(r.commands))
-	for _, cmd := range r.commands {
-		if cmd.Forbidden() {
-			continue
-		}
+	cmds := r.offered()
+	tools := make([]ports.ToolSpec, 0, len(cmds))
+	for _, cmd := range cmds {
 		tools = append(tools, cmd.Spec().ToolSpec())
 	}
 	slices.SortFunc(tools, func(a, b ports.ToolSpec) int { return strings.Compare(a.Name, b.Name) })
 	return tools
+}
+
+// Offered returns the names of the tools Tools offers, sorted, without
+// reading their specifications.
+func (r *Registry) Offered() []string {
+	cmds := r.offered()
+	names := make([]string, 0, len(cmds))
+	for _, cmd := range cmds {
+		names = append(names, cmd.Name())
+	}
+	slices.Sort(names)
+	return names
+}
+
+// offered are the commands the current configuration does not forbid.
+func (r *Registry) offered() []*command.Command {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	cmds := make([]*command.Command, 0, len(r.commands))
+	for _, cmd := range r.commands {
+		if !cmd.Forbidden() {
+			cmds = append(cmds, cmd)
+		}
+	}
+	return cmds
 }
 
 // Names returns the names of all registered tools, forbidden ones included,

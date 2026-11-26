@@ -65,3 +65,12 @@ Feature: Incognito costs
       | incognito |          | 1700000 | 1.70 | claude-sonnet-5-5 (anthropic) |
       | Invoices  | Invoices | 1000000 | 1.00 | claude-sonnet-5-5 (anthropic) |
     And the incognito line has no title, no conversation to open and is not shown as deleted
+
+  @E37-2
+  Scenario: the model calls of a sub-agent in incognito are recorded without the conversation, and nothing is saved
+    Given the model "claude-opus-5-5" of "anthropic" costs 2.00 EUR per million input tokens and 4.00 EUR per million output tokens
+    And incognito is turned on with all the switches in effect
+    When the user sends a message that a sub-agent on "anthropic" "claude-opus-5-5" carries out with 1000000 input and 500000 output tokens
+    Then the ledger holds one usage record for "anthropic" "claude-opus-5-5" with 1000000 input and 500000 output tokens costing 4.00 EUR on 2026-11-21
+    And that usage record has no conversation
+    And nothing of the incognito conversation is saved

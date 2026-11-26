@@ -52,6 +52,11 @@ Téléchargements. Quand l'assistante lit un tel fichier, ou y trouve du texte,
 la conversation est traitée comme contenant du contenu externe, avec les
 mêmes règles que ci-dessus.
 
+## Sous-agents
+
+Un sous-agent démarre avec les restrictions de sa conversation, et sa réponse
+compte comme du contenu externe quand il en a lu (voir [Sous-agents](sub-agents.md)).
+
 ## Ce que vous pouvez faire
 
 - Lisez attentivement chaque action proposée après la lecture d'un email ou

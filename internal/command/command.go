@@ -20,9 +20,11 @@ type Command struct {
 	core    *Core
 	handler Handler
 	prepare Preparer // nil: the handler does not prepare its arguments
-	spec    Spec
-	effects Effects
-	schema  *jsonschema.Schema
+	// describe gives the description now (nil: the one Wrap read).
+	describe Describer
+	spec     Spec
+	effects  Effects
+	schema   *jsonschema.Schema
 }
 
 // Valid reports whether the Command was built by the core.
@@ -38,12 +40,17 @@ func (c *Command) Name() string {
 	return c.spec.Name
 }
 
-// Spec returns the tool's specification.
+// Spec returns the tool's specification; the description of a Describer
+// is read now.
 func (c *Command) Spec() Spec {
 	if !c.Valid() {
 		return Spec{}
 	}
-	return c.spec
+	spec := c.spec
+	if c.describe != nil {
+		spec.Description = c.describe.Describe()
+	}
+	return spec
 }
 
 // Effects returns the tool's declared effects.
@@ -74,6 +81,10 @@ type Invocation struct {
 	Conversation ports.ConversationID
 	Chain        []ports.Caller // from the agent down to the direct caller
 	Contaminated bool
+	// CallID is the model's tool call at the root of the chain: the call
+	// itself, or the delegate call of a sub-agent for each of its calls
+	// (E37-3); empty for a call the model did not make.
+	CallID string
 }
 
 // Status is the outcome of a call, as presented to the model.

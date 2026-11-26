@@ -1,6 +1,7 @@
 package conversation
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -61,4 +62,27 @@ func ToolMessage(results []ports.ToolResultPart) ports.Message {
 		m.Parts = append(m.Parts, r)
 	}
 	return m
+}
+
+// SetLateResult writes back, on the result of the tool call callID, what
+// the work it started in the background left once it ended (ADR 0061): its
+// model calls join the result's usage and its data replaces the result's.
+// It reports whether the result was found; the latest one counts.
+func SetLateResult(c *ports.Conversation, callID string, r ports.LateResult) bool {
+	for i := len(c.Messages) - 1; i >= 0; i-- {
+		parts := c.Messages[i].Parts
+		for j, p := range parts {
+			res, ok := p.(ports.ToolResultPart)
+			if !ok || res.CallID != callID {
+				continue
+			}
+			res.Usage = append(slices.Clone(res.Usage), r.Usage...)
+			if len(r.Data) > 0 {
+				res.Data = slices.Clone(r.Data)
+			}
+			parts[j] = res
+			return true
+		}
+	}
+	return false
 }

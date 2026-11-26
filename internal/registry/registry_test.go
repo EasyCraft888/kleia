@@ -3,6 +3,7 @@ package registry_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -124,5 +125,41 @@ func TestUnregisterPrefix(t *testing.T) {
 	}
 	if got := r.Names(); !slices.Equal(got, []string{"dockerfile.lint"}) {
 		t.Errorf("remaining tools = %v", got)
+	}
+}
+
+// describing is a tool whose description lists the tools offered now, as
+// core.delegate lists the agents that can start (command.Describer).
+type describing struct {
+	*commandtest.Handler
+	reg *registry.Registry
+}
+
+func (d describing) Describe() string {
+	return fmt.Sprint(d.reg.Offered())
+}
+
+// The description of a Describer is read at each listing, and may read the
+// registry it is listed in: Offered gives the names the listing offers,
+// forbidden ones left out, without reading any description.
+func TestDescriberReadAtEachListing(t *testing.T) {
+	env := commandtest.NewEnv(t, command.Deps{}, "*", "auto", "files.delete", "forbidden")
+	r := registry.New()
+	if err := r.Register(env.Wrap(t, describing{Handler: commandtest.NewHandler("core.delegate"), reg: r})); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"notes.read", "files.delete"} {
+		if err := r.Register(env.Wrap(t, commandtest.NewHandler(name))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := r.Tools()[0]; got.Name != "core.delegate" || got.Description != "[core.delegate notes.read]" {
+		t.Fatalf("listed %+v", got)
+	}
+	if err := r.Register(env.Wrap(t, commandtest.NewHandler("files.read"))); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Tools()[0].Description; got != "[core.delegate files.read notes.read]" {
+		t.Errorf("after a registration: %q", got)
 	}
 }

@@ -23,3 +23,19 @@ type Scratchpad struct {
 	Content   string // Markdown
 	UpdatedAt time.Time
 }
+
+type scratchpadStoreKey struct{}
+
+// WithScratchpadStore returns a context whose scratchpad tools use store
+// instead of the conversation's: a sub-agent's own scratchpad (E37-1), in
+// memory and gone with the call.
+func WithScratchpadStore(ctx context.Context, store ScratchpadStore) context.Context {
+	return context.WithValue(ctx, scratchpadStoreKey{}, store)
+}
+
+// ScratchpadStoreFrom returns the store set by WithScratchpadStore, false
+// if none: the scratchpad tools then use the conversation's.
+func ScratchpadStoreFrom(ctx context.Context) (ScratchpadStore, bool) {
+	s, ok := ctx.Value(scratchpadStoreKey{}).(ScratchpadStore)
+	return s, ok && s != nil
+}
