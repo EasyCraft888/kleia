@@ -74,6 +74,18 @@ sequenceDiagram
   A-->>U: answer
 ```
 
+The policy is read per conversation (planned, E26-3,
+[ADR 0069](../adr/0069-conversation-settings-and-policy-resolution.md)):
+the `Command` looks up the conversation's own rules through
+`ports.ConversationPermissions` and keeps, for each tool, the stricter of
+the ceiling (the user's current defaults, the project's once E30 ships)
+and the conversation's copy. A conversation can only restrict; a tool
+forbidden by the ceiling stays forbidden; without settings, the ceiling
+alone applies, and a lookup error refuses the call
+(`command.conversation_settings_unavailable`). The taint rule and
+once-only tools then apply as before, and a tool forbidden in the
+conversation is not offered to its model.
+
 Between the policy and the approval, a handler that implements
 `command.Preparer` completes its arguments (`email.send` fills in the only
 enabled account), so the approval window shows what will really run; the
@@ -241,7 +253,10 @@ names (a link itself, not its target) and never to an allowed folder itself.
 path (all or nothing), and declares the `files` view of the validation
 dialog. The module's default levels (`files.Defaults()`: deletion "to
 confirm", the rest automatic) are added by `corePolicy` in `cmd/assistant`
-under the user's rules, which win.
+under the user's rules, which win. With conversation settings (planned,
+E26-3), `corePolicy` builds both sides of the resolution, so the built-in
+defaults apply in a conversation with its own rules too
+([ADR 0069](../adr/0069-conversation-settings-and-policy-resolution.md)).
 
 A downloaded file (macOS `com.apple.quarantine`, Windows `Zone.Identifier`,
 Linux `user.xdg.origin.url`, or a file under the user's Downloads folder) is

@@ -155,6 +155,7 @@ export default withMermaid(
               { text: '0066 – Local sources in the index', link: '/adr/0066-local-sources-in-the-index' },
               { text: '0067 – EPUB through the toolkit', link: '/adr/0067-epub-through-the-toolkit' },
               { text: '0068 – Email indexing', link: '/adr/0068-email-indexing' },
+              { text: '0069 – Conversation settings and policy resolution', link: '/adr/0069-conversation-settings-and-policy-resolution' },
             ],
           },
         ],
