@@ -34,6 +34,9 @@ type Module struct {
 	Remote bool
 }
 
+// EPUBMediaType is the media type of an EPUB book.
+const EPUBMediaType = "application/epub+zip"
+
 // Table is the routing table: the ids of the modules of each document
 // type, in the order they are tried. A type absent, or with no module, is
 // not configured.
@@ -73,14 +76,18 @@ func New(table Table, modules ...Module) (*Router, error) {
 	return &Router{routes: routes}, nil
 }
 
-// TypeOf is the document type of a media type: any image is an image; a
-// PDF, an Office document (Word, Excel, PowerPoint, their OpenDocument
-// counterparts) as the attachments take them; anything else other.
+// TypeOf is the document type of a media type: any image is an image; an
+// EPUB a book (ADR 0067); a PDF, an Office document (Word, Excel,
+// PowerPoint, their OpenDocument counterparts) as the attachments take
+// them; anything else other.
 func TypeOf(mediaType string) ports.DocumentType {
 	base, _, _ := strings.Cut(mediaType, ";")
 	base = strings.ToLower(strings.TrimSpace(base))
 	if strings.HasPrefix(base, "image/") {
 		return ports.DocumentImage
+	}
+	if base == EPUBMediaType {
+		return ports.DocumentEbook
 	}
 	switch kind, _ := attachment.KindOf(base); kind {
 	case ports.AttachmentPDF:
@@ -139,6 +146,11 @@ func hasText(t ports.ExtractedText) bool {
 	}
 	for _, page := range t.Pages {
 		if strings.TrimSpace(page) != "" {
+			return true
+		}
+	}
+	for _, c := range t.Chapters {
+		if strings.TrimSpace(c.Text) != "" {
 			return true
 		}
 	}

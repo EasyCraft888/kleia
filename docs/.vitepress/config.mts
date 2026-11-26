@@ -153,6 +153,7 @@ export default withMermaid(
               { text: '0064 – Search scopes', link: '/adr/0064-search-scopes' },
               { text: '0065 – Self-hosted Kleia toolkit', link: '/adr/0065-self-hosted-toolkit' },
               { text: '0066 – Local sources in the index', link: '/adr/0066-local-sources-in-the-index' },
+              { text: '0067 – EPUB through the toolkit', link: '/adr/0067-epub-through-the-toolkit' },
             ],
           },
         ],

@@ -66,12 +66,26 @@ une limite n'est pas indexé du tout, jamais en partie. Ces limites sont les
 clés `max_document_mib` et `max_extracted_text_mib` de la section
 `knowledge` du fichier de configuration.
 
+### Livres EPUB
+
+Les livres EPUB (`.epub`) sont indexés aussi, lus, soumis aux mêmes accords
+et aux mêmes limites que les autres documents par **Réglages › Documents**, sous le type **Livres numériques** :
+la [boîte à outils Kleia](toolkit.md) les convertit. Dans un livre, chaque
+passage garde son chapitre : un passage ne s'étend jamais sur deux
+chapitres, et l'assistante voit le titre du chapitre de chaque résultat. Un
+livre protégé par des DRM n'est jamais envoyé : il est listé dans
+**Non indexés**, comme protégé. Les livres MOBI et AZW ne sont pas lus.
+
+Si vos listes de documents ont été enregistrées avant cette version, le
+type **Livres numériques** n'a pas encore de module : ajoutez-en un, ou
+cliquez sur **Utiliser la boîte à outils Kleia**.
+
 ### Non indexés
 
 Un fichier qui ne peut pas être indexé n'arrête pas l'indexation : il est
 listé sous **Indexation**, dans **Non indexés**, avec son nom et la raison :
-protégé par un mot de passe, illisible, au-delà d'une limite, aucun texte
-trouvé (un PDF scanné), ou aucun module pour lire son type. Kleia ne
+protégé par un mot de passe ou par des DRM, illisible, au-delà d'une limite,
+aucun texte trouvé (un PDF scanné), ou aucun module pour lire son type. Kleia ne
 l'essaie plus tant qu'il ne change pas, ou que vous ne changez pas les
 modules ou les accords dans **Réglages › Documents** ; elle le réessaie
 après un redémarrage. Les autres fichiers non indexés, d'un format que Kleia
@@ -270,7 +284,7 @@ L'assistante appelle l'outil `knowledge.search` quand vos fichiers peuvent
 l'aider. Il s'exécute de lui-même, sans vous demander, car il ne lit que ce
 que vous avez choisi d'indexer, et seulement dans le périmètre par défaut.
 Chaque résultat est un passage avec la source dont il provient, et sa page
-dans un PDF ; développez le bloc d'outil pour les lire.
+dans un PDF ou son chapitre dans un livre ; développez le bloc d'outil pour les lire.
 
 Les passages sont du contenu de fichiers, que n'importe qui peut avoir écrit :
 une fois que l'assistante les a lus, la conversation est marquée comme

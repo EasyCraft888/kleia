@@ -27,6 +27,7 @@ vi.mock('../api/documents', () => ({
         { type: 'pdf', modules: ['kleia_toolkit', 'cloud'] },
         { type: 'image', modules: [] },
         { type: 'office', modules: [] },
+        { type: 'ebook', modules: ['kleia_toolkit'] },
         { type: 'other', modules: [] },
       ],
       modules: [
@@ -55,6 +56,12 @@ it('offers the consent of a remote module listed without one, and records only t
     expect(api.consentToModule).toHaveBeenCalledWith('cloud')
   })
   expect(api.setDocumentRoutes).not.toHaveBeenCalled()
+})
+
+it('names the e-books type (ADR 0067)', async () => {
+  render(<DocumentsSection />)
+  const books = await screen.findByRole('list', { name: 'E-books' })
+  expect(within(books).getAllByRole('listitem')).toHaveLength(1)
 })
 
 it('disables the controls while a change is saved', async () => {

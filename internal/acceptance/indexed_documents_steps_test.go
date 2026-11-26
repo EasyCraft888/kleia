@@ -151,6 +151,9 @@ type indexedDocuments struct {
 	// maxDocument and maxText are the limits on a document's bytes and on
 	// its extracted text.
 	maxDocument, maxText int64
+	// books, once a scenario sends e-books to the toolkit, is the fake
+	// pandoc-server behind it (E25-9).
+	books *fakeBookToolkit
 }
 
 func (d *indexedDocuments) module(id string, remote bool) *indexReader {
@@ -169,6 +172,9 @@ func (d *indexedDocuments) wire(deps *knowledge.Deps) error {
 	modules := make([]indexReaderModule, 0, len(d.order))
 	for _, id := range d.order {
 		modules = append(modules, d.modules[id])
+	}
+	if d.books != nil {
+		modules = append(modules, toolkitBookModule(d.books.settings, d.books.client()))
 	}
 	router, err := indexRouter(d.settings, modules)
 	if err != nil {
@@ -532,6 +538,7 @@ func indexedDocumentSteps(sc *godog.ScenarioContext, world func() (*indexerWorld
 		}
 		return nil
 	})
+	indexedBookSteps(sc, docs, write)
 	step(sc, `^the module "([^"]+)" read "([^"]+)" (once|twice)$`, func(id, file, times string) error {
 		m, err := reader(id)
 		if err != nil {

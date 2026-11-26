@@ -1,6 +1,7 @@
 # The self-hosted Kleia toolkit (ADR 0065, E38-20): document conversion
-# (docling-serve), transcription (speaches, faster-whisper) and embeddings
-# (llama-server), behind one base URL on this computer only:
+# (docling-serve), EPUB conversion (pandoc-server, ADR 0067), transcription
+# (speaches, faster-whisper) and embeddings (llama-server), behind one base
+# URL on this computer only:
 # http://127.0.0.1:8765 (ports.DefaultToolkitURL).
 #
 #   task toolkit:up                          # or: docker compose up -d
@@ -15,7 +16,7 @@
 name: kleia-toolkit
 
 services:
-  # The one entry point: routes the three APIs, answers GET /health.
+  # The one entry point: routes the four APIs, answers GET /health.
   # It starts once every service behind it is healthy and its model is in
   # place, so a 200 on /health means the whole stack is up.
   proxy:
@@ -27,6 +28,8 @@ services:
       - ./toolkit/Caddyfile:/etc/caddy/Caddyfile:ro
     depends_on:
       docling:
+        condition: service_healthy
+      pandoc:
         condition: service_healthy
       speaches:
         condition: service_healthy
@@ -53,6 +56,20 @@ services:
       timeout: 5s
       retries: 5
       start_period: 120s
+
+  # POST /v1/convert/epub, pandoc-server's POST / (JSON API): an EPUB
+  # converted to the pandoc AST. A conversion may take as long as
+  # docling-serve's, not pandoc-server's 2 s default.
+  pandoc:
+    image: pandoc/core:3.11.0.0-alpine
+    restart: unless-stopped
+    command: ["server", "--port", "3030", "--timeout", "300"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3030/version"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   # POST /v1/audio/transcriptions (OpenAI API, verbose_json).
   speaches:

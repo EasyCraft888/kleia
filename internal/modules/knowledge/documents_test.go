@@ -19,6 +19,7 @@ import (
 
 // fakeExtractor reads the fake documents of these tests: "pages:a|b" is a
 // document of two pages, "text:t" a document not made of pages, and
+// "chapters:A=a|=b" a book of a chapter "A" and an untitled one,
 // "encrypted", "damaged", "empty", "down" (the module unreachable) and
 // "big" (over a module's own limit) fail as they say.
 type fakeExtractor struct {
@@ -36,6 +37,13 @@ func (x *fakeExtractor) Extract(_ context.Context, data []byte, mediaType string
 	switch {
 	case strings.HasPrefix(s, "pages:"):
 		return ports.ExtractedText{Pages: strings.Split(strings.TrimPrefix(s, "pages:"), "|")}, nil
+	case strings.HasPrefix(s, "chapters:"):
+		var out ports.ExtractedText
+		for _, c := range strings.Split(strings.TrimPrefix(s, "chapters:"), "|") {
+			title, text, _ := strings.Cut(c, "=")
+			out.Chapters = append(out.Chapters, ports.ExtractedChapter{Title: title, Text: text})
+		}
+		return out, nil
 	case strings.HasPrefix(s, "text:"):
 		return ports.ExtractedText{Text: strings.TrimPrefix(s, "text:")}, nil
 	case strings.HasPrefix(s, "encrypted"):
@@ -148,6 +156,27 @@ func TestOpenDocumentFilesAreSentWithTheirMediaType(t *testing.T) {
 		if !strings.Contains(types, want) {
 			t.Fatalf("media types %s, want %s", types, want)
 		}
+	}
+}
+
+// A book is chunked chapter by chapter (ADR 0067): each chunk carries its
+// chapter's title, an untitled chapter none; its chapters count toward the
+// limit on the extracted text.
+func TestBooksAreChunkedByChapter(t *testing.T) {
+	e := newDocEnv(t, &knowledge.DocumentLimits{MaxText: 64})
+	write(t, e.path("voyage.epub"), "chapters:=Foreword.|Departure=The ship left.|Arrival=They arrived.")
+	write(t, e.path("tome.epub"), "chapters:Long="+strings.Repeat("x", 80))
+	p := e.run(t)
+	if codes := failedCodes(p); len(codes) != 1 || codes["tome.epub"] != errcode.KnowledgeDocumentTooLarge {
+		t.Fatalf("not indexed %+v", p.Failed)
+	}
+	c := e.chunks("voyage.epub")
+	if len(c) != 3 || c[0].Meta.Chapter != "" || c[1].Text != "The ship left." || c[1].Meta.Chapter != "Departure" ||
+		c[2].Meta.Chapter != "Arrival" || c[2].Meta.Page != 0 {
+		t.Fatalf("chunks of the book %+v", c)
+	}
+	if !strings.Contains(strings.Join(e.x.types, " "), "application/epub+zip") {
+		t.Fatalf("media types %v", e.x.types)
 	}
 }
 

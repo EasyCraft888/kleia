@@ -6,8 +6,9 @@ chooses, for each type of document, which modules read it and in what order.
 
 ## The modules of each type
 
-The section lists four types: **PDF**, **Images**, **Office** (Word, Excel,
-PowerPoint and their OpenDocument counterparts) and **Other**. Under each
+The section lists five types: **PDF**, **Images**, **Office** (Word, Excel,
+PowerPoint and their OpenDocument counterparts), **E-books** (EPUB books of
+your [indexed folders](semantic-search.md#epub-books)) and **Other**. Under each
 type, its modules are tried from top to bottom: when one cannot read a
 document (it does not read this type, it is not configured, or it finds no
 text, as in a scanned PDF), the next one is asked. Kleia never adds a
@@ -29,7 +30,7 @@ computer**, so Kleia asks your consent before they read anything, and show
 **Not configured** for now: this version has no form to configure them yet.
 
 The list also offers the **Kleia toolkit**, always **Ready**: it reads PDFs,
-scanned PDFs, images and Office documents on the toolkit you run (see
+scanned PDFs, images, Office documents and EPUB books on the toolkit you run (see
 [The Kleia toolkit](#the-kleia-toolkit)).
 
 ## Change the order

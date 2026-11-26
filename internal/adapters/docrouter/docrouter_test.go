@@ -31,6 +31,7 @@ func TestTypeOf(t *testing.T) {
 		"Application/PDF; charset=binary":         ports.DocumentPDF,
 		"image/tiff":                              ports.DocumentImage,
 		"application/vnd.oasis.opendocument.text": ports.DocumentOffice,
+		"application/epub+zip":                    ports.DocumentEbook,
 		"text/plain; charset=utf-8":               ports.DocumentOther,
 		"":                                        ports.DocumentOther,
 	} {
@@ -57,6 +58,22 @@ func TestNewRefusesABadTable(t *testing.T) {
 		if _, err := docrouter.New(c.table, c.modules...); err == nil {
 			t.Errorf("%s: New accepted the table", name)
 		}
+	}
+}
+
+// A book's text is its chapters: a book of empty chapters has none, the
+// next module is asked; the first with text in a chapter answers.
+func TestABookHasTextOnlyInAChapter(t *testing.T) {
+	var a, b int
+	r, err := docrouter.New(docrouter.Table{ports.DocumentEbook: {"a", "b"}},
+		module("a", ports.ExtractedText{Chapters: []ports.ExtractedChapter{{Title: "Empty", Text: " "}}}, nil, &a),
+		module("b", ports.ExtractedText{Chapters: []ports.ExtractedChapter{{Title: "One", Text: "Text."}}}, nil, &b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Extract(context.Background(), nil, docrouter.EPUBMediaType)
+	if err != nil || got.Module != "b" || len(got.Chapters) != 1 || a != 1 || b != 1 {
+		t.Fatalf("got %+v, %v (asked a=%d b=%d), want the chapter of b", got, err, a, b)
 	}
 }
 

@@ -1,0 +1,5 @@
+{
+ "output": "{\"pandoc-api-version\": [1, 23, 1], \"meta\": {}, \"blocks\": [{\"t\": \"Para\", \"c\": [{\"t\": \"Span\", \"c\": [[\"ch01.xhtml\", [], []], []]}]}, {\"t\": \"Para\", \"c\": [{\"t\": \"Image\", \"c\": [[\"\", [], []], [], [\"images/page1.jpg\", \"\"]]}]}]}",
+ "base64": false,
+ "messages": []
+}

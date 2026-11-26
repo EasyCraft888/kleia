@@ -62,12 +62,25 @@ limit is not indexed at all, never in part. The limits are the keys
 `max_document_mib` and `max_extracted_text_mib` of the `knowledge` section
 of the configuration file.
 
+### EPUB books
+
+EPUB books (`.epub`) are indexed too, read, consented and limited like the
+other documents through **Settings › Documents**, under the type
+**E-books**: the [Kleia toolkit](toolkit.md) converts them. In a book, each passage keeps its
+chapter: a passage never spans two chapters, and the assistant sees the
+chapter's title with each result. A book protected by DRM is never sent:
+it is listed under **Not indexed**, as protected. MOBI and AZW books are
+not read.
+
+If your document lists were saved before this version, the type **E-books**
+has no module yet: add one, or click **Use the Kleia toolkit**.
+
 ### Not indexed
 
 A file that cannot be indexed does not stop the indexing: it is listed under
 **Indexing**, in **Not indexed**, with its name and the reason: protected by
-a password, unreadable, over a limit, no text found (a scanned PDF), or no
-module to read its type. Kleia does not try it again until it changes, or
+a password or by DRM, unreadable, over a limit, no text found (a scanned
+PDF), or no module to read its type. Kleia does not try it again until it changes, or
 until you change the modules or the consents in **Settings › Documents**;
 it tries again after a restart. Other files that are not indexed, of a
 format Kleia does not read, are not listed.
@@ -244,8 +257,8 @@ the index of this computer instead.
 The assistant calls the `knowledge.search` tool when your files may help.
 It runs on its own, without asking you, because it only reads what you
 chose to index, and only in the default scope. Each result is a passage
-with the source it comes from, and its page in a PDF;
-expand the tool block to read them.
+with the source it comes from, and its page in a PDF or its chapter in a
+book; expand the tool block to read them.
 
 The passages are content of files, which anyone may have written: once the
 assistant has read them, the conversation is marked as containing external

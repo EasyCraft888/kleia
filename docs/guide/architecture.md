@@ -25,7 +25,7 @@ flowchart LR
   end
 
   subgraph impl["Implementations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · docvision · execrun"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · docvision · execrun"]
     modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (gh, pandoc…)<br/>subagent · providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
@@ -211,7 +211,7 @@ Content sent to a host other than loopback, and not marked `trusted`,
 asks a consent once, stored with the choice; a failing provider returns
 its error, never a silent fallback; incognito keeps the chosen providers
 but never writes to a remote store. Documents go through a routing table,
-an ordered list of modules per type (`pdf`, `image`, `office`, `other`);
+an ordered list of modules per type (`pdf`, `image`, `office`, `ebook`, `other`);
 the default table is empty (Kleia embeds no reader since E38-18, which
 removed anydoc) until the wizard or the settings fill it. Transcription has
 no embedded runtime any more (E38-16): with no provider chosen it is
@@ -748,7 +748,8 @@ sessions, `ChatService`) is the router of document analysis,
 modules of a routing table (`docrouter.Table`, document type → module ids in
 order). It finds the type from the media type (`docrouter.TypeOf`:
 `ports.DocumentType` `pdf`, `image` for any `image/*`, `office` for the
-Office and OpenDocument types the attachments take, `other`), skips a module
+Office and OpenDocument types the attachments take, `ebook` for
+`application/epub+zip` (ADR 0067, not an attachment type), `other`), skips a module
 that does not support it, and tries the next one only when a module is not
 configured (`ports.ErrModuleNotConfigured`) or finds no text
 (`ports.ErrDocumentNoText`, or an empty result); any other failure
@@ -834,6 +835,22 @@ document is posted to is always the one its remote flag, the router's
 consent gate and the Documents section were judged on. A remote toolkit
 uses the per-module consent of `documents.consented`; an unreachable one is
 `settings.provider_unreachable {id: kleia_toolkit}`, never another module.
+The toolkit's module also reads `ebook`
+([ADR 0067](../adr/0067-epub-through-the-toolkit.md)): an EPUB goes to
+`internal/adapters/pandoc` (`pandoc.New(Options{ID, HTTP, MaxBytes,
+Timeout}).Extract(ctx, baseURL, data)`), which first reads the zip
+directory only (`pandoc.Protected`: a `META-INF/rights.xml`, or a
+`META-INF/encryption.xml` encrypting anything but fonts, is
+`ports.ErrDocumentEncrypted`, nothing sent), then posts
+`{"text": <base64>, "from": "epub", "to": "json"}` with `Accept:
+application/json` to `<toolkit BaseURL()>/v1/convert/epub`, the proxy's
+route to pandoc-server. The answer's `output` is the pandoc JSON AST,
+split at each level-1 header (also inside a `Div`) into
+`ExtractedText.Chapters` (`{Title, Text}`; the text before the first header
+is an untitled chapter); a `{"error"}` answer is
+`ports.ErrDocumentUnreadable`, a book with no text
+`ports.ErrDocumentNoText`, and the statuses map as docling's. The module
+`docling` of a user's docling-serve does not read `ebook`.
 
 The vision module is `internal/adapters/docvision` (E38-6, ADR 0057),
 `docvision.Module(Options{Config, Settings, LLM, Classify, Ledger, Price,
@@ -1509,9 +1526,10 @@ closes the index.
 [ADR 0066](../adr/0066-local-sources-in-the-index.md) extends the index to
 documents and to Kleia's own content (epic E25).
 
-- **Documents.** A `.pdf`, `.docx`, `.xlsx`, `.pptx`, or OpenDocument
-  `.odt`, `.ods`, `.odp` (routed as `office`, E25-8) of an indexed folder
-  is read through `fsguard`, then its text comes out of the
+- **Documents.** A `.pdf`, `.docx`, `.xlsx`, `.pptx`, OpenDocument
+  `.odt`, `.ods`, `.odp` (routed as `office`, E25-8) or `.epub` (routed as
+  `ebook`, ADR 0067) of an indexed folder is read through `fsguard`, then
+  its text comes out of the
   `document_analysis` router (`docrouter.FromSettings`, ADR 0057): a remote
   module reads it only with the attachment consent (`documents.consented`),
   otherwise the route goes on, and a document no module reads is reported
@@ -1524,6 +1542,13 @@ documents and to Kleia's own content (epic E25).
   of `knowledge_chunks` and a payload field of a Qdrant chunk point, not a
   filter; a chunk never spans two pages, and a `knowledge.search` result
   shows its page.
+- **Chapters.** A book's text is its chapters
+  ([ADR 0067](../adr/0067-epub-through-the-toolkit.md)): the indexer chunks
+  chapter by chapter, and `ports.KnowledgeMeta.Chapter` (the chapter's
+  title, `""` for none) is a column of `knowledge_chunks` and a payload
+  field of a Qdrant chunk point when not empty, not a filter; a
+  `knowledge.search` result gives it (`chapter`, and `chapter «Title»` in
+  the model's text).
 - **Failures per file.** `Progress.Failed` lists up to 100 files (reference,
   code, parameters) and `Progress.FailedCount` counts them; they are kept in
   memory and not retried while the bytes, the routing table and the

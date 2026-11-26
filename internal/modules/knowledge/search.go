@@ -102,6 +102,9 @@ type Result struct {
 	Chunk  int    `json:"chunk"`
 	// Page is the 1-based page of a passage of a paged document, 0 for none.
 	Page int `json:"page,omitempty"`
+	// Chapter is the title of the chapter of a passage of a book, "" for
+	// none.
+	Chapter string `json:"chapter,omitempty"`
 	// Date is the day of a dated passage (YYYY-MM-DD, a conversation's
 	// exchange…), empty for none.
 	Date  string  `json:"date,omitempty"`
@@ -187,7 +190,8 @@ func (h *searchHandler) Run(ctx context.Context, args json.RawMessage) (command.
 	data := Results{Query: query, Results: []Result{}, KeywordOnly: keywordOnly}
 	for _, hit := range hits {
 		data.Results = append(data.Results, Result{
-			Kind: hit.Kind, Source: hit.Ref, Chunk: hit.Chunk, Page: hit.Meta.Page, Date: day(hit.Meta.Date), Text: hit.Text, Score: hit.Score,
+			Kind: hit.Kind, Source: hit.Ref, Chunk: hit.Chunk, Page: hit.Meta.Page, Chapter: hit.Meta.Chapter,
+			Date: day(hit.Meta.Date), Text: hit.Text, Score: hit.Score,
 		})
 	}
 	raw, err := json.Marshal(data)
@@ -269,6 +273,9 @@ func render(query string, data Results) string {
 		where := fmt.Sprintf("passage %d", r.Chunk+1)
 		if r.Page > 0 {
 			where = fmt.Sprintf("page %d, %s", r.Page, where)
+		}
+		if r.Chapter != "" {
+			where = fmt.Sprintf("chapter «%s», %s", r.Chapter, where)
 		}
 		if r.Kind == ports.KnowledgeConversation {
 			where = "conversation, " + where

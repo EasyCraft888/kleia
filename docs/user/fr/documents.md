@@ -7,8 +7,10 @@ qui le lisent et dans quel ordre.
 
 ## Les modules de chaque type
 
-La section liste quatre types : **PDF**, **Images**, **Office** (Word,
-Excel, PowerPoint et leurs équivalents OpenDocument) et **Autres**. Sous
+La section liste cinq types : **PDF**, **Images**, **Office** (Word,
+Excel, PowerPoint et leurs équivalents OpenDocument), **Livres numériques**
+(les livres EPUB de vos [dossiers indexés](semantic-search.md#livres-epub))
+et **Autres**. Sous
 chaque type, ses modules sont essayés de haut en bas : quand l’un ne peut
 pas lire un document (il ne lit pas ce type, il n’est pas configuré, ou il
 n’y trouve aucun texte, comme dans un PDF scanné), le suivant est sollicité.
@@ -32,8 +34,8 @@ que ce soit. Ils affichent pour l’instant **Non configuré** : cette version
 n’a pas encore de formulaire pour les configurer.
 
 La liste propose aussi la **Boîte à outils Kleia**, toujours **Prête** : elle
-lit les PDF, les PDF scannés, les images et les documents Office sur la
-boîte à outils que vous faites tourner (voir
+lit les PDF, les PDF scannés, les images, les documents Office et les
+livres EPUB sur la boîte à outils que vous faites tourner (voir
 [La boîte à outils Kleia](#la-boite-a-outils-kleia)).
 
 ## Changer l’ordre

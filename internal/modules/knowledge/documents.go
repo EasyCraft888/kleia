@@ -35,7 +35,8 @@ const (
 // documentTypes are the documents indexed, by extension, with the media
 // type the router finds their type from: the OpenDocument files of
 // LibreOffice are Office documents like their Word, Excel and PowerPoint
-// counterparts. Legacy Office formats stay out (ADR 0030).
+// counterparts, an EPUB is a book (ADR 0067). Legacy Office formats stay
+// out (ADR 0030).
 var documentTypes = map[string]string{
 	".pdf":  "application/pdf",
 	".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -44,6 +45,7 @@ var documentTypes = map[string]string{
 	".odt":  "application/vnd.oasis.opendocument.text",
 	".ods":  "application/vnd.oasis.opendocument.spreadsheet",
 	".odp":  "application/vnd.oasis.opendocument.presentation",
+	".epub": "application/epub+zip",
 }
 
 // mediaTypeOf is the media type of a document indexed through the
@@ -200,7 +202,7 @@ func (ix *Indexer) document(ctx context.Context, d *documentPass, f file, indexe
 	if textSize(text) > d.limits.MaxText {
 		return skip(fp, errcode.KnowledgeDocumentTooLarge, mibParam(d.limits.MaxText))
 	}
-	texts, pages := sections(text)
+	texts, metas := sections(text)
 	if len(texts) == 0 {
 		return skip(fp, errcode.KnowledgeDocumentNoText, nil)
 	}
@@ -212,7 +214,7 @@ func (ix *Indexer) document(ctx context.Context, d *documentPass, f file, indexe
 		return fmt.Errorf("knowledge: %s: %w", f.ref, err)
 	}
 	for i := range chunks {
-		chunks[i].Meta.Page = pages[i]
+		chunks[i].Meta.Page, chunks[i].Meta.Chapter = metas[i].Page, metas[i].Chapter
 	}
 	src := ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: ports.KnowledgeFile, Ref: f.ref}, Fingerprint: fp}
 	if err := ix.deps.Index.Upsert(ctx, src, chunks); err != nil {
@@ -245,24 +247,37 @@ func textSize(t ports.ExtractedText) int64 {
 	for _, page := range t.Pages {
 		size += int64(len(page))
 	}
+	for _, c := range t.Chapters {
+		size += int64(len(c.Title) + len(c.Text))
+	}
 	return size
 }
 
-// sections chunks the text of a document page by page — a chunk never
-// spans two pages — with the 1-based page of each chunk, 0 for a document
-// not made of pages.
-func sections(t ports.ExtractedText) (texts []string, pages []int) {
-	if len(t.Pages) == 0 {
-		texts = Chunk(t.Text)
-		return texts, make([]int, len(texts))
-	}
-	for i, page := range t.Pages {
-		for _, c := range Chunk(page) {
-			texts = append(texts, c)
-			pages = append(pages, i+1)
+// sections chunks the text of a document page by page, or chapter by
+// chapter for a book — a chunk never spans two pages or two chapters —
+// with where each chunk is: its 1-based page, or its chapter's title (ADR
+// 0066, 0067); nothing for a document made of neither.
+func sections(t ports.ExtractedText) (texts []string, metas []ports.KnowledgeMeta) {
+	switch {
+	case len(t.Pages) > 0:
+		for i, page := range t.Pages {
+			for _, c := range Chunk(page) {
+				texts = append(texts, c)
+				metas = append(metas, ports.KnowledgeMeta{Page: i + 1})
+			}
 		}
+	case len(t.Chapters) > 0:
+		for _, chapter := range t.Chapters {
+			for _, c := range Chunk(chapter.Text) {
+				texts = append(texts, c)
+				metas = append(metas, ports.KnowledgeMeta{Chapter: chapter.Title})
+			}
+		}
+	default:
+		texts = Chunk(t.Text)
+		metas = make([]ports.KnowledgeMeta, len(texts))
 	}
-	return texts, pages
+	return texts, metas
 }
 
 // mibParam is the parameter of a limit, in MiB.

@@ -604,3 +604,29 @@ func TestExceptRefsAreAMustNotOfEachPrefetch(t *testing.T) {
 		t.Fatalf("query %s: the excluded reference is not filtered out of each prefetch", raw)
 	}
 }
+
+// The chapter of a chunk (ADR 0067) is a payload field, written when there
+// is one and read back with the hit.
+func TestChapterIsAPayloadFieldReadBack(t *testing.T) {
+	s := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/points/query") {
+			status(http.StatusOK, `{"result":{"points":[{"score":1,"payload":{"kind":"file","ref":"/a.epub","ord":1,"text":"b","chapter":"Arrival"}}]}}`)(w, r)
+			return
+		}
+		status(http.StatusOK, `{"result":{}}`)(w, r)
+	})
+	x := newIndex(t, s.srv.URL, secrets{keyRef: "k"})
+	x.remember(ports.EmbeddingModel{ID: "m", Dimensions: 1})
+	chunks := []ports.KnowledgeChunk{{Text: "a", Vector: []float32{1}}, {Text: "b", Vector: []float32{1}, Meta: ports.KnowledgeMeta{Chapter: "Arrival"}}}
+	if err := x.Upsert(context.Background(), ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: "file", Ref: "/a.epub"}}, chunks); err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(s.bodies, "\n")
+	if strings.Count(all, `"chapter":`) != 1 || !strings.Contains(all, `"chapter":"Arrival"`) {
+		t.Fatalf("the chapter is not the payload of the book's chunk only: %s", all)
+	}
+	hits, err := x.Search(context.Background(), ports.KnowledgeQuery{Vector: []float32{1}})
+	if err != nil || len(hits) != 1 || hits[0].Meta.Chapter != "Arrival" {
+		t.Fatalf("hits %+v, %v", hits, err)
+	}
+}

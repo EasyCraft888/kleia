@@ -105,6 +105,9 @@ type KnowledgeMeta struct {
 	// Page is the 1-based page of a chunk of a paged document (a PDF), 0
 	// for none (ADR 0066). It is shown, never filtered on.
 	Page int
+	// Chapter is the title of the chapter of a chunk of a book, "" for
+	// none (ADR 0067). It is shown, never filtered on.
+	Chapter string
 }
 
 // Fields of KnowledgeMeta a KnowledgeMatch filters on.

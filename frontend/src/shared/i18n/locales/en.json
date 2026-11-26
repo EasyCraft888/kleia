@@ -225,7 +225,7 @@
       "invalid_rule": "A {{kind}} source cannot have a rule on “{{dimension}}”.",
       "invalid_rule_value": "“{{value}}” is not a valid value for a rule on “{{dimension}}”.",
       "document_too_large": "This document, or the text it holds, is over the limit of {{limit}} MiB for indexed documents: it is not indexed.",
-      "document_encrypted": "This document is protected by a password: it is not indexed.",
+      "document_encrypted": "This document is protected by a password or DRM: it is not indexed.",
       "document_unreadable": "This document can’t be read: it is damaged, or of a format its reader doesn’t take.",
       "document_no_text": "No text was found in this document (a scan?): there is nothing to index."
     },
@@ -552,6 +552,7 @@
       "pdf": "PDF",
       "image": "Images",
       "office": "Office",
+      "ebook": "E-books",
       "other": "Other"
     },
     "modules": {

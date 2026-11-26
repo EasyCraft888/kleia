@@ -104,12 +104,21 @@ type TextExtractor interface {
 
 // ExtractedText is the text of a document: the text of each page, in
 // order, for a document made of pages (a page without a text layer, a
-// scanned one, is empty); the whole text otherwise. Module is the id of
-// the module of document analysis that produced it, when a router read it.
+// scanned one, is empty); the text of each chapter, in order, for a book
+// (ADR 0067); the whole text otherwise. Module is the id of the module of
+// document analysis that produced it, when a router read it.
 type ExtractedText struct {
-	Pages  []string
-	Text   string
-	Module string
+	Pages    []string
+	Chapters []ExtractedChapter
+	Text     string
+	Module   string
+}
+
+// ExtractedChapter is a chapter of a book: its title, empty for the text
+// before the first titled chapter, and its text.
+type ExtractedChapter struct {
+	Title string
+	Text  string
 }
 
 // The failures of a TextExtractor.
