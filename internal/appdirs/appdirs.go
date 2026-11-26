@@ -22,10 +22,6 @@ type Dirs struct {
 	// Attachments holds the bytes of the files attached to messages,
 	// content-addressed (ADR 0030).
 	Attachments string
-	// CompiledWasm holds the WebAssembly modules Kleia embeds compiled to
-	// machine code (the document extractor, E17-10): code Kleia runs, so a
-	// protected zone.
-	CompiledWasm string
 	// Knowledge is the semantic search index (knowledge.db), derived from
 	// the user's sources and rebuildable at will.
 	Knowledge string
@@ -53,10 +49,9 @@ func In(root string) Dirs {
 		Journal:  filepath.Join(data, "journal"),
 		// Inside Data, but listed on its own: the zone stays protected
 		// whatever becomes of Data.
-		Attachments:  filepath.Join(data, "attachments"),
-		CompiledWasm: filepath.Join(data, "cache", "wasm"),
-		Knowledge:    filepath.Join(data, "knowledge.db"),
-		Models:       filepath.Join(data, "models"),
+		Attachments: filepath.Join(data, "attachments"),
+		Knowledge:   filepath.Join(data, "knowledge.db"),
+		Models:      filepath.Join(data, "models"),
 	}
 }
 
@@ -68,5 +63,5 @@ func (d Dirs) ConfigFile() string {
 // Protected returns the locations forbidden to the files module, whatever the
 // folders the user allows.
 func (d Dirs) Protected() []string {
-	return []string{d.Config, d.Data, d.Plugins, d.Database, d.Journal, d.Attachments, d.CompiledWasm, d.Knowledge, d.Models}
+	return []string{d.Config, d.Data, d.Plugins, d.Database, d.Journal, d.Attachments, d.Knowledge, d.Models}
 }

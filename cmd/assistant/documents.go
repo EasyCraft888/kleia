@@ -16,7 +16,7 @@ import (
 )
 
 // documentModules are the modules of document analysis registered next to
-// the embedded reader and the vision module: Mistral OCR (E38-7) and
+// the vision module: Mistral OCR (E38-7) and
 // docling (E38-8). Their configuration is empty until their own settings
 // form exists.
 func documentModules(settings func() ports.Settings, secrets ports.Secrets, ledger ports.UsageLedger) []docrouter.Module {
@@ -68,10 +68,10 @@ type documentState struct {
 
 var _ ports.TextExtractor = (*documentAnalysis)(nil)
 
-// newDocumentAnalysis registers the modules — the embedded reader, ready,
-// the extra modules (vision, Mistral OCR, docling) and the toolkit's
-// module when toolkit is not nil — and builds the router of the settings
-// s.
+// newDocumentAnalysis registers the modules — the extra modules (vision,
+// Mistral OCR, docling) and the toolkit's module when toolkit is not nil —
+// and builds the router of the settings s. Kleia embeds no reader
+// (E38-18): with no table, no type has a module.
 //
 // The extras are registered remote whatever their address: until each has
 // its own configuration (which would let ports.LeavesMachine tell a local
@@ -81,9 +81,8 @@ var _ ports.TextExtractor = (*documentAnalysis)(nil)
 // its endpoint (Settings.Toolkit, ADR 0065): it is built again from the
 // settings on every change, remote only off loopback and not trusted, and
 // always ready (an empty URL is the default one).
-func newDocumentAnalysis(s ports.Settings, embedded ports.TextExtractor, toolkit func(ports.ToolkitSettings) docrouter.Module, extra ...docrouter.Module) (*documentAnalysis, error) {
-	d := &documentAnalysis{modules: []docrouter.Module{docrouter.Embedded(embedded)}, toolkit: toolkit}
-	d.registry = []wails.DocumentModule{{ID: docrouter.EmbeddedModule, State: wails.DocumentModuleReady}}
+func newDocumentAnalysis(s ports.Settings, toolkit func(ports.ToolkitSettings) docrouter.Module, extra ...docrouter.Module) (*documentAnalysis, error) {
+	d := &documentAnalysis{toolkit: toolkit}
 	for _, m := range extra {
 		m.Remote = true
 		d.modules = append(d.modules, m)
@@ -98,9 +97,10 @@ func newDocumentAnalysis(s ports.Settings, embedded ports.TextExtractor, toolkit
 }
 
 // apply rebuilds the router from the table of s, over the toolkit's module
-// of s.Toolkit. An id of the table that is no registered module is dropped
-// from its type (docrouter.FromSettings) and named in one warning; only
-// modules registered wrong fail.
+// of s.Toolkit. An id of the table that is no registered module (the
+// "embedded" reader E38-18 removed, a typo) is dropped from its type
+// (docrouter.FromSettings) and named in one warning; only modules
+// registered wrong fail.
 func (d *documentAnalysis) apply(s ports.Settings) error {
 	modules, registry := d.modules, d.registry
 	if d.toolkit != nil {

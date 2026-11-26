@@ -133,8 +133,9 @@ leur nombre de pages. Un modèle qui lit lui-même les PDF (Claude, et les
 modèles d'autres fournisseurs qui indiquent le faire, voir
 [Images et documents PDF lus par un modèle](configuration.md#images-et-documents-pdf-lus-par-un-modele))
 reçoit le document. Tout autre modèle, y compris les modèles locaux, reçoit son
-texte, que Kleia extrait sur votre ordinateur, page par page, chaque page étant
-marquée de son numéro ; une page sans texte (une page numérisée) est marquée
+texte, lu par le module que vous avez choisi pour les PDF dans
+[Documents](documents.md), page par page, chaque page étant marquée de son
+numéro ; une page sans texte (une page numérisée) est marquée
 comme telle. Un PDF constitué uniquement de pages numérisées n'a aucun texte à
 extraire : sa pastille avertit « Ce PDF ne contient pas de texte
 sélectionnable » tant que le modèle choisi ne lit pas les PDF, et **Envoyer**
@@ -149,22 +150,18 @@ extrait, et un avis dans le fil indique lesquels.
 
 Kleia accepte aussi les documents bureautiques : Word (.docx), Excel (.xlsx),
 PowerPoint (.pptx) et leurs équivalents OpenDocument (.odt, .ods, .odp). Aucune
-suite bureautique n'est nécessaire : Kleia en extrait le texte sur votre
-ordinateur, et tous les modèles, y compris les modèles locaux, le reçoivent,
-marqué du nom du fichier. Un document conserve ses titres, ses listes et ses
-tableaux ; un classeur devient un tableau par feuille, sous le nom de la
-feuille, contenant les valeurs que vous voyez, pas les formules ; une
-présentation devient une section par diapositive, avec son titre, son texte et
-ses notes de l'orateur. Les images et les objets incorporés ne sont pas lus, et
-rien dans un document ne s'exécute jamais : les fichiers contenant des macros
+suite bureautique n'est nécessaire : le module que vous avez choisi pour les
+documents Office dans [Documents](documents.md) en lit le texte, et tous les
+modèles, y compris les modèles locaux, le reçoivent, marqué du nom du fichier.
+Sans module, un document Office est refusé quand vous le joignez. Un document
+conserve ses titres, ses listes et ses tableaux tels que le module les lit.
+Rien dans un document ne s'exécute jamais : les fichiers contenant des macros
 (.docm, .xlsm, .pptm, et les fichiers OpenDocument contenant des macros) sont
 refusés. Une feuille plus longue que la limite de lignes des
 [Limites des pièces jointes](configuration.md#limites-des-pieces-jointes)
 parvient au modèle tronquée, avec sa ligne d'en-tête et ses premières lignes
 conservées ; la pastille et la carte l'indiquent, par exemple « Feuille
-« Ventes » : le modèle en lit les 1 000 premières lignes sur 5 000 ». Une
-feuille trop grande pour être lue (plus d'environ un demi-million de cellules,
-par exemple 40 000 lignes de 15 colonnes) est refusée quand vous la joignez.
+« Ventes » : le modèle en lit les 1 000 premières lignes sur 5 000 ».
 Les anciens formats (.doc, .xls, .ppt) sont refusés quand vous les joignez :
 ouvrez le fichier dans son application, enregistrez-le en .docx, .xlsx ou
 .pptx, et joignez la nouvelle copie. Il en va de même d'un document protégé par

@@ -151,53 +151,25 @@ func TestAModuleCancelledMidReadIsReturnedAsIs(t *testing.T) {
 	}
 }
 
-func TestDefaultSendsPDFAndOfficeToTheEmbeddedModule(t *testing.T) {
+// With no table in the settings, the default one sends no type to any
+// module (E38-18): a registered module is never asked, every type is
+// document_analysis.not_configured with its type.
+func TestFromSettingsWithNoTableReadsNothing(t *testing.T) {
 	var asked int
-	embedded := extractor(func() { asked++ })
-	r, err := docrouter.Default(embedded)
-	if err != nil {
-		t.Fatal(err)
+	reader := module("reader", ports.ExtractedText{Text: "text"}, nil, &asked)
+	r, dropped, err := docrouter.FromSettings(ports.DocumentAnalysisSettings{}, reader)
+	if err != nil || len(dropped) != 0 {
+		t.Fatalf("FromSettings = %v, dropped %v", err, dropped)
 	}
-	got, err := r.Extract(context.Background(), nil, "application/pdf")
-	if err != nil || got.Module != docrouter.EmbeddedModule {
-		t.Fatalf("Extract = %+v, %v, want the text of the embedded module", got, err)
+	for mediaType, want := range map[string]string{"application/pdf": "pdf", "image/png": "image", "text/plain": "other"} {
+		_, err := r.Extract(context.Background(), nil, mediaType)
+		if c, ok := errcode.As(err); !ok || c.Code != errcode.DocumentAnalysisNotConfigured || c.Params["type"] != want {
+			t.Errorf("%s read %v, want document_analysis.not_configured {type: %s}", mediaType, err, want)
+		}
 	}
-	if _, err := r.Extract(context.Background(), nil, "image/png"); err == nil {
-		t.Error("the default table read an image")
+	if asked != 0 {
+		t.Errorf("the module was asked %d times under the default table", asked)
 	}
-	if asked != 1 {
-		t.Errorf("the embedded reader was asked %d times, want 1", asked)
-	}
-}
-
-// The extra modules of Default are registered with no route: the default
-// table is unchanged, and an extra module cannot take an id already given.
-func TestDefaultRegistersExtraModulesWithNoRoute(t *testing.T) {
-	var asked, extra int
-	r, err := docrouter.Default(extractor(func() { asked++ }), module("vision", ports.ExtractedText{Text: "seen"}, nil, &extra))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = r.Extract(context.Background(), nil, "image/png")
-	if c, ok := errcode.As(err); !ok || c.Code != errcode.DocumentAnalysisNotConfigured {
-		t.Errorf("an image read %v, want not configured", err)
-	}
-	if got, err := r.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != docrouter.EmbeddedModule {
-		t.Errorf("Extract = %+v, %v, want the embedded module", got, err)
-	}
-	if extra != 0 || asked != 1 {
-		t.Errorf("the extra module was asked %d times, the embedded one %d", extra, asked)
-	}
-	if _, err := docrouter.Default(extractor(func() {}), module(docrouter.EmbeddedModule, ports.ExtractedText{}, nil, &extra)); err == nil {
-		t.Error("an extra module took the id of the embedded one")
-	}
-}
-
-type extractor func()
-
-func (x extractor) Extract(context.Context, []byte, string) (ports.ExtractedText, error) {
-	x()
-	return ports.ExtractedText{Pages: []string{"page one"}}, nil
 }
 
 // A remote module reads nothing until the user consented to it: the next

@@ -39,7 +39,7 @@ linters:
             - pkg: github.com/wailsapp/wails
               desc: "the domain does not depend on the UI"
             - pkg: github.com/tetratelabs/wazero
-              desc: "the WebAssembly runtime is an adapter's (docextract, wasmhost), never the domain's"
+              desc: "the WebAssembly runtime is an adapter's (wasmhost), never the domain's"
         # The ports and the security core know no implementation.
         core:
           list-mode: lax

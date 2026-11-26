@@ -17,7 +17,6 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/agentfiles"
 	"github.com/easycraft/kleia/internal/adapters/applog"
 	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
-	"github.com/easycraft/kleia/internal/adapters/docextract"
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
 	"github.com/easycraft/kleia/internal/adapters/docvision"
 	"github.com/easycraft/kleia/internal/adapters/imageconv"
@@ -131,27 +130,18 @@ func run() error {
 	if err := copies.Sweep(); err != nil {
 		log.Printf("attachment copies sweep: %v", err)
 	}
-	// The text of the PDFs (E17-10): anydoc compiled to WASI, run under
-	// wazero; compiled in the background now, from its cache after the
-	// first start.
-	extractor := docextract.New(docextract.Options{CacheDir: dirs.CompiledWasm})
-	defer func() { _ = extractor.Close(context.WithoutCancel(ctx)) }()
-	go func() {
-		if err := extractor.Warm(ctx); err != nil {
-			log.Printf("document extractor: %v", err)
-		}
-	}()
 	secrets := keyring.New()
 	models := catalog.New(config.Current, secrets)
 	// Every reader of documents asks the router of document analysis
 	// (E38-4), built from the routing table of the settings and rebuilt on
-	// every change (E38-9); the default table sends PDF and Office
-	// documents to the embedded extractor, the module "embedded". The
-	// vision module (E38-6), Mistral OCR (E38-7) and docling (E38-8) are
-	// registered remote: they read nothing until the user consented. The
+	// every change (E38-9); Kleia embeds no reader (E38-18): the default
+	// table sends no type to any module, a type with none is
+	// document_analysis.not_configured. The vision module (E38-6), Mistral
+	// OCR (E38-7) and docling (E38-8) are registered remote: they read
+	// nothing until the user consented. The
 	// Kleia toolkit's module (E38-5) follows the toolkit endpoint of the
 	// settings: remote, and gated, only off loopback and not trusted.
-	documents, err := newDocumentAnalysis(config.Current(), extractor, documentToolkit,
+	documents, err := newDocumentAnalysis(config.Current(), documentToolkit,
 		append([]docrouter.Module{visionModule(config.Current, models, store)}, documentModules(config.Current, secrets, store)...)...)
 	if err != nil {
 		return err

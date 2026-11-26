@@ -40,13 +40,6 @@ func TestAttachmentsAreProtected(t *testing.T) {
 	}
 }
 
-func TestCompiledWasmIsProtected(t *testing.T) {
-	d := appdirs.In(filepath.Join(t.TempDir(), appdirs.Name))
-	if !strings.HasPrefix(d.CompiledWasm, d.Data) || !slices.Contains(d.Protected(), d.CompiledWasm) {
-		t.Errorf("%s not protected: %v", d.CompiledWasm, d.Protected())
-	}
-}
-
 // The knowledge index and the models live in the data folder and are
 // protected zones.
 func TestKnowledgeAndModelsAreProtected(t *testing.T) {

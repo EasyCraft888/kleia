@@ -30,24 +30,19 @@ var (
 	ErrDocumentNoText      = errors.New("document holds no text")
 )
 
-// EmbeddedDocumentModule is the id of the embedded reader of documents in
-// the routing table, until E38-18 removes it.
-const EmbeddedDocumentModule = "embedded"
-
 // DocumentTypes are the document types, in the order the settings list
 // them.
 func DocumentTypes() []DocumentType {
 	return []DocumentType{DocumentPDF, DocumentImage, DocumentOffice, DocumentOther}
 }
 
-// DefaultDocumentRoutes is the routing table Kleia starts with: PDF and
-// Office documents to the embedded reader, so attachments read as they did
-// before the router; E38-18 empties it when the reader goes.
+// DefaultDocumentRoutes is the routing table Kleia starts with: empty, no
+// module for any type. Kleia embeds no reader of documents (E38-18, ADR
+// 0057): nothing is read until the user picks a module, the Kleia toolkit
+// by default (ADR 0065); a type with no module is
+// document_analysis.not_configured.
 func DefaultDocumentRoutes() map[DocumentType][]string {
-	return map[DocumentType][]string{
-		DocumentPDF:    {EmbeddedDocumentModule},
-		DocumentOffice: {EmbeddedDocumentModule},
-	}
+	return map[DocumentType][]string{}
 }
 
 // DocumentAnalysisSettings are the user's routing of document analysis

@@ -17,22 +17,22 @@ Feature: Document analysis in the settings
   Background:
     Given the document analysis modules:
       | module    | where  | state            | consented |
-      | embedded  | local  | ready            | no        |
+      | docling   | local  | ready            | no        |
       | cloud_ocr | remote | ready            | yes       |
       | vision    | remote | not configured   | no        |
       | hosted    | remote | needs an account | no        |
     And the routing table:
       | type   | modules             |
-      | pdf    | embedded, cloud_ocr |
+      | pdf    | docling, cloud_ocr  |
       | image  | vision              |
-      | office | embedded            |
+      | office | docling             |
       | other  | hosted              |
 
   Scenario: each type is listed under its translated name, with its modules in order and their states
     When I open the section "Documents"
-    Then the type "PDF" lists "embedded" then "cloud_ocr"
+    Then the type "PDF" lists "docling" then "cloud_ocr"
     And the type "Images" lists "vision"
-    And the type "Office" lists "embedded"
+    And the type "Office" lists "docling"
     And the type "Other" lists "hosted"
     And the module "cloud_ocr" of the type "PDF" shows "Ready"
     And the module "vision" of the type "Images" shows "Not configured"
@@ -46,9 +46,9 @@ Feature: Document analysis in the settings
 
     Examples:
       | button             | saved               |
-      | Move up cloud_ocr  | cloud_ocr, embedded |
-      | Move down embedded | cloud_ocr, embedded |
-      | Remove embedded    | cloud_ocr           |
+      | Move up cloud_ocr  | cloud_ocr, docling  |
+      | Move down docling  | cloud_ocr, docling  |
+      | Remove docling     | cloud_ocr           |
 
   Scenario: adding a remote module never consented to says the documents leave the computer before saving
     When I open the section "Documents"
@@ -56,13 +56,13 @@ Feature: Document analysis in the settings
     Then the dialog "Documents leave this computer" names "vision"
     And the table is not saved yet
     When I click "Add the module"
-    Then the table is saved with office sent to "embedded, vision"
+    Then the table is saved with office sent to "docling, vision"
 
   Scenario: a remote module consented once is added without asking again
     When I open the section "Documents"
     And I add the module "cloud_ocr" to the type "Office"
     Then no dialog asks for a consent
-    And the table is saved with office sent to "embedded, cloud_ocr"
+    And the table is saved with office sent to "docling, cloud_ocr"
 
   Scenario: reset to defaults asks the backend to restore the default table
     When I open the section "Documents"

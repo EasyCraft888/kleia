@@ -24,13 +24,13 @@ vi.mock('../api/documents', () => ({
   getDocuments: () =>
     Promise.resolve({
       types: [
-        { type: 'pdf', modules: ['embedded', 'cloud'] },
+        { type: 'pdf', modules: ['kleia_toolkit', 'cloud'] },
         { type: 'image', modules: [] },
         { type: 'office', modules: [] },
         { type: 'other', modules: [] },
       ],
       modules: [
-        { id: 'embedded', remote: false, state: 'ready', consented: false },
+        { id: 'kleia_toolkit', remote: false, state: 'ready', consented: false },
         { id: 'cloud', remote: true, state: 'ready', consented: false },
       ],
     }),
@@ -60,7 +60,7 @@ it('offers the consent of a remote module listed without one, and records only t
 it('disables the controls while a change is saved', async () => {
   render(<DocumentsSection />)
   const pdf = await screen.findByRole('list', { name: 'PDF' })
-  await userEvent.click(within(pdf).getByRole('button', { name: 'Remove Built-in reader' }))
+  await userEvent.click(within(pdf).getByRole('button', { name: 'Remove Kleia toolkit' }))
   expect(within(pdf).getByRole('button', { name: 'Remove cloud' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Reset to defaults' })).toBeDisabled()
   api.release()
