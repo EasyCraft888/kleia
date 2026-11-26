@@ -29,6 +29,11 @@ ordinateur** : Kleia demande donc votre accord avant qu’ils ne lisent quoi
 que ce soit. Ils affichent pour l’instant **Non configuré** : cette version
 n’a pas encore de formulaire pour les configurer.
 
+La liste propose aussi la **Boîte à outils Kleia**, toujours **Prête** : elle
+lit les PDF, les PDF scannés, les images et les documents Office sur la
+boîte à outils que vous faites tourner (voir
+[La boîte à outils Kleia](#la-boite-a-outils-kleia)).
+
 ## Changer l’ordre
 
 - **Ajouter à …** : choisissez un module dans la liste sous un type, puis
@@ -59,6 +64,31 @@ de votre accord** et ne lit rien, le module suivant du type est sollicité à
 sa place. Cliquez sur **Donner mon accord** pour voir la même question et
 le laisser lire vos documents. Kleia n’enregistre un accord que lorsque vous
 le confirmez dans cette fenêtre.
+
+## La boîte à outils Kleia
+
+La boîte à outils Kleia est un service que vous faites tourner, par défaut
+sur cet ordinateur à l’adresse `http://127.0.0.1:8765` ; son adresse est
+`toolkit.url` dans le fichier de configuration. Elle lit le texte, la mise
+en page et, par OCR, les scans des PDF, des images et des documents Office.
+
+**Utiliser la boîte à outils Kleia** envoie chaque type de document à la
+seule boîte à outils, et enregistre aussitôt les listes comme tout autre
+changement. Sur cet ordinateur, la boîte à outils n’envoie rien ailleurs :
+Kleia ne demande rien et n’envoie aucune clé. Quand son adresse est un
+autre ordinateur, elle est marquée **Quitte cet ordinateur** et Kleia
+demande d’abord votre accord, comme pour tout module distant, sauf si vous
+l’avez marquée comme vôtre avec `toolkit.trusted: true` :
+
+```yaml
+toolkit:
+  url: http://192.168.1.20:8765
+  trusted: true
+```
+
+Quand la boîte à outils ne répond pas, un document qu’elle devrait lire est
+refusé avec un message indiquant que le serveur n’a pas répondu : Kleia ne
+l’envoie jamais à un autre module à sa place.
 
 ## Rétablir les valeurs par défaut
 

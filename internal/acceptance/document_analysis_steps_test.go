@@ -76,6 +76,7 @@ type docWorld struct {
 	embedded bool          // the default table over the embedded extractor
 	ocr      *mistralWorld // Mistral OCR, the module "mistral_ocr" (E38-7)
 	docling  *doclingWorld // the module "docling" on a fake docling-serve (E38-8)
+	toolkit  *toolkitWorld // the module "kleia_toolkit" on a fake toolkit (E38-5)
 
 	text ports.ExtractedText
 	err  error
@@ -104,6 +105,9 @@ func (w *docWorld) router(ctx context.Context) (ports.TextExtractor, error) {
 	if w.docling != nil {
 		return w.doclingDocumentRouter()
 	}
+	if w.toolkit != nil {
+		return w.toolkitDocumentRouter()
+	}
 	modules := make([]sceneModule, 0, len(w.order))
 	for _, id := range w.order {
 		if w.ocr != nil && id == mistralOCRModuleID {
@@ -125,8 +129,8 @@ func (w *docWorld) ask(ctx context.Context, data []byte, mediaType string) error
 		w.err, w.read = fmt.Errorf("building the router: %w", err), true
 		return nil
 	}
-	if err != nil && w.docling != nil {
-		w.err, w.read = err, true // the module "docling" not built is the read's failure
+	if err != nil && (w.docling != nil || w.toolkit != nil) {
+		w.err, w.read = err, true // the module "docling" or "kleia_toolkit" not built is the read's failure
 		return nil
 	}
 	if err != nil {
@@ -170,6 +174,7 @@ func initDocumentAnalysis(sc *godog.ScenarioContext) {
 	})
 
 	doclingSteps(sc, func() *docWorld { return w })
+	toolkitDocumentSteps(sc, func() *docWorld { return w })
 
 	step(sc, `^the user's routing table sends (pdf|image|office|other) documents to "([^"]+)"(?: then "([^"]+)")?$`, func(kind, a, b string) {
 		for _, id := range []string{a, b} {

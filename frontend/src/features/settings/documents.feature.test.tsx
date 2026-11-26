@@ -168,7 +168,8 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
       And('the module "hosted" of the type "Other" shows "Needs an account"', () => {
         expect(within(moduleItem('Other', 'hosted')).getByText('Needs an account')).toBeVisible()
       })
-      And('the section offers no "Use the Kleia toolkit"', () => {
+      And('the section offers no "Use the Kleia toolkit", no module "kleia_toolkit" being registered', () => {
+        expect(backend.state.modules.some((m) => m.id === 'kleia_toolkit')).toBe(false)
         expect(screen.queryByRole('button', { name: 'Use the Kleia toolkit' })).toBeNull()
       })
     },

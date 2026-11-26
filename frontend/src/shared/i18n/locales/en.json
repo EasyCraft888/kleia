@@ -544,7 +544,8 @@
       "other": "Other"
     },
     "modules": {
-      "embedded": "Built-in reader"
+      "embedded": "Built-in reader",
+      "kleia_toolkit": "Kleia toolkit"
     }
   },
   "tool": {
@@ -1028,6 +1029,7 @@
       "giveConsent": "Give consent",
       "giveConsentLabel": "Give consent to {{module}}",
       "reset": "Reset to defaults",
+      "useToolkit": "Use the Kleia toolkit",
       "state": {
         "ready": "Ready",
         "not_configured": "Not configured",
@@ -1036,9 +1038,11 @@
       "consent": {
         "title": "Documents leave this computer",
         "description": "The documents of type “{{type}}” you attach will be sent to {{module}}, outside this computer, so that it reads their text. You are asked once for this module.",
+        "descriptionAll": "Every document you attach will be sent to {{module}}, outside this computer, so that it reads its text. You are asked once for this module.",
         "cancel": "Cancel",
         "give": "Give consent",
-        "confirm": "Add the module"
+        "confirm": "Add the module",
+        "useToolkit": "Use the toolkit"
       }
     },
     "knowledge": {

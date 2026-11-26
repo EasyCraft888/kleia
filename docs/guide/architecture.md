@@ -819,6 +819,21 @@ endpoint (E38-9). Whether a document sent to an endpoint leaves the machine
 (ADR 0057's consent) is `ports.LeavesMachine(url, trusted)`: false for a
 loopback host (`localhost`, `127.0.0.0/8`, `::1`) or a trusted endpoint.
 
+The module `kleia_toolkit` (E38-5, [ADR 0065](../adr/0065-self-hosted-toolkit.md))
+is the same docling module registered a second time:
+`docling.Toolkit(ports.ToolkitSettings, Options)` sets `Options.ID` (the id
+of the module and of its failures, `docling` when empty) to
+`ports.KleiaToolkit`, posts to `<toolkit BaseURL()>/v1/convert/file` with no
+key, and is `Remote` exactly when `ToolkitSettings.LeavesMachine()` (off
+loopback and not trusted). Its endpoint is fixed at build:
+`cmd/assistant` builds the module again from `Settings.Toolkit` on every
+change of the settings, with the router, and swaps the router and the
+module registry together (the toolkit always `ready`), so the address a
+document is posted to is always the one its remote flag, the router's
+consent gate and the Documents section were judged on. A remote toolkit
+uses the per-module consent of `documents.consented`; an unreachable one is
+`settings.provider_unreachable {id: kleia_toolkit}`, never another module.
+
 The vision module is `internal/adapters/docvision` (E38-6, ADR 0057),
 `docvision.Module(Options{Config, Settings, LLM, Classify, Ledger, Price,
 Now, Timeout})`, id `vision`: it reads a document by asking the provider and

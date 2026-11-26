@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"slices"
 	"sync/atomic"
 
 	"github.com/easycraft/kleia/internal/adapters/docling"
@@ -37,29 +38,51 @@ func documentModules(settings func() ports.Settings, secrets ports.Secrets, ledg
 	})}
 }
 
+// documentToolkit is the module "kleia_toolkit" (E38-5, ADR 0065) of a
+// toolkit endpoint: the docling module on the toolkit's URL, no key,
+// remote only when the documents leave the machine.
+func documentToolkit(t ports.ToolkitSettings) docrouter.Module {
+	return docling.Toolkit(t, docling.Options{})
+}
+
 // documentAnalysis is the router of document analysis (E38-4) every reader
 // of documents asks, rebuilt from the routing table of the settings at
 // start and on every change (E38-9), over the modules registered at build
-// time.
+// time and the toolkit's module, built from the settings' toolkit endpoint
+// on every change (E38-5).
 type documentAnalysis struct {
 	modules  []docrouter.Module
 	registry []wails.DocumentModule
-	router   atomic.Pointer[docrouter.Router]
+	// toolkit builds the module "kleia_toolkit" of an endpoint; nil: none.
+	toolkit func(ports.ToolkitSettings) docrouter.Module
+	state   atomic.Pointer[documentState]
+}
+
+// documentState is the router of the settings last applied and the module
+// registry it was built over: swapped together, the section and the
+// router never disagree on a module's remote flag.
+type documentState struct {
+	router   *docrouter.Router
+	registry []wails.DocumentModule
 }
 
 var _ ports.TextExtractor = (*documentAnalysis)(nil)
 
 // newDocumentAnalysis registers the modules — the embedded reader, ready,
-// and the extra modules (vision, Mistral OCR, docling) — and builds the
-// router of the settings s.
+// the extra modules (vision, Mistral OCR, docling) and the toolkit's
+// module when toolkit is not nil — and builds the router of the settings
+// s.
 //
 // The extras are registered remote whatever their address: until each has
 // its own configuration (which would let ports.LeavesMachine tell a local
 // address from a remote one), the router runs them only once the user
 // consented (docrouter.Module.Remote, ADR 0057). With an empty
-// configuration they are shown not configured.
-func newDocumentAnalysis(s ports.Settings, embedded ports.TextExtractor, extra ...docrouter.Module) (*documentAnalysis, error) {
-	d := &documentAnalysis{modules: []docrouter.Module{docrouter.Embedded(embedded)}}
+// configuration they are shown not configured. The toolkit's module has
+// its endpoint (Settings.Toolkit, ADR 0065): it is built again from the
+// settings on every change, remote only off loopback and not trusted, and
+// always ready (an empty URL is the default one).
+func newDocumentAnalysis(s ports.Settings, embedded ports.TextExtractor, toolkit func(ports.ToolkitSettings) docrouter.Module, extra ...docrouter.Module) (*documentAnalysis, error) {
+	d := &documentAnalysis{modules: []docrouter.Module{docrouter.Embedded(embedded)}, toolkit: toolkit}
 	d.registry = []wails.DocumentModule{{ID: docrouter.EmbeddedModule, State: wails.DocumentModuleReady}}
 	for _, m := range extra {
 		m.Remote = true
@@ -74,20 +97,30 @@ func newDocumentAnalysis(s ports.Settings, embedded ports.TextExtractor, extra .
 	return d, nil
 }
 
-// apply rebuilds the router from the table of s. An id of the table that
-// is no registered module is dropped from its type (docrouter.FromSettings)
-// and named in one warning; only modules registered wrong fail.
+// apply rebuilds the router from the table of s, over the toolkit's module
+// of s.Toolkit. An id of the table that is no registered module is dropped
+// from its type (docrouter.FromSettings) and named in one warning; only
+// modules registered wrong fail.
 func (d *documentAnalysis) apply(s ports.Settings) error {
-	r, dropped, err := docrouter.FromSettings(s.Documents, d.modules...)
+	modules, registry := d.modules, d.registry
+	if d.toolkit != nil {
+		m := d.toolkit(s.Toolkit)
+		modules = append(slices.Clone(modules), m)
+		registry = append(slices.Clone(registry), wails.DocumentModule{ID: m.ID, Remote: m.Remote, State: wails.DocumentModuleReady})
+	}
+	r, dropped, err := docrouter.FromSettings(s.Documents, modules...)
 	if err != nil {
 		return fmt.Errorf("document analysis: %w", err)
 	}
 	if len(dropped) > 0 {
 		slog.Warn("document analysis: the routing table names unknown modules, left out", "modules", dropped)
 	}
-	d.router.Store(r)
+	d.state.Store(&documentState{router: r, registry: registry})
 	return nil
 }
+
+// modulesNow is the module registry of the settings last applied.
+func (d *documentAnalysis) modulesNow() []wails.DocumentModule { return d.state.Load().registry }
 
 // settingsSaved is apply for the services that save the settings.
 func (d *documentAnalysis) settingsSaved(s ports.Settings) {
@@ -98,14 +131,14 @@ func (d *documentAnalysis) settingsSaved(s ports.Settings) {
 
 // Extract reads the document through the current router.
 func (d *documentAnalysis) Extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
-	return d.router.Load().Extract(ctx, data, mediaType) //nolint:wrapcheck // the router's coded error, as is
+	return d.state.Load().router.Extract(ctx, data, mediaType) //nolint:wrapcheck // the router's coded error, as is
 }
 
 // service is the Documents section of the settings, on the module registry.
 func (d *documentAnalysis) service(store wails.SettingsStore) *wails.DocumentsService {
 	return wails.NewDocumentsService(wails.DocumentsDeps{
 		Store:   store,
-		Modules: func() []wails.DocumentModule { return d.registry },
+		Modules: d.modulesNow,
 		Applied: d.settingsSaved,
 	})
 }
