@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/pandoc"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -290,5 +291,47 @@ func TestRecordedAnswerOfARealServer(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got.Chapters, want) {
 		t.Fatalf("chapters %+v, want %+v", got.Chapters, want)
+	}
+}
+
+// An answer over the bound, or a conversion over its timeout, is the
+// book's: too large, skipped like any other, never the toolkit's failure.
+func TestBookTooBigToConvertIsTooLarge(t *testing.T) {
+	cases := map[string]struct {
+		handle  http.HandlerFunc
+		timeout time.Duration
+	}{
+		"answer over the bound": {handle: func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			chunk := bytes.Repeat([]byte(" "), 1<<20)
+			for range 65 {
+				if _, err := w.Write(chunk); err != nil {
+					return
+				}
+			}
+		}},
+		"conversion over its timeout": {timeout: 50 * time.Millisecond, handle: func(_ http.ResponseWriter, r *http.Request) {
+			<-r.Context().Done()
+		}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := newServer(t, tc.handle)
+			_, err := pandoc.New(pandoc.Options{ID: "kleia_toolkit", Timeout: tc.timeout}).Extract(context.Background(), s.srv.URL, book(t, nil))
+			if c, ok := errcode.As(err); !ok || c.Code != errcode.DocumentAnalysisTooLarge {
+				t.Fatalf("err %v, want %s", err, errcode.DocumentAnalysisTooLarge)
+			}
+		})
+	}
+}
+
+// A cancelled caller is not the book's fault.
+func TestCancelledCallerIsNotTooLarge(t *testing.T) {
+	s := newServer(t, func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	_, err := pandoc.New(pandoc.Options{ID: "kleia_toolkit"}).Extract(ctx, s.srv.URL, book(t, nil))
+	if c, ok := errcode.As(err); ok && c.Code == errcode.DocumentAnalysisTooLarge {
+		t.Fatalf("err %v: a cancelled caller is not a book too large", err)
 	}
 }

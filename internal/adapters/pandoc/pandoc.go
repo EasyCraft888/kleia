@@ -133,16 +133,20 @@ func (c *Converter) convert(ctx context.Context, endpoint string, data []byte) (
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return ports.ExtractedText{}, 0, c.unreachable(fmt.Errorf("pandoc: %w", err))
+		return ports.ExtractedText{}, 0, c.failed(ctx, callCtx, fmt.Errorf("pandoc: %w", err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxFailure))
 		return ports.ExtractedText{}, resp.StatusCode, c.statusError(resp.StatusCode)
 	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer+1))
 	if err != nil {
-		return ports.ExtractedText{}, resp.StatusCode, c.unreachable(fmt.Errorf("pandoc: answer: %w", err))
+		return ports.ExtractedText{}, resp.StatusCode, c.failed(ctx, callCtx, fmt.Errorf("pandoc: answer: %w", err))
+	}
+	if len(raw) > maxAnswer {
+		// The book's own size: skipped, never cut and read in part.
+		return ports.ExtractedText{}, resp.StatusCode, c.tooLarge(fmt.Errorf("pandoc: answer over %d bytes: %w", maxAnswer, ports.ErrDocumentUnreadable))
 	}
 	text, err := c.read(raw)
 	return text, resp.StatusCode, err
@@ -215,6 +219,16 @@ func (c *Converter) statusError(status int) error {
 func (c *Converter) tooLarge(cause error) error {
 	return errcode.Wrap(errcode.DocumentAnalysisTooLarge, cause,
 		"limit", strconv.FormatInt((c.maxBytes+mib-1)/mib, 10), "unit", "mib")
+}
+
+// failed is the failure of a call: a conversion that outlasted its own
+// timeout, the caller's context still alive, is the book's (too large to
+// convert in time); anything else is the toolkit's.
+func (c *Converter) failed(ctx, callCtx context.Context, cause error) error {
+	if ctx.Err() == nil && errors.Is(callCtx.Err(), context.DeadlineExceeded) {
+		return c.tooLarge(fmt.Errorf("%w: %w", cause, ports.ErrDocumentUnreadable))
+	}
+	return c.unreachable(cause)
 }
 
 func (c *Converter) unreachable(cause error) error {
