@@ -188,6 +188,31 @@ const (
 	KnowledgeEmbedderRateLimited Code = "knowledge.embedder_rate_limited"
 	// KnowledgeInvalidSource: the source {path} is not an absolute path.
 	KnowledgeInvalidSource Code = "knowledge.invalid_source"
+	// KnowledgeInvalidScope: a scope's id {id} is empty or used twice.
+	KnowledgeInvalidScope Code = "knowledge.invalid_scope"
+	// KnowledgeInvalidScopeName: the scope {id} has no name.
+	KnowledgeInvalidScopeName Code = "knowledge.invalid_scope_name"
+	// KnowledgeDefaultScopeMissing: the default scope {id} is not among the
+	// scopes.
+	KnowledgeDefaultScopeMissing Code = "knowledge.default_scope_missing"
+	// KnowledgeDefaultScopeLocked: the default scope cannot be deleted.
+	KnowledgeDefaultScopeLocked Code = "knowledge.default_scope_locked"
+	// KnowledgeScopeNotFound: there is no scope {id}.
+	KnowledgeScopeNotFound Code = "knowledge.scope_not_found"
+	// KnowledgeUnknownKind: a source of the kind {kind}, which ADR 0064
+	// does not know.
+	KnowledgeUnknownKind Code = "knowledge.unknown_kind"
+	// KnowledgeInvalidSourceRef: a source of the kind {kind} with the
+	// reference {ref}: missing where the kind needs one, or given where it
+	// takes none.
+	KnowledgeInvalidSourceRef Code = "knowledge.invalid_source_ref"
+	// KnowledgeInvalidRule: a source of the kind {kind} does not accept
+	// rules on {dimension} there (include or exclude).
+	KnowledgeInvalidRule Code = "knowledge.invalid_rule"
+	// KnowledgeInvalidRuleValue: the value {value} of a rule on
+	// {dimension} is empty or malformed (a path outside the source, a date
+	// that is not YYYY-MM-DD).
+	KnowledgeInvalidRuleValue Code = "knowledge.invalid_rule_value"
 	// KnowledgeInvalidEmbedder: a provider's embedder needs a model and its
 	// dimensions; the errors are per field.
 	KnowledgeInvalidEmbedder Code = "knowledge.invalid_embedder"
@@ -572,6 +597,9 @@ func Catalogue() []Code {
 		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing,
 		KnowledgeRuntimeMissing, KnowledgeModelDownloadFailed, KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
+		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,
+		KnowledgeScopeNotFound, KnowledgeUnknownKind, KnowledgeInvalidSourceRef, KnowledgeInvalidRule,
+		KnowledgeInvalidRuleValue,
 		KnowledgeEmbedderDimensionsMismatch, KnowledgeEmbedderNoVector,
 		KnowledgeStoreUnreachable, KnowledgeStoreUnauthorized, KnowledgeStoreRejected, KnowledgeStoreForeignCollection,
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,

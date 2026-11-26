@@ -244,8 +244,11 @@ func TestKnowledgeInputsChangeOnlyWithTheirSettings(t *testing.T) {
 	base := ports.Settings{
 		Providers: []ports.ProviderConfig{{ID: "ollama", BaseURL: "http://127.0.0.1:11434"}, {ID: "openai"}},
 		Knowledge: ports.KnowledgeSettings{
-			Sources:  []string{"/Users/me/notes"},
-			Embedder: ports.KnowledgeEmbedder{CapabilityChoice: ports.CapabilityChoice{Provider: "ollama", Model: "nomic"}, Dimensions: 768},
+			Scopes: []ports.KnowledgeScope{{ID: "default", Name: "Default", Sources: []ports.KnowledgeScopeSource{
+				{Kind: ports.KnowledgeFile, Ref: "/Users/me/notes"},
+			}}},
+			DefaultScope: "default",
+			Embedder:     ports.KnowledgeEmbedder{CapabilityChoice: ports.CapabilityChoice{Provider: "ollama", Model: "nomic"}, Dimensions: 768},
 		},
 	}
 	k.remember(base.Clone())
@@ -257,8 +260,21 @@ func TestKnowledgeInputsChangeOnlyWithTheirSettings(t *testing.T) {
 		t.Error("a permission or another provider changed: want no new pass")
 	}
 
-	source := unrelated.Clone()
-	source.Knowledge.Sources = nil
+	renamed := unrelated.Clone()
+	renamed.Knowledge.Scopes[0].Name = "Mine"
+	renamed.Knowledge.Scopes = append(renamed.Knowledge.Scopes, ports.KnowledgeScope{ID: "empty", Name: "Empty"})
+	if k.remember(renamed) {
+		t.Error("a scope renamed, an empty scope added: the same files, want no new pass")
+	}
+
+	excluded := renamed.Clone()
+	excluded.Knowledge.Scopes[0].Sources[0].Exclude = []ports.KnowledgeRule{{Dimension: ports.RulePath, Value: "/Users/me/notes/private"}}
+	if !k.remember(excluded) {
+		t.Error("a folder excluded: want a new pass")
+	}
+
+	source := excluded.Clone()
+	source.Knowledge.Scopes[0].Sources = nil
 	if !k.remember(source) {
 		t.Error("a source removed: want a new pass")
 	}
@@ -286,7 +302,7 @@ func TestKnowledgeInputsChangeOnlyWithTheirSettings(t *testing.T) {
 	}
 
 	empty := keyed.Clone()
-	empty.Knowledge.Sources = []string{}
+	empty.Knowledge.Scopes[0].Sources = []ports.KnowledgeScopeSource{}
 	k.remember(empty)
 	if k.remember(keyed.Clone()) {
 		t.Error("no source, nil or empty: want no new pass")

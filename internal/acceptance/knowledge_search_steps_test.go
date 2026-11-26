@@ -16,6 +16,7 @@ import (
 	"github.com/easycraft/kleia/internal/command/commandtest"
 	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/policy"
+	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
@@ -43,6 +44,9 @@ type knowledgeSearchWorld struct {
 	result   command.Result
 	err      error
 	built    bool
+	// scope is the active scope (E23-4); nil is the default scope holding
+	// /Users/me/Notes, the folder of the E16-7 files.
+	scope *ports.KnowledgeScope
 }
 
 var ksw *knowledgeSearchWorld
@@ -62,6 +66,12 @@ func (w *knowledgeSearchWorld) build() error {
 	}
 	cmd, err := core.Wrap(knowledge.NewSearch(knowledge.SearchDeps{
 		Index: w.index, Embedder: func() (ports.Embedder, error) { return w.embedder, nil },
+		Scope: func() ports.KnowledgeScope {
+			if w.scope != nil {
+				return *w.scope
+			}
+			return scope.Default([]string{"/Users/me/Notes"})
+		},
 	}))
 	if err != nil {
 		return fmt.Errorf("wrap: %w", err)
@@ -74,6 +84,7 @@ func (w *knowledgeSearchWorld) build() error {
 }
 
 func initKnowledgeSearch(sc *godog.ScenarioContext) {
+	initScopedSearch(sc)
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		ksw = nil
 		return ctx, nil

@@ -1,0 +1,248 @@
+import { File, Folder, FolderMinus, FolderX, Pencil, Plus, Trash2, Undo2 } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from '@/shared/i18n'
+import { Badge } from '@/shared/ui/badge'
+import { Button } from '@/shared/ui/button'
+import { Input } from '@/shared/ui/input'
+import {
+  addScopeSources,
+  chooseSources,
+  createScope,
+  deleteScope,
+  excludePaths,
+  includePath,
+  removeScopeSource,
+  renameScope,
+  type KnowledgeScopeView,
+  type KnowledgeSourceView,
+  type KnowledgeView,
+} from '../api/knowledge'
+
+type Run = (action: () => Promise<unknown>) => Promise<boolean>
+
+/** A file or folder of a scope, its state and what it leaves out. */
+function Source({ scope, source, run }: { scope: KnowledgeScopeView; source: KnowledgeSourceView; run: Run }) {
+  const { t } = useTranslation()
+  const Icon = source.kind === 'folder' ? Folder : source.kind === 'file' ? File : FolderX
+  const excluded = source.excluded ?? []
+  return (
+    <li className="flex flex-col gap-1 rounded-md border bg-card px-3 py-1.5">
+      <div className="flex items-center gap-2">
+        <Icon aria-hidden className="size-4 text-muted-foreground" />
+        <code className="flex-1 truncate font-mono text-[12px]">{source.path}</code>
+        <span className="text-[12px] text-muted-foreground">
+          {source.kind === 'missing'
+            ? t('settings.knowledge.missing')
+            : t('settings.knowledge.indexed', {
+                files: t('settings.knowledge.files', { count: source.files }),
+                passages: t('settings.knowledge.passages', { count: source.chunks }),
+              })}
+        </span>
+        {source.kind === 'folder' && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('settings.knowledge.scopes.exclude', { path: source.path })}
+            onClick={() => {
+              void run(async () => {
+                const picked = await chooseSources()
+                if (picked.length > 0) {
+                  await excludePaths(scope.id, source.path, picked)
+                }
+              })
+            }}
+          >
+            <FolderMinus aria-hidden className="size-3.5" />
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('settings.knowledge.remove', { path: source.path })}
+          onClick={() => {
+            void run(() => removeScopeSource(scope.id, source.path))
+          }}
+        >
+          <Trash2 aria-hidden className="size-3.5" />
+        </Button>
+      </div>
+      {excluded.length > 0 && (
+        <ul className="ml-6 flex flex-col gap-0.5">
+          {excluded.map((path) => (
+            <li key={path} className="flex items-center gap-2 text-[12px] text-muted-foreground">
+              <span className="flex-1 truncate">{t('settings.knowledge.scopes.excluded', { path })}</span>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t('settings.knowledge.scopes.include', { path })}
+                onClick={() => {
+                  void run(() => includePath(scope.id, source.path, path))
+                }}
+              >
+                <Undo2 aria-hidden className="size-3.5" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+/** The name of a scope, renamed in place. */
+function ScopeName({ scope, run }: { scope: KnowledgeScopeView; run: Run }) {
+  const { t } = useTranslation()
+  const [draft, setDraft] = useState<string | undefined>(undefined)
+  if (draft === undefined) {
+    return (
+      <div className="flex items-center gap-2">
+        <h4 id={`scope-${scope.id}`} className="font-medium">
+          {scope.name}
+        </h4>
+        {scope.default && <Badge variant="outline">{t('settings.knowledge.scopes.default')}</Badge>}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('settings.knowledge.scopes.rename', { name: scope.name })}
+          onClick={() => {
+            setDraft(scope.name)
+          }}
+        >
+          <Pencil aria-hidden className="size-3.5" />
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <form
+      className="flex items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void run(() => renameScope(scope.id, draft)).then((ok) => {
+          if (ok) {
+            setDraft(undefined)
+          }
+        })
+      }}
+    >
+      <h4 id={`scope-${scope.id}`} className="sr-only">
+        {scope.name}
+      </h4>
+      <Input
+        aria-label={t('settings.knowledge.scopes.newName', { name: scope.name })}
+        className="h-8 max-w-64"
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value)
+        }}
+      />
+      <Button type="submit" size="sm">
+        {t('settings.knowledge.scopes.save')}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          setDraft(undefined)
+        }}
+      >
+        {t('settings.knowledge.scopes.cancel')}
+      </Button>
+    </form>
+  )
+}
+
+/** A scope: its name, its sources by kind, and its actions. */
+function Scope({ scope, run }: { scope: KnowledgeScopeView; run: Run }) {
+  const { t } = useTranslation()
+  const sources = scope.sources ?? []
+  return (
+    <article aria-labelledby={`scope-${scope.id}`} className="flex flex-col gap-2 rounded-lg border p-3">
+      <div className="flex items-start justify-between gap-2">
+        <ScopeName scope={scope} run={run} />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={scope.default}
+          aria-label={t('settings.knowledge.scopes.delete', { name: scope.name })}
+          onClick={() => {
+            void run(() => deleteScope(scope.id))
+          }}
+        >
+          <Trash2 aria-hidden className="size-3.5" />
+        </Button>
+      </div>
+      {scope.default && (
+        <p className="text-[12px] text-muted-foreground">{t('settings.knowledge.scopes.defaultHint')}</p>
+      )}
+      {/* Kinds whose module is not there yet (emails, notes…) are not offered. */}
+      <h5 className="text-[12px] font-medium text-muted-foreground">{t('settings.knowledge.sources')}</h5>
+      {sources.length === 0 && <p className="text-muted-foreground">{t('settings.knowledge.empty')}</p>}
+      <ul className="flex flex-col gap-1">
+        {sources.map((s) => (
+          <Source key={s.path} scope={scope} source={s} run={run} />
+        ))}
+      </ul>
+      <div>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            void run(async () => {
+              const picked = await chooseSources()
+              if (picked.length > 0) {
+                await addScopeSources(scope.id, picked)
+              }
+            })
+          }}
+        >
+          <Plus aria-hidden className="size-4" />
+          {t('settings.knowledge.add')}
+        </Button>
+      </div>
+    </article>
+  )
+}
+
+/** The named scopes of the semantic search (ADR 0064). */
+export function Scopes({ view, run }: { view: KnowledgeView; run: Run }) {
+  const { t } = useTranslation()
+  const [name, setName] = useState('')
+  const scopes = view.scopes ?? []
+  return (
+    <section aria-labelledby="knowledge-scopes" className="flex flex-col gap-2">
+      <h3 id="knowledge-scopes" className="font-semibold">
+        {t('settings.knowledge.scopes.title')}
+      </h3>
+      <p className="text-[12px] text-muted-foreground">{t('settings.knowledge.scopes.hint')}</p>
+      {scopes.map((s) => (
+        <Scope key={s.id} scope={s} run={run} />
+      ))}
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void run(() => createScope(name)).then((ok) => {
+            if (ok) {
+              setName('')
+            }
+          })
+        }}
+      >
+        <Input
+          aria-label={t('settings.knowledge.scopes.nameLabel')}
+          placeholder={t('settings.knowledge.scopes.namePlaceholder')}
+          className="h-8 max-w-64"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value)
+          }}
+        />
+        <Button type="submit" variant="secondary">
+          <Plus aria-hidden className="size-4" />
+          {t('settings.knowledge.scopes.create')}
+        </Button>
+      </form>
+    </section>
+  )
+}

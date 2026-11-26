@@ -1,4 +1,4 @@
-import { File, Folder, FolderX, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
@@ -14,10 +14,7 @@ import {
 } from '@/shared/ui/dialog'
 import { Input } from '@/shared/ui/input'
 import {
-  addSources,
-  chooseSources,
   IndexerState,
-  removeSource,
   setEmbedder,
   testEmbedder,
   type KnowledgeEmbedderView,
@@ -25,66 +22,10 @@ import {
   type ModelDownload,
 } from '../api/knowledge'
 import { useKnowledge } from '../model/useKnowledge'
+import { Scopes } from './Scopes'
 import { VectorStore } from './VectorStore'
 
 const megabytes = (bytes: number) => Math.round(bytes / 1_000_000)
-
-function Sources({ view, run }: { view: KnowledgeView; run: (a: () => Promise<unknown>) => Promise<boolean> }) {
-  const { t } = useTranslation()
-  const sources = view.sources ?? []
-  return (
-    <section aria-labelledby="knowledge-sources" className="flex flex-col gap-2">
-      <h3 id="knowledge-sources" className="font-semibold">
-        {t('settings.knowledge.sources')}
-      </h3>
-      {sources.length === 0 && <p className="text-muted-foreground">{t('settings.knowledge.empty')}</p>}
-      <ul className="flex flex-col gap-1">
-        {sources.map((s) => {
-          const Icon = s.kind === 'folder' ? Folder : s.kind === 'file' ? File : FolderX
-          return (
-            <li key={s.path} className="flex items-center gap-2 rounded-md border bg-card px-3 py-1.5">
-              <Icon aria-hidden className="size-4 text-muted-foreground" />
-              <code className="flex-1 truncate font-mono text-[12px]">{s.path}</code>
-              <span className="text-[12px] text-muted-foreground">
-                {s.kind === 'missing'
-                  ? t('settings.knowledge.missing')
-                  : t('settings.knowledge.indexed', {
-                      files: t('settings.knowledge.files', { count: s.files }),
-                      passages: t('settings.knowledge.passages', { count: s.chunks }),
-                    })}
-              </span>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t('settings.knowledge.remove', { path: s.path })}
-                onClick={() => {
-                  void run(() => removeSource(s.path))
-                }}
-              >
-                <Trash2 aria-hidden className="size-3.5" />
-              </Button>
-            </li>
-          )
-        })}
-      </ul>
-      <div>
-        <Button
-          onClick={() => {
-            void run(async () => {
-              const picked = await chooseSources()
-              if (picked.length > 0) {
-                await addSources(picked)
-              }
-            })
-          }}
-        >
-          <Plus aria-hidden className="size-4" />
-          {t('settings.knowledge.add')}
-        </Button>
-      </div>
-    </section>
-  )
-}
 
 function Status({ view, download }: { view: KnowledgeView; download: ModelDownload | undefined }) {
   const { t } = useTranslation()
@@ -343,7 +284,7 @@ export function KnowledgeSection() {
       )}
       {view !== undefined && (
         <>
-          <Sources view={view} run={run} />
+          <Scopes view={view} run={run} />
           <Status view={view} download={download} />
           <Embedder key={`${view.embedder.provider}/${view.embedder.model}`} view={view} run={run} />
           <VectorStore

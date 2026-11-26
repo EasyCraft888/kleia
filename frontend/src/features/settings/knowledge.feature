@@ -160,3 +160,67 @@ Feature: Semantic search in the settings
     When I open the section "Semantic search"
     Then the vector store offers "On this computer (default)" and "Qdrant", "Qdrant" chosen
     And the vector store shows "The knowledge server is not answering. Check its address and try again."
+
+  # E23-5: the sources live in named scopes (ADR 0064). The default scope
+  # is the one the assistant searches; it cannot be deleted. Only files and
+  # folders are offered: the other kinds come with their modules.
+
+  @E23-5
+  Scenario: the scopes are listed by name, the default one marked
+    Given the scope "Work" holds the folder "/Users/me/Projects"
+    When I open the section "Semantic search"
+    Then the scope "Default" is marked as the default one
+    And the scope "Work" lists the source "/Users/me/Projects"
+    And only files and folders are offered as sources
+
+  @E23-5
+  Scenario: create a scope
+    When I open the section "Semantic search"
+    And I create the scope "Family"
+    Then the scope "Family" is created
+
+  @E23-5
+  Scenario: rename a scope
+    Given the scope "Work" holds the folder "/Users/me/Projects"
+    When I open the section "Semantic search"
+    And I rename the scope "Work" to "Office"
+    Then the scope "Work" is renamed "Office"
+
+  @E23-5
+  Scenario: delete a scope
+    Given the scope "Work" holds the folder "/Users/me/Projects"
+    When I open the section "Semantic search"
+    And I click "Delete Work"
+    Then the scope "Work" is deleted
+
+  @E23-5
+  Scenario: the default scope cannot be deleted
+    When I open the section "Semantic search"
+    Then the button "Delete Default" is disabled
+    And the section shows "The assistant searches this scope. It cannot be deleted."
+
+  @E23-5
+  Scenario: a scope the backend refuses shows the message of its code
+    When I open the section "Semantic search"
+    And I create the scope " "
+    Then the section shows "Give the scope a name."
+
+  @E23-5
+  Scenario: add files to another scope than the default one
+    Given the scope "Work" holds the folder "/Users/me/Projects"
+    And the picker returns "/Users/me/todo.txt"
+    When I open the section "Semantic search"
+    And I click "Add files or folders" in the scope "Work"
+    Then "/Users/me/todo.txt" is added to the scope "Work"
+
+  @E23-5
+  Scenario: exclude a folder from a source, and include it again
+    Given the picker returns "/Users/me/Notes/private"
+    When I open the section "Semantic search"
+    And I click "Exclude a folder from /Users/me/Notes"
+    Then "/Users/me/Notes/private" is excluded from "/Users/me/Notes" in the default scope
+    Given the source "/Users/me/Notes" excludes "/Users/me/Archive/2019"
+    When I open the section "Semantic search" again
+    Then the section shows "Except /Users/me/Archive/2019"
+    When I click "Include /Users/me/Archive/2019 again"
+    Then "/Users/me/Archive/2019" is included again in "/Users/me/Notes" of the default scope

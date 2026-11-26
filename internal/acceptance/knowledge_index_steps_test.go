@@ -128,7 +128,7 @@ func initKnowledgeIndexOn(sc *godog.ScenarioContext, store knowledgeStore) {
 	step(sc, `^an empty knowledge index for the model "([^"]+)" with (\d+) dimensions$`, func(ctx context.Context, id string, dims int) error {
 		return openKnowledgeWorld(ctx, store, ports.EmbeddingModel{ID: id, Dimensions: dims})
 	})
-	step(sc, `^the file "([^"]+)" is indexed with the chunks:$`, func(ctx context.Context, path string, table *godog.Table) error {
+	step(sc, `^the (file|note) "([^"]+)" is indexed with the chunks:$`, func(ctx context.Context, kind, path string, table *godog.Table) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -139,8 +139,9 @@ func initKnowledgeIndexOn(sc *godog.ScenarioContext, store knowledgeStore) {
 			chunks = append(chunks, ports.KnowledgeChunk{Text: t, Vector: embeddertest.Vector(t, w.model.Dimensions)})
 		}
 		w.begin()
-		return w.index.Upsert(ctx, ports.KnowledgeSource{KnowledgeRef: ref(path), Fingerprint: "fp"}, chunks)
+		return w.index.Upsert(ctx, ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: kind, Ref: path}, Fingerprint: "fp"}, chunks)
 	})
+	initFilteredIndex(sc, world)
 	step(sc, `^a chunk of (\d+) values is indexed for the file "([^"]+)"$`, func(ctx context.Context, n int, path string) error {
 		w, err := world()
 		if err != nil {

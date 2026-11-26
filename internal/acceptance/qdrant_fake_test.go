@@ -35,6 +35,7 @@ import (
 //     …/points/query (a dense or sparse nearest query, or prefetches fused by
 //     RRF);
 //   - filters: must / must_not / should of {key, match: {value | any}},
+//     {key, range: {gte, lte}},
 //     has_id and nested filters;
 //   - point ids: unsigned integers or UUIDs, as Qdrant requires.
 //
@@ -766,6 +767,10 @@ func (p *qdrantPoint) condition(raw json.RawMessage) (bool, error) {
 			Value any   `json:"value"`
 			Any   []any `json:"any"`
 		} `json:"match"`
+		Range *struct {
+			GTE *float64 `json:"gte"`
+			LTE *float64 `json:"lte"`
+		} `json:"range"`
 		HasID   []any             `json:"has_id"`
 		Must    []json.RawMessage `json:"must"`
 		MustNot []json.RawMessage `json:"must_not"`
@@ -784,6 +789,21 @@ func (p *qdrantPoint) condition(raw json.RawMessage) (bool, error) {
 			return slices.ContainsFunc(c.Match.Any, func(a any) bool { return qdrantSameValue(a, v) }), nil
 		}
 		return qdrantSameValue(c.Match.Value, v), nil
+	case c.Key != "" && c.Range != nil:
+		var n float64
+		switch v := p.payload[c.Key].(type) {
+		case float64:
+			n = v
+		case json.Number:
+			f, err := v.Float64()
+			if err != nil {
+				return false, nil //nolint:nilerr // a non-numeric value is out of any range
+			}
+			n = f
+		default:
+			return false, nil // a missing value is out of any range
+		}
+		return (c.Range.GTE == nil || n >= *c.Range.GTE) && (c.Range.LTE == nil || n <= *c.Range.LTE), nil
 	case c.HasID != nil:
 		for _, raw := range c.HasID {
 			id, err := qdrantID(raw)

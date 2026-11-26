@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -49,6 +50,88 @@ func newKnowledgeService(t *testing.T, indexed []ports.KnowledgeSource, pick fun
 	}), store, &applied
 }
 
+func TestKnowledgeScopes(t *testing.T) {
+	root := t.TempDir()
+	notes := filepath.Join(root, "Notes")
+	_ = os.MkdirAll(notes, 0o700)
+	indexed := []ports.KnowledgeSource{
+		{KnowledgeRef: ports.KnowledgeRef{Kind: "file", Ref: filepath.Join(notes, "a.md")}, Chunks: 2},
+		{KnowledgeRef: ports.KnowledgeRef{Kind: "file", Ref: filepath.Join(notes, "private", "b.md")}, Chunks: 3},
+	}
+	svc, store, applied := newKnowledgeService(t, indexed, nil)
+	code := func(err error) errcode.Code {
+		c, _ := errcode.As(err)
+		if c == nil {
+			return ""
+		}
+		return c.Code
+	}
+
+	work, err := svc.CreateScope("  Work ")
+	if err != nil || work.Name != "Work" || work.ID == "" || work.Default {
+		t.Fatalf("created %+v, %v", work, err)
+	}
+	if err := svc.AddScopeSources(work.ID, []string{notes}); err != nil {
+		t.Fatal(err)
+	}
+	// An exclusion leaves its files out of the count.
+	if err := svc.ExcludePaths(work.ID, notes, []string{filepath.Join(notes, "private"), filepath.Join(notes, "private")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RenameScope(work.ID, "Office"); err != nil {
+		t.Fatal(err)
+	}
+	v, err := svc.Get(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Scopes) != 2 || !v.Scopes[0].Default || v.Scopes[0].Name != "Default" || v.Scopes[1].Name != "Office" ||
+		len(v.Scopes[1].Sources) != 1 || v.Scopes[1].Sources[0].Files != 1 || v.Scopes[1].Sources[0].Chunks != 2 ||
+		!reflect.DeepEqual(v.Scopes[1].Sources[0].Excluded, []string{filepath.Join(notes, "private")}) {
+		t.Fatalf("view %+v", v)
+	}
+
+	for name, err := range map[string]error{
+		"empty name":        func() error { _, err := svc.CreateScope(" "); return err }(),
+		"rename to nothing": svc.RenameScope(work.ID, ""),
+		"rename unknown":    svc.RenameScope("gone", "X"),
+		"add to unknown":    svc.AddScopeSources("gone", []string{notes}),
+		"relative source":   svc.AddScopeSources(work.ID, []string{"Notes"}),
+		"delete default":    svc.DeleteScope(v.Scopes[0].ID),
+		"delete unknown":    svc.DeleteScope("gone"),
+		"exclude outside":   svc.ExcludePaths(work.ID, notes, []string{filepath.Join(root, "elsewhere")}),
+		"exclude no source": svc.ExcludePaths(work.ID, filepath.Join(root, "gone"), []string{filepath.Join(root, "gone", "x")}),
+	} {
+		want := map[string]errcode.Code{
+			"empty name": errcode.KnowledgeInvalidScopeName, "rename to nothing": errcode.KnowledgeInvalidScopeName,
+			"rename unknown": errcode.KnowledgeScopeNotFound, "add to unknown": errcode.KnowledgeScopeNotFound,
+			"relative source": errcode.KnowledgeInvalidSource, "delete default": errcode.KnowledgeDefaultScopeLocked,
+			"delete unknown": errcode.KnowledgeScopeNotFound, "exclude outside": errcode.KnowledgeInvalidRuleValue,
+			"exclude no source": errcode.KnowledgeInvalidSource,
+		}[name]
+		if code(err) != want {
+			t.Errorf("%s: %v, want %s", name, err, want)
+		}
+	}
+
+	if err := svc.IncludePath(work.ID, notes, filepath.Join(notes, "private")); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Current().Knowledge.Scopes[1].Sources[0].Exclude; len(got) != 0 {
+		t.Fatalf("exclusion kept: %+v", got)
+	}
+	before := *applied
+	if err := svc.RemoveScopeSource(work.ID, notes); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteScope(work.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Current().Knowledge.Scopes; len(got) != 1 || got[0].ID != "default" || *applied != before+2 {
+		t.Fatalf("after delete: %+v, %d passes", got, *applied-before)
+	}
+}
+
 func TestKnowledgeSourcesAddListRemove(t *testing.T) {
 	root := t.TempDir()
 	notes := filepath.Join(root, "Notes")
@@ -63,24 +146,24 @@ func TestKnowledgeSourcesAddListRemove(t *testing.T) {
 		{KnowledgeRef: ports.KnowledgeRef{Kind: "file", Ref: filepath.Join(root, "Notes2", "c.md")}, Chunks: 9},
 	}
 	svc, store, applied := newKnowledgeService(t, indexed, nil)
-	if err := svc.AddSources([]string{notes, plan, gone, notes}); err != nil {
+	if err := svc.AddScopeSources("default", []string{notes, plan, gone, notes}); err != nil {
 		t.Fatal(err)
 	}
-	if *applied != 1 || len(store.Current().Knowledge.Sources) != 3 {
-		t.Fatalf("applied %d, sources %v", *applied, store.Current().Knowledge.Sources)
+	if *applied != 1 || len(store.Current().Knowledge.Scopes[0].Sources) != 3 {
+		t.Fatalf("applied %d, scopes %+v", *applied, store.Current().Knowledge.Scopes)
 	}
 	v, err := svc.Get(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []wails.KnowledgeSourceView{
-		{Path: notes, Kind: "folder", Files: 2, Chunks: 5},
-		{Path: plan, Kind: "file", Files: 1, Chunks: 1},
-		{Path: gone, Kind: "missing"},
+		{Path: notes, Kind: "folder", Files: 2, Chunks: 5, Excluded: []string{}},
+		{Path: plan, Kind: "file", Files: 1, Chunks: 1, Excluded: []string{}},
+		{Path: gone, Kind: "missing", Excluded: []string{}},
 	}
 	for i, w := range want {
-		if v.Sources[i] != w {
-			t.Errorf("source %d: %+v, want %+v", i, v.Sources[i], w)
+		if got := v.Scopes[0].Sources[i]; !reflect.DeepEqual(got, w) {
+			t.Errorf("source %d: %+v, want %+v", i, got, w)
 		}
 	}
 	if len(v.Providers) != 2 || v.Providers[0] != (wails.KnowledgeProviderView{ID: "openai", Remote: true}) || v.Providers[1].Remote {
@@ -89,13 +172,13 @@ func TestKnowledgeSourcesAddListRemove(t *testing.T) {
 	if v.Progress.Files != 3 || !v.Model.Runtime || v.Embedder.Provider != "" {
 		t.Errorf("view %+v", v)
 	}
-	if err := svc.RemoveSource(gone); err != nil {
+	if err := svc.RemoveScopeSource("default", gone); err != nil {
 		t.Fatal(err)
 	}
-	if len(store.Current().Knowledge.Sources) != 2 || *applied != 2 {
-		t.Fatalf("after remove: %v", store.Current().Knowledge.Sources)
+	if len(store.Current().Knowledge.Scopes[0].Sources) != 2 || *applied != 2 {
+		t.Fatalf("after remove: %+v", store.Current().Knowledge.Scopes)
 	}
-	err = svc.AddSources([]string{"relative/path"})
+	err = svc.AddScopeSources("default", []string{"relative/path"})
 	if c, ok := errcode.As(err); !ok || c.Code != errcode.KnowledgeInvalidSource || c.Params["path"] != "relative/path" {
 		t.Fatalf("relative path: %v", err)
 	}
@@ -269,7 +352,7 @@ func TestKnowledgeIndexFailure(t *testing.T) {
 	if _, err := svc.Get(context.Background()); err == nil {
 		t.Fatal("index failure hidden")
 	}
-	if err := svc.RemoveSource("/x"); err != nil {
+	if err := svc.RemoveScopeSource("default", "/x"); err != nil {
 		t.Fatal(err)
 	}
 }

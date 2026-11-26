@@ -13,6 +13,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
+	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
@@ -30,6 +31,8 @@ type knowledgeSettingsWorld struct {
 	e38     *embedderChoiceWorld
 	view    wails.KnowledgeView // what the section showed when opened (E38-3)
 	e38s    *storeChoiceWorld
+	// problems are what reading a configuration file found (E23-3).
+	problems []string
 }
 
 var ksv *knowledgeSettingsWorld
@@ -99,14 +102,14 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		return w.service.AddSources([]string{path(w, folder), path(w, file)})
+		return w.service.AddScopeSources(scope.DefaultID, []string{path(w, folder), path(w, file)})
 	})
 	step(sc, `^the user removes the source "([^"]+)" in the settings$`, func(name string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
-		return w.service.RemoveSource(path(w, name))
+		return w.service.RemoveScopeSource(scope.DefaultID, path(w, name))
 	})
 	step(sc, `^the user (?:chooses|chose) the model "([^"]+)" of "([^"]+)", with (\d+) dimensions$`, func(model, provider string, dims int) error {
 		w, err := world()
@@ -122,7 +125,7 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		}
 		switch choice {
 		case "a relative source path":
-			w.err = w.service.AddSources([]string{"Notes"})
+			w.err = w.service.AddScopeSources(scope.DefaultID, []string{"Notes"})
 		case "a provider model without dimensions":
 			w.err = w.service.SetEmbedder(wails.KnowledgeEmbedderView{Provider: "openai", Model: "text-embedding-3-small"})
 		case "an unknown provider":
@@ -148,8 +151,12 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		if b != "" {
 			want = append(want, path(w, b))
 		}
-		if !slices.Equal(s.Knowledge.Sources, want) {
-			return fmt.Errorf("sources %v, want %v", s.Knowledge.Sources, want)
+		var got []string
+		for _, src := range scope.Active(s.Knowledge).Sources {
+			got = append(got, src.Ref)
+		}
+		if !slices.Equal(got, want) {
+			return fmt.Errorf("sources %v, want %v", got, want)
 		}
 		return nil
 	})

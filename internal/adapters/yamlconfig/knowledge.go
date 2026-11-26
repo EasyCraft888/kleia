@@ -7,17 +7,120 @@ import (
 	"strings"
 	"time"
 
+	"github.com/easycraft/kleia/internal/domain/scope"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// knowledgeFile holds the semantic search settings (E16): the files and
-// folders the user chose to index, the embedder, and the idle delay of the
-// local engine.
+// knowledgeFile holds the semantic search settings (E16): the named scopes
+// of what the user chose to index (ADR 0064), the embedder, and the idle
+// delay of the local engine. Sources is the list of files and folders of
+// the files written before scopes: it is read into the default scope and
+// never written again.
 type knowledgeFile struct {
-	Sources     []string               `yaml:"sources,omitempty"`
-	Embedder    *knowledgeEmbedderFile `yaml:"embedder,omitempty"`
-	Store       *knowledgeStoreFile    `yaml:"store,omitempty"`
-	IdleSeconds int                    `yaml:"idle_seconds,omitempty"`
+	Sources      []string               `yaml:"sources,omitempty"`
+	DefaultScope string                 `yaml:"default_scope,omitempty"`
+	Scopes       []knowledgeScopeFile   `yaml:"scopes,omitempty"`
+	Embedder     *knowledgeEmbedderFile `yaml:"embedder,omitempty"`
+	Store        *knowledgeStoreFile    `yaml:"store,omitempty"`
+	IdleSeconds  int                    `yaml:"idle_seconds,omitempty"`
+}
+
+// knowledgeScopeFile is a named scope and its sources.
+type knowledgeScopeFile struct {
+	ID      string                `yaml:"id"`
+	Name    string                `yaml:"name"`
+	Sources []knowledgeSourceFile `yaml:"sources,omitempty"`
+}
+
+// knowledgeSourceFile is a source of a scope, its include and exclude
+// rules.
+type knowledgeSourceFile struct {
+	Kind    string              `yaml:"kind"`
+	Ref     string              `yaml:"ref,omitempty"`
+	Include []knowledgeRuleFile `yaml:"include,omitempty"`
+	Exclude []knowledgeRuleFile `yaml:"exclude,omitempty"`
+}
+
+type knowledgeRuleFile struct {
+	Dimension string `yaml:"dimension"`
+	Value     string `yaml:"value"`
+}
+
+// scopes reads the scopes of the section. A file written before scopes,
+// with a sources list and no scope, is read as the default scope holding
+// those paths: the same files are indexed, nothing is embedded again. A
+// file with no scope at all has the empty default scope.
+func (k *knowledgeFile) scopes(add func(string, ...any)) ([]ports.KnowledgeScope, string) {
+	if len(k.Scopes) == 0 {
+		var paths []string
+		for i, s := range k.Sources {
+			if strings.TrimSpace(s) == "" || !filepath.IsAbs(s) {
+				add("knowledge.sources[%d]: %s", i, errcode.New(errcode.KnowledgeInvalidSource, "path", s))
+				continue
+			}
+			paths = append(paths, filepath.Clean(s))
+		}
+		return []ports.KnowledgeScope{scope.Default(paths)}, scope.DefaultID
+	}
+	if len(k.Sources) > 0 {
+		add("knowledge.sources: %s", errcode.New(errcode.KnowledgeInvalidSource, "path", strings.Join(k.Sources, ", ")))
+	}
+	out := make([]ports.KnowledgeScope, 0, len(k.Scopes))
+	for _, s := range k.Scopes {
+		sc := ports.KnowledgeScope{ID: s.ID, Name: s.Name}
+		for _, src := range s.Sources {
+			ref := src.Ref
+			if src.Kind == ports.KnowledgeFile && filepath.IsAbs(ref) {
+				ref = filepath.Clean(ref)
+			}
+			sc.Sources = append(sc.Sources, ports.KnowledgeScopeSource{
+				Kind: src.Kind, Ref: ref, Include: rules(src.Include), Exclude: rules(src.Exclude),
+			})
+		}
+		out = append(out, sc)
+	}
+	return out, k.DefaultScope
+}
+
+func rules(in []knowledgeRuleFile) []ports.KnowledgeRule {
+	var out []ports.KnowledgeRule
+	for _, r := range in {
+		out = append(out, ports.KnowledgeRule{Dimension: r.Dimension, Value: r.Value})
+	}
+	return out
+}
+
+func rulesToFile(in []ports.KnowledgeRule) []knowledgeRuleFile {
+	var out []knowledgeRuleFile
+	for _, r := range in {
+		out = append(out, knowledgeRuleFile{Dimension: r.Dimension, Value: r.Value})
+	}
+	return out
+}
+
+// emptyDefault tells whether the scopes are only the empty default scope,
+// which a file with no scope reads as: nothing to write.
+func emptyDefault(k ports.KnowledgeSettings) bool {
+	return k.DefaultScope == scope.DefaultID && len(k.Scopes) == 1 && k.Scopes[0].ID == scope.DefaultID &&
+		k.Scopes[0].Name == scope.DefaultName && len(k.Scopes[0].Sources) == 0
+}
+
+func scopesToFile(k ports.KnowledgeSettings) (string, []knowledgeScopeFile) {
+	if len(k.Scopes) == 0 || emptyDefault(k) {
+		return "", nil
+	}
+	out := make([]knowledgeScopeFile, 0, len(k.Scopes))
+	for _, s := range k.Scopes {
+		f := knowledgeScopeFile{ID: s.ID, Name: s.Name}
+		for _, src := range s.Sources {
+			f.Sources = append(f.Sources, knowledgeSourceFile{
+				Kind: src.Kind, Ref: src.Ref, Include: rulesToFile(src.Include), Exclude: rulesToFile(src.Exclude),
+			})
+		}
+		out = append(out, f)
+	}
+	return k.DefaultScope, out
 }
 
 // knowledgeStoreFile is the vector store (E38-12); absent is the local
@@ -99,17 +202,14 @@ type knowledgeEmbedderFile struct {
 
 // knowledge validates the section; providers are the ids of the settings.
 func (k *knowledgeFile) knowledge(providers map[string]bool, problems []string) (ports.KnowledgeSettings, []string) {
-	var out ports.KnowledgeSettings
+	out := ports.KnowledgeSettings{Scopes: []ports.KnowledgeScope{scope.Default(nil)}, DefaultScope: scope.DefaultID}
 	if k == nil {
 		return out, problems
 	}
 	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
-	for i, s := range k.Sources {
-		if strings.TrimSpace(s) == "" || !filepath.IsAbs(s) {
-			add("knowledge.sources[%d]: an absolute path is required", i)
-			continue
-		}
-		out.Sources = append(out.Sources, filepath.Clean(s))
+	out.Scopes, out.DefaultScope = k.scopes(add)
+	if err := scope.Validate(out); err != nil {
+		add("knowledge.scopes: %s", err)
 	}
 	if e := k.Embedder; e != nil && e.Provider != "" {
 		switch {
@@ -139,10 +239,11 @@ func (k *knowledgeFile) knowledge(providers map[string]bool, problems []string) 
 
 func knowledgeToFile(k ports.KnowledgeSettings) *knowledgeFile {
 	store := storeToFile(k.Store)
-	if len(k.Sources) == 0 && k.Embedder.Local() && store == nil && k.IdleSeconds == 0 {
+	defaultScope, scopes := scopesToFile(k)
+	if scopes == nil && k.Embedder.Local() && store == nil && k.IdleSeconds == 0 {
 		return nil
 	}
-	f := &knowledgeFile{Sources: k.Sources, Store: store, IdleSeconds: k.IdleSeconds}
+	f := &knowledgeFile{DefaultScope: defaultScope, Scopes: scopes, Store: store, IdleSeconds: k.IdleSeconds}
 	if !k.Embedder.Local() {
 		f.Embedder = &knowledgeEmbedderFile{Provider: k.Embedder.Provider, Model: k.Embedder.Model, Dimensions: k.Embedder.Dimensions}
 		if !k.Embedder.ConsentedAt.IsZero() {

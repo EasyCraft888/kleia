@@ -27,6 +27,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/domain/policy"
+	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -102,6 +103,7 @@ func Defaults() ports.Settings {
 		Attachments:   attachment.DefaultLimits(),
 		Transcription: ports.TranscriptionSettings{ModelSize: ports.DefaultTranscriptionModelSize},
 		SubAgents:     ports.SubAgentSettings{MaxParallel: ports.DefaultSubAgentsParallel},
+		Knowledge:     ports.KnowledgeSettings{Scopes: []ports.KnowledgeScope{scope.Default(nil)}, DefaultScope: scope.DefaultID},
 	}
 }
 

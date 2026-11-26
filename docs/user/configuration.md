@@ -519,12 +519,26 @@ takes is sent as it is, a video included, and one over `max_upload_mib`
 ## Semantic search
 
 The `knowledge` section lists what Kleia indexes for the search by meaning,
-and which engine computes the embeddings. Nothing is indexed until you add a
-source.
+in named **scopes**, and which engine computes the embeddings. Nothing is
+indexed until you add a source.
 
 ```yaml
 knowledge:
-  sources: [/Users/me/Notes, /Users/me/plan.md]  # absolute paths, files or folders
+  default_scope: default  # the scope the assistant searches; it cannot be deleted
+  scopes:
+    - id: default  # written by Kleia, never changes
+      name: Default  # yours
+      sources:
+        - kind: file
+          ref: /Users/me/Notes  # an absolute path, file or folder
+          exclude:
+            - {dimension: path, value: /Users/me/Notes/private}  # a file or folder inside it
+        - kind: file
+          ref: /Users/me/plan.md
+    - id: 3f9a1c2b7d4e
+      name: Work
+      sources:
+        - {kind: file, ref: /Users/me/Projects}
   # No embedder: the local engine, on this computer (the default).
   embedder:
     provider: openai
@@ -542,6 +556,13 @@ knowledge:
     consented_at: 2026-11-26T09:00:00Z  # written by Kleia: when you accepted to send your files to that server
   idle_seconds: 60  # the local engine stops after this delay without request
 ```
+
+What is indexed is the union of the sources of every scope, each file
+once; a scope only limits what a search finds. A file excluded from one
+scope and kept by another is indexed. A file written before scopes, with a
+`sources: [...]` list, is read as the scope "Default" holding those paths,
+with nothing indexed again; Kleia writes it back as scopes on the next
+change.
 
 Only text and Markdown files are indexed (`.md`, `.markdown`, `.txt`,
 `.text`, up to 2 MB); hidden folders and Kleia's own folders are skipped. A

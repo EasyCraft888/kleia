@@ -19,7 +19,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0011](0011-structured-tool-results.md) | Structured tool results for views | Accepted |
 | [0012](0012-handler-raises-untrusted-mark.md) | A handler can raise the untrusted mark, never lower it | Accepted (supplements 0005) |
 | [0013](0013-mcp-client.md) | MCP client: the official Go SDK, and MCP tools are never trusted | Accepted (supplements 0004) |
-| [0014](0014-local-semantic-search.md) | Local semantic search: sqlite-vec, an Embedder port and an embedded llama-server | Accepted (superseded in part by 0057; amended in part by 0058) |
+| [0014](0014-local-semantic-search.md) | Local semantic search: sqlite-vec, an Embedder port and an embedded llama-server | Accepted (superseded in part by 0057; amended in part by 0058, 0064) |
 | [0017](0017-skills.md) | Skills: Agent Skills folders, instructions only | Accepted |
 | [0018](0018-imap-library.md) | go-imap v2 for the IMAP adapter | Accepted (amended by 0024) |
 | [0019](0019-module-accounts.md) | Module accounts | Accepted |
@@ -59,11 +59,12 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0053](0053-allowlisted-cli-runner.md) | Allowlisted CLI runner and profile format | Accepted (supplements 0003, 0005) |
 | [0054](0054-bash-tool-sandbox.md) | Bash tool: sandboxing per OS | Accepted (amends 0025 in part) |
 | [0057](0057-provider-choice-per-capability.md) | Provider choice per capability | Accepted (supersedes in part 0014, 0037, 0039) |
-| [0058](0058-qdrant-knowledge-index.md) | Qdrant as an optional remote knowledge index | Accepted (amends 0014 in part) |
+| [0058](0058-qdrant-knowledge-index.md) | Qdrant as an optional remote knowledge index | Accepted (amends 0014 in part; amended in part by 0064) |
 | [0059](0059-sub-agents.md) | Sub-agents | Accepted (completed by 0060, superseded in part by 0061, amended by 0063) |
 | [0060](0060-tool-model-usage.md) | Usage of a tool's model calls | Accepted (amended by 0061) |
 | [0061](0061-background-sub-agents.md) | Background sub-agents | Accepted (completed by 0062, amended by 0063) |
 | [0062](0062-running-sub-agents-in-the-interface.md) | Running sub-agents in the interface | Accepted (completes 0061) |
 | [0063](0063-agent-profiles.md) | Agent profiles | Accepted (amends 0059, 0061) |
+| [0064](0064-search-scopes.md) | Named search scopes | Accepted (amends 0014, 0058 in part) |
 
 To add a decision, copy an existing record with the next number.

@@ -107,7 +107,7 @@ func (s Settings) Clone() Settings {
 	}
 	out.Pricing = append([]PriceRule(nil), s.Pricing...)
 	out.SubAgents.Agents = maps.Clone(s.SubAgents.Agents)
-	out.Knowledge.Sources = append([]string(nil), s.Knowledge.Sources...)
+	out.Knowledge.Scopes = cloneScopes(s.Knowledge.Scopes)
 	out.Documents = s.Documents.Clone()
 	out.Contamination.Ignored = append([]TaintSource(nil), s.Contamination.Ignored...)
 	out.Contamination.Exceptions = append([]string(nil), s.Contamination.Exceptions...)
@@ -247,10 +247,14 @@ type CapabilityChoice struct {
 func (c CapabilityChoice) Chosen() bool { return c.Provider != "" }
 
 // KnowledgeSettings is the semantic search of the user (E16). Nothing is
-// indexed but the sources the user chose.
+// indexed but the sources the user chose, in named scopes (ADR 0064).
 type KnowledgeSettings struct {
-	// Sources are the absolute paths of the files and folders to index.
-	Sources []string
+	// Scopes are the user's named scopes; what is indexed is the union of
+	// their sources. A valid configuration has at least the default one.
+	Scopes []KnowledgeScope
+	// DefaultScope is the id of the scope a search runs in when nothing
+	// chooses another; it cannot be deleted.
+	DefaultScope string
 	// Embedder is the chosen embedder; the zero value is the local one.
 	Embedder KnowledgeEmbedder
 	// Store is where the index lives; the zero value is the local SQLite
@@ -259,6 +263,69 @@ type KnowledgeSettings struct {
 	// IdleSeconds is the idle delay of the local engine; zero is the
 	// default (one minute).
 	IdleSeconds int
+}
+
+// KnowledgeScope is a named set of typed sources (ADR 0064). Only the user
+// edits it; the model never reads it.
+type KnowledgeScope struct {
+	// ID is stable, written by Kleia; Name is the user's.
+	ID   string
+	Name string
+	// Sources are what the scope holds, each with its rules.
+	Sources []KnowledgeScopeSource
+}
+
+// KnowledgeScopeSource is a source of a scope: a kind (KnowledgeFile…), a
+// reference within the kind (an absolute path for a file, an account id
+// for an email, a contact or an event, none for notes, conversations and
+// memory), and its rules. A chunk is in the source when it meets at least
+// one include rule of each dimension the source includes on, and no
+// exclude rule; with no include rule, the whole reference.
+type KnowledgeScopeSource struct {
+	Kind    string
+	Ref     string
+	Include []KnowledgeRule
+	Exclude []KnowledgeRule
+}
+
+// KnowledgeRule is a rule of a source: a dimension (RulePath…) and a value.
+type KnowledgeRule struct {
+	Dimension string
+	Value     string
+}
+
+// Dimensions of the rules of a scope's source (ADR 0064).
+const (
+	// RulePath is a file or folder inside a file source's folder.
+	RulePath = "path"
+	// RuleFolder is a mail folder, a calendar, a notes folder.
+	RuleFolder = "folder"
+	// RuleSender is an email's sender address.
+	RuleSender = "sender"
+	// RuleSince is a date, YYYY-MM-DD: the content dated that day or later.
+	RuleSince = "since"
+)
+
+// cloneScopes returns a deep copy of the scopes.
+func cloneScopes(in []KnowledgeScope) []KnowledgeScope {
+	if in == nil {
+		return nil
+	}
+	out := make([]KnowledgeScope, len(in))
+	for i, s := range in {
+		out[i] = KnowledgeScope{ID: s.ID, Name: s.Name}
+		if s.Sources != nil {
+			out[i].Sources = make([]KnowledgeScopeSource, len(s.Sources))
+			for j, src := range s.Sources {
+				out[i].Sources[j] = KnowledgeScopeSource{
+					Kind: src.Kind, Ref: src.Ref,
+					Include: append([]KnowledgeRule(nil), src.Include...),
+					Exclude: append([]KnowledgeRule(nil), src.Exclude...),
+				}
+			}
+		}
+	}
+	return out
 }
 
 // KnowledgeEmbedder is the embedder of the semantic search, the choice of

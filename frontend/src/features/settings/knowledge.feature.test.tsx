@@ -1,5 +1,5 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, vi } from 'vitest'
 import { SettingsView } from './components/SettingsView'
@@ -9,6 +9,14 @@ interface Source {
   kind: string
   files: number
   chunks: number
+  excluded?: string[]
+}
+
+interface Scope {
+  id: string
+  name: string
+  default: boolean
+  sources: Source[]
 }
 
 // The store of the section, as KnowledgeService.Get reports it (E38-12):
@@ -34,6 +42,8 @@ const LOCAL_STORE: StoreState = vi.hoisted(() => ({
 const backend = vi.hoisted(() => {
   const state = {
     sources: [] as Source[],
+    // The scopes beside the default one, which holds the sources (E23-5).
+    scopes: [] as Scope[],
     providers: [] as { id: string; remote: boolean }[],
     embedder: { provider: '', model: '', dimensions: 0 },
     picked: [] as string[],
@@ -54,7 +64,7 @@ const backend = vi.hoisted(() => {
     knowledge: {
       Get: () =>
         Promise.resolve({
-          sources: state.sources,
+          scopes: [{ id: 'default', name: 'Default', default: true, sources: state.sources }, ...state.scopes],
           providers: state.providers,
           embedder: state.embedder,
           store: state.store,
@@ -62,8 +72,24 @@ const backend = vi.hoisted(() => {
           model: { id: 'granite', size: 347_018_080, present: false, runtime: true },
         }),
       Choose: () => Promise.resolve(state.picked),
-      AddSources: record('add'),
-      RemoveSource: record('remove'),
+      AddScopeSources: record('add'),
+      RemoveScopeSource: record('remove'),
+      CreateScope: (...args: unknown[]) => {
+        state.calls.push(['create', args])
+        const name = String(args[0]).trim()
+        return name === ''
+          ? Promise.reject(new Error('knowledge.invalid_scope_name', { cause: { code: 'knowledge.invalid_scope_name' } }))
+          : Promise.resolve({ id: 'new', name, default: false, sources: [] })
+      },
+      RenameScope: record('rename'),
+      DeleteScope: (...args: unknown[]) => {
+        state.calls.push(['delete', args])
+        return args[0] === 'default'
+          ? Promise.reject(new Error('knowledge.default_scope_locked', { cause: { code: 'knowledge.default_scope_locked' } }))
+          : Promise.resolve()
+      },
+      ExcludePaths: record('exclude'),
+      IncludePath: record('include'),
       SetEmbedder: record('setEmbedder'),
       SetStore: record('setStore'),
       SetStoreKey: record('setStoreKey'),
@@ -133,7 +159,7 @@ async function openSection() {
   const nav = await screen.findByRole('navigation', { name: 'Settings sections' })
   await userEvent.click(within(nav).getByRole('button', { name }))
   await screen.findByRole('heading', { level: 2, name })
-  await screen.findByRole('heading', { level: 3, name: 'Indexed files and folders' })
+  await screen.findByRole('heading', { level: 3, name: 'Search scopes' })
 }
 
 function sourceRow(path: string): HTMLElement {
@@ -149,14 +175,15 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     backend.state.store = { ...LOCAL_STORE }
     backend.state.storeTest = { code: 'knowledge.store_unreachable' }
     backend.state.calls = []
+    backend.state.scopes = []
     backend.state.picked = []
     backend.state.embedder = { provider: '', model: '', dimensions: 0 }
     backend.state.test = { dimensions: 0 }
   })
 
   Background(({ Given, And }) => {
-    Given('the indexed sources:', (_ctx, table: Record<keyof Source, string>[]) => {
-      backend.state.sources = table.map((r) => ({ ...r, files: Number(r.files), chunks: Number(r.chunks) }))
+    Given('the indexed sources:', (_ctx, table: Record<'path' | 'kind' | 'files' | 'chunks', string>[]) => {
+      backend.state.sources = table.map((r) => ({ path: r.path, kind: r.kind, files: Number(r.files), chunks: Number(r.chunks) }))
     })
     And('the configured providers "openai" (remote) and "lmstudio" (local)', () => {
       backend.state.providers = [
@@ -192,7 +219,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     })
     Then('the sources "/Users/me/Projects" and "/Users/me/todo.txt" are added', async () => {
       await waitFor(() => {
-        expect(calls('add')).toEqual([[['/Users/me/Projects', '/Users/me/todo.txt']]])
+        expect(calls('add')).toEqual([['default', ['/Users/me/Projects', '/Users/me/todo.txt']]])
       })
     })
   })
@@ -204,7 +231,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     })
     Then('the source "/Users/me/Old" is removed', async () => {
       await waitFor(() => {
-        expect(calls('remove')).toEqual([['/Users/me/Old']])
+        expect(calls('remove')).toEqual([['default', '/Users/me/Old']])
       })
     })
   })
@@ -557,5 +584,154 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
         ).toBeVisible()
       },
     )
+  })
+  const scopeArticle = (name: string) => screen.getByRole('article', { name })
+  const workScope = (path: string) => {
+    backend.state.scopes = [
+      { id: 'work', name: 'Work', default: false, sources: [{ path, kind: 'folder', files: 2, chunks: 4 }] },
+    ]
+  }
+
+  Scenario('the scopes are listed by name, the default one marked', ({ Given, When, Then, And }) => {
+    Given('the scope "Work" holds the folder "/Users/me/Projects"', () => {
+      workScope('/Users/me/Projects')
+    })
+    When('I open the section "Semantic search"', openSection)
+    Then('the scope "Default" is marked as the default one', () => {
+      expect(within(scopeArticle('Default')).getAllByText('Default')).toHaveLength(2)
+      expect(within(scopeArticle('Work')).queryByText('Default')).toBeNull()
+    })
+    And('the scope "Work" lists the source "/Users/me/Projects"', () => {
+      expect(within(scopeArticle('Work')).getByText('/Users/me/Projects')).toBeVisible()
+    })
+    And('only files and folders are offered as sources', () => {
+      for (const name of ['Default', 'Work']) {
+        const scope = within(scopeArticle(name))
+        expect(scope.getAllByRole('button', { name: /^Add/ }).map((b) => b.textContent)).toEqual(['Add files or folders'])
+      }
+      expect(screen.queryByText(/email/i)).toBeNull()
+    })
+  })
+
+  Scenario('create a scope', ({ When, And, Then }) => {
+    When('I open the section "Semantic search"', openSection)
+    And('I create the scope "Family"', async () => {
+      await userEvent.type(screen.getByRole('textbox', { name: 'Name of the new scope' }), 'Family')
+      await userEvent.click(screen.getByRole('button', { name: 'Create the scope' }))
+    })
+    Then('the scope "Family" is created', async () => {
+      await waitFor(() => {
+        expect(calls('create')).toEqual([['Family']])
+      })
+      expect(screen.getByRole('textbox', { name: 'Name of the new scope' })).toHaveValue('')
+    })
+  })
+
+  Scenario('rename a scope', ({ Given, When, And, Then }) => {
+    Given('the scope "Work" holds the folder "/Users/me/Projects"', () => {
+      workScope('/Users/me/Projects')
+    })
+    When('I open the section "Semantic search"', openSection)
+    And('I rename the scope "Work" to "Office"', async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Rename Work' }))
+      const input = screen.getByRole('textbox', { name: 'New name of Work' })
+      await userEvent.clear(input)
+      await userEvent.type(input, 'Office')
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    })
+    Then('the scope "Work" is renamed "Office"', async () => {
+      await waitFor(() => {
+        expect(calls('rename')).toEqual([['work', 'Office']])
+      })
+    })
+  })
+
+  Scenario('delete a scope', ({ Given, When, And, Then }) => {
+    Given('the scope "Work" holds the folder "/Users/me/Projects"', () => {
+      workScope('/Users/me/Projects')
+    })
+    When('I open the section "Semantic search"', openSection)
+    And('I click "Delete Work"', async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Delete Work' }))
+    })
+    Then('the scope "Work" is deleted', async () => {
+      await waitFor(() => {
+        expect(calls('delete')).toEqual([['work']])
+      })
+    })
+  })
+
+  Scenario('the default scope cannot be deleted', ({ When, Then, And }) => {
+    When('I open the section "Semantic search"', openSection)
+    Then('the button "Delete Default" is disabled', () => {
+      expect(screen.getByRole('button', { name: 'Delete Default' })).toBeDisabled()
+    })
+    And('the section shows "The assistant searches this scope. It cannot be deleted."', () => {
+      expect(screen.getByText('The assistant searches this scope. It cannot be deleted.')).toBeVisible()
+    })
+  })
+
+  Scenario('a scope the backend refuses shows the message of its code', ({ When, And, Then }) => {
+    When('I open the section "Semantic search"', openSection)
+    And('I create the scope " "', async () => {
+      await userEvent.type(screen.getByRole('textbox', { name: 'Name of the new scope' }), ' ')
+      await userEvent.click(screen.getByRole('button', { name: 'Create the scope' }))
+    })
+    Then('the section shows "Give the scope a name."', async () => {
+      expect(await screen.findByText('Give the scope a name.')).toBeVisible()
+    })
+  })
+
+  Scenario('add files to another scope than the default one', ({ Given, And, When, Then }) => {
+    Given('the scope "Work" holds the folder "/Users/me/Projects"', () => {
+      workScope('/Users/me/Projects')
+    })
+    And('the picker returns "/Users/me/todo.txt"', () => {
+      backend.state.picked = ['/Users/me/todo.txt']
+    })
+    When('I open the section "Semantic search"', openSection)
+    And('I click "Add files or folders" in the scope "Work"', async () => {
+      await userEvent.click(within(scopeArticle('Work')).getByRole('button', { name: 'Add files or folders' }))
+    })
+    Then('"/Users/me/todo.txt" is added to the scope "Work"', async () => {
+      await waitFor(() => {
+        expect(calls('add')).toEqual([['work', ['/Users/me/todo.txt']]])
+      })
+    })
+  })
+
+  Scenario('exclude a folder from a source, and include it again', ({ Given, When, And, Then }) => {
+    Given('the picker returns "/Users/me/Notes/private"', () => {
+      backend.state.picked = ['/Users/me/Notes/private']
+    })
+    When('I open the section "Semantic search"', openSection)
+    And('I click "Exclude a folder from /Users/me/Notes"', async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Exclude a folder from /Users/me/Notes' }))
+    })
+    Then('"/Users/me/Notes/private" is excluded from "/Users/me/Notes" in the default scope', async () => {
+      await waitFor(() => {
+        expect(calls('exclude')).toEqual([['default', '/Users/me/Notes', ['/Users/me/Notes/private']]])
+      })
+    })
+    Given('the source "/Users/me/Notes" excludes "/Users/me/Archive/2019"', () => {
+      backend.state.sources = backend.state.sources.map((s) =>
+        s.path === '/Users/me/Notes' ? { ...s, excluded: ['/Users/me/Archive/2019'] } : s,
+      )
+    })
+    When('I open the section "Semantic search" again', async () => {
+      cleanup()
+      await openSection()
+    })
+    Then('the section shows "Except /Users/me/Archive/2019"', () => {
+      expect(screen.getByText('Except /Users/me/Archive/2019')).toBeVisible()
+    })
+    When('I click "Include /Users/me/Archive/2019 again"', async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Include /Users/me/Archive/2019 again' }))
+    })
+    Then('"/Users/me/Archive/2019" is included again in "/Users/me/Notes" of the default scope', async () => {
+      await waitFor(() => {
+        expect(calls('include')).toEqual([['default', '/Users/me/Notes', '/Users/me/Archive/2019']])
+      })
+    })
   })
 })
