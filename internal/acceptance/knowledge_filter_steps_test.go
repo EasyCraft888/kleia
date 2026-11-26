@@ -25,6 +25,8 @@ var (
 	filterRefs    = regexp.MustCompile(`(file|note|email) "([^"]+)"`)
 	filterAccount = regexp.MustCompile(`^in the emails of the account "([^"]+)"$`)
 	filterSender  = regexp.MustCompile(`^in the emails not from "([^"]+)"$`)
+	filterFolder  = regexp.MustCompile(`^in the emails (not )?in the folder "([^"]+)"$`)
+	filterDomain  = regexp.MustCompile(`^in the emails (not )?from the domain "([^"]+)"$`)
 	filterDates   = regexp.MustCompile(`^in every kind, from "([^"]+)" to "([^"]+)"$`)
 	filterSince   = regexp.MustCompile(`^in the emails since "([^"]+)" and the notes$`)
 )
@@ -49,6 +51,16 @@ func parseFilter(desc string) (*ports.KnowledgeFilter, error) {
 	if m := filterSender.FindStringSubmatch(desc); m != nil {
 		return &ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{
 			Kind: ports.KnowledgeEmail, Meta: []ports.KnowledgeMatch{{Field: ports.KnowledgeFieldSender, Values: []string{m[1]}, Not: true}},
+		}}}, nil
+	}
+	if m := filterFolder.FindStringSubmatch(desc); m != nil {
+		return &ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{
+			Kind: ports.KnowledgeEmail, Meta: []ports.KnowledgeMatch{{Field: ports.KnowledgeFieldFolder, Values: []string{m[2]}, Not: m[1] != ""}},
+		}}}, nil
+	}
+	if m := filterDomain.FindStringSubmatch(desc); m != nil {
+		return &ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{
+			Kind: ports.KnowledgeEmail, Meta: []ports.KnowledgeMatch{{Field: ports.KnowledgeFieldSenderDomain, Values: []string{m[2]}, Not: m[1] != ""}},
 		}}}, nil
 	}
 	if m := filterSince.FindStringSubmatch(desc); m != nil {
@@ -87,6 +99,17 @@ func parseFilter(desc string) (*ports.KnowledgeFilter, error) {
 	return nil, fmt.Errorf("unknown filter %q", desc)
 }
 
+// names are the comma-separated names of a step, none for "".
+func names(s string) []string {
+	var out []string
+	for _, n := range strings.Split(s, ",") {
+		if n = strings.TrimSpace(n); n != "" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 func day(s string) (time.Time, error) {
 	t, err := time.Parse(time.DateOnly, s)
 	if err != nil {
@@ -96,8 +119,8 @@ func day(s string) (time.Time, error) {
 }
 
 func initFilteredIndex(sc *godog.ScenarioContext, world func() (*knowledgeIndexWorld, error)) {
-	step(sc, `^the email "([^"]+)" is indexed with the account "([^"]*)", the folder "([^"]*)", the sender "([^"]*)" and the date "([^"]*)":$`,
-		func(ctx context.Context, id, account, folder, sender, date string, table *godog.Table) error {
+	step(sc, `^the email "([^"]+)" is indexed with the account "([^"]*)", the folders? "([^"]*)", the sender "([^"]*)" and the date "([^"]*)":$`,
+		func(ctx context.Context, id, account, folders, sender, date string, table *godog.Table) error {
 			w, err := world()
 			if err != nil {
 				return err
@@ -106,7 +129,9 @@ func initFilteredIndex(sc *godog.ScenarioContext, world func() (*knowledgeIndexW
 			if err != nil {
 				return err
 			}
-			meta := ports.KnowledgeMeta{Account: account, Folder: folder, Sender: sender, Date: at}
+			// As the email feed gives them: the sender's domain beside it.
+			_, domain, _ := strings.Cut(sender, "@")
+			meta := ports.KnowledgeMeta{Account: account, Folders: names(folders), Sender: sender, SenderDomain: domain, Date: at}
 			var chunks []ports.KnowledgeChunk
 			for _, row := range table.Rows {
 				t := row.Cells[0].Value
@@ -216,8 +241,8 @@ func initFilteredIndex(sc *godog.ScenarioContext, world func() (*knowledgeIndexW
 			if err != nil {
 				return err
 			}
-			want := ports.KnowledgeMeta{Account: account, Folder: folder, Sender: sender, Date: at}
-			if got := w.hits[0].Meta; got.Account != want.Account || got.Folder != want.Folder || got.Sender != want.Sender || !got.Date.Equal(want.Date) {
+			want := ports.KnowledgeMeta{Account: account, Folders: names(folder), Sender: sender, Date: at}
+			if got := w.hits[0].Meta; got.Account != want.Account || !slices.Equal(got.Folders, want.Folders) || got.Sender != want.Sender || !got.Date.Equal(want.Date) {
 				return fmt.Errorf("metadata %+v, want %+v", got, want)
 			}
 			return nil

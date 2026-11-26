@@ -339,15 +339,19 @@ func cut(s string) (string, bool) {
 
 // graphMessage is a message of Graph, as $select gives it.
 type graphMessage struct {
-	ID               string      `json:"id"`
-	Subject          string      `json:"subject"`
-	ReceivedDateTime time.Time   `json:"receivedDateTime"`
-	IsRead           bool        `json:"isRead"`
-	HasAttachments   bool        `json:"hasAttachments"`
-	From             *recipient  `json:"from"`
-	ToRecipients     []recipient `json:"toRecipients"`
-	CcRecipients     []recipient `json:"ccRecipients"`
-	Body             struct {
+	ID               string    `json:"id"`
+	Subject          string    `json:"subject"`
+	ReceivedDateTime time.Time `json:"receivedDateTime"`
+	IsRead           bool      `json:"isRead"`
+	HasAttachments   bool      `json:"hasAttachments"`
+	ParentFolderID   string    `json:"parentFolderId"`
+	// ChangeKey is the version of the message: it changes when the message
+	// does (a draft edited), its immutable id does not.
+	ChangeKey    string      `json:"changeKey"`
+	From         *recipient  `json:"from"`
+	ToRecipients []recipient `json:"toRecipients"`
+	CcRecipients []recipient `json:"ccRecipients"`
+	Body         struct {
 		ContentType string `json:"contentType"`
 		Content     string `json:"content"`
 	} `json:"body"`

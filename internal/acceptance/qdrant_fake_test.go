@@ -34,7 +34,8 @@ import (
 //     …/points/scroll (paged by id, 10 by default), …/points/count,
 //     …/points/query (a dense or sparse nearest query, or prefetches fused by
 //     RRF);
-//   - filters: must / must_not / should of {key, match: {value | any}},
+//   - filters: must / must_not / should of {key, match: {value | any}} (on
+//     an array payload, any of its values),
 //     {key, range: {gte, lte}},
 //     has_id and nested filters;
 //   - point ids: unsigned integers or UUIDs, as Qdrant requires.
@@ -785,10 +786,18 @@ func (p *qdrantPoint) condition(raw json.RawMessage) (bool, error) {
 		if !ok {
 			return false, nil
 		}
-		if c.Match.Any != nil {
-			return slices.ContainsFunc(c.Match.Any, func(a any) bool { return qdrantSameValue(a, v) }), nil
+		// An array payload matches when one of its values does, as on
+		// Qdrant.
+		values, many := v.([]any)
+		if !many {
+			values = []any{v}
 		}
-		return qdrantSameValue(c.Match.Value, v), nil
+		return slices.ContainsFunc(values, func(v any) bool {
+			if c.Match.Any != nil {
+				return slices.ContainsFunc(c.Match.Any, func(a any) bool { return qdrantSameValue(a, v) })
+			}
+			return qdrantSameValue(c.Match.Value, v)
+		}), nil
 	case c.Key != "" && c.Range != nil:
 		var n float64
 		switch v := p.payload[c.Key].(type) {

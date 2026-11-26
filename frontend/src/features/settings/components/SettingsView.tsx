@@ -134,6 +134,8 @@ export function SettingsView({
   const { t, i18n } = useTranslation()
   const [section, setSection] = useState<Section>(initialSection)
   const [moduleId, setModuleId] = useState<string | undefined>(initialModule)
+  // The account a "Reconnect" opens in its module's page, until another page is shown.
+  const [editAccount, setEditAccount] = useState<string | undefined>(undefined)
   const { settings, models, modules, failure, run, reload } = useSettings()
   const current = modules.find((m) => m.id === moduleId) ?? modules[0]
   const moduleName = (id: string) => {
@@ -177,7 +179,15 @@ export function SettingsView({
         )
         break
       case 'knowledge':
-        content = <KnowledgeSection />
+        content = (
+          <KnowledgeSection
+            onReconnect={(account) => {
+              setSection('modules')
+              setModuleId('email')
+              setEditAccount(account)
+            }}
+          />
+        )
         break
       case 'transcription':
         content = <TranscriptionSection />
@@ -260,6 +270,7 @@ export function SettingsView({
                 }
               }}
               onAccountsChanged={reload}
+              {...(editAccount === undefined ? {} : { editAccount })}
             >
               {renderModuleExtra?.(current.id)}
             </ModulePage>
@@ -278,6 +289,7 @@ export function SettingsView({
           className={rowClass(s === section)}
           onClick={() => {
             setSection(s)
+            setEditAccount(undefined)
           }}
         >
           <Icon aria-hidden />
@@ -309,6 +321,7 @@ export function SettingsView({
                       onClick={() => {
                         setSection('modules')
                         setModuleId(m.id)
+                        setEditAccount(undefined)
                       }}
                     >
                       <Icon aria-hidden />

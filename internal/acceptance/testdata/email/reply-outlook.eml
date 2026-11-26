@@ -1,0 +1,28 @@
+From: Dave <dave@example.test>
+To: Bob <bob@example.test>
+Subject: RE: Budget review, noted
+Date: Sat, 14 Mar 2026 08:00:00 +0000
+Message-ID: <reply-outlook@example.test>
+In-Reply-To: <budget-review@example.test>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="outlook-boundary"
+
+--outlook-boundary
+Content-Type: text/plain; charset=utf-8
+
+Noted, the treasurer will file it.
+
+________________________________
+From: Bob <bob@example.test>
+Sent: Tuesday, March 10, 2026 9:00 AM
+To: Dave <dave@example.test>
+Subject: Budget review
+
+The pelican budget is approved.
+
+--outlook-boundary
+Content-Type: text/html; charset=utf-8
+
+<html><body><div>Noted, the treasurer will file it.</div><div id="appendonsend"></div><hr style="display:inline-block;width:98%"><div id="divRplyFwdMsg"><b>From:</b> Bob &lt;bob@example.test&gt;<br><b>Sent:</b> Tuesday, March 10, 2026 9:00 AM</div><div>The pelican budget is approved.</div></body></html>
+
+--outlook-boundary--

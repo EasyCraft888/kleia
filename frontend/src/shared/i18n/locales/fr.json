@@ -232,7 +232,11 @@
       "document_too_large": "Ce document, ou le texte qu’il contient, dépasse la limite de {{limit}} Mio des documents indexés : il n’est pas indexé.",
       "document_encrypted": "Ce document est protégé par un mot de passe ou des DRM : il n’est pas indexé.",
       "document_unreadable": "Ce document est illisible : il est endommagé, ou d’un format que son lecteur ne prend pas.",
-      "document_no_text": "Aucun texte n’a été trouvé dans ce document (un scan ?) : il n’y a rien à indexer."
+      "document_no_text": "Aucun texte n’a été trouvé dans ce document (un scan ?) : il n’y a rien à indexer.",
+      "invalid_attachment_size": "La taille maximale des pièces jointes des e-mails doit être un nombre entier positif de Mio.",
+      "unknown_attachment_type": "« {{type}} » n'est pas un format que Kleia indexe : indiquez les extensions des pièces jointes à indexer, comme pdf ou docx.",
+      "unknown_account": "Le compte e-mail « {{account}} » n’est pas configuré : une source e-mail a besoin d’un compte des réglages.",
+      "source_not_found": "Cette source de « {{ref}} » a changé entre-temps : rouvrez-la."
     },
     "skills": {
       "not_found": "Le skill « {{name}} » n’existe plus.",
@@ -259,7 +263,8 @@
       "send_not_granted": "« {{account}} » n’a pas l’autorisation d’envoyer des e-mails. Reconnectez-le depuis ses réglages en autorisant l’envoi.",
       "automation_denied": "Kleia n’a pas été autorisé à contrôler l’app de messagerie de « {{account}} ». Sur un Mac, autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Mail sous Kleia. Avec Outlook classique, choisissez Autoriser dans l’avertissement d’Outlook quand Kleia réessaie.",
       "app_unavailable": "L’app de messagerie de « {{account}} » n’est pas disponible sur cet ordinateur.",
-      "app_account_missing": "L’app de messagerie ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages."
+      "app_account_missing": "L’app de messagerie ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages.",
+      "indexing_unsupported": "Les e-mails de « {{account}} » ne peuvent pas encore être recherchés : seuls les comptes IMAP, Gmail et Outlook sont indexés pour l’instant."
     },
     "transcription": {
       "unavailable": "La transcription n’est pas disponible pour le moment.",
@@ -1054,8 +1059,8 @@
       },
       "consent": {
         "title": "Les documents quittent cet ordinateur",
-        "description": "Les documents de type « {{type}} » que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’il en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
-        "descriptionAll": "Tous les documents que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’elle en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
+        "description": "Les documents de type « {{type}} » que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’il en lise le texte. Cette question n’est posée qu’une fois pour ce module. Les pièces jointes de vos e-mails indexés sont envoyées aussi.",
+        "descriptionAll": "Tous les documents que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’elle en lise le texte. Cette question n’est posée qu’une fois pour ce module. Les pièces jointes de vos e-mails indexés sont envoyées aussi.",
         "cancel": "Annuler",
         "give": "Donner mon accord",
         "confirm": "Ajouter le module",
@@ -1173,6 +1178,45 @@
       "notIndexed": {
         "title": "Non indexés ({{count}})",
         "more": "Et {{count}} de plus."
+      },
+      "emails": {
+        "title": "E-mails indexés",
+        "add": "Ajouter des e-mails",
+        "dialogTitle": "Ajouter des e-mails",
+        "editTitle": "Modifier les e-mails de « {{account}} »",
+        "description": "Kleia indexe le courrier de ce compte qui répond aux règles ci-dessous. Un e-mail supprimé ou sorti de ces règles est oublié au passage suivant.",
+        "account": "Compte",
+        "noAccount": "Aucun compte e-mail : ajoutez-en un dans Réglages › E-mails.",
+        "folders": "Dossiers",
+        "foldersHint": "Aucun coché : tous les dossiers.",
+        "loadingFolders": "Lecture des dossiers…",
+        "include": "Expéditeurs à inclure",
+        "exclude": "Expéditeurs à exclure",
+        "sendersHint": "Adresses ou @domaines, séparés par des virgules. Vide : tous les expéditeurs.",
+        "since": "Depuis",
+        "preset_one": "Le dernier mois",
+        "preset_other": "Les {{count}} derniers mois",
+        "allMail": "Tout le courrier",
+        "sinceHint": "Vide : tout le courrier.",
+        "sinceInvalid": "Terminez la saisie de la date, ou effacez-la pour garder tout le courrier.",
+        "pickAccount": "Choisissez un compte.",
+        "save": "Enregistrer",
+        "cancel": "Annuler",
+        "leavesTitle": "Envoyer vos e-mails hors de cet ordinateur ?",
+        "leaves": "Le contenu de vos e-mails indexés est envoyé à {{host}}.",
+        "leavesAttachments": "Les pièces jointes de vos e-mails indexés sont envoyées à {{host}}, qui lit vos documents.",
+        "confirm": "Envoyer et indexer",
+        "reindexed": "Vos e-mails indexés sont aussi indexés à nouveau, relus sur leurs serveurs de messagerie.",
+        "progress": "{{done}} / {{total}} e-mails",
+        "done_one": "{{formatted}} e-mail",
+        "done_other": "{{formatted}} e-mails",
+        "skipped_one": "· {{formatted}} pièce jointe ignorée",
+        "skipped_other": "· {{formatted}} pièces jointes ignorées",
+        "everyFolder": "Tous les dossiers",
+        "sinceDate": "depuis le {{date}}",
+        "reconnect": "Reconnecter",
+        "edit": "Modifier les e-mails de {{account}}",
+        "remove": "Retirer les e-mails de {{account}}"
       }
     },
     "transcription": {

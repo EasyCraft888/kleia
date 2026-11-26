@@ -8,42 +8,41 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Memory is the provider of Kleia's memory (E25-5, ADR 0066): a memory is
-// one item, its id the reference, its text the one section, dated by when
-// it was saved. A memory is never edited: its fingerprint only tells a
-// memory saved again under the same id.
-func Memory(store ports.MemoryStore) Provider {
-	return memories{store: store}
+// Memory is the feed of Kleia's memory (E25-5, ADR 0066, 0068): a memory
+// is one item, its id the reference, its text the one section, dated by
+// when it was saved. A memory is never edited: its fingerprint only tells
+// a memory saved again under the same id.
+func Memory(store ports.MemoryStore) ports.KnowledgeFeed {
+	m := memories{store: store}
+	return own{kind: ports.KnowledgeMemory, list: m.list, read: m.read}
 }
 
 type memories struct {
 	store ports.MemoryStore
 }
 
-func (memories) Kind() string { return ports.KnowledgeMemory }
-
-func (m memories) List(ctx context.Context) ([]Item, error) {
+func (m memories) list(ctx context.Context) ([]ports.KnowledgeItem, error) {
 	all, err := m.store.ListMemories(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("knowledge: memories: %w", err)
 	}
-	out := make([]Item, 0, len(all))
+	out := make([]ports.KnowledgeItem, 0, len(all))
 	for _, mem := range all {
-		out = append(out, Item{Ref: string(mem.ID), Fingerprint: Fingerprint(mem.Text)})
+		out = append(out, ports.KnowledgeItem{Ref: string(mem.ID), Fingerprint: Fingerprint(mem.Text)})
 	}
 	return out, nil
 }
 
-// Read finds the memory in the list: the store has no lookup by id, and
+// read finds the memory in the list: the store has no lookup by id, and
 // the memories are short and few.
-func (m memories) Read(ctx context.Context, ref string) ([]Section, error) {
+func (m memories) read(ctx context.Context, ref string) ([]ports.KnowledgeSection, error) {
 	all, err := m.store.ListMemories(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("knowledge: memory %s: %w", ref, err)
 	}
 	for _, mem := range all {
 		if string(mem.ID) == ref {
-			return []Section{{Text: mem.Text, Meta: ports.KnowledgeMeta{Date: mem.CreatedAt}}}, nil
+			return []ports.KnowledgeSection{{Text: mem.Text, Meta: ports.KnowledgeMeta{Date: mem.CreatedAt}}}, nil
 		}
 	}
 	return nil, fmt.Errorf("knowledge: memory %s: %w", ref, ports.ErrMemoryNotFound)

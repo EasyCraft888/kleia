@@ -211,10 +211,18 @@ func run() error {
 	// Kleia's notes, one Markdown file per note in the data folder: a source
 	// of the semantic search, and the store of the notes module below.
 	notesFiles := notesfs.New(notesfs.Deps{Dir: filepath.Join(dirs.Data, notesfs.FolderName)})
+	// The email module's openers, by account kind: its tools and the
+	// semantic search's feed read the mail through them.
+	mail := mailDeps(config.Current, secrets, oauth.NewCache(), desktop.OpenURL)
+	// One feed of the mail, for the indexer and for the folders the
+	// settings offer.
+	mailFeed := email.NewFeed(mail)
 	// Semantic search (E16): the indexer runs in the background until Kleia
 	// stops; a change of the settings asks for a pass at once.
-	// The past conversations and the memory are sources too (ADR 0066).
-	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, notesFiles, convs, store, documents, desktop.EmitData)
+	// The past conversations and the memory are sources too (ADR 0066), and
+	// the mail of the email sources (ADR 0068).
+	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, notesFiles, convs, store, documents, desktop.EmitData,
+		mailFeed)
 	if err != nil {
 		return err
 	}
@@ -311,7 +319,6 @@ func run() error {
 	// Built-in modules: their tools are wrapped once, and registered while
 	// the user's settings enable the module; the email accounts are reread
 	// on every call.
-	mail := mailDeps(config.Current, secrets, oauth.NewCache(), desktop.OpenURL)
 	// The CLI runner (E13-1, ADR 0053): installed programs, through their
 	// profiles, each a privileged module the user enables.
 	cliDeps, programs := newCLIDeps(config.Current, dirs)
@@ -450,7 +457,7 @@ func run() error {
 		// The MCP servers section: a change starts or stops the server at once.
 		MCP: wails.NewMCPService(config, secrets, mcpServers, wails.WithKleiaClients(kleiaClients)),
 		// The semantic search section: each change saves and starts a pass.
-		Knowledge: semantic.service(config, semantic.watchKeys(secrets), desktop.PickFilesAndFolders),
+		Knowledge: semantic.service(config, semantic.watchKeys(secrets), desktop.PickFilesAndFolders, mailFeed.Folders),
 		// The Documents section: each change saves and rebuilds the router.
 		Documents: documents.service(config, semantic.settingsSaved),
 		// The Skills section: direct actions of the user on the skills folder.

@@ -165,8 +165,8 @@ Feature: Semantic search in the settings
     And the vector store shows "The knowledge server is not answering. Check its address and try again."
 
   # E23-5: the sources live in named scopes (ADR 0064). The default scope
-  # is the one the assistant searches; it cannot be deleted. Files, folders
-  # and, since E25-3, the notes are offered: the other kinds come with their
+  # is the one the assistant searches; it cannot be deleted. Files, folders,
+  # emails (E24-7) and, since E25-3, the notes are offered: the other kinds come with their
   # modules.
 
   @E23-5
@@ -175,7 +175,7 @@ Feature: Semantic search in the settings
     When I open the section "Semantic search"
     Then the scope "Default" is marked as the default one
     And the scope "Work" lists the source "/Users/me/Projects"
-    And only files, folders, the notes, the conversations and the memory are offered as sources
+    And only files, folders, the notes, the conversations, the memory and emails are offered as sources
 
   @E23-5
   Scenario: create a scope

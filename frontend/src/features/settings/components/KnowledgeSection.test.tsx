@@ -6,6 +6,7 @@ import { KnowledgeSection } from './KnowledgeSection'
 const api = vi.hoisted(() => {
   let answer: (v: { dimensions: number }) => void = () => undefined
   return {
+    scopes: [] as unknown[],
     store: { kind: '', url: '', collection: '', trusted: false, consentedAt: '0001-01-01T00:00:00Z', error: '' },
     setStore: vi.fn(() => Promise.resolve()),
     setStoreKey: vi.fn(() => Promise.resolve()),
@@ -32,7 +33,7 @@ vi.mock('../api/knowledge', () => ({
   IndexerState: { Idle: 'idle', Indexing: 'indexing', Failed: 'failed' },
   getKnowledge: () =>
     Promise.resolve({
-      scopes: [],
+      scopes: api.scopes,
       providers: [{ id: 'openai', remote: true }],
       embedder: { provider: 'openai', model: 'text-embedding-3-small', dimensions: 0 },
       progress: { state: 'idle', files: 0, done: 0 },
@@ -126,4 +127,42 @@ it('saves the store before its key, and leaves the key unsaved when the store is
   })
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(api.setStoreKey).not.toHaveBeenCalled()
+})
+
+const WORK_EMAILS = { id: 'default', name: 'Default', default: true, sources: [], emails: [{ account: 'work', include: [], exclude: [] }] }
+
+it('names the emails in the switch confirmations once email sources exist', async () => {
+  api.scopes = [WORK_EMAILS]
+  api.store = { kind: '', url: '', collection: '', trusted: false, consentedAt: '0001-01-01T00:00:00Z', error: '' }
+  render(<KnowledgeSection />)
+  // The embedder is remote: the emails go to it.
+  await userEvent.type(await screen.findByDisplayValue('text-embedding-3-small'), '-v2')
+  await userEvent.click(screen.getByRole('button', { name: 'Change the engine' }))
+  let dialog = screen.getByRole('dialog', { name: 'Index everything again?' })
+  expect(within(dialog).getByText('The content of your indexed emails is sent to openai.')).toBeVisible()
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  // A store on another computer, not trusted: the emails go there.
+  const group = screen.getByRole('group', { name: 'Vector store' })
+  await userEvent.click(within(group).getByRole('radio', { name: 'Qdrant' }))
+  await userEvent.type(within(group).getByRole('textbox', { name: 'Address' }), 'https://qdrant.example.com')
+  await userEvent.click(within(group).getByRole('button', { name: 'Change the store' }))
+  dialog = screen.getByRole('dialog', { name: 'Index everything again?' })
+  expect(within(dialog).getByText('The content of your indexed emails is sent to qdrant.example.com.')).toBeVisible()
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  // Trusted: the emails stay, but are indexed again.
+  await userEvent.click(within(group).getByRole('checkbox', { name: 'Trusted server' }))
+  await userEvent.click(within(group).getByRole('button', { name: 'Change the store' }))
+  dialog = screen.getByRole('dialog', { name: 'Index everything again?' })
+  expect(within(dialog).queryByText(/emails is sent to/)).toBeNull()
+  expect(within(dialog).getByText('Your indexed emails are indexed again too, read from their mail servers.')).toBeVisible()
+  api.scopes = []
+})
+
+it('says nothing of emails in the switch confirmation without email sources', async () => {
+  api.scopes = []
+  render(<KnowledgeSection />)
+  await userEvent.type(await screen.findByDisplayValue('text-embedding-3-small'), '-v2')
+  await userEvent.click(screen.getByRole('button', { name: 'Change the engine' }))
+  const dialog = screen.getByRole('dialog', { name: 'Index everything again?' })
+  expect(within(dialog).queryByText(/emails/)).toBeNull()
 })

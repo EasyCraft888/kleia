@@ -77,6 +77,18 @@ ALTER TABLE knowledge_chunks ADD COLUMN page INTEGER NOT NULL DEFAULT 0;
 -- The title of the chapter of a chunk of a book, '' for none (ADR 0067).
 ALTER TABLE knowledge_chunks ADD COLUMN chapter TEXT NOT NULL DEFAULT '';
 `},
+	{name: "email metadata", sql: `
+-- A mail has several folders (Gmail labels, ADR 0068): folders is a JSON
+-- array of them, sender_domain the domain of the sender; senders are
+-- lowercase, as the rules compare them. The chunks indexed before keep
+-- their folder and get their sender's domain.
+ALTER TABLE knowledge_chunks ADD COLUMN folders TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE knowledge_chunks ADD COLUMN sender_domain TEXT NOT NULL DEFAULT '';
+UPDATE knowledge_chunks SET folders = json_array(folder) WHERE folder <> '';
+UPDATE knowledge_chunks SET sender = lower(sender);
+UPDATE knowledge_chunks SET sender_domain = lower(substr(sender, instr(sender, '@') + 1)) WHERE instr(sender, '@') > 0;
+ALTER TABLE knowledge_chunks DROP COLUMN folder;
+`},
 }
 
 // rrfK is the constant of Reciprocal Rank Fusion: a chunk ranked r in a
@@ -215,9 +227,10 @@ func (k *Knowledge) Upsert(ctx context.Context, src ports.KnowledgeSource, chunk
 		return fmt.Errorf("sqlite: knowledge source: %w", err)
 	}
 	for i, c := range chunks {
-		res, err := tx.ExecContext(ctx, `INSERT INTO knowledge_chunks (source_id, ord, text, model, dimensions, account, folder, sender, at, page, chapter)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			sourceID, i, c.Text, m.ID, m.Dimensions, c.Meta.Account, c.Meta.Folder, c.Meta.Sender, unixOrNull(c.Meta.Date), c.Meta.Page, c.Meta.Chapter)
+		res, err := tx.ExecContext(ctx, `INSERT INTO knowledge_chunks (source_id, ord, text, model, dimensions, account, folders, sender, sender_domain, at, page, chapter)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			sourceID, i, c.Text, m.ID, m.Dimensions, c.Meta.Account, jsonSet(c.Meta.Folders), c.Meta.Sender, c.Meta.SenderDomain,
+			unixOrNull(c.Meta.Date), c.Meta.Page, c.Meta.Chapter)
 		if err != nil {
 			return fmt.Errorf("sqlite: knowledge chunk: %w", err)
 		}
@@ -345,17 +358,21 @@ func (k *Knowledge) Search(ctx context.Context, q ports.KnowledgeQuery) ([]ports
 	for _, id := range ranked {
 		h := ports.KnowledgeHit{Score: scores[id]}
 		var at sql.NullInt64
-		err := k.db.QueryRowContext(ctx, `SELECT s.kind, s.ref, c.ord, c.text, c.account, c.folder, c.sender, c.at, c.page, c.chapter
+		var folders string
+		err := k.db.QueryRowContext(ctx, `SELECT s.kind, s.ref, c.ord, c.text, c.account, c.folders, c.sender, c.sender_domain, c.at, c.page, c.chapter
 			FROM knowledge_chunks c JOIN knowledge_sources s ON s.id = c.source_id WHERE c.id = ?`, id).
-			Scan(&h.Kind, &h.Ref, &h.Chunk, &h.Text, &h.Meta.Account, &h.Meta.Folder, &h.Meta.Sender, &at, &h.Meta.Page, &h.Meta.Chapter)
-		if at.Valid {
-			h.Meta.Date = time.Unix(at.Int64, 0).UTC()
-		}
+			Scan(&h.Kind, &h.Ref, &h.Chunk, &h.Text, &h.Meta.Account, &folders, &h.Meta.Sender, &h.Meta.SenderDomain, &at, &h.Meta.Page, &h.Meta.Chapter)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue // forgotten between the two reads
 		}
 		if err != nil {
 			return nil, fmt.Errorf("sqlite: knowledge hit: %w", err)
+		}
+		if at.Valid {
+			h.Meta.Date = time.Unix(at.Int64, 0).UTC()
+		}
+		if err := json.Unmarshal([]byte(folders), &h.Meta.Folders); err != nil {
+			return nil, fmt.Errorf("sqlite: knowledge hit folders: %w", err)
 		}
 		hits = append(hits, h)
 	}
@@ -421,15 +438,21 @@ func filterSQL(f *ports.KnowledgeFilter) (string, []any) {
 		}
 		for _, m := range c.Meta {
 			column, ok := metaColumns[m.Field]
-			if !ok {
+			var cond string
+			switch {
+			case !ok:
 				conds = append(conds, `0`) // an unknown field is never met
 				continue
+			case m.Field == ports.KnowledgeFieldFolder:
+				// Multi-valued: one of the chunk's folders is among the values.
+				cond = `EXISTS (SELECT 1 FROM json_each(` + column + `) WHERE value IN ` + set(m.Values) + `)`
+			default:
+				cond = column + ` IN ` + set(m.Values)
 			}
-			op := ` IN `
 			if m.Not {
-				op = ` NOT IN `
+				cond = `NOT ` + cond
 			}
-			conds = append(conds, column+op+set(m.Values))
+			conds = append(conds, cond)
 		}
 		if !c.Since.IsZero() {
 			conds = append(conds, `c.at >= ?`)
@@ -454,9 +477,19 @@ func filterSQL(f *ports.KnowledgeFilter) (string, []any) {
 
 // metaColumns are the columns of the metadata fields a filter reads.
 var metaColumns = map[string]string{
-	ports.KnowledgeFieldAccount: "c.account",
-	ports.KnowledgeFieldFolder:  "c.folder",
-	ports.KnowledgeFieldSender:  "c.sender",
+	ports.KnowledgeFieldAccount:      "c.account",
+	ports.KnowledgeFieldFolder:       "c.folders",
+	ports.KnowledgeFieldSender:       "c.sender",
+	ports.KnowledgeFieldSenderDomain: "c.sender_domain",
+}
+
+// jsonSet is a set of values as a JSON array, never null.
+func jsonSet(values []string) string {
+	if values == nil {
+		values = []string{}
+	}
+	raw, _ := json.Marshal(values) // strings always marshal
+	return string(raw)
 }
 
 // ceilUnix is the first whole second at or after t: the dates of the

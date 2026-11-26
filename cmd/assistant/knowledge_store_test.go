@@ -15,6 +15,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/embeddertest"
@@ -242,5 +243,25 @@ func TestStoreSwapCancelsTheRunningPass(t *testing.T) {
 	}
 	if _, ok := index.get().(*qdrant.Index); !ok {
 		t.Fatalf("index %T after the swap", index.get())
+	}
+}
+
+// TestMailChangesStartAPass: an email source, or an email account, that
+// changes is an input of the indexer (ADR 0068); another module is not.
+func TestMailChangesStartAPass(t *testing.T) {
+	k := &knowledgeEngine{index: &storeIndex{}}
+	k.remember(ports.Settings{})
+	withMail := ports.Settings{Knowledge: ports.KnowledgeSettings{Scopes: []ports.KnowledgeScope{{ID: "d", Name: "D",
+		Sources: []ports.KnowledgeScopeSource{{Kind: ports.KnowledgeEmail, Ref: "work"}}}}}}
+	if !k.remember(withMail) {
+		t.Error("a new email source starts no pass")
+	}
+	withMail.Modules = map[string]ports.ModuleConfig{email.ID: {Enabled: true, Accounts: map[string]ports.AccountConfig{"work": {Kind: email.KindIMAPSMTP}}}}
+	if !k.remember(withMail) {
+		t.Error("a new email account starts no pass")
+	}
+	withMail.Modules["notes"] = ports.ModuleConfig{Enabled: true}
+	if k.remember(withMail) {
+		t.Error("another module starts a pass")
 	}
 }

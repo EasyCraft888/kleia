@@ -200,6 +200,7 @@ func TestSendPrepareReplyRefusals(t *testing.T) {
 		{"not a reference", `{"inReplyTo":"v1","to":["b@x.test"],"subject":"s","body":"b"}`, nil, true, email.ErrInvalidRef.Error()},
 		{"stamp mismatch", `{"inReplyTo":"work.s9:v1","to":["b@x.test"],"subject":"s","body":"b"}`, nil, true, email.ErrUnknownAccount.Error()},
 		{"unknown account", `{"inReplyTo":"travel:v1","to":["b@x.test"],"subject":"s","body":"b"}`, nil, true, email.ErrUnknownAccount.Error()},
+		{"an attachment of the index", `{"inReplyTo":"work:v1#1","to":["b@x.test"],"subject":"s","body":"b"}`, nil, true, email.ErrInvalidMessageID.Error()},
 		{"original gone", `{"inReplyTo":"work:v9","to":["b@x.test"],"subject":"s","body":"b"}`, nil, true, email.ErrMessageNotFound.Error()},
 		{"stale mailbox", replyArgs, fmt.Errorf("%w: stale mailbox: secret server text", email.ErrMessageNotFound), true, email.ErrMessageNotFound.Error()},
 		{"no Message-ID", `{"inReplyTo":"work:v2","to":["b@x.test"],"subject":"s","body":"b"}`, nil, true, email.ErrCannotReply.Error()},

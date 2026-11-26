@@ -6,10 +6,10 @@ import (
 )
 
 // E25-3 seam: the only place the steps reach what E25-3 creates — the
-// notes provider of the knowledge module, Indexer.Nudge and the NoteStore
+// notes feed of the knowledge module, Indexer.Nudge and the NoteStore
 // decorator (ADR 0066):
 //
-//	withNotesSource: d with the notes provider over notes (ref = the note's
+//	withNotesSource: d with the notes feed over notes (ref = the note's
 //	  id, text = title + body, Meta.Date = Updated, fingerprint = SHA-256 of
 //	  the indexed text), registered as cmd/assistant registers it: only
 //	  while a scope of settings() includes the notes.
@@ -21,9 +21,12 @@ import (
 //
 // Nothing else in the steps names these declarations.
 
-// withNotesSource adds the notes provider to the indexer's dependencies.
+// withNotesSource adds the notes feed to the indexer's dependencies.
 func withNotesSource(d knowledge.Deps, notes ports.NoteStore, settings func() ports.KnowledgeSettings) knowledge.Deps {
-	d.Providers = append(d.Providers, knowledge.WhileIncluded(settings, knowledge.Notes(notes)))
+	d.Content = append(d.Content, knowledge.Notes(notes))
+	if d.Scopes == nil {
+		d.Scopes = func() []ports.KnowledgeScope { return settings().Scopes }
+	}
 	return d
 }
 

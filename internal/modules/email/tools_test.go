@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/schemaform"
@@ -217,6 +218,15 @@ func TestReadToolErrors(t *testing.T) {
 	_, err := run(t, h, `{"id": "work:m1"}`)
 	if err == nil || errors.Is(err, command.ErrInvalidArgs) || !strings.Contains(err.Error(), email.ErrMessageNotFound.Error()) {
 		t.Errorf("missing message: err = %v", err)
+	}
+	// The failure keeps its code for the interface (E24-5); the model
+	// still reads the sentinel's text only.
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.EmailMessageNotFound || err.Error() != "email.read: "+email.ErrMessageNotFound.Error() {
+		t.Errorf("missing message: err = %v, code %v", err, c)
+	}
+	_, err = run(t, h, `{"id": "travel:m1"}`)
+	if c, ok := errcode.As(err); !errors.Is(err, command.ErrInvalidArgs) || !ok || c.Code != errcode.EmailUnknownAccount || c.Params["account"] != "travel" {
+		t.Errorf("unknown account: err = %v, code %v", err, c)
 	}
 	w.boxes["work"].err = fmt.Errorf("wrapped: %w", context.DeadlineExceeded)
 	if _, err := run(t, h, `{"id": "work:m1"}`); err == nil || strings.Contains(err.Error(), "wrapped") {

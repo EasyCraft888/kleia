@@ -36,11 +36,14 @@ type KnowledgeStoreView struct {
 // KnowledgeStoreStateView is the chosen vector store: ConsentedAt is the
 // date of the consent to a server on another computer (zero for none),
 // Error the code of the store's failure that stopped the last pass.
+// Remote: the indexed content leaves the machine for the store
+// (ports.LeavesMachine; never for the local index).
 type KnowledgeStoreStateView struct {
 	Kind        string    `json:"kind"`
 	URL         string    `json:"url"`
 	Collection  string    `json:"collection"`
 	Trusted     bool      `json:"trusted"`
+	Remote      bool      `json:"remote"`
 	ConsentedAt time.Time `json:"consentedAt"`
 	Error       string    `json:"error"`
 }
@@ -79,6 +82,7 @@ func (s *KnowledgeService) indexed(ctx context.Context, store ports.KnowledgeSto
 func storeState(s ports.KnowledgeStore, p knowledge.Progress, listing string) KnowledgeStoreStateView {
 	v := KnowledgeStoreStateView{
 		Kind: s.Provider, URL: s.URL, Collection: s.Collection, Trusted: s.Trusted, ConsentedAt: s.ConsentedAt,
+		Remote: !s.Local() && ports.LeavesMachine(s.URL, s.Trusted),
 	}
 	switch {
 	case s.Local():

@@ -630,3 +630,24 @@ func TestChapterIsAPayloadFieldReadBack(t *testing.T) {
 		t.Fatalf("hits %+v, %v", hits, err)
 	}
 }
+
+// TestFoldersOfOldAndNewPoints: a chunk point written before folders were
+// multi-valued holds one string; a newer one an array (ADR 0068).
+func TestFoldersOfOldAndNewPoints(t *testing.T) {
+	s := newServer(t, status(http.StatusOK, `{"result":{"points":[
+		{"score":2,"payload":{"kind":"email","ref":"a","text":"x","folder":"INBOX"}},
+		{"score":1,"payload":{"kind":"email","ref":"b","text":"y","folder":["INBOX","Work"],"sender_domain":"corp.example"}},
+		{"score":0,"payload":{"kind":"file","ref":"c","text":"z"}}]}}`))
+	hits, err := newIndex(t, s.srv.URL, secrets{keyRef: "k"}).Search(context.Background(), ports.KnowledgeQuery{Text: "x"})
+	if err != nil || len(hits) != 3 {
+		t.Fatalf("hits %+v, %v", hits, err)
+	}
+	if !slices.Equal(hits[0].Meta.Folders, []string{"INBOX"}) || !slices.Equal(hits[1].Meta.Folders, []string{"INBOX", "Work"}) ||
+		hits[1].Meta.SenderDomain != "corp.example" || hits[2].Meta.Folders != nil {
+		t.Fatalf("metadata %+v", hits)
+	}
+	var f folders
+	if err := json.Unmarshal([]byte(`{"no":"folder"}`), &f); err == nil {
+		t.Fatal("an object read as folders")
+	}
+}

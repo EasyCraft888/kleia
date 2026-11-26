@@ -2,17 +2,11 @@ package scope
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/easycraft/kleia/internal/ports"
 )
-
-// metaOf is the metadata field each rule dimension filters on; a path is
-// resolved to references instead, a since to the clause's date.
-var metaOf = map[string]string{
-	ports.RuleFolder: ports.KnowledgeFieldFolder,
-	ports.RuleSender: ports.KnowledgeFieldSender,
-}
 
 // accounted are the kinds whose reference is the account of their chunks.
 var accounted = []string{ports.KnowledgeEmail, ports.KnowledgeContact, ports.KnowledgeEvent}
@@ -22,7 +16,8 @@ var accounted = []string{ports.KnowledgeEmail, ports.KnowledgeContact, ports.Kno
 // files it keeps (indexed are the index's sources), its exclusions left
 // out; a source with none is dropped. The other kinds filter on the
 // metadata of their chunks: the account of their reference, the folders
-// and senders of their rules, the earliest since of their includes. A
+// and senders of their rules (an @domain on the sender's domain), the
+// earliest since of their includes. A
 // scope with no source gives a filter with no clause, which matches
 // nothing.
 func Filter(s ports.KnowledgeScope, indexed []ports.KnowledgeSource) *ports.KnowledgeFilter {
@@ -43,7 +38,7 @@ func Filter(s ports.KnowledgeScope, indexed []ports.KnowledgeSource) *ports.Know
 			}
 			continue
 		}
-		f.Clauses = append(f.Clauses, clause(src))
+		f.Clauses = append(f.Clauses, clauses(src)...)
 	}
 	if len(files) > 0 {
 		f.Clauses = append([]ports.KnowledgeClause{{Kind: ports.KnowledgeFile, Refs: files}}, f.Clauses...)
@@ -51,8 +46,10 @@ func Filter(s ports.KnowledgeScope, indexed []ports.KnowledgeSource) *ports.Know
 	return f
 }
 
-// clause is the clause of a source other than a file.
-func clause(src ports.KnowledgeScopeSource) ports.KnowledgeClause {
+// clauses are the clauses of a source other than a file: one, or two for
+// an email source that includes both addresses and @domains, whose
+// senders are alternatives on two fields (sender, sender_domain).
+func clauses(src ports.KnowledgeScopeSource) []ports.KnowledgeClause {
 	c := ports.KnowledgeClause{Kind: src.Kind}
 	if slices.Contains(accounted, src.Kind) {
 		c.Meta = append(c.Meta, ports.KnowledgeMatch{Field: ports.KnowledgeFieldAccount, Values: []string{src.Ref}})
@@ -71,15 +68,53 @@ func clause(src ports.KnowledgeScopeSource) ports.KnowledgeClause {
 	for _, r := range src.Exclude {
 		exclude[r.Dimension] = append(exclude[r.Dimension], r.Value)
 	}
-	for _, dim := range []string{ports.RuleFolder, ports.RuleSender} {
-		if v := include[dim]; len(v) > 0 {
-			c.Meta = append(c.Meta, ports.KnowledgeMatch{Field: metaOf[dim], Values: v})
-		}
-		if v := exclude[dim]; len(v) > 0 {
-			c.Meta = append(c.Meta, ports.KnowledgeMatch{Field: metaOf[dim], Values: v, Not: true})
+	if src.Kind == ports.KnowledgeEmail {
+		// INBOX in any case is the chunks' INBOX (Folder).
+		include[ports.RuleFolder], exclude[ports.RuleFolder] = folders(include[ports.RuleFolder]), folders(exclude[ports.RuleFolder])
+	}
+	if v := include[ports.RuleFolder]; len(v) > 0 {
+		c.Meta = append(c.Meta, ports.KnowledgeMatch{Field: ports.KnowledgeFieldFolder, Values: v})
+	}
+	if v := exclude[ports.RuleFolder]; len(v) > 0 {
+		c.Meta = append(c.Meta, ports.KnowledgeMatch{Field: ports.KnowledgeFieldFolder, Values: v, Not: true})
+	}
+	addresses, domains := senders(exclude[ports.RuleSender])
+	if len(addresses) > 0 {
+		c.Meta = append(c.Meta, ports.KnowledgeMatch{Field: ports.KnowledgeFieldSender, Values: addresses, Not: true})
+	}
+	if len(domains) > 0 {
+		c.Meta = append(c.Meta, ports.KnowledgeMatch{Field: ports.KnowledgeFieldSenderDomain, Values: domains, Not: true})
+	}
+	addresses, domains = senders(include[ports.RuleSender])
+	var out []ports.KnowledgeClause
+	for _, m := range []ports.KnowledgeMatch{
+		{Field: ports.KnowledgeFieldSender, Values: addresses},
+		{Field: ports.KnowledgeFieldSenderDomain, Values: domains},
+	} {
+		if len(m.Values) > 0 {
+			one := c
+			one.Meta = append(slices.Clone(c.Meta), m)
+			out = append(out, one)
 		}
 	}
-	return c
+	if len(out) == 0 {
+		out = append(out, c)
+	}
+	return out
+}
+
+// senders splits sender rule values into addresses and domains (without
+// their "@"), lowercase: the metadata of the chunks are.
+func senders(values []string) (addresses, domains []string) {
+	for _, v := range values {
+		v = strings.ToLower(strings.TrimSpace(v))
+		if d, ok := strings.CutPrefix(v, "@"); ok {
+			domains = append(domains, d)
+		} else {
+			addresses = append(addresses, v)
+		}
+	}
+	return addresses, domains
 }
 
 // Narrow narrows f, never widens it: with kinds, only the clauses of those

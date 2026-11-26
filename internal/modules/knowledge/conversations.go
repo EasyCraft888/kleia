@@ -11,8 +11,8 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Conversations is the provider of Kleia's past conversations (E25-4, ADR
-// 0066): a conversation is one item, its id the reference, with a section
+// Conversations is the feed of Kleia's past conversations (E25-4, ADR
+// 0066, 0068): a conversation is one item, its id the reference, with a section
 // per exchange — the user's text and the assistant's text only, never a tool
 // result, an attachment or a summary —, dated by the user's message.
 //
@@ -20,8 +20,9 @@ import (
 // is left as it is indexed until a later pass, so a live conversation is
 // not embedded again at each turn. An incognito conversation is never
 // listed, even when the History switch kept it.
-func Conversations(store ports.ConversationStore, quiet time.Duration, now func() time.Time) Provider {
-	return conversations{store: store, quiet: quiet, now: now}
+func Conversations(store ports.ConversationStore, quiet time.Duration, now func() time.Time) ports.KnowledgeFeed {
+	c := conversations{store: store, quiet: quiet, now: now}
+	return own{kind: ports.KnowledgeConversation, list: c.list, read: c.read}
 }
 
 type conversations struct {
@@ -30,43 +31,41 @@ type conversations struct {
 	now   func() time.Time
 }
 
-func (conversations) Kind() string { return ports.KnowledgeConversation }
-
-func (c conversations) List(ctx context.Context) ([]Item, error) {
+func (c conversations) list(ctx context.Context) ([]ports.KnowledgeItem, error) {
 	all, err := c.store.List(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("knowledge: conversations: %w", err)
 	}
 	now := c.now()
-	out := make([]Item, 0, len(all))
+	out := make([]ports.KnowledgeItem, 0, len(all))
 	for _, s := range all {
 		if s.Incognito {
 			continue
 		}
 		ref := string(s.ID)
 		if now.Sub(s.UpdatedAt) < c.quiet {
-			out = append(out, Item{Ref: ref, Later: true})
+			out = append(out, ports.KnowledgeItem{Ref: ref, Later: true})
 			continue
 		}
-		sections, err := c.Read(ctx, ref)
+		sections, err := c.read(ctx, ref)
 		switch {
 		case errors.Is(err, ports.ErrConversationNotFound):
 			continue // deleted since the listing: forgotten
 		case err != nil:
 			// Left as it is indexed: a read that fails is not a deletion.
 			slog.Warn("knowledge: conversation", "id", ref, "err", err)
-			out = append(out, Item{Ref: ref, Later: true})
+			out = append(out, ports.KnowledgeItem{Ref: ref, Later: true})
 			continue
 		}
 		if len(sections) == 0 {
 			continue // nothing said yet
 		}
-		out = append(out, Item{Ref: ref, Fingerprint: Fingerprint(sectionsText(sections))})
+		out = append(out, ports.KnowledgeItem{Ref: ref, Fingerprint: Fingerprint(sectionsText(sections))})
 	}
 	return out, nil
 }
 
-func (c conversations) Read(ctx context.Context, ref string) ([]Section, error) {
+func (c conversations) read(ctx context.Context, ref string) ([]ports.KnowledgeSection, error) {
 	conv, err := c.store.Load(ctx, ports.ConversationID(ref))
 	if err != nil {
 		return nil, fmt.Errorf("knowledge: conversation %s: %w", ref, err)
@@ -80,15 +79,15 @@ func (c conversations) Read(ctx context.Context, ref string) ([]Section, error) 
 // exchanges are the sections of a conversation: from a message of the user
 // to the next one, what the user wrote and what the assistant answered, in
 // text. The messages before the first one of the user are left out.
-func exchanges(messages []ports.Message) []Section {
-	var out []Section
+func exchanges(messages []ports.Message) []ports.KnowledgeSection {
+	var out []ports.KnowledgeSection
 	var user, assistant []string
 	var at time.Time
 	started := false
 	flush := func() {
 		if started && (len(user) > 0 || len(assistant) > 0) {
 			text := strings.Join(append(user, assistant...), "\n\n")
-			out = append(out, Section{Text: text, Meta: ports.KnowledgeMeta{Date: at}})
+			out = append(out, ports.KnowledgeSection{Text: text, Meta: ports.KnowledgeMeta{Date: at}})
 		}
 		user, assistant = nil, nil
 	}
@@ -122,7 +121,7 @@ func texts(m ports.Message) []string {
 }
 
 // sectionsText is the text the sections index.
-func sectionsText(sections []Section) string {
+func sectionsText(sections []ports.KnowledgeSection) string {
 	all := make([]string, len(sections))
 	for i, s := range sections {
 		all[i] = s.Text

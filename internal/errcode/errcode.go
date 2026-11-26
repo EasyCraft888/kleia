@@ -208,6 +208,13 @@ const (
 	// {dimension} is empty or malformed (a path outside the source, a date
 	// that is not YYYY-MM-DD).
 	KnowledgeInvalidRuleValue Code = "knowledge.invalid_rule_value"
+	// KnowledgeUnknownAccount: an email source names the account
+	// {account}, which the settings do not declare (checked when the
+	// settings are saved, ADR 0068).
+	KnowledgeUnknownAccount Code = "knowledge.unknown_account"
+	// KnowledgeSourceNotFound: the scope has no such {kind} source of
+	// {ref} to change (it was changed or removed meanwhile).
+	KnowledgeSourceNotFound Code = "knowledge.source_not_found"
 	// KnowledgeInvalidEmbedder: a provider's embedder needs a model and its
 	// dimensions; the errors are per field.
 	KnowledgeInvalidEmbedder Code = "knowledge.invalid_embedder"
@@ -242,6 +249,12 @@ const (
 	// KnowledgeDocumentNoText: no text was found in a document of an
 	// indexed folder (a scanned PDF).
 	KnowledgeDocumentNoText Code = "knowledge.document_no_text"
+	// KnowledgeInvalidAttachmentSize: knowledge.email_attachments.max_mib
+	// is not a positive whole number (ADR 0068 § Attachments).
+	KnowledgeInvalidAttachmentSize Code = "knowledge.invalid_attachment_size"
+	// KnowledgeUnknownAttachmentType: knowledge.email_attachments.types
+	// names {type}, a format the index does not read, or names none.
+	KnowledgeUnknownAttachmentType Code = "knowledge.unknown_attachment_type"
 	// KnowledgeStoreForeignCollection: the collection {collection} exists on
 	// the server and is not Kleia's; it is never deleted.
 	KnowledgeStoreForeignCollection Code = "knowledge.store_foreign_collection"
@@ -508,6 +521,10 @@ const (
 	// EmailAppAccountMissing: the mail app no longer holds the account
 	// behind {account}.
 	EmailAppAccountMissing Code = "email.app_account_missing"
+	// EmailIndexingUnsupported: the mail of {account} cannot be indexed
+	// for the semantic search yet (ADR 0068): a mail-app account (Apple
+	// Mail, classic Outlook), or a mailbox that lists no ids or folders.
+	EmailIndexingUnsupported Code = "email.indexing_unsupported"
 	// SettingsSignInRequired: the account {id} must be signed in from its
 	// form before it is saved (ADR 0028).
 	SettingsSignInRequired Code = "settings.sign_in_required"
@@ -628,15 +645,16 @@ func Catalogue() []Code {
 		DictationUnreadable, DictationTooLong,
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
 		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
-		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing,
+		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing, EmailIndexingUnsupported,
 		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,
 		KnowledgeScopeNotFound, KnowledgeUnknownKind, KnowledgeInvalidSourceRef, KnowledgeInvalidRule,
-		KnowledgeInvalidRuleValue,
+		KnowledgeInvalidRuleValue, KnowledgeUnknownAccount, KnowledgeSourceNotFound,
 		KnowledgeEmbedderDimensionsMismatch, KnowledgeEmbedderNoVector, KnowledgeEmbedderConsentRequired,
 		KnowledgeStoreUnreachable, KnowledgeStoreUnauthorized, KnowledgeStoreRejected, KnowledgeStoreForeignCollection,
 		KnowledgeDocumentTooLarge, KnowledgeDocumentEncrypted, KnowledgeDocumentUnreadable, KnowledgeDocumentNoText,
+		KnowledgeInvalidAttachmentSize, KnowledgeUnknownAttachmentType,
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
 		SkillsContextExceeded,

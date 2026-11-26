@@ -51,6 +51,8 @@ it('offers the consent of a remote module listed without one, and records only t
   expect(within(within(pdf).getAllByRole('listitem')[0] ?? item).queryByText('Waiting for your consent')).toBeNull()
   await userEvent.click(within(item).getByRole('button', { name: 'Give consent to cloud' }))
   const dialog = screen.getByRole('dialog', { name: 'Documents leave this computer' })
+  // E24-6: the attachments of the indexed emails are read by the same modules.
+  expect(dialog).toHaveTextContent('The attachments of your indexed emails are sent too.')
   await userEvent.click(within(dialog).getByRole('button', { name: 'Give consent' }))
   await waitFor(() => {
     expect(api.consentToModule).toHaveBeenCalledWith('cloud')

@@ -232,7 +232,11 @@
       "document_too_large": "This document, or the text it holds, is over the limit of {{limit}} MiB for indexed documents: it is not indexed.",
       "document_encrypted": "This document is protected by a password or DRM: it is not indexed.",
       "document_unreadable": "This document can’t be read: it is damaged, or of a format its reader doesn’t take.",
-      "document_no_text": "No text was found in this document (a scan?): there is nothing to index."
+      "document_no_text": "No text was found in this document (a scan?): there is nothing to index.",
+      "invalid_attachment_size": "The size limit of email attachments must be a positive whole number of MiB.",
+      "unknown_attachment_type": "“{{type}}” is not a format Kleia indexes: give the extensions of the email attachments to index, such as pdf or docx.",
+      "unknown_account": "The email account “{{account}}” is not configured: an email source needs an account of the settings.",
+      "source_not_found": "This source of “{{ref}}” has changed meanwhile: open it again."
     },
     "skills": {
       "not_found": "The skill “{{name}}” no longer exists.",
@@ -259,7 +263,8 @@
       "send_not_granted": "“{{account}}” was not allowed to send emails. Sign it in again from its settings and allow sending.",
       "automation_denied": "Kleia was not allowed to control the mail app of “{{account}}”. On a Mac, allow it again in System Settings › Privacy & Security › Automation: turn on Mail under Kleia. With classic Outlook, choose Allow in Outlook’s warning when Kleia tries again.",
       "app_unavailable": "The mail app of “{{account}}” is not available on this computer.",
-      "app_account_missing": "The mail app no longer holds the account behind “{{account}}”. Connect it again from its settings."
+      "app_account_missing": "The mail app no longer holds the account behind “{{account}}”. Connect it again from its settings.",
+      "indexing_unsupported": "The mail of “{{account}}” cannot be searched yet: only IMAP, Gmail and Outlook accounts are indexed for now."
     },
     "transcription": {
       "unavailable": "The transcription isn’t available right now.",
@@ -1054,8 +1059,8 @@
       },
       "consent": {
         "title": "Documents leave this computer",
-        "description": "The documents of type “{{type}}” you attach, and those of your indexed folders, will be sent to {{module}}, outside this computer, so that it reads their text. You are asked once for this module.",
-        "descriptionAll": "Every document you attach, and those of your indexed folders, will be sent to {{module}}, outside this computer, so that it reads its text. You are asked once for this module.",
+        "description": "The documents of type “{{type}}” you attach, and those of your indexed folders, will be sent to {{module}}, outside this computer, so that it reads their text. You are asked once for this module. The attachments of your indexed emails are sent too.",
+        "descriptionAll": "Every document you attach, and those of your indexed folders, will be sent to {{module}}, outside this computer, so that it reads its text. You are asked once for this module. The attachments of your indexed emails are sent too.",
         "cancel": "Cancel",
         "give": "Give consent",
         "confirm": "Add the module",
@@ -1173,6 +1178,45 @@
       "notIndexed": {
         "title": "Not indexed ({{count}})",
         "more": "And {{count}} more."
+      },
+      "emails": {
+        "title": "Indexed emails",
+        "add": "Add emails",
+        "dialogTitle": "Add emails",
+        "editTitle": "Edit the emails of “{{account}}”",
+        "description": "Kleia indexes the mail of this account that matches the rules below. A mail deleted or moved out of them is forgotten at the next pass.",
+        "account": "Account",
+        "noAccount": "No email account: add one in Settings › Emails.",
+        "folders": "Folders",
+        "foldersHint": "None checked: every folder.",
+        "loadingFolders": "Reading the folders…",
+        "include": "Senders to include",
+        "exclude": "Senders to exclude",
+        "sendersHint": "Addresses or @domains, separated by commas. Empty: every sender.",
+        "since": "Since",
+        "allMail": "All the mail",
+        "sinceHint": "Empty: all the mail.",
+        "sinceInvalid": "Finish typing the date, or clear it to keep all the mail.",
+        "pickAccount": "Pick an account.",
+        "save": "Save",
+        "cancel": "Cancel",
+        "leavesTitle": "Send your emails off this computer?",
+        "leaves": "The content of your indexed emails is sent to {{host}}.",
+        "leavesAttachments": "The attachments of your indexed emails are sent to {{host}}, which reads your documents.",
+        "confirm": "Send and index",
+        "reindexed": "Your indexed emails are indexed again too, read from their mail servers.",
+        "progress": "{{done}} / {{total}} emails",
+        "done_one": "{{formatted}} email",
+        "done_other": "{{formatted}} emails",
+        "skipped_one": "· {{formatted}} attachment skipped",
+        "skipped_other": "· {{formatted}} attachments skipped",
+        "everyFolder": "Every folder",
+        "sinceDate": "since {{date}}",
+        "reconnect": "Reconnect",
+        "edit": "Edit the emails of {{account}}",
+        "remove": "Remove the emails of {{account}}",
+        "preset_one": "Last month",
+        "preset_other": "Last {{count}} months"
       }
     },
     "transcription": {

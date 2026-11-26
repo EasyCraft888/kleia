@@ -8,11 +8,11 @@ import (
 )
 
 // E25-4 seam: the only place the steps reach what E25-4 creates — the
-// conversations provider of the knowledge module, the ConversationStore
+// conversations feed of the knowledge module, the ConversationStore
 // decorator and the exclusion of the current conversation from a search
 // (ADR 0066):
 //
-//	withConversationsSource: d with the conversations provider over
+//	withConversationsSource: d with the conversations feed over
 //	  conversations (ref = the conversation's id, a section per exchange
 //	  holding the user's text and the assistant's text only — no tool
 //	  result, attachment or summary —, Meta.Date = the user message's At,
@@ -31,10 +31,13 @@ import (
 //
 // Nothing else in the steps names these declarations.
 
-// withConversationsSource adds the conversations provider to the indexer's
+// withConversationsSource adds the conversations feed to the indexer's
 // dependencies.
 func withConversationsSource(d knowledge.Deps, conversations ports.ConversationStore, settings func() ports.KnowledgeSettings, now func() time.Time) knowledge.Deps {
-	d.Providers = append(d.Providers, knowledge.WhileIncluded(settings, knowledge.Conversations(conversations, d.Rescan, now)))
+	d.Content = append(d.Content, knowledge.Conversations(conversations, d.Rescan, now))
+	if d.Scopes == nil {
+		d.Scopes = func() []ports.KnowledgeScope { return settings().Scopes }
+	}
 	return d
 }
 

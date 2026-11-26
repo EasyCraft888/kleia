@@ -171,13 +171,110 @@ click **Include … again** to take it back.
   scope only limits what a search finds. Deleting a scope removes from the
   index what no other scope holds.
 
-Files, folders, your notes, your past conversations and your memory can be
-added today; emails, contacts and events come with their own modules.
+Files, folders, your notes, your past conversations, your memory and
+[emails](#index-emails) can be added today; contacts and events come with
+their own modules.
 
 **The assistant never changes a scope.** It does not see your scopes, not
 even their names: Kleia passes it the default scope as a limit, and the
 assistant may only narrow a search inside it (to a kind of source, or a
 range of dates), never search outside it.
+
+## Index emails
+
+A scope can also hold the mail of an email account: click **Add emails** in
+the scope. In the dialog:
+
+- **Account**: pick one of the accounts of
+  [Settings › Modules › Emails](configuration.md#email-accounts). IMAP,
+  Gmail and Outlook accounts can be indexed; the accounts of Apple Mail and
+  classic Outlook are shown greyed with the reason.
+- **Folders**: the folders of the account, read from its server. Check the
+  ones to index; none checked indexes every folder but the trash and the
+  spam (the folders the server marks as such, and the folders under them),
+  so that a mail you delete is forgotten; check them to index them. For Gmail, the folders
+  are its labels (`INBOX`, `SENT`, `SPAM`, `TRASH` and yours): a message
+  under several labels is indexed once with all of them, and it is kept
+  or left out by any of them. The labels that are a state rather than a
+  place (`UNREAD`, `STARRED`, `IMPORTANT`) are not offered. With no label
+  checked, every message is indexed except spam and trash. For Outlook,
+  a child folder is shown with its path (`Projects/Kleia`) and is not part
+  of its parent: check it too to index it.
+- **Senders to include** and **Senders to exclude**: addresses
+  (`ana@example.com`) or whole domains (`@newsletter.example.com`),
+  separated by commas. With senders to include, only their mail is kept; a
+  sender to exclude is never read, even when included. A value that is not
+  an address nor an `@domain` is shown in red and blocks the save.
+- **Since**: the date the oldest mail kept was sent. It starts at 12 months
+  ago; **Last 3 months**, **Last 6 months** and **Last 12 months** write the
+  matching date, which then stays fixed. **All the mail**, or an empty
+  field, keeps every date.
+
+Click **Save**: indexing starts at once. The source shows the account, its
+folders and its date; its pencil opens the same dialog to change the
+rules, its bin removes it. An account is indexed once, whatever the number of sources that use
+it, and each source of that account shows its progress (“1,240 / 8,300
+emails”, or “1,240 emails” while the total is not known yet). When the
+account fails, the source shows why (“The mail server of “work” refused
+the credentials.”) with **Reconnect**, which opens the account in
+**Settings › Modules › Emails**: what was already indexed of it stays
+searchable until the next pass that reaches the server.
+
+Kleia only reads: it never marks a mail as read, moves nor deletes one. The
+index follows the mailbox at each pass: a mail you delete (moved to the
+trash, unless the source checks the trash), or move out of the folders,
+senders or dates of the source, is forgotten at the next pass,
+as is the mail of a source you remove, unless another source keeps it,
+and the mail of an account you remove from the settings.
+
+**What leaves this computer.** The content of each indexed email, its
+subject, sender and text, is sent to the search engine and stored in the
+vector store, like the content of your files. When the engine is a provider
+on another computer, or the store is a Qdrant server on another computer
+not marked trusted, saving an email source asks you first and names where
+the mail goes (“The content of your indexed emails is sent to openai.”);
+**Cancel** saves nothing. A document module on another computer that you
+already allowed to read your documents (see
+[Documents](documents.md#documents-that-leave-this-computer)) is named too, since it reads
+the attachments (“The attachments of your indexed emails are sent to …,
+which reads your documents.”). This is asked again for every email source
+you add. With an engine, a store and document modules on this computer, or
+trusted, nothing is asked. Changing the engine or the store says so for your emails too.
+
+### Attachments
+
+The attachments of an indexed mail are indexed too: a search finds the
+words of a PDF attached to a mail, and the result names that mail, its
+account, folders, sender and date, as if the text were the mail's. An
+attachment is read like a document of an indexed folder (see
+[PDF and Office documents](#pdf-and-office-documents)): through the modules
+of **Settings › Documents**, and by a module on another computer only if
+you consented to it there; the consent says that the attachments of your
+indexed emails are sent too. Plain-text attachments (`.txt`, `.md`,
+`.csv`…) are read as they are. An image shown inside a mail is not an
+attachment. The attachments of a mail that a rule leaves out are never
+read, and they are forgotten with their mail.
+
+Two limits bound what is fetched, without a setting on screen: an
+attachment over 10 MB, judged on the size the server announces before
+anything is downloaded, and an attachment of a format left out are never
+downloaded. To change them, edit `config.yaml`:
+
+```yaml
+knowledge:
+  email_attachments:
+    max_mib: 20
+    types: [pdf, docx, txt]
+```
+
+`types` holds extensions without their dot; by default every format the
+file index reads. An attachment over the size, of a format left out, that
+no module reads, or whose text cannot be read (protected by a password, a
+scan with no text) is skipped and counted: the source shows it next to its
+progress (“1,240 / 8,300 emails · 3 attachments skipped”), and one that
+could not be read is listed under [Not indexed](#not-indexed) too. A
+skipped attachment is tried again when you change the modules, the
+consents or these limits, or after a restart.
 
 ## Follow the indexing
 
@@ -228,9 +325,9 @@ computer**, in Kleia's folder. You can choose **Qdrant** instead: a Qdrant
 server (version 1.10 or later) you host or rent. Give its **Address**
 (`http://` or `https://`), its **API key** if it has one, and a
 **Collection** (empty: `kleia`). Use one collection per computer: each pass
-forgets from the collection the files that are not this computer's
-sources, so two computers writing the same collection undo each other's
-work. The key is kept in the system keychain, never in the configuration
+forgets from the collection the files and emails that are not this
+computer's sources, so two computers writing the same collection undo each
+other's work. The key is kept in the system keychain, never in the configuration
 file, and is sent only to the address it was typed for: after you change
 the server's address, type the key again. Leave the field empty to keep the
 saved key.
@@ -248,8 +345,8 @@ qdrant.example.com.”), and confirming is your consent, kept with its date
 while you keep the same server and collection. A server on this computer
 (`localhost`, `127.0.0.1`, `::1`) needs no consent, nor does one you mark
 **Trusted server**, a server of your own network for instance. Only the
-files you chose are indexed today: nothing written in incognito reaches
-the store.
+files and emails you chose are indexed: nothing written in incognito
+reaches the store.
 
 Changing the store indexes everything again into the new one, which starts
 empty; the previous store is left as it is, so switching back only indexes

@@ -1,0 +1,37 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('alice%40contoso.test')/messages('AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_old%3D')/attachments(id,name,contentType,size,isInline)",
+  "value": [
+    {
+      "@odata.type": "#microsoft.graph.fileAttachment",
+      "id": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_old=-logo",
+      "name": "logo.png",
+      "contentType": "image/png",
+      "size": 4112,
+      "isInline": true
+    },
+    {
+      "@odata.type": "#microsoft.graph.fileAttachment",
+      "id": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_old=-att",
+      "name": "invoice.pdf",
+      "contentType": "application/pdf",
+      "size": 52113,
+      "isInline": false
+    },
+    {
+      "@odata.type": "#microsoft.graph.itemAttachment",
+      "id": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_old=-item",
+      "name": "Forwarded meeting",
+      "contentType": null,
+      "size": 9050,
+      "isInline": false
+    },
+    {
+      "@odata.type": "#microsoft.graph.fileAttachment",
+      "id": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A_old=-notes",
+      "name": "notes.txt",
+      "contentType": "text/plain",
+      "size": 12,
+      "isInline": false
+    }
+  ]
+}

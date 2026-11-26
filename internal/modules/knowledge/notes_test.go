@@ -93,8 +93,8 @@ func (m *memNotes) Delete(_ context.Context, id string) (ports.Note, error) {
 	return n, nil
 }
 
-// notesEnv is the env of the files, with the notes as a provider while
-// included says so.
+// notesEnv is the env of the files, with the notes as a feed, a source
+// while included says so.
 type notesEnv struct {
 	*env
 	notes    *memNotes
@@ -107,20 +107,21 @@ func newNotesEnv(t *testing.T, emb ports.Embedder) *notesEnv {
 	if emb == nil {
 		emb = n.embedder
 	}
-	settings := func() ports.KnowledgeSettings {
+	scopes := func() []ports.KnowledgeScope {
 		n.mu.Lock()
 		defer n.mu.Unlock()
-		k := ports.KnowledgeSettings{Scopes: []ports.KnowledgeScope{{ID: "default"}}}
+		s := []ports.KnowledgeScope{{ID: "default"}}
 		if n.included {
-			k.Scopes[0].Sources = []ports.KnowledgeScopeSource{{Kind: ports.KnowledgeNote}}
+			s[0].Sources = []ports.KnowledgeScopeSource{{Kind: ports.KnowledgeNote}}
 		}
-		return k
+		return s
 	}
 	n.ix = knowledge.New(knowledge.Deps{
 		Index: n.index, Protected: []string{n.data}, Batch: 2,
-		Embedder:  func() (ports.Embedder, error) { return emb, nil },
-		Sources:   func() []scope.FileSource { n.mu.Lock(); defer n.mu.Unlock(); return files(n.sources) },
-		Providers: []knowledge.Provider{knowledge.WhileIncluded(settings, knowledge.Notes(n.notes))},
+		Embedder: func() (ports.Embedder, error) { return emb, nil },
+		Sources:  func() []scope.FileSource { n.mu.Lock(); defer n.mu.Unlock(); return files(n.sources) },
+		Scopes:   scopes,
+		Content:  []ports.KnowledgeFeed{knowledge.Notes(n.notes)},
 	})
 	return n
 }
@@ -197,7 +198,7 @@ func TestNotesAreIndexedLikeFiles(t *testing.T) {
 	}
 }
 
-func TestAProviderThatFailsLeavesItsItemsAndThePassGoesOn(t *testing.T) {
+func TestAContentFeedThatFailsLeavesItsItemsAndThePassGoesOn(t *testing.T) {
 	e := newNotesEnv(t, nil)
 	ctx := context.Background()
 	a, _ := e.notes.Create(ctx, "A", "First.")
@@ -208,7 +209,7 @@ func TestAProviderThatFailsLeavesItsItemsAndThePassGoesOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := e.index.holds(ports.KnowledgeNote); !slices.Equal(got, []string{a.ID}) {
-		t.Fatalf("a provider that cannot list lost its items: %v", got)
+		t.Fatalf("a feed that cannot list lost its items: %v", got)
 	}
 	if e.index.text(e.path("plan.txt")) != "New plan." {
 		t.Error("the files were not indexed")

@@ -43,6 +43,7 @@ import {
 } from '../api/knowledge'
 import { CONVERSATIONS, leavesFor, MEMORY, NOTES } from '../model/kleiaContent'
 import { TOOLKIT } from '../model/setupChoices'
+import { EmailSources } from './EmailSources'
 
 type Run = (action: () => Promise<unknown>) => Promise<boolean>
 
@@ -297,8 +298,23 @@ function AddKind({
   )
 }
 
+/** Opens an email account in Settings › Emails, to sign in again. */
+type Reconnect = ((account: string) => void) | undefined
+
 /** A scope: its name, its sources by kind, and its actions. */
-function Scope({ scope, leaves, run }: { scope: KnowledgeScopeView; leaves: string | undefined; run: Run }) {
+function Scope({
+  view,
+  scope,
+  leaves,
+  run,
+  onReconnect,
+}: {
+  view: KnowledgeView
+  scope: KnowledgeScopeView
+  leaves: string | undefined
+  run: Run
+  onReconnect: Reconnect
+}) {
   const { t } = useTranslation()
   const sources = scope.sources ?? []
   return (
@@ -320,15 +336,22 @@ function Scope({ scope, leaves, run }: { scope: KnowledgeScopeView; leaves: stri
       {scope.default && (
         <p className="text-[12px] text-muted-foreground">{t('settings.knowledge.scopes.defaultHint')}</p>
       )}
-      {/* Kinds whose module is not there yet (emails, memory…) are not offered. */}
+      {/* Kinds whose module is not there yet (contacts, events…) are not offered. */}
       <h5 className="text-[12px] font-medium text-muted-foreground">{t('settings.knowledge.sources')}</h5>
-      {sources.length === 0 && <p className="text-muted-foreground">{t('settings.knowledge.empty')}</p>}
+      {sources.length === 0 && (scope.emails ?? []).length === 0 && (
+        <p className="text-muted-foreground">{t('settings.knowledge.empty')}</p>
+      )}
       <ul className="flex flex-col gap-1">
         {sources.map((s) => (
           <Source key={`${s.kind}:${s.path}`} scope={scope} source={s} run={run} />
         ))}
       </ul>
-      <div className="flex flex-wrap gap-2">
+      <EmailSources
+        view={view}
+        scope={scope}
+        run={run}
+        onReconnect={onReconnect}
+      >
         <Button
           variant="secondary"
           onClick={() => {
@@ -346,13 +369,13 @@ function Scope({ scope, leaves, run }: { scope: KnowledgeScopeView; leaves: stri
         {KLEIA_KINDS.filter((k) => !sources.some((s) => s.kind === k.kind)).map((k) => (
           <AddKind key={k.kind} scope={scope} of={k} leaves={leaves} run={run} />
         ))}
-      </div>
+      </EmailSources>
     </article>
   )
 }
 
 /** The named scopes of the semantic search (ADR 0064). */
-export function Scopes({ view, run }: { view: KnowledgeView; run: Run }) {
+export function Scopes({ view, run, onReconnect }: { view: KnowledgeView; run: Run; onReconnect?: Reconnect }) {
   const { t } = useTranslation()
   const [name, setName] = useState('')
   const scopes = view.scopes ?? []
@@ -364,7 +387,7 @@ export function Scopes({ view, run }: { view: KnowledgeView; run: Run }) {
       </h3>
       <p className="text-[12px] text-muted-foreground">{t('settings.knowledge.scopes.hint')}</p>
       {scopes.map((s) => (
-        <Scope key={s.id} scope={s} leaves={leaves} run={run} />
+        <Scope key={s.id} view={view} scope={s} leaves={leaves} run={run} onReconnect={onReconnect} />
       ))}
       <form
         className="flex items-center gap-2"

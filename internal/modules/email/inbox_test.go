@@ -273,6 +273,14 @@ func TestGetByReference(t *testing.T) {
 	if err != nil || msg.Subject != "hi" {
 		t.Fatalf("msg = %+v, err %v", msg, err)
 	}
+	// The reference of an attachment of the index opens its mail (E24-6).
+	if msg, err := in.Get(context.Background(), "work:v1.1:2#1"); err != nil || msg.Subject != "hi" {
+		t.Fatalf("the mail of an attachment = %+v, err %v", msg, err)
+	}
+	// Only the read opens it: a reply to an attachment's reference is refused.
+	if _, _, err := in.Headers(context.Background(), "work:v1.1:2#1"); !errors.Is(err, email.ErrInvalidMessageID) {
+		t.Errorf("the headers of an attachment's reference: %v", err)
+	}
 	if _, err := in.Get(context.Background(), "home:x"); !errors.Is(err, email.ErrUnknownAccount) {
 		t.Errorf("unknown account: err = %v", err)
 	}

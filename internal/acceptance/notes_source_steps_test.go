@@ -25,7 +25,7 @@ import (
 // Notes source steps (E25-3, ADR 0066): Kleia's notes folder (the real
 // notesfs adapter, at notesClock), the real SQLite index, the fake
 // embedder, and the knowledge module's indexer running in the background as
-// cmd/assistant starts it, with the notes provider and the NoteStore
+// cmd/assistant starts it, with the notes feed and the NoteStore
 // decorator of notes_source_seam_test.go. The search is the knowledge.search
 // tool on the active scope.
 

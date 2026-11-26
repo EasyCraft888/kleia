@@ -13,8 +13,10 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"math/big"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -84,8 +86,15 @@ type fakeServer struct {
 	loginErr atomic.Pointer[imap.Error]
 	// refuseAppend, when set, answers NO to every APPEND.
 	refuseAppend atomic.Bool
+	// refuseExamine, when set, answers NO, without a code, to every
+	// EXAMINE.
+	refuseExamine atomic.Bool
 	// wire is every byte the server read and wrote (imapserver DebugWriter).
 	wire lockedBuffer
+	// listed, when set (modeTLSSpecialUse), is what LIST shows besides
+	// INBOX, each folder with its special use, if any: imapmemserver keeps
+	// none.
+	listed map[string]imap.MailboxAttr
 }
 
 // lockedBuffer is a bytes.Buffer safe for the server's goroutines.
@@ -115,6 +124,9 @@ const (
 	// modeTLSDropLogout is modeTLS whose server drops the connection,
 	// unanswered, when it reads LOGOUT.
 	modeTLSDropLogout
+	// modeTLSSpecialUse is modeTLS whose server advertises SPECIAL-USE:
+	// its folders are created with fs.createFolder.
+	modeTLSSpecialUse
 )
 
 func newServer(t *testing.T, mode serverMode) *fakeServer {
@@ -146,6 +158,10 @@ func newServer(t *testing.T, mode serverMode) *fakeServer {
 	switch mode {
 	case modeTLS:
 		ln = tls.NewListener(ln, tlsConfig)
+	case modeTLSSpecialUse:
+		ln = tls.NewListener(ln, tlsConfig)
+		opts.Caps[imap.CapSpecialUse] = struct{}{}
+		fs.listed = map[string]imap.MailboxAttr{}
 	case modeTLSDropLogout:
 		// The wrapped connection is no *tls.Conn to imapserver: it is
 		// encrypted all the same.
@@ -181,6 +197,18 @@ func (fs *fakeServer) mailbox(t *testing.T) (*Mailbox, *secrets) {
 		t.Fatal(err)
 	}
 	return m, s
+}
+
+// createFolder creates a folder, listed with its special use ("" for none)
+// by a modeTLSSpecialUse server.
+func (fs *fakeServer) createFolder(t *testing.T, name string, use imap.MailboxAttr) {
+	t.Helper()
+	if err := fs.user.Create(name, nil); err != nil {
+		t.Fatal(err)
+	}
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	fs.listed[name] = use
 }
 
 func (fs *fakeServer) append(t *testing.T, mailbox, raw string, seen bool, received time.Time) {
@@ -223,8 +251,32 @@ func (s *recordingSession) Login(username, password string) error {
 func (s *recordingSession) Select(mailbox string, options *imap.SelectOptions) (*imap.SelectData, error) {
 	if options == nil || !options.ReadOnly {
 		s.fs.record("SELECT")
+	} else if s.fs.refuseExamine.Load() {
+		return nil, &imap.Error{Type: imap.StatusResponseTypeNo, Text: "try again later"}
 	}
 	return s.SessionIMAP4rev2.Select(mailbox, options)
+}
+
+// List shows, on a modeTLSSpecialUse server, the folders created with
+// their special use, when the client asks for it.
+func (s *recordingSession) List(w *imapserver.ListWriter, ref string, patterns []string, options *imap.ListOptions) error {
+	s.fs.mu.Lock()
+	listed := maps.Clone(s.fs.listed)
+	s.fs.mu.Unlock()
+	if listed == nil {
+		return s.SessionIMAP4rev2.List(w, ref, patterns, options)
+	}
+	names := append([]string{"INBOX"}, slices.Sorted(maps.Keys(listed))...)
+	for _, name := range names {
+		data := imap.ListData{Mailbox: name, Delim: '/'}
+		if use := listed[name]; use != "" && options != nil && options.ReturnSpecialUse {
+			data.Attrs = []imap.MailboxAttr{use}
+		}
+		if err := w.WriteList(&data); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *recordingSession) Store(w *imapserver.FetchWriter, set imap.NumSet, f *imap.StoreFlags, o *imap.StoreOptions) error {

@@ -18,10 +18,12 @@ export interface ModulePageProps {
   onAccountsChanged: () => void
   /** Shown below the generated form: what the module adds to its page. */
   children?: ReactNode
+  /** The account whose edit dialog is open first. */
+  editAccount?: string
 }
 
 /** Settings page of a module, generated from its schema (screen 2d). */
-export function ModulePage({ module, onSave, onAccountsChanged, children }: ModulePageProps) {
+export function ModulePage({ module, onSave, onAccountsChanged, children, editAccount }: ModulePageProps) {
   const { t } = useTranslation()
   const [config, setConfig] = useState<unknown>(module.config as unknown)
   const [enabled, setEnabled] = useState(module.enabled)
@@ -89,7 +91,11 @@ export function ModulePage({ module, onSave, onAccountsChanged, children }: Modu
         </Button>
       </div>
       {Object.keys(module.accountKinds ?? {}).length > 0 && (
-        <AccountsSection module={module} onChanged={onAccountsChanged} />
+        <AccountsSection
+          module={module}
+          onChanged={onAccountsChanged}
+          {...(editAccount === undefined ? {} : { editAccount })}
+        />
       )}
       {children}
     </div>

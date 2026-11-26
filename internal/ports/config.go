@@ -114,6 +114,7 @@ func (s Settings) Clone() Settings {
 	out.Pricing = append([]PriceRule(nil), s.Pricing...)
 	out.SubAgents.Agents = maps.Clone(s.SubAgents.Agents)
 	out.Knowledge.Scopes = cloneScopes(s.Knowledge.Scopes)
+	out.Knowledge.EmailAttachments.Types = slices.Clone(s.Knowledge.EmailAttachments.Types) // nil is the default
 	out.Documents = s.Documents.Clone()
 	out.Contamination.Ignored = append([]TaintSource(nil), s.Contamination.Ignored...)
 	out.Contamination.Exceptions = append([]string(nil), s.Contamination.Exceptions...)
@@ -273,6 +274,34 @@ type KnowledgeSettings struct {
 	// (ADR 0066); zero is the indexer's default (32 MiB, 4 MiB).
 	MaxDocumentBytes      int64
 	MaxExtractedTextBytes int64
+	// EmailAttachments bound the attachments of the indexed mail (ADR
+	// 0068 § Attachments); the zero value is the default.
+	EmailAttachments KnowledgeAttachmentLimits
+}
+
+// KnowledgeAttachmentLimits bound the attachments of the indexed mail: an
+// attachment over MaxBytes, or of a type not among Types, is never
+// downloaded. Zero MaxBytes is DefaultAttachmentMaxBytes, nil Types
+// KnowledgeIndexedTypes.
+type KnowledgeAttachmentLimits struct {
+	MaxBytes int64
+	// Types are extensions, lowercase and without their dot ("pdf").
+	Types []string
+}
+
+// DefaultAttachmentMaxBytes is the default size limit of an attachment of
+// the indexed mail.
+const DefaultAttachmentMaxBytes = 10 << 20
+
+// WithDefaults is the limits with their defaults in place of zero values.
+func (l KnowledgeAttachmentLimits) WithDefaults() KnowledgeAttachmentLimits {
+	if l.MaxBytes <= 0 {
+		l.MaxBytes = DefaultAttachmentMaxBytes
+	}
+	if l.Types == nil {
+		l.Types = KnowledgeIndexedTypes()
+	}
+	return l
 }
 
 // KnowledgeScope is a named set of typed sources (ADR 0064). Only the user

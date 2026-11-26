@@ -57,6 +57,7 @@ the change, **Cancel** leaves the list as it was. Kleia keeps the date of
 your consent and does not ask again for this module, even for another type.
 The consent covers the documents you attach, those of the folders you
 index for [semantic search](semantic-search.md#pdf-and-office-documents),
+the [attachments of the emails](semantic-search.md#attachments) you index,
 and the files of the allowed folders the assistant
 [reads](files.md#reading-documents): all are sent to the module.
 
