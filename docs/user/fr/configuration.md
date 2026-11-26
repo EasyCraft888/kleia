@@ -554,6 +554,12 @@ ordinateur. Sans lui, un enregistrement que le fournisseur accepte est envoyé
 tel quel, vidéo comprise, et celui qui dépasse `max_upload_mib` (25 Mio par
 défaut) est refusé, avec la limite.
 
+`provider: kleia_toolkit` envoie les enregistrements à la boîte à outils Kleia
+que vous faites tourner, à son adresse (`http://127.0.0.1:8765` par défaut),
+sur son propre modèle si `model` est omis. Elle ne demande aucune clé, ni votre
+accord sur cet ordinateur, et reçoit les longs enregistrements entiers, jamais
+découpés, quel que soit `max_upload_mib`.
+
 ## Recherche sémantique
 
 La section `knowledge` liste ce que Kleia indexe pour la recherche par le sens,

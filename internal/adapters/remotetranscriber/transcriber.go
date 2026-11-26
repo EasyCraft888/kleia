@@ -14,6 +14,10 @@
 // whose answers are merged with the true offset of each chunk. Without a
 // system ffmpeg such a recording is refused before anything is sent.
 //
+// The Kleia toolkit (ADR 0065) transcribes long files whole: for its
+// provider nothing is split, whatever the upload limit, and a recording it
+// takes is sent as it is or as its sound alone, in one request.
+//
 // Timed segments are asked for (verbose_json); a model that refuses it on
 // the first request is asked for plain text (json) for the rest of the
 // call. Nothing is retried, nor sent to another provider.
@@ -73,6 +77,9 @@ type Transcriber struct {
 	opts      Options
 	maxUpload int64
 	chunk     time.Duration
+	// whole: the provider is the Kleia toolkit, sent every recording in
+	// one request.
+	whole bool
 }
 
 var _ ports.Transcriber = (*Transcriber)(nil)
@@ -96,7 +103,7 @@ func New(o Options) (*Transcriber, error) {
 	if o.HTTP == nil {
 		o.HTTP = http.DefaultClient
 	}
-	return &Transcriber{opts: o, maxUpload: limit, chunk: chunk}, nil
+	return &Transcriber{opts: o, maxUpload: limit, chunk: chunk, whole: o.Provider.ID == ports.KleiaToolkit}, nil
 }
 
 // chunkLength is the longest chunk of decoded sound a request of at most
@@ -171,10 +178,11 @@ type uploads struct {
 // duration limit, the system ffmpeg measures the recording first. With a
 // system ffmpeg, a container that can carry a picture is always decoded to
 // its sound: the picture of a video never leaves the computer (E38-3,
-// ADR 0057).
+// ADR 0057). The Kleia toolkit gets everything whole: no upload limit, the
+// decoded sound in one piece.
 func (t *Transcriber) plan(ctx context.Context, req ports.TranscribeRequest, format string) (uploads, error) {
 	ffmpeg, found := t.ffmpeg()
-	asIs := accepted[format] && int64(len(req.Data)) <= t.maxUpload && (!found || !carriesVideo[format])
+	asIs := accepted[format] && (t.whole || int64(len(req.Data)) <= t.maxUpload) && (!found || !carriesVideo[format])
 	switch {
 	case found && (!asIs || req.MaxDuration > 0):
 		pcm, d, err := t.decode(ctx, ffmpeg, req)
@@ -184,7 +192,7 @@ func (t *Transcriber) plan(ctx context.Context, req ports.TranscribeRequest, for
 		if asIs {
 			return uploads{pieces: []piece{{data: req.Data, name: "audio." + format, duration: d}}, measured: d}, nil
 		}
-		return uploads{pieces: chunks(pcm, t.chunk), measured: d, decoder: Decoder}, nil
+		return uploads{pieces: t.pieces(pcm, d), measured: d, decoder: Decoder}, nil
 	case asIs:
 		return uploads{pieces: []piece{{data: req.Data, name: "audio." + format}}}, nil
 	case !accepted[format]:
@@ -196,6 +204,15 @@ func (t *Transcriber) plan(ctx context.Context, req ports.TranscribeRequest, for
 			fmt.Errorf("remotetranscriber: %d bytes without a system ffmpeg: %w", len(req.Data), ports.ErrTranscriberUnavailable),
 			"limit", t.limitMiB())
 	}
+}
+
+// pieces is the decoded sound as it is uploaded: in chunks, or whole for
+// the Kleia toolkit.
+func (t *Transcriber) pieces(pcm []byte, d time.Duration) []piece {
+	if t.whole {
+		return []piece{{data: wavFile(pcm), name: wavName, duration: d}}
+	}
+	return chunks(pcm, t.chunk)
 }
 
 // limitMiB is the upload limit in MiB, as the user reads it.
