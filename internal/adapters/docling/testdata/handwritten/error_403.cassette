@@ -1,0 +1,3 @@
+HTTP 403 application/json
+
+{"detail": "Not authenticated"}

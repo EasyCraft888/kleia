@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/easycraft/kleia/internal/adapters/docling"
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
 	"github.com/easycraft/kleia/internal/adapters/mistralocr"
 	"github.com/easycraft/kleia/internal/ports"
@@ -8,8 +9,8 @@ import (
 
 // documentModules are the modules of document analysis registered next to
 // the embedded reader, with no route: the routing table names them once
-// the user chooses them. Mistral OCR (E38-7) has no choice until its
-// settings exist (E38-9).
+// the user chooses them. Mistral OCR (E38-7) and docling (E38-8) have no
+// choice until their settings exist (E38-9).
 func documentModules(settings func() ports.Settings, secrets ports.Secrets, ledger ports.UsageLedger) []docrouter.Module {
 	return []docrouter.Module{mistralocr.Module(mistralocr.Options{
 		Config: func() mistralocr.Config { return mistralocr.Config{} },
@@ -23,5 +24,8 @@ func documentModules(settings func() ports.Settings, secrets ports.Secrets, ledg
 		},
 		Secrets: secrets,
 		Ledger:  ledger,
+	}), docling.Module(docling.Options{
+		Config:  func() docling.Config { return docling.Config{} },
+		Secrets: secrets,
 	})}
 }

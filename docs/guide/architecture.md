@@ -775,6 +775,32 @@ Mistral's Markdown of each page; over 50 MiB, or an answer over 1000 pages, is
 settings codes (ADR 0057), logged once, never retried nor redirected; each
 successful call is one usage record without tokens, at an unknown cost.
 
+The module `docling` is `internal/adapters/docling` (E38-8):
+`docling.Module(Options{Config, Secrets, HTTP, MaxBytes, Timeout})` posts a
+PDF, an image or an Office document (named `document.<ext>` from its media
+type) as multipart `files` to `<URL>/v1/convert/file` of a docling-serve the
+user hosts, with `to_formats=md`, `do_ocr=true` and
+`image_export_mode=placeholder` (no base64 image in the Markdown), the
+optional key from the keychain in `X-Api-Key`, and returns
+`document.md_content` (untrusted document content). Its endpoint
+(`docling.Config{URL, APIKey, Trusted}`, ADR 0057) is read at each call: no
+address is `ports.ErrModuleNotConfigured`, a non-http(s) address
+`settings.invalid_url`, a key missing from the keychain
+`settings.provider_key_missing`; a document over `MaxBytes` (100 MiB) is
+`document_analysis.too_large {limit, unit: mib}` before anything is sent, as
+is a 413. 401/403 are `settings.provider_unauthorized`, 404/405
+`settings.provider_unsupported` (an older docling-serve), 400/422 and a
+`status` other than `success` `ports.ErrDocumentUnreadable`, an empty
+Markdown `ports.ErrDocumentNoText`, anything else (a dial failure, the
+`Timeout` of 300 s, a 5xx, an answer that is not JSON)
+`settings.provider_unreachable`, all with the id `docling`; no retry,
+redirects refused, one warning per failed call without the document, its
+text or the key, none on a cancel. `cmd/assistant` registers it through
+`docrouter.Default(x, extra...)` with no route until the settings give it an
+endpoint (E38-9). Whether a document sent to an endpoint leaves the machine
+(ADR 0057's consent) is `ports.LeavesMachine(url, trusted)`: false for a
+loopback host (`localhost`, `127.0.0.0/8`, `::1`) or a trusted endpoint.
+
 The embedded extractor is `internal/adapters/docextract` (ADR 0030): anydoc compiled
 to WASI (`tools/anydoc-wasm`, rebuilt by `task anydoc:build`), embedded
 gzip-compressed with its SHA-256 (`anydoc.wasm.gz`, `anydoc.wasm.sha256`;

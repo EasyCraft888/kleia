@@ -1,0 +1,3 @@
+HTTP 400 application/json
+
+{"detail": "Input document document.pdf is not valid."}

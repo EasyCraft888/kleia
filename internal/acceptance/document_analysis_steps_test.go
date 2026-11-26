@@ -12,6 +12,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/easycraft/kleia/internal/domain/attachment"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -74,6 +75,7 @@ type docWorld struct {
 	order    []string
 	embedded bool          // the default table over the embedded extractor
 	ocr      *mistralWorld // Mistral OCR, the module "mistral_ocr" (E38-7)
+	docling  *doclingWorld // the module "docling" on a fake docling-serve (E38-8)
 
 	text ports.ExtractedText
 	err  error
@@ -99,6 +101,9 @@ func (w *docWorld) router(ctx context.Context) (ports.TextExtractor, error) {
 		}
 		return defaultDocumentRouter(x)
 	}
+	if w.docling != nil {
+		return w.doclingDocumentRouter()
+	}
 	modules := make([]sceneModule, 0, len(w.order))
 	for _, id := range w.order {
 		if w.ocr != nil && id == mistralOCRModuleID {
@@ -118,6 +123,10 @@ func (w *docWorld) ask(ctx context.Context, data []byte, mediaType string) error
 		// A router over Mistral OCR that cannot be built is the read's
 		// outcome, which the Then steps report (E38-7).
 		w.err, w.read = fmt.Errorf("building the router: %w", err), true
+		return nil
+	}
+	if err != nil && w.docling != nil {
+		w.err, w.read = err, true // the module "docling" not built is the read's failure
 		return nil
 	}
 	if err != nil {
@@ -159,6 +168,8 @@ func initDocumentAnalysis(sc *godog.ScenarioContext) {
 		w = &docWorld{table: map[string][]string{}, modules: map[string]*fakeDocModule{}}
 		return ctx, nil
 	})
+
+	doclingSteps(sc, func() *docWorld { return w })
 
 	step(sc, `^the user's routing table sends (pdf|image|office|other) documents to "([^"]+)"(?: then "([^"]+)")?$`, func(kind, a, b string) {
 		for _, id := range []string{a, b} {
@@ -258,6 +269,22 @@ func initDocumentAnalysis(sc *godog.ScenarioContext) {
 			return err
 		}
 		return coded(w.err, code, table)
+	})
+
+	// One parameter line, "k=v; k=v": shared by the modules' scenarios
+	// (Mistral OCR E38-7, docling E38-8).
+	step(sc, `^the read fails with the code "([^"]+)" and the parameters "([^"]*)"$`, func(code, params string) error {
+		if err := w.failure(); err != nil {
+			return err
+		}
+		c, ok := errcode.As(w.err)
+		if !ok {
+			return fmt.Errorf("an error without a code, want %s: %w", code, w.err)
+		}
+		if string(c.Code) != code || fmt.Sprint(c.Params) != fmt.Sprint(parameters(params)) {
+			return fmt.Errorf("code %s %v, want %s %v", c.Code, c.Params, code, parameters(params))
+		}
+		return nil
 	})
 
 	initMistralOCR(sc, func() *docWorld { return w })

@@ -18,7 +18,6 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/easycraft/kleia/internal/domain/attachment"
-	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/providers/cassette"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -361,23 +360,6 @@ func initMistralOCR(sc *godog.ScenarioContext, docs func() *docWorld) {
 		}
 		if module := producedBy(got); module != id {
 			return fmt.Errorf("produced by the module %q, want %q", module, id)
-		}
-		return nil
-	})
-	step(sc, `^the read fails with the code "([^"]+)" and the parameters "([^"]*)"$`, func(code, params string) error {
-		w, _, err := world()
-		if err != nil {
-			return err
-		}
-		if err := w.failure(); err != nil {
-			return err
-		}
-		c, ok := errcode.As(w.err)
-		if !ok {
-			return fmt.Errorf("an error without a code, want %s: %w", code, w.err)
-		}
-		if string(c.Code) != code || fmt.Sprint(c.Params) != fmt.Sprint(parameters(params)) {
-			return fmt.Errorf("code %s %v, want %s %v", c.Code, c.Params, code, parameters(params))
 		}
 		return nil
 	})

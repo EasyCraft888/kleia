@@ -1,0 +1,3 @@
+HTTP 200 application/json
+
+{"document": {"filename": "document.pdf", "md_content": "", "json_content": null, "html_content": null, "text_content": null, "doctags_content": null}, "status": "success", "errors": [], "processing_time": 0.87, "timings": {}}

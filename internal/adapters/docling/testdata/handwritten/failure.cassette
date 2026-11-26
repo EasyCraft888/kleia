@@ -1,0 +1,3 @@
+HTTP 200 application/json
+
+{"document": {"filename": "document.pdf", "md_content": null, "json_content": null, "html_content": null, "text_content": null, "doctags_content": null}, "status": "failure", "errors": [{"component_type": "document_backend", "module_name": "DoclingParseV4DocumentBackend", "error_message": "Input document document.pdf is not valid."}], "processing_time": 0.12, "timings": {}}
