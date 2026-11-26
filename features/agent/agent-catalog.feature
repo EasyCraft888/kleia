@@ -25,6 +25,16 @@ Feature: Starting a sub-agent from the catalog of agents
   catalog's agents, each with its description, in the description of the
   delegate tool.
 
+  The user turns each agent on or off in Settings › Sub-agents (E39-2); a
+  standard agent is on until the user turns it off. Only the agents turned
+  on are listed in the delegate tool, and a delegation to an agent turned
+  off is refused with "subagent.agent_disabled": the switch applies from the
+  next message, without a restart. The configuration file keeps only the
+  switches that differ from the default, under "subagents.agents.<name>",
+  and they survive a reload. A name there that is not in the catalog is kept
+  as it is and changes nothing; a name that is not a valid agent name starts
+  the application in safe mode.
+
   Background:
     Given the models offered are:
       | model            | runs   |
@@ -158,3 +168,103 @@ Feature: Starting a sub-agent from the catalog of agents
       | 1    | text "Hello."    |
     When the user requests "Hello"
     Then the delegate tool offered to the assistant's model lists the agents "research, review, summary", each with its description
+
+  @E39-2
+  Scenario: only the agents turned on are listed in the delegate tool
+    Given the user turned off the agent "drafter"
+    And the conversation runs on "anthropic/claude"
+    And the assistant's model answers in turn:
+      | turn | answer           |
+      | 1    | text "Hello."    |
+    When the user requests "Hello"
+    Then the delegate tool offered to the assistant's model lists only the agents "research"
+
+  @E39-2
+  Scenario: a delegation to an agent turned off is refused before any sub-agent model is called
+    Given the user turned off the agent "research"
+    And the conversation runs on "anthropic/claude"
+    And the assistant's model answers in turn:
+      | turn | answer                                                                                      |
+      | 1    | call core.delegate {"name": "scout", "task": "Find the 2027 budget", "agent": "research"}  |
+      | 2    | text "Understood."                                                                          |
+    When the user requests "Find the 2027 budget"
+    Then at turn 2, the assistant's model receives the following results:
+      | tool          | issue | extract                 |
+      | core.delegate | error | subagent.agent_disabled |
+    And no sub-agent model was called
+
+  @E39-2
+  Scenario: an agent turned off between two messages is gone from the next one, without a restart
+    Given the conversation runs on "anthropic/claude"
+    And the assistant's model answers in turn:
+      | turn | answer                 |
+      | 1    | text "Hello."          |
+      | 2    | text "Hello again."    |
+    And the user has requested "Hello"
+    And the user turned off the agent "drafter"
+    When the user requests "Hello again"
+    Then at turn 1, the delegate tool offered to the assistant's model lists only the agents "research, drafter"
+    And at turn 2, the delegate tool offered to the assistant's model lists only the agents "research"
+
+  @E39-2
+  Scenario: an agent turned off in the settings is saved alone in the configuration file and stays off after a reload
+    Given the user never changed the agents' switches
+    When the user turns off the agent "review" in the settings
+    Then the settings show the agents:
+      | agent    | standard | enabled |
+      | research | yes      | yes     |
+      | review   | yes      | no      |
+      | summary  | yes      | yes     |
+    And the configuration file turns off only the agents "review"
+    And once the configuration is reloaded, the settings show the agent "review" turned off
+
+  @E39-2
+  Scenario: an agent turned back on leaves the configuration file without a Sub-agents section
+    Given the configuration file of the settings contains:
+      """yaml
+      version: 1
+      subagents:
+        agents:
+          review: {enabled: false}
+      """
+    When the user turns on the agent "review" in the settings
+    Then the configuration file has no Sub-agents section
+    And once the configuration is reloaded, the settings show the agent "review" turned on
+
+  @E39-2
+  Scenario: a switch of an agent outside the catalog is kept as it is and changes nothing
+    Given the configuration file of the settings contains:
+      """yaml
+      version: 1
+      subagents:
+        agents:
+          translator: {enabled: false}
+      """
+    When the user turns off the agent "review" in the settings
+    Then the configuration file of the settings loaded without a problem
+    And the settings show the agents:
+      | agent    | standard | enabled |
+      | research | yes      | yes     |
+      | review   | yes      | no      |
+      | summary  | yes      | yes     |
+    And the configuration file turns off only the agents "review, translator"
+
+  @E39-2
+  Scenario Outline: a switch of an agent with an invalid name starts the application in safe mode (<name>)
+    Given a configuration file containing:
+      """yaml
+      version: 1
+      subagents:
+        agents:
+          "<name>": {enabled: false}
+      """
+    When the application loads the configuration
+    Then loading reports an invalid configuration that mentions "subagents.agents"
+    And the message mentions "<name>"
+    And the application starts in safe mode
+
+    Examples:
+      | name                                     |
+      | Review                                   |
+      | my agent                                 |
+      | an-agent-name-longer-than-32-characters  |

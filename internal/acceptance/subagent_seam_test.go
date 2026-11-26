@@ -7,6 +7,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/adapters/memstore"
 	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/agentprofile"
@@ -79,6 +80,10 @@ func subagentTools(tools agent.Tools, models session.Models, usage session.Usage
 type catalogSpec struct {
 	standard bool
 	profiles []string
+	// switches are the user's switches of the agents (E39-2), read at each
+	// call: name → enabled, only the ones that differ from the default (a
+	// standard agent is on).
+	switches func() map[string]bool
 }
 
 // newSubagentsWithCatalog builds the module as newSubagents does, with the
@@ -108,7 +113,49 @@ func newSubagentsWithCatalog(tools agent.Tools, models session.Models, usage ses
 		}
 		catalog = custom
 	}
-	return subagent.New(tools, models, usage, sink, maxParallel, catalog), nil
+	return subagent.New(tools, models, usage, sink, maxParallel, switchedCatalog(catalog, spec.switches)), nil
+}
+
+// E39-2 seam: the switches of the agents. Until they exist, the bodies
+// below leave every agent on and the Sub-agents section without its list
+// of agents, and setAgentEnabled returns a pending error: the E39-2
+// scenarios fail on their checks. The implementation replaces these three
+// bodies, and only them, with the wiring of cmd/assistant:
+//
+//	switchedCatalog: the catalog over base that reads the switches at each
+//	  call (ports.SubAgentSettings.Agents in cmd/assistant): Agents() lists
+//	  only the agents turned on; Agent(name) tells an agent turned off
+//	  (refused with subagent.agent_disabled {agent}, in Prepare and in Run)
+//	  from an unknown one (subagent.unknown_agent). switches may be nil:
+//	  every agent is on.
+//	subAgentSettingsService: the settings service of cmd/assistant on the
+//	  store, given the standard catalog, so that the Sub-agents view lists
+//	  its agents (subAgents.agents: name, description, standard, enabled).
+//	setAgentEnabled: return svc.SetSubAgentEnabled(name, enabled) (or the
+//	  save of the Sub-agents section extended), saving through the settings
+//	  write path: only the switches that differ from the default are
+//	  written, a name outside the catalog already in the file is kept.
+
+// switchedCatalog is the catalog of the delegate tool once the user's
+// switches apply.
+func switchedCatalog(base subagent.Catalog, switches func() map[string]bool) subagent.Catalog {
+	return subagent.Switched(base, switches)
+}
+
+// subAgentSettingsService is the settings service the Sub-agents section
+// calls, on a real settings file.
+func subAgentSettingsService(store *yamlconfig.Store) *wails.SettingsService {
+	standard, err := subagent.Standard()
+	if err != nil {
+		panic(err) // an embedded profile is invalid: a programming error
+	}
+	return wails.WithStandardAgents(wails.NewSettingsService(store, keychain{}, func(ports.Settings) {}, nil), standard)
+}
+
+// setAgentEnabled is the user's click on the switch of an agent in the
+// Sub-agents section.
+func setAgentEnabled(svc *wails.SettingsService, name string, enabled bool) error {
+	return svc.SetSubAgentEnabled(name, enabled)
 }
 
 // E37-4 seam: the user cancels one sub-agent from its delegate block. Until

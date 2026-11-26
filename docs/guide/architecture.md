@@ -1576,8 +1576,10 @@ that ended, `core.subagent_stop {name}` stops one.
   with a YAML front matter `{name, description, tools, model?}` whose body
   is the prompt (`Parse`), and checks it against the assistant's tools
   (`Validate(p, known, forbidden)`); each refusal is an `agent_profile.*`
-  code. `subagent.Catalog` (`Agents()`, `Agent(name)`) is what the module
-  reads, at each tool listing and each delegation; `subagent.NewCatalog`
+  code. `subagent.Catalog` (`Agents()`, `Agent(name) (Profile, error)`) is
+  what the module reads, at each tool listing and each delegation;
+  `Agent` refuses with the code of the reason (`subagent.unknown_agent`,
+  `subagent.agent_disabled`); `subagent.NewCatalog`
   holds fixed profiles, checked against the never list only, and
   `subagent.Standard()` the embedded `agents/*.md` (research, review,
   summary), wired by `cmd/assistant`. With `agent`, the delegation refuses
@@ -1586,8 +1588,24 @@ that ended, `core.subagent_stop {name}` stops one.
   (`subagent.agent_unavailable`); the sub-agent gets those tools, the
   prompt `System` then the profile's, and the named model, else the
   profile's when offered and allowed, else the conversation's. The
-  delegate call's data gains `agent`. `Spec()` appends one line
-  `- <name>: <description>` per agent that can start.
+  delegate call's data gains `agent`. The description appends one line
+  `- <name>: <description>` per agent that can start: the handler is a
+  `command.Describer`, whose `Describe()` `Command.Spec()` reads again at
+  each call (name, schema and effects stay those `Core.Wrap` read), and it
+  reads the tools offered through `registry.Offered()`, which reads no
+  description (the registry reads the specifications outside its lock).
+- **Agent switches** (E39-2). `ports.SubAgentSettings.Agents` (name →
+  enabled; absent: on) is `subagents.agents.<name>.enabled` in the
+  configuration file: only a switch off is written, a valid name outside
+  the catalog is kept, a name that is not a valid agent name is a problem
+  (safe mode). `cmd/assistant` gives the delegate
+  `subagent.Switched(standard, switches)`, which reads the settings in force
+  at each call: only the agents on are listed, one off is refused with
+  `subagent.agent_disabled {agent}` in `Prepare` and again in `Run`. The
+  settings service lists the standard catalog in `subAgents.agents`
+  (`wails.WithStandardAgents`) and `SetSubAgentEnabled(name, enabled)`
+  saves one switch, refusing a name outside the catalog with
+  `subagent.unknown_agent`.
 
 ## CLI runner
 

@@ -1,6 +1,7 @@
 import type { ModelEntry } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import type {
   AccountCheckView,
+  AgentView,
   AccountKindView,
   AccountTestView,
   AccountView,
@@ -21,6 +22,7 @@ import * as SettingsService from '@/bindings/github.com/easycraft/kleia/internal
 
 export type {
   AccountCheckView,
+  AgentView,
   AccountKindView,
   AccountTestView,
   AccountView,
@@ -59,6 +61,8 @@ export const saveSettings = {
   contamination: (v: ContaminationView) => SettingsService.SaveContamination(v),
   budget: (b: BudgetView) => SettingsService.SaveBudget(b),
   subAgents: (v: SubAgentsView) => SettingsService.SaveSubAgents(v),
+  /** Turns an agent of the catalog on or off (E39-2). */
+  subAgentEnabled: (name: string, enabled: boolean) => SettingsService.SetSubAgentEnabled(name, enabled),
   defaultModel: (name: string) => SettingsService.SaveDefaultModel(name),
   providerModels: (id: string, models: string[]) => SettingsService.SaveProviderModels(id, models),
   providerKey: (id: string, key: string) => SettingsService.SaveProviderKey(id, key),

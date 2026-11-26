@@ -197,12 +197,15 @@ const description = "Start a sub-agent in the background on a self-contained sub
 	"conversation and only if needed."
 
 // Spec implements command.Handler. The call returns at once: the default
-// tool timeout applies. Read at each tool listing, the description lists
-// the catalog's agents that have a tool left (an agent with none cannot be
-// started).
+// tool timeout applies.
 func (h *Handler) Spec() command.Spec {
-	return command.Spec{Name: Name, Description: description + h.agentsSection(), InputSchema: json.RawMessage(inputSchema)}
+	return command.Spec{Name: Name, Description: h.Describe(), InputSchema: json.RawMessage(inputSchema)}
 }
+
+// Describe implements command.Describer: read at each tool listing, the
+// description lists the catalog's agents turned on that have a tool left
+// (an agent with none cannot be started).
+func (h *Handler) Describe() string { return description + h.agentsSection() }
 
 // agentsSection lists the agents that can be started, with their
 // description; empty without one.
@@ -223,9 +226,22 @@ func (h *Handler) agentsSection() string {
 	return "\n\nAgents you can start with \"agent\", each with its instructions and tools:" + b.String()
 }
 
+// offerer lists the names of the tools offered without reading their
+// specifications (registry.Registry): the delegate's own description reads
+// them, and must not read itself.
+type offerer interface {
+	Offered() []string
+}
+
 // own are the names of the agent's tools now.
 func (h *Handler) own() map[string]bool {
 	own := map[string]bool{}
+	if o, ok := h.tools.(offerer); ok {
+		for _, name := range o.Offered() {
+			own[name] = true
+		}
+		return own
+	}
 	for _, t := range h.tools.Tools() {
 		own[t.Name] = true
 	}
@@ -511,13 +527,12 @@ func (h *Handler) checkAgent(ctx context.Context, name, task, agentName string, 
 	if tools != nil {
 		return request{}, fmt.Errorf("delegate: the agent %s owns its tools, do not give any: %w", agentName, command.ErrInvalidArgs)
 	}
-	var p agentprofile.Profile
-	ok := false
-	if h.catalog != nil {
-		p, ok = h.catalog.Agent(agentName)
+	if h.catalog == nil {
+		return request{}, unknownAgent(agentName)
 	}
-	if !ok {
-		return request{}, fmt.Errorf("%w: no agent %s in the catalog", errcode.New(errcode.SubagentUnknownAgent, "agent", agentName), agentName)
+	p, err := h.catalog.Agent(agentName)
+	if err != nil {
+		return request{}, fmt.Errorf("delegate: %w", err)
 	}
 	allowed := profileTools(p, h.own())
 	if len(allowed) == 0 {

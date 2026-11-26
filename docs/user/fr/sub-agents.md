@@ -42,6 +42,17 @@ travaille alors selon les instructions propres à cet agent, avec ses outils.
 - Un agent standard suit toutes les règles ci-dessous, comme n'importe quel
   sous-agent.
 
+### Désactiver un agent
+
+Chaque agent standard est activé tant que vous ne le désactivez pas. Dans
+**Réglages › Sous-agents**, la liste **Agents** montre chaque agent, marqué
+**Standard**, avec sa description et un interrupteur. Un interrupteur est
+enregistré aussitôt et s'applique dès votre prochain message, sans
+redémarrage : un agent désactivé n'est plus proposé à l'assistante, et une
+délégation vers lui est refusée. Réactivez-le de la même façon. Les
+interrupteurs sont gardés dans le fichier de configuration (voir
+[Configuration](configuration.md#sous-agents)).
+
 ## Les sous-agents travaillent en arrière-plan
 
 Un sous-agent travaille à côté de l'assistante : l'assistante lui confie la

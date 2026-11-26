@@ -252,7 +252,8 @@
       "stopped_answer_ended": "Ce sous-agent travaillait encore à la fin de la réponse : il a été arrêté.",
       "cancelled_by_user": "Vous avez annulé ce sous-agent.",
       "unknown_agent": "Il n’y a pas d’agent « {{agent}} » dans le catalogue.",
-      "agent_unavailable": "Aucun des outils de l’agent « {{agent}} » n’est disponible pour l’instant : réactivez ses modules."
+      "agent_unavailable": "Aucun des outils de l’agent « {{agent}} » n’est disponible pour l’instant : réactivez ses modules.",
+      "agent_disabled": "L’agent « {{agent}} » est désactivé dans Réglages › Sous-agents."
     },
     "agent_profile": {
       "invalid_format": "Le profil d’agent doit commencer par un en-tête (name, description, tools, model) suivi de ses instructions.",
@@ -1087,7 +1088,11 @@
     "subagents": {
       "description": "L'assistant peut confier des sous-tâches à des sous-agents qui travaillent côte à côte. Choisissez combien travaillent à la fois dans une conversation (de 1 à 8).",
       "maxParallel": "Sous-agents à la fois",
-      "save": "Enregistrer le réglage des sous-agents"
+      "save": "Enregistrer le réglage des sous-agents",
+      "agents": "Agents",
+      "agentsDescription": "Les agents que l'assistant peut démarrer par leur nom. Désactivez ceux dont vous ne voulez pas : cela s'applique dès le message suivant.",
+      "standard": "Standard",
+      "enable": "Activer l'agent {{name}}"
     }
   },
   "modules": {

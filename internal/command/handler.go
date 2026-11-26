@@ -17,6 +17,14 @@ type Handler interface {
 	Run(ctx context.Context, args json.RawMessage) (Output, error)
 }
 
+// Describer is a handler whose description follows the settings while it
+// is registered (core.delegate lists the agents that can start, E39-2):
+// Command.Spec reads it at each call, hence at each tool listing. The name,
+// the schema and the effects stay those Wrap read.
+type Describer interface {
+	Describe() string
+}
+
 // Spec describes a tool.
 type Spec struct {
 	Name        string          // prefixed by the module or the plugin: files.delete

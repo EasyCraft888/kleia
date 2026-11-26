@@ -870,6 +870,7 @@ type subAgentSettings struct {
 	store   *yamlconfig.Store
 	service *wails.SettingsService
 	refused error
+	loadErr error // the load of the settings file (E39-2)
 }
 
 func subAgentSettingsSteps(sc *godog.ScenarioContext) {
@@ -894,7 +895,7 @@ func subAgentSettingsSteps(sc *godog.ScenarioContext) {
 		if _, err := w.store.Load(ctx); err != nil {
 			return err
 		}
-		w.service = wails.NewSettingsService(w.store, keychain{}, func(ports.Settings) {}, nil)
+		w.service = subAgentSettingsService(w.store)
 		return nil
 	})
 	step(sc, `^the user saves (-?\d+) sub-agents at once in the settings$`, func(n int) error {
@@ -970,4 +971,5 @@ func subAgentSettingsSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	agentSwitchSteps(sc, func() *subAgentSettings { return w })
 }

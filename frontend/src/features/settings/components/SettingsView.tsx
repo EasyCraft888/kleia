@@ -202,6 +202,7 @@ export function SettingsView({
           <SubAgentsSection
             subAgents={settings.subAgents}
             onSave={(v) => run(() => saveSettings.subAgents(v))}
+            onToggleAgent={(name, enabled) => run(() => saveSettings.subAgentEnabled(name, enabled))}
           />
         )
         break

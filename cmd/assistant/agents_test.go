@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/files"
@@ -55,5 +57,37 @@ func TestStandardAgentsUseRealTools(t *testing.T) {
 				t.Errorf("the standard agent %s lists %s, not a tool of the assistant", p.Name, tool)
 			}
 		}
+	}
+}
+
+// The delegate's catalog reads the switches of the settings in force at
+// each call, while the settings list every standard agent (E39-2).
+func TestAgentCatalogsFollowTheSettings(t *testing.T) {
+	settings := ports.Settings{}
+	standard, catalog, err := agentCatalogs(func() ports.Settings { return settings })
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := func() []string {
+		var out []string
+		for _, p := range catalog.Agents() {
+			out = append(out, p.Name)
+		}
+		return out
+	}
+	if got := listed(); !slices.Equal(got, []string{"research", "review", "summary"}) {
+		t.Fatalf("never switched: %v", got)
+	}
+	settings.SubAgents.Agents = map[string]bool{"review": false}
+	if got := listed(); !slices.Equal(got, []string{"research", "summary"}) {
+		t.Fatalf("review off: %v", got)
+	}
+	if _, err := catalog.Agent("review"); err == nil {
+		t.Fatal("review off was started")
+	} else if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SubagentAgentDisabled {
+		t.Errorf("review off: %v", err)
+	}
+	if n := len(standard.Agents()); n != 3 {
+		t.Errorf("the settings list %d standard agents", n)
 	}
 }

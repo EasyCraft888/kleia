@@ -172,12 +172,23 @@ prix.
 ```yaml
 subagents:
   max_parallel: 5
+  agents:
+    review: {enabled: false}
 ```
 
-Le nombre de [sous-agents](sub-agents.md) qui travaillent en même temps dans
-une conversation, de 1 à 8 ; 3 quand la section est absente. Un nouveau
-nombre s'applique dès la prochaine délégation de l'assistante. Un nombre
-hors de 1 à 8 rend le fichier invalide, et Kleia démarre en mode sans échec.
+`max_parallel` est le nombre de [sous-agents](sub-agents.md) qui travaillent
+en même temps dans une conversation, de 1 à 8 ; 3 quand il est absent. Un
+nouveau nombre s'applique dès la prochaine délégation de l'assistante. Un
+nombre hors de 1 à 8 rend le fichier invalide, et Kleia démarre en mode sans
+échec.
+
+`agents` garde les interrupteurs des [agents standard](sub-agents.md#desactiver-un-agent)
+que vous avez désactivés : un agent qui n'y figure pas est activé. Kleia n'y
+écrit que les agents désactivés, et omet la section quand rien ne diffère
+des valeurs par défaut. Un nom qui n'est pas un agent du catalogue est gardé
+tel quel et ne change rien ; un nom qui n'est pas un nom d'agent valide
+(lettres minuscules, chiffres et tirets, 32 caractères au plus) rend le
+fichier invalide.
 
 ## Prix des modèles
 
@@ -375,7 +386,8 @@ immédiatement.
 - **Dossiers autorisés**, **Notifications**, **Budget** : les mêmes réglages
   que dans le fichier ci-dessous.
 - **Sous-agents** : le nombre de sous-agents qui travaillent à la fois dans
-  une conversation, de 1 à 8 ; voir [Sous-agents](#sous-agents).
+  une conversation, de 1 à 8, et l'interrupteur de chaque agent standard ;
+  voir [Sous-agents](#sous-agents).
 - **Serveurs MCP** : les serveurs MCP qui donnent plus d'outils à
   l'assistante, leur état et leurs outils ; voir [Serveurs MCP](mcp.md).
 - **Modules et plugins** : une page par module ou plugin, générée à partir de

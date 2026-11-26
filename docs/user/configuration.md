@@ -161,12 +161,21 @@ the currency providers bill and publish their prices in.
 ```yaml
 subagents:
   max_parallel: 5
+  agents:
+    review: {enabled: false}
 ```
 
-How many [sub-agents](sub-agents.md) work at the same moment in a
-conversation, from 1 to 8; 3 when the section is absent. A new number applies
+`max_parallel` is how many [sub-agents](sub-agents.md) work at the same
+moment in a conversation, from 1 to 8; 3 when absent. A new number applies
 from the assistant's next delegation. A number outside 1 to 8 makes the file
 invalid, and Kleia starts in safe mode.
+
+`agents` holds the switches of the [standard agents](sub-agents.md#turning-an-agent-off)
+you turned off: an agent absent from it is on. Kleia writes only the agents
+you turned off, and leaves the section out when nothing differs from the
+defaults. A name there that is not an agent of the catalog is kept as it is
+and changes nothing; a name that is not a valid agent name (lowercase
+letters, digits and dashes, at most 32 characters) makes the file invalid.
 
 ## Model prices
 
@@ -351,7 +360,7 @@ permissions change; every change is saved to the file and applies at once.
 - **Allowed folders**, **Notifications**, **Budget**: the same settings as
   in the file below.
 - **Sub-agents**: how many sub-agents work at once in a conversation, from 1
-  to 8; see [Sub-agents](#sub-agents).
+  to 8, and the switch of each standard agent; see [Sub-agents](#sub-agents).
 - **MCP servers**: the MCP servers that give the assistant more tools,
   their status and their tools; see [MCP servers](mcp.md).
 - **Modules and plugins**: one page per module or plugin, generated from

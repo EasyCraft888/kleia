@@ -53,6 +53,10 @@ type Profile struct {
 // name (ADR 0057).
 var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
+// ValidName reports whether name is a valid agent name: a lowercase slug of
+// at most 32 characters.
+func ValidName(name string) bool { return namePattern.MatchString(name) }
+
 // frontMatter is the front matter of a profile; any other key is refused.
 type frontMatter struct {
 	Name        string   `yaml:"name"`
@@ -115,7 +119,7 @@ func Validate(p Profile, known func(string) bool, forbidden []string) error {
 // check refuses what is wrong in a profile on its own.
 func check(p Profile) error {
 	switch {
-	case !namePattern.MatchString(p.Name):
+	case !ValidName(p.Name):
 		return refuse(errcode.AgentProfileInvalidName, "name", p.Name)
 	case strings.TrimSpace(p.Description) == "":
 		return refuse(errcode.AgentProfileMissingDescription)

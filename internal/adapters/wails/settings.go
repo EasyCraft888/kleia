@@ -3,12 +3,14 @@ package wails
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/easycraft/kleia/internal/domain/agentprofile"
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -76,9 +78,26 @@ type BudgetView struct {
 }
 
 // SubAgentsView is the Sub-agents section: how many sub-agents work at
-// once in a conversation (E37-3).
+// once in a conversation (E37-3), and the agents of the catalog with their
+// switch (E39-2), shown only: SetSubAgentEnabled switches one.
 type SubAgentsView struct {
-	MaxParallel int `json:"maxParallel"`
+	MaxParallel int         `json:"maxParallel"`
+	Agents      []AgentView `json:"agents,omitempty"`
+}
+
+// AgentView is an agent of the catalog in the Sub-agents section.
+type AgentView struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// Standard: Kleia ships the agent.
+	Standard bool `json:"standard"`
+	Enabled  bool `json:"enabled"`
+}
+
+// AgentCatalog lists the agents of the Sub-agents section, turned off ones
+// included (subagent.Profiles).
+type AgentCatalog interface {
+	Agents() []agentprofile.Profile
 }
 
 // SettingsView is everything the settings screen shows.
@@ -123,6 +142,8 @@ type SettingsService struct {
 	// connections are the sign-ins not saved yet (ADR 0028).
 	connections *connections
 	lister      ModelLister
+	// standard are the agents Kleia ships (nil: none).
+	standard AgentCatalog
 }
 
 // NewSettingsService creates the service. applied is called with the saved
@@ -139,6 +160,14 @@ func NewSettingsService(store SettingsStore, secrets SecretStore, applied func(p
 // (ProviderModels). A function, not a method: Wails would bind a method.
 func WithModelLister(s *SettingsService, l ModelLister) *SettingsService {
 	s.lister = l
+	return s
+}
+
+// WithStandardAgents lets the Sub-agents section list and switch the
+// standard agents of the catalog (E39-2). A function, not a method: Wails
+// would bind a method.
+func WithStandardAgents(s *SettingsService, c AgentCatalog) *SettingsService {
+	s.standard = c
 	return s
 }
 
@@ -183,7 +212,7 @@ func (s *SettingsService) Get(ctx context.Context) SettingsView {
 		Language:       cur.Language,
 		Incognito:      IncognitoView(cur.Incognito),
 		Contamination:  contaminationView(cur.Contamination),
-		SubAgents:      SubAgentsView{MaxParallel: cur.SubAgents.MaxParallel},
+		SubAgents:      s.subAgentsView(cur.SubAgents),
 		SafeMode:       cur.SafeMode,
 		Permissions:    []PermissionView{},
 	}
@@ -344,7 +373,50 @@ func (s *SettingsService) SaveSubAgents(v SubAgentsView) error {
 		return fail(errcode.New(errcode.SettingsInvalidSubAgents, "max", strconv.Itoa(ports.MaxSubAgentsParallel)))
 	}
 	settings := s.store.Current()
-	settings.SubAgents = ports.SubAgentSettings{MaxParallel: v.MaxParallel}
+	settings.SubAgents.MaxParallel = v.MaxParallel
+	return s.save(settings)
+}
+
+// subAgentsView is the Sub-agents section: an agent the user never
+// switched is on.
+func (s *SettingsService) subAgentsView(cur ports.SubAgentSettings) SubAgentsView {
+	v := SubAgentsView{MaxParallel: cur.MaxParallel}
+	if s.standard == nil {
+		return v
+	}
+	for _, p := range s.standard.Agents() {
+		on, set := cur.Agents[p.Name]
+		v.Agents = append(v.Agents, AgentView{Name: p.Name, Description: p.Description, Standard: true, Enabled: on || !set})
+	}
+	return v
+}
+
+// SetSubAgentEnabled turns an agent of the catalog on or off; it applies
+// from the next message. Only a switch that differs from the default (on)
+// is kept; a name outside the catalog is refused with
+// subagent.unknown_agent.
+func (s *SettingsService) SetSubAgentEnabled(name string, enabled bool) error {
+	known := false
+	if s.standard != nil {
+		known = slices.ContainsFunc(s.standard.Agents(), func(p agentprofile.Profile) bool { return p.Name == name })
+	}
+	if !known {
+		return fail(errcode.New(errcode.SubagentUnknownAgent, "agent", name))
+	}
+	settings := s.store.Current()
+	agents := maps.Clone(settings.SubAgents.Agents)
+	if enabled {
+		delete(agents, name)
+	} else {
+		if agents == nil {
+			agents = map[string]bool{}
+		}
+		agents[name] = false
+	}
+	if len(agents) == 0 {
+		agents = nil
+	}
+	settings.SubAgents.Agents = agents
 	return s.save(settings)
 }
 

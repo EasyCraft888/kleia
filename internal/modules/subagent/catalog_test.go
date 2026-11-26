@@ -1,15 +1,18 @@
 package subagent_test
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agentprofile"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/subagent"
+	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/llmtest"
 	"github.com/easycraft/kleia/internal/registry"
 )
@@ -30,11 +33,11 @@ func TestStandardCatalog(t *testing.T) {
 	if !slices.Equal(names, []string{"research", "review", "summary"}) {
 		t.Errorf("standard agents %v", names)
 	}
-	if p, ok := c.Agent("review"); !ok || p.Name != "review" {
-		t.Errorf("Agent(review) = %+v, %v", p, ok)
+	if p, err := c.Agent("review"); err != nil || p.Name != "review" {
+		t.Errorf("Agent(review) = %+v, %v", p, err)
 	}
-	if _, ok := c.Agent("nobody"); ok {
-		t.Error("an agent outside the catalog was found")
+	if _, err := c.Agent("nobody"); !hasCode(err, errcode.SubagentUnknownAgent) {
+		t.Errorf("an agent outside the catalog: %v", err)
 	}
 }
 
@@ -183,5 +186,94 @@ func TestAgentRefusals(t *testing.T) {
 				t.Error("a model was called")
 			}
 		})
+	}
+}
+
+// hasCode reports whether err carries that code.
+func hasCode(err error, code errcode.Code) bool {
+	coded, ok := errcode.As(err)
+	return ok && coded.Code == code
+}
+
+// The user's switches, read at each call: an agent turned off is no longer
+// listed and is refused as disabled, an unknown one stays unknown, a switch
+// outside the catalog changes nothing; no switches, every agent is on.
+func TestSwitchedCatalog(t *testing.T) {
+	archivist := agentprofile.Profile{Name: "archivist", Description: "Files documents.", Prompt: "File.", Tools: []string{"files.archive"}}
+	base := catalogOf(t, reader("notes.read"), archivist)
+	if all := subagent.Switched(base, nil).Agents(); len(all) != 2 {
+		t.Fatalf("no switches: %v", all)
+	}
+	switches := map[string]bool{"translator": false, "reader": true}
+	c := subagent.Switched(base, func() map[string]bool { return switches })
+	names := func() []string {
+		var out []string
+		for _, p := range c.Agents() {
+			out = append(out, p.Name)
+		}
+		return out
+	}
+	if got := names(); !slices.Equal(got, []string{"reader", "archivist"}) {
+		t.Fatalf("all on: %v", got)
+	}
+	switches = map[string]bool{"archivist": false}
+	if got := names(); !slices.Equal(got, []string{"reader"}) {
+		t.Fatalf("archivist off: %v", got)
+	}
+	if _, err := c.Agent("archivist"); !hasCode(err, errcode.SubagentAgentDisabled) {
+		t.Errorf("Agent(archivist) off: %v", err)
+	}
+	if p, err := c.Agent("reader"); err != nil || p.Name != "reader" {
+		t.Errorf("Agent(reader) = %+v, %v", p, err)
+	}
+	if _, err := c.Agent("clerk"); !hasCode(err, errcode.SubagentUnknownAgent) {
+		t.Errorf("Agent(clerk): %v", err)
+	}
+}
+
+// A delegation to an agent turned off is refused before the user is asked;
+// one turned off while the user approves it is refused again when it runs,
+// before any model is called.
+func TestDisabledAgentRefusedInPrepareAndRun(t *testing.T) {
+	var mu sync.Mutex
+	switches := map[string]bool{}
+	set := func(on bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		switches = map[string]bool{"reader": on}
+	}
+	catalog := subagent.Switched(catalogOf(t, reader("notes.read")), func() map[string]bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return switches
+	})
+	llm := llmtest.New(llmtest.Text("done"))
+	w := newCatalogWorld(t, llm, nil, catalog, subagent.Name, "confirm")
+	s := newScope()
+	defer s.close()
+	ctx := in(s, remote)
+	args := `{"name": "r", "task": "t", "agent": "reader"}`
+
+	set(false)
+	if d := w.run(ctx, args); d.Status != command.StatusFailed || !strings.Contains(d.Note, "subagent.agent_disabled agent=reader") {
+		t.Fatalf("turned off before: %+v", d)
+	}
+	if n := len(w.env.Approver.Requests()); n != 0 {
+		t.Fatalf("the user was asked %d times", n)
+	}
+
+	set(true)
+	w.env.Approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
+		set(false)
+		return ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeOnce}, nil
+	}
+	if d := w.run(ctx, args); d.Status != command.StatusFailed || !strings.Contains(d.Note, "subagent.agent_disabled agent=reader") {
+		t.Fatalf("turned off during the approval: %+v", d)
+	}
+	if n := len(w.env.Approver.Requests()); n != 1 {
+		t.Fatalf("the user was asked %d times", n)
+	}
+	if len(llm.Requests()) != 0 || w.models.calls != 0 {
+		t.Error("a model was called")
 	}
 }

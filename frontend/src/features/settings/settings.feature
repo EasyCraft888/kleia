@@ -80,3 +80,36 @@ Feature: Settings
     When I open the section "Sub-agents"
     And I set the number of sub-agents at once to 9
     Then the error "Choose between 1 and 8 sub-agents at once." is shown
+
+  @E39-2
+  Scenario: the catalog's agents are listed with their description, the Standard mark and a switch
+    Given the catalog's agents in the settings:
+      | agent    | description                                                     | standard | enabled |
+      | research | Searches the web and your notes, then reports sourced findings. | yes      | yes     |
+      | review   | Reviews a document and lists what to fix.                       | yes      | no      |
+    When I open the section "Sub-agents"
+    Then the list "Agents" shows, in this order:
+      | agent    | description                                                     | mark     | switch |
+      | research | Searches the web and your notes, then reports sourced findings. | Standard | on     |
+      | review   | Reviews a document and lists what to fix.                       | Standard | off    |
+
+  @E39-2
+  Scenario: turning an agent off saves it at once
+    Given the catalog's agents in the settings:
+      | agent    | description                                                     | standard | enabled |
+      | research | Searches the web and your notes, then reports sourced findings. | yes      | yes     |
+    When I open the section "Sub-agents"
+    And I turn off "Enable the agent research"
+    Then the agent "research" is saved turned off
+    And the switch "Enable the agent research" is off
+
+  @E39-2
+  Scenario: a refused switch shows its message and goes back
+    Given the catalog's agents in the settings:
+      | agent    | description                                                     | standard | enabled |
+      | review   | Reviews a document and lists what to fix.                       | yes      | no      |
+    And the backend refuses to switch the agent "review" with the code "subagent.unknown_agent"
+    When I open the section "Sub-agents"
+    And I turn on "Enable the agent review"
+    Then the error "There is no agent “review” in the catalog." is shown
+    And the switch "Enable the agent review" is off

@@ -252,7 +252,8 @@
       "stopped_answer_ended": "This sub-agent was still working when the answer ended: it was stopped.",
       "cancelled_by_user": "You cancelled this sub-agent.",
       "unknown_agent": "There is no agent “{{agent}}” in the catalog.",
-      "agent_unavailable": "None of the tools of the agent “{{agent}}” is available right now: turn its modules back on."
+      "agent_unavailable": "None of the tools of the agent “{{agent}}” is available right now: turn its modules back on.",
+      "agent_disabled": "The agent “{{agent}}” is turned off in Settings › Sub-agents."
     },
     "agent_profile": {
       "invalid_format": "The agent profile must start with a front matter (name, description, tools, model) followed by its instructions.",
@@ -1087,7 +1088,11 @@
     "subagents": {
       "description": "The assistant can hand sub-tasks to sub-agents that work side by side. Choose how many work at once in a conversation (1 to 8).",
       "maxParallel": "Sub-agents at once",
-      "save": "Save the sub-agents setting"
+      "save": "Save the sub-agents setting",
+      "agents": "Agents",
+      "agentsDescription": "The agents the assistant can start by name. Turn off the ones you do not want: it applies from the next message.",
+      "standard": "Standard",
+      "enable": "Enable the agent {{name}}"
     }
   },
   "modules": {

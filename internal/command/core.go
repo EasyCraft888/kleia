@@ -69,7 +69,8 @@ func (c *Core) Policy() *policy.Policy {
 }
 
 // Wrap checks a handler's declaration and wraps it in a Command. The
-// specification, the effects and the schema are read once, here.
+// specification, the effects and the schema are read once, here; only the
+// description of a Describer is read again at each Spec.
 func (c *Core) Wrap(h Handler) (*Command, error) {
 	if c == nil || c.approver == nil || h == nil {
 		return nil, errors.New("command: core or handler missing")
@@ -87,7 +88,8 @@ func (c *Core) Wrap(h Handler) (*Command, error) {
 		return nil, fmt.Errorf("command: %s: %w", spec.Name, err)
 	}
 	prepare, _ := h.(Preparer)
-	return &Command{core: c, handler: h, prepare: prepare, spec: spec, effects: effects, schema: schema}, nil
+	describe, _ := h.(Describer)
+	return &Command{core: c, handler: h, prepare: prepare, describe: describe, spec: spec, effects: effects, schema: schema}, nil
 }
 
 // grants remembers the "for this session" approvals, per conversation, per

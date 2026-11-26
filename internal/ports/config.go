@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -100,6 +101,7 @@ func (s Settings) Clone() Settings {
 		out.Budget = &b
 	}
 	out.Pricing = append([]PriceRule(nil), s.Pricing...)
+	out.SubAgents.Agents = maps.Clone(s.SubAgents.Agents)
 	out.Knowledge.Sources = append([]string(nil), s.Knowledge.Sources...)
 	out.Contamination.Ignored = append([]TaintSource(nil), s.Contamination.Ignored...)
 	out.Contamination.Exceptions = append([]string(nil), s.Contamination.Exceptions...)
@@ -289,6 +291,10 @@ type SubAgentSettings struct {
 	// conversation, 1 to MaxSubAgentsParallel; DefaultSubAgentsParallel
 	// unless the user chose.
 	MaxParallel int
+	// Agents are the user's switches of the agents of the catalog (E39-2),
+	// name → enabled: an agent absent is on. A name outside the catalog is
+	// kept as it is and has no effect.
+	Agents map[string]bool
 }
 
 // ContaminationSettings say what contaminates a conversation (ADR 0048).

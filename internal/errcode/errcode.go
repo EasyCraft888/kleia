@@ -42,6 +42,9 @@ const (
 	// SubagentAgentUnavailable: none of the tools of the agent {agent} is
 	// available now (their modules are disabled).
 	SubagentAgentUnavailable Code = "subagent.agent_unavailable"
+	// SubagentAgentDisabled: the user turned the agent {agent} off in
+	// Settings › Sub-agents (E39-2).
+	SubagentAgentDisabled Code = "subagent.agent_disabled"
 
 	// AgentProfileInvalidFormat: the profile is not a YAML front matter of
 	// the known keys followed by a prompt (E39-1, ADR 0061).
@@ -485,7 +488,7 @@ func Catalogue() []Code {
 	codes := []Code{
 		Internal, Cancelled, AgentTurnLimit, AgentBusy, ModelFailed, ModelNotConfigured,
 		SubagentLimitReached, SubagentStopped, SubagentStoppedAnswerEnded, SubagentCancelledByUser, SettingsInvalidSubAgents,
-		SubagentUnknownAgent, SubagentAgentUnavailable,
+		SubagentUnknownAgent, SubagentAgentUnavailable, SubagentAgentDisabled,
 		AgentProfileInvalidFormat, AgentProfileInvalidName, AgentProfileMissingDescription, AgentProfileMissingPrompt,
 		AgentProfileNoTools, AgentProfileUnknownTool, AgentProfileForbiddenTool, AgentProfileInvalidModel,
 		AgentProfileTooLong,

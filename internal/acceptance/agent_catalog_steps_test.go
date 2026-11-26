@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/cucumber/godog"
 
@@ -21,10 +23,15 @@ import (
 // requests, the description of the delegate tool, the data of the delegate
 // call.
 
-// catalogWorld is the catalog of agents a scenario declares.
+// catalogWorld is the catalog of agents a scenario declares, and the
+// user's switches of its agents (E39-2), which the scenario may change
+// between two messages.
 type catalogWorld struct {
 	standard bool
 	profiles []string
+
+	mu       sync.Mutex
+	switches map[string]bool // name → enabled, only the agents the user switched
 }
 
 var agentCatalog *catalogWorld
@@ -33,7 +40,24 @@ var agentCatalog *catalogWorld
 func (c *catalogWorld) declared() bool { return c != nil && (c.standard || len(c.profiles) > 0) }
 
 func (c *catalogWorld) spec() catalogSpec {
-	return catalogSpec{standard: c.standard, profiles: c.profiles}
+	return catalogSpec{standard: c.standard, profiles: c.profiles, switches: c.currentSwitches}
+}
+
+// currentSwitches are the user's switches now, as the settings give them.
+func (c *catalogWorld) currentSwitches() map[string]bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make(map[string]bool, len(c.switches))
+	for name, on := range c.switches {
+		out[name] = on
+	}
+	return out
+}
+
+func (c *catalogWorld) turnOff(name string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.switches[name] = false
 }
 
 // profileNameRe is the name in the front matter of a profile.
@@ -64,8 +88,12 @@ type delegatedAgent struct {
 
 // offeredDelegate is the delegate tool as the assistant's model is first
 // offered it.
-func offeredDelegate() (ports.ToolSpec, error) {
-	req, err := delegation.assistantRequest(1)
+func offeredDelegate() (ports.ToolSpec, error) { return offeredDelegateAt(1) }
+
+// offeredDelegateAt is the delegate tool as the assistant's model is
+// offered it at its call turn (from 1, across the messages).
+func offeredDelegateAt(turn int) (ports.ToolSpec, error) {
+	req, err := delegation.assistantRequest(turn)
 	if err != nil {
 		return ports.ToolSpec{}, err
 	}
@@ -85,7 +113,7 @@ func agentLine(name string) *regexp.Regexp {
 
 func initAgentCatalog(sc *godog.ScenarioContext) {
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
-		agentCatalog = &catalogWorld{}
+		agentCatalog = &catalogWorld{switches: map[string]bool{}}
 		return ctx, nil
 	})
 
@@ -174,4 +202,37 @@ func initAgentCatalog(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+
+	// The switches of the agents (E39-2).
+	step(sc, `^the user turned off the agent "([^"]+)"$`, func(name string) { agentCatalog.turnOff(name) })
+	step(sc, `^the user has requested "([^"]*)"$`, func(ctx context.Context, text string) error {
+		return delegation.ask(ctx, text)
+	})
+	step(sc, `^(?:at turn (\d+), )?the delegate tool offered to the assistant's model lists only the agents "([^"]+)"$`,
+		func(turn, list string) error {
+			n := 1
+			if turn != "" {
+				var err error
+				if n, err = strconv.Atoi(turn); err != nil {
+					return err
+				}
+			}
+			spec, err := offeredDelegateAt(n)
+			if err != nil {
+				return err
+			}
+			want := strings.Split(list, ", ")
+			var got []string
+			for _, m := range anyAgentLine.FindAllStringSubmatch(spec.Description, -1) {
+				got = append(got, m[1])
+			}
+			if strings.Join(got, ", ") != strings.Join(want, ", ") {
+				return fmt.Errorf("at turn %d, the delegate tool lists the agents %q, expected only %q (description: %q)",
+					n, got, want, spec.Description)
+			}
+			return nil
+		})
 }
+
+// anyAgentLine is the line of any agent in the delegate tool's description.
+var anyAgentLine = regexp.MustCompile(`(?m)^\s*- ([a-z0-9][a-z0-9-]*): \S`)

@@ -40,6 +40,16 @@ agent's own instructions, with its tools.
   sub-agent uses the conversation's model.
 - A standard agent follows every rule below, like any other sub-agent.
 
+### Turning an agent off
+
+Every standard agent is on until you turn it off. In **Settings ›
+Sub-agents**, the **Agents** list shows each agent, marked **Standard**,
+with its description and a switch. A switch is saved at once and applies
+from your next message, without a restart: an agent turned off is no longer
+offered to the assistant, and a delegation to it is refused. Turn it back on
+the same way. The switches are kept in the configuration file (see
+[Configuration](configuration.md#sub-agents)).
+
 ## Sub-agents work in the background
 
 A sub-agent works alongside the assistant: the assistant hands it the task

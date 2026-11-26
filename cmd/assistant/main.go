@@ -360,8 +360,8 @@ func run() error {
 	// stop tools share the delegate's running sub-agents, whose ends reach
 	// the interface; the number at once is read from the settings at each
 	// delegation. The assistant starts the standard agents Kleia ships by
-	// name (E39-1, ADR 0061).
-	agents, err := subagent.Standard()
+	// name (E39-1, ADR 0061), those the user left on in the settings (E39-2).
+	standardAgents, agents, err := agentCatalogs(config.Current)
 	if err != nil {
 		return fmt.Errorf("delegate: %w", err)
 	}
@@ -453,13 +453,13 @@ func run() error {
 		// The settings are the only way to change the permissions and the
 		// modules; a change applies to the security core and the registry at
 		// once, from the next message.
-		Settings: wails.WithModelLister(wails.NewSettingsService(config, semantic.watchKeys(secrets), apply, catalogue{
+		Settings: wails.WithStandardAgents(wails.WithModelLister(wails.NewSettingsService(config, semantic.watchKeys(secrets), apply, catalogue{
 			Catalog:    modules,
 			testers:    map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)},
 			connectors: map[string]module.AccountConnector{email.ID: email.NewAccountConnector(mail)},
 			available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
 			programs:   programs,
-		}), models),
+		}), models), standardAgents),
 		Plugins: wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
 		// The speech model, downloaded only when the user asks for it.
 		Speech: wails.NewSpeechModelService(transcriber, desktop.EmitData),
@@ -584,6 +584,17 @@ func wrapAll(core *command.Core, handlers []command.Handler) ([]*command.Command
 		cmds = append(cmds, cmd)
 	}
 	return cmds, nil
+}
+
+// agentCatalogs are the standard agents Kleia ships, every one listed in
+// Settings › Sub-agents, and the catalog the delegate starts them from: the
+// user's switches apply, read from the settings at each call (E39-2).
+func agentCatalogs(current func() ports.Settings) (*subagent.Profiles, subagent.Catalog, error) {
+	standard, err := subagent.Standard()
+	if err != nil {
+		return nil, nil, fmt.Errorf("agents: %w", err)
+	}
+	return standard, subagent.Switched(standard, func() map[string]bool { return current().SubAgents.Agents }), nil
 }
 
 // corePolicy is the user's policy plus the defaults of the core tools, unless

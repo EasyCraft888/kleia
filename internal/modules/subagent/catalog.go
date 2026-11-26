@@ -8,16 +8,21 @@ import (
 	"slices"
 
 	"github.com/easycraft/kleia/internal/domain/agentprofile"
+	"github.com/easycraft/kleia/internal/errcode"
 )
 
 // Catalog is the catalog of agents core.delegate starts by name (E39-1,
 // ADR 0061), read at each tool listing and each delegation: what the
-// assistant can start may change between two calls.
+// assistant can start may change between two calls (the user's switches,
+// E39-2).
 type Catalog interface {
-	// Agents are the agents of the catalog, in the order they are shown.
+	// Agents are the agents that can be started, in the order they are
+	// shown.
 	Agents() []agentprofile.Profile
-	// Agent is the agent of that name, if the catalog holds one.
-	Agent(name string) (agentprofile.Profile, bool)
+	// Agent is the agent of that name; the error carries why it cannot be
+	// started: errcode.SubagentUnknownAgent outside the catalog,
+	// errcode.SubagentAgentDisabled turned off by the user.
+	Agent(name string) (agentprofile.Profile, error)
 }
 
 // Profiles is a fixed catalog of agents.
@@ -47,13 +52,65 @@ func NewCatalog(profiles ...agentprofile.Profile) (*Profiles, error) {
 func (c *Profiles) Agents() []agentprofile.Profile { return slices.Clone(c.list) }
 
 // Agent implements Catalog.
-func (c *Profiles) Agent(name string) (agentprofile.Profile, bool) {
+func (c *Profiles) Agent(name string) (agentprofile.Profile, error) {
 	for _, p := range c.list {
 		if p.Name == name {
-			return p, true
+			return p, nil
 		}
 	}
-	return agentprofile.Profile{}, false
+	return agentprofile.Profile{}, unknownAgent(name)
+}
+
+// unknownAgent refuses an agent outside the catalog.
+func unknownAgent(name string) error {
+	return fmt.Errorf("%w: no agent %s in the catalog", errcode.New(errcode.SubagentUnknownAgent, "agent", name), name)
+}
+
+// switched is a catalog once the user's switches apply (E39-2).
+type switched struct {
+	base     Catalog
+	switches func() map[string]bool
+}
+
+// Switched is the catalog of base once the user's switches apply, read at
+// each call (name → enabled; an agent absent is on): only the agents
+// turned on are listed, and one turned off is refused with
+// errcode.SubagentAgentDisabled. switches may be nil: every agent is on.
+func Switched(base Catalog, switches func() map[string]bool) Catalog {
+	return switched{base: base, switches: switches}
+}
+
+// off are the agents turned off now.
+func (c switched) off() map[string]bool {
+	off := map[string]bool{}
+	if c.switches == nil {
+		return off
+	}
+	for name, on := range c.switches() {
+		if !on {
+			off[name] = true
+		}
+	}
+	return off
+}
+
+// Agents implements Catalog.
+func (c switched) Agents() []agentprofile.Profile {
+	off := c.off()
+	return slices.DeleteFunc(c.base.Agents(), func(p agentprofile.Profile) bool { return off[p.Name] })
+}
+
+// Agent implements Catalog.
+func (c switched) Agent(name string) (agentprofile.Profile, error) {
+	p, err := c.base.Agent(name)
+	if err != nil {
+		return p, fmt.Errorf("catalog: %w", err)
+	}
+	if c.off()[name] {
+		return agentprofile.Profile{}, fmt.Errorf("%w: the agent %s is turned off",
+			errcode.New(errcode.SubagentAgentDisabled, "agent", name), name)
+	}
+	return p, nil
 }
 
 // standardAgents are the agents Kleia ships, one profile per file.

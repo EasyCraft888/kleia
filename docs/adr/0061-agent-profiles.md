@@ -49,8 +49,10 @@ one by name.
   (not `<provider>/<model>`) and `agent_profile.too_long {field, max}`: the
   description is at most 200 characters, the prompt 8 000, the file 64 KiB.
 - **The catalog.** `subagent.New` takes a `Catalog`
-  (`Agents() []Profile`, `Agent(name) (Profile, bool)`), read at each tool
-  listing and each delegation; nil is no catalog. E39-1 wires the standard
+  (`Agents() []Profile`, the agents that can be started, and
+  `Agent(name) (Profile, error)`, whose error carries the code of the
+  reason), read at each tool listing and each delegation; nil is no
+  catalog. E39-1 wires the standard
   catalog: the profiles `research`, `review` and `summary`, embedded in
   `internal/modules/subagent/agents/*.md`, parsed and checked against the
   forbidden tools at start (`subagent.Standard`). An invalid embedded
@@ -78,8 +80,12 @@ one by name.
     chain `agent > subagent:<name>`, the journal, the taint, the costs, the
     limit at once and the background run. The delegate call's data, at the
     start and in the late data, gains `"agent": "<profile name>"`.
-- **What the model reads.** `Spec()` is read at every tool listing, so the
-  delegate tool's description ends with the catalog: `Agents you can start
+- **What the model reads.** The delegate tool's description is read at
+  every tool listing: `Core.Wrap` reads a specification once, so the
+  handler is a `command.Describer`, whose `Describe()` `Command.Spec()`
+  reads again at each call (the name, the schema and the effects stay
+  fixed). It reads the tools offered through `registry.Offered()`, which
+  reads no description. The description ends with the catalog: `Agents you can start
   with "agent", …` then one line `- <name>: <description>` per agent. An
   agent with none of its tools available now is left out, as it cannot
   start; delegating to it all the same is refused with
@@ -93,6 +99,10 @@ one by name.
   must stay small, and descriptions short (200 characters).
 - A profile's tools are a ceiling, not a permission: each call still goes
   through the user's validation levels.
+- The switches of E39-2 wrap the standard catalog (`subagent.Switched`,
+  over the settings in force): an agent turned off is not listed, and a
+  delegation to it is refused with `subagent.agent_disabled {agent}`, in
+  `Prepare` and again in `Run`.
 - Enable switches (E39-2), user agents (E39-3) and drafting one with the
   assistant (E39-4) each build on this format; letting a profile list
   another agent, or a forbidden tool, would need a new decision.
