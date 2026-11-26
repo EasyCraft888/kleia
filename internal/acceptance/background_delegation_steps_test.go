@@ -198,8 +198,17 @@ func (b *background) maxParallel() int {
 }
 
 // delegateHandlers are the sub-agent tools of the scenario: delegate, wait
-// and stop.
+// and stop. A scenario that declares a catalog of agents (E39-1) builds them
+// on it.
 func (w *delegationWorld) delegateHandlers(reg agent.Tools, usage session.Usage) ([]command.Handler, error) {
+	if agentCatalog.declared() {
+		module, err := newSubagentsWithCatalog(reg, delegationModels{w}, usage, w.bg.sink, w.bg.maxParallel, agentCatalog.spec())
+		if err != nil {
+			return nil, err
+		}
+		w.bg.module = module
+		return subagentHandlers(module), nil
+	}
 	w.bg.module = newSubagents(reg, delegationModels{w}, usage, w.bg.sink, w.bg.maxParallel)
 	return subagentHandlers(w.bg.module), nil
 }

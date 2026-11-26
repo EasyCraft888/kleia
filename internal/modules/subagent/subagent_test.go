@@ -173,6 +173,12 @@ func newWorld(t *testing.T, llm ports.LLM, rules ...string) *world {
 // newPricedWorld is newWorld with the sub-agents' usage tracker.
 func newPricedWorld(t *testing.T, llm ports.LLM, usage session.Usage, rules ...string) *world {
 	t.Helper()
+	return newCatalogWorld(t, llm, usage, nil, rules...)
+}
+
+// newCatalogWorld is newPricedWorld with the catalog of agents.
+func newCatalogWorld(t *testing.T, llm ports.LLM, usage session.Usage, catalog subagent.Catalog, rules ...string) *world {
+	t.Helper()
 	env := commandtest.NewEnv(t, command.Deps{}, append([]string{"*", "auto"}, rules...)...)
 	reg := registry.New()
 	p := &pads{}
@@ -184,7 +190,7 @@ func newPricedWorld(t *testing.T, llm ports.LLM, usage session.Usage, rules ...s
 		}
 	}
 	w := &world{env: env, models: &models{llm: llm}, pads: p, sink: &sink{}}
-	w.handler = subagent.New(reg, w.models, usage, w.sink.receive, func() int { return w.limit })
+	w.handler = subagent.New(reg, w.models, usage, w.sink.receive, func() int { return w.limit }, catalog)
 	tools := w.handler.Handlers()
 	cmds := make([]*command.Command, len(tools))
 	for i, h := range tools {
@@ -247,7 +253,7 @@ func (w *world) delegateAndWait(t *testing.T, model session.Model, args string) 
 }
 
 func TestSpecAndDefaults(t *testing.T) {
-	h := subagent.New(registry.New(), &models{}, nil, nil, nil)
+	h := subagent.New(registry.New(), &models{}, nil, nil, nil, nil)
 	tools := h.Handlers()
 	if len(tools) != 3 {
 		t.Fatalf("%d tools", len(tools))
@@ -404,7 +410,7 @@ func TestUnknownModelListsTheOfferedOnes(t *testing.T) {
 // A call outside an invocation (never through the core), or outside a
 // message, fails closed.
 func TestNoInvocationOrScopeFails(t *testing.T) {
-	h := subagent.New(registry.New(), &models{llm: llmtest.New(llmtest.Text("done"))}, nil, nil, nil)
+	h := subagent.New(registry.New(), &models{llm: llmtest.New(llmtest.Text("done"))}, nil, nil, nil, nil)
 	if _, err := h.Run(in(newScope(), remote), json.RawMessage(`{"name": "r", "task": "t", "tools": []}`)); err == nil {
 		t.Fatal("ran without an invocation")
 	}

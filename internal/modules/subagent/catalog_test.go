@@ -1,0 +1,187 @@
+package subagent_test
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/domain/agentprofile"
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/modules/subagent"
+	"github.com/easycraft/kleia/internal/ports/llmtest"
+	"github.com/easycraft/kleia/internal/registry"
+)
+
+// The standard catalog holds research, review and summary, each valid.
+func TestStandardCatalog(t *testing.T) {
+	c, err := subagent.Standard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, p := range c.Agents() {
+		names = append(names, p.Name)
+		if err := agentprofile.Validate(p, nil, nil); err != nil {
+			t.Errorf("%s: %v", p.Name, err)
+		}
+	}
+	if !slices.Equal(names, []string{"research", "review", "summary"}) {
+		t.Errorf("standard agents %v", names)
+	}
+	if p, ok := c.Agent("review"); !ok || p.Name != "review" {
+		t.Errorf("Agent(review) = %+v, %v", p, ok)
+	}
+	if _, ok := c.Agent("nobody"); ok {
+		t.Error("an agent outside the catalog was found")
+	}
+}
+
+func reader(tools ...string) agentprofile.Profile {
+	return agentprofile.Profile{Name: "reader", Description: "Reads the notes.", Prompt: "Be brief.", Tools: tools}
+}
+
+// A catalog refuses a tool a sub-agent never gets, and a name twice; a
+// tool the assistant lacks is checked only at the delegation.
+func TestNewCatalogRefusals(t *testing.T) {
+	if _, err := subagent.NewCatalog(reader("notes.read", "core.delegate")); err == nil {
+		t.Fatal("a profile with core.delegate was accepted")
+	} else if coded, ok := errcode.As(err); !ok || coded.Code != errcode.AgentProfileForbiddenTool {
+		t.Errorf("forbidden tool: %v", err)
+	}
+	if _, err := subagent.NewCatalog(reader("notes.read"), reader("files.read")); err == nil {
+		t.Error("two agents of the same name were accepted")
+	}
+	if _, err := subagent.NewCatalog(reader("no.such_tool")); err != nil {
+		t.Errorf("a tool missing now: %v", err)
+	}
+}
+
+// catalogOf is a catalog of the profiles, valid.
+func catalogOf(t *testing.T, profiles ...agentprofile.Profile) subagent.Catalog {
+	t.Helper()
+	c, err := subagent.NewCatalog(profiles...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// The delegate's description lists the agents that can start: an agent
+// with none of its tools left is not; no catalog, no section.
+func TestDescriptionListsTheAgentsThatCanStart(t *testing.T) {
+	if d := subagent.New(registry.New(), &models{}, nil, nil, nil, nil).Spec().Description; strings.Contains(d, "Agents you can start") {
+		t.Errorf("no catalog: %q", d)
+	}
+	archivist := agentprofile.Profile{Name: "archivist", Description: "Files documents.", Prompt: "File.", Tools: []string{"files.archive"}}
+	w := newCatalogWorld(t, llmtest.New(), nil, catalogOf(t, reader("notes.read", "files.archive"), archivist))
+	d := w.handler.Spec().Description
+	if !strings.Contains(d, "\n- reader: Reads the notes.") || strings.Contains(d, "archivist") {
+		t.Errorf("description %q", d)
+	}
+	only := newCatalogWorld(t, llmtest.New(), nil, catalogOf(t, archivist))
+	if d := only.handler.Spec().Description; strings.Contains(d, "Agents you can start") {
+		t.Errorf("no agent can start: %q", d)
+	}
+}
+
+// An agent of the catalog works under System then its prompt, with its
+// tools the assistant has, and its delegate call names it.
+func TestDelegationToAnAgent(t *testing.T) {
+	llm := llmtest.New(llmtest.Text("done"))
+	w := newCatalogWorld(t, llm, nil, catalogOf(t, reader("notes.read", "files.archive")))
+	s := newScope()
+	ctx := in(s, remote)
+	d := w.run(ctx, `{"name": "r", "task": "t", "agent": "reader"}`)
+	if d.Status != command.StatusSuccess ||
+		string(d.Output.Data) != `{"name":"r","state":"running","model":"anthropic/claude","agent":"reader"}` {
+		t.Fatalf("delegate %+v", d)
+	}
+	if res := w.waitFor(ctx, `{}`); res.Output.Text != "r (done)\ndone" {
+		t.Fatalf("wait %+v", res)
+	}
+	late := s.close()
+	if string(late["d1"].Data) != `{"name":"r","state":"done","model":"anthropic/claude","agent":"reader"}` {
+		t.Errorf("late data %s", late["d1"].Data)
+	}
+	req, ok := llm.LastRequest()
+	if !ok || req.System != subagent.System+"\n\nBe brief." {
+		t.Fatalf("system %q", req.System)
+	}
+	var names []string
+	for _, tool := range req.Tools {
+		names = append(names, tool.Name)
+	}
+	if !slices.Contains(names, "notes.read") || slices.Contains(names, "files.delete") || slices.Contains(names, "files.archive") {
+		t.Errorf("offered %v", names)
+	}
+}
+
+// The model: the named one wins, then the agent's when offered and
+// allowed, then the conversation's.
+func TestAgentModel(t *testing.T) {
+	withModel := func(model string) subagent.Catalog {
+		p := reader("notes.read")
+		p.Model = model
+		return catalogOf(t, p)
+	}
+	cases := []struct {
+		name, model, args string
+		parent, want      string
+	}{
+		{"the agent's", "lmstudio/qwen", `{"name": "r", "task": "t", "agent": "reader"}`, "remote", "lmstudio/qwen"},
+		{"named wins", "lmstudio/qwen", `{"name": "r", "task": "t", "agent": "reader", "model": "anthropic/claude"}`, "remote", "anthropic/claude"},
+		{"not offered", "mistral/large", `{"name": "r", "task": "t", "agent": "reader"}`, "remote", "anthropic/claude"},
+		{"remote from local", "anthropic/claude", `{"name": "r", "task": "t", "agent": "reader"}`, "local", "lmstudio/qwen"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w := newCatalogWorld(t, llmtest.New(llmtest.Text("done")), nil, withModel(c.model))
+			parent := remote
+			if c.parent == "local" {
+				parent = local
+			}
+			d, _ := w.delegateAndWait(t, parent, c.args)
+			var data struct{ Model string }
+			if err := json.Unmarshal(d.Output.Data, &data); err != nil || data.Model != c.want {
+				t.Errorf("delegate %+v, want %s", d, c.want)
+			}
+		})
+	}
+}
+
+// A delegation to an agent outside the catalog, with none of its tools
+// left, or given tools as well, is refused before any model is called.
+func TestAgentRefusals(t *testing.T) {
+	cases := []struct {
+		name, args string
+		catalog    bool
+		status     command.Status
+		code       string
+	}{
+		{"no catalog", `{"name": "r", "task": "t", "agent": "reader"}`, false, command.StatusFailed, "subagent.unknown_agent agent=reader"},
+		{"unknown agent", `{"name": "r", "task": "t", "agent": "clerk"}`, true, command.StatusFailed, "subagent.unknown_agent agent=clerk"},
+		{"no tool left", `{"name": "r", "task": "t", "agent": "archivist"}`, true, command.StatusFailed, "subagent.agent_unavailable agent=archivist"},
+		{"tools as well", `{"name": "r", "task": "t", "agent": "reader", "tools": []}`, true, command.StatusInvalidArgs, ""},
+		{"neither agent nor tools", `{"name": "r", "task": "t"}`, true, command.StatusInvalidArgs, ""},
+	}
+	archivist := agentprofile.Profile{Name: "archivist", Description: "Files documents.", Prompt: "File.", Tools: []string{"files.archive"}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var catalog subagent.Catalog
+			if c.catalog {
+				catalog = catalogOf(t, reader("notes.read"), archivist)
+			}
+			llm := llmtest.New(llmtest.Text("done"))
+			w := newCatalogWorld(t, llm, nil, catalog)
+			d, _ := w.delegateAndWait(t, remote, c.args)
+			if d.Status != c.status || !strings.Contains(d.Note, c.code) {
+				t.Errorf("result %+v", d)
+			}
+			if len(llm.Requests()) != 0 || w.models.calls != 0 {
+				t.Error("a model was called")
+			}
+		})
+	}
+}

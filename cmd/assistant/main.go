@@ -359,9 +359,14 @@ func run() error {
 	// Sub-agents work in the background (E37-3, ADR 0059): the wait and
 	// stop tools share the delegate's running sub-agents, whose ends reach
 	// the interface; the number at once is read from the settings at each
-	// delegation.
+	// delegation. The assistant starts the standard agents Kleia ships by
+	// name (E39-1, ADR 0061).
+	agents, err := subagent.Standard()
+	if err != nil {
+		return fmt.Errorf("delegate: %w", err)
+	}
 	delegate := subagent.New(tools, models, tracker, desktop.AgentSink(),
-		func() int { return config.Current().SubAgents.MaxParallel })
+		func() int { return config.Current().SubAgents.MaxParallel }, agents)
 	if err := registerTools(core, tools, delegate.Handlers()); err != nil {
 		return fmt.Errorf("delegate: %w", err)
 	}

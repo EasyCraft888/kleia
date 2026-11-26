@@ -18,6 +18,13 @@
 // Each model call of the sub-agent is priced and recorded on the user's
 // conversation once it ended, whatever the outcome, and written back on its
 // delegate call before the conversation is saved (ADR 0058, ADR 0059).
+//
+// The assistant may start an agent of the catalog by name (E39-1, ADR
+// 0061) rather than list the tools itself: an agent profile gives the
+// sub-agent its instructions, after System, its tools (those the assistant
+// has now) and the model it prefers. Kleia ships the standard agents of
+// agents/*.md (Standard); the delegate tool's description lists the
+// catalog's agents that can be started.
 package subagent
 
 import (
@@ -32,6 +39,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/domain/agentprofile"
 	"github.com/easycraft/kleia/internal/domain/conversation"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -85,11 +93,12 @@ var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
 const inputSchema = `{
   "type": "object",
-  "required": ["name", "task", "tools"],
+  "required": ["name", "task"],
   "properties": {
     "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$", "description": "A short lowercase name for the sub-agent (\"research\"), unique among the sub-agents of this conversation: you wait for it or stop it by this name, and the user sees it when it asks for a validation."},
     "task": {"type": "string", "minLength": 1, "description": "The task, self-contained: the sub-agent does not see this conversation."},
-    "tools": {"type": "array", "items": {"type": "string"}, "description": "The names of the tools the sub-agent may use, among yours (never core.delegate, core.subagent_wait, core.subagent_stop, core.ask_user nor memory.save)."},
+    "agent": {"type": "string", "description": "Optional: the name of an agent of the catalog listed in this tool's description. The sub-agent then works under that agent's instructions and with its tools: do not give tools."},
+    "tools": {"type": "array", "items": {"type": "string"}, "description": "Required without an agent: the names of the tools the sub-agent may use, among yours (never core.delegate, core.subagent_wait, core.subagent_stop, core.ask_user nor memory.save)."},
     "model": {"type": "string", "description": "Optional \"<provider>/<model>\" among the offered models; this conversation's model otherwise."}
   },
   "additionalProperties": false
@@ -129,6 +138,7 @@ type Handler struct {
 	usage       session.Usage
 	sink        agent.Sink
 	maxParallel func() int
+	catalog     Catalog
 	reg         *registry
 	lifetime    time.Duration
 }
@@ -138,11 +148,12 @@ type Handler struct {
 // sub-agents' calls (nil: they are neither priced nor recorded), the sink
 // told the end of each sub-agent (nil: no one) and the number of
 // sub-agents at once in a conversation, read at each delegation (nil or
-// out of range: the default, at most ports.MaxSubAgentsParallel).
-func New(tools agent.Tools, models Models, usage session.Usage, sink agent.Sink, maxParallel func() int) *Handler {
+// out of range: the default, at most ports.MaxSubAgentsParallel) and the
+// catalog of agents it starts by name (nil: none).
+func New(tools agent.Tools, models Models, usage session.Usage, sink agent.Sink, maxParallel func() int, catalog Catalog) *Handler {
 	return &Handler{
 		tools: tools, models: models, usage: usage, sink: sink, maxParallel: maxParallel,
-		reg: newRegistry(), lifetime: Timeout,
+		catalog: catalog, reg: newRegistry(), lifetime: Timeout,
 	}
 }
 
@@ -175,21 +186,62 @@ func (h *Handler) limit() int {
 	return min(n, ports.MaxSubAgentsParallel)
 }
 
+// description is what the delegate tool does, before the catalog.
+const description = "Start a sub-agent in the background on a self-contained sub-task, with its own context, " +
+	"a subset of your tools (or those of an agent of the catalog) and optionally another model. It returns at once: keep working, then read " +
+	"its answer with core.subagent_wait, or stop it with core.subagent_stop. Use it for a task that would " +
+	"fill this conversation with intermediate steps, or to run independent tasks side by side; only a few " +
+	"sub-agents work at once in a conversation. Wait for or stop every sub-agent before you answer: one " +
+	"still working when your answer ends is stopped. A sub-agent cannot save a memory: if its answer must " +
+	"be kept beyond this conversation, save it yourself with memory.save, at most one memory per " +
+	"conversation and only if needed."
+
 // Spec implements command.Handler. The call returns at once: the default
-// tool timeout applies.
+// tool timeout applies. Read at each tool listing, the description lists
+// the catalog's agents that have a tool left (an agent with none cannot be
+// started).
 func (h *Handler) Spec() command.Spec {
-	return command.Spec{
-		Name: Name,
-		Description: "Start a sub-agent in the background on a self-contained sub-task, with its own context, " +
-			"a subset of your tools and optionally another model. It returns at once: keep working, then read " +
-			"its answer with core.subagent_wait, or stop it with core.subagent_stop. Use it for a task that would " +
-			"fill this conversation with intermediate steps, or to run independent tasks side by side; only a few " +
-			"sub-agents work at once in a conversation. Wait for or stop every sub-agent before you answer: one " +
-			"still working when your answer ends is stopped. A sub-agent cannot save a memory: if its answer must " +
-			"be kept beyond this conversation, save it yourself with memory.save, at most one memory per " +
-			"conversation and only if needed.",
-		InputSchema: json.RawMessage(inputSchema),
+	return command.Spec{Name: Name, Description: description + h.agentsSection(), InputSchema: json.RawMessage(inputSchema)}
+}
+
+// agentsSection lists the agents that can be started, with their
+// description; empty without one.
+func (h *Handler) agentsSection() string {
+	if h.catalog == nil {
+		return ""
 	}
+	own := h.own()
+	var b strings.Builder
+	for _, p := range h.catalog.Agents() {
+		if len(profileTools(p, own)) > 0 {
+			b.WriteString("\n- " + p.Name + ": " + p.Description)
+		}
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "\n\nAgents you can start with \"agent\", each with its instructions and tools:" + b.String()
+}
+
+// own are the names of the agent's tools now.
+func (h *Handler) own() map[string]bool {
+	own := map[string]bool{}
+	for _, t := range h.tools.Tools() {
+		own[t.Name] = true
+	}
+	return own
+}
+
+// profileTools are the tools of a profile the agent has now, never one a
+// sub-agent never gets.
+func profileTools(p agentprofile.Profile, own map[string]bool) map[string]bool {
+	allowed := map[string]bool{}
+	for _, t := range p.Tools {
+		if own[t] && !slices.Contains(never, t) {
+			allowed[t] = true
+		}
+	}
+	return allowed
 }
 
 // Effects implements command.Handler: delegating changes nothing by itself
@@ -201,10 +253,12 @@ func (h *Handler) Effects() command.Effects {
 
 // request is a delegation, its arguments checked.
 type request struct {
-	name  string
-	task  string
-	tools map[string]bool
-	model session.Model
+	name   string
+	task   string
+	agent  string // the profile started, if any
+	system string
+	tools  map[string]bool
+	model  session.Model
 }
 
 // modelID is a resolved model as the interface shows it: "provider/model".
@@ -260,7 +314,7 @@ func (h *Handler) Run(ctx context.Context, args json.RawMessage) (command.Output
 		h.reg.remove(inv.Conversation, r)
 		return command.Output{}, errNoMessage
 	}
-	data, err := json.Marshal(stateData{Name: req.name, State: StateRunning, Model: modelID(req.model)})
+	data, err := json.Marshal(stateData{Name: req.name, State: StateRunning, Model: modelID(req.model), Agent: req.agent})
 	if err != nil {
 		return command.Output{}, fmt.Errorf("delegate: %w", err)
 	}
@@ -276,6 +330,8 @@ type stateData struct {
 	// Model is the resolved model the sub-agent runs on, "provider/model"
 	// (E37-4).
 	Model string `json:"model,omitempty"`
+	// Agent is the profile the sub-agent was started from (E39-1).
+	Agent string `json:"agent,omitempty"`
 }
 
 // work runs the sub-agent until it ends, tells its end, keeps it readable
@@ -307,7 +363,7 @@ func (h *Handler) work(fctx context.Context, inv command.Invocation, req request
 	h.reg.finish(r, end)
 	<-fctx.Done()
 	h.reg.remove(inv.Conversation, r)
-	data, _ := json.Marshal(stateData{Name: r.name, State: end.state, Code: string(end.code), Model: modelID(req.model)}) //nolint:errchkjson // plain strings
+	data, _ := json.Marshal(stateData{Name: r.name, State: end.state, Code: string(end.code), Model: modelID(req.model), Agent: req.agent}) //nolint:errchkjson // plain strings
 	return ports.LateResult{Usage: end.usage, Data: data}
 }
 
@@ -325,7 +381,7 @@ func (h *Handler) run(ctx context.Context, inv command.Invocation, req request, 
 		}
 	}
 	end := ending{state: StateFailed, status: command.StatusFailed}
-	a, err := agent.New(llm, tools, agent.Config{Model: req.model.Model, System: System, MaxTurns: MaxTurns})
+	a, err := agent.New(llm, tools, agent.Config{Model: req.model.Model, System: req.system, MaxTurns: MaxTurns})
 	if err != nil {
 		end.code = errcode.ToolFailed
 		return end
@@ -412,12 +468,15 @@ func failure(err error) errcode.Code {
 }
 
 // check reads the arguments and refuses, with ErrInvalidArgs, a blank task,
-// a tool the agent lacks or never delegates, an unknown model, or a remote
-// model from a conversation on a local one.
+// an agent given its tools as well or no tools without an agent, a tool the
+// agent lacks or never delegates, an unknown model, or a remote model from
+// a conversation on a local one; an agent outside the catalog, or with none
+// of its tools left, is refused with its own code.
 func (h *Handler) check(ctx context.Context, args json.RawMessage) (request, error) {
 	var in struct {
 		Name  string   `json:"name"`
 		Task  string   `json:"task"`
+		Agent string   `json:"agent"`
 		Tools []string `json:"tools"`
 		Model string   `json:"model"`
 	}
@@ -427,6 +486,12 @@ func (h *Handler) check(ctx context.Context, args json.RawMessage) (request, err
 	if strings.TrimSpace(in.Task) == "" {
 		return request{}, fmt.Errorf("delegate: the task is empty: %w", command.ErrInvalidArgs)
 	}
+	if in.Agent != "" {
+		return h.checkAgent(ctx, in.Name, in.Task, in.Agent, in.Tools, in.Model)
+	}
+	if in.Tools == nil {
+		return request{}, fmt.Errorf("delegate: give the sub-agent its tools, or an agent: %w", command.ErrInvalidArgs)
+	}
 	tools, err := h.subset(in.Tools)
 	if err != nil {
 		return request{}, err
@@ -435,15 +500,48 @@ func (h *Handler) check(ctx context.Context, args json.RawMessage) (request, err
 	if err != nil {
 		return request{}, err
 	}
-	return request{name: in.Name, task: in.Task, tools: tools, model: model}, nil
+	return request{name: in.Name, task: in.Task, system: System, tools: tools, model: model}, nil
+}
+
+// checkAgent resolves a delegation to an agent of the catalog: its tools
+// the agent has now, its instructions after System, and its model unless
+// one is named (a profile's model is a preference: one not offered, or
+// remote from a local conversation, gives the conversation's model).
+func (h *Handler) checkAgent(ctx context.Context, name, task, agentName string, tools []string, modelArg string) (request, error) {
+	if tools != nil {
+		return request{}, fmt.Errorf("delegate: the agent %s owns its tools, do not give any: %w", agentName, command.ErrInvalidArgs)
+	}
+	var p agentprofile.Profile
+	ok := false
+	if h.catalog != nil {
+		p, ok = h.catalog.Agent(agentName)
+	}
+	if !ok {
+		return request{}, fmt.Errorf("%w: no agent %s in the catalog", errcode.New(errcode.SubagentUnknownAgent, "agent", agentName), agentName)
+	}
+	allowed := profileTools(p, h.own())
+	if len(allowed) == 0 {
+		return request{}, fmt.Errorf("%w: none of the tools of %s is available",
+			errcode.New(errcode.SubagentAgentUnavailable, "agent", agentName), agentName)
+	}
+	model, err := h.model(ctx, modelArg)
+	if err != nil {
+		return request{}, err
+	}
+	if modelArg == "" && p.Model != "" {
+		if preferred, err := h.model(ctx, p.Model); err == nil {
+			model = preferred
+		}
+	}
+	return request{
+		name: name, task: task, agent: p.Name, system: System + "\n\n" + p.Prompt,
+		tools: allowed, model: model,
+	}, nil
 }
 
 // subset checks the listed tools against the agent's own.
 func (h *Handler) subset(names []string) (map[string]bool, error) {
-	own := map[string]bool{}
-	for _, t := range h.tools.Tools() {
-		own[t.Name] = true
-	}
+	own := h.own()
 	allowed := make(map[string]bool, len(names))
 	for _, n := range names {
 		if slices.Contains(never, n) {

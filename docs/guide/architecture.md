@@ -1473,16 +1473,17 @@ The agent can hand a sub-task to a sub-agent that works in the background
 ([ADR 0057](../adr/0057-sub-agents.md),
 [ADR 0059](../adr/0059-background-sub-agents.md), plan in
 [Sub-agents](../design/subagents.md)). Three core tools share the running
-sub-agents: `core.delegate {name, task, tools, model?}` starts one and
+sub-agents: `core.delegate {name, task, agent?, tools?, model?}` starts one and
 returns at once, `core.subagent_wait {names?}` reads the answers of those
 that ended, `core.subagent_stop {name}` stops one.
 
 - `internal/modules/subagent` holds the tools. `subagent.New(tools, models,
-  usage, sink, maxParallel)` takes the registry it is registered in, read on
+  usage, sink, maxParallel, catalog)` takes the registry it is registered in, read on
   each call, a module-local `Models` (`Available`, `Discover`, `LLM`) that the
   provider catalogue satisfies, the cost tracker, the sink told the end of
   each sub-agent (`desktop.AgentSink()`) and the number at once, read at each
-  delegation (`config.Current().SubAgents.MaxParallel`). `Handlers()` gives
+  delegation (`config.Current().SubAgents.MaxParallel`), and the catalog of
+  agents it starts by name (see below; nil: none). `Handlers()` gives
   the three tools over one registry of running sub-agents, by conversation
   and name; `Handler.Cancel(conv, callID)` is the user's cancel of one, by
   its delegate call (E37-4, [ADR 0060](../adr/0060-running-sub-agents-in-the-interface.md)):
@@ -1570,6 +1571,23 @@ that ended, `core.subagent_stop {name}` stops one.
   the delegate call's data. A wait is a plain line, `waiting for <names>`.
   The confirmation window renders the chain link `subagent:<name>` with the
   locale key `validation.subagent`, the name as data.
+- **Agent profiles** (E39-1, [ADR 0061](../adr/0061-agent-profiles.md)). The
+  pure package `internal/domain/agentprofile` parses a profile, Markdown
+  with a YAML front matter `{name, description, tools, model?}` whose body
+  is the prompt (`Parse`), and checks it against the assistant's tools
+  (`Validate(p, known, forbidden)`); each refusal is an `agent_profile.*`
+  code. `subagent.Catalog` (`Agents()`, `Agent(name)`) is what the module
+  reads, at each tool listing and each delegation; `subagent.NewCatalog`
+  holds fixed profiles, checked against the never list only, and
+  `subagent.Standard()` the embedded `agents/*.md` (research, review,
+  summary), wired by `cmd/assistant`. With `agent`, the delegation refuses
+  `tools` (`invalid_args`), an agent outside the catalog
+  (`subagent.unknown_agent`) and one with none of its tools available now
+  (`subagent.agent_unavailable`); the sub-agent gets those tools, the
+  prompt `System` then the profile's, and the named model, else the
+  profile's when offered and allowed, else the conversation's. The
+  delegate call's data gains `agent`. `Spec()` appends one line
+  `- <name>: <description>` per agent that can start.
 
 ## CLI runner
 

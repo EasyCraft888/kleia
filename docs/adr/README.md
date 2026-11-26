@@ -58,9 +58,10 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0052](0052-conversation-scratchpad.md) | Conversation scratchpad | Accepted |
 | [0053](0053-allowlisted-cli-runner.md) | Allowlisted CLI runner and profile format | Accepted (supplements 0003, 0005) |
 | [0054](0054-bash-tool-sandbox.md) | Bash tool: sandboxing per OS | Accepted (amends 0025 in part) |
-| [0057](0057-sub-agents.md) | Sub-agents | Accepted (completed by 0058, superseded in part by 0059) |
+| [0057](0057-sub-agents.md) | Sub-agents | Accepted (completed by 0058, superseded in part by 0059, amended by 0061) |
 | [0058](0058-tool-model-usage.md) | Usage of a tool's model calls | Accepted (amended by 0059) |
-| [0059](0059-background-sub-agents.md) | Background sub-agents | Accepted (completed by 0060) |
+| [0059](0059-background-sub-agents.md) | Background sub-agents | Accepted (completed by 0060, amended by 0061) |
 | [0060](0060-running-sub-agents-in-the-interface.md) | Running sub-agents in the interface | Accepted (completes 0059) |
+| [0061](0061-agent-profiles.md) | Agent profiles | Accepted (amends 0057, 0059) |
 
 To add a decision, copy an existing record with the next number.

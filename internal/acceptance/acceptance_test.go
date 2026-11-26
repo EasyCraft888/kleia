@@ -41,6 +41,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initContamination(sc)
 	initAgent(sc)
 	initDelegation(sc)
+	initAgentCatalog(sc)
 	initProviders(sc)
 	initProviderModels(sc)
 	initConfig(sc)

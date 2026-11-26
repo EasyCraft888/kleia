@@ -250,7 +250,20 @@
       "limit_reached": "{{max}} sub-agents already work in this conversation: another starts once one has ended.",
       "stopped": "The assistant stopped this sub-agent.",
       "stopped_answer_ended": "This sub-agent was still working when the answer ended: it was stopped.",
-      "cancelled_by_user": "You cancelled this sub-agent."
+      "cancelled_by_user": "You cancelled this sub-agent.",
+      "unknown_agent": "There is no agent “{{agent}}” in the catalog.",
+      "agent_unavailable": "None of the tools of the agent “{{agent}}” is available right now: turn its modules back on."
+    },
+    "agent_profile": {
+      "invalid_format": "The agent profile must start with a front matter (name, description, tools, model) followed by its instructions.",
+      "invalid_name": "“{{name}}” is not a valid agent name: lowercase letters, digits and dashes, 32 characters at most.",
+      "missing_description": "The agent profile has no description.",
+      "missing_prompt": "The agent profile has no instructions.",
+      "no_tools": "The agent profile lists no tool.",
+      "unknown_tool": "The tool “{{tool}}” does not exist.",
+      "forbidden_tool": "The tool “{{tool}}” is never given to a sub-agent.",
+      "invalid_model": "“{{model}}” is not a model: write it as provider/model.",
+      "too_long": "The {{field}} of the agent profile is longer than {{max}}."
     },
     "cli": {
       "binary_missing": "{{binary}} is not installed on this computer. Install it, then try again.",

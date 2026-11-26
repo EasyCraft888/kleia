@@ -9,6 +9,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	"github.com/easycraft/kleia/internal/domain/agentprofile"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/scratchpad"
 	"github.com/easycraft/kleia/internal/modules/subagent"
@@ -50,7 +51,7 @@ type subagents = *subagent.Handler
 // recorded), the sink of their events (SubAgentEnded, SubAgentStep) and the
 // number of sub-agents at once, read at each delegation.
 func newSubagents(tools agent.Tools, models session.Models, usage session.Usage, sink agent.Sink, maxParallel func() int) subagents {
-	return subagent.New(tools, models, usage, sink, maxParallel)
+	return subagent.New(tools, models, usage, sink, maxParallel, nil)
 }
 
 // subagentHandlers are the module's tools: delegate, wait and stop.
@@ -59,6 +60,55 @@ func subagentHandlers(s subagents) []command.Handler { return s.Handlers() }
 // subagentTools builds the module and returns its tools alone.
 func subagentTools(tools agent.Tools, models session.Models, usage session.Usage, sink agent.Sink, maxParallel func() int) ([]command.Handler, error) {
 	return subagentHandlers(newSubagents(tools, models, usage, sink, maxParallel)), nil
+}
+
+// E39-1 seam: the catalog of agents. The body below is the wiring of
+// cmd/assistant on the catalog of the scenario:
+//
+//	spec.standard: the standard catalog embedded in the subagent module
+//	  (research, review, summary), alone.
+//	spec.profiles: each parsed with agentprofile.Parse and checked against
+//	  the never list only (a tool the assistant lacks in the scenario stands
+//	  for a module disabled since: it is left out at the delegation, not
+//	  refused at load), behind a catalog with Agents() and Agent(name).
+//
+// then subagent.New(tools, models, usage, sink, maxParallel, catalog).
+
+// catalogSpec is the catalog of agents of a scenario: Kleia's standard one,
+// or the profiles the scenario writes, as Markdown with a YAML front matter.
+type catalogSpec struct {
+	standard bool
+	profiles []string
+}
+
+// newSubagentsWithCatalog builds the module as newSubagents does, with the
+// catalog of agents the delegate tool starts by name.
+func newSubagentsWithCatalog(tools agent.Tools, models session.Models, usage session.Usage, sink agent.Sink,
+	maxParallel func() int, spec catalogSpec,
+) (subagents, error) {
+	var catalog subagent.Catalog
+	if spec.standard {
+		standard, err := subagent.Standard()
+		if err != nil {
+			return nil, err
+		}
+		catalog = standard
+	} else {
+		profiles := make([]agentprofile.Profile, 0, len(spec.profiles))
+		for _, doc := range spec.profiles {
+			p, err := agentprofile.Parse([]byte(doc))
+			if err != nil {
+				return nil, err
+			}
+			profiles = append(profiles, p)
+		}
+		custom, err := subagent.NewCatalog(profiles...)
+		if err != nil {
+			return nil, err
+		}
+		catalog = custom
+	}
+	return subagent.New(tools, models, usage, sink, maxParallel, catalog), nil
 }
 
 // E37-4 seam: the user cancels one sub-agent from its delegate block. Until

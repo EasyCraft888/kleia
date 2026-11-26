@@ -250,7 +250,20 @@
       "limit_reached": "{{max}} sous-agents travaillent déjà dans cette conversation : un autre démarre dès que l'un d'eux a terminé.",
       "stopped": "L'assistant a arrêté ce sous-agent.",
       "stopped_answer_ended": "Ce sous-agent travaillait encore à la fin de la réponse : il a été arrêté.",
-      "cancelled_by_user": "Vous avez annulé ce sous-agent."
+      "cancelled_by_user": "Vous avez annulé ce sous-agent.",
+      "unknown_agent": "Il n’y a pas d’agent « {{agent}} » dans le catalogue.",
+      "agent_unavailable": "Aucun des outils de l’agent « {{agent}} » n’est disponible pour l’instant : réactivez ses modules."
+    },
+    "agent_profile": {
+      "invalid_format": "Le profil d’agent doit commencer par un en-tête (name, description, tools, model) suivi de ses instructions.",
+      "invalid_name": "« {{name}} » n’est pas un nom d’agent valide : lettres minuscules, chiffres et tirets, 32 caractères au plus.",
+      "missing_description": "Le profil d’agent n’a pas de description.",
+      "missing_prompt": "Le profil d’agent n’a pas d’instructions.",
+      "no_tools": "Le profil d’agent ne liste aucun outil.",
+      "unknown_tool": "L’outil « {{tool}} » n’existe pas.",
+      "forbidden_tool": "L’outil « {{tool}} » n’est jamais confié à un sous-agent.",
+      "invalid_model": "« {{model}} » n’est pas un modèle : écrivez-le sous la forme fournisseur/modèle.",
+      "too_long": "Le champ {{field}} du profil d’agent dépasse {{max}}."
     },
     "cli": {
       "binary_missing": "{{binary}} n’est pas installé sur cet ordinateur. Installez-le, puis réessayez.",

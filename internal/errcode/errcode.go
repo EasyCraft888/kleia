@@ -36,6 +36,34 @@ const (
 	// SubagentCancelledByUser: the user cancelled the sub-agent from its
 	// block (E37-4).
 	SubagentCancelledByUser Code = "subagent.cancelled_by_user"
+	// SubagentUnknownAgent: the agent {agent} is not in the catalog of
+	// agents (E39-1).
+	SubagentUnknownAgent Code = "subagent.unknown_agent"
+	// SubagentAgentUnavailable: none of the tools of the agent {agent} is
+	// available now (their modules are disabled).
+	SubagentAgentUnavailable Code = "subagent.agent_unavailable"
+
+	// AgentProfileInvalidFormat: the profile is not a YAML front matter of
+	// the known keys followed by a prompt (E39-1, ADR 0061).
+	AgentProfileInvalidFormat Code = "agent_profile.invalid_format"
+	// AgentProfileInvalidName: {name} is not a valid agent name.
+	AgentProfileInvalidName Code = "agent_profile.invalid_name"
+	// AgentProfileMissingDescription: the profile has no description.
+	AgentProfileMissingDescription Code = "agent_profile.missing_description"
+	// AgentProfileMissingPrompt: the profile has no prompt.
+	AgentProfileMissingPrompt Code = "agent_profile.missing_prompt"
+	// AgentProfileNoTools: the profile lists no tool.
+	AgentProfileNoTools Code = "agent_profile.no_tools"
+	// AgentProfileUnknownTool: the tool {tool} does not exist.
+	AgentProfileUnknownTool Code = "agent_profile.unknown_tool"
+	// AgentProfileForbiddenTool: the tool {tool} is never given to a
+	// sub-agent.
+	AgentProfileForbiddenTool Code = "agent_profile.forbidden_tool"
+	// AgentProfileInvalidModel: {model} is not "<provider>/<model>".
+	AgentProfileInvalidModel Code = "agent_profile.invalid_model"
+	// AgentProfileTooLong: the {field} (description, prompt or the whole
+	// profile) is longer than {max}.
+	AgentProfileTooLong Code = "agent_profile.too_long"
 	// ModelFailed: the model provider returned an error.
 	ModelFailed Code = "model.failed"
 	// ModelNotConfigured: no provider or model is configured.
@@ -457,6 +485,10 @@ func Catalogue() []Code {
 	codes := []Code{
 		Internal, Cancelled, AgentTurnLimit, AgentBusy, ModelFailed, ModelNotConfigured,
 		SubagentLimitReached, SubagentStopped, SubagentStoppedAnswerEnded, SubagentCancelledByUser, SettingsInvalidSubAgents,
+		SubagentUnknownAgent, SubagentAgentUnavailable,
+		AgentProfileInvalidFormat, AgentProfileInvalidName, AgentProfileMissingDescription, AgentProfileMissingPrompt,
+		AgentProfileNoTools, AgentProfileUnknownTool, AgentProfileForbiddenTool, AgentProfileInvalidModel,
+		AgentProfileTooLong,
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,

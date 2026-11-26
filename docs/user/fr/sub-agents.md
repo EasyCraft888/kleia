@@ -21,6 +21,27 @@ sous-agent utilise le modèle de la conversation.
   jamais. Quand sa réponse mérite d'être gardée au-delà de la conversation,
   l'assistante l'enregistre elle-même, une fois au plus par conversation.
 
+## Les agents standard
+
+Kleia fournit trois agents prêts à l'emploi. Plutôt que de choisir elle-même
+les outils, l'assistante peut lancer l'un d'eux par son nom : le sous-agent
+travaille alors selon les instructions propres à cet agent, avec ses outils.
+
+| Agent | Ce qu'il fait | Ses outils |
+|---|---|---|
+| `research` | Cherche sur le web, dans vos notes et vos fichiers, puis rend ses résultats, chacun avec sa source. | recherche web et lecture de pages, notes, recherche dans les connaissances, fichiers (en lecture) |
+| `review` | Relit un document, une note ou un brouillon et signale ses erreurs, ses manques et ce qu'il faut améliorer, du plus important au moins important. Il ne modifie rien lui-même. | fichiers et notes (en lecture), recherche dans les connaissances, recherche web et lecture de pages |
+| `summary` | Résume des documents, des notes, des e-mails ou des pages en une synthèse courte et fidèle, avec les actions et les échéances qu'ils contiennent. | fichiers et notes (en lecture), recherche et lecture des e-mails, lecture de pages |
+
+- Un agent ne reçoit que les outils de sa liste dont vous disposez à ce
+  moment : quand un module est désactivé (recherche web, e-mail), ses outils
+  sont écartés. Un agent à qui il ne reste aucun outil ne peut pas être
+  lancé.
+- Le modèle que l'assistante indique pour la délégation l'emporte ; sinon le
+  sous-agent utilise le modèle de la conversation.
+- Un agent standard suit toutes les règles ci-dessous, comme n'importe quel
+  sous-agent.
+
 ## Les sous-agents travaillent en arrière-plan
 
 Un sous-agent travaille à côté de l'assistante : l'assistante lui confie la

@@ -147,6 +147,7 @@ export default withMermaid(
               { text: '0058 – Usage of a tool\'s model calls', link: '/adr/0058-tool-model-usage' },
               { text: '0059 – Background sub-agents', link: '/adr/0059-background-sub-agents' },
               { text: '0060 – Running sub-agents in the interface', link: '/adr/0060-running-sub-agents-in-the-interface' },
+              { text: '0061 – Agent profiles', link: '/adr/0061-agent-profiles' },
             ],
           },
         ],

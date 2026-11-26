@@ -21,6 +21,25 @@ uses the model of the conversation.
   answer is worth keeping beyond the conversation, the assistant saves it
   itself, at most once per conversation.
 
+## Standard agents
+
+Kleia ships three ready-made agents. Rather than choosing tools itself, the
+assistant can start one of them by name: the sub-agent then works under that
+agent's own instructions, with its tools.
+
+| Agent | What it does | Its tools |
+|---|---|---|
+| `research` | Searches the web, your notes and your files, then reports its findings, each with its source. | web search and page reading, notes, knowledge search, files (reading only) |
+| `review` | Reviews a document, a note or a draft and reports its errors, gaps and what to improve, most important first. It changes nothing itself. | files and notes (reading only), knowledge search, web search and page reading |
+| `summary` | Sums up documents, notes, emails or pages into a short, faithful digest, with the actions and deadlines they hold. | files and notes (reading only), email search and reading, page reading |
+
+- An agent only gets the tools of its list that you have right now: when a
+  module is turned off (web search, email), its tools are left out. An
+  agent with none of its tools left cannot be started.
+- The model the assistant names for the delegation wins; otherwise the
+  sub-agent uses the conversation's model.
+- A standard agent follows every rule below, like any other sub-agent.
+
 ## Sub-agents work in the background
 
 A sub-agent works alongside the assistant: the assistant hands it the task
