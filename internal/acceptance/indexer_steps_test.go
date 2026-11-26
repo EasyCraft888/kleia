@@ -15,6 +15,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/appdirs"
+	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/embeddertest"
@@ -26,16 +27,19 @@ import (
 // fake embedder.
 
 type indexerWorld struct {
-	root     string
-	dirs     appdirs.Dirs
-	sources  []string
-	index    *sqlite.Knowledge
-	embedder *countingEmbedder
-	batch    int
-	ix       *knowledge.Indexer
-	mu       sync.Mutex
-	events   []knowledge.Progress
-	before   int // texts embedded before the last pass
+	root    string
+	dirs    appdirs.Dirs
+	sources []string
+	// knowledge, once a scenario makes scopes, replaces sources: the
+	// indexer then walks the file sources of every scope (E23-3).
+	knowledge *ports.KnowledgeSettings
+	index     *sqlite.Knowledge
+	embedder  *countingEmbedder
+	batch     int
+	ix        *knowledge.Indexer
+	mu        sync.Mutex
+	events    []knowledge.Progress
+	before    int // texts embedded before the last pass
 }
 
 // countingEmbedder is the fake embedder that can fail after a number of
@@ -62,11 +66,21 @@ var ixw *indexerWorld
 
 func (w *indexerWorld) path(rel string) string { return filepath.Join(w.root, filepath.FromSlash(rel)) }
 
+// settings are the knowledge settings the indexer reads: the scopes of the
+// scenario, or the default scope holding the sources the user chose.
+// Called with w.mu held.
+func (w *indexerWorld) settings() ports.KnowledgeSettings {
+	if w.knowledge != nil {
+		return *w.knowledge
+	}
+	return ports.KnowledgeSettings{Scopes: []ports.KnowledgeScope{scope.Default(w.sources)}, DefaultScope: scope.DefaultID}
+}
+
 func (w *indexerWorld) newIndexer() {
 	w.ix = knowledge.New(knowledge.Deps{
 		Index:     w.index,
 		Embedder:  func() (ports.Embedder, error) { return w.embedder, nil },
-		Sources:   func() []string { w.mu.Lock(); defer w.mu.Unlock(); return append([]string(nil), w.sources...) },
+		Sources:   func() []scope.FileSource { w.mu.Lock(); defer w.mu.Unlock(); return scope.FileSources(w.settings()) },
 		Protected: w.dirs.Protected(),
 		Code:      embedder.Code,
 		Changed:   func(p knowledge.Progress) { w.mu.Lock(); w.events = append(w.events, p); w.mu.Unlock() },

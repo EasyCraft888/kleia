@@ -2,6 +2,9 @@ package wails
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -10,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
@@ -110,8 +114,17 @@ type KnowledgeModelView struct {
 	Runtime bool   `json:"runtime"`
 }
 
-// KnowledgeView is the section.
+// KnowledgeScopeView is a named scope (ADR 0064) and its file sources.
+type KnowledgeScopeView struct {
+	ID      string                `json:"id"`
+	Name    string                `json:"name"`
+	Default bool                  `json:"default"`
+	Sources []KnowledgeSourceView `json:"sources"`
+}
+
+// KnowledgeView is the section. Sources are those of the default scope.
 type KnowledgeView struct {
+	Scopes    []KnowledgeScopeView    `json:"scopes"`
 	Sources   []KnowledgeSourceView   `json:"sources"`
 	Embedder  KnowledgeEmbedderView   `json:"embedder"`
 	Providers []KnowledgeProviderView `json:"providers"`
@@ -128,6 +141,7 @@ func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 		return KnowledgeView{}, err
 	}
 	v := KnowledgeView{
+		Scopes:    []KnowledgeScopeView{},
 		Sources:   []KnowledgeSourceView{},
 		Providers: []KnowledgeProviderView{},
 		Embedder: KnowledgeEmbedderView{
@@ -138,21 +152,12 @@ func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 		Model:    s.deps.Model(),
 	}
 	v.Store = storeState(settings.Knowledge.Store, v.Progress, storeErr)
-	for _, src := range settings.Knowledge.Sources {
-		view := KnowledgeSourceView{Path: src, Kind: "missing"}
-		if info, err := os.Stat(src); err == nil {
-			view.Kind = "file"
-			if info.IsDir() {
-				view.Kind = "folder"
-			}
+	for _, sc := range settings.Knowledge.Scopes {
+		view := KnowledgeScopeView{ID: sc.ID, Name: sc.Name, Default: sc.ID == settings.Knowledge.DefaultScope, Sources: sourceViews(sc, indexed)}
+		v.Scopes = append(v.Scopes, view)
+		if view.Default {
+			v.Sources = view.Sources
 		}
-		for _, i := range indexed {
-			if i.Kind == ports.KnowledgeFile && under(i.Ref, src) {
-				view.Files++
-				view.Chunks += i.Chunks
-			}
-		}
-		v.Sources = append(v.Sources, view)
 	}
 	for _, p := range settings.Providers {
 		if p.Kind == "openai" && p.BaseURL != "" {
@@ -162,10 +167,27 @@ func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 	return v, nil
 }
 
-// under tells whether path is root or inside it.
-func under(path, root string) bool {
-	rel, err := filepath.Rel(root, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+// sourceViews are the file sources of a scope with what the index holds
+// of each: the indexed files the source keeps, its exclusions left out.
+func sourceViews(sc ports.KnowledgeScope, indexed []ports.KnowledgeSource) []KnowledgeSourceView {
+	out := []KnowledgeSourceView{}
+	for _, src := range scope.Files(sc) {
+		view := KnowledgeSourceView{Path: src.Root, Kind: "missing"}
+		if info, err := os.Stat(src.Root); err == nil {
+			view.Kind = "file"
+			if info.IsDir() {
+				view.Kind = "folder"
+			}
+		}
+		for _, i := range indexed {
+			if i.Kind == ports.KnowledgeFile && src.Keeps(i.Ref) {
+				view.Files++
+				view.Chunks += i.Chunks
+			}
+		}
+		out = append(out, view)
+	}
+	return out
 }
 
 // Choose opens the native picker and returns the files and folders the user
@@ -184,27 +206,111 @@ func (s *KnowledgeService) Choose() ([]string, error) {
 	return paths, nil
 }
 
-// AddSources adds absolute files or folders to the sources, once each.
+// AddSources adds absolute files or folders to the default scope, once
+// each.
 func (s *KnowledgeService) AddSources(paths []string) error {
+	return s.AddScopeSources(s.deps.Store.Current().Knowledge.DefaultScope, paths)
+}
+
+// RemoveSource removes a file source from the default scope.
+func (s *KnowledgeService) RemoveSource(path string) error {
+	return s.RemoveScopeSource(s.deps.Store.Current().Knowledge.DefaultScope, path)
+}
+
+// CreateScope adds an empty scope named name, with an id of its own, and
+// returns it.
+func (s *KnowledgeService) CreateScope(name string) (KnowledgeScopeView, error) {
 	settings := s.deps.Store.Current()
-	for _, p := range paths {
-		if strings.TrimSpace(p) == "" || !filepath.IsAbs(p) {
-			return fail(errcode.New(errcode.KnowledgeInvalidSource, "path", p))
+	id, err := newScopeID(settings.Knowledge)
+	if err != nil {
+		return KnowledgeScopeView{}, fail(err)
+	}
+	sc := ports.KnowledgeScope{ID: id, Name: strings.TrimSpace(name)}
+	settings.Knowledge.Scopes = append(settings.Knowledge.Scopes, sc)
+	if err := s.save(settings); err != nil {
+		return KnowledgeScopeView{}, err
+	}
+	return KnowledgeScopeView{ID: sc.ID, Name: sc.Name, Sources: []KnowledgeSourceView{}}, nil
+}
+
+// RenameScope renames the scope id; its sources do not change.
+func (s *KnowledgeService) RenameScope(id, name string) error {
+	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
+		sc.Name = strings.TrimSpace(name)
+		return nil
+	})
+}
+
+// DeleteScope deletes the scope id, never the default one
+// (knowledge.default_scope_locked). The next pass, which the save starts at
+// once, forgets the sources no other scope uses.
+func (s *KnowledgeService) DeleteScope(id string) error {
+	settings := s.deps.Store.Current()
+	if id == settings.Knowledge.DefaultScope {
+		return fail(errcode.New(errcode.KnowledgeDefaultScopeLocked))
+	}
+	if _, ok := scope.Find(settings.Knowledge, id); !ok {
+		return fail(errcode.New(errcode.KnowledgeScopeNotFound, "id", id))
+	}
+	settings.Knowledge.Scopes = slices.DeleteFunc(slices.Clone(settings.Knowledge.Scopes), func(sc ports.KnowledgeScope) bool { return sc.ID == id })
+	return s.save(settings)
+}
+
+// AddScopeSources adds absolute files or folders to the scope id, once
+// each, as file sources.
+func (s *KnowledgeService) AddScopeSources(id string, paths []string) error {
+	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
+		for _, p := range paths {
+			if strings.TrimSpace(p) == "" || !filepath.IsAbs(p) {
+				return errcode.New(errcode.KnowledgeInvalidSource, "path", p)
+			}
+			p = filepath.Clean(p)
+			if !slices.ContainsFunc(sc.Sources, func(src ports.KnowledgeScopeSource) bool { return src.Kind == ports.KnowledgeFile && src.Ref == p }) {
+				sc.Sources = append(sc.Sources, ports.KnowledgeScopeSource{Kind: ports.KnowledgeFile, Ref: p})
+			}
 		}
-		p = filepath.Clean(p)
-		if !slices.Contains(settings.Knowledge.Sources, p) {
-			settings.Knowledge.Sources = append(settings.Knowledge.Sources, p)
-		}
+		return nil
+	})
+}
+
+// RemoveScopeSource removes the file source path from the scope id; the
+// next pass, which the save starts at once, forgets its files unless
+// another scope keeps them.
+func (s *KnowledgeService) RemoveScopeSource(id, path string) error {
+	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
+		sc.Sources = slices.DeleteFunc(slices.Clone(sc.Sources), func(src ports.KnowledgeScopeSource) bool {
+			return src.Kind == ports.KnowledgeFile && src.Ref == path
+		})
+		return nil
+	})
+}
+
+// editScope applies edit to the scope id (knowledge.scope_not_found when
+// there is none), checks the scopes and saves them.
+func (s *KnowledgeService) editScope(id string, edit func(*ports.KnowledgeScope) error) error {
+	settings := s.deps.Store.Current()
+	i := slices.IndexFunc(settings.Knowledge.Scopes, func(sc ports.KnowledgeScope) bool { return sc.ID == id })
+	if i < 0 {
+		return fail(errcode.New(errcode.KnowledgeScopeNotFound, "id", id))
+	}
+	if err := edit(&settings.Knowledge.Scopes[i]); err != nil {
+		return fail(err)
 	}
 	return s.save(settings)
 }
 
-// RemoveSource removes a source; its chunks are forgotten by the next pass,
-// which the save starts at once.
-func (s *KnowledgeService) RemoveSource(path string) error {
-	settings := s.deps.Store.Current()
-	settings.Knowledge.Sources = slices.DeleteFunc(slices.Clone(settings.Knowledge.Sources), func(p string) bool { return p == path })
-	return s.save(settings)
+// newScopeID is a random id no scope of k has.
+func newScopeID(k ports.KnowledgeSettings) (string, error) {
+	for {
+		b := make([]byte, 6)
+		if _, err := rand.Read(b); err != nil {
+			return "", fmt.Errorf("scope id: %w", err)
+		}
+		id := hex.EncodeToString(b)
+		if _, taken := scope.Find(k, id); !taken {
+			return id, nil
+		}
+	}
 }
 
 // SetEmbedder chooses the embedder: no provider is the local one; a
@@ -303,6 +409,9 @@ func choiceID(c ports.CapabilityChoice) string {
 }
 
 func (s *KnowledgeService) save(settings ports.Settings) error {
+	if err := scope.Validate(settings.Knowledge); err != nil {
+		return fail(err)
+	}
 	if err := s.deps.Store.Save(settings); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalid, err))
 	}

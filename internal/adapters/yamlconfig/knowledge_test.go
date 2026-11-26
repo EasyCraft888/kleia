@@ -2,8 +2,8 @@ package yamlconfig_test
 
 import (
 	"path/filepath"
+	"reflect"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +17,18 @@ func TestKnowledgeRoundTrip(t *testing.T) {
 	s := yamlconfig.Defaults()
 	s.Providers = []ports.ProviderConfig{{ID: "openai", Kind: "openai", BaseURL: "https://api.openai.com/v1"}}
 	s.Knowledge = ports.KnowledgeSettings{
-		Sources: []string{filepath.Join(root, "Notes"), filepath.Join(root, "plan.md")},
+		DefaultScope: "default",
+		Scopes: []ports.KnowledgeScope{
+			{ID: "default", Name: "Default", Sources: []ports.KnowledgeScopeSource{
+				{Kind: "file", Ref: filepath.Join(root, "Notes"), Exclude: []ports.KnowledgeRule{{Dimension: "path", Value: filepath.Join(root, "Notes", "private")}}},
+				{Kind: "file", Ref: filepath.Join(root, "plan.md")},
+			}},
+			{ID: "work", Name: "Work", Sources: []ports.KnowledgeScopeSource{
+				{Kind: "email", Ref: "pro", Include: []ports.KnowledgeRule{{Dimension: "folder", Value: "INBOX"}, {Dimension: "since", Value: "2026-01-01"}},
+					Exclude: []ports.KnowledgeRule{{Dimension: "sender", Value: "news@shop.example"}}},
+				{Kind: "memory"},
+			}},
+		},
 		Embedder: ports.KnowledgeEmbedder{
 			CapabilityChoice: ports.CapabilityChoice{Provider: "openai", Model: "text-embedding-3-small"}, Dimensions: 1536,
 			ConsentedAt: time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC),
@@ -33,7 +44,7 @@ func TestKnowledgeRoundTrip(t *testing.T) {
 		t.Fatalf("problems %v\n%s", problems, data)
 	}
 	ge, se := got.Knowledge.Embedder, s.Knowledge.Embedder
-	if !slices.Equal(got.Knowledge.Sources, s.Knowledge.Sources) || ge.CapabilityChoice != se.CapabilityChoice ||
+	if !reflect.DeepEqual(got.Knowledge.Scopes, s.Knowledge.Scopes) || got.Knowledge.DefaultScope != "default" || ge.CapabilityChoice != se.CapabilityChoice ||
 		ge.Dimensions != se.Dimensions || !ge.ConsentedAt.Equal(se.ConsentedAt) || got.Knowledge.IdleSeconds != 90 {
 		t.Fatalf("knowledge %+v", got.Knowledge)
 	}
@@ -43,9 +54,10 @@ func TestKnowledgeRoundTrip(t *testing.T) {
 		t.Errorf("default settings:\n%s", data)
 	}
 	clone := got.Clone()
-	clone.Knowledge.Sources[0] = "/changed"
-	if got.Knowledge.Sources[0] == "/changed" {
-		t.Error("Clone shares the sources")
+	clone.Knowledge.Scopes[0].Sources[0].Exclude[0].Value = "/changed"
+	clone.Knowledge.Scopes[1].Name = "Changed"
+	if got.Knowledge.Scopes[0].Sources[0].Exclude[0].Value == "/changed" || got.Knowledge.Scopes[1].Name == "Changed" {
+		t.Error("Clone shares the scopes")
 	}
 }
 
@@ -61,6 +73,12 @@ func TestKnowledgeValidation(t *testing.T) {
 		"store address":    "knowledge:\n  store: {kind: qdrant, url: 'ftp://x'}\n",
 		"store key":        "knowledge:\n  store: {kind: qdrant, url: 'http://x', api_key: 'QD secret 4711'}\n",
 		"store consent":    "knowledge:\n  store: {kind: qdrant, url: 'http://x', consented_at: yesterday}\n",
+		"no default scope": "knowledge:\n  scopes: [{id: a, name: A}]\n",
+		"unknown default":  "knowledge:\n  default_scope: b\n  scopes: [{id: a, name: A}]\n",
+		"duplicate id":     "knowledge:\n  default_scope: a\n  scopes: [{id: a, name: A}, {id: a, name: B}]\n",
+		"empty name":       "knowledge:\n  default_scope: a\n  scopes: [{id: a, name: ''}]\n",
+		"unknown kind":     "knowledge:\n  default_scope: a\n  scopes: [{id: a, name: A, sources: [{kind: fax, ref: x}]}]\n",
+		"sources + scopes": "knowledge:\n  sources: [/x]\n  default_scope: a\n  scopes: [{id: a, name: A}]\n",
 	} {
 		if _, problems := yamlconfig.Parse([]byte("version: 1\n" + yaml)); len(problems) == 0 {
 			t.Errorf("%s: accepted", name)
@@ -70,8 +88,12 @@ func TestKnowledgeValidation(t *testing.T) {
 		return // "/a" is not an absolute path there
 	}
 	s, problems := yamlconfig.Parse([]byte("version: 1\nknowledge:\n  sources: [/a/../b]\n"))
-	if len(problems) != 0 || s.Knowledge.Sources[0] != "/b" || !s.Knowledge.Embedder.Local() {
+	if len(problems) != 0 || s.Knowledge.Scopes[0].Sources[0].Ref != "/b" || !s.Knowledge.Embedder.Local() {
 		t.Errorf("%v %+v", problems, s.Knowledge)
+	}
+	_, problems = yamlconfig.Parse([]byte("version: 1\nknowledge:\n  sources: [notes]\n"))
+	if len(problems) != 1 || !strings.Contains(problems[0], "knowledge.invalid_source") {
+		t.Errorf("a relative source is told by its code: %v", problems)
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/qdrant"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
@@ -223,7 +224,7 @@ func TestStoreSwapCancelsTheRunningPass(t *testing.T) {
 	index := &storeIndex{current: old}
 	emb := embeddertest.New(ports.EmbeddingModel{ID: "fake", Dimensions: 8})
 	indexer := knowledge.New(knowledge.Deps{
-		Index: index, Embedder: func() (ports.Embedder, error) { return emb, nil }, Sources: func() []string { return nil },
+		Index: index, Embedder: func() (ports.Embedder, error) { return emb, nil }, Sources: func() []scope.FileSource { return nil },
 	})
 	k := &knowledgeEngine{index: index, indexer: indexer, client: qdrantClient(), secrets: keychain{}}
 	done := make(chan error, 1)

@@ -24,6 +24,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/ports"
@@ -75,8 +76,9 @@ type Deps struct {
 	// Embedder returns the embedder of the current settings, or why there
 	// is none (a provider no longer in the settings).
 	Embedder func() (ports.Embedder, error)
-	// Sources returns the files and folders the user chose.
-	Sources func() []string
+	// Sources returns the file sources of every scope the user made
+	// (ADR 0064): a file kept by one of them is indexed, once.
+	Sources func() []scope.FileSource
 	// Protected are the protected zones of the application.
 	Protected []string
 	// Code maps an embedding failure to its error code.
@@ -315,13 +317,18 @@ func (ix *Indexer) embed(ctx context.Context, emb ports.Embedder, texts []string
 
 // collect lists the text and Markdown files of the sources, through the
 // guard: never in a protected zone, never through a link that leads outside
-// the sources. Hidden folders (.git…) are skipped.
+// the sources. Hidden folders (.git…) are skipped, and so is what a source
+// excludes; a file kept by another source is still listed, once.
 func (ix *Indexer) collect() []file {
 	sources := ix.deps.Sources()
 	if len(sources) == 0 {
 		return nil
 	}
-	guard, err := fsguard.New(sources, ix.deps.Protected)
+	roots := make([]string, 0, len(sources))
+	for _, s := range sources {
+		roots = append(roots, s.Root)
+	}
+	guard, err := fsguard.New(roots, ix.deps.Protected)
 	if err != nil {
 		slog.Warn("knowledge: sources", "err", err)
 		return nil
@@ -343,20 +350,26 @@ func (ix *Indexer) collect() []file {
 		out = append(out, file{ref: ref, real: real})
 	}
 	for _, src := range sources {
-		info, err := os.Stat(src)
+		info, err := os.Stat(src.Root)
 		if err != nil {
 			continue // a source that is gone: its files are forgotten
 		}
 		if !info.IsDir() {
-			add(src)
+			add(src.Root)
 			continue
 		}
-		_ = filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		_ = filepath.WalkDir(src.Root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil //nolint:nilerr // an unreadable entry is skipped, the walk goes on
 			}
+			if src.Excludes(path) {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
 			if d.IsDir() {
-				if path != src && strings.HasPrefix(d.Name(), ".") {
+				if path != src.Root && strings.HasPrefix(d.Name(), ".") {
 					return filepath.SkipDir
 				}
 				if _, err := guard.Check(path, fsguard.Read); err != nil {

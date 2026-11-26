@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
@@ -54,7 +55,7 @@ func newEnv(t *testing.T) *env {
 	e.ix = knowledge.New(knowledge.Deps{
 		Index:     e.index,
 		Embedder:  func() (ports.Embedder, error) { return e.embedder, nil },
-		Sources:   func() []string { e.mu.Lock(); defer e.mu.Unlock(); return append([]string(nil), e.sources...) },
+		Sources:   func() []scope.FileSource { e.mu.Lock(); defer e.mu.Unlock(); return files(e.sources) },
 		Protected: []string{e.data},
 		Code: func(err error) errcode.Code {
 			if errors.Is(err, ports.ErrEmbeddingUnauthorized) {
@@ -153,7 +154,7 @@ func TestIndexingResumesWhereItStopped(t *testing.T) {
 	// The embedder fails on the second file: the first is kept.
 	calls := 0
 	e.ix = knowledge.New(knowledge.Deps{
-		Index: e.index, Sources: func() []string { return e.sources }, Protected: []string{e.data},
+		Index: e.index, Sources: func() []scope.FileSource { return files(e.sources) }, Protected: []string{e.data},
 		Embedder: func() (ports.Embedder, error) { return failAfter{e.embedder, &calls, 1}, nil },
 	})
 	if err := e.ix.Run(ctx); !errors.Is(err, ports.ErrEmbeddingUnavailable) {
@@ -167,7 +168,7 @@ func TestIndexingResumesWhereItStopped(t *testing.T) {
 	}
 	// A new indexer, as after a restart, embeds only the files left.
 	e2 := knowledge.New(knowledge.Deps{
-		Index: e.index, Sources: func() []string { return e.sources }, Protected: []string{e.data},
+		Index: e.index, Sources: func() []scope.FileSource { return files(e.sources) }, Protected: []string{e.data},
 		Embedder: func() (ports.Embedder, error) { return e.embedder, nil },
 	})
 	before := e.embedder.Embedded()
@@ -199,7 +200,7 @@ func TestAChangeOfEmbedderReindexesEverything(t *testing.T) {
 	ctx := context.Background()
 	_ = e.ix.Run(ctx)
 	other := embeddertest.New(ports.EmbeddingModel{ID: "other", Dimensions: 16})
-	e.ix = knowledge.New(knowledge.Deps{Index: e.index, Sources: func() []string { return e.sources },
+	e.ix = knowledge.New(knowledge.Deps{Index: e.index, Sources: func() []scope.FileSource { return files(e.sources) },
 		Protected: []string{e.data}, Embedder: func() (ports.Embedder, error) { return other, nil }})
 	if err := e.ix.Run(ctx); err != nil {
 		t.Fatal(err)
@@ -251,7 +252,7 @@ func TestStartRunsInTheBackgroundAndOnTrigger(t *testing.T) {
 
 func TestNoEmbedderFailsThePass(t *testing.T) {
 	e := newEnv(t)
-	e.ix = knowledge.New(knowledge.Deps{Index: e.index, Sources: func() []string { return e.sources },
+	e.ix = knowledge.New(knowledge.Deps{Index: e.index, Sources: func() []scope.FileSource { return files(e.sources) },
 		Embedder: func() (ports.Embedder, error) { return nil, errBroken }})
 	if err := e.ix.Run(context.Background()); !errors.Is(err, errBroken) || e.ix.Progress().State != knowledge.Failed {
 		t.Fatalf("%v %+v", err, e.ix.Progress())
@@ -284,7 +285,7 @@ func TestASettingsChangeCancelsTheRunningPass(t *testing.T) {
 	var current ports.Embedder = old
 	e.ix = knowledge.New(knowledge.Deps{
 		Index: e.index, Protected: []string{e.data},
-		Sources:  func() []string { e.mu.Lock(); defer e.mu.Unlock(); return append([]string(nil), e.sources...) },
+		Sources:  func() []scope.FileSource { e.mu.Lock(); defer e.mu.Unlock(); return files(e.sources) },
 		Embedder: func() (ports.Embedder, error) { e.mu.Lock(); defer e.mu.Unlock(); return current, nil },
 	})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -319,4 +320,13 @@ func TestASettingsChangeCancelsTheRunningPass(t *testing.T) {
 			t.Errorf("%s stored after it was removed", ref)
 		}
 	}
+}
+
+// files are file sources of paths, with nothing excluded.
+func files(paths []string) []scope.FileSource {
+	out := make([]scope.FileSource, 0, len(paths))
+	for _, p := range paths {
+		out = append(out, scope.FileSource{Root: p})
+	}
+	return out
 }

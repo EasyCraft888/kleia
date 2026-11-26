@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"sync"
 	"time"
 
@@ -18,6 +17,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -45,7 +45,7 @@ type knowledgeEngine struct {
 // times that provider's key was written to the keychain (a new key keeps
 // the same reference in the settings), and the vector store.
 type knowledgeInputs struct {
-	sources  []string
+	sources  []scope.FileSource
 	embedder ports.KnowledgeEmbedder
 	provider *ports.ProviderConfig
 	key      int
@@ -54,14 +54,14 @@ type knowledgeInputs struct {
 
 func (in knowledgeInputs) equal(o knowledgeInputs) bool {
 	// The consent date is not an input: the same choice embeds the same.
-	return slices.Equal(in.sources, o.sources) && in.embedder.CapabilityChoice == o.embedder.CapabilityChoice &&
+	return reflect.DeepEqual(in.sources, o.sources) && in.embedder.CapabilityChoice == o.embedder.CapabilityChoice &&
 		in.embedder.Dimensions == o.embedder.Dimensions && in.key == o.key &&
 		reflect.DeepEqual(in.provider, o.provider) && in.store == o.store
 }
 
 // inputsOf is what s gives the indexer. Called with k.mu held.
 func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
-	in := knowledgeInputs{sources: s.Knowledge.Sources, embedder: s.Knowledge.Embedder, store: k.storeInputsOf(s.Knowledge.Store)}
+	in := knowledgeInputs{sources: scope.FileSources(s.Knowledge), embedder: s.Knowledge.Embedder, store: k.storeInputsOf(s.Knowledge.Store)}
 	for i := range s.Providers {
 		if p := s.Providers[i]; p.ID == s.Knowledge.Embedder.Provider {
 			in.provider = &p
@@ -173,7 +173,7 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 	indexer := knowledge.New(knowledge.Deps{
 		Index:     index,
 		Embedder:  current,
-		Sources:   func() []string { return settings().Knowledge.Sources },
+		Sources:   func() []scope.FileSource { return scope.FileSources(settings().Knowledge) },
 		Protected: dirs.Protected(),
 		Code:      knowledgeCode,
 		Changed:   func(p knowledge.Progress) { emit(wails.KnowledgeProgressEvent, p) },

@@ -557,12 +557,26 @@ défaut) est refusé, avec la limite.
 ## Recherche sémantique
 
 La section `knowledge` liste ce que Kleia indexe pour la recherche par le sens,
-et quel moteur calcule les embeddings. Rien n'est indexé tant que vous
-n'ajoutez pas de source.
+dans des **périmètres** nommés, et quel moteur calcule les embeddings. Rien
+n'est indexé tant que vous n'ajoutez pas de source.
 
 ```yaml
 knowledge:
-  sources: [/Users/me/Notes, /Users/me/plan.md]  # chemins absolus, fichiers ou dossiers
+  default_scope: default  # le périmètre où cherche l'assistant ; il ne peut pas être supprimé
+  scopes:
+    - id: default  # écrit par Kleia, ne change jamais
+      name: Default  # le vôtre
+      sources:
+        - kind: file
+          ref: /Users/me/Notes  # un chemin absolu, fichier ou dossier
+          exclude:
+            - {dimension: path, value: /Users/me/Notes/private}  # un fichier ou un dossier à l'intérieur
+        - kind: file
+          ref: /Users/me/plan.md
+    - id: 3f9a1c2b7d4e
+      name: Travail
+      sources:
+        - {kind: file, ref: /Users/me/Projects}
   # Sans embedder : le moteur local, sur cet ordinateur (par défaut).
   embedder:
     provider: openai
@@ -580,6 +594,13 @@ knowledge:
     consented_at: 2026-11-26T09:00:00Z  # écrit par Kleia : quand vous avez accepté d'envoyer vos fichiers à ce serveur
   idle_seconds: 60  # le moteur local s'arrête après ce délai sans requête
 ```
+
+Ce qui est indexé est la réunion des sources de tous les périmètres, chaque
+fichier une seule fois ; un périmètre limite seulement ce qu'une recherche
+trouve. Un fichier exclu d'un périmètre et gardé par un autre est indexé. Un
+fichier écrit avant les périmètres, avec une liste `sources: [...]`, est lu
+comme le périmètre « Default » qui contient ces chemins, sans rien
+réindexer ; Kleia le réécrit en périmètres à la prochaine modification.
 
 Seuls les fichiers texte et Markdown sont indexés (`.md`, `.markdown`, `.txt`,
 `.text`, jusqu'à 2 Mo) ; les dossiers cachés et les propres dossiers de Kleia

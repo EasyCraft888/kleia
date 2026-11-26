@@ -214,7 +214,16 @@
       "store_unreachable": "The knowledge server is not answering. Check its address and try again.",
       "store_unauthorized": "The knowledge server refused the API key, or the key can only read.",
       "store_rejected": "The vector store refused the request: check its version (Qdrant 1.10 or later) and the collection.",
-      "store_foreign_collection": "The collection “{{collection}}” already exists on the server and is not Kleia's. Choose another collection name."
+      "store_foreign_collection": "The collection “{{collection}}” already exists on the server and is not Kleia's. Choose another collection name.",
+      "invalid_scope": "A scope needs an id of its own (“{{id}}” is empty or already used).",
+      "invalid_scope_name": "Give the scope a name.",
+      "default_scope_missing": "The default scope “{{id}}” is not among the scopes.",
+      "default_scope_locked": "The default scope cannot be deleted.",
+      "scope_not_found": "This scope no longer exists.",
+      "unknown_kind": "Kleia cannot search sources of the kind “{{kind}}”.",
+      "invalid_source_ref": "This {{kind}} source is not valid (“{{ref}}”).",
+      "invalid_rule": "A {{kind}} source cannot have a rule on “{{dimension}}”.",
+      "invalid_rule_value": "“{{value}}” is not a valid value for a rule on “{{dimension}}”."
     },
     "skills": {
       "not_found": "The skill “{{name}}” no longer exists.",
