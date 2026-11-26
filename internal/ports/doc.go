@@ -1,7 +1,7 @@
 // Package ports declares the domain ports, along with their types. It
 // depends on no implementation.
 //
-//   - models: LLM, Embedder, Transcriber, TranscriptionModels;
+//   - models: LLM, Embedder, Transcriber;
 //   - security and audit: Approver, Questioner, Journal, Secrets, Incognito;
 //   - configuration: Config, with Settings and CapabilityChoice, the
 //     provider chosen for a capability (ADR 0057);

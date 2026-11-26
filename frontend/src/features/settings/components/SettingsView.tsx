@@ -3,6 +3,7 @@ import {
   Bell,
   Blocks,
   Bot,
+  Boxes,
   Brain,
   CircleDollarSign,
   EyeOff,
@@ -46,8 +47,9 @@ import { ModulePage } from './ModulePage'
 import { NotificationsSection } from './NotificationsSection'
 import { PermissionsSection } from './PermissionsSection'
 import { PluginsSection } from './PluginsSection'
-import { ProvidersSection } from './ProvidersSection'
+import { ProvidersSection, providersSectionProps } from './ProvidersSection'
 import { SubAgentsSection } from './SubAgentsSection'
+import { ToolkitSection } from './ToolkitSection'
 import { TranscriptionSection } from './TranscriptionSection'
 
 export const SECTIONS = [
@@ -59,6 +61,7 @@ export const SECTIONS = [
   'knowledge',
   'transcription',
   'documents',
+  'toolkit',
   'notifications',
   'incognito',
   'budget',
@@ -79,6 +82,7 @@ const SECTION_ICONS: Record<Section, LucideIcon> = {
   knowledge: Sparkles,
   transcription: AudioLines,
   documents: FileText,
+  toolkit: Boxes,
   notifications: Bell,
   incognito: EyeOff,
   budget: CircleDollarSign,
@@ -115,6 +119,8 @@ export interface SettingsViewProps {
   renderModuleExtra?: (moduleId: string) => ReactNode
   /** The Skills section (composed by the app, from features/skills). */
   renderSkills?: () => ReactNode
+  /** Reopens the setup wizard (E38-15); no button without it. */
+  onOpenSetup?: () => void
 }
 
 /** Settings screen: secondary navigation and the current section. */
@@ -123,6 +129,7 @@ export function SettingsView({
   initialModule,
   renderModuleExtra,
   renderSkills,
+  onOpenSetup,
 }: SettingsViewProps) {
   const { t, i18n } = useTranslation()
   const [section, setSection] = useState<Section>(initialSection)
@@ -149,21 +156,12 @@ export function SettingsView({
           <GeneralSection
             language={settings.language === 'en' || settings.language === 'fr' ? settings.language : ''}
             onLanguage={onLanguage}
+            {...(onOpenSetup === undefined ? {} : { onOpenSetup })}
           />
         )
         break
       case 'providers':
-        content = (
-          <ProvidersSection
-            providers={settings.providers ?? []}
-            models={models}
-            defaultModel={settings.defaultModel}
-            onDefaultModel={(name) => void run(() => saveSettings.defaultModel(name))}
-            onSaveKey={(id, key) => run(() => saveSettings.providerKey(id, key))}
-            onSaveModels={(id, list) => run(() => saveSettings.providerModels(id, list))}
-            onSaveAddress={(id, url) => run(() => saveSettings.providerURL(id, url))}
-          />
-        )
+        content = <ProvidersSection {...providersSectionProps(settings, models, run)} />
         break
       case 'permissions':
         content = (
@@ -186,6 +184,9 @@ export function SettingsView({
         break
       case 'documents':
         content = <DocumentsSection />
+        break
+      case 'toolkit':
+        content = <ToolkitSection />
         break
       case 'notifications':
         content = (

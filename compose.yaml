@@ -1,0 +1,179 @@
+# The self-hosted Kleia toolkit (ADR 0065, E38-20): document conversion
+# (docling-serve), transcription (speaches, faster-whisper) and embeddings
+# (llama-server), behind one base URL on this computer only:
+# http://127.0.0.1:8765 (ports.DefaultToolkitURL).
+#
+#   task toolkit:up                          # or: docker compose up -d
+#   docker compose --profile qdrant up -d    # + Qdrant on 127.0.0.1:6333
+#   docker compose --profile ollama up -d    # + Ollama on 127.0.0.1:11434
+#   docker compose --profile searxng up -d   # + SearXNG on 127.0.0.1:8888
+#
+# Every image is pinned; the models are downloaded once into named volumes.
+# The model names match ports.ToolkitTranscriptionModel and
+# ports.ToolkitEmbeddingModel; the GGUF file is granite-embedding-311m-
+# multilingual-r2, Q8_0, pinned below by revision and SHA-256.
+name: kleia-toolkit
+
+services:
+  # The one entry point: routes the three APIs, answers GET /health.
+  # It starts once every service behind it is healthy and its model is in
+  # place, so a 200 on /health means the whole stack is up.
+  proxy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - ./toolkit/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      docling:
+        condition: service_healthy
+      speaches:
+        condition: service_healthy
+      speaches-model:
+        condition: service_completed_successfully
+      embeddings:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8765/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # POST /v1/convert/file. The image ships its layout and OCR models.
+  docling:
+    image: quay.io/docling-project/docling-serve-cpu:v1.40.0
+    restart: unless-stopped
+    environment:
+      # Kleia's docling client waits up to 300 s for a conversion.
+      DOCLING_SERVE_MAX_SYNC_WAIT: "300"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+
+  # POST /v1/audio/transcriptions (OpenAI API, verbose_json).
+  speaches:
+    image: ghcr.io/speaches-ai/speaches:0.8.3-cpu
+    restart: unless-stopped
+    environment:
+      ENABLE_UI: "false"
+      LOG_LEVEL: "info"
+    volumes:
+      - speech-models:/home/ubuntu/.cache/huggingface/hub
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # One-shot: asks speaches to download Systran/faster-whisper-small into
+  # its volume (200 downloaded, 201 already there).
+  speaches-model:
+    image: curlimages/curl:8.23.0
+    depends_on:
+      speaches:
+        condition: service_healthy
+    command: ["-fsS", "--retry", "3", "-X", "POST", "http://speaches:8000/v1/models/Systran/faster-whisper-small"]
+
+  # One-shot: downloads the pinned granite GGUF into its volume and checks
+  # its SHA-256 (the model Kleia embedded before E38-17).
+  embedding-model:
+    image: curlimages/curl:8.23.0
+    user: "0:0"
+    environment:
+      MODEL_URL: "https://huggingface.co/mykor/granite-embedding-311m-multilingual-r2-GGUF/resolve/4413a1d4c63ed0aeda030202ad982a613a91f9ea/granite-embedding-311M-multilingual-r2-Q8_0.gguf"
+      MODEL_SHA256: "960116d274ff796e65713a984c4d3de52999795512c64a02bb162e231fa1f3f8"
+      MODEL_FILE: "/models/granite-embedding-311m-multilingual-r2-Q8_0.gguf"
+    volumes:
+      - embedding-models:/models
+      - ./toolkit/fetch-model.sh:/fetch-model.sh:ro
+    entrypoint: ["/bin/sh", "/fetch-model.sh"]
+
+  # POST /v1/embeddings (OpenAI API), with the arguments of Kleia's
+  # embedded runtime (internal/adapters/embedder/local.go).
+  embeddings:
+    image: ghcr.io/ggml-org/llama.cpp:server-b12627
+    restart: unless-stopped
+    depends_on:
+      embedding-model:
+        condition: service_completed_successfully
+    volumes:
+      - embedding-models:/models:ro
+    command:
+      - "--model"
+      - "/models/granite-embedding-311m-multilingual-r2-Q8_0.gguf"
+      - "--alias"
+      - "granite-embedding-311m-multilingual-r2"
+      - "--embeddings"
+      - "--offline"
+      - "--no-webui"
+      - "--ctx-size"
+      - "8192"
+      - "--batch-size"
+      - "2048"
+      - "--ubatch-size"
+      - "2048"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # Optional: the vector store of the knowledge index (ADR 0014).
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    profiles: [qdrant]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Optional: local language models.
+  ollama:
+    image: ollama/ollama:0.40.18
+    profiles: [ollama]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # Optional: web search, with the JSON output Kleia reads.
+  searxng:
+    image: searxng/searxng:2026.11.23-a7163d091
+    profiles: [searxng]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8888:8080"
+    environment:
+      # Overrides server.secret_key; set your own in the environment.
+      SEARXNG_SECRET: "${KLEIA_SEARXNG_SECRET:-kleia-toolkit-on-loopback-only}"
+    volumes:
+      - ./toolkit/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  speech-models:
+  embedding-models:
+  qdrant-data:
+  ollama-models:

@@ -50,6 +50,12 @@ type Settings struct {
 	// Transcription is the local speech-to-text: the language and the size
 	// of the model (E17-12).
 	Transcription TranscriptionSettings
+	// Toolkit is the endpoint of the Kleia toolkit (ADR 0065), which the
+	// capabilities may choose.
+	Toolkit ToolkitSettings
+	// Setup is the setup wizard of the first launch (E38-15): whether the
+	// user went through it.
+	Setup SetupSettings
 	// Incognito is the configuration of the incognito mode (E15): what it
 	// disables once the user turns it on.
 	Incognito IncognitoSettings
@@ -235,7 +241,8 @@ type ConfigChange struct {
 // never a hidden default. The one exception is vector_store, whose empty
 // choice is the local SQLite index. Until a capability's embedded runtime
 // is removed, its empty choice still means that runtime (ADR 0057, the
-// transition). Each capability's settings embed it next to their own typed options;
+// transition; embedding has none since E38-17). Each capability's settings
+// embed it next to their own typed options;
 // document_analysis does not, its setting being a routing table of module
 // ids.
 type CapabilityChoice struct {
@@ -255,14 +262,12 @@ type KnowledgeSettings struct {
 	// DefaultScope is the id of the scope a search runs in when nothing
 	// chooses another; it cannot be deleted.
 	DefaultScope string
-	// Embedder is the chosen embedder; the zero value is the local one.
+	// Embedder is the chosen embedder; the zero value is none: the
+	// semantic search answers "embedding.not_configured" (E38-17).
 	Embedder KnowledgeEmbedder
 	// Store is where the index lives; the zero value is the local SQLite
 	// index (E38-12).
 	Store KnowledgeStore
-	// IdleSeconds is the idle delay of the local engine; zero is the
-	// default (one minute).
-	IdleSeconds int
 }
 
 // KnowledgeScope is a named set of typed sources (ADR 0064). Only the user
@@ -330,8 +335,8 @@ func cloneScopes(in []KnowledgeScope) []KnowledgeScope {
 
 // KnowledgeEmbedder is the embedder of the semantic search, the choice of
 // the embedding capability (ADR 0057): an embedding model of a provider of
-// the settings and the size of its vectors, or, with no provider, the local
-// one.
+// the settings (or of the Kleia toolkit) and the size of its vectors. With
+// no provider, no embedder is chosen.
 type KnowledgeEmbedder struct {
 	CapabilityChoice
 	Dimensions int
@@ -340,11 +345,6 @@ type KnowledgeEmbedder struct {
 	// kept while the same provider and model stay chosen.
 	ConsentedAt time.Time
 }
-
-// Local tells whether the embedded local embedder is chosen. Transitional
-// (ADR 0057): until E38-17 removes the embedded runtime, an empty choice
-// still means the local embedder, not "embedding.not_configured".
-func (e KnowledgeEmbedder) Local() bool { return !e.Chosen() }
 
 // KnowledgeStoreQdrant is the endpoint kind of a Qdrant vector store.
 const KnowledgeStoreQdrant = "qdrant"
@@ -466,29 +466,19 @@ type ContaminationSettings struct {
 	StrictSession bool
 }
 
-// DefaultTranscriptionModelSize is the speech model used when the user chose
-// none.
-const DefaultTranscriptionModelSize = "small"
-
-// TranscriptionModelSizes are the sizes of speech model Kleia knows, from
-// the lightest to the most accurate.
-func TranscriptionModelSizes() []string { return []string{"base", "small", "medium"} }
-
 // DefaultTranscriptionMaxUploadMiB is the upload limit of a transcription
 // provider when the settings set none: OpenAI's, 25 MiB.
 const DefaultTranscriptionMaxUploadMiB = 25
 
 // TranscriptionSettings is the transcription of audio and video (E17): the
 // provider chosen for it (E38-3, ADR 0057), shared by the attachments and
-// the dictation, with no choice still meaning the local runtime until
-// E38-16. It holds values only: copying it copies it.
+// the dictation; with no choice, transcription is not configured
+// (transcription.not_configured, E38-16). It holds values only: copying
+// it copies it.
 type TranscriptionSettings struct {
 	CapabilityChoice
 	// Language is an ISO 639-1 code ("fr"); "" detects the language.
 	Language string
-	// ModelSize is one of TranscriptionModelSizes, for the local runtime;
-	// "small" by default.
-	ModelSize string
 	// ConsentedAt is when the user consented to send their recordings to
 	// the chosen provider, one the sound leaves the computer for; zero
 	// otherwise. It is kept while the same provider and model stay chosen,

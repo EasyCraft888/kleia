@@ -307,6 +307,26 @@ func TestKnowledgeInputsChangeOnlyWithTheirSettings(t *testing.T) {
 	if k.remember(keyed.Clone()) {
 		t.Error("no source, nil or empty: want no new pass")
 	}
+
+	// The Kleia toolkit (E38-14): its URL is the embedder's address.
+	toolkit := keyed.Clone()
+	toolkit.Knowledge.Embedder = ports.KnowledgeEmbedder{CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit}, Dimensions: 768}
+	k.remember(toolkit)
+	moved := toolkit.Clone()
+	moved.Toolkit.URL = "http://127.0.0.1:9876"
+	if !k.remember(moved) {
+		t.Error("the toolkit chosen as the embedder moved: want a new pass")
+	}
+	if k.remember(moved.Clone()) {
+		t.Error("the same toolkit saved again: want no new pass")
+	}
+	local := moved.Clone()
+	local.Knowledge.Embedder = ports.KnowledgeEmbedder{}
+	k.remember(local)
+	local.Toolkit.URL = "http://127.0.0.1:8765"
+	if k.remember(local) {
+		t.Error("the toolkit moved while the local embedder is chosen: want no new pass")
+	}
 }
 
 // TestNoToolExposesIncognito: the model can neither read nor change

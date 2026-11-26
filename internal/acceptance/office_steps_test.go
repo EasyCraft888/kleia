@@ -3,31 +3,24 @@ package acceptance_test
 import (
 	"archive/zip"
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/cucumber/godog"
 
-	"github.com/easycraft/kleia/internal/adapters/docextract"
 	"github.com/easycraft/kleia/internal/adapters/wails"
-	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
 // Office steps (E17-11), on the world of the send steps. The documents of
-// the extraction scenarios are the real ones of the extractor's tests,
-// read by the real extractor (anydoc under wazero); the others are small
-// packages whose "kleia.md" entry holds the text the fake extractor
-// answers.
+// the scenarios are small packages whose "kleia.md" entry holds the text
+// the fake extractor answers: Kleia embeds no reader (E38-18), the
+// Markdown of a real document is its module's.
 
 // officeText is the entry of a fake office document holding its text;
 // officeEncrypted and officeDamaged mark a document the fake extractor
@@ -37,32 +30,6 @@ const (
 	officeEncrypted = "kleia-encrypted"
 	officeDamaged   = "kleia-damaged"
 )
-
-// testDocuments are the documents of the extractor's tests.
-var testDocuments = filepath.Join("..", "adapters", "docextract", "testdata")
-
-// The embedded extractor, compiled once for the whole run.
-var (
-	realExtractor     *docextract.Extractor
-	realExtractorOnce sync.Once
-	realExtractorErr  error
-)
-
-func embeddedExtractor(ctx context.Context) (*docextract.Extractor, error) {
-	realExtractorOnce.Do(func() {
-		realExtractor = docextract.New(docextract.Options{})
-		realExtractorErr = realExtractor.Warm(ctx)
-	})
-	return realExtractor, realExtractorErr
-}
-
-// closeEmbeddedExtractor frees the embedded extractor, if a scenario
-// compiled it.
-func closeEmbeddedExtractor() {
-	if realExtractor != nil {
-		_ = realExtractor.Close(context.Background())
-	}
-}
 
 // fakeOffice reads the fake office documents of the scenarios; ok is false
 // for a content that is not a zip archive.
@@ -181,32 +148,6 @@ func compoundFile(streams ...string) []byte {
 	return b
 }
 
-// documentText is the text of a file the model reads, between its
-// delimiters, in the last request.
-func (w *sendWorld) documentText(name string) (string, error) {
-	if w.sendErr != nil {
-		return "", w.sendErr
-	}
-	parts, err := w.lastUserParts()
-	if err != nil {
-		return "", err
-	}
-	open := "<file name=\"" + name + "\">\n"
-	for _, p := range parts {
-		t, ok := p.(ports.TextPart)
-		if !ok {
-			continue
-		}
-		text := strings.TrimSpace(t.Text)
-		if body, ok := strings.CutPrefix(text, open); ok {
-			if body, ok = strings.CutSuffix(body, "</file>"); ok {
-				return body, nil
-			}
-		}
-	}
-	return "", fmt.Errorf("no text of %s in %+v", name, parts)
-}
-
 // officeFullText is the text of a fake office document, for the
 // truncation of a text over the budget.
 func officeFullText(data []byte) (string, error) {
@@ -218,86 +159,6 @@ func officeFullText(data []byte) (string, error) {
 }
 
 func officeSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
-	step(sc, `^Kleia extracts documents with its embedded extractor$`, func(ctx context.Context) error {
-		x, err := embeddedExtractor(ctx)
-		if err != nil {
-			return err
-		}
-		w := world()
-		w.extractor = x
-		w.keeper = attachment.NewKeeper(w.db, w.blobs, func() ports.AttachmentLimits { return w.limits },
-			attachment.WithOnDelete(w.copies.Forget), attachment.WithTextExtractor(w.extractor))
-		w.manager = nil
-		return nil
-	})
-	step(sc, `^the user registered "([^"]+)" from the extractor's test documents(?: and "([^"]+)" from the extractor's test documents)?$`, func(ctx context.Context, a, b string) error {
-		w := world()
-		var names []string
-		for _, name := range []string{a, b} {
-			if name == "" {
-				continue
-			}
-			data, err := os.ReadFile(filepath.Join(testDocuments, name))
-			if err != nil {
-				return err
-			}
-			w.contents[name] = data
-			if err := os.WriteFile(filepath.Join(w.disk, name), data, 0o600); err != nil {
-				return err
-			}
-			names = append(names, name)
-		}
-		if err := w.registerPaths(ctx, names...); err != nil {
-			return err
-		}
-		return w.regErr
-	})
-	step(sc, `^the model reads "([^"]+)", then the text of "([^"]+)" between its delimiters, starting with "([^"]+)"$`, func(text, name, start string) error {
-		w := world()
-		parts, err := w.lastUserParts()
-		if err != nil {
-			return err
-		}
-		if len(parts) != 2 {
-			return fmt.Errorf("the model reads %+v", parts)
-		}
-		if t, ok := parts[0].(ports.TextPart); !ok || t.Text != text {
-			return fmt.Errorf("the model reads %+v", parts)
-		}
-		body, err := w.documentText(name)
-		if err != nil {
-			return err
-		}
-		if !strings.HasPrefix(body, start) {
-			return fmt.Errorf("the text of %s starts with %q", name, body[:min(len(body), 80)])
-		}
-		return nil
-	})
-	step(sc, `^the text of "([^"]+)" the model reads holds, in order:$`, func(name string, lines *godog.DocString) error {
-		body, err := world().documentText(name)
-		if err != nil {
-			return err
-		}
-		rest := body
-		for _, line := range strings.Split(lines.Content, "\n") {
-			i := strings.Index(rest, line)
-			if i < 0 {
-				return fmt.Errorf("no %q in order in the text of %s:\n%s", line, name, body)
-			}
-			rest = rest[i+len(line):]
-		}
-		return nil
-	})
-	step(sc, `^the text of "([^"]+)" the model reads does not hold "([^"]+)"$`, func(name, absent string) error {
-		body, err := world().documentText(name)
-		if err != nil {
-			return err
-		}
-		if strings.Contains(body, absent) {
-			return fmt.Errorf("%q in the text of %s:\n%s", absent, name, body)
-		}
-		return nil
-	})
 	step(sc, `^the attachment settings allow (\d+) rows per sheet$`, func(rows int) {
 		world().limits.MaxSheetRows = rows
 	})

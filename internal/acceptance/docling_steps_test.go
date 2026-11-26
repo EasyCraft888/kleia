@@ -44,6 +44,7 @@ const doclingKeyRef ports.SecretRef = "docling"
 // doclingRequest is what one request to docling-serve carried.
 type doclingRequest struct {
 	method, path, apiKey string
+	host                 string
 	fields               map[string][]string
 	fileName             string
 	fileSum              [sha256.Size]byte
@@ -106,7 +107,7 @@ func (f *doclingFake) serve(w http.ResponseWriter, r *http.Request) {
 
 // readDoclingRequest reads the multipart form of a conversion request.
 func readDoclingRequest(r *http.Request) doclingRequest {
-	req := doclingRequest{method: r.Method, path: r.URL.Path, apiKey: r.Header.Get("X-Api-Key"), fields: map[string][]string{}}
+	req := doclingRequest{method: r.Method, path: r.URL.Path, apiKey: r.Header.Get("X-Api-Key"), host: r.Host, fields: map[string][]string{}}
 	mr, err := r.MultipartReader()
 	if err != nil {
 		req.formErr = fmt.Errorf("the request is not a multipart form: %w", err)
@@ -324,30 +325,11 @@ func doclingSteps(sc *godog.ScenarioContext, world func() *docWorld) {
 		if len(got) != 1 {
 			return fmt.Errorf("docling-serve received %d requests, want 1", len(got))
 		}
-		r := got[0]
-		if r.formErr != nil {
-			return r.formErr
-		}
 		data, err := os.ReadFile(filepath.Join(testDocuments, name))
 		if err != nil {
 			return err
 		}
-		if r.files != 1 || r.fileSum != sha256.Sum256(data) {
-			return fmt.Errorf("the form holds %d files %q, want the bytes of %s alone", r.files, r.fileName, name)
-		}
-		if !strings.HasSuffix(r.fileName, "."+ext) {
-			return fmt.Errorf("the file is named %q, want a %q file", r.fileName, ext)
-		}
-		if f := fmt.Sprint(r.fields["to_formats"]); f != "[md]" {
-			return fmt.Errorf("the request asked for the formats %s, want [md]", f)
-		}
-		if o := fmt.Sprint(r.fields["do_ocr"]); o != "[true]" {
-			return fmt.Errorf("the request asked for OCR %s, want [true]", o)
-		}
-		if m := fmt.Sprint(r.fields["image_export_mode"]); m != "[placeholder]" {
-			return fmt.Errorf("the request asked for the images as %s, want [placeholder]", m)
-		}
-		return nil
+		return conversionRequest(got[0], data, name, ext)
 	})
 	step(sc, `^nothing reached docling-serve$`, func() error {
 		d, err := docling()
@@ -389,4 +371,29 @@ func doclingSteps(sc *godog.ScenarioContext, world func() *docWorld) {
 		}
 		return nil
 	})
+}
+
+// conversionRequest checks a conversion request: one file, of extension
+// ext, holding data as it is (data nil: any bytes; name names them),
+// asking for Markdown with OCR and the images as placeholders.
+func conversionRequest(r doclingRequest, data []byte, name, ext string) error {
+	if r.formErr != nil {
+		return r.formErr
+	}
+	if r.files != 1 || (data != nil && r.fileSum != sha256.Sum256(data)) {
+		return fmt.Errorf("the form holds %d files %q, want the bytes of %s alone", r.files, r.fileName, name)
+	}
+	if !strings.HasSuffix(r.fileName, "."+ext) {
+		return fmt.Errorf("the file is named %q, want a %q file", r.fileName, ext)
+	}
+	if f := fmt.Sprint(r.fields["to_formats"]); f != "[md]" {
+		return fmt.Errorf("the request asked for the formats %s, want [md]", f)
+	}
+	if o := fmt.Sprint(r.fields["do_ocr"]); o != "[true]" {
+		return fmt.Errorf("the request asked for OCR %s, want [true]", o)
+	}
+	if m := fmt.Sprint(r.fields["image_export_mode"]); m != "[placeholder]" {
+		return fmt.Errorf("the request asked for the images as %s, want [placeholder]", m)
+	}
+	return nil
 }

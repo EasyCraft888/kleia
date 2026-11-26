@@ -85,18 +85,14 @@ func initScenario(sc *godog.ScenarioContext) {
 	initKnowledgeIndex(sc)
 	initKnowledgeMigration(sc)
 	initQdrantIndex(sc)
-	initRuntime(sc)
-	initModel(sc)
 	initEmbedders(sc)
 	initIndexer(sc)
 	initKnowledgeScopes(sc)
 	initKnowledgeSearch(sc)
 	initKnowledgeSettings(sc)
-	initTranscription(sc)
-	initTranscriptionCleanup(sc)
 	initRemoteTranscription(sc)
 	initTranscriptionChoice(sc)
-	initTargets(sc)
+	initToolkitTranscription(sc)
 	initSkillsStore(sc)
 	initIncognito(sc)
 	initIncognitoAudit(sc)
@@ -108,12 +104,14 @@ func initScenario(sc *godog.ScenarioContext) {
 	initDocumentAnalysis(sc)
 	initDocumentVision(sc)
 	initDocumentsSettings(sc)
+	initToolkitStack(sc)
+	initToolkitSettings(sc)
+	initSetup(sc)
 }
 
 func TestFeatures(t *testing.T) {
 	o := opts
 	o.TestingT = t
-	t.Cleanup(closeEmbeddedExtractor)
 	t.Cleanup(removeScratch)
 	if o.Format == "progress" && testing.Verbose() {
 		o.Format = "pretty"

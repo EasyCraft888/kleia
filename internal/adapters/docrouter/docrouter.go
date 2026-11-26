@@ -145,17 +145,6 @@ func hasText(t ports.ExtractedText) bool {
 	return false
 }
 
-// EmbeddedModule is the id of the embedded reader (docextract) in the
-// routing table, until E38-18 removes it.
-const EmbeddedModule = ports.EmbeddedDocumentModule
-
-// DefaultTable is the routing table Kleia starts with
-// (ports.DefaultDocumentRoutes): PDF and Office documents to the embedded
-// reader, so attachments read as they did before the router.
-func DefaultTable() Table {
-	return Table(ports.DefaultDocumentRoutes())
-}
-
 // FromSettings is the router of the user's routing table (E38-9): the
 // effective table of the settings, the default one when they hold none,
 // over these modules. cmd/assistant builds it at start and on every change
@@ -206,29 +195,4 @@ func FromSettings(s ports.DocumentAnalysisSettings, modules ...Module) (*Router,
 // consented to.
 func withoutConsent(context.Context, []byte, string) (ports.ExtractedText, error) {
 	return ports.ExtractedText{}, fmt.Errorf("docrouter: no consent to this remote module: %w", ports.ErrModuleNotConfigured)
-}
-
-// Embedded is the embedded reader x as the module "embedded": it reads PDF
-// and Office documents.
-func Embedded(x ports.TextExtractor) Module {
-	return Module{
-		ID: EmbeddedModule,
-		Supports: func(t ports.DocumentType) bool {
-			return t == ports.DocumentPDF || t == ports.DocumentOffice
-		},
-		Extract: x.Extract,
-	}
-}
-
-// Default is the router Kleia builds at start: the default table over the
-// embedded reader x, registered as the module "embedded" for PDF and
-// Office documents, and the extra modules, registered with no route.
-func Default(x ports.TextExtractor, extra ...Module) (*Router, error) {
-	return New(DefaultTable(), append([]Module{{
-		ID: EmbeddedModule,
-		Supports: func(t ports.DocumentType) bool {
-			return t == ports.DocumentPDF || t == ports.DocumentOffice
-		},
-		Extract: x.Extract,
-	}}, extra...)...)
 }

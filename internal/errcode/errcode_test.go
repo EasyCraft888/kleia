@@ -100,6 +100,7 @@ func TestPassesThroughTranscription(t *testing.T) {
 		errcode.SettingsProviderUnsupported:    true,
 		errcode.TranscriptionFileTooLarge:      true,
 		errcode.TranscriptionFormatUnsupported: true,
+		errcode.TranscriptionNotConfigured:     true,
 		errcode.TranscriptionUnavailable:       false,
 		errcode.ToolFailed:                     false,
 	} {

@@ -17,9 +17,13 @@ import (
 )
 
 // Document analysis steps (E38-4): the router, through ports.TextExtractor,
-// over fake modules (docrouter_seam_test.go builds it), or over the real
-// embedded extractor for the default table; on the send world, the
-// attachments read through it.
+// over fake modules (docrouter_seam_test.go builds it), with the table of
+// the scenario or the default one (no module for any type, E38-18); on the
+// send world, the attachments read through it.
+
+// testDocuments are real documents the scenarios send to the modules
+// (docling, Mistral OCR, the vision module, the Kleia toolkit).
+var testDocuments = filepath.Join("testdata", "documents")
 
 // fakeDocModule is a module of the scenarios: it reads every type and
 // answers "Text read by <id>.", unless the scenario says otherwise.
@@ -73,9 +77,10 @@ type docWorld struct {
 	table    map[string][]string
 	modules  map[string]*fakeDocModule
 	order    []string
-	embedded bool          // the default table over the embedded extractor
+	defaults bool          // the default table, not the one of the scenario
 	ocr      *mistralWorld // Mistral OCR, the module "mistral_ocr" (E38-7)
 	docling  *doclingWorld // the module "docling" on a fake docling-serve (E38-8)
+	toolkit  *toolkitWorld // the module "kleia_toolkit" on a fake toolkit (E38-5)
 
 	text ports.ExtractedText
 	err  error
@@ -93,16 +98,19 @@ func (w *docWorld) module(id string) *fakeDocModule {
 }
 
 // router is the router of the scenario, built when a reader first asks.
-func (w *docWorld) router(ctx context.Context) (ports.TextExtractor, error) {
-	if w.embedded {
-		x, err := embeddedExtractor(ctx)
-		if err != nil {
-			return nil, err
+func (w *docWorld) router() (ports.TextExtractor, error) {
+	if w.defaults {
+		modules := make([]sceneModule, 0, len(w.order))
+		for _, id := range w.order {
+			modules = append(modules, w.modules[id])
 		}
-		return defaultDocumentRouter(x)
+		return defaultDocumentRouter(modules)
 	}
 	if w.docling != nil {
 		return w.doclingDocumentRouter()
+	}
+	if w.toolkit != nil {
+		return w.toolkitDocumentRouter()
 	}
 	modules := make([]sceneModule, 0, len(w.order))
 	for _, id := range w.order {
@@ -118,15 +126,15 @@ func (w *docWorld) router(ctx context.Context) (ports.TextExtractor, error) {
 }
 
 func (w *docWorld) ask(ctx context.Context, data []byte, mediaType string) error {
-	r, err := w.router(ctx)
+	r, err := w.router()
 	if err != nil && w.ocr != nil {
 		// A router over Mistral OCR that cannot be built is the read's
 		// outcome, which the Then steps report (E38-7).
 		w.err, w.read = fmt.Errorf("building the router: %w", err), true
 		return nil
 	}
-	if err != nil && w.docling != nil {
-		w.err, w.read = err, true // the module "docling" not built is the read's failure
+	if err != nil && (w.docling != nil || w.toolkit != nil) {
+		w.err, w.read = err, true // the module "docling" or "kleia_toolkit" not built is the read's failure
 		return nil
 	}
 	if err != nil {
@@ -170,6 +178,7 @@ func initDocumentAnalysis(sc *godog.ScenarioContext) {
 	})
 
 	doclingSteps(sc, func() *docWorld { return w })
+	toolkitDocumentSteps(sc, func() *docWorld { return w })
 
 	step(sc, `^the user's routing table sends (pdf|image|office|other) documents to "([^"]+)"(?: then "([^"]+)")?$`, func(kind, a, b string) {
 		for _, id := range []string{a, b} {
@@ -193,8 +202,9 @@ func initDocumentAnalysis(sc *godog.ScenarioContext) {
 		m.fail = fail
 		return nil
 	})
-	step(sc, `^Kleia uses its default routing table$`, func() {
-		w.embedded = true
+	step(sc, `^Kleia uses its default routing table, with the module "([^"]+)" registered$`, func(id string) {
+		w.module(id)
+		w.defaults = true
 	})
 
 	step(sc, `^a reader asks for the text of a document of media type "([^"]+)"$`, func(ctx context.Context, mediaType string) error {
@@ -311,6 +321,14 @@ func documentAnalysisSendSteps(sc *godog.ScenarioContext, world func() *sendWorl
 		useRouter(world(), r)
 		return nil
 	})
+	step(sc, `^Kleia reads attached documents through a routing table whose module for pdf documents finds no text$`, func() error {
+		r, err := newDocumentRouter(map[string][]string{"pdf": {"reader"}}, []sceneModule{&fakeDocModule{id: "reader", fail: errDocumentNoText}})
+		if err != nil {
+			return err
+		}
+		useRouter(world(), r)
+		return nil
+	})
 	// E38-9: the chip of a PDF no module reads warns that its text could
 	// not be read (AttachmentInfo.NoText), as for a scan.
 	step(sc, `^the interface receives "([^"]+)" as a PDF without selectable text$`, func(name string) error {
@@ -329,12 +347,9 @@ func documentAnalysisSendSteps(sc *godog.ScenarioContext, world func() *sendWorl
 		}
 		return fmt.Errorf("the interface received no %q: %+v", name, w.infos)
 	})
-	step(sc, `^Kleia reads attached documents through its default routing table$`, func(ctx context.Context) error {
-		x, err := embeddedExtractor(ctx)
-		if err != nil {
-			return err
-		}
-		r, err := defaultDocumentRouter(x)
+	// E38-18: the router of settings holding no table, a module registered.
+	step(sc, `^Kleia reads attached documents through its default routing table$`, func() error {
+		r, err := defaultDocumentRouter([]sceneModule{&fakeDocModule{id: "kleia_toolkit"}})
 		if err != nil {
 			return err
 		}

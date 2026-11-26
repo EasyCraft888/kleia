@@ -169,7 +169,7 @@ type AttachmentPart struct {
 
 // AttachmentTranscript is the transcript of an audio or video attachment:
 // the blob that holds it, derived from the bytes of the file, and what
-// decoded the file ("ffmpeg-downloaded").
+// decoded the file ("ffmpeg-system", "" when sent as it is).
 type AttachmentTranscript struct {
 	ID      string
 	Decoder string

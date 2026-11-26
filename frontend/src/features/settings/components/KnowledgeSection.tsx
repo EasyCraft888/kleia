@@ -19,18 +19,17 @@ import {
   testEmbedder,
   type KnowledgeEmbedderView,
   type KnowledgeView,
-  type ModelDownload,
 } from '../api/knowledge'
 import { useKnowledge } from '../model/useKnowledge'
 import { Scopes } from './Scopes'
 import { VectorStore } from './VectorStore'
 
-const megabytes = (bytes: number) => Math.round(bytes / 1_000_000)
+/** The provider name of the Kleia toolkit (ADR 0065): no model needed, the toolkit's by default. */
+const TOOLKIT = 'kleia_toolkit'
 
-function Status({ view, download }: { view: KnowledgeView; download: ModelDownload | undefined }) {
+function Status({ view }: { view: KnowledgeView }) {
   const { t } = useTranslation()
   const p = view.progress
-  const local = view.embedder.provider === ''
   return (
     <section aria-labelledby="knowledge-status" className="flex flex-col gap-1">
       <h3 id="knowledge-status" className="font-semibold">
@@ -51,23 +50,6 @@ function Status({ view, download }: { view: KnowledgeView; download: ModelDownlo
       {p.state === IndexerState.Failed && p.error !== undefined && (
         <p className="text-primary">
           <ErrorMessage error={{ code: p.error }} />
-        </p>
-      )}
-      {local && (
-        <p className="text-[12px] text-muted-foreground">
-          {download !== undefined
-            ? t('settings.knowledge.model.downloading', {
-                percent: Math.floor((100 * download.done) / Math.max(download.total, 1)),
-                total: megabytes(download.total),
-              })
-            : view.model.present
-              ? t('settings.knowledge.model.present', { size: megabytes(view.model.size) })
-              : t('settings.knowledge.model.absent', { size: megabytes(view.model.size) })}
-        </p>
-      )}
-      {local && !view.model.runtime && (
-        <p role="alert" className="text-primary">
-          {t('settings.knowledge.model.noRuntime')}
         </p>
       )}
     </section>
@@ -96,7 +78,9 @@ function TestResult({ tested }: { tested: Tested | undefined }) {
 
 function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<unknown>) => Promise<boolean> }) {
   const { t } = useTranslation()
-  const providers = view.providers ?? []
+  // The toolkit first, when the backend offers it, then the providers.
+  const toolkitOffer = view.toolkit ?? undefined
+  const providers = toolkitOffer === undefined ? (view.providers ?? []) : [toolkitOffer, ...(view.providers ?? [])]
   const [draft, setDraftState] = useState<KnowledgeEmbedderView>(view.embedder)
   const [confirming, setConfirming] = useState(false)
   const [tested, setTested] = useState<Tested | undefined>(undefined)
@@ -130,11 +114,14 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
       setDraftState({ ...asked, dimensions: result.dimensions })
     }
   }
-  const local = draft.provider === ''
+  // No provider is no embedder: the semantic search is off (E38-17).
+  const none = draft.provider === ''
   const remote = providers.find((p) => p.id === draft.provider)?.remote === true
+  const toolkit = draft.provider === TOOLKIT
+  const name = (id: string) => (id === TOOLKIT ? t('settings.knowledge.embedder.toolkit') : id)
   const changed =
     draft.provider !== view.embedder.provider ||
-    (!local && (draft.model !== view.embedder.model || draft.dimensions !== view.embedder.dimensions))
+    (!none && (draft.model !== view.embedder.model || draft.dimensions !== view.embedder.dimensions))
   return (
     <section aria-labelledby="knowledge-embedder" className="flex flex-col gap-2">
       <h3 id="knowledge-embedder" className="font-semibold">
@@ -146,19 +133,19 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
           <input
             type="radio"
             name="embedder"
-            checked={local}
+            checked={none}
             onChange={() => {
               setDraft({ provider: '', model: '', dimensions: 0 })
             }}
           />
-          {t('settings.knowledge.embedder.local')}
+          {t('settings.knowledge.embedder.none')}
         </label>
-        <p className="ml-6 text-[12px] text-muted-foreground">{t('settings.knowledge.embedder.localHint')}</p>
+        <p className="ml-6 text-[12px] text-muted-foreground">{t('settings.knowledge.embedder.noneHint')}</p>
         <label className="flex items-center gap-2">
           <input
             type="radio"
             name="embedder"
-            checked={!local}
+            checked={!none}
             disabled={providers.length === 0}
             onChange={() => {
               setDraft({ ...draft, provider: providers[0]?.id ?? '' })
@@ -170,7 +157,7 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
           <p className="ml-6 text-[12px] text-muted-foreground">{t('settings.knowledge.embedder.noProvider')}</p>
         )}
       </fieldset>
-      {!local && (
+      {!none && (
         <div className="ml-6 flex flex-col gap-2">
           <label className="flex items-center gap-2">
             <span className="w-32">{t('settings.knowledge.embedder.providerLabel')}</span>
@@ -183,7 +170,7 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
             >
               {providers.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.id}
+                  {name(p.id)}
                 </option>
               ))}
             </select>
@@ -198,6 +185,9 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
               }}
             />
           </label>
+          {toolkit && (
+            <p className="ml-34 text-[12px] text-muted-foreground">{t('settings.knowledge.embedder.modelToolkitHint')}</p>
+          )}
           <label className="flex items-center gap-2">
             <span className="w-32">{t('settings.knowledge.embedder.dimensions')}</span>
             <Input
@@ -213,21 +203,21 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
           {remote && (
             <p role="alert" className="flex items-start gap-2 rounded-md bg-brand-100 px-3 py-2 text-brand-800">
               <TriangleAlert aria-hidden className="mt-0.5 size-4 flex-none" />
-              {t('settings.knowledge.embedder.remote', { provider: draft.provider })}
+              {t('settings.knowledge.embedder.remote', { provider: name(draft.provider) })}
             </p>
           )}
         </div>
       )}
-      {!local && (
+      {!none && (
         <div className="ml-6">
           <TestResult tested={tested} />
         </div>
       )}
       <div className="flex gap-2">
-        {!local && (
+        {!none && (
           <Button
             variant="secondary"
-            disabled={testing || draft.model.trim() === ''}
+            disabled={testing || (!toolkit && draft.model.trim() === '')}
             onClick={() => {
               void test()
             }}
@@ -250,7 +240,9 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
             <DialogTitle>{t('settings.knowledge.embedder.confirmTitle')}</DialogTitle>
             <DialogDescription>{t('settings.knowledge.embedder.confirmDescription')}</DialogDescription>
           </DialogHeader>
-          {remote && <p className="text-brand-800">{t('settings.knowledge.embedder.remote', { provider: draft.provider })}</p>}
+          {remote && (
+            <p className="text-brand-800">{t('settings.knowledge.embedder.remote', { provider: name(draft.provider) })}</p>
+          )}
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="secondary">{t('settings.knowledge.embedder.cancel')}</Button>
@@ -273,7 +265,7 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
 /** Semantic search: the indexed sources, the progress, the embedder and the vector store. */
 export function KnowledgeSection() {
   const { t } = useTranslation()
-  const { view, download, failure, run } = useKnowledge()
+  const { view, failure, run } = useKnowledge()
   return (
     <div className="flex flex-col gap-6">
       <p className="text-muted-foreground">{t('settings.knowledge.description')}</p>
@@ -285,7 +277,7 @@ export function KnowledgeSection() {
       {view !== undefined && (
         <>
           <Scopes view={view} run={run} />
-          <Status view={view} download={download} />
+          <Status view={view} />
           <Embedder key={`${view.embedder.provider}/${view.embedder.model}`} view={view} run={run} />
           <VectorStore
             key={`${view.store.kind}/${view.store.url}/${view.store.collection}/${String(view.store.trusted)}`}

@@ -71,8 +71,8 @@ const STATES: Record<string, string> = {
   'needs an account': 'needs_account',
 }
 
-/** The name a module is shown by: its locale name, or its id when it has none. */
-const LABELS: Record<string, string> = { embedded: 'Built-in reader' }
+/** The name a module is shown by: its locale name, or its id when it has none (none of these scenarios' modules has one). */
+const LABELS: Record<string, string> = {}
 const label = (id: string) => LABELS[id] ?? id
 
 /** A button name of the scenarios, its module id replaced by the module's name. */
@@ -147,14 +147,14 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     'each type is listed under its translated name, with its modules in order and their states',
     ({ When, Then, And }) => {
       When('I open the section "Documents"', openSection)
-      Then('the type "PDF" lists "embedded" then "cloud_ocr"', () => {
-        listsInOrder('PDF', ['embedded', 'cloud_ocr'])
+      Then('the type "PDF" lists "docling" then "cloud_ocr"', () => {
+        listsInOrder('PDF', ['docling', 'cloud_ocr'])
       })
       And('the type "Images" lists "vision"', () => {
         listsInOrder('Images', ['vision'])
       })
-      And('the type "Office" lists "embedded"', () => {
-        listsInOrder('Office', ['embedded'])
+      And('the type "Office" lists "docling"', () => {
+        listsInOrder('Office', ['docling'])
       })
       And('the type "Other" lists "hosted"', () => {
         listsInOrder('Other', ['hosted'])
@@ -168,7 +168,8 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
       And('the module "hosted" of the type "Other" shows "Needs an account"', () => {
         expect(within(moduleItem('Other', 'hosted')).getByText('Needs an account')).toBeVisible()
       })
-      And('the section offers no "Use the Kleia toolkit"', () => {
+      And('the section offers no "Use the Kleia toolkit", no module "kleia_toolkit" being registered', () => {
+        expect(backend.state.modules.some((m) => m.id === 'kleia_toolkit')).toBe(false)
         expect(screen.queryByRole('button', { name: 'Use the Kleia toolkit' })).toBeNull()
       })
     },

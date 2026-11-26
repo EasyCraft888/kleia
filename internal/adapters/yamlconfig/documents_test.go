@@ -14,7 +14,7 @@ func TestDocumentsRoundTrip(t *testing.T) {
 	at := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 	s := yamlconfig.Defaults()
 	s.Documents = ports.DocumentAnalysisSettings{
-		Routes:      map[ports.DocumentType][]string{ports.DocumentPDF: {"cloud", "embedded"}},
+		Routes:      map[ports.DocumentType][]string{ports.DocumentPDF: {"cloud", "reader"}},
 		ConsentedAt: map[string]time.Time{"cloud": at},
 	}
 	data, err := yamlconfig.Marshal(s)
@@ -26,7 +26,7 @@ func TestDocumentsRoundTrip(t *testing.T) {
 		t.Fatalf("problems %v\n%s", problems, data)
 	}
 	d := got.Documents
-	if !slices.Equal(d.Routes[ports.DocumentPDF], []string{"cloud", "embedded"}) || len(d.Routes) != 4 ||
+	if !slices.Equal(d.Routes[ports.DocumentPDF], []string{"cloud", "reader"}) || len(d.Routes) != 4 ||
 		len(d.Routes[ports.DocumentOffice]) != 0 || !d.ConsentedAt["cloud"].Equal(at) {
 		t.Fatalf("documents %+v\n%s", d, data)
 	}
@@ -54,7 +54,7 @@ func TestDocumentsEmptyTableStaysEmpty(t *testing.T) {
 
 func TestDocumentsValidation(t *testing.T) {
 	for name, c := range map[string]struct{ yaml, mention string }{
-		"unknown type": {"documents:\n  routes:\n    scans: [embedded]\n", "scans"},
+		"unknown type": {"documents:\n  routes:\n    scans: [reader]\n", "scans"},
 		"empty id":     {"documents:\n  routes:\n    pdf: ['']\n", "pdf[0]"},
 		"listed twice": {"documents:\n  routes:\n    pdf: [a, a]\n", "twice"},
 		"bad date":     {"documents:\n  consented:\n    cloud: yesterday\n", "consented.cloud"},

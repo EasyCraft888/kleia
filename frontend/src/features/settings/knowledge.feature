@@ -3,10 +3,11 @@
 Feature: Semantic search in the settings
   The "Semantic search" section lists the indexed files and folders with
   their state, adds some with the native picker and removes them. It shows
-  the indexing progress and the download of the search model. The user
-  chooses the local engine (the default) or a configured provider; a remote
-  provider warns that the indexed content leaves the computer, and changing
-  the engine announces a full reindex before it is confirmed.
+  the indexing progress. The user chooses a configured provider, or no
+  embedder (the default since E38-17: Kleia embeds no engine, and semantic
+  search is off until one is chosen); a remote provider warns that the
+  indexed content leaves the computer, and changing the engine announces a
+  full reindex before it is confirmed.
 
   Background:
     Given the indexed sources:
@@ -47,18 +48,19 @@ Feature: Semantic search in the settings
     Then the section shows "Indexing stopped."
     And the section shows "The embedding provider refused the API key."
 
-  Scenario: the model download is visible with its progress
+  @E38-17
+  Scenario: with no embedder chosen, the section says semantic search is off
     When I open the section "Semantic search"
-    Then the section shows "The search model (347 MB) is downloaded on first use."
-    When the model download reaches 173500000 of 347000000 bytes
-    Then the section shows "Downloading the search model: 50 % of 347 MB."
+    Then the embedder "No embedder" is chosen
+    And the section shows "Semantic search is off: nothing is indexed nor searched until you choose an engine."
+    And the section does not mention a search model to download
 
-  Scenario: a failed model download does not stay on screen
+  @E38-17
+  Scenario: a pass without an embedder points to the settings
     When I open the section "Semantic search"
-    And the model download reaches 138800000 of 347000000 bytes
-    And the indexer fails with the code "knowledge.embedder_unavailable"
+    And the indexer fails with the code "embedding.not_configured"
     Then the section shows "Indexing stopped."
-    And the section no longer shows the model download
+    And the section shows "No embedding engine is chosen: semantic search is off. Choose one in Settings › Semantic search."
 
   Scenario: choosing a remote provider warns, and changing the engine announces a full reindex
     When I open the section "Semantic search"
@@ -77,10 +79,11 @@ Feature: Semantic search in the settings
     And I choose the provider "lmstudio", the model "nomic-embed-text" and the size 768
     Then the section does not warn that content leaves the computer
 
-  Scenario: going back to the local engine is confirmed too
+  @E38-17
+  Scenario: choosing no embedder is confirmed too
     Given the embedder is "openai" / "text-embedding-3-small" / 1536
     When I open the section "Semantic search"
-    And I choose "On this computer (recommended)"
+    And I choose "No embedder"
     And I click "Change the engine"
     And I click "Change and reindex"
     Then the embedder "" / "" / 0 is saved

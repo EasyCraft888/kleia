@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
@@ -24,9 +25,6 @@ const (
 	// KnowledgeProgressEvent carries the indexer's progress
 	// (knowledge.Progress) at every change.
 	KnowledgeProgressEvent = "knowledge:progress"
-	// KnowledgeModelEvent carries the download of the local model
-	// (embedmodel.Progress: done and total bytes).
-	KnowledgeModelEvent = "knowledge:model"
 )
 
 // KnowledgeDeps are what the semantic search section needs.
@@ -38,8 +36,6 @@ type KnowledgeDeps struct {
 	Indexed func(ctx context.Context) ([]ports.KnowledgeSource, error)
 	// Progress is the indexer's current state.
 	Progress func() knowledge.Progress
-	// Model describes the local model.
-	Model func() KnowledgeModelView
 	// Pick opens the native picker of files and folders; nil when there is
 	// no window (tests).
 	Pick func() ([]string, error)
@@ -86,8 +82,8 @@ type KnowledgeSourceView struct {
 	Excluded []string `json:"excluded"`
 }
 
-// KnowledgeEmbedderView is the chosen embedder; an empty provider is the
-// local one.
+// KnowledgeEmbedderView is the chosen embedder; an empty provider is none
+// (embedding.not_configured).
 type KnowledgeEmbedderView struct {
 	Provider   string `json:"provider"`
 	Model      string `json:"model"`
@@ -107,15 +103,6 @@ type KnowledgeProviderView struct {
 	Remote bool   `json:"remote"`
 }
 
-// KnowledgeModelView is the local model: its size, whether it is
-// downloaded, and whether this build embeds the local engine.
-type KnowledgeModelView struct {
-	ID      string `json:"id"`
-	Size    int64  `json:"size"`
-	Present bool   `json:"present"`
-	Runtime bool   `json:"runtime"`
-}
-
 // KnowledgeScopeView is a named scope (ADR 0064) and its file sources.
 type KnowledgeScopeView struct {
 	ID      string                `json:"id"`
@@ -130,8 +117,10 @@ type KnowledgeView struct {
 	Embedder  KnowledgeEmbedderView   `json:"embedder"`
 	Providers []KnowledgeProviderView `json:"providers"`
 	Progress  knowledge.Progress      `json:"progress"`
-	Model     KnowledgeModelView      `json:"model"`
 	Store     KnowledgeStoreStateView `json:"store"`
+	// Toolkit is the Kleia toolkit, offered next to the providers (ADR
+	// 0065); remote when the indexed content would leave the machine.
+	Toolkit *KnowledgeProviderView `json:"toolkit"`
 }
 
 // Get returns the section.
@@ -149,7 +138,7 @@ func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 			Dimensions: settings.Knowledge.Embedder.Dimensions,
 		},
 		Progress: s.deps.Progress(),
-		Model:    s.deps.Model(),
+		Toolkit:  &KnowledgeProviderView{ID: ports.KleiaToolkit, Remote: settings.Toolkit.LeavesMachine()},
 	}
 	v.Store = storeState(settings.Knowledge.Store, v.Progress, storeErr)
 	for _, sc := range settings.Knowledge.Scopes {
@@ -339,9 +328,12 @@ func newScopeID(k ports.KnowledgeSettings) (string, error) {
 	}
 }
 
-// SetEmbedder chooses the embedder: no provider is the local one; a
+// SetEmbedder chooses the embedder: no provider is none (the semantic
+// search is then embedding.not_configured); a
 // provider needs an OpenAI-compatible provider of the settings, a model and
-// its dimensions. The interface announces the full reindex before calling.
+// its dimensions. The Kleia toolkit (ports.KleiaToolkit, ADR 0065) needs
+// only the dimensions: an empty model is the toolkit's. The interface
+// announces the full reindex before calling.
 // Choosing a provider the content leaves the machine for
 // (ports.LeavesMachine) stores the user's consent, dated; it is kept
 // while the same provider and model are saved again. A change of provider
@@ -356,7 +348,7 @@ func (s *KnowledgeService) SetEmbedder(e KnowledgeEmbedderView) error {
 			return err
 		}
 		var fields []errcode.FieldError
-		if strings.TrimSpace(e.Model) == "" {
+		if strings.TrimSpace(e.Model) == "" && e.Provider != ports.KleiaToolkit {
 			fields = append(fields, errcode.FieldError{InstancePath: "/model", Keyword: "required"})
 		}
 		if e.Dimensions <= 0 {
@@ -382,20 +374,31 @@ func (s *KnowledgeService) SetEmbedder(e KnowledgeEmbedderView) error {
 	}
 	if previous.Provider != choice.Provider {
 		slog.Info("provider choice changed", "capability", string(ports.CapabilityEmbedding),
-			"from", choiceID(previous.CapabilityChoice), "to", choiceID(choice.CapabilityChoice))
+			"from", embedderID(previous.CapabilityChoice), "to", embedderID(choice.CapabilityChoice))
 	}
 	return nil
 }
 
+// embedderID names an embedder choice in the application log: its
+// provider, "none" when no embedder is chosen (E38-17: there is no local
+// embedder any more).
+func embedderID(c ports.CapabilityChoice) string {
+	if !c.Chosen() {
+		return "none"
+	}
+	return c.Provider
+}
+
 // TestEmbedder sends one probe text to the model of the form and returns
-// the size of its vectors; it saves nothing. A size given that differs is
+// the size of its vectors; it saves nothing. An empty model of the Kleia
+// toolkit is the toolkit's. A size given that differs is
 // knowledge.embedder_dimensions_mismatch {expected, actual}.
 func (s *KnowledgeService) TestEmbedder(ctx context.Context, e KnowledgeEmbedderView) (KnowledgeEmbedderTestView, error) {
 	provider, err := openAIProvider(s.deps.Store.Current(), e.Provider)
 	if err != nil {
 		return KnowledgeEmbedderTestView{}, err
 	}
-	model := strings.TrimSpace(e.Model)
+	model := embedder.ModelOf(ports.CapabilityChoice{Provider: e.Provider, Model: strings.TrimSpace(e.Model)})
 	if model == "" {
 		return KnowledgeEmbedderTestView{}, fail(errcode.New(errcode.KnowledgeInvalidEmbedder).WithFields(
 			[]errcode.FieldError{{InstancePath: "/model", Keyword: "required"}}))
@@ -414,19 +417,20 @@ func (s *KnowledgeService) TestEmbedder(ctx context.Context, e KnowledgeEmbedder
 	return KnowledgeEmbedderTestView{Dimensions: dims}, nil
 }
 
-// openAIProvider is the OpenAI-compatible provider of the settings named
-// id (settings.unknown_provider otherwise): the providers that can embed
-// and transcribe.
+// openAIProvider is the provider a choice of the embedding or the
+// transcription capability names (ports.ResolveProvider: the Kleia
+// toolkit, or a provider of the settings), if it speaks the OpenAI APIs;
+// settings.unknown_provider otherwise.
 func openAIProvider(settings ports.Settings, id string) (ports.ProviderConfig, error) {
-	i := slices.IndexFunc(settings.Providers, func(p ports.ProviderConfig) bool { return p.ID == id })
-	if id == "" || i < 0 || settings.Providers[i].Kind != "openai" {
+	p, ok := ports.ResolveProvider(settings, id)
+	if id == "" || !ok || p.Kind != "openai" {
 		return ports.ProviderConfig{}, fail(errcode.New(errcode.SettingsUnknownProvider, "id", id))
 	}
-	return settings.Providers[i], nil
+	return p, nil
 }
 
 // choiceID names a choice in the application log: its provider, "local"
-// for this computer's embedded runtime.
+// for the local SQLite index or this computer's transcription runtime.
 func choiceID(c ports.CapabilityChoice) string {
 	if !c.Chosen() {
 		return "local"

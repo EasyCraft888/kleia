@@ -33,7 +33,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0027](0027-oauth-sign-in-for-mail-providers.md) | OAuth 2.0 sign-in for mail providers | Accepted (amended in part by 0041) |
 | [0028](0028-account-connection-in-settings.md) | Connecting an account in the settings | Accepted |
 | [0029](0029-mail-app-automation.md) | Installed mail apps through their automation interface | Accepted |
-| [0030](0030-attachments.md) | Attachments: a content-addressed copy, with the user's provenance | Accepted |
+| [0030](0030-attachments.md) | Attachments: a content-addressed copy, with the user's provenance | Accepted (embedded reader superseded by 0057) |
 | [0031](0031-wasm-plugin-crash.md) | Wasm plugin crash | Accepted |
 | [0032](0032-plugin-acceptance-marker.md) | Plugin acceptance marker | Accepted |
 | [0033](0033-plugin-archive.md) | Plugin archive format | Accepted |
@@ -58,7 +58,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0052](0052-conversation-scratchpad.md) | Conversation scratchpad | Accepted |
 | [0053](0053-allowlisted-cli-runner.md) | Allowlisted CLI runner and profile format | Accepted (supplements 0003, 0005) |
 | [0054](0054-bash-tool-sandbox.md) | Bash tool: sandboxing per OS | Accepted (amends 0025 in part) |
-| [0057](0057-provider-choice-per-capability.md) | Provider choice per capability | Accepted (supersedes in part 0014, 0037, 0039) |
+| [0057](0057-provider-choice-per-capability.md) | Provider choice per capability | Accepted (supersedes in part 0014, 0037, 0039; superseded in part by 0065) |
 | [0058](0058-qdrant-knowledge-index.md) | Qdrant as an optional remote knowledge index | Accepted (amends 0014 in part; amended in part by 0064) |
 | [0059](0059-sub-agents.md) | Sub-agents | Accepted (completed by 0060, superseded in part by 0061, amended by 0063) |
 | [0060](0060-tool-model-usage.md) | Usage of a tool's model calls | Accepted (amended by 0061) |
@@ -66,5 +66,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0062](0062-running-sub-agents-in-the-interface.md) | Running sub-agents in the interface | Accepted (completes 0061) |
 | [0063](0063-agent-profiles.md) | Agent profiles | Accepted (amends 0059, 0061) |
 | [0064](0064-search-scopes.md) | Named search scopes | Accepted (amends 0014, 0058 in part) |
+| [0065](0065-self-hosted-toolkit.md) | Self-hosted Kleia toolkit | Accepted (supersedes in part 0057) |
 
 To add a decision, copy an existing record with the next number.

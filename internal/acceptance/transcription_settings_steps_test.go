@@ -19,7 +19,6 @@ import (
 	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
-	"github.com/easycraft/kleia/internal/ports/transcribertest"
 )
 
 // Transcription settings steps (E38-3): the "Transcription" section and the
@@ -27,16 +26,15 @@ import (
 // seam (transcription_settings_seam_test.go), on a real configuration file
 // written by the scenario. The provider, the recordings and the system
 // ffmpeg are those of the remote transcription steps (remoteWorld): the
-// Background fills rmw, so that their steps apply here. This computer's
-// runtime is the transcribertest double.
+// Background fills rmw, so that their steps apply here.
 
 type transcriptionSettingsWorld struct {
 	dir       string
 	providers []string          // the YAML of each provider entry
 	section   map[string]string // the keys of the transcription section, in YAML
+	toolkit   map[string]string // the keys of the toolkit section, in YAML (E38-13)
 	store     *yamlconfig.Store
 	now       time.Time
-	local     *transcribertest.Fake
 
 	following followingTranscriber
 	sectionUI transcriptionSection
@@ -49,9 +47,6 @@ type transcriptionSettingsWorld struct {
 
 var tsw *transcriptionSettingsWorld
 
-// localText is what this computer's runtime answers.
-const localText = "Transcribed on this computer"
-
 // write writes the configuration file and loads it, as Kleia does at start.
 func (w *transcriptionSettingsWorld) write(ctx context.Context) error {
 	var b strings.Builder
@@ -59,17 +54,8 @@ func (w *transcriptionSettingsWorld) write(ctx context.Context) error {
 	for _, p := range w.providers {
 		b.WriteString(p)
 	}
-	if len(w.section) > 0 {
-		b.WriteString("transcription:\n")
-		keys := make([]string, 0, len(w.section))
-		for k := range w.section {
-			keys = append(keys, k)
-		}
-		slices.Sort(keys)
-		for _, k := range keys {
-			fmt.Fprintf(&b, "  %s: %s\n", k, w.section[k])
-		}
-	}
+	writeSection(&b, "transcription", w.section)
+	writeSection(&b, "toolkit", w.toolkit)
 	path := filepath.Join(w.dir, "config.yaml")
 	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
 		return fmt.Errorf("configuration file: %w", err)
@@ -89,18 +75,37 @@ func (w *transcriptionSettingsWorld) write(ctx context.Context) error {
 	return nil
 }
 
+// writeSection writes a section of the configuration file, its keys in
+// order; nothing for no key.
+func writeSection(b *strings.Builder, name string, keys map[string]string) {
+	if len(keys) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "%s:\n", name)
+	sorted := make([]string, 0, len(keys))
+	for k := range keys {
+		sorted = append(sorted, k)
+	}
+	slices.Sort(sorted)
+	for _, k := range sorted {
+		fmt.Fprintf(b, "  %s: %s\n", k, keys[k])
+	}
+}
+
 // runtime is what the transcriber is given besides the settings.
 func (w *transcriptionSettingsWorld) runtime() (transcriberRuntime, error) {
 	if rmw == nil {
 		return transcriberRuntime{}, errors.New("no provider: the Background declares it")
 	}
 	return transcriberRuntime{
-		Local: w.local, Secrets: rmw, HTTP: rmw.client, Locator: rmw.ffmpeg, Runner: rmw.ffmpeg,
+		Secrets: rmw, HTTP: rmw.client, Locator: rmw.ffmpeg, Runner: rmw.ffmpeg,
 	}, nil
 }
 
 // transcriber is the transcriber of the attachments and the dictation,
-// built once from the settings, as at start.
+// built once from the settings, as at start: a choice it cannot build
+// (none, since E38-16) is not an error of the start, every transcription
+// fails with its code instead.
 func (w *transcriptionSettingsWorld) transcriber() (followingTranscriber, error) {
 	if w.following != nil {
 		return w.following, nil
@@ -109,12 +114,8 @@ func (w *transcriptionSettingsWorld) transcriber() (followingTranscriber, error)
 	if err != nil {
 		return nil, err
 	}
-	t, err := newFollowingTranscriber(w.store.Current(), rt)
-	if err != nil {
-		return nil, fmt.Errorf("building the transcriber from the settings: %w", err)
-	}
-	w.following = t
-	return t, nil
+	w.following, _ = newFollowingTranscriber(w.store.Current(), rt)
+	return w.following, nil
 }
 
 // ui is the section; a saved change is applied to the transcriber built
@@ -138,6 +139,15 @@ func (w *transcriptionSettingsWorld) ui() (transcriptionSection, error) {
 	}
 	w.sectionUI = s
 	return s, nil
+}
+
+// refusedWith checks err carries the code, with no parameter.
+func refusedWith(err error, code string) error {
+	c, ok := errcode.As(err)
+	if !ok || string(c.Code) != code || len(c.Params) != 0 {
+		return fmt.Errorf("refused with %w, want the code %s", err, code)
+	}
+	return nil
 }
 
 // fieldOf reads a field of v by name, promoted fields included.
@@ -173,13 +183,8 @@ func initTranscriptionChoice(sc *godog.ScenarioContext) {
 		if err != nil {
 			return fmt.Errorf("temporary folder: %w", err)
 		}
-		local := &transcribertest.Fake{}
-		local.Answer(ports.Transcript{
-			Language: "en", Duration: 6 * time.Second,
-			Segments: []ports.TranscriptSegment{{Start: 0, End: 6 * time.Second, Text: localText}},
-		})
 		w := &transcriptionSettingsWorld{
-			dir: dir, section: map[string]string{}, local: local,
+			dir: dir, section: map[string]string{}, toolkit: map[string]string{},
 			now: time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC),
 		}
 		tsw = w
@@ -230,6 +235,39 @@ func initTranscriptionChoice(sc *godog.ScenarioContext) {
 		}
 		w.section["max_upload_mib"] = mib
 		return w.write(ctx)
+	})
+
+	step(sc, `^the configuration file still sets the size "([^"]+)" of the removed speech model$`, func(ctx context.Context, size string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		w.section["model_size"] = size
+		return w.write(ctx)
+	})
+	step(sc, `^Kleia loaded the configuration file without a problem$`, func(ctx context.Context) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if _, err := yamlconfig.New(filepath.Join(w.dir, "config.yaml")).Load(ctx); err != nil {
+			return fmt.Errorf("the configuration file does not load: %w", err)
+		}
+		return nil
+	})
+	step(sc, `^the configuration file no longer holds "([^"]+)"$`, func(key string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(filepath.Join(w.dir, "config.yaml"))
+		if err != nil {
+			return fmt.Errorf("configuration file: %w", err)
+		}
+		if strings.Contains(string(data), key) {
+			return fmt.Errorf("the configuration file still holds %q:\n%s", key, data)
+		}
+		return nil
 	})
 
 	// The section.
@@ -300,13 +338,13 @@ func initTranscriptionChoice(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	step(sc, `^the section shows this computer as the transcription choice$`, func() error {
+	step(sc, `^the section shows no transcription choice$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
 		if w.view.Provider != "" || w.view.Model != "" {
-			return fmt.Errorf("the section shows the choice %q / %q, want this computer", w.view.Provider, w.view.Model)
+			return fmt.Errorf("the section shows the choice %q / %q, want none", w.view.Provider, w.view.Model)
 		}
 		return nil
 	})
@@ -372,15 +410,31 @@ func initTranscriptionChoice(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	step(sc, `^this computer transcribed nothing$`, func() error {
+	step(sc, `^the recording "([^"]+)" attached next is refused with the code "([^"]+)"$`, func(ctx context.Context, name, code string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
-		if n := len(w.local.Requests()); n != 0 {
-			return fmt.Errorf("this computer transcribed %d recordings", n)
+		t, err := w.transcriber()
+		if err != nil {
+			return err
 		}
-		return nil
+		data, ok := rmw.files[name]
+		if !ok {
+			return fmt.Errorf("no recording %q", name)
+		}
+		_, err = t.Transcribe(ctx, ports.TranscribeRequest{Data: data}, nil)
+		return refusedWith(err, code)
+	})
+	step(sc, `^the dictation is refused with the code "([^"]+)"$`, func(code string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if w.dictated != "" {
+			return fmt.Errorf("the dictation typed %q", w.dictated)
+		}
+		return refusedWith(w.err, code)
 	})
 	step(sc, `^the user dictates "([^"]+)"$`, func(ctx context.Context, name string) error {
 		w, err := world()

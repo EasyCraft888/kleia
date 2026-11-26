@@ -31,9 +31,6 @@ const transcription = vi.hoisted(() => {
       listeners.add(l)
       return () => listeners.delete(l)
     },
-    onSpeechModel: () => () => undefined,
-    downloadSpeechModel: vi.fn(),
-    cancelSpeechModelDownload: vi.fn(),
   }
 })
 

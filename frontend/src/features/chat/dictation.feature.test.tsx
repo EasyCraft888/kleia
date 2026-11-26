@@ -20,13 +20,14 @@ type Answer = { kind: 'text'; text: string } | { kind: 'pending' } | { kind: 'fa
 const backend = vi.hoisted(() => {
   const listeners = new Map<string, Set<(event: { data: unknown }) => void>>()
   const state: {
-    missing: unknown
+    // The code Ready rejects with: no transcription provider chosen.
+    notReady: string | undefined
     answer: Answer
     startError: string | undefined
     maxAudioSeconds: number
     recorded: Recorded
   } = {
-    missing: null,
+    notReady: undefined,
     answer: { kind: 'text', text: '' },
     startError: undefined,
     maxAudioSeconds: 3600,
@@ -43,7 +44,6 @@ const backend = vi.hoisted(() => {
     recordingsCancelled: 0,
     sent: 0,
     agentCancelled: [] as string[],
-    downloads: 0,
   }
   return {
     listeners,
@@ -67,17 +67,6 @@ const backend = vi.hoisted(() => {
       AttachmentLimits: vi.fn(() =>
         Promise.resolve({ pasteTextChars: 5000, maxFileBytes: 32 << 20, maxMessageBytes: 64 << 20, maxAudioSeconds: state.maxAudioSeconds }),
       ),
-    },
-    speech: {
-      Missing: vi.fn(() => {
-        calls.order.push('model checked')
-        return Promise.resolve(state.missing)
-      }),
-      Download: vi.fn(() => {
-        calls.downloads++
-        return Promise.resolve()
-      }),
-      CancelDownload: vi.fn(() => Promise.resolve(true)),
     },
     models: {
       Selection: vi.fn(() =>
@@ -106,13 +95,18 @@ const backend = vi.hoisted(() => {
 })
 
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/chatservice', () => backend.chat)
-vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/speechmodelservice', () => backend.speech)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice', () => backend.models)
-// The binding of DictationService (E17-14): Transcribe(data) answers the
+// The binding of DictationService (E17-14): Ready tells whether a
+// transcription provider is chosen (E38-16); Transcribe(data) answers the
 // plain text; cancelling its promise cancels the transcription.
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/dictationservice', async () => {
   const { CancellablePromise } = await vi.importActual<typeof import('@wailsio/runtime')>('@wailsio/runtime')
   return {
+    Ready: () => {
+      backend.calls.order.push('transcription checked')
+      const code = backend.state.notReady
+      return code === undefined ? Promise.resolve() : Promise.reject(new Error('refused', { cause: { code, params: {} } }))
+    },
     Transcribe: (data: string | null) => {
       backend.calls.transcribed.push(data ?? '')
       const answer = backend.state.answer
@@ -155,8 +149,6 @@ const feature = await loadFeature('./dictation.feature')
 const REFERENCE = new Date(2026, 10, 22, 9, 0)
 
 const AGENT = 'agent:event'
-const SPEECH_MODEL = 'speech:model'
-const SOURCE = 'https://huggingface.co/ggerganov/whisper.cpp/ggml-small.bin'
 
 /** The operating system the webview reports, as Wails and the browser tell it. */
 const SYSTEMS: Record<string, { os: string; userAgent: string }> = {
@@ -180,7 +172,7 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
   let locale: Locale | undefined
   BeforeEachScenario(() => {
     backend.listeners.clear()
-    backend.state.missing = null
+    backend.state.notReady = undefined
     backend.state.answer = { kind: 'text', text: '' }
     backend.state.startError = undefined
     backend.state.maxAudioSeconds = 3600
@@ -191,7 +183,6 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
     backend.calls.recordingsCancelled = 0
     backend.calls.sent = 0
     backend.calls.agentCancelled.length = 0
-    backend.calls.downloads = 0
     clock = false
     rendered = undefined
     locale = undefined
@@ -273,8 +264,8 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
     Object.defineProperty(navigator, 'userAgent', { value: found.userAgent, configurable: true })
     await open()
   }
-  const opensWithoutModel = async (_ctx: unknown, modelSize: string, size: number) => {
-    backend.state.missing = { modelSize, size, source: SOURCE }
+  const opensNotConfigured = async () => {
+    backend.state.notReady = 'transcription.not_configured'
     await open()
   }
 
@@ -321,10 +312,6 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
   }
   const pressEsc = async () => {
     await user.keyboard('{Escape}')
-  }
-  const downloadChosen = async () => {
-    await user.click(button('Dictate'))
-    await user.click(await screen.findByRole('button', { name: /^Download the speech model \(466 MB\)/ }))
   }
 
   const shows = async (_ctx: unknown, text: string) => {
@@ -391,10 +378,10 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
       await press(button('Dictate'))
       await pass(seconds * 1000)
     })
-    Then('the speech model was checked before the microphone was opened', () => {
+    Then('the transcription was checked before the microphone was opened', () => {
       const order = backend.calls.order
       expect(order.filter((c) => c === 'microphone opened')).toHaveLength(1)
-      expect(order.slice(0, order.indexOf('microphone opened'))).toContain('model checked')
+      expect(order.slice(0, order.indexOf('microphone opened'))).toContain('transcription checked')
     })
     And('the composer shows {string}', shows)
     And('the composer offers {string}, showing {string}', offersShowing)
@@ -480,27 +467,10 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
     And('nothing is transcribed yet', nothingTranscribed)
   })
 
-  Scenario('without the speech model, Dictate offers its download and records nothing', ({ Given, When, Then, And }) => {
-    Given('an open conversation, without the speech model {string} of {int} bytes', opensWithoutModel)
+  Scenario('with no transcription provider chosen, Dictate records nothing and points to the settings', ({ Given, When, Then, And }) => {
+    Given('an open conversation, with no transcription provider chosen', opensNotConfigured)
     When('I choose {string}', choose)
-    Then('the composer offers {string}', async (_ctx, label: string) => {
-      expect(await screen.findByRole('button', { name: new RegExp(`^${escaped(label)}`) })).toBeEnabled()
-    })
-    And('the microphone was not opened', microphoneNotOpened)
-  })
-
-  Scenario('once the speech model is downloaded, the dictation waits for the user', ({ Given, When, Then, And }) => {
-    Given('an open conversation, without the speech model {string} of {int} bytes', opensWithoutModel)
-    And('I chose {string}, then {string}', downloadChosen)
-    When('the speech model download is done', () => {
-      act(() => {
-        backend.emit(SPEECH_MODEL, { state: 'running', percent: 100 })
-        backend.emit(SPEECH_MODEL, { state: 'done', percent: 100 })
-      })
-    })
-    Then('the speech model was downloaded once', () => {
-      expect(backend.calls.downloads).toBe(1)
-    })
+    Then('the composer alerts {string}', alerts)
     And('the microphone was not opened', microphoneNotOpened)
     And('{string} is enabled', () => dictateIs('enabled'))
   })
@@ -511,13 +481,6 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
       switch (variables['situation']) {
         case 'a dictation is being transcribed':
           await stopStillTranscribing()
-          return
-        case 'the speech model is being downloaded':
-          backend.state.missing = { modelSize: 'small', size: 488636416, source: SOURCE }
-          await downloadChosen()
-          act(() => {
-            backend.emit(SPEECH_MODEL, { state: 'running', percent: 25 })
-          })
           return
         default:
           await agentAnswering(undefined, 'Long task')

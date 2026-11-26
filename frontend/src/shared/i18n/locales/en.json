@@ -202,8 +202,6 @@
       "too_long": "“{{name}}” lasts longer than the limit of {{limit}} minutes per recording."
     },
     "knowledge": {
-      "runtime_missing": "This build of Kleia has no local search engine. Choose a provider for the embeddings, or use an official build.",
-      "model_download_failed": "The search model could not be downloaded. Check your connection and try again.",
       "embedder_unavailable": "The embedding engine is not answering. Try again in a moment.",
       "embedder_unauthorized": "The embedding provider refused the API key.",
       "embedder_rate_limited": "The embedding provider's rate limit is reached. Try again later.",
@@ -211,6 +209,7 @@
       "invalid_embedder": "Give the model of the provider and the size of its vectors.",
       "embedder_dimensions_mismatch": "This model gives vectors of {{actual}} values, not {{expected}}.",
       "embedder_no_vector": "This model answered without a vector: it is not an embedding model.",
+      "embedder_consent_required": "Kleia needs your consent before sending your files to the Kleia toolkit, which is on another computer: choose it again in Settings › Semantic search, or mark the toolkit trusted in Settings › Kleia toolkit.",
       "store_unreachable": "The knowledge server is not answering. Check its address and try again.",
       "store_unauthorized": "The knowledge server refused the API key, or the key can only read.",
       "store_rejected": "The vector store refused the request: check its version (Qdrant 1.10 or later) and the collection.",
@@ -253,10 +252,10 @@
       "app_account_missing": "The mail app no longer holds the account behind “{{account}}”. Connect it again from its settings."
     },
     "transcription": {
-      "unavailable": "Local transcription isn’t available on this computer.",
-      "language_unsupported": "The speech model doesn’t know the language “{{language}}” of the settings.",
-      "language_unsupported§unknown": "The speech model doesn’t know the language of this recording.",
-      "model_missing": "The speech model “{{modelSize}}” isn’t on this computer: {{size}} to download from {{source}}.",
+      "unavailable": "The transcription isn’t available right now.",
+      "not_configured": "No transcription provider is chosen. Choose one in Settings › Transcription.",
+      "language_unsupported": "The transcription provider doesn’t know the language “{{language}}” of the settings.",
+      "language_unsupported§unknown": "The transcription provider doesn’t know the language of this recording.",
       "file_too_large": "The recording is larger than the {{limit}} MiB the transcription provider takes. Install ffmpeg on this computer to send it in parts.",
       "file_too_large§provider": "The provider refused a part of {{limit}} MiB as too large: lower its upload limit.",
       "format_unsupported": "The transcription provider doesn’t take “{{format}}” recordings. Install ffmpeg on this computer to convert it."
@@ -307,6 +306,9 @@
     },
     "bash": {
       "sandbox_unavailable": "This computer has no sandbox for scripts. You can allow them without one in Settings › Modules › Bash."
+    },
+    "embedding": {
+      "not_configured": "No embedding engine is chosen: semantic search is off. Choose one in Settings › Semantic search."
     },
     "document_analysis": {
       "not_configured": "No document analysis module reads this type of document ({{type}}): Kleia can’t read its text. Add a module for it in Settings › Documents, remove the file, or choose a model that reads it.",
@@ -488,11 +490,7 @@
         "cancelFile": "Cancel: {{name}}",
         "cancelled": "Transcription cancelled",
         "retry": "Retry",
-        "retryFile": "Retry the transcription: {{name}}",
-        "retryDownload": "Retry the download of the speech model: {{name}}",
-        "download": "Download the speech model ({{size}})",
-        "downloadFile": "Download the speech model ({{size}}) for {{name}}",
-        "downloading": "Downloading the speech model… {{percent}}%"
+        "retryFile": "Retry the transcription: {{name}}"
       },
       "transcript": {
         "show": "Show transcript",
@@ -510,7 +508,6 @@
       "transcribing": "Transcribing the dictation…",
       "cancel": "Cancel",
       "cancelName": "Cancel the dictation",
-      "download": "Download the speech model ({{size}}) to dictate",
       "silence": "No speech was heard.",
       "limit_one": "Dictation stopped at the {{count}}-minute limit.",
       "limit_other": "Dictation stopped at the {{count}}-minute limit.",
@@ -553,7 +550,7 @@
       "other": "Other"
     },
     "modules": {
-      "embedded": "Built-in reader"
+      "kleia_toolkit": "Kleia toolkit"
     }
   },
   "tool": {
@@ -728,6 +725,7 @@
       "knowledge": "Semantic search",
       "transcription": "Transcription",
       "documents": "Documents",
+      "toolkit": "Kleia toolkit",
       "skills": "Skills",
       "incognito": "Incognito",
       "subagents": "Sub-agents"
@@ -1037,6 +1035,7 @@
       "giveConsent": "Give consent",
       "giveConsentLabel": "Give consent to {{module}}",
       "reset": "Reset to defaults",
+      "useToolkit": "Use the Kleia toolkit",
       "state": {
         "ready": "Ready",
         "not_configured": "Not configured",
@@ -1045,9 +1044,11 @@
       "consent": {
         "title": "Documents leave this computer",
         "description": "The documents of type “{{type}}” you attach will be sent to {{module}}, outside this computer, so that it reads their text. You are asked once for this module.",
+        "descriptionAll": "Every document you attach will be sent to {{module}}, outside this computer, so that it reads its text. You are asked once for this module.",
         "cancel": "Cancel",
         "give": "Give consent",
-        "confirm": "Add the module"
+        "confirm": "Add the module",
+        "useToolkit": "Use the toolkit"
       }
     },
     "knowledge": {
@@ -1086,20 +1087,16 @@
         "current": "Now: {{path}}",
         "failed": "Indexing stopped."
       },
-      "model": {
-        "present": "Search model downloaded ({{size}} MB).",
-        "absent": "The search model ({{size}} MB) is downloaded on first use.",
-        "downloading": "Downloading the search model: {{percent}} % of {{total}} MB.",
-        "noRuntime": "This build of Kleia has no local search engine: choose a provider below."
-      },
       "embedder": {
         "title": "Embedding engine",
-        "local": "On this computer (recommended)",
-        "localHint": "Nothing leaves your computer.",
+        "none": "No embedder",
+        "noneHint": "Semantic search is off: nothing is indexed nor searched until you choose an engine.",
         "provider": "With a provider",
         "noProvider": "No compatible provider: add OpenAI, OpenRouter, LM Studio or Ollama in Model providers.",
         "providerLabel": "Provider",
+        "toolkit": "Kleia toolkit",
         "model": "Model",
+        "modelToolkitHint": "Empty: the toolkit's model.",
         "dimensions": "Vector size",
         "remote": "The content of your indexed files is sent to {{provider}}.",
         "save": "Change the engine",
@@ -1137,8 +1134,11 @@
       "description": "Recordings you attach and your dictation are transcribed by this choice.",
       "choice": "Who transcribes",
       "provider": "Provider",
-      "local": "On this computer (current)",
+      "none": "None",
+      "notConfigured": "No provider is chosen: the recordings you attach and your dictation aren’t transcribed.",
+      "toolkit": "Kleia toolkit",
       "model": "Model",
+      "modelToolkitHint": "Empty: the toolkit's model.",
       "save": "Save",
       "consentTitle": "Send your recordings to {{provider}}?",
       "consentSound": "The sound of your recordings and of your dictation is sent to {{provider}}. The picture of a video stays on this computer.",
@@ -1151,6 +1151,28 @@
       "automatic": "Detect automatically",
       "unavailable": "{{provider}} (unavailable)",
       "unavailableNotice": "The chosen provider {{provider}} can’t transcribe for now: choose a provider again."
+    },
+    "toolkit": {
+      "description": "The Kleia toolkit is the stack you run with Docker: it transcribes, reads documents and computes the embeddings of the semantic search. Each capability chooses it in its own section.",
+      "address": "Address",
+      "addressHint": "Empty: {{url}}, the toolkit on this computer.",
+      "trusted": "Trusted toolkit",
+      "trustedHint": "A toolkit of your own network: no consent is asked before sending it your content.",
+      "save": "Save",
+      "checking": "Checking whether the toolkit answers…",
+      "answers": "The toolkit answers.",
+      "silent": "The toolkit does not answer: check that it is running and its address.",
+      "usedBy": "Used by: {{capabilities}}.",
+      "unused": "No capability uses the toolkit yet.",
+      "capability": {
+        "transcription": "Transcription",
+        "document_analysis": "Documents",
+        "embedding": "Semantic search"
+      },
+      "consentTitle": "Send your content to {{host}}?",
+      "consentDescription": "This toolkit is on another computer. What these capabilities process is sent there: {{capabilities}}.",
+      "consent": "Send to this toolkit",
+      "cancel": "Cancel"
     },
     "accounts": {
       "title": "Accounts",
@@ -1244,6 +1266,46 @@
       "describeAgent": "Describe the agent",
       "draft": "Draft",
       "drafting": "Drafting…"
+    },
+    "setup": {
+      "title": "Set up Kleia",
+      "progress": "Step {{step}} of {{count}}",
+      "skipAll": "Skip the setup",
+      "next": "Next",
+      "back": "Back",
+      "finish": "Finish",
+      "reopen": "Open the setup wizard",
+      "reopenHint": "The setup wizard of the first launch: the conversation model, then who transcribes, reads documents and computes the embeddings of the semantic search.",
+      "llm": {
+        "title": "Your conversation model",
+        "description": "Kleia talks with the model of your choice. Save the API key of your provider, or the address of a model running on this computer, then tick the models to offer."
+      },
+      "capabilities": {
+        "title": "Transcription, documents and semantic search",
+        "description": "Choose who transcribes your recordings, reads your documents and computes the embeddings of the semantic search. You can change each choice later in the settings.",
+        "checking": "Checking whether the Kleia toolkit answers…",
+        "answers": "The Kleia toolkit answers: it is chosen for the three capabilities. You can pick another provider or skip each one.",
+        "silent": "The Kleia toolkit does not answer. Install it to transcribe, read documents and search by meaning on your own computer, then check again.",
+        "guide": "Read “Self-hosted toolkit”",
+        "retry": "Check again",
+        "skip": "Skip: not configured",
+        "keep": "Keep the current table",
+        "toolkit": "Kleia toolkit",
+        "model": "Model",
+        "modelOf": "Model for {{capability}}",
+        "capability": {
+          "transcription": "Transcription",
+          "document_analysis": "Documents",
+          "embedding": "Semantic search"
+        },
+        "vectorStore": "The semantic index stays on this computer: you can change it in Settings › Semantic search."
+      },
+      "consent": {
+        "title": "Content leaves this computer",
+        "description": "Some of your choices send content to another computer:",
+        "confirm": "Send and finish",
+        "cancel": "Cancel"
+      }
     }
   },
   "modules": {

@@ -1,21 +1,22 @@
-import { Download, LoaderCircle, RotateCw } from 'lucide-react'
+import { LoaderCircle, RotateCw } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
-import { formatBytes } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
-import type { SpeechDownload, TranscriptionStep } from '../model/attachments'
+import type { TranscriptionStep } from '../model/attachments'
 
 /** What the user can do on the chip of an audio or a video (E17-13). */
 export interface TranscriptionActions {
   onCancel: () => void
   onRetry: () => void
-  onDownload: () => void
-  onCancelDownload: () => void
 }
 
-/** The codes after which retrying the transcription can help. */
-const RETRYABLE = new Set(['transcription.unavailable'])
+/**
+ * The codes after which retrying the transcription can help: once a
+ * provider is chosen in Settings › Transcription, a recording refused as
+ * not configured is transcribed again (E38-16).
+ */
+const RETRYABLE = new Set(['transcription.unavailable', 'transcription.not_configured'])
 
 interface ActionProps {
   label: string
@@ -50,18 +51,15 @@ function Progress({ text }: { text: string }) {
 interface TranscriptionStatusProps {
   name: string
   transcription: TranscriptionStep
-  speech: SpeechDownload
   actions: TranscriptionActions
 }
 
 /**
  * The transcription on the chip of an audio or a video: its progress and
- * Cancel; once stopped, its message and Retry when retrying can help;
- * without the speech model, its download (the size still to download),
- * shared by every chip waiting for it, with its progress and Cancel.
+ * Cancel; once stopped, its message and Retry when retrying can help.
  */
-export function TranscriptionStatus({ name, transcription, speech, actions }: TranscriptionStatusProps) {
-  const { t, i18n } = useTranslation()
+export function TranscriptionStatus({ name, transcription, actions }: TranscriptionStatusProps) {
+  const { t } = useTranslation()
   const retry = (
     <Action
       label={t('chat.attachments.transcription.retry')}
@@ -70,8 +68,12 @@ export function TranscriptionStatus({ name, transcription, speech, actions }: Tr
       onClick={actions.onRetry}
     />
   )
-  const cancel = (onClick: () => void) => (
-    <Action label={t('chat.attachments.transcription.cancel')} name={t('chat.attachments.transcription.cancelFile', { name })} onClick={onClick} />
+  const cancel = (
+    <Action
+      label={t('chat.attachments.transcription.cancel')}
+      name={t('chat.attachments.transcription.cancelFile', { name })}
+      onClick={actions.onCancel}
+    />
   )
   switch (transcription.step) {
     case 'done':
@@ -80,7 +82,7 @@ export function TranscriptionStatus({ name, transcription, speech, actions }: Tr
       return (
         <Row>
           <Progress text={t('chat.attachments.transcription.running', { percent: transcription.percent })} />
-          {cancel(actions.onCancel)}
+          {cancel}
         </Row>
       )
     case 'cancelled':
@@ -97,41 +99,5 @@ export function TranscriptionStatus({ name, transcription, speech, actions }: Tr
           {RETRYABLE.has(transcription.error.code) && retry}
         </Row>
       )
-    case 'modelMissing':
-      break
-  }
-  switch (speech.state) {
-    case 'running':
-      return (
-        <Row>
-          <Progress text={t('chat.attachments.transcription.downloading', { percent: speech.percent })} />
-          {cancel(actions.onCancelDownload)}
-        </Row>
-      )
-    case 'failed':
-      return (
-        <Row>
-          <ErrorMessage error={speech.error} />
-          <Action
-            label={t('chat.attachments.transcription.retry')}
-            name={t('chat.attachments.transcription.retryDownload', { name })}
-            icon={<RotateCw aria-hidden className="size-3" />}
-            onClick={actions.onDownload}
-          />
-        </Row>
-      )
-    case 'idle': {
-      const size = formatBytes(transcription.size, i18n.language, { binary: true })
-      return (
-        <Row>
-          <Action
-            label={t('chat.attachments.transcription.download', { size })}
-            name={t('chat.attachments.transcription.downloadFile', { size, name })}
-            icon={<Download aria-hidden className="size-3" />}
-            onClick={actions.onDownload}
-          />
-        </Row>
-      )
-    }
   }
 }

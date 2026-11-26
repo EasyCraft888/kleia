@@ -1,0 +1,106 @@
+package ports
+
+import (
+	"slices"
+	"strings"
+)
+
+// KleiaToolkit is the endpoint kind of the Kleia toolkit (ADR 0065): the
+// provider of a CapabilityChoice and the module id of the document routing
+// table that name the toolkit. No entry of Settings.Providers may take it.
+const KleiaToolkit = "kleia_toolkit"
+
+// DefaultToolkitURL is the base URL of the self-hosted toolkit stack
+// (E38-20), used when the settings name none.
+const DefaultToolkitURL = "http://127.0.0.1:8765"
+
+// The models the toolkit stack serves, sent when a choice names the
+// toolkit with no model (ADR 0065).
+const (
+	// ToolkitTranscriptionModel is the speech model of the stack's
+	// OpenAI-compatible transcription server.
+	ToolkitTranscriptionModel = "Systran/faster-whisper-small"
+	// ToolkitEmbeddingModel is the embedding model of ADR 0014, served by
+	// the stack's llama-server.
+	ToolkitEmbeddingModel = "granite-embedding-311m-multilingual-r2"
+)
+
+// ToolkitSettings is the endpoint of the Kleia toolkit (ADR 0065): one base
+// URL that serves transcription, embeddings and document conversion. The
+// zero value is the self-hosted stack on DefaultToolkitURL. It holds
+// values only: copying it copies it.
+type ToolkitSettings struct {
+	// URL is the toolkit's base URL, http or https; empty is
+	// DefaultToolkitURL.
+	URL string
+	// Trusted: the user marked the toolkit as theirs; no consent is asked
+	// even off loopback.
+	Trusted bool
+}
+
+// BaseURL is the toolkit's base URL, without a trailing slash: URL, or
+// DefaultToolkitURL when empty.
+func (t ToolkitSettings) BaseURL() string {
+	u := strings.TrimSpace(t.URL)
+	if u == "" {
+		u = DefaultToolkitURL
+	}
+	return strings.TrimRight(u, "/")
+}
+
+// LeavesMachine tells whether content sent to the toolkit leaves this
+// computer (ADR 0057): off loopback, unless it is marked trusted.
+func (t ToolkitSettings) LeavesMachine() bool { return LeavesMachine(t.BaseURL(), t.Trusted) }
+
+// Provider is the toolkit as a model provider, for the clients that speak
+// the OpenAI APIs (transcription, embeddings): id and kind KleiaToolkit /
+// "openai", base URL "<url>/v1", no key, Local (it costs nothing) and
+// Trusted copied.
+func (t ToolkitSettings) Provider() ProviderConfig {
+	return ProviderConfig{
+		ID: KleiaToolkit, Kind: "openai", BaseURL: t.BaseURL() + "/v1",
+		Local: true, Trusted: t.Trusted,
+	}
+}
+
+// HealthURL is the address of the toolkit's health route.
+func (t ToolkitSettings) HealthURL() string { return t.BaseURL() + "/health" }
+
+// ResolveProvider is the provider a capability choice names (ADR 0065):
+// the toolkit's endpoint as a provider (ToolkitSettings.Provider) for
+// KleiaToolkit, which no provider of the settings may take, otherwise the
+// provider of s.Providers with that id; false when there is none. The
+// transcriber, the embedder and their settings sections resolve a choice
+// through it alone.
+func ResolveProvider(s Settings, id string) (ProviderConfig, bool) {
+	if id == KleiaToolkit {
+		return s.Toolkit.Provider(), true
+	}
+	for _, p := range s.Providers {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return ProviderConfig{}, false
+}
+
+// ToolkitUsers are the capabilities whose choice names the toolkit, in a
+// fixed order: transcription, document analysis (a type of the effective
+// routing table lists the module KleiaToolkit), embedding. A new toolkit
+// address moves them all at once.
+func ToolkitUsers(s Settings) []Capability {
+	var users []Capability
+	if s.Transcription.Provider == KleiaToolkit {
+		users = append(users, CapabilityTranscription)
+	}
+	for _, ids := range s.Documents.Table() {
+		if slices.Contains(ids, KleiaToolkit) {
+			users = append(users, CapabilityDocumentAnalysis)
+			break
+		}
+	}
+	if s.Knowledge.Embedder.Provider == KleiaToolkit {
+		users = append(users, CapabilityEmbedding)
+	}
+	return users
+}

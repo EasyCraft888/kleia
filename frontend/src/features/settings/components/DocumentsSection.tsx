@@ -40,18 +40,23 @@ const STATE_KEYS = {
 
 const isKey = <K extends string>(keys: Readonly<Record<K, string>>, value: string): value is K => value in keys
 
+/** The id of the Kleia toolkit's module (ADR 0065). */
+const TOOLKIT = 'kleia_toolkit'
+
 /** The table of the view, every type with its modules. */
 const tableOf = (view: DocumentsView): DocumentRoutes =>
   Object.fromEntries((view.types ?? []).map((t) => [t.type, t.modules ?? []]))
 
 /**
  * A remote module waiting for the user's consent: being added to a type,
- * or already listed there without one.
+ * or already listed there without one; or, routes given, the table about
+ * to be saved with it ("Use the Kleia toolkit").
  */
 interface Pending {
   type: string
   module: string
   adding: boolean
+  routes?: DocumentRoutes
 }
 
 interface TypeListProps {
@@ -233,10 +238,22 @@ export function DocumentsSection() {
     }
     save(type, [...(table[type] ?? []), id])
   }
+  /** "Use the Kleia toolkit": every type read by the toolkit alone, saved as any change. */
+  const toolkit = modules.find((m) => m.id === TOOLKIT)
+  const chooseToolkit = (module: DocumentModuleView) => {
+    const routes = Object.fromEntries(Object.keys(table).map((type) => [type, [module.id]]))
+    if (module.remote && !module.consented) {
+      setPending({ type: '', module: module.id, adding: false, routes })
+      return
+    }
+    change(() => setDocumentRoutes(routes))
+  }
   const confirm = (p: Pending) => {
     change(async () => {
       await consentToModule(p.module)
-      if (p.adding) {
+      if (p.routes !== undefined) {
+        await setDocumentRoutes(p.routes)
+      } else if (p.adding) {
         await setDocumentRoutes({ ...table, [p.type]: [...(table[p.type] ?? []), p.module] })
       }
     })
@@ -269,7 +286,17 @@ export function DocumentsSection() {
           }}
         />
       ))}
-      <div>
+      <div className="flex flex-wrap gap-2">
+        {toolkit !== undefined && (
+          <Button
+            disabled={busy}
+            onClick={() => {
+              chooseToolkit(toolkit)
+            }}
+          >
+            {t('settings.documents.useToolkit')}
+          </Button>
+        )}
         <Button
           variant="secondary"
           disabled={busy}
@@ -293,10 +320,12 @@ export function DocumentsSection() {
             <DialogTitle>{t('settings.documents.consent.title')}</DialogTitle>
             <DialogDescription>
               {pending !== undefined &&
-                t('settings.documents.consent.description', {
-                  type: typeName(pending.type),
-                  module: moduleName(pending.module),
-                })}
+                (pending.routes === undefined
+                  ? t('settings.documents.consent.description', {
+                      type: typeName(pending.type),
+                      module: moduleName(pending.module),
+                    })
+                  : t('settings.documents.consent.descriptionAll', { module: moduleName(pending.module) }))}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -311,9 +340,11 @@ export function DocumentsSection() {
                 setPending(undefined)
               }}
             >
-              {pending?.adding === false
-                ? t('settings.documents.consent.give')
-                : t('settings.documents.consent.confirm')}
+              {pending?.routes !== undefined
+                ? t('settings.documents.consent.useToolkit')
+                : pending?.adding === false
+                  ? t('settings.documents.consent.give')
+                  : t('settings.documents.consent.confirm')}
             </Button>
           </DialogFooter>
         </DialogContent>

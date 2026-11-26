@@ -362,7 +362,8 @@ Bcc recipients, which only you see.
 of the window. It is the only place, besides this file, where the
 permissions change; every change is saved to the file and applies at once.
 
-- **General**: the interface language (system, English, French).
+- **General**: the interface language (system, English, French), and
+  **Open the setup wizard** (see [Setup wizard](setup-wizard.md)).
 - **Providers and models**: the default model, and one card per provider
   (Anthropic, OpenAI, OpenRouter, LM Studio, Ollama). An API key is saved to the
   system keychain; only its end is shown afterwards (`sk-ant-••••7f3a`). The
@@ -392,6 +393,8 @@ permissions change; every change is saved to the file and applies at once.
   their status and their tools; see [MCP servers](mcp.md).
 - **Documents**: for each type of document you attach, the modules that
   read its text, in the order they are tried; see [Documents](documents.md).
+- **Kleia toolkit**: the address of the toolkit you run, whether it answers,
+  and which capabilities use it; see [Kleia toolkit](#kleia-toolkit).
 - **Modules and plugins**: one page per module or plugin, generated from
   what the module declares: a row per setting with its type ("number ·
   days", "secret · keychain"…). Mistakes are shown under the field as you
@@ -461,34 +464,35 @@ other conversation uses.
 
 ## Transcription
 
-By default, Kleia transcribes speech on this computer: no sound is sent
-anywhere. The `transcription` section sets how, and may name a provider
-instead:
+Kleia does not transcribe speech by itself: the recordings you attach and
+your dictation are transcribed by the provider you choose, the
+[Kleia toolkit](toolkit.md) or a third party (an OpenAI-compatible
+transcription model). Until you choose one, nothing is transcribed: an
+attached recording and a dictation say "No transcription provider is
+chosen" and point to **Settings › Transcription**, and no sound is sent
+anywhere. The `transcription` section sets the choice:
 
 ```yaml
 transcription:
   language: fr        # ISO 639-1 code of the speech; leave it out to detect it
-  model_size: small   # base, small (the default) or medium, on this computer
-  # No provider: on this computer (the default).
-  provider: openai    # an OpenAI-compatible provider of the providers section
+  # No provider: nothing is transcribed (the default).
+  provider: openai    # kleia_toolkit, or an OpenAI-compatible provider of the providers section
   model: whisper-1
   max_upload_mib: 25  # the provider's upload limit, in MiB (default 25)
   consented_at: 2026-11-26T09:00:00Z  # written by Kleia: when you accepted to send your recordings
   consented_to: https://api.openai.com/v1  # written by Kleia: the address you accepted
 ```
 
-A larger model is more accurate and slower, and takes more disk space. The
-speech model is downloaded only when you accept it, never on its own: the
-chip of the first recording you attach offers it (see
-[Writing to the assistant](interface.md#writing-to-the-assistant)). A
-`language` that is not a two-letter ISO 639-1 code, or a `model_size` other
-than `base`, `small` or `medium`, is reported when Kleia reads the file.
+A `language` that is not a two-letter ISO 639-1 code is reported when Kleia
+reads the file. A `model_size` key left by an earlier version is ignored,
+and dropped the next time Kleia saves the file.
 
 The **Transcription** section of the settings makes the same choice: one
 choice for the recordings you attach and for the dictation. **Provider**
-offers "On this computer (current)" and the OpenAI-compatible providers of
-**Model providers**; pick one, type its transcription model (`whisper-1`,
-`gpt-4o-transcribe`…) and click **Save**. The change applies at once, with
+offers "None" and the OpenAI-compatible providers of **Model providers**;
+with "None", the section says that nothing is transcribed. Pick a
+provider, type its transcription model (`whisper-1`, `gpt-4o-transcribe`…)
+and click **Save**. The change applies at once, with
 no restart: the next recording and the next dictation go to the new choice.
 **Language** sets the language of the speech, or detects it
 (**Detect automatically**, the default); it is the `language` key above. A
@@ -516,6 +520,46 @@ a video never leaves your computer. Without it, a recording the provider
 takes is sent as it is, a video included, and one over `max_upload_mib`
 (25 MiB by default) is refused with the limit.
 
+`provider: kleia_toolkit` sends the recordings to the Kleia toolkit you run,
+at its address (`http://127.0.0.1:8765` by default), on its own model when
+`model` is left out. It needs no key, nor your consent on this computer, and
+receives long recordings whole, never cut, whatever `max_upload_mib`.
+In the **Transcription** section, **Provider** offers it as **Kleia
+toolkit**: leave **Model** empty for the toolkit's model. On another
+computer, not trusted, Kleia asks the same consent as for any provider.
+
+## Kleia toolkit
+
+The Kleia toolkit is the stack you run on your computer with Docker (see
+[Self-hosted toolkit](toolkit.md)): it transcribes, reads documents and
+computes the embeddings of the semantic search. The `toolkit` section is
+its address:
+
+```yaml
+toolkit:
+  url: http://127.0.0.1:8765  # the default; leave the section out to keep it
+  trusted: false              # true: a toolkit of your own network, no consent asked
+```
+
+The **Kleia toolkit** section of the settings makes the same choice:
+**Address** (empty is `http://127.0.0.1:8765`, the toolkit on this
+computer) and **Trusted toolkit**, then **Save**. An address that is not
+http or https is refused. The section says whether the toolkit answers
+("The toolkit answers.", or "The toolkit does not answer"); it shows and
+saves at once, whether the toolkit runs or not. It also names the
+capabilities that use the toolkit: each one chooses it in its own section,
+**Transcription**, **Documents** ("Use the Kleia toolkit", see
+[Documents](documents.md)) and **Semantic search**.
+
+An address on another computer, not marked trusted, means that what these
+capabilities process leaves this computer: Kleia asks first, once for all
+of them ("Send your content to toolkit.example.com?"), and keeps the date
+of your consent with each choice. A new address withdraws the consents
+given for the previous one; Kleia then sends nothing to a toolkit on
+another computer until you consent again, even when the file was edited by
+hand: indexing stops with "Kleia needs your consent before sending your
+files to the Kleia toolkit".
+
 ## Semantic search
 
 The `knowledge` section lists what Kleia indexes for the search by meaning,
@@ -539,7 +583,7 @@ knowledge:
       name: Work
       sources:
         - {kind: file, ref: /Users/me/Projects}
-  # No embedder: the local engine, on this computer (the default).
+  # No embedder (the default): semantic search is off until you choose one.
   embedder:
     provider: openai
     model: text-embedding-3-small
@@ -554,7 +598,6 @@ knowledge:
     collection: kleia  # the default
     trusted: false  # true: a server of your own, no consent asked
     consented_at: 2026-11-26T09:00:00Z  # written by Kleia: when you accepted to send your files to that server
-  idle_seconds: 60  # the local engine stops after this delay without request
 ```
 
 What is indexed is the union of the sources of every scope, each file
@@ -563,6 +606,28 @@ scope and kept by another is indexed. A file written before scopes, with a
 `sources: [...]` list, is read as the scope "Default" holding those paths,
 with nothing indexed again; Kleia writes it back as scopes on the next
 change.
+
+An `idle_seconds` left by an earlier version of Kleia is ignored, and
+removed the next time Kleia saves the file.
+
+To compute the embeddings with the Kleia toolkit, name it as the provider
+and leave the model out: Kleia sends the toolkit's model to
+`<toolkit url>/v1/embeddings`, with no key; `dimensions` is the size of
+that model's vectors.
+
+```yaml
+knowledge:
+  embedder:
+    provider: kleia_toolkit
+    dimensions: 768  # the size of the toolkit model's vectors
+```
+
+On this computer the toolkit needs no consent; on another host Kleia asks
+it, unless the toolkit is marked `trusted`. If the toolkit does not answer,
+indexing stops with an error: your files are never sent to another engine.
+In the **Semantic search** section, choose **With a provider**, then
+**Kleia toolkit** as **Provider**: leave **Model** empty, and **Test**
+fills the vector size. The address is set in [Kleia toolkit](#kleia-toolkit).
 
 Only text and Markdown files are indexed (`.md`, `.markdown`, `.txt`,
 `.text`, up to 2 MB); hidden folders and Kleia's own folders are skipped. A

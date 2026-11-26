@@ -79,95 +79,6 @@ jobs:
       - name: Build
         run: task build
 
-  # E16-9: each of the six targets builds with its own embedded
-  # llama-server (pure Go check program, cross-compiled), then the @E16-9
-  # scenarios run, network ones (@network) included.
-  llama-targets:
-    name: llama-server targets
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    steps:
-      - uses: actions/checkout@v7
-
-      # The acceptance suite links Wails, which needs GTK on Linux.
-      - name: System dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - uses: arduino/setup-task@v3
-        with:
-          version: 3.x
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and check the six targets
-        run: task llama:targets
-
-      - name: Model cache
-        uses: actions/cache@v5
-        with:
-          # Where the scenarios' llamacheck looks: os.UserCacheDir()/kleia/models.
-          path: ~/.cache/kleia/models
-          # The pinned SHA-256 of embedmodel.Granite.
-          key: granite-960116d274ff796e65713a984c4d3de52999795512c64a02bb162e231fa1f3f8
-
-      # Explicit tags replace the default ones, which exclude @network.
-      - name: Scenarios of the six targets (@E16-9)
-        run: go test ./internal/acceptance/ -run TestFeatures -count=1 -v -godog.tags='@E16-9'
-
-  # E16-9: on each system the Blacksmith runners offer, the embedded
-  # llama-server starts and answers an embedding request (tag llamareal),
-  # with the pinned model. darwin_amd64 and windows_arm64 have no runner:
-  # llama-targets still builds and checks their payload.
-  embedded-runtime:
-    name: embedded runtime (${{ matrix.name }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: linux-amd64
-            os: blacksmith-4vcpu-ubuntu-2404
-          - name: linux-arm64
-            os: blacksmith-4vcpu-ubuntu-2404-arm
-          - name: darwin-arm64
-            os: blacksmith-6vcpu-macos-latest
-          - name: windows-amd64
-            os: blacksmith-4vcpu-windows-2025
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Model cache
-        uses: actions/cache@v5
-        with:
-          path: ${{ runner.temp }}/kleia-models
-          # The pinned SHA-256 of embedmodel.Granite.
-          key: granite-960116d274ff796e65713a984c4d3de52999795512c64a02bb162e231fa1f3f8
-
-      - name: Embedded runtime of this system
-        run: go run ./tools/fetchllama
-
-      - name: Start the server and embed (check program)
-        run: go run ./cmd/llamacheck -models "${{ runner.temp }}/kleia-models"
-
-      - name: Start the server and embed (test tag llamareal)
-        env:
-          KLEIA_TEST_MODEL: ${{ runner.temp }}/kleia-models/granite-embedding-311m-multilingual-r2-Q8_0.gguf
-        run: go test -tags llamareal -run TestRealServer -count=1 -v ./internal/adapters/llamaserver/
-
   docs:
     name: docs
     runs-on: blacksmith-2vcpu-ubuntu-2404
@@ -198,12 +109,10 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [check, docs, llama-targets, embedded-runtime]
+    needs: [check, docs]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - name: All checks passed
         run: |
           test "${{ needs.check.result }}" = "success"
           test "${{ needs.docs.result }}" = "success"
-          test "${{ needs.llama-targets.result }}" = "success"
-          test "${{ needs.embedded-runtime.result }}" = "success"

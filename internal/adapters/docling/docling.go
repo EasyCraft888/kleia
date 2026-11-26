@@ -64,6 +64,9 @@ type Config struct {
 
 // Options configure the module.
 type Options struct {
+	// ID is the id of the module in the routing table, and the provider id
+	// of its failures; empty is ID.
+	ID string
 	// Config is the endpoint, read at each call; nil is not configured.
 	Config func() Config
 	// Secrets holds the key (Config.APIKey).
@@ -80,9 +83,12 @@ type Options struct {
 // errRedirect is the refusal of a redirect.
 var errRedirect = errors.New("docling: redirect refused")
 
-// Module is the module "docling" over these options.
+// Module is the module "docling" (or Options.ID) over these options.
 func Module(o Options) docrouter.Module {
-	c := &converter{opts: o, maxBytes: o.MaxBytes, timeout: o.Timeout}
+	c := &converter{opts: o, id: o.ID, maxBytes: o.MaxBytes, timeout: o.Timeout}
+	if c.id == "" {
+		c.id = ID
+	}
 	if c.maxBytes <= 0 {
 		c.maxBytes = DefaultMaxBytes
 	}
@@ -96,7 +102,22 @@ func Module(o Options) docrouter.Module {
 	refusing := *client
 	refusing.CheckRedirect = func(*http.Request, []*http.Request) error { return errRedirect }
 	c.client = &refusing
-	return docrouter.Module{ID: ID, Supports: Supports, Extract: c.extract}
+	return docrouter.Module{ID: c.id, Supports: Supports, Extract: c.extract}
+}
+
+// Toolkit is the document module of the Kleia toolkit t (ADR 0065): the
+// module "docling" registered a second time, as ports.KleiaToolkit, on
+// t.BaseURL() with no key. It is remote when the documents it reads leave
+// the machine (t.LeavesMachine): off loopback, unless t is trusted. The
+// endpoint is t, fixed: Kleia builds the module again from the settings
+// on every change, so the address it posts to is always the one its
+// remote flag was judged on. o.ID and o.Config are ignored.
+func Toolkit(t ports.ToolkitSettings, o Options) docrouter.Module {
+	o.ID = ports.KleiaToolkit
+	o.Config = func() Config { return Config{URL: t.BaseURL(), Trusted: t.Trusted} }
+	m := Module(o)
+	m.Remote = t.LeavesMachine()
+	return m
 }
 
 // Supports tells the document types docling-serve reads: PDF, images and
@@ -107,6 +128,7 @@ func Supports(t ports.DocumentType) bool {
 
 type converter struct {
 	opts     Options
+	id       string
 	client   *http.Client
 	maxBytes int64
 	timeout  time.Duration
@@ -135,7 +157,7 @@ func (c *converter) extract(ctx context.Context, data []byte, mediaType string) 
 	case ctx.Err() != nil:
 		return ports.ExtractedText{}, fmt.Errorf("docling: %w", ctx.Err())
 	}
-	warn(status, err)
+	warn(c.id, status, err)
 	return ports.ExtractedText{}, err
 }
 
@@ -168,7 +190,7 @@ func (c *converter) convert(ctx context.Context, cfg Config, data []byte, mediaT
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return ports.ExtractedText{}, 0, unreachable(fmt.Errorf("docling: %w", err))
+		return ports.ExtractedText{}, 0, unreachable(c.id, fmt.Errorf("docling: %w", err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {
@@ -179,17 +201,17 @@ func (c *converter) convert(ctx context.Context, cfg Config, data []byte, mediaT
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
 	if err != nil {
-		return ports.ExtractedText{}, resp.StatusCode, unreachable(fmt.Errorf("docling: answer: %w", err))
+		return ports.ExtractedText{}, resp.StatusCode, unreachable(c.id, fmt.Errorf("docling: answer: %w", err))
 	}
-	text, err := read(raw)
+	text, err := read(c.id, raw)
 	return text, resp.StatusCode, err
 }
 
 // read is the text of a successful answer.
-func read(raw []byte) (ports.ExtractedText, error) {
+func read(id string, raw []byte) (ports.ExtractedText, error) {
 	var a answer
 	if err := json.Unmarshal(raw, &a); err != nil {
-		return ports.ExtractedText{}, unreachable(fmt.Errorf("docling: answer not JSON: %w", err))
+		return ports.ExtractedText{}, unreachable(id, fmt.Errorf("docling: answer not JSON: %w", err))
 	}
 	if a.Status != "success" {
 		return ports.ExtractedText{}, fmt.Errorf("docling: conversion %q: %w", a.Status, ports.ErrDocumentUnreadable)
@@ -217,11 +239,11 @@ func (c *converter) key(ctx context.Context, ref ports.SecretRef) (string, error
 		return "", nil
 	}
 	if c.opts.Secrets == nil {
-		return "", keyMissing(errors.New("docling: no keychain"))
+		return "", keyMissing(c.id, errors.New("docling: no keychain"))
 	}
 	key, err := c.opts.Secrets.Get(ctx, ref)
 	if err != nil {
-		return "", keyMissing(fmt.Errorf("docling: key: %w", err))
+		return "", keyMissing(c.id, fmt.Errorf("docling: key: %w", err))
 	}
 	return key, nil
 }
@@ -231,17 +253,17 @@ func (c *converter) statusError(status int) error {
 	cause := fmt.Errorf("docling: status %d", status)
 	switch status {
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return errcode.Wrap(errcode.SettingsProviderUnauthorized, cause, "id", ID)
+		return errcode.Wrap(errcode.SettingsProviderUnauthorized, cause, "id", c.id)
 	case http.StatusNotFound, http.StatusMethodNotAllowed:
 		// An older docling-serve, with only /v1alpha.
 		return errcode.Wrap(errcode.SettingsProviderUnsupported, cause,
-			"id", ID, "capability", string(ports.CapabilityDocumentAnalysis))
+			"id", c.id, "capability", string(ports.CapabilityDocumentAnalysis))
 	case http.StatusRequestEntityTooLarge:
 		return c.tooLarge(fmt.Errorf("%w: %w", cause, ports.ErrDocumentUnreadable))
 	case http.StatusBadRequest, http.StatusUnprocessableEntity:
 		return fmt.Errorf("%w: %w", cause, ports.ErrDocumentUnreadable)
 	}
-	return unreachable(cause)
+	return unreachable(c.id, cause)
 }
 
 // tooLarge is document_analysis.too_large at the configured limit, in
@@ -251,12 +273,12 @@ func (c *converter) tooLarge(cause error) error {
 		"limit", strconv.FormatInt((c.maxBytes+mib-1)/mib, 10), "unit", "mib")
 }
 
-func unreachable(cause error) error {
-	return errcode.Wrap(errcode.SettingsProviderUnreachable, cause, "id", ID)
+func unreachable(id string, cause error) error {
+	return errcode.Wrap(errcode.SettingsProviderUnreachable, cause, "id", id)
 }
 
-func keyMissing(cause error) error {
-	return errcode.Wrap(errcode.SettingsProviderKeyMissing, cause, "id", ID)
+func keyMissing(id string, cause error) error {
+	return errcode.Wrap(errcode.SettingsProviderKeyMissing, cause, "id", id)
 }
 
 // form is the multipart body of a conversion: the document as the field
@@ -307,10 +329,10 @@ func fileName(mediaType string) string {
 	return "document"
 }
 
-// warn logs a failed call: the capability, the module, the status and the
-// error; never the document, its text, nor the key.
-func warn(status int, err error) {
-	attrs := []any{"capability", string(ports.CapabilityDocumentAnalysis), "module", ID, "provider", ID, "status", status}
+// warn logs a failed call of the module id: the capability, the module,
+// the status and the error; never the document, its text, nor the key.
+func warn(id string, status int, err error) {
+	attrs := []any{"capability", string(ports.CapabilityDocumentAnalysis), "module", id, "provider", id, "status", status}
 	if coded, ok := errcode.As(err); ok {
 		attrs = append(attrs, "code", string(coded.Code))
 		if coded.Cause() != nil {

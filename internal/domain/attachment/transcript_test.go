@@ -84,7 +84,7 @@ func TestTranscribeHoldsTheTranscriptWithTheBytes(t *testing.T) {
 	if err != nil || part.Transcript == nil || part.Duration != 6*time.Second || part.TextBytes != int64(len("[00:00:00] Hello everyone\n[00:00:02] Let us begin\n")) {
 		t.Fatalf("%+v %v", part, err)
 	}
-	if part.Transcript.Decoder != "ffmpeg-downloaded" || !blobs.has(part.Transcript.ID) {
+	if part.Transcript.Decoder != "ffmpeg-system" || !blobs.has(part.Transcript.ID) {
 		t.Errorf("transcript %+v", part.Transcript)
 	}
 	// Held: not transcribed again, and its text is the document text.
@@ -128,7 +128,7 @@ func TestTranscribeReusesASavedTranscript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	convs.transcripts = map[string]ports.AttachmentTranscript{mp3: {ID: saved, Decoder: "ffmpeg-downloaded"}}
+	convs.transcripts = map[string]ports.AttachmentTranscript{mp3: {ID: saved, Decoder: "ffmpeg-system"}}
 	convs.save("c", mp3, saved)
 	registerMemo(t, k)
 	var calls int

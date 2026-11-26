@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/cucumber/godog"
 
@@ -33,6 +34,7 @@ type knowledgeSettingsWorld struct {
 	e38s    *storeChoiceWorld
 	// problems are what reading a configuration file found (E23-3).
 	problems []string
+	deps     wails.KnowledgeDeps // what the service was built with (E38-14 rebuilds it)
 }
 
 var ksv *knowledgeSettingsWorld
@@ -40,6 +42,7 @@ var ksv *knowledgeSettingsWorld
 func initKnowledgeSettings(sc *godog.ScenarioContext) {
 	initEmbedderChoice(sc)
 	initStoreChoice(sc)
+	initToolkitEmbedder(sc)
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		ksv = nil
 		return ctx, nil
@@ -90,11 +93,11 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 			Applied:  func(ports.Settings) { w.passes++ },
 			Indexed:  func(context.Context) ([]ports.KnowledgeSource, error) { return nil, nil },
 			Progress: func() knowledge.Progress { return knowledge.Progress{State: knowledge.Idle} },
-			Model:    func() wails.KnowledgeModelView { return wails.KnowledgeModelView{} },
 		}
 		w.e38 = newEmbedderChoiceWorld(&deps)
 		w.e38s = newStoreChoiceWorld(&deps)
 		w.service = wails.NewKnowledgeService(deps)
+		w.deps = deps
 		return nil
 	})
 	step(sc, `^the user adds the folder "([^"]+)" and the file "([^"]+)" to the sources$`, func(folder, file string) error {
@@ -189,7 +192,62 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	step(sc, `^the configuration file chooses the local embedder$`, func(ctx context.Context) error {
+	// A configuration file of an earlier Kleia, approved as it saved it
+	// (E38-17): the file and its snapshot hold the same setting.
+	step(sc, `^the configuration file of an earlier Kleia holds "knowledge\.idle_seconds: (\d+)"$`, func(seconds int) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		file := path(w, "config.yaml")
+		data, err := os.ReadFile(file) //nolint:gosec // the scenario's own file
+		if err != nil {
+			return fmt.Errorf("reading the file: %w", err)
+		}
+		data = append(data, fmt.Sprintf("knowledge:\n  idle_seconds: %d\n", seconds)...)
+		for _, f := range []string{file, file + ".approved"} {
+			if err := os.WriteFile(f, data, 0o600); err != nil {
+				return fmt.Errorf("writing %s: %w", f, err)
+			}
+		}
+		return nil
+	})
+	step(sc, `^Kleia loads the configuration file$`, func(ctx context.Context) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		_, w.err = w.store.Load(ctx)
+		return nil
+	})
+	step(sc, `^the configuration file loads without a problem, with no embedder chosen$`, func() error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if w.err != nil {
+			return fmt.Errorf("loading the file: %w", w.err)
+		}
+		if e := w.store.Current().Knowledge.Embedder; e.Chosen() {
+			return fmt.Errorf("embedder %+v", e)
+		}
+		return nil
+	})
+	step(sc, `^the saved semantic search configuration no longer holds "([^"]+)"$`, func(text string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path(w, "config.yaml"))
+		if err != nil {
+			return fmt.Errorf("reading the file: %w", err)
+		}
+		if strings.Contains(string(data), text) {
+			return fmt.Errorf("the file still holds %q:\n%s", text, data)
+		}
+		return nil
+	})
+	step(sc, `^the configuration file chooses no embedder$`, func(ctx context.Context) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -198,7 +256,7 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		if !s.Knowledge.Embedder.Local() {
+		if s.Knowledge.Embedder.Chosen() {
 			return fmt.Errorf("embedder %+v", s.Knowledge.Embedder)
 		}
 		return nil

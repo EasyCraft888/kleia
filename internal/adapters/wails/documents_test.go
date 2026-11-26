@@ -25,7 +25,7 @@ func newDocumentsService(t *testing.T) (*wails.DocumentsService, *yamlconfig.Sto
 		Store: store,
 		Modules: func() []wails.DocumentModule {
 			return []wails.DocumentModule{
-				{ID: "embedded", State: wails.DocumentModuleReady},
+				{ID: "reader", State: wails.DocumentModuleReady},
 				{ID: "cloud", Remote: true, State: wails.DocumentModuleNeedsAccount},
 			}
 		},
@@ -54,14 +54,14 @@ func TestDocumentsViewListsEveryTypeAndModule(t *testing.T) {
 // saving a table, even one that lists a remote module, records none.
 func TestDocumentsConsentOnlyThroughConsent(t *testing.T) {
 	svc, store, applied := newDocumentsService(t)
-	if err := svc.SetRoutes(map[string][]string{"pdf": {"cloud", "embedded"}}); err != nil {
+	if err := svc.SetRoutes(map[string][]string{"pdf": {"cloud", "reader"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.SetRoutes(map[string][]string{"pdf": {"cloud", "embedded"}, "office": {"embedded"}}); err != nil {
+	if err := svc.SetRoutes(map[string][]string{"pdf": {"cloud", "reader"}, "office": {"reader"}}); err != nil {
 		t.Fatal(err)
 	}
 	d := store.Current().Documents
-	if !slices.Equal(d.Routes[ports.DocumentPDF], []string{"cloud", "embedded"}) || len(d.ConsentedAt) != 0 || *applied != 2 {
+	if !slices.Equal(d.Routes[ports.DocumentPDF], []string{"cloud", "reader"}) || len(d.ConsentedAt) != 0 || *applied != 2 {
 		t.Fatalf("documents %+v, applied %d: want the table saved and no consent", d, *applied)
 	}
 	if svc.View().Modules[1].Consented {
@@ -74,18 +74,18 @@ func TestDocumentsConsentOnlyThroughConsent(t *testing.T) {
 		asked++
 		return ports.ExtractedText{Text: "sent away"}, nil
 	}}
-	r, _, err := docrouter.FromSettings(d, cloud, docrouter.Module{ID: "embedded", Extract: cloud.Extract})
+	r, _, err := docrouter.FromSettings(d, cloud, docrouter.Module{ID: "reader", Extract: cloud.Extract})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := r.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != "embedded" || asked != 1 {
+	if got, err := r.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != "reader" || asked != 1 {
 		t.Errorf("Extract = %+v, %v: want the local module, the remote one skipped", got, err)
 	}
 	if err := svc.Consent("cloud"); err != nil {
 		t.Fatal(err)
 	}
 	want := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
-	if err := svc.Consent("embedded"); err != nil {
+	if err := svc.Consent("reader"); err != nil {
 		t.Fatal(err)
 	}
 	d = store.Current().Documents
@@ -109,12 +109,12 @@ func TestDocumentsConsentOnlyThroughConsent(t *testing.T) {
 func TestDocumentsViewLeavesOutAnUnknownModule(t *testing.T) {
 	svc, store, _ := newDocumentsService(t)
 	s := store.Current()
-	s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {"gone", "embedded"}}
+	s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {"gone", "reader"}}
 	if err := store.Save(s); err != nil {
 		t.Fatal(err)
 	}
-	if got := svc.View().Types[0]; got.Type != "pdf" || !slices.Equal(got.Modules, []string{"embedded"}) {
-		t.Errorf("pdf lists %+v, want the embedded reader alone", got)
+	if got := svc.View().Types[0]; got.Type != "pdf" || !slices.Equal(got.Modules, []string{"reader"}) {
+		t.Errorf("pdf lists %+v, want the reader alone", got)
 	}
 }
 
@@ -124,9 +124,9 @@ func TestDocumentsSetRoutesRefusesABadTable(t *testing.T) {
 		routes map[string][]string
 		code   errcode.Code
 	}{
-		"unknown type":   {map[string][]string{"scans": {"embedded"}}, errcode.SettingsInvalid},
+		"unknown type":   {map[string][]string{"scans": {"reader"}}, errcode.SettingsInvalid},
 		"unknown module": {map[string][]string{"pdf": {"gone"}}, errcode.SettingsUnknownModule},
-		"listed twice":   {map[string][]string{"pdf": {"embedded", "embedded"}}, errcode.SettingsInvalid},
+		"listed twice":   {map[string][]string{"pdf": {"reader", "reader"}}, errcode.SettingsInvalid},
 	} {
 		err := svc.SetRoutes(c.routes)
 		if coded, ok := errcode.As(err); !ok || coded.Code != c.code {

@@ -3,7 +3,6 @@ package remotetranscriber
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 
@@ -11,31 +10,46 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Select returns the transcriber of the user's choice (E38-3): the
-// provider of the settings it names, with o's keychain, HTTP client,
-// system ffmpeg and upload limit (settings.unknown_provider when the
-// settings declare none, settings.provider_unsupported when it cannot
-// transcribe), or local for an empty choice, until E38-16 removes it
-// (ADR 0057, the transition).
-func Select(c ports.CapabilityChoice, providers []ports.ProviderConfig, local ports.Transcriber, o Options) (ports.Transcriber, error) {
+// Select returns the transcriber of the transcription choice of s (E38-3):
+// the provider it names, with o's keychain, HTTP client, system ffmpeg and
+// upload limit (settings.unknown_provider when the settings declare none,
+// settings.provider_unsupported when it cannot transcribe), the Kleia
+// toolkit's endpoint for kleia_toolkit (ADR 0065), on the toolkit's model
+// when the choice names none; transcription.not_configured for an empty
+// choice (ADR 0057, E38-16).
+func Select(s ports.Settings, o Options) (ports.Transcriber, error) {
+	c := s.Transcription.CapabilityChoice
 	if !c.Chosen() {
-		if local == nil {
-			return nil, fmt.Errorf("remotetranscriber: no local runtime: %w", ports.ErrTranscriberUnavailable)
-		}
-		return local, nil
+		return nil, errcode.Wrap(errcode.TranscriptionNotConfigured,
+			fmt.Errorf("remotetranscriber: no provider chosen: %w", ports.ErrTranscriberUnavailable))
 	}
-	for _, p := range providers {
-		if p.ID == c.Provider {
-			o.Provider, o.Model = p, c.Model
-			t, err := New(o)
-			if err != nil {
-				return nil, err // a nil interface, never a nil *Transcriber in one
-			}
-			return t, nil
-		}
+	p, err := chosen(s)
+	if err != nil {
+		return nil, err
 	}
-	return nil, fmt.Errorf("remotetranscriber: provider %s: %w", c.Provider,
-		errcode.New(errcode.SettingsUnknownProvider, "id", c.Provider))
+	o.Provider, o.Model = p, c.Model
+	if p.ID == ports.KleiaToolkit && strings.TrimSpace(o.Model) == "" {
+		o.Model = ports.ToolkitTranscriptionModel
+	}
+	t, err := New(o)
+	if err != nil {
+		return nil, err // a nil interface, never a nil *Transcriber in one
+	}
+	return t, nil
+}
+
+// chosen is the provider the transcription choice of s names
+// (ports.ResolveProvider: the toolkit's endpoint for kleia_toolkit, else
+// the provider of the settings with that id; settings.unknown_provider when
+// there is none).
+func chosen(s ports.Settings) (ports.ProviderConfig, error) {
+	id := s.Transcription.Provider
+	p, ok := ports.ResolveProvider(s, id)
+	if !ok {
+		return ports.ProviderConfig{}, fmt.Errorf("remotetranscriber: provider %s: %w", id,
+			errcode.New(errcode.SettingsUnknownProvider, "id", id))
+	}
+	return p, nil
 }
 
 // Check tells whether the transcription choice of s can be built, without
@@ -44,18 +58,18 @@ func Select(c ports.CapabilityChoice, providers []ports.ProviderConfig, local po
 // {id, capability} when it cannot transcribe; settings.consent_required
 // {id} when the sound would leave the computer with no consent given for
 // the provider's address (a hand-written choice, a provider moved
-// elsewhere since the consent).
+// elsewhere since the consent). The Kleia toolkit is checked as the
+// provider its endpoint is: no consent on loopback or when trusted, else
+// one given for "<toolkit URL>/v1".
 func Check(s ports.Settings) error {
 	t := s.Transcription
 	if !t.Chosen() {
 		return nil
 	}
-	i := slices.IndexFunc(s.Providers, func(p ports.ProviderConfig) bool { return p.ID == t.Provider })
-	if i < 0 {
-		return fmt.Errorf("remotetranscriber: provider %s: %w", t.Provider,
-			errcode.New(errcode.SettingsUnknownProvider, "id", t.Provider))
+	p, err := chosen(s)
+	if err != nil {
+		return err
 	}
-	p := s.Providers[i]
 	if p.Kind != "openai" || strings.TrimSpace(p.BaseURL) == "" {
 		return unsupported(p.ID, fmt.Errorf("remotetranscriber: provider of kind %q at %q: %w",
 			p.Kind, p.BaseURL, ports.ErrTranscriberUnavailable))
@@ -72,8 +86,7 @@ func Check(s ports.Settings) error {
 // switches it at once, with no restart. A transcription in flight finishes
 // on the transcriber it started on.
 type Following struct {
-	local ports.Transcriber
-	base  Options
+	base Options
 
 	// applying covers a whole Apply: two saves applied at once are built
 	// one after the other, the last one read winning.
@@ -84,11 +97,11 @@ type Following struct {
 
 var _ ports.Transcriber = (*Following)(nil)
 
-// NewFollowing returns the transcriber over this computer's runtime and the
-// options every provider gets (keychain, HTTP client, system ffmpeg); it
-// transcribes nothing until Apply.
-func NewFollowing(local ports.Transcriber, base Options) *Following {
-	return &Following{local: local, base: base, current: refused{fmt.Errorf("remotetranscriber: no settings applied: %w", ports.ErrTranscriberUnavailable)}}
+// NewFollowing returns the transcriber over the options every provider
+// gets (keychain, HTTP client, system ffmpeg); it transcribes nothing until
+// Apply.
+func NewFollowing(base Options) *Following {
+	return &Following{base: base, current: refused{fmt.Errorf("remotetranscriber: no settings applied: %w", ports.ErrTranscriberUnavailable)}}
 }
 
 // Apply builds the transcriber of s's choice, with the upload limit of the
@@ -123,7 +136,7 @@ func (f *Following) build(s ports.Settings) (ports.Transcriber, error) {
 	}
 	o := f.base
 	o.MaxUploadBytes = int64(s.Transcription.UploadLimitMiB()) << 20
-	return Select(s.Transcription.CapabilityChoice, s.Providers, f.local, o)
+	return Select(s, o)
 }
 
 // Transcribe transcribes on the current choice.

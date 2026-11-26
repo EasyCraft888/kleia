@@ -4,7 +4,7 @@ Feature: PDF documents
   A model that reads PDFs natively receives the document itself: a
   document block for Anthropic, a file part for an OpenAI-compatible
   provider whose model declares it. Any other model reads its text,
-  extracted locally (ports.TextExtractor; anydoc under wazero), page by
+  extracted by a document analysis module (ports.TextExtractor), page by
   page after a marker naming the page, through the pipeline of text files:
   between delimiters naming the file, under the text budget, the user
   choosing over it. The page count is read when the PDF is attached, and

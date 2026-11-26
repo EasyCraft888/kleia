@@ -174,11 +174,6 @@ const (
 	// PluginInvalidSignature: the detached signature does not verify the
 	// archive (ADR 0035). The archive is not re-signed.
 	PluginInvalidSignature Code = "plugin.invalid_signature"
-	// KnowledgeRuntimeMissing: this build has no local embedding engine.
-	KnowledgeRuntimeMissing Code = "knowledge.runtime_missing"
-	// KnowledgeModelDownloadFailed: the embedding model could not be
-	// downloaded, or did not match its checksum.
-	KnowledgeModelDownloadFailed Code = "knowledge.model_download_failed"
 	// KnowledgeEmbedderUnavailable: the embedder cannot answer.
 	KnowledgeEmbedderUnavailable Code = "knowledge.embedder_unavailable"
 	// KnowledgeEmbedderUnauthorized: the embedding provider refused the key.
@@ -222,6 +217,10 @@ const (
 	// KnowledgeEmbedderNoVector: the tested model answered without a vector:
 	// it is not an embedding model.
 	KnowledgeEmbedderNoVector Code = "knowledge.embedder_no_vector"
+	// KnowledgeEmbedderConsentRequired: the indexed content would leave the
+	// computer for the Kleia toolkit {id} with no consent given (a choice
+	// written by hand, or a toolkit moved since, E38-21).
+	KnowledgeEmbedderConsentRequired Code = "knowledge.embedder_consent_required"
 	// KnowledgeStoreUnreachable: the remote knowledge store (Qdrant) does
 	// not answer, or answers something unreadable (E38-11).
 	KnowledgeStoreUnreachable Code = "knowledge.store_unreachable"
@@ -421,18 +420,17 @@ const (
 	// AttachmentTooLong: {name} lasts longer than the limit of {limit}
 	// minutes of the settings (attachments.max_audio_minutes).
 	AttachmentTooLong Code = "attachment.too_long"
-	// TranscriptionUnavailable: the local transcription runtime cannot run
-	// on this machine (not published for it, a failed download, a process
-	// that does not start).
+	// TranscriptionUnavailable: the chosen transcriber cannot run (no
+	// choice applied yet, a provider that fails with no code of its own).
 	TranscriptionUnavailable Code = "transcription.unavailable"
-	// TranscriptionLanguageUnsupported: the speech model does not know the
+	// TranscriptionNotConfigured: no provider is chosen for transcription
+	// (ADR 0057): the attachments and the dictation point to Settings ›
+	// Transcription (E38-16).
+	TranscriptionNotConfigured Code = "transcription.not_configured"
+	// TranscriptionLanguageUnsupported: the provider does not know the
 	// language {language} of the settings; without {language}, the one it
 	// detected.
 	TranscriptionLanguageUnsupported Code = "transcription.language_unsupported"
-	// TranscriptionModelMissing: the speech model {modelSize} is not on the
-	// machine; downloading it takes {size} bytes from {source}, only once
-	// the user asks for it.
-	TranscriptionModelMissing Code = "transcription.model_missing"
 	// TranscriptionFileTooLarge: the recording is larger than the upload
 	// limit of {limit} MiB of the transcription provider, and no system
 	// ffmpeg can cut it; with {source} "provider", the provider refused a
@@ -551,6 +549,9 @@ const (
 	// DocumentAnalysisNotConfigured: no module of the routing table reads
 	// documents of the type {type} (pdf, image, office, other) (E38-4).
 	DocumentAnalysisNotConfigured Code = "document_analysis.not_configured"
+	// EmbeddingNotConfigured: no embedder is chosen for the semantic search
+	// (E38-17, ADR 0057); the user chooses one in Settings › Semantic search.
+	EmbeddingNotConfigured Code = "embedding.not_configured"
 	// DocumentAnalysisTooLarge: the document is over the {limit} {unit}
 	// (mib or pages) a document module takes.
 	DocumentAnalysisTooLarge Code = "document_analysis.too_large"
@@ -589,18 +590,18 @@ func Catalogue() []Code {
 		AttachmentEncrypted, AttachmentNoTextLayer, AttachmentDocumentUnreadable, AttachmentTooManyPages,
 		AttachmentPDFAsText, AttachmentDocumentsOmitted, AttachmentLegacyOffice, AttachmentOfficeUnreadable,
 		AttachmentOfficeOmitted, AttachmentTranscriptMissing, AttachmentAudioUnreadable, AttachmentTooLong,
-		TranscriptionUnavailable, TranscriptionLanguageUnsupported, TranscriptionModelMissing,
+		TranscriptionUnavailable, TranscriptionNotConfigured, TranscriptionLanguageUnsupported,
 		TranscriptionFileTooLarge, TranscriptionFormatUnsupported,
 		DictationUnreadable, DictationTooLong,
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
 		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
 		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing,
-		KnowledgeRuntimeMissing, KnowledgeModelDownloadFailed, KnowledgeEmbedderUnavailable,
+		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,
 		KnowledgeScopeNotFound, KnowledgeUnknownKind, KnowledgeInvalidSourceRef, KnowledgeInvalidRule,
 		KnowledgeInvalidRuleValue,
-		KnowledgeEmbedderDimensionsMismatch, KnowledgeEmbedderNoVector,
+		KnowledgeEmbedderDimensionsMismatch, KnowledgeEmbedderNoVector, KnowledgeEmbedderConsentRequired,
 		KnowledgeStoreUnreachable, KnowledgeStoreUnauthorized, KnowledgeStoreRejected, KnowledgeStoreForeignCollection,
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
@@ -608,7 +609,7 @@ func Catalogue() []Code {
 		CLIBinaryMissing, CLIProcessFailed, CLIUnknownCommand, CLIForbiddenCommand,
 		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
 		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused,
-		BashSandboxUnavailable, DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge,
+		BashSandboxUnavailable, DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 	}
@@ -618,9 +619,10 @@ func Catalogue() []Code {
 
 // PassesThroughTranscription tells a code a remote transcriber gives its
 // failures that the callers of ports.Transcriber keep as it is: a settings
-// code of its provider, or the limit or format the provider refused.
+// code of its provider, no provider chosen, or the limit or format the
+// provider refused.
 func PassesThroughTranscription(code Code) bool {
-	return strings.HasPrefix(string(code), "settings.") ||
+	return strings.HasPrefix(string(code), "settings.") || code == TranscriptionNotConfigured ||
 		code == TranscriptionFileTooLarge || code == TranscriptionFormatUnsupported
 }
 

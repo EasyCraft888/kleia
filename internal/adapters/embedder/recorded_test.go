@@ -10,21 +10,27 @@ import (
 	"testing"
 
 	"github.com/easycraft/kleia/internal/adapters/embedder"
-	"github.com/easycraft/kleia/internal/adapters/embedmodel"
-	"github.com/easycraft/kleia/internal/adapters/llamaserver"
 	"github.com/easycraft/kleia/internal/modules/providers/cassette"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Real responses of the embedded llama-server (b12620, Granite Q8_0),
-// recorded in testdata/recorded; the provider endpoint speaks the same
-// protocol. No request is billed:
+// Real responses of llama-server (b12620, Granite Q8_0), the server of
+// the Kleia toolkit's embeddings (ADR 0065), recorded in testdata/recorded;
+// every provider endpoint speaks the same protocol. No request is billed:
+// record against a llama-server you run yourself (the toolkit's embeddings
+// service, or llama-server --embeddings --api-key <key>):
 //
-//	task llama:fetch
-//	KLEIA_RECORD=1 KLEIA_TEST_MODEL=/path/to/granite.gguf go test ./internal/adapters/embedder -run Recorded
+//	KLEIA_RECORD=1 KLEIA_TEST_EMBEDDINGS_URL=http://127.0.0.1:8080/v1 KLEIA_TEST_EMBEDDINGS_KEY=<key> \
+//	  go test ./internal/adapters/embedder -run Recorded
 //
 // Without KLEIA_RECORD the cassettes are replayed with no network and no
 // server.
+
+// The model of the cassettes: the GGUF the toolkit serves.
+const (
+	recordedModel      = "granite-embedding-311m-multilingual-r2-q8_0"
+	recordedDimensions = 768
+)
 
 var recordedTexts = []string{
 	"Le comité se réunit lundi pour le budget",
@@ -37,29 +43,13 @@ var recordedTexts = []string{
 func recordedTarget(t *testing.T, name, key string) (embedder.Target, *embedder.Client) {
 	t.Helper()
 	path := filepath.Join("testdata", "recorded", name+".cassette")
-	target := embedder.Target{BaseURL: "http://replay.invalid/v1", Model: embedmodel.Granite.ID, Dimensions: embedmodel.Granite.Dimensions}
+	target := embedder.Target{BaseURL: "http://replay.invalid/v1", Model: recordedModel, Dimensions: recordedDimensions}
 	if cassette.Recording() {
-		model := os.Getenv("KLEIA_TEST_MODEL")
-		if model == "" {
-			t.Skip("KLEIA_TEST_MODEL names no model: recording impossible")
+		url := os.Getenv("KLEIA_TEST_EMBEDDINGS_URL")
+		if url == "" {
+			t.Skip("KLEIA_TEST_EMBEDDINGS_URL names no server: recording impossible")
 		}
-		exe, err := llamaserver.Install(llamaserver.Payload(), t.TempDir())
-		if err != nil {
-			t.Skipf("no embedded runtime (task llama:fetch): %v", err)
-		}
-		self, _ := os.Executable()
-		s := llamaserver.New(llamaserver.Options{
-			Executable: func() (string, error) { return exe, nil }, Supervisor: self,
-			Args: []string{"--model", model, "--ctx-size", "8192", "--batch-size", "2048", "--ubatch-size", "2048"},
-		})
-		t.Cleanup(func() { _ = s.Close() })
-		ep, release, err := s.Acquire(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(release)
-		target.BaseURL = ep.BaseURL + "/v1"
-		target.APIKey = ep.APIKey
+		target.BaseURL, target.APIKey = url, os.Getenv("KLEIA_TEST_EMBEDDINGS_KEY")
 		if key != "" {
 			target.APIKey = key
 		}

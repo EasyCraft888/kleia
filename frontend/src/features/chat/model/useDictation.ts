@@ -1,18 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toAppError, type AppError } from '@/shared/errors'
 import { attachmentLimits } from '../api/chat'
-import { transcribeDictation, type PendingTranscription } from '../api/dictation'
+import { dictationReady, transcribeDictation, type PendingTranscription } from '../api/dictation'
 import { startRecording, type Recording } from '../api/recorder'
-import { onSpeechModel, speechModelMissing } from '../api/transcription'
 import { autoStopSeconds, limitMinutes, microphoneProblem, recordingLimitSeconds, type MicrophoneProblem } from './dictation'
 
 /** Where a dictation is. */
 export type DictationState =
   | { step: 'idle' }
-  /** The speech model is being checked, then the microphone opened. */
+  /** The transcription is checked, then the microphone opened. */
   | { step: 'starting' }
-  /** No speech model: its download is offered, of `size` bytes. */
-  | { step: 'modelMissing'; size: number }
   | { step: 'recording'; elapsed: number }
   | { step: 'transcribing' }
 
@@ -26,7 +23,7 @@ export type DictationMessage =
 export interface Dictation {
   state: DictationState
   message: DictationMessage | undefined
-  /** Checks the speech model, then records. */
+  /** Checks a transcription provider is chosen, then records. */
   start: () => void
   /** Stops the recording and transcribes it; the text goes to `onText`. */
   stop: () => void
@@ -50,10 +47,11 @@ function isEscapeTaken(): boolean {
 }
 
 /**
- * The dictation of the composer (E17-14): idle → starting (the speech model
- * checked, the microphone opened) → recording, with its elapsed time →
- * transcribing → idle. Without the speech model it offers its download and
- * records nothing; once downloaded, the user starts again. The recording
+ * The dictation of the composer (E17-14): idle → starting (the
+ * transcription checked, the microphone opened) → recording, with its
+ * elapsed time → transcribing → idle. With no transcription provider
+ * chosen it records nothing and tells transcription.not_configured, which
+ * points to Settings › Transcription (E38-16). The recording
  * stops by itself at the duration limit of audio, or the per-file size limit
  * at the recorder's bit rate, and is transcribed with a notice. Esc, while
  * it records or transcribes, cancels it before anything else hears the key,
@@ -185,15 +183,11 @@ export function useDictation({ scope, onText }: DictationOptions): Dictation {
     const at = ++run.current
     setMessage(undefined)
     setState({ step: 'starting' })
-    // Read while the speech model is checked.
+    // Read while the transcription is checked.
     const limits = attachmentLimits().catch(() => undefined)
-    speechModelMissing().then(
-      (missing) => {
+    dictationReady().then(
+      () => {
         if (at !== run.current) {
-          return
-        }
-        if (missing !== undefined) {
-          setState({ step: 'modelMissing', size: missing.size })
           return
         }
         void record(at, limits)
@@ -210,17 +204,6 @@ export function useDictation({ scope, onText }: DictationOptions): Dictation {
   const stop = useCallback(() => {
     finish()
   }, [finish])
-
-  // Once the speech model is in place, the user chooses Dictate again.
-  useEffect(
-    () =>
-      onSpeechModel((progress) => {
-        if (progress.state === 'done') {
-          setState((s) => (s.step === 'modelMissing' ? { step: 'idle' } : s))
-        }
-      }),
-    [],
-  )
 
   // Esc belongs to the dictation first, then to the agent (ChatView checks defaultPrevented).
   const active = state.step === 'starting' || state.step === 'recording' || state.step === 'transcribing'

@@ -188,7 +188,7 @@ func initBoundErrorsGiven(sc *godog.ScenarioContext, world func() *boundWorld) {
 			Settings: func() ports.Settings { return ports.Settings{} },
 		}))
 	})
-	step(sc, `^local transcription is not available to the bindings$`, func() {
+	step(sc, `^no transcriber is available to the bindings$`, func() {
 		world().services.Dictation = wails.NewDictationService(nil, nil)
 	})
 	step(sc, `^the notes folder cannot be read by the bindings$`, func() error {

@@ -51,7 +51,8 @@ type TranscriptionProviderView struct {
 	Remote bool   `json:"remote"`
 }
 
-// TranscriptionView is the section. An empty provider is this computer.
+// TranscriptionView is the section. An empty provider is no choice:
+// transcription is not configured (E38-16).
 type TranscriptionView struct {
 	Provider  string                      `json:"provider"`
 	Model     string                      `json:"model"`
@@ -66,10 +67,13 @@ type TranscriptionView struct {
 	// settings.provider_unsupported, settings.consent_required); "" when
 	// the choice builds.
 	Unavailable string `json:"unavailable"`
+	// Toolkit is the Kleia toolkit, offered next to the providers (ADR
+	// 0065); remote when the sound would leave the computer.
+	Toolkit *TranscriptionProviderView `json:"toolkit"`
 }
 
 // TranscriptionChoiceView is the choice the section saves; an empty
-// provider is this computer.
+// provider is no choice.
 type TranscriptionChoiceView struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
@@ -82,6 +86,7 @@ func (s *TranscriptionService) View(context.Context) (TranscriptionView, error) 
 	v := TranscriptionView{
 		Provider: t.Provider, Model: t.Model, Language: t.Language,
 		Providers: []TranscriptionProviderView{}, MaxUploadMiB: t.UploadLimitMiB(),
+		Toolkit: &TranscriptionProviderView{ID: ports.KleiaToolkit, Remote: settings.Toolkit.LeavesMachine()},
 	}
 	if s.deps.Locator != nil {
 		path, err := s.deps.Locator.Locate("ffmpeg")
@@ -98,12 +103,15 @@ func (s *TranscriptionService) View(context.Context) (TranscriptionView, error) 
 	return v, nil
 }
 
-// SetProvider chooses the transcription provider: no provider is this
-// computer; a provider needs an OpenAI-compatible provider of the settings
-// and a model. Choosing one the sound leaves the computer for stores the
+// SetProvider chooses the transcription provider: no provider leaves
+// transcription not configured; a provider needs an OpenAI-compatible
+// provider of the settings and a model, the Kleia toolkit
+// (ports.KleiaToolkit, ADR 0065) no model: an empty one is the toolkit's.
+// Choosing one the sound leaves the computer for stores the
 // user's consent, dated, with the address it is given for; it is kept
-// while the same provider and model are saved again at the same address. A change of provider writes one line to the application
-// log. Nothing is sent to the provider.
+// while the same provider and model are saved again at the same address.
+// A change of provider writes one line to the application log, "none"
+// naming no choice. Nothing is sent to the provider.
 func (s *TranscriptionService) SetProvider(c TranscriptionChoiceView) error {
 	settings := s.deps.Store.Current()
 	previous := settings.Transcription
@@ -115,7 +123,7 @@ func (s *TranscriptionService) SetProvider(c TranscriptionChoiceView) error {
 			return err
 		}
 		model := strings.TrimSpace(c.Model)
-		if model == "" {
+		if model == "" && c.Provider != ports.KleiaToolkit {
 			return fail(errcode.New(errcode.SettingsInvalid).WithFields(
 				[]errcode.FieldError{{InstancePath: "/model", Keyword: "required"}}))
 		}
@@ -134,9 +142,19 @@ func (s *TranscriptionService) SetProvider(c TranscriptionChoiceView) error {
 	}
 	if previous.Provider != next.Provider {
 		slog.Info("provider choice changed", "capability", string(ports.CapabilityTranscription),
-			"from", choiceID(previous.CapabilityChoice), "to", choiceID(next.CapabilityChoice))
+			"from", transcriptionChoiceID(previous.CapabilityChoice), "to", transcriptionChoiceID(next.CapabilityChoice))
 	}
 	return nil
+}
+
+// transcriptionChoiceID names a transcription choice in the application
+// log: its provider, "none" for no choice (there is no local runtime any
+// more, E38-16).
+func transcriptionChoiceID(c ports.CapabilityChoice) string {
+	if !c.Chosen() {
+		return "none"
+	}
+	return c.Provider
 }
 
 var isoLanguage = regexp.MustCompile(`^[a-z]{2}$`)

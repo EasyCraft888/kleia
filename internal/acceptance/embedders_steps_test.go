@@ -1,46 +1,32 @@
 package acceptance_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 
 	"github.com/cucumber/godog"
 
 	"github.com/easycraft/kleia/internal/adapters/embedder"
-	"github.com/easycraft/kleia/internal/adapters/embedmodel"
-	"github.com/easycraft/kleia/internal/adapters/embedmodel/embedmodeltest"
-	"github.com/easycraft/kleia/internal/adapters/llamaserver"
-	"github.com/easycraft/kleia/internal/adapters/llamaserver/llamaservertest"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/modules/providers/cassette"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Embedder steps (E16-5): the real embedder package, its local embedder on
-// the fake llama-server and a local model server, its provider embedder on
-// a local OpenAI-compatible server; failures go through the Wails
-// classification, as the interface receives them.
+// Embedder steps (E16-5, E38-17): the real embedder package, its provider
+// embedder on a local OpenAI-compatible server; failures go through the
+// Wails classification, as the interface receives them.
 
 type embeddersWorld struct {
-	dir       string
-	models    *embedmodeltest.Server
-	spec      embedmodel.Spec
-	runtime   func() (string, error)
 	providers []ports.ProviderConfig
 	keychain  map[ports.SecretRef]string
 	choice    ports.KnowledgeEmbedder
 	provider  *providerServer
-	local     *embedder.Local
 	used      ports.Embedder
 	vectors   [][]float32
 	err       error
@@ -53,10 +39,14 @@ type providerServer struct {
 	mu       sync.Mutex
 	status   int
 	requests []providerRequest
+	// vectors, when set, answers the texts (the E38-14 fake toolkit);
+	// nil answers vectors of 4 values.
+	vectors func(texts []string) [][]float32
 }
 
 type providerRequest struct {
-	auth, model string
+	auth, model, path string
+	texts             []string
 }
 
 func newProviderServer() *providerServer {
@@ -68,8 +58,8 @@ func newProviderServer() *providerServer {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		s.mu.Lock()
-		s.requests = append(s.requests, providerRequest{auth: r.Header.Get("Authorization"), model: req.Model})
-		status := s.status
+		s.requests = append(s.requests, providerRequest{auth: r.Header.Get("Authorization"), model: req.Model, path: r.URL.Path, texts: req.Input})
+		status, vectors := s.status, s.vectors
 		s.mu.Unlock()
 		if status != 0 {
 			http.Error(w, `{"error":{"message":"refused"}}`, status)
@@ -78,6 +68,11 @@ func newProviderServer() *providerServer {
 		data := []map[string]any{}
 		for i := range req.Input {
 			data = append(data, map[string]any{"index": i, "embedding": []float32{1, float32(i), 0, 0}})
+		}
+		if vectors != nil {
+			for i, v := range vectors(req.Input) {
+				data[i]["embedding"] = v
+			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
 	}))
@@ -93,25 +88,14 @@ func (w *embeddersWorld) Get(_ context.Context, ref ports.SecretRef) (string, er
 	return "", ports.ErrSecretNotFound
 }
 
-func (w *embeddersWorld) side(name string) string { return filepath.Join(w.dir, name) }
-
 func initEmbedders(sc *godog.ScenarioContext) {
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		ebw = nil
 		return ctx, nil
 	})
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
-		if ebw != nil {
-			if ebw.local != nil {
-				_ = ebw.local.Close()
-			}
-			if ebw.provider != nil {
-				ebw.provider.Close()
-			}
-			if ebw.models != nil {
-				ebw.models.Close()
-			}
-			_ = os.RemoveAll(ebw.dir)
+		if ebw != nil && ebw.provider != nil {
+			ebw.provider.Close()
 		}
 		return ctx, nil
 	})
@@ -119,19 +103,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		if ebw != nil {
 			return ebw, nil
 		}
-		dir, err := os.MkdirTemp("", "kleia-embedders-")
-		if err != nil {
-			return nil, fmt.Errorf("temporary folder: %w", err)
-		}
-		exe, err := llamaservertest.Build()
-		if err != nil {
-			return nil, err
-		}
-		models := embedmodeltest.New(bytes.Repeat([]byte("GGUF"), 2000))
-		ebw = &embeddersWorld{
-			dir: dir, models: models, spec: models.Spec(), keychain: map[ports.SecretRef]string{},
-			runtime: func() (string, error) { return exe, nil },
-		}
+		ebw = &embeddersWorld{keychain: map[ports.SecretRef]string{}}
 		return ebw, nil
 	}
 
@@ -141,22 +113,6 @@ func initEmbedders(sc *godog.ScenarioContext) {
 			return err
 		}
 		w.choice = ports.KnowledgeEmbedder{}
-		return nil
-	})
-	step(sc, `^the local model expects "([^"]*)" before a query and "([^"]*)" before a document$`, func(q, d string) error {
-		w, err := world()
-		if err != nil {
-			return err
-		}
-		w.spec.QueryPrefix, w.spec.DocumentPrefix = q, d
-		return nil
-	})
-	step(sc, `^the build embeds no llama-server runtime for the local embedder$`, func() error {
-		w, err := world()
-		if err != nil {
-			return err
-		}
-		w.runtime = func() (string, error) { return llamaserver.Install(emptyFS{}, w.side("runtime")) }
 		return nil
 	})
 	step(sc, `^the provider "([^"]+)" of the settings, whose key "([^"]+)" is in the keychain$`, func(id, key string) error {
@@ -187,28 +143,19 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	embed := func(ctx context.Context, purpose ports.EmbedPurpose, texts ...string) error {
+	embed := func(ctx context.Context, texts ...string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
-		if w.local == nil {
-			w.local = embedder.NewLocal(embedder.LocalOptions{
-				Model: w.spec, Models: embedmodel.New(w.side("models"), nil), Runtime: w.runtime,
-				Env: []string{"FAKE_ARGS_FILE=" + w.side("args"), "FAKE_INPUTS_FILE=" + w.side("inputs")},
-			})
-		}
-		w.used, w.err = embedder.Select(w.choice, w.providers, w.local, w, nil)
+		w.used, w.err = embedder.Select(ports.Settings{Providers: w.providers, Knowledge: ports.KnowledgeSettings{Embedder: w.choice}}, w, nil)
 		if w.used != nil {
-			w.vectors, w.err = w.used.Embed(ctx, purpose, texts)
+			w.vectors, w.err = w.used.Embed(ctx, ports.EmbedDocument, texts)
 		}
 		return nil
 	}
 	step(sc, `^Kleia embeds the documents "([^"]+)" and "([^"]+)"$`, func(ctx context.Context, a, b string) error {
-		return embed(ctx, ports.EmbedDocument, a, b)
-	})
-	step(sc, `^Kleia embeds the query "([^"]+)"$`, func(ctx context.Context, q string) error {
-		return embed(ctx, ports.EmbedQuery, q)
+		return embed(ctx, a, b)
 	})
 	step(sc, `^the recorded llama-server response to three sentences is replayed$`, func(ctx context.Context) error {
 		w, err := world()
@@ -223,43 +170,6 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	step(sc, `^the embedder used is the local one, with the model "([^"]+)" of (\d+) dimensions$`, func(id string, dims int) error {
-		w, err := world()
-		if err != nil {
-			return err
-		}
-		if w.used != ports.Embedder(w.local) {
-			return fmt.Errorf("embedder %T, want the local one", w.used)
-		}
-		if m := w.used.Model(); m != (ports.EmbeddingModel{ID: id, Dimensions: dims}) {
-			return fmt.Errorf("model %+v", m)
-		}
-		return nil
-	})
-	step(sc, `^the model was downloaded into the models folder$`, func() error {
-		w, err := world()
-		if err != nil {
-			return err
-		}
-		if _, err := os.Stat(filepath.Join(w.side("models"), w.spec.File)); err != nil {
-			return fmt.Errorf("model: %w", err)
-		}
-		return nil
-	})
-	step(sc, `^the local server runs with that model$`, func() error {
-		w, err := world()
-		if err != nil {
-			return err
-		}
-		args, err := os.ReadFile(w.side("args"))
-		if err != nil {
-			return fmt.Errorf("arguments: %w", err)
-		}
-		if !strings.Contains(string(args), "--model\n"+filepath.Join(w.side("models"), w.spec.File)) || !w.local.Running() {
-			return fmt.Errorf("server arguments:\n%s", args)
-		}
-		return nil
-	})
 	step(sc, `^(\d+) vectors of (\d+) values come back$`, func(n, dims int) error {
 		w, err := world()
 		if err != nil {
@@ -270,24 +180,6 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		}
 		if len(w.vectors) != n || len(w.vectors[0]) != dims {
 			return fmt.Errorf("%d vectors of %d values", len(w.vectors), len(w.vectors[0]))
-		}
-		return nil
-	})
-	step(sc, `^the local server received the texts:$`, func(table *godog.Table) error {
-		w, err := world()
-		if err != nil {
-			return err
-		}
-		data, err := os.ReadFile(w.side("inputs"))
-		if err != nil {
-			return fmt.Errorf("inputs: %w", err)
-		}
-		var want []string
-		for _, row := range table.Rows {
-			want = append(want, row.Cells[0].Value)
-		}
-		if got := strings.TrimRight(string(data), "\n"); got != strings.Join(want, "\n") {
-			return fmt.Errorf("texts:\n%s", got)
 		}
 		return nil
 	})
@@ -403,8 +295,3 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		return nil
 	})
 }
-
-// emptyFS is a build payload without any runtime.
-type emptyFS struct{}
-
-func (emptyFS) Open(string) (fs.File, error) { return nil, fs.ErrNotExist }

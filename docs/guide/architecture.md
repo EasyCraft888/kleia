@@ -25,7 +25,7 @@ flowchart LR
   end
 
   subgraph impl["Implementations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docextract · docvision · execrun"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · docvision · execrun"]
     modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (gh, pandoc…)<br/>subagent · providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
@@ -212,12 +212,11 @@ asks a consent once, stored with the choice; a failing provider returns
 its error, never a silent fallback; incognito keeps the chosen providers
 but never writes to a remote store. Documents go through a routing table,
 an ordered list of modules per type (`pdf`, `image`, `office`, `other`);
-the embedded anydoc reader is the module `embedded` of the default table
-until it is removed, after which the table is empty until the wizard or
-the settings fill it. Today the embedder can already be remote, and the
-runtimes are still in the code: E38-16 removes the local whisper.cpp
-runtime, E38-17 the embedded llama-server and E38-18 anydoc, each after
-its replacement.
+the default table is empty (Kleia embeds no reader since E38-18, which
+removed anydoc) until the wizard or the settings fill it. Transcription has
+no embedded runtime any more (E38-16): with no provider chosen it is
+`transcription.not_configured`. E38-17 removed the embedded llama-server:
+the embedder is always a chosen provider.
 
 ## Files module
 
@@ -762,18 +761,21 @@ keep such a PDF at registration for a model that reads PDFs natively (and
 refuse it when sending to one that does not), refuse an Office document at
 once, and show an earlier one in the history as its placeholder.
 `cmd/assistant` builds it with `docrouter.FromSettings` over the modules
-it registers (today `docrouter.Embedded`, the embedded extractor below, as
-the module `embedded`, until E38-18 removes it), from the user's table
+it registers (vision, Mistral OCR, docling and the Kleia toolkit below;
+Kleia embeds no reader since E38-18), from the user's table
 (`ports.Settings.Documents`, E38-9), at start and again on every change of
 the settings. An id of the table that is no registered module is dropped
 from its type, which then follows the usual rule (next module, or
-`document_analysis.not_configured`), and one warning names the dropped ids;
+`document_analysis.not_configured`), and one warning names the dropped ids
+(a file still naming `embedded`, the reader E38-18 removed, loads so);
 the section shows the same effective table. A remote module (`docrouter.Module.Remote`) the user never
 consented to (no date in `documents.consented`) stays in its routes but
 answers `ports.ErrModuleNotConfigured`, so the next module is tried: the
 remote modules do not check the consent themselves, `FromSettings` is the
 gate. The zero `ports.DocumentAnalysisSettings` is the default
-table (`ports.DefaultDocumentRoutes`): `pdf` and `office` to `embedded`.
+table (`ports.DefaultDocumentRoutes`): empty, no module for any type, so
+nothing is read until the user picks a module (the Kleia toolkit by
+default).
 `wails.DocumentsService` is the Documents section of the settings: it lists
 the table and the module registry (id, remote, state), saves a table after
 checking its types and module ids (`SetRoutes`, which never records a
@@ -783,8 +785,8 @@ only, on a change. `Consent` records the dated consent to a remote module
 user confirms the "Documents leave this computer" dialog, on adding the
 module or from the "Give consent" of a module listed without one. A module is a `docrouter.Module`, a struct of
 function fields (`ID`, `Supports`, `Extract`).
-`docrouter.Default` takes extra modules, registered with no route until the
-table names them: Mistral OCR, `internal/adapters/mistralocr` (E38-7), the
+The modules are registered with no route until the table names them:
+Mistral OCR, `internal/adapters/mistralocr` (E38-7), the
 module `mistral_ocr` for PDFs and images, posts the document whole as a data
 URL to `<BaseURL>/ocr` of the OpenAI-compatible provider of its
 `mistralocr.Config` (model `mistral-ocr-latest` by default) and returns
@@ -813,11 +815,25 @@ Markdown `ports.ErrDocumentNoText`, anything else (a dial failure, the
 `Timeout` of 300 s, a 5xx, an answer that is not JSON)
 `settings.provider_unreachable`, all with the id `docling`; no retry,
 redirects refused, one warning per failed call without the document, its
-text or the key, none on a cancel. `cmd/assistant` registers it through
-`docrouter.Default(x, extra...)` with no route until the settings give it an
-endpoint (E38-9). Whether a document sent to an endpoint leaves the machine
+text or the key, none on a cancel. `cmd/assistant` registers it with no
+route until the settings give it an endpoint (E38-9). Whether a document sent to an endpoint leaves the machine
 (ADR 0057's consent) is `ports.LeavesMachine(url, trusted)`: false for a
 loopback host (`localhost`, `127.0.0.0/8`, `::1`) or a trusted endpoint.
+
+The module `kleia_toolkit` (E38-5, [ADR 0065](../adr/0065-self-hosted-toolkit.md))
+is the same docling module registered a second time:
+`docling.Toolkit(ports.ToolkitSettings, Options)` sets `Options.ID` (the id
+of the module and of its failures, `docling` when empty) to
+`ports.KleiaToolkit`, posts to `<toolkit BaseURL()>/v1/convert/file` with no
+key, and is `Remote` exactly when `ToolkitSettings.LeavesMachine()` (off
+loopback and not trusted). Its endpoint is fixed at build:
+`cmd/assistant` builds the module again from `Settings.Toolkit` on every
+change of the settings, with the router, and swaps the router and the
+module registry together (the toolkit always `ready`), so the address a
+document is posted to is always the one its remote flag, the router's
+consent gate and the Documents section were judged on. A remote toolkit
+uses the per-module consent of `documents.consented`; an unreachable one is
+`settings.provider_unreachable {id: kleia_toolkit}`, never another module.
 
 The vision module is `internal/adapters/docvision` (E38-6, ADR 0057),
 `docvision.Module(Options{Config, Settings, LLM, Classify, Ledger, Price,
@@ -846,27 +862,7 @@ Every failure but not configured or a cancellation is one `slog.Warn` line
 (capability, module, provider, code), never the content or a key. A call the
 model answers (cut or not) is one `UsageRecord` (tokens, cost from the price
 grid, local or not), outside any conversation. `cmd/assistant` registers it
-through `docrouter.Default(x, extra...)` with no route and no model until
-the settings (E38-9) choose them.
-
-The embedded extractor is `internal/adapters/docextract` (ADR 0030): anydoc compiled
-to WASI (`tools/anydoc-wasm`, rebuilt by `task anydoc:build`), embedded
-gzip-compressed with its SHA-256 (`anydoc.wasm.gz`, `anydoc.wasm.sha256`;
-`docextract.Module` checks it), run by wazero's compiler. `docextract.New(
-Options{CacheDir, MemoryBytes, Concurrency, Timeout, CacheBytes})`: the
-module is compiled once (`Warm`, called in the background by
-`cmd/assistant`; the compiled code is cached in `appdirs.Dirs.CompiledWasm`,
-a protected zone), each document runs in a fresh instance with stdin and
-stdout only (no file system, environment or network), under a memory cap
-(512 MB), a timeout (1 min) and a bound of two at once, cancelled with its
-context (`WithCloseOnContextDone`). The module writes a PDF's pages
-separated by form feeds, an empty page for one without a reliable text
-layer, and tells the outcome by its exit code (4 encrypted; any other
-failure, a trap included, is `ports.ErrDocumentUnreadable`). The texts of
-the last documents (16 MB) are kept in memory by the SHA-256 of their bytes:
-a PDF is extracted when attached, then for each request that sends it to a
-model that does not read PDFs. depguard keeps `github.com/tetratelabs/wazero`
-out of the domain and the core.
+with no route and no model until the settings (E38-9) choose them.
 
 ### Office documents
 
@@ -892,22 +888,16 @@ password is `attachment.encrypted`, any other failure
 `attachment.office_unreadable` (`name`), refused at once. In the history,
 one that gives no text becomes `[office: <name> — not shown, no text could
 be extracted]` (`agent.UnextractedOffice`), and the agent emits once the
-notice `attachment.office_omitted` (`names`). A sheet over anydoc's limit
-of two million XML nodes per part (about half a million cells) cannot be
-read at all: `attachment.office_unreadable` when attached (ADR 0030).
-
-The module writes the shapes ADR 0030 describes thanks to a patch of
-anydoc (`tools/anydoc-wasm/patches/anydoc.patch`): every sheet under its
-name, one `## Slide n[: <title>]` section per slide, speaker notes after a
-`Notes:` line. `task anydoc:build` fetches the pinned commit into
-`tools/anydoc-wasm/vendor/anydoc` (ignored by git and excluded from the
-crate's workspace), applies the patch, then builds.
+notice `attachment.office_omitted` (`names`). The fidelity of the
+Markdown (headings, tables, one section per slide) is the module's: Kleia
+embeds no reader since E38-18.
 
 ### Audio and video
 
 An audio or a video (kinds `audio`, `video`) reaches every model as its
-transcript, made on the user's machine by the `ports.Transcriber`
-(`whispercpp`, ADR 0037), never as its sound (ADR 0038). The composer starts
+transcript, made by the `ports.Transcriber` of the provider chosen for
+transcription (`remotetranscriber`, ADR 0057), never as its sound (ADR
+0038). The composer starts
 it as soon as the file is registered: `ChatService.Transcribe(conversationID,
 id, name)` returns at once and emits `attachments:transcription`
 (`wails.TranscriptionProgress{id, name, state: running | done | failed |
@@ -920,8 +910,9 @@ mirrors `Summarize`: one run per blob (the same bytes running are
 `AttachmentLimits.MaxAudioDuration`, `attachments.max_audio_minutes`, 60 by
 default) and codes its failures: `transcription.unavailable`,
 `attachment.audio_unreadable` (`name`), `attachment.too_long` (`name`,
-`limit` in minutes), `transcription.language_unsupported` (`language`),
-`transcription.model_missing` (`modelSize`, `size`, `source`).
+`limit` in minutes), `transcription.language_unsupported` (`language`);
+the transcriber's own codes pass through (`transcription.not_configured`
+with no provider chosen, `settings.*`, …).
 `Keeper.Transcribe` returns a transcript already held, or one a saved message
 keeps (`ConversationStore.SavedTranscript`, a query on `$.transcript` by id)
 while its blob is stored; otherwise it reads the bytes, runs the transcriber
@@ -945,17 +936,11 @@ conversation, id)` → `TranscriptView{durationSeconds, segments: [{start,
 end, text}]}` (seconds) is what the "Show transcript" dialog of the card
 reads.
 
-The speech model is offered by `wails.SpeechModelService`
-(`NewSpeechModelService(ports.TranscriptionModels, emit)`): `Missing()` →
-`SpeechModelNeed{modelSize, size, source}` or null, the size being all the
-download fetches (the model and the runtime archives not installed);
-`Download()` returns at once and emits `speech:model`
-(`SpeechModelProgress{state, percent, error?}`), one download at a time;
-`CancelDownload()`. In the frontend, `features/chat/model/useAttachments.ts`
-keeps the chip's `transcription` step (`running`, `done`, `cancelled`,
-`failed`, `modelMissing`) and the shared `SpeechDownload`; the chips
-waiting for the model start again once it is downloaded, and `blocked`
-waits for every audio and video to be transcribed (`untranscribed`). The
+In the frontend, `features/chat/model/useAttachments.ts` keeps the chip's
+`transcription` step (`running`, `done`, `cancelled`, `failed`); Retry is
+offered after `transcription.unavailable` and
+`transcription.not_configured` (whose message points to Settings ›
+Transcription), and `blocked` waits for every audio and video to be transcribed (`untranscribed`). The
 chips of the same bytes share one run: its events move every chip of that id,
 a request answered `agent.busy` waits for the run going on, and removing a
 chip cancels the run only when no other chip holds the bytes. A language
@@ -978,8 +963,10 @@ location, notifications and clipboard read denied. macOS asks from
 `NSMicrophoneUsageDescription` (both plists, `fr.lproj/InfoPlist.strings`).
 
 `wails.DictationService` (`NewDictationService(ports.Transcriber, settings)`,
-on the session's transcriber) has one method, `Transcribe(ctx, data)` →
-plain text (`ports.Transcript.Text()`), synchronous: the frontend cancels
+on the session's transcriber) has `Ready()`, called before the microphone
+is opened (`transcription.not_configured` with no provider chosen,
+`transcription.unavailable` with no transcriber), and `Transcribe(ctx,
+data)` → plain text (`ports.Transcript.Text()`), synchronous: the frontend cancels
 its promise to cancel the transcription. It stores nothing, emits nothing,
 logs no byte. It applies `attachment.EffectiveLimits`: an empty recording is
 `dictation.unreadable`, one over `MaxFileBytes` `dictation.too_long`
@@ -988,13 +975,11 @@ transcriber gets `TranscribeRequest{Data, Language (settings), MaxDuration}`
 and its failures are coded by the service: `ErrAudioTooLong` →
 `dictation.too_long`, `ErrAudioUnreadable` → `dictation.unreadable`, the
 others as for an attachment (`transcription.unavailable`,
-`transcription.language_unsupported` with or without `language`,
-`transcription.model_missing`), a cancelled call `cancelled`. `whispercpp`
-drops the segments that only name what is not speech (`[BLANK_AUDIO]`,
-`[MUSIC]`, `(silence)`: one short bracketed annotation of letters).
+`transcription.language_unsupported` with or without `language`), the
+transcriber's own codes unchanged, a cancelled call `cancelled`.
 `ChatService.AttachmentLimits()` gives the composer `maxAudioSeconds`.
 
-`internal/adapters/remotetranscriber` (E38-2) is a second
+`internal/adapters/remotetranscriber` (E38-2) is the
 `ports.Transcriber`, on a provider of the settings of kind `openai`
 (`New(Options{Provider, Model, MaxUploadBytes, Secrets, HTTP, Locator,
 Runner})`; another kind, or no address, is `settings.provider_unsupported`
@@ -1024,10 +1009,10 @@ each failed call logs one `transcription: remote provider failed` line
 (provider, status, error; never the sound, the text or the key), as does a
 recording dropped after its upload because the provider measured it over
 `MaxDuration`; a cancel none. An empty decode is unreadable. The session and the dictation pass a `settings.*`,
-`transcription.file_too_large` or `transcription.format_unsupported` code
-through unchanged (`errcode.PassesThroughTranscription`). A transcript it
-made names its provider (`Transcript.Provider`, in memory only; "" is this
-computer).
+`transcription.not_configured`, `transcription.file_too_large` or
+`transcription.format_unsupported` code through unchanged
+(`errcode.PassesThroughTranscription`). A transcript it made names its
+provider (`Transcript.Provider`, in memory only).
 
 The transcription choice (E38-3, ADR 0057) is
 `ports.TranscriptionSettings.CapabilityChoice`, with `ConsentedAt`,
@@ -1039,10 +1024,15 @@ the choice without building it: `settings.unknown_provider`,
 `settings.provider_unsupported`, or `settings.consent_required` {`id`} when
 `TranscriptionSettings.ConsentMissing(provider)` (the sound leaves the
 machine with no consent for that address); `TranscriptionView.unavailable`
-is its code. `remotetranscriber.Select(choice, providers,
-local, opts)` builds it: an empty choice is the local `whispercpp` until
-E38-16, an unknown id `settings.unknown_provider` {`id`}, another kind
-`settings.provider_unsupported`. `remotetranscriber.Following` is the one
+is its code. `remotetranscriber.Select(settings, opts)` builds it: an
+empty choice is `transcription.not_configured` (E38-16), an unknown id `settings.unknown_provider` {`id`}, another kind
+`settings.provider_unsupported`. The id `kleia_toolkit` (E38-13, ADR 0065)
+resolves, in `Check` and `Select` alike, to `Settings.Toolkit.Provider()`
+(`<toolkit URL>/v1`, no key, so no `Authorization` header), with
+`ports.ToolkitTranscriptionModel` for an empty model and the same
+`ConsentMissing` rule on that provider; its transcriber never splits
+(`Transcriber.whole`): a recording it takes goes as it is whatever the
+upload limit, and the sound a system ffmpeg decodes goes as one WAV. `remotetranscriber.Following` is the one
 transcriber the session (attachments) and `DictationService` share in
 `cmd/assistant`: `Refresh(config.Current)` rebuilds it on every saved
 change, reading the settings under a mutex that covers the whole rebuild
@@ -1053,16 +1043,54 @@ section: `View` (the choice, the language, the OpenAI-compatible providers
 with `remote`, whether a system ffmpeg is found, the upload limit),
 `SetProvider` (consent stamped from `TranscriptionDeps.Now` when the sound
 leaves the machine, kept for the same choice; one `provider choice changed`
-line when the provider changes) and `SetLanguage`. Whether content leaves
+line when the provider changes, `none` naming no choice) and
+`SetLanguage`. The YAML key `transcription.model_size` of the removed
+local runtime is read and ignored, never written back. Whether content leaves
 the machine is `ports.LeavesMachine(baseURL, trusted)` for every capability:
 loopback or `ProviderConfig.Trusted` stays, anything else leaves;
-`ProviderConfig.Local` only means no cost.
+`ProviderConfig.Local` only means no cost. `SetProvider` takes
+`kleia_toolkit` with an empty model (the toolkit's), and `View` offers the
+toolkit apart from the providers (`TranscriptionView.toolkit`, with
+`remote`).
+
+`wails.ToolkitService` (E38-21, ADR 0065) is the "Kleia toolkit" section:
+`View` (the saved `url`, `defaultURL`, `trusted`, `remote` and the
+`capabilities` whose choice names the toolkit, `ports.ToolkitUsers`; it
+sends nothing), `Health` (`GET <url>/health` of the saved endpoint, bounded
+to 3 seconds, `{answers}`; the interface calls it after rendering the
+section, which never waits for it) and `Set({url, trusted, consent})`
+(`settings.invalid_url` for an address that is not http or https). A new
+endpoint (base URL or trust) withdraws the consents given for the previous
+one: the transcription's and the embedder's when they name the toolkit,
+`documents.consented_at[kleia_toolkit]`. When the new endpoint leaves the
+machine and a capability uses the toolkit, `Set` needs `consent`
+(`settings.consent_required` {`id: kleia_toolkit`} without it) and records
+it, dated by `ToolkitDeps.Now`, for each of them (the transcription's bound
+to `<url>/v1`). It logs one `toolkit endpoint changed` line (`kind`,
+`leaves_machine`, `capabilities`; no address) and calls the composition
+root's `apply`, which moves the transcriber, the document router and the
+embedder at once.
+
+`wails.SetupService` (E38-15, ADR 0057) decides whether the setup wizard
+of the first launch opens: `Status` lists what the setup lacks (`llm` when
+`catalog.EffectiveDefault` finds no model, as the model selector does, then
+`ports.UnconfiguredCapabilities`: transcription with no choice, a routing
+table with no module for any type, no embedder) and is `needed` when
+something lacks and `Settings.Setup.CompletedAt` (YAML
+`setup.completed_at`, RFC 3339) is zero. `Complete` dates it and logs one
+`setup wizard completed` line with what still lacks. It saves nothing else:
+the wizard (`features/settings/components/SetupWizard.tsx`, shown by the
+app shell in the central area) saves each choice through the sections'
+services (`SettingsService` for the providers, `TranscriptionService.SetProvider`,
+`DocumentsService.Consent` and `SetRoutes`, `KnowledgeService.TestEmbedder`
+then `SetEmbedder`), so validation, consent records and log lines are the
+settings'. The vector store is not one of its steps.
 
 `features/chat/model/useDictation.ts` is the state machine: `idle` →
-`starting` (`SpeechModelService.Missing()`, then the microphone) →
-`recording` (elapsed time) → `transcribing` → `idle`, or `modelMissing` (the
-download of E17-13, shared with the chips through `useAttachments`; Dictate
-again once it is done). The recording stops by itself
+`starting` (`DictationService.Ready()`, then the microphone) →
+`recording` (elapsed time) → `transcribing` → `idle`; a refused `Ready`
+(`transcription.not_configured`) records nothing and shows its message.
+The recording stops by itself
 `AUTO_STOP_MARGIN_SECONDS` (2 s) before
 `recordingLimitSeconds(maxAudioSeconds, maxFileBytes)` (the size at the
 fixed bit rate), counted from when the recorder started, so that the
@@ -1368,106 +1396,25 @@ a failure with the store. `wails.KnowledgeService` has `SetStore`, `SetStoreKey`
 and `TestStore` (`KnowledgeDeps.CheckStore`, the read-only `Check`, with the
 key typed in the form when given, else the keychain's).
 
-### Embedded llama-server
+### No embedded embedder
 
-`internal/adapters/llamaserver` runs the local embedding engine,
-`llama-server` from llama.cpp, pinned to build `b12620` (`Build`,
-`Releases`).
+Since E38-17 Kleia embeds no embedding runtime and downloads no embedding
+model (ADR 0057, ADR 0065): the embedder is the provider the user chose, a
+provider of the settings or the Kleia toolkit, whose `llama-server` serves
+the Granite model Kleia used to embed. The build embeds no runtime on any of
+the six targets, and nothing downloads a model.
 
-- **Payload.** `task llama:fetch` (a dependency of `task build`) runs
-  `tools/fetchllama` for the target: it downloads the official CPU archive
-  (cached in the user's cache folder), checks its SHA-256, and `Pack` keeps
-  `llama-server`, its shared libraries (the `ggml-cpu-*` backends included,
-  loaded at run time) and the license. It writes
-  `payload/<goos>_<goarch>/runtime.tar.gz` and `manifest.json` (SHA-256 of
-  every file, symbolic links), ignored by git and embedded by the
-  `payload_<goos>_<goarch>.go` file of the target. A build without them
-  compiles: `Install` then returns `ErrRuntimeMissing`.
-- **Installation.** `Install(Payload(), dataDir/runtime)` extracts the
-  archive into `runtime/<build>/` through a temporary folder renamed once
-  every file matches the manifest; it runs before each start, so a modified
-  file is extracted again.
-- **Lifecycle.** `Server.Acquire` starts the server on the first request and
-  returns its `Endpoint`; the last `release` arms the idle delay
-  (`DefaultIdleTimeout`, one minute), after which the process stops. The
-  server listens on `127.0.0.1` on a free port, with `--offline`
-  `--embeddings` `--no-webui`; its random key goes through `LLAMA_API_KEY`,
-  never the command line, and it gets only a few variables of Kleia's
-  environment. Ready means `/health` answers 200 (503 while the model loads),
-  within `StartTimeout`. A process that exited is noticed on the next
-  `Acquire`, which starts a new one.
-- **No orphan.** On macOS and Linux the server runs under a supervisor:
-  Kleia's own executable re-run in supervisor mode (`RunSupervisorIfAsked`,
-  first call of `main`), which kills the server as soon as its parent
-  changes (Kleia is gone, crash included) and forwards a stop. Both are in
-  their own process group, killed together after a 5 s grace. On Windows the
-  server is put in a job object with `KILL_ON_JOB_CLOSE`.
-- **Tests** run `llamaservertest/fakeserver`, a fake with the same flags,
-  `/health` and `/v1/embeddings` (vectors of `embeddertest`), never the real
-  binary.
-- **Six targets.** `cmd/llamacheck` is the smallest program that embeds the
-  runtime, in pure Go: `task llama:targets` fetches the payload of each of
-  the six targets, cross-compiles llamacheck for it and checks the
-  executable embeds that payload (`fetchllama -verify`). On a real machine,
-  `llamacheck -models <dir>` downloads the pinned model, extracts the
-  runtime, starts the server and embeds two sentences; the tag `llamareal`
-  (`TestRealServer`, `KLEIA_TEST_MODEL`) does the same as a Go test. CI runs
-  the first in the `llama-targets` job and the others in `embedded-runtime`,
-  on every runner GitHub offers (Linux, macOS and Windows, x64 and arm64).
-
-#### Signing the embedded runtime (for E12)
-
-- **macOS.** The official binaries carry an ad-hoc signature, enough for
-  arm64. Kleia writes the extracted files itself, so they have no
-  quarantine attribute and Gatekeeper does not check them; the first start
-  of a newly extracted executable takes a few more seconds (a one-time scan).
-  The runtime is data inside Kleia's executable (a `tar.gz` in a Go
-  variable), not code of the bundle, so notarizing Kleia does not need it to
-  be signed. A hardened runtime does not limit a child process: library
-  validation applies to the libraries Kleia loads itself, not to the
-  server's. Nothing is required; signing the extracted files with Kleia's
-  Developer ID would only remove the one-time scan.
-- **Windows.** SmartScreen checks files that carry a Mark of the Web and are
-  opened from the shell; a file Kleia writes and starts carries none.
-  Antivirus software, however, may flag an unsigned executable written then
-  started by an application. E12-2 should sign `llama-server.exe` and its
-  DLLs with Kleia's certificate in the release pipeline, between
-  `fetchllama` and `Pack` (the manifest's SHA-256 is computed after the
-  signature), and test the result against Defender.
-- **Linux.** Nothing to sign.
-
-### Embedding model
-
-`internal/adapters/embedmodel` downloads the local model on first use.
-`embedmodel.Granite` pins it in the code: the Q8_0 GGUF of
-`granite-embedding-311m-multilingual-r2` at a fixed Hugging Face revision,
-its SHA-256 and size, 768 dimensions, no prefix.
-
-`Downloader.Ensure` returns the path of the model in `appdirs.Dirs.Models`:
-
-- a missing file is downloaded into `<file>.part`; a `.part` left by an
-  interruption is resumed with a `Range` request (a server that answers 200
-  instead restarts from the start), and progress (`Done`/`Total`) is
-  reported to the caller as bytes arrive;
-- the file is moved into place only once its SHA-256 matches; a mismatch
-  deletes it (`ErrCorrupted`), a network failure or a non-2xx status is
-  `ErrUnavailable`;
-- a file in place is checked once per `Downloader`; one that does not match
-  is deleted and downloaded again. A partial or corrupted file is never
-  used;
-- the download runs under its own context, shared by every caller of
-  `Ensure` for that file: each waits with its own `ctx` and returns when it
-  ends; the download stops only once every caller left, and the next
-  `Ensure` resumes it. A response that sends nothing for `DefaultIdleTimeout`
-  (60 s) fails with `ErrUnavailable`, and the next `Ensure` resumes from the
-  `.part`.
-
-Tests serve the file locally (`embedmodeltest`); the real download is the
-`@network` scenario.
+An index built by the embedded embedder of an earlier Kleia records its
+model (`granite-embedding-311m-multilingual-r2-q8_0`): the first pass with
+the embedder the user then chooses, whose model is `<provider>/<model>`,
+calls `SetModel` with another model, which empties the index and embeds
+everything again. Until an embedder is chosen, the pass and
+`knowledge.search` answer `embedding.not_configured` and the old vectors are
+never compared with anything.
 
 ### Embedders
 
-`internal/adapters/embedder` implements `ports.Embedder` twice over one
+`internal/adapters/embedder` implements `ports.Embedder` over one
 `Client` of the OpenAI-compatible `/v1/embeddings` endpoint: batches of 32
 texts, vectors put back in the order of their `index` and scaled to unit
 length (the index quantises unit vectors), a count or a size other than the
@@ -1475,25 +1422,30 @@ model's failing with `ErrEmbeddingMismatch`, 401/403 →
 `ErrEmbeddingUnauthorized`, 429 → `ErrEmbeddingRateLimited`, anything else →
 `ErrEmbeddingUnavailable`.
 
-- `Local` is the default and needs no configuration: on the first `Embed`
-  it downloads the model (`embedmodel.Downloader`, progress reported), then
-  builds a `llamaserver.Server` on it (`--model`, a batch large enough for a
-  chunk, `--pooling` when the model says so) and adds the model's query or
-  document prompt. A build without the runtime fails with
-  `ErrRuntimeMissing`, a failed download with `ErrModelDownload`; both are
-  also `ErrEmbeddingUnavailable`. No lock is held across the download:
-  `Running` and `Close` do not wait for it, and `Close` ends the calls in
-  progress, after which `Embed` fails with `llamaserver.ErrClosed`.
 - `Provider` calls an `openai` provider of the settings (OpenAI,
   OpenRouter, LM Studio, Ollama), its key read from `ports.Secrets` at each
   request. Its model is named `<provider>/<model>`: the same model name on
   two providers is two models for the index.
-- `Select(choice, providers, local, …)` takes the `ports.KnowledgeEmbedder`
-  of the settings (a `ports.CapabilityChoice`, the vectors' `Dimensions` and
-  the `ConsentedAt` of a remote provider) and returns the provider it names
-  (`settings.unknown_provider` when it is gone), or the local embedder for
-  an empty choice: transitional (ADR 0057), until E38-17 removes the
-  embedded runtime and an empty choice answers `embedding.not_configured`.
+- `Select(settings, secrets, client)` takes the `ports.KnowledgeEmbedder`
+  of the settings (a `ports.CapabilityChoice`, the vectors' `Dimensions`
+  and the `ConsentedAt` of a remote provider) and returns the provider it
+  names (`settings.unknown_provider` when it is gone); an empty choice is
+  no embedder, `embedding.not_configured` (E38-17), never a hidden
+  default.
+  `ports.ResolveProvider(settings, id)` resolves the name, for the
+  embedder, the transcriber and their settings sections alike:
+  `kleia_toolkit` is the toolkit's endpoint as a provider
+  (`ports.ToolkitSettings.Provider()`, ADR 0065: `<toolkit url>/v1`, no
+  key), any other id a provider of the settings; `Check(settings)` (run by
+  `Select`, so on every pass and search) refuses a toolkit off loopback,
+  not trusted, with no `ConsentedAt` (`knowledge.embedder_consent_required`
+  {`id`}, E38-21), whatever the file says;
+  `ModelOf` sends `ports.ToolkitEmbeddingModel` for the toolkit chosen with
+  no model. The toolkit is a `Provider` like any other: its model is
+  `kleia_toolkit/<model>`, its failures are the provider's codes, logged
+  once, and never fall back to another embedder. The composition root
+  counts the toolkit's URL among the embedder's inputs: moving it starts a
+  pass on the new address.
 - `Probe(ctx, ProbeOptions{Provider, Model, Secrets, Client})` sends one
   text to a provider's model and returns the size of its vector, with no
   size expected, bounded to 30 seconds when neither its context nor its
@@ -1502,13 +1454,14 @@ model's failing with `ErrEmbeddingMismatch`, 401/403 →
   `Provider.Embed` writes one `provider call failed` warning to the
   application log (`capability`, `provider`, `code`), never the texts or the
   key.
-- `Code(err)` maps a failure to its code (`knowledge.runtime_missing`,
-  `knowledge.model_download_failed`, `knowledge.embedder_unauthorized`,
-  `knowledge.embedder_rate_limited`, `knowledge.embedder_unavailable`); the
-  Wails classification uses it.
+- `Code(err)` maps a failure to its code: the code of a coded failure
+  (`embedding.not_configured`, `settings.unknown_provider`,
+  `knowledge.embedder_consent_required`), otherwise
+  `knowledge.embedder_unauthorized`, `knowledge.embedder_rate_limited` or
+  `knowledge.embedder_unavailable`; the Wails classification uses it.
 
-Real responses of `llama-server` and Ollama (the same protocol as the
-providers, no billed request) are recorded in `testdata/recorded` and
+Real responses of `llama-server` (the server of the toolkit's embeddings)
+and Ollama (the same protocol as the providers, no billed request) are recorded in `testdata/recorded` and
 replayed. The probe's answers of OpenAI, Mistral and an OpenAI-compatible
 server are hand-written from the documented API shapes in
 `testdata/handwritten` (its README), until real recordings replace them.
@@ -1518,12 +1471,15 @@ server are hand-written from the documented API shapes in
 The user's choices are `ports.Settings.Knowledge` (`knowledge` in the YAML
 file): `Sources` (absolute files and folders), `Embedder` (a provider, a
 model and its dimensions, plus the date of the consent to a remote provider,
-`consented_at` in RFC 3339; zero is local) and `IdleSeconds`.
+`consented_at` in RFC 3339; zero is none chosen) and `Store`. The
+`idle_seconds` of an earlier Kleia (the idle delay of the removed embedded
+engine) is read and ignored, never written back.
 
 `internal/modules/knowledge` runs the `Indexer`. A pass:
 
-1. gets the embedder of the settings (`Deps.Embedder`; a provider no longer
-   in the settings fails the pass instead of switching models) and calls
+1. gets the embedder of the settings (`Deps.Embedder`; none chosen fails
+   the pass with `embedding.not_configured`, a provider no longer in the
+   settings fails it instead of switching models) and calls
    `SetModel`: a new model empties the index, so everything is embedded
    again;
 2. lists the `.md`, `.markdown`, `.txt` and `.text` files of the sources
@@ -1539,13 +1495,12 @@ model and its dimensions, plus the date of the consent to a remote provider,
 `Chunk` keeps paragraphs together up to 1,200 characters, starts a chunk at
 each Markdown heading and cuts a longer paragraph at a space. Every change
 of `Progress` (`idle`, `indexing` with the current file, `failed` with an
-error code) is emitted as `knowledge:progress`; the model download as
-`knowledge:model`. `Start` runs a pass at once, then on `Trigger` (every
+error code) is emitted as `knowledge:progress`. `Start` runs a pass at once, then on `Trigger` (every
 change of the settings) or every five minutes. `Trigger` cancels the running
 pass, which read the old settings: a removed source is not read further and
 nothing more is sent to an embedder the user left; what the old embedder
 returns after the change is not stored, and the next pass starts at once. The composition root
-(`cmd/assistant/knowledge.go`) assembles the index, the local embedder, the
+(`cmd/assistant/knowledge.go`) assembles the index, the chosen embedder, the
 guard's protected zones and the events, and stops the indexer before it
 closes the index.
 
@@ -1555,7 +1510,9 @@ closes the index.
 `limit` up to 20, default 5), wrapped by `Core.Wrap` and registered by the
 built-in catalog as the `knowledge` module, on by default. It embeds the
 query (`EmbedQuery`) with the embedder of the settings and searches the
-index by vector and keyword; if the query cannot be embedded, or the index
+index by vector and keyword; with no embedder chosen it fails with
+`embedding.not_configured`, whatever the index holds; if the query cannot
+be embedded, or the index
 is being rebuilt for another model, it searches by keyword only and says
 so. The model reads numbered passages under their file
 (`1. /path/file.md (passage 2)`); `Output.Data` is `knowledge.Results`
@@ -1572,16 +1529,19 @@ user's rules: it reads only what the user chose to index, like `files.read`.
 `KnowledgeService` (`internal/adapters/wails`) is the "Semantic search"
 section of the settings: `Get` (the sources with their kind — folder, file
 or missing — and what the index holds of each, the embedder, the
-OpenAI-compatible providers and whether they are remote, the progress, the
-local model and whether the build embeds the engine), `Choose` (the native
+OpenAI-compatible providers and whether they are remote, the progress and
+the vector store), `Choose` (the native
 picker of files and folders, `Desktop.PickFilesAndFolders`), `AddSources`,
 `RemoveSource`, `SetEmbedder` and `TestEmbedder`. Each change is saved to
-the configuration file and asks the indexer for a pass. `SetEmbedder` never
+the configuration file and asks the indexer for a pass. Both take the
+provider `kleia_toolkit` (`ports.ResolveProvider`, offered apart as
+`KnowledgeView.toolkit` with its `remote` flag), whose model may be left
+empty for the toolkit's. `SetEmbedder` never
 calls the provider: choosing a remote one (`ports.LeavesMachine`)
 stamps `ConsentedAt` from the injected clock (`KnowledgeDeps.Now`), kept
 while the same provider and model are saved again, and a change of provider
 logs `provider choice changed` (`capability`, `from`, `to`: provider ids,
-`local` for the built-in). `TestEmbedder` saves nothing: it probes the
+`none` for no embedder). `TestEmbedder` saves nothing: it probes the
 model of the form (`KnowledgeDeps.Probe`, `embedder.Probe` in the
 composition root) and returns `{dimensions}`, or
 `knowledge.embedder_dimensions_mismatch` (`expected`, `actual`) when the
@@ -1590,8 +1550,9 @@ form gave another size. Its refusals are codes:
 field), `settings.unknown_provider`.
 
 The section of the interface (`features/settings`, `KnowledgeSection`)
-follows the `knowledge:progress` and `knowledge:model` events, warns when
-the chosen provider is remote, tests a provider's model (**Test**: the size
+follows the `knowledge:progress` events, offers no embedder until the user
+chooses a provider (a failed pass shows `embedding.not_configured`, which
+points to this section), warns when the chosen provider is remote, tests a provider's model (**Test**: the size
 found fills an empty size field, a refusal shows its translated code), and
 asks to confirm a change of engine, which reindexes everything.
 

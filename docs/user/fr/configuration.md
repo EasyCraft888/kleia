@@ -386,7 +386,9 @@ fenêtre. C'est le seul endroit, avec ce fichier, où les permissions changent ;
 chaque modification est enregistrée dans le fichier et s'applique
 immédiatement.
 
-- **Général** : la langue de l'interface (système, anglais, français).
+- **Général** : la langue de l'interface (système, anglais, français), et
+  **Ouvrir l'assistant de configuration** (voir
+  [Assistant de configuration](setup-wizard.md)).
 - **Fournisseurs et modèles** : le modèle par défaut, et une carte par
   fournisseur (Anthropic, OpenAI, OpenRouter, LM Studio, Ollama). Une clé d'API
   est enregistrée dans le trousseau du système ; seule sa fin est affichée
@@ -420,6 +422,9 @@ immédiatement.
 - **Documents** : pour chaque type de document que vous joignez, les modules
   qui en lisent le texte, dans l’ordre où ils sont essayés ; voir
   [Documents](documents.md).
+- **Boîte à outils Kleia** : l'adresse de la boîte à outils que vous faites
+  tourner, si elle répond, et les capacités qui l'utilisent ; voir
+  [Boîte à outils Kleia](#boite-a-outils-kleia).
 - **Modules et plugins** : une page par module ou plugin, générée à partir de
   ce que le module déclare : une ligne par réglage avec son type (« nombre ·
   jours », « secret · trousseau »…). Les erreurs s'affichent sous le champ
@@ -495,34 +500,36 @@ fichiers qu'aucune autre conversation n'utilise.
 
 ## Transcription
 
-Par défaut, Kleia transcrit la parole sur cet ordinateur : aucun son n'est
-envoyé ailleurs. La section `transcription` règle la manière de faire, et peut
-nommer un fournisseur à la place :
+Kleia ne transcrit pas la parole par lui-même : les enregistrements que vous
+joignez et votre dictée sont transcrits par le fournisseur que vous
+choisissez, la [boîte à outils Kleia](toolkit.md) ou un tiers (un modèle de
+transcription compatible OpenAI). Tant que vous n'en avez pas choisi, rien
+n'est transcrit : un enregistrement joint et une dictée indiquent « Aucun
+fournisseur de transcription n'est choisi » et renvoient à **Réglages ›
+Transcription**, et aucun son n'est envoyé nulle part. La section
+`transcription` règle ce choix :
 
 ```yaml
 transcription:
   language: fr        # code ISO 639-1 de la parole ; omettez-le pour la détecter
-  model_size: small   # base, small (par défaut) ou medium, sur cet ordinateur
-  # Sans fournisseur : sur cet ordinateur (par défaut).
-  provider: openai    # un fournisseur compatible OpenAI de la section providers
+  # Sans fournisseur : rien n'est transcrit (par défaut).
+  provider: openai    # kleia_toolkit, ou un fournisseur compatible OpenAI de la section providers
   model: whisper-1
   max_upload_mib: 25  # la limite d'envoi du fournisseur, en Mio (25 par défaut)
   consented_at: 2026-11-26T09:00:00Z  # écrit par Kleia : quand vous avez accepté d'envoyer vos enregistrements
   consented_to: https://api.openai.com/v1  # écrit par Kleia : l'adresse que vous avez acceptée
 ```
 
-Un modèle plus grand est plus précis et plus lent, et prend plus d'espace
-disque. Le modèle de parole n'est téléchargé que lorsque vous l'acceptez,
-jamais de lui-même : la pastille du premier enregistrement que vous joignez le
-propose (voir [Écrire à l'assistante](interface.md#ecrire-a-l-assistante)). Une
-`language` qui n'est pas un code ISO 639-1 à deux lettres, ou une `model_size`
-autre que `base`, `small` ou `medium`, est signalée quand Kleia lit le
+Une `language` qui n'est pas un code ISO 639-1 à deux lettres est signalée
+quand Kleia lit le fichier. Une clé `model_size` laissée par une version
+précédente est ignorée, et retirée la prochaine fois que Kleia enregistre le
 fichier.
 
 La section **Transcription** des réglages fait le même choix : un seul choix
 pour les enregistrements que vous joignez et pour la dictée. **Fournisseur**
-propose « Sur cet ordinateur (actuel) » et les fournisseurs compatibles OpenAI
-de **Fournisseurs et modèles** ; choisissez-en un, saisissez son modèle de
+propose « Aucun » et les fournisseurs compatibles OpenAI de **Fournisseurs et
+modèles** ; avec « Aucun », la section indique que rien n'est transcrit.
+Choisissez un fournisseur, saisissez son modèle de
 transcription (`whisper-1`, `gpt-4o-transcribe`…) et cliquez sur
 **Enregistrer**. Le changement s'applique tout de suite, sans redémarrer : le
 prochain enregistrement et la prochaine dictée vont au nouveau choix. Un
@@ -554,6 +561,50 @@ ordinateur. Sans lui, un enregistrement que le fournisseur accepte est envoyé
 tel quel, vidéo comprise, et celui qui dépasse `max_upload_mib` (25 Mio par
 défaut) est refusé, avec la limite.
 
+`provider: kleia_toolkit` envoie les enregistrements à la boîte à outils Kleia
+que vous faites tourner, à son adresse (`http://127.0.0.1:8765` par défaut),
+sur son propre modèle si `model` est omis. Elle ne demande aucune clé, ni votre
+accord sur cet ordinateur, et reçoit les longs enregistrements entiers, jamais
+découpés, quel que soit `max_upload_mib`.
+Dans la section **Transcription**, **Fournisseur** la propose sous le nom
+**Boîte à outils Kleia** : laissez **Modèle** vide pour le modèle de la
+boîte à outils. Sur un autre ordinateur, sans confiance, Kleia demande le
+même accord que pour tout fournisseur.
+
+## Boîte à outils Kleia
+
+La boîte à outils Kleia est la pile que vous faites tourner sur votre
+ordinateur avec Docker (voir [Boîte à outils auto-hébergée](toolkit.md)) :
+elle transcrit, lit les documents et calcule les embeddings de la recherche
+sémantique. La section `toolkit` est son adresse :
+
+```yaml
+toolkit:
+  url: http://127.0.0.1:8765  # la valeur par défaut ; omettez la section pour la garder
+  trusted: false              # true : une boîte à outils de votre réseau, aucun accord demandé
+```
+
+La section **Boîte à outils Kleia** des réglages fait le même choix :
+**Adresse** (vide : `http://127.0.0.1:8765`, la boîte à outils sur cet
+ordinateur) et **Boîte à outils de confiance**, puis **Enregistrer**. Une
+adresse qui n'est pas en http ou https est refusée. La section dit si la
+boîte à outils répond (« La boîte à outils répond. », ou « La boîte à
+outils ne répond pas ») ; elle s'affiche et enregistre tout de suite,
+qu'elle tourne ou non. Elle nomme aussi les capacités qui l'utilisent :
+chacune la choisit dans sa propre section, **Transcription**,
+**Documents** (« Utiliser la boîte à outils Kleia », voir
+[Documents](documents.md)) et **Recherche sémantique**.
+
+Une adresse sur un autre ordinateur, non marquée de confiance, signifie que
+ce que traitent ces capacités quitte cet ordinateur : Kleia demande d'abord,
+une fois pour toutes (« Envoyer votre contenu à toolkit.example.com ? »), et
+garde la date de votre accord avec chaque choix. Une nouvelle adresse retire
+les accords donnés pour la précédente ; Kleia n'envoie alors rien à une
+boîte à outils sur un autre ordinateur tant que vous n'avez pas de nouveau
+donné votre accord, même si le fichier a été modifié à la main :
+l'indexation s'arrête avec « Kleia a besoin de votre accord avant d'envoyer
+vos fichiers à la boîte à outils Kleia ».
+
 ## Recherche sémantique
 
 La section `knowledge` liste ce que Kleia indexe pour la recherche par le sens,
@@ -577,7 +628,7 @@ knowledge:
       name: Travail
       sources:
         - {kind: file, ref: /Users/me/Projects}
-  # Sans embedder : le moteur local, sur cet ordinateur (par défaut).
+  # Sans embedder (par défaut) : la recherche sémantique est désactivée tant que vous n'en choisissez pas.
   embedder:
     provider: openai
     model: text-embedding-3-small
@@ -592,7 +643,6 @@ knowledge:
     collection: kleia  # par défaut
     trusted: false  # true : un serveur à vous, aucun accord demandé
     consented_at: 2026-11-26T09:00:00Z  # écrit par Kleia : quand vous avez accepté d'envoyer vos fichiers à ce serveur
-  idle_seconds: 60  # le moteur local s'arrête après ce délai sans requête
 ```
 
 Ce qui est indexé est la réunion des sources de tous les périmètres, chaque
@@ -601,6 +651,30 @@ trouve. Un fichier exclu d'un périmètre et gardé par un autre est indexé. Un
 fichier écrit avant les périmètres, avec une liste `sources: [...]`, est lu
 comme le périmètre « Default » qui contient ces chemins, sans rien
 réindexer ; Kleia le réécrit en périmètres à la prochaine modification.
+
+Un `idle_seconds` laissé par une version précédente de Kleia est ignoré, et
+retiré la prochaine fois que Kleia enregistre le fichier.
+
+Pour calculer les embeddings avec la boîte à outils Kleia, nommez-la comme
+fournisseur et omettez le modèle : Kleia envoie le modèle de la boîte à
+outils à `<url de la boîte à outils>/v1/embeddings`, sans clé ;
+`dimensions` est la taille des vecteurs de ce modèle.
+
+```yaml
+knowledge:
+  embedder:
+    provider: kleia_toolkit
+    dimensions: 768  # la taille des vecteurs du modèle de la boîte à outils
+```
+
+Sur cet ordinateur, la boîte à outils ne demande aucun accord ; sur un autre
+hôte, Kleia le demande, sauf si la boîte à outils est marquée `trusted`. Si
+elle ne répond pas, l'indexation s'arrête sur une erreur : vos fichiers ne
+sont jamais envoyés à un autre moteur. Dans la section **Recherche
+sémantique**, choisissez **Avec un fournisseur**, puis **Boîte à outils
+Kleia** comme **Fournisseur** : laissez **Modèle** vide, et **Tester**
+remplit la taille des vecteurs. L'adresse se règle dans
+[Boîte à outils Kleia](#boite-a-outils-kleia).
 
 Seuls les fichiers texte et Markdown sont indexés (`.md`, `.markdown`, `.txt`,
 `.text`, jusqu'à 2 Mo) ; les dossiers cachés et les propres dossiers de Kleia

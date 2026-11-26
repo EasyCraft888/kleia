@@ -23,6 +23,9 @@ import { useTranscription } from '../model/useTranscription'
 /** The languages offered besides automatic detection, as ISO 639-1 codes. */
 const LANGUAGES = ['en', 'fr', 'de', 'es', 'it', 'pt', 'nl']
 
+/** The provider name of the Kleia toolkit (ADR 0065): no model needed, the toolkit's by default. */
+const TOOLKIT = 'kleia_toolkit'
+
 type Run = (action: () => Promise<unknown>) => Promise<boolean>
 
 function Choice({ view, run }: { view: TranscriptionView; run: Run }) {
@@ -31,11 +34,16 @@ function Choice({ view, run }: { view: TranscriptionView; run: Run }) {
   const [draft, setDraft] = useState<TranscriptionChoiceView>({ provider: view.provider, model: view.model })
   const [confirming, setConfirming] = useState(false)
   const local = draft.provider === ''
-  const remote = providers.find((p) => p.id === draft.provider)?.remote === true
+  const toolkit = draft.provider === TOOLKIT
+  // A backend without the toolkit sends none: only the providers are offered.
+  const toolkitOffer = view.toolkit ?? undefined
+  const offers = toolkitOffer === undefined ? providers : [toolkitOffer, ...providers]
+  const remote = offers.find((p) => p.id === draft.provider)?.remote === true
+  const name = toolkit ? t('settings.transcription.toolkit') : draft.provider
   // A choice Kleia cannot build can be saved again as it is (a consent to
   // give again); one no longer offered stays shown, marked unavailable.
   const unavailable = view.unavailable !== ''
-  const offered = view.provider === '' || providers.some((p) => p.id === view.provider)
+  const offered = view.provider === '' || offers.some((p) => p.id === view.provider)
   const changed = unavailable || draft.provider !== view.provider || (!local && draft.model !== view.model)
   const save = () => {
     void run(() => setTranscriptionProvider(local ? { provider: '', model: '' } : draft))
@@ -54,7 +62,8 @@ function Choice({ view, run }: { view: TranscriptionView; run: Run }) {
             setDraft({ ...draft, provider: e.target.value })
           }}
         >
-          <option value="">{t('settings.transcription.local')}</option>
+          <option value="">{t('settings.transcription.none')}</option>
+          {toolkitOffer !== undefined && <option value={TOOLKIT}>{t('settings.transcription.toolkit')}</option>}
           {providers.map((p) => (
             <option key={p.id} value={p.id}>
               {p.id}
@@ -65,6 +74,11 @@ function Choice({ view, run }: { view: TranscriptionView; run: Run }) {
           )}
         </select>
       </label>
+      {view.provider === '' && (
+        <p role="status" className="rounded-md bg-brand-100 px-3 py-2 text-brand-800">
+          {t('settings.transcription.notConfigured')}
+        </p>
+      )}
       {unavailable && (
         <p role="alert" className="rounded-md bg-brand-100 px-3 py-2 text-brand-800">
           {t('settings.transcription.unavailableNotice', { provider: view.provider })}
@@ -82,9 +96,12 @@ function Choice({ view, run }: { view: TranscriptionView; run: Run }) {
           />
         </label>
       )}
+      {toolkit && (
+        <p className="ml-34 text-[12px] text-muted-foreground">{t('settings.transcription.modelToolkitHint')}</p>
+      )}
       <div>
         <Button
-          disabled={!changed || (!local && draft.model.trim() === '')}
+          disabled={!changed || (!local && !toolkit && draft.model.trim() === '')}
           onClick={() => {
             if (remote) {
               setConfirming(true)
@@ -99,11 +116,11 @@ function Choice({ view, run }: { view: TranscriptionView; run: Run }) {
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent className="gap-4 p-5">
           <DialogHeader>
-            <DialogTitle>{t('settings.transcription.consentTitle', { provider: draft.provider })}</DialogTitle>
+            <DialogTitle>{t('settings.transcription.consentTitle', { provider: name })}</DialogTitle>
             <DialogDescription>
               {view.ffmpeg
-                ? t('settings.transcription.consentSound', { provider: draft.provider })
-                : t('settings.transcription.consentFile', { provider: draft.provider })}
+                ? t('settings.transcription.consentSound', { provider: name })
+                : t('settings.transcription.consentFile', { provider: name })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -116,7 +133,7 @@ function Choice({ view, run }: { view: TranscriptionView; run: Run }) {
                 save()
               }}
             >
-              {t('settings.transcription.consent', { provider: draft.provider })}
+              {t('settings.transcription.consent', { provider: name })}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -133,8 +133,9 @@ leur nombre de pages. Un modèle qui lit lui-même les PDF (Claude, et les
 modèles d'autres fournisseurs qui indiquent le faire, voir
 [Images et documents PDF lus par un modèle](configuration.md#images-et-documents-pdf-lus-par-un-modele))
 reçoit le document. Tout autre modèle, y compris les modèles locaux, reçoit son
-texte, que Kleia extrait sur votre ordinateur, page par page, chaque page étant
-marquée de son numéro ; une page sans texte (une page numérisée) est marquée
+texte, lu par le module que vous avez choisi pour les PDF dans
+[Documents](documents.md), page par page, chaque page étant marquée de son
+numéro ; une page sans texte (une page numérisée) est marquée
 comme telle. Un PDF constitué uniquement de pages numérisées n'a aucun texte à
 extraire : sa pastille avertit « Ce PDF ne contient pas de texte
 sélectionnable » tant que le modèle choisi ne lit pas les PDF, et **Envoyer**
@@ -149,32 +150,28 @@ extrait, et un avis dans le fil indique lesquels.
 
 Kleia accepte aussi les documents bureautiques : Word (.docx), Excel (.xlsx),
 PowerPoint (.pptx) et leurs équivalents OpenDocument (.odt, .ods, .odp). Aucune
-suite bureautique n'est nécessaire : Kleia en extrait le texte sur votre
-ordinateur, et tous les modèles, y compris les modèles locaux, le reçoivent,
-marqué du nom du fichier. Un document conserve ses titres, ses listes et ses
-tableaux ; un classeur devient un tableau par feuille, sous le nom de la
-feuille, contenant les valeurs que vous voyez, pas les formules ; une
-présentation devient une section par diapositive, avec son titre, son texte et
-ses notes de l'orateur. Les images et les objets incorporés ne sont pas lus, et
-rien dans un document ne s'exécute jamais : les fichiers contenant des macros
+suite bureautique n'est nécessaire : le module que vous avez choisi pour les
+documents Office dans [Documents](documents.md) en lit le texte, et tous les
+modèles, y compris les modèles locaux, le reçoivent, marqué du nom du fichier.
+Sans module, un document Office est refusé quand vous le joignez. Un document
+conserve ses titres, ses listes et ses tableaux tels que le module les lit.
+Rien dans un document ne s'exécute jamais : les fichiers contenant des macros
 (.docm, .xlsm, .pptm, et les fichiers OpenDocument contenant des macros) sont
 refusés. Une feuille plus longue que la limite de lignes des
 [Limites des pièces jointes](configuration.md#limites-des-pieces-jointes)
 parvient au modèle tronquée, avec sa ligne d'en-tête et ses premières lignes
 conservées ; la pastille et la carte l'indiquent, par exemple « Feuille
-« Ventes » : le modèle en lit les 1 000 premières lignes sur 5 000 ». Une
-feuille trop grande pour être lue (plus d'environ un demi-million de cellules,
-par exemple 40 000 lignes de 15 colonnes) est refusée quand vous la joignez.
+« Ventes » : le modèle en lit les 1 000 premières lignes sur 5 000 ».
 Les anciens formats (.doc, .xls, .ppt) sont refusés quand vous les joignez :
 ouvrez le fichier dans son application, enregistrez-le en .docx, .xlsx ou
 .pptx, et joignez la nouvelle copie. Il en va de même d'un document protégé par
 un mot de passe, ou que Kleia ne peut pas lire.
 
 Kleia accepte aussi les enregistrements audio et les vidéos : MP3, M4A, WAV,
-OGG, FLAC, WebM, MP4 et MOV. Aucun modèle ne reçoit le son : Kleia le
-transcrit, sur votre ordinateur ou avec le fournisseur de transcription que
-vous avez choisi (voir [Transcription](configuration.md#transcription)), et
-le modèle reçoit la transcription, marquée
+OGG, FLAC, WebM, MP4 et MOV. Aucun modèle ne reçoit le son : le fournisseur
+de transcription que vous avez choisi, la boîte à outils Kleia ou un tiers, le
+transcrit (voir [Transcription](configuration.md#transcription)), et le
+modèle reçoit la transcription, marquée
 du nom du fichier, une ligne par séquence de parole, chacune précédée de son
 horodatage (« [00:02:05] Commençons »). D'une vidéo, seul le son est transcrit.
 La transcription démarre dès que vous joignez le fichier : sa pastille affiche
@@ -185,16 +182,13 @@ s'arrête garde sa pastille, avec la raison : un fichier plus long que la limite
 de durée des
 [Limites des pièces jointes](configuration.md#limites-des-pieces-jointes) (60
 minutes par défaut), un fichier dont le son ne peut pas être lu (un fichier
-endommagé, une vidéo sans son), une langue que le modèle vocal ne connaît pas.
-**Réessayer** est là quand un nouvel essai peut aider : après **Annuler**, ou
-quand la transcription n'a pas pu s'exécuter sur cet ordinateur. La première
-fois, le modèle vocal n'est pas encore sur votre ordinateur : la pastille
-propose **Télécharger le modèle vocal**, avec la taille restant à télécharger
-(« 466 Mo »). Rien n'est téléchargé tant que vous ne le choisissez pas ; le
-téléchargement affiche sa progression et un bouton **Annuler** sur chaque
-pastille qui l'attend, et leurs transcriptions démarrent une fois qu'il est
-terminé (voir [Transcription](configuration.md#transcription) pour la langue et
-la taille du modèle). La transcription est conservée avec la conversation : la
+endommagé, une vidéo sans son), une langue que le fournisseur ne connaît pas.
+Sans fournisseur de transcription choisi, la pastille indique « Aucun
+fournisseur de transcription n'est choisi. Choisissez-en un dans Réglages ›
+Transcription. » **Réessayer** est là quand un nouvel essai peut aider :
+après **Annuler**, quand la transcription n'a pas pu s'exécuter, ou une fois
+un fournisseur choisi (voir [Transcription](configuration.md#transcription)).
+La transcription est conservée avec la conversation : la
 rouvrir, ou joindre de nouveau le même fichier, ne la retranscrit jamais. La
 carte d'un enregistrement ou d'une vidéo envoyé affiche sa durée et un bouton
 **Afficher la transcription**, qui ouvre la transcription, ligne par ligne, en
@@ -319,13 +313,10 @@ Windows, dans Paramètres → Confidentialité et sécurité → Microphone, aut
 les applications de bureau à l'utiliser ; sur Linux, dans les réglages de son
 ou de confidentialité de votre bureau. Cliquez ensuite de nouveau sur
 **Dicter**. Sans microphone, ou avec un microphone qu'une autre application
-utilise, la zone de saisie le dit. La première fois que vous dictez, le modèle
-vocal peut ne pas encore être sur votre ordinateur : au lieu d'enregistrer, la
-zone de saisie propose **Télécharger le modèle vocal**, avec sa taille, puis
-affiche la progression du téléchargement ; une fois terminé, cliquez de nouveau
-sur **Dicter** (voir [Transcription](configuration.md#transcription)). Si la
-transcription locale ne peut pas fonctionner sur votre ordinateur, la zone de
-saisie le dit dès que vous cliquez sur **Dicter**, et rien n'est enregistré.
+utilise, la zone de saisie le dit. Sans fournisseur de transcription choisi,
+la zone de saisie le dit dès que vous cliquez sur **Dicter**, en renvoyant à
+**Réglages › Transcription**, et rien n'est enregistré (voir
+[Transcription](configuration.md#transcription)).
 
 ## Notifications
 

@@ -202,8 +202,6 @@
       "too_long": "« {{name}} » dure plus que la limite de {{limit}} minutes par enregistrement."
     },
     "knowledge": {
-      "runtime_missing": "Cette version de Kleia n'a pas de moteur de recherche local. Choisissez un fournisseur pour les embeddings, ou utilisez une version officielle.",
-      "model_download_failed": "Le modèle de recherche n'a pas pu être téléchargé. Vérifiez votre connexion et réessayez.",
       "embedder_unavailable": "Le moteur d'embeddings ne répond pas. Réessayez dans un instant.",
       "embedder_unauthorized": "Le fournisseur d'embeddings a refusé la clé d'API.",
       "embedder_rate_limited": "La limite de requêtes du fournisseur d'embeddings est atteinte. Réessayez plus tard.",
@@ -211,6 +209,7 @@
       "invalid_embedder": "Indiquez le modèle du fournisseur et la taille de ses vecteurs.",
       "embedder_dimensions_mismatch": "Ce modèle donne des vecteurs de {{actual}} valeurs, pas {{expected}}.",
       "embedder_no_vector": "Ce modèle a répondu sans vecteur : ce n'est pas un modèle d'embeddings.",
+      "embedder_consent_required": "Kleia a besoin de votre accord avant d'envoyer vos fichiers à la boîte à outils Kleia, qui est sur un autre ordinateur : choisissez-la de nouveau dans Réglages › Recherche sémantique, ou marquez la boîte à outils comme de confiance dans Réglages › Boîte à outils Kleia.",
       "store_unreachable": "Le serveur de connaissances ne répond pas. Vérifiez son adresse et réessayez.",
       "store_unauthorized": "Le serveur de connaissances a refusé la clé d'API, ou la clé ne permet que la lecture.",
       "store_rejected": "Le serveur de vecteurs a refusé la requête : vérifiez sa version (Qdrant 1.10 ou plus récent) et la collection.",
@@ -253,10 +252,10 @@
       "app_account_missing": "L’app de messagerie ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages."
     },
     "transcription": {
-      "unavailable": "La transcription locale n’est pas disponible sur cet ordinateur.",
-      "language_unsupported": "Le modèle vocal ne connaît pas la langue « {{language}} » des réglages.",
-      "language_unsupported§unknown": "Le modèle vocal ne connaît pas la langue de cet enregistrement.",
-      "model_missing": "Le modèle vocal « {{modelSize}} » n’est pas sur cet ordinateur : {{size}} à télécharger depuis {{source}}.",
+      "unavailable": "La transcription n’est pas disponible pour le moment.",
+      "not_configured": "Aucun fournisseur de transcription n’est choisi. Choisissez-en un dans Réglages › Transcription.",
+      "language_unsupported": "Le fournisseur de transcription ne connaît pas la langue « {{language}} » des réglages.",
+      "language_unsupported§unknown": "Le fournisseur de transcription ne connaît pas la langue de cet enregistrement.",
       "file_too_large": "L’enregistrement dépasse les {{limit}} Mio que prend le fournisseur de transcription. Installez ffmpeg sur cet ordinateur pour l’envoyer en plusieurs parties.",
       "file_too_large§provider": "Le fournisseur a refusé comme trop grande une partie de {{limit}} Mio : baissez sa limite d’envoi.",
       "format_unsupported": "Le fournisseur de transcription ne prend pas les enregistrements « {{format}} ». Installez ffmpeg sur cet ordinateur pour le convertir."
@@ -307,6 +306,9 @@
     },
     "bash": {
       "sandbox_unavailable": "Cet ordinateur n’a pas de bac à sable pour les scripts. Vous pouvez les autoriser sans dans Réglages › Modules › Bash."
+    },
+    "embedding": {
+      "not_configured": "Aucun moteur d’embeddings n’est choisi : la recherche sémantique est désactivée. Choisissez-en un dans Réglages › Recherche sémantique."
     },
     "document_analysis": {
       "not_configured": "Aucun module d’analyse de documents ne lit ce type de document ({{type}}) : Kleia ne peut pas en lire le texte. Ajoutez-lui un module dans Réglages › Documents, retirez le fichier, ou choisissez un modèle qui le lit.",
@@ -488,11 +490,7 @@
         "cancelFile": "Annuler : {{name}}",
         "cancelled": "Transcription annulée",
         "retry": "Réessayer",
-        "retryFile": "Réessayer la transcription : {{name}}",
-        "retryDownload": "Réessayer le téléchargement du modèle vocal : {{name}}",
-        "download": "Télécharger le modèle vocal ({{size}})",
-        "downloadFile": "Télécharger le modèle vocal ({{size}}) pour {{name}}",
-        "downloading": "Téléchargement du modèle vocal… {{percent}} %"
+        "retryFile": "Réessayer la transcription : {{name}}"
       },
       "transcript": {
         "show": "Afficher la transcription",
@@ -510,7 +508,6 @@
       "transcribing": "Transcription de la dictée…",
       "cancel": "Annuler",
       "cancelName": "Annuler la dictée",
-      "download": "Télécharger le modèle vocal ({{size}}) pour dicter",
       "silence": "Aucune parole n’a été entendue.",
       "limit_one": "Dictée arrêtée à la limite de {{count}} minute.",
       "limit_other": "Dictée arrêtée à la limite de {{count}} minutes.",
@@ -553,7 +550,7 @@
       "other": "Autres"
     },
     "modules": {
-      "embedded": "Lecteur intégré"
+      "kleia_toolkit": "Boîte à outils Kleia"
     }
   },
   "tool": {
@@ -728,6 +725,7 @@
       "knowledge": "Recherche sémantique",
       "transcription": "Transcription",
       "documents": "Documents",
+      "toolkit": "Boîte à outils Kleia",
       "skills": "Skills",
       "incognito": "Incognito",
       "subagents": "Sous-agents"
@@ -1037,6 +1035,7 @@
       "giveConsent": "Donner mon accord",
       "giveConsentLabel": "Donner mon accord à {{module}}",
       "reset": "Rétablir les valeurs par défaut",
+      "useToolkit": "Utiliser la boîte à outils Kleia",
       "state": {
         "ready": "Prêt",
         "not_configured": "Non configuré",
@@ -1045,9 +1044,11 @@
       "consent": {
         "title": "Les documents quittent cet ordinateur",
         "description": "Les documents de type « {{type}} » que vous joignez seront envoyés à {{module}}, hors de cet ordinateur, pour qu’il en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
+        "descriptionAll": "Tous les documents que vous joignez seront envoyés à {{module}}, hors de cet ordinateur, pour qu’elle en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
         "cancel": "Annuler",
         "give": "Donner mon accord",
-        "confirm": "Ajouter le module"
+        "confirm": "Ajouter le module",
+        "useToolkit": "Utiliser la boîte à outils"
       }
     },
     "knowledge": {
@@ -1086,20 +1087,16 @@
         "current": "En cours : {{path}}",
         "failed": "L'indexation s'est arrêtée."
       },
-      "model": {
-        "present": "Modèle de recherche téléchargé ({{size}} Mo).",
-        "absent": "Le modèle de recherche ({{size}} Mo) est téléchargé à la première utilisation.",
-        "downloading": "Téléchargement du modèle de recherche : {{percent}} % de {{total}} Mo.",
-        "noRuntime": "Cette version de Kleia n'a pas de moteur de recherche local : choisissez un fournisseur ci-dessous."
-      },
       "embedder": {
         "title": "Moteur d'embeddings",
-        "local": "Sur cet ordinateur (recommandé)",
-        "localHint": "Rien ne quitte votre ordinateur.",
+        "none": "Aucun moteur",
+        "noneHint": "La recherche sémantique est désactivée : rien n’est indexé ni cherché tant que vous ne choisissez pas de moteur.",
         "provider": "Avec un fournisseur",
         "noProvider": "Aucun fournisseur compatible : ajoutez OpenAI, OpenRouter, LM Studio ou Ollama dans Fournisseurs de modèles.",
         "providerLabel": "Fournisseur",
+        "toolkit": "Boîte à outils Kleia",
         "model": "Modèle",
+        "modelToolkitHint": "Vide : le modèle de la boîte à outils.",
         "dimensions": "Taille des vecteurs",
         "remote": "Le contenu de vos fichiers indexés est envoyé à {{provider}}.",
         "save": "Changer de moteur",
@@ -1137,8 +1134,11 @@
       "description": "Les enregistrements que vous joignez et votre dictée sont transcrits selon ce choix.",
       "choice": "Qui transcrit",
       "provider": "Fournisseur",
-      "local": "Sur cet ordinateur (actuel)",
+      "none": "Aucun",
+      "notConfigured": "Aucun fournisseur n’est choisi : les enregistrements que vous joignez et votre dictée ne sont pas transcrits.",
+      "toolkit": "Boîte à outils Kleia",
       "model": "Modèle",
+      "modelToolkitHint": "Vide : le modèle de la boîte à outils.",
       "save": "Enregistrer",
       "consentTitle": "Envoyer vos enregistrements à {{provider}} ?",
       "consentSound": "Le son de vos enregistrements et de votre dictée est envoyé à {{provider}}. L'image d'une vidéo reste sur cet ordinateur.",
@@ -1151,6 +1151,28 @@
       "automatic": "Détecter automatiquement",
       "unavailable": "{{provider}} (indisponible)",
       "unavailableNotice": "Le fournisseur choisi, {{provider}}, ne peut pas transcrire pour l’instant : choisissez à nouveau un fournisseur."
+    },
+    "toolkit": {
+      "description": "La boîte à outils Kleia est la pile que vous lancez avec Docker : elle transcrit, lit les documents et calcule les embeddings de la recherche sémantique. Chaque capacité la choisit dans sa propre section.",
+      "address": "Adresse",
+      "addressHint": "Vide : {{url}}, la boîte à outils sur cet ordinateur.",
+      "trusted": "Boîte à outils de confiance",
+      "trustedHint": "Une boîte à outils de votre propre réseau : aucun accord n'est demandé avant de lui envoyer votre contenu.",
+      "save": "Enregistrer",
+      "checking": "Vérification que la boîte à outils répond…",
+      "answers": "La boîte à outils répond.",
+      "silent": "La boîte à outils ne répond pas : vérifiez qu'elle est lancée et son adresse.",
+      "usedBy": "Utilisée par : {{capabilities}}.",
+      "unused": "Aucune capacité n'utilise encore la boîte à outils.",
+      "capability": {
+        "transcription": "Transcription",
+        "document_analysis": "Documents",
+        "embedding": "Recherche sémantique"
+      },
+      "consentTitle": "Envoyer votre contenu à {{host}} ?",
+      "consentDescription": "Cette boîte à outils est sur un autre ordinateur. Ce que traitent ces capacités y est envoyé : {{capabilities}}.",
+      "consent": "Envoyer à cette boîte à outils",
+      "cancel": "Annuler"
     },
     "accounts": {
       "title": "Comptes",
@@ -1244,6 +1266,46 @@
       "describeAgent": "Décrivez l'agent",
       "draft": "Rédiger",
       "drafting": "Rédaction…"
+    },
+    "setup": {
+      "title": "Configurer Kleia",
+      "progress": "Étape {{step}} sur {{count}}",
+      "skipAll": "Passer la configuration",
+      "next": "Suivant",
+      "back": "Retour",
+      "finish": "Terminer",
+      "reopen": "Ouvrir l’assistant de configuration",
+      "reopenHint": "L’assistant de configuration du premier lancement : le modèle de conversation, puis qui transcrit, lit les documents et calcule les embeddings de la recherche sémantique.",
+      "llm": {
+        "title": "Votre modèle de conversation",
+        "description": "Kleia converse avec le modèle de votre choix. Enregistrez la clé d’API de votre fournisseur, ou l’adresse d’un modèle qui tourne sur cet ordinateur, puis cochez les modèles à proposer."
+      },
+      "capabilities": {
+        "title": "Transcription, documents et recherche sémantique",
+        "description": "Choisissez qui transcrit vos enregistrements, lit vos documents et calcule les embeddings de la recherche sémantique. Chaque choix se change ensuite dans les réglages.",
+        "checking": "Vérification de la boîte à outils Kleia…",
+        "answers": "La boîte à outils Kleia répond : elle est choisie pour les trois capacités. Vous pouvez choisir un autre fournisseur ou passer chacune.",
+        "silent": "La boîte à outils Kleia ne répond pas. Installez-la pour transcrire, lire les documents et chercher par le sens sur votre propre ordinateur, puis vérifiez à nouveau.",
+        "guide": "Lire « Boîte à outils auto-hébergée »",
+        "retry": "Vérifier à nouveau",
+        "skip": "Passer : non configuré",
+        "keep": "Garder la table actuelle",
+        "toolkit": "Boîte à outils Kleia",
+        "model": "Modèle",
+        "modelOf": "Modèle pour {{capability}}",
+        "capability": {
+          "transcription": "Transcription",
+          "document_analysis": "Documents",
+          "embedding": "Recherche sémantique"
+        },
+        "vectorStore": "L’index sémantique reste sur cet ordinateur : vous pouvez le changer dans Réglages › Recherche sémantique."
+      },
+      "consent": {
+        "title": "Du contenu quitte cet ordinateur",
+        "description": "Certains de vos choix envoient du contenu vers un autre ordinateur :",
+        "confirm": "Envoyer et terminer",
+        "cancel": "Annuler"
+      }
     }
   },
   "modules": {

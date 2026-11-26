@@ -17,7 +17,6 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/agentfiles"
 	"github.com/easycraft/kleia/internal/adapters/applog"
 	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
-	"github.com/easycraft/kleia/internal/adapters/docextract"
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
 	"github.com/easycraft/kleia/internal/adapters/docvision"
 	"github.com/easycraft/kleia/internal/adapters/imageconv"
@@ -83,8 +82,8 @@ const systemPrompt = "You are Kleia, an executive assistant running on the user'
 const webSearchTimeout = 30 * time.Second
 
 func main() {
-	// Kleia's executable doubles as the supervisor of the embedded
-	// llama-server: it never returns in that mode.
+	// Kleia's executable doubles as the supervisor of the programs it runs
+	// (whisper-cli): it never returns in that mode.
 	procsup.RunSupervisorIfAsked()
 	if err := run(); err != nil {
 		log.Fatal(err)
@@ -131,25 +130,18 @@ func run() error {
 	if err := copies.Sweep(); err != nil {
 		log.Printf("attachment copies sweep: %v", err)
 	}
-	// The text of the PDFs (E17-10): anydoc compiled to WASI, run under
-	// wazero; compiled in the background now, from its cache after the
-	// first start.
-	extractor := docextract.New(docextract.Options{CacheDir: dirs.CompiledWasm})
-	defer func() { _ = extractor.Close(context.WithoutCancel(ctx)) }()
-	go func() {
-		if err := extractor.Warm(ctx); err != nil {
-			log.Printf("document extractor: %v", err)
-		}
-	}()
 	secrets := keyring.New()
 	models := catalog.New(config.Current, secrets)
 	// Every reader of documents asks the router of document analysis
 	// (E38-4), built from the routing table of the settings and rebuilt on
-	// every change (E38-9); the default table sends PDF and Office
-	// documents to the embedded extractor, the module "embedded". The
-	// vision module (E38-6), Mistral OCR (E38-7) and docling (E38-8) are
-	// registered remote: they read nothing until the user consented.
-	documents, err := newDocumentAnalysis(config.Current(), extractor,
+	// every change (E38-9); Kleia embeds no reader (E38-18): the default
+	// table sends no type to any module, a type with none is
+	// document_analysis.not_configured. The vision module (E38-6), Mistral
+	// OCR (E38-7) and docling (E38-8) are registered remote: they read
+	// nothing until the user consented. The
+	// Kleia toolkit's module (E38-5) follows the toolkit endpoint of the
+	// settings: remote, and gated, only off loopback and not trusted.
+	documents, err := newDocumentAnalysis(config.Current(), documentToolkit,
 		append([]docrouter.Module{visionModule(config.Current, models, store)}, documentModules(config.Current, secrets, store)...)...)
 	if err != nil {
 		return err
@@ -307,14 +299,6 @@ func run() error {
 	}()
 	semantic.indexer.Start(knowledgeCtx)
 
-	// Local transcription (E17-12): the transcripts of the audio and video
-	// attachments (E17-13); it downloads nothing until it is used, and the
-	// speech model only when the user asks for it.
-	localTranscriber, err := newTranscriber(dirs, config.Current)
-	if err != nil {
-		return err
-	}
-
 	// Built-in modules: their tools are wrapped once, and registered while
 	// the user's settings enable the module; the email accounts are reread
 	// on every call.
@@ -324,7 +308,7 @@ func run() error {
 	cliDeps, programs := newCLIDeps(config.Current, dirs)
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
-	transcriber := newFollowingTranscriber(localTranscriber, config.Current, secrets, programs, cliDeps.Runner)
+	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
 	modules, err := builtinModules(core, tools, config.Current, secrets, store, mail, semantic.search(), cliDeps)
 	if err != nil {
 		return err
@@ -488,8 +472,6 @@ func run() error {
 		}), models), standardAgents), userAgents, tools.Tools, subagent.Forbidden()),
 			subagent.NewDrafter(models, tracker, tools.Tools)),
 		Plugins: wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
-		// The speech model, downloaded only when the user asks for it.
-		Speech: wails.NewSpeechModelService(localTranscriber, desktop.EmitData),
 		// The dictation, on the same transcriber as the session: bytes in,
 		// text out, nothing kept.
 		Dictation: wails.NewDictationService(transcriber, config.Current),
@@ -499,6 +481,12 @@ func run() error {
 			Store: config, Applied: func(ports.Settings) { applyTranscription(transcriber, config.Current) },
 			Now: time.Now, Locator: programs,
 		}),
+		// The Kleia toolkit endpoint: a new address moves the transcriber,
+		// the document router and the embedder at once.
+		Toolkit: wails.NewToolkitService(wails.ToolkitDeps{Store: config, Applied: apply, Now: time.Now}),
+		// The setup wizard of the first launch: whether it opens, and that
+		// the user went through it; each choice is saved by its section.
+		Setup: wails.NewSetupService(wails.SetupDeps{Store: config, Now: time.Now}),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

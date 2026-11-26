@@ -76,7 +76,7 @@ describe('chip warnings', () => {
         : { key: '1', state: 'ready', attachment: audio, transcription }
     expect(blocked([chip()], [])).toBe(true)
     expect(blocked([chip({ step: 'running', percent: 40 })], [])).toBe(true)
-    expect(blocked([chip({ step: 'modelMissing', size: 1 })], [])).toBe(true)
+    expect(blocked([chip({ step: 'failed', error: { code: 'transcription.not_configured', params: {} } })], [])).toBe(true)
     expect(blocked([chip({ step: 'done' })], [])).toBe(false)
     expect(untranscribed({ key: '2', state: 'ready', attachment: text })).toBe(false)
   })

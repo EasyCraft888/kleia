@@ -200,7 +200,7 @@ func chunks(pcm []byte, length time.Duration) []piece {
 func wavFile(pcm []byte) []byte {
 	b := make([]byte, 44+len(pcm))
 	copy(b, "RIFF")
-	binary.LittleEndian.PutUint32(b[4:], uint32(36+len(pcm))) //nolint:gosec // a chunk, at most the upload limit
+	binary.LittleEndian.PutUint32(b[4:], uint32(36+len(pcm))) //nolint:gosec // a chunk, or a recording within the duration limit, far below 4 GiB
 	copy(b[8:], "WAVEfmt ")
 	binary.LittleEndian.PutUint32(b[16:], 16)
 	binary.LittleEndian.PutUint16(b[20:], 1) // PCM
@@ -210,7 +210,7 @@ func wavFile(pcm []byte) []byte {
 	binary.LittleEndian.PutUint16(b[32:], 2)
 	binary.LittleEndian.PutUint16(b[34:], 16)
 	copy(b[36:], "data")
-	binary.LittleEndian.PutUint32(b[40:], uint32(len(pcm))) //nolint:gosec // a chunk, at most the upload limit
+	binary.LittleEndian.PutUint32(b[40:], uint32(len(pcm))) //nolint:gosec // a chunk, or a recording within the duration limit, far below 4 GiB
 	copy(b[44:], pcm)
 	return b
 }

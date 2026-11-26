@@ -11,11 +11,10 @@ Feature: Document analysis router
   is not configured, or finds no text, so that pdf → [reader, OCR] covers
   scanned PDFs; a document a module finds encrypted, unreadable or too
   large is returned as is. A type with no module is
-  document_analysis.not_configured, with the type. Until the embedded
-  reader is removed (E38-18), it is the module "embedded" and the default
-  table sends PDF and Office documents to it, so attachments read as they
-  do today. The modules of these scenarios are fakes, none reaches the
-  network.
+  document_analysis.not_configured, with the type. Kleia embeds no reader
+  (E38-18): the default table sends no type to any module, so nothing is
+  read until the user picks a module, the Kleia toolkit by default. The
+  modules of these scenarios are fakes, none reaches the network.
 
   Scenario Outline: a document of type <type> goes to the first module of its type and the text says which module read it
     Given the user's routing table sends <type> documents to "first" then "second"
@@ -64,16 +63,20 @@ Feature: Document analysis router
       | type | image |
     And the module "reader" was not asked
 
-  Scenario Outline: the default table reads a <format> with the embedded module
-    Given Kleia uses its default routing table
-    When a reader asks for the text of "<file>" from the extractor's test documents
-    Then the text holds "<start>", produced by the module "embedded"
+  @E38-18
+  Scenario Outline: the default table sends a <type> document to no module, even with modules registered
+    Given Kleia uses its default routing table, with the module "kleia_toolkit" registered
+    When a reader asks for the text of a document of media type "<mediaType>"
+    Then the read fails with the code "document_analysis.not_configured" and the parameters:
+      | type | <type> |
+    And the module "kleia_toolkit" was not asked
 
     Examples:
-      | format         | file        | start              |
-      | PDF            | text.pdf    | of page 1          |
-      | Word document  | report.docx | # Quarterly report |
-      | Excel workbook | budget.xlsx | ## Budget          |
+      | type   | mediaType                                                               |
+      | pdf    | application/pdf                                                         |
+      | image  | image/png                                                               |
+      | office | application/vnd.openxmlformats-officedocument.wordprocessingml.document |
+      | other  | text/plain                                                              |
 
   Scenario: an Office document attached with no module for its type is refused, naming the type
     Given Kleia runs in a fresh application folder with a model that reads images
@@ -85,11 +88,12 @@ Feature: Document analysis router
       | type | office |
     And no attachment is stored
 
-  Scenario: a scanned PDF attached under the default table still cannot reach a model that only reads text
+  Scenario: a scanned PDF the module of its type finds no text in still cannot reach a model that only reads text
     Given Kleia runs in a fresh application folder with a model that reads images
     And the model does not read images
-    And Kleia reads attached documents through its default routing table
-    And the user registered "scanned.pdf" from the extractor's test documents
+    And Kleia reads attached documents through a routing table whose module for pdf documents finds no text
+    And the user's disk holds the file "scanned.pdf" with a PDF of 2 pages
+    And the interface registers the path of "scanned.pdf"
     When the user sends "Summarise it" with "scanned.pdf"
     Then the send fails with the code "attachment.no_text_layer" and the parameters:
       | name | scanned.pdf |
@@ -106,3 +110,27 @@ Feature: Document analysis router
     And the user's disk holds the file "report.pdf" with a PDF of 2 pages
     When the interface registers the path of "report.pdf"
     Then the interface receives "report.pdf" as a PDF without selectable text
+
+  @E38-18
+  Scenario: a PDF attached under the default table reaches no model that only reads text, its type not configured
+    Given Kleia runs in a fresh application folder with a model that reads images
+    And the model does not read images
+    And Kleia reads attached documents through its default routing table
+    And the user's disk holds the file "report.pdf" with a PDF of 2 pages
+    When the interface registers the path of "report.pdf"
+    Then the interface receives "report.pdf" as a PDF without selectable text
+    When the user sends "Summarise it" with "report.pdf"
+    Then the send fails with the code "document_analysis.not_configured" and the parameters:
+      | type | pdf |
+    And nothing reaches the model
+
+  @E38-18
+  Scenario: an Office document attached under the default table is refused, its type not configured
+    Given Kleia runs in a fresh application folder with a model that reads images
+    And the model does not read images
+    And Kleia reads attached documents through its default routing table
+    And the user's disk holds the file "minutes.docx" with a Word document of 3 lines
+    When the interface registers the path of "minutes.docx"
+    Then the registration is refused with the code "document_analysis.not_configured" and the parameters:
+      | type | office |
+    And no attachment is stored
