@@ -6,7 +6,10 @@ Feature: The email index follows the mailbox and the rules
   A mail no source lists any more — deleted, moved to a folder no source
   keeps, left out by a narrower rule, on an account removed from the
   settings, or kept only by a source removed from its scope — is forgotten,
-  so a search no longer finds it. A mail that becomes kept is read and
+  so a search no longer finds it. A source that names no folder lists every
+  folder but the trash and the spam the server marks (RFC 6154), so a mail
+  deleted in a client, moved to the trash, is forgotten too. A mail that
+  becomes kept is read and
   embedded. An IMAP mail whose UID changes (a move, a UIDVALIDITY change of
   its folder) is a new reference: the old one is forgotten, the new one
   embedded, never both. A mail whose listing did not change is never
@@ -42,6 +45,22 @@ Feature: The email index follows the mailbox and the rules
       | Offsite plan |
       | Old contract |
       | Team lunch   |
+    And a knowledge search for "pelican" no longer finds the mail "Budget review"
+    And the last pass embedded no mail
+
+  Scenario: a mail deleted in the client (moved to the Trash) is forgotten at the next pass
+    Given the IMAP server of "work" marks its folder "Trash" as its Trash mailbox
+    And the user changes the rules of the mail of "work" in the default scope to:
+      | rule    | dimension | value      |
+      | include | since     | 2026-01-01 |
+    And the indexer indexed the mail
+    And the mail "Budget review" was moved from the INBOX of "work" to its folder "Trash"
+    When the indexer indexes the mail
+    Then the index holds exactly the mails:
+      | Offsite plan  |
+      | Old contract  |
+      | Roadmap draft |
+      | Team lunch    |
     And a knowledge search for "pelican" no longer finds the mail "Budget review"
     And the last pass embedded no mail
 

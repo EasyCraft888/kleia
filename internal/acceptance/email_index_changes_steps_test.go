@@ -58,6 +58,17 @@ func initEmailIndexChanges(sc *godog.ScenarioContext) {
 		}
 		return acc.move(subject, folder)
 	})
+	step(sc, `^the IMAP server of "([^"]+)" marks its folder "([^"]+)" as its (Trash|Junk) mailbox$`, func(id, folder, use string) error {
+		w, err := existing()
+		if err != nil {
+			return err
+		}
+		acc, err := w.account(id)
+		if err != nil {
+			return err
+		}
+		return w.markSpecialUse(acc, folder, map[string]imap.MailboxAttr{"Trash": imap.MailboxAttrTrash, "Junk": imap.MailboxAttrJunk}[use])
+	})
 	step(sc, `^the server of "([^"]+)" re-created its INBOX, renewing the UIDVALIDITY of its mail$`, func(id string) error {
 		w, err := existing()
 		if err != nil {
@@ -281,6 +292,39 @@ func (w *emailIndexWorld) editScopes(edit func(*ports.KnowledgeSettings) error) 
 	defer w.mu.Unlock()
 	w.scopes = k.Scopes
 	return nil
+}
+
+// markSpecialUse creates the folder of the account if needed and gives it
+// its special use (RFC 6154). The first one restarts the fake server with
+// SPECIAL-USE advertised, on a new port the settings follow. From then on
+// LIST shows each account the folders it has now: a folder created later
+// is not listed.
+func (w *emailIndexWorld) markSpecialUse(acc *mailAccount, folder string, use imap.MailboxAttr) error {
+	if !slices.Contains(acc.folders, folder) {
+		if err := acc.user.Create(folder, nil); err != nil {
+			return fmt.Errorf("folder %s of %s: %w", folder, acc.id, err)
+		}
+		acc.folders = append(acc.folders, folder)
+	}
+	f := &w.server.folders
+	f.mu.Lock()
+	first := f.specialUse == nil
+	if first {
+		f.specialUse = map[string]imap.MailboxAttr{}
+	}
+	f.specialUse[folder] = use
+	f.names = map[string][]string{}
+	for _, a := range w.accounts {
+		f.names[a.username] = slices.DeleteFunc(slices.Clone(a.folders), func(n string) bool { return n == emailInbox })
+	}
+	f.mu.Unlock()
+	if !first {
+		return nil
+	}
+	if err := w.server.close(); err != nil {
+		return err
+	}
+	return w.server.start(implicitTLS)
 }
 
 // move moves the message with this subject from the inbox to folder,

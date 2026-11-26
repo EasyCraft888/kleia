@@ -208,7 +208,10 @@ sur **Ajouter des e-mails** dans le périmètre. Dans la fenêtre :
   comptes IMAP, Gmail et Outlook peuvent être indexés ; ceux d'Apple Mail et
   d'Outlook classique sont grisés avec la raison.
 - **Dossiers** : les dossiers du compte, lus sur son serveur. Cochez ceux à
-  indexer ; aucun coché indexe tous les dossiers. Pour Gmail, les dossiers
+  indexer ; aucun coché indexe tous les dossiers sauf la corbeille et le
+  spam (les dossiers que le serveur désigne comme tels, et ceux qu'ils
+  contiennent), pour qu'un e-mail que vous supprimez soit oublié ; cochez-les
+  pour les indexer. Pour Gmail, les dossiers
   sont ses libellés (`INBOX`, `SENT`, `SPAM`, `TRASH` et les vôtres) : un
   message sous plusieurs libellés est indexé une seule fois avec tous, et
   chacun d'eux peut le garder ou l'écarter. Les libellés qui sont un état
@@ -242,7 +245,8 @@ trouvable jusqu'à la prochaine passe qui atteint le serveur.
 
 Kleia ne fait que lire : il ne marque jamais un e-mail comme lu, n'en
 déplace ni n'en supprime aucun. L'index suit la boîte aux lettres à chaque
-passe : un e-mail que vous supprimez, ou que vous sortez des dossiers,
+passe : un e-mail que vous supprimez (déplacé dans la corbeille, sauf si
+la source coche la corbeille), ou que vous sortez des dossiers,
 expéditeurs ou dates de la source, est oublié à la passe suivante, comme le
 courrier d'une source que vous retirez, sauf si une autre source le garde,
 et celui d'un compte que vous retirez des réglages.

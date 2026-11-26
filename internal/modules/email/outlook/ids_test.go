@@ -185,3 +185,84 @@ func TestTheInboxIsINBOXInEveryLanguage(t *testing.T) {
 		t.Errorf("folders %q, %v", folders, err)
 	}
 }
+
+// With no folder named, Deleted Items and Junk Email, and the folders under
+// them, are left out: a mail deleted in a client is forgotten. Named, they
+// are listed; the settings offer them all.
+func TestListIDsOfEveryFolderLeavesOutTheTrashAndTheSpam(t *testing.T) {
+	notFound := func(w http.ResponseWriter) {
+		writeJSON(w, 404, map[string]any{"error": map[string]string{"code": "ErrorItemNotFound"}})
+	}
+	g := newGraph(t, func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimPrefix(r.URL.Path, "/v1.0/me/")
+		switch path {
+		case "mailFolders/inbox":
+			writeJSON(w, 200, map[string]any{"id": "F-inbox"})
+			return
+		case "mailFolders/deleteditems":
+			writeJSON(w, 200, map[string]any{"id": "F-deleted"})
+			return
+		case "mailFolders/junkemail":
+			writeJSON(w, 200, map[string]any{"id": "F-junk"})
+			return
+		case "mailFolders":
+			writeJSON(w, 200, map[string]any{"value": []map[string]any{
+				{"id": "F-inbox", "displayName": "Inbox"},
+				{"id": "F-deleted", "displayName": "Deleted Items", "childFolderCount": 1},
+				{"id": "F-junk", "displayName": "Junk Email"},
+				{"id": "F-drafts", "displayName": "Drafts"},
+			}})
+			return
+		case "mailFolders/F-deleted/childFolders":
+			writeJSON(w, 200, map[string]any{"value": []map[string]any{{"id": "F-old", "displayName": "Old"}}})
+			return
+		}
+		folder, ok := strings.CutSuffix(strings.TrimPrefix(path, "mailFolders/"), "/messages")
+		if !ok {
+			notFound(w)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"value": []map[string]any{graphMsg("M-"+folder, folder, "2026-03-13T10:00:00Z")}})
+	})
+	mb, _ := New(acc, allowed, g.opts()...)
+	ctx := context.Background()
+	folders := func(q email.IDQuery) string {
+		t.Helper()
+		got, err := mb.ListIDs(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, e := range got {
+			out = append(out, e.Folders...)
+		}
+		slices.Sort(out)
+		return strings.Join(out, ",")
+	}
+	if got := folders(email.IDQuery{}); got != "Drafts,INBOX" {
+		t.Errorf("every folder: %s", got)
+	}
+	if got := folders(email.IDQuery{Mailboxes: []string{"Deleted Items", "Junk Email", "Deleted Items/Old"}}); got != "Deleted Items,Deleted Items/Old,Junk Email" {
+		t.Errorf("named: %s", got)
+	}
+	all, err := mb.Folders(ctx)
+	if err != nil || strings.Join(all, ",") != "Deleted Items,Deleted Items/Old,Drafts,INBOX,Junk Email" {
+		t.Errorf("folders %q, %v", all, err)
+	}
+	// A failure to resolve the trash fails the listing: nothing is
+	// forgotten, and the trash is never listed instead.
+	failing := newGraph(t, func(w http.ResponseWriter, r *http.Request) {
+		switch strings.TrimPrefix(r.URL.Path, "/v1.0/me/") {
+		case "mailFolders/inbox":
+			writeJSON(w, 200, map[string]any{"id": "F-inbox"})
+		case "mailFolders":
+			writeJSON(w, 200, map[string]any{"value": []map[string]any{{"id": "F-inbox", "displayName": "Inbox"}}})
+		default:
+			writeJSON(w, 503, nil)
+		}
+	})
+	mb, _ = New(acc, allowed, failing.opts()...)
+	if _, err := mb.ListIDs(ctx, email.IDQuery{}); !errors.Is(err, email.ErrUnreachable) {
+		t.Errorf("trash unresolved: %v", err)
+	}
+}

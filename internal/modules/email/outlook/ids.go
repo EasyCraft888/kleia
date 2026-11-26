@@ -25,10 +25,11 @@ const idsPage = 1000
 // foldersPage is how many folders one page of a folder listing asks for.
 const foldersPage = 100
 
-// folderNode is a mail folder: its id, and its path, the display names
-// from the top joined by "/" (Projects/Kleia).
+// folderNode is a mail folder: its id, its path, the display names from
+// the top joined by "/" (Projects/Kleia), and its parent's id ("" at the
+// top).
 type folderNode struct {
-	id, path string
+	id, path, parent string
 }
 
 // errNoFolder: a folder is gone since it was listed.
@@ -106,7 +107,7 @@ func (m *Mailbox) tree(ctx context.Context) ([]folderNode, error) {
 			if !messageIDRe.MatchString(f.ID) || f.DisplayName == "" {
 				return
 			}
-			node := folderNode{id: f.ID, path: f.DisplayName}
+			node := folderNode{id: f.ID, path: f.DisplayName, parent: parent.id}
 			if f.ID == inbox.ID {
 				node.path = "INBOX"
 			}
@@ -144,22 +145,68 @@ func (m *Mailbox) Folders(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
+// withoutTrash is the tree but the well-known folders left out and the
+// folders under them. A mailbox without one of them leaves nothing out
+// for it.
+func (m *Mailbox) withoutTrash(ctx context.Context, tree []folderNode) ([]folderNode, error) {
+	out := map[string]bool{}
+	for _, name := range leftOut {
+		var f struct {
+			ID string `json:"id"`
+		}
+		q := url.Values{"$select": {"id"}}
+		err := m.c.do(ctx, request{method: http.MethodGet, path: "mailFolders/" + name, query: q}, &f, nil)
+		switch err = readError(err, errNoFolder); {
+		case errors.Is(err, errNoFolder):
+			continue
+		case err != nil:
+			return nil, err
+		}
+		if f.ID != "" {
+			out[f.ID] = true
+		}
+	}
+	parents := make(map[string]string, len(tree))
+	for _, f := range tree {
+		parents[f.id] = f.parent
+	}
+	under := func(id string) bool {
+		for ; id != ""; id = parents[id] {
+			if out[id] {
+				return true
+			}
+		}
+		return false
+	}
+	return slices.DeleteFunc(slices.Clone(tree), func(f folderNode) bool { return under(f.id) }), nil
+}
+
 // idsSelect are the properties a listing of ids reads.
 const idsSelect = "id,from,receivedDateTime,parentFolderId"
 
+// leftOut are the well-known folders a listing of every folder leaves
+// out, with the folders under them: the trash and the spam, so that a mail
+// deleted in a client is forgotten.
+var leftOut = []string{"deleteditems", "junkemail"}
+
 // ListIDs implements email.IDLister: the messages of each folder named, by
 // its path exactly, but INBOX in any case as scope.Folder compares it (a
-// folder's child folders are not its own), or of every
-// folder when none is named, received since q.Since, each with its
-// immutable id, its folder's path, its sender and its date. A folder the
-// account does not have lists nothing.
+// folder's child folders are not its own), or of every folder when none is
+// named but Deleted Items and Junk Email and the folders under them,
+// received since q.Since, each with its immutable id, its folder's path,
+// its sender and its date. A folder the account does not have lists
+// nothing.
 func (m *Mailbox) ListIDs(ctx context.Context, q email.IDQuery) ([]email.Entry, error) {
 	tree, err := m.tree(ctx)
 	if err != nil {
 		return nil, err
 	}
-	targets := tree
-	if len(q.Mailboxes) > 0 {
+	var targets []folderNode
+	if len(q.Mailboxes) == 0 {
+		if targets, err = m.withoutTrash(ctx, tree); err != nil {
+			return nil, err
+		}
+	} else {
 		targets = slices.DeleteFunc(slices.Clone(tree), func(f folderNode) bool {
 			return !slices.ContainsFunc(q.Mailboxes, func(n string) bool { return scope.Folder(n) == scope.Folder(f.path) })
 		})

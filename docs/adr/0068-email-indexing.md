@@ -83,6 +83,14 @@ design.
 
 - a mail deleted, or moved out of every kept folder, is no longer listed:
   the next pass forgets it;
+- **a source that names no folder lists every folder but the trash and
+  the spam**, and the folders under them, so that a mail deleted in a
+  client — most clients move it to the trash — is forgotten too: on IMAP
+  the folders the server marks `\Trash` or `\Junk` (RFC 6154 special use;
+  a server that marks none has none left out, no folder is guessed by its
+  name), on Outlook the well-known `deleteditems` and `junkemail` folders,
+  on Gmail the `TRASH` and `SPAM` labels. A source that names one of them
+  lists it;
 - a mail whose id changes on a move (IMAP: a new UID in the new folder) is
   a new id: the old reference is forgotten, the new one embedded;
 - **a UIDVALIDITY change** of an IMAP folder renews every id of that
@@ -101,10 +109,16 @@ design.
   an include matches when any of the mail's folders is included, an
   exclude when none of them is excluded. SQLite and Qdrant migrate once,
   keeping existing chunks;
-- the fingerprint is the sha256 of the message reference and its
-  metadata, known from the listing before anything is read: the content
-  behind a reference never changes (a new IMAP UID is a new reference),
-  so a pass reads only new mail and mail whose metadata changed;
+- the fingerprint is the sha256 of the message reference, a fixed set of
+  its metadata (account, sorted folders, sender, sender domain, date) and,
+  when a message can change behind its id, the provider's version of it,
+  all known from the listing before anything is read. The content behind
+  an IMAP or Gmail reference never changes (an edited draft is saved as a
+  new message, a new UID or id); an Outlook draft keeps its immutable id
+  when edited, so its Graph `changeKey` is that version. A pass reads only
+  new mail, mail whose metadata changed and mail of a new version. The
+  metadata hashed is a frozen projection, not the whole chunk metadata: a
+  field added to it later does not re-embed every mail;
 - the indexed text is a header block (From, To, Cc, Subject, Date) and the
   body; recipients are text, not metadata;
 - HTML bodies are turned into text; quoted replies (`>` lines,

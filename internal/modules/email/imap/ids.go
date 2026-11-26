@@ -18,22 +18,26 @@ var _ email.IDLister = (*Mailbox)(nil)
 // ListIDs lists, in one session, the messages of each folder sent since
 // the day before q.Since (a UID SEARCH SENTSINCE, so that no time zone
 // loses a message of the boundary day), each folder opened with EXAMINE.
-// With no folder named, every selectable folder of the account is listed.
+// With no folder named, every selectable folder of the account is listed
+// but the trash and the spam: the folders the server marks \Trash or \Junk
+// (RFC 6154), and those under them, so that a mail deleted in a client is
+// forgotten. A server that marks none has none left out: no folder is
+// guessed by its name. A folder named is listed, whatever its use.
 // A folder the account does not have (absent from its LIST, or refused as
 // [NONEXISTENT]) holds nothing to index; any other refusal fails the
 // listing, so that nothing is forgotten on a transient one.
 func (m *Mailbox) ListIDs(ctx context.Context, q email.IDQuery) ([]email.Entry, error) {
 	var out []email.Entry
 	err := m.session(ctx, func(c *imapclient.Client) error {
-		all, err := folders(ctx, c)
+		boxes, err := mailboxes(ctx, c)
 		if err != nil {
 			return err
 		}
-		names := all
+		names := kept(boxes)
 		if len(q.Mailboxes) > 0 {
 			names = nil
 			for _, n := range q.Mailboxes {
-				if slices.ContainsFunc(all, func(a string) bool { return a == n || isInbox(a) && isInbox(n) }) {
+				if slices.ContainsFunc(boxes, func(b mailbox) bool { return b.name == n || isInbox(b.name) && isInbox(n) }) {
 					names = append(names, n)
 				}
 			}
@@ -59,19 +63,55 @@ func (m *Mailbox) ListIDs(ctx context.Context, q email.IDQuery) ([]email.Entry, 
 
 func isInbox(name string) bool { return strings.EqualFold(name, inbox) }
 
-// folders are the selectable folders of the account.
-func folders(ctx context.Context, c *imapclient.Client) ([]string, error) {
-	list, err := c.List("", "*", nil).Collect()
+// mailbox is a selectable folder of the account, and whether it is the
+// trash or the spam, or under one of them.
+type mailbox struct {
+	name    string
+	leftOut bool
+}
+
+// leftOutUses are the special uses a listing of every folder leaves out.
+var leftOutUses = []imap.MailboxAttr{imap.MailboxAttrTrash, imap.MailboxAttrJunk}
+
+// mailboxes are the selectable folders of the account, from one LIST that
+// asks for the special uses when the server advertises them.
+func mailboxes(ctx context.Context, c *imapclient.Client) ([]mailbox, error) {
+	var opts *imap.ListOptions
+	if c.Caps().Has(imap.CapSpecialUse) {
+		opts = &imap.ListOptions{ReturnSpecialUse: true}
+	}
+	list, err := c.List("", "*", opts).Collect()
 	if err != nil {
 		return nil, failure(ctx, email.ErrUnreachable, err)
 	}
-	var out []string
+	var trash []imap.ListData // the trash and the spam
 	for _, l := range list {
-		if !slices.Contains(l.Attrs, imap.MailboxAttrNoSelect) && !slices.Contains(l.Attrs, imap.MailboxAttrNonExistent) {
-			out = append(out, l.Mailbox)
+		if slices.ContainsFunc(leftOutUses, func(a imap.MailboxAttr) bool { return slices.Contains(l.Attrs, a) }) {
+			trash = append(trash, *l)
 		}
 	}
+	var out []mailbox
+	for _, l := range list {
+		if slices.Contains(l.Attrs, imap.MailboxAttrNoSelect) || slices.Contains(l.Attrs, imap.MailboxAttrNonExistent) {
+			continue
+		}
+		left := slices.ContainsFunc(trash, func(t imap.ListData) bool {
+			return l.Mailbox == t.Mailbox || t.Delim != 0 && strings.HasPrefix(l.Mailbox, t.Mailbox+string(t.Delim))
+		})
+		out = append(out, mailbox{name: l.Mailbox, leftOut: left})
+	}
 	return out, nil
+}
+
+// kept are the names of the folders a listing of every folder lists.
+func kept(boxes []mailbox) []string {
+	var out []string
+	for _, b := range boxes {
+		if !b.leftOut {
+			out = append(out, b.name)
+		}
+	}
+	return out
 }
 
 // entries lists the messages of one folder that match sc.
@@ -112,17 +152,16 @@ var _ email.FolderLister = (*Mailbox)(nil)
 // Folders are the selectable folders of the account, as LIST gives them:
 // a folder marked \Noselect (a level of the hierarchy) is left out.
 func (m *Mailbox) Folders(ctx context.Context) ([]string, error) {
-	var out []string
+	out := []string{}
 	err := m.session(ctx, func(c *imapclient.Client) error {
-		var err error
-		out, err = folders(ctx, c)
+		boxes, err := mailboxes(ctx, c)
+		for _, b := range boxes {
+			out = append(out, b.name)
+		}
 		return err
 	})
 	if err != nil {
 		return nil, err
-	}
-	if out == nil {
-		out = []string{}
 	}
 	return out, nil
 }

@@ -190,7 +190,9 @@ the scope. In the dialog:
   Gmail and Outlook accounts can be indexed; the accounts of Apple Mail and
   classic Outlook are shown greyed with the reason.
 - **Folders**: the folders of the account, read from its server. Check the
-  ones to index; none checked indexes every folder. For Gmail, the folders
+  ones to index; none checked indexes every folder but the trash and the
+  spam (the folders the server marks as such, and the folders under them),
+  so that a mail you delete is forgotten; check them to index them. For Gmail, the folders
   are its labels (`INBOX`, `SENT`, `SPAM`, `TRASH` and yours): a message
   under several labels is indexed once with all of them, and it is kept
   or left out by any of them. The labels that are a state rather than a
@@ -219,8 +221,9 @@ the credentials.”) with **Reconnect**, which opens the account in
 searchable until the next pass that reaches the server.
 
 Kleia only reads: it never marks a mail as read, moves nor deletes one. The
-index follows the mailbox at each pass: a mail you delete, or move out of
-the folders, senders or dates of the source, is forgotten at the next pass,
+index follows the mailbox at each pass: a mail you delete (moved to the
+trash, unless the source checks the trash), or move out of the folders,
+senders or dates of the source, is forgotten at the next pass,
 as is the mail of a source you remove, unless another source keeps it,
 and the mail of an account you remove from the settings.
 
