@@ -203,6 +203,17 @@ export function SettingsView({
             subAgents={settings.subAgents}
             onSave={(v) => run(() => saveSettings.subAgents(v))}
             onToggleAgent={(name, enabled) => run(() => saveSettings.subAgentEnabled(name, enabled))}
+            models={models.map((m) => `${m.provider}/${m.model}`)}
+            onSaveAgent={async (name, profile) => {
+              try {
+                await (name === undefined ? saveSettings.createAgent(profile) : saveSettings.updateAgent(name, profile))
+                reload()
+                return undefined
+              } catch (error: unknown) {
+                return error
+              }
+            }}
+            onDeleteAgent={(name) => run(() => saveSettings.deleteAgent(name))}
           />
         )
         break

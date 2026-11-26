@@ -1606,6 +1606,24 @@ that ended, `core.subagent_stop {name}` stops one.
   (`wails.WithStandardAgents`) and `SetSubAgentEnabled(name, enabled)`
   saves one switch, refusing a name outside the catalog with
   `subagent.unknown_agent`.
+- **User agents** (E39-3). `ports.AgentStore` (`List`, `Create`,
+  `Update(name, p)`, `Delete`) holds the user's agents, one profile per
+  file; `ports.AgentProfile` is the profile type, aliased by
+  `agentprofile.Profile`. `internal/adapters/agentfiles` keeps them in
+  `<configuration folder>/agents/<name>.md` (folder `0700`, files `0600`,
+  temporary file then rename), checks each file on load (format, name =
+  file name, `subagent.Forbidden()`) and lists a file in error with its
+  code. `cmd/assistant` gives the delegate
+  `subagent.Switched(subagent.WithUserAgents(standard, store), switches)`:
+  the standard agents, then the user's valid ones, read again at each call.
+  The settings service (`wails.WithUserAgents(svc, store, tools,
+  forbidden)`) lists them after the standard ones in `subAgents.agents`
+  (`tools`, `model`, `prompt`, or `error {code, params}`), the tools one
+  may get in `subAgents.tools` (the registry's now minus the forbidden
+  ones), and saves with `CreateSubAgent`, `UpdateSubAgent` (the switch
+  follows a rename) and `DeleteSubAgent` (the switch goes), checking on
+  save against the tools now and the standard names
+  (`agent_profile.duplicate_name`).
 
 ## CLI runner
 

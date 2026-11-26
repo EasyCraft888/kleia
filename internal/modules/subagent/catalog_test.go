@@ -277,3 +277,83 @@ func TestDisabledAgentRefusedInPrepareAndRun(t *testing.T) {
 		t.Error("a model was called")
 	}
 }
+
+// fakeUsers is a user's agents folder, read at each call.
+type fakeUsers struct {
+	entries []ports.AgentEntry
+	err     error
+	reads   int
+}
+
+func (f *fakeUsers) List(context.Context) ([]ports.AgentEntry, error) {
+	f.reads++
+	return f.entries, f.err
+}
+
+func names(ps []agentprofile.Profile) []string {
+	out := make([]string, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, p.Name)
+	}
+	return out
+}
+
+// The user's valid agents follow the standard ones, read again at each
+// call; a file in error or named as a standard agent is never offered.
+func TestWithUserAgents(t *testing.T) {
+	standard, err := subagent.Standard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := agentprofile.Profile{Name: "digest", Description: "Digests.", Prompt: "Go.", Tools: []string{"notes.read"}}
+	shadow := agentprofile.Profile{Name: "research", Description: "Mine.", Prompt: "Go.", Tools: []string{"notes.read"}}
+	users := &fakeUsers{entries: []ports.AgentEntry{
+		{Name: "broken", Err: errcode.New(errcode.AgentProfileMissingDescription)},
+		{Name: "digest", Profile: digest},
+		{Name: "research", Profile: shadow},
+	}}
+	c := subagent.WithUserAgents(standard, users)
+	if got := names(c.Agents()); !slices.Equal(got, []string{"research", "review", "summary", "digest"}) {
+		t.Errorf("listed %v", got)
+	}
+	if p, err := c.Agent("digest"); err != nil || p.Description != "Digests." {
+		t.Errorf("Agent(digest) = %+v, %v", p, err)
+	}
+	if p, err := c.Agent("research"); err != nil || p.Description == "Mine." {
+		t.Errorf("Agent(research) = %+v, %v: the standard one wins", p, err)
+	}
+	for _, name := range []string{"broken", "nobody"} {
+		if _, err := c.Agent(name); !hasCode(err, errcode.SubagentUnknownAgent) {
+			t.Errorf("Agent(%s): %v", name, err)
+		}
+	}
+	users.entries = users.entries[:1]
+	if got := names(c.Agents()); !slices.Equal(got, []string{"research", "review", "summary"}) {
+		t.Errorf("once digest is gone: %v", got)
+	}
+	users.err = errcode.New(errcode.Internal)
+	if got := names(c.Agents()); len(got) != 3 {
+		t.Errorf("a folder that cannot be read: %v", got)
+	}
+}
+
+// A user agent turned off is refused at the delegation like a standard
+// one (E39-2 switches over E39-3 agents).
+func TestUserAgentTurnedOff(t *testing.T) {
+	standard, err := subagent.Standard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := agentprofile.Profile{Name: "digest", Description: "Digests.", Prompt: "Go.", Tools: []string{"notes.read"}}
+	c := subagent.Switched(subagent.WithUserAgents(standard, &fakeUsers{entries: []ports.AgentEntry{{Name: "digest", Profile: digest}}}),
+		func() map[string]bool { return map[string]bool{"digest": false} })
+	if _, err := c.Agent("digest"); !hasCode(err, errcode.SubagentAgentDisabled) {
+		t.Errorf("digest turned off: %v", err)
+	}
+	if got := names(c.Agents()); slices.Contains(got, "digest") {
+		t.Errorf("digest turned off is listed: %v", got)
+	}
+	if !slices.Contains(subagent.Forbidden(), "memory.save") {
+		t.Errorf("forbidden %v", subagent.Forbidden())
+	}
+}

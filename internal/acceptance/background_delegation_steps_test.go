@@ -871,6 +871,9 @@ type subAgentSettings struct {
 	service *wails.SettingsService
 	refused error
 	loadErr error // the load of the settings file (E39-2)
+	// userAgents: the scenario has agents of its own (E39-3), in the
+	// configuration folder dir.
+	userAgents bool
 }
 
 func subAgentSettingsSteps(sc *godog.ScenarioContext) {
@@ -972,4 +975,5 @@ func subAgentSettingsSteps(sc *godog.ScenarioContext) {
 		return nil
 	})
 	agentSwitchSteps(sc, func() *subAgentSettings { return w })
+	userAgentSteps(sc, func() *subAgentSettings { return w })
 }

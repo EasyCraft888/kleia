@@ -67,6 +67,11 @@ const (
 	// AgentProfileTooLong: the {field} (description, prompt or the whole
 	// profile) is longer than {max}.
 	AgentProfileTooLong Code = "agent_profile.too_long"
+	// AgentProfileDuplicateName: an agent named {name} already exists, a
+	// standard agent or one of the user's (E39-3).
+	AgentProfileDuplicateName Code = "agent_profile.duplicate_name"
+	// AgentProfileNotFound: the user has no agent named {name} (E39-3).
+	AgentProfileNotFound Code = "agent_profile.not_found"
 	// ModelFailed: the model provider returned an error.
 	ModelFailed Code = "model.failed"
 	// ModelNotConfigured: no provider or model is configured.
@@ -491,7 +496,7 @@ func Catalogue() []Code {
 		SubagentUnknownAgent, SubagentAgentUnavailable, SubagentAgentDisabled,
 		AgentProfileInvalidFormat, AgentProfileInvalidName, AgentProfileMissingDescription, AgentProfileMissingPrompt,
 		AgentProfileNoTools, AgentProfileUnknownTool, AgentProfileForbiddenTool, AgentProfileInvalidModel,
-		AgentProfileTooLong,
+		AgentProfileTooLong, AgentProfileDuplicateName, AgentProfileNotFound,
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,

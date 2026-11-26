@@ -1,6 +1,7 @@
 import type { ModelEntry } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import type {
   AccountCheckView,
+  AgentProfileView,
   AgentView,
   AccountKindView,
   AccountTestView,
@@ -16,12 +17,14 @@ import type {
   ProviderView,
   SettingsView,
   SubAgentsView,
+  ToolView,
 } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import * as ModelService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice'
 import * as SettingsService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/settingsservice'
 
 export type {
   AccountCheckView,
+  AgentProfileView,
   AgentView,
   AccountKindView,
   AccountTestView,
@@ -38,6 +41,7 @@ export type {
   ProviderView,
   SettingsView,
   SubAgentsView,
+  ToolView,
 }
 
 export async function loadSettings(): Promise<SettingsView> {
@@ -63,6 +67,10 @@ export const saveSettings = {
   subAgents: (v: SubAgentsView) => SettingsService.SaveSubAgents(v),
   /** Turns an agent of the catalog on or off (E39-2). */
   subAgentEnabled: (name: string, enabled: boolean) => SettingsService.SetSubAgentEnabled(name, enabled),
+  /** The user's own agents (E39-3): an empty model is the conversation's. */
+  createAgent: (profile: AgentProfileView) => SettingsService.CreateSubAgent(profile),
+  updateAgent: (name: string, profile: AgentProfileView) => SettingsService.UpdateSubAgent(name, profile),
+  deleteAgent: (name: string) => SettingsService.DeleteSubAgent(name),
   defaultModel: (name: string) => SettingsService.SaveDefaultModel(name),
   providerModels: (id: string, models: string[]) => SettingsService.SaveProviderModels(id, models),
   providerKey: (id: string, key: string) => SettingsService.SaveProviderKey(id, key),

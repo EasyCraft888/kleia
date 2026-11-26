@@ -50,6 +50,42 @@ offered to the assistant, and a delegation to it is refused. Turn it back on
 the same way. The switches are kept in the configuration file (see
 [Configuration](configuration.md#sub-agents)).
 
+## Your own agents
+
+Next to the standard agents, you can write your own. In **Settings ›
+Sub-agents**, click **New agent** and fill in:
+
+- **Name**: how the assistant starts it, in lowercase letters, digits and
+  dashes, 32 characters at most (`weekly-digest`). It must not be the name
+  of a standard agent or of another of your agents.
+- **Description**: what it does, in one sentence; the assistant reads it to
+  choose the agent.
+- **Tools**: the tools it may use, among the assistant's right now. The
+  tools a sub-agent never gets (delegating, waiting for or stopping a
+  sub-agent, asking you a question, saving a memory) are not offered.
+- **Model**: one of your models, or **The conversation's model**.
+- **Instructions**: what the agent is and how it works.
+
+**Save the agent** checks it first: a name already taken, or a tool the
+assistant does not have, is refused with its reason, and nothing is saved.
+Your agent then shows in the **Agents** list, marked **Yours**, on until you
+turn it off, and the assistant starts it by name like a standard one, with
+the tools of its list you have right now.
+
+- **Edit** opens the agent in the editor; renaming it keeps its switch.
+- **Delete** asks you to confirm, then removes the agent and its switch.
+
+Each agent is a file of its own, `<name>.md` in the `agents` folder of the
+configuration folder, readable by you alone (see
+[Configuration](configuration.md#your-agents-files)). You may edit it with
+any text editor: Kleia reads it again from your next message. A file Kleia
+cannot read as an agent (no description, a name that differs from the file
+name, a tool a sub-agent never gets) shows in the list with its reason,
+with **Edit** and **Delete**, and is never offered to the assistant. A tool
+of a module you turned off since does not make the agent invalid: it is
+only left out, as for a standard agent. Your agent never gets more than the
+assistant has.
+
 ## Sub-agents work in the background
 
 A sub-agent works alongside the assistant: the assistant hands it the task

@@ -3,8 +3,10 @@ package acceptance_test
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"time"
 
+	"github.com/easycraft/kleia/internal/adapters/agentfiles"
 	"github.com/easycraft/kleia/internal/adapters/memstore"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
@@ -84,6 +86,9 @@ type catalogSpec struct {
 	// call: name → enabled, only the ones that differ from the default (a
 	// standard agent is on).
 	switches func() map[string]bool
+	// configDir is the configuration folder holding the user's agents
+	// (E39-3), "<configDir>/agents/<name>.md"; empty: the scenario has none.
+	configDir string
 }
 
 // newSubagentsWithCatalog builds the module as newSubagents does, with the
@@ -112,6 +117,13 @@ func newSubagentsWithCatalog(tools agent.Tools, models session.Models, usage ses
 			return nil, err
 		}
 		catalog = custom
+	}
+	if spec.configDir != "" {
+		withUsers, err := userCatalog(catalog, spec.configDir)
+		if err != nil {
+			return nil, err
+		}
+		catalog = withUsers
 	}
 	return subagent.New(tools, models, usage, sink, maxParallel, switchedCatalog(catalog, spec.switches)), nil
 }
@@ -156,6 +168,90 @@ func subAgentSettingsService(store *yamlconfig.Store) *wails.SettingsService {
 // Sub-agents section.
 func setAgentEnabled(svc *wails.SettingsService, name string, enabled bool) error {
 	return svc.SetSubAgentEnabled(name, enabled)
+}
+
+// E39-3 seam: the user's own agents. Until they exist, the five bodies
+// below return errUserAgentsNotWired and the E39-3 scenarios fail on it;
+// the implementation replaces these bodies, and only them, with the wiring
+// of cmd/assistant:
+//
+//	userCatalog: the catalog of the delegate tool over base (the standard
+//	  one) and the valid agents of the store (ports.AgentStore, adapter in
+//	  internal/adapters, on "<configDir>/agents"), read at each listing or
+//	  re-read on change: standard agents first, then the user's. A file
+//	  checked on load (format, name = file name, never list) and refused is
+//	  left out, never offered to the model.
+//	userAgentSettingsService: subAgentSettingsService's service also given
+//	  the store and the tools the assistant has now (tools, read at each
+//	  call), so that the Sub-agents view lists the user's agents after the
+//	  standard ones (subAgents.agents: name, description, standard false,
+//	  enabled, tools, model, prompt; a file in error: name = the file name
+//	  without ".md", error = {code, params}) and the tools an agent may get
+//	  (subAgents.tools: name, description — the tools now minus the never
+//	  list), and SetSubAgentEnabled accepts a user agent's name.
+//	createUserAgent: return svc.CreateSubAgent(<the draft as the binding's
+//	  profile view>).
+//	updateUserAgent: return svc.UpdateSubAgent(name, <profile view>).
+//	deleteUserAgent: return svc.DeleteSubAgent(name), which also removes
+//	  subagents.agents.<name> from the configuration file.
+//
+// On save, unknown_tool is checked against tools; collisions (standard
+// agents included) are agent_profile.duplicate_name {name}. Files 0600,
+// folder 0700, written atomically.
+
+// errUserAgentsNotWired: the user's agents do not exist yet.
+var errUserAgentsNotWired = errors.New("pending E39-3: ports.AgentStore and wails.SettingsService.CreateSubAgent/UpdateSubAgent/DeleteSubAgent do not exist")
+
+// agentDraft is an agent as the user fills the editor of Settings ›
+// Sub-agents: an empty model is the conversation's.
+type agentDraft struct {
+	Name        string
+	Description string
+	Tools       []string
+	Model       string
+	Prompt      string
+}
+
+// userCatalog is the catalog of the delegate tool once the user's agents
+// of the configuration folder join base.
+func userCatalog(base subagent.Catalog, configDir string) (subagent.Catalog, error) {
+	return subagent.WithUserAgents(base, agentfiles.New(filepath.Join(configDir, agentfiles.FolderName), subagent.Forbidden())), nil
+}
+
+// userAgentSettingsService is the settings service the Sub-agents section
+// calls, on a real settings file and the user's agents of its
+// configuration folder, given the tools the assistant has now.
+func userAgentSettingsService(store *yamlconfig.Store, configDir string, tools func() []ports.ToolSpec) (*wails.SettingsService, error) {
+	agents := agentfiles.New(filepath.Join(configDir, agentfiles.FolderName), subagent.Forbidden())
+	return wails.WithUserAgents(subAgentSettingsService(store), agents, tools, subagent.Forbidden()), nil
+}
+
+// profileView is the draft as the binding's profile.
+func profileView(d agentDraft) wails.AgentProfileView {
+	return wails.AgentProfileView{Name: d.Name, Description: d.Description, Tools: d.Tools, Model: d.Model, Prompt: d.Prompt}
+}
+
+// createUserAgent is the user's Save of a new agent in the editor.
+func createUserAgent(svc *wails.SettingsService, d agentDraft) error {
+	return svc.CreateSubAgent(profileView(d))
+}
+
+// updateUserAgent is the user's Save of an agent edited in the editor,
+// renamed or not.
+func updateUserAgent(svc *wails.SettingsService, name string, d agentDraft) error {
+	return svc.UpdateSubAgent(name, profileView(d))
+}
+
+// deleteUserAgent is the user's confirmed Delete of one of their agents.
+func deleteUserAgent(svc *wails.SettingsService, name string) error { return svc.DeleteSubAgent(name) }
+
+// readAgentFile reads a user's agent file as the format of a profile.
+func readAgentFile(content []byte) (agentDraft, error) {
+	p, err := agentprofile.Parse(content)
+	if err != nil {
+		return agentDraft{}, err
+	}
+	return agentDraft{Name: p.Name, Description: p.Description, Tools: p.Tools, Model: p.Model, Prompt: p.Prompt}, nil
 }
 
 // E37-4 seam: the user cancels one sub-agent from its delegate block. Until

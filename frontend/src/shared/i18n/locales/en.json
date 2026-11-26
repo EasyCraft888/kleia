@@ -264,7 +264,9 @@
       "unknown_tool": "The tool “{{tool}}” does not exist.",
       "forbidden_tool": "The tool “{{tool}}” is never given to a sub-agent.",
       "invalid_model": "“{{model}}” is not a model: write it as provider/model.",
-      "too_long": "The {{field}} of the agent profile is longer than {{max}}."
+      "too_long": "The {{field}} of the agent profile is longer than {{max}}.",
+      "duplicate_name": "An agent named “{{name}}” already exists.",
+      "not_found": "There is no agent of yours named “{{name}}”."
     },
     "cli": {
       "binary_missing": "{{binary}} is not installed on this computer. Install it, then try again.",
@@ -1092,7 +1094,24 @@
       "agents": "Agents",
       "agentsDescription": "The agents the assistant can start by name. Turn off the ones you do not want: it applies from the next message.",
       "standard": "Standard",
-      "enable": "Enable the agent {{name}}"
+      "enable": "Enable the agent {{name}}",
+      "newAgent": "New agent",
+      "yours": "Yours",
+      "edit": "Edit the agent {{name}}",
+      "delete": "Delete the agent {{name}}",
+      "editorNew": "New agent",
+      "editorEdit": "The agent {{name}}",
+      "name": "Name",
+      "agentDescription": "Description",
+      "tools": "Tools",
+      "model": "Model",
+      "conversationModel": "The conversation's model",
+      "prompt": "Instructions",
+      "saveAgent": "Save the agent",
+      "cancel": "Cancel",
+      "deleteQuestion": "Delete the agent “{{name}}”?",
+      "deleteConsequence": "Its file is removed from the configuration folder, and the assistant can no longer start it.",
+      "confirmDelete": "Delete"
     }
   },
   "modules": {

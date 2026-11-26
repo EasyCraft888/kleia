@@ -90,6 +90,46 @@ one by name.
   agent with none of its tools available now is left out, as it cannot
   start; delegating to it all the same is refused with
   `subagent.agent_unavailable`. No agent that can start, no section.
+- **The user's agents** (E39-3). The user writes their own agents in
+  Settings › Sub-agents; they join the catalog after the standard ones.
+  - *Storage.* One file per agent, `<name>.md` in the `agents` folder of
+    the configuration folder, in the format above; the file name is the
+    agent's name. The port `ports.AgentStore` (`List`, `Create`,
+    `Update(name, profile)`, which may rename, `Delete`) lists every file
+    with either its profile or its `*errcode.Error`; the adapter
+    `internal/adapters/agentfiles` writes atomically (a temporary file of
+    the folder renamed over the agent's), folder `0700`, files `0600`. The
+    configuration folder is protected from the file tools. The profile
+    type is `ports.AgentProfile`, which `agentprofile.Profile` aliases.
+  - *Validation on save* is the standard one, `Validate` against the tools
+    the assistant has now: a typo is refused at once
+    (`agent_profile.unknown_tool`), and so is a forbidden tool. A name
+    already taken, a standard agent's included, is
+    `agent_profile.duplicate_name {name}`; editing or deleting an agent the
+    user does not have is `agent_profile.not_found {name}`. Nothing is
+    written on a refusal.
+  - *Validation on load* checks the format, the name (a file whose name
+    differs from its front matter's is `agent_profile.invalid_name {name}`,
+    the file's name) and the forbidden tools only: a tool of a module
+    turned off since does not make the agent invalid, it is left out of
+    the delegation as for a standard agent. A file in error is listed in
+    the settings with its code, named after the file, with Edit (which
+    overwrites that file) and Delete; it is never offered to the model. A
+    file named as a standard agent is listed in error
+    (`agent_profile.duplicate_name`) and the standard agent wins.
+  - *Freshness.* `subagent.WithUserAgents(standard, store)` reads the store
+    at each listing and each delegation, every file again: a file edited
+    outside Kleia counts from the next message. The folder holds a handful
+    of files of at most 64 KiB, read once per tool listing, so no cache is
+    kept; one keyed on modification times would miss a rewrite within the
+    clock's resolution.
+  - *Cannot widen.* The forbidden tools are refused on save and on load,
+    and the delegation still gives only the profile's tools the assistant
+    has now, minus the forbidden ones: a user's agent never gets more
+    than the assistant has.
+  - *Switches.* A user's agent is on until turned off, by the same
+    switches (`subagent.Switched` wraps the whole catalog). Renaming an
+    agent moves its switch to the new name; deleting it drops its switch.
 
 ## Consequences
 
@@ -103,6 +143,8 @@ one by name.
   over the settings in force): an agent turned off is not listed, and a
   delegation to it is refused with `subagent.agent_disabled {agent}`, in
   `Prepare` and again in `Run`.
+- A user's agent costs one read of the agents folder per tool listing; a
+  file broken by hand shows in the settings, never silently.
 - Enable switches (E39-2), user agents (E39-3) and drafting one with the
   assistant (E39-4) each build on this format; letting a profile list
   another agent, or a forbidden tool, would need a new decision.

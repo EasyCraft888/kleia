@@ -170,12 +170,36 @@ moment in a conversation, from 1 to 8; 3 when absent. A new number applies
 from the assistant's next delegation. A number outside 1 to 8 makes the file
 invalid, and Kleia starts in safe mode.
 
-`agents` holds the switches of the [standard agents](sub-agents.md#turning-an-agent-off)
-you turned off: an agent absent from it is on. Kleia writes only the agents
+`agents` holds the switches of the agents ([standard](sub-agents.md#turning-an-agent-off)
+or [yours](sub-agents.md#your-own-agents)) you turned off: an agent absent from it is on. Kleia writes only the agents
 you turned off, and leaves the section out when nothing differs from the
 defaults. A name there that is not an agent of the catalog is kept as it is
 and changes nothing; a name that is not a valid agent name (lowercase
 letters, digits and dashes, at most 32 characters) makes the file invalid.
+Renaming [one of your agents](sub-agents.md#your-own-agents) moves its
+switch; deleting it removes its switch.
+
+### Your agents' files
+
+Your own agents are not in `config.yaml`: each one is a file,
+`agents/<name>.md` in the same configuration folder (for example
+`~/Library/Application Support/Kleia/agents/weekly-digest.md` on macOS),
+readable by you alone. The file is in the format of a standard agent: a
+front matter, then the instructions.
+
+```markdown
+---
+name: weekly-digest
+description: Writes the weekly digest of your notes.
+tools: [notes.read, web.search]
+model: openai/gpt-4o   # optional: the conversation's model when absent
+---
+You are the digest agent. List what changed in the notes this week.
+```
+
+The name in the file must be the file's name. A change made with a text
+editor counts from your next message; a file Kleia cannot read is listed in
+**Settings › Sub-agents** with its reason, never offered to the assistant.
 
 ## Model prices
 
@@ -360,7 +384,8 @@ permissions change; every change is saved to the file and applies at once.
 - **Allowed folders**, **Notifications**, **Budget**: the same settings as
   in the file below.
 - **Sub-agents**: how many sub-agents work at once in a conversation, from 1
-  to 8, and the switch of each standard agent; see [Sub-agents](#sub-agents).
+  to 8, the switch of each agent, and your own agents; see
+  [Sub-agents](#sub-agents) and [Your own agents](sub-agents.md#your-own-agents).
 - **MCP servers**: the MCP servers that give the assistant more tools,
   their status and their tools; see [MCP servers](mcp.md).
 - **Modules and plugins**: one page per module or plugin, generated from

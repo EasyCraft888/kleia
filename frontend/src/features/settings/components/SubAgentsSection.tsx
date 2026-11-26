@@ -3,7 +3,7 @@ import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
-import type { SubAgentsView } from '../api/settings'
+import type { AgentProfileView, SubAgentsView } from '../api/settings'
 import { AgentsList } from './AgentsList'
 
 /** Smallest and largest number of sub-agents at once (ports.MaxSubAgentsParallel); the backend checks it again. */
@@ -15,13 +15,27 @@ export interface SubAgentsSectionProps {
   onSave: (v: SubAgentsView) => Promise<boolean>
   /** Turns an agent of the catalog on or off at once (E39-2). */
   onToggleAgent: (name: string, enabled: boolean) => Promise<boolean>
+  /** The models offered, "provider/model", for the user's agents (E39-3). */
+  models?: readonly string[]
+  /** Saves one of the user's agents (undefined name: a new one); resolves to the refusal. */
+  onSaveAgent?: (name: string | undefined, profile: AgentProfileView) => Promise<unknown>
+  /** Deletes one of the user's agents. */
+  onDeleteAgent?: (name: string) => Promise<boolean>
 }
 
 /**
- * How many sub-agents work at once in a conversation (E37-3), and the
- * catalog's agents with their switch (E39-2).
+ * How many sub-agents work at once in a conversation (E37-3), the
+ * catalog's agents with their switch (E39-2) and the user's own agents
+ * (E39-3).
  */
-export function SubAgentsSection({ subAgents, onSave, onToggleAgent }: SubAgentsSectionProps) {
+export function SubAgentsSection({
+  subAgents,
+  onSave,
+  onToggleAgent,
+  models,
+  onSaveAgent,
+  onDeleteAgent,
+}: SubAgentsSectionProps) {
   const { t } = useTranslation()
   const [value, setValue] = useState(String(subAgents.maxParallel))
   return (
@@ -54,7 +68,14 @@ export function SubAgentsSection({ subAgents, onSave, onToggleAgent }: SubAgents
           {t('settings.subagents.save')}
         </Button>
       </form>
-      <AgentsList agents={subAgents.agents ?? []} onToggle={onToggleAgent} />
+      <AgentsList
+        agents={subAgents.agents ?? []}
+        onToggle={onToggleAgent}
+        tools={subAgents.tools ?? []}
+        {...(models === undefined ? {} : { models })}
+        {...(onSaveAgent === undefined ? {} : { onSaveAgent })}
+        {...(onDeleteAgent === undefined ? {} : { onDeleteAgent })}
+      />
     </div>
   )
 }

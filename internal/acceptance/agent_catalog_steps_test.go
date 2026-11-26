@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,6 +30,9 @@ import (
 type catalogWorld struct {
 	standard bool
 	profiles []string
+	// configDir holds the user's agents (E39-3); users are their files.
+	configDir string
+	users     []string
 
 	mu       sync.Mutex
 	switches map[string]bool // name → enabled, only the agents the user switched
@@ -37,10 +41,12 @@ type catalogWorld struct {
 var agentCatalog *catalogWorld
 
 // declared: the scenario has a catalog of agents.
-func (c *catalogWorld) declared() bool { return c != nil && (c.standard || len(c.profiles) > 0) }
+func (c *catalogWorld) declared() bool {
+	return c != nil && (c.standard || len(c.profiles) > 0 || c.configDir != "")
+}
 
 func (c *catalogWorld) spec() catalogSpec {
-	return catalogSpec{standard: c.standard, profiles: c.profiles, switches: c.currentSwitches}
+	return catalogSpec{standard: c.standard, profiles: c.profiles, switches: c.currentSwitches, configDir: c.configDir}
 }
 
 // currentSwitches are the user's switches now, as the settings give them.
@@ -66,7 +72,10 @@ var profileNameRe = regexp.MustCompile(`(?m)^name:\s*(\S+)\s*$`)
 // prompt is the body of the scenario's profile of an agent: what follows
 // its front matter.
 func (c *catalogWorld) prompt(name string) (string, error) {
-	for _, p := range c.profiles {
+	// The last version of a user's file wins: it may be rewritten.
+	users := slices.Clone(c.users)
+	slices.Reverse(users)
+	for _, p := range slices.Concat(users, c.profiles) {
 		m := profileNameRe.FindStringSubmatch(p)
 		if m == nil || m[1] != name {
 			continue

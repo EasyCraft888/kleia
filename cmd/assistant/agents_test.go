@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"testing"
 
+	"github.com/easycraft/kleia/internal/adapters/agentfiles"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
+	"github.com/easycraft/kleia/internal/domain/agentprofile"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/modules/email"
@@ -61,10 +64,12 @@ func TestStandardAgentsUseRealTools(t *testing.T) {
 }
 
 // The delegate's catalog reads the switches of the settings in force at
-// each call, while the settings list every standard agent (E39-2).
+// each call, while the settings list every standard agent (E39-2); the
+// user's agents follow the standard ones, switched alike (E39-3).
 func TestAgentCatalogsFollowTheSettings(t *testing.T) {
 	settings := ports.Settings{}
-	standard, catalog, err := agentCatalogs(func() ports.Settings { return settings })
+	users := agentfiles.New(t.TempDir(), subagent.Forbidden())
+	standard, catalog, err := agentCatalogs(func() ports.Settings { return settings }, users)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,5 +94,18 @@ func TestAgentCatalogsFollowTheSettings(t *testing.T) {
 	}
 	if n := len(standard.Agents()); n != 3 {
 		t.Errorf("the settings list %d standard agents", n)
+	}
+	digest := agentprofile.Profile{Name: "digest", Description: "Digests.", Prompt: "Go.", Tools: []string{"notes.read"}}
+	if err := users.Create(context.Background(), digest); err != nil {
+		t.Fatal(err)
+	}
+	if got := listed(); !slices.Equal(got, []string{"research", "summary", "digest"}) {
+		t.Fatalf("with a user agent: %v", got)
+	}
+	settings.SubAgents.Agents = map[string]bool{"digest": false}
+	if _, err := catalog.Agent("digest"); err == nil {
+		t.Fatal("digest off was started")
+	} else if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SubagentAgentDisabled {
+		t.Errorf("digest off: %v", err)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia"
+	"github.com/easycraft/kleia/internal/adapters/agentfiles"
 	"github.com/easycraft/kleia/internal/adapters/applog"
 	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
 	"github.com/easycraft/kleia/internal/adapters/docextract"
@@ -360,8 +361,11 @@ func run() error {
 	// stop tools share the delegate's running sub-agents, whose ends reach
 	// the interface; the number at once is read from the settings at each
 	// delegation. The assistant starts the standard agents Kleia ships by
-	// name (E39-1, ADR 0061), those the user left on in the settings (E39-2).
-	standardAgents, agents, err := agentCatalogs(config.Current)
+	// name (E39-1, ADR 0061), and the user's own agents of the "agents"
+	// folder of the configuration folder (E39-3), those the user left on in
+	// the settings (E39-2).
+	userAgents := agentfiles.New(filepath.Join(dirs.Config, agentfiles.FolderName), subagent.Forbidden())
+	standardAgents, agents, err := agentCatalogs(config.Current, userAgents)
 	if err != nil {
 		return fmt.Errorf("delegate: %w", err)
 	}
@@ -453,13 +457,13 @@ func run() error {
 		// The settings are the only way to change the permissions and the
 		// modules; a change applies to the security core and the registry at
 		// once, from the next message.
-		Settings: wails.WithStandardAgents(wails.WithModelLister(wails.NewSettingsService(config, semantic.watchKeys(secrets), apply, catalogue{
+		Settings: wails.WithUserAgents(wails.WithStandardAgents(wails.WithModelLister(wails.NewSettingsService(config, semantic.watchKeys(secrets), apply, catalogue{
 			Catalog:    modules,
 			testers:    map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)},
 			connectors: map[string]module.AccountConnector{email.ID: email.NewAccountConnector(mail)},
 			available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
 			programs:   programs,
-		}), models), standardAgents),
+		}), models), standardAgents), userAgents, tools.Tools, subagent.Forbidden()),
 		Plugins: wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
 		// The speech model, downloaded only when the user asks for it.
 		Speech: wails.NewSpeechModelService(transcriber, desktop.EmitData),
@@ -587,14 +591,17 @@ func wrapAll(core *command.Core, handlers []command.Handler) ([]*command.Command
 }
 
 // agentCatalogs are the standard agents Kleia ships, every one listed in
-// Settings › Sub-agents, and the catalog the delegate starts them from: the
-// user's switches apply, read from the settings at each call (E39-2).
-func agentCatalogs(current func() ports.Settings) (*subagent.Profiles, subagent.Catalog, error) {
+// Settings › Sub-agents, and the catalog the delegate starts them from:
+// the standard agents then the user's valid ones, read from users at each
+// call (E39-3), once the user's switches apply, read from the settings at
+// each call (E39-2).
+func agentCatalogs(current func() ports.Settings, users subagent.UserAgents) (*subagent.Profiles, subagent.Catalog, error) {
 	standard, err := subagent.Standard()
 	if err != nil {
 		return nil, nil, fmt.Errorf("agents: %w", err)
 	}
-	return standard, subagent.Switched(standard, func() map[string]bool { return current().SubAgents.Agents }), nil
+	return standard, subagent.Switched(subagent.WithUserAgents(standard, users),
+		func() map[string]bool { return current().SubAgents.Agents }), nil
 }
 
 // corePolicy is the user's policy plus the defaults of the core tools, unless

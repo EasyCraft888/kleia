@@ -135,3 +135,28 @@ func assertCode(t *testing.T, err error, code errcode.Code, key, val string) {
 		t.Errorf("%s: params %v, want %s=%q", code, coded.Params, key, val)
 	}
 }
+
+// Format writes what Parse reads back, a description YAML would misread
+// and a prompt with a separator line included; no model, no model key.
+func TestFormatRoundTrips(t *testing.T) {
+	for _, p := range []agentprofile.Profile{
+		{Name: "digest", Description: "Notes: the weekly digest, #1", Tools: []string{"notes.read"}, Prompt: "Line one.\n---\nLine two."},
+		{Name: "research", Description: "Searches.", Tools: []string{"web.search", "notes.read"}, Model: "openai/gpt", Prompt: "Go."},
+	} {
+		content, err := agentprofile.Format(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := agentprofile.Parse(content)
+		if err != nil {
+			t.Fatalf("%s does not parse back: %v\n%s", p.Name, err, content)
+		}
+		if got.Name != p.Name || got.Description != p.Description || got.Prompt != p.Prompt ||
+			got.Model != p.Model || !slices.Equal(got.Tools, p.Tools) {
+			t.Errorf("%+v reads back as %+v", p, got)
+		}
+		if p.Model == "" && strings.Contains(string(content), "model:") {
+			t.Errorf("a profile without model writes one:\n%s", content)
+		}
+	}
+}

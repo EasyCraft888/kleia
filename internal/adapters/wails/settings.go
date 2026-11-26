@@ -78,20 +78,38 @@ type BudgetView struct {
 }
 
 // SubAgentsView is the Sub-agents section: how many sub-agents work at
-// once in a conversation (E37-3), and the agents of the catalog with their
-// switch (E39-2), shown only: SetSubAgentEnabled switches one.
+// once in a conversation (E37-3), the agents of the catalog with their
+// switch (E39-2), shown only: SetSubAgentEnabled switches one, then the
+// user's own agents and the tools one may get (E39-3).
 type SubAgentsView struct {
 	MaxParallel int         `json:"maxParallel"`
 	Agents      []AgentView `json:"agents,omitempty"`
+	// Tools are the tools a user's agent may get: the assistant's now,
+	// minus the ones a sub-agent never gets.
+	Tools []ToolView `json:"tools,omitempty"`
 }
 
-// AgentView is an agent of the catalog in the Sub-agents section.
+// AgentView is an agent in the Sub-agents section: a standard one, or one
+// of the user's with its profile, or a file of the user's in error, named
+// after the file.
 type AgentView struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	// Standard: Kleia ships the agent.
 	Standard bool `json:"standard"`
 	Enabled  bool `json:"enabled"`
+	// Tools, Model ("": the conversation's) and Prompt: a user's agent.
+	Tools  []string `json:"tools,omitempty"`
+	Model  string   `json:"model,omitempty"`
+	Prompt string   `json:"prompt,omitempty"`
+	// Error: the user's file cannot be used as an agent, and why.
+	Error *ErrorPayload `json:"error,omitempty"`
+}
+
+// ToolView is a tool a user's agent may get, as the editor offers it.
+type ToolView struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
 }
 
 // AgentCatalog lists the agents of the Sub-agents section, turned off ones
@@ -144,6 +162,8 @@ type SettingsService struct {
 	lister      ModelLister
 	// standard are the agents Kleia ships (nil: none).
 	standard AgentCatalog
+	// users are the user's own agents (nil: none, E39-3).
+	users *userAgents
 }
 
 // NewSettingsService creates the service. applied is called with the saved
@@ -388,6 +408,7 @@ func (s *SettingsService) subAgentsView(cur ports.SubAgentSettings) SubAgentsVie
 		on, set := cur.Agents[p.Name]
 		v.Agents = append(v.Agents, AgentView{Name: p.Name, Description: p.Description, Standard: true, Enabled: on || !set})
 	}
+	s.userAgentsView(&v, cur)
 	return v
 }
 
@@ -396,10 +417,7 @@ func (s *SettingsService) subAgentsView(cur ports.SubAgentSettings) SubAgentsVie
 // is kept; a name outside the catalog is refused with
 // subagent.unknown_agent.
 func (s *SettingsService) SetSubAgentEnabled(name string, enabled bool) error {
-	known := false
-	if s.standard != nil {
-		known = slices.ContainsFunc(s.standard.Agents(), func(p agentprofile.Profile) bool { return p.Name == name })
-	}
+	known := s.isStandard(name) || s.isUserAgent(name)
 	if !known {
 		return fail(errcode.New(errcode.SubagentUnknownAgent, "agent", name))
 	}
@@ -418,6 +436,12 @@ func (s *SettingsService) SetSubAgentEnabled(name string, enabled bool) error {
 	}
 	settings.SubAgents.Agents = agents
 	return s.save(settings)
+}
+
+// isStandard: name is an agent Kleia ships.
+func (s *SettingsService) isStandard(name string) bool {
+	return s.standard != nil &&
+		slices.ContainsFunc(s.standard.Agents(), func(p agentprofile.Profile) bool { return p.Name == name })
 }
 
 // effectiveDefault is the model a new conversation gets, as

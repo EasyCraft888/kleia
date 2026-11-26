@@ -73,8 +73,7 @@ func (w *subAgentSettings) open(ctx context.Context, content []byte) error {
 	if _, pending := w.store.Pending(); pending && w.loadErr == nil {
 		_, w.loadErr = w.store.Approve()
 	}
-	w.service = subAgentSettingsService(w.store)
-	return nil
+	return w.buildService()
 }
 
 // agentsFile is the Sub-agents section of the configuration file as the

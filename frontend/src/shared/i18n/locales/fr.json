@@ -264,7 +264,9 @@
       "unknown_tool": "L’outil « {{tool}} » n’existe pas.",
       "forbidden_tool": "L’outil « {{tool}} » n’est jamais confié à un sous-agent.",
       "invalid_model": "« {{model}} » n’est pas un modèle : écrivez-le sous la forme fournisseur/modèle.",
-      "too_long": "Le champ {{field}} du profil d’agent dépasse {{max}}."
+      "too_long": "Le champ {{field}} du profil d’agent dépasse {{max}}.",
+      "duplicate_name": "Un agent nommé « {{name}} » existe déjà.",
+      "not_found": "Vous n’avez aucun agent nommé « {{name}} »."
     },
     "cli": {
       "binary_missing": "{{binary}} n’est pas installé sur cet ordinateur. Installez-le, puis réessayez.",
@@ -1092,7 +1094,24 @@
       "agents": "Agents",
       "agentsDescription": "Les agents que l'assistant peut démarrer par leur nom. Désactivez ceux dont vous ne voulez pas : cela s'applique dès le message suivant.",
       "standard": "Standard",
-      "enable": "Activer l'agent {{name}}"
+      "enable": "Activer l'agent {{name}}",
+      "newAgent": "Nouvel agent",
+      "yours": "À vous",
+      "edit": "Modifier l'agent {{name}}",
+      "delete": "Supprimer l'agent {{name}}",
+      "editorNew": "Nouvel agent",
+      "editorEdit": "L'agent {{name}}",
+      "name": "Nom",
+      "agentDescription": "Description",
+      "tools": "Outils",
+      "model": "Modèle",
+      "conversationModel": "Le modèle de la conversation",
+      "prompt": "Instructions",
+      "saveAgent": "Enregistrer l'agent",
+      "cancel": "Annuler",
+      "deleteQuestion": "Supprimer l'agent « {{name}} » ?",
+      "deleteConsequence": "Son fichier est retiré du dossier de configuration, et l'assistant ne peut plus le démarrer.",
+      "confirmDelete": "Supprimer"
     }
   },
   "modules": {

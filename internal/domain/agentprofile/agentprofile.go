@@ -3,7 +3,7 @@
 // gives its name, description, tools and optional model, and whose body is
 // its system prompt, like a skill (ADR 0017). It parses and checks a
 // profile; it reads no disk: the files come from the embedded standard
-// catalog or, later, from the user.
+// catalog or from the user's agents folder (E39-3).
 //
 // Every refusal is an *errcode.Error, never human text.
 package agentprofile
@@ -19,6 +19,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/domain/skill"
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // Limits of a profile, in characters (the file in bytes).
@@ -35,19 +36,9 @@ const (
 	FieldPrompt      = "prompt"
 )
 
-// Profile is a parsed agent profile.
-type Profile struct {
-	// Name is the agent's name, the slug of a sub-agent's name.
-	Name string
-	// Description tells the assistant what the agent does.
-	Description string
-	// Prompt is the agent's system prompt, the body of the file.
-	Prompt string
-	// Tools are the names of the tools the agent uses.
-	Tools []string
-	// Model is the "<provider>/<model>" the agent prefers; empty: none.
-	Model string
-}
+// Profile is a parsed agent profile, as the port of the user's agents
+// holds it.
+type Profile = ports.AgentProfile
 
 // namePattern is the form of an agent's name: the one of a sub-agent's
 // name (ADR 0057).
@@ -62,7 +53,7 @@ type frontMatter struct {
 	Name        string   `yaml:"name"`
 	Description string   `yaml:"description"`
 	Tools       []string `yaml:"tools"`
-	Model       string   `yaml:"model"`
+	Model       string   `yaml:"model,omitempty"`
 }
 
 // Parse reads a profile and checks what it holds on its own: its format,
@@ -96,6 +87,16 @@ func Parse(content []byte) (Profile, error) {
 		return Profile{}, err
 	}
 	return p, nil
+}
+
+// Format writes a profile as Parse reads it: its front matter (the model
+// only when it has one), then its prompt.
+func Format(p Profile) ([]byte, error) {
+	front, err := yaml.Marshal(frontMatter{Name: p.Name, Description: p.Description, Tools: p.Tools, Model: p.Model})
+	if err != nil {
+		return nil, fmt.Errorf("agent profile: %w", err)
+	}
+	return []byte("---\n" + string(front) + "---\n" + strings.TrimSpace(p.Prompt) + "\n"), nil
 }
 
 // Validate checks a profile against the tools of the assistant: known

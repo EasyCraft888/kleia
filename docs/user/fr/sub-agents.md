@@ -53,6 +53,47 @@ délégation vers lui est refusée. Réactivez-le de la même façon. Les
 interrupteurs sont gardés dans le fichier de configuration (voir
 [Configuration](configuration.md#sous-agents)).
 
+## Vos propres agents
+
+À côté des agents standard, vous pouvez écrire les vôtres. Dans **Réglages ›
+Sous-agents**, cliquez sur **Nouvel agent** et remplissez :
+
+- **Nom** : comment l'assistante le démarre, en lettres minuscules, chiffres
+  et tirets, 32 caractères au plus (`weekly-digest`). Ce ne doit pas être le
+  nom d'un agent standard ni d'un autre de vos agents.
+- **Description** : ce qu'il fait, en une phrase ; l'assistante la lit pour
+  choisir l'agent.
+- **Outils** : les outils qu'il peut utiliser, parmi ceux de l'assistante en
+  ce moment. Les outils qu'un sous-agent ne reçoit jamais (déléguer,
+  attendre ou arrêter un sous-agent, vous poser une question, enregistrer un
+  souvenir) ne sont pas proposés.
+- **Modèle** : l'un de vos modèles, ou **Le modèle de la conversation**.
+- **Instructions** : ce qu'est l'agent et comment il travaille.
+
+**Enregistrer l'agent** le vérifie d'abord : un nom déjà pris, ou un outil
+que l'assistante n'a pas, est refusé avec sa raison, et rien n'est
+enregistré. Votre agent apparaît alors dans la liste **Agents**, marqué
+**À vous**, activé tant que vous ne le désactivez pas, et l'assistante le
+démarre par son nom comme un agent standard, avec les outils de sa liste
+que vous avez en ce moment.
+
+- **Modifier** ouvre l'agent dans l'éditeur ; le renommer garde son
+  interrupteur.
+- **Supprimer** vous demande de confirmer, puis retire l'agent et son
+  interrupteur.
+
+Chaque agent est un fichier à part, `<nom>.md` dans le dossier `agents` du
+dossier de configuration, lisible par vous seul (voir
+[Configuration](configuration.md#les-fichiers-de-vos-agents)). Vous pouvez
+le modifier avec n'importe quel éditeur de texte : Kleia le relit dès votre
+prochain message. Un fichier que Kleia ne peut pas lire comme un agent (sans
+description, un nom différent de celui du fichier, un outil qu'un sous-agent
+ne reçoit jamais) apparaît dans la liste avec sa raison, avec **Modifier**
+et **Supprimer**, et n'est jamais proposé à l'assistante. Un outil d'un
+module que vous avez désactivé depuis ne rend pas l'agent invalide : il est
+seulement laissé de côté, comme pour un agent standard. Votre agent ne
+reçoit jamais plus que ce qu'a l'assistante.
+
 ## Les sous-agents travaillent en arrière-plan
 
 Un sous-agent travaille à côté de l'assistante : l'assistante lui confie la

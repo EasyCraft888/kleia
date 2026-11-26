@@ -1,14 +1,17 @@
 package subagent
 
 import (
+	"context"
 	"embed"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"path"
 	"slices"
 
 	"github.com/easycraft/kleia/internal/domain/agentprofile"
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // Catalog is the catalog of agents core.delegate starts by name (E39-1,
@@ -64,6 +67,70 @@ func (c *Profiles) Agent(name string) (agentprofile.Profile, error) {
 // unknownAgent refuses an agent outside the catalog.
 func unknownAgent(name string) error {
 	return fmt.Errorf("%w: no agent %s in the catalog", errcode.New(errcode.SubagentUnknownAgent, "agent", name), name)
+}
+
+// Forbidden are the tools a sub-agent never gets, which no agent profile
+// may list (ADR 0061).
+func Forbidden() []string { return slices.Clone(never) }
+
+// UserAgents lists the user's agent files (ports.AgentStore).
+type UserAgents interface {
+	List(ctx context.Context) ([]ports.AgentEntry, error)
+}
+
+// withUsers is a catalog once the user's agents join it (E39-3).
+type withUsers struct {
+	base  Catalog
+	users UserAgents
+}
+
+// WithUserAgents is the catalog of base followed by the user's valid
+// agents, read from users at each call so that a file changed outside the
+// application counts from the next message. A file in error is never
+// listed, nor one named as an agent of base: base wins. users failing to
+// list leaves base alone.
+func WithUserAgents(base Catalog, users UserAgents) Catalog {
+	return withUsers{base: base, users: users}
+}
+
+// valid are the user's agents that can be started, by name.
+func (c withUsers) valid(taken []agentprofile.Profile) []agentprofile.Profile {
+	entries, err := c.users.List(context.Background())
+	if err != nil {
+		slog.Warn("user agents", "err", err)
+		return nil
+	}
+	var out []agentprofile.Profile
+	for _, e := range entries {
+		if e.Err != nil || slices.ContainsFunc(taken, func(p agentprofile.Profile) bool { return p.Name == e.Profile.Name }) {
+			continue
+		}
+		out = append(out, e.Profile)
+	}
+	return out
+}
+
+// Agents implements Catalog.
+func (c withUsers) Agents() []agentprofile.Profile {
+	base := c.base.Agents()
+	return append(base, c.valid(base)...)
+}
+
+// Agent implements Catalog.
+func (c withUsers) Agent(name string) (agentprofile.Profile, error) {
+	p, err := c.base.Agent(name)
+	if err == nil {
+		return p, nil
+	}
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SubagentUnknownAgent {
+		return p, fmt.Errorf("catalog: %w", err)
+	}
+	for _, u := range c.valid(c.base.Agents()) {
+		if u.Name == name {
+			return u, nil
+		}
+	}
+	return agentprofile.Profile{}, unknownAgent(name)
 }
 
 // switched is a catalog once the user's switches apply (E39-2).
