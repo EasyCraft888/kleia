@@ -7,10 +7,14 @@ English. You choose what is indexed; nothing else is ever read.
 
 ## Choose what is indexed
 
-Open **Settings › Semantic search** and click **Add files or folders**: pick
-one or more files and folders in the window that opens. Kleia indexes them in
-the background; each one shows how many files and passages it holds, or
-**Not found** when it no longer exists.
+Open **Settings › Semantic search**. What you index is grouped into
+**search scopes**: a scope has a name and holds files and folders. Kleia
+starts with one scope, **Default**, the one the assistant searches.
+
+In a scope, click **Add files or folders** and pick one or more files and
+folders in the window that opens. Kleia indexes them in the background;
+each one shows how many files and passages it holds, or **Not found** when
+it no longer exists.
 
 Only text and Markdown files are read (`.md`, `.markdown`, `.txt`, `.text`,
 up to 2 MB each). Inside a folder, hidden folders (`.git`…) and Kleia's own
@@ -21,8 +25,34 @@ content changed. Indexing resumes where it stopped after a restart.
 
 To stop indexing a file or a folder, click its bin. Kleia stops reading it
 at once, even in the middle of indexing, and what it held is removed from
-the index: the assistant can no longer find it. A file you delete is removed
-from the index when Kleia notices the change.
+the index, unless another scope still holds it: the assistant can no longer
+find it. A file you delete is removed from the index when Kleia notices the
+change.
+
+## Search scopes
+
+A scope is a named set of sources, each with its **rules**: what it keeps
+and what it leaves out. For a folder, a rule leaves out a folder or a file
+inside it: click **Exclude a folder from …** next to the folder, and pick
+what to leave out. The section lists it under the folder (“Except …”);
+click **Include … again** to take it back.
+
+- **Default** is the scope the assistant searches. It is marked as such and
+  cannot be deleted; you can rename it.
+- Type a name under the scopes and click **Create the scope** to make
+  another one, for a project or a part of your life. Rename a scope with
+  its pencil, delete it with its bin.
+- A file is indexed **once**, whatever the number of scopes that hold it: a
+  scope only limits what a search finds. Deleting a scope removes from the
+  index what no other scope holds.
+
+Only files and folders can be added today; emails, notes, contacts and
+events come with their own modules.
+
+**The assistant never changes a scope.** It does not see your scopes, not
+even their names: Kleia passes it the default scope as a limit, and the
+assistant may only narrow a search inside it (to a kind of source, or a
+range of dates), never search outside it.
 
 ## Follow the indexing
 
@@ -98,7 +128,8 @@ the index of this computer instead.
 
 The assistant calls the `knowledge.search` tool when your files may help.
 It runs on its own, without asking you, because it only reads what you
-chose to index. Each result is a passage with the file it comes from;
+chose to index, and only in the default scope. Each result is a passage
+with the source it comes from;
 expand the tool block to read them.
 
 The passages are content of files, which anyone may have written: once the

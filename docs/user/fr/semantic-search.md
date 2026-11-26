@@ -8,11 +8,15 @@ rien d'autre n'est jamais lu.
 
 ## Choisir ce qui est indexé
 
-Ouvrez **Réglages › Recherche sémantique** et cliquez sur **Ajouter des
-fichiers ou des dossiers** : choisissez un ou plusieurs fichiers et dossiers
-dans la fenêtre qui s'ouvre. Kleia les indexe en arrière-plan ; chacun indique
-combien de fichiers et de passages il contient, ou **Introuvable** quand il
-n'existe plus.
+Ouvrez **Réglages › Recherche sémantique**. Ce que vous indexez est regroupé
+en **périmètres de recherche** : un périmètre a un nom et contient des
+fichiers et des dossiers. Kleia commence avec un périmètre, **Default**,
+celui où cherche l'assistante.
+
+Dans un périmètre, cliquez sur **Ajouter des fichiers ou des dossiers** et
+choisissez un ou plusieurs fichiers et dossiers dans la fenêtre qui s'ouvre.
+Kleia les indexe en arrière-plan ; chacun indique combien de fichiers et de
+passages il contient, ou **Introuvable** quand il n'existe plus.
 
 Seuls les fichiers texte et Markdown sont lus (`.md`, `.markdown`, `.txt`,
 `.text`, jusqu'à 2 Mo chacun). Dans un dossier, les dossiers cachés (`.git`…)
@@ -24,9 +28,38 @@ arrêtée après un redémarrage.
 
 Pour arrêter d'indexer un fichier ou un dossier, cliquez sur sa corbeille.
 Kleia cesse de le lire immédiatement, même en pleine indexation, et ce qu'il
-contenait est retiré de l'index : l'assistante ne peut plus le trouver. Un
-fichier que vous supprimez est retiré de l'index quand Kleia remarque le
-changement.
+contenait est retiré de l'index, sauf si un autre périmètre le contient
+encore : l'assistante ne peut plus le trouver. Un fichier que vous supprimez
+est retiré de l'index quand Kleia remarque le changement.
+
+## Périmètres de recherche
+
+Un périmètre est un ensemble nommé de sources, chacune avec ses **règles** :
+ce qu'elle garde et ce qu'elle laisse de côté. Pour un dossier, une règle
+écarte un dossier ou un fichier qu'il contient : cliquez sur **Exclure un
+dossier de …** à côté du dossier, et choisissez ce qu'il faut écarter. La
+section l'affiche sous le dossier (« Sauf … ») ; cliquez sur **Inclure de
+nouveau …** pour le reprendre.
+
+- **Default** est le périmètre où cherche l'assistante. Il est marqué
+  **Par défaut** et ne peut pas être supprimé ; vous pouvez le renommer.
+- Tapez un nom sous les périmètres et cliquez sur **Créer le périmètre**
+  pour en ajouter un, pour un projet ou une partie de votre vie. Renommez
+  un périmètre avec son crayon, supprimez-le avec sa corbeille.
+- Un fichier est indexé **une seule fois**, quel que soit le nombre de
+  périmètres qui le contiennent : un périmètre limite seulement ce que
+  trouve une recherche. Supprimer un périmètre retire de l'index ce
+  qu'aucun autre périmètre ne contient.
+
+Seuls des fichiers et des dossiers peuvent être ajoutés aujourd'hui ; les
+e-mails, les notes, les contacts et les événements arriveront avec leurs
+propres modules.
+
+**L'assistante ne modifie jamais un périmètre.** Elle ne voit pas vos
+périmètres, pas même leurs noms : Kleia lui transmet le périmètre par
+défaut comme limite, et elle peut seulement resserrer une recherche à
+l'intérieur (à un type de source, ou à une période), jamais chercher en
+dehors.
 
 ## Suivre l'indexation
 
@@ -110,8 +143,8 @@ l'index de cet ordinateur à la place.
 
 L'assistante appelle l'outil `knowledge.search` quand vos fichiers peuvent
 l'aider. Il s'exécute de lui-même, sans vous demander, car il ne lit que ce
-que vous avez choisi d'indexer. Chaque résultat est un passage avec le fichier
-dont il provient ; développez le bloc d'outil pour les lire.
+que vous avez choisi d'indexer, et seulement dans le périmètre par défaut.
+Chaque résultat est un passage avec la source dont il provient ; développez le bloc d'outil pour les lire.
 
 Les passages sont du contenu de fichiers, que n'importe qui peut avoir écrit :
 une fois que l'assistante les a lus, la conversation est marquée comme
