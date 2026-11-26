@@ -148,8 +148,10 @@ func run() error {
 	// every change (E38-9); the default table sends PDF and Office
 	// documents to the embedded extractor, the module "embedded". The
 	// vision module (E38-6), Mistral OCR (E38-7) and docling (E38-8) are
-	// registered remote: they read nothing until the user consented.
-	documents, err := newDocumentAnalysis(config.Current(), extractor,
+	// registered remote: they read nothing until the user consented. The
+	// Kleia toolkit's module (E38-5) follows the toolkit endpoint of the
+	// settings: remote, and gated, only off loopback and not trusted.
+	documents, err := newDocumentAnalysis(config.Current(), extractor, documentToolkit,
 		append([]docrouter.Module{visionModule(config.Current, models, store)}, documentModules(config.Current, secrets, store)...)...)
 	if err != nil {
 		return err

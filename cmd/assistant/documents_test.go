@@ -2,10 +2,15 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/easycraft/kleia/internal/adapters/docling"
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
@@ -30,7 +35,7 @@ func TestDocumentAnalysisFollowsTheSettings(t *testing.T) {
 	s.Documents.Routes = map[ports.DocumentType][]string{
 		ports.DocumentPDF: {"gone", "embedded"}, ports.DocumentOffice: {"gone"},
 	}
-	d, err := newDocumentAnalysis(s, pages{})
+	d, err := newDocumentAnalysis(s, pages{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +66,7 @@ func TestDocumentAnalysisRegistersTheExtrasRemote(t *testing.T) {
 	settings := func() ports.Settings { return ports.Settings{} }
 	models := catalog.New(settings, nil)
 	extra := append([]docrouter.Module{visionModule(settings, models, nil)}, documentModules(settings, nil, nil)...)
-	d, err := newDocumentAnalysis(ports.Settings{}, pages{}, extra...)
+	d, err := newDocumentAnalysis(ports.Settings{}, pages{}, nil, extra...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +98,7 @@ func TestDocumentAnalysisGatesTheExtras(t *testing.T) {
 	}
 	var s ports.Settings
 	s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {"far", "embedded"}}
-	d, err := newDocumentAnalysis(s, pages{}, remote)
+	d, err := newDocumentAnalysis(s, pages{}, nil, remote)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,5 +109,64 @@ func TestDocumentAnalysisGatesTheExtras(t *testing.T) {
 	d.settingsSaved(s)
 	if got, err := d.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != "far" {
 		t.Errorf("Extract = %+v, %v once consented, want the remote module", got, err)
+	}
+}
+
+// The toolkit's module follows the toolkit endpoint of the settings, on
+// every change: on loopback it is ready, not remote and reads with no
+// consent; moved to another host it is remote, in the section and in the
+// router at once, and reads nothing until consented; trusted, it reads
+// again with no consent.
+func TestDocumentAnalysisToolkitFollowsTheEndpoint(t *testing.T) {
+	var hosts []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hosts = append(hosts, r.Host)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"success","document":{"md_content":"toolkit text"}}`))
+	}))
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp", addr)
+	}}}
+	toolkit := func(e ports.ToolkitSettings) docrouter.Module {
+		return docling.Toolkit(e, docling.Options{HTTP: client})
+	}
+	var s ports.Settings
+	s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {ports.KleiaToolkit, "embedded"}}
+	d, err := newDocumentAnalysis(s, pages{}, toolkit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(want string, remote bool) {
+		t.Helper()
+		got, err := d.Extract(context.Background(), nil, "application/pdf")
+		if err != nil || got.Module != want {
+			t.Errorf("Extract = %+v, %v, want the module %s", got, err, want)
+		}
+		reg := d.modulesNow()
+		last := reg[len(reg)-1]
+		if last != (wails.DocumentModule{ID: ports.KleiaToolkit, Remote: remote, State: wails.DocumentModuleReady}) {
+			t.Errorf("the section shows %+v, want kleia_toolkit ready, remote %t", last, remote)
+		}
+	}
+	read(ports.KleiaToolkit, false)
+	s.Toolkit = ports.ToolkitSettings{URL: "http://toolkit.team.example:8765"}
+	d.settingsSaved(s)
+	read("embedded", true)
+	s.Toolkit.Trusted = true
+	d.settingsSaved(s)
+	read(ports.KleiaToolkit, false)
+	s.Toolkit.Trusted = false
+	s.Documents.ConsentedAt = map[string]time.Time{ports.KleiaToolkit: time.Now()}
+	d.settingsSaved(s)
+	read(ports.KleiaToolkit, true)
+	want := []string{"127.0.0.1:8765", "toolkit.team.example:8765", "toolkit.team.example:8765"}
+	if fmt.Sprint(hosts) != fmt.Sprint(want) {
+		t.Errorf("the toolkit was reached on %v, want %v", hosts, want)
+	}
+	if m := documentToolkit(ports.ToolkitSettings{}); m.ID != ports.KleiaToolkit || m.Remote {
+		t.Errorf("documentToolkit = %s remote %t, want kleia_toolkit on this computer", m.ID, m.Remote)
 	}
 }

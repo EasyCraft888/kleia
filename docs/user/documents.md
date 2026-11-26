@@ -26,6 +26,10 @@ Next to it, the list offers `vision` (a vision model), `mistral_ocr`
 computer**, so Kleia asks your consent before they read anything, and show
 **Not configured** for now: this version has no form to configure them yet.
 
+The list also offers the **Kleia toolkit**, always **Ready**: it reads PDFs,
+scanned PDFs, images and Office documents on the toolkit you run (see
+[The Kleia toolkit](#the-kleia-toolkit)).
+
 ## Change the order
 
 - **Add to …**: choose a module in the list under a type, then click the
@@ -52,6 +56,30 @@ the configuration file by hand: it then shows **Waiting for your consent**
 and reads nothing, the next module of the type is asked instead. Click
 **Give consent** to see the same question and let it read your documents.
 Kleia only records a consent when you confirm it in this window.
+
+## The Kleia toolkit
+
+The Kleia toolkit is a service you run, by default on this computer at
+`http://127.0.0.1:8765`; its address is `toolkit.url` in the configuration
+file. It reads the text, the layout and, by OCR, the scans of PDFs, images
+and Office documents.
+
+**Use the Kleia toolkit** sends every type of document to the toolkit
+alone, and saves the lists at once like any other change. On this computer
+the toolkit sends nothing away: Kleia asks nothing and sends no key. When
+its address is another computer, the toolkit is marked **Leaves this
+computer** and Kleia asks your consent first, as for any remote module,
+unless you marked it as yours with `toolkit.trusted: true`:
+
+```yaml
+toolkit:
+  url: http://192.168.1.20:8765
+  trusted: true
+```
+
+When the toolkit does not answer, a document it should read is refused
+with a message saying that the server did not answer: Kleia never
+sends it to another module in its place.
 
 ## Reset to defaults
 

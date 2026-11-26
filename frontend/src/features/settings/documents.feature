@@ -11,6 +11,8 @@ Feature: Document analysis in the settings
   module consented once is added without asking again. "Reset to
   defaults" restores the default table. A module is named by its id when
   it has no translated name; the modules of these scenarios are fakes.
+  "Use the Kleia toolkit" is offered only when the module "kleia_toolkit"
+  is registered (E38-5, documents-toolkit.feature).
 
   Background:
     Given the document analysis modules:
@@ -35,7 +37,7 @@ Feature: Document analysis in the settings
     And the module "cloud_ocr" of the type "PDF" shows "Ready"
     And the module "vision" of the type "Images" shows "Not configured"
     And the module "hosted" of the type "Other" shows "Needs an account"
-    And the section offers no "Use the Kleia toolkit"
+    And the section offers no "Use the Kleia toolkit", no module "kleia_toolkit" being registered
 
   Scenario Outline: "<button>" in the PDF list saves the table with PDF documents sent to <saved>
     When I open the section "Documents"
