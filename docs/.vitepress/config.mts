@@ -83,6 +83,7 @@ export default withMermaid(
               { text: '2026-11-21 – Architecture and security', link: '/audit/2026-11-21-architecture-security' },
               { text: '2026-11-21 – UX and UI', link: '/audit/2026-11-21-ux-ui' },
               { text: '2026-11-23 – Architecture and security', link: '/audit/2026-11-23-architecture-security' },
+              { text: '2026-11-26 – Architecture and security', link: '/audit/2026-11-26-architecture-security' },
             ],
           },
         ],

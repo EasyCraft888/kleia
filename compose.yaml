@@ -156,38 +156,38 @@ services:
       timeout: 5s
       retries: 5
 
-  # Optional: local language models.
-  ollama:
-    image: ollama/ollama:0.40.18
-    profiles: [ollama]
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:11434:11434"
-    volumes:
-      - ollama-models:/root/.ollama
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
+  # # Optional: local language models.
+  # ollama:
+  #   image: ollama/ollama:0.40.18
+  #   profiles: [ollama]
+  #   restart: unless-stopped
+  #   ports:
+  #     - "127.0.0.1:11434:11434"
+  #   volumes:
+  #     - ollama-models:/root/.ollama
+  #   healthcheck:
+  #     test: ["CMD", "ollama", "list"]
+  #     interval: 15s
+  #     timeout: 5s
+  #     retries: 5
 
-  # Optional: web search, with the JSON output Kleia reads.
-  searxng:
-    image: searxng/searxng:2026.11.23-a7163d091
-    profiles: [searxng]
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:8888:8080"
-    environment:
-      # Overrides server.secret_key; set your own in the environment.
-      SEARXNG_SECRET: "${KLEIA_SEARXNG_SECRET:-kleia-toolkit-on-loopback-only}"
-    volumes:
-      - ./toolkit/searxng/settings.yml:/etc/searxng/settings.yml:ro
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+  # # Optional: web search, with the JSON output Kleia reads.
+  # searxng:
+  #   image: searxng/searxng:2026.11.23-a7163d091
+  #   profiles: [searxng]
+  #   restart: unless-stopped
+  #   ports:
+  #     - "127.0.0.1:8888:8080"
+  #   environment:
+  #     # Overrides server.secret_key; set your own in the environment.
+  #     SEARXNG_SECRET: "${KLEIA_SEARXNG_SECRET:-kleia-toolkit-on-loopback-only}"
+  #   volumes:
+  #     - ./toolkit/searxng/settings.yml:/etc/searxng/settings.yml:ro
+  #   healthcheck:
+  #     test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
 
 volumes:
   speech-models:
