@@ -585,7 +585,7 @@ knowledge:
       name: Travail
       sources:
         - {kind: file, ref: /Users/me/Projects}
-  # Sans embedder : le moteur local, sur cet ordinateur (par défaut).
+  # Sans embedder (par défaut) : la recherche sémantique est désactivée tant que vous n'en choisissez pas.
   embedder:
     provider: openai
     model: text-embedding-3-small
@@ -600,7 +600,6 @@ knowledge:
     collection: kleia  # par défaut
     trusted: false  # true : un serveur à vous, aucun accord demandé
     consented_at: 2026-11-26T09:00:00Z  # écrit par Kleia : quand vous avez accepté d'envoyer vos fichiers à ce serveur
-  idle_seconds: 60  # le moteur local s'arrête après ce délai sans requête
 ```
 
 Ce qui est indexé est la réunion des sources de tous les périmètres, chaque
@@ -609,6 +608,9 @@ trouve. Un fichier exclu d'un périmètre et gardé par un autre est indexé. Un
 fichier écrit avant les périmètres, avec une liste `sources: [...]`, est lu
 comme le périmètre « Default » qui contient ces chemins, sans rien
 réindexer ; Kleia le réécrit en périmètres à la prochaine modification.
+
+Un `idle_seconds` laissé par une version précédente de Kleia est ignoré, et
+retiré la prochaine fois que Kleia enregistre le fichier.
 
 Pour calculer les embeddings avec la boîte à outils Kleia, nommez-la comme
 fournisseur et omettez le modèle : Kleia envoie le modèle de la boîte à

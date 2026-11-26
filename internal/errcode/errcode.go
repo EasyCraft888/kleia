@@ -174,11 +174,6 @@ const (
 	// PluginInvalidSignature: the detached signature does not verify the
 	// archive (ADR 0035). The archive is not re-signed.
 	PluginInvalidSignature Code = "plugin.invalid_signature"
-	// KnowledgeRuntimeMissing: this build has no local embedding engine.
-	KnowledgeRuntimeMissing Code = "knowledge.runtime_missing"
-	// KnowledgeModelDownloadFailed: the embedding model could not be
-	// downloaded, or did not match its checksum.
-	KnowledgeModelDownloadFailed Code = "knowledge.model_download_failed"
 	// KnowledgeEmbedderUnavailable: the embedder cannot answer.
 	KnowledgeEmbedderUnavailable Code = "knowledge.embedder_unavailable"
 	// KnowledgeEmbedderUnauthorized: the embedding provider refused the key.
@@ -550,6 +545,9 @@ const (
 	// DocumentAnalysisNotConfigured: no module of the routing table reads
 	// documents of the type {type} (pdf, image, office, other) (E38-4).
 	DocumentAnalysisNotConfigured Code = "document_analysis.not_configured"
+	// EmbeddingNotConfigured: no embedder is chosen for the semantic search
+	// (E38-17, ADR 0057); the user chooses one in Settings › Semantic search.
+	EmbeddingNotConfigured Code = "embedding.not_configured"
 	// DocumentAnalysisTooLarge: the document is over the {limit} {unit}
 	// (mib or pages) a document module takes.
 	DocumentAnalysisTooLarge Code = "document_analysis.too_large"
@@ -594,7 +592,7 @@ func Catalogue() []Code {
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
 		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
 		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing,
-		KnowledgeRuntimeMissing, KnowledgeModelDownloadFailed, KnowledgeEmbedderUnavailable,
+		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,
 		KnowledgeScopeNotFound, KnowledgeUnknownKind, KnowledgeInvalidSourceRef, KnowledgeInvalidRule,
@@ -607,7 +605,7 @@ func Catalogue() []Code {
 		CLIBinaryMissing, CLIProcessFailed, CLIUnknownCommand, CLIForbiddenCommand,
 		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
 		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused,
-		BashSandboxUnavailable, DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge,
+		BashSandboxUnavailable, DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 	}

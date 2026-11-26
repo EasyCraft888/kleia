@@ -63,12 +63,13 @@ a few minutes later, or as soon as you change the settings.
 
 ## The search engine
 
-By default, the search runs **on this computer**: nothing leaves it. The
-first time something is indexed, Kleia downloads its search model (about
-350 MB) once; the download shows its progress. The engine then starts only
-while it is needed and stops after a minute without request.
+Kleia has no search engine of its own: it does not download a model nor
+run one. Until you choose an engine, **No embedder** is selected and
+semantic search is off: nothing is indexed, and the assistant's search tells
+it no engine is chosen. If indexing stops with “No embedding engine is
+chosen”, choose one here.
 
-You can choose **With a provider** instead: an OpenAI, OpenRouter, LM Studio
+Choose **With a provider**: an OpenAI, OpenRouter, LM Studio
 or Ollama provider you configured in **Model providers**, with the name of
 its embedding model and the size of its vectors. With a provider whose
 address is not on this computer (OpenAI, OpenRouter, a server on your
@@ -84,8 +85,13 @@ short text and shows the size of its vectors (“This model gives vectors of
 size you gave differs, or the model answers without a vector (it is not an
 embedding model), the section says so. Testing saves nothing.
 
+To keep everything on this computer, run the
+[Kleia toolkit](toolkit.md), or LM Studio or Ollama, and choose it here.
+
 Changing the engine indexes everything again, because the results of two
-engines cannot be compared. Kleia asks you to confirm first; searches find
+engines cannot be compared. An index built by the engine that earlier
+versions of Kleia embedded is indexed again the same way as soon as you
+choose an engine. Kleia asks you to confirm first; searches find
 less until it is done.
 
 ## The vector store

@@ -27,7 +27,6 @@ func newStoreService(t *testing.T, deps wails.KnowledgeDeps) (*wails.KnowledgeSe
 	if deps.Progress == nil {
 		deps.Progress = func() knowledge.Progress { return knowledge.Progress{State: knowledge.Idle} }
 	}
-	deps.Model = func() wails.KnowledgeModelView { return wails.KnowledgeModelView{} }
 	return wails.NewKnowledgeService(deps), store
 }
 

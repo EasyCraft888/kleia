@@ -13,17 +13,19 @@ import (
 )
 
 // knowledgeFile holds the semantic search settings (E16): the named scopes
-// of what the user chose to index (ADR 0064), the embedder, and the idle
-// delay of the local engine. Sources is the list of files and folders of
-// the files written before scopes: it is read into the default scope and
-// never written again.
+// of what the user chose to index (ADR 0064), the embedder and the vector
+// store. Sources is the list of files and folders of the files written
+// before scopes: it is read into the default scope and never written again.
 type knowledgeFile struct {
 	Sources      []string               `yaml:"sources,omitempty"`
 	DefaultScope string                 `yaml:"default_scope,omitempty"`
 	Scopes       []knowledgeScopeFile   `yaml:"scopes,omitempty"`
 	Embedder     *knowledgeEmbedderFile `yaml:"embedder,omitempty"`
 	Store        *knowledgeStoreFile    `yaml:"store,omitempty"`
-	IdleSeconds  int                    `yaml:"idle_seconds,omitempty"`
+	// IdleSeconds was the idle delay of the embedded embedder, removed by
+	// E38-17: a file that still has it loads, the value is ignored and
+	// never written back.
+	IdleSeconds any `yaml:"idle_seconds,omitempty"`
 }
 
 // knowledgeScopeFile is a named scope and its sources.
@@ -233,21 +235,17 @@ func (k *knowledgeFile) knowledge(providers map[string]bool, problems []string) 
 		}
 	}
 	out.Store = k.Store.store(add)
-	if k.IdleSeconds < 0 {
-		add("knowledge.idle_seconds: must be positive")
-	}
-	out.IdleSeconds = k.IdleSeconds
 	return out, problems
 }
 
 func knowledgeToFile(k ports.KnowledgeSettings) *knowledgeFile {
 	store := storeToFile(k.Store)
 	defaultScope, scopes := scopesToFile(k)
-	if scopes == nil && k.Embedder.Local() && store == nil && k.IdleSeconds == 0 {
+	if scopes == nil && !k.Embedder.Chosen() && store == nil {
 		return nil
 	}
-	f := &knowledgeFile{DefaultScope: defaultScope, Scopes: scopes, Store: store, IdleSeconds: k.IdleSeconds}
-	if !k.Embedder.Local() {
+	f := &knowledgeFile{DefaultScope: defaultScope, Scopes: scopes, Store: store}
+	if k.Embedder.Chosen() {
 		f.Embedder = &knowledgeEmbedderFile{Provider: k.Embedder.Provider, Model: k.Embedder.Model, Dimensions: k.Embedder.Dimensions}
 		if !k.Embedder.ConsentedAt.IsZero() {
 			f.Embedder.ConsentedAt = k.Embedder.ConsentedAt.UTC().Format(time.RFC3339)

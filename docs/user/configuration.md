@@ -545,7 +545,7 @@ knowledge:
       name: Work
       sources:
         - {kind: file, ref: /Users/me/Projects}
-  # No embedder: the local engine, on this computer (the default).
+  # No embedder (the default): semantic search is off until you choose one.
   embedder:
     provider: openai
     model: text-embedding-3-small
@@ -560,7 +560,6 @@ knowledge:
     collection: kleia  # the default
     trusted: false  # true: a server of your own, no consent asked
     consented_at: 2026-11-26T09:00:00Z  # written by Kleia: when you accepted to send your files to that server
-  idle_seconds: 60  # the local engine stops after this delay without request
 ```
 
 What is indexed is the union of the sources of every scope, each file
@@ -569,6 +568,9 @@ scope and kept by another is indexed. A file written before scopes, with a
 `sources: [...]` list, is read as the scope "Default" holding those paths,
 with nothing indexed again; Kleia writes it back as scopes on the next
 change.
+
+An `idle_seconds` left by an earlier version of Kleia is ignored, and
+removed the next time Kleia saves the file.
 
 To compute the embeddings with the Kleia toolkit, name it as the provider
 and leave the model out: Kleia sends the toolkit's model to

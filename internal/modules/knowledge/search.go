@@ -11,6 +11,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/scope"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -136,6 +137,13 @@ func (h *searchHandler) Run(ctx context.Context, args json.RawMessage) (command.
 	}
 	limit = min(limit, maxResults)
 
+	// No embedder chosen: the search is not configured, whatever the index
+	// still holds (ADR 0057, E38-17). An index left by another model is
+	// never compared with nothing.
+	emb, embErr := h.deps.Embedder()
+	if c, ok := errcode.As(embErr); ok && c.Code == errcode.EmbeddingNotConfigured {
+		return command.Output{}, fmt.Errorf("%s: %w", SearchName, errcode.New(errcode.EmbeddingNotConfigured))
+	}
 	sources, err := h.deps.Index.Sources(ctx)
 	if err != nil {
 		return command.Output{}, h.failure(ctx, err)
@@ -151,7 +159,7 @@ func (h *searchHandler) Run(ctx context.Context, args json.RawMessage) (command.
 	filter := scope.Narrow(scope.Filter(active, sources), in.Kinds, from, to)
 	q := ports.KnowledgeQuery{Text: query, Limit: limit, Filter: filter}
 	keywordOnly := false
-	if vector, err := h.embed(ctx, query); err == nil {
+	if vector, err := h.embed(ctx, emb, embErr, query); err == nil {
 		q.Vector = vector
 	} else {
 		if ctx.Err() != nil {
@@ -181,8 +189,7 @@ func (h *searchHandler) Run(ctx context.Context, args json.RawMessage) (command.
 	return command.Output{Text: render(query, data), Data: raw}, nil
 }
 
-func (h *searchHandler) embed(ctx context.Context, query string) ([]float32, error) {
-	emb, err := h.deps.Embedder()
+func (h *searchHandler) embed(ctx context.Context, emb ports.Embedder, err error, query string) ([]float32, error) {
 	if err != nil {
 		return nil, err
 	}

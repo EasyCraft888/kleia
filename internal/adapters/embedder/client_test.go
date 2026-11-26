@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -11,8 +12,6 @@ import (
 	"testing"
 
 	"github.com/easycraft/kleia/internal/adapters/embedder"
-	"github.com/easycraft/kleia/internal/adapters/embedmodel"
-	"github.com/easycraft/kleia/internal/adapters/llamaserver"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -144,14 +143,12 @@ func TestClientMapsFailures(t *testing.T) {
 
 func TestCodes(t *testing.T) {
 	for err, want := range map[error]errcode.Code{
-		embedder.ErrRuntimeMissing:     errcode.KnowledgeRuntimeMissing,
-		embedder.ErrModelDownload:      errcode.KnowledgeModelDownloadFailed,
-		ports.ErrEmbeddingUnauthorized: errcode.KnowledgeEmbedderUnauthorized,
-		ports.ErrEmbeddingRateLimited:  errcode.KnowledgeEmbedderRateLimited,
-		ports.ErrEmbeddingUnavailable:  errcode.KnowledgeEmbedderUnavailable,
-		context.Canceled:               errcode.Cancelled,
-		llamaserver.ErrStartFailed:     errcode.KnowledgeEmbedderUnavailable,
-		embedmodel.ErrCorrupted:        errcode.KnowledgeEmbedderUnavailable,
+		ports.ErrEmbeddingUnauthorized:   errcode.KnowledgeEmbedderUnauthorized,
+		ports.ErrEmbeddingRateLimited:    errcode.KnowledgeEmbedderRateLimited,
+		ports.ErrEmbeddingUnavailable:    errcode.KnowledgeEmbedderUnavailable,
+		context.Canceled:                 errcode.Cancelled,
+		errors.New("connection refused"): errcode.KnowledgeEmbedderUnavailable,
+		fmt.Errorf("embedder: %w", errcode.New(errcode.EmbeddingNotConfigured)): errcode.EmbeddingNotConfigured,
 	} {
 		if got := embedder.Code(err); got != want {
 			t.Errorf("%v: %s, want %s", err, got, want)

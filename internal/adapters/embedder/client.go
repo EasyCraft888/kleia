@@ -1,8 +1,7 @@
 // Package embedder implements ports.Embedder over the OpenAI-compatible
-// /v1/embeddings endpoint (ADR 0014): Local runs the embedded llama-server
-// with the downloaded model, the default that needs no configuration;
-// Provider calls a provider of the settings, the user's choice. Both share
-// Client.
+// /v1/embeddings endpoint (ADR 0014): Provider calls the provider the user
+// chose, a provider of the settings or the Kleia toolkit (ADR 0057, 0065),
+// through Client. Kleia embeds no embedding runtime (E38-17).
 package embedder
 
 import (
@@ -148,13 +147,14 @@ func normalize(v []float32) []float32 {
 	return v
 }
 
-// Code maps an embedding failure to the error code the interface shows.
+// Code maps an embedding failure to the error code the interface shows:
+// the code of a coded failure (embedding.not_configured,
+// settings.unknown_provider…), otherwise the embedder's.
 func Code(err error) errcode.Code {
+	if c, ok := errcode.As(err); ok {
+		return c.Code
+	}
 	switch {
-	case errors.Is(err, ErrRuntimeMissing):
-		return errcode.KnowledgeRuntimeMissing
-	case errors.Is(err, ErrModelDownload):
-		return errcode.KnowledgeModelDownloadFailed
 	case errors.Is(err, ports.ErrEmbeddingUnauthorized):
 		return errcode.KnowledgeEmbedderUnauthorized
 	case errors.Is(err, ports.ErrEmbeddingRateLimited):

@@ -4,15 +4,11 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"reflect"
 	"sync"
 	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/embedder"
-	"github.com/easycraft/kleia/internal/adapters/embedmodel"
-	"github.com/easycraft/kleia/internal/adapters/llamaserver"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/appdirs"
@@ -23,16 +19,15 @@ import (
 )
 
 // knowledgeEngine is the semantic search (E16, ADR 0014): the index in
-// knowledge.db, the local embedder (downloaded model, embedded
-// llama-server) and the background indexer of the user's sources.
+// knowledge.db (or the chosen store), the embedder the user chose (ADR
+// 0057; none is embedding.not_configured, E38-17) and the background
+// indexer of the user's sources.
 type knowledgeEngine struct {
 	local   *sqlite.Knowledge // the local index, kept open whatever the store
 	index   *storeIndex       // the index of the chosen store
 	client  *http.Client      // the client of a Qdrant store
-	embed   *embedder.Local
 	indexer *knowledge.Indexer
 	current func() (ports.Embedder, error)
-	models  *embedmodel.Downloader
 	secrets ports.Secrets // the providers' and the store's keys
 	// settings are the current settings: the active scope of a search.
 	settings func() ports.Settings
@@ -67,7 +62,7 @@ func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
 	in := knowledgeInputs{sources: scope.FileSources(s.Knowledge), embedder: s.Knowledge.Embedder, store: k.storeInputsOf(s.Knowledge.Store)}
 	// The provider of the choice, the Kleia toolkit's endpoint included: a
 	// new toolkit URL re-applies the embedder.
-	if p, ok := embedder.ProviderOf(s, s.Knowledge.Embedder.Provider); ok && !s.Knowledge.Embedder.Local() {
+	if p, ok := embedder.ProviderOf(s, s.Knowledge.Embedder.Provider); ok && s.Knowledge.Embedder.Chosen() {
 		in.provider = &p
 		in.key = k.keys[p.APIKey]
 	}
@@ -76,7 +71,7 @@ func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
 
 // settingsSaved starts a new pass when a save of the settings changed what
 // the indexer depends on; any other save (a permission, a module, another
-// provider) leaves the running pass and the model download alone.
+// provider) leaves the running pass alone.
 func (k *knowledgeEngine) settingsSaved(s ports.Settings) {
 	if k.remember(s) {
 		k.indexer.Trigger()
@@ -150,29 +145,10 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		return nil, fmt.Errorf("knowledge index: %w", err)
 	}
 	index := &storeIndex{current: local}
-	// Kleia's own executable supervises the server (RunSupervisorIfAsked in
-	// main); Windows uses a job object instead and ignores it.
-	self, err := os.Executable()
-	if err != nil {
-		_ = local.Close()
-		return nil, fmt.Errorf("executable: %w", err)
-	}
-	var embed *embedder.Local
 	// current is the embedder of the settings, for the indexer and the tool.
 	current := func() (ports.Embedder, error) {
-		s := settings()
-		return embedder.Select(s, embed, secrets, nil)
+		return embedder.Select(settings(), secrets, nil)
 	}
-	models := embedmodel.New(dirs.Models, nil)
-	embed = embedder.NewLocal(embedder.LocalOptions{
-		Models: models,
-		Runtime: func() (string, error) {
-			return llamaserver.Install(llamaserver.Payload(), filepath.Join(dirs.Data, "runtime"))
-		},
-		Supervisor:  self,
-		IdleTimeout: time.Duration(settings().Knowledge.IdleSeconds) * time.Second,
-		Progress:    func(p embedmodel.Progress) { emit(wails.KnowledgeModelEvent, p) },
-	})
 	indexer := knowledge.New(knowledge.Deps{
 		Index:     index,
 		Embedder:  current,
@@ -182,8 +158,8 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		Changed:   func(p knowledge.Progress) { emit(wails.KnowledgeProgressEvent, p) },
 	})
 	engine := &knowledgeEngine{
-		local: local, index: index, client: qdrantClient(), embed: embed, indexer: indexer, current: current,
-		models: models, secrets: secrets, settings: settings,
+		local: local, index: index, client: qdrantClient(), indexer: indexer, current: current, secrets: secrets,
+		settings: settings,
 	}
 	engine.remember(settings())
 	return engine, nil
@@ -192,19 +168,12 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 // service is the "Semantic search" section of the settings; keychain is
 // where the store's key is written.
 func (k *knowledgeEngine) service(store wails.SettingsStore, keychain wails.SecretStore, pick func() ([]string, error)) *wails.KnowledgeService {
-	_, runtimeErr := llamaserver.ReadManifest(llamaserver.Payload())
 	return wails.NewKnowledgeService(wails.KnowledgeDeps{
 		Store:    store,
 		Applied:  k.knowledgeSaved,
 		Indexed:  k.index.Sources,
 		Progress: k.indexer.Progress,
-		Model: func() wails.KnowledgeModelView {
-			return wails.KnowledgeModelView{
-				ID: embedmodel.Granite.ID, Size: embedmodel.Granite.Size,
-				Present: k.models.Present(embedmodel.Granite), Runtime: runtimeErr == nil,
-			}
-		},
-		Pick: pick,
+		Pick:     pick,
 		Probe: func(ctx context.Context, p ports.ProviderConfig, model string) (int, error) {
 			return embedder.Probe(ctx, embedder.ProbeOptions{Provider: p, Model: model, Secrets: k.secrets})
 		},
@@ -222,8 +191,7 @@ func (k *knowledgeEngine) search() command.Handler {
 	})
 }
 
-// Close stops the local server and closes the local index.
+// Close closes the local index.
 func (k *knowledgeEngine) Close() {
-	_ = k.embed.Close()
 	_ = k.local.Close()
 }

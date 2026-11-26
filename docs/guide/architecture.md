@@ -215,8 +215,8 @@ an ordered list of modules per type (`pdf`, `image`, `office`, `other`);
 the default table is empty (Kleia embeds no reader since E38-18, which
 removed anydoc) until the wizard or the settings fill it. Transcription has
 no embedded runtime any more (E38-16): with no provider chosen it is
-`transcription.not_configured`. The embedder can already be remote; E38-17
-removes the embedded llama-server after its replacement.
+`transcription.not_configured`. E38-17 removed the embedded llama-server:
+the embedder is always a chosen provider.
 
 ## Files module
 
@@ -1360,106 +1360,25 @@ a failure with the store. `wails.KnowledgeService` has `SetStore`, `SetStoreKey`
 and `TestStore` (`KnowledgeDeps.CheckStore`, the read-only `Check`, with the
 key typed in the form when given, else the keychain's).
 
-### Embedded llama-server
+### No embedded embedder
 
-`internal/adapters/llamaserver` runs the local embedding engine,
-`llama-server` from llama.cpp, pinned to build `b12620` (`Build`,
-`Releases`).
+Since E38-17 Kleia embeds no embedding runtime and downloads no embedding
+model (ADR 0057, ADR 0065): the embedder is the provider the user chose, a
+provider of the settings or the Kleia toolkit, whose `llama-server` serves
+the Granite model Kleia used to embed. The build embeds no runtime on any of
+the six targets, and nothing downloads a model.
 
-- **Payload.** `task llama:fetch` (a dependency of `task build`) runs
-  `tools/fetchllama` for the target: it downloads the official CPU archive
-  (cached in the user's cache folder), checks its SHA-256, and `Pack` keeps
-  `llama-server`, its shared libraries (the `ggml-cpu-*` backends included,
-  loaded at run time) and the license. It writes
-  `payload/<goos>_<goarch>/runtime.tar.gz` and `manifest.json` (SHA-256 of
-  every file, symbolic links), ignored by git and embedded by the
-  `payload_<goos>_<goarch>.go` file of the target. A build without them
-  compiles: `Install` then returns `ErrRuntimeMissing`.
-- **Installation.** `Install(Payload(), dataDir/runtime)` extracts the
-  archive into `runtime/<build>/` through a temporary folder renamed once
-  every file matches the manifest; it runs before each start, so a modified
-  file is extracted again.
-- **Lifecycle.** `Server.Acquire` starts the server on the first request and
-  returns its `Endpoint`; the last `release` arms the idle delay
-  (`DefaultIdleTimeout`, one minute), after which the process stops. The
-  server listens on `127.0.0.1` on a free port, with `--offline`
-  `--embeddings` `--no-webui`; its random key goes through `LLAMA_API_KEY`,
-  never the command line, and it gets only a few variables of Kleia's
-  environment. Ready means `/health` answers 200 (503 while the model loads),
-  within `StartTimeout`. A process that exited is noticed on the next
-  `Acquire`, which starts a new one.
-- **No orphan.** On macOS and Linux the server runs under a supervisor:
-  Kleia's own executable re-run in supervisor mode (`RunSupervisorIfAsked`,
-  first call of `main`), which kills the server as soon as its parent
-  changes (Kleia is gone, crash included) and forwards a stop. Both are in
-  their own process group, killed together after a 5 s grace. On Windows the
-  server is put in a job object with `KILL_ON_JOB_CLOSE`.
-- **Tests** run `llamaservertest/fakeserver`, a fake with the same flags,
-  `/health` and `/v1/embeddings` (vectors of `embeddertest`), never the real
-  binary.
-- **Six targets.** `cmd/llamacheck` is the smallest program that embeds the
-  runtime, in pure Go: `task llama:targets` fetches the payload of each of
-  the six targets, cross-compiles llamacheck for it and checks the
-  executable embeds that payload (`fetchllama -verify`). On a real machine,
-  `llamacheck -models <dir>` downloads the pinned model, extracts the
-  runtime, starts the server and embeds two sentences; the tag `llamareal`
-  (`TestRealServer`, `KLEIA_TEST_MODEL`) does the same as a Go test. CI runs
-  the first in the `llama-targets` job and the others in `embedded-runtime`,
-  on every runner GitHub offers (Linux, macOS and Windows, x64 and arm64).
-
-#### Signing the embedded runtime (for E12)
-
-- **macOS.** The official binaries carry an ad-hoc signature, enough for
-  arm64. Kleia writes the extracted files itself, so they have no
-  quarantine attribute and Gatekeeper does not check them; the first start
-  of a newly extracted executable takes a few more seconds (a one-time scan).
-  The runtime is data inside Kleia's executable (a `tar.gz` in a Go
-  variable), not code of the bundle, so notarizing Kleia does not need it to
-  be signed. A hardened runtime does not limit a child process: library
-  validation applies to the libraries Kleia loads itself, not to the
-  server's. Nothing is required; signing the extracted files with Kleia's
-  Developer ID would only remove the one-time scan.
-- **Windows.** SmartScreen checks files that carry a Mark of the Web and are
-  opened from the shell; a file Kleia writes and starts carries none.
-  Antivirus software, however, may flag an unsigned executable written then
-  started by an application. E12-2 should sign `llama-server.exe` and its
-  DLLs with Kleia's certificate in the release pipeline, between
-  `fetchllama` and `Pack` (the manifest's SHA-256 is computed after the
-  signature), and test the result against Defender.
-- **Linux.** Nothing to sign.
-
-### Embedding model
-
-`internal/adapters/embedmodel` downloads the local model on first use.
-`embedmodel.Granite` pins it in the code: the Q8_0 GGUF of
-`granite-embedding-311m-multilingual-r2` at a fixed Hugging Face revision,
-its SHA-256 and size, 768 dimensions, no prefix.
-
-`Downloader.Ensure` returns the path of the model in `appdirs.Dirs.Models`:
-
-- a missing file is downloaded into `<file>.part`; a `.part` left by an
-  interruption is resumed with a `Range` request (a server that answers 200
-  instead restarts from the start), and progress (`Done`/`Total`) is
-  reported to the caller as bytes arrive;
-- the file is moved into place only once its SHA-256 matches; a mismatch
-  deletes it (`ErrCorrupted`), a network failure or a non-2xx status is
-  `ErrUnavailable`;
-- a file in place is checked once per `Downloader`; one that does not match
-  is deleted and downloaded again. A partial or corrupted file is never
-  used;
-- the download runs under its own context, shared by every caller of
-  `Ensure` for that file: each waits with its own `ctx` and returns when it
-  ends; the download stops only once every caller left, and the next
-  `Ensure` resumes it. A response that sends nothing for `DefaultIdleTimeout`
-  (60 s) fails with `ErrUnavailable`, and the next `Ensure` resumes from the
-  `.part`.
-
-Tests serve the file locally (`embedmodeltest`); the real download is the
-`@network` scenario.
+An index built by the embedded embedder of an earlier Kleia records its
+model (`granite-embedding-311m-multilingual-r2-q8_0`): the first pass with
+the embedder the user then chooses, whose model is `<provider>/<model>`,
+calls `SetModel` with another model, which empties the index and embeds
+everything again. Until an embedder is chosen, the pass and
+`knowledge.search` answer `embedding.not_configured` and the old vectors are
+never compared with anything.
 
 ### Embedders
 
-`internal/adapters/embedder` implements `ports.Embedder` twice over one
+`internal/adapters/embedder` implements `ports.Embedder` over one
 `Client` of the OpenAI-compatible `/v1/embeddings` endpoint: batches of 32
 texts, vectors put back in the order of their `index` and scaled to unit
 length (the index quantises unit vectors), a count or a size other than the
@@ -1467,25 +1386,16 @@ model's failing with `ErrEmbeddingMismatch`, 401/403 →
 `ErrEmbeddingUnauthorized`, 429 → `ErrEmbeddingRateLimited`, anything else →
 `ErrEmbeddingUnavailable`.
 
-- `Local` is the default and needs no configuration: on the first `Embed`
-  it downloads the model (`embedmodel.Downloader`, progress reported), then
-  builds a `llamaserver.Server` on it (`--model`, a batch large enough for a
-  chunk, `--pooling` when the model says so) and adds the model's query or
-  document prompt. A build without the runtime fails with
-  `ErrRuntimeMissing`, a failed download with `ErrModelDownload`; both are
-  also `ErrEmbeddingUnavailable`. No lock is held across the download:
-  `Running` and `Close` do not wait for it, and `Close` ends the calls in
-  progress, after which `Embed` fails with `llamaserver.ErrClosed`.
 - `Provider` calls an `openai` provider of the settings (OpenAI,
   OpenRouter, LM Studio, Ollama), its key read from `ports.Secrets` at each
   request. Its model is named `<provider>/<model>`: the same model name on
   two providers is two models for the index.
-- `Select(settings, local, …)` takes the `ports.KnowledgeEmbedder` of the
-  settings (a `ports.CapabilityChoice`, the vectors' `Dimensions` and the
-  `ConsentedAt` of a remote provider) and returns the provider it names
-  (`settings.unknown_provider` when it is gone), or the local embedder for
-  an empty choice: transitional (ADR 0057), until E38-17 removes the
-  embedded runtime and an empty choice answers `embedding.not_configured`.
+- `Select(settings, secrets, client)` takes the `ports.KnowledgeEmbedder`
+  of the settings (a `ports.CapabilityChoice`, the vectors' `Dimensions`
+  and the `ConsentedAt` of a remote provider) and returns the provider it
+  names (`settings.unknown_provider` when it is gone); an empty choice is
+  no embedder, `embedding.not_configured` (E38-17), never a hidden
+  default.
   `ProviderOf` resolves the name: `kleia_toolkit` is the toolkit's
   endpoint as a provider (`ports.ToolkitSettings.Provider()`, ADR 0065:
   `<toolkit url>/v1`, no key), any other id a provider of the settings;
@@ -1503,13 +1413,13 @@ model's failing with `ErrEmbeddingMismatch`, 401/403 →
   `Provider.Embed` writes one `provider call failed` warning to the
   application log (`capability`, `provider`, `code`), never the texts or the
   key.
-- `Code(err)` maps a failure to its code (`knowledge.runtime_missing`,
-  `knowledge.model_download_failed`, `knowledge.embedder_unauthorized`,
-  `knowledge.embedder_rate_limited`, `knowledge.embedder_unavailable`); the
-  Wails classification uses it.
+- `Code(err)` maps a failure to its code: the code of a coded failure
+  (`embedding.not_configured`, `settings.unknown_provider`), otherwise
+  `knowledge.embedder_unauthorized`, `knowledge.embedder_rate_limited` or
+  `knowledge.embedder_unavailable`; the Wails classification uses it.
 
-Real responses of `llama-server` and Ollama (the same protocol as the
-providers, no billed request) are recorded in `testdata/recorded` and
+Real responses of `llama-server` (the server of the toolkit's embeddings)
+and Ollama (the same protocol as the providers, no billed request) are recorded in `testdata/recorded` and
 replayed. The probe's answers of OpenAI, Mistral and an OpenAI-compatible
 server are hand-written from the documented API shapes in
 `testdata/handwritten` (its README), until real recordings replace them.
@@ -1519,12 +1429,15 @@ server are hand-written from the documented API shapes in
 The user's choices are `ports.Settings.Knowledge` (`knowledge` in the YAML
 file): `Sources` (absolute files and folders), `Embedder` (a provider, a
 model and its dimensions, plus the date of the consent to a remote provider,
-`consented_at` in RFC 3339; zero is local) and `IdleSeconds`.
+`consented_at` in RFC 3339; zero is none chosen) and `Store`. The
+`idle_seconds` of an earlier Kleia (the idle delay of the removed embedded
+engine) is read and ignored, never written back.
 
 `internal/modules/knowledge` runs the `Indexer`. A pass:
 
-1. gets the embedder of the settings (`Deps.Embedder`; a provider no longer
-   in the settings fails the pass instead of switching models) and calls
+1. gets the embedder of the settings (`Deps.Embedder`; none chosen fails
+   the pass with `embedding.not_configured`, a provider no longer in the
+   settings fails it instead of switching models) and calls
    `SetModel`: a new model empties the index, so everything is embedded
    again;
 2. lists the `.md`, `.markdown`, `.txt` and `.text` files of the sources
@@ -1540,13 +1453,12 @@ model and its dimensions, plus the date of the consent to a remote provider,
 `Chunk` keeps paragraphs together up to 1,200 characters, starts a chunk at
 each Markdown heading and cuts a longer paragraph at a space. Every change
 of `Progress` (`idle`, `indexing` with the current file, `failed` with an
-error code) is emitted as `knowledge:progress`; the model download as
-`knowledge:model`. `Start` runs a pass at once, then on `Trigger` (every
+error code) is emitted as `knowledge:progress`. `Start` runs a pass at once, then on `Trigger` (every
 change of the settings) or every five minutes. `Trigger` cancels the running
 pass, which read the old settings: a removed source is not read further and
 nothing more is sent to an embedder the user left; what the old embedder
 returns after the change is not stored, and the next pass starts at once. The composition root
-(`cmd/assistant/knowledge.go`) assembles the index, the local embedder, the
+(`cmd/assistant/knowledge.go`) assembles the index, the chosen embedder, the
 guard's protected zones and the events, and stops the indexer before it
 closes the index.
 
@@ -1556,7 +1468,9 @@ closes the index.
 `limit` up to 20, default 5), wrapped by `Core.Wrap` and registered by the
 built-in catalog as the `knowledge` module, on by default. It embeds the
 query (`EmbedQuery`) with the embedder of the settings and searches the
-index by vector and keyword; if the query cannot be embedded, or the index
+index by vector and keyword; with no embedder chosen it fails with
+`embedding.not_configured`, whatever the index holds; if the query cannot
+be embedded, or the index
 is being rebuilt for another model, it searches by keyword only and says
 so. The model reads numbered passages under their file
 (`1. /path/file.md (passage 2)`); `Output.Data` is `knowledge.Results`
@@ -1573,8 +1487,8 @@ user's rules: it reads only what the user chose to index, like `files.read`.
 `KnowledgeService` (`internal/adapters/wails`) is the "Semantic search"
 section of the settings: `Get` (the sources with their kind — folder, file
 or missing — and what the index holds of each, the embedder, the
-OpenAI-compatible providers and whether they are remote, the progress, the
-local model and whether the build embeds the engine), `Choose` (the native
+OpenAI-compatible providers and whether they are remote, the progress and
+the vector store), `Choose` (the native
 picker of files and folders, `Desktop.PickFilesAndFolders`), `AddSources`,
 `RemoveSource`, `SetEmbedder` and `TestEmbedder`. Each change is saved to
 the configuration file and asks the indexer for a pass. Both take the
@@ -1584,7 +1498,7 @@ calls the provider: choosing a remote one (`ports.LeavesMachine`)
 stamps `ConsentedAt` from the injected clock (`KnowledgeDeps.Now`), kept
 while the same provider and model are saved again, and a change of provider
 logs `provider choice changed` (`capability`, `from`, `to`: provider ids,
-`local` for the built-in). `TestEmbedder` saves nothing: it probes the
+`none` for no embedder). `TestEmbedder` saves nothing: it probes the
 model of the form (`KnowledgeDeps.Probe`, `embedder.Probe` in the
 composition root) and returns `{dimensions}`, or
 `knowledge.embedder_dimensions_mismatch` (`expected`, `actual`) when the
@@ -1593,8 +1507,9 @@ form gave another size. Its refusals are codes:
 field), `settings.unknown_provider`.
 
 The section of the interface (`features/settings`, `KnowledgeSection`)
-follows the `knowledge:progress` and `knowledge:model` events, warns when
-the chosen provider is remote, tests a provider's model (**Test**: the size
+follows the `knowledge:progress` events, offers no embedder until the user
+chooses a provider (a failed pass shows `embedding.not_configured`, which
+points to this section), warns when the chosen provider is remote, tests a provider's model (**Test**: the size
 found fills an empty size field, a refusal shows its translated code), and
 asks to confirm a change of engine, which reindexes everything.
 

@@ -10,7 +10,8 @@
 #
 # Every image is pinned; the models are downloaded once into named volumes.
 # The model names match ports.ToolkitTranscriptionModel and
-# ports.ToolkitEmbeddingModel; the GGUF file is embedmodel.Granite.
+# ports.ToolkitEmbeddingModel; the GGUF file is granite-embedding-311m-
+# multilingual-r2, Q8_0, pinned below by revision and SHA-256.
 name: kleia-toolkit
 
 services:
@@ -79,7 +80,7 @@ services:
     command: ["-fsS", "--retry", "3", "-X", "POST", "http://speaches:8000/v1/models/Systran/faster-whisper-small"]
 
   # One-shot: downloads the pinned granite GGUF into its volume and checks
-  # its SHA-256 (the file, revision and sum of embedmodel.Granite).
+  # its SHA-256 (the model Kleia embedded before E38-17).
   embedding-model:
     image: curlimages/curl:8.23.0
     user: "0:0"

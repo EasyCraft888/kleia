@@ -71,13 +71,14 @@ les réglages.
 
 ## Le moteur de recherche
 
-Par défaut, la recherche s'exécute **sur cet ordinateur** : rien ne le quitte.
-La première fois que quelque chose est indexé, Kleia télécharge une seule fois
-son modèle de recherche (environ 350 Mo) ; le téléchargement affiche sa
-progression. Le moteur ne démarre ensuite que lorsqu'il est nécessaire et
-s'arrête après une minute sans requête.
+Kleia n'a pas de moteur de recherche à lui : il ne télécharge ni n'exécute
+aucun modèle. Tant que vous n'avez pas choisi de moteur, **Aucun moteur** est
+sélectionné et la recherche sémantique est désactivée : rien n'est indexé, et
+la recherche de l'assistante lui indique qu'aucun moteur n'est choisi. Si
+l'indexation s'arrête sur « Aucun moteur d’embeddings n’est choisi »,
+choisissez-en un ici.
 
-Vous pouvez choisir **Avec un fournisseur** à la place : un fournisseur OpenAI,
+Choisissez **Avec un fournisseur** : un fournisseur OpenAI,
 OpenRouter, LM Studio ou Ollama que vous avez configuré dans **Fournisseurs et
 modèles**, avec le nom de son modèle d'embeddings et la taille de ses
 vecteurs. Avec un fournisseur dont l'adresse n'est pas sur cet ordinateur
@@ -95,8 +96,14 @@ remplie pour vous ; si la taille indiquée diffère, ou si le modèle répond sa
 vecteur (ce n'est pas un modèle d'embeddings), la section vous le dit. Tester
 n'enregistre rien.
 
+Pour tout garder sur cet ordinateur, lancez la
+[boîte à outils Kleia](toolkit.md), ou LM Studio ou Ollama, et choisissez-la
+ici.
+
 Changer de moteur réindexe tout, car les résultats de deux moteurs ne se
-comparent pas. Kleia vous demande d'abord de confirmer ; les recherches
+comparent pas. Un index construit par le moteur qu'embarquaient les versions
+précédentes de Kleia est réindexé de la même façon dès que vous choisissez un
+moteur. Kleia vous demande d'abord de confirmer ; les recherches
 trouvent moins de choses tant que ce n'est pas terminé.
 
 ## Le stockage des vecteurs

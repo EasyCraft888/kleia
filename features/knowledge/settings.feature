@@ -20,8 +20,8 @@ Feature: Semantic search settings service
   Scenario: the section offers the OpenAI-compatible providers and says which are remote
     Then the section offers the provider "openai" as remote and "lmstudio" as local
 
-  Scenario: a provider's embedder is saved, and the local one is the default
-    Then the configuration file chooses the local embedder
+  Scenario: a provider's embedder is saved, and none is chosen by default
+    Then the configuration file chooses no embedder
     When the user chooses the model "text-embedding-3-small" of "openai", with 1536 dimensions
     Then the configuration file chooses the model "text-embedding-3-small" of "openai", with 1536 dimensions
 
@@ -54,7 +54,7 @@ Feature: Semantic search settings service
     When the user tests the model "text-embedding-3-small" of "openai", with no size given
     Then the test reports 1536 dimensions
     And the provider "openai" was probed 1 time, for the model "text-embedding-3-small"
-    And the configuration file chooses the local embedder
+    And the configuration file chooses no embedder
 
   @E38-10
   Scenario: a model whose vectors do not have the size given is refused
@@ -68,7 +68,7 @@ Feature: Semantic search settings service
     And the clock reads "2026-11-26T09:00:00Z"
     When the user chooses the model "text-embedding-3-small" of "openai", with 1536 dimensions
     Then the configuration file records the consent to the embedder on "2026-11-26T09:00:00Z"
-    And the application log records 1 provider choice change of "embedding" from "local" to "openai"
+    And the application log records 1 provider choice change of "embedding" from "none" to "openai"
 
   @E38-10
   Scenario: saving the same remote embedder again keeps the first consent and logs nothing new
@@ -78,7 +78,7 @@ Feature: Semantic search settings service
     And the clock reads "2026-11-27T10:00:00Z"
     When the user chooses the model "text-embedding-3-small" of "openai", with 1536 dimensions
     Then the configuration file records the consent to the embedder on "2026-11-26T09:00:00Z"
-    And the application log records 1 provider choice change of "embedding" from "local" to "openai"
+    And the application log records 1 provider choice change of "embedding" from "none" to "openai"
 
   # E38-3: whether the indexed content leaves the computer follows the rule
   # of every capability (ADR 0057): it does, unless the provider's address

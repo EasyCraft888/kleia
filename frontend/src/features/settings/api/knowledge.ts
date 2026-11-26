@@ -3,7 +3,6 @@ import { State, type Progress } from '@/bindings/github.com/easycraft/kleia/inte
 import type {
   KnowledgeEmbedderTestView,
   KnowledgeEmbedderView,
-  KnowledgeModelView,
   KnowledgeProviderView,
   KnowledgeScopeView,
   KnowledgeSourceView,
@@ -17,7 +16,6 @@ export { State as IndexerState }
 export type {
   KnowledgeEmbedderTestView,
   KnowledgeEmbedderView,
-  KnowledgeModelView,
   KnowledgeProviderView,
   KnowledgeScopeView,
   KnowledgeSourceView,
@@ -27,17 +25,12 @@ export type {
   Progress,
 }
 
-/** Download of the local model, in bytes. */
-export interface ModelDownload {
-  done: number
-  total: number
-}
-
 // A refusal rejects with an error code (knowledge.invalid_source,
 // knowledge.invalid_embedder, knowledge.embedder_dimensions_mismatch,
-// settings.unknown_provider…).
+// settings.unknown_provider…). A pass with no embedder chosen fails with
+// embedding.not_configured.
 
-/** The semantic search section: sources, embedder, progress, model. */
+/** The semantic search section: sources, embedder, progress, store. */
 export async function getKnowledge(): Promise<KnowledgeView> {
   return KnowledgeService.Get()
 }
@@ -84,7 +77,7 @@ export async function includePath(id: string, source: string, path: string): Pro
   return KnowledgeService.IncludePath(id, source, path)
 }
 
-/** Chooses the embedder; an empty provider is the local one. */
+/** Chooses the embedder; an empty provider is none (semantic search off). */
 export async function setEmbedder(embedder: KnowledgeEmbedderView): Promise<void> {
   return KnowledgeService.SetEmbedder(embedder)
 }
@@ -113,12 +106,5 @@ export async function testStore(store: KnowledgeStoreView): Promise<void> {
 export function onKnowledgeProgress(listener: (p: Progress) => void): () => void {
   return Events.On('knowledge:progress', (event) => {
     listener(event.data as Progress)
-  })
-}
-
-/** Calls `listener` as the local model downloads. */
-export function onModelDownload(listener: (d: ModelDownload) => void): () => void {
-  return Events.On('knowledge:model', (event) => {
-    listener(event.data as ModelDownload)
   })
 }
