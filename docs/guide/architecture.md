@@ -1054,10 +1054,16 @@ the choice without building it: `settings.unknown_provider`,
 `settings.provider_unsupported`, or `settings.consent_required` {`id`} when
 `TranscriptionSettings.ConsentMissing(provider)` (the sound leaves the
 machine with no consent for that address); `TranscriptionView.unavailable`
-is its code. `remotetranscriber.Select(choice, providers,
+is its code. `remotetranscriber.Select(settings,
 local, opts)` builds it: an empty choice is the local `whispercpp` until
 E38-16, an unknown id `settings.unknown_provider` {`id`}, another kind
-`settings.provider_unsupported`. `remotetranscriber.Following` is the one
+`settings.provider_unsupported`. The id `kleia_toolkit` (E38-13, ADR 0065)
+resolves, in `Check` and `Select` alike, to `Settings.Toolkit.Provider()`
+(`<toolkit URL>/v1`, no key, so no `Authorization` header), with
+`ports.ToolkitTranscriptionModel` for an empty model and the same
+`ConsentMissing` rule on that provider; its transcriber never splits
+(`Transcriber.whole`): a recording it takes goes as it is whatever the
+upload limit, and the sound a system ffmpeg decodes goes as one WAV. `remotetranscriber.Following` is the one
 transcriber the session (attachments) and `DictationService` share in
 `cmd/assistant`: `Refresh(config.Current)` rebuilds it on every saved
 change, reading the settings under a mutex that covers the whole rebuild

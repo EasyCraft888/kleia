@@ -63,6 +63,7 @@ func (w *remoteWorld) Get(_ context.Context, ref ports.SecretRef) (string, error
 // upload is what one request to the provider carried.
 type upload struct {
 	method, path, auth   string
+	address              string // scheme, host and path
 	model, format, lang  string
 	fileName             string
 	fileSum              [sha256.Size]byte
@@ -128,7 +129,10 @@ func (q *answerQueue) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // readUpload reads the multipart form of a transcription request.
 func readUpload(req *http.Request, body []byte) (upload, error) {
-	u := upload{method: req.Method, path: req.URL.Path, auth: req.Header.Get("Authorization")}
+	u := upload{
+		method: req.Method, path: req.URL.Path, auth: req.Header.Get("Authorization"),
+		address: req.URL.Scheme + "://" + req.URL.Host + req.URL.Path,
+	}
 	r, err := (&http.Request{Header: req.Header, Body: io.NopCloser(bytes.NewReader(body))}).MultipartReader()
 	if err != nil {
 		return u, fmt.Errorf("provider: the request is not a multipart form: %w", err)

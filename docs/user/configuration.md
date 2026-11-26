@@ -516,6 +516,11 @@ a video never leaves your computer. Without it, a recording the provider
 takes is sent as it is, a video included, and one over `max_upload_mib`
 (25 MiB by default) is refused with the limit.
 
+`provider: kleia_toolkit` sends the recordings to the Kleia toolkit you run,
+at its address (`http://127.0.0.1:8765` by default), on its own model when
+`model` is left out. It needs no key, nor your consent on this computer, and
+receives long recordings whole, never cut, whatever `max_upload_mib`.
+
 ## Semantic search
 
 The `knowledge` section lists what Kleia indexes for the search by meaning,

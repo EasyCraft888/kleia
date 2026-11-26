@@ -94,6 +94,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initTranscriptionCleanup(sc)
 	initRemoteTranscription(sc)
 	initTranscriptionChoice(sc)
+	initToolkitTranscription(sc)
 	initTargets(sc)
 	initSkillsStore(sc)
 	initIncognito(sc)

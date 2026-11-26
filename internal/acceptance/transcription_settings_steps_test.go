@@ -34,6 +34,7 @@ type transcriptionSettingsWorld struct {
 	dir       string
 	providers []string          // the YAML of each provider entry
 	section   map[string]string // the keys of the transcription section, in YAML
+	toolkit   map[string]string // the keys of the toolkit section, in YAML (E38-13)
 	store     *yamlconfig.Store
 	now       time.Time
 	local     *transcribertest.Fake
@@ -59,17 +60,8 @@ func (w *transcriptionSettingsWorld) write(ctx context.Context) error {
 	for _, p := range w.providers {
 		b.WriteString(p)
 	}
-	if len(w.section) > 0 {
-		b.WriteString("transcription:\n")
-		keys := make([]string, 0, len(w.section))
-		for k := range w.section {
-			keys = append(keys, k)
-		}
-		slices.Sort(keys)
-		for _, k := range keys {
-			fmt.Fprintf(&b, "  %s: %s\n", k, w.section[k])
-		}
-	}
+	writeSection(&b, "transcription", w.section)
+	writeSection(&b, "toolkit", w.toolkit)
 	path := filepath.Join(w.dir, "config.yaml")
 	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
 		return fmt.Errorf("configuration file: %w", err)
@@ -87,6 +79,23 @@ func (w *transcriptionSettingsWorld) write(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// writeSection writes a section of the configuration file, its keys in
+// order; nothing for no key.
+func writeSection(b *strings.Builder, name string, keys map[string]string) {
+	if len(keys) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "%s:\n", name)
+	sorted := make([]string, 0, len(keys))
+	for k := range keys {
+		sorted = append(sorted, k)
+	}
+	slices.Sort(sorted)
+	for _, k := range sorted {
+		fmt.Fprintf(b, "  %s: %s\n", k, keys[k])
+	}
 }
 
 // runtime is what the transcriber is given besides the settings.
@@ -179,7 +188,7 @@ func initTranscriptionChoice(sc *godog.ScenarioContext) {
 			Segments: []ports.TranscriptSegment{{Start: 0, End: 6 * time.Second, Text: localText}},
 		})
 		w := &transcriptionSettingsWorld{
-			dir: dir, section: map[string]string{}, local: local,
+			dir: dir, section: map[string]string{}, toolkit: map[string]string{}, local: local,
 			now: time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC),
 		}
 		tsw = w

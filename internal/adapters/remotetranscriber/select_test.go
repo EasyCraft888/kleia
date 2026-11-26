@@ -20,11 +20,11 @@ const hello = `{"text": "Hello", "language": "english", "duration": 1, "segments
 
 func TestSelectAnEmptyChoiceIsThisComputer(t *testing.T) {
 	local := &transcribertest.Fake{}
-	got, err := remotetranscriber.Select(ports.CapabilityChoice{}, nil, local, remotetranscriber.Options{})
+	got, err := remotetranscriber.Select(ports.Settings{}, local, remotetranscriber.Options{})
 	if err != nil || got != ports.Transcriber(local) {
 		t.Fatalf("%v %v", got, err)
 	}
-	if _, err := remotetranscriber.Select(ports.CapabilityChoice{}, nil, nil, remotetranscriber.Options{}); !errors.Is(err, ports.ErrTranscriberUnavailable) {
+	if _, err := remotetranscriber.Select(ports.Settings{}, nil, remotetranscriber.Options{}); !errors.Is(err, ports.ErrTranscriberUnavailable) {
 		t.Errorf("no local runtime: %v", err)
 	}
 }
@@ -47,7 +47,8 @@ func TestSelectRefusesWhatItCannotBuild(t *testing.T) {
 		if name == "tiny upload" {
 			o.MaxUploadBytes = 1000
 		}
-		got, err := remotetranscriber.Select(c.choice, providers, &transcribertest.Fake{}, o)
+		s := ports.Settings{Providers: providers, Transcription: ports.TranscriptionSettings{CapabilityChoice: c.choice}}
+		got, err := remotetranscriber.Select(s, &transcribertest.Fake{}, o)
 		if got != nil || err == nil {
 			t.Errorf("%s: built %v", name, got)
 			continue
@@ -248,5 +249,79 @@ func TestFollowingRefreshEndsOnTheLastSettings(t *testing.T) {
 	}
 	if _, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil); err != nil || len(local.Requests()) != 1 {
 		t.Errorf("%v", err)
+	}
+}
+
+// The Kleia toolkit (ADR 0065) is the provider its endpoint is: its URL
+// and "/v1", the toolkit's model for no model, no key, and a long file in
+// one request whatever the upload limit.
+func TestFollowingTranscribesOnTheToolkit(t *testing.T) {
+	s := &server{answers: []func(http.ResponseWriter){status(200, hello), status(200, hello)}}
+	var models []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/audio/transcriptions" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		models = append(models, r.FormValue("model"))
+		s.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	f := remotetranscriber.NewFollowing(nil, remotetranscriber.Options{Locator: &ffmpeg{seconds: 900}, Runner: &ffmpeg{seconds: 900}})
+	settings := ports.Settings{
+		Toolkit: ports.ToolkitSettings{URL: srv.URL + "/"},
+		Transcription: ports.TranscriptionSettings{
+			CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit}, MaxUploadMiB: 1,
+		},
+	}
+	if err := remotetranscriber.Check(settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Apply(settings); err != nil {
+		t.Fatal(err)
+	}
+	big := append(bytes.Clone(mp3), make([]byte, 2<<20)...)
+	got, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: big}, nil)
+	if err != nil || got.Provider != ports.KleiaToolkit || len(s.files) != 1 || !bytes.Equal(s.files[0], big) || s.auth[0] != "" {
+		t.Fatalf("%+v %v, %d uploads", got, err, len(s.files))
+	}
+	// A WebM goes as its sound alone, fifteen minutes in one piece.
+	webm := append([]byte("\x1a\x45\xdf\xa3\x01\x00\x00\x00\x42\x82\x84webm"), make([]byte, 2048)...)
+	if _, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: webm}, nil); err != nil ||
+		len(s.files) != 2 || len(s.files[1]) != 44+900*32000 {
+		t.Fatalf("%v, %d uploads", err, len(s.files))
+	}
+	if len(models) != 2 || models[0] != ports.ToolkitTranscriptionModel {
+		t.Errorf("models %v", models)
+	}
+}
+
+// Off loopback, the toolkit needs the transcription consent for
+// "<URL>/v1", unless it is trusted; an unreachable one is its code.
+func TestCheckTheToolkitOffLoopback(t *testing.T) {
+	at := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	choice := ports.CapabilityChoice{Provider: ports.KleiaToolkit}
+	for name, c := range map[string]struct {
+		toolkit     ports.ToolkitSettings
+		consentedTo string
+		refused     bool
+	}{
+		"the default":         {ports.ToolkitSettings{}, "", false},
+		"remote, no consent":  {ports.ToolkitSettings{URL: "http://192.168.1.20:8765"}, "", true},
+		"remote, consented":   {ports.ToolkitSettings{URL: "http://192.168.1.20:8765"}, "http://192.168.1.20:8765/v1", false},
+		"remote, other place": {ports.ToolkitSettings{URL: "http://192.168.1.20:8765"}, "http://192.168.1.30:8765/v1", true},
+		"remote, trusted":     {ports.ToolkitSettings{URL: "http://192.168.1.20:8765", Trusted: true}, "", false},
+	} {
+		s := ports.Settings{Toolkit: c.toolkit, Transcription: ports.TranscriptionSettings{
+			CapabilityChoice: choice, ConsentedAt: at, ConsentedTo: c.consentedTo,
+		}}
+		err := remotetranscriber.Check(s)
+		coded, ok := errcode.As(err)
+		switch {
+		case c.refused && (!ok || coded.Code != errcode.SettingsConsentRequired || coded.Params["id"] != ports.KleiaToolkit):
+			t.Errorf("%s: %v", name, err)
+		case !c.refused && err != nil:
+			t.Errorf("%s: refused: %v", name, err)
+		}
 	}
 }
