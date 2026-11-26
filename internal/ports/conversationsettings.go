@@ -33,3 +33,12 @@ type ConversationSettingsStore interface {
 	// conversation does not exist.
 	SetConversationSettings(ctx context.Context, id ConversationID, s ConversationSettings) error
 }
+
+// ConversationPermissions is where the security core finds the permission
+// rules of a conversation (ADR 0069). The core looks them up itself, on
+// each call; no caller passes them.
+type ConversationPermissions interface {
+	// Rules returns the conversation's own rules; found is false when it
+	// has none (created before E26): the user's current rules apply.
+	Rules(ctx context.Context, id ConversationID) (rules []PermissionRule, found bool, err error)
+}

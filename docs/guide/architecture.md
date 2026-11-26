@@ -74,17 +74,43 @@ sequenceDiagram
   A-->>U: answer
 ```
 
-The policy is read per conversation (planned, E26-3,
-[ADR 0069](../adr/0069-conversation-settings-and-policy-resolution.md)):
-the `Command` looks up the conversation's own rules through
-`ports.ConversationPermissions` and keeps, for each tool, the stricter of
-the ceiling (the user's current defaults, the project's once E30 ships)
-and the conversation's copy. A conversation can only restrict; a tool
-forbidden by the ceiling stays forbidden; without settings, the ceiling
-alone applies, and a lookup error refuses the call
-(`command.conversation_settings_unavailable`). The taint rule and
-once-only tools then apply as before, and a tool forbidden in the
-conversation is not offered to its model.
+The policy is read per conversation (E26-3,
+[ADR 0069](../adr/0069-conversation-settings-and-policy-resolution.md)).
+In step 3 of `Execute`, the `Command` looks up the conversation's own rules
+itself, through `ports.ConversationPermissions` (`command.Deps.Permissions`,
+wired in `cmd/assistant` to `History.Permissions()`, which reads
+`History.Settings()`), and resolves the call under
+`Core.Policy().Within(rules)`: for each tool, the stricter
+(`forbidden` > `confirm` > `auto`) of two independent longest matches, the
+ceiling's (the user's current rules, the project's once E30 ships) and the
+conversation's copy, the pattern reported being the stricter side's, the
+conversation's on a tie. Both sides get the built-in defaults the ceiling
+was built with (`policy.WithDefaults` keeps them), and the contamination
+settings come from the ceiling only. A conversation can only restrict; a
+tool forbidden by the ceiling stays forbidden; without a conversation id or
+without settings of its own (`found` false), the ceiling alone applies; a
+lookup error, or stored rules that no longer validate, refuse the call
+(`StatusForbidden`, `command.conversation_settings_unavailable`, journaled).
+The taint rule and once-only tools then apply as before. The listing takes
+the conversation too: `registry.Tools(ctx, conv)` / `Offered(ctx, conv)`,
+`Command.Forbidden(ctx, conv)` and `command.Allowed` (one lookup per
+listing) leave out a tool forbidden there, and fall back to the ceiling if
+the rules cannot be read (`Execute` still refuses the call). The agent loop
+lists the tools of its conversation (`agent.Tools.Tools(ctx, conv)`); a
+sub-agent's tools are those offered in the conversation it works for, and
+each of its calls runs under that conversation's rules.
+
+The user reads and changes these rules through
+`wails.ConversationSettingsService` (`Get`, `SetPermissions`,
+`ResetPermissions`, `SetInstructions`), never through a tool.
+`SetPermissions` runs the save check `policy.CheckWithin` against the
+current ceiling and the registered tool names: a conversation rule that
+would make one of them looser is refused with `settings.above_ceiling`
+`{pattern, tool}` (a tool registered later is clamped at runtime anyway).
+Every change is a read-modify-write that keeps the other fields; saving the
+rules, or resetting them to a copy of the user's current rules, forgets the
+conversation's session approvals (`Core.ForgetConversation`), while
+`Core.SetPolicy` still forgets them all.
 
 Between the policy and the approval, a handler that implements
 `command.Preparer` completes its arguments (`email.send` fills in the only
@@ -253,9 +279,10 @@ names (a link itself, not its target) and never to an allowed folder itself.
 path (all or nothing), and declares the `files` view of the validation
 dialog. The module's default levels (`files.Defaults()`: deletion "to
 confirm", the rest automatic) are added by `corePolicy` in `cmd/assistant`
-under the user's rules, which win. With conversation settings (planned,
-E26-3), `corePolicy` builds both sides of the resolution, so the built-in
-defaults apply in a conversation with its own rules too
+under the user's rules, which win. With conversation settings (E26-3),
+the policy `corePolicy` builds remembers these defaults and `Policy.Within`
+gives them to the conversation's side too, so the built-in defaults apply
+in a conversation with its own rules as well
 ([ADR 0069](../adr/0069-conversation-settings-and-policy-resolution.md)).
 
 A downloaded file (macOS `com.apple.quarantine`, Windows `Zone.Identifier`,

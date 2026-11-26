@@ -78,6 +78,7 @@
       "invalid": "Les réglages sont invalides et n'ont pas été enregistrés.",
       "unsupported_language": "La langue « {{language}} » n'est pas disponible.",
       "invalid_pattern": "Le motif « {{pattern}} » est invalide.",
+      "above_ceiling": "La règle « {{pattern}} » rendrait « {{tool}} » plus permissif que vos permissions : une conversation peut seulement les restreindre.",
       "invalid_budget": "Le budget doit être un montant positif.",
       "invalid_folder": "Un chemin de dossier est vide.",
       "invalid_url": "L'adresse n'est pas une URL http ou https valide.",
@@ -100,7 +101,8 @@
       "invalid_subagents": "Choisissez entre 1 et {{max}} sous-agents à la fois."
     },
     "command": {
-      "invalid_arguments": "Les arguments de l'outil sont invalides."
+      "invalid_arguments": "Les arguments de l'outil sont invalides.",
+      "conversation_settings_unavailable": "Les réglages de la conversation n'ont pas pu être lus : l'outil a été refusé."
     },
     "approval": {
       "not_found": "Cette validation n'est plus en attente."

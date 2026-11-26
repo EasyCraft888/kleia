@@ -36,6 +36,13 @@ type coreWorld struct {
 	journal  *commandtest.Journal
 	// incognito is nil unless a scenario turns incognito on (E15-2).
 	incognito ports.Incognito
+	// defaults are built-in rules of core tools (corePolicy), permissions
+	// the conversations' own rules (ADR 0069); both nil unless a scenario
+	// sets them (E26-3).
+	defaults    []ports.PermissionRule
+	permissions ports.ConversationPermissions
+	// conv is the conversation of the model's calls; "" for "conversation".
+	conv ports.ConversationID
 
 	core     *command.Core
 	registry *registry.Registry
@@ -70,14 +77,12 @@ func (w *coreWorld) build() error {
 		return w.buildErr
 	}
 	w.buildErr = func() error {
-		p, err := policy.New(w.rules)
+		p, err := w.policy()
 		if err != nil {
-			return fmt.Errorf("policy: %w", err)
+			return err
 		}
-		if p, err = p.WithContamination(w.contamination); err != nil {
-			return fmt.Errorf("policy: %w", err)
-		}
-		c, err := command.NewCore(command.Deps{Policy: p, Approver: w.approver, Journal: w.journal, Incognito: w.incognito, Timeout: testTimeout})
+		c, err := command.NewCore(command.Deps{Policy: p, Approver: w.approver, Journal: w.journal, Incognito: w.incognito,
+			Permissions: w.permissions, Timeout: testTimeout})
 		if err != nil {
 			return fmt.Errorf("core: %w", err)
 		}
@@ -96,6 +101,19 @@ func (w *coreWorld) build() error {
 	return w.buildErr
 }
 
+// policy is the user's policy: their rules over the built-in defaults, with
+// their contamination settings.
+func (w *coreWorld) policy() (*policy.Policy, error) {
+	p, err := policy.WithDefaults(w.rules, w.defaults...)
+	if err != nil {
+		return nil, fmt.Errorf("policy: %w", err)
+	}
+	if p, err = p.WithContamination(w.contamination); err != nil {
+		return nil, fmt.Errorf("policy: %w", err)
+	}
+	return p, nil
+}
+
 func (w *coreWorld) handler(name string) (*commandtest.Handler, error) {
 	h, ok := w.handlers[name]
 	if !ok {
@@ -108,8 +126,12 @@ func (w *coreWorld) execute(ctx context.Context, name, args string) error {
 	if err := w.build(); err != nil {
 		return err
 	}
+	conv := w.conv
+	if conv == "" {
+		conv = "conversation"
+	}
 	inv := command.Invocation{
-		Conversation: "conversation",
+		Conversation: conv,
 		Chain:        []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}},
 		Contaminated: w.contaminated,
 	}

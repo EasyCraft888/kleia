@@ -3,6 +3,7 @@ package policy
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -34,6 +35,12 @@ type Policy struct {
 	exact     map[string]ports.PermissionLevel
 	wildcards []wildcard // from the longest prefix to the shortest
 	trust     trust      // contamination settings (ADR 0048)
+	// defaults are the built-in rules WithDefaults was given: a
+	// conversation's rules get them too (Within).
+	defaults []ports.PermissionRule
+	// conversation, set by Within, holds the rules of one conversation: the
+	// level of a tool is then the stricter of both sides (ADR 0069).
+	conversation *Policy
 }
 
 // New validates the user's rules and builds the policy.
@@ -73,11 +80,24 @@ func validLevel(l ports.PermissionLevel) bool {
 }
 
 // Level returns the level configured for a tool, ignoring the state of the
-// conversation.
+// conversation. Under a conversation's rules (Within), it is the stricter
+// of the two lookups, the conversation's on a tie.
 func (p *Policy) Level(tool string) Match {
 	if p == nil {
 		return Match{Level: DefaultLevel}
 	}
+	own := p.lookup(tool)
+	if p.conversation == nil {
+		return own
+	}
+	if conv := p.conversation.lookup(tool); strictness(conv.Level) >= strictness(own.Level) {
+		return conv
+	}
+	return own
+}
+
+// lookup is the longest match of the policy's own rules.
+func (p *Policy) lookup(tool string) Match {
 	if level, ok := p.exact[tool]; ok {
 		return Match{Level: level, Pattern: tool}
 	}
@@ -109,8 +129,12 @@ func WithDefaults(rules []ports.PermissionRule, defaults ...ports.PermissionRule
 			extra = append(extra, d)
 		}
 	}
-	if len(extra) == 0 {
-		return user, nil
+	p := user
+	if len(extra) > 0 {
+		if p, err = New(append(extra, rules...)); err != nil {
+			return nil, err
+		}
 	}
-	return New(append(extra, rules...))
+	p.defaults = slices.Clone(defaults)
+	return p, nil
 }

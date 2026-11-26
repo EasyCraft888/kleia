@@ -579,7 +579,7 @@ func (w *providerWorld) sendThroughAgent(ctx context.Context, text string) error
 // them.
 type specTools []ports.ToolSpec
 
-func (s specTools) Tools() []ports.ToolSpec { return s }
+func (s specTools) Tools(context.Context, ports.ConversationID) []ports.ToolSpec { return s }
 
 func (specTools) Execute(context.Context, command.Invocation, ports.ToolCall) (command.Result, error) {
 	return command.Result{}, errors.New("no tool is run in these scenarios")

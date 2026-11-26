@@ -76,3 +76,18 @@ func (s settings) SetConversationSettings(ctx context.Context, id ports.Conversa
 	}
 	return store.SetConversationSettings(ctx, id, set.Clone()) //nolint:wrapcheck // the store's own error
 }
+
+// Permissions are the rules of each conversation as the security core reads
+// them (ADR 0069), through Settings: found is false for a conversation
+// without settings of its own, which follows the user's current rules.
+func (h *History) Permissions() ports.ConversationPermissions { return permissions{s: settings{h: h}} }
+
+type permissions struct{ s settings }
+
+func (p permissions) Rules(ctx context.Context, id ports.ConversationID) ([]ports.PermissionRule, bool, error) {
+	set, found, err := p.s.ConversationSettings(ctx, id)
+	if err != nil || !found {
+		return nil, false, err
+	}
+	return set.Permissions, true, nil
+}

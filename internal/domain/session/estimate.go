@@ -80,7 +80,7 @@ func (m *Manager) EstimateMessage(ctx context.Context, conv ports.ConversationID
 	// The prompt and the tools as the agent gets them: the skill index
 	// included (E18).
 	system, tools, _ := m.skills(ctx)
-	e.Context = summary.Estimate(summary.Context(&c), est) + summary.Overhead(system, toolSpecs(tools, caps))
+	e.Context = summary.Estimate(summary.Context(&c), est) + summary.Overhead(system, toolSpecs(ctx, tools, conv, caps))
 	e.Priced, e.Local = e.Model.Local, e.Model.Local
 	if m.d.Usage != nil {
 		var priced bool
@@ -104,11 +104,11 @@ func (m *Manager) peek(refs []ports.AttachmentRef) ([]ports.AttachmentPart, erro
 	return parts, nil
 }
 
-// toolSpecs are the tools sent with a request to a model of caps: none to
-// a model without tools, as the agent does.
-func toolSpecs(tools agent.Tools, caps ports.Capabilities) []ports.ToolSpec {
+// toolSpecs are the tools sent with a request to a model of caps in the
+// conversation conv: none to a model without tools, as the agent does.
+func toolSpecs(ctx context.Context, tools agent.Tools, conv ports.ConversationID, caps ports.Capabilities) []ports.ToolSpec {
 	if tools == nil || !caps.Tools {
 		return nil
 	}
-	return tools.Tools()
+	return tools.Tools(ctx, conv)
 }

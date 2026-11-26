@@ -78,6 +78,7 @@
       "invalid": "The settings are invalid and were not saved.",
       "unsupported_language": "The language “{{language}}” is not available.",
       "invalid_pattern": "The pattern “{{pattern}}” is invalid.",
+      "above_ceiling": "The rule “{{pattern}}” would make “{{tool}}” looser than your permissions: a conversation can only restrict them.",
       "invalid_budget": "The budget must be a positive amount.",
       "invalid_folder": "A folder path is empty.",
       "invalid_url": "The address is not a valid http or https URL.",
@@ -100,7 +101,8 @@
       "invalid_subagents": "Choose between 1 and {{max}} sub-agents at once."
     },
     "command": {
-      "invalid_arguments": "The tool arguments are invalid."
+      "invalid_arguments": "The tool arguments are invalid.",
+      "conversation_settings_unavailable": "The conversation’s settings could not be read: the tool was refused."
     },
     "approval": {
       "not_found": "This validation is no longer pending."

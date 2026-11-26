@@ -283,7 +283,7 @@ func initKnowledgeSearch(sc *godog.ScenarioContext) {
 		if err := w.build(); err != nil {
 			return err
 		}
-		for _, t := range w.tools.Tools() {
+		for _, t := range w.tools.Tools(context.Background(), "") {
 			if t.Name == name {
 				h := knowledge.NewSearch(knowledge.SearchDeps{})
 				if e := h.Effects(); e.Impact != command.ReadOnly || e.Output != command.Untrusted {

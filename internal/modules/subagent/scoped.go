@@ -30,9 +30,10 @@ type scoped struct {
 	sawUntrusted bool
 }
 
-// Tools offers the delegated tools the agent still has.
-func (s *scoped) Tools() []ports.ToolSpec {
-	all := s.tools.Tools()
+// Tools offers the delegated tools the agent still has in the user's
+// conversation, whose rules the sub-agent's calls run under.
+func (s *scoped) Tools(ctx context.Context, _ ports.ConversationID) []ports.ToolSpec {
+	all := s.tools.Tools(ctx, s.conv.ID)
 	out := make([]ports.ToolSpec, 0, len(s.allowed))
 	for _, t := range all {
 		if s.allowed[t.Name] {

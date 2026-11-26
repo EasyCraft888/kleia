@@ -213,7 +213,9 @@ func (h *Handler) agentsSection() string {
 	if h.catalog == nil {
 		return ""
 	}
-	own := h.own()
+	// The description has no conversation: the user's rules alone. A
+	// delegation still checks the tools the conversation offers.
+	own := h.own(context.Background())
 	var b strings.Builder
 	for _, p := range h.catalog.Agents() {
 		if len(profileTools(p, own)) > 0 {
@@ -230,19 +232,25 @@ func (h *Handler) agentsSection() string {
 // specifications (registry.Registry): the delegate's own description reads
 // them, and must not read itself.
 type offerer interface {
-	Offered() []string
+	Offered(ctx context.Context, conv ports.ConversationID) []string
 }
 
-// own are the names of the agent's tools now.
-func (h *Handler) own() map[string]bool {
+// own are the names of the agent's tools now, those offered in the
+// conversation of the delegate call (ADR 0069): a sub-agent never gets a
+// tool forbidden there, and each of its calls runs under the same rules.
+func (h *Handler) own(ctx context.Context) map[string]bool {
+	var conv ports.ConversationID
+	if inv, ok := command.InvocationFrom(ctx); ok {
+		conv = inv.Conversation
+	}
 	own := map[string]bool{}
 	if o, ok := h.tools.(offerer); ok {
-		for _, name := range o.Offered() {
+		for _, name := range o.Offered(ctx, conv) {
 			own[name] = true
 		}
 		return own
 	}
-	for _, t := range h.tools.Tools() {
+	for _, t := range h.tools.Tools(ctx, conv) {
 		own[t.Name] = true
 	}
 	return own
@@ -508,7 +516,7 @@ func (h *Handler) check(ctx context.Context, args json.RawMessage) (request, err
 	if in.Tools == nil {
 		return request{}, fmt.Errorf("delegate: give the sub-agent its tools, or an agent: %w", command.ErrInvalidArgs)
 	}
-	tools, err := h.subset(in.Tools)
+	tools, err := h.subset(ctx, in.Tools)
 	if err != nil {
 		return request{}, err
 	}
@@ -534,7 +542,7 @@ func (h *Handler) checkAgent(ctx context.Context, name, task, agentName string, 
 	if err != nil {
 		return request{}, fmt.Errorf("delegate: %w", err)
 	}
-	allowed := profileTools(p, h.own())
+	allowed := profileTools(p, h.own(ctx))
 	if len(allowed) == 0 {
 		return request{}, fmt.Errorf("%w: none of the tools of %s is available",
 			errcode.New(errcode.SubagentAgentUnavailable, "agent", agentName), agentName)
@@ -555,8 +563,8 @@ func (h *Handler) checkAgent(ctx context.Context, name, task, agentName string, 
 }
 
 // subset checks the listed tools against the agent's own.
-func (h *Handler) subset(names []string) (map[string]bool, error) {
-	own := h.own()
+func (h *Handler) subset(ctx context.Context, names []string) (map[string]bool, error) {
+	own := h.own(ctx)
 	allowed := make(map[string]bool, len(names))
 	for _, n := range names {
 		if slices.Contains(never, n) {

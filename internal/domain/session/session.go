@@ -419,8 +419,8 @@ type without struct {
 	name  string
 }
 
-func (w without) Tools() []ports.ToolSpec {
-	all := w.tools.Tools()
+func (w without) Tools(ctx context.Context, conv ports.ConversationID) []ports.ToolSpec {
+	all := w.tools.Tools(ctx, conv)
 	out := make([]ports.ToolSpec, 0, len(all))
 	for _, t := range all {
 		if t.Name != w.name {

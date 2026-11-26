@@ -179,7 +179,13 @@ func newPricedWorld(t *testing.T, llm ports.LLM, usage session.Usage, rules ...s
 // newCatalogWorld is newPricedWorld with the catalog of agents.
 func newCatalogWorld(t *testing.T, llm ports.LLM, usage session.Usage, catalog subagent.Catalog, rules ...string) *world {
 	t.Helper()
-	env := commandtest.NewEnv(t, command.Deps{}, append([]string{"*", "auto"}, rules...)...)
+	return newCoreWorld(t, command.Deps{}, llm, usage, catalog, rules...)
+}
+
+// newCoreWorld is newCatalogWorld on a core of deps.
+func newCoreWorld(t *testing.T, deps command.Deps, llm ports.LLM, usage session.Usage, catalog subagent.Catalog, rules ...string) *world {
+	t.Helper()
+	env := commandtest.NewEnv(t, deps, append([]string{"*", "auto"}, rules...)...)
 	reg := registry.New()
 	p := &pads{}
 	handlers := []command.Handler{commandtest.NewHandler("notes.read"), commandtest.NewHandler("files.delete")}
@@ -333,6 +339,31 @@ func TestInnerApprovalCarriesTheDelegateCall(t *testing.T) {
 	reqs := w.env.Approver.Requests()
 	if len(reqs) != 1 || reqs[0].CallID != "d1" || reqs[0].Tool != "notes.read" {
 		t.Fatalf("requests %+v", reqs)
+	}
+}
+
+// A sub-agent never gets a tool forbidden in the conversation it works for,
+// and each of its calls runs under that conversation's rules (ADR 0069).
+func TestASubAgentGetsNoToolForbiddenInItsConversation(t *testing.T) {
+	perms := &commandtest.Permissions{}
+	perms.Set("c", commandtest.Rules("*", "auto", "files.delete", "forbidden")...)
+	llm := llmtest.New(llmtest.Calls("", llmtest.Call("1", "notes.read", `{}`)), llmtest.Text("done"))
+	w := newCoreWorld(t, command.Deps{Permissions: perms}, llm, nil, nil)
+	d, _ := w.delegateAndWait(t, remote, `{"name": "r", "task": "t", "tools": ["files.delete"]}`)
+	if d.Status != command.StatusInvalidArgs || !strings.Contains(d.Note, "files.delete is not one of your tools") {
+		t.Fatalf("delegate %+v", d)
+	}
+	d, res := w.delegateAndWait(t, remote, `{"name": "r", "task": "t", "tools": ["notes.read"]}`)
+	if d.Status != command.StatusSuccess || res.Status != command.StatusSuccess {
+		t.Fatalf("delegate %+v, wait %+v", d, res)
+	}
+	for _, e := range w.env.Journal.Entries() {
+		if e.Tool == "notes.read" && e.Conversation != "c" {
+			t.Fatalf("inner call on %q", e.Conversation)
+		}
+	}
+	if req, _ := llm.LastRequest(); len(req.Tools) != 1 || req.Tools[0].Name != "notes.read" {
+		t.Fatalf("sub-agent offered %+v", req.Tools)
 	}
 }
 

@@ -181,3 +181,29 @@ func TestSetSettingsWithoutStore(t *testing.T) {
 		t.Fatal("expected an error")
 	}
 }
+
+// Permissions are what the security core reads: the conversation's own
+// rules, none for a conversation without settings (it follows the user's
+// current rules), an error for a discarded one.
+func TestPermissionsAreTheConversationsOwnRules(t *testing.T) {
+	ctx := context.Background()
+	w := newSettingsWorld(t)
+	id, err := w.h.Open(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	perms := w.h.Permissions()
+	rules, found, err := perms.Rules(ctx, id)
+	if err != nil || !found || len(rules) != 1 || rules[0].Pattern != "files.*" {
+		t.Fatalf("rules %v, found %v, %v", rules, found, err)
+	}
+	if rules, found, err := perms.Rules(ctx, "before-e26"); err != nil || found || rules != nil {
+		t.Fatalf("without settings: %v, %v, %v", rules, found, err)
+	}
+	_ = w.h.Activate(ctx)
+	secret := w.h.Current()
+	_ = w.h.Deactivate(ctx)
+	if _, _, err := perms.Rules(ctx, secret); !errors.Is(err, ports.ErrConversationNotFound) {
+		t.Fatalf("discarded: %v", err)
+	}
+}

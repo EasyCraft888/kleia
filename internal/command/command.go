@@ -1,11 +1,13 @@
 package command
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -61,13 +63,37 @@ func (c *Command) Effects() Effects {
 	return c.effects
 }
 
-// Forbidden reports whether the tool is forbidden by the current
-// configuration. An invalid Command is considered forbidden.
-func (c *Command) Forbidden() bool {
+// Forbidden reports whether the tool is forbidden in the conversation conv
+// ("" for none): by the user's rules, or by the conversation's own
+// (ADR 0069). Its rules unreadable, the user's apply: the call itself is
+// still refused by Execute. An invalid Command is considered forbidden.
+func (c *Command) Forbidden(ctx context.Context, conv ports.ConversationID) bool {
 	if !c.Valid() {
 		return true
 	}
-	return c.core.Policy().Forbidden(c.spec.Name)
+	return c.core.listing(ctx, conv).Forbidden(c.spec.Name)
+}
+
+// Allowed returns the commands of cmds not forbidden in the conversation
+// conv, in order, the conversation's rules read once per core: what a
+// registry offers the model. An invalid Command is left out.
+func Allowed(ctx context.Context, conv ports.ConversationID, cmds []*Command) []*Command {
+	policies := map[*Core]*policy.Policy{}
+	out := make([]*Command, 0, len(cmds))
+	for _, cmd := range cmds {
+		if !cmd.Valid() {
+			continue
+		}
+		p, ok := policies[cmd.core]
+		if !ok {
+			p = cmd.core.listing(ctx, conv)
+			policies[cmd.core] = p
+		}
+		if !p.Forbidden(cmd.spec.Name) {
+			out = append(out, cmd)
+		}
+	}
+	return out
 }
 
 // validate checks arguments against the tool's schema. It also revalidates the

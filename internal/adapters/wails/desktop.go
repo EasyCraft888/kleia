@@ -56,6 +56,8 @@ type Services struct {
 	Toolkit *ToolkitService
 	// Setup tells whether the setup wizard of the first launch opens (E38-15).
 	Setup *SetupService
+	// ConversationSettings are the settings of one conversation (E26-3).
+	ConversationSettings *ConversationSettingsService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -94,6 +96,7 @@ func (s Services) Bound() []application.Service {
 	list = appendBound(list, s.Transcription)
 	list = appendBound(list, s.Toolkit)
 	list = appendBound(list, s.Setup)
+	list = appendBound(list, s.ConversationSettings)
 	return list
 }
 

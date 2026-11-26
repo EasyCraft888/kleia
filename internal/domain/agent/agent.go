@@ -17,9 +17,10 @@ import (
 )
 
 // Tools is the access to the tools: the core's registry, each execution of
-// which goes through a Command.
+// which goes through a Command. Tools lists those offered to the model of
+// the conversation conv: none forbidden there (ADR 0069).
 type Tools interface {
-	Tools() []ports.ToolSpec
+	Tools(ctx context.Context, conv ports.ConversationID) []ports.ToolSpec
 	Execute(ctx context.Context, inv command.Invocation, call ports.ToolCall) (command.Result, error)
 }
 
@@ -329,7 +330,7 @@ func loadedSkills(conv *ports.Conversation) int {
 func (a *Agent) request(ctx context.Context, conv *ports.Conversation, res *resolver) (ports.Request, error) {
 	var tools []ports.ToolSpec
 	if a.tools != nil && a.llm.Capabilities().Tools {
-		tools = a.tools.Tools()
+		tools = a.tools.Tools(ctx, conv.ID)
 	}
 	msgs, err := res.messages(ctx, omitUnreadable(summary.Context(conv), a.llm.Capabilities()))
 	if err != nil {
@@ -356,7 +357,7 @@ func (a *Agent) summarize(ctx context.Context, conv *ports.Conversation) error {
 	}
 	var tools []ports.ToolSpec
 	if a.tools != nil && a.llm.Capabilities().Tools {
-		tools = a.tools.Tools()
+		tools = a.tools.Tools(ctx, conv.ID)
 	}
 	if _, err := a.sum.Maybe(ctx, conv, a.cfg.System, tools...); err != nil && ctx.Err() != nil {
 		return fmt.Errorf("agent: %w", ctx.Err())

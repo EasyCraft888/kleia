@@ -3,6 +3,7 @@ package registry_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -62,7 +63,7 @@ func TestForbiddenToolsNeverListed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got, want := names(r.Tools()), []string{"files.read", "notes.read"}; !slices.Equal(got, want) {
+	if got, want := names(r.Tools(context.Background(), "")), []string{"files.read", "notes.read"}; !slices.Equal(got, want) {
 		t.Errorf("tools offered = %v, want %v", got, want)
 	}
 
@@ -72,8 +73,44 @@ func TestForbiddenToolsNeverListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	env.Core.SetPolicy(p)
-	if got, want := names(r.Tools()), []string{"email.read", "email.send", "files.delete", "files.read"}; !slices.Equal(got, want) {
+	if got, want := names(r.Tools(context.Background(), "")), []string{"email.read", "email.send", "files.delete", "files.read"}; !slices.Equal(got, want) {
 		t.Errorf("after policy change: %v, want %v", got, want)
+	}
+}
+
+// A tool forbidden in one conversation is not offered to its model, and
+// stays offered in the others (ADR 0069). Its rules unreadable, the
+// listing follows the user's rules: the call is still refused.
+func TestToolsForbiddenInAConversationAreNotListedThere(t *testing.T) {
+	perms := &commandtest.Permissions{}
+	perms.Set("locked", commandtest.Rules("files.*", "auto", "files.delete", "forbidden")...)
+	env := commandtest.NewEnv(t, command.Deps{Permissions: perms}, "files.*", "auto")
+	r := registry.New()
+	for _, name := range []string{"files.read", "files.delete"} {
+		if err := r.Register(env.Wrap(t, commandtest.NewHandler(name))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.Background()
+	if got, want := names(r.Tools(ctx, "locked")), []string{"files.read"}; !slices.Equal(got, want) {
+		t.Errorf("locked: %v, want %v", got, want)
+	}
+	if got, want := r.Offered(ctx, "locked"), []string{"files.read"}; !slices.Equal(got, want) {
+		t.Errorf("offered in locked: %v, want %v", got, want)
+	}
+	if got, want := names(r.Tools(ctx, "other")), []string{"files.delete", "files.read"}; !slices.Equal(got, want) {
+		t.Errorf("other: %v, want %v", got, want)
+	}
+	if n := perms.Reads(); n != 3 {
+		t.Errorf("%d lookups, want one per listing", n)
+	}
+	perms.Err = errors.New("database is locked")
+	if got, want := names(r.Tools(ctx, "locked")), []string{"files.delete", "files.read"}; !slices.Equal(got, want) {
+		t.Errorf("unreadable: %v, want the user's %v", got, want)
+	}
+	res, err := r.Execute(ctx, command.Invocation{Conversation: "locked"}, ports.ToolCall{ID: "1", Name: "files.read", Args: json.RawMessage(`{}`)})
+	if err != nil || res.Status != command.StatusForbidden {
+		t.Errorf("unreadable call: %+v, %v", res, err)
 	}
 }
 
@@ -85,7 +122,7 @@ func TestToolSpecSentToModel(t *testing.T) {
 	if err := r.Register(env.Wrap(t, h)); err != nil {
 		t.Fatal(err)
 	}
-	tools := r.Tools()
+	tools := r.Tools(context.Background(), "")
 	if len(tools) != 1 || tools[0].Description == "" || string(tools[0].InputSchema) != h.Schema {
 		t.Errorf("tools = %+v", tools)
 	}
@@ -136,7 +173,7 @@ type describing struct {
 }
 
 func (d describing) Describe() string {
-	return fmt.Sprint(d.reg.Offered())
+	return fmt.Sprint(d.reg.Offered(context.Background(), ""))
 }
 
 // The description of a Describer is read at each listing, and may read the
@@ -153,13 +190,13 @@ func TestDescriberReadAtEachListing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := r.Tools()[0]; got.Name != "core.delegate" || got.Description != "[core.delegate notes.read]" {
+	if got := r.Tools(context.Background(), "")[0]; got.Name != "core.delegate" || got.Description != "[core.delegate notes.read]" {
 		t.Fatalf("listed %+v", got)
 	}
 	if err := r.Register(env.Wrap(t, commandtest.NewHandler("files.read"))); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.Tools()[0].Description; got != "[core.delegate files.read notes.read]" {
+	if got := r.Tools(context.Background(), "")[0].Description; got != "[core.delegate files.read notes.read]" {
 		t.Errorf("after a registration: %q", got)
 	}
 }
