@@ -1,0 +1,14 @@
+# SearXNG of the toolkit's searxng profile: the default settings, plus the
+# JSON output Kleia's web search reads. The secret key comes from
+# SEARXNG_SECRET (compose.yaml).
+use_default_settings: true
+
+server:
+  secret_key: "set-by-SEARXNG_SECRET"
+  limiter: false
+  image_proxy: false
+
+search:
+  formats:
+    - html
+    - json

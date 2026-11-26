@@ -1,0 +1,96 @@
+# Boîte à outils auto-hébergée
+
+La boîte à outils Kleia est un ensemble de services que vous faites tourner
+sur votre propre ordinateur avec Docker. Elle donne à Kleia trois capacités
+sans rien envoyer à un service en ligne :
+
+- la **transcription** des enregistrements et des réunions (faster-whisper,
+  modèle `Systran/faster-whisper-small`) ;
+- l'**analyse de documents** : PDF, scans, images et documents Office
+  transformés en texte, avec OCR (docling) ;
+- les **embeddings** de la recherche sémantique (le modèle multilingue
+  granite, celui que Kleia utilise sur cet ordinateur).
+
+Les trois sont joignables à une seule adresse, `http://127.0.0.1:8765`.
+
+## Avant de commencer
+
+- [Docker](https://docs.docker.com/get-docker/) avec Docker Compose
+  (Docker Desktop sur macOS et Windows).
+- Une copie du dépôt Kleia, pour son fichier `compose.yaml` et son dossier
+  `toolkit/`.
+- Environ **12 Go d'espace disque libre** : environ 11 Go d'images et
+  850 Mo de modèles, téléchargés une fois.
+- Environ **4 Go de mémoire** pour la boîte à outils une fois qu'elle a
+  servi ; les gros documents en demandent davantage. Donnez au moins 8 Go à
+  Docker.
+
+## La démarrer
+
+Depuis le dossier du dépôt :
+
+```sh
+task toolkit:up
+```
+
+ou, sans Task :
+
+```sh
+docker compose up -d
+```
+
+Le premier démarrage télécharge les images et les modèles et peut prendre un
+moment. La commande rend la main une fois tous les services prêts. Pour le
+vérifier :
+
+```sh
+curl http://127.0.0.1:8765/health
+```
+
+Elle répond `ok`. Pour arrêter la boîte à outils, lancez `task toolkit:down`
+(ou `docker compose down`) : les modèles restent téléchargés pour le
+prochain démarrage.
+
+## Services optionnels
+
+Trois autres services peuvent être démarrés avec la boîte à outils, chacun
+sur cet ordinateur seulement :
+
+| Profil | Service | Adresse |
+| --- | --- | --- |
+| `qdrant` | [Qdrant](https://qdrant.tech), un moteur de recherche pour la [recherche sémantique](semantic-search.md) | `http://127.0.0.1:6333` |
+| `ollama` | [Ollama](https://ollama.com), des modèles de langage locaux | `http://127.0.0.1:11434` |
+| `searxng` | [SearXNG](https://docs.searxng.org), pour la [recherche web](web-search.md), sortie JSON activée | `http://127.0.0.1:8888` |
+
+Nommez ceux que vous voulez :
+
+```sh
+PROFILES="qdrant searxng" task toolkit:up
+docker compose --profile qdrant --profile searxng up -d
+```
+
+Donnez ensuite chaque adresse à Kleia là où le service se choisit : Qdrant
+dans **Réglages › Recherche sémantique**, Ollama comme fournisseur, SearXNG
+dans les réglages de la recherche web.
+
+## L'utiliser dans Kleia
+
+Ouvrez **Réglages › Boîte à outils Kleia** et gardez l'adresse
+`http://127.0.0.1:8765`, celle par défaut. Choisissez ensuite la boîte à
+outils Kleia pour les capacités voulues : transcription, analyse de
+documents, recherche sémantique.
+
+Si la boîte à outils ne tourne pas, Kleia le dit et n'envoie votre contenu
+nulle part ailleurs.
+
+## Confidentialité
+
+La boîte à outils reste sur cet ordinateur : son adresse est liée à la
+boucle locale (`127.0.0.1`), aucune autre machine de votre réseau ne peut
+la joindre, et Kleia ne demande aucun consentement pour l'utiliser. Vos
+enregistrements, documents et notes ne quittent jamais l'ordinateur.
+
+Les images et les modèles sont téléchargés depuis Docker Hub, GitHub, Quay
+et Hugging Face la première fois ; ensuite, les services fonctionnent hors
+ligne. SearXNG, si vous le démarrez, envoie vos recherches web aux moteurs
+de recherche, comme toute recherche web.

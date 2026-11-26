@@ -1,0 +1,92 @@
+# Self-hosted toolkit
+
+The Kleia toolkit is a set of services you run on your own computer with
+Docker. It gives Kleia three capabilities without sending anything to an
+online service:
+
+- **transcription** of recordings and meetings (faster-whisper, model
+  `Systran/faster-whisper-small`);
+- **document analysis**: PDFs, scans, images and Office documents turned
+  into text, with OCR (docling);
+- **embeddings** for semantic search (the granite multilingual model, the
+  same one Kleia uses on this computer).
+
+The three are reached through one address, `http://127.0.0.1:8765`.
+
+## Before you start
+
+- [Docker](https://docs.docker.com/get-docker/) with Docker Compose
+  (Docker Desktop on macOS and Windows).
+- A copy of the Kleia repository, for its `compose.yaml` file and its
+  `toolkit/` folder.
+- About **12 GB of free disk space**: about 11 GB of images and 850 MB of
+  models, downloaded once.
+- About **4 GB of memory** for the stack once it has worked; large
+  documents need more. Give Docker at least 8 GB.
+
+## Start it
+
+From the repository folder:
+
+```sh
+task toolkit:up
+```
+
+or, without Task:
+
+```sh
+docker compose up -d
+```
+
+The first start downloads the images and the models and can take a while.
+The command returns once every service is ready. To check it:
+
+```sh
+curl http://127.0.0.1:8765/health
+```
+
+It answers `ok`. To stop the toolkit, run `task toolkit:down` (or
+`docker compose down`): the models stay downloaded for the next start.
+
+## Optional services
+
+Three more services can be started with the toolkit, each on this computer
+only:
+
+| Profile | Service | Address |
+| --- | --- | --- |
+| `qdrant` | [Qdrant](https://qdrant.tech), a search engine for [semantic search](semantic-search.md) | `http://127.0.0.1:6333` |
+| `ollama` | [Ollama](https://ollama.com), local language models | `http://127.0.0.1:11434` |
+| `searxng` | [SearXNG](https://docs.searxng.org), for [web search](web-search.md), JSON output on | `http://127.0.0.1:8888` |
+
+Name the ones you want:
+
+```sh
+PROFILES="qdrant searxng" task toolkit:up
+docker compose --profile qdrant --profile searxng up -d
+```
+
+Then give each address to Kleia where the service is chosen: Qdrant in
+**Settings › Semantic search**, Ollama as a provider, SearXNG in the web
+search settings.
+
+## Use it in Kleia
+
+Open **Settings › Kleia toolkit** and keep the address
+`http://127.0.0.1:8765`, the default. Then choose the Kleia toolkit for the
+capabilities you want: transcription, document analysis, semantic search.
+
+If the toolkit is not running, Kleia says so and does not send your content
+anywhere else.
+
+## Privacy
+
+The toolkit stays on this computer: its address is bound to the loopback
+(`127.0.0.1`), so no other machine on your network can reach it, and Kleia
+asks no consent to use it. Your recordings, documents and notes never leave
+the computer.
+
+The images and the models are downloaded from Docker Hub, GitHub, Quay and
+Hugging Face the first time; after that, the services work offline. SearXNG,
+when you start it, sends your web searches to the search engines, as any web
+search does.
