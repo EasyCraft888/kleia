@@ -225,3 +225,25 @@ Feature: Remote transcription on an OpenAI-compatible provider
       | the provider does not answer at its address           | settings.provider_unreachable | id=openai                           |
       | the provider "openai" is of the kind "anthropic"      | settings.provider_unsupported | id=openai; capability=transcription |
       | the provider "openai" has no address                  | settings.provider_unsupported | id=openai; capability=transcription |
+
+  # E38-3 (ADR 0057, privacy): when a system ffmpeg is there, the picture of
+  # a video never leaves the computer. A video is decoded to its sound alone,
+  # even in a format the provider takes as it is (mp4, webm); only without a
+  # system ffmpeg is an accepted video sent as it is, which the consent of
+  # the Transcription section says.
+
+  @E38-3
+  Scenario: with a system ffmpeg, a video in a format the provider takes as it is is still sent as its sound alone
+    Given the transcription runs on the model "whisper-1" of the OpenAI-compatible provider "openai", whose key "sk-test" is in the keychain
+    And a system ffmpeg is installed
+    And the user has "meeting.mp4", an MP4 video of 2 minutes, 3 MiB
+    And the provider answers in order:
+      | answer                |
+      | whisper1_meeting_2min |
+    When Kleia transcribes "meeting.mp4" on the provider
+    Then the transcription provider received 1 request at "/v1/audio/transcriptions", authorised with "sk-test", for the model "whisper-1"
+    And the uploads were WAV files of 16 kHz mono, lasting in order:
+      | seconds |
+      | 120     |
+    And no upload holds the bytes of "meeting.mp4"
+    And the transcript Kleia got says the language is "en" and lasts 120 seconds

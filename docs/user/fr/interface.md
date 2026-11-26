@@ -172,7 +172,9 @@ un mot de passe, ou que Kleia ne peut pas lire.
 
 Kleia accepte aussi les enregistrements audio et les vidéos : MP3, M4A, WAV,
 OGG, FLAC, WebM, MP4 et MOV. Aucun modèle ne reçoit le son : Kleia le
-transcrit sur votre ordinateur, et le modèle reçoit la transcription, marquée
+transcrit, sur votre ordinateur ou avec le fournisseur de transcription que
+vous avez choisi (voir [Transcription](configuration.md#transcription)), et
+le modèle reçoit la transcription, marquée
 du nom du fichier, une ligne par séquence de parole, chacune précédée de son
 horodatage (« [00:02:05] Commençons »). D'une vidéo, seul le son est transcrit.
 La transcription démarre dès que vous joignez le fichier : sa pastille affiche
@@ -291,8 +293,8 @@ Vous pouvez dicter au lieu de taper : cliquez sur le bouton microphone
 (**Dicter**) sous le champ, à côté du trombone. La zone de saisie affiche
 « Enregistrement » et le temps écoulé, par exemple « 0:07 », avec son propre
 bouton **Arrêter** (**Arrêter la dictée**, distinct de celui de l'assistante).
-Cliquez sur **Arrêter** : Kleia transcrit sur votre ordinateur ce que vous avez
-dit et le saisit dans le champ là où se trouvait le curseur, à la place du
+Cliquez sur **Arrêter** : Kleia transcrit ce que vous avez dit, selon le même
+choix que les enregistrements que vous joignez, et le saisit dans le champ là où se trouvait le curseur, à la place du
 texte que vous aviez sélectionné, après une espace si nécessaire. Rien n'est
 envoyé : relisez, modifiez, puis envoyez comme n'importe quel message, ou
 annulez avec Cmd+Z (Ctrl+Z). Appuyez sur Échap pour annuler une dictée, pendant
@@ -306,8 +308,9 @@ minutes par défaut, voir
 de saisie indique « Dictée arrêtée à la limite de 60 minutes ». Quand rien n'a
 été dit, la zone de saisie indique « Aucune parole n'a été entendue » et ne
 saisit rien. Ouvrir une autre conversation annule une dictée.
-L'enregistrement ne quitte jamais votre ordinateur et est supprimé une fois
-transcrit ; Kleia n'utilise le microphone que pendant que vous dictez.
+L'enregistrement est supprimé une fois transcrit, et ne quitte votre
+ordinateur que pour un fournisseur de transcription que vous avez choisi et
+accepté ; Kleia n'utilise le microphone que pendant que vous dictez.
 
 La première fois, votre système demande si Kleia peut utiliser le microphone.
 Si vous avez refusé, la zone de saisie indique où l'autoriser : sur macOS, dans
@@ -348,9 +351,12 @@ rouvrez la conversation. Son lien **Sources** ouvre
 ## Modèle et consommation
 
 L'en-tête de la conversation affiche le modèle que la conversation utilise,
-toujours avec l'endroit où il s'exécute : **Distant** (la requête quitte votre
-ordinateur) ou **Local · LM Studio** (elle reste sur votre machine ou votre
-réseau local). Cliquez dessus pour choisir un autre modèle, regroupé par
+toujours avec un badge : **Distant** ou **Local · LM Studio**. **Local**
+marque un modèle qui ne coûte rien (un serveur à `localhost`, ou un
+fournisseur marqué `local: true`). Que votre contenu quitte ou non votre
+ordinateur ne dépend pas de ce badge : cela dépend de l'adresse du
+fournisseur et de sa marque `trusted` (voir
+[Transcription](configuration.md#transcription)). Cliquez dessus pour choisir un autre modèle, regroupé par
 fournisseur ; le message suivant l'utilise. Une nouvelle conversation démarre
 avec le modèle par défaut de la [configuration](configuration.md). Si la
 conversation contient des images et que vous passez à un modèle qui ne lit pas

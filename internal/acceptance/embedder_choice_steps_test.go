@@ -192,14 +192,20 @@ func initEmbedderChoice(sc *godog.ScenarioContext) {
 		slog.SetDefault(slog.New(slog.NewJSONHandler(choiceLogs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 		return nil
 	})
+	// The clock of the scenario: the embedder's (E38-10) or the
+	// transcription section's (E38-3), whichever the scenario declared.
 	step(sc, `^the clock reads "([^"]+)"$`, func(at string) error {
-		w, err := world()
-		if err != nil {
-			return err
-		}
 		t, err := time.Parse(time.RFC3339, at)
 		if err != nil {
 			return fmt.Errorf("clock: %w", err)
+		}
+		if tsw != nil {
+			tsw.now = t
+			return nil
+		}
+		w, err := world()
+		if err != nil {
+			return err
 		}
 		w.now = t
 		return nil

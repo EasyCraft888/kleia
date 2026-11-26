@@ -983,7 +983,9 @@ Runner})`; another kind, or no address, is `settings.provider_unsupported`
 {`id`, `capability`}). It posts a multipart form to
 `<BaseURL>/audio/transcriptions`, no retry. A recording whose sniffed format
 the endpoint takes (flac, m4a, mp3, mp4, mpeg, mpga, ogg, wav, webm) and no
-larger than `MaxUploadBytes` (25 MiB by default) is sent as it is; any other
+larger than `MaxUploadBytes` (25 MiB by default) is sent as it is, unless a
+system ffmpeg is there and the container can carry a picture (mp4, m4v, mov,
+webm, mkv: the picture of a video never leaves the machine, E38-3); any other
 needs a system ffmpeg (`ports.BinaryLocator`, run by `ports.ProcessRunner`
 with a fixed argv, no shell, capped by `-t` at `MaxDuration` + 1 s), which
 decodes the sound alone to 16 kHz mono WAV, cut in Go into chunks of
@@ -1005,7 +1007,38 @@ each failed call logs one `transcription: remote provider failed` line
 recording dropped after its upload because the provider measured it over
 `MaxDuration`; a cancel none. An empty decode is unreadable. The session and the dictation pass a `settings.*`,
 `transcription.file_too_large` or `transcription.format_unsupported` code
-through unchanged (`errcode.PassesThroughTranscription`).
+through unchanged (`errcode.PassesThroughTranscription`). A transcript it
+made names its provider (`Transcript.Provider`, in memory only; "" is this
+computer).
+
+The transcription choice (E38-3, ADR 0057) is
+`ports.TranscriptionSettings.CapabilityChoice`, with `ConsentedAt`,
+`ConsentedTo` (the base URL the consent was given for) and `MaxUploadMiB`
+(YAML `transcription.{provider, model, consented_at, consented_to,
+max_upload_mib}`; the provider is checked when the transcriber is built,
+not when the file is read). `remotetranscriber.Check(settings)` validates
+the choice without building it: `settings.unknown_provider`,
+`settings.provider_unsupported`, or `settings.consent_required` {`id`} when
+`TranscriptionSettings.ConsentMissing(provider)` (the sound leaves the
+machine with no consent for that address); `TranscriptionView.unavailable`
+is its code. `remotetranscriber.Select(choice, providers,
+local, opts)` builds it: an empty choice is the local `whispercpp` until
+E38-16, an unknown id `settings.unknown_provider` {`id`}, another kind
+`settings.provider_unsupported`. `remotetranscriber.Following` is the one
+transcriber the session (attachments) and `DictationService` share in
+`cmd/assistant`: `Refresh(config.Current)` rebuilds it on every saved
+change, reading the settings under a mutex that covers the whole rebuild
+(`Apply(settings)` for fixed settings), and a transcription in flight finishes on the one it started on; a
+choice that does not build fails every transcription with its code until
+another is applied. `wails.TranscriptionService` is the "Transcription"
+section: `View` (the choice, the language, the OpenAI-compatible providers
+with `remote`, whether a system ffmpeg is found, the upload limit),
+`SetProvider` (consent stamped from `TranscriptionDeps.Now` when the sound
+leaves the machine, kept for the same choice; one `provider choice changed`
+line when the provider changes) and `SetLanguage`. Whether content leaves
+the machine is `ports.LeavesMachine(baseURL, trusted)` for every capability:
+loopback or `ProviderConfig.Trusted` stays, anything else leaves;
+`ProviderConfig.Local` only means no cost.
 
 `features/chat/model/useDictation.ts` is the state machine: `idle` →
 `starting` (`SpeechModelService.Missing()`, then the microphone) →
@@ -1499,7 +1532,7 @@ local model and whether the build embeds the engine), `Choose` (the native
 picker of files and folders, `Desktop.PickFilesAndFolders`), `AddSources`,
 `RemoveSource`, `SetEmbedder` and `TestEmbedder`. Each change is saved to
 the configuration file and asks the indexer for a pass. `SetEmbedder` never
-calls the provider: choosing a remote one (`!cost.IsLocal`, until E38-3)
+calls the provider: choosing a remote one (`ports.LeavesMachine`)
 stamps `ConsentedAt` from the injected clock (`KnowledgeDeps.Now`), kept
 while the same provider and model are saved again, and a change of provider
 logs `provider choice changed` (`capability`, `from`, `to`: provider ids,

@@ -50,6 +50,8 @@ type Services struct {
 	Speech *SpeechModelService
 	// Dictation transcribes what the composer recorded (E17-14).
 	Dictation *DictationService
+	// Transcription is the transcription provider of the settings (E38-3).
+	Transcription *TranscriptionService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -85,6 +87,7 @@ func (s Services) Bound() []application.Service {
 	list = appendBound(list, s.Plugins)
 	list = appendBound(list, s.Speech)
 	list = appendBound(list, s.Dictation)
+	list = appendBound(list, s.Transcription)
 	return list
 }
 

@@ -362,6 +362,8 @@ immédiatement.
   session » y reste proposé ; voir [Contamination](#contamination).
 - **Dossiers autorisés**, **Notifications**, **Budget** : les mêmes réglages
   que dans le fichier ci-dessous.
+- **Transcription** : qui transcrit les enregistrements que vous joignez et
+  votre dictée ; voir [Transcription](#transcription).
 - **Serveurs MCP** : les serveurs MCP qui donnent plus d'outils à
   l'assistante, leur état et leurs outils ; voir [Serveurs MCP](mcp.md).
 - **Modules et plugins** : une page par module ou plugin, générée à partir de
@@ -439,13 +441,20 @@ fichiers qu'aucune autre conversation n'utilise.
 
 ## Transcription
 
-Kleia transcrit la parole sur cet ordinateur : aucun son n'est jamais envoyé
-ailleurs. La section `transcription` règle la manière de faire :
+Par défaut, Kleia transcrit la parole sur cet ordinateur : aucun son n'est
+envoyé ailleurs. La section `transcription` règle la manière de faire, et peut
+nommer un fournisseur à la place :
 
 ```yaml
 transcription:
   language: fr        # code ISO 639-1 de la parole ; omettez-le pour la détecter
-  model_size: small   # base, small (par défaut) ou medium
+  model_size: small   # base, small (par défaut) ou medium, sur cet ordinateur
+  # Sans fournisseur : sur cet ordinateur (par défaut).
+  provider: openai    # un fournisseur compatible OpenAI de la section providers
+  model: whisper-1
+  max_upload_mib: 25  # la limite d'envoi du fournisseur, en Mio (25 par défaut)
+  consented_at: 2026-11-26T09:00:00Z  # écrit par Kleia : quand vous avez accepté d'envoyer vos enregistrements
+  consented_to: https://api.openai.com/v1  # écrit par Kleia : l'adresse que vous avez acceptée
 ```
 
 Un modèle plus grand est plus précis et plus lent, et prend plus d'espace
@@ -455,6 +464,41 @@ propose (voir [Écrire à l'assistante](interface.md#ecrire-a-l-assistante)). Un
 `language` qui n'est pas un code ISO 639-1 à deux lettres, ou une `model_size`
 autre que `base`, `small` ou `medium`, est signalée quand Kleia lit le
 fichier.
+
+La section **Transcription** des réglages fait le même choix : un seul choix
+pour les enregistrements que vous joignez et pour la dictée. **Fournisseur**
+propose « Sur cet ordinateur (actuel) » et les fournisseurs compatibles OpenAI
+de **Fournisseurs et modèles** ; choisissez-en un, saisissez son modèle de
+transcription (`whisper-1`, `gpt-4o-transcribe`…) et cliquez sur
+**Enregistrer**. Le changement s'applique tout de suite, sans redémarrer : le
+prochain enregistrement et la prochaine dictée vont au nouveau choix. Un
+**Langue** règle la langue de la parole, ou la détecte (**Détecter
+automatiquement**, par défaut) ; c'est la clé `language` ci-dessus. Un
+fournisseur choisi avec lequel Kleia ne peut pas transcrire (retiré des
+fournisseurs, plus compatible OpenAI, ou qui demande à nouveau votre accord)
+reste affiché dans **Fournisseur**, marqué « (indisponible) », avec un avis, et
+rien n'est transcrit tant que vous n'avez pas choisi à nouveau.
+
+Quand le son quitte cet ordinateur, Kleia demande d'abord (« Envoyer vos
+enregistrements à openai ? ») et garde avec le choix la date de votre accord et
+l'adresse pour laquelle vous l'avez donné (`consented_at`, `consented_to`). Un
+accord ne vaut que pour cette adresse : un choix écrit à la main sans accord,
+ou un fournisseur dont l'adresse a changé depuis, est refusé avec « Kleia a
+besoin de votre accord avant d'envoyer des enregistrements à openai » tant que
+vous ne l'avez pas choisi à nouveau.
+Il ne demande rien pour un fournisseur dont l'adresse est sur cet ordinateur
+(`localhost`, `127.0.0.1`, `::1`) ou que vous avez marqué `trusted: true` dans
+la section providers (un serveur à vous sur votre réseau) ; `local: true` dit
+seulement que le fournisseur ne coûte rien, et l'accord est quand même demandé.
+
+La section indique aussi si Kleia a trouvé **ffmpeg** sur votre système
+(installez-le avec votre gestionnaire de paquets, par exemple
+`brew install ffmpeg`). Avec lui, Kleia n'envoie que le son : une vidéo est
+d'abord réduite à son son, et un long enregistrement est découpé en morceaux
+envoyés l'un après l'autre ; l'image d'une vidéo ne quitte donc jamais votre
+ordinateur. Sans lui, un enregistrement que le fournisseur accepte est envoyé
+tel quel, vidéo comprise, et celui qui dépasse `max_upload_mib` (25 Mio par
+défaut) est refusé, avec la limite.
 
 ## Recherche sémantique
 

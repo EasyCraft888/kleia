@@ -62,6 +62,9 @@ const (
 	// capability {capability} (not an OpenAI-compatible provider, no
 	// address, or a server without the endpoint).
 	SettingsProviderUnsupported Code = "settings.provider_unsupported"
+	// SettingsConsentRequired: the recordings would leave the computer for
+	// the provider {id} with no consent given for its address (E38-3).
+	SettingsConsentRequired Code = "settings.consent_required"
 	// SettingsUnknownModule: the module {id} does not exist.
 	SettingsUnknownModule Code = "settings.unknown_module"
 	// SettingsKeychainUnavailable: the system keychain refused the secret.
@@ -483,6 +486,7 @@ func Catalogue() []Code {
 		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsProviderUnreachable, SettingsProviderUnauthorized, SettingsProviderKeyMissing, SettingsProviderUnsupported,
+		SettingsConsentRequired,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		SettingsAccountIDInvalid, SettingsAccountIDTooLong, SettingsAccountExists, SettingsUnknownAccount,
 		SettingsUnknownAccountKind, SettingsAccountTestUnsupported, SettingsSignInRequired,

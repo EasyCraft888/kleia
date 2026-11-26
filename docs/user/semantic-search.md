@@ -40,10 +40,13 @@ while it is needed and stops after a minute without request.
 
 You can choose **With a provider** instead: an OpenAI, OpenRouter, LM Studio
 or Ollama provider you configured in **Model providers**, with the name of
-its embedding model and the size of its vectors. With a remote provider
-(OpenAI, OpenRouter), the content of every indexed file is sent to it: the
-section warns you before you confirm, and Kleia keeps the date of your
-consent with the choice.
+its embedding model and the size of its vectors. With a provider whose
+address is not on this computer (OpenAI, OpenRouter, a server on your
+network), the content of every indexed file is sent to it: the section
+warns you before you confirm, and Kleia keeps the date of your consent with
+the choice. A provider at `localhost`, `127.0.0.1` or `::1`, or one you
+marked `trusted: true` in the configuration file, is treated as this
+computer (see [Transcription](configuration.md#transcription)).
 
 Click **Test** to check a model before you choose it: Kleia sends it one
 short text and shows the size of its vectors (“This model gives vectors of

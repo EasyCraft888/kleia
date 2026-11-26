@@ -47,9 +47,13 @@ s'arrête après une minute sans requête.
 Vous pouvez choisir **Avec un fournisseur** à la place : un fournisseur OpenAI,
 OpenRouter, LM Studio ou Ollama que vous avez configuré dans **Fournisseurs et
 modèles**, avec le nom de son modèle d'embeddings et la taille de ses
-vecteurs. Avec un fournisseur distant (OpenAI, OpenRouter), le contenu de
-chaque fichier indexé lui est envoyé : la section vous prévient avant que vous
-confirmiez, et Kleia garde la date de votre accord avec le choix.
+vecteurs. Avec un fournisseur dont l'adresse n'est pas sur cet ordinateur
+(OpenAI, OpenRouter, un serveur de votre réseau), le contenu de chaque fichier
+indexé lui est envoyé : la section vous prévient avant que vous confirmiez, et
+Kleia garde la date de votre accord avec le choix. Un fournisseur à
+`localhost`, `127.0.0.1` ou `::1`, ou que vous avez marqué `trusted: true`
+dans le fichier de configuration, compte comme cet ordinateur (voir
+[Transcription](configuration.md#transcription)).
 
 Cliquez sur **Tester** pour vérifier un modèle avant de le choisir : Kleia lui
 envoie un court texte et affiche la taille de ses vecteurs (« Ce modèle donne

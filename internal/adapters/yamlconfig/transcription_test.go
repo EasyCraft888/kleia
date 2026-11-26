@@ -3,6 +3,7 @@ package yamlconfig_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
 	"github.com/easycraft/kleia/internal/ports"
@@ -48,6 +49,45 @@ func TestTranscriptionValidation(t *testing.T) {
 		"upper language":  "transcription:\n  language: FR\n",
 		"unknown size":    "transcription:\n  model_size: huge\n",
 		"large not known": "transcription:\n  model_size: large\n",
+	} {
+		if _, problems := yamlconfig.Parse([]byte("version: 1\n" + yaml)); len(problems) == 0 {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// The transcription choice (E38-3): the provider, its model, its upload
+// limit and the consent round-trip; the provider is not checked against
+// the providers at load.
+func TestTranscriptionChoiceRoundTrip(t *testing.T) {
+	s := yamlconfig.Defaults()
+	s.Providers = []ports.ProviderConfig{{ID: "lan", Kind: "openai", BaseURL: "http://192.168.1.20:8000/v1", Trusted: true}}
+	s.Transcription.CapabilityChoice = ports.CapabilityChoice{Provider: "openai", Model: "whisper-1"}
+	s.Transcription.MaxUploadMiB = 50
+	s.Transcription.ConsentedAt = time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	s.Transcription.ConsentedTo = "https://api.openai.com/v1"
+	data, err := yamlconfig.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"provider: openai", "model: whisper-1", "max_upload_mib: 50", "consented_at: \"2026-11-26T09:00:00Z\"", "trusted: true", "consented_to: https://api.openai.com/v1"} {
+		if !strings.Contains(string(data), key) {
+			t.Errorf("no %q in:\n%s", key, data)
+		}
+	}
+	got, problems := yamlconfig.Parse(data)
+	if len(problems) != 0 || got.Transcription != s.Transcription || !got.Providers[0].Trusted {
+		t.Fatalf("%v %+v\n%s", problems, got.Transcription, data)
+	}
+	if got.Transcription.UploadLimitMiB() != 50 || (ports.TranscriptionSettings{}).UploadLimitMiB() != 25 {
+		t.Error("upload limit")
+	}
+}
+
+func TestTranscriptionChoiceValidation(t *testing.T) {
+	for name, yaml := range map[string]string{
+		"negative limit": "transcription:\n  max_upload_mib: -1\n",
+		"consent date":   "transcription:\n  provider: openai\n  consented_at: yesterday\n",
 	} {
 		if _, problems := yamlconfig.Parse([]byte("version: 1\n" + yaml)); len(problems) == 0 {
 			t.Errorf("%s: accepted", name)

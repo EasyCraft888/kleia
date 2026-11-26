@@ -307,7 +307,7 @@ func run() error {
 	// Local transcription (E17-12): the transcripts of the audio and video
 	// attachments (E17-13); it downloads nothing until it is used, and the
 	// speech model only when the user asks for it.
-	transcriber, err := newTranscriber(dirs, config.Current)
+	localTranscriber, err := newTranscriber(dirs, config.Current)
 	if err != nil {
 		return err
 	}
@@ -319,6 +319,9 @@ func run() error {
 	// The CLI runner (E13-1, ADR 0053): installed programs, through their
 	// profiles, each a privileged module the user enables.
 	cliDeps, programs := newCLIDeps(config.Current, dirs)
+	// The transcriber of the attachments and the dictation follows the
+	// transcription choice of the settings (E38-3), with the system ffmpeg.
+	transcriber := newFollowingTranscriber(localTranscriber, config.Current, secrets, programs, cliDeps.Runner)
 	modules, err := builtinModules(core, tools, config.Current, secrets, store, mail, semantic.search(), cliDeps)
 	if err != nil {
 		return err
@@ -359,6 +362,7 @@ func run() error {
 			log.Printf("modules: %v", err)
 		}
 		semantic.settingsSaved(s)
+		applyTranscription(transcriber, config.Current)
 	}
 	sessions, err := session.New(session.Deps{
 		Store:  convs,
@@ -375,7 +379,7 @@ func run() error {
 		Summaries: attachments,
 		Limits:    func() ports.AttachmentLimits { return config.Current().Attachments },
 		Extractor: documents,
-		// The transcripts of audio and video, made on the machine.
+		// The transcripts of audio and video, by the transcription choice.
 		Transcriber: transcriber,
 		// The skills of the user (E18).
 		Skills: skillStore,
@@ -450,10 +454,16 @@ func run() error {
 		}), models),
 		Plugins: wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
 		// The speech model, downloaded only when the user asks for it.
-		Speech: wails.NewSpeechModelService(transcriber, desktop.EmitData),
+		Speech: wails.NewSpeechModelService(localTranscriber, desktop.EmitData),
 		// The dictation, on the same transcriber as the session: bytes in,
 		// text out, nothing kept.
 		Dictation: wails.NewDictationService(transcriber, config.Current),
+		// The transcription provider: a saved choice switches the
+		// transcriber at once.
+		Transcription: wails.NewTranscriptionService(wails.TranscriptionDeps{
+			Store: config, Applied: func(ports.Settings) { applyTranscription(transcriber, config.Current) },
+			Now: time.Now, Locator: programs,
+		}),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

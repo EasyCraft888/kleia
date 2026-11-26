@@ -153,9 +153,10 @@ the new copy. So is a document protected by a password, or one Kleia
 cannot read.
 
 Kleia takes audio recordings and videos too: MP3, M4A, WAV, OGG, FLAC,
-WebM, MP4 and MOV. No model receives the sound: Kleia transcribes it on your
-computer, and the model receives the transcript, marked with the file's name,
-one line per stretch of speech, each after its time ("[00:02:05] Let us
+WebM, MP4 and MOV. No model receives the sound: Kleia transcribes it, on
+your computer or with the transcription provider you chose (see
+[Transcription](configuration.md#transcription)), and the model receives
+the transcript, marked with the file's name, one line per stretch of speech, each after its time ("[00:02:05] Let us
 begin"). Of a video, only the sound is transcribed. The transcription starts
 as soon as you attach the file: its chip shows its progress ("Transcribing…
 40%") and a **Cancel** button, then the length of the file ("3:05") once it
@@ -260,7 +261,8 @@ You can dictate instead of typing: click the microphone button
 (**Dictate**) under the field, next to the paperclip. The composer shows
 "Recording" and the time elapsed, for example "0:07", with a **Stop**
 button of its own (**Stop dictation**, distinct from the assistant's).
-Click **Stop**: Kleia transcribes what you said on your computer and types
+Click **Stop**: Kleia transcribes what you said, by the same choice as
+the recordings you attach, and types
 it in the field where the cursor was, over the text you had selected,
 after a space when needed. Nothing is sent: read it, change it, then send
 it as any message, or undo it with Cmd+Z (Ctrl+Z). Press Esc to cancel a
@@ -272,9 +274,10 @@ minutes by default, see [Attachment limits](configuration.md#attachment-limits))
 at the limit, the recording stops by itself, is transcribed, and the
 composer says "Dictation stopped at the 60-minute limit". When nothing was
 said, the composer says "No speech was heard" and types nothing in.
-Opening another conversation cancels a dictation. The recording never
-leaves your computer and is deleted once transcribed; Kleia uses the
-microphone only while you dictate.
+Opening another conversation cancels a dictation. The recording is
+deleted once transcribed, and leaves your computer only for a
+transcription provider you chose and accepted; Kleia uses the microphone
+only while you dictate.
 
 The first time, your system asks whether Kleia may use the microphone. If
 you refused, the composer says where to allow it: on macOS, in System
@@ -313,8 +316,11 @@ conversation. Its **Sources** link opens
 ## Model and usage
 
 The conversation header shows the model the conversation uses, always with
-where it runs: **Remote** (the request leaves your computer) or **Local ·
-LM Studio** (it stays on your machine or local network). Click it to choose
+a badge: **Remote** or **Local · LM Studio**. **Local** marks a model that
+costs nothing (a server at `localhost`, or a provider marked `local: true`).
+Whether your content leaves your computer does not follow this badge: it
+follows the provider's address and its `trusted` mark (see
+[Transcription](configuration.md#transcription)). Click it to choose
 another model, grouped by provider; the next message uses it. A new
 conversation starts with the default model of the
 [configuration](configuration.md). If the conversation holds images and you

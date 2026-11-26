@@ -338,6 +338,8 @@ permissions change; every change is saved to the file and applies at once.
   stays offered there; see [Contamination](#contamination).
 - **Allowed folders**, **Notifications**, **Budget**: the same settings as
   in the file below.
+- **Transcription**: who transcribes the recordings you attach and your
+  dictation; see [Transcription](#transcription).
 - **MCP servers**: the MCP servers that give the assistant more tools,
   their status and their tools; see [MCP servers](mcp.md).
 - **Modules and plugins**: one page per module or plugin, generated from
@@ -409,13 +411,20 @@ other conversation uses.
 
 ## Transcription
 
-Kleia transcribes speech on this computer: no audio is ever sent anywhere.
-The `transcription` section sets how:
+By default, Kleia transcribes speech on this computer: no sound is sent
+anywhere. The `transcription` section sets how, and may name a provider
+instead:
 
 ```yaml
 transcription:
   language: fr        # ISO 639-1 code of the speech; leave it out to detect it
-  model_size: small   # base, small (the default) or medium
+  model_size: small   # base, small (the default) or medium, on this computer
+  # No provider: on this computer (the default).
+  provider: openai    # an OpenAI-compatible provider of the providers section
+  model: whisper-1
+  max_upload_mib: 25  # the provider's upload limit, in MiB (default 25)
+  consented_at: 2026-11-26T09:00:00Z  # written by Kleia: when you accepted to send your recordings
+  consented_to: https://api.openai.com/v1  # written by Kleia: the address you accepted
 ```
 
 A larger model is more accurate and slower, and takes more disk space. The
@@ -424,6 +433,38 @@ chip of the first recording you attach offers it (see
 [Writing to the assistant](interface.md#writing-to-the-assistant)). A
 `language` that is not a two-letter ISO 639-1 code, or a `model_size` other
 than `base`, `small` or `medium`, is reported when Kleia reads the file.
+
+The **Transcription** section of the settings makes the same choice: one
+choice for the recordings you attach and for the dictation. **Provider**
+offers "On this computer (current)" and the OpenAI-compatible providers of
+**Model providers**; pick one, type its transcription model (`whisper-1`,
+`gpt-4o-transcribe`…) and click **Save**. The change applies at once, with
+no restart: the next recording and the next dictation go to the new choice.
+**Language** sets the language of the speech, or detects it
+(**Detect automatically**, the default); it is the `language` key above. A
+chosen provider Kleia cannot transcribe with (removed from the providers,
+no longer OpenAI-compatible, or needing your consent again) stays shown in
+**Provider**, marked "(unavailable)", with a notice, and nothing is
+transcribed until you choose again.
+
+When the sound leaves this computer, Kleia asks first ("Send your recordings
+to openai?") and keeps the date of your consent with the choice, and the
+address it was given for (`consented_at`, `consented_to`). A consent holds
+for that address only: a choice written by hand without one, or a provider
+whose address changed since, is refused with "Kleia needs your consent
+before sending recordings to openai" until you choose it again. It does not
+ask for a provider whose address is on this computer (`localhost`,
+`127.0.0.1`, `::1`) or that you marked `trusted: true` in the providers
+section (a server of your own on your network); `local: true` only means the
+provider costs nothing, and the consent is still asked.
+
+The section also says whether Kleia found **ffmpeg** on your system (install
+it with your package manager, for example `brew install ffmpeg`). With it,
+Kleia sends only the sound: a video is reduced to its sound first, and a
+long recording is cut into pieces sent one after another, so the picture of
+a video never leaves your computer. Without it, a recording the provider
+takes is sent as it is, a video included, and one over `max_upload_mib`
+(25 MiB by default) is refused with the limit.
 
 ## Semantic search
 

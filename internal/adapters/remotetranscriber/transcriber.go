@@ -5,7 +5,10 @@
 //
 // A recording the provider takes as it is (flac, m4a, mp3, mp4, mpeg, mpga,
 // ogg, wav, webm, recognised from its bytes) and no larger than the upload
-// limit is sent as it is, in one request. Any other one needs a system
+// limit is sent as it is, in one request, unless a system ffmpeg is there
+// and its container can carry a picture (mp4, m4v, mov, webm, mkv): the
+// sound alone is then sent, so that the picture of a video never leaves
+// the computer (E38-3). Any other one needs a system
 // ffmpeg (ports.BinaryLocator, run by ports.ProcessRunner): it decodes the
 // sound alone to 16 kHz mono WAV, cut into chunks sent one after another,
 // whose answers are merged with the true offset of each chunk. Without a
@@ -139,6 +142,7 @@ func (t *Transcriber) Transcribe(ctx context.Context, req ports.TranscribeReques
 		return ports.Transcript{}, err
 	}
 	tr.Decoder = up.decoder
+	tr.Provider = t.opts.Provider.ID
 	switch {
 	case up.measured > 0:
 		tr.Duration = up.measured
@@ -164,10 +168,13 @@ type uploads struct {
 
 // plan is what is uploaded: the recording as it is when the provider takes
 // it, else its sound decoded by the system ffmpeg, in chunks. With a
-// duration limit, the system ffmpeg measures the recording first.
+// duration limit, the system ffmpeg measures the recording first. With a
+// system ffmpeg, a container that can carry a picture is always decoded to
+// its sound: the picture of a video never leaves the computer (E38-3,
+// ADR 0057).
 func (t *Transcriber) plan(ctx context.Context, req ports.TranscribeRequest, format string) (uploads, error) {
-	asIs := accepted[format] && int64(len(req.Data)) <= t.maxUpload
 	ffmpeg, found := t.ffmpeg()
+	asIs := accepted[format] && int64(len(req.Data)) <= t.maxUpload && (!found || !carriesVideo[format])
 	switch {
 	case found && (!asIs || req.MaxDuration > 0):
 		pcm, d, err := t.decode(ctx, ffmpeg, req)

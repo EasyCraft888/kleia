@@ -86,6 +86,7 @@
       "provider_unauthorized": "Le fournisseur a refusé la clé d'API.",
       "provider_key_missing": "Enregistrez une clé d'API pour lister les modèles.",
       "provider_unsupported": "Le fournisseur « {{id}} » ne propose pas ce service : il faut un fournisseur compatible OpenAI dont l’adresse le sert.",
+      "consent_required": "Kleia a besoin de votre accord avant d’envoyer des enregistrements à {{id}} : choisissez-le à nouveau dans Réglages › Transcription.",
       "keychain_unavailable": "Le trousseau du système a refusé la clé.",
       "invalid_config": "La configuration est invalide : vérifiez les champs signalés.",
       "unknown_module": "Le module « {{id}} » n'existe pas.",
@@ -668,6 +669,7 @@
       "modules": "Modules et plugins",
       "mcp": "Serveurs MCP",
       "knowledge": "Recherche sémantique",
+      "transcription": "Transcription",
       "skills": "Skills",
       "incognito": "Incognito"
     },
@@ -1005,6 +1007,25 @@
         "confirm": "Changer et réindexer",
         "cancel": "Annuler"
       }
+    },
+    "transcription": {
+      "description": "Les enregistrements que vous joignez et votre dictée sont transcrits selon ce choix.",
+      "choice": "Qui transcrit",
+      "provider": "Fournisseur",
+      "local": "Sur cet ordinateur (actuel)",
+      "model": "Modèle",
+      "save": "Enregistrer",
+      "consentTitle": "Envoyer vos enregistrements à {{provider}} ?",
+      "consentSound": "Le son de vos enregistrements et de votre dictée est envoyé à {{provider}}. L'image d'une vidéo reste sur cet ordinateur.",
+      "consentFile": "Le fichier audio ou vidéo de vos enregistrements et de votre dictée est envoyé à {{provider}}.",
+      "consent": "Envoyer à {{provider}}",
+      "cancel": "Annuler",
+      "ffmpegFound": "Un ffmpeg système a été trouvé.",
+      "ffmpegMissing": "Aucun ffmpeg système trouvé : les enregistrements de plus de {{limit}} Mio seront refusés avec ce fournisseur.",
+      "language": "Langue",
+      "automatic": "Détecter automatiquement",
+      "unavailable": "{{provider}} (indisponible)",
+      "unavailableNotice": "Le fournisseur choisi, {{provider}}, ne peut pas transcrire pour l’instant : choisissez à nouveau un fournisseur."
     },
     "accounts": {
       "title": "Comptes",

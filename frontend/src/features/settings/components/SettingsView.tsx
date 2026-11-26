@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   Bell,
   Blocks,
   Bot,
@@ -43,6 +44,7 @@ import { NotificationsSection } from './NotificationsSection'
 import { PermissionsSection } from './PermissionsSection'
 import { PluginsSection } from './PluginsSection'
 import { ProvidersSection } from './ProvidersSection'
+import { TranscriptionSection } from './TranscriptionSection'
 
 export const SECTIONS = [
   'general',
@@ -51,6 +53,7 @@ export const SECTIONS = [
   'contamination',
   'folders',
   'knowledge',
+  'transcription',
   'notifications',
   'incognito',
   'budget',
@@ -68,6 +71,7 @@ const SECTION_ICONS: Record<Section, LucideIcon> = {
   contamination: ShieldAlert,
   folders: FolderLock,
   knowledge: Sparkles,
+  transcription: AudioLines,
   notifications: Bell,
   incognito: EyeOff,
   budget: CircleDollarSign,
@@ -168,6 +172,9 @@ export function SettingsView({
         break
       case 'knowledge':
         content = <KnowledgeSection />
+        break
+      case 'transcription':
+        content = <TranscriptionSection />
         break
       case 'notifications':
         content = (

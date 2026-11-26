@@ -27,6 +27,12 @@ var accepted = map[string]bool{
 	"mpga": true, "ogg": true, "wav": true, "webm": true,
 }
 
+// carriesVideo are the formats the provider takes as they are that can
+// carry a picture: with a system ffmpeg, only their sound is sent (E38-3).
+// M4V is recognised as mp4; MOV and Matroska are not taken as they are, so
+// their sound alone is always sent.
+var carriesVideo = map[string]bool{"mp4": true, "webm": true}
+
 // formats names the media types attachment.Detect finds by the short
 // lowercase name of their format; another audio or video type is named by
 // its subtype.

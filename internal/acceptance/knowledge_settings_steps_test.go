@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 
 	"github.com/cucumber/godog"
@@ -27,6 +28,7 @@ type knowledgeSettingsWorld struct {
 	passes  int
 	err     error
 	e38     *embedderChoiceWorld
+	view    wails.KnowledgeView // what the section showed when opened (E38-3)
 }
 
 var ksv *knowledgeSettingsWorld
@@ -202,6 +204,47 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		// (E38-10) is the embedder choice steps'.
 		if e := s.Knowledge.Embedder; e.Provider != provider || e.Model != model || e.Dimensions != dims {
 			return fmt.Errorf("embedder %+v", s.Knowledge.Embedder)
+		}
+		return nil
+	})
+	// E38-3: the consent rule shared by every capability. Trusted is set by
+	// name, so that the steps compile before ports.ProviderConfig has it.
+	step(sc, `^the settings also declare the provider "([^"]+)" at "([^"]+)", marked (local|trusted)$`, func(id, address, mark string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		p := ports.ProviderConfig{ID: id, Kind: "openai", BaseURL: address, Local: mark == "local"}
+		if mark == "trusted" {
+			f := reflect.ValueOf(&p).Elem().FieldByName("Trusted")
+			if !f.IsValid() || f.Kind() != reflect.Bool {
+				return errors.New("ports.ProviderConfig has no Trusted bool: a provider cannot be marked trusted")
+			}
+			f.SetBool(true)
+		}
+		s := w.store.Current()
+		s.Providers = append(s.Providers, p)
+		return w.store.Save(s)
+	})
+	step(sc, `^the user opens the semantic search section$`, func(ctx context.Context) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		w.view, err = w.service.Get(ctx)
+		return err
+	})
+	step(sc, `^the semantic search offers the providers:$`, func(table *godog.Table) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		var want []wails.KnowledgeProviderView
+		for _, row := range table.Rows[1:] {
+			want = append(want, wails.KnowledgeProviderView{ID: row.Cells[0].Value, Remote: row.Cells[1].Value == "yes"})
+		}
+		if !slices.Equal(w.view.Providers, want) {
+			return fmt.Errorf("the section offers %+v, want %+v (remote: the content leaves the computer)", w.view.Providers, want)
 		}
 		return nil
 	})

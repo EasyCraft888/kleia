@@ -117,8 +117,13 @@ type ProviderConfig struct {
 	APIKey  SecretRef
 	Models  []string
 	// Local flags a model run on the machine or the local network
-	// (LM Studio...): zero cost. A loopback address is always local.
+	// (LM Studio...): zero cost. A loopback address is always local. It
+	// says nothing of where the content goes: see Trusted.
 	Local bool
+	// Trusted marks a provider the user trusts with their content, as if
+	// it ran on this computer: no consent is asked before sending to it
+	// (LeavesMachine, ADR 0057).
+	Trusted bool
 	// NativeAttachments, when set, are the attachment kinds (image, pdf)
 	// every model of the provider reads natively: it replaces what the
 	// server reports, for the servers that report nothing (E17-3).
@@ -326,11 +331,46 @@ const DefaultTranscriptionModelSize = "small"
 // the lightest to the most accurate.
 func TranscriptionModelSizes() []string { return []string{"base", "small", "medium"} }
 
-// TranscriptionSettings is the local transcription of audio and video (E17).
-// It holds values only: copying it copies it.
+// DefaultTranscriptionMaxUploadMiB is the upload limit of a transcription
+// provider when the settings set none: OpenAI's, 25 MiB.
+const DefaultTranscriptionMaxUploadMiB = 25
+
+// TranscriptionSettings is the transcription of audio and video (E17): the
+// provider chosen for it (E38-3, ADR 0057), shared by the attachments and
+// the dictation, with no choice still meaning the local runtime until
+// E38-16. It holds values only: copying it copies it.
 type TranscriptionSettings struct {
+	CapabilityChoice
 	// Language is an ISO 639-1 code ("fr"); "" detects the language.
 	Language string
-	// ModelSize is one of TranscriptionModelSizes; "small" by default.
+	// ModelSize is one of TranscriptionModelSizes, for the local runtime;
+	// "small" by default.
 	ModelSize string
+	// ConsentedAt is when the user consented to send their recordings to
+	// the chosen provider, one the sound leaves the computer for; zero
+	// otherwise. It is kept while the same provider and model stay chosen,
+	// at the same address.
+	ConsentedAt time.Time
+	// ConsentedTo is the provider's base URL the consent was given for: a
+	// consent holds for that address only.
+	ConsentedTo string
+	// MaxUploadMiB is the upload limit of the chosen provider; zero is
+	// DefaultTranscriptionMaxUploadMiB.
+	MaxUploadMiB int
+}
+
+// ConsentMissing tells whether sending recordings to p, the chosen
+// provider, needs a consent the settings do not hold: the sound leaves the
+// computer (LeavesMachine) and no consent was given, or one was given for
+// another address.
+func (t TranscriptionSettings) ConsentMissing(p ProviderConfig) bool {
+	return LeavesMachine(p.BaseURL, p.Trusted) && (t.ConsentedAt.IsZero() || t.ConsentedTo != p.BaseURL)
+}
+
+// UploadLimitMiB is the upload limit of the chosen provider, in MiB.
+func (t TranscriptionSettings) UploadLimitMiB() int {
+	if t.MaxUploadMiB <= 0 {
+		return DefaultTranscriptionMaxUploadMiB
+	}
+	return t.MaxUploadMiB
 }

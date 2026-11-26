@@ -74,3 +74,20 @@ Feature: Semantic search settings service
     When the user chooses the model "text-embedding-3-small" of "openai", with 1536 dimensions
     Then the configuration file records the consent to the embedder on "2026-11-26T09:00:00Z"
     And the application log records 1 provider choice change of "embedding" from "local" to "openai"
+
+  # E38-3: whether the indexed content leaves the computer follows the rule
+  # of every capability (ADR 0057): it does, unless the provider's address
+  # is on this computer (localhost, 127.0.0.0/8, ::1) or the provider is
+  # marked trusted. A provider marked local only costs nothing.
+
+  @E38-3
+  Scenario: the semantic search says content leaves the computer by the rule of every capability
+    Given the settings also declare the provider "office" at "https://office.replay.invalid/v1", marked local
+    And the settings also declare the provider "lan" at "http://192.168.1.20:8000/v1", marked trusted
+    When the user opens the semantic search section
+    Then the semantic search offers the providers:
+      | provider | content leaves the computer |
+      | openai   | yes                         |
+      | lmstudio | no                          |
+      | office   | yes                         |
+      | lan      | no                          |

@@ -184,6 +184,23 @@ by E38-2; the duration limit can then only be checked on the duration the
 provider reports, after the upload. The Kleia service accepts long files
 whole: nothing is split for it.
 
+*Note (E38-3, 2026-11-26).* The picture of a video never leaves the machine
+when it can be kept: with a system ffmpeg, every container that can carry
+a picture (MP4, M4V, MOV, WebM, Matroska) is decoded to its sound alone
+before the upload, even in a format the provider accepts as it is, the
+dictation included. Only without a system ffmpeg is an accepted video sent
+as it is, and the consent of the Transcription section says "the audio or
+video file is sent". The upload limit is one value,
+`transcription.max_upload_mib` (25 MiB by default), for the one provider
+chosen for transcription, not a field of each provider entry. The
+consent is bound to its destination: it is stored with the provider's
+base URL it was given for (`transcription.consented_to`), and a choice
+whose sound leaves the machine with no consent, or one given for another
+address (a hand-written choice, a provider moved from loopback to a remote
+host), is refused when the transcriber is built with
+`settings.consent_required` {`id`}, which the session and the dictation
+pass through.
+
 **Supersedes in part 0014, 0037 and 0039.**
 
 - [0014](0014-local-semantic-search.md): its founding rule, "embedding

@@ -62,6 +62,9 @@ type Transcript struct {
 	// ("ffmpeg-downloaded", "ffmpeg-system"); "" when the file was sent
 	// as it is to a provider.
 	Decoder string
+	// Provider is the id of the provider of the settings that transcribed
+	// it; "" for this computer. It is kept in memory only (E38-3).
+	Provider string
 }
 
 // Text is the plain text of the transcript, as a dictation types it in

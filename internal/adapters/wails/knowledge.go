@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
@@ -149,7 +148,7 @@ func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 	}
 	for _, p := range settings.Providers {
 		if p.Kind == "openai" && p.BaseURL != "" {
-			v.Providers = append(v.Providers, KnowledgeProviderView{ID: p.ID, Remote: !cost.IsLocal(p)})
+			v.Providers = append(v.Providers, KnowledgeProviderView{ID: p.ID, Remote: ports.LeavesMachine(p.BaseURL, p.Trusted)})
 		}
 	}
 	return v, nil
@@ -203,7 +202,8 @@ func (s *KnowledgeService) RemoveSource(path string) error {
 // SetEmbedder chooses the embedder: no provider is the local one; a
 // provider needs an OpenAI-compatible provider of the settings, a model and
 // its dimensions. The interface announces the full reindex before calling.
-// Choosing a remote provider stores the user's consent, dated; it is kept
+// Choosing a provider the content leaves the machine for
+// (ports.LeavesMachine) stores the user's consent, dated; it is kept
 // while the same provider and model are saved again. A change of provider
 // writes one line to the application log. Nothing is sent to the provider.
 func (s *KnowledgeService) SetEmbedder(e KnowledgeEmbedderView) error {
@@ -211,7 +211,7 @@ func (s *KnowledgeService) SetEmbedder(e KnowledgeEmbedderView) error {
 	previous := settings.Knowledge.Embedder
 	choice := ports.KnowledgeEmbedder{}
 	if e.Provider != "" {
-		provider, err := embeddingProvider(settings, e.Provider)
+		provider, err := openAIProvider(settings, e.Provider)
 		if err != nil {
 			return err
 		}
@@ -229,7 +229,7 @@ func (s *KnowledgeService) SetEmbedder(e KnowledgeEmbedderView) error {
 			CapabilityChoice: ports.CapabilityChoice{Provider: e.Provider, Model: strings.TrimSpace(e.Model)},
 			Dimensions:       e.Dimensions,
 		}
-		if !cost.IsLocal(provider) {
+		if ports.LeavesMachine(provider.BaseURL, provider.Trusted) {
 			choice.ConsentedAt = previous.ConsentedAt
 			if previous.CapabilityChoice != choice.CapabilityChoice || choice.ConsentedAt.IsZero() {
 				choice.ConsentedAt = s.deps.Now().UTC().Truncate(time.Second)
@@ -251,7 +251,7 @@ func (s *KnowledgeService) SetEmbedder(e KnowledgeEmbedderView) error {
 // the size of its vectors; it saves nothing. A size given that differs is
 // knowledge.embedder_dimensions_mismatch {expected, actual}.
 func (s *KnowledgeService) TestEmbedder(ctx context.Context, e KnowledgeEmbedderView) (KnowledgeEmbedderTestView, error) {
-	provider, err := embeddingProvider(s.deps.Store.Current(), e.Provider)
+	provider, err := openAIProvider(s.deps.Store.Current(), e.Provider)
 	if err != nil {
 		return KnowledgeEmbedderTestView{}, err
 	}
@@ -274,9 +274,10 @@ func (s *KnowledgeService) TestEmbedder(ctx context.Context, e KnowledgeEmbedder
 	return KnowledgeEmbedderTestView{Dimensions: dims}, nil
 }
 
-// embeddingProvider is the OpenAI-compatible provider of the settings named
-// id (settings.unknown_provider otherwise).
-func embeddingProvider(settings ports.Settings, id string) (ports.ProviderConfig, error) {
+// openAIProvider is the OpenAI-compatible provider of the settings named
+// id (settings.unknown_provider otherwise): the providers that can embed
+// and transcribe.
+func openAIProvider(settings ports.Settings, id string) (ports.ProviderConfig, error) {
 	i := slices.IndexFunc(settings.Providers, func(p ports.ProviderConfig) bool { return p.ID == id })
 	if id == "" || i < 0 || settings.Providers[i].Kind != "openai" {
 		return ports.ProviderConfig{}, fail(errcode.New(errcode.SettingsUnknownProvider, "id", id))
@@ -285,7 +286,7 @@ func embeddingProvider(settings ports.Settings, id string) (ports.ProviderConfig
 }
 
 // choiceID names a choice in the application log: its provider, "local"
-// for the embedded local embedder.
+// for this computer's embedded runtime.
 func choiceID(c ports.CapabilityChoice) string {
 	if !c.Chosen() {
 		return "local"

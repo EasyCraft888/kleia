@@ -13,16 +13,20 @@ import (
 )
 
 // DictationService transcribes what the composer recorded from the
-// microphone (E17-14, ADR 0039): bytes in, plain text out, on the user's
-// machine. A dictation is not an attachment: nothing of it is stored and
-// nothing is sent; it has no session, no conversation, no event.
+// microphone (E17-14, ADR 0039): bytes in, plain text out, by the
+// transcription choice of the settings (E38-3, ADR 0057), the same as the
+// attachments': on this computer, or on the provider the user chose and
+// consented to. A dictation is not an attachment: nothing of it is stored
+// and nothing goes to the model; it has no session, no conversation, no
+// event.
 type DictationService struct {
 	transcriber ports.Transcriber
 	settings    func() ports.Settings
 }
 
 // NewDictationService returns the service over the transcriber the session
-// manager uses (cmd/assistant) and the current settings.
+// manager uses (cmd/assistant: the one that follows the transcription
+// choice) and the current settings.
 func NewDictationService(t ports.Transcriber, settings func() ports.Settings) *DictationService {
 	return &DictationService{transcriber: t, settings: settings}
 }
@@ -35,7 +39,13 @@ func NewDictationService(t ports.Transcriber, settings func() ports.Settings) *D
 // coded: dictation.unreadable, dictation.too_long {limit in minutes},
 // transcription.unavailable, transcription.language_unsupported
 // {language}, transcription.model_missing {modelSize, size, source},
-// cancelled. The bytes are never logged nor kept.
+// cancelled, and, passed through unchanged from a provider's transcriber,
+// a settings.* code of the choice (settings.unknown_provider,
+// settings.provider_unsupported, settings.consent_required,
+// settings.provider_unauthorized, settings.provider_key_missing,
+// settings.provider_unreachable…), transcription.file_too_large {limit}
+// and transcription.format_unsupported {format}. The bytes are never
+// logged nor kept.
 func (s *DictationService) Transcribe(ctx context.Context, data []byte) (string, error) {
 	var settings ports.Settings
 	if s.settings != nil {

@@ -86,6 +86,7 @@
       "provider_unauthorized": "The provider refused the API key.",
       "provider_key_missing": "Save an API key to list the models.",
       "provider_unsupported": "The provider “{{id}}” doesn’t offer this service: it takes an OpenAI-compatible provider whose address serves it.",
+      "consent_required": "Kleia needs your consent before sending recordings to {{id}}: choose it again in Settings › Transcription.",
       "keychain_unavailable": "The system keychain refused the key.",
       "invalid_config": "The configuration is invalid: check the highlighted fields.",
       "unknown_module": "The module “{{id}}” does not exist.",
@@ -668,6 +669,7 @@
       "modules": "Modules and plugins",
       "mcp": "MCP servers",
       "knowledge": "Semantic search",
+      "transcription": "Transcription",
       "skills": "Skills",
       "incognito": "Incognito"
     },
@@ -1005,6 +1007,25 @@
         "confirm": "Change and reindex",
         "cancel": "Cancel"
       }
+    },
+    "transcription": {
+      "description": "Recordings you attach and your dictation are transcribed by this choice.",
+      "choice": "Who transcribes",
+      "provider": "Provider",
+      "local": "On this computer (current)",
+      "model": "Model",
+      "save": "Save",
+      "consentTitle": "Send your recordings to {{provider}}?",
+      "consentSound": "The sound of your recordings and of your dictation is sent to {{provider}}. The picture of a video stays on this computer.",
+      "consentFile": "The audio or video file of your recordings and of your dictation is sent to {{provider}}.",
+      "consent": "Send to {{provider}}",
+      "cancel": "Cancel",
+      "ffmpegFound": "A system ffmpeg was found.",
+      "ffmpegMissing": "No system ffmpeg found: recordings over {{limit}} MiB will be refused with this provider.",
+      "language": "Language",
+      "automatic": "Detect automatically",
+      "unavailable": "{{provider}} (unavailable)",
+      "unavailableNotice": "The chosen provider {{provider}} can’t transcribe for now: choose a provider again."
     },
     "accounts": {
       "title": "Accounts",
