@@ -89,7 +89,9 @@ task check
 CI (`.github/workflows/ci.yml`) runs lint, tests and build on Linux, macOS
 and Windows, then builds this site. The `ci-ok` status aggregates all of it
 and can be made required on `main` with
-`.github/setup-branch-protection.sh <owner/repo>`.
+`.github/setup-branch-protection.sh <owner/repo>`, run once by a repository
+admin when the repository opens to outside contributions. A pull request whose
+`ci-ok` fails then cannot be merged; admins may still push directly to `main`.
 
 ## Writing tests
 
