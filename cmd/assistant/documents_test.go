@@ -1,0 +1,108 @@
+package main
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/easycraft/kleia/internal/adapters/docrouter"
+	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/modules/providers/catalog"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+type pages struct{}
+
+func (pages) Extract(context.Context, []byte, string) (ports.ExtractedText, error) {
+	return ports.ExtractedText{Pages: []string{"page one"}}, nil
+}
+
+const docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+// The router follows the table of the settings, at start and on every
+// change: an id that is no registered module is dropped from its type,
+// which then follows the usual rule.
+func TestDocumentAnalysisFollowsTheSettings(t *testing.T) {
+	var s ports.Settings
+	s.Documents.Routes = map[ports.DocumentType][]string{
+		ports.DocumentPDF: {"gone", "embedded"}, ports.DocumentOffice: {"gone"},
+	}
+	d, err := newDocumentAnalysis(s, pages{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := d.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != "embedded" {
+		t.Fatalf("Extract = %+v, %v, want the next module of the type", got, err)
+	}
+	_, err = d.Extract(context.Background(), nil, docx)
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.DocumentAnalysisNotConfigured {
+		t.Fatalf("Extract failed with %v, want document_analysis.not_configured", err)
+	}
+	s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentOffice: {"embedded"}}
+	d.settingsSaved(s)
+	if got, err := d.Extract(context.Background(), nil, docx); err != nil || got.Module != "embedded" {
+		t.Errorf("Extract = %+v, %v after the change, want the embedded reader", got, err)
+	}
+	store := yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml"))
+	if _, err := store.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if m := d.service(store).View().Modules; len(m) != 1 || m[0].ID != "embedded" || m[0].Remote {
+		t.Errorf("the section shows the modules %+v, want the embedded reader", m)
+	}
+}
+
+// The registry holds the embedded reader and the three extra modules; the
+// extras are remote, not configured, and read nothing until consented.
+func TestDocumentAnalysisRegistersTheExtrasRemote(t *testing.T) {
+	settings := func() ports.Settings { return ports.Settings{} }
+	models := catalog.New(settings, nil)
+	extra := append([]docrouter.Module{visionModule(settings, models, nil)}, documentModules(settings, nil, nil)...)
+	d, err := newDocumentAnalysis(ports.Settings{}, pages{}, extra...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []wails.DocumentModule{
+		{ID: "embedded", State: wails.DocumentModuleReady},
+		{ID: "vision", Remote: true, State: wails.DocumentModuleNotConfigured},
+		{ID: "mistral_ocr", Remote: true, State: wails.DocumentModuleNotConfigured},
+		{ID: "docling", Remote: true, State: wails.DocumentModuleNotConfigured},
+	}
+	if len(d.registry) != len(want) {
+		t.Fatalf("registry = %+v, want %+v", d.registry, want)
+	}
+	for i, m := range d.registry {
+		if m != want[i] || d.modules[i].ID != m.ID || d.modules[i].Remote != m.Remote {
+			t.Errorf("module %d = %+v (router remote %v), want %+v", i, m, d.modules[i].Remote, want[i])
+		}
+	}
+}
+
+// An extra module goes through the consent gate: before a date for its id,
+// its route falls through to the next module.
+func TestDocumentAnalysisGatesTheExtras(t *testing.T) {
+	remote := docrouter.Module{
+		ID:       "far",
+		Supports: func(ports.DocumentType) bool { return true },
+		Extract: func(context.Context, []byte, string) (ports.ExtractedText, error) {
+			return ports.ExtractedText{Pages: []string{"far page"}}, nil
+		},
+	}
+	var s ports.Settings
+	s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {"far", "embedded"}}
+	d, err := newDocumentAnalysis(s, pages{}, remote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := d.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != "embedded" {
+		t.Fatalf("Extract = %+v, %v without consent, want the embedded reader", got, err)
+	}
+	s.Documents.ConsentedAt = map[string]time.Time{"far": time.Now()}
+	d.settingsSaved(s)
+	if got, err := d.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != "far" {
+		t.Errorf("Extract = %+v, %v once consented, want the remote module", got, err)
+	}
+}

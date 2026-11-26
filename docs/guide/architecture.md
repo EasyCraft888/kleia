@@ -761,9 +761,27 @@ so a scan keeps its page count. A type no module reads is
 keep such a PDF at registration for a model that reads PDFs natively (and
 refuse it when sending to one that does not), refuse an Office document at
 once, and show an earlier one in the history as its placeholder.
-`cmd/assistant` builds it with `docrouter.Default`: the default table sends
-`pdf` and `office` to the module `embedded`, the embedded extractor below,
-until E38-18 removes it. A module is a `docrouter.Module`, a struct of
+`cmd/assistant` builds it with `docrouter.FromSettings` over the modules
+it registers (today `docrouter.Embedded`, the embedded extractor below, as
+the module `embedded`, until E38-18 removes it), from the user's table
+(`ports.Settings.Documents`, E38-9), at start and again on every change of
+the settings. An id of the table that is no registered module is dropped
+from its type, which then follows the usual rule (next module, or
+`document_analysis.not_configured`), and one warning names the dropped ids;
+the section shows the same effective table. A remote module (`docrouter.Module.Remote`) the user never
+consented to (no date in `documents.consented`) stays in its routes but
+answers `ports.ErrModuleNotConfigured`, so the next module is tried: the
+remote modules do not check the consent themselves, `FromSettings` is the
+gate. The zero `ports.DocumentAnalysisSettings` is the default
+table (`ports.DefaultDocumentRoutes`): `pdf` and `office` to `embedded`.
+`wails.DocumentsService` is the Documents section of the settings: it lists
+the table and the module registry (id, remote, state), saves a table after
+checking its types and module ids (`SetRoutes`, which never records a
+consent) and writes one `provider choice changed` log line, module ids
+only, on a change. `Consent` records the dated consent to a remote module
+(`documents.consented`, per module); the interface calls it only when the
+user confirms the "Documents leave this computer" dialog, on adding the
+module or from the "Give consent" of a module listed without one. A module is a `docrouter.Module`, a struct of
 function fields (`ID`, `Supports`, `Extract`).
 `docrouter.Default` takes extra modules, registered with no route until the
 table names them: Mistral OCR, `internal/adapters/mistralocr` (E38-7), the

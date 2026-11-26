@@ -43,6 +43,9 @@ type Settings struct {
 	// Knowledge is the semantic search: what is indexed, and by which
 	// embedder (E16).
 	Knowledge KnowledgeSettings
+	// Documents is the routing of document analysis (E38-9): the ordered
+	// modules of each document type and the consents to remote modules.
+	Documents DocumentAnalysisSettings
 	// Transcription is the local speech-to-text: the language and the size
 	// of the model (E17-12).
 	Transcription TranscriptionSettings
@@ -100,6 +103,7 @@ func (s Settings) Clone() Settings {
 	}
 	out.Pricing = append([]PriceRule(nil), s.Pricing...)
 	out.Knowledge.Sources = append([]string(nil), s.Knowledge.Sources...)
+	out.Documents = s.Documents.Clone()
 	out.Contamination.Ignored = append([]TaintSource(nil), s.Contamination.Ignored...)
 	out.Contamination.Exceptions = append([]string(nil), s.Contamination.Exceptions...)
 	out.MCPServers = nil

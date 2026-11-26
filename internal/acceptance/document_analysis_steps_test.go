@@ -290,22 +290,44 @@ func initDocumentAnalysis(sc *godog.ScenarioContext) {
 	initMistralOCR(sc, func() *docWorld { return w })
 }
 
+// useDocumentRouter has the attachments of the send world read through r.
+func useDocumentRouter(w *sendWorld, r ports.TextExtractor) {
+	w.extractor = r
+	w.keeper = attachment.NewKeeper(w.db, w.blobs, func() ports.AttachmentLimits { return w.limits },
+		attachment.WithOnDelete(w.copies.Forget), attachment.WithTextExtractor(w.extractor))
+	w.manager = nil
+}
+
 // documentAnalysisSendSteps are the steps of the attachments read through
 // the router, on the send world.
 func documentAnalysisSendSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
-	useRouter := func(w *sendWorld, r ports.TextExtractor) {
-		w.extractor = r
-		w.keeper = attachment.NewKeeper(w.db, w.blobs, func() ports.AttachmentLimits { return w.limits },
-			attachment.WithOnDelete(w.copies.Forget), attachment.WithTextExtractor(w.extractor))
-		w.manager = nil
-	}
-	step(sc, `^Kleia reads attached documents through a routing table with no module for office documents$`, func() error {
-		r, err := newDocumentRouter(map[string][]string{"pdf": {"reader"}}, []sceneModule{&fakeDocModule{id: "reader"}})
+	useRouter := useDocumentRouter
+	step(sc, `^Kleia reads attached documents through a routing table with no module for (office|pdf) documents$`, func(kind string) error {
+		other := map[string]string{"office": "pdf", "pdf": "office"}[kind]
+		r, err := newDocumentRouter(map[string][]string{other: {"reader"}}, []sceneModule{&fakeDocModule{id: "reader"}})
 		if err != nil {
 			return err
 		}
 		useRouter(world(), r)
 		return nil
+	})
+	// E38-9: the chip of a PDF no module reads warns that its text could
+	// not be read (AttachmentInfo.NoText), as for a scan.
+	step(sc, `^the interface receives "([^"]+)" as a PDF without selectable text$`, func(name string) error {
+		w := world()
+		if w.regErr != nil {
+			return fmt.Errorf("the registration failed: %w", w.regErr)
+		}
+		for _, info := range w.infos {
+			if info.Name != name {
+				continue
+			}
+			if info.Kind != "pdf" || !info.NoText {
+				return fmt.Errorf("the interface received %+v, want a PDF flagged without selectable text", info)
+			}
+			return nil
+		}
+		return fmt.Errorf("the interface received no %q: %+v", name, w.infos)
 	})
 	step(sc, `^Kleia reads attached documents through its default routing table$`, func(ctx context.Context) error {
 		x, err := embeddedExtractor(ctx)

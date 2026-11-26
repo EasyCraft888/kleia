@@ -49,3 +49,12 @@ Feature: Office documents on their chip and card
     Given an open conversation whose model reads no PDF
     When I attach "broken.docx", refused with "attachment.office_unreadable"
     Then the chip "broken.docx" reads "Kleia couldn’t extract the text of “broken.docx”: the file may be damaged, too large once uncompressed, or too complex. Save it again in its application, or remove it."
+
+  # E38-9: the type a refusal names is shown under its translated name, the
+  # one the Documents section of the settings lists it by.
+
+  @E38-9
+  Scenario: a document no module reads is refused naming its type under its translated name
+    Given an open conversation whose model reads no PDF
+    When I attach "minutes.docx", refused because no module reads its type "office"
+    Then the chip "minutes.docx" names the type "Office", never its code "office"

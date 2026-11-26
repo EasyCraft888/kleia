@@ -6,6 +6,7 @@ import {
   Brain,
   CircleDollarSign,
   EyeOff,
+  FileText,
   FolderLock,
   Globe,
   Mail,
@@ -34,6 +35,7 @@ import { saveModuleConfig, saveSettings } from '../api/settings'
 import { useSettings } from '../model/useSettings'
 import { BudgetSection } from './BudgetSection'
 import { ContaminationSection } from './ContaminationSection'
+import { DocumentsSection } from './DocumentsSection'
 import { FoldersSection } from './FoldersSection'
 import { GeneralSection } from './GeneralSection'
 import { IncognitoSection } from './IncognitoSection'
@@ -54,6 +56,7 @@ export const SECTIONS = [
   'folders',
   'knowledge',
   'transcription',
+  'documents',
   'notifications',
   'incognito',
   'budget',
@@ -72,6 +75,7 @@ const SECTION_ICONS: Record<Section, LucideIcon> = {
   folders: FolderLock,
   knowledge: Sparkles,
   transcription: AudioLines,
+  documents: FileText,
   notifications: Bell,
   incognito: EyeOff,
   budget: CircleDollarSign,
@@ -175,6 +179,9 @@ export function SettingsView({
         break
       case 'transcription':
         content = <TranscriptionSection />
+        break
+      case 'documents':
+        content = <DocumentsSection />
         break
       case 'notifications':
         content = (

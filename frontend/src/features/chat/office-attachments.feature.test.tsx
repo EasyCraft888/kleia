@@ -196,4 +196,16 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
     )
     Then('the chip {string} reads {string}', reads)
   })
+
+  Scenario('a document no module reads is refused naming its type under its translated name', ({ Given, When, Then }) => {
+    Given('an open conversation whose model reads no PDF', opensBlind)
+    When('I attach {string}, refused because no module reads its type {string}', (_ctx, name: string, type: string) =>
+      attach({ name, error: { code: 'document_analysis.not_configured', params: { type } } }),
+    )
+    Then('the chip {string} names the type {string}, never its code {string}', (_ctx, name: string, label: string, code: string) => {
+      const text = chip(name).textContent
+      expect(text).toContain(label)
+      expect(text.replace(name, '')).not.toContain(code)
+    })
+  })
 })

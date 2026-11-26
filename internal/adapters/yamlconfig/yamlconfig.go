@@ -357,6 +357,7 @@ type file struct {
 	MCP               *mcpFile              `yaml:"mcp,omitempty"`
 	Attachments       *attachmentsFile      `yaml:"attachments,omitempty"`
 	Knowledge         *knowledgeFile        `yaml:"knowledge,omitempty"`
+	Documents         *documentsFile        `yaml:"documents,omitempty"`
 	Transcription     *transcriptionFile    `yaml:"transcription,omitempty"`
 	Incognito         *incognitoFile        `yaml:"incognito,omitempty"`
 	Contamination     *contaminationFile    `yaml:"contamination,omitempty"`
@@ -547,6 +548,7 @@ func (f *file) validate() (ports.Settings, []string) {
 	out.MCPServers, problems = f.MCP.servers(problems)
 	out.Attachments = f.Attachments.limits(add)
 	out.Knowledge, problems = f.Knowledge.knowledge(ids, problems)
+	out.Documents = f.Documents.settings(add)
 	out.Transcription = f.Transcription.settings(add)
 	out.Incognito = f.Incognito.incognito()
 	out.Contamination = f.Contamination.settings(add)

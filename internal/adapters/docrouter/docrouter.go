@@ -28,6 +28,10 @@ type Module struct {
 	ID       string
 	Supports func(ports.DocumentType) bool
 	Extract  func(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error)
+	// Remote: the module sends the document off this computer (an address
+	// ports.LeavesMachine says leaves it, or a model provider not trusted).
+	// FromSettings runs it only once the user consented to it (ADR 0057).
+	Remote bool
 }
 
 // Table is the routing table: the ids of the modules of each document
@@ -143,15 +147,76 @@ func hasText(t ports.ExtractedText) bool {
 
 // EmbeddedModule is the id of the embedded reader (docextract) in the
 // routing table, until E38-18 removes it.
-const EmbeddedModule = "embedded"
+const EmbeddedModule = ports.EmbeddedDocumentModule
 
-// DefaultTable is the routing table Kleia starts with: PDF and Office
-// documents to the embedded reader, so attachments read as they did before
-// the router; E38-18 empties it when the reader goes.
+// DefaultTable is the routing table Kleia starts with
+// (ports.DefaultDocumentRoutes): PDF and Office documents to the embedded
+// reader, so attachments read as they did before the router.
 func DefaultTable() Table {
-	return Table{
-		ports.DocumentPDF:    {EmbeddedModule},
-		ports.DocumentOffice: {EmbeddedModule},
+	return Table(ports.DefaultDocumentRoutes())
+}
+
+// FromSettings is the router of the user's routing table (E38-9): the
+// effective table of the settings, the default one when they hold none,
+// over these modules. cmd/assistant builds it at start and on every change
+// of the settings.
+//
+// An id the table names that is not among the modules (a module this build
+// lacks, a typo in the file) is dropped from its type, which then follows
+// the usual rule: its next module, or document_analysis.not_configured.
+// The dropped ids are returned, as "type/id", for the caller to log.
+//
+// A remote module the user never consented to (no date for its id in
+// s.ConsentedAt) is kept in its routes but reads nothing: it answers
+// ports.ErrModuleNotConfigured, so the next module is tried and nothing
+// leaves the computer. The remote modules do not check the consent
+// themselves: this is the gate.
+func FromSettings(s ports.DocumentAnalysisSettings, modules ...Module) (*Router, []string, error) {
+	known := make(map[string]bool, len(modules))
+	gated := make([]Module, 0, len(modules))
+	for _, m := range modules {
+		if _, consented := s.ConsentedAt[m.ID]; m.Remote && !consented {
+			m.Extract = withoutConsent
+		}
+		known[m.ID] = true
+		gated = append(gated, m)
+	}
+	table := Table(s.Table())
+	var dropped []string
+	for _, t := range ports.DocumentTypes() {
+		ids, ok := table[t]
+		if !ok {
+			continue
+		}
+		kept := make([]string, 0, len(ids))
+		for _, id := range ids {
+			if known[id] {
+				kept = append(kept, id)
+			} else {
+				dropped = append(dropped, string(t)+"/"+id)
+			}
+		}
+		table[t] = kept
+	}
+	r, err := New(table, gated...)
+	return r, dropped, err
+}
+
+// withoutConsent is the extraction of a remote module the user never
+// consented to.
+func withoutConsent(context.Context, []byte, string) (ports.ExtractedText, error) {
+	return ports.ExtractedText{}, fmt.Errorf("docrouter: no consent to this remote module: %w", ports.ErrModuleNotConfigured)
+}
+
+// Embedded is the embedded reader x as the module "embedded": it reads PDF
+// and Office documents.
+func Embedded(x ports.TextExtractor) Module {
+	return Module{
+		ID: EmbeddedModule,
+		Supports: func(t ports.DocumentType) bool {
+			return t == ports.DocumentPDF || t == ports.DocumentOffice
+		},
+		Extract: x.Extract,
 	}
 }
 

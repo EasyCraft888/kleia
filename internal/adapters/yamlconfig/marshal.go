@@ -71,6 +71,7 @@ func Marshal(s ports.Settings) ([]byte, error) {
 	f.MCP = mcpToFile(s.MCPServers)
 	f.Attachments = attachmentsToFile(s.Attachments)
 	f.Knowledge = knowledgeToFile(s.Knowledge)
+	f.Documents = documentsToFile(s.Documents)
 	f.Transcription = transcriptionToFile(s.Transcription)
 	f.Incognito = incognitoToFile(s.Incognito)
 	f.Contamination = contaminationToFile(s.Contamination)

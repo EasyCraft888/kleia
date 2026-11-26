@@ -276,7 +276,7 @@
       "sandbox_unavailable": "This computer has no sandbox for scripts. You can allow them without one in Settings › Modules › Bash."
     },
     "document_analysis": {
-      "not_configured": "No document analysis module reads {{type}} documents: Kleia can’t read the text of this one. Remove it, or choose a model that reads it.",
+      "not_configured": "No document analysis module reads this type of document ({{type}}): Kleia can’t read its text. Add a module for it in Settings › Documents, remove the file, or choose a model that reads it.",
       "too_large": "This document is over the {{limit}} MiB this reader takes.",
       "too_large§pages": "This document is over the {{limit}} pages this reader takes.",
       "too_large§tokens": "This document is too long for this reader: its text would exceed {{limit}} tokens."
@@ -503,6 +503,17 @@
     "audio": "audio",
     "video": "video"
   },
+  "documents": {
+    "types": {
+      "pdf": "PDF",
+      "image": "Images",
+      "office": "Office",
+      "other": "Other"
+    },
+    "modules": {
+      "embedded": "Built-in reader"
+    }
+  },
   "tool": {
     "status": {
       "success": "Succeeded",
@@ -670,6 +681,7 @@
       "mcp": "MCP servers",
       "knowledge": "Semantic search",
       "transcription": "Transcription",
+      "documents": "Documents",
       "skills": "Skills",
       "incognito": "Incognito"
     },
@@ -962,6 +974,33 @@
             "description": "Current time and conversions between time zones."
           }
         }
+      }
+    },
+    "documents": {
+      "description": "For each type of document you attach, the modules that read its text, in the order Kleia tries them: when one cannot read a document, the next one is asked.",
+      "none": "No module reads these documents: Kleia can’t read their text.",
+      "moveUp": "Move up {{module}}",
+      "moveDown": "Move down {{module}}",
+      "remove": "Remove {{module}}",
+      "addLabel": "Add a module to {{type}}",
+      "addPlaceholder": "Choose a module",
+      "add": "Add to {{type}}",
+      "remote": "Leaves this computer",
+      "waiting": "Waiting for your consent",
+      "giveConsent": "Give consent",
+      "giveConsentLabel": "Give consent to {{module}}",
+      "reset": "Reset to defaults",
+      "state": {
+        "ready": "Ready",
+        "not_configured": "Not configured",
+        "needs_account": "Needs an account"
+      },
+      "consent": {
+        "title": "Documents leave this computer",
+        "description": "The documents of type “{{type}}” you attach will be sent to {{module}}, outside this computer, so that it reads their text. You are asked once for this module.",
+        "cancel": "Cancel",
+        "give": "Give consent",
+        "confirm": "Add the module"
       }
     },
     "knowledge": {

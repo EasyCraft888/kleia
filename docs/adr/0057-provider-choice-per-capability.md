@@ -101,7 +101,11 @@ the same flag in its ticket. The existing `local` field of a model provider
 (`ProviderConfig.Local`) keeps its meaning, a model run at no cost, and is
 not the consent flag. The consent is stored with the choice, dated, and is
 not asked again while the choice stays the same. Accepting the toolkit in
-the wizard is that consent, shown there.
+the wizard is that consent, shown there. For `document_analysis`, whose
+choice is a routing table, the consent is per remote module: stored dated
+under `documents.consented` by module id, it is asked the first time the
+module is added to any type, not again for another type, and kept when the
+table is reset to its defaults (E38-9).
 
 **No silent fallback.** An unreachable or refused provider returns its
 error code. Kleia never retries on another provider.

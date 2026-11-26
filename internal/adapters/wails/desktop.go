@@ -43,9 +43,11 @@ type Services struct {
 	Notes         *NotesService
 	MCP           *MCPService
 	Knowledge     *KnowledgeService
-	Skills        *SkillsService
-	Incognito     *IncognitoService
-	Plugins       *PluginService
+	// Documents is the routing of document analysis (E38-9).
+	Documents *DocumentsService
+	Skills    *SkillsService
+	Incognito *IncognitoService
+	Plugins   *PluginService
 	// Speech offers the speech model of the local transcription (E17-13).
 	Speech *SpeechModelService
 	// Dictation transcribes what the composer recorded (E17-14).
@@ -81,6 +83,7 @@ func (s Services) Bound() []application.Service {
 	list = appendBound(list, s.Notes)
 	list = appendBound(list, s.MCP)
 	list = appendBound(list, s.Knowledge)
+	list = appendBound(list, s.Documents)
 	list = appendBound(list, s.Incognito)
 	list = appendBound(list, s.Skills)
 	list = appendBound(list, s.Email)

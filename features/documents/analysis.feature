@@ -94,3 +94,15 @@ Feature: Document analysis router
     Then the send fails with the code "attachment.no_text_layer" and the parameters:
       | name | scanned.pdf |
     And nothing reaches the model
+
+  # E38-9: a PDF no module reads is still kept, for a model that reads PDFs
+  # natively; its chip warns that its text could not be read, as for a scan.
+
+  @E38-9
+  Scenario: a PDF attached with no module for its type is kept, flagged as having no readable text
+    Given Kleia runs in a fresh application folder with a model that reads images
+    And the model does not read images
+    And Kleia reads attached documents through a routing table with no module for pdf documents
+    And the user's disk holds the file "report.pdf" with a PDF of 2 pages
+    When the interface registers the path of "report.pdf"
+    Then the interface receives "report.pdf" as a PDF without selectable text

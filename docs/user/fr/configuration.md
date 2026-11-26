@@ -366,6 +366,9 @@ immédiatement.
   votre dictée ; voir [Transcription](#transcription).
 - **Serveurs MCP** : les serveurs MCP qui donnent plus d'outils à
   l'assistante, leur état et leurs outils ; voir [Serveurs MCP](mcp.md).
+- **Documents** : pour chaque type de document que vous joignez, les modules
+  qui en lisent le texte, dans l’ordre où ils sont essayés ; voir
+  [Documents](documents.md).
 - **Modules et plugins** : une page par module ou plugin, générée à partir de
   ce que le module déclare : une ligne par réglage avec son type (« nombre ·
   jours », « secret · trousseau »…). Les erreurs s'affichent sous le champ

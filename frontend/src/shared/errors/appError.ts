@@ -108,13 +108,17 @@ export function errorMessage(translator: Translator, error: AppError): string {
   return translator.t('errors.unknown', { code: error.code })
 }
 
-/** How a parameter is shown: bytes in binary units, an attachment kind through its locale key. */
-type ParamFormat = 'bytes' | 'attachmentKind'
+/**
+ * How a parameter is shown: bytes in binary units, an attachment kind or a
+ * document type through its locale key.
+ */
+type ParamFormat = 'bytes' | 'attachmentKind' | 'documentType'
 
 /**
  * The parameters of a code that are not shown as they come (E17-4): sizes
  * in bytes ("32 MB", the unit of the settings), attachment kinds through
- * `attachmentKinds.<kind>`, never their raw code.
+ * `attachmentKinds.<kind>`, document types through `documents.types.<type>`,
+ * never their raw code.
  */
 const PARAM_FORMATS: Readonly<Record<string, Readonly<Record<string, ParamFormat>>>> = {
   'attachment.too_large': { size: 'bytes', limit: 'bytes' },
@@ -124,6 +128,7 @@ const PARAM_FORMATS: Readonly<Record<string, Readonly<Record<string, ParamFormat
   'attachment.unsupported_by_model': { kind: 'attachmentKind' },
   'attachment.over_budget': { size: 'bytes', limit: 'bytes' },
   'transcription.model_missing': { size: 'bytes' },
+  'document_analysis.not_configured': { type: 'documentType' },
 }
 
 /**
@@ -165,8 +170,9 @@ function formatParam(translator: Translator, format: ParamFormat, value: string)
     const bytes = Number(value)
     return value.trim() === '' || !Number.isFinite(bytes) ? value : formatBytes(bytes, translator.locale, { binary: true })
   }
-  const key = `attachmentKinds.${value}`
-  // An unknown kind (a newer backend) is shown as it comes.
+  // A document type under the name the Documents section lists it by (E38-9).
+  const key = format === 'documentType' ? `documents.types.${value}` : `attachmentKinds.${value}`
+  // An unknown kind or type (a newer backend) is shown as it comes.
   return translator.exists(key) ? translator.t(key, {}) : value
 }
 

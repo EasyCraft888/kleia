@@ -142,14 +142,15 @@ func run() error {
 	secrets := keyring.New()
 	models := catalog.New(config.Current, secrets)
 	// Every reader of documents asks the router of document analysis
-	// (E38-4): the default table sends PDF and Office documents to the
-	// embedded extractor, the module "embedded". The vision module (E38-6),
-	// Mistral OCR (E38-7) and docling (E38-8) are registered with no route
-	// and no choice until their settings exist (E38-9).
-	documents, err := docrouter.Default(extractor,
+	// (E38-4), built from the routing table of the settings and rebuilt on
+	// every change (E38-9); the default table sends PDF and Office
+	// documents to the embedded extractor, the module "embedded". The
+	// vision module (E38-6), Mistral OCR (E38-7) and docling (E38-8) are
+	// registered remote: they read nothing until the user consented.
+	documents, err := newDocumentAnalysis(config.Current(), extractor,
 		append([]docrouter.Module{visionModule(config.Current, models, store)}, documentModules(config.Current, secrets, store)...)...)
 	if err != nil {
-		return fmt.Errorf("document analysis: %w", err)
+		return err
 	}
 	var attachments *attachment.Keeper // built once the history router exists
 
@@ -363,6 +364,7 @@ func run() error {
 		}
 		semantic.settingsSaved(s)
 		applyTranscription(transcriber, config.Current)
+		documents.settingsSaved(s)
 	}
 	sessions, err := session.New(session.Deps{
 		Store:  convs,
@@ -426,6 +428,8 @@ func run() error {
 		MCP: wails.NewMCPService(config, secrets, mcpServers, wails.WithKleiaClients(kleiaClients)),
 		// The semantic search section: each change saves and starts a pass.
 		Knowledge: semantic.service(config, semantic.watchKeys(secrets), desktop.PickFilesAndFolders),
+		// The Documents section: each change saves and rebuilds the router.
+		Documents: documents.service(config),
 		// The Skills section: direct actions of the user on the skills folder.
 		Skills: wails.NewSkillsService(skillStore),
 		// Incognito lives in memory only; no tool exposes it (ADR 0036).

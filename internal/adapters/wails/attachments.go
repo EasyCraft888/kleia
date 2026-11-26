@@ -127,7 +127,10 @@ func (s *ChatService) registeredInfo(ctx context.Context, p ports.AttachmentPart
 		return info
 	}
 	doc, err := attachment.ReadDocument(ctx, s.extractor, s.limits(), p, data)
-	if coded, ok := errcode.As(err); ok && coded.Code == errcode.AttachmentNoTextLayer {
+	// A scan, or a PDF kept for a model that reads PDFs while no module
+	// reads its type (E38-9): its chip warns that its text is not read.
+	if coded, ok := errcode.As(err); ok && (coded.Code == errcode.AttachmentNoTextLayer ||
+		coded.Code == errcode.DocumentAnalysisNotConfigured && p.Kind == ports.AttachmentPDF) {
 		info.NoText = true
 	}
 	if err != nil {

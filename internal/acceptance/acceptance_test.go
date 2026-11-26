@@ -103,6 +103,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initCLI(sc)
 	initDocumentAnalysis(sc)
 	initDocumentVision(sc)
+	initDocumentsSettings(sc)
 }
 
 func TestFeatures(t *testing.T) {

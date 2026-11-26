@@ -276,7 +276,7 @@
       "sandbox_unavailable": "Cet ordinateur n’a pas de bac à sable pour les scripts. Vous pouvez les autoriser sans dans Réglages › Modules › Bash."
     },
     "document_analysis": {
-      "not_configured": "Aucun module d’analyse de documents ne lit les documents {{type}} : Kleia ne peut pas en lire le texte. Retirez-le, ou choisissez un modèle qui le lit.",
+      "not_configured": "Aucun module d’analyse de documents ne lit ce type de document ({{type}}) : Kleia ne peut pas en lire le texte. Ajoutez-lui un module dans Réglages › Documents, retirez le fichier, ou choisissez un modèle qui le lit.",
       "too_large": "Ce document dépasse les {{limit}} Mio que ce lecteur accepte.",
       "too_large§pages": "Ce document dépasse les {{limit}} pages que ce lecteur accepte.",
       "too_large§tokens": "Ce document est trop long pour ce lecteur : son texte dépasserait {{limit}} jetons."
@@ -503,6 +503,17 @@
     "audio": "audio",
     "video": "vidéo"
   },
+  "documents": {
+    "types": {
+      "pdf": "PDF",
+      "image": "Images",
+      "office": "Office",
+      "other": "Autres"
+    },
+    "modules": {
+      "embedded": "Lecteur intégré"
+    }
+  },
   "tool": {
     "status": {
       "success": "Réussi",
@@ -670,6 +681,7 @@
       "mcp": "Serveurs MCP",
       "knowledge": "Recherche sémantique",
       "transcription": "Transcription",
+      "documents": "Documents",
       "skills": "Skills",
       "incognito": "Incognito"
     },
@@ -962,6 +974,33 @@
             "description": "Heure actuelle et conversions entre fuseaux horaires."
           }
         }
+      }
+    },
+    "documents": {
+      "description": "Pour chaque type de document que vous joignez, les modules qui en lisent le texte, dans l’ordre où Kleia les essaie : quand l’un ne peut pas lire un document, le suivant est sollicité.",
+      "none": "Aucun module ne lit ces documents : Kleia ne peut pas en lire le texte.",
+      "moveUp": "Monter {{module}}",
+      "moveDown": "Descendre {{module}}",
+      "remove": "Retirer {{module}}",
+      "addLabel": "Ajouter un module à {{type}}",
+      "addPlaceholder": "Choisir un module",
+      "add": "Ajouter à {{type}}",
+      "remote": "Quitte cet ordinateur",
+      "waiting": "En attente de votre accord",
+      "giveConsent": "Donner mon accord",
+      "giveConsentLabel": "Donner mon accord à {{module}}",
+      "reset": "Rétablir les valeurs par défaut",
+      "state": {
+        "ready": "Prêt",
+        "not_configured": "Non configuré",
+        "needs_account": "Compte requis"
+      },
+      "consent": {
+        "title": "Les documents quittent cet ordinateur",
+        "description": "Les documents de type « {{type}} » que vous joignez seront envoyés à {{module}}, hors de cet ordinateur, pour qu’il en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
+        "cancel": "Annuler",
+        "give": "Donner mon accord",
+        "confirm": "Ajouter le module"
       }
     },
     "knowledge": {

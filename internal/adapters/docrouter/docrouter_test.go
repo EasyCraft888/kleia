@@ -3,7 +3,9 @@ package docrouter_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
 	"github.com/easycraft/kleia/internal/domain/attachment"
@@ -196,4 +198,62 @@ type extractor func()
 func (x extractor) Extract(context.Context, []byte, string) (ports.ExtractedText, error) {
 	x()
 	return ports.ExtractedText{Pages: []string{"page one"}}, nil
+}
+
+// A remote module reads nothing until the user consented to it: the next
+// module of the type is asked, and a type with only that module is not
+// configured; once consented, it reads.
+func TestFromSettingsRunsARemoteModuleOnlyOnceConsented(t *testing.T) {
+	var remote, local int
+	cloud := module("cloud", ports.ExtractedText{Text: "cloud text"}, nil, &remote)
+	cloud.Remote = true
+	reader := module("reader", ports.ExtractedText{Text: "local text"}, nil, &local)
+	s := ports.DocumentAnalysisSettings{Routes: map[ports.DocumentType][]string{
+		ports.DocumentPDF:   {"cloud", "reader"},
+		ports.DocumentImage: {"cloud"},
+	}}
+	r, _, err := docrouter.FromSettings(s, cloud, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Extract(context.Background(), nil, "application/pdf")
+	if err != nil || got.Module != "reader" || remote != 0 {
+		t.Fatalf("Extract = %+v, %v (remote asked %d), want the local reader, the remote module untouched", got, err, remote)
+	}
+	_, err = r.Extract(context.Background(), nil, "image/png")
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.DocumentAnalysisNotConfigured || remote != 0 {
+		t.Fatalf("Extract failed with %v (remote asked %d), want document_analysis.not_configured", err, remote)
+	}
+	s.ConsentedAt = map[string]time.Time{"cloud": time.Unix(1, 0)}
+	if r, _, err = docrouter.FromSettings(s, cloud, reader); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != "cloud" || remote != 1 {
+		t.Errorf("Extract = %+v, %v (remote asked %d), want the consented remote module", got, err, remote)
+	}
+}
+
+// An id the table names that is no module is dropped from its type, which
+// then follows the usual rule, and reported.
+func TestFromSettingsDropsAnUnknownModule(t *testing.T) {
+	var asked int
+	reader := module("reader", ports.ExtractedText{Text: "text"}, nil, &asked)
+	s := ports.DocumentAnalysisSettings{Routes: map[ports.DocumentType][]string{
+		ports.DocumentPDF:    {"gone", "reader"},
+		ports.DocumentOffice: {"gone"},
+	}}
+	r, dropped, err := docrouter.FromSettings(s, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(dropped, []string{"pdf/gone", "office/gone"}) {
+		t.Errorf("dropped %v", dropped)
+	}
+	if got, err := r.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != "reader" {
+		t.Errorf("Extract = %+v, %v, want the next module", got, err)
+	}
+	_, err = r.Extract(context.Background(), nil, "application/vnd.oasis.opendocument.text")
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.DocumentAnalysisNotConfigured {
+		t.Errorf("Extract failed with %v, want document_analysis.not_configured", err)
+	}
 }
