@@ -125,7 +125,11 @@ the conversation it runs in. To stop searching your conversations, click
 the bin of **Conversations**.
 
 **Incognito conversations are never indexed**, whatever the
-[incognito](incognito.md) switches. A passage of a conversation that held
+[incognito](incognito.md) switches. One exception: Kleia remembers that a
+conversation was incognito only since this version. An incognito
+conversation kept in your history (the **History** switch off) by an earlier
+version is indexed like any other: delete it before you add your
+conversations to a scope. A passage of a conversation that held
 external content (a web page, an email) stays external content: the
 conversation that reads it is marked as such too.
 

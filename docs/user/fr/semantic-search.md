@@ -136,7 +136,12 @@ plus chercher dans vos conversations, cliquez sur la corbeille de
 **Conversations**.
 
 **Les conversations incognito ne sont jamais indexées**, quels que soient
-les interrupteurs de la [navigation privée](incognito.md). Un passage d'une
+les interrupteurs de la [navigation privée](incognito.md). Une exception :
+Kleia ne retient qu'une conversation était incognito que depuis cette
+version. Une conversation incognito gardée dans votre historique
+(interrupteur **Historique** désactivé) par une version précédente est
+indexée comme les autres : supprimez-la avant d'ajouter vos conversations à
+une portée. Un passage d'une
 conversation qui contenait du contenu extérieur (une page web, un e-mail)
 reste du contenu extérieur : la conversation qui le lit est marquée elle
 aussi.

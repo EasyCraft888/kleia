@@ -1583,7 +1583,10 @@ documents and to Kleia's own content (epic E25).
   incognito conversation is never indexed: `ports.Conversation.Incognito`
   is set at creation by `history.History` whenever incognito is on, and
   persisted (sticky, like the tainted state) when the History switch is off;
-  no memory is saved during one. `KnowledgeClause.ExceptRefs` keeps the
+  no memory is saved during one. The migration adding the column cannot know
+  the conversations an earlier version kept: they read as not incognito, a
+  limit the user guide states. A conversation that cannot be loaded is
+  listed as later, never forgotten. `KnowledgeClause.ExceptRefs` keeps the
   current conversation out of its own results: `knowledge.search` fills it
   from `command.InvocationFrom` for the `conversation` clauses, and both
   stores apply it before fusion (SQLite `ref NOT IN`, Qdrant `must_not`). A
