@@ -134,7 +134,7 @@
     "files": {
       "no_folder": "Aucun dossier n’est autorisé. Autorisez des dossiers dans les réglages.",
       "outside_folders": "Ce fichier est en dehors des dossiers que vous avez autorisés.",
-      "protected_zone": "Ce fichier est dans les dossiers de Kleia et ne peut pas être ouvert.",
+      "protected_zone": "Ce fichier ou ce dossier est protégé par Kleia.",
       "not_found": "Ce fichier n’existe plus.",
       "not_text": "Seuls les fichiers texte peuvent être prévisualisés.",
       "document_too_large": "« {{name}} » est trop volumineux pour être lu (limite : {{limit}} Mio par fichier).",
@@ -185,7 +185,7 @@
       "missing_omitted": "Des pièces jointes précédentes de cette conversation ne sont plus enregistrées ({{names}}) : le modèle est prévenu qu’elles ne sont plus disponibles.",
       "open_failed": "« {{name}} » n’a pas pu être ouvert. Vérifiez qu’une application de cet ordinateur ouvre ce type de fichier.",
       "save_failed": "« {{name}} » n’a pas pu être enregistré à cet endroit. Choisissez un autre dossier, ou vérifiez qu’il est accessible en écriture.",
-      "save_protected": "Kleia ne peut pas enregistrer dans ses propres dossiers. Choisissez un autre dossier.",
+      "save_protected": "Kleia ne peut pas enregistrer dans ce dossier protégé. Choisissez un autre dossier.",
       "image_too_large": "« {{name}} » est une image trop grande ({{width}} × {{height}} pixels) : réduisez-la puis joignez-la de nouveau.",
       "image_unreadable": "« {{name}} » ne peut pas être lu comme une image : le fichier est peut-être endommagé.",
       "too_many_images": "Ce message contient {{count}} images, plus que {{model}} n’en accepte en une requête ({{limit}}). Retirez-en pour l’envoyer. Rien n’a été envoyé.",

@@ -1,9 +1,42 @@
 # Fichiers
 
 L'assistante ne travaille sur vos fichiers que dans les dossiers que vous avez
-autorisés dans la [configuration](configuration.md#dossiers-autorises). Les
-dossiers propres à Kleia (réglages, journal, conversations) ne sont jamais
-ouverts, même s'ils se trouvent dans un dossier autorisé.
+autorisés dans la [configuration](configuration.md#dossiers-autorises).
+Certains fichiers et dossiers restent protégés, même dans un dossier autorisé.
+
+## Fichiers et dossiers protégés
+
+Ceux-ci ne sont **jamais ouverts**, ni lus ni modifiés :
+
+- les dossiers propres à Kleia (réglages, journal, conversations) ;
+- votre dossier SSH (`~/.ssh`), qui contient vos clés privées ;
+- vos identifiants git (`~/.git-credentials`, et le fichier `credentials` du
+  dossier de configuration de git, `~/.config/git`).
+
+Ceux-ci sont lus, mais **jamais modifiés** :
+
+- tout dossier `.git` (et le fichier `.git` d'un worktree), où qu'il soit ;
+- votre configuration git (`~/.gitconfig`, `~/.config/git`) ;
+- vos fichiers de démarrage du shell (`~/.zshrc`, `~/.zshenv`,
+  `~/.zprofile`, `~/.zlogin`, `~/.zlogout`, `~/.bashrc`, `~/.bash_profile`,
+  `~/.bash_login`, `~/.bash_logout`, `~/.profile`) et vos profils fish et
+  PowerShell (`~/.config/fish`, `~/.config/powershell`,
+  `Documents/PowerShell`, `Documents/WindowsPowerShell`).
+
+Quand `XDG_CONFIG_HOME` est défini, ses dossiers `git`, `fish` et
+`powershell` sont protégés de la même façon.
+
+Pourquoi : un programme que vous lancez plus tard lit ces fichiers et exécute
+les commandes qu'ils contiennent, sans vous demander. Un hook git s'exécute à
+votre prochain commit, un fichier de démarrage du shell à votre prochain
+terminal. Une modification à cet endroit échapperait à toute validation. Une
+clé privée ou un jeton, une fois lu, arriverait au modèle.
+
+Une demande refusée indique à l'assistante que le chemin est protégé ; rien
+n'est modifié. Pour changer l'un de ces fichiers, modifiez-le vous-même.
+Déplacer ou renommer un dossier qui contient simplement un dépôt git reste
+possible, mais pas un dossier qui contient les dossiers de Kleia ou votre
+configuration (votre dossier personnel, `~/.config`, `~/Documents`).
 
 ## Résultats de recherche
 
@@ -16,8 +49,9 @@ correspondante.
 Cliquez sur un résultat pour ouvrir son aperçu dans le panneau latéral.
 L'aperçu est lu sur votre ordinateur uniquement : rien n'est envoyé au modèle,
 et les mêmes règles de dossiers s'appliquent (un fichier situé hors des
-dossiers autorisés, dans les dossiers de Kleia, ou qui n'est pas un fichier
-texte ne peut pas être prévisualisé ; le panneau en donne la raison).
+dossiers autorisés, dans un
+[dossier protégé](#fichiers-et-dossiers-proteges), ou qui n'est pas un
+fichier texte ne peut pas être prévisualisé ; le panneau en donne la raison).
 
 ## Lire des documents
 

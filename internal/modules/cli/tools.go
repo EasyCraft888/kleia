@@ -243,7 +243,7 @@ func pathRefused(path string, err error) error {
 	case errors.Is(err, fsguard.ErrNoFolder):
 		return refuse("no folder is allowed: the user adds one in the settings", errcode.FilesNoFolder)
 	case errors.Is(err, fsguard.ErrProtected):
-		return refuse(fmt.Sprintf("%s is in a protected zone of the application", path), errcode.FilesProtectedZone, "path", path)
+		return refuse(fmt.Sprintf("%s is in a protected zone", path), errcode.FilesProtectedZone, "path", path)
 	default:
 		return refuse(fmt.Sprintf("%s is outside the allowed folders", path), errcode.FilesOutsideFolders, "path", path)
 	}

@@ -1,9 +1,41 @@
 # Files
 
 The assistant works on your files only inside the folders you allowed in
-the [configuration](configuration.md#allowed-folders). Kleia's own
-folders (settings, journal, conversations) are never opened, even when they
-lie inside an allowed folder.
+the [configuration](configuration.md#allowed-folders). Some files and
+folders stay protected even inside an allowed folder.
+
+## Protected files and folders
+
+These are **never opened**, neither read nor changed:
+
+- Kleia's own folders (settings, journal, conversations);
+- your SSH folder (`~/.ssh`), which holds your private keys;
+- your git credentials (`~/.git-credentials`, and the `credentials` file of
+  the git configuration folder, `~/.config/git`).
+
+These are read, but **never changed**:
+
+- every `.git` folder (and the `.git` file of a worktree), wherever it lies;
+- your git configuration (`~/.gitconfig`, `~/.config/git`);
+- your shell startup files (`~/.zshrc`, `~/.zshenv`, `~/.zprofile`,
+  `~/.zlogin`, `~/.zlogout`, `~/.bashrc`, `~/.bash_profile`,
+  `~/.bash_login`, `~/.bash_logout`, `~/.profile`) and your fish and
+  PowerShell profiles (`~/.config/fish`, `~/.config/powershell`,
+  `Documents/PowerShell`, `Documents/WindowsPowerShell`).
+
+When `XDG_CONFIG_HOME` is set, its `git`, `fish` and `powershell` folders
+are protected the same way.
+
+Why: a program you run later reads these files and runs the commands they
+hold, without asking you. A git hook runs on your next commit, a shell
+startup file on your next terminal. A change there would escape every
+approval. A private key or a token, once read, would reach the model.
+
+A refused request tells the assistant that the path is protected; nothing is
+changed. To change one of these files, edit it yourself. Moving or renaming
+a folder that merely contains a git repository still works, but not a
+folder that holds Kleia's folders or your configuration (your home folder,
+`~/.config`, `~/Documents`).
 
 ## Search results
 
@@ -14,8 +46,9 @@ shows the line number and the matching line.
 
 Click a result to open its preview in the side panel. The preview is read
 on your computer only: nothing is sent to the model, and the same folder
-rules apply (a file outside the allowed folders, in Kleia's folders, or that
-is not a text file cannot be previewed; the panel says why).
+rules apply (a file outside the allowed folders, in a
+[protected folder](#protected-files-and-folders), or that is not a text
+file cannot be previewed; the panel says why).
 
 ## Reading documents
 

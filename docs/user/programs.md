@@ -59,9 +59,11 @@ A script runs in a sandbox: on macOS, the system's `sandbox-exec`; on
 Linux, [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`),
 which you install from your distribution. In the sandbox it can write only
 in your allowed folders and a temporary folder removed afterwards, it sees
-neither Kleia's own folders nor your keychain, and it cannot reach the
-network unless you turn on **Let scripts reach the network** in the
-module's settings.
+neither Kleia's own folders, nor your keychain, nor your SSH folder
+(`~/.ssh`; on macOS, nor your git credentials either), and it cannot reach
+the network unless you turn on **Let scripts reach the network** in the
+module's settings. A script therefore cannot use git over SSH: your keys
+stay out of its reach.
 
 Windows has no such sandbox: scripts are refused there, unless you turn on
 **Run scripts without a sandbox**. A script then runs with all your rights,

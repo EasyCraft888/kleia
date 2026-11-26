@@ -278,14 +278,40 @@ binary refused, and the preview stays text-only), `files.create`,
 `files.move` and `files.delete`. Every path goes through
 `internal/fsguard`, built on each call from the allowed folders of the
 current settings plus the protected zones of `appdirs.Dirs.Protected()`: a
-change in the settings applies at once. The search never descends into a
-protected zone and never follows a symbolic link to a folder.
+change in the settings applies at once. The search checks every folder and
+file it visits, so it never descends into a protected zone, and never
+follows a symbolic link to a folder.
+
+`fsguard` also owns the user's configuration zones, hard-coded and computed
+by `fsguard.New` from the home folder (and `$XDG_CONFIG_HOME` when set;
+`New` fails when the home folder is unknown or relative), resolved like any
+path so that a symlinked dotfile protects its target
+([ADR 0070](../adr/0070-user-configuration-zones.md)). The secret zones
+(`~/.ssh`, `~/.git-credentials`, the git `credentials` file of `~/.config`
+and of `$XDG_CONFIG_HOME`) are neither read nor written. The write-only
+zones (`~/.gitconfig`, the `git` folder of the configuration, the zsh, bash
+and `.profile` startup files, the fish and PowerShell profiles) are read,
+never written. A write is also refused when a `.git` component appears
+in the path as given, in any link passed through or its target, or in the
+final path (case-folded like the rest; on Windows after the trailing dots
+and spaces it ignores, which are also dropped before any zone comparison,
+and a `:` stream component is refused): the name rule checks the path only, never a folder's
+contents, so a folder that contains a repository can be moved. `fsguard`
+resolves a path itself, component by component (`Lstat`, `Readlink`, a
+relative target taken from the link's folder, at most 40 links, beyond
+which the resolution fails), so it sees every link on the way, and a
+dangling link resolves to its target; on Windows a reparse point it cannot
+read falls back to `EvalSymlinks` for that prefix. Every caller
+of `fsguard.New` (files, command-line tools, bash, knowledge indexer)
+inherits these zones.
 
 The write tools check every path with `fsguard.Write`, which also refuses a
-folder that contains a protected zone; a move checks both ends. A file is
+folder that contains one of Kleia's folders or a zone of the home folder; a
+move checks both ends. A file is
 written to a temporary file of the same folder, synced, then renamed, so it
 is never half-written. A move or a deletion applies to the entry the path
-names (a link itself, not its target) and never to an allowed folder itself.
+names (a link itself, not its target) and never to an allowed folder itself;
+`files.create` never writes through a dangling link.
 `files.delete` removes files and empty folders only, after checking every
 path (all or nothing), and declares the `files` view of the validation
 dialog. The module's default levels (`files.Defaults()`: deletion "to
@@ -518,8 +544,8 @@ others are kept. `accepted` are the ids the composer already holds
 kept before, so `attachment.too_many` and `attachment.message_too_large`
 refuse the files past a limit at attach time, in pick order.
 The user chose the paths, so the allowed folders of the files module do not
-apply, but Kleia's protected zones do (`fsguard.OutsideProtected`,
-`files.protected_zone`). The count and the sizes are checked from `Stat`
+apply, but Kleia's protected zones and the user's secret zones do
+(`fsguard.OutsideProtected` with `fsguard.Read`, `files.protected_zone`). The count and the sizes are checked from `Stat`
 before the file is read; it is then opened once, checked on its handle (a
 regular file within the per-file limit) and read through a reader bounded by
 that limit. A folder is `attachment.is_directory`; a file
@@ -1293,8 +1319,11 @@ quit (`OnShutdown`), and `AttachmentCopies.Sweep` removes at startup the
 `Desktop.SaveDialog()`) with the safe name proposed, then writes the bytes
 atomically where the user chose, with the mode of the file it replaces or
 0644; a cancelled dialog does nothing. The user chose the place, so the
-allowed folders of the files module do not apply, but Kleia's protected
-zones do (`attachment.save_protected`, `name`); a failed write is
+allowed folders of the files module do not apply, but the protected zones
+do: `fsguard.OutsideProtected` with `fsguard.Write` refuses Kleia's folders,
+a path with a `.git` component and the user's configuration and secret zones
+([ADR 0070](../adr/0070-user-configuration-zones.md);
+`attachment.save_protected`, `name`); a failed write is
 `attachment.save_failed` (`name`).
 
 ### What the model reads natively
@@ -2320,8 +2349,12 @@ and the network (`on`, `off`). `Run` runs `bash --noprofile --norc -c`
 through `ports.Sandbox` (`internal/adapters/sandbox`: `sandbox-exec` with a
 profile per call on macOS, bubblewrap on Linux, none on Windows) with a
 `ports.SandboxPolicy`: the allowed folders and a private temporary folder
-(`TMPDIR`) writable, the protected zones hidden, the network as the
-module's `network` setting says. Without a sandbox it fails with
+(`TMPDIR`) writable, Kleia's protected zones and the user's secret zones
+(`fsguard.SecretZones()`: `~/.ssh` and the git credentials,
+[ADR 0070](../adr/0070-user-configuration-zones.md)) hidden, the network as
+the module's `network` setting says. bubblewrap hides folders only, so on
+Linux the credential files stay readable to a script; the write-only zones
+are not made read-only in the sandbox. Without a sandbox it fails with
 `bash.sandbox_unavailable` unless the module's `unsandboxed` setting is on.
 Its `Output.Journal` (script, exit code, output size) is kept in
 `JournalEntry.Facts`.

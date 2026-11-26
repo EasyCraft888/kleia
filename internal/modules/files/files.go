@@ -115,7 +115,7 @@ func refusal(path string, err error) error {
 	case errors.Is(err, fsguard.ErrNoFolder):
 		reason = "no folder is allowed; the user can allow folders in the settings"
 	case errors.Is(err, fsguard.ErrProtected):
-		reason = "the path is in a protected zone of the application"
+		reason = "the path is in a protected zone"
 	case errors.Is(err, fsguard.ErrOutside):
 		reason = "the path is outside the allowed folders"
 	default:

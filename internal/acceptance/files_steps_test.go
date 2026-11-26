@@ -318,6 +318,7 @@ func initFiles(sc *godog.ScenarioContext) {
 	initFilesView(sc, func() *filesWorld { return w })
 	initFileDocuments(sc, func() *filesWorld { return w })
 	initConversationFiles(sc, func() *filesWorld { return w })
+	initProtectedZones(sc, func() *filesWorld { return w })
 	step(sc, `^the conversation (stays untainted|becomes tainted)$`, func(state string) error {
 		if w.conv.Contaminated != (state == "becomes tainted") {
 			return fmt.Errorf("contaminated: %v", w.conv.Contaminated)

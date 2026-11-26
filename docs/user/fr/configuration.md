@@ -130,8 +130,11 @@ les propres dossiers de Kleia (configuration, données, plugins, journal), est
 refusé, y compris via `..`, `~` ou un raccourci (lien symbolique) pointant
 ailleurs ; l'assistante est informée de la raison. Elle ne peut ni modifier,
 ni déplacer, ni supprimer un dossier qui contient les propres dossiers de
-Kleia, ni un dossier autorisé lui-même. Sans dossier autorisé, elle ne peut
-lire ni modifier aucun fichier.
+Kleia, ni un dossier autorisé lui-même. Vos clés SSH, vos identifiants git,
+les dossiers `.git`, votre configuration git et vos fichiers de démarrage du
+shell sont protégés eux aussi, même dans un dossier autorisé (voir
+[Fichiers](files.md#fichiers-et-dossiers-proteges)). Sans dossier autorisé,
+elle ne peut lire ni modifier aucun fichier.
 
 L'assistante ne remplace jamais un fichier existant sauf si elle demande
 explicitement à l'écraser, et un déplacement ne remplace jamais rien. Un

@@ -61,9 +61,11 @@ Un script s’exécute dans un bac à sable : sur macOS, `sandbox-exec` du
 système ; sur Linux, [bubblewrap](https://github.com/containers/bubblewrap)
 (`bwrap`), que vous installez depuis votre distribution. Dans le bac à sable,
 il ne peut écrire que dans vos dossiers autorisés et un dossier temporaire
-supprimé ensuite, il ne voit ni les dossiers de Kleia ni votre trousseau, et
-il n’accède pas au réseau sauf si vous activez **Laisser les scripts accéder
-au réseau** dans les réglages du module.
+supprimé ensuite, il ne voit ni les dossiers de Kleia, ni votre trousseau, ni
+votre dossier SSH (`~/.ssh` ; sur macOS, ni vos identifiants git non plus),
+et il n’accède pas au réseau sauf si vous activez **Laisser les scripts
+accéder au réseau** dans les réglages du module. Un script ne peut donc pas
+utiliser git par SSH : vos clés restent hors de sa portée.
 
 Windows n’a pas de tel bac à sable : les scripts y sont refusés, sauf si
 vous activez **Lancer les scripts sans bac à sable**. Un script s’exécute

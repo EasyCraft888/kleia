@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 
@@ -156,6 +157,10 @@ func (t *Tool) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	}
 	defer func() { _ = os.RemoveAll(temp) }()
 	settings := t.deps.Settings()
+	secret, err := fsguard.SecretZones()
+	if err != nil {
+		return command.Output{}, fmt.Errorf("bash: the protected zones cannot be read: %w", err)
+	}
 	req := ports.ProcessRequest{
 		Path: shell, Args: []string{"--noprofile", "--norc", "-c", in.Script}, Dir: dir,
 		Env:       append(cli.Environment(env, t.deps.Environ), "TMPDIR="+temp),
@@ -163,7 +168,7 @@ func (t *Tool) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	}
 	if t.deps.Sandbox.Available() {
 		req, err = t.deps.Sandbox.Wrap(req, ports.SandboxPolicy{
-			Writable: settings.AllowedFolders, Hidden: t.deps.Protected, Temp: temp, Network: cfg.Network,
+			Writable: settings.AllowedFolders, Hidden: slices.Concat(t.deps.Protected, secret), Temp: temp, Network: cfg.Network,
 		})
 		if err != nil {
 			return command.Output{}, unavailable(err)
