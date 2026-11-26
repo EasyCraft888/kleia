@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/easycraft/kleia"
@@ -203,6 +204,13 @@ func run() error {
 		Memory:    inMemory,
 		Mode:      incog,
 		OnCurrent: func(id ports.ConversationID) { desktop.EmitData(wails.CurrentConversationEvent, string(id)) },
+		// A new conversation gets a copy of the rules the user wrote
+		// (ADR 0069), saved with it: kleia.db, or memory when incognito.
+		Defaults: func() ports.ConversationSettings {
+			return ports.ConversationSettings{Permissions: slices.Clone(config.Current().Permissions)}
+		},
+		PersistedSettings: store,
+		MemorySettings:    inMemory,
 	})
 	if err != nil {
 		return fmt.Errorf("history: %w", err)

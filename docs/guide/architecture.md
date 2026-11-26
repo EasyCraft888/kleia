@@ -1907,6 +1907,21 @@ refused with `ErrConversationNotFound`), opens a new conversation in the new
 mode and emits the `conversation:current` event with its id. A normal
 conversation stays persisted as it was; nothing is persisted retroactively.
 
+The settings of a conversation ([ADR 0069](../adr/0069-conversation-settings-and-policy-resolution.md),
+E26-2) follow the same owner. `ports.ConversationSettingsStore` holds a copy
+of the permission rules the user wrote and the conversation's own
+instructions (the provider and the model stay columns of `conversations`).
+SQLite keeps them in `conversation_settings`, one row per conversation,
+deleted with it; `memstore` keeps those of an incognito conversation in its
+entry, gone when the conversation is discarded. `History.open` saves the copy
+from `Deps.Defaults` (in `cmd/assistant`, a clone of
+`config.Current().Permissions`, without the built-in defaults nor the
+contamination settings) into the owner's store, also when an empty current
+conversation is reused; a conversation without its copy is undone.
+`History.Settings()` routes by owner: a discarded conversation is
+`ErrConversationNotFound`, and one without settings (created before E26)
+reads the user's current defaults with `found` false.
+
 The interface (E15-6) is `frontend/src/features/incognito`: `useIncognito()`
 reads `State()` and follows `incognito:changed` (through `api/incognito.ts`,
 the only place that subscribes), so the indicator shows the frozen switches,

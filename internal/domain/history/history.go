@@ -34,6 +34,14 @@ type Deps struct {
 	// OnCurrent is told the new current conversation after each rotation
 	// (optional).
 	OnCurrent func(ports.ConversationID)
+	// Defaults are the user's current settings (ADR 0069): a new
+	// conversation gets a copy of them, and one without settings follows
+	// them. Optional: nil, no copy is saved.
+	Defaults func() ports.ConversationSettings
+	// PersistedSettings and MemorySettings keep the settings of the normal
+	// and of the incognito conversations; required with Defaults.
+	PersistedSettings ports.ConversationSettingsStore
+	MemorySettings    ports.ConversationSettingsStore
 }
 
 // History routes conversations; it is a ports.ConversationStore and a
@@ -60,6 +68,9 @@ var (
 func New(d Deps) (*History, error) {
 	if d.Persisted == nil || d.Memory == nil || d.Mode == nil {
 		return nil, errors.New("history: persisted store, memory store and mode are required")
+	}
+	if d.Defaults != nil && (d.PersistedSettings == nil || d.MemorySettings == nil) {
+		return nil, errors.New("history: settings defaults need both settings stores")
 	}
 	if d.NewID == nil {
 		d.NewID = newID
@@ -103,6 +114,11 @@ func (h *History) Open(ctx context.Context) (ports.ConversationID, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.emptyCurrent(ctx) {
+		// A new conversation starts from the user's current defaults, even
+		// when the empty one is reused.
+		if err := h.copyDefaults(ctx, h.current, h.incognito[h.current]); err != nil {
+			return "", err
+		}
 		return h.current, nil
 	}
 	return h.open(ctx)
@@ -142,6 +158,12 @@ func (h *History) open(ctx context.Context) (ports.ConversationID, error) {
 	if err := store.Save(ctx, c); err != nil {
 		delete(h.incognito, c.ID)
 		return "", fmt.Errorf("history: %w", err)
+	}
+	if err := h.copyDefaults(ctx, c.ID, inc); err != nil {
+		// Without its copy it would silently follow the defaults: undo it.
+		_, _ = store.Delete(ctx, c.ID)
+		delete(h.incognito, c.ID)
+		return "", err
 	}
 	h.current = c.ID
 	return c.ID, nil

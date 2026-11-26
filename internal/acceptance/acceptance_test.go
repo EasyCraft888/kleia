@@ -82,6 +82,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initMCP(sc)
 	initNotes(sc)
 	initScratchpad(sc)
+	initConversationSettings(sc)
 	initHelp(sc)
 	initAttachments(sc)
 	initCapabilities(sc)
