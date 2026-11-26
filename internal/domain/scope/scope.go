@@ -39,7 +39,7 @@ func Default(paths []string) ports.KnowledgeScope {
 var dimensions = map[string]struct{ include, exclude []string }{
 	ports.KnowledgeFile:         {exclude: []string{ports.RulePath}},
 	ports.KnowledgeNote:         {include: []string{ports.RuleFolder}, exclude: []string{ports.RuleFolder}},
-	ports.KnowledgeEmail:        {include: []string{ports.RuleFolder, ports.RuleSince}, exclude: []string{ports.RuleFolder, ports.RuleSender}},
+	ports.KnowledgeEmail:        {include: []string{ports.RuleFolder, ports.RuleSince, ports.RuleSender}, exclude: []string{ports.RuleFolder, ports.RuleSender}},
 	ports.KnowledgeContact:      {},
 	ports.KnowledgeEvent:        {include: []string{ports.RuleFolder, ports.RuleSince}, exclude: []string{ports.RuleFolder}},
 	ports.KnowledgeConversation: {include: []string{ports.RuleSince}},
@@ -65,7 +65,9 @@ var referenced = []string{ports.KnowledgeFile, ports.KnowledgeEmail, ports.Knowl
 // Validate checks the scopes of k and returns the first problem as an
 // error code (knowledge.*), nil when they are valid: unique non-empty ids,
 // non-empty names, a default scope among them, known kinds, references
-// and rules each kind accepts.
+// and rules each kind accepts, with values of the right syntax (a path
+// inside its source, a YYYY-MM-DD date, an address or an @domain). It
+// never checks that an email account exists: see ValidateAccounts.
 func Validate(k ports.KnowledgeSettings) error {
 	ids := map[string]bool{}
 	for _, s := range k.Scopes {
@@ -123,6 +125,8 @@ func validRule(src ports.KnowledgeScopeSource, r ports.KnowledgeRule, exclude bo
 	case ports.RuleSince:
 		_, err := time.Parse(time.DateOnly, r.Value)
 		ok = err == nil
+	case ports.RuleSender:
+		ok = validSender(r.Value)
 	}
 	if !ok {
 		return coded(errcode.KnowledgeInvalidRuleValue, "dimension", r.Dimension, "value", r.Value)

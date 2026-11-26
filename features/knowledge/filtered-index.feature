@@ -3,7 +3,8 @@
 Feature: Typed sources and filtered search in the knowledge index
   The index holds sources of every kind of ADR 0064 — file, note, email,
   contact, event, conversation, memory — and each chunk keeps what its
-  source tells of it: an account, a folder, a sender, a date. A search can
+  source tells of it: an account, its folders (several for a mail under
+  several labels, ADR 0068), a sender and its domain, a date. A search can
   take a filter (kinds, references, metadata predicates, a date range),
   applied to both the vector and the keyword lists before they are fused:
   a filtered search never returns a chunk outside the filter, whatever its
@@ -96,3 +97,28 @@ Feature: Typed sources and filtered search in the knowledge index
       | kind  | source |
       | email | msg-1  |
       | note  | n-1    |
+
+  @E24-3
+  Scenario: a mail in several folders is kept by any of them, and dropped by any excluded one
+    Given the email "msg-3" is indexed with the account "work", the folders "INBOX, Projects", the sender "ana@corp.example" and the date "2026-04-01":
+      | Budget of the projects for the finance team |
+    When the index is searched for "budget", 8 results at most, in the emails in the folder "Projects"
+    Then the results come from:
+      | kind  | source |
+      | email | msg-3  |
+    When the index is searched for "budget", 8 results at most, in the emails not in the folder "Projects"
+    Then the results come from:
+      | kind  | source |
+      | email | msg-1  |
+      | email | msg-2  |
+
+  @E24-3
+  Scenario: a sender domain keeps the mails from that domain, or drops them
+    When the index is searched for "budget", 8 results at most, in the emails from the domain "corp.example"
+    Then the results come from:
+      | kind  | source |
+      | email | msg-1  |
+    When the index is searched for "budget", 8 results at most, in the emails not from the domain "corp.example"
+    Then the results come from:
+      | kind  | source |
+      | email | msg-2  |

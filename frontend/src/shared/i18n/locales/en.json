@@ -227,7 +227,8 @@
       "document_too_large": "This document, or the text it holds, is over the limit of {{limit}} MiB for indexed documents: it is not indexed.",
       "document_encrypted": "This document is protected by a password or DRM: it is not indexed.",
       "document_unreadable": "This document can’t be read: it is damaged, or of a format its reader doesn’t take.",
-      "document_no_text": "No text was found in this document (a scan?): there is nothing to index."
+      "document_no_text": "No text was found in this document (a scan?): there is nothing to index.",
+      "unknown_account": "The email account “{{account}}” is not configured: an email source needs an account of the settings."
     },
     "skills": {
       "not_found": "The skill “{{name}}” no longer exists.",
@@ -254,7 +255,8 @@
       "send_not_granted": "“{{account}}” was not allowed to send emails. Sign it in again from its settings and allow sending.",
       "automation_denied": "Kleia was not allowed to control the mail app of “{{account}}”. On a Mac, allow it again in System Settings › Privacy & Security › Automation: turn on Mail under Kleia. With classic Outlook, choose Allow in Outlook’s warning when Kleia tries again.",
       "app_unavailable": "The mail app of “{{account}}” is not available on this computer.",
-      "app_account_missing": "The mail app no longer holds the account behind “{{account}}”. Connect it again from its settings."
+      "app_account_missing": "The mail app no longer holds the account behind “{{account}}”. Connect it again from its settings.",
+      "indexing_unsupported": "The mail of “{{account}}” cannot be searched yet: only IMAP accounts are indexed for now."
     },
     "transcription": {
       "unavailable": "The transcription isn’t available right now.",

@@ -1,6 +1,7 @@
 // Package knowledge is the semantic search module (E16): a background
-// indexer of the files and folders the user chose, and the knowledge.search
-// tool over the index.
+// indexer of the files and folders the user chose and of the sources other
+// modules feed it (the mail, ADR 0068), and the knowledge.search tool over
+// the index.
 //
 // Every path goes through fsguard: the guard's allowed roots are the user's
 // sources, its protected zones those of the application, so a source that
@@ -80,13 +81,37 @@ type Progress struct {
 	Done  int `json:"done"`
 	// Current is the file being embedded.
 	Current string `json:"current,omitempty"`
-	// Error is the code of the failure that stopped the last pass.
+	// Accounts are the counts of the sources the feeds list, by kind and
+	// account (the mail of an email account): Total is what the sources
+	// keep, Done how many are up to date in the index.
+	Accounts []AccountProgress `json:"accounts,omitempty"`
+	// Failures are the accounts a feed could not list or read in the
+	// pass: their indexed items are held, and the pass goes on.
+	Failures []Failure `json:"failures,omitempty"`
+	// Error is the code of the failure that stopped the last pass: the
+	// embedder's or the store's, never an account's.
 	Error errcode.Code `json:"error,omitempty"`
 	// Failed are the files of the sources the pass could not index (a
 	// document unreadable, encrypted, over a limit…), at most MaxFailed;
 	// FailedCount counts them all.
 	Failed      []NotIndexed `json:"failed,omitempty"`
 	FailedCount int          `json:"failedCount,omitempty"`
+}
+
+// AccountProgress is the progress of one account of a feed.
+type AccountProgress struct {
+	Kind    string `json:"kind"`
+	Account string `json:"account"`
+	Total   int    `json:"total"`
+	Done    int    `json:"done"`
+}
+
+// Failure is an account a feed could not list or read: its code names the
+// account (email.auth_failed {account}…).
+type Failure struct {
+	Kind    string       `json:"kind"`
+	Account string       `json:"account"`
+	Code    errcode.Code `json:"code"`
 }
 
 // Deps are what the indexer needs; the composition root provides them.
@@ -98,6 +123,12 @@ type Deps struct {
 	// Sources returns the file sources of every scope the user made
 	// (ADR 0064): a file kept by one of them is indexed, once.
 	Sources func() []scope.FileSource
+	// Scopes returns the scopes the user made: the sources of the feeds'
+	// kinds. nil is no scope.
+	Scopes func() []ports.KnowledgeScope
+	// Feeds offer the kinds other than files (ADR 0068), indexed after
+	// the files, in order.
+	Feeds []ports.KnowledgeFeed
 	// Protected are the protected zones of the application.
 	Protected []string
 	// Code maps an embedding failure to its error code.
@@ -123,7 +154,8 @@ type Deps struct {
 // the files whose content changed since they were indexed (a SHA-256 of the
 // content), each one stored as soon as it is embedded: a pass stopped by a
 // restart resumes with the files left. Files no longer in the sources,
-// deleted or in a source the user removed, are forgotten first.
+// deleted or in a source the user removed, are forgotten first. Then each
+// feed is indexed the same way (feed.go).
 type Indexer struct {
 	deps    Deps
 	trigger chan struct{}
@@ -166,7 +198,8 @@ func (ix *Indexer) Progress() Progress {
 }
 
 func (ix *Indexer) set(p Progress) {
-	p.Failed = slices.Clone(p.Failed) // the pass goes on appending to its own
+	// A copy: the pass goes on counting in its own.
+	p.Failed, p.Accounts, p.Failures = slices.Clone(p.Failed), slices.Clone(p.Accounts), slices.Clone(p.Failures)
 	ix.mu.Lock()
 	ix.progress = p
 	ix.mu.Unlock()
@@ -291,8 +324,7 @@ func (ix *Indexer) Run(ctx context.Context) error {
 	}
 	for _, f := range files {
 		if err := ctx.Err(); err != nil {
-			ix.set(Progress{State: Idle, Files: p.Files, Done: p.Done, Failed: p.Failed, FailedCount: p.FailedCount})
-			return fmt.Errorf("knowledge: %w", err)
+			return ix.stopped(p, err)
 		}
 		if _, ok := mediaTypeOf(f.ref); ok {
 			if err := ix.document(ctx, docs, f, fingerprints[f.ref], &p); err != nil {
@@ -323,24 +355,51 @@ func (ix *Indexer) Run(ctx context.Context) error {
 		}
 		p.Current = f.ref
 		ix.set(p)
-		chunks, err := ix.embed(ctx, emb, Chunk(text))
-		if err == nil {
-			// The settings may have changed during the embedding: what the
-			// old ones produced is not stored.
-			err = ctx.Err()
-		}
-		if err != nil {
-			return ix.fail(ctx, p, err)
-		}
 		src := ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: ports.KnowledgeFile, Ref: f.ref}, Fingerprint: fp}
-		if err := ix.deps.Index.Upsert(ctx, src, chunks); err != nil {
-			return ix.fail(ctx, p, fmt.Errorf("knowledge: store %s: %w", f.ref, err))
+		if err := ix.embedAndStore(ctx, emb, src, text, ports.KnowledgeMeta{}); err != nil {
+			return ix.fail(ctx, p, err)
 		}
 		p.Done++
 		p.Current = ""
 		ix.set(p)
 	}
-	ix.set(Progress{State: Idle, Files: p.Files, Done: p.Done, Failed: p.Failed, FailedCount: p.FailedCount})
+	// Then the feeds of other modules: the mail (ADR 0068).
+	for _, f := range ix.deps.Feeds {
+		if err := ix.feed(ctx, emb, f, indexed, &p); err != nil {
+			return err
+		}
+	}
+	p.State, p.Current = Idle, ""
+	ix.set(p)
+	return nil
+}
+
+// stopped ends a pass cancelled between two sources: idle, with the counts
+// so far.
+func (ix *Indexer) stopped(p Progress, err error) error {
+	p.State, p.Current = Idle, ""
+	ix.set(p)
+	return fmt.Errorf("knowledge: %w", err)
+}
+
+// embedAndStore chunks and embeds the text of a source, then replaces the
+// source in the index, its chunks carrying meta.
+func (ix *Indexer) embedAndStore(ctx context.Context, emb ports.Embedder, src ports.KnowledgeSource, text string, meta ports.KnowledgeMeta) error {
+	chunks, err := ix.embed(ctx, emb, Chunk(text))
+	if err == nil {
+		// The settings may have changed during the embedding: what the
+		// old ones produced is not stored.
+		err = ctx.Err()
+	}
+	if err != nil {
+		return fmt.Errorf("knowledge: index %s: %w", src.Ref, err)
+	}
+	for i := range chunks {
+		chunks[i].Meta = meta
+	}
+	if err := ix.deps.Index.Upsert(ctx, src, chunks); err != nil {
+		return fmt.Errorf("knowledge: store %s: %w", src.Ref, err)
+	}
 	return nil
 }
 

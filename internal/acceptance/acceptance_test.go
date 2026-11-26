@@ -98,6 +98,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initNotesSource(sc)
 	initConversationsSource(sc)
 	initMemorySource(sc)
+	initEmailIndex(sc)
 	initRemoteTranscription(sc)
 	initTranscriptionChoice(sc)
 	initToolkitTranscription(sc)

@@ -84,6 +84,9 @@ type fakeServer struct {
 	loginErr atomic.Pointer[imap.Error]
 	// refuseAppend, when set, answers NO to every APPEND.
 	refuseAppend atomic.Bool
+	// refuseExamine, when set, answers NO, without a code, to every
+	// EXAMINE.
+	refuseExamine atomic.Bool
 	// wire is every byte the server read and wrote (imapserver DebugWriter).
 	wire lockedBuffer
 }
@@ -216,6 +219,8 @@ func (s *recordingSession) Login(username, password string) error {
 func (s *recordingSession) Select(mailbox string, options *imap.SelectOptions) (*imap.SelectData, error) {
 	if options == nil || !options.ReadOnly {
 		s.fs.record("SELECT")
+	} else if s.fs.refuseExamine.Load() {
+		return nil, &imap.Error{Type: imap.StatusResponseTypeNo, Text: "try again later"}
 	}
 	return s.SessionIMAP4rev2.Select(mailbox, options)
 }

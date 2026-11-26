@@ -240,6 +240,56 @@ func initSettingsScopes(sc *godog.ScenarioContext) {
 		_, w.problems = yamlconfig.Parse([]byte("version: 1\nknowledge: " + yaml + "\n"))
 		return nil
 	})
+	step(sc, `^the configuration file holds, in the scope "([^"]+)", the mail of the account "([^"]+)", which the settings no longer declare$`, func(name, account string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		// Written before the account was removed: the file is still read,
+		// the source is skipped by the pass (E24-3, ADR 0068).
+		s := w.store.Current()
+		if _, declared := s.Modules["email"].Accounts[account]; declared {
+			return fmt.Errorf("the settings declare the account %q", account)
+		}
+		s.Knowledge.Scopes = slices.Clone(s.Knowledge.Scopes)
+		i := slices.IndexFunc(s.Knowledge.Scopes, func(sc ports.KnowledgeScope) bool { return sc.Name == name })
+		if i < 0 {
+			return fmt.Errorf("no scope %q", name)
+		}
+		s.Knowledge.Scopes[i].Sources = append(slices.Clone(s.Knowledge.Scopes[i].Sources),
+			ports.KnowledgeScopeSource{Kind: ports.KnowledgeEmail, Ref: account})
+		if err := w.store.Save(s); err != nil {
+			return fmt.Errorf("the file with an email source of a removed account: %w", err)
+		}
+		return nil
+	})
+	step(sc, `^the scope "([^"]+)" still holds the mail of the account "([^"]+)"$`, func(ctx context.Context, name, account string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		k, err := reload(ctx, w)
+		if err != nil {
+			return err
+		}
+		held, ok := scope.Find(k, id(w, name))
+		if !ok || !slices.ContainsFunc(held.Sources, func(s ports.KnowledgeScopeSource) bool {
+			return s.Kind == ports.KnowledgeEmail && s.Ref == account
+		}) {
+			return fmt.Errorf("the scope %q holds %+v", name, held.Sources)
+		}
+		return nil
+	})
+	step(sc, `^the configuration is read without a problem$`, func() error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if len(w.problems) != 0 {
+			return fmt.Errorf("the file is refused: %v", w.problems)
+		}
+		return nil
+	})
 	step(sc, `^the configuration is refused with the code "([^"]+)"$`, func(code string) error {
 		w, err := world()
 		if err != nil {

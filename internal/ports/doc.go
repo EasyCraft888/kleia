@@ -8,6 +8,8 @@
 //   - storage: ConversationStore, MemoryStore, NoteStore, ScratchpadStore,
 //     SkillStore, AttachmentStore, KnowledgeIndex, ToolRunHistory,
 //     UsageLedger;
+//   - semantic search: KnowledgeFeed, how a module offers the knowledge
+//     indexer a kind of source other than files (ADR 0068);
 //   - documents: TextExtractor, ImageConverter;
 //   - web: WebSearch, WebFetch;
 //   - processes and sandboxes: ProcessRunner, BinaryLocator, Sandbox,

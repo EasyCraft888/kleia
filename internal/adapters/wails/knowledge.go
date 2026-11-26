@@ -6,8 +6,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +18,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -289,6 +292,21 @@ func (s *KnowledgeService) AddScopeKind(id, kind string) error {
 	})
 }
 
+// AddEmailSource adds an email source to the scope id (ADR 0068): the mail
+// of an account the settings declare (knowledge.unknown_account
+// otherwise), with its rules. The same source twice is added once.
+func (s *KnowledgeService) AddEmailSource(id string, src ports.KnowledgeScopeSource) error {
+	if src.Kind != ports.KnowledgeEmail {
+		return fail(errcode.New(errcode.KnowledgeInvalidSourceRef, "kind", src.Kind, "ref", src.Ref))
+	}
+	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
+		if !slices.ContainsFunc(sc.Sources, func(o ports.KnowledgeScopeSource) bool { return reflect.DeepEqual(o, src) }) {
+			sc.Sources = append(sc.Sources, src)
+		}
+		return nil
+	})
+}
+
 // RemoveScopeKind removes a kind with no reference from the scope id; the
 // next pass forgets its items unless another scope includes the kind.
 func (s *KnowledgeService) RemoveScopeKind(id, kind string) error {
@@ -359,6 +377,9 @@ func (s *KnowledgeService) editScope(id string, edit func(*ports.KnowledgeScope)
 	if i < 0 {
 		return fail(errcode.New(errcode.KnowledgeScopeNotFound, "id", id))
 	}
+	// A copy: the settings saved are compared with the edited ones.
+	settings.Knowledge.Scopes = slices.Clone(settings.Knowledge.Scopes)
+	settings.Knowledge.Scopes[i].Sources = slices.Clone(settings.Knowledge.Scopes[i].Sources)
 	if err := edit(&settings.Knowledge.Scopes[i]); err != nil {
 		return fail(err)
 	}
@@ -489,8 +510,15 @@ func choiceID(c ports.CapabilityChoice) string {
 	return c.Provider
 }
 
+// save checks and saves the settings, then starts a pass. The email
+// sources the save adds or changes must name an account of the settings;
+// those it leaves as they are may name a removed one (ADR 0068).
 func (s *KnowledgeService) save(settings ports.Settings) error {
 	if err := scope.Validate(settings.Knowledge); err != nil {
+		return fail(err)
+	}
+	accounts := slices.Collect(maps.Keys(settings.Modules[email.ID].Accounts))
+	if err := scope.ValidateAccounts(s.deps.Store.Current().Knowledge, settings.Knowledge, accounts); err != nil {
 		return fail(err)
 	}
 	if err := s.deps.Store.Save(settings); err != nil {

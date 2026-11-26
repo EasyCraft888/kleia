@@ -10,7 +10,7 @@ import (
 func TestKnowledgeFilterMatches(t *testing.T) {
 	march := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	email := ports.KnowledgeRef{Kind: ports.KnowledgeEmail, Ref: "msg-1"}
-	meta := ports.KnowledgeMeta{Account: "work", Folder: "INBOX", Sender: "boss@corp.example", Date: march}
+	meta := ports.KnowledgeMeta{Account: "work", Folders: []string{"INBOX", "Work"}, Sender: "boss@corp.example", SenderDomain: "corp.example", Date: march}
 	cases := []struct {
 		name   string
 		filter ports.KnowledgeFilter
@@ -30,6 +30,18 @@ func TestKnowledgeFilterMatches(t *testing.T) {
 		{name: "folder not", filter: ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{Kind: "email", Meta: []ports.KnowledgeMatch{
 			{Field: ports.KnowledgeFieldFolder, Values: []string{"INBOX"}, Not: true},
 		}}}}, ref: email, meta: meta},
+		{name: "one folder of several", filter: ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{Kind: "email", Meta: []ports.KnowledgeMatch{
+			{Field: ports.KnowledgeFieldFolder, Values: []string{"Work"}},
+		}}}}, ref: email, meta: meta, want: true},
+		{name: "one folder of several excluded", filter: ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{Kind: "email", Meta: []ports.KnowledgeMatch{
+			{Field: ports.KnowledgeFieldFolder, Values: []string{"Work"}, Not: true},
+		}}}}, ref: email, meta: meta},
+		{name: "no folder, excluded folders", filter: ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{Kind: "email", Meta: []ports.KnowledgeMatch{
+			{Field: ports.KnowledgeFieldFolder, Values: []string{"Spam"}, Not: true},
+		}}}}, ref: email, meta: ports.KnowledgeMeta{Account: "work"}, want: true},
+		{name: "sender domain", filter: ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{Kind: "email", Meta: []ports.KnowledgeMatch{
+			{Field: ports.KnowledgeFieldSenderDomain, Values: []string{"corp.example"}},
+		}}}}, ref: email, meta: meta, want: true},
 		{name: "sender not, another", filter: ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{Kind: "email", Meta: []ports.KnowledgeMatch{
 			{Field: ports.KnowledgeFieldSender, Values: []string{"friend@mail.example"}, Not: true},
 		}}}}, ref: email, meta: meta, want: true},

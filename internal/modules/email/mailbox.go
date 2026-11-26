@@ -34,6 +34,43 @@ type LimitedSearch interface {
 	SearchLimited(ctx context.Context, q SearchQuery) ([]Summary, int, error)
 }
 
+// IDLister is a Mailbox that lists the ids of its messages, for the
+// semantic search's index (ADR 0068): every message of some folders since
+// a date, with what the rules of an email source look at. A Mailbox
+// without it cannot be indexed (email.indexing_unsupported).
+type IDLister interface {
+	ListIDs(ctx context.Context, q IDQuery) ([]Entry, error)
+}
+
+// SessionReader is a Mailbox that reads several messages over one
+// connection, for the indexing (ADR 0068): ReadSession logs in once, then
+// read gets messages through get, as Get would, until it returns. An error
+// of the connection fails the session; an error of read is returned as it
+// is.
+type SessionReader interface {
+	ReadSession(ctx context.Context, read func(get func(MessageID) (Message, error)) error) error
+}
+
+// IDQuery selects the messages ListIDs returns.
+type IDQuery struct {
+	// Mailboxes are the folders to list; empty is every folder of the
+	// account. A folder the account does not have lists nothing.
+	Mailboxes []string
+	// Since keeps the messages dated that day or later, by day, as a
+	// search does; zero keeps them all. The caller checks the exact
+	// instant.
+	Since time.Time
+}
+
+// Entry is a message as ListIDs lists it.
+type Entry struct {
+	ID MessageID
+	// Folders are the folders (or labels) it is in.
+	Folders []string
+	From    Address
+	Date    time.Time
+}
+
 // Security is how the connection to the mail server is encrypted. The empty
 // value means SecurityTLS.
 type Security string

@@ -20,7 +20,7 @@ flowchart LR
 
   subgraph core["Core"]
     domain["internal/domain<br/>agent · conversation · policy · summary<br/>attachment"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · Incognito<br/>ProcessRunner · BinaryLocator"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · KnowledgeFeed<br/>Incognito · ProcessRunner · BinaryLocator"]
     security["internal/command · internal/registry<br/>security core"]
   end
 
@@ -1336,19 +1336,32 @@ share words are close and a search over fake vectors behaves like a crude
 semantic search.
 
 `ports.KnowledgeIndex` keeps the chunks of the indexed sources and their
-vectors. A source is a `KnowledgeRef` (kind `file` and an absolute path
-today; notes, emails and memories later) with the fingerprint of its
-content. `Upsert` replaces every chunk of a source in one transaction,
-`Forget` removes them, `Sources` lists them with their chunk counts, and
-`Search` returns the best chunks of a query (text and/or vector).
+vectors. A source is a `KnowledgeRef` (kind `file` and an absolute path,
+kind `email` and the email tools' message reference
+`<account>[.<stamp>]:<id>`; notes and memories later) with the fingerprint
+of its content. `Upsert` replaces every chunk of a source in one
+transaction, `Forget` removes them, `Sources` lists them with their chunk
+counts, and `Search` returns the best chunks of a query (text and/or
+vector), inside its `KnowledgeFilter` when it has one (ADR 0064). Each chunk
+carries `KnowledgeMeta`: account, `Folders` (multi-valued: a Gmail message
+has several labels, ADR 0068), sender, `SenderDomain` and date. A
+`KnowledgeMatch` on folders keeps a chunk when one of its folders is among
+the values; negated, when none is. `KnowledgeFilter.Matches` is the
+reference semantics both stores implement, and the `@E23-2` contract
+scenarios run on both.
 
 `internal/adapters/sqlite` implements it in its own database,
 `appdirs.Dirs.Knowledge` (`knowledge.db` in the data folder), opened by
 `OpenKnowledge` with its own versioned migrations:
 
 - `knowledge_sources` and `knowledge_chunks` (text, position, model and
-  dimensions of the vector); `knowledge_fts`, an FTS5 index with the
-  tokenizer of the conversation search (`unicode61 remove_diacritics 2`);
+  dimensions of the vector, and the metadata: `account`, `folders` — a JSON
+  array, filtered through `json_each` —, `sender`, `sender_domain`, `at` in
+  Unix seconds); `knowledge_fts`, an FTS5 index with the tokenizer of the
+  conversation search (`unicode61 remove_diacritics 2`). The third
+  migration moved the single `folder` of earlier chunks into `folders`,
+  lowercased `sender` and filled `sender_domain` from it, keeping every
+  chunk;
 - `chunks_vec`, a sqlite-vec `vec0` table of `int8` vectors (quantised from
   unit float32 vectors, `vec_quantize_int8(…, 'unit')`). Its size depends on
   the model, so `SetModel` creates it: a new model empties the index and
@@ -1371,7 +1384,10 @@ the `api-key` header; no redirect is followed. `SetModel` checks once that
 the server is Qdrant 1.10 or later and never deletes a collection that is
 not Kleia's (no meta point, not empty, not Kleia's vectors). One collection (`kleia` by default) holds a meta point
 (the model and its dimensions), a source point per source (no vector) and a
-chunk point per chunk, with a dense vector `dense` (cosine) and a sparse
+chunk point per chunk (its payload: kind, ref, position, text, `account`,
+`folder` — an array, a single string on a point written before ADR 0068,
+both matched alike —, `sender`, `sender_domain`, `date`), with a dense
+vector `dense` (cosine) and a sparse
 vector `bm25`: the chunk's words, folded unicode61-like (every nonspacing
 mark stripped), counted under their FNV-1a 32-bit hash and weighted by the
 collection's `idf` modifier. Point ids are UUIDs derived from (type, kind,
@@ -1507,7 +1523,63 @@ engine) is read and ignored, never written back.
    source the user removed), and a file that became too large or binary;
 4. embeds, in batches of 16 chunks, each file whose SHA-256 differs from the
    fingerprint in the index, and stores it at once (`Upsert`): a pass
-   stopped by a restart resumes with the files left.
+   stopped by a restart resumes with the files left;
+5. then indexes each feed (`Deps.Feeds`, below) the same way.
+
+A kind of source other than files comes from a `ports.KnowledgeFeed`
+(ADR 0068 § The seam): its `Kind`, `List(sources, indexed)` — the items its
+sources keep (reference and metadata), the references to hold and the
+accounts that failed — and `Read(refs, each)`, which reads the items given
+and calls `each` with the text of each one, in order, so that the indexer
+embeds and stores it before the next is read; a feed may keep one
+connection per account for the whole read. The indexer passes it the
+sources of its kind in every scope (`Deps.Scopes`) and what the index holds
+of the kind; it forgets what is neither listed nor held, then reads,
+embeds and stores each item whose fingerprint (SHA-256 of its reference and
+metadata: the content behind a reference does not change) differs from the
+index's. The indexer stays the only embedder and the only writer of the
+index. A failing account is a `Progress.Failures` entry (`kind`, `account`,
+`code`): its indexed items are held, its other reads are left to the next
+pass, and the pass ends `idle`. An item that cannot be read (gone since the
+listing) is skipped, the others of its account still read. Only the
+embedder or the store fails a pass. `Progress.Accounts` counts each feed's
+items by account (`total`, `done`).
+
+The email module's feed (`email.NewFeed(Deps)`, `internal/modules/email/feed.go`)
+groups the email sources by account. Only an account the settings no longer
+declare is skipped, its mail forgotten; a declared account that cannot be
+used now (disabled, the module disabled, a configuration that does not
+decode) has its mail held. Whether an account can be indexed is decided by
+its kind, before anything is opened (no keychain, no mail app reached):
+IMAP only for now; Gmail, Outlook and the mail apps are
+`email.indexing_unsupported {account}` (E24-8). The mailbox must also offer
+the optional `email.IDLister` capability (`ListIDs(IDQuery{Mailboxes,
+Since})`: every message of the folders, all of them when none is named,
+since a day, with its folders, sender and date); the IMAP adapter does it in
+one session: a `LIST`, then per folder a `UID SEARCH SENTSINCE` (the day
+before the since, the exact instant being checked after) and a `FETCH
+ENVELOPE`. A folder absent from the `LIST`, or refused as `[NONEXISTENT]`,
+holds nothing; any other refusal fails the account, so nothing is forgotten
+on a transient one. Reading goes through the optional `email.SessionReader`
+capability (one login per account per pass, `ReadSession`), else `Get`
+per mail. A mail gone since the listing (`email.message_not_found`,
+`email.invalid_message_id`) or unreadable is skipped; a failure of the
+connection or the credentials fails the account. Each source lists its
+window — its included folders but the excluded ones, since its earliest
+`since` — and a mail is kept when one source of the account keeps it
+(`scope.KeepsEmail`, pure: exclusion wins, an address or an `@domain`
+lowercase, the since at the start of the day in UTC, INBOX in any case
+(`scope.Folder`)), before it is read: an excluded sender never reaches the
+embedder. `scope.Filter` applies the same rules at search time (an
+`@domain` filters on `sender_domain`; an include of addresses and domains
+is two clauses). A mail's text (`email.IndexText`) is a header block (From,
+To, Cc, Subject, Date, each on one line) and its body, HTML turned into
+text, without quoted replies (`>` lines, "On … wrote:" attributions, the
+Gmail and Thunderbird quote containers, a `blockquote type="cite"`, the
+history Outlook puts under its reply header — `From:`/`Sent:` in the
+text, `appendonsend`/`divRplyFwdMsg` in the HTML — or an "Original Message"
+line) nor what follows a `-- ` line. A forward (its subject, or a forward
+marker outside the quotes) keeps the forwarded message.
 
 `Chunk` keeps paragraphs together up to 1,200 characters, starts a chunk at
 each Markdown heading and cuts a longer paragraph at a space. Every change
@@ -1518,8 +1590,9 @@ pass, which read the old settings: a removed source is not read further and
 nothing more is sent to an embedder the user left; what the old embedder
 returns after the change is not stored, and the next pass starts at once. The composition root
 (`cmd/assistant/knowledge.go`) assembles the index, the chosen embedder, the
-guard's protected zones and the events, and stops the indexer before it
-closes the index.
+guard's protected zones, the email module's feed and the events, starts a
+pass when a save changes the email sources or the email module's accounts
+too, and stops the indexer before it closes the index.
 
 ### Local sources
 
@@ -1624,7 +1697,12 @@ OpenAI-compatible providers and whether they are remote, the progress and
 the vector store), `Choose` (the native
 picker of files and folders, `Desktop.PickFilesAndFolders`), `AddSources`,
 `RemoveSource`, `SetEmbedder` and `TestEmbedder`. Each change is saved to
-the configuration file and asks the indexer for a pass. Both take the
+the configuration file and asks the indexer for a pass. `AddEmailSource`
+adds an email source; a save refuses, after `scope.Validate`, an email
+source it adds or changes whose account the settings do not declare
+(`scope.ValidateAccounts`, `knowledge.unknown_account {account}`), while an
+unchanged one on a removed account still saves (ADR 0068 § Validation);
+`config.yaml` itself never checks accounts. `SetEmbedder` and `TestEmbedder` take the
 provider `kleia_toolkit` (`ports.ResolveProvider`, offered apart as
 `KnowledgeView.toolkit` with its `remote` flag), whose model may be left
 empty for the toolkit's. `SetEmbedder` never
@@ -2123,6 +2201,8 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | sign-in refused, or without the reading of the mail (`email.ErrSignInDenied`) | `email.sign_in_denied` | `account` |
 | sign-in not completed in 5 minutes (`email.ErrSignInTimeout`) | `email.sign_in_timeout` | `account` |
 | account not granted sending (`email.ErrSendNotGranted`) | `email.send_not_granted` | `account` |
+| an email account the semantic search cannot index yet (no `email.IDLister`) | `email.indexing_unsupported` | `account` |
+| a saved email source names an account the settings do not declare (`scope.ValidateAccounts`) | `knowledge.unknown_account` | `account` |
 | system keychain refused to store or delete a secret | `settings.keychain_unavailable` | |
 | file preview refused: no allowed folder, outside them, protected zone (`fsguard`) | `files.no_folder`, `files.outside_folders`, `files.protected_zone` | |
 | file preview: missing file, not a text file | `files.not_found`, `files.not_text` | |

@@ -15,6 +15,7 @@ import (
 	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/scope"
+	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -78,7 +79,8 @@ func (k *knowledgeEngine) rememberDocuments(s ports.Settings) bool {
 }
 
 // knowledgeInputs is what a pass depends on in the settings: the sources,
-// the embedder, the provider the embedder runs on (its address, the Kleia
+// the email sources and the email accounts they read (ADR 0068), the
+// embedder, the provider the embedder runs on (its address, the Kleia
 // toolkit's URL for the toolkit), how many times that provider's key was
 // written to the keychain (a new key keeps the same reference in the
 // settings), the vector store, and whether a scope includes the notes, the
@@ -88,6 +90,8 @@ type knowledgeInputs struct {
 	notes         bool
 	conversations bool
 	memory        bool
+	mail          []ports.KnowledgeScopeSource
+	accounts      ports.ModuleConfig
 	embedder      ports.KnowledgeEmbedder
 	provider      *ports.ProviderConfig
 	key           int
@@ -97,7 +101,8 @@ type knowledgeInputs struct {
 func (in knowledgeInputs) equal(o knowledgeInputs) bool {
 	// The consent date is not an input: the same choice embeds the same.
 	return reflect.DeepEqual(in.sources, o.sources) && in.notes == o.notes && in.conversations == o.conversations &&
-		in.memory == o.memory && in.embedder.CapabilityChoice == o.embedder.CapabilityChoice &&
+		in.memory == o.memory && reflect.DeepEqual(in.mail, o.mail) && reflect.DeepEqual(in.accounts, o.accounts) &&
+		in.embedder.CapabilityChoice == o.embedder.CapabilityChoice &&
 		in.embedder.Dimensions == o.embedder.Dimensions && in.key == o.key &&
 		reflect.DeepEqual(in.provider, o.provider) && in.store == o.store
 }
@@ -108,7 +113,15 @@ func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
 		sources: scope.FileSources(s.Knowledge), notes: scope.Includes(s.Knowledge, ports.KnowledgeNote),
 		conversations: scope.Includes(s.Knowledge, ports.KnowledgeConversation),
 		memory:        scope.Includes(s.Knowledge, ports.KnowledgeMemory),
+		accounts:      s.Modules[email.ID],
 		embedder:      s.Knowledge.Embedder, store: k.storeInputsOf(s.Knowledge.Store),
+	}
+	for _, sc := range s.Knowledge.Scopes {
+		for _, src := range sc.Sources {
+			if src.Kind == ports.KnowledgeEmail {
+				in.mail = append(in.mail, src)
+			}
+		}
 	}
 	// The provider of the choice, the Kleia toolkit's endpoint included: a
 	// new toolkit URL re-applies the embedder.
@@ -201,9 +214,10 @@ func (k *knowledgeEngine) written(ref ports.SecretRef) {
 // conversation is indexed once quiet for one rescan interval.
 // The documents of the indexed folders are read by documents, the router
 // of document analysis (ADR 0066), within the limits of the settings.
+// feeds are the sources of other modules: the mail (ADR 0068).
 func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.Settings, secrets ports.Secrets,
 	notes ports.NoteStore, conversations ports.ConversationStore, memories ports.MemoryStore, documents ports.TextExtractor,
-	emit func(string, any),
+	emit func(string, any), feeds ...ports.KnowledgeFeed,
 ) (*knowledgeEngine, error) {
 	local, err := sqlite.OpenKnowledge(ctx, dirs.Knowledge, nil)
 	if err != nil {
@@ -219,6 +233,8 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		Index:     index,
 		Embedder:  current,
 		Sources:   func() []scope.FileSource { return scope.FileSources(settings().Knowledge) },
+		Scopes:    func() []ports.KnowledgeScope { return settings().Knowledge.Scopes },
+		Feeds:     feeds,
 		Protected: dirs.Protected(),
 		Code:      knowledgeCode,
 		Changed:   func(p knowledge.Progress) { emit(wails.KnowledgeProgressEvent, p) },

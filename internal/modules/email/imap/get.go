@@ -95,3 +95,23 @@ func fetchBodies(ctx context.Context, c *imapclient.Client, uids imap.UIDSet, pa
 	}
 	return nil
 }
+
+var _ email.SessionReader = (*Mailbox)(nil)
+
+// ReadSession reads messages, as Get does, over one session.
+func (m *Mailbox) ReadSession(ctx context.Context, read func(get func(email.MessageID) (email.Message, error)) error) error {
+	return m.session(ctx, func(c *imapclient.Client) error {
+		return read(func(id email.MessageID) (email.Message, error) {
+			ref, err := parseID(id)
+			if err != nil {
+				return email.Message{}, err
+			}
+			msg, err := get(ctx, c, ref)
+			if err != nil {
+				return email.Message{}, err
+			}
+			msg.ID = id
+			return msg, nil
+		})
+	})
+}

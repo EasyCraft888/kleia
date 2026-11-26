@@ -95,10 +95,13 @@ type KnowledgeMeta struct {
 	// Account is the account the chunk comes from (an email, a contact,
 	// an event).
 	Account string
-	// Folder is its folder: a mail folder, a calendar, a notes folder.
-	Folder string
-	// Sender is the address of an email's sender.
+	// Folders are its folders: the mail folders or labels of an email
+	// (several for a Gmail message, ADR 0068), a calendar, a notes folder.
+	Folders []string
+	// Sender is the address of an email's sender, lowercase.
 	Sender string
+	// SenderDomain is the domain of Sender, lowercase, without its "@".
+	SenderDomain string
 	// Date is the date of the chunk's content (an email's, an event's),
 	// to the second; zero when unknown.
 	Date time.Time
@@ -112,9 +115,10 @@ type KnowledgeMeta struct {
 
 // Fields of KnowledgeMeta a KnowledgeMatch filters on.
 const (
-	KnowledgeFieldAccount = "account"
-	KnowledgeFieldFolder  = "folder"
-	KnowledgeFieldSender  = "sender"
+	KnowledgeFieldAccount      = "account"
+	KnowledgeFieldFolder       = "folder"
+	KnowledgeFieldSender       = "sender"
+	KnowledgeFieldSenderDomain = "sender_domain"
 )
 
 // KnowledgeQuery is a search of the index. Text feeds the keyword search;
@@ -157,8 +161,9 @@ type KnowledgeClause struct {
 }
 
 // KnowledgeMatch is a predicate on a field of the chunk's metadata
-// (KnowledgeFieldAccount…): the field is one of Values, or, with Not,
-// none of them (a chunk without the field then matches).
+// (KnowledgeFieldAccount…): one of the field's values is among Values,
+// or, with Not, none of them is (a chunk without the field then matches).
+// Every field has one value but folder, which may have several.
 type KnowledgeMatch struct {
 	Field  string
 	Values []string
@@ -184,23 +189,27 @@ func (c KnowledgeClause) matches(ref KnowledgeRef, meta KnowledgeMeta) bool {
 		return false
 	}
 	for _, m := range c.Meta {
-		if slices.Contains(m.Values, meta.field(m.Field)) == m.Not {
+		present := slices.ContainsFunc(meta.field(m.Field), func(v string) bool { return slices.Contains(m.Values, v) })
+		if present == m.Not {
 			return false
 		}
 	}
 	return true
 }
 
-func (m KnowledgeMeta) field(name string) string {
+// field are the values of a metadata field.
+func (m KnowledgeMeta) field(name string) []string {
 	switch name {
 	case KnowledgeFieldAccount:
-		return m.Account
+		return []string{m.Account}
 	case KnowledgeFieldFolder:
-		return m.Folder
+		return m.Folders
 	case KnowledgeFieldSender:
-		return m.Sender
+		return []string{m.Sender}
+	case KnowledgeFieldSenderDomain:
+		return []string{m.SenderDomain}
 	}
-	return ""
+	return nil
 }
 
 // KnowledgeHit is a chunk found by a search.

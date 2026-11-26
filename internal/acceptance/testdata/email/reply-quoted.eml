@@ -1,0 +1,17 @@
+From: Alice <alice@work.test>
+To: Bob <bob@example.test>
+Subject: Re: Budget review
+Date: Thu, 12 Mar 2026 10:00:00 +0000
+Message-ID: <reply-quoted@work.test>
+In-Reply-To: <budget-review@example.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Agreed, let us ship it.
+
+On Tue, 10 Mar 2026 at 09:00, Bob <bob@example.test> wrote:
+> The pelican budget is approved.
+
+-- 
+Alice Martin
+Phone 555-0199

@@ -408,3 +408,49 @@ func TestKnowledgeScopeKinds(t *testing.T) {
 		t.Fatalf("sources %+v", got)
 	}
 }
+
+func TestKnowledgeAddEmailSource(t *testing.T) {
+	svc, store, applied := newKnowledgeService(t, nil, nil)
+	s := store.Current()
+	s.Modules = map[string]ports.ModuleConfig{"email": {Enabled: true, Accounts: map[string]ports.AccountConfig{
+		"work": {Kind: "imap_smtp", Config: json.RawMessage(`{"username":"a@work.test","imap":{"host":"imap.work.test"},"smtp":{"host":"smtp.work.test"}}`)},
+	}}}
+	if err := store.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	code := func(err error) errcode.Code {
+		c, _ := errcode.As(err)
+		if c == nil {
+			return ""
+		}
+		return c.Code
+	}
+	src := ports.KnowledgeScopeSource{Kind: "email", Ref: "work", Include: []ports.KnowledgeRule{{Dimension: "sender", Value: "@example.test"}}}
+	for range 2 {
+		if err := svc.AddEmailSource("default", src); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := store.Current().Knowledge.Scopes[0].Sources; len(got) != 1 || !reflect.DeepEqual(got[0], src) || *applied != 2 {
+		t.Errorf("sources %+v, passes %d", got, *applied)
+	}
+	cases := []struct {
+		src  ports.KnowledgeScopeSource
+		want errcode.Code
+	}{
+		{ports.KnowledgeScopeSource{Kind: "email", Ref: "gone"}, errcode.KnowledgeUnknownAccount},
+		{ports.KnowledgeScopeSource{Kind: "file", Ref: "/notes"}, errcode.KnowledgeInvalidSourceRef},
+		{ports.KnowledgeScopeSource{Kind: "email", Ref: "work", Exclude: []ports.KnowledgeRule{{Dimension: "sender", Value: "bob@"}}}, errcode.KnowledgeInvalidRuleValue},
+	}
+	for _, c := range cases {
+		if got := code(svc.AddEmailSource("default", c.src)); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.src, got, c.want)
+		}
+	}
+	if got := code(svc.AddEmailSource("nope", src)); got != errcode.KnowledgeScopeNotFound {
+		t.Errorf("unknown scope: %q", got)
+	}
+	if len(store.Current().Knowledge.Scopes[0].Sources) != 1 || *applied != 2 {
+		t.Errorf("a refusal saved: %+v", store.Current().Knowledge)
+	}
+}

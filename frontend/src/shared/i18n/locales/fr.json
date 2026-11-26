@@ -227,7 +227,8 @@
       "document_too_large": "Ce document, ou le texte qu’il contient, dépasse la limite de {{limit}} Mio des documents indexés : il n’est pas indexé.",
       "document_encrypted": "Ce document est protégé par un mot de passe ou des DRM : il n’est pas indexé.",
       "document_unreadable": "Ce document est illisible : il est endommagé, ou d’un format que son lecteur ne prend pas.",
-      "document_no_text": "Aucun texte n’a été trouvé dans ce document (un scan ?) : il n’y a rien à indexer."
+      "document_no_text": "Aucun texte n’a été trouvé dans ce document (un scan ?) : il n’y a rien à indexer.",
+      "unknown_account": "Le compte e-mail « {{account}} » n’est pas configuré : une source e-mail a besoin d’un compte des réglages."
     },
     "skills": {
       "not_found": "Le skill « {{name}} » n’existe plus.",
@@ -254,7 +255,8 @@
       "send_not_granted": "« {{account}} » n’a pas l’autorisation d’envoyer des e-mails. Reconnectez-le depuis ses réglages en autorisant l’envoi.",
       "automation_denied": "Kleia n’a pas été autorisé à contrôler l’app de messagerie de « {{account}} ». Sur un Mac, autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Mail sous Kleia. Avec Outlook classique, choisissez Autoriser dans l’avertissement d’Outlook quand Kleia réessaie.",
       "app_unavailable": "L’app de messagerie de « {{account}} » n’est pas disponible sur cet ordinateur.",
-      "app_account_missing": "L’app de messagerie ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages."
+      "app_account_missing": "L’app de messagerie ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages.",
+      "indexing_unsupported": "Les e-mails de « {{account}} » ne peuvent pas encore être recherchés : seuls les comptes IMAP sont indexés pour l’instant."
     },
     "transcription": {
       "unavailable": "La transcription n’est pas disponible pour le moment.",

@@ -1,0 +1,9 @@
+From: Erin <erin@example.test>
+To: Alice <alice@work.test>
+Subject: Heron report
+Date: Sun, 15 Mar 2026 09:00:00 +0000
+Message-ID: <heron-report@example.test>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<html><body><p>The <b>heron</b> count is up this spring.</p></body></html>
