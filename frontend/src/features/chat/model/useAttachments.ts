@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toAppError, type AppError } from '@/shared/errors'
 import {
   attachBytes,
@@ -165,7 +165,9 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
   const pastes = useRef(0)
   const conversation = useRef(conversationId)
 
-  useEffect(() => {
+  // In the commit itself, not after paint: a drop or a pick landing right
+  // after a render must count the attachments that render shows.
+  useLayoutEffect(() => {
     chipsRef.current = chips
   }, [chips])
   useEffect(() => {
