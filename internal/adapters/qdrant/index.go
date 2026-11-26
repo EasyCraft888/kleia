@@ -1,7 +1,8 @@
 // Package qdrant implements ports.KnowledgeIndex on a Qdrant server the
 // user hosts or rents (ADR 0058), over Qdrant's REST API with a client of
 // its own. It behaves as the SQLite index: the same contract
-// (features/knowledge/index.feature) runs against both.
+// (features/knowledge/index.feature, filtered-index.feature) runs against
+// both.
 //
 // The index is one collection, "kleia" by default, holding three kinds of
 // points, told apart by their payload's type:
@@ -9,12 +10,14 @@
 //   - one meta point, the model of the vectors (model, dimensions);
 //   - one source point per source (kind, ref, fingerprint, indexed_at,
 //     chunks), with no vector;
-//   - one chunk point per chunk (kind, ref, ord, text), with a dense vector
+//   - one chunk point per chunk (kind, ref, ord, text, and the metadata its
+//     source knows: account, folder, sender, date), with a dense vector
 //     "dense" (cosine, at the model's size) and a sparse vector "bm25"
 //     (client-side term counts, weighted by the server's idf modifier).
 //
 // A search is one Query API call fusing a dense and a sparse prefetch by
-// Reciprocal Rank Fusion. Every failure is a code; nothing is written on
+// Reciprocal Rank Fusion, the search's filter set on each prefetch
+// (ADR 0064). Every failure is a code; nothing is written on
 // the user's machine.
 package qdrant
 
@@ -241,8 +244,8 @@ func (x *Index) SetModel(ctx context.Context, m ports.EmbeddingModel) (bool, err
 	if err := found(x.call(ctx, "collections.create", http.MethodPut, "", create, nil)); err != nil {
 		return false, err
 	}
-	for _, field := range []string{"type", "kind", "ref"} {
-		in := map[string]any{"field_name": field, "field_schema": "keyword"}
+	for _, field := range payloadIndexes {
+		in := map[string]any{"field_name": field[0], "field_schema": field[1]}
 		if err := found(x.call(ctx, "collections.index", http.MethodPut, "/index?wait=true", in, nil)); err != nil {
 			return false, err
 		}
@@ -253,6 +256,15 @@ func (x *Index) SetModel(ctx context.Context, m ports.EmbeddingModel) (bool, err
 	}
 	x.remember(m)
 	return true, nil
+}
+
+// payloadIndexes are the payload fields a filter reads and their schema:
+// the type of point, the source, and the chunk's metadata (ADR 0064). A
+// collection created before the metadata has no index on them: Qdrant then
+// filters without one.
+var payloadIndexes = [][2]string{
+	{"type", "keyword"}, {"kind", "keyword"}, {"ref", "keyword"},
+	{"account", "keyword"}, {"folder", "keyword"}, {"sender", "keyword"}, {"date", "integer"},
 }
 
 // minVersion is the oldest Qdrant the index works with: the Query API, its
@@ -386,6 +398,9 @@ func (x *Index) upsert(ctx context.Context, points []point) error {
 // Upsert replaces the points of a source: its chunks first, then its source
 // point, whose fingerprint thus says the chunks are all written.
 func (x *Index) Upsert(ctx context.Context, src ports.KnowledgeSource, chunks []ports.KnowledgeChunk) error {
+	if !ports.KnownKnowledgeKind(src.Kind) {
+		return fmt.Errorf("qdrant: knowledge source of kind %q: %w", src.Kind, ports.ErrKnowledgeUnknownKind)
+	}
 	m, err := x.currentModel(ctx)
 	if err != nil {
 		return err
@@ -408,10 +423,16 @@ func (x *Index) Upsert(ctx context.Context, src ports.KnowledgeSource, chunks []
 		if s := bm25Vector(c.Text); len(s.Indices) > 0 {
 			vector[sparseName] = s
 		}
-		points = append(points, point{
-			ID: pointID(typeChunk, src.Kind, src.Ref, i), Vector: vector,
-			Payload: map[string]any{"type": typeChunk, "kind": src.Kind, "ref": src.Ref, "ord": i, "text": c.Text},
-		})
+		payload := map[string]any{"type": typeChunk, "kind": src.Kind, "ref": src.Ref, "ord": i, "text": c.Text}
+		for field, value := range map[string]string{"account": c.Meta.Account, "folder": c.Meta.Folder, "sender": c.Meta.Sender} {
+			if value != "" {
+				payload[field] = value
+			}
+		}
+		if !c.Meta.Date.IsZero() {
+			payload["date"] = c.Meta.Date.Unix()
+		}
+		points = append(points, point{ID: pointID(typeChunk, src.Kind, src.Ref, i), Vector: vector, Payload: payload})
 	}
 	for start := 0; start < len(points); start += pointsBatch {
 		if err := x.upsert(ctx, points[start:min(start+pointsBatch, len(points))]); err != nil {
@@ -506,6 +527,14 @@ func searchQuery(q ports.KnowledgeQuery, limit, candidates int) map[string]any {
 	if s := bm25Vector(q.Text); len(s.Indices) > 0 {
 		prefetch = append(prefetch, map[string]any{"query": s, "using": sparseName, "limit": candidates})
 	}
+	if q.Filter != nil {
+		// On each prefetch: the candidates of both lists are inside the
+		// filter before they are fused.
+		f := searchFilter(*q.Filter)
+		for _, p := range prefetch {
+			p["filter"] = f
+		}
+	}
 	var body map[string]any
 	switch len(prefetch) {
 	case 0:
@@ -516,8 +545,73 @@ func searchQuery(q ports.KnowledgeQuery, limit, candidates int) map[string]any {
 		body = map[string]any{"prefetch": prefetch, "query": map[string]any{"fusion": "rrf"}}
 	}
 	body["limit"] = limit
-	body["with_payload"] = []string{"kind", "ref", "ord", "text"}
+	body["with_payload"] = []string{"kind", "ref", "ord", "text", "account", "folder", "sender", "date"}
 	return body
+}
+
+// searchFilter is a filter as Qdrant reads it: chunk points, matching one
+// of the clauses (should), in the date range. A filter with no clause
+// matches nothing: a should of none would match everything, so it becomes
+// a condition no point meets.
+func searchFilter(f ports.KnowledgeFilter) map[string]any {
+	clauses := make([]any, 0, len(f.Clauses))
+	for _, c := range f.Clauses {
+		must := []any{is("kind", c.Kind)}
+		if len(c.Refs) > 0 {
+			must = append(must, isAny("ref", c.Refs))
+		}
+		var mustNot []any
+		for _, m := range c.Meta {
+			switch {
+			case !metaFields[m.Field]:
+				must = append(must, map[string]any{"has_id": []any{}}) // an unknown field is never met
+			case m.Not:
+				mustNot = append(mustNot, isAny(m.Field, m.Values))
+			default:
+				must = append(must, isAny(m.Field, m.Values))
+			}
+		}
+		clause := map[string]any{"must": must}
+		if len(mustNot) > 0 {
+			clause["must_not"] = mustNot
+		}
+		clauses = append(clauses, clause)
+	}
+	must := []any{is("type", typeChunk)}
+	if len(clauses) == 0 {
+		must = append(must, map[string]any{"has_id": []any{}})
+	} else {
+		must = append(must, map[string]any{"should": clauses})
+	}
+	if !f.From.IsZero() || !f.To.IsZero() {
+		bounds := map[string]any{}
+		if !f.From.IsZero() {
+			from := f.From.Unix()
+			if f.From.Nanosecond() > 0 {
+				from++ // the dates are whole seconds
+			}
+			bounds["gte"] = from
+		}
+		if !f.To.IsZero() {
+			bounds["lte"] = f.To.Unix()
+		}
+		must = append(must, map[string]any{"key": "date", "range": bounds})
+	}
+	return map[string]any{"must": must}
+}
+
+// metaFields are the metadata fields a filter may read.
+var metaFields = map[string]bool{
+	ports.KnowledgeFieldAccount: true, ports.KnowledgeFieldFolder: true, ports.KnowledgeFieldSender: true,
+}
+
+// isAny matches a field among values. An empty set matches nothing, as
+// Qdrant's match any of none does.
+func isAny(key string, values []string) map[string]any {
+	if values == nil {
+		values = []string{}
+	}
+	return map[string]any{"key": key, "match": map[string]any{"any": values}}
 }
 
 // Search sends one query to the server.
@@ -544,10 +638,14 @@ func (x *Index) Search(ctx context.Context, q ports.KnowledgeQuery) ([]ports.Kno
 		Points []struct {
 			Score   float64 `json:"score"`
 			Payload struct {
-				Kind string `json:"kind"`
-				Ref  string `json:"ref"`
-				Ord  int    `json:"ord"`
-				Text string `json:"text"`
+				Kind    string `json:"kind"`
+				Ref     string `json:"ref"`
+				Ord     int    `json:"ord"`
+				Text    string `json:"text"`
+				Account string `json:"account"`
+				Folder  string `json:"folder"`
+				Sender  string `json:"sender"`
+				Date    *int64 `json:"date"`
 			} `json:"payload"`
 		} `json:"points"`
 	}
@@ -560,10 +658,15 @@ func (x *Index) Search(ctx context.Context, q ports.KnowledgeQuery) ([]ports.Kno
 	}
 	hits := make([]ports.KnowledgeHit, 0, len(res.Points))
 	for _, p := range res.Points {
-		hits = append(hits, ports.KnowledgeHit{
+		h := ports.KnowledgeHit{
 			KnowledgeRef: ports.KnowledgeRef{Kind: p.Payload.Kind, Ref: p.Payload.Ref},
 			Chunk:        p.Payload.Ord, Text: p.Payload.Text, Score: p.Score,
-		})
+			Meta: ports.KnowledgeMeta{Account: p.Payload.Account, Folder: p.Payload.Folder, Sender: p.Payload.Sender},
+		}
+		if p.Payload.Date != nil {
+			h.Meta.Date = time.Unix(*p.Payload.Date, 0).UTC()
+		}
+		hits = append(hits, h)
 	}
 	return hits, nil
 }

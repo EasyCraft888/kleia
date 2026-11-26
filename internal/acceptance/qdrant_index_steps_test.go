@@ -34,8 +34,8 @@ const qdrantKeyRef = ports.SecretRef("provider/qdrant")
 // qdrantNow is the clock of the Qdrant scenarios.
 var qdrantNow = time.Date(2026, time.November, 26, 9, 0, 0, 0, time.UTC)
 
-// contractFeature is the shared contract of every knowledge index.
-const contractFeature = "../../features/knowledge/index.feature"
+// contractFeatures are the shared contract of every knowledge index.
+var contractFeatures = []string{"../../features/knowledge/index.feature", "../../features/knowledge/filtered-index.feature"}
 
 // qdrantScenario is the Qdrant server of a scenario and the keychain that
 // holds its key.
@@ -115,8 +115,8 @@ func qdrantRealStore(url, key string) knowledgeStore {
 // returns godog's status.
 func runKnowledgeContract(t *testing.T, store knowledgeStore, out io.Writer) int {
 	o := godog.Options{
-		Paths:    []string{contractFeature},
-		Tags:     "@E16-2 && ~@wip",
+		Paths:    contractFeatures,
+		Tags:     "@E16-2,@E23-2 && ~@wip",
 		Dialect:  "en",
 		Strict:   true,
 		Format:   "progress",

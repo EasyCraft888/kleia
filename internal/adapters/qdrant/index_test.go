@@ -294,7 +294,7 @@ func TestMissingCollectionIsAnEmptyIndex(t *testing.T) {
 	if err := x.Forget(ctx, ports.KnowledgeRef{Kind: "file", Ref: "/a"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := x.Upsert(ctx, ports.KnowledgeSource{}, nil); !errors.Is(err, ports.ErrKnowledgeModelMismatch) {
+	if err := x.Upsert(ctx, ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: "file", Ref: "/a"}}, nil); !errors.Is(err, ports.ErrKnowledgeModelMismatch) {
 		t.Fatalf("upsert with no model: %v", err)
 	}
 	if _, err := x.SetModel(ctx, ports.EmbeddingModel{ID: "m"}); !errors.Is(err, ports.ErrKnowledgeModelMismatch) {
