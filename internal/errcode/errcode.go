@@ -141,6 +141,17 @@ const (
 	// KnowledgeEmbedderNoVector: the tested model answered without a vector:
 	// it is not an embedding model.
 	KnowledgeEmbedderNoVector Code = "knowledge.embedder_no_vector"
+	// KnowledgeStoreUnreachable: the remote knowledge store (Qdrant) does
+	// not answer, or answers something unreadable (E38-11).
+	KnowledgeStoreUnreachable Code = "knowledge.store_unreachable"
+	// KnowledgeStoreUnauthorized: the remote knowledge store refused the key.
+	KnowledgeStoreUnauthorized Code = "knowledge.store_unauthorized"
+	// KnowledgeStoreRejected: the remote knowledge store refused a request
+	// (400), or is older than Qdrant 1.10.
+	KnowledgeStoreRejected Code = "knowledge.store_rejected"
+	// KnowledgeStoreForeignCollection: the collection {collection} exists on
+	// the server and is not Kleia's; it is never deleted.
+	KnowledgeStoreForeignCollection Code = "knowledge.store_foreign_collection"
 	// MemoryNotFound: the memory {id} does not exist.
 	MemoryNotFound Code = "memory.not_found"
 	// FilesNoFolder: no folder is allowed, so no file can be opened.
@@ -497,6 +508,7 @@ func Catalogue() []Code {
 		KnowledgeRuntimeMissing, KnowledgeModelDownloadFailed, KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeEmbedderDimensionsMismatch, KnowledgeEmbedderNoVector,
+		KnowledgeStoreUnreachable, KnowledgeStoreUnauthorized, KnowledgeStoreRejected, KnowledgeStoreForeignCollection,
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
 		SkillsContextExceeded,

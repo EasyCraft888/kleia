@@ -143,6 +143,7 @@ export default withMermaid(
               { text: '0053 – Allowlisted CLI runner', link: '/adr/0053-allowlisted-cli-runner' },
               { text: '0054 – Bash tool sandbox', link: '/adr/0054-bash-tool-sandbox' },
               { text: '0057 – Provider choice per capability', link: '/adr/0057-provider-choice-per-capability' },
+              { text: '0058 – Qdrant knowledge index', link: '/adr/0058-qdrant-knowledge-index' },
             ],
           },
         ],

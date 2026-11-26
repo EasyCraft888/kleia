@@ -1202,6 +1202,29 @@ content. `Upsert` replaces every chunk of a source in one transaction,
 The knowledge index and `appdirs.Dirs.Models` (the downloaded models) are
 protected zones.
 
+`internal/adapters/qdrant` is a second implementation, on a Qdrant server
+the user hosts or rents (ADR 0058); the SQLite index stays the default and
+the Qdrant one is not wired yet (E38-12). `New(Options{URL, APIKey,
+Secrets, Collection, HTTP, Now})` talks to Qdrant's REST API with a client
+of its own, the key read from `ports.Secrets` at each request and sent in
+the `api-key` header; no redirect is followed. `SetModel` checks once that
+the server is Qdrant 1.10 or later and never deletes a collection that is
+not Kleia's (no meta point, not empty, not Kleia's vectors). One collection (`kleia` by default) holds a meta point
+(the model and its dimensions), a source point per source (no vector) and a
+chunk point per chunk, with a dense vector `dense` (cosine) and a sparse
+vector `bm25`: the chunk's words, folded unicode61-like (every nonspacing
+mark stripped), counted under their FNV-1a 32-bit hash and weighted by the
+collection's `idf` modifier. Point ids are UUIDs derived from (type, kind,
+ref, position). A search is one Query API request fusing a dense and a
+sparse prefetch by RRF, with the SQLite index's limits; a change of model
+recreates the collection. A failure is `knowledge.store_unreachable`
+(`ports.ErrKnowledgeStoreUnreachable`), `knowledge.store_rejected` (a 400,
+or a server older than 1.10), `knowledge.store_unauthorized`
+(`ports.ErrKnowledgeStoreUnauthorized`), `knowledge.store_foreign_collection
+{collection}` or `settings.provider_key_missing {id: qdrant}`, logged once per failed request without content or key;
+nothing is written locally instead. The `@E16-2` scenarios run against both
+stores (`TestKnowledgeIndexContractOnQdrant`, on a fake Qdrant server).
+
 ### Embedded llama-server
 
 `internal/adapters/llamaserver` runs the local embedding engine,

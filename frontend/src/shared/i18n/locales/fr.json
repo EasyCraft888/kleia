@@ -208,7 +208,11 @@
       "invalid_source": "« {{path}} » n'est pas le chemin complet d'un fichier ou d'un dossier.",
       "invalid_embedder": "Indiquez le modèle du fournisseur et la taille de ses vecteurs.",
       "embedder_dimensions_mismatch": "Ce modèle donne des vecteurs de {{actual}} valeurs, pas {{expected}}.",
-      "embedder_no_vector": "Ce modèle a répondu sans vecteur : ce n'est pas un modèle d'embeddings."
+      "embedder_no_vector": "Ce modèle a répondu sans vecteur : ce n'est pas un modèle d'embeddings.",
+      "store_unreachable": "Le serveur de connaissances ne répond pas. Vérifiez son adresse et réessayez.",
+      "store_unauthorized": "Le serveur de connaissances a refusé la clé d'API.",
+      "store_rejected": "Le serveur de vecteurs a refusé la requête : vérifiez sa version (Qdrant 1.10 ou plus récent) et la collection.",
+      "store_foreign_collection": "La collection « {{collection}} » existe déjà sur le serveur et n'appartient pas à Kleia. Choisissez un autre nom de collection."
     },
     "skills": {
       "not_found": "Le skill « {{name}} » n’existe plus.",

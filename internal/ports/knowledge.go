@@ -97,4 +97,9 @@ var (
 	// ErrKnowledgeModelMismatch: the vectors given do not come from the
 	// index's model (no model set, another model, or other dimensions).
 	ErrKnowledgeModelMismatch = errors.New("knowledge: vectors of another model")
+	// ErrKnowledgeStoreUnreachable: a remote store did not answer, failed
+	// or answered something unreadable (E38-11).
+	ErrKnowledgeStoreUnreachable = errors.New("knowledge: store unreachable")
+	// ErrKnowledgeStoreUnauthorized: a remote store refused the key.
+	ErrKnowledgeStoreUnauthorized = errors.New("knowledge: store refused the key")
 )

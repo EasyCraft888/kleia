@@ -81,6 +81,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initSend(sc)
 	initEmbedder(sc)
 	initKnowledgeIndex(sc)
+	initQdrantIndex(sc)
 	initRuntime(sc)
 	initModel(sc)
 	initEmbedders(sc)

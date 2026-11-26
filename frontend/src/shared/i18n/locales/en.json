@@ -208,7 +208,11 @@
       "invalid_source": "“{{path}}” is not a full path to a file or folder.",
       "invalid_embedder": "Give the model of the provider and the size of its vectors.",
       "embedder_dimensions_mismatch": "This model gives vectors of {{actual}} values, not {{expected}}.",
-      "embedder_no_vector": "This model answered without a vector: it is not an embedding model."
+      "embedder_no_vector": "This model answered without a vector: it is not an embedding model.",
+      "store_unreachable": "The knowledge server is not answering. Check its address and try again.",
+      "store_unauthorized": "The knowledge server refused the API key.",
+      "store_rejected": "The vector store refused the request: check its version (Qdrant 1.10 or later) and the collection.",
+      "store_foreign_collection": "The collection “{{collection}}” already exists on the server and is not Kleia's. Choose another collection name."
     },
     "skills": {
       "not_found": "The skill “{{name}}” no longer exists.",
