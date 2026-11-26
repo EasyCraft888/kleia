@@ -1358,8 +1358,9 @@ scenarios run on both.
   dimensions of the vector, and the metadata: `account`, `folders` — a JSON
   array, filtered through `json_each` —, `sender`, `sender_domain`, `at` in
   Unix seconds); `knowledge_fts`, an FTS5 index with the tokenizer of the
-  conversation search (`unicode61 remove_diacritics 2`). The third
-  migration moved the single `folder` of earlier chunks into `folders`,
+  conversation search (`unicode61 remove_diacritics 2`). The `email
+  metadata` migration, after the `chunk page` and `chunk chapter` ones,
+  moved the single `folder` of earlier chunks into `folders`,
   lowercased `sender` and filled `sender_domain` from it, keeping every
   chunk;
 - `chunks_vec`, a sqlite-vec `vec0` table of `int8` vectors (quantised from
