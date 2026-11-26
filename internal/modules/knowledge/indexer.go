@@ -462,11 +462,7 @@ func indexable(path string) bool {
 // read returns the text of a file, or false for a file too large, not
 // readable or not UTF-8 text.
 func (ix *Indexer) read(path string) (string, bool) {
-	info, err := os.Stat(path)
-	if err != nil || info.Size() > ix.deps.MaxFileSize {
-		return "", false
-	}
-	data, err := os.ReadFile(path) //nolint:gosec // checked by the guard
+	data, err := readAtMost(path, ix.deps.MaxFileSize)
 	if err != nil || !utf8.Valid(data) || slices.Contains(data, 0) {
 		return "", false
 	}

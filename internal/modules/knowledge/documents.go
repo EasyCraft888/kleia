@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -163,16 +164,12 @@ func (ix *Indexer) document(ctx context.Context, d *documentPass, f file, indexe
 		}
 		return nil
 	}
-	// The size first, by stat: a document over the limit is never read.
-	info, err := os.Stat(f.real)
-	if err != nil {
-		return skip("", errcode.KnowledgeDocumentUnreadable, nil)
-	}
-	if info.Size() > d.limits.MaxBytes {
+	// The size first: a document over the limit is never read.
+	data, err := readAtMost(f.real, d.limits.MaxBytes)
+	switch {
+	case errors.Is(err, errTooLarge):
 		return skip("", errcode.KnowledgeDocumentTooLarge, mibParam(d.limits.MaxBytes))
-	}
-	data, err := os.ReadFile(f.real) //nolint:gosec // checked by the guard
-	if err != nil {
+	case err != nil:
 		return skip("", errcode.KnowledgeDocumentUnreadable, nil)
 	}
 	sum := sha256.Sum256(data)
@@ -283,4 +280,33 @@ func sections(t ports.ExtractedText) (texts []string, metas []ports.KnowledgeMet
 // mibParam is the parameter of a limit, in MiB.
 func mibParam(limit int64) map[string]string {
 	return map[string]string{"limit": strconv.FormatInt(limit>>20, 10)}
+}
+
+// errTooLarge: a file over the limit readAtMost was given.
+var errTooLarge = errors.New("knowledge: file over the limit")
+
+// readAtMost reads path whole when it holds at most limit bytes. The size
+// is checked on the open file before any read, and the read stops past the
+// limit: a file that grows after the check is never read whole.
+func readAtMost(path string, limit int64) ([]byte, error) {
+	fh, err := os.Open(path) //nolint:gosec // checked by the guard
+	if err != nil {
+		return nil, fmt.Errorf("knowledge: open: %w", err)
+	}
+	defer func() { _ = fh.Close() }()
+	info, err := fh.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("knowledge: stat: %w", err)
+	}
+	if info.Size() > limit {
+		return nil, errTooLarge
+	}
+	data, err := io.ReadAll(io.LimitReader(fh, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("knowledge: read: %w", err)
+	}
+	if int64(len(data)) > limit {
+		return nil, errTooLarge
+	}
+	return data, nil
 }
