@@ -17,6 +17,10 @@ import (
 // reads, and to stop trying.
 const noReaderReason = "this format cannot be read: no document converter is set up for it; do not try other tools to read it"
 
+// unreadableReason tells the model a document it cannot read (protected by
+// a password, no text, damaged), and to stop trying.
+const unreadableReason = "this file cannot be read; do not try other tools to read it"
+
 // readDocument reads a binary file for the model (E42-46): a PDF, an Office
 // document or an image, recognised from its bytes, goes through the
 // extractor exactly like an attachment (attachment.ReadDocument), within
@@ -93,23 +97,27 @@ func readWhole(path string, limit int64) ([]byte, error) {
 // documentError re-codes, for a file read, the failures whose attachment
 // code speaks of an attachment: too large, protected by a password, no
 // text, unreadable, no module for its type. The original error stays
-// wrapped (errors.Is still finds it); the outermost code wins. Any other
-// failure (document_analysis.too_large, a module failure, a cancellation)
-// is returned as is.
+// wrapped (errors.Is still finds it); the outermost code wins. A document
+// over what its module takes stays document_analysis.too_large, taken out
+// of the attachment.document_unreadable extractionFailure wraps it in. Any
+// other failure (a module failure, a cancellation) is returned as is.
 func documentError(name string, err error) error {
+	if tooLarge, found := innerCode(err, errcode.DocumentAnalysisTooLarge); found {
+		return tooLarge
+	}
 	coded, ok := errcode.As(err)
 	if !ok {
 		return err
 	}
 	switch coded.Code {
 	case errcode.AttachmentTooLarge:
-		return recode(errcode.FilesDocumentTooLarge, err, "name", name, "limit", mebibytes(coded.Params["limit"]))
+		return recode("document", errcode.FilesDocumentTooLarge, err, "name", name, "limit", mebibytes(coded.Params["limit"]))
 	case errcode.AttachmentEncrypted:
-		return recode(errcode.FilesDocumentEncrypted, err, "name", name)
+		return recode(unreadableReason, errcode.FilesDocumentEncrypted, err, "name", name)
 	case errcode.AttachmentNoTextLayer:
-		return recode(errcode.FilesDocumentNoText, err, "name", name)
+		return recode(unreadableReason, errcode.FilesDocumentNoText, err, "name", name)
 	case errcode.AttachmentOfficeUnreadable, errcode.AttachmentDocumentUnreadable:
-		return recode(errcode.FilesDocumentUnreadable, err, "name", name)
+		return recode(unreadableReason, errcode.FilesDocumentUnreadable, err, "name", name)
 	case errcode.DocumentAnalysisNotConfigured:
 		return noReader(name, coded.Params["type"], err)
 	default:
@@ -123,8 +131,20 @@ func noReader(name, docType string, cause error) error {
 	return fmt.Errorf("%s: %w", noReaderReason, errcode.Wrap(errcode.FilesDocumentNoReader, cause, "name", name, "type", docType))
 }
 
-func recode(code errcode.Code, cause error, params ...string) error {
-	return fmt.Errorf("document: %w", errcode.Wrap(code, cause, params...))
+// recode wraps cause in the code, under the text for the model.
+func recode(reason string, code errcode.Code, cause error, params ...string) error {
+	return fmt.Errorf("%s: %w", reason, errcode.Wrap(code, cause, params...))
+}
+
+// innerCode is the coded error of this code anywhere down err's chain, not
+// only the outermost one errcode.As finds.
+func innerCode(err error, code errcode.Code) (*errcode.Error, bool) {
+	for coded, ok := errcode.As(err); ok; coded, ok = errcode.As(coded.Unwrap()) {
+		if coded.Code == code {
+			return coded, true
+		}
+	}
+	return nil, false
 }
 
 // mebibytes is a size in bytes, written in MiB ("25", "1.5").

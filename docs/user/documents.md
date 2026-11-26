@@ -55,9 +55,10 @@ The first time you add a remote module, to any type, Kleia asks you to
 confirm that your documents will be sent to it: **Add the module** saves
 the change, **Cancel** leaves the list as it was. Kleia keeps the date of
 your consent and does not ask again for this module, even for another type.
-The consent covers the documents you attach and those of the folders you
-index for [semantic search](semantic-search.md#pdf-and-office-documents):
-both are sent to the module.
+The consent covers the documents you attach, those of the folders you
+index for [semantic search](semantic-search.md#pdf-and-office-documents),
+and the files of the allowed folders the assistant
+[reads](files.md#reading-documents): all are sent to the module.
 
 A remote module can be listed without your consent, when you wrote it in
 the configuration file by hand: it then shows **Waiting for your consent**

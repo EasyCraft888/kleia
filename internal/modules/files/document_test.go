@@ -99,19 +99,20 @@ func TestDocumentErrorRecodesAttachmentFailures(t *testing.T) {
 		inner  error
 		want   errcode.Code
 		params map[string]string
+		note   string // the start of the text the model reads
 	}{
 		{errcode.New(errcode.AttachmentTooLarge, "name", "a.pdf", "size", "3", "limit", "26214400"), nil,
-			errcode.FilesDocumentTooLarge, map[string]string{"name": "doc.pdf", "limit": "25"}},
+			errcode.FilesDocumentTooLarge, map[string]string{"name": "doc.pdf", "limit": "25"}, "document: "},
 		{errcode.Wrap(errcode.AttachmentEncrypted, ports.ErrDocumentEncrypted, "name", "a.pdf"), ports.ErrDocumentEncrypted,
-			errcode.FilesDocumentEncrypted, map[string]string{"name": "doc.pdf"}},
+			errcode.FilesDocumentEncrypted, map[string]string{"name": "doc.pdf"}, unreadableReason},
 		{errcode.New(errcode.AttachmentNoTextLayer, "name", "a.pdf"), nil,
-			errcode.FilesDocumentNoText, map[string]string{"name": "doc.pdf"}},
+			errcode.FilesDocumentNoText, map[string]string{"name": "doc.pdf"}, unreadableReason},
 		{errcode.Wrap(errcode.AttachmentOfficeUnreadable, ports.ErrDocumentUnreadable, "name", "a.pdf"), ports.ErrDocumentUnreadable,
-			errcode.FilesDocumentUnreadable, map[string]string{"name": "doc.pdf"}},
+			errcode.FilesDocumentUnreadable, map[string]string{"name": "doc.pdf"}, unreadableReason},
 		{errcode.Wrap(errcode.AttachmentDocumentUnreadable, ports.ErrDocumentUnreadable, "name", "a.pdf"), ports.ErrDocumentUnreadable,
-			errcode.FilesDocumentUnreadable, map[string]string{"name": "doc.pdf"}},
+			errcode.FilesDocumentUnreadable, map[string]string{"name": "doc.pdf"}, unreadableReason},
 		{errcode.New(errcode.DocumentAnalysisNotConfigured, "type", "image"), nil,
-			errcode.FilesDocumentNoReader, map[string]string{"name": "doc.pdf", "type": "image"}},
+			errcode.FilesDocumentNoReader, map[string]string{"name": "doc.pdf", "type": "image"}, noReaderReason},
 	} {
 		err := documentError("doc.pdf", tc.cause)
 		coded, ok := errcode.As(err)
@@ -127,22 +128,34 @@ func TestDocumentErrorRecodesAttachmentFailures(t *testing.T) {
 		if !errors.Is(err, tc.cause) || (tc.inner != nil && !errors.Is(err, tc.inner)) {
 			t.Errorf("%v: the inner cause is lost: %v", tc.cause, err)
 		}
-		if tc.want == errcode.FilesDocumentNoReader && !strings.HasPrefix(err.Error(), noReaderReason) {
-			t.Errorf("no reader: %v", err)
+		if !strings.HasPrefix(err.Error(), tc.note) {
+			t.Errorf("%s: the model reads %q, want it to start with %q", tc.want, err, tc.note)
 		}
 	}
 }
 
+// A document over what its module takes stays document_analysis.too_large,
+// although attachment.ReadDocument wraps it in attachment.document_unreadable.
+func TestReadKeepsADocumentOverTheModuleLimit(t *testing.T) {
+	f := newFixture(t)
+	f.write(t, "manual.pdf", pdfData)
+	f.deps.Extractor = &extractor{err: errcode.Wrap(errcode.DocumentAnalysisTooLarge, ports.ErrDocumentUnreadable, "limit", "300", "unit", "pages")}
+	res, _ := f.read(t, `{"path":"manual.pdf"}`)
+	if res.Status != command.StatusFailed || res.Error == nil || res.Error.Code != errcode.DocumentAnalysisTooLarge ||
+		res.Error.Params["limit"] != "300" || res.Error.Params["unit"] != "pages" {
+		t.Errorf("%+v (error %+v)", res, res.Error)
+	}
+}
+
 func TestDocumentErrorPassesOtherFailuresThrough(t *testing.T) {
-	tooLarge := errcode.New(errcode.DocumentAnalysisTooLarge, "limit", "10", "unit", "pages")
 	plain := errors.New("module crashed")
-	for _, err := range []error{tooLarge, plain, context.Canceled} {
+	for _, err := range []error{plain, context.Canceled} {
 		if got := documentError("doc.pdf", err); got != err { //nolint:errorlint // the very same error
 			t.Errorf("%v became %v", err, got)
 		}
 	}
-	if codeOf(documentError("doc.pdf", tooLarge)) != string(errcode.DocumentAnalysisTooLarge) {
-		t.Error("document_analysis.too_large is kept")
+	if codeOf(documentError("doc.pdf", plain)) != "" {
+		t.Error("an uncoded failure stays uncoded")
 	}
 	if mebibytes("x") != "x" {
 		t.Error("an unreadable limit is kept as is")
