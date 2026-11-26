@@ -76,6 +76,7 @@ func TestTheFailuresOfAnExtraction(t *testing.T) {
 		{&scriptedExtractor{err: ports.ErrDocumentEncrypted}, "attachment.encrypted map[name:report.pdf]"},
 		{&scriptedExtractor{err: ports.ErrDocumentUnreadable}, "attachment.document_unreadable map[name:report.pdf]"},
 		{&scriptedExtractor{err: errors.New("wasm error: unreachable")}, "attachment.document_unreadable map[name:report.pdf]"},
+		{&scriptedExtractor{err: errcode.New(errcode.DocumentAnalysisNotConfigured, "type", "pdf")}, "document_analysis.not_configured map[type:pdf]"},
 	} {
 		if _, err := docText(ctx, tc.x, pdfPart, nil); codeOf(err) != tc.want {
 			t.Errorf("%v: %v, want %s", tc.x.err, err, tc.want)
@@ -106,6 +107,11 @@ func TestAPDFIsInspectedWhenRegistered(t *testing.T) {
 	parts, err = keeper(&scriptedExtractor{err: ports.ErrDocumentUnreadable}).Register(ctx, text("odd.pdf", pdfBytes))
 	if err != nil || parts[0].Pages != 0 || parts[0].Kind != ports.AttachmentPDF {
 		t.Errorf("unreadable: %+v, %v", parts, err)
+	}
+	// No module reads PDFs: kept for a model that reads them natively.
+	notConfigured := &scriptedExtractor{err: errcode.New(errcode.DocumentAnalysisNotConfigured, "type", "pdf")}
+	if parts, err := keeper(notConfigured).Register(ctx, text("plain.pdf", pdfBytes)); err != nil || parts[0].Pages != 0 {
+		t.Errorf("not configured: %+v, %v", parts, err)
 	}
 	if _, err := keeper(&scriptedExtractor{err: ports.ErrDocumentEncrypted}).Register(ctx, text("secret.pdf", pdfBytes)); codeOf(err) != "attachment.encrypted map[name:secret.pdf]" {
 		t.Errorf("encrypted: %v", err)

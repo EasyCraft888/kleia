@@ -63,7 +63,7 @@ func (r *resolver) unextracted(p ports.Part, err error) (string, bool) {
 	}
 	switch coded.Code {
 	case errcode.AttachmentNoTextLayer, errcode.AttachmentDocumentUnreadable, errcode.AttachmentEncrypted,
-		errcode.AttachmentKindNotSupported, errcode.AttachmentOfficeUnreadable:
+		errcode.AttachmentKindNotSupported, errcode.AttachmentOfficeUnreadable, errcode.DocumentAnalysisNotConfigured:
 	default:
 		return "", false
 	}

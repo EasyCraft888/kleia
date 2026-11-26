@@ -25,7 +25,7 @@ flowchart LR
   end
 
   subgraph impl["Implementations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docextract · execrun"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docextract · execrun"]
     modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (gh, pandoc…)<br/>providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
@@ -743,7 +743,30 @@ reads PDFs (a refused send can bring them back, `withRefusal`), and
 (`chat.attachments.noText`) for one that does not; the chip and the card
 show the page count.
 
-The extractor is `internal/adapters/docextract` (ADR 0030): anydoc compiled
+The extractor every reader of documents is given (the Keeper, the
+sessions, `ChatService`) is the router of document analysis,
+`internal/adapters/docrouter` (E38-4): a `ports.TextExtractor` over the
+modules of a routing table (`docrouter.Table`, document type → module ids in
+order). It finds the type from the media type (`docrouter.TypeOf`:
+`ports.DocumentType` `pdf`, `image` for any `image/*`, `office` for the
+Office and OpenDocument types the attachments take, `other`), skips a module
+that does not support it, and tries the next one only when a module is not
+configured (`ports.ErrModuleNotConfigured`) or finds no text
+(`ports.ErrDocumentNoText`, or an empty result); any other failure
+(encrypted, unreadable, too large, a cancellation) is its answer. The first
+text produced carries its module's id (`ExtractedText.Module`); when every
+module finds no text, the textless result with the most pages is returned,
+so a scan keeps its page count. A type no module reads is
+`document_analysis.not_configured` (`type`): attachments pass it through,
+keep such a PDF at registration for a model that reads PDFs natively (and
+refuse it when sending to one that does not), refuse an Office document at
+once, and show an earlier one in the history as its placeholder.
+`cmd/assistant` builds it with `docrouter.Default`: the default table sends
+`pdf` and `office` to the module `embedded`, the embedded extractor below,
+until E38-18 removes it. A module is a `docrouter.Module`, a struct of
+function fields (`ID`, `Supports`, `Extract`).
+
+The embedded extractor is `internal/adapters/docextract` (ADR 0030): anydoc compiled
 to WASI (`tools/anydoc-wasm`, rebuilt by `task anydoc:build`), embedded
 gzip-compressed with its SHA-256 (`anydoc.wasm.gz`, `anydoc.wasm.sha256`;
 `docextract.Module` checks it), run by wazero's compiler. `docextract.New(

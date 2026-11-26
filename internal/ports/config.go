@@ -231,13 +231,6 @@ type CapabilityChoice struct {
 // Chosen tells whether a provider is chosen. A model alone is no choice.
 func (c CapabilityChoice) Chosen() bool { return c.Provider != "" }
 
-// Capability names a capability with a provider choice (ADR 0057), as the
-// application log and the error codes name it.
-type Capability string
-
-// CapabilityEmbedding is the embedding of the semantic search.
-const CapabilityEmbedding Capability = "embedding"
-
 // KnowledgeSettings is the semantic search of the user (E16). Nothing is
 // indexed but the sources the user chose.
 type KnowledgeSettings struct {

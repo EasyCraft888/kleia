@@ -38,7 +38,8 @@ type Document struct {
 // attachment.kind_not_supported, a password attachment.encrypted, a PDF
 // with no page of text attachment.no_text_layer, and a failure of the
 // extractor attachment.document_unreadable (attachment.office_unreadable
-// for an Office document); a cancellation is returned as is.
+// for an Office document), a type no module of document analysis reads
+// document_analysis.not_configured; a cancellation is returned as is.
 func ReadDocument(ctx context.Context, x ports.TextExtractor, limits ports.AttachmentLimits, p ports.AttachmentPart, data []byte) (Document, error) {
 	switch p.Kind {
 	case ports.AttachmentText:
@@ -83,11 +84,15 @@ func fromExtracted(limits ports.AttachmentLimits, p ports.AttachmentPart, extrac
 }
 
 // extractionFailure is the code of a failed extraction of a document of
-// this kind.
+// this kind; a type no module of document analysis reads stays
+// document_analysis.not_configured {type} (E38-4).
 func extractionFailure(ctx context.Context, kind ports.AttachmentKind, name string, err error) error {
+	coded, isCoded := errcode.As(err)
 	switch {
 	case ctx.Err() != nil:
 		return fmt.Errorf("attachment: %w", ctx.Err())
+	case isCoded && coded.Code == errcode.DocumentAnalysisNotConfigured:
+		return fmt.Errorf("attachment: %w", err)
 	case errors.Is(err, ports.ErrDocumentEncrypted):
 		return fmt.Errorf("attachment: %w", errcode.Wrap(errcode.AttachmentEncrypted, err, "name", name))
 	case kind == ports.AttachmentOffice:
@@ -144,13 +149,26 @@ type inspected struct {
 	textBytes int64
 }
 
+// keptUnread tells a PDF kept although its text could not be read: a
+// model that reads PDFs natively may still read it — one the extractor
+// cannot read, or one no module of document analysis reads (E38-4).
+func keptUnread(kind ports.AttachmentKind, failure error) bool {
+	coded, ok := errcode.As(failure)
+	if !ok {
+		return false
+	}
+	return coded.Code == errcode.AttachmentDocumentUnreadable ||
+		(kind == ports.AttachmentPDF && coded.Code == errcode.DocumentAnalysisNotConfigured)
+}
+
 // inspect opens the documents among files, before anything is stored, and
 // returns the page count and the text length of each file. A document
 // protected by a password is attachment.encrypted, a PDF over the page
 // limit attachment.too_many_pages. A PDF the extractor cannot read is kept,
 // its page count unknown: a model that reads PDFs natively may still read
 // it; for one that does not, sending it fails with
-// attachment.document_unreadable. An Office document the extractor cannot
+// attachment.document_unreadable (document_analysis.not_configured when no
+// module reads PDFs). An Office document the extractor cannot
 // read is refused at once, attachment.office_unreadable: no model reads one
 // natively (E17-11).
 func (k *Keeper) inspect(ctx context.Context, limits ports.AttachmentLimits, files []File) ([]inspected, error) {
@@ -167,7 +185,7 @@ func (k *Keeper) inspect(ctx context.Context, limits ports.AttachmentLimits, fil
 		extracted, err := k.extractor.Extract(ctx, f.Data, mediaType)
 		if err != nil {
 			failure := extractionFailure(ctx, kind, f.Name, err)
-			if coded, ok := errcode.As(failure); ok && coded.Code == errcode.AttachmentDocumentUnreadable {
+			if keptUnread(kind, failure) {
 				continue
 			}
 			return nil, failure

@@ -442,6 +442,10 @@ const (
 	// BashSandboxUnavailable: the computer has no sandbox for scripts, and
 	// the settings do not allow them without one (E13-3).
 	BashSandboxUnavailable Code = "bash.sandbox_unavailable"
+
+	// DocumentAnalysisNotConfigured: no module of the routing table reads
+	// documents of the type {type} (pdf, image, office, other) (E38-4).
+	DocumentAnalysisNotConfigured Code = "document_analysis.not_configured"
 )
 
 // Catalogue returns every code, sorted.
@@ -485,7 +489,7 @@ func Catalogue() []Code {
 		CLIBinaryMissing, CLIProcessFailed, CLIUnknownCommand, CLIForbiddenCommand,
 		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
 		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused,
-		BashSandboxUnavailable,
+		BashSandboxUnavailable, DocumentAnalysisNotConfigured,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 	}
