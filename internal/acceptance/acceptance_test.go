@@ -100,6 +100,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initMemorySource(sc)
 	initEmailIndex(sc)
 	initEmailIndexChanges(sc)
+	initEmailResults(sc)
 	initRemoteTranscription(sc)
 	initTranscriptionChoice(sc)
 	initToolkitTranscription(sc)

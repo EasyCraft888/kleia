@@ -75,6 +75,51 @@ func TestSearchReturnsPassagesWithTheirSource(t *testing.T) {
 	}
 }
 
+// An email passage carries the account it is from and its source, the
+// reference email.read opens (E24-5, ADR 0068 § Opening a result); a file
+// passage names no account.
+func TestSearchEmailPassageCarriesItsAccount(t *testing.T) {
+	idx, emb := indexed(t)
+	ctx := context.Background()
+	text := "The pelican budget is approved."
+	vectors, _ := emb.Embed(ctx, ports.EmbedDocument, []string{text})
+	mail := ports.KnowledgeRef{Kind: ports.KnowledgeEmail, Ref: "work:v1.1.1.SU5CT1g"}
+	_ = idx.Upsert(ctx, ports.KnowledgeSource{KnowledgeRef: mail},
+		[]ports.KnowledgeChunk{{Text: text, Vector: vectors[0], Meta: ports.KnowledgeMeta{Account: "work"}}})
+	inbox := func() ports.KnowledgeScope {
+		s := everything()
+		s.Sources = append(s.Sources, ports.KnowledgeScopeSource{Kind: ports.KnowledgeEmail, Ref: "work"})
+		return s
+	}
+	h := knowledge.NewSearch(knowledge.SearchDeps{Index: idx, Embedder: func() (ports.Embedder, error) { return emb, nil }, Scope: inbox})
+	if d := h.Spec().Description; !strings.Contains(d, "email.read") || !strings.Contains(d, "source") {
+		t.Errorf("the description does not say an email passage opens with email.read and its source: %q", d)
+	}
+	out, err := run(t, h, `{"query":"pelican budget","limit":20}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data knowledge.Results
+	if err := json.Unmarshal(out.Data, &data); err != nil {
+		t.Fatal(err)
+	}
+	var email, file bool
+	for _, r := range data.Results {
+		switch r.Kind {
+		case ports.KnowledgeEmail:
+			email = r.Account == "work" && r.Source == mail.Ref
+		case ports.KnowledgeFile:
+			file = r.Account == ""
+		}
+	}
+	if !email || !file {
+		t.Fatalf("data %s", out.Data)
+	}
+	if strings.Contains(string(out.Data), `"account":""`) {
+		t.Errorf("a file passage names an account: %s", out.Data)
+	}
+}
+
 func TestSearchFallsBackToKeywords(t *testing.T) {
 	idx, emb := indexed(t)
 	emb.Fail(ports.ErrEmbeddingUnavailable)

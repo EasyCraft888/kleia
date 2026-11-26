@@ -182,7 +182,7 @@ type accountErrorJSON struct {
 // every account failing, fails the call.
 func listing(tool, named string, page Page, err error) (command.Output, error) {
 	if err != nil {
-		return command.Output{}, toolError(tool, err)
+		return command.Output{}, toolError(tool, named, err)
 	}
 	if len(page.Errors) > 0 && (named != "" || page.AllFailed()) {
 		e := page.Errors[0]
@@ -251,7 +251,8 @@ func (t readTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 	}
 	msg, err := t.in.Get(ctx, in.ID)
 	if err != nil {
-		return command.Output{}, toolError(ToolRead, err)
+		account, _, _, _ := ParseRef(in.ID) // an invalid reference names no account
+		return command.Output{}, toolError(ToolRead, account, err)
 	}
 	return output(ToolRead, readResult(in.ID, msg))
 }
@@ -280,14 +281,37 @@ var invalid = []error{ErrUnknownAccount, ErrInvalidRef, ErrInvalidMessageID, Err
 
 // toolError wraps an error of the use case for the core: the model's
 // mistakes are invalid arguments, the rest a failure told by its sentinel.
-func toolError(tool string, err error) error {
+// Either keeps the error's code (ErrorCode, naming the account), which the
+// core gives the interface (command.Result.Error); the model reads the
+// text only.
+func toolError(tool, account string, err error) error {
+	coded := ErrorCode(account, err)
 	for _, e := range invalid {
 		if errors.Is(err, e) {
-			return fmt.Errorf("%s: %w: %w", tool, command.ErrInvalidArgs, err)
+			text := fmt.Sprintf("%s: %s: %s", tool, command.ErrInvalidArgs, err)
+			if coded == nil {
+				return &codedError{text: text, chain: []error{command.ErrInvalidArgs, err}}
+			}
+			return &codedError{text: text, chain: []error{command.ErrInvalidArgs, coded}}
 		}
 	}
-	return fmt.Errorf("%s: %s", tool, Reason(err))
+	text := fmt.Sprintf("%s: %s", tool, Reason(err))
+	if coded == nil {
+		// No code: the chain, which may carry what a server said, is dropped.
+		return errors.New(text)
+	}
+	return &codedError{text: text, chain: []error{coded}}
 }
+
+// codedError is a tool's error whose text is what the model reads and
+// whose chain holds what the core reads: ErrInvalidArgs, the code.
+type codedError struct {
+	text  string
+	chain []error
+}
+
+func (e *codedError) Error() string   { return e.text }
+func (e *codedError) Unwrap() []error { return e.chain }
 
 // reasons are the errors whose text the model may see: their sentinel text
 // only, never the wrapped chain, which may carry what a server said.

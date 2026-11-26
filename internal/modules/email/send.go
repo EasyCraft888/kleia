@@ -115,7 +115,7 @@ func (t sendTool) Prepare(ctx context.Context, args json.RawMessage) (command.Pr
 	}
 	a, err := t.in.sendingAccount(resolved)
 	if err != nil {
-		return command.Prepared{}, toolError(ToolSend, err)
+		return command.Prepared{}, toolError(ToolSend, resolved, err)
 	}
 	details[DetailFrom] = a.smtp.Address
 	if !reply && name == a.id {
@@ -148,7 +148,7 @@ func (t sendTool) prepareReply(ctx context.Context, raw json.RawMessage, named s
 	}
 	refAccount, _, _, err := ParseRef(ref)
 	if err != nil {
-		return "", toolError(ToolSend, err)
+		return "", toolError(ToolSend, "", err)
 	}
 	if named != "" && named != refAccount {
 		return "", fmt.Errorf("%s: %w: %w", ToolSend, command.ErrInvalidArgs, ErrReplyAccount)
@@ -199,7 +199,7 @@ func replyError(err error) error {
 			return fmt.Errorf("%s: %w: %w", ToolSend, command.ErrInvalidArgs, e)
 		}
 	}
-	return toolError(ToolSend, err)
+	return toolError(ToolSend, "", err)
 }
 
 type sendArgs struct {
@@ -266,7 +266,7 @@ func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 	// The account is resolved again from the settings.
 	a, err := t.in.sendingAccount(in.Account)
 	if err != nil {
-		return command.Output{}, toolError(ToolSend, err)
+		return command.Output{}, toolError(ToolSend, in.Account, err)
 	}
 	draft := Draft{
 		From: Address{Email: a.smtp.Address},
@@ -279,7 +279,7 @@ func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 		return command.Output{}, fmt.Errorf("%s: %w: %w", ToolSend, command.ErrInvalidArgs, ErrNoRecipient)
 	}
 	if !t.in.deps.available(a.kind) {
-		return command.Output{}, toolError(ToolSend, ErrAppUnavailable)
+		return command.Output{}, toolError(ToolSend, in.Account, ErrAppUnavailable)
 	}
 	open := t.in.deps.OpenSender[a.kind]
 	if open == nil {
@@ -287,7 +287,7 @@ func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 	}
 	sender, err := open(a.smtp)
 	if err != nil {
-		return command.Output{}, toolError(ToolSend, err)
+		return command.Output{}, toolError(ToolSend, in.Account, err)
 	}
 	sendCtx, cancel := sendContext(ctx)
 	defer cancel()
@@ -296,7 +296,7 @@ func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 		if errors.Is(err, context.DeadlineExceeded) {
 			return command.Output{}, fmt.Errorf("%s: %w", ToolSend, ErrOutcomeUnknown)
 		}
-		return command.Output{}, toolError(ToolSend, err)
+		return command.Output{}, toolError(ToolSend, in.Account, err)
 	}
 	res := sentJSON{Sent: true, Recipients: n, MessageID: receipt.MessageIDHeader, SentCopy: SentCopySkipped}
 	if !a.sent.byServer {
