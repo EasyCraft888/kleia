@@ -14,21 +14,46 @@ func TestSelect(t *testing.T) {
 		{ID: "claude", Kind: "anthropic"},
 		{ID: "lmstudio", Kind: "openai", BaseURL: "http://localhost:1234/v1", Local: true},
 	}
-	if e, err := embedder.Select(ports.KnowledgeEmbedder{}, providers, local, nil, nil); err != nil || e != local {
+	if e, err := embedder.Select(settings(ports.KnowledgeEmbedder{}, providers), local, nil, nil); err != nil || e != local {
 		t.Fatalf("no choice: %v %v", e, err)
 	}
-	e, err := embedder.Select(choice("lmstudio", "nomic", 768), providers, local, nil, nil)
+	e, err := embedder.Select(settings(choice("lmstudio", "nomic", 768), providers), local, nil, nil)
 	if err != nil || e.Model().ID != "lmstudio/nomic" {
 		t.Fatalf("provider: %v %v", e, err)
 	}
-	if _, err := embedder.Select(choice("gone", "m", 1), providers, local, nil, nil); err == nil {
+	if _, err := embedder.Select(settings(choice("gone", "m", 1), providers), local, nil, nil); err == nil {
 		t.Fatal("unknown provider accepted")
 	} else if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsUnknownProvider {
 		t.Fatalf("unknown provider: %v", err)
 	}
-	if _, err := embedder.Select(choice("claude", "m", 1), providers, local, nil, nil); err == nil {
+	if _, err := embedder.Select(settings(choice("claude", "m", 1), providers), local, nil, nil); err == nil {
 		t.Fatal("anthropic accepted")
 	}
+}
+
+// The Kleia toolkit is chosen by its endpoint kind, with its own model when
+// the choice names none (ADR 0065).
+func TestSelectTheToolkit(t *testing.T) {
+	s := settings(choice(ports.KleiaToolkit, "", 768), nil)
+	e, err := embedder.Select(s, nil, nil, nil)
+	if err != nil || e.Model() != (ports.EmbeddingModel{ID: ports.KleiaToolkit + "/" + ports.ToolkitEmbeddingModel, Dimensions: 768}) {
+		t.Fatalf("toolkit: %v %v", e, err)
+	}
+	s.Toolkit = ports.ToolkitSettings{URL: "https://toolkit.example.com", Trusted: true}
+	p, ok := embedder.ProviderOf(s, ports.KleiaToolkit)
+	if !ok || p.BaseURL != "https://toolkit.example.com/v1" || p.APIKey != "" || !p.Trusted {
+		t.Fatalf("toolkit provider: %+v", p)
+	}
+	if got := embedder.ModelOf(ports.CapabilityChoice{Provider: ports.KleiaToolkit, Model: "other"}); got != "other" {
+		t.Errorf("toolkit model named: %s", got)
+	}
+	if got := embedder.ModelOf(ports.CapabilityChoice{Provider: "lmstudio"}); got != "" {
+		t.Errorf("another provider without model: %s", got)
+	}
+}
+
+func settings(c ports.KnowledgeEmbedder, providers []ports.ProviderConfig) ports.Settings {
+	return ports.Settings{Providers: providers, Knowledge: ports.KnowledgeSettings{Embedder: c}}
 }
 
 func choice(provider, model string, dims int) ports.KnowledgeEmbedder {

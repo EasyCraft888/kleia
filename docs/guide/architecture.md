@@ -1509,12 +1509,21 @@ model's failing with `ErrEmbeddingMismatch`, 401/403 →
   OpenRouter, LM Studio, Ollama), its key read from `ports.Secrets` at each
   request. Its model is named `<provider>/<model>`: the same model name on
   two providers is two models for the index.
-- `Select(choice, providers, local, …)` takes the `ports.KnowledgeEmbedder`
-  of the settings (a `ports.CapabilityChoice`, the vectors' `Dimensions` and
-  the `ConsentedAt` of a remote provider) and returns the provider it names
+- `Select(settings, local, …)` takes the `ports.KnowledgeEmbedder` of the
+  settings (a `ports.CapabilityChoice`, the vectors' `Dimensions` and the
+  `ConsentedAt` of a remote provider) and returns the provider it names
   (`settings.unknown_provider` when it is gone), or the local embedder for
   an empty choice: transitional (ADR 0057), until E38-17 removes the
   embedded runtime and an empty choice answers `embedding.not_configured`.
+  `ProviderOf` resolves the name: `kleia_toolkit` is the toolkit's
+  endpoint as a provider (`ports.ToolkitSettings.Provider()`, ADR 0065:
+  `<toolkit url>/v1`, no key), any other id a provider of the settings;
+  `ModelOf` sends `ports.ToolkitEmbeddingModel` for the toolkit chosen with
+  no model. The toolkit is a `Provider` like any other: its model is
+  `kleia_toolkit/<model>`, its failures are the provider's codes, logged
+  once, and never fall back to another embedder. The composition root
+  counts the toolkit's URL among the embedder's inputs: moving it starts a
+  pass on the new address.
 - `Probe(ctx, ProbeOptions{Provider, Model, Secrets, Client})` sends one
   text to a provider's model and returns the size of its vector, with no
   size expected, bounded to 30 seconds when neither its context nor its
@@ -1597,7 +1606,9 @@ OpenAI-compatible providers and whether they are remote, the progress, the
 local model and whether the build embeds the engine), `Choose` (the native
 picker of files and folders, `Desktop.PickFilesAndFolders`), `AddSources`,
 `RemoveSource`, `SetEmbedder` and `TestEmbedder`. Each change is saved to
-the configuration file and asks the indexer for a pass. `SetEmbedder` never
+the configuration file and asks the indexer for a pass. Both take the
+provider `kleia_toolkit` (`embedder.ProviderOf`), whose model may be left
+empty for the toolkit's. `SetEmbedder` never
 calls the provider: choosing a remote one (`ports.LeavesMachine`)
 stamps `ConsentedAt` from the injected clock (`KnowledgeDeps.Now`), kept
 while the same provider and model are saved again, and a change of provider

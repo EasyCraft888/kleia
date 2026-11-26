@@ -35,24 +35,24 @@ type toolkitStackWorld struct {
 	err        error
 }
 
-var tkw *toolkitStackWorld
+var stackW *toolkitStackWorld
 
 func initToolkitStack(sc *godog.ScenarioContext) {
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
-		tkw = &toolkitStackWorld{}
+		stackW = &toolkitStackWorld{}
 		return ctx, nil
 	})
 	step(sc, `^the Kleia toolkit stack running at KLEIA_TOOLKIT_URL$`, func() {
 		// Empty is ports.DefaultToolkitURL, the stack of compose.yaml.
-		tkw.settings = ports.ToolkitSettings{URL: os.Getenv("KLEIA_TOOLKIT_URL")}
+		stackW.settings = ports.ToolkitSettings{URL: os.Getenv("KLEIA_TOOLKIT_URL")}
 	})
 	step(sc, `^the toolkit's health route is asked$`, toolkitHealth)
 	step(sc, `^it answers 200$`, func() error {
 		if err := toolkitCalled(); err != nil {
 			return err
 		}
-		if tkw.status != http.StatusOK {
-			return fmt.Errorf("%s answered %d, want 200", tkw.settings.HealthURL(), tkw.status)
+		if stackW.status != http.StatusOK {
+			return fmt.Errorf("%s answered %d, want 200", stackW.settings.HealthURL(), stackW.status)
 		}
 		return nil
 	})
@@ -61,8 +61,8 @@ func initToolkitStack(sc *godog.ScenarioContext) {
 		if err := toolkitCalled(); err != nil {
 			return err
 		}
-		if tkw.dimensions != want {
-			return fmt.Errorf("a vector of %d dimensions, want %d", tkw.dimensions, want)
+		if stackW.dimensions != want {
+			return fmt.Errorf("a vector of %d dimensions, want %d", stackW.dimensions, want)
 		}
 		return nil
 	})
@@ -73,8 +73,8 @@ func initToolkitStack(sc *godog.ScenarioContext) {
 		if err := toolkitCalled(); err != nil {
 			return err
 		}
-		if !strings.Contains(tkw.text, want) {
-			return fmt.Errorf("the text %q does not contain %q", tkw.text, want)
+		if !strings.Contains(stackW.text, want) {
+			return fmt.Errorf("the text %q does not contain %q", stackW.text, want)
 		}
 		return nil
 	})
@@ -82,8 +82,8 @@ func initToolkitStack(sc *godog.ScenarioContext) {
 
 // toolkitCalled is the failure of the scenario's call to the stack, if any.
 func toolkitCalled() error {
-	if tkw.err != nil {
-		return fmt.Errorf("the toolkit at %s (task toolkit:up): %w", tkw.settings.BaseURL(), tkw.err)
+	if stackW.err != nil {
+		return fmt.Errorf("the toolkit at %s (task toolkit:up): %w", stackW.settings.BaseURL(), stackW.err)
 	}
 	return nil
 }
@@ -91,43 +91,43 @@ func toolkitCalled() error {
 func toolkitHealth() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, tkw.settings.HealthURL(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, stackW.settings.HealthURL(), nil)
 	if err != nil {
-		tkw.err = err
+		stackW.err = err
 		return
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		tkw.err = err
+		stackW.err = err
 		return
 	}
 	_ = resp.Body.Close()
-	tkw.status = resp.StatusCode
+	stackW.status = resp.StatusCode
 }
 
 func toolkitEmbed(text string) {
 	if text != "Kleia" {
 		// embedder.Probe sends the one word "Kleia".
-		tkw.err = fmt.Errorf("the probe sends \"Kleia\", not %q", text)
+		stackW.err = fmt.Errorf("the probe sends \"Kleia\", not %q", text)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), toolkitTimeout)
 	defer cancel()
-	tkw.dimensions, tkw.err = embedder.Probe(ctx, embedder.ProbeOptions{
-		Provider: tkw.settings.Provider(), Model: ports.ToolkitEmbeddingModel,
+	stackW.dimensions, stackW.err = embedder.Probe(ctx, embedder.ProbeOptions{
+		Provider: stackW.settings.Provider(), Model: ports.ToolkitEmbeddingModel,
 	})
 }
 
 func toolkitTranscribe(secs int) {
 	t, err := remotetranscriber.New(remotetranscriber.Options{
-		Provider: tkw.settings.Provider(), Model: ports.ToolkitTranscriptionModel,
+		Provider: stackW.settings.Provider(), Model: ports.ToolkitTranscriptionModel,
 		HTTP: &http.Client{Timeout: toolkitTimeout},
 	})
 	if err != nil {
-		tkw.err = err
+		stackW.err = err
 		return
 	}
-	tkw.transcript, tkw.err = t.Transcribe(context.Background(),
+	stackW.transcript, stackW.err = t.Transcribe(context.Background(),
 		ports.TranscribeRequest{Data: toneWAV(time.Duration(secs) * time.Second), Language: "en"}, func(int) {})
 }
 
@@ -136,27 +136,27 @@ func checkToolkitTranscript(secs int, provider string) error {
 		return err
 	}
 	want := time.Duration(secs) * time.Second
-	if d := tkw.transcript.Duration; d < want-time.Second/2 || d > want+time.Second/2 {
+	if d := stackW.transcript.Duration; d < want-time.Second/2 || d > want+time.Second/2 {
 		return fmt.Errorf("a transcript of %s, want about %s", d, want)
 	}
-	if tkw.transcript.Provider != provider {
-		return fmt.Errorf("transcribed by %q, want %q", tkw.transcript.Provider, provider)
+	if stackW.transcript.Provider != provider {
+		return fmt.Errorf("transcribed by %q, want %q", stackW.transcript.Provider, provider)
 	}
 	return nil
 }
 
 func toolkitConvert(text string) {
-	base := tkw.settings.BaseURL()
+	base := stackW.settings.BaseURL()
 	m := docling.Module(docling.Options{
 		Config:  func() docling.Config { return docling.Config{URL: base} },
 		Timeout: toolkitTimeout,
 	})
 	got, err := m.Extract(context.Background(), onePagePDF(text), "application/pdf")
 	if err != nil && !errors.Is(err, ports.ErrDocumentNoText) {
-		tkw.err = err
+		stackW.err = err
 		return
 	}
-	tkw.text, tkw.err = got.Text, err
+	stackW.text, stackW.err = got.Text, err
 }
 
 // toneWAV is a 16 kHz mono 16-bit PCM WAV of a 440 Hz tone lasting d.

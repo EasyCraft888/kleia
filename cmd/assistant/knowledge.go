@@ -41,9 +41,10 @@ type knowledgeEngine struct {
 }
 
 // knowledgeInputs is what a pass depends on in the settings: the sources,
-// the embedder, the provider the embedder runs on (its address), how many
-// times that provider's key was written to the keychain (a new key keeps
-// the same reference in the settings), and the vector store.
+// the embedder, the provider the embedder runs on (its address, the Kleia
+// toolkit's URL for the toolkit), how many times that provider's key was
+// written to the keychain (a new key keeps the same reference in the
+// settings), and the vector store.
 type knowledgeInputs struct {
 	sources  []string
 	embedder ports.KnowledgeEmbedder
@@ -62,11 +63,11 @@ func (in knowledgeInputs) equal(o knowledgeInputs) bool {
 // inputsOf is what s gives the indexer. Called with k.mu held.
 func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
 	in := knowledgeInputs{sources: s.Knowledge.Sources, embedder: s.Knowledge.Embedder, store: k.storeInputsOf(s.Knowledge.Store)}
-	for i := range s.Providers {
-		if p := s.Providers[i]; p.ID == s.Knowledge.Embedder.Provider {
-			in.provider = &p
-			in.key = k.keys[p.APIKey]
-		}
+	// The provider of the choice, the Kleia toolkit's endpoint included: a
+	// new toolkit URL re-applies the embedder.
+	if p, ok := embedder.ProviderOf(s, s.Knowledge.Embedder.Provider); ok && !s.Knowledge.Embedder.Local() {
+		in.provider = &p
+		in.key = k.keys[p.APIKey]
 	}
 	return in
 }
@@ -158,7 +159,7 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 	// current is the embedder of the settings, for the indexer and the tool.
 	current := func() (ports.Embedder, error) {
 		s := settings()
-		return embedder.Select(s.Knowledge.Embedder, s.Providers, embed, secrets, nil)
+		return embedder.Select(s, embed, secrets, nil)
 	}
 	models := embedmodel.New(dirs.Models, nil)
 	embed = embedder.NewLocal(embedder.LocalOptions{

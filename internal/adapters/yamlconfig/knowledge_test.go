@@ -94,6 +94,26 @@ func TestKnowledgeEmbedderWithoutConsent(t *testing.T) {
 	}
 }
 
+// The Kleia toolkit is chosen by its endpoint kind, not a provider of the
+// list, and its model may be left empty (ADR 0065, E38-14); its dimensions
+// stay required.
+func TestKnowledgeEmbedderOnTheToolkit(t *testing.T) {
+	s, problems := yamlconfig.Parse([]byte("version: 1\nknowledge:\n  embedder: {provider: kleia_toolkit, dimensions: 768}\n"))
+	if e := s.Knowledge.Embedder; len(problems) != 0 || e.Provider != ports.KleiaToolkit || e.Model != "" || e.Dimensions != 768 {
+		t.Fatalf("%v %+v", problems, e)
+	}
+	data, err := yamlconfig.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back, problems := yamlconfig.Parse(data); len(problems) != 0 || back.Knowledge.Embedder != s.Knowledge.Embedder {
+		t.Errorf("%v %+v\n%s", problems, back.Knowledge.Embedder, data)
+	}
+	if _, problems := yamlconfig.Parse([]byte("version: 1\nknowledge:\n  embedder: {provider: kleia_toolkit}\n")); len(problems) != 1 {
+		t.Errorf("no dimensions: %v", problems)
+	}
+}
+
 // The vector store (E38-12): its key stays a reference, the collection
 // defaults to "kleia", and a file without the section is the local index.
 func TestKnowledgeStoreRoundTrip(t *testing.T) {

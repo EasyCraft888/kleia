@@ -112,10 +112,13 @@ func (k *knowledgeFile) knowledge(providers map[string]bool, problems []string) 
 		out.Sources = append(out.Sources, filepath.Clean(s))
 	}
 	if e := k.Embedder; e != nil && e.Provider != "" {
+		// The Kleia toolkit is an endpoint, not a provider of the list; an
+		// empty model is its own (ADR 0065).
+		toolkit := e.Provider == ports.KleiaToolkit
 		switch {
-		case !providers[e.Provider]:
+		case !providers[e.Provider] && !toolkit:
 			add("knowledge.embedder.provider: unknown provider %q", e.Provider)
-		case e.Model == "" || e.Dimensions <= 0:
+		case (e.Model == "" && !toolkit) || e.Dimensions <= 0:
 			add("knowledge.embedder: a model and its dimensions are required")
 		}
 		out.Embedder = ports.KnowledgeEmbedder{
