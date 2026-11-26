@@ -177,6 +177,25 @@ func initIndexer(sc *godog.ScenarioContext) {
 		w.sources = []string{w.path(a), w.path(b)}
 		return nil
 	})
+	step(sc, `^the user chose the source "([^"]+)"$`, func(src string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		w.sources = []string{w.path(src)}
+		return nil
+	})
+	step(sc, `^the file "([^"]+)" holds bytes that are not UTF-8$`, func(file string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(w.path(file)), 0o700); err != nil {
+			return fmt.Errorf("folder: %w", err)
+		}
+		// Latin-1 "café,12": valid text in another encoding, not UTF-8.
+		return os.WriteFile(w.path(file), []byte{'c', 'a', 'f', 0xe9, ',', '1', '2'}, 0o600)
+	})
 	step(sc, `^the embedder takes (\d+) chunks per request$`, func(n int) error {
 		w, err := world()
 		if err != nil {

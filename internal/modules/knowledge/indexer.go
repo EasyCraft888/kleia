@@ -44,8 +44,22 @@ const (
 	DefaultRescan = 5 * time.Minute
 )
 
-// extensions are the files indexed: text and Markdown.
-var extensions = []string{".md", ".markdown", ".txt", ".text"}
+// extensions are the files indexed: plain-text formats, read as they are
+// (read still skips a file that is not UTF-8). Indexing reads a file and
+// never runs it, so source code is here, unlike in the attachments' list.
+// Left out: HTML, whose markup would drown its text, and secret-holding
+// files (.env, keys): the content of an indexed file may go to a provider.
+var extensions = []string{
+	// Documents and markup.
+	".md", ".markdown", ".txt", ".text", ".rst", ".adoc", ".asciidoc", ".org", ".tex", ".log",
+	// Data and configuration.
+	".csv", ".tsv", ".json", ".jsonl", ".ndjson", ".yaml", ".yml", ".toml", ".xml", ".ini", ".cfg", ".conf",
+	// Source code.
+	".go", ".rs", ".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".java", ".kt", ".swift", ".m", ".scala",
+	".js", ".jsx", ".mjs", ".ts", ".tsx", ".py", ".rb", ".php", ".pl", ".lua", ".r", ".dart", ".zig",
+	".sh", ".bash", ".zsh", ".fish", ".ps1", ".sql", ".proto", ".graphql", ".css", ".scss", ".vue", ".svelte",
+	".diff", ".patch",
+}
 
 // State of the indexer.
 type State string

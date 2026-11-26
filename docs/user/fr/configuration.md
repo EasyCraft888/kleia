@@ -676,9 +676,10 @@ Kleia** comme **Fournisseur** : laissez **Modèle** vide, et **Tester**
 remplit la taille des vecteurs. L'adresse se règle dans
 [Boîte à outils Kleia](#boite-a-outils-kleia).
 
-Seuls les fichiers texte et Markdown sont indexés (`.md`, `.markdown`, `.txt`,
-`.text`, jusqu'à 2 Mo) ; les dossiers cachés et les propres dossiers de Kleia
-sont ignorés. Un fournisseur reçoit le contenu des fichiers indexés. Changer
-d'embedder réindexe tout, de même que changer de stockage, dans le nouveau ;
-l'ancien est laissé tel quel. Utilisez une collection Qdrant par
-ordinateur.
+Seuls les fichiers en texte brut sont indexés (texte, Markdown, données,
+code source, jusqu'à 2 Mo ; la liste est dans [Recherche
+sémantique](semantic-search.md)) ; les dossiers cachés et les propres
+dossiers de Kleia sont ignorés. Un fournisseur reçoit le contenu des
+fichiers indexés. Changer d'embedder réindexe tout, de même que changer de
+stockage, dans le nouveau ; l'ancien est laissé tel quel. Utilisez une
+collection Qdrant par ordinateur.

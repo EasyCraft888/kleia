@@ -16,9 +16,19 @@ folders in the window that opens. Kleia indexes them in the background;
 each one shows how many files and passages it holds, or **Not found** when
 it no longer exists.
 
-Only text and Markdown files are read (`.md`, `.markdown`, `.txt`, `.text`,
-up to 2 MB each). Inside a folder, hidden folders (`.git`…) and Kleia's own
-folders are skipped.
+Only plain-text files are read, up to 2 MB each:
+
+- text and markup: `.md`, `.markdown`, `.txt`, `.text`, `.rst`, `.adoc`,
+  `.org`, `.tex`, `.log`;
+- data and configuration: `.csv`, `.tsv`, `.json`, `.jsonl`, `.yaml`,
+  `.yml`, `.toml`, `.xml`, `.ini`, `.cfg`, `.conf`;
+- source code: `.go`, `.py`, `.js`, `.ts`, `.java`, `.c`, `.cpp`, `.rs`,
+  `.sh`, `.sql` and the other common languages.
+
+A file that is not text (not UTF-8) is skipped, whatever its name. HTML
+pages, PDF and Office documents are not indexed yet, nor are `.env` files
+and keys. Inside a folder, hidden folders (`.git`…) and Kleia's own folders
+are skipped.
 
 Kleia notices a change within a few minutes and indexes only the files whose
 content changed. Indexing resumes where it stopped after a restart.

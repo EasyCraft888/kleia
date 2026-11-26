@@ -629,9 +629,9 @@ In the **Semantic search** section, choose **With a provider**, then
 **Kleia toolkit** as **Provider**: leave **Model** empty, and **Test**
 fills the vector size. The address is set in [Kleia toolkit](#kleia-toolkit).
 
-Only text and Markdown files are indexed (`.md`, `.markdown`, `.txt`,
-`.text`, up to 2 MB); hidden folders and Kleia's own folders are skipped. A
-provider receives the content of the indexed files. Changing the embedder
-indexes everything again, and so does changing the store, into the new one;
-the previous store is left as it is. Use one Qdrant collection per
-computer.
+Only plain-text files are indexed (text, Markdown, data, source code, up to
+2 MB; the list is in [Semantic search](semantic-search.md)); hidden folders
+and Kleia's own folders are skipped. A provider receives the content of the
+indexed files. Changing the embedder indexes everything again, and so does
+changing the store, into the new one; the previous store is left as it is.
+Use one Qdrant collection per computer.

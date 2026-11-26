@@ -1052,7 +1052,7 @@
       }
     },
     "knowledge": {
-      "description": "Kleia indexes the files and folders you choose here, so the assistant can search them by meaning, not only by keyword. Only text and Markdown files are read; nothing else is indexed.",
+      "description": "Kleia indexes the files and folders you choose here, so the assistant can search them by meaning, not only by keyword. Only plain-text files are read (text, Markdown, data such as CSV or JSON, source code); nothing else is indexed.",
       "sources": "Indexed files and folders",
       "empty": "Nothing is indexed yet.",
       "scopes": {

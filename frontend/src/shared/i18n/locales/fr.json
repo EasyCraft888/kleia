@@ -1052,7 +1052,7 @@
       }
     },
     "knowledge": {
-      "description": "Kleia indexe les fichiers et dossiers que vous choisissez ici, pour que l'assistant puisse y chercher par le sens, pas seulement par mot-clé. Seuls les fichiers texte et Markdown sont lus ; rien d'autre n'est indexé.",
+      "description": "Kleia indexe les fichiers et dossiers que vous choisissez ici, pour que l'assistant puisse y chercher par le sens, pas seulement par mot-clé. Seuls les fichiers en texte brut sont lus (texte, Markdown, données comme CSV ou JSON, code source) ; rien d'autre n'est indexé.",
       "sources": "Fichiers et dossiers indexés",
       "empty": "Rien n'est encore indexé.",
       "scopes": {

@@ -18,9 +18,19 @@ choisissez un ou plusieurs fichiers et dossiers dans la fenêtre qui s'ouvre.
 Kleia les indexe en arrière-plan ; chacun indique combien de fichiers et de
 passages il contient, ou **Introuvable** quand il n'existe plus.
 
-Seuls les fichiers texte et Markdown sont lus (`.md`, `.markdown`, `.txt`,
-`.text`, jusqu'à 2 Mo chacun). Dans un dossier, les dossiers cachés (`.git`…)
-et les dossiers propres à Kleia sont ignorés.
+Seuls les fichiers en texte brut sont lus, jusqu'à 2 Mo chacun :
+
+- texte et balisage : `.md`, `.markdown`, `.txt`, `.text`, `.rst`, `.adoc`,
+  `.org`, `.tex`, `.log` ;
+- données et configuration : `.csv`, `.tsv`, `.json`, `.jsonl`, `.yaml`,
+  `.yml`, `.toml`, `.xml`, `.ini`, `.cfg`, `.conf` ;
+- code source : `.go`, `.py`, `.js`, `.ts`, `.java`, `.c`, `.cpp`, `.rs`,
+  `.sh`, `.sql` et les autres langages courants.
+
+Un fichier qui n'est pas du texte (pas en UTF-8) est ignoré, quel que soit
+son nom. Les pages HTML, les documents PDF et Office ne sont pas encore
+indexés, pas plus que les fichiers `.env` et les clés. Dans un dossier, les
+dossiers cachés (`.git`…) et les dossiers propres à Kleia sont ignorés.
 
 Kleia remarque une modification en quelques minutes et n'indexe que les
 fichiers dont le contenu a changé. L'indexation reprend là où elle s'était
