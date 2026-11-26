@@ -19,3 +19,7 @@ coverage
 
 # MCPs data
 .playwright-mcp
+
+# The CPython-WASI archive python.run embeds, fetched by task python:runtime (ADR 0077)
+internal/adapters/wasmhost/pythonrt/dist/*
+!internal/adapters/wasmhost/pythonrt/dist/.gitkeep

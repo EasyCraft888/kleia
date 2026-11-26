@@ -35,6 +35,9 @@ toujours « à confirmer » tant que vous n'avez rien changé.
 - `help.list`, `help.read` et `help.search` ne font que lire ce guide, qui
   fait partie de l'application : ils s'exécutent automatiquement et ne
   comptent jamais comme du contenu externe.
+- `python.run` lance un script qui ne voit aucun de vos dossiers et n'a pas
+  de réseau : il s'exécute automatiquement, et ce qu'il affiche n'est pas du
+  contenu externe (voir [Scripts Python](python.md)).
 - `email.list`, `email.search` et `email.read` ne font que lire votre courrier
   et ne marquent jamais un message comme lu : ils s'exécutent
   automatiquement, même dans une conversation contenant du contenu externe.

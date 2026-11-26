@@ -20,6 +20,7 @@ Read before deciding anything non-trivial:
 task check                 # lint + tests + build in parallel — what CI runs; green before any commit/PR
 task test                  # Go (-race) + frontend tests
 task test:acceptance       # Go Gherkin scenarios (features/)
+task python:runtime        # fetch the pinned Python runtime once (then offline); needed before a bare go test
 go test ./internal/acceptance/ -godog.tags=@E2-5   # one ticket's scenarios
 KLEIA_ACCEPTANCE_SHARDS=1 go test ./internal/acceptance/  # no parallel shards (debugging)
 task lint                  # golangci-lint (+ hex boundaries) + typecheck + ESLint

@@ -157,7 +157,8 @@ type Result struct {
 	Note   string // reason for a refusal or a failure, returned to the model
 	// Error is the coded error a failed handler returned (wrapped in its
 	// error, errcode.As), for the interface: "cli.binary_missing" with the
-	// program's name. Nil for any other outcome; the model reads Note.
+	// program's name. A timeout carries errcode.ToolTimeout, the Command's
+	// own (E13-14). Nil for any other outcome; the model reads Note.
 	Error *errcode.Error
 }
 

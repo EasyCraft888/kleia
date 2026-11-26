@@ -70,6 +70,8 @@ linters:
           deny:
             - pkg: github.com/easycraft/kleia/internal/adapters
               desc: "only cmd/assistant wires the adapters"
+            - pkg: github.com/tetratelabs/wazero
+              desc: "the WebAssembly runtime is an adapter's (wasmhost): a module reaches it through a port (ADR 0077)"
     revive:
       rules:
         - name: exported

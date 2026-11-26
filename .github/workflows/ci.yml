@@ -95,6 +95,17 @@ jobs:
           echo "$RUNNER_TEMP/duckdb" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/duckdb/duckdb" --version
 
+      # The CPython-WASI archive python.run embeds (ADR 0077), fetched once
+      # per pin and checked against its SHA-256 before any build or test.
+      - name: Python runtime cache
+        uses: actions/cache@v5
+        with:
+          path: internal/adapters/wasmhost/pythonrt/dist/python.zip
+          key: pythonrt-${{ hashFiles('internal/adapters/wasmhost/pythonrt/manifest.json') }}
+
+      - name: Python runtime
+        run: task python:runtime
+
       - name: Lint
         run: task lint
 
@@ -151,6 +162,17 @@ jobs:
         with:
           version: 3.x
           repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # The CPython-WASI archive python.run embeds (ADR 0077), fetched once
+      # per pin and checked against its SHA-256 before any build or test.
+      - name: Python runtime cache
+        uses: actions/cache@v5
+        with:
+          path: internal/adapters/wasmhost/pythonrt/dist/python.zip
+          key: pythonrt-${{ hashFiles('internal/adapters/wasmhost/pythonrt/manifest.json') }}
+
+      - name: Python runtime
+        run: task python:runtime
 
       # The real ripgrep files.search's tests run against (E13-9, ADR
       # 0076): pinned, checked against its sha256 (the release asset

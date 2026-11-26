@@ -20,13 +20,13 @@ flowchart LR
 
   subgraph core["Core"]
     domain["internal/domain<br/>agent · conversation · policy · summary<br/>attachment"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · KnowledgeFeed<br/>Incognito · ProcessRunner · BinaryLocator"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · KnowledgeFeed<br/>Incognito · ProcessRunner · BinaryLocator<br/>PythonRuntime"]
     security["internal/command · internal/registry<br/>security core"]
   end
 
   subgraph impl["Implementations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · docvision · execrun"]
-    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (gh, pandoc…) · duckdb<br/>subagent · providers (anthropic, openai)"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost (plugins, Python) · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · docvision · execrun"]
+    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (gh, pandoc…) · duckdb · bash · python<br/>subagent · providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
 
@@ -44,8 +44,9 @@ These boundaries are enforced by depguard in `.golangci.yml`:
 
 | Packages | Cannot import |
 | --- | --- |
-| `internal/domain` | adapters, modules, plugins, Wails |
-| `internal/ports`, `internal/command`, `internal/registry`, `internal/fsguard`, `internal/appdirs` | adapters, modules, plugins, Wails |
+| `internal/domain` | adapters, modules, plugins, Wails, wazero |
+| `internal/ports`, `internal/command`, `internal/registry`, `internal/fsguard`, `internal/appdirs` | adapters, modules, plugins, Wails, wazero |
+| `internal/modules`, `internal/plugins` | adapters, wazero |
 
 A forbidden import fails `task lint`, and therefore CI.
 
@@ -2429,6 +2430,45 @@ is checked until it passes (`duckdb.version_unsupported` below
 `duckdb.extension_missing`. The output goes through `cli.Format`, capped at
 64 KiB. What DuckDB refuses is tested against the real binary
 (`duckdb_real_test.go`, required in CI by `KLEIA_REQUIRE_DUCKDB=1`).
+
+## Python tool
+
+`internal/modules/python` provides `python.run` (`{script}`, 32 KiB at
+most, [ADR 0077](../adr/0077-sandboxed-python-on-wasi.md)): `ReadOnly`,
+`Trusted`, "automatic" by default, in a module disabled by default and not
+privileged. Its `Spec().Timeout` is 60 s (`Deps.Timeout` replaces it when
+non-zero, for tests). It calls `ports.PythonRuntime` with a private `/tmp`
+and 64 KiB kept of each output, formats the result like the CLI tools,
+adds one line saying the scratch files were discarded when the script
+wrote any, and keeps the script, the exit code and the output size in
+`Output.Journal`. `ports.ErrPythonMemoryLimit` becomes
+`python.memory_limit {limit: "256"}`; a timeout or a stop stays the
+Command's (`tool.timeout`, `cancelled`). The module never imports wazero
+(depguard).
+
+`wasmhost.NewPython` (`internal/adapters/wasmhost/python.go`) is the
+runtime: a wazero runtime of its own, apart from the plugins' `Sandbox`
+and `Host`, with `WithCloseOnContextDone` and `wasi_snapshot_preview1`
+alone. It checks the archive embedded by
+`internal/adapters/wasmhost/pythonrt` against `manifest.json` (size,
+SHA-256), compiles `python.wasm` in memory once, and instantiates it
+afresh for every `Run`, two at once at most (a third waits): `python -I
+-c <script>` with no environment variable, real clocks and `crypto/rand`,
+the standard library read-only at `/usr/local/lib` straight from the
+archive in memory, and, when asked, a `/tmp` over a fresh folder removed
+after the call. That folder is an `os.Root` (`scratchFS`,
+`internal/adapters/wasmhost/scratch.go`), never wazero's `DirFS`, which
+joins names as strings and lets a `\` or a drive letter out on Windows;
+`scratchFS` also refuses names holding `\` or `:`, symbolic and hard
+links, more than 256 MiB written (gaps past the end included), 256 open
+files and 10 000 entries. Guest memory is capped at 256 MiB by the same
+allocator as the plugins' sandbox. `cmd/assistant` compiles the runtime
+at the first script (`lazyPython`), since the module is off by default.
+
+The archive is gitignored: `task python:runtime` (`tools/pythonrt`)
+fetches it from the manifest's `url` and keeps it only when it matches;
+`task build`, `task dev` and the Go test tasks depend on it, and CI runs it
+in setup. A tree without it compiles, and `python.run` fails.
 
 ## Feature-based frontend
 

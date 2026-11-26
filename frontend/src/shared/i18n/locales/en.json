@@ -335,6 +335,9 @@
       "extension_missing": "The DuckDB extension {{extension}} is not installed. Run duckdb -c \"INSTALL {{extension}}\" once in a terminal, then try again.",
       "no_file": "The query names no file to read."
     },
+    "python": {
+      "memory_limit": "The Python script needed more than the {{limit}} MiB of memory it gets, and was stopped."
+    },
     "embedding": {
       "not_configured": "No embedding engine is chosen: semantic search is off. Choose one in Settings › Semantic search."
     },
@@ -1559,6 +1562,9 @@
     },
     "pandoc": {
       "name": "Document conversion (pandoc)"
+    },
+    "python": {
+      "name": "Python"
     }
   },
   "form": {

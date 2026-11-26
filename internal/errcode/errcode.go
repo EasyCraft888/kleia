@@ -622,6 +622,9 @@ const (
 	DuckDBExtensionMissing Code = "duckdb.extension_missing"
 	// DuckDBNoFile: the query declares no file to read.
 	DuckDBNoFile Code = "duckdb.no_file"
+	// PythonMemoryLimit: the Python script needed more than the {limit} MiB
+	// of memory it gets (E13-14).
+	PythonMemoryLimit Code = "python.memory_limit"
 
 	// DocumentAnalysisNotConfigured: no module of the routing table reads
 	// documents of the type {type} (pdf, image, office, other) (E38-4).
@@ -691,7 +694,7 @@ func Catalogue() []Code {
 		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
 		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused,
 		BashSandboxUnavailable, ClipboardUnavailable, DuckDBVersionUnsupported, DuckDBExtensionMissing, DuckDBNoFile,
-		DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
+		PythonMemoryLimit, DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 		PluginDependencyMissing, PluginDependencyIncompatible, PluginDependencyCycle,

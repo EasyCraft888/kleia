@@ -59,6 +59,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/notes"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
+	"github.com/easycraft/kleia/internal/modules/python"
 	"github.com/easycraft/kleia/internal/modules/scratchpad"
 	"github.com/easycraft/kleia/internal/modules/skills"
 	"github.com/easycraft/kleia/internal/modules/subagent"
@@ -626,11 +627,16 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	if err != nil {
 		return nil, err
 	}
+	scripts, err := pythonModule(core)
+	if err != nil {
+		return nil, err
+	}
 	return builtin.New(tools, append([]builtin.Module{
 		{Manifest: websearch.Manifest(), Commands: []*command.Command{search, fetch}},
 		{Manifest: memory.Manifest(), Commands: remember},
 		{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
 		{Manifest: email.Module{}.Manifest(), Commands: mailTools},
+		scripts,
 	}, programs...)...), nil
 }
 
@@ -731,6 +737,7 @@ func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationS
 	defaults = append(defaults, subagent.Defaults()...)
 	defaults = append(defaults, email.DefaultRules...)
 	defaults = append(defaults, cliDefaults()...)
+	defaults = append(defaults, python.Defaults()...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)

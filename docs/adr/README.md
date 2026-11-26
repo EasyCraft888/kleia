@@ -76,5 +76,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0072](0072-locked-duckdb-data-queries.md) | Data queries through a locked DuckDB | Accepted (supplements 0053) |
 | [0074](0074-plugin-dependencies-and-exports.md) | Plugin dependencies and exports | Accepted (extends 0033, 0034) |
 | [0076](0076-known-programs-in-core-tools.md) | Known programs in core tools | Accepted (supplements 0053, 0057) |
+| [0077](0077-sandboxed-python-on-wasi.md) | Sandboxed Python on WASI | Accepted (supplements 0034, 0054) |
 
 To add a decision, copy an existing record with the next number.
