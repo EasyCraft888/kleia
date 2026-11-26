@@ -73,7 +73,8 @@ search settings.
 ## Use it in Kleia
 
 Open **Settings › Kleia toolkit** and keep the address
-`http://127.0.0.1:8765`, the default. Then choose the Kleia toolkit for the
+`http://127.0.0.1:8765`, the default (see
+[Configuration](configuration.md#kleia-toolkit)). Then choose the Kleia toolkit for the
 capabilities you want: transcription, document analysis, semantic search.
 
 If the toolkit is not running, Kleia says so and does not send your content

@@ -3,7 +3,6 @@ package remotetranscriber
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 
@@ -39,21 +38,18 @@ func Select(s ports.Settings, o Options) (ports.Transcriber, error) {
 	return t, nil
 }
 
-// chosen is the provider the transcription choice of s names: the
-// toolkit's endpoint for kleia_toolkit, which no provider of the settings
-// may take, else the provider of the settings with that id
-// (settings.unknown_provider when there is none).
+// chosen is the provider the transcription choice of s names
+// (ports.ResolveProvider: the toolkit's endpoint for kleia_toolkit, else
+// the provider of the settings with that id; settings.unknown_provider when
+// there is none).
 func chosen(s ports.Settings) (ports.ProviderConfig, error) {
 	id := s.Transcription.Provider
-	if id == ports.KleiaToolkit {
-		return s.Toolkit.Provider(), nil
-	}
-	i := slices.IndexFunc(s.Providers, func(p ports.ProviderConfig) bool { return p.ID == id })
-	if i < 0 {
+	p, ok := ports.ResolveProvider(s, id)
+	if !ok {
 		return ports.ProviderConfig{}, fmt.Errorf("remotetranscriber: provider %s: %w", id,
 			errcode.New(errcode.SettingsUnknownProvider, "id", id))
 	}
-	return s.Providers[i], nil
+	return p, nil
 }
 
 // Check tells whether the transcription choice of s can be built, without

@@ -67,6 +67,9 @@ type TranscriptionView struct {
 	// settings.provider_unsupported, settings.consent_required); "" when
 	// the choice builds.
 	Unavailable string `json:"unavailable"`
+	// Toolkit is the Kleia toolkit, offered next to the providers (ADR
+	// 0065); remote when the sound would leave the computer.
+	Toolkit *TranscriptionProviderView `json:"toolkit"`
 }
 
 // TranscriptionChoiceView is the choice the section saves; an empty
@@ -83,6 +86,7 @@ func (s *TranscriptionService) View(context.Context) (TranscriptionView, error) 
 	v := TranscriptionView{
 		Provider: t.Provider, Model: t.Model, Language: t.Language,
 		Providers: []TranscriptionProviderView{}, MaxUploadMiB: t.UploadLimitMiB(),
+		Toolkit: &TranscriptionProviderView{ID: ports.KleiaToolkit, Remote: settings.Toolkit.LeavesMachine()},
 	}
 	if s.deps.Locator != nil {
 		path, err := s.deps.Locator.Locate("ffmpeg")
@@ -100,8 +104,10 @@ func (s *TranscriptionService) View(context.Context) (TranscriptionView, error) 
 }
 
 // SetProvider chooses the transcription provider: no provider leaves
-// transcription not configured; a provider needs an OpenAI-compatible provider of the settings
-// and a model. Choosing one the sound leaves the computer for stores the
+// transcription not configured; a provider needs an OpenAI-compatible
+// provider of the settings and a model, the Kleia toolkit
+// (ports.KleiaToolkit, ADR 0065) no model: an empty one is the toolkit's.
+// Choosing one the sound leaves the computer for stores the
 // user's consent, dated, with the address it is given for; it is kept
 // while the same provider and model are saved again at the same address.
 // A change of provider writes one line to the application log, "none"
@@ -117,7 +123,7 @@ func (s *TranscriptionService) SetProvider(c TranscriptionChoiceView) error {
 			return err
 		}
 		model := strings.TrimSpace(c.Model)
-		if model == "" {
+		if model == "" && c.Provider != ports.KleiaToolkit {
 			return fail(errcode.New(errcode.SettingsInvalid).WithFields(
 				[]errcode.FieldError{{InstancePath: "/model", Keyword: "required"}}))
 		}

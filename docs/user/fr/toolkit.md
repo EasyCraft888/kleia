@@ -76,7 +76,8 @@ dans les réglages de la recherche web.
 ## L'utiliser dans Kleia
 
 Ouvrez **Réglages › Boîte à outils Kleia** et gardez l'adresse
-`http://127.0.0.1:8765`, celle par défaut. Choisissez ensuite la boîte à
+`http://127.0.0.1:8765`, celle par défaut (voir
+[Configuration](configuration.md#boite-a-outils-kleia)). Choisissez ensuite la boîte à
 outils Kleia pour les capacités voulues : transcription, analyse de
 documents, recherche sémantique.
 

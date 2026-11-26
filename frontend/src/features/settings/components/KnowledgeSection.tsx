@@ -24,6 +24,9 @@ import { useKnowledge } from '../model/useKnowledge'
 import { Scopes } from './Scopes'
 import { VectorStore } from './VectorStore'
 
+/** The provider name of the Kleia toolkit (ADR 0065): no model needed, the toolkit's by default. */
+const TOOLKIT = 'kleia_toolkit'
+
 function Status({ view }: { view: KnowledgeView }) {
   const { t } = useTranslation()
   const p = view.progress
@@ -75,7 +78,9 @@ function TestResult({ tested }: { tested: Tested | undefined }) {
 
 function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<unknown>) => Promise<boolean> }) {
   const { t } = useTranslation()
-  const providers = view.providers ?? []
+  // The toolkit first, when the backend offers it, then the providers.
+  const toolkitOffer = view.toolkit ?? undefined
+  const providers = toolkitOffer === undefined ? (view.providers ?? []) : [toolkitOffer, ...(view.providers ?? [])]
   const [draft, setDraftState] = useState<KnowledgeEmbedderView>(view.embedder)
   const [confirming, setConfirming] = useState(false)
   const [tested, setTested] = useState<Tested | undefined>(undefined)
@@ -112,6 +117,8 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
   // No provider is no embedder: the semantic search is off (E38-17).
   const none = draft.provider === ''
   const remote = providers.find((p) => p.id === draft.provider)?.remote === true
+  const toolkit = draft.provider === TOOLKIT
+  const name = (id: string) => (id === TOOLKIT ? t('settings.knowledge.embedder.toolkit') : id)
   const changed =
     draft.provider !== view.embedder.provider ||
     (!none && (draft.model !== view.embedder.model || draft.dimensions !== view.embedder.dimensions))
@@ -163,7 +170,7 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
             >
               {providers.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.id}
+                  {name(p.id)}
                 </option>
               ))}
             </select>
@@ -178,6 +185,9 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
               }}
             />
           </label>
+          {toolkit && (
+            <p className="ml-34 text-[12px] text-muted-foreground">{t('settings.knowledge.embedder.modelToolkitHint')}</p>
+          )}
           <label className="flex items-center gap-2">
             <span className="w-32">{t('settings.knowledge.embedder.dimensions')}</span>
             <Input
@@ -193,7 +203,7 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
           {remote && (
             <p role="alert" className="flex items-start gap-2 rounded-md bg-brand-100 px-3 py-2 text-brand-800">
               <TriangleAlert aria-hidden className="mt-0.5 size-4 flex-none" />
-              {t('settings.knowledge.embedder.remote', { provider: draft.provider })}
+              {t('settings.knowledge.embedder.remote', { provider: name(draft.provider) })}
             </p>
           )}
         </div>
@@ -207,7 +217,7 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
         {!none && (
           <Button
             variant="secondary"
-            disabled={testing || draft.model.trim() === ''}
+            disabled={testing || (!toolkit && draft.model.trim() === '')}
             onClick={() => {
               void test()
             }}
@@ -230,7 +240,9 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
             <DialogTitle>{t('settings.knowledge.embedder.confirmTitle')}</DialogTitle>
             <DialogDescription>{t('settings.knowledge.embedder.confirmDescription')}</DialogDescription>
           </DialogHeader>
-          {remote && <p className="text-brand-800">{t('settings.knowledge.embedder.remote', { provider: draft.provider })}</p>}
+          {remote && (
+            <p className="text-brand-800">{t('settings.knowledge.embedder.remote', { provider: name(draft.provider) })}</p>
+          )}
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="secondary">{t('settings.knowledge.embedder.cancel')}</Button>

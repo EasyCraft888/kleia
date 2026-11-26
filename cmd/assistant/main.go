@@ -481,6 +481,9 @@ func run() error {
 			Store: config, Applied: func(ports.Settings) { applyTranscription(transcriber, config.Current) },
 			Now: time.Now, Locator: programs,
 		}),
+		// The Kleia toolkit endpoint: a new address moves the transcriber,
+		// the document router and the embedder at once.
+		Toolkit: wails.NewToolkitService(wails.ToolkitDeps{Store: config, Applied: apply, Now: time.Now}),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

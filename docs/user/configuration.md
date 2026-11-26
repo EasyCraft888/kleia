@@ -392,6 +392,8 @@ permissions change; every change is saved to the file and applies at once.
   their status and their tools; see [MCP servers](mcp.md).
 - **Documents**: for each type of document you attach, the modules that
   read its text, in the order they are tried; see [Documents](documents.md).
+- **Kleia toolkit**: the address of the toolkit you run, whether it answers,
+  and which capabilities use it; see [Kleia toolkit](#kleia-toolkit).
 - **Modules and plugins**: one page per module or plugin, generated from
   what the module declares: a row per setting with its type ("number ·
   days", "secret · keychain"…). Mistakes are shown under the field as you
@@ -521,6 +523,41 @@ takes is sent as it is, a video included, and one over `max_upload_mib`
 at its address (`http://127.0.0.1:8765` by default), on its own model when
 `model` is left out. It needs no key, nor your consent on this computer, and
 receives long recordings whole, never cut, whatever `max_upload_mib`.
+In the **Transcription** section, **Provider** offers it as **Kleia
+toolkit**: leave **Model** empty for the toolkit's model. On another
+computer, not trusted, Kleia asks the same consent as for any provider.
+
+## Kleia toolkit
+
+The Kleia toolkit is the stack you run on your computer with Docker (see
+[Self-hosted toolkit](toolkit.md)): it transcribes, reads documents and
+computes the embeddings of the semantic search. The `toolkit` section is
+its address:
+
+```yaml
+toolkit:
+  url: http://127.0.0.1:8765  # the default; leave the section out to keep it
+  trusted: false              # true: a toolkit of your own network, no consent asked
+```
+
+The **Kleia toolkit** section of the settings makes the same choice:
+**Address** (empty is `http://127.0.0.1:8765`, the toolkit on this
+computer) and **Trusted toolkit**, then **Save**. An address that is not
+http or https is refused. The section says whether the toolkit answers
+("The toolkit answers.", or "The toolkit does not answer"); it shows and
+saves at once, whether the toolkit runs or not. It also names the
+capabilities that use the toolkit: each one chooses it in its own section,
+**Transcription**, **Documents** ("Use the Kleia toolkit", see
+[Documents](documents.md)) and **Semantic search**.
+
+An address on another computer, not marked trusted, means that what these
+capabilities process leaves this computer: Kleia asks first, once for all
+of them ("Send your content to toolkit.example.com?"), and keeps the date
+of your consent with each choice. A new address withdraws the consents
+given for the previous one; Kleia then sends nothing to a toolkit on
+another computer until you consent again, even when the file was edited by
+hand: indexing stops with "Kleia needs your consent before sending your
+files to the Kleia toolkit".
 
 ## Semantic search
 
@@ -587,6 +624,9 @@ knowledge:
 On this computer the toolkit needs no consent; on another host Kleia asks
 it, unless the toolkit is marked `trusted`. If the toolkit does not answer,
 indexing stops with an error: your files are never sent to another engine.
+In the **Semantic search** section, choose **With a provider**, then
+**Kleia toolkit** as **Provider**: leave **Model** empty, and **Test**
+fills the vector size. The address is set in [Kleia toolkit](#kleia-toolkit).
 
 Only text and Markdown files are indexed (`.md`, `.markdown`, `.txt`,
 `.text`, up to 2 MB); hidden folders and Kleia's own folders are skipped. A

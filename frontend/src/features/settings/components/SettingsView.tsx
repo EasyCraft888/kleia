@@ -3,6 +3,7 @@ import {
   Bell,
   Blocks,
   Bot,
+  Boxes,
   Brain,
   CircleDollarSign,
   EyeOff,
@@ -48,6 +49,7 @@ import { PermissionsSection } from './PermissionsSection'
 import { PluginsSection } from './PluginsSection'
 import { ProvidersSection } from './ProvidersSection'
 import { SubAgentsSection } from './SubAgentsSection'
+import { ToolkitSection } from './ToolkitSection'
 import { TranscriptionSection } from './TranscriptionSection'
 
 export const SECTIONS = [
@@ -59,6 +61,7 @@ export const SECTIONS = [
   'knowledge',
   'transcription',
   'documents',
+  'toolkit',
   'notifications',
   'incognito',
   'budget',
@@ -79,6 +82,7 @@ const SECTION_ICONS: Record<Section, LucideIcon> = {
   knowledge: Sparkles,
   transcription: AudioLines,
   documents: FileText,
+  toolkit: Boxes,
   notifications: Bell,
   incognito: EyeOff,
   budget: CircleDollarSign,
@@ -186,6 +190,9 @@ export function SettingsView({
         break
       case 'documents':
         content = <DocumentsSection />
+        break
+      case 'toolkit':
+        content = <ToolkitSection />
         break
       case 'notifications':
         content = (

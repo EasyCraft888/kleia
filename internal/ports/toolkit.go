@@ -1,6 +1,9 @@
 package ports
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // KleiaToolkit is the endpoint kind of the Kleia toolkit (ADR 0065): the
 // provider of a CapabilityChoice and the module id of the document routing
@@ -62,3 +65,42 @@ func (t ToolkitSettings) Provider() ProviderConfig {
 
 // HealthURL is the address of the toolkit's health route.
 func (t ToolkitSettings) HealthURL() string { return t.BaseURL() + "/health" }
+
+// ResolveProvider is the provider a capability choice names (ADR 0065):
+// the toolkit's endpoint as a provider (ToolkitSettings.Provider) for
+// KleiaToolkit, which no provider of the settings may take, otherwise the
+// provider of s.Providers with that id; false when there is none. The
+// transcriber, the embedder and their settings sections resolve a choice
+// through it alone.
+func ResolveProvider(s Settings, id string) (ProviderConfig, bool) {
+	if id == KleiaToolkit {
+		return s.Toolkit.Provider(), true
+	}
+	for _, p := range s.Providers {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return ProviderConfig{}, false
+}
+
+// ToolkitUsers are the capabilities whose choice names the toolkit, in a
+// fixed order: transcription, document analysis (a type of the effective
+// routing table lists the module KleiaToolkit), embedding. A new toolkit
+// address moves them all at once.
+func ToolkitUsers(s Settings) []Capability {
+	var users []Capability
+	if s.Transcription.Provider == KleiaToolkit {
+		users = append(users, CapabilityTranscription)
+	}
+	for _, ids := range s.Documents.Table() {
+		if slices.Contains(ids, KleiaToolkit) {
+			users = append(users, CapabilityDocumentAnalysis)
+			break
+		}
+	}
+	if s.Knowledge.Embedder.Provider == KleiaToolkit {
+		users = append(users, CapabilityEmbedding)
+	}
+	return users
+}
