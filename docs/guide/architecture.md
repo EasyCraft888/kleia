@@ -305,6 +305,20 @@ journaled. Its refusals are error codes (`files.no_folder`,
 `files.outside_folders`, `files.protected_zone`, `files.not_found`,
 `files.not_text`).
 
+The Files tab of the conversation panel lists the files of a conversation
+through `FilesService.ConversationFiles(id)`, built on the module's
+`files.Deps.ConversationFiles`: derived from the stored messages (loaded from
+the history store, incognito conversations included), no table of its own.
+The files are the paths written by the successful `files.create` calls and
+the destinations of the successful `files.move` calls, read from the
+result's data (the resolved path the tool ran with, an edited approval
+included), newest first and once each (`{path, exists, at}`). `exists` is a
+read-only check through the guard of the current settings: a path removed,
+moved away by a later call, or outside the allowed folders now is reported
+missing, nothing more. The attachments are those of the user messages,
+newest first and once per id (`{id, name, type, size}`). An unknown
+conversation is `conversation.not_found`.
+
 ## Notes module
 
 `internal/modules/notes` provides `notes.create` (`title`, `content`),

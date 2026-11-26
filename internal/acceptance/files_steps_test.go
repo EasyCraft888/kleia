@@ -36,6 +36,9 @@ type filesWorld struct {
 	approver *commandtest.Approver
 	llm      *llmtest.LLM
 	conv     ports.Conversation
+	// history are the messages of every call of the scenario, in order: one
+	// conversation spanning them (E26-7).
+	history  []ports.Message
 	finished []agent.ToolCallFinished
 	// documents, once a scenario sets the document analysis, are its
 	// modules and the documents they read (E42-46).
@@ -132,7 +135,9 @@ func (w *filesWorld) call(name string, args map[string]any) error {
 		return err
 	}
 	w.conv = ports.Conversation{ID: "files", Contaminated: w.tainted}
-	return a.Send(context.Background(), &w.conv, "Look at my files")
+	err = a.Send(context.Background(), &w.conv, "Look at my files")
+	w.history = append(w.history, w.conv.Messages...)
+	return err
 }
 
 // result is what the model received for its tool call.
@@ -312,6 +317,7 @@ func initFiles(sc *godog.ScenarioContext) {
 	initFileWrites(sc, func() *filesWorld { return w })
 	initFilesView(sc, func() *filesWorld { return w })
 	initFileDocuments(sc, func() *filesWorld { return w })
+	initConversationFiles(sc, func() *filesWorld { return w })
 	step(sc, `^the conversation (stays untainted|becomes tainted)$`, func(state string) error {
 		if w.conv.Contaminated != (state == "becomes tainted") {
 			return fmt.Errorf("contaminated: %v", w.conv.Contaminated)

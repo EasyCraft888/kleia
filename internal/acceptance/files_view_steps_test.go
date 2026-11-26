@@ -128,7 +128,7 @@ func initFilesView(sc *godog.ScenarioContext, world func() *filesWorld) {
 		w := world()
 		path = strings.ReplaceAll(path, "{outside}", w.outside)
 		// A refusal is kept for its own step.
-		view.preview, view.previewErr = wails.NewFilesService(w.deps()).Preview(path)
+		view.preview, view.previewErr = wails.NewFilesService(w.deps(), nil).Preview(path)
 	})
 	step(sc, `^the preview shows "([^"]*)"$`, func(want string) error {
 		if view.previewErr != nil || view.preview.Content != want || view.preview.Truncated {

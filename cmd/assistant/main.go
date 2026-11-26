@@ -457,7 +457,7 @@ func run() error {
 		Email: wails.NewEmailService(email.NewInbox(mail)),
 		// The preview of a file the user clicks: same folder rules as the
 		// module, outside the agent loop.
-		Files: wails.NewFilesService(filesDeps),
+		Files: wails.NewFilesService(filesDeps, convs),
 		// The tasks view: direct actions of the user on the task file.
 		Tasks: wails.NewTasksService(tasks),
 		// The notes view: direct actions of the user on the notes folder.
