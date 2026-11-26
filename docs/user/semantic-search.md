@@ -81,7 +81,8 @@ A file that cannot be indexed does not stop the indexing: it is listed under
 **Indexing**, in **Not indexed**, with its name and the reason: protected by
 a password or by DRM, unreadable, over a limit, no text found (a scanned
 PDF), or no module to read its type. Kleia does not try it again until it changes, or
-until you change the modules or the consents in **Settings › Documents**;
+until you change the modules or the consents in **Settings › Documents**,
+or the toolkit's address;
 it tries again after a restart. Other files that are not indexed, of a
 format Kleia does not read, are not listed.
 

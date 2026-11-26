@@ -87,7 +87,8 @@ listé sous **Indexation**, dans **Non indexés**, avec son nom et la raison :
 protégé par un mot de passe ou par des DRM, illisible, au-delà d'une limite,
 aucun texte trouvé (un PDF scanné), ou aucun module pour lire son type. Kleia ne
 l'essaie plus tant qu'il ne change pas, ou que vous ne changez pas les
-modules ou les accords dans **Réglages › Documents** ; elle le réessaie
+modules ou les accords dans **Réglages › Documents**, ou l'adresse de la
+boîte à outils ; elle le réessaie
 après un redémarrage. Les autres fichiers non indexés, d'un format que Kleia
 ne lit pas, ne sont pas listés.
 

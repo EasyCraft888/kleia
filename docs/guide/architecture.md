@@ -1553,7 +1553,8 @@ documents and to Kleia's own content (epic E25).
   code, parameters) and `Progress.FailedCount` counts them; they are kept in
   memory and not retried while the bytes, the routing table and the
   consents are unchanged: `cmd/assistant` calls `Indexer.Retry` when a
-  save changes the table, a consent or a limit. Their codes are
+  save changes the table, a consent, the toolkit's address or trust, or a
+  limit. Their codes are
   `knowledge.document_too_large` (`{limit}` in MiB, for both limits),
   `knowledge.document_encrypted`, `knowledge.document_unreadable`,
   `knowledge.document_no_text`, and the router's

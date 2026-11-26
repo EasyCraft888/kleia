@@ -42,17 +42,22 @@ type knowledgeEngine struct {
 
 // documentInputs is what a document that could not be indexed may read
 // differently with: the routing table of the document analysis, the remote
-// modules the user consented to, and the limits of an indexed document.
+// modules the user consented to, the toolkit's address and whether it is
+// trusted (they make its module remote or not), and the limits of an
+// indexed document.
 type documentInputs struct {
 	routes    map[ports.DocumentType][]string
 	consented []string
+	toolkit   string
+	trusted   bool
 	maxBytes  int64
 	maxText   int64
 }
 
 func documentInputsOf(s ports.Settings) documentInputs {
 	in := documentInputs{
-		routes: s.Documents.Table(), maxBytes: s.Knowledge.MaxDocumentBytes, maxText: s.Knowledge.MaxExtractedTextBytes,
+		routes: s.Documents.Table(), toolkit: s.Toolkit.BaseURL(), trusted: s.Toolkit.Trusted,
+		maxBytes: s.Knowledge.MaxDocumentBytes, maxText: s.Knowledge.MaxExtractedTextBytes,
 	}
 	for id := range s.Documents.ConsentedAt {
 		in.consented = append(in.consented, id)

@@ -8,7 +8,8 @@ import (
 )
 
 // The documents the indexer could not index are retried only when what
-// they read with changed: the routing table, a consent, a limit (ADR 0066).
+// they read with changed: the routing table, a consent, the toolkit's
+// address or trust, a limit (ADR 0066).
 func TestDocumentInputsChangeWithTheRoutesTheConsentsAndTheLimits(t *testing.T) {
 	k := &knowledgeEngine{}
 	base := ports.Settings{Documents: ports.DocumentAnalysisSettings{
@@ -44,5 +45,16 @@ func TestDocumentInputsChangeWithTheRoutesTheConsentsAndTheLimits(t *testing.T) 
 	}
 	if k.rememberDocuments(limited.Clone()) {
 		t.Error("the same settings saved again: want no retry")
+	}
+	// The toolkit's module is remote or not by its address and trust.
+	moved := limited.Clone()
+	moved.Toolkit.URL = "http://192.168.1.20:8765"
+	if !k.rememberDocuments(moved) {
+		t.Error("the toolkit moved: want a retry")
+	}
+	trusted := moved.Clone()
+	trusted.Toolkit.Trusted = true
+	if !k.rememberDocuments(trusted) {
+		t.Error("the toolkit trusted: want a retry")
 	}
 }
