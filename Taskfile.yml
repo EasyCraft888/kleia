@@ -156,6 +156,16 @@ tasks:
       - gzip -9 -n -f {{.OUT}}/anydoc.wasm
       - cd {{.OUT}} && gzip -dc anydoc.wasm.gz | shasum -a 256 | sed 's/-$/anydoc.wasm/' > anydoc.wasm.sha256
 
+  toolkit:up:
+    desc: Starts the self-hosted Kleia toolkit on http://127.0.0.1:8765 (Docker; models downloaded once; ADR 0065). PROFILES="qdrant searxng" adds optional services
+    cmds:
+      - docker compose{{range (splitList " " (.PROFILES | default ""))}}{{if .}} --profile {{.}}{{end}}{{end}} up -d
+
+  toolkit:down:
+    desc: Stops the Kleia toolkit, every profile included; its models stay in their volumes
+    cmds:
+      - docker compose --profile qdrant --profile ollama --profile searxng down
+
   check:
     desc: Lint, tests and build (what CI runs)
     cmds:
