@@ -1504,6 +1504,44 @@ returns after the change is not stored, and the next pass starts at once. The co
 guard's protected zones and the events, and stops the indexer before it
 closes the index.
 
+### Local sources
+
+[ADR 0066](../adr/0066-local-sources-in-the-index.md) extends the index to
+documents and to Kleia's own content (epic E25).
+
+- **Documents.** A `.pdf`, `.docx`, `.xlsx` or `.pptx` of an indexed folder
+  is read through `fsguard`, then its text comes out of the
+  `document_analysis` router (`docrouter.FromSettings`, ADR 0057): a remote
+  module reads it only with the attachment consent (`documents.consented`),
+  otherwise the route goes on, and a document no module reads is reported
+  `document_analysis.not_configured`. Its own limits are the settings keys
+  `knowledge.max_document_mib` (32, checked by `stat` before any read) and
+  `knowledge.max_extracted_text_mib` (4); over a limit, the document is
+  skipped whole. The fingerprint is the SHA-256 of the file's bytes, so an
+  unchanged document is never extracted again.
+- **Pages.** `ports.KnowledgeMeta.Page` (1-based, 0 for none) is a column
+  of `knowledge_chunks` and a payload field of a Qdrant chunk point, not a
+  filter; a chunk never spans two pages, and a `knowledge.search` result
+  shows its page.
+- **Failures per file.** `Progress.Failed` lists up to 100 files (reference,
+  code, parameters) and `Progress.FailedCount` counts them; they are kept in
+  memory and not retried while the bytes, the routing table and the
+  consents are unchanged. A failure of the module itself stops the pass
+  like an embedder's.
+- **Providers.** Notes, conversations and memory are each a `Provider` of
+  the knowledge module (kind, `List` with fingerprints, `Read` sections over
+  its store's port), registered by `cmd/assistant` when a scope includes the
+  kind. A store decorator calls `Indexer.Nudge()` on a write — it queues a
+  pass and never cancels the running one, unlike `Trigger` — and forgets an
+  item's chunks at once on a delete; the periodic pass catches the rest.
+- **Conversations and incognito.** A conversation is indexed exchange by
+  exchange (user and assistant text) once quiet for one rescan interval; an
+  incognito conversation never is, and no memory is saved during one.
+  `KnowledgeClause.ExceptRefs` keeps the current conversation out of its
+  own results, applied by both stores before fusion.
+- **Consent.** Adding Notes, Conversations or Memory to a scope asks for
+  confirmation when the embedder or the store is remote.
+
 ### knowledge.search
 
 `knowledge.NewSearch` is the `knowledge.search` tool (`query`, optional
