@@ -65,9 +65,10 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0061](0061-background-sub-agents.md) | Background sub-agents | Accepted (completed by 0062, amended by 0063) |
 | [0062](0062-running-sub-agents-in-the-interface.md) | Running sub-agents in the interface | Accepted (completes 0061) |
 | [0063](0063-agent-profiles.md) | Agent profiles | Accepted (amends 0059, 0061) |
-| [0064](0064-search-scopes.md) | Named search scopes | Accepted (amends 0014, 0058 in part; amended in part by 0066) |
+| [0064](0064-search-scopes.md) | Named search scopes | Accepted (amends 0014, 0058 in part; amended in part by 0066, 0068) |
 | [0065](0065-self-hosted-toolkit.md) | Self-hosted Kleia toolkit | Accepted (supersedes in part 0057; amended in part by 0067) |
 | [0066](0066-local-sources-in-the-index.md) | Local sources in the knowledge index | Accepted (amends 0058, 0064 in part; supersedes in part 0036; amended in part by 0067) |
 | [0067](0067-epub-through-the-toolkit.md) | EPUB through the toolkit | Accepted (amends 0065, 0066 in part) |
+| [0068](0068-email-indexing.md) | Email indexing | Accepted (amends 0064 in part) |
 
 To add a decision, copy an existing record with the next number.
