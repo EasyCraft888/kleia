@@ -259,6 +259,43 @@ source e-mail que vous ajoutez. Avec un moteur et un stockage sur cet
 ordinateur, ou de confiance, rien n'est demandé. Changer de moteur ou de
 stockage le signale aussi pour vos e-mails.
 
+### Pièces jointes
+
+Les pièces jointes d'un e-mail indexé sont indexées aussi : une recherche
+trouve les mots d'un PDF joint à un e-mail, et le résultat nomme cet
+e-mail, son compte, ses dossiers, son expéditeur et sa date, comme si le
+texte était celui de l'e-mail. Une pièce jointe est lue comme un document
+d'un dossier indexé (voir [Documents PDF et Office](#documents-pdf-et-office)) :
+par les modules de **Réglages › Documents**, et par un module sur un autre
+ordinateur seulement si vous y avez consenti ; le consentement dit que les
+pièces jointes de vos e-mails indexés sont envoyées aussi. Les pièces
+jointes en texte brut (`.txt`, `.md`, `.csv`…) sont lues telles quelles.
+Une image affichée dans un e-mail n'est pas une pièce jointe. Les pièces
+jointes d'un e-mail qu'une règle écarte ne sont jamais lues, et elles sont
+oubliées avec leur e-mail.
+
+Deux limites bornent ce qui est récupéré, sans réglage à l'écran : une
+pièce jointe de plus de 10 Mo, jugée sur la taille que le serveur annonce
+avant tout téléchargement, et une pièce jointe d'un format écarté ne sont
+jamais téléchargées. Pour les changer, modifiez `config.yaml` :
+
+```yaml
+knowledge:
+  email_attachments:
+    max_mib: 20
+    types: [pdf, docx, txt]
+```
+
+`types` contient des extensions sans leur point ; par défaut, tous les
+formats que l'index des fichiers lit. Une pièce jointe trop grande, d'un
+format écarté, qu'aucun module ne lit, ou dont le texte ne peut être lu
+(protégée par un mot de passe, un scan sans texte) est ignorée et comptée :
+la source l'affiche à côté de sa progression (« 1 240 / 8 300 e-mails ·
+3 pièces jointes ignorées »), et celle qui n'a pu être lue figure aussi
+dans [Non indexés](#non-indexes). Une pièce jointe ignorée est retentée
+quand vous changez les modules, les consentements ou ces limites, ou après
+un redémarrage.
+
 ## Suivre l'indexation
 
 Le bloc **Indexation** indique combien de fichiers sont à jour, le fichier

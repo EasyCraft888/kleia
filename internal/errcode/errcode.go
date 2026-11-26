@@ -249,6 +249,12 @@ const (
 	// KnowledgeDocumentNoText: no text was found in a document of an
 	// indexed folder (a scanned PDF).
 	KnowledgeDocumentNoText Code = "knowledge.document_no_text"
+	// KnowledgeInvalidAttachmentSize: knowledge.email_attachments.max_mib
+	// is not a positive whole number (ADR 0068 § Attachments).
+	KnowledgeInvalidAttachmentSize Code = "knowledge.invalid_attachment_size"
+	// KnowledgeUnknownAttachmentType: knowledge.email_attachments.types
+	// names {type}, a format the index does not read, or names none.
+	KnowledgeUnknownAttachmentType Code = "knowledge.unknown_attachment_type"
 	// KnowledgeStoreForeignCollection: the collection {collection} exists on
 	// the server and is not Kleia's; it is never deleted.
 	KnowledgeStoreForeignCollection Code = "knowledge.store_foreign_collection"
@@ -630,6 +636,7 @@ func Catalogue() []Code {
 		KnowledgeEmbedderDimensionsMismatch, KnowledgeEmbedderNoVector, KnowledgeEmbedderConsentRequired,
 		KnowledgeStoreUnreachable, KnowledgeStoreUnauthorized, KnowledgeStoreRejected, KnowledgeStoreForeignCollection,
 		KnowledgeDocumentTooLarge, KnowledgeDocumentEncrypted, KnowledgeDocumentUnreadable, KnowledgeDocumentNoText,
+		KnowledgeInvalidAttachmentSize, KnowledgeUnknownAttachmentType,
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
 		SkillsContextExceeded,

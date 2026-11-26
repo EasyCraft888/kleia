@@ -228,6 +228,8 @@
       "document_encrypted": "Ce document est protégé par un mot de passe ou des DRM : il n’est pas indexé.",
       "document_unreadable": "Ce document est illisible : il est endommagé, ou d’un format que son lecteur ne prend pas.",
       "document_no_text": "Aucun texte n’a été trouvé dans ce document (un scan ?) : il n’y a rien à indexer.",
+      "invalid_attachment_size": "La taille maximale des pièces jointes des e-mails doit être un nombre entier positif de Mio.",
+      "unknown_attachment_type": "« {{type}} » n'est pas un format que Kleia indexe : indiquez les extensions des pièces jointes à indexer, comme pdf ou docx.",
       "unknown_account": "Le compte e-mail « {{account}} » n’est pas configuré : une source e-mail a besoin d’un compte des réglages.",
       "source_not_found": "Cette source de « {{ref}} » a changé entre-temps : rouvrez-la."
     },
@@ -1052,8 +1054,8 @@
       },
       "consent": {
         "title": "Les documents quittent cet ordinateur",
-        "description": "Les documents de type « {{type}} » que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’il en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
-        "descriptionAll": "Tous les documents que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’elle en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
+        "description": "Les documents de type « {{type}} » que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’il en lise le texte. Cette question n’est posée qu’une fois pour ce module. Les pièces jointes de vos e-mails indexés sont envoyées aussi.",
+        "descriptionAll": "Tous les documents que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’elle en lise le texte. Cette question n’est posée qu’une fois pour ce module. Les pièces jointes de vos e-mails indexés sont envoyées aussi.",
         "cancel": "Annuler",
         "give": "Donner mon accord",
         "confirm": "Ajouter le module",
@@ -1202,6 +1204,8 @@
         "progress": "{{done}} / {{total}} e-mails",
         "done_one": "{{formatted}} e-mail",
         "done_other": "{{formatted}} e-mails",
+        "skipped_one": "· {{formatted}} pièce jointe ignorée",
+        "skipped_other": "· {{formatted}} pièces jointes ignorées",
         "everyFolder": "Tous les dossiers",
         "sinceDate": "depuis le {{date}}",
         "reconnect": "Reconnecter",

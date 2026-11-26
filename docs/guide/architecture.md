@@ -1607,6 +1607,47 @@ text, `appendonsend`/`divRplyFwdMsg` in the HTML — or an "Original Message"
 line) nor what follows a `-- ` line. A forward (its subject, or a forward
 marker outside the quotes) keeps the forwarded message.
 
+The attachments of the kept mail are items of the feed too (E24-6, ADR 0068
+§ Attachments), through the optional `email.AttachmentReader` capability:
+`Attachments(id)` describes them (`AttachmentPart{Index, Name,
+ContentType, Size}`, `Index` their 1-based rank, `Size` the decoded size
+estimated from what the server announces) and `ReadAttachment(id, index)`
+reads the decoded bytes of one. An inline part (an image of the HTML body)
+is not an attachment. The IMAP adapter describes them from `BODYSTRUCTURE`
+(three quarters of a base64 part's size) and reads one with
+`BODY.PEEK[<part>]`, never the whole message, over one session per list or
+read (`email.AttachmentSession`); Gmail from the parts of `format=full` and
+`messages.attachments.get` (or the part's own data); Outlook from
+`/messages/{id}/attachments` (`fileAttachment`, not `isInline`) and the
+attachment's `contentBytes`. An attachment's reference is its mail's then
+`#<index>` (`email.AttachmentRef`, `SplitAttachmentRef`; `email.read` opens
+the mail of such a reference), its metadata the mail's: the scope rules
+treat it as its mail, and it is forgotten with it. Only a mail new to the
+index is asked for its attachments, once, at the listing (kept for the
+read of the pass); the attachments of an indexed mail are listed from the
+index, and read again only when the mail's metadata changed; an error
+describing them that does not say the mail is gone fails the account. The
+read hands a mail's attachments before the mail (both sessions open), so a
+mail in the index has them all recorded and a pass stopped in between lists
+the mail, and each attachment once, again. The feed hands
+each one to the indexer as a `KnowledgeSection.Document`
+(`KnowledgeDocument{Name, MediaType, Size, Bytes}`): the indexer checks its
+type (the extension of its name, else of its media type) against
+`knowledge.email_attachments.types` and `Size` against
+`knowledge.email_attachments.max_mib` before it calls `Bytes`, then the
+bytes; it reads a document's text through the same path as a document of an
+indexed folder (`extract`: the router, the limit of extracted text, the
+failures, the page or chapter) and a plain-text one as a text file, its
+chunks carrying the mail's metadata. A skipped attachment (over the size, a
+type left out, no module, its text not read) is counted in
+`AccountProgress.Skipped` (`skipped`) — an attachment is listed
+`Attached`, so `total` and `done` count the mails only —, listed in
+`Progress.Failed` unless
+the limits left it out, and recorded in the index with no chunk under a
+fingerprint marked `skipped:`, so the next pass lists it again and, while
+it remembers why (until `Retry` or a restart, as a failed document), counts
+it without reading it.
+
 `Chunk` keeps paragraphs together up to 1,200 characters, starts a chunk at
 each Markdown heading and cuts a longer paragraph at a space. Every change
 of `Progress` (`idle`, `indexing` with the current file, `failed` with an
@@ -1616,7 +1657,9 @@ pass, which read the old settings: a removed source is not read further and
 nothing more is sent to an embedder the user left; what the old embedder
 returns after the change is not stored, and the next pass starts at once. The composition root
 (`cmd/assistant/knowledge.go`) assembles the index, the chosen embedder, the
-guard's protected zones, the email module's feed and the events, starts a
+guard's protected zones, the email module's feed, the limits of the
+documents and of the attachments (a change of them, of the routes or of the
+consents calls `Retry`) and the events, starts a
 pass when a save changes the email sources or the email module's accounts
 too, and stops the indexer before it closes the index.
 

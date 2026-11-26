@@ -8,9 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
-	"strings"
 
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
@@ -33,27 +31,10 @@ const (
 	MaxFailed = 100
 )
 
-// documentTypes are the documents indexed, by extension, with the media
-// type the router finds their type from: the OpenDocument files of
-// LibreOffice are Office documents like their Word, Excel and PowerPoint
-// counterparts, an EPUB is a book (ADR 0067). Legacy Office formats stay
-// out (ADR 0030).
-var documentTypes = map[string]string{
-	".pdf":  "application/pdf",
-	".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-	".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-	".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-	".odt":  "application/vnd.oasis.opendocument.text",
-	".ods":  "application/vnd.oasis.opendocument.spreadsheet",
-	".odp":  "application/vnd.oasis.opendocument.presentation",
-	".epub": "application/epub+zip",
-}
-
 // mediaTypeOf is the media type of a document indexed through the
-// extractor; false for any other file.
+// extractor (ports.KnowledgeDocumentType); false for any other file.
 func mediaTypeOf(path string) (string, bool) {
-	t, ok := documentTypes[strings.ToLower(filepath.Ext(path))]
-	return t, ok
+	return ports.KnowledgeDocumentType(extOf(path))
 }
 
 // DocumentLimits are the limits of an indexed document, in bytes (ADR
@@ -88,6 +69,9 @@ type NotIndexed struct {
 type failure struct {
 	fingerprint string
 	why         NotIndexed
+	// quiet: a document of a feed left out by the limits of the
+	// attachments, counted skipped but not listed.
+	quiet bool
 }
 
 // notIndexed adds a file to the progress, the list bounded by MaxFailed.
@@ -143,6 +127,8 @@ type documentPass struct {
 	emb      ports.Embedder
 	limits   DocumentLimits
 	failures map[string]failure
+	// attachments are the limits of the documents of the feeds.
+	attachments ports.KnowledgeAttachmentLimits
 }
 
 // document indexes a document of the sources when its bytes changed. A
@@ -185,33 +171,12 @@ func (ix *Indexer) document(ctx context.Context, d *documentPass, f file, indexe
 	mediaType, _ := mediaTypeOf(f.ref)
 	p.Current = f.ref
 	ix.set(*p)
-	text, err := ix.deps.Extractor.Extract(ctx, data, mediaType)
+	chunks, why, err := ix.extract(ctx, d, f.ref, data, mediaType)
 	if err != nil {
-		if ctx.Err() != nil {
-			return fmt.Errorf("knowledge: extract %s: %w", f.ref, ctx.Err())
-		}
-		code, params, ok := documentFailure(err)
-		if !ok {
-			return fmt.Errorf("knowledge: extract %s: %w", f.ref, err)
-		}
-		return skip(fp, code, params)
+		return err
 	}
-	if textSize(text) > d.limits.MaxText {
-		return skip(fp, errcode.KnowledgeDocumentTooLarge, mibParam(d.limits.MaxText))
-	}
-	texts, metas := sections(text)
-	if len(texts) == 0 {
-		return skip(fp, errcode.KnowledgeDocumentNoText, nil)
-	}
-	chunks, err := ix.embed(ctx, d.emb, texts)
-	if err == nil {
-		err = ctx.Err() // what the old settings produced is not stored
-	}
-	if err != nil {
-		return fmt.Errorf("knowledge: %s: %w", f.ref, err)
-	}
-	for i := range chunks {
-		chunks[i].Meta.Page, chunks[i].Meta.Chapter = metas[i].Page, metas[i].Chapter
+	if why != nil {
+		return skip(fp, why.Code, why.Params)
 	}
 	src := ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: ports.KnowledgeFile, Ref: f.ref}, Fingerprint: fp}
 	if err := ix.deps.Index.Upsert(ctx, src, chunks); err != nil {
@@ -219,6 +184,49 @@ func (ix *Indexer) document(ctx context.Context, d *documentPass, f file, indexe
 	}
 	delete(d.failures, f.ref)
 	return nil
+}
+
+// extract reads the text of a document through the router, within the
+// limits of the pass, and embeds it: its chunks, each with where it is (its
+// page, its chapter). A document that cannot be indexed has no chunk, but
+// why; an error is a failure of the pass: the module of the router, the
+// embedder.
+func (ix *Indexer) extract(ctx context.Context, d *documentPass, ref string, data []byte, mediaType string) ([]ports.KnowledgeChunk, *NotIndexed, error) {
+	notIndexed := func(code errcode.Code, params map[string]string) ([]ports.KnowledgeChunk, *NotIndexed, error) {
+		return nil, &NotIndexed{Ref: ref, Code: code, Params: params}, nil
+	}
+	if ix.deps.Extractor == nil {
+		return notIndexed(errcode.DocumentAnalysisNotConfigured, nil)
+	}
+	text, err := ix.deps.Extractor.Extract(ctx, data, mediaType)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, nil, fmt.Errorf("knowledge: extract %s: %w", ref, ctx.Err())
+		}
+		code, params, ok := documentFailure(err)
+		if !ok {
+			return nil, nil, fmt.Errorf("knowledge: extract %s: %w", ref, err)
+		}
+		return notIndexed(code, params)
+	}
+	if textSize(text) > d.limits.MaxText {
+		return notIndexed(errcode.KnowledgeDocumentTooLarge, mibParam(d.limits.MaxText))
+	}
+	texts, metas := sections(text)
+	if len(texts) == 0 {
+		return notIndexed(errcode.KnowledgeDocumentNoText, nil)
+	}
+	chunks, err := ix.embed(ctx, d.emb, texts)
+	if err == nil {
+		err = ctx.Err() // what the old settings produced is not stored
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("knowledge: %s: %w", ref, err)
+	}
+	for i := range chunks {
+		chunks[i].Meta.Page, chunks[i].Meta.Chapter = metas[i].Page, metas[i].Chapter
+	}
+	return chunks, nil, nil
 }
 
 // documentFailure is the reason a document is skipped, from the failure

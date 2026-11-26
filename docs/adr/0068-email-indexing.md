@@ -118,7 +118,8 @@ the indexer: its `Kind`, `List(sources, indexed)` returning the items to
 keep (reference, metadata, an optional fingerprint, whether the item is
 still changing), the references to hold and the per-account failures, and
 `Read(refs, each)` handing the sections of each listed item (a text
-chunked on its own, with its metadata) to the indexer, one at a time, so that a module reads a
+chunked on its own, with its metadata, or a document whose text the
+indexer extracts, § Attachments) to the indexer, one at a time, so that a module reads a
 whole account in one session (one IMAP login per account and pass, not per
 mail) while the indexer embeds and stores each item as it comes. The email module implements it; `cmd/assistant`
 wires it into the knowledge module. **The knowledge Indexer stays the only
@@ -140,8 +141,9 @@ counted by account.
 The email module asks its mailboxes for optional capabilities, on the
 `LimitedSearch` pattern: `IDLister` (list the ids of a folder since a
 date), `FolderLister` (the folders of an account, for the settings),
-`AttachmentReader` (E24-6). An adapter without the capability is reported
-`email.indexing_unsupported {account}`, never guessed.
+`AttachmentReader` (§ Attachments). An adapter without `IDLister` is
+reported `email.indexing_unsupported {account}`, never guessed; one
+without `AttachmentReader` lists no attachment.
 
 ### Passes and failures
 
@@ -176,9 +178,79 @@ confirmation saves the source.
 
 ### Attachments
 
-Attachments are out of this decision: E24-6, after the document extraction
-decision of E25-1, which owns the extractors and whether a document may go
-to a remote module.
+**One indexed source per attachment.** Each attachment of a mail an email
+source keeps is an item of the email feed of its own: its reference is the
+mail's, then `#` and its 1-based rank among the mail's attachments
+(`work:v1.1.2.SU5CT1g#1`), stable since a mail's reference names one
+version of it; its kind is `email` and its metadata the mail's (account,
+folders, sender, sender domain, date). The scope rules and the search
+filter treat it as its mail, the search shows it under its mail's account,
+and `email.read` opens its mail from its reference. It is listed only
+while its mail is: forgotten with it by the same diff, never read when a
+rule leaves its mail out. An inline part (`Content-Disposition: inline`
+with the `Content-ID` the HTML body shows it by) is not an attachment.
+
+**The mailbox describes, the indexer reads.** The optional
+`email.AttachmentReader` capability describes the attachments of a message
+(`Attachments(id)`: rank, name, media type, decoded size as the server
+announces it) and reads the decoded bytes of one (`ReadAttachment(id,
+index)`): IMAP from `BODYSTRUCTURE` then `BODY.PEEK[<part>]` — never the
+whole message, never marking it read — over one session per listing or
+read; Gmail from the parts of the full format then
+`messages.attachments.get`; Outlook from `/messages/{id}/attachments`
+(file attachments only) then the attachment's `contentBytes`. Only a mail
+new to the index is asked for its attachments (one request per mail, at
+the listing); the attachments of an indexed mail are listed from the index
+and read again only when its metadata changed (their fingerprint is their
+reference and metadata, as a mail's). A mailbox without the capability
+lists no attachment; an error describing them that does not say the mail
+is gone fails the account, its mail held.
+
+**A mail's attachments are recorded before the mail.** The read hands each
+attachment of a mail (indexed, or recorded as skipped) before the mail
+itself, so a mail in the index has every attachment recorded: a pass
+stopped in between (a restart, a failing account, the embedder) leaves the
+mail new to the index, and the next pass describes its attachments again,
+each listed once. A mail indexed before its attachments were (an index
+built before this decision) gets them only when it is listed as new again;
+E24 ships in one release, so no index has such mail.
+
+`ports.KnowledgeFeed.Read` hands, for an attachment, a document instead of
+text (`KnowledgeSection.Document`: name, media type, announced size, and a
+function that downloads its bytes). The indexer runs it through the path of
+a document of an indexed folder (ADR 0066: the `document_analysis` router
+built from the settings, the limit of extracted text, the failures and
+their retry, the page or chapter of each chunk), a plain-text attachment as
+a text file, the chunks carrying the mail's metadata. Nothing about
+extraction is duplicated, and the indexer stays the only extractor,
+embedder and writer of the index.
+
+**Limits.** Two settings keys, without an interface, as the document
+limits of ADR 0066: `knowledge.email_attachments.max_mib` (10) and
+`knowledge.email_attachments.types` (extensions without their dot; by
+default every format the file index reads: the documents of ADR 0066 and
+0067 and the plain-text formats). The type is the extension of the file
+name, else the one of its media type. The size is checked on the decoded
+size the server announces (three quarters of a base64 part) before any
+download, then on the bytes. A size that is not a positive whole number is
+`knowledge.invalid_attachment_size`, a type the index does not read
+`knowledge.unknown_attachment_type {type}`.
+
+**Skipped, never silently lost.** An attachment over the size, of a type
+left out, that no module reads (`document_analysis.not_configured`) or
+whose text cannot be extracted (encrypted, unreadable, no text) is skipped
+and counted in its account's progress (`Progress.Accounts[].skipped`); the
+last two are listed in `Progress.Failed` with the attachment's reference,
+as a document of a folder. The index records a skipped attachment with no
+chunk and a fingerprint marked skipped, so the next pass lists it again
+from the index; while the indexer remembers why it was skipped it counts
+it without reading it, and it reads it again after `Retry` (the routes, the
+consents or these limits changed) or a restart.
+
+**No new consent.** A remote module of the router reads an attachment only
+under its `documents.consented` consent, as an indexed document; the
+consent wording of the Documents settings says that the attachments of the
+indexed emails are sent too.
 
 ## Consequences
 
@@ -192,3 +264,8 @@ to a remote module.
   fingerprint includes the metadata.
 - Other kinds (notes, contacts, events) plug into the indexer through the
   same `KnowledgeFeed` port.
+- A new mail costs one more request, to describe its attachments, and each
+  attachment within the limits a download and a read by a module of the
+  document analysis. The progress of an account counts its mails only: an
+  attachment is an item attached to its mail (`KnowledgeItem.Attached`),
+  counted only when skipped.

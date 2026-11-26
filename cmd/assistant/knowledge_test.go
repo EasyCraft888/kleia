@@ -46,6 +46,12 @@ func TestDocumentInputsChangeWithTheRoutesTheConsentsAndTheLimits(t *testing.T) 
 	if k.rememberDocuments(limited.Clone()) {
 		t.Error("the same settings saved again: want no retry")
 	}
+	attachments := limited.Clone()
+	attachments.Knowledge.EmailAttachments = ports.KnowledgeAttachmentLimits{Types: []string{"pdf"}}
+	if !k.rememberDocuments(attachments) {
+		t.Error("the types of the email attachments changed: want a retry")
+	}
+	limited = attachments
 	// The toolkit's module is remote or not by its address and trust.
 	moved := limited.Clone()
 	moved.Toolkit.URL = "http://192.168.1.20:8765"

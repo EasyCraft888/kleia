@@ -75,10 +75,15 @@ func (l listing) upToDate(it ports.KnowledgeItem) bool {
 // feed indexes the sources of one feed of another module, after the files
 // (ADR 0068): their items are counted by account. A failing account is a
 // failure of the progress, never of the pass; its items are held.
-func (ix *Indexer) feed(ctx context.Context, emb ports.Embedder, f ports.KnowledgeFeed, indexed []ports.KnowledgeSource, p *Progress) error {
+// The references listed join wanted: the failures of their documents are
+// remembered after the pass.
+func (ix *Indexer) feed(ctx context.Context, docs *documentPass, f ports.KnowledgeFeed, indexed []ports.KnowledgeSource, wanted map[string]bool, p *Progress) error {
 	l, err := ix.list(ctx, f, indexed)
 	if err != nil {
 		return ix.fail(ctx, *p, err)
+	}
+	for _, it := range l.Items {
+		wanted[it.Ref] = true
 	}
 	for _, fl := range l.Failures {
 		p.Failures = append(p.Failures, Failure{Kind: f.Kind(), Account: fl.Account, Code: failureCode(fl.Err)})
@@ -91,10 +96,12 @@ func (ix *Indexer) feed(ctx context.Context, emb ports.Embedder, f ports.Knowled
 			l.accounts[it.Meta.Account] = i
 			p.Accounts = append(p.Accounts, AccountProgress{Kind: f.Kind(), Account: it.Meta.Account})
 		}
-		p.Accounts[i].Total++
+		if !it.Attached {
+			p.Accounts[i].Total++
+		}
 	}
 	ix.set(*p)
-	if err := ix.items(ctx, emb, l, p); err != nil {
+	if err := ix.items(ctx, docs, l, p); err != nil {
 		// Stopped (Trigger, shutdown) or failed (the embedder, the store):
 		// what was stored stays.
 		return ix.fail(ctx, *p, err)
@@ -103,8 +110,12 @@ func (ix *Indexer) feed(ctx context.Context, emb ports.Embedder, f ports.Knowled
 	return nil
 }
 
-// done counts an item of l up to date in p.
+// done counts an item of l up to date in p; an attached one is not
+// counted.
 func (l listing) done(it ports.KnowledgeItem, p *Progress) {
+	if it.Attached {
+		return
+	}
 	if l.own {
 		p.Done++
 		return
@@ -112,14 +123,32 @@ func (l listing) done(it ports.KnowledgeItem, p *Progress) {
 	p.Accounts[l.accounts[it.Meta.Account]].Done++
 }
 
+// skip counts in p the document of an item of l that was skipped: in its
+// account, and in the list of what is not indexed unless the limits left
+// it out.
+func (l listing) skip(it ports.KnowledgeItem, f failure, p *Progress) {
+	if !l.own {
+		p.Accounts[l.accounts[it.Meta.Account]].Skipped++
+	}
+	if !f.quiet {
+		p.notIndexed(f.why)
+	}
+}
+
 // items reads, embeds and stores the items of l whose fingerprint changed,
 // in one read of the feed, one at a time: each item is stored as soon as it
-// is embedded, so a pass stopped half-way resumes with the items left.
-func (ix *Indexer) items(ctx context.Context, emb ports.Embedder, l listing, p *Progress) error {
+// is embedded, so a pass stopped half-way resumes with the items left. An
+// item whose document the pass remembers skipping is counted, not read.
+func (ix *Indexer) items(ctx context.Context, docs *documentPass, l listing, p *Progress) error {
 	byRef := make(map[string]ports.KnowledgeItem, len(l.Items))
 	var refs []string
 	for _, it := range l.Items {
 		if l.upToDate(it) {
+			l.done(it, p)
+			continue
+		}
+		if known, ok := docs.skipped(it.Ref, l.wanted[it.Ref]); ok {
+			l.skip(it, known, p)
 			l.done(it, p)
 			continue
 		}
@@ -142,7 +171,11 @@ func (ix *Indexer) items(ctx context.Context, emb ports.Embedder, l listing, p *
 			ix.set(*p)
 		}
 		src := ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: kind, Ref: ref}, Fingerprint: l.wanted[ref]}
-		if err := ix.embedSections(ctx, emb, src, sections, it.Meta); err != nil {
+		if doc := documentOf(sections); doc != nil {
+			if err := ix.attachment(ctx, docs, src, *doc, it.Meta, func(f failure) { l.skip(it, f, p) }); err != nil {
+				return err
+			}
+		} else if err := ix.embedSections(ctx, docs.emb, src, sections, it.Meta); err != nil {
 			return err
 		}
 		read[ref] = true

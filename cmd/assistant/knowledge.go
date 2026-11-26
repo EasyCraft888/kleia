@@ -44,21 +44,23 @@ type knowledgeEngine struct {
 // documentInputs is what a document that could not be indexed may read
 // differently with: the routing table of the document analysis, the remote
 // modules the user consented to, the toolkit's address and whether it is
-// trusted (they make its module remote or not), and the limits of an
-// indexed document.
+// trusted (they make its module remote or not), the limits of an indexed
+// document, and those of an attachment of the indexed mail.
 type documentInputs struct {
-	routes    map[ports.DocumentType][]string
-	consented []string
-	toolkit   string
-	trusted   bool
-	maxBytes  int64
-	maxText   int64
+	routes      map[ports.DocumentType][]string
+	consented   []string
+	toolkit     string
+	trusted     bool
+	maxBytes    int64
+	maxText     int64
+	attachments ports.KnowledgeAttachmentLimits
 }
 
 func documentInputsOf(s ports.Settings) documentInputs {
 	in := documentInputs{
 		routes: s.Documents.Table(), toolkit: s.Toolkit.BaseURL(), trusted: s.Toolkit.Trusted,
 		maxBytes: s.Knowledge.MaxDocumentBytes, maxText: s.Knowledge.MaxExtractedTextBytes,
+		attachments: s.Knowledge.EmailAttachments,
 	}
 	for id := range s.Documents.ConsentedAt {
 		in.consented = append(in.consented, id)
@@ -248,6 +250,7 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 			k := settings().Knowledge
 			return knowledge.DocumentLimits{MaxBytes: k.MaxDocumentBytes, MaxText: k.MaxExtractedTextBytes}
 		},
+		AttachmentLimits: func() ports.KnowledgeAttachmentLimits { return settings().Knowledge.EmailAttachments },
 	})
 	engine := &knowledgeEngine{
 		local: local, index: index, client: qdrantClient(), indexer: indexer, current: current, secrets: secrets,

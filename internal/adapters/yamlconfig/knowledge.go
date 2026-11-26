@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,6 +27,9 @@ type knowledgeFile struct {
 	// document (ADR 0066); absent is the default.
 	MaxDocumentMiB      *int `yaml:"max_document_mib,omitempty"`
 	MaxExtractedTextMiB *int `yaml:"max_extracted_text_mib,omitempty"`
+	// EmailAttachments are the limits of the attachments of the indexed
+	// mail (ADR 0068 § Attachments); absent is the default.
+	EmailAttachments *emailAttachmentsFile `yaml:"email_attachments,omitempty"`
 	// IdleSeconds was the idle delay of the embedded embedder, removed by
 	// E38-17: a file that still has it loads, the value is ignored and
 	// never written back.
@@ -241,7 +245,60 @@ func (k *knowledgeFile) knowledge(providers map[string]bool, problems []string) 
 	out.Store = k.Store.store(add)
 	out.MaxDocumentBytes = positiveMiB("knowledge.max_document_mib", k.MaxDocumentMiB, add)
 	out.MaxExtractedTextBytes = positiveMiB("knowledge.max_extracted_text_mib", k.MaxExtractedTextMiB, add)
+	out.EmailAttachments = k.EmailAttachments.limits(add)
 	return out, problems
+}
+
+// emailAttachmentsFile are the limits of the attachments of the indexed
+// mail: a size in MiB, and the formats, as extensions without their dot.
+type emailAttachmentsFile struct {
+	MaxMiB *int     `yaml:"max_mib,omitempty"`
+	Types  []string `yaml:"types,omitempty"`
+}
+
+// limits validates the limits: a positive size, known types. A key absent,
+// or refused, is the default.
+func (f *emailAttachmentsFile) limits(add func(string, ...any)) ports.KnowledgeAttachmentLimits {
+	var out ports.KnowledgeAttachmentLimits
+	if f == nil {
+		return out
+	}
+	if f.MaxMiB != nil {
+		if *f.MaxMiB <= 0 {
+			add("knowledge.email_attachments.max_mib: %s", errcode.New(errcode.KnowledgeInvalidAttachmentSize))
+		} else {
+			out.MaxBytes = int64(*f.MaxMiB) * mib
+		}
+	}
+	if f.Types == nil {
+		return out
+	}
+	known := ports.KnowledgeIndexedTypes()
+	types := make([]string, 0, len(f.Types))
+	for _, t := range f.Types {
+		if !slices.Contains(known, t) {
+			add("knowledge.email_attachments.types: %s", errcode.New(errcode.KnowledgeUnknownAttachmentType, "type", t))
+			return ports.KnowledgeAttachmentLimits{MaxBytes: out.MaxBytes}
+		}
+		if !slices.Contains(types, t) {
+			types = append(types, t)
+		}
+	}
+	if len(types) == 0 {
+		add("knowledge.email_attachments.types: %s", errcode.New(errcode.KnowledgeUnknownAttachmentType, "type", ""))
+		return ports.KnowledgeAttachmentLimits{MaxBytes: out.MaxBytes}
+	}
+	out.Types = types
+	return out
+}
+
+// emailAttachmentsToFile are the limits as the file writes them: nil when
+// they are the default.
+func emailAttachmentsToFile(l ports.KnowledgeAttachmentLimits) *emailAttachmentsFile {
+	if l.MaxBytes <= 0 && l.Types == nil {
+		return nil
+	}
+	return &emailAttachmentsFile{MaxMiB: mibOf(l.MaxBytes), Types: slices.Clone(l.Types)}
 }
 
 // positiveMiB is a limit given in MiB, in bytes: 0 when absent or not a
@@ -271,12 +328,13 @@ func knowledgeToFile(k ports.KnowledgeSettings) *knowledgeFile {
 	store := storeToFile(k.Store)
 	defaultScope, scopes := scopesToFile(k)
 	maxDocument, maxText := mibOf(k.MaxDocumentBytes), mibOf(k.MaxExtractedTextBytes)
-	if scopes == nil && !k.Embedder.Chosen() && store == nil && maxDocument == nil && maxText == nil {
+	attachments := emailAttachmentsToFile(k.EmailAttachments)
+	if scopes == nil && !k.Embedder.Chosen() && store == nil && maxDocument == nil && maxText == nil && attachments == nil {
 		return nil
 	}
 	f := &knowledgeFile{
 		DefaultScope: defaultScope, Scopes: scopes, Store: store,
-		MaxDocumentMiB: maxDocument, MaxExtractedTextMiB: maxText,
+		MaxDocumentMiB: maxDocument, MaxExtractedTextMiB: maxText, EmailAttachments: attachments,
 	}
 	if k.Embedder.Chosen() {
 		f.Embedder = &knowledgeEmbedderFile{Provider: k.Embedder.Provider, Model: k.Embedder.Model, Dimensions: k.Embedder.Dimensions}

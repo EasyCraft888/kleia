@@ -83,3 +83,18 @@ func TestKnowledgeStoreKeyFitsItsHostOnly(t *testing.T) {
 		}
 	}
 }
+
+// TestCloneCopiesAttachmentTypes: a clone shares not the types of the
+// email attachments, and keeps nil (the default) nil.
+func TestCloneCopiesAttachmentTypes(t *testing.T) {
+	var orig ports.Settings
+	if orig.Clone().Knowledge.EmailAttachments.Types != nil {
+		t.Fatal("nil types cloned to a list")
+	}
+	orig.Knowledge.EmailAttachments.Types = []string{"pdf"}
+	c := orig.Clone()
+	c.Knowledge.EmailAttachments.Types[0] = "txt"
+	if orig.Knowledge.EmailAttachments.Types[0] != "pdf" {
+		t.Error("the clone shares the types")
+	}
+}

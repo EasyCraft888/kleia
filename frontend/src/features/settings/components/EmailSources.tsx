@@ -10,7 +10,10 @@ import { EmailSourceDialog } from './EmailSourceDialog'
 /** The provider name of the Kleia toolkit (ADR 0065). */
 const TOOLKIT = 'kleia_toolkit'
 
-/** The progress of an account in the pass, or its failure (E24-3). */
+/**
+ * The progress of an account in the pass, with the attachments it skipped
+ * (E24-6), or its failure (E24-3).
+ */
 function AccountState({
   view,
   account,
@@ -45,11 +48,13 @@ function AccountState({
   if (progress === undefined) {
     return null
   }
+  const skipped = progress.skipped ?? 0
   return (
     <span className="text-[12px] text-muted-foreground">
       {progress.total > 0
         ? t('settings.knowledge.emails.progress', { done: number(progress.done), total: number(progress.total) })
         : t('settings.knowledge.emails.done', { count: progress.done, formatted: number(progress.done) })}
+      {skipped > 0 && ` ${t('settings.knowledge.emails.skipped', { count: skipped, formatted: number(skipped) })}`}
     </span>
   )
 }

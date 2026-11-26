@@ -68,6 +68,21 @@ it('shows what a source keeps and the count of an account with no total', () => 
   expect(screen.getByText('1,240 emails')).toBeVisible()
 })
 
+it('counts the attachments an account skipped, with their plural form (E24-6)', () => {
+  renderSources(view({ accounts: [{ kind: 'email', account: 'work', total: 12, done: 9, skipped: 3 }] }))
+  expect(screen.getByText('9 / 12 emails · 3 attachments skipped')).toBeVisible()
+})
+
+it('says one attachment skipped', () => {
+  renderSources(view({ accounts: [{ kind: 'email', account: 'work', total: 0, done: 2, skipped: 1 }] }))
+  expect(screen.getByText('2 emails · 1 attachment skipped')).toBeVisible()
+})
+
+it('says nothing of the attachments when none is skipped', () => {
+  renderSources(view({ accounts: [{ kind: 'email', account: 'work', total: 4, done: 4, skipped: 0 }] }))
+  expect(screen.getByText('4 / 4 emails')).toBeVisible()
+})
+
 it('shows "every folder" for a source with no folder rule', () => {
   renderSources(view({}, [{ account: 'work', include: [], exclude: [] }]))
   expect(screen.getByText('Every folder')).toBeVisible()

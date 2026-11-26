@@ -234,6 +234,41 @@ the mail goes (“The content of your indexed emails is sent to openai.”);
 add. With an engine and a store on this computer, or trusted, nothing is
 asked. Changing the engine or the store says so for your emails too.
 
+### Attachments
+
+The attachments of an indexed mail are indexed too: a search finds the
+words of a PDF attached to a mail, and the result names that mail, its
+account, folders, sender and date, as if the text were the mail's. An
+attachment is read like a document of an indexed folder (see
+[PDF and Office documents](#pdf-and-office-documents)): through the modules
+of **Settings › Documents**, and by a module on another computer only if
+you consented to it there; the consent says that the attachments of your
+indexed emails are sent too. Plain-text attachments (`.txt`, `.md`,
+`.csv`…) are read as they are. An image shown inside a mail is not an
+attachment. The attachments of a mail that a rule leaves out are never
+read, and they are forgotten with their mail.
+
+Two limits bound what is fetched, without a setting on screen: an
+attachment over 10 MB, judged on the size the server announces before
+anything is downloaded, and an attachment of a format left out are never
+downloaded. To change them, edit `config.yaml`:
+
+```yaml
+knowledge:
+  email_attachments:
+    max_mib: 20
+    types: [pdf, docx, txt]
+```
+
+`types` holds extensions without their dot; by default every format the
+file index reads. An attachment over the size, of a format left out, that
+no module reads, or whose text cannot be read (protected by a password, a
+scan with no text) is skipped and counted: the source shows it next to its
+progress (“1,240 / 8,300 emails · 3 attachments skipped”), and one that
+could not be read is listed under [Not indexed](#not-indexed) too. A
+skipped attachment is tried again when you change the modules, the
+consents or these limits, or after a restart.
+
 ## Follow the indexing
 
 The **Indexing** block shows how many files are up to date, the file

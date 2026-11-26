@@ -16,7 +16,8 @@ import (
 // indexer lists through it the mail the email sources keep, and reads each
 // new one. It only reads, as the email tools do.
 type Feed struct {
-	in *Inbox
+	in          *Inbox
+	attachments attachmentCache
 }
 
 var _ ports.KnowledgeFeed = (*Feed)(nil)
@@ -50,6 +51,7 @@ func (f *Feed) List(ctx context.Context, sources []ports.KnowledgeScopeSource, i
 		byAccount[src.Ref] = append(byAccount[src.Ref], src)
 	}
 	slices.Sort(names)
+	f.attachments.reset()
 	var declared ports.ModuleConfig
 	if f.in.deps.Settings != nil {
 		declared = f.in.deps.Settings().Modules[ID]
@@ -72,7 +74,7 @@ func (f *Feed) List(ctx context.Context, sources []ports.KnowledgeScopeSource, i
 			hold(name)
 			continue
 		}
-		items, err := f.list(ctx, usable[i], byAccount[name])
+		items, err := f.list(ctx, usable[i], byAccount[name], indexed)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ports.KnowledgeListing{}, ctx.Err() //nolint:wrapcheck // the pass's own cancellation
@@ -121,8 +123,9 @@ func (f *Feed) Folders(ctx context.Context, name string) ([]string, error) {
 // indexed yet.
 var errIndexingUnsupported = errors.New("email: the mail of this account cannot be indexed yet")
 
-// list is the mail of one account its sources keep.
-func (f *Feed) list(ctx context.Context, a account, sources []ports.KnowledgeScopeSource) ([]ports.KnowledgeItem, error) {
+// list is the mail of one account its sources keep, each mail followed by
+// its attachments.
+func (f *Feed) list(ctx context.Context, a account, sources []ports.KnowledgeScopeSource, indexed []ports.KnowledgeSource) ([]ports.KnowledgeItem, error) {
 	if !IndexingSupported(a.kind) {
 		return nil, errIndexingUnsupported
 	}
@@ -154,7 +157,7 @@ func (f *Feed) list(ctx context.Context, a account, sources []ports.KnowledgeSco
 			out = append(out, ports.KnowledgeItem{Ref: Ref(a.id, a.stamp, e.ID), Meta: scope.EmailChunkMeta(a.id, meta)})
 		}
 	}
-	return out, nil
+	return f.listAttachments(ctx, a, mb, out, indexed)
 }
 
 // window is what a source lists: its included folders but the excluded
@@ -243,15 +246,63 @@ func (f *Feed) read(ctx context.Context, a account, refs []string, each func(ref
 	if err != nil {
 		return err
 	}
+	var mails, attachments, orphans []string
+	attached := map[string][]string{}
+	for _, ref := range refs {
+		if _, stamp, _, _ := ParseRef(ref); stamp != a.stamp {
+			continue // an earlier account of that name: never listed
+		}
+		if _, _, isAttachment := SplitAttachmentRef(ref); !isAttachment {
+			mails = append(mails, ref)
+			attached[ref] = nil
+		}
+	}
+	for _, ref := range refs {
+		mail, _, isAttachment := SplitAttachmentRef(ref)
+		if _, stamp, _, _ := ParseRef(mail); !isAttachment || stamp != a.stamp {
+			continue
+		}
+		attachments = append(attachments, ref)
+		if _, ok := attached[mail]; ok {
+			attached[mail] = append(attached[mail], ref)
+		} else {
+			orphans = append(orphans, ref)
+		}
+	}
+	if _, ok := mb.(AttachmentReader); !ok || len(attachments) == 0 {
+		return f.readMails(ctx, a, mb, mails, nil, each)
+	}
+	// A mail's attachments are handed before the mail: a mail in the index
+	// has every attachment recorded, so a pass stopped half-way never
+	// loses the attachments of a mail it stored.
+	return withAttachments(ctx, mb, func(r AttachmentReader) error {
+		before := func(mail string) error { return f.handAttachments(ctx, a, r, attached[mail], each) }
+		if err := f.readMails(ctx, a, mb, mails, before, each); err != nil {
+			return err
+		}
+		return f.handAttachments(ctx, a, r, orphans, each)
+	})
+}
+
+// readMails reads the mail of refs in the account a, calling before, when
+// set, before each mail is read.
+func (f *Feed) readMails(ctx context.Context, a account, mb Mailbox, refs []string, before func(string) error,
+	each func(ref string, sections []ports.KnowledgeSection) error,
+) error {
+	if len(refs) == 0 {
+		return nil
+	}
 	all := func(get func(MessageID) (Message, error)) error {
 		for _, ref := range refs {
 			if err := ctx.Err(); err != nil {
 				return err //nolint:wrapcheck // the pass's own cancellation
 			}
-			_, stamp, id, _ := ParseRef(ref)
-			if stamp != a.stamp {
-				continue // an earlier account of that name: never listed
+			if before != nil {
+				if err := before(ref); err != nil {
+					return err
+				}
 			}
+			_, _, id, _ := ParseRef(ref)
 			m, err := get(id)
 			if err != nil {
 				if ctx.Err() != nil || accountFailure(a.id, err) {
@@ -272,6 +323,13 @@ func (f *Feed) read(ctx context.Context, a account, refs []string, each func(ref
 		return s.ReadSession(ctx, all) //nolint:wrapcheck // the port's errors, wrapped by the adapter
 	}
 	return all(func(id MessageID) (Message, error) { return mb.Get(ctx, id) })
+}
+
+// gone tells whether err, reading one message, says it is gone since the
+// listing (or names none): any other error is the account's.
+func gone(account string, err error) bool {
+	c := ErrorCode(account, err)
+	return c != nil && (c.Code == errcode.EmailMessageNotFound || c.Code == errcode.EmailInvalidMessageID)
 }
 
 // accountFailure tells whether err, reading one mail, is the account's (its

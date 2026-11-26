@@ -56,6 +56,10 @@ type KnowledgeItem struct {
 	// pass leaves it as it is indexed, or not indexed, and does not read
 	// it.
 	Later bool
+	// Attached: the item is part of another one (an attachment of a mail,
+	// ADR 0068 § Attachments). The progress counts the items it is part
+	// of, not it; only a document of it the pass skips is counted.
+	Attached bool
 }
 
 // KnowledgeSection is a part of an item, chunked on its own (an exchange
@@ -64,6 +68,25 @@ type KnowledgeItem struct {
 type KnowledgeSection struct {
 	Text string
 	Meta KnowledgeMeta
+	// Document, when set, is a document the item is made of (an attachment
+	// of a mail, ADR 0068 § Attachments), and Text is ignored: the indexer
+	// reads its text as it reads a document of an indexed folder (ADR
+	// 0066), within the limits of the attachments, or skips it.
+	Document *KnowledgeDocument
+}
+
+// KnowledgeDocument is a document a feed hands the indexer: what it is,
+// and how to get its bytes, which the indexer asks for only when the
+// document is within its limits, during the call of Read's each.
+type KnowledgeDocument struct {
+	// Name is its file name; its extension tells its type, else MediaType.
+	Name      string
+	MediaType string
+	// Size is its size in bytes as the source estimates it before any
+	// download (the decoded size of a part); 0 when unknown.
+	Size int64
+	// Bytes downloads it.
+	Bytes func(ctx context.Context) ([]byte, error)
 }
 
 // KnowledgeFeedFailure is an account a feed could not list or read.

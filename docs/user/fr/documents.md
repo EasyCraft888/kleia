@@ -63,9 +63,10 @@ Kleia vous demande de confirmer que vos documents lui seront envoyés :
 **Ajouter le module** enregistre le changement, **Annuler** laisse la liste
 telle quelle. Kleia garde la date de votre accord et ne redemande pas pour
 ce module, même pour un autre type.
-L’accord vaut pour les documents que vous joignez et pour ceux des dossiers
-que vous indexez pour la [recherche sémantique](semantic-search.md#documents-pdf-et-office) :
-les uns comme les autres sont envoyés au module.
+L’accord vaut pour les documents que vous joignez, pour ceux des dossiers
+que vous indexez pour la [recherche sémantique](semantic-search.md#documents-pdf-et-office)
+et pour les [pièces jointes des e-mails](semantic-search.md#pieces-jointes)
+que vous indexez : tous sont envoyés au module.
 
 Un module distant peut être listé sans votre accord, quand vous l’avez écrit
 à la main dans le fichier de configuration : il affiche alors **En attente

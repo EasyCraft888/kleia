@@ -46,23 +46,6 @@ const (
 	DefaultRescan = 5 * time.Minute
 )
 
-// extensions are the files indexed: plain-text formats, read as they are
-// (read still skips a file that is not UTF-8). Indexing reads a file and
-// never runs it, so source code is here, unlike in the attachments' list.
-// Left out: HTML, whose markup would drown its text, and secret-holding
-// files (.env, keys): the content of an indexed file may go to a provider.
-var extensions = []string{
-	// Documents and markup.
-	".md", ".markdown", ".txt", ".text", ".rst", ".adoc", ".asciidoc", ".org", ".tex", ".log",
-	// Data and configuration.
-	".csv", ".tsv", ".json", ".jsonl", ".ndjson", ".yaml", ".yml", ".toml", ".xml", ".ini", ".cfg", ".conf",
-	// Source code.
-	".go", ".rs", ".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".java", ".kt", ".swift", ".m", ".scala",
-	".js", ".jsx", ".mjs", ".ts", ".tsx", ".py", ".rb", ".php", ".pl", ".lua", ".r", ".dart", ".zig",
-	".sh", ".bash", ".zsh", ".fish", ".ps1", ".sql", ".proto", ".graphql", ".css", ".scss", ".vue", ".svelte",
-	".diff", ".patch",
-}
-
 // State of the indexer.
 type State string
 
@@ -105,6 +88,10 @@ type AccountProgress struct {
 	Account string `json:"account"`
 	Total   int    `json:"total"`
 	Done    int    `json:"done"`
+	// Skipped counts the documents of its items the pass skipped (the
+	// attachments of the mail, ADR 0068): over the size or of a type the
+	// limits leave out, no module to read them, their text not extracted.
+	Skipped int `json:"skipped,omitempty"`
 }
 
 // Failure is an account a feed could not list or read: its code names the
@@ -147,6 +134,10 @@ type Deps struct {
 	// DocumentLimits, read at each pass, are the limits of a document;
 	// nil, or a zero field, is the default.
 	DocumentLimits func() DocumentLimits
+	// AttachmentLimits, read at each pass, are the limits of the documents
+	// the feeds hand (the attachments of the mail, ADR 0068); nil, or a
+	// zero field, is the default.
+	AttachmentLimits func() ports.KnowledgeAttachmentLimits
 	// Batch, MaxFileSize and Rescan: zero is the default.
 	Batch       int
 	MaxFileSize int64
@@ -318,14 +309,14 @@ func (ix *Indexer) Run(ctx context.Context) error {
 		return ix.fail(ctx, Progress{}, err)
 	}
 
-	docs := &documentPass{emb: emb, limits: ix.documentLimits()}
+	docs := &documentPass{emb: emb, limits: ix.documentLimits(), attachments: ix.attachmentLimits()}
 	var generation int
 	docs.failures, generation = ix.remembered()
 	defer ix.remember(docs.failures, generation, wanted)
 	p := Progress{State: Indexing, Files: items + len(files)}
 	ix.set(p)
 	for _, l := range content {
-		if err := ix.items(ctx, emb, l, &p); err != nil {
+		if err := ix.items(ctx, docs, l, &p); err != nil {
 			return ix.fail(ctx, p, err)
 		}
 	}
@@ -372,7 +363,7 @@ func (ix *Indexer) Run(ctx context.Context) error {
 	}
 	// Then the feeds of other modules: the mail (ADR 0068).
 	for _, f := range ix.deps.Feeds {
-		if err := ix.feed(ctx, emb, f, indexed, &p); err != nil {
+		if err := ix.feed(ctx, docs, f, indexed, wanted, &p); err != nil {
 			return err
 		}
 	}
@@ -542,8 +533,15 @@ func (ix *Indexer) collect() []file {
 	return out
 }
 
+// indexable: a plain-text file (ports.KnowledgeTextType), read as it is
+// (read still skips a file that is not UTF-8).
 func indexable(path string) bool {
-	return slices.Contains(extensions, strings.ToLower(filepath.Ext(path)))
+	return ports.KnowledgeTextType(extOf(path))
+}
+
+// extOf is the extension of a file name, lowercase and without its dot.
+func extOf(name string) string {
+	return strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), ".")
 }
 
 // read returns the text of a file, or false for a file too large, not

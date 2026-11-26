@@ -1251,6 +1251,13 @@ func (g *graphAPI) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, selected(g.messageResource(m, immutable), r.URL.Query().Get("$select")))
+	case len(parts) == 3 && parts[0] == "messages" && parts[2] == "attachments":
+		// The mail of these scenarios has no attachment (E24-6).
+		if g.byID(parts[1]) == nil {
+			graphError(w, http.StatusNotFound, "ErrorItemNotFound", "The specified object was not found in the store.")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"value": []any{}})
 	default:
 		graphError(w, http.StatusBadRequest, "BadRequest", "fake Graph: unsupported request "+path)
 	}

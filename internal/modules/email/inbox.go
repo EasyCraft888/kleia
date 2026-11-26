@@ -235,9 +235,11 @@ func (in *Inbox) Search(ctx context.Context, accountID string, q SearchQuery) (P
 
 // Get reads one message by its reference. A reference whose stamp is not
 // the account's names an earlier account of the same id: it is an unknown
-// account (ADR 0019).
+// account (ADR 0019). The reference of an attachment of the index reads
+// its mail (a knowledge.search result opens its mail), here only.
 func (in *Inbox) Get(ctx context.Context, ref string) (Message, error) {
-	a, id, err := in.resolve(ref)
+	mail, _, _ := SplitAttachmentRef(ref)
+	a, id, err := in.resolve(mail)
 	if err != nil {
 		return Message{}, err
 	}
@@ -267,8 +269,12 @@ func (in *Inbox) Headers(ctx context.Context, ref string) (Headers, string, erro
 }
 
 // resolve is the enabled account a reference names, stamp checked, and the
-// message's id in it.
+// message's id in it. The reference of an attachment of the index names no
+// message: an invalid message id.
 func (in *Inbox) resolve(ref string) (account, MessageID, error) {
+	if _, _, attachment := SplitAttachmentRef(ref); attachment {
+		return account{}, "", fmt.Errorf("%w: the reference of an attachment", ErrInvalidMessageID)
+	}
 	name, stamp, id, err := ParseRef(ref)
 	if err != nil {
 		return account{}, "", err

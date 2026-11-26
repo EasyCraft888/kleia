@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -209,5 +210,62 @@ func TestKnowledgeDocumentLimits(t *testing.T) {
 	got, problems = yamlconfig.Parse([]byte("version: 1\nknowledge:\n  max_document_mib: 0\n  max_extracted_text_mib: -2\n"))
 	if len(problems) != 2 || got.Knowledge.MaxDocumentBytes != 0 || got.Knowledge.MaxExtractedTextBytes != 0 {
 		t.Fatalf("knowledge %+v, problems %v", got.Knowledge, problems)
+	}
+}
+
+// The limits of the attachments of the indexed mail (ADR 0068) are absent
+// when they are the default: 10 MiB, every format the index reads. A size
+// that is not a positive whole number, or a type the index does not read,
+// is a problem with its knowledge.* code.
+func TestKnowledgeEmailAttachmentLimits(t *testing.T) {
+	got, problems := yamlconfig.Parse([]byte("version: 1\n"))
+	defaults := got.Knowledge.EmailAttachments.WithDefaults()
+	if len(problems) != 0 || got.Knowledge.EmailAttachments.MaxBytes != 0 || got.Knowledge.EmailAttachments.Types != nil ||
+		defaults.MaxBytes != 10<<20 || !slices.Equal(defaults.Types, ports.KnowledgeIndexedTypes()) {
+		t.Fatalf("defaults %+v, problems %v", got.Knowledge.EmailAttachments, problems)
+	}
+	for _, want := range []string{"pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub", "txt", "md", "csv"} {
+		if !slices.Contains(defaults.Types, want) {
+			t.Errorf("the default types miss %s", want)
+		}
+	}
+	if data, err := yamlconfig.Marshal(got); err != nil || strings.Contains(string(data), "email_attachments") {
+		t.Fatalf("defaults written: %s %v", data, err)
+	}
+
+	s := yamlconfig.Defaults()
+	s.Knowledge.EmailAttachments = ports.KnowledgeAttachmentLimits{MaxBytes: 4 << 20, Types: []string{"pdf", "txt"}}
+	data, err := yamlconfig.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "email_attachments:") || !strings.Contains(string(data), "max_mib: 4") {
+		t.Fatalf("file:\n%s", data)
+	}
+	got, problems = yamlconfig.Parse(data)
+	if len(problems) != 0 || got.Knowledge.EmailAttachments.MaxBytes != 4<<20 || !slices.Equal(got.Knowledge.EmailAttachments.Types, []string{"pdf", "txt"}) {
+		t.Fatalf("knowledge %+v, problems %v", got.Knowledge.EmailAttachments, problems)
+	}
+
+	for yaml, code := range map[string]string{
+		"max_mib: 0":        "knowledge.invalid_attachment_size",
+		"types: [pdf, exe]": "knowledge.unknown_attachment_type",
+		"types: [PDF]":      "knowledge.unknown_attachment_type",
+		"types: []":         "knowledge.unknown_attachment_type",
+		"types: [pdf, pdf]": "",
+		"max_mib: -1\n    ": "knowledge.invalid_attachment_size",
+	} {
+		got, problems := yamlconfig.Parse([]byte("version: 1\nknowledge:\n  email_attachments:\n    " + yaml + "\n"))
+		switch {
+		case code == "" && len(problems) != 0:
+			t.Errorf("%q: problems %v", yaml, problems)
+		case code != "" && (len(problems) != 1 || !strings.Contains(problems[0], code)):
+			t.Errorf("%q: problems %v", yaml, problems)
+		case code != "" && (got.Knowledge.EmailAttachments.MaxBytes != 0 || got.Knowledge.EmailAttachments.Types != nil):
+			t.Errorf("%q: refused but kept %+v", yaml, got.Knowledge.EmailAttachments)
+		}
+	}
+	if got, _ := yamlconfig.Parse([]byte("version: 1\nknowledge:\n  email_attachments:\n    types: [pdf, pdf]\n")); !slices.Equal(got.Knowledge.EmailAttachments.Types, []string{"pdf"}) {
+		t.Errorf("types %v", got.Knowledge.EmailAttachments.Types)
 	}
 }

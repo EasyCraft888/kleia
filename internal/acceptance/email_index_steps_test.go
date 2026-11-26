@@ -415,8 +415,10 @@ func initEmailIndex(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
+		// The vector search always ranks the nearest chunks: a mail that
+		// holds the word is what the search must not find.
 		for _, r := range results {
-			if r.Kind == ports.KnowledgeEmail {
+			if r.Kind == ports.KnowledgeEmail && strings.Contains(strings.ToLower(r.Text), strings.ToLower(q)) {
 				return fmt.Errorf("the search for %q found the mail %s: %q", q, r.Source, r.Text)
 			}
 		}
