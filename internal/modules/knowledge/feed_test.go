@@ -35,7 +35,7 @@ func (f *fakeFeed) List(_ context.Context, sources []ports.KnowledgeScopeSource,
 
 // Read reads as the email feed does: a read error is the failure of the
 // ref's account (before its ":"), whose other refs are left.
-func (f *fakeFeed) Read(ctx context.Context, refs []string, each func(ref, text string) error) ([]ports.KnowledgeFeedFailure, error) {
+func (f *fakeFeed) Read(ctx context.Context, refs []string, each func(ref string, sections []ports.KnowledgeSection) error) ([]ports.KnowledgeFeedFailure, error) {
 	var failures []ports.KnowledgeFeedFailure
 	failed := map[string]bool{}
 	for _, ref := range refs {
@@ -55,7 +55,7 @@ func (f *fakeFeed) Read(ctx context.Context, refs []string, each func(ref, text 
 			failures = append(failures, ports.KnowledgeFeedFailure{Account: account, Err: err})
 			continue
 		}
-		if err := each(ref, f.texts[ref]); err != nil {
+		if err := each(ref, []ports.KnowledgeSection{{Text: f.texts[ref]}}); err != nil {
 			return failures, err
 		}
 	}
@@ -215,8 +215,8 @@ func TestFeedReadStoppedByTheCancellation(t *testing.T) {
 // strayFeed reads an item it did not list.
 type strayFeed struct{ fakeFeed }
 
-func (*strayFeed) Read(_ context.Context, _ []string, each func(ref, text string) error) ([]ports.KnowledgeFeedFailure, error) {
-	return nil, each("work:404", "stray")
+func (*strayFeed) Read(_ context.Context, _ []string, each func(ref string, sections []ports.KnowledgeSection) error) ([]ports.KnowledgeFeedFailure, error) {
+	return nil, each("work:404", []ports.KnowledgeSection{{Text: "stray"}})
 }
 
 func TestFeedReadingAnUnlistedItemFailsThePass(t *testing.T) {

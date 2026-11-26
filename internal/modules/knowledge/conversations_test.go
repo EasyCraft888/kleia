@@ -18,7 +18,7 @@ import (
 )
 
 // memConversations is an in-memory ports.ConversationStore, with only what
-// the provider and the decorator use.
+// the feed and the decorator use.
 type memConversations struct {
 	ports.ConversationStore
 	mu    sync.Mutex
@@ -103,11 +103,16 @@ func TestAConversationIsAnExchangeOfTextPerSection(t *testing.T) {
 	if p.Kind() != ports.KnowledgeConversation {
 		t.Fatalf("kind %s", p.Kind())
 	}
-	sections, err := p.Read(ctx, "c1")
-	if err != nil {
+	read := map[string][]ports.KnowledgeSection{}
+	each := func(ref string, sections []ports.KnowledgeSection) error {
+		read[ref] = sections
+		return nil
+	}
+	if _, err := p.Read(ctx, []string{"c1", "gone"}, each); err != nil {
 		t.Fatal(err)
 	}
-	want := []knowledge.Section{
+	sections := read["c1"]
+	want := []ports.KnowledgeSection{
 		{Text: "Find a hotel in Lisbon\n\nThe Memmo Alfama is quiet.", Meta: ports.KnowledgeMeta{Date: lunch}},
 		{Text: "Book it\n\nBooked.", Meta: ports.KnowledgeMeta{Date: lunch.Add(time.Hour)}},
 	}
@@ -119,16 +124,21 @@ func TestAConversationIsAnExchangeOfTextPerSection(t *testing.T) {
 			t.Errorf("section %d: %+v, want %+v", i, sections[i], want[i])
 		}
 	}
-	items, err := p.List(ctx)
+	listing, err := p.List(ctx, []ports.KnowledgeScopeSource{{Kind: ports.KnowledgeConversation}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	items := listing.Items
 	fp := knowledge.Fingerprint(want[0].Text + "\n\n" + want[1].Text)
 	if len(items) != 1 || items[0].Ref != "c1" || items[0].Fingerprint != fp || items[0].Later {
 		t.Fatalf("items %+v", items)
 	}
-	if _, err := p.Read(ctx, "gone"); !errors.Is(err, ports.ErrConversationNotFound) {
-		t.Errorf("a conversation gone: %v", err)
+	if _, ok := read["gone"]; ok || len(read) != 1 {
+		t.Errorf("a conversation gone was read: %+v", read)
+	}
+	// No scope includes the conversations: nothing is listed.
+	if listing, err := p.List(ctx, nil, nil); err != nil || len(listing.Items) != 0 {
+		t.Errorf("listed without a source: %+v, %v", listing, err)
 	}
 }
 
@@ -149,10 +159,11 @@ func TestOnlyQuietConversationsNotIncognitoAreIndexed(t *testing.T) {
 	index := newMemIndex()
 	emb := embeddertest.New(ports.EmbeddingModel{ID: "fake", Dimensions: 32})
 	ix := knowledge.New(knowledge.Deps{
-		Index:     index,
-		Embedder:  func() (ports.Embedder, error) { return emb, nil },
-		Sources:   func() []scope.FileSource { return nil },
-		Providers: []knowledge.Provider{knowledge.Conversations(store, time.Hour, func() time.Time { return now })},
+		Index:    index,
+		Embedder: func() (ports.Embedder, error) { return emb, nil },
+		Sources:  func() []scope.FileSource { return nil },
+		Scopes:   includes(ports.KnowledgeConversation),
+		Content:  []ports.KnowledgeFeed{knowledge.Conversations(store, time.Hour, func() time.Time { return now })},
 	})
 	if err := ix.Run(ctx); err != nil {
 		t.Fatal(err)
@@ -171,8 +182,14 @@ func TestOnlyQuietConversationsNotIncognitoAreIndexed(t *testing.T) {
 		t.Fatalf("conversations indexed %v, %d chunks embedded", got, emb.Embedded()-before)
 	}
 	// An incognito conversation read anyway gives nothing.
-	if sections, err := knowledge.Conversations(store, 0, time.Now).Read(ctx, "incognito"); err != nil || len(sections) != 0 {
-		t.Fatalf("incognito sections %+v, %v", sections, err)
+	var sections []ports.KnowledgeSection
+	calls := 0
+	if _, err := knowledge.Conversations(store, 0, time.Now).Read(ctx, []string{"incognito"}, func(_ string, s []ports.KnowledgeSection) error {
+		calls++
+		sections = s
+		return nil
+	}); err != nil || calls != 1 || len(sections) != 0 {
+		t.Fatalf("incognito sections %+v (%d reads), %v", sections, calls, err)
 	}
 }
 
@@ -184,11 +201,12 @@ func TestAConversationDeletedThroughKleiaLeavesTheIndexAndASaveAsksNoPass(t *tes
 	var mu sync.Mutex
 	passes := 0 // the passes that ended
 	ix := knowledge.New(knowledge.Deps{
-		Index:     index,
-		Embedder:  func() (ports.Embedder, error) { return emb, nil },
-		Sources:   func() []scope.FileSource { return nil },
-		Providers: []knowledge.Provider{knowledge.Conversations(store, time.Hour, func() time.Time { return now })},
-		Rescan:    time.Hour,
+		Index:    index,
+		Embedder: func() (ports.Embedder, error) { return emb, nil },
+		Sources:  func() []scope.FileSource { return nil },
+		Scopes:   includes(ports.KnowledgeConversation),
+		Content:  []ports.KnowledgeFeed{knowledge.Conversations(store, time.Hour, func() time.Time { return now })},
+		Rescan:   time.Hour,
 		Changed: func(p knowledge.Progress) {
 			if p.State == knowledge.Idle {
 				mu.Lock()
@@ -301,10 +319,11 @@ func TestAConversationThatCannotBeReadStaysIndexed(t *testing.T) {
 	run := func(convs ports.ConversationStore) {
 		t.Helper()
 		ix := knowledge.New(knowledge.Deps{
-			Index:     index,
-			Embedder:  func() (ports.Embedder, error) { return emb, nil },
-			Sources:   func() []scope.FileSource { return nil },
-			Providers: []knowledge.Provider{knowledge.Conversations(convs, time.Hour, func() time.Time { return now })},
+			Index:    index,
+			Embedder: func() (ports.Embedder, error) { return emb, nil },
+			Sources:  func() []scope.FileSource { return nil },
+			Scopes:   includes(ports.KnowledgeConversation),
+			Content:  []ports.KnowledgeFeed{knowledge.Conversations(convs, time.Hour, func() time.Time { return now })},
 		})
 		if err := ix.Run(ctx); err != nil {
 			t.Fatal(err)

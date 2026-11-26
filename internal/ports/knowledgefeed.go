@@ -2,27 +2,30 @@ package ports
 
 import "context"
 
-// KnowledgeFeed is how a module offers the knowledge indexer a kind of
-// source other than files (ADR 0068 § The seam): the email module for the
-// email kind. The feed lists and reads; the indexer stays the only embedder
+// KnowledgeFeed is how a kind of source other than files reaches the
+// knowledge indexer (ADR 0068 § The seam): Kleia's own content (the notes,
+// the conversations, the memory, ADR 0066) and the mail of the email
+// module. The feed lists and reads; the indexer stays the only embedder
 // and the only writer of the index.
 type KnowledgeFeed interface {
-	// Kind is the kind of the sources the feed serves (KnowledgeEmail…).
+	// Kind is the kind of the sources the feed serves (KnowledgeNote,
+	// KnowledgeEmail…).
 	Kind() string
 	// List returns what the sources of the feed's kind keep, every scope
-	// together, given what the index holds of the kind. An item indexed
-	// that is neither among the items nor held is forgotten by the pass.
-	// An error fails the whole pass: a failing account is a failure of
-	// the listing, never an error.
+	// together, given what the index holds of the kind. No source (no
+	// scope includes the kind) lists nothing: the pass forgets the kind.
+	// An item indexed that is neither among the items nor held is
+	// forgotten by the pass. An error fails the whole pass: a failing
+	// account is a failure of the listing, never an error.
 	List(ctx context.Context, sources []KnowledgeScopeSource, indexed []KnowledgeSource) (KnowledgeListing, error)
 	// Read reads the items of refs, from its listing, and calls each with
-	// the text to index of each one, in order: each embeds and stores it
-	// before the next is read. A feed may keep one connection per account
-	// for the whole read. An item that cannot be read (gone since the
-	// listing) is skipped; an account that fails is a failure, its other
-	// items left for the next pass. An error of each, or the end of ctx,
-	// stops the read and is returned.
-	Read(ctx context.Context, refs []string, each func(ref, text string) error) ([]KnowledgeFeedFailure, error)
+	// the sections to index of each one, in order: each embeds and stores
+	// it before the next is read. A feed may keep one connection per
+	// account for the whole read. An item that cannot be read (gone since
+	// the listing) is skipped; an account that fails is a failure, its
+	// other items left for the next pass. An error of each, or the end of
+	// ctx, stops the read and is returned.
+	Read(ctx context.Context, refs []string, each func(ref string, sections []KnowledgeSection) error) ([]KnowledgeFeedFailure, error)
 }
 
 // KnowledgeListing is what a feed's sources keep.
@@ -30,18 +33,36 @@ type KnowledgeListing struct {
 	// Items are the items to index, in the order to read them.
 	Items []KnowledgeItem
 	// Held are the references of indexed items the feed could not list
-	// (their account failed): they are neither forgotten nor read again.
+	// (their account failed, its store could not be read): they are
+	// neither forgotten nor read again.
 	Held []string
 	// Failures are the accounts that could not be listed.
 	Failures []KnowledgeFeedFailure
 }
 
 // KnowledgeItem is an item a feed's sources keep: its reference, and the
-// metadata its chunks carry. The content behind a reference does not
-// change (a mail's reference names one version of it): an item indexed
-// with the same metadata is not read again.
+// metadata its chunks carry when a section has none (a mail's).
 type KnowledgeItem struct {
 	Ref  string
+	Meta KnowledgeMeta
+	// Fingerprint tells the version of the item's text (a SHA-256 of a
+	// note's text): an item indexed with the same one is not read again.
+	// Empty, the content behind the reference does not change (a mail's
+	// reference names one version of it): the indexer derives the
+	// fingerprint from the reference and the metadata, and an item
+	// indexed with the same metadata is not read again.
+	Fingerprint string
+	// Later: the item is still changing (a conversation going on); the
+	// pass leaves it as it is indexed, or not indexed, and does not read
+	// it.
+	Later bool
+}
+
+// KnowledgeSection is a part of an item, chunked on its own (an exchange
+// of a conversation); its chunks carry its metadata, or the item's when it
+// has none.
+type KnowledgeSection struct {
+	Text string
 	Meta KnowledgeMeta
 }
 

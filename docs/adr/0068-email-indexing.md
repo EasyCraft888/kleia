@@ -3,7 +3,9 @@
 - Status: accepted
 - Date: 2026-11-26
 - Amends: [0064](0064-search-scopes.md) in part (the `email` row of the
-  kind table, § Metadata for the email kind, `folder` single-valued)
+  kind table, § Metadata for the email kind, `folder` single-valued);
+  [0066](0066-local-sources-in-the-index.md) in part (§ A provider per
+  kind: providers become KnowledgeFeeds)
 
 ## Context
 
@@ -111,22 +113,29 @@ design.
 
 ### The seam
 
-**`ports.KnowledgeFeed`** is how a module offers a source kind other than
-files to the indexer: its `Kind`, `List(sources, indexed)` returning the
-items to keep (reference, metadata, fingerprint), the references to hold
-and the per-account failures, and `Read(refs, each)` handing the text of
-each listed item to the indexer, one at a time, so that a module reads a
+**`ports.KnowledgeFeed`** is how a source kind other than files reaches
+the indexer: its `Kind`, `List(sources, indexed)` returning the items to
+keep (reference, metadata, an optional fingerprint, whether the item is
+still changing), the references to hold and the per-account failures, and
+`Read(refs, each)` handing the sections of each listed item (a text
+chunked on its own, with its metadata) to the indexer, one at a time, so that a module reads a
 whole account in one session (one IMAP login per account and pass, not per
 mail) while the indexer embeds and stores each item as it comes. The email module implements it; `cmd/assistant`
 wires it into the knowledge module. **The knowledge Indexer stays the only
 embedder and the only writer of the index.**
 
-The `Provider` of [ADR 0066](0066-local-sources-in-the-index.md) serves
-Kleia's own content (notes, conversations, memory) from inside the
-knowledge module. Mail lives in another module, behind remote accounts that
-fail on their own: its feed is a port, and it adds what a provider does not
-need — the sources it is asked for, the references it holds while an
-account fails, and the failures per account.
+Kleia's own content (notes, conversations, memory) and the mail share this
+one port: the per-kind `Provider` of [ADR 0066](0066-local-sources-in-the-index.md)
+becomes a `KnowledgeFeed` of the knowledge module, so the indexer has a
+single way to list, forget, read and store a kind that is not a file.
+Kleia's own content gives each item the SHA-256 of its text as
+fingerprint (unchanged from ADR 0066, so nothing is embedded again), lists
+nothing when it is given no source of its kind (no scope includes it),
+and has no account to fail; a mail has no fingerprint of its own (the
+indexer derives one from its reference and metadata) and one section,
+which carries the listing's metadata. The order of a pass is kept: Kleia's
+own content before the files, counted with them; the mail after them,
+counted by account.
 
 The email module asks its mailboxes for optional capabilities, on the
 `LimitedSearch` pattern: `IDLister` (list the ids of a folder since a

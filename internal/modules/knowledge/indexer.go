@@ -1,7 +1,8 @@
 // Package knowledge is the semantic search module (E16): a background
-// indexer of the files and folders the user chose and of the sources other
-// modules feed it (the mail, ADR 0068), and the knowledge.search tool over
-// the index.
+// indexer of the files and folders the user chose and of the sources fed
+// to it through ports.KnowledgeFeed — Kleia's own content (the notes, the
+// conversations, the memory, ADR 0066) and the mail (ADR 0068) —, and the
+// knowledge.search tool over the index.
 //
 // Every path goes through fsguard: the guard's allowed roots are the user's
 // sources, its protected zones those of the application, so a source that
@@ -126,8 +127,12 @@ type Deps struct {
 	// Scopes returns the scopes the user made: the sources of the feeds'
 	// kinds. nil is no scope.
 	Scopes func() []ports.KnowledgeScope
-	// Feeds offer the kinds other than files (ADR 0068), indexed after
-	// the files, in order.
+	// Content are the feeds of Kleia's own content (ADR 0066, 0068): the
+	// notes, the conversations, the memory. They are indexed before the
+	// files, and counted with them.
+	Content []ports.KnowledgeFeed
+	// Feeds are the feeds of other modules (ADR 0068): the mail. They are
+	// indexed after the files, in order, and counted by account.
 	Feeds []ports.KnowledgeFeed
 	// Protected are the protected zones of the application.
 	Protected []string
@@ -135,8 +140,6 @@ type Deps struct {
 	Code func(error) errcode.Code
 	// Changed, if set, receives every progress.
 	Changed func(Progress)
-	// Providers are the kinds of Kleia's own content to index (ADR 0066).
-	Providers []Provider
 	// Extractor reads the text of the documents (.pdf, .docx, .xlsx,
 	// .pptx): the document analysis router (ADR 0057, 0066). Nil: they are
 	// not indexed.
@@ -154,8 +157,10 @@ type Deps struct {
 // the files whose content changed since they were indexed (a SHA-256 of the
 // content), each one stored as soon as it is embedded: a pass stopped by a
 // restart resumes with the files left. Files no longer in the sources,
-// deleted or in a source the user removed, are forgotten first. Then each
-// feed is indexed the same way (feed.go).
+// deleted or in a source the user removed, are forgotten first, and so are
+// the items of Kleia's own content no longer listed; that content is
+// indexed before the files. Then each feed of another module is indexed
+// the same way (feed.go).
 type Indexer struct {
 	deps    Deps
 	trigger chan struct{}
@@ -165,7 +170,7 @@ type Indexer struct {
 	progress Progress
 	stop     context.CancelFunc // cancels the running pass, if any
 
-	write   sync.Mutex                  // a provider's item stored, or deleted
+	write   sync.Mutex                  // an item of a feed stored, or deleted
 	deleted map[ports.KnowledgeRef]bool // items deleted since the pass listed
 	// failures are the documents that could not be indexed, by reference;
 	// generation counts the Retry calls that forgot them.
@@ -223,7 +228,7 @@ func (ix *Indexer) Trigger() {
 }
 
 // Nudge asks for a pass after the running one, which it never cancels: an
-// item of a provider was written (ADR 0066).
+// item of Kleia's own content was written (ADR 0066).
 func (ix *Indexer) Nudge() {
 	select {
 	case ix.trigger <- struct{}{}:
@@ -308,7 +313,7 @@ func (ix *Indexer) Run(ctx context.Context) error {
 		}
 		fingerprints[s.Ref] = s.Fingerprint
 	}
-	items, err := ix.listProviders(ctx, indexed)
+	content, items, err := ix.listContent(ctx, indexed)
 	if err != nil {
 		return ix.fail(ctx, Progress{}, err)
 	}
@@ -317,10 +322,12 @@ func (ix *Indexer) Run(ctx context.Context) error {
 	var generation int
 	docs.failures, generation = ix.remembered()
 	defer ix.remember(docs.failures, generation, wanted)
-	p := Progress{State: Indexing, Files: len(items) + len(files)}
+	p := Progress{State: Indexing, Files: items + len(files)}
 	ix.set(p)
-	if err := ix.provide(ctx, emb, items, &p); err != nil {
-		return ix.fail(ctx, p, err)
+	for _, l := range content {
+		if err := ix.items(ctx, emb, l, &p); err != nil {
+			return ix.fail(ctx, p, err)
+		}
 	}
 	for _, f := range files {
 		if err := ctx.Err(); err != nil {
@@ -372,6 +379,27 @@ func (ix *Indexer) Run(ctx context.Context) error {
 	p.State, p.Current = Idle, ""
 	ix.set(p)
 	return nil
+}
+
+// listContent lists Kleia's own content, forgetting the items indexed no
+// longer listed, and counts the items listed.
+func (ix *Indexer) listContent(ctx context.Context, indexed []ports.KnowledgeSource) ([]listing, int, error) {
+	// What was deleted before this pass lists is not listed.
+	ix.write.Lock()
+	ix.deleted = nil
+	ix.write.Unlock()
+	out := make([]listing, 0, len(ix.deps.Content))
+	count := 0
+	for _, f := range ix.deps.Content {
+		l, err := ix.list(ctx, f, indexed)
+		if err != nil {
+			return nil, 0, err
+		}
+		l.own = true
+		out = append(out, l)
+		count += len(l.Items)
+	}
+	return out, count, nil
 }
 
 // stopped ends a pass cancelled between two sources: idle, with the counts

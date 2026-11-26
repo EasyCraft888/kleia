@@ -59,21 +59,17 @@ func (m *memMemories) DeleteMemory(_ context.Context, id ports.MemoryID) error {
 	return nil
 }
 
-// newMemoryEnv is the env of the files, with the memory as a provider
-// while a scope includes it.
+// newMemoryEnv is the env of the files, with the memory as a feed, which
+// a scope includes.
 func newMemoryEnv(t *testing.T) (*env, *memMemories) {
 	t.Helper()
 	e, mems := newEnv(t), &memMemories{}
-	settings := func() ports.KnowledgeSettings {
-		return ports.KnowledgeSettings{Scopes: []ports.KnowledgeScope{
-			{ID: "default", Sources: []ports.KnowledgeScopeSource{{Kind: ports.KnowledgeMemory}}},
-		}}
-	}
 	e.ix = knowledge.New(knowledge.Deps{
 		Index: e.index, Protected: []string{e.data}, Batch: 2,
-		Embedder:  func() (ports.Embedder, error) { return e.embedder, nil },
-		Sources:   func() []scope.FileSource { e.mu.Lock(); defer e.mu.Unlock(); return files(e.sources) },
-		Providers: []knowledge.Provider{knowledge.WhileIncluded(settings, knowledge.Memory(mems))},
+		Embedder: func() (ports.Embedder, error) { return e.embedder, nil },
+		Sources:  func() []scope.FileSource { e.mu.Lock(); defer e.mu.Unlock(); return files(e.sources) },
+		Scopes:   includes(ports.KnowledgeMemory),
+		Content:  []ports.KnowledgeFeed{knowledge.Memory(mems)},
 	})
 	return e, mems
 }
@@ -116,17 +112,41 @@ func TestMemoriesAreIndexedOneSectionEach(t *testing.T) {
 }
 
 func TestAMemoryGoneBeforeItIsReadIsSkipped(t *testing.T) {
+	ctx := context.Background()
 	mems := &memMemories{}
-	p := knowledge.Memory(mems)
-	if _, err := p.Read(context.Background(), "9"); !errors.Is(err, ports.ErrMemoryNotFound) {
-		t.Errorf("read of an unknown memory: %v", err)
+	kept, _ := mems.SaveMemory(ctx, ports.Memory{Text: "Claire prefers Monday"})
+	f := knowledge.Memory(mems)
+	if f.Kind() != ports.KnowledgeMemory {
+		t.Fatalf("kind %s", f.Kind())
+	}
+	var read []string
+	each := func(ref string, sections []ports.KnowledgeSection) error {
+		read = append(read, ref)
+		if len(sections) != 1 || sections[0].Text != "Claire prefers Monday" {
+			t.Errorf("sections %+v", sections)
+		}
+		return nil
+	}
+	if failures, err := f.Read(ctx, []string{"9", string(kept)}, each); err != nil || len(failures) != 0 || !slices.Equal(read, []string{string(kept)}) {
+		t.Errorf("read of an unknown memory and a kept one: %v, %v, %v", read, failures, err)
 	}
 	mems.listErr = errBroken
-	if _, err := p.Read(context.Background(), "9"); !errors.Is(err, errBroken) {
-		t.Errorf("read: %v", err)
+	read = nil
+	if _, err := f.Read(ctx, []string{string(kept)}, each); err != nil || len(read) != 0 {
+		t.Errorf("read while the store fails: %v, %v", read, err)
 	}
-	if _, err := p.List(context.Background()); !errors.Is(err, errBroken) {
-		t.Errorf("list: %v", err)
+	// A store that cannot be listed holds what is indexed.
+	indexed := []ports.KnowledgeSource{{KnowledgeRef: ports.KnowledgeRef{Kind: ports.KnowledgeMemory, Ref: string(kept)}}}
+	sources := []ports.KnowledgeScopeSource{{Kind: ports.KnowledgeMemory}}
+	got, err := f.List(ctx, sources, indexed)
+	if err != nil || len(got.Items) != 0 || !slices.Equal(got.Held, []string{string(kept)}) {
+		t.Errorf("list: %+v, %v", got, err)
+	}
+	// A stopped read stops at once.
+	stopped, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := f.Read(stopped, []string{string(kept)}, each); !errors.Is(err, context.Canceled) {
+		t.Errorf("a stopped read: %v", err)
 	}
 }
 

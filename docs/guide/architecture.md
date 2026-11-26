@@ -1515,30 +1515,41 @@ engine) is read and ignored, never written back.
    settings fails it instead of switching models) and calls
    `SetModel`: a new model empties the index, so everything is embedded
    again;
-2. lists the `.md`, `.markdown`, `.txt` and `.text` files of the sources
+2. lists Kleia's own content (`Deps.Content`: notes, conversations,
+   memory, below) and forgets the items no longer listed, then the
+   `.md`, `.markdown`, `.txt` and `.text` files of the sources
    through a guard whose allowed roots are the sources and whose protected
    zones are the application's (`fsguard`): Kleia's folders inside a source
    are skipped, so are hidden folders, and a link cannot lead outside;
 3. forgets first every indexed file no longer listed (deleted, or in a
    source the user removed), and a file that became too large or binary;
-4. embeds, in batches of 16 chunks, each file whose SHA-256 differs from the
-   fingerprint in the index, and stores it at once (`Upsert`): a pass
-   stopped by a restart resumes with the files left;
-5. then indexes each feed (`Deps.Feeds`, below) the same way.
+4. embeds, in batches of 16 chunks, the items of Kleia's own content, then
+   each file, whose fingerprint differs from the one in the index (a file's
+   is the SHA-256 of its content), and stores each at once (`Upsert`): a
+   pass stopped by a restart resumes with the items left; Kleia's own
+   content is counted with the files (`Progress.Files`, `Done`);
+5. then indexes each feed of another module (`Deps.Feeds`: the mail) the
+   same way, counted by account.
 
-A kind of source other than files comes from a `ports.KnowledgeFeed`
-(ADR 0068 § The seam): its `Kind`, `List(sources, indexed)` — the items its
-sources keep (reference and metadata), the references to hold and the
-accounts that failed — and `Read(refs, each)`, which reads the items given
-and calls `each` with the text of each one, in order, so that the indexer
-embeds and stores it before the next is read; a feed may keep one
-connection per account for the whole read. The indexer passes it the
-sources of its kind in every scope (`Deps.Scopes`) and what the index holds
-of the kind; it forgets what is neither listed nor held, then reads,
-embeds and stores each item whose fingerprint (SHA-256 of its reference and
-metadata: the content behind a reference does not change) differs from the
-index's. The indexer stays the only embedder and the only writer of the
-index. A failing account is a `Progress.Failures` entry (`kind`, `account`,
+Every kind of source other than files comes through one seam, a
+`ports.KnowledgeFeed` (ADR 0068 § The seam): Kleia's own content
+(`Deps.Content`) as well as the mail (`Deps.Feeds`). A feed has its `Kind`,
+`List(sources, indexed)` — the items its sources keep (`KnowledgeItem`:
+reference, metadata, an optional fingerprint, `Later` for an item still
+changing), the references to hold and the accounts that failed — and
+`Read(refs, each)`, which reads the items given and calls `each` with the
+sections of each one (`KnowledgeSection`: a text, chunked on its own, and
+the metadata of its chunks, the item's when it has none), in order, so that
+the indexer embeds and stores it before the next is read; a feed may keep
+one connection per account for the whole read. The indexer passes it the
+sources of its kind in every scope (`Deps.Scopes`; none means no scope
+includes the kind, and the feed lists nothing) and what the index holds of
+the kind; it forgets what is neither listed nor held, then reads, embeds
+and stores each item whose fingerprint differs from the index's and that
+is not `Later`. An item without a fingerprint of its own (a mail) gets the
+SHA-256 of its reference and metadata: the content behind such a reference
+does not change. The indexer stays the only embedder and the only writer of
+the index. A failing account is a `Progress.Failures` entry (`kind`, `account`,
 `code`): its indexed items are held, its other reads are left to the next
 pass, and the pass ends `idle`. An item that cannot be read (gone since the
 listing) is skipped, the others of its account still read. Only the
@@ -1648,13 +1659,16 @@ documents and to Kleia's own content (epic E25).
   `knowledge.document_no_text`, and the router's
   `document_analysis.not_configured` and `document_analysis.too_large`.
   A failure of the module itself stops the pass like an embedder's.
-- **Providers.** Notes, conversations and memory are each a `Provider` of
-  the knowledge module (kind, `List` with fingerprints, `Read` sections over
-  its store's port), registered by `cmd/assistant` when a scope includes the
-  kind (`knowledge.WhileIncluded`: a provider lists nothing while no scope
-  includes its kind, so the pass forgets what it indexed). A pass runs the
-  providers before the files and forgets the items they no longer list. A
-  store decorator (`knowledge.IndexedNotes` for the notes,
+- **Kleia's own content.** Notes, conversations and memory are each a
+  `ports.KnowledgeFeed` of the knowledge module (`knowledge.Notes`,
+  `knowledge.Conversations`, `knowledge.Memory`: items with the SHA-256 of
+  their text as fingerprint, sections read over the store's port),
+  registered by `cmd/assistant` in `Deps.Content`. Such a feed ignores the
+  rules of its sources and lists nothing while no scope includes its kind,
+  so the pass forgets what it indexed; a store that cannot be listed holds
+  what is indexed, and an item that cannot be read is skipped (counted
+  done). A pass lists them before the files, forgets the items they no
+  longer list, and indexes them before the files. A store decorator (`knowledge.IndexedNotes` for the notes,
   `knowledge.IndexedMemories` for the memory, given to the memory module
   and to `MemoryService`) calls
   `Indexer.Nudge()` on a write — it queues a pass and never cancels the
@@ -1664,7 +1678,7 @@ documents and to Kleia's own content (epic E25).
 - **Conversations and incognito.** `knowledge.Conversations` indexes a
   conversation exchange by exchange (user and assistant text, dated by the
   user's message) once quiet for one rescan interval: a conversation updated
-  more recently is listed as `Item.Later`, which the pass leaves as it is
+  more recently is listed as `KnowledgeItem.Later`, which the pass leaves as it is
   indexed (neither embedded nor forgotten). Saving does not nudge; the
   decorator `knowledge.IndexedConversations`, given to the attachments
   keeper that deletes conversations, forgets a deleted one at once. An

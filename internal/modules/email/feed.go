@@ -195,10 +195,11 @@ func (s readStop) Unwrap() error { return s.err }
 
 // Read reads the mail of refs, account by account, over one session per
 // account when its mailbox offers it (SessionReader), and calls each with
-// its index text (IndexText). A mail gone since the listing, or that cannot
+// its index text (IndexText), one section: its chunks carry the
+// metadata of the listing. A mail gone since the listing, or that cannot
 // be read, is skipped; a failure of the account (its connection, its
 // credentials) ends its reading and is returned among the failures.
-func (f *Feed) Read(ctx context.Context, refs []string, each func(ref, text string) error) ([]ports.KnowledgeFeedFailure, error) {
+func (f *Feed) Read(ctx context.Context, refs []string, each func(ref string, sections []ports.KnowledgeSection) error) ([]ports.KnowledgeFeedFailure, error) {
 	byAccount := map[string][]string{}
 	var names []string
 	for _, ref := range refs {
@@ -234,7 +235,7 @@ func (f *Feed) Read(ctx context.Context, refs []string, each func(ref, text stri
 }
 
 // read reads the mail of refs in the account a.
-func (f *Feed) read(ctx context.Context, a account, refs []string, each func(ref, text string) error) error {
+func (f *Feed) read(ctx context.Context, a account, refs []string, each func(ref string, sections []ports.KnowledgeSection) error) error {
 	if !IndexingSupported(a.kind) {
 		return errIndexingUnsupported
 	}
@@ -260,7 +261,8 @@ func (f *Feed) read(ctx context.Context, a account, refs []string, each func(ref
 				slog.Warn("email: a mail is not indexed", "account", a.id, "code", itemCode(a.id, err))
 				continue
 			}
-			if err := each(ref, IndexText(m)); err != nil {
+			// One section, which carries the metadata of the listing.
+			if err := each(ref, []ports.KnowledgeSection{{Text: IndexText(m)}}); err != nil {
 				return readStop{err: err}
 			}
 		}

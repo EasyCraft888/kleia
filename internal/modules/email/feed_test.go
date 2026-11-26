@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -189,7 +190,7 @@ func TestFeedTellsAnUnindexableKindWithoutOpeningIt(t *testing.T) {
 	if c, ok := errcode.As(got.Failures[0].Err); !ok || c.Code != errcode.EmailIndexingUnsupported || c.Params["account"] != "perso" {
 		t.Errorf("failure %v", got.Failures[0].Err)
 	}
-	failures, err := f.Read(context.Background(), []string{"perso:1"}, func(string, string) error { return nil })
+	failures, err := f.Read(context.Background(), []string{"perso:1"}, func(string, []ports.KnowledgeSection) error { return nil })
 	if err != nil || len(failures) != 1 {
 		t.Errorf("read %+v, %v", failures, err)
 	}
@@ -224,8 +225,12 @@ func (b *sessionBox) ReadSession(_ context.Context, read func(get func(email.Mes
 func readAll(t *testing.T, f *email.Feed, refs ...string) (map[string]string, []ports.KnowledgeFeedFailure, error) {
 	t.Helper()
 	got := map[string]string{}
-	failures, err := f.Read(context.Background(), refs, func(ref, text string) error {
-		got[ref] = text
+	failures, err := f.Read(context.Background(), refs, func(ref string, sections []ports.KnowledgeSection) error {
+		// One section, without metadata: its chunks carry the listing's.
+		if len(sections) != 1 || !reflect.ValueOf(sections[0].Meta).IsZero() {
+			t.Fatalf("%s: sections %+v", ref, sections)
+		}
+		got[ref] = sections[0].Text
 		return nil
 	})
 	return got, failures, err
@@ -262,7 +267,7 @@ func TestFeedReadsTheIndexTextOverOneSession(t *testing.T) {
 
 	// The indexer's own failure stops the read.
 	stop := errors.New("store down")
-	if _, err := f.Read(context.Background(), []string{"work:1", "work:5"}, func(string, string) error { return stop }); !errors.Is(err, stop) {
+	if _, err := f.Read(context.Background(), []string{"work:1", "work:5"}, func(string, []ports.KnowledgeSection) error { return stop }); !errors.Is(err, stop) {
 		t.Errorf("error %v", err)
 	}
 }
@@ -281,7 +286,7 @@ func TestFeedReadsWithoutASession(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	box.err = context.Canceled
-	if _, err := f.Read(ctx, []string{"work:1"}, func(string, string) error { return nil }); !errors.Is(err, context.Canceled) {
+	if _, err := f.Read(ctx, []string{"work:1"}, func(string, []ports.KnowledgeSection) error { return nil }); !errors.Is(err, context.Canceled) {
 		t.Errorf("a cancelled read: %v", err)
 	}
 }

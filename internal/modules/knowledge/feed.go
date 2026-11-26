@@ -6,19 +6,29 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// feed indexes the sources of one feed (ADR 0068): it lists what they
-// keep, forgets what the index holds of the kind that is neither listed
-// nor held, then reads, embeds and stores each item whose fingerprint
-// changed, one at a time: a pass stopped half-way resumes with the items
-// left. A failing account is a failure of the progress, never of the pass;
-// its items are held.
-func (ix *Indexer) feed(ctx context.Context, emb ports.Embedder, f ports.KnowledgeFeed, indexed []ports.KnowledgeSource, p *Progress) error {
+// listing is what a feed lists in a pass (ADR 0068), against the index.
+type listing struct {
+	feed ports.KnowledgeFeed
+	ports.KnowledgeListing
+	// wanted is the fingerprint of each item listed, indexed the one the
+	// index holds of it.
+	wanted, indexed map[string]string
+	// own: Kleia's own content (Deps.Content), counted with the files;
+	// otherwise the items are counted by account.
+	own      bool
+	accounts map[string]int // the index of each account in Progress.Accounts
+}
+
+// list lists what the sources of f's kind keep, and forgets what the index
+// holds of the kind that is neither listed nor held.
+func (ix *Indexer) list(ctx context.Context, f ports.KnowledgeFeed, indexed []ports.KnowledgeSource) (listing, error) {
 	kind := f.Kind()
 	var sources []ports.KnowledgeScopeSource
 	if ix.deps.Scopes != nil {
@@ -36,51 +46,81 @@ func (ix *Indexer) feed(ctx context.Context, emb ports.Embedder, f ports.Knowled
 			held = append(held, s)
 		}
 	}
-	listing, err := f.List(ctx, sources, held)
+	got, err := f.List(ctx, sources, held)
 	if err != nil {
-		return ix.fail(ctx, *p, fmt.Errorf("knowledge: list the %s sources: %w", kind, err))
+		return listing{}, fmt.Errorf("knowledge: list the %s sources: %w", kind, err)
 	}
-	for _, fl := range listing.Failures {
-		p.Failures = append(p.Failures, Failure{Kind: kind, Account: fl.Account, Code: failureCode(fl.Err)})
+	l := listing{feed: f, KnowledgeListing: got, wanted: make(map[string]string, len(got.Items)), indexed: map[string]string{}}
+	for _, it := range got.Items {
+		l.wanted[it.Ref] = fingerprint(it)
 	}
-	wanted := make(map[string]string, len(listing.Items))
-	for _, it := range listing.Items {
-		wanted[it.Ref] = fingerprint(it)
-	}
-	fingerprints := map[string]string{}
 	for _, s := range held {
-		if _, ok := wanted[s.Ref]; !ok && !slices.Contains(listing.Held, s.Ref) {
+		if _, ok := l.wanted[s.Ref]; !ok && !slices.Contains(got.Held, s.Ref) {
 			if err := ix.deps.Index.Forget(ctx, s.KnowledgeRef); err != nil {
-				return ix.fail(ctx, *p, fmt.Errorf("knowledge: forget %s: %w", s.Ref, err))
+				return listing{}, fmt.Errorf("knowledge: forget %s %s: %w", s.Kind, s.Ref, err)
 			}
 			continue
 		}
-		fingerprints[s.Ref] = s.Fingerprint
+		l.indexed[s.Ref] = s.Fingerprint
 	}
-	accounts := map[string]int{} // the index of each account in p.Accounts
-	for _, it := range listing.Items {
-		i, ok := accounts[it.Meta.Account]
+	return l, nil
+}
+
+// upToDate tells an item the pass does not read: indexed with its
+// fingerprint, or still changing.
+func (l listing) upToDate(it ports.KnowledgeItem) bool {
+	return it.Later || l.indexed[it.Ref] == l.wanted[it.Ref]
+}
+
+// feed indexes the sources of one feed of another module, after the files
+// (ADR 0068): their items are counted by account. A failing account is a
+// failure of the progress, never of the pass; its items are held.
+func (ix *Indexer) feed(ctx context.Context, emb ports.Embedder, f ports.KnowledgeFeed, indexed []ports.KnowledgeSource, p *Progress) error {
+	l, err := ix.list(ctx, f, indexed)
+	if err != nil {
+		return ix.fail(ctx, *p, err)
+	}
+	for _, fl := range l.Failures {
+		p.Failures = append(p.Failures, Failure{Kind: f.Kind(), Account: fl.Account, Code: failureCode(fl.Err)})
+	}
+	l.accounts = map[string]int{}
+	for _, it := range l.Items {
+		i, ok := l.accounts[it.Meta.Account]
 		if !ok {
 			i = len(p.Accounts)
-			accounts[it.Meta.Account] = i
-			p.Accounts = append(p.Accounts, AccountProgress{Kind: kind, Account: it.Meta.Account})
+			l.accounts[it.Meta.Account] = i
+			p.Accounts = append(p.Accounts, AccountProgress{Kind: f.Kind(), Account: it.Meta.Account})
 		}
 		p.Accounts[i].Total++
 	}
 	ix.set(*p)
-	return ix.items(ctx, emb, f, listing.Items, wanted, fingerprints, accounts, p)
+	if err := ix.items(ctx, emb, l, p); err != nil {
+		// Stopped (Trigger, shutdown) or failed (the embedder, the store):
+		// what was stored stays.
+		return ix.fail(ctx, *p, err)
+	}
+	ix.set(*p)
+	return nil
 }
 
-// items reads, embeds and stores the items whose fingerprint changed, in
-// one read of the feed: each item is stored as soon as it is embedded.
-func (ix *Indexer) items(ctx context.Context, emb ports.Embedder, f ports.KnowledgeFeed, items []ports.KnowledgeItem,
-	wanted, fingerprints map[string]string, accounts map[string]int, p *Progress,
-) error {
-	byRef := make(map[string]ports.KnowledgeItem, len(items))
+// done counts an item of l up to date in p.
+func (l listing) done(it ports.KnowledgeItem, p *Progress) {
+	if l.own {
+		p.Done++
+		return
+	}
+	p.Accounts[l.accounts[it.Meta.Account]].Done++
+}
+
+// items reads, embeds and stores the items of l whose fingerprint changed,
+// in one read of the feed, one at a time: each item is stored as soon as it
+// is embedded, so a pass stopped half-way resumes with the items left.
+func (ix *Indexer) items(ctx context.Context, emb ports.Embedder, l listing, p *Progress) error {
+	byRef := make(map[string]ports.KnowledgeItem, len(l.Items))
 	var refs []string
-	for _, it := range items {
-		if fingerprints[it.Ref] == wanted[it.Ref] {
-			p.Accounts[accounts[it.Meta.Account]].Done++
+	for _, it := range l.Items {
+		if l.upToDate(it) {
+			l.done(it, p)
 			continue
 		}
 		byRef[it.Ref] = it
@@ -90,39 +130,115 @@ func (ix *Indexer) items(ctx context.Context, emb ports.Embedder, f ports.Knowle
 	if len(refs) == 0 {
 		return nil
 	}
-	failures, err := f.Read(ctx, refs, func(ref, text string) error {
+	kind := l.feed.Kind()
+	read := map[string]bool{}
+	failures, err := l.feed.Read(ctx, refs, func(ref string, sections []ports.KnowledgeSection) error {
 		it, ok := byRef[ref]
 		if !ok {
 			return fmt.Errorf("knowledge: the feed read %s, which it did not list", ref)
 		}
-		p.Current = ref
-		ix.set(*p)
-		src := ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: f.Kind(), Ref: ref}, Fingerprint: wanted[ref]}
-		if err := ix.embedAndStore(ctx, emb, src, text, it.Meta); err != nil {
+		if !l.own {
+			p.Current = ref
+			ix.set(*p)
+		}
+		src := ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: kind, Ref: ref}, Fingerprint: l.wanted[ref]}
+		if err := ix.embedSections(ctx, emb, src, sections, it.Meta); err != nil {
 			return err
 		}
-		p.Accounts[accounts[it.Meta.Account]].Done++
+		read[ref] = true
+		l.done(it, p)
 		p.Current = ""
 		ix.set(*p)
 		return nil
 	})
 	for _, fl := range failures {
-		p.Failures = append(p.Failures, Failure{Kind: f.Kind(), Account: fl.Account, Code: failureCode(fl.Err)})
+		p.Failures = append(p.Failures, Failure{Kind: kind, Account: fl.Account, Code: failureCode(fl.Err)})
 	}
 	if err != nil {
-		// Stopped (Trigger, shutdown) or failed (the embedder, the store):
-		// what was stored stays.
-		return ix.fail(ctx, *p, err)
+		return err //nolint:wrapcheck // the callback's or the feed's, wrapped where they arise
 	}
-	ix.set(*p)
+	if l.own {
+		// Kleia's own content counts an item it could not read as done,
+		// as a file that is not indexable: nothing to wait for.
+		for _, ref := range refs {
+			if !read[ref] {
+				l.done(byRef[ref], p)
+			}
+		}
+	}
 	return nil
 }
 
-// fingerprint is the SHA-256 of an item's reference and metadata: the
-// content behind a reference does not change, so an item is read again
-// only when its metadata did (a mail given another label).
+// embedSections chunks each section on its own and embeds the chunks, its
+// chunks carrying its metadata, or meta when it has none; then it replaces
+// the source in the index, unless it was deleted since the pass listed it.
+func (ix *Indexer) embedSections(ctx context.Context, emb ports.Embedder, src ports.KnowledgeSource, sections []ports.KnowledgeSection, meta ports.KnowledgeMeta) error {
+	var texts []string
+	var metas []ports.KnowledgeMeta
+	for _, s := range sections {
+		m := s.Meta
+		if reflect.ValueOf(m).IsZero() {
+			m = meta
+		}
+		for _, c := range Chunk(s.Text) {
+			texts = append(texts, c)
+			metas = append(metas, m)
+		}
+	}
+	chunks, err := ix.embed(ctx, emb, texts)
+	if err == nil {
+		// The settings may have changed during the embedding: what the
+		// old ones produced is not stored.
+		err = ctx.Err()
+	}
+	if err != nil {
+		return fmt.Errorf("knowledge: index %s %s: %w", src.Kind, src.Ref, err)
+	}
+	for i := range chunks {
+		chunks[i].Meta = metas[i]
+	}
+	return ix.store(ctx, src, chunks)
+}
+
+// store stores an item, unless it was deleted since the pass listed it.
+func (ix *Indexer) store(ctx context.Context, src ports.KnowledgeSource, chunks []ports.KnowledgeChunk) error {
+	ix.write.Lock()
+	defer ix.write.Unlock()
+	if ix.deleted[src.KnowledgeRef] {
+		return nil
+	}
+	if err := ix.deps.Index.Upsert(ctx, src, chunks); err != nil {
+		return fmt.Errorf("knowledge: store %s %s: %w", src.Kind, src.Ref, err)
+	}
+	return nil
+}
+
+// Deleted tells the indexer an item of Kleia's own content was deleted,
+// before its chunks are forgotten: the running pass, which may have listed
+// it, does not store it again.
+func (ix *Indexer) Deleted(ref ports.KnowledgeRef) {
+	ix.write.Lock()
+	defer ix.write.Unlock()
+	if ix.deleted == nil {
+		ix.deleted = map[ports.KnowledgeRef]bool{}
+	}
+	ix.deleted[ref] = true
+}
+
+// fingerprint is the item's own fingerprint, or else the SHA-256 of its
+// reference and metadata: the content behind such a reference does not
+// change, so the item is read again only when its metadata did (a mail
+// given another label). The JSON hashed is the reference and the metadata
+// alone, as it always was: no mail indexed is read again for the fields
+// the item gained.
 func fingerprint(it ports.KnowledgeItem) string {
-	raw, _ := json.Marshal(it) //nolint:errchkjson // strings, a slice of strings and a time always marshal
+	if it.Fingerprint != "" {
+		return it.Fingerprint
+	}
+	raw, _ := json.Marshal(struct { //nolint:errchkjson // strings, a slice of strings and a time always marshal
+		Ref  string
+		Meta ports.KnowledgeMeta
+	}{it.Ref, it.Meta})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }

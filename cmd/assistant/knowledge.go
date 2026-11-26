@@ -210,8 +210,9 @@ func (k *knowledgeEngine) written(ref ports.SecretRef) {
 }
 
 // notes are Kleia's notes, conversations its past conversations, memories
-// its memory, each a source while a scope includes it (ADR 0066); a
-// conversation is indexed once quiet for one rescan interval.
+// its memory, each a feed of the indexer, a source while a scope includes
+// it (ADR 0066, 0068); a conversation is indexed once quiet for one rescan
+// interval.
 // The documents of the indexed folders are read by documents, the router
 // of document analysis (ADR 0066), within the limits of the settings.
 // feeds are the sources of other modules: the mail (ADR 0068).
@@ -228,7 +229,6 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 	current := func() (ports.Embedder, error) {
 		return embedder.Select(settings(), secrets, nil)
 	}
-	included := func() ports.KnowledgeSettings { return settings().Knowledge }
 	indexer := knowledge.New(knowledge.Deps{
 		Index:     index,
 		Embedder:  current,
@@ -238,10 +238,10 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		Protected: dirs.Protected(),
 		Code:      knowledgeCode,
 		Changed:   func(p knowledge.Progress) { emit(wails.KnowledgeProgressEvent, p) },
-		Providers: []knowledge.Provider{
-			knowledge.WhileIncluded(included, knowledge.Notes(notes)),
-			knowledge.WhileIncluded(included, knowledge.Conversations(conversations, knowledge.DefaultRescan, time.Now)),
-			knowledge.WhileIncluded(included, knowledge.Memory(memories)),
+		Content: []ports.KnowledgeFeed{
+			knowledge.Notes(notes),
+			knowledge.Conversations(conversations, knowledge.DefaultRescan, time.Now),
+			knowledge.Memory(memories),
 		},
 		Extractor: documents,
 		DocumentLimits: func() knowledge.DocumentLimits {

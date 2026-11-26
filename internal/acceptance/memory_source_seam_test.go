@@ -10,14 +10,14 @@ import (
 )
 
 // E25-5 seam: the only place the steps reach what E25-5 creates — the
-// memory provider of the knowledge module, the MemoryStore decorator and
+// memory feed of the knowledge module, the MemoryStore decorator and
 // the memory module refusing a save during incognito (ADR 0066):
 //
-//	withMemorySource: d with the memory provider over memories (ref = the
+//	withMemorySource: d with the memory feed over memories (ref = the
 //	  memory's id, text = its text, Meta.Date = CreatedAt, fingerprint =
 //	  knowledge.Fingerprint(text)), registered as cmd/assistant registers
-//	  it: only while a scope of settings() includes the memory
-//	  (knowledge.WhileIncluded).
+//	  it: only while a scope of settings() includes the memory (the feed
+//	  lists nothing without a source of its kind in d.Scopes).
 //	memoriesThroughKleia: the MemoryStore decorator cmd/assistant gives the
 //	  memory module and the memory list of the settings — SaveMemory calls
 //	  ix.Nudge(), DeleteMemory calls ix.Deleted then index.Forget({memory,
@@ -30,9 +30,12 @@ import (
 //
 // Nothing else in the steps names these declarations.
 
-// withMemorySource adds the memory provider to the indexer's dependencies.
+// withMemorySource adds the memory feed to the indexer's dependencies.
 func withMemorySource(d knowledge.Deps, memories ports.MemoryStore, settings func() ports.KnowledgeSettings) knowledge.Deps {
-	d.Providers = append(d.Providers, knowledge.WhileIncluded(settings, knowledge.Memory(memories)))
+	d.Content = append(d.Content, knowledge.Memory(memories))
+	if d.Scopes == nil {
+		d.Scopes = func() []ports.KnowledgeScope { return settings().Scopes }
+	}
 	return d
 }
 

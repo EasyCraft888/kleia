@@ -142,3 +142,14 @@ func (m *memIndex) text(ref string) string {
 }
 
 var errBroken = errors.New("broken")
+
+// includes is a scope that includes kinds, every item of each.
+func includes(kinds ...string) func() []ports.KnowledgeScope {
+	return func() []ports.KnowledgeScope {
+		s := ports.KnowledgeScope{ID: "default"}
+		for _, k := range kinds {
+			s.Sources = append(s.Sources, ports.KnowledgeScopeSource{Kind: k})
+		}
+		return []ports.KnowledgeScope{s}
+	}
+}

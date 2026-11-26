@@ -8,37 +8,36 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Notes is the provider of Kleia's notes (E25-3, ADR 0066): a note is one
-// item, its id the reference, its title and body the text, dated by its
-// last update.
-func Notes(store ports.NoteStore) Provider {
-	return notes{store: store}
+// Notes is the feed of Kleia's notes (E25-3, ADR 0066, 0068): a note is
+// one item, its id the reference, its title and body the text, dated by
+// its last update.
+func Notes(store ports.NoteStore) ports.KnowledgeFeed {
+	n := notes{store: store}
+	return own{kind: ports.KnowledgeNote, list: n.list, read: n.read}
 }
 
 type notes struct {
 	store ports.NoteStore
 }
 
-func (notes) Kind() string { return ports.KnowledgeNote }
-
-func (n notes) List(ctx context.Context) ([]Item, error) {
+func (n notes) list(ctx context.Context) ([]ports.KnowledgeItem, error) {
 	all, err := n.store.List(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("knowledge: notes: %w", err)
 	}
-	out := make([]Item, 0, len(all))
+	out := make([]ports.KnowledgeItem, 0, len(all))
 	for _, note := range all {
-		out = append(out, Item{Ref: note.ID, Fingerprint: Fingerprint(noteText(note))})
+		out = append(out, ports.KnowledgeItem{Ref: note.ID, Fingerprint: Fingerprint(noteText(note))})
 	}
 	return out, nil
 }
 
-func (n notes) Read(ctx context.Context, ref string) ([]Section, error) {
+func (n notes) read(ctx context.Context, ref string) ([]ports.KnowledgeSection, error) {
 	note, err := n.store.Get(ctx, ref)
 	if err != nil {
 		return nil, fmt.Errorf("knowledge: note %s: %w", ref, err)
 	}
-	return []Section{{Text: noteText(note), Meta: ports.KnowledgeMeta{Date: note.Updated}}}, nil
+	return []ports.KnowledgeSection{{Text: noteText(note), Meta: ports.KnowledgeMeta{Date: note.Updated}}}, nil
 }
 
 // noteText is what the index holds of a note: its title, then its body.

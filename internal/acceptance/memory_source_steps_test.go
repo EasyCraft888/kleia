@@ -32,7 +32,7 @@ import (
 // Memory source steps (E25-5, ADR 0066): Kleia's memories in the real
 // SQLite database, the real SQLite index, the fake embedder, and the
 // knowledge module's indexer running in the background as cmd/assistant
-// starts it, with the memory provider, the MemoryStore decorator and the
+// starts it, with the memory feed, the MemoryStore decorator and the
 // incognito-aware memory tools of memory_source_seam_test.go. The model
 // saves through memory.save, wrapped by the real security core and called
 // by the agent on a scripted model (llmtest); the tool block is what the

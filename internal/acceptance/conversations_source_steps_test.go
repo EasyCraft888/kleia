@@ -35,7 +35,7 @@ import (
 // through history.History over a real SQLite store and the in-memory one of
 // the incognito conversations, as the application stores them; the real
 // SQLite index, the fake embedder, and the knowledge module's indexer with
-// the conversations provider and the ConversationStore decorator of
+// the conversations feed and the ConversationStore decorator of
 // conversations_source_seam_test.go, at the clock of the scenario. A search
 // is the model calling knowledge.search through the real security core, in
 // the conversation the user is in.

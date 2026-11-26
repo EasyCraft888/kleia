@@ -8,8 +8,9 @@
 //   - storage: ConversationStore, MemoryStore, NoteStore, ScratchpadStore,
 //     SkillStore, AttachmentStore, KnowledgeIndex, ToolRunHistory,
 //     UsageLedger;
-//   - semantic search: KnowledgeFeed, how a module offers the knowledge
-//     indexer a kind of source other than files (ADR 0068);
+//   - semantic search: KnowledgeFeed, the one seam through which a kind
+//     of source other than files reaches the knowledge indexer: Kleia's
+//     own content (notes, conversations, memory) and the mail (ADR 0068);
 //   - documents: TextExtractor, ImageConverter;
 //   - web: WebSearch, WebFetch;
 //   - processes and sandboxes: ProcessRunner, BinaryLocator, Sandbox,
