@@ -211,3 +211,73 @@ modifications aussi.
 
 Ce qu’affiche git, messages de commit et différences compris, est du
 [contenu externe](external-content.md).
+
+## Fichiers dans le cloud (rclone)
+
+Le module **Fichiers dans le cloud (rclone)** lance
+[rclone](https://rclone.org) sur vos remotes rclone : les stockages cloud
+que vous avez configurés dans un terminal avec `rclone config` (Google
+Drive, Dropbox, OneDrive, S3…). Kleia ne lit jamais la configuration de
+rclone ni ses jetons, et ne lui passe aucun de vos réglages `RCLONE_*` : le
+dossier de configuration de rclone (`~/.config/rclone`, `~/.rclone.conf`,
+`$XDG_CONFIG_HOME/rclone`, `%APPDATA%\rclone` sous Windows, et le
+`rclone.conf` placé à côté du programme rclone) fait partie de
+[vos secrets](files.md#fichiers-et-dossiers-proteges), qu’aucun outil de
+l’assistant ne lit ni ne modifie, même dans un dossier autorisé. Un
+emplacement est soit `remote:chemin`, sur un de vos remotes, soit un
+fichier ou un dossier de vos [dossiers autorisés](files.md), vérifié comme
+tout autre.
+
+- **Se lance seul** : lister un dossier (`ls`, `lsf`, `lsjson`, `lsd`), lire
+  un fichier (`cat`), la taille d’un dossier, et la liste de vos remotes.
+- **Demande** : copier avec `--ignore-existing` (un fichier déjà présent à
+  la destination est laissé tel quel), dans tous les sens (depuis le cloud,
+  vers le cloud, entre deux remotes), et créer un dossier. Un envoi fait
+  sortir votre fichier de cet ordinateur : la fenêtre de validation nomme le
+  remote.
+- **Demande à chaque fois** : une copie sans `--ignore-existing`, qui
+  remplace les fichiers différents (la fenêtre indique « overwrite »),
+  `sync`, `move`, `moveto`, et les suppressions (`delete`, `deletefile`,
+  `purge`, `rmdir`, `rmdirs`).
+- **Jamais** : `rclone config`, `authorize`, `obscure`, `serve`, `mount`,
+  `rcd`, `rc`, `backend`, `selfupdate`, les liens publics (`link`),
+  `bisync`, `dedupe`, `cleanup`, `copyurl`, `rcat`, ni les options qui
+  choisissent un autre fichier de configuration, un fichier de journal, une
+  commande de mot de passe, les réglages propres à un backend, un dossier de
+  sauvegarde ou des suppressions supplémentaires.
+
+**Remotes autorisés** : indiquez les noms des remotes que l’assistant peut
+atteindre, tels que `rclone listremotes` les affiche (sans le `:`). Une
+liste vide n’en autorise aucun, contrairement à celle de GitHub CLI, où une
+liste vide autorise tout dépôt.
+
+**Seulement des remotes cloud** : à chaque appel, Kleia demande à rclone le
+type de chaque remote nommé. Un remote de type `local` est un dossier de cet
+ordinateur hors de vos dossiers autorisés, et un remote qui en enveloppe un
+autre (`alias`, `union`, `combine`, `chunker`, `compress`, `hasher`,
+`cache`) ou un système de fichiers réseau (`sftp`, `smb`, `webdav`, `ftp`,
+`http`) peut en être un aussi : ils sont refusés, même listés. Les remotes
+chiffrés (`crypt`) et une configuration rclone chiffrée ne sont pas pris en
+charge. Un remote écrit dans l’appel lui-même (`:local:/etc`,
+`gdrive,root_folder_id=x:`) est refusé.
+
+**Destinations locales** : un dossier local où rclone écrirait, ou d’où il
+déplacerait des fichiers, ne doit contenir aucun lien (lien symbolique,
+jonction Windows) ni fichier spécial : rclone écrirait à travers le lien,
+hors de ce que Kleia a vérifié. Un tel appel est refusé et nomme le lien ;
+un dossier trop grand pour être vérifié (plus de 200 000 entrées) aussi.
+rclone n’écrit jamais de dossier ou de fichier `.git` dans une destination
+locale : l’assistant peut y écarter des fichiers (`--exclude`), mais pas en
+choisir avec `--include` ou `--filter`, que rclone appliquerait avant la
+règle qui écarte `.git`. Votre dossier personnel (ou un dossier qui contient
+votre configuration du shell ou de git) n’est jamais une destination.
+
+**rclone installé pendant que Kleia tourne** : Kleia protège le
+`rclone.conf` placé à côté du programme rclone quand il trouve rclone au
+démarrage. Si vous installez rclone, ou en rendez un autre accessible,
+pendant que Kleia tourne, et qu’un `rclone.conf` se trouve à côté, chaque
+appel à rclone est refusé jusqu’à ce que vous redémarriez Kleia.
+
+Un fichier local dont le nom contient un `:` est lu comme un remote :
+écrivez-le `./nom:avec-deux-points`. Ce qu’affiche rclone, noms de fichiers
+compris, est du [contenu externe](external-content.md).

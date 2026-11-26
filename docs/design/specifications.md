@@ -21,7 +21,7 @@ A desktop application acting as an executive assistant: note taking, task manage
 
 ### Principle of local tools with a remote model
 
-The remote model executes nothing. It receives the list of tools and answers with a call request (name + arguments). The Go backend executes locally and returns the result. Files leave the machine only if their content is explicitly sent back to the model.
+The remote model executes nothing. It receives the list of tools and answers with a call request (name + arguments). The Go backend executes locally and returns the result. Files leave the machine only if their content is explicitly sent back to the model, or when the user approves a tool call that sends them elsewhere (an upload to a cloud remote through rclone, a write the user confirms).
 
 ## Agent loop
 

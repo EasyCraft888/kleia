@@ -286,18 +286,24 @@ size limit, its failures re-coded `files.document_*` —, capped; another
 binary refused, and the preview stays text-only), `files.create`,
 `files.move` and `files.delete`. Every path goes through
 `internal/fsguard`, built on each call from the allowed folders of the
-current settings plus the protected zones of `appdirs.Dirs.Protected()`: a
-change in the settings applies at once. The search checks every folder and
+current settings plus the protected zones `cmd/assistant` builds once at
+start (`protectedZones`: `appdirs.Dirs.Protected()`, and the `rclone.conf`
+next to the rclone program when the locator finds it,
+[ADR 0075](../adr/0075-rclone-remote-locations.md)), the same list for
+every guard: a change in the settings applies at once. The search checks every folder and
 file it visits, so it never descends into a protected zone, and never
 follows a symbolic link to a folder.
 
 `fsguard` also owns the user's configuration zones, hard-coded and computed
-by `fsguard.New` from the home folder (and `$XDG_CONFIG_HOME` when set;
-`New` fails when the home folder is unknown or relative), resolved like any
+by `fsguard.New` from the home folder (and `$XDG_CONFIG_HOME` when set,
+`%APPDATA%` on Windows; `New` fails when the home folder is unknown or
+relative), resolved like any
 path so that a symlinked dotfile protects its target
 ([ADR 0078](../adr/0078-user-configuration-zones.md)). The secret zones
 (`~/.ssh`, `~/.git-credentials`, the git `credentials` file of `~/.config`
-and of `$XDG_CONFIG_HOME`) are neither read nor written. The write-only
+and of `$XDG_CONFIG_HOME`, rclone's configuration: `~/.config/rclone`,
+`~/.rclone.conf`, `$XDG_CONFIG_HOME/rclone`, `%APPDATA%\rclone`) are neither
+read nor written. The write-only
 zones (`~/.gitconfig`, the `git` folder of the configuration, the zsh, bash
 and `.profile` startup files, the fish and PowerShell profiles) are read,
 never written. A write is also refused when a `.git` component appears
@@ -2318,13 +2324,16 @@ that ended, `core.subagent_stop {name}` stops one.
 `internal/modules/cli` runs programs installed on the computer for the
 agent, through profiles ([ADR 0053](../adr/0053-allowlisted-cli-runner.md)).
 A `cli.Profile` names the binary, the variables of Kleia's environment it
-gets (nothing else), a timeout, an output cap, the subcommands allowed with
+gets (nothing else; an `XDG_*` one only when absolute), a timeout, an output cap, the subcommands allowed with
 their flags and their effect class (`read`, `write`, `destructive`), the
 subcommands forbidden, and an optional `Refine` hook for what the format
 cannot say: `Refine(call, config, guard)` receives the `fsguard.Guard` of
 the call's allowed folders, to check a path it finds itself; it may read
-files, may raise the class, rewrite the argv or add `Details`, and never
-runs the program ([ADR 0073](../adr/0073-git-profile.md)). Each profile is a built-in module, disabled by default and
+files, may raise the class, rewrite the argv or add `Details` (it gets the
+program's path, `Call.Binary`, and `Guard.Protects` tells it a protected
+path), and does not
+run the program itself ([ADR 0073](../adr/0073-git-profile.md)): what it
+needs of the program is the output of the profile's `Probe` (below). Each profile is a built-in module, disabled by default and
 flagged `Privileged` in its manifest; `Programs` lets the settings page say
 whether its binary is installed (`ProgramCatalog`, through the locator).
 
@@ -2341,7 +2350,33 @@ argument; anything else is refused with a `cli.*` code
 (`cli.unknown_command`, `cli.forbidden_command`, `cli.flag_not_allowed`,
 `cli.flag_value`, `cli.too_many_arguments`, `cli.wrong_effect`) and
 `invalid_args`. The working folder and every path argument go through
-`fsguard` (write for an output) and reach the program absolute. `Prepare`
+`fsguard` (write for an output) and reach the program absolute.
+
+A command's positional arguments have one kind per position,
+`Command.ArgKinds` (the last one repeats; empty: `Plain`): `PathIn`,
+`PathOut`, or a location, `LocationIn` / `LocationOut`
+([ADR 0075](../adr/0075-rclone-remote-locations.md)). A location is a remote
+or a local path, as the profile's `Remote(arg)` hook says: a remote is
+passed as it is and recorded once in `Call.Remotes`; a local one goes
+through `fsguard` (a `LocationIn` as a tree: refused when it holds a
+protected zone; a `LocationOut` for writing) and is passed absolute, and is
+recorded in `Call.Locals`. `fsguard` checks a location's root only: before
+the probe, in `Prepare` and in `Run`, the runner walks each local
+`LocationOut`, and each local `LocationIn` of a destructive command (a move
+deletes it), with `filepath.WalkDir`, following no link, and refuses with
+`cli.location_has_links` {path} an entry that is a symbolic link, a
+junction or anything but a folder or a regular file, an entry it cannot
+read, and a tree of more than 200 000 entries (naming its root). A location
+that does not exist yet holds nothing.
+`cli.Check`, which each profile's unit test calls, fails a Location kind on
+a profile without `Remote`, and on a flag. When the call names a remote, the
+profile's `Probe`, a fixed argv followed by its `FixedArgs`, runs after the
+match and before `Refine`, in `Prepare` and in `Run`, with the profile's
+environment, for 30 s at most (the profile's timeout when shorter); a call
+whose own context ends meanwhile returns the context's error. Its standard output goes to `Call.Probe`, for
+`Refine` only, never to the model nor `Details`. A probe that fails or
+exits non-zero is the profile's `ProbeFailed` code (`cli.process_failed`
+when empty), unless `Inspect`, which reads it first, gives one. `Prepare`
 gives the approval window the `command` view: `Details.command` is the
 command line as it will run (`cli.Display`, quoted for reading only),
 `folder` and `effect`.
@@ -2485,6 +2520,51 @@ pagers, optional locks and lazy fetches (`GIT_NO_LAZY_FETCH=1`) off and
 allows only `https` and `ssh`; no `GIT_*`
 variable of Kleia's environment passes, `SSH_AUTH_SOCK` does. The user's
 global and system configuration is used as it is.
+
+### rclone profile
+
+`internal/modules/rclone` (E13-11, [ADR 0075](../adr/0075-rclone-remote-locations.md)).
+`rclone.read`: `ls`, `lsf`, `lsjson`, `lsd`, `cat`, `size`, `listremotes`.
+`rclone.write`: `copy` and `copyto` with `--ignore-existing`, `mkdir`.
+`rclone.destructive`: `copy` and `copyto` without `--ignore-existing`
+(raised by `Refine`, `Details.overwrite: yes`), `sync`, `move`, `moveto`,
+`delete`, `deletefile`, `purge`, `rmdir`, `rmdirs`. Transfers take
+`[LocationIn, LocationOut]`, listings and `cat` `[LocationIn]`, `mkdir` and
+the deletions `[LocationOut]`. `config`, `authorize`, `obscure`, `reveal`,
+`serve`, `mount`, `nfsmount`, `rcd`, `rc`, `backend`, `selfupdate`, `link`,
+`bisync`, `dedupe`, `cleanup`, `copyurl`, `rcat` and `gendocs` are
+forbidden; `--config`, `--log-file`, `--dump`, `-L`, `--password-command`,
+backend flags, `--backup-dir`, `--suffix`, `--delete-*` and the `--*-from`
+flags are not declared.
+
+`Remote` (`classify`) leans towards remote: a `:` before any `/` (or `\` on
+Windows) names a remote, except a one-letter Windows drive; the remote of
+`:backend:path` keeps its `:`. The probe is `rclone listremotes --long`
+(`name: type` per line). `Refine` checks each remote: inline (a leading
+`:`, a `,`, `{` or `}`) is `rclone.inline_remote`; with the module's
+`remotes` setting empty, `rclone.no_remote`; a name not listed (exact),
+`rclone.remote_not_allowed`; absent from the probe,
+`rclone.remote_unknown`; a type outside `allowedTypes` (cloud APIs only:
+no `local`, wrapper, network file system or `crypt`),
+`rclone.remote_type_not_allowed`. `Details.remote` names the call's
+remotes. `FixedArgs` is `--ask-password=false`; `Env` lists no `RCLONE_*`
+variable; `Inspect` turns an encrypted configuration into
+`rclone.config_locked`. The timeout is 10 minutes. rclone's configuration
+is a secret zone of `fsguard`, so no local location reaches it; the
+`rclone.conf` next to the program (`ConfigFiles`, `StartZones`) is a
+protected zone from start, and `Refine` refuses every call with
+`rclone.config_beside_binary` while one exists that the guard does not
+protect. A call with a local destination refuses `--include`, `--filter`
+and the `--*-from` filter flags (`cli.flag_not_allowed`: rclone applies
+every include before the excludes, and `--filter "!"` clears them), and,
+for a subcommand that obeys filters (`obeysFilters`), gets `gitExcludes`
+right after the fixed arguments (`Call.Insert`):
+`--exclude=.[gG][iI][tT]/**`, `--exclude=**/.[gG][iI][tT]/**`,
+`--exclude=.[gG][iI][tT]`, and on Windows the 8.3 short names
+(`[gG][iI][tT]~*` and its `/**` and `**/` forms), so no `.git` folder or
+file is written at any depth. The home folder, or a folder that holds one of its
+configuration zones, is refused as a destination by `fsguard`.
+`--transfers` and `--checkers` take 1 to 16; `-v` is given once.
 
 ### Bash tool
 

@@ -313,8 +313,8 @@ func gitSteps(sc *godog.ScenarioContext, with func(func(*cliWorld) error) error)
 			if err != nil {
 				return err
 			}
-			if f.Error == nil || f.Error.Params[param] != value {
-				return fmt.Errorf("refusal %s, want %s = %q", errText(f.Error), param, value)
+			if want := w.expand(value); f.Error == nil || f.Error.Params[param] != want {
+				return fmt.Errorf("refusal %s, want %s = %q", errText(f.Error), param, want)
 			}
 			return nil
 		})

@@ -11,13 +11,16 @@ import (
 // The user's configuration zones (ADR 0078), relative to the home folder: a
 // hard-coded table, not configurable. A write there makes a later program
 // run a command without any approval; a read of a secret zone hands a
-// private key or a plaintext token to the model.
+// private key or a plaintext token to the model. rclone's configuration
+// holds the tokens of every remote (E13-11, ADR 0075).
 var (
 	// secretHome are neither read nor written.
 	secretHome = []string{
 		".ssh",
 		".git-credentials",
 		filepath.Join(".config", "git", "credentials"),
+		filepath.Join(".config", "rclone"),
+		".rclone.conf",
 	}
 	// writeHome are read, never written.
 	writeHome = []string{
@@ -31,8 +34,10 @@ var (
 		filepath.Join("Documents", "WindowsPowerShell"),
 	}
 	// secretXDG and writeXDG are relative to $XDG_CONFIG_HOME, when set.
-	secretXDG = []string{filepath.Join("git", "credentials")}
+	secretXDG = []string{filepath.Join("git", "credentials"), "rclone"}
 	writeXDG  = []string{"git", "fish", "powershell"}
+	// secretAppData are relative to %APPDATA%, on Windows, when absolute.
+	secretAppData = []string{"rclone"}
 )
 
 // gitDir is the folder (or, in a worktree, the file) git reads its
@@ -46,8 +51,8 @@ type zones struct {
 	secret []string // the user's secrets: neither read nor written
 }
 
-// userZones computes the user's configuration zones from the home folder
-// and $XDG_CONFIG_HOME. An unknown home folder is an error: the guard fails
+// userZones computes the user's configuration zones from the home folder,
+// $XDG_CONFIG_HOME and, on Windows, %APPDATA%. An unknown home folder is an error: the guard fails
 // closed rather than leave the zones unprotected.
 func userZones() (home, secret []string, err error) {
 	dir, err := os.UserHomeDir()
@@ -65,6 +70,9 @@ func userZones() (home, secret []string, err error) {
 	// A relative XDG_CONFIG_HOME is invalid and ignored (XDG spec).
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(xdg) {
 		bases = append(bases, base{xdg, writeXDG, secretXDG})
+	}
+	if appData := os.Getenv("APPDATA"); runtime.GOOS == "windows" && filepath.IsAbs(appData) {
+		bases = append(bases, base{appData, nil, secretAppData})
 	}
 	for _, b := range bases {
 		for _, rel := range b.write {
@@ -85,8 +93,8 @@ func userZones() (home, secret []string, err error) {
 	return home, secret, nil
 }
 
-// SecretZones are the user's secret zones, resolved: the SSH folder and the
-// git credentials. The bash sandbox hides them, as it hides Kleia's own
+// SecretZones are the user's secret zones, resolved: the SSH folder, the
+// git credentials and rclone's configuration. The bash sandbox hides them, as it hides Kleia's own
 // folders.
 func SecretZones() ([]string, error) {
 	_, secret, err := userZones()

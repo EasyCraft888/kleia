@@ -40,7 +40,7 @@ func Profile() cli.Profile {
 		FixedArgs: []string{"--sandbox"},
 		Timeout:   2 * time.Minute,
 		Commands: []cli.Command{{
-			Effect: cli.Read, Args: 16, ArgKind: cli.PathIn,
+			Effect: cli.Read, Args: 16, ArgKinds: []cli.Kind{cli.PathIn},
 			Flags: []cli.Flag{
 				{Names: []string{"--from", "-f", "-r", "--read"}, Value: true, Values: inputs},
 				{Names: []string{"--to", "-t", "-w", "--write"}, Value: true, Values: outputs},

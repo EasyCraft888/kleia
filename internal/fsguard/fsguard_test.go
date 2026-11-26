@@ -147,3 +147,35 @@ func TestOutsideProtected(t *testing.T) {
 		t.Error("an empty path")
 	}
 }
+
+// Protects tells the zones neither read nor written, wherever they are:
+// Kleia's folders given to New and the user's secrets, not the zones only
+// written, nor an ordinary path.
+func TestProtects(t *testing.T) {
+	home, dirs, _ := layout(t)
+	outside := t.TempDir()
+	conf := filepath.Join(outside, "rclone.conf")
+	g, err := fsguard.New([]string{filepath.Join(home, "docs")}, append(dirs.Protected(), conf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]bool{
+		conf:                                 true,
+		dirs.ConfigFile():                    true,
+		filepath.Join(user, ".ssh", "id"):    true,
+		filepath.Join(user, ".gitconfig"):    false,
+		filepath.Join(outside, "other.conf"): false,
+		filepath.Join(home, "docs", "a.txt"): false,
+	} {
+		if got := g.Protects(path); got != want {
+			t.Errorf("Protects(%s) = %v, want %v", path, got, want)
+		}
+	}
+	if g.Protects("") {
+		t.Error("a path that cannot be resolved is reported protected")
+	}
+}

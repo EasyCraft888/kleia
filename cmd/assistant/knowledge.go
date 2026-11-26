@@ -218,7 +218,7 @@ func (k *knowledgeEngine) written(ref ports.SecretRef) {
 // The documents of the indexed folders are read by documents, the router
 // of document analysis (ADR 0066), within the limits of the settings.
 // feeds are the sources of other modules: the mail (ADR 0068).
-func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.Settings, secrets ports.Secrets,
+func newKnowledge(ctx context.Context, dirs appdirs.Dirs, protected []string, settings func() ports.Settings, secrets ports.Secrets,
 	notes ports.NoteStore, conversations ports.ConversationStore, memories ports.MemoryStore, documents ports.TextExtractor,
 	emit func(string, any), feeds ...ports.KnowledgeFeed,
 ) (*knowledgeEngine, error) {
@@ -237,7 +237,7 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		Sources:   func() []scope.FileSource { return scope.FileSources(settings().Knowledge) },
 		Scopes:    func() []ports.KnowledgeScope { return settings().Knowledge.Scopes },
 		Feeds:     feeds,
-		Protected: dirs.Protected(),
+		Protected: protected,
 		Code:      knowledgeCode,
 		Changed:   func(p knowledge.Progress) { emit(wails.KnowledgeProgressEvent, p) },
 		Content: []ports.KnowledgeFeed{

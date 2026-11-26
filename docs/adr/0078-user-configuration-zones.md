@@ -47,7 +47,13 @@ and the existing part is named as the system names it (short names, case).
 
 - **Secret zones**, neither read nor written: `~/.ssh`,
   `~/.git-credentials`, `~/.config/git/credentials`,
-  `$XDG_CONFIG_HOME/git/credentials`.
+  `$XDG_CONFIG_HOME/git/credentials`; rclone's configuration, which holds
+  the tokens of every cloud remote (E13-11,
+  [ADR 0075](0075-rclone-remote-locations.md)): `~/.config/rclone`,
+  `~/.rclone.conf`, `$XDG_CONFIG_HOME/rclone`, and `%APPDATA%\rclone` on
+  Windows. The `rclone.conf` rclone reads next to its own program is no
+  zone of the home folder: the composition root adds it to Kleia's
+  protected zones when it finds rclone at start (ADR 0075).
 - **Write-only zones**, read but never written: `~/.gitconfig`,
   `~/.config/git`, the zsh startup files (`.zshrc`, `.zshenv`, `.zprofile`,
   `.zlogin`, `.zlogout`), the bash ones (`.bashrc`, `.bash_profile`,

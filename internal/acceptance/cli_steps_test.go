@@ -87,6 +87,7 @@ var cliProfiles = map[string]func() cli.Profile{
 	"gh":     gh.Profile,
 	"git":    gitProfile,
 	"pandoc": pandoc.Profile,
+	"rclone": rcloneProfile,
 }
 
 // demoProfile is the profile of runner.feature.
@@ -103,7 +104,7 @@ func demoProfile() cli.Profile {
 				{Names: []string{"--format"}, Value: true, Values: []string{"json", "text"}},
 			}},
 			{Path: []string{"echo"}, Effect: cli.Read, Args: -1},
-			{Path: []string{"show"}, Effect: cli.Read, Args: 1, ArgKind: cli.PathIn},
+			{Path: []string{"show"}, Effect: cli.Read, Args: 1, ArgKinds: []cli.Kind{cli.PathIn}},
 			{Path: []string{"big"}, Effect: cli.Read},
 			{Path: []string{"fail"}, Effect: cli.Read},
 			{Path: []string{"sleep"}, Effect: cli.Read},
@@ -149,6 +150,7 @@ var placeholder = regexp.MustCompile(`<(allowed|outside)>((?:/[\w.\-]+)*)`)
 // expand replaces each placeholder by its folder, and the path after it by
 // the system's separators: only those, so "acme/site" stays as it is.
 func (w *cliWorld) expand(s string) string {
+	s = strings.ReplaceAll(s, "<git excludes>", rcloneGitExcludes())
 	return placeholder.ReplaceAllStringFunc(s, func(m string) string {
 		parts := placeholder.FindStringSubmatch(m)
 		base := w.allowed
@@ -394,6 +396,7 @@ func initCLI(sc *godog.ScenarioContext) {
 	duckdbSteps(sc, with)
 	explainSteps(sc, with)
 	gitSteps(sc, with)
+	rcloneSteps(sc, with)
 }
 
 // cliSteps are the steps every CLI feature shares.

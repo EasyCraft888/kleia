@@ -14,20 +14,30 @@ import (
 	"github.com/easycraft/kleia/internal/modules/gh"
 	"github.com/easycraft/kleia/internal/modules/git"
 	"github.com/easycraft/kleia/internal/modules/pandoc"
+	"github.com/easycraft/kleia/internal/modules/rclone"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
 // cliProfiles are the programs the CLI runner knows (E13, ADR 0053): each
 // is a built-in module, disabled until the user enables it.
 func cliProfiles() []cli.Profile {
-	return []cli.Profile{gh.Profile(), git.Profile(), pandoc.Profile()}
+	return []cli.Profile{gh.Profile(), git.Profile(), pandoc.Profile(), rclone.Profile()}
 }
 
-// newCLIDeps is the runner of the CLI tools: programs found once, run
-// without a shell, in the allowed folders of the current settings.
-func newCLIDeps(settings func() ports.Settings, dirs appdirs.Dirs) (cli.Deps, *execrun.Locator) {
-	locator := execrun.NewLocator(nil)
-	return cli.Deps{Runner: execrun.New(), Locator: locator, Settings: settings, Protected: dirs.Protected()}, locator
+// newCLIDeps is the runner of the CLI tools: programs found once by the
+// locator, run without a shell, in the allowed folders of the current
+// settings, never in the protected zones.
+func newCLIDeps(settings func() ports.Settings, locator ports.BinaryLocator, protected []string) cli.Deps {
+	return cli.Deps{Runner: execrun.New(), Locator: locator, Settings: settings, Protected: protected}
+}
+
+// protectedZones are the zones every guard of Kleia refuses to read and to
+// write (files, the CLI runner, the bash sandbox, the knowledge indexer,
+// the attachments): Kleia's own folders and, when the locator finds rclone
+// at start, the rclone.conf rclone reads next to its program (ADR 0075).
+// Built once, at start.
+func protectedZones(dirs appdirs.Dirs, locator ports.BinaryLocator) []string {
+	return append(dirs.Protected(), rclone.StartZones(locator)...)
 }
 
 // cliModules wraps the tools of every profile, the bash tool, confined by

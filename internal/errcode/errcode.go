@@ -594,6 +594,12 @@ const (
 	// CLIWrongEffect: {command} belongs to another effect class: the call
 	// goes to the tool {tool}.
 	CLIWrongEffect Code = "cli.wrong_effect"
+	// CLILocationHasLinks: a local location the program writes below, or
+	// moves from, holds {path}: a symbolic link, a junction or a file that
+	// is neither a folder nor a regular file, through which the program
+	// would write outside what was checked; or it is too large to check
+	// ({path} is then the location) (E13-11).
+	CLILocationHasLinks Code = "cli.location_has_links"
 
 	// GHNotAuthenticated: gh is not signed in to GitHub (E13-2).
 	GHNotAuthenticated Code = "gh.not_authenticated"
@@ -633,6 +639,36 @@ const (
 	// its work tree or in its git folder that git would read or write, or
 	// the index ({path} is its file) does not read.
 	GitUnsafeIndex Code = "git.unsafe_index"
+
+	// RcloneProbeFailed: rclone could not list its remotes (rclone
+	// listremotes --long failed), so no call on a remote is checked
+	// (E13-11).
+	RcloneProbeFailed Code = "rclone.probe_failed"
+	// RcloneConfigLocked: rclone's configuration is encrypted; Kleia never
+	// gives its password, so it cannot run rclone.
+	RcloneConfigLocked Code = "rclone.config_locked"
+	// RcloneInlineRemote: a location defines its remote in the call
+	// (":backend:", "name,option=value:", "{…}") rather than naming one of
+	// the user's.
+	RcloneInlineRemote Code = "rclone.inline_remote"
+	// RcloneNoRemote: the call names {remote}, and the settings allow no
+	// remote at all; the user adds it to Allowed remotes.
+	RcloneNoRemote Code = "rclone.no_remote"
+	// RcloneRemoteNotAllowed: {remote} is not in the remotes the settings
+	// allow (compared exactly).
+	RcloneRemoteNotAllowed Code = "rclone.remote_not_allowed"
+	// RcloneRemoteUnknown: {remote} is allowed in the settings, but rclone's
+	// configuration has no such remote.
+	RcloneRemoteUnknown Code = "rclone.remote_unknown"
+	// RcloneRemoteTypeNotAllowed: {remote} is of the type {type}, which is
+	// not a cloud storage Kleia accepts (local, wrapper, network file system,
+	// encrypted).
+	RcloneRemoteTypeNotAllowed Code = "rclone.remote_type_not_allowed"
+	// RcloneConfigBesideBinary: {path}, a rclone.conf next to the rclone
+	// program, which rclone reads before any other, is not a protected zone
+	// (rclone was found after Kleia started): Kleia runs rclone again once
+	// restarted.
+	RcloneConfigBesideBinary Code = "rclone.config_beside_binary"
 
 	// BashSandboxUnavailable: the computer has no sandbox for scripts, and
 	// the settings do not allow them without one (E13-3).
@@ -718,11 +754,13 @@ func Catalogue() []Code {
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
 		SkillsContextExceeded,
 		CLIBinaryMissing, CLIProcessFailed, CLIUnknownCommand, CLIForbiddenCommand,
-		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
+		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect, CLILocationHasLinks,
 		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused,
 		BashSandboxUnavailable, ClipboardUnavailable, DuckDBVersionUnsupported, DuckDBExtensionMissing, DuckDBNoFile,
 		GitNotARepository, GitRepoOutsideFolders, GitUnsafeConfig, GitRemoteNotAllowed,
 		GitRemoteRequired, GitNestedRepository, GitUnsafeIndex,
+		RcloneProbeFailed, RcloneConfigLocked, RcloneInlineRemote, RcloneNoRemote, RcloneRemoteNotAllowed,
+		RcloneRemoteUnknown, RcloneRemoteTypeNotAllowed, RcloneConfigBesideBinary,
 		PythonMemoryLimit, DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,

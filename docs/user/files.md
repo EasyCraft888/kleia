@@ -12,6 +12,10 @@ These are **never opened**, neither read nor changed:
 - your SSH folder (`~/.ssh`), which holds your private keys;
 - your git credentials (`~/.git-credentials`, and the `credentials` file of
   the git configuration folder, `~/.config/git`).
+- rclone's configuration, which holds the tokens of your cloud remotes
+  (`~/.config/rclone`, `~/.rclone.conf`, `%APPDATA%\rclone` on Windows,
+  and the `rclone.conf` next to the rclone program, when Kleia finds rclone
+  at start).
 
 These are read, but **never changed**:
 
@@ -24,7 +28,8 @@ These are read, but **never changed**:
   `Documents/PowerShell`, `Documents/WindowsPowerShell`).
 
 When `XDG_CONFIG_HOME` is set, its `git`, `fish` and `powershell` folders
-are protected the same way.
+are protected the same way, and its `rclone` folder and git `credentials`
+file are never opened.
 
 Why: a program you run later reads these files and runs the commands they
 hold, without asking you. A git hook runs on your next commit, a shell

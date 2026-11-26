@@ -8,8 +8,8 @@
 //   - Kleia's own folders (configuration, plugins, database, journal), given
 //     to New: neither read nor written;
 //   - the user's secrets in the home folder (~/.ssh, ~/.git-credentials, the
-//     git credentials file of ~/.config and of $XDG_CONFIG_HOME): neither
-//     read nor written;
+//     git credentials file of ~/.config and of $XDG_CONFIG_HOME, rclone's
+//     configuration): neither read nor written;
 //   - the user's configuration that runs commands later (any path with a
 //     ".git" component, ~/.gitconfig and the git folder of the
 //     configuration, the shell startup files, the fish and PowerShell
@@ -105,6 +105,15 @@ func (g *Guard) Check(path string, access Access) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("fsguard: %s: %w", path, ErrOutside)
+}
+
+// Protects reports whether an absolute path is in a zone neither read nor
+// written: one of the protected folders given to New, or a secret zone of
+// the user. A path that cannot be resolved is reported unprotected, so a
+// caller that refuses what is not protected fails closed.
+func (g *Guard) Protects(path string) bool {
+	r, err := resolveFull(path, "", false)
+	return err == nil && g.zones.refuses(r, Read, false)
 }
 
 // OutsideProtected resolves a path the user chose outside of any allowed

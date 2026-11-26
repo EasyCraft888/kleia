@@ -316,7 +316,8 @@
       "flag_not_allowed": "The option {{flag}} is not allowed for this command.",
       "flag_value": "The value of the option {{flag}} is missing or not allowed.",
       "too_many_arguments": "Too many arguments: this command takes at most {{max}}.",
-      "wrong_effect": "{{command}} belongs to another tool: {{tool}}."
+      "wrong_effect": "{{command}} belongs to another tool: {{tool}}.",
+      "location_has_links": "Kleia does not run the program there: {{path}} is a link or a special file in the folder it would write to or move from, or that folder is too large to check. Remove the link, or choose another folder."
     },
     "gh": {
       "not_authenticated": "gh is not signed in to GitHub. Run gh auth login in a terminal, then try again.",
@@ -332,6 +333,16 @@
       "remote_required": "git push must name the remote to push to, one this repository declares (origin, for instance).",
       "nested_repository": "This repository holds another repository ({{path}}): a submodule or an embedded repository. Kleia only reads it with git.",
       "unsafe_index": "This repository’s index names {{path}}, a path outside its work tree or in its git folder, or cannot be read: Kleia does not run git on it."
+    },
+    "rclone": {
+      "probe_failed": "rclone could not list your remotes, so Kleia cannot check the call. Run rclone listremotes in a terminal to see why.",
+      "config_locked": "Your rclone configuration is encrypted: Kleia never gives its password, so it cannot run rclone.",
+      "inline_remote": "A remote written in the call itself is not allowed: name one of the remotes you configured.",
+      "no_remote": "No rclone remote is allowed. Add {{remote}} to Allowed remotes in Settings › Modules › Cloud files (rclone).",
+      "remote_not_allowed": "The remote {{remote}} is not in the remotes allowed in the settings.",
+      "remote_unknown": "rclone has no remote named {{remote}}. Create it with rclone config in a terminal, or remove it from the settings.",
+      "remote_type_not_allowed": "The remote {{remote}} is of the type {{type}}, which is not a cloud storage Kleia accepts.",
+      "config_beside_binary": "rclone reads a configuration next to its program ({{path}}), which Kleia does not protect yet because rclone was found after Kleia started. Restart Kleia, or remove that file."
     },
     "bash": {
       "sandbox_unavailable": "This computer has no sandbox for scripts. You can allow them without one in Settings › Modules › Bash."
@@ -704,6 +715,9 @@
       "path": "Path",
       "repository": "Repository",
       "url": "Address",
+      "remote": "Remote",
+      "overwrite": "Overwrite",
+      "overwrites": "Replaces the destination files that differ",
       "sandbox": "Sandbox",
       "network": "Network",
       "networks": {
@@ -1581,6 +1595,15 @@
     },
     "git": {
       "name": "Git"
+    },
+    "rclone": {
+      "name": "Cloud files (rclone)",
+      "fields": {
+        "remotes": "Allowed remotes",
+        "help": {
+          "remotes": "Names of the remotes you configured with rclone config, one per line, exactly as rclone lists them. Empty: none."
+        }
+      }
     },
     "pandoc": {
       "name": "Document conversion (pandoc)"

@@ -20,6 +20,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
 	"github.com/easycraft/kleia/internal/adapters/docvision"
+	"github.com/easycraft/kleia/internal/adapters/execrun"
 	"github.com/easycraft/kleia/internal/adapters/imageconv"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/mcpcatalog"
@@ -233,7 +234,12 @@ func run() error {
 	// stops; a change of the settings asks for a pass at once.
 	// The past conversations and the memory are sources too (ADR 0066), and
 	// the mail of the email sources (ADR 0068).
-	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, notesFiles, convs, store, documents, desktop.EmitData,
+	// The programs Kleia runs, found once (E13-1), and the zones no tool
+	// reads nor writes: Kleia's folders and rclone's configuration next to
+	// its program (ADR 0075).
+	programs := execrun.NewLocator(nil)
+	protected := protectedZones(dirs, programs)
+	semantic, err := newKnowledge(ctx, dirs, protected, config.Current, secrets, notesFiles, convs, store, documents, desktop.EmitData,
 		mailFeed)
 	if err != nil {
 		return err
@@ -287,8 +293,8 @@ func run() error {
 	// The CLI runner (E13-1, ADR 0053): installed programs, through their
 	// profiles, each a privileged module the user enables. Its locator and
 	// runner also run ripgrep for files.search (E13-9, ADR 0076).
-	cliDeps, programs := newCLIDeps(config.Current, dirs)
-	filesDeps := filesDeps(config.Current, dirs, documents, cliDeps)
+	cliDeps := newCLIDeps(config.Current, programs, protected)
+	filesDeps := filesDeps(config.Current, documents, cliDeps)
 	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
@@ -468,7 +474,7 @@ func run() error {
 				}
 				return attachments.DeleteConversation(ctx, id) //nolint:wrapcheck // already coded
 			}),
-		Chat: wails.NewChatService(sessions, convs, attachments, dirs.Protected(), config.Current,
+		Chat: wails.NewChatService(sessions, convs, attachments, protected, config.Current,
 			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithFileDrops(desktop.FileDrops(), desktop.EmitData),
 			wails.WithBlobs(blobs), wails.WithTextExtractor(documents),
 			wails.WithOpener(desktop.FileOpener(), copies), wails.WithSaveDialog(desktop.SaveDialog()),
@@ -652,14 +658,14 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 // analysis, like attachments (E42-46); the preview stays text only.
 // files.search runs ripgrep when it is installed, through the programs of
 // the CLI runner (E13-9).
-func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs, documents ports.TextExtractor, programs cli.Deps) files.Deps {
+func filesDeps(settings func() ports.Settings, documents ports.TextExtractor, programs cli.Deps) files.Deps {
 	var downloads []string
 	if home, err := os.UserHomeDir(); err == nil {
 		downloads = append(downloads, filepath.Join(home, "Downloads"))
 	}
 	return files.Deps{
 		Settings:   settings,
-		Protected:  dirs.Protected(),
+		Protected:  programs.Protected,
 		Downloaded: files.DownloadDetector(downloads...),
 		Extractor:  documents,
 		Locator:    programs.Locator,

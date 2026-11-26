@@ -483,3 +483,9 @@ func TestAPathOutsideTheFoldersIsRefused(t *testing.T) {
 		t.Errorf("a revision and a path of the work tree pass: %v", err)
 	}
 }
+
+func TestTheProfileIsWellFormed(t *testing.T) {
+	if err := cli.Check(git.Profile()); err != nil {
+		t.Fatal(err)
+	}
+}

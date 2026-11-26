@@ -234,6 +234,17 @@ func TestEnvironment(t *testing.T) {
 	}
 }
 
+// A relative XDG_* variable is invalid (XDG spec) and would follow the
+// working folder the model chose: it never reaches the program.
+func TestARelativeXDGVariableIsDropped(t *testing.T) {
+	abs := filepath.Join(t.TempDir(), "config")
+	env := []string{"XDG_CONFIG_HOME=evil", "XDG_CACHE_HOME=" + abs, "XDG_DATA_HOME=", "HOME=" + abs}
+	got := cli.Environment([]string{"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "HOME"}, func() []string { return env })
+	if want := []string{"XDG_CACHE_HOME=" + abs, "HOME=" + abs}; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("%q, want %q", got, want)
+	}
+}
+
 func TestManifestAndDefaults(t *testing.T) {
 	m := cli.Manifest(profile())
 	if m.ID != "tool" || !m.Privileged || m.EnabledByDefault || len(m.Programs) != 1 || string(m.DefaultConfig) != "{}" {

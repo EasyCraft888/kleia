@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -210,7 +211,8 @@ func TestSecretZones(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{".ssh", ".git-credentials", filepath.Join(".config", "git", "credentials")} {
+	for _, want := range []string{".ssh", ".git-credentials", filepath.Join(".config", "git", "credentials"),
+		filepath.Join(".config", "rclone"), ".rclone.conf"} {
 		if !slices.Contains(secret, filepath.Join(real, want)) {
 			t.Errorf("%s missing from %v", want, secret)
 		}
@@ -426,4 +428,53 @@ func TestDotDotInLinkTarget(t *testing.T) {
 	symlink(t, filepath.Join("..", "..", "repo", ".git"), filepath.Join(home, "deep", "inner", "up"))
 	refused(t, g, filepath.Join(home, "in", "up", "config"), fsguard.Write)
 	accepted(t, g, filepath.Join(home, "in", "up", "config"), fsguard.Read)
+}
+
+// rclone's configuration holds the tokens of every remote: neither read nor
+// written, in the home folder, in $XDG_CONFIG_HOME and, on Windows, in
+// %APPDATA% (E13-11).
+func TestRcloneConfigurationIsSecret(t *testing.T) {
+	home := userHome(t)
+	xdg := filepath.Join(home, "xdg")
+	appData := filepath.Join(home, "AppData", "Roaming")
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	t.Setenv("APPDATA", appData)
+	paths := []string{
+		filepath.Join(home, ".config", "rclone", "rclone.conf"),
+		filepath.Join(home, ".rclone.conf"),
+		filepath.Join(xdg, "rclone", "rclone.conf"),
+	}
+	if runtime.GOOS == "windows" {
+		paths = append(paths, filepath.Join(appData, "rclone", "rclone.conf"))
+	}
+	for _, p := range paths {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("[gdrive]\ntoken = secret\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g, err := fsguard.New([]string{home}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range paths {
+		for _, access := range []fsguard.Access{fsguard.Read, fsguard.Write} {
+			if _, err := g.Check(p, access); !errors.Is(err, fsguard.ErrProtected) {
+				t.Errorf("%s (access %d): %v, want a protected zone", p, access, err)
+			}
+		}
+	}
+	secret, err := fsguard.SecretZones()
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, err := filepath.EvalSymlinks(xdg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(secret, filepath.Join(real, "rclone")) {
+		t.Errorf("secret zones %v: no rclone folder of XDG_CONFIG_HOME", secret)
+	}
 }
