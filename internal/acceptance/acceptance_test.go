@@ -99,6 +99,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initConversationsSource(sc)
 	initMemorySource(sc)
 	initEmailIndex(sc)
+	initEmailIndexChanges(sc)
 	initRemoteTranscription(sc)
 	initTranscriptionChoice(sc)
 	initToolkitTranscription(sc)
