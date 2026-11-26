@@ -1,7 +1,9 @@
 # 0057 – Provider choice per capability
 
 - Status: accepted (supersedes in part [0014](0014-local-semantic-search.md),
-  [0037](0037-local-transcription.md) and [0039](0039-dictation.md))
+  [0037](0037-local-transcription.md) and [0039](0039-dictation.md));
+  superseded in part by [0065](0065-self-hosted-toolkit.md) (the toolkit
+  is a self-hosted endpoint, without the account credential)
 - Date: 2026-11-26
 
 ## Context

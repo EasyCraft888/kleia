@@ -360,6 +360,7 @@ type file struct {
 	Knowledge         *knowledgeFile        `yaml:"knowledge,omitempty"`
 	Documents         *documentsFile        `yaml:"documents,omitempty"`
 	Transcription     *transcriptionFile    `yaml:"transcription,omitempty"`
+	Toolkit           *toolkitFile          `yaml:"toolkit,omitempty"`
 	Incognito         *incognitoFile        `yaml:"incognito,omitempty"`
 	Contamination     *contaminationFile    `yaml:"contamination,omitempty"`
 	SubAgents         *subAgentsFile        `yaml:"subagents,omitempty"`
@@ -462,6 +463,8 @@ func (f *file) validate() (ports.Settings, []string) {
 			add("%s: id is missing", where)
 		case ids[p.ID]:
 			add("%s: duplicate id %q", where, p.ID)
+		case p.ID == ports.KleiaToolkit:
+			add("%s: the id %q is the Kleia toolkit's", where, p.ID)
 		}
 		ids[p.ID] = true
 		switch p.Kind {
@@ -552,6 +555,7 @@ func (f *file) validate() (ports.Settings, []string) {
 	out.Knowledge, problems = f.Knowledge.knowledge(ids, problems)
 	out.Documents = f.Documents.settings(add)
 	out.Transcription = f.Transcription.settings(add)
+	out.Toolkit = f.Toolkit.settings(add)
 	out.Incognito = f.Incognito.incognito()
 	out.Contamination = f.Contamination.settings(add)
 	out.SubAgents = f.SubAgents.settings(add)

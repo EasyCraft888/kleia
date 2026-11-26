@@ -50,6 +50,9 @@ type Settings struct {
 	// Transcription is the local speech-to-text: the language and the size
 	// of the model (E17-12).
 	Transcription TranscriptionSettings
+	// Toolkit is the endpoint of the Kleia toolkit (ADR 0065), which the
+	// capabilities may choose.
+	Toolkit ToolkitSettings
 	// Incognito is the configuration of the incognito mode (E15): what it
 	// disables once the user turns it on.
 	Incognito IncognitoSettings

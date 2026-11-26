@@ -150,6 +150,7 @@ export default withMermaid(
               { text: '0061 – Background sub-agents', link: '/adr/0061-background-sub-agents' },
               { text: '0062 – Running sub-agents in the interface', link: '/adr/0062-running-sub-agents-in-the-interface' },
               { text: '0063 – Agent profiles', link: '/adr/0063-agent-profiles' },
+              { text: '0065 – Self-hosted Kleia toolkit', link: '/adr/0065-self-hosted-toolkit' },
             ],
           },
         ],
