@@ -11,6 +11,7 @@ import (
 	"io"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -28,6 +29,8 @@ const (
 var (
 	idPattern   = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 	toolPattern = regexp.MustCompile(`^[a-z0-9_]+\.[a-z0-9_]+$`)
+	// suffixPattern is the tool name a guest lists, as an exports key.
+	suffixPattern = regexp.MustCompile(`^[a-z0-9_]+(\.[a-z0-9_]+)*$`)
 )
 
 // Host is the capability set the caller offers a plugin.
@@ -41,7 +44,7 @@ type Manifest struct {
 	// ID is the plugin identifier. It becomes the tool-name segment, so it
 	// has no dots.
 	ID string
-	// Version is the non-empty version string.
+	// Version is MAJOR.MINOR.PATCH (ADR 0074).
 	Version string
 	// Description is the untranslated description, kept as the locale fallback.
 	Description string
@@ -65,7 +68,33 @@ type Manifest struct {
 	// DescriptionI18n holds optional translations of Description. Only en and
 	// fr are accepted.
 	DescriptionI18n map[string]string
+	// Dependencies are the plugins this one calls through kleia.mcp, each
+	// with the version range it needs (ADR 0074). Non-empty requires the
+	// modules capability. They are resolved at install, not here.
+	Dependencies []Dependency
+	// Exports maps a tool suffix to the callers it is offered to: "plugins"
+	// or "both". An unlisted tool is for the model only (ADR 0074). The keys
+	// are checked against tools/list when the plugin starts, not here.
+	Exports map[string]string
 }
+
+// Dependency is one plugin a plugin depends on.
+type Dependency struct {
+	// ID is the plugin id of the dependency.
+	ID string `yaml:"id"`
+	// Version is the range the dependency's version must satisfy: an exact
+	// version, ^X.Y.Z or ~X.Y.Z (Satisfies).
+	Version string `yaml:"version"`
+}
+
+// Export visibilities, as written in plugin.yaml.
+const (
+	ExportPlugins = "plugins"
+	ExportBoth    = "both"
+)
+
+// capabilityModules links kleia.mcp: a plugin that calls another one needs it.
+const capabilityModules = "modules"
 
 type document struct {
 	ID              string            `yaml:"id"`
@@ -80,6 +109,8 @@ type document struct {
 	UISchema        any               `yaml:"ui_schema"`
 	Labels          map[string]string `yaml:"labels"`
 	DescriptionI18n map[string]string `yaml:"description_i18n"`
+	Dependencies    []Dependency      `yaml:"dependencies"`
+	Exports         map[string]string `yaml:"exports"`
 }
 
 func refuse(code errcode.Code, params ...string) error {
@@ -233,6 +264,12 @@ func parse(raw []byte, host Host) (Manifest, error) {
 	if err := checkLocales(doc.DescriptionI18n); err != nil {
 		return Manifest{}, err
 	}
+	if err := checkDependencies(&doc); err != nil {
+		return Manifest{}, err
+	}
+	if err := checkExports(doc.Exports); err != nil {
+		return Manifest{}, err
+	}
 	return Manifest{
 		ID:              doc.ID,
 		Version:         doc.Version,
@@ -246,12 +283,19 @@ func parse(raw []byte, host Host) (Manifest, error) {
 		UISchema:        ui,
 		Labels:          doc.Labels,
 		DescriptionI18n: doc.DescriptionI18n,
+		Dependencies:    doc.Dependencies,
+		Exports:         doc.Exports,
 	}, nil
 }
 
 func checkIdentity(doc *document) error {
-	if !idPattern.MatchString(doc.ID) || doc.Version == "" || doc.Description == "" || doc.Author == "" {
+	if !idPattern.MatchString(doc.ID) || doc.Description == "" || doc.Author == "" {
 		return invalidArchive(nil)
+	}
+	// The version is MAJOR.MINOR.PATCH, so a dependent's range can be
+	// matched against it (ADR 0074).
+	if _, err := parseVersion(doc.Version); err != nil {
+		return invalidArchive(err)
 	}
 	return nil
 }
@@ -314,4 +358,69 @@ func checkLocales(labels map[string]string) error {
 		}
 	}
 	return nil
+}
+
+// checkDependencies refuses a dependency with a bad id or range, one named
+// twice, the plugin itself, and any dependency without the modules
+// capability: kleia.mcp is how a plugin calls another (ADR 0074).
+func checkDependencies(doc *document) error {
+	if len(doc.Dependencies) == 0 {
+		return nil
+	}
+	if !slices.Contains(doc.Capabilities, capabilityModules) {
+		return invalidArchive(nil)
+	}
+	seen := make(map[string]struct{}, len(doc.Dependencies))
+	for _, dep := range doc.Dependencies {
+		if !idPattern.MatchString(dep.ID) || dep.ID == doc.ID {
+			return invalidArchive(nil)
+		}
+		if _, dup := seen[dep.ID]; dup {
+			return invalidArchive(nil)
+		}
+		seen[dep.ID] = struct{}{}
+		if _, err := parseRange(dep.Version); err != nil {
+			return invalidArchive(err)
+		}
+	}
+	return nil
+}
+
+// checkExports refuses a bad tool suffix or a visibility other than
+// plugins or both.
+func checkExports(exports map[string]string) error {
+	for suffix, visibility := range exports {
+		if !suffixPattern.MatchString(suffix) {
+			return invalidArchive(nil)
+		}
+		if visibility != ExportPlugins && visibility != ExportBoth {
+			return invalidArchive(nil)
+		}
+	}
+	return nil
+}
+
+// DependencyTools are the full names of the tools a plugin may call on its
+// dependencies: for each dependency installed, its exports to plugins or
+// both, as local.<dependency>.<suffix>, sorted. Neither a dependency's
+// unexported tool nor another plugin's export is listed (ADR 0074).
+func DependencyTools(m Manifest, installed []Manifest) []string {
+	byID := make(map[string]Manifest, len(installed))
+	for _, other := range installed {
+		byID[other.ID] = other
+	}
+	var out []string
+	for _, dep := range m.Dependencies {
+		other, ok := byID[dep.ID]
+		if !ok {
+			continue
+		}
+		for suffix, visibility := range other.Exports {
+			if visibility == ExportPlugins || visibility == ExportBoth {
+				out = append(out, "local."+dep.ID+"."+suffix)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }

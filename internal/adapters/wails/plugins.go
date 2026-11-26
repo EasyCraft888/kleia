@@ -6,6 +6,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/plugins/installer"
+	"github.com/easycraft/kleia/internal/plugins/manifest"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -22,6 +23,17 @@ type PluginPreview struct {
 	Accepted    bool     `json:"accepted"`
 	Tools       []string `json:"tools"`
 	ModuleTools []string `json:"moduleTools"`
+	// Dependencies are the plugins this one depends on (ADR 0074).
+	Dependencies []PluginDependency `json:"dependencies"`
+	// DependencyTools are the dependencies' tools the plugin may call.
+	DependencyTools []string `json:"dependencyTools"`
+}
+
+// PluginDependency is one plugin a plugin depends on: its id and the
+// version range it needs.
+type PluginDependency struct {
+	ID      string `json:"id"`
+	Version string `json:"version"`
 }
 
 // PluginService is the install screen: preview, accept, cancel, and the
@@ -74,11 +86,13 @@ func (s *PluginService) Preview(ctx context.Context) (PluginPreview, error) {
 		return PluginPreview{}, fail(err)
 	}
 	return PluginPreview{
-		ID:          got.ID,
-		Class:       got.Class,
-		Accepted:    got.Accepted,
-		Tools:       copyStrings(got.Tools),
-		ModuleTools: copyStrings(got.ModuleTools),
+		ID:              got.ID,
+		Class:           got.Class,
+		Accepted:        got.Accepted,
+		Tools:           copyStrings(got.Tools),
+		ModuleTools:     copyStrings(got.ModuleTools),
+		Dependencies:    dependenciesOf(got.Dependencies),
+		DependencyTools: copyStrings(got.DependencyTools),
 	}, nil
 }
 
@@ -101,6 +115,14 @@ func (s *PluginService) Cancel() error {
 		return fail(err)
 	}
 	return nil
+}
+
+func dependenciesOf(in []manifest.Dependency) []PluginDependency {
+	out := make([]PluginDependency, len(in))
+	for i, dep := range in {
+		out[i] = PluginDependency{ID: dep.ID, Version: dep.Version}
+	}
+	return out
 }
 
 func copyStrings(in []string) []string {

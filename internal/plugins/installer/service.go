@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,8 +46,15 @@ type Preview struct {
 	Tools        []string
 	ModuleTools  []string
 	Capabilities []string
+	// Dependencies are the plugins this one depends on, each installed in
+	// its range (ADR 0074).
+	Dependencies []manifest.Dependency
+	// DependencyTools are the tools of those dependencies the plugin may
+	// call: their exports to plugins, local.<dependency>.<tool>.
+	DependencyTools []string
 	// Agreement is true when the user must accept or cancel. An update
-	// sets it only when a capability or a module tool is new.
+	// sets it only when a capability, a module tool, a dependency or an
+	// export is new.
 	Agreement bool
 }
 
@@ -74,11 +82,13 @@ type Service struct {
 }
 
 type pending struct {
-	path         string
-	id           string
-	capabilities []string
-	moduleTools  []string
-	agreement    bool
+	path            string
+	id              string
+	capabilities    []string
+	moduleTools     []string
+	exports         map[string]string
+	dependencyTools []string
+	agreement       bool
 }
 
 // New returns an installer. A nil host, registry, core or key store is refused.
@@ -112,6 +122,11 @@ func (s *Service) Preview(ctx context.Context, zipPath string, settings ports.Se
 	if err != nil {
 		return Preview{}, err
 	}
+	deps, err := s.resolve(got)
+	if err != nil {
+		return Preview{}, err
+	}
+	depTools := manifest.DependencyTools(got, deps)
 	result, err := s.classify(ctx, zipPath, settings)
 	if err != nil {
 		return Preview{}, err
@@ -120,7 +135,7 @@ func (s *Service) Preview(ctx context.Context, zipPath string, settings ports.Se
 	if err != nil {
 		return Preview{}, err
 	}
-	suffixes, err := s.suffixes(ctx, got.ID, wasm, got.Capabilities, got.ModuleTools)
+	suffixes, err := s.suffixes(ctx, got, wasm)
 	if err != nil {
 		_ = s.clearStage()
 		return Preview{}, err
@@ -131,20 +146,24 @@ func (s *Service) Preview(ctx context.Context, zipPath string, settings ports.Se
 		return Preview{}, err
 	}
 	s.pending = &pending{
-		path:         zipPath,
-		id:           got.ID,
-		capabilities: append([]string(nil), got.Capabilities...),
-		moduleTools:  append([]string(nil), got.ModuleTools...),
-		agreement:    agreement,
+		path:            zipPath,
+		id:              got.ID,
+		capabilities:    append([]string(nil), got.Capabilities...),
+		moduleTools:     append([]string(nil), got.ModuleTools...),
+		exports:         maps.Clone(got.Exports),
+		dependencyTools: depTools,
+		agreement:       agreement,
 	}
 	return Preview{
-		ID:           got.ID,
-		Class:        class,
-		Accepted:     result.Accepted,
-		Tools:        prefixTools(got.ID, suffixes),
-		ModuleTools:  append([]string(nil), got.ModuleTools...),
-		Capabilities: append([]string(nil), got.Capabilities...),
-		Agreement:    agreement,
+		ID:              got.ID,
+		Class:           class,
+		Accepted:        result.Accepted,
+		Tools:           prefixTools(got.ID, suffixes),
+		ModuleTools:     append([]string(nil), got.ModuleTools...),
+		Capabilities:    append([]string(nil), got.Capabilities...),
+		Dependencies:    append([]manifest.Dependency(nil), got.Dependencies...),
+		DependencyTools: append([]string(nil), depTools...),
+		Agreement:       agreement,
 	}, nil
 }
 
@@ -238,12 +257,14 @@ func (s *Service) register(ctx context.Context, p pending) error {
 		return err
 	}
 	plugin, err := host.Start(ctx, s.wasm, host.Options{
-		ID:           p.id,
-		WASM:         wasm,
-		Capabilities: p.capabilities,
-		ModuleTools:  p.moduleTools,
-		Registry:     s.reg,
-		Core:         s.core,
+		ID:              p.id,
+		WASM:            wasm,
+		Capabilities:    p.capabilities,
+		ModuleTools:     p.moduleTools,
+		Exports:         p.exports,
+		DependencyTools: p.dependencyTools,
+		Registry:        s.reg,
+		Core:            s.core,
 	})
 	if err != nil {
 		return fmt.Errorf("installer: %w", err)
@@ -289,7 +310,26 @@ func (s *Service) needsAgreement(settings ports.Settings, got manifest.Manifest)
 	if settings.Plugins != nil {
 		caps = settings.Plugins[got.ID].Capabilities
 	}
-	return grows(got.Capabilities, caps) || grows(got.ModuleTools, prev.ModuleTools), nil
+	return grows(got.Capabilities, caps) || grows(got.ModuleTools, prev.ModuleTools) ||
+		grows(dependencyIDs(got), dependencyIDs(prev)) || grows(exportedTools(got), exportedTools(prev)), nil
+}
+
+func dependencyIDs(m manifest.Manifest) []string {
+	out := make([]string, len(m.Dependencies))
+	for i, dep := range m.Dependencies {
+		out[i] = dep.ID
+	}
+	return out
+}
+
+// exportedTools are the suffixes the plugin shares with other plugins. Both
+// visibilities share it; whether the model also sees it is no consent.
+func exportedTools(m manifest.Manifest) []string {
+	out := make([]string, 0, len(m.Exports))
+	for suffix := range m.Exports {
+		out = append(out, suffix)
+	}
+	return out
 }
 
 func grows(next, prev []string) bool {
@@ -321,13 +361,17 @@ func (s *Service) installed(id string) (manifest.Manifest, bool, error) {
 	return got, true, nil
 }
 
-func (s *Service) suffixes(ctx context.Context, id string, wasm []byte, caps, moduleTools []string) ([]string, error) {
+// suffixes starts the guest on a scratch registry for its tools/list. An
+// export key the guest does not list is refused there.
+func (s *Service) suffixes(ctx context.Context, got manifest.Manifest, wasm []byte) ([]string, error) {
+	id := got.ID
 	tmp := registry.New()
 	plugin, err := host.Start(ctx, s.wasm, host.Options{
 		ID:           id,
 		WASM:         wasm,
-		Capabilities: caps,
-		ModuleTools:  moduleTools,
+		Capabilities: got.Capabilities,
+		ModuleTools:  got.ModuleTools,
+		Exports:      got.Exports,
 		Registry:     tmp,
 		Core:         s.core,
 	})

@@ -159,6 +159,7 @@ export default withMermaid(
               { text: '0070 – User configuration zones', link: '/adr/0070-user-configuration-zones' },
               { text: '0071 – Clipboard tools', link: '/adr/0071-clipboard-tools' },
               { text: '0072 – Data queries through a locked DuckDB', link: '/adr/0072-locked-duckdb-data-queries' },
+              { text: '0074 – Plugin dependencies and exports', link: '/adr/0074-plugin-dependencies-and-exports' },
             ],
           },
         ],

@@ -58,6 +58,30 @@ export function InstallDialog({ preview, onAccept, onCancel }: InstallDialogProp
             ))}
           </ul>
         </div>
+        {preview.dependencies.length > 0 && (
+          <div>
+            <h3 className="text-[13px] font-medium">{t('settings.plugins.dependencies')}</h3>
+            <ul className="mt-1 flex flex-col gap-1">
+              {preview.dependencies.map((dep) => (
+                <li key={dep.id} className="font-mono text-[12px]">
+                  {t('settings.plugins.dependency', { id: dep.id, range: dep.version })}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {preview.dependencyTools.length > 0 && (
+          <div>
+            <h3 className="text-[13px] font-medium">{t('settings.plugins.dependencyTools')}</h3>
+            <ul className="mt-1 flex flex-col gap-1">
+              {preview.dependencyTools.map((name) => (
+                <li key={name} className="font-mono text-[12px]">
+                  {name}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="flex justify-end gap-2">
           <Button onClick={onCancel}>{t('settings.plugins.cancel')}</Button>
           <Button variant="primary" onClick={onAccept}>

@@ -7,6 +7,8 @@ import (
 	"fmt"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/plugins/manifest"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
 	"github.com/easycraft/kleia/internal/schemaform"
@@ -23,6 +25,15 @@ type Options struct {
 	Capabilities []string
 	// ModuleTools is the accepted module-tool list.
 	ModuleTools []string
+	// Exports is the manifest's exports: tool suffix → "plugins" or "both".
+	// An unlisted suffix is for the model only. A key tools/list does not
+	// list fails Start with errcode.PluginInvalidArchive (ADR 0074).
+	Exports map[string]string
+	// DependencyTools are the full names (local.<dependency>.<tool>) of the
+	// tools the dependencies export to plugins, resolved by the caller from
+	// the installed manifests. The guest may call them through kleia.mcp,
+	// like ModuleTools (ADR 0074).
+	DependencyTools []string
 	// Registry receives the plugin tools.
 	Registry *registry.Registry
 	// Core wraps each tool.
@@ -53,9 +64,12 @@ func Start(ctx context.Context, linker ports.WasmHost, opt Options) (*Plugin, er
 	p := &Plugin{
 		id:       opt.ID,
 		reg:      opt.Registry,
-		accepted: make(map[string]struct{}, len(opt.ModuleTools)),
+		accepted: make(map[string]struct{}, len(opt.ModuleTools)+len(opt.DependencyTools)),
 	}
 	for _, name := range opt.ModuleTools {
+		p.accepted[name] = struct{}{}
+	}
+	for _, name := range opt.DependencyTools {
 		p.accepted[name] = struct{}{}
 	}
 	mod, err := linker.Compile(ctx, opt.WASM, opt.MemoryLimitBytes)
@@ -73,7 +87,7 @@ func Start(ctx context.Context, linker ports.WasmHost, opt Options) (*Plugin, er
 	}
 	p.mod = mod
 	p.guest = guest
-	if err := p.handshake(ctx, opt.Core); err != nil {
+	if err := p.handshake(ctx, opt.Core, opt.Exports); err != nil {
 		_ = p.Close(ctx)
 		return nil, err
 	}
@@ -95,7 +109,7 @@ func (p *Plugin) Close(ctx context.Context) error {
 	return err
 }
 
-func (p *Plugin) handshake(ctx context.Context, core *command.Core) error {
+func (p *Plugin) handshake(ctx context.Context, core *command.Core, exports map[string]string) error {
 	if _, err := callGuest(ctx, p.guest, "initialize", json.RawMessage(`{}`)); err != nil {
 		return err
 	}
@@ -109,6 +123,9 @@ func (p *Plugin) handshake(ctx context.Context, core *command.Core) error {
 	if err := json.Unmarshal(raw, &listed); err != nil {
 		return fmt.Errorf("host: tools/list: %w", err)
 	}
+	if err := checkExports(listed.Tools, exports); err != nil {
+		return err
+	}
 	cmds := make([]*command.Command, 0, len(listed.Tools))
 	for _, tool := range listed.Tools {
 		if err := schemaform.CheckSubset(tool.InputSchema); err != nil {
@@ -119,6 +136,7 @@ func (p *Plugin) handshake(ctx context.Context, core *command.Core) error {
 			description: tool.Description,
 			schema:      tool.InputSchema,
 			suffix:      tool.Name,
+			visibility:  visibilityOf(exports[tool.Name]),
 			guest:       p.guest,
 		})
 		if err != nil {
@@ -208,11 +226,40 @@ type relay struct {
 	description string
 	schema      json.RawMessage
 	suffix      string
+	visibility  command.Visibility
 	guest       ports.WasmGuest
 }
 
 func (r *relay) Spec() command.Spec {
-	return command.Spec{Name: r.name, Description: r.description, InputSchema: r.schema}
+	return command.Spec{Name: r.name, Description: r.description, InputSchema: r.schema, Visibility: r.visibility}
+}
+
+// checkExports refuses an export key that tools/list does not list: the
+// manifest cannot export a tool the guest does not have (ADR 0074).
+func checkExports(tools []listedTool, exports map[string]string) error {
+	listed := make(map[string]struct{}, len(tools))
+	for _, tool := range tools {
+		listed[tool.Name] = struct{}{}
+	}
+	for suffix := range exports {
+		if _, ok := listed[suffix]; !ok {
+			return fmt.Errorf("host: export %s: %w", suffix, errcode.New(errcode.PluginInvalidArchive))
+		}
+	}
+	return nil
+}
+
+// visibilityOf reads a manifest export. Anything else than plugins or both
+// is for the model only; the manifest already refused other values.
+func visibilityOf(export string) command.Visibility {
+	switch export {
+	case manifest.ExportPlugins:
+		return command.VisibilityPlugins
+	case manifest.ExportBoth:
+		return command.VisibilityBoth
+	default:
+		return command.VisibilityAgent
+	}
 }
 
 // Effects is fixed. The host does not trust an effects declaration from the guest.

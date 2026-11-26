@@ -16,7 +16,7 @@ Scenarios are written in English (`# language: en`, see
 | `config/` | configuration, secrets, forbidden zones, external changes |
 | `persistence/` | conversations, search, journal, costs |
 | `interface/` | Wails boundary: chat, validation, notifications, settings, forms, error codes |
-| `plugins/` | plugin archive format, signatures, Wasm host functions, lifecycle |
+| `plugins/` | plugin archive format, signatures, Wasm host functions, lifecycle, dependencies and exports |
 | `websearch/` | web search port, Brave Search, Tavily and SearXNG adapters, module, result data, page reading |
 | `files/` | files module: search, read (text files, and PDF, Office and image documents through the document analysis router), create, move, delete, allowed folders, the user's configuration zones (git folders, git configuration, shell startup files and profiles, the SSH folder and the git credentials, E13-26), files view (result data, preview) |
 | `tasks/` | tasks module: add, list, edit, complete, delete, the hand-editable task file, tasks view (direct actions, change notification) |

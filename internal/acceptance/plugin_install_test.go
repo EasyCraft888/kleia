@@ -43,6 +43,7 @@ type installWorld struct {
 	version   string
 	caps      []string
 	modules   []string
+	deps      []pluginDependency
 	settings  ports.Settings
 	shown     installer.Preview
 	saved     ports.Settings
@@ -102,6 +103,7 @@ func (iw *installWorld) writeArchive(id string, priv ed25519.PrivateKey) error {
 	}
 	archive.capabilities = append([]string(nil), iw.caps...)
 	archive.moduleTools = append([]string(nil), iw.modules...)
+	archive.dependencies = append([]pluginDependency(nil), iw.deps...)
 	reader, _, err := archive.reader()
 	if err != nil {
 		return err

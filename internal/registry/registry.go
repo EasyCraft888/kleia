@@ -88,16 +88,48 @@ func (r *Registry) Offered(ctx context.Context, conv ports.ConversationID) []str
 	return names
 }
 
-// offered are the commands not forbidden in the conversation. The
-// conversation's rules are read outside the lock.
+// offered are the commands not forbidden in the conversation, minus those
+// only plugins may call (ADR 0074). The conversation's rules are read
+// outside the lock.
 func (r *Registry) offered(ctx context.Context, conv ports.ConversationID) []*command.Command {
 	r.mu.RLock()
 	cmds := make([]*command.Command, 0, len(r.commands))
 	for _, cmd := range r.commands {
-		cmds = append(cmds, cmd)
+		if !pluginsOnly(cmd) {
+			cmds = append(cmds, cmd)
+		}
 	}
 	r.mu.RUnlock()
 	return command.Allowed(ctx, conv, cmds)
+}
+
+// pluginsOnly reports a tool only other plugins may call. The visibility is
+// fixed at Wrap: no description is read.
+func pluginsOnly(cmd *command.Command) bool {
+	return cmd.Visibility() == command.VisibilityPlugins
+}
+
+// hidden reports a tool the direct caller may not see: a plugins-only tool
+// to anyone but a plugin, and a plugin tool for the model only to a plugin,
+// so an allowed set gone stale never reaches a tool no longer exported.
+func hidden(cmd *command.Command, chain []ports.Caller) bool {
+	if !pluginCaller(chain) {
+		return pluginsOnly(cmd)
+	}
+	return cmd.Visibility() == command.VisibilityAgent && strings.HasPrefix(cmd.Name(), "local.")
+}
+
+// pluginCaller reports whether the direct caller of the chain is a plugin.
+func pluginCaller(chain []ports.Caller) bool {
+	return len(chain) > 0 && chain[len(chain)-1].Kind == ports.CallerPlugin
+}
+
+func unknownTool(name string) command.Result {
+	return command.Result{
+		Status:   command.StatusUnknownTool,
+		Decision: ports.DecisionNone,
+		Note:     fmt.Sprintf("unknown tool: %s", name),
+	}
 }
 
 // Names returns the names of all registered tools, forbidden ones included,
@@ -115,17 +147,14 @@ func (r *Registry) Names() []string {
 
 // Execute runs a tool call from the model through its Command. An unknown
 // tool gives an unknown_tool result, returned to the model; a forbidden tool
-// is refused by its Command, even if it was never offered.
+// is refused by its Command, even if it was never offered. A tool only
+// plugins may call is unknown to any other direct caller (ADR 0074).
 func (r *Registry) Execute(ctx context.Context, inv command.Invocation, call ports.ToolCall) (command.Result, error) {
 	r.mu.RLock()
 	cmd, ok := r.commands[call.Name]
 	r.mu.RUnlock()
-	if !ok {
-		return command.Result{
-			Status:   command.StatusUnknownTool,
-			Decision: ports.DecisionNone,
-			Note:     fmt.Sprintf("unknown tool: %s", call.Name),
-		}, nil
+	if !ok || hidden(cmd, inv.Chain) {
+		return unknownTool(call.Name), nil
 	}
 	res, err := cmd.Execute(ctx, inv, call.Args)
 	if err != nil {

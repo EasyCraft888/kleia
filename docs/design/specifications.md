@@ -251,7 +251,9 @@ Five states: installed, enabled, started, stopped, failed.
 
 ### Dependencies
 
-- No plugin calls another plugin directly: the agent orchestrates.
+- A plugin declares the plugins it depends on (id and version range) and calls the tools they export to plugins through the host, never directly: each call goes through the security core with the chain agent then plugin ([ADR 0074](../adr/0074-plugin-dependencies-and-exports.md), superseding "no plugin calls another plugin").
+- A plugin exports a tool to other plugins only or to plugins and the model; an unlisted tool is for the model only.
+- Install refuses a dependency that is missing, installed outside its range, or that closes a cycle, with an error code naming it.
 - A manifest can require a minimum version of the application or the presence of a module.
 
 ### Module calls by plugins

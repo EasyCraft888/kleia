@@ -29,6 +29,8 @@ type pluginWorld struct {
 	moduleTools  []string
 	schema       string
 	labels       map[string]string
+	dependencies []pluginDependency
+	exports      map[string]string
 	modulePath   string
 	moduleBody   []byte
 	extra        map[string][]byte
@@ -63,6 +65,23 @@ func (w *pluginWorld) pluginYAML() string {
 	fmt.Fprintf(&b, "domains: %s\n", flowList(w.domains))
 	fmt.Fprintf(&b, "module_tools: %s\n", flowList(w.moduleTools))
 	fmt.Fprintf(&b, "config_schema: %s\n", w.schema)
+	if len(w.dependencies) > 0 {
+		b.WriteString("dependencies:\n")
+		for _, d := range w.dependencies {
+			fmt.Fprintf(&b, "  - id: %s\n    version: %s\n", strconv.Quote(d.id), strconv.Quote(d.version))
+		}
+	}
+	if len(w.exports) > 0 {
+		b.WriteString("exports:\n")
+		keys := make([]string, 0, len(w.exports))
+		for k := range w.exports {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			fmt.Fprintf(&b, "  %s: %s\n", k, strconv.Quote(w.exports[k]))
+		}
+	}
 	if len(w.labels) > 0 {
 		b.WriteString("labels:\n")
 		keys := make([]string, 0, len(w.labels))
@@ -75,6 +94,13 @@ func (w *pluginWorld) pluginYAML() string {
 		}
 	}
 	return b.String()
+}
+
+// pluginDependency is one entry of the manifest's dependencies (E13-25): a
+// plugin id and the version range the plugin needs.
+type pluginDependency struct {
+	id      string
+	version string
 }
 
 func flowList(items []string) string {
@@ -137,6 +163,7 @@ func initPlugins(sc *godog.ScenarioContext) {
 	var lw *lifeWorld
 	var iw *installWorld
 	var ew *exampleWorld
+	var xw *exportWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		w = &pluginWorld{}
 		hw = &hostWorld{}
@@ -144,6 +171,7 @@ func initPlugins(sc *godog.ScenarioContext) {
 		lw = &lifeWorld{}
 		iw = &installWorld{}
 		ew = &exampleWorld{}
+		xw = &exportWorld{}
 		return ctx, nil
 	})
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
@@ -152,6 +180,9 @@ func initPlugins(sc *godog.ScenarioContext) {
 		}
 		if lw != nil && lw.sup != nil {
 			_ = lw.sup.Shutdown(context.Background())
+		}
+		if xw != nil {
+			xw.close()
 		}
 		return ctx, nil
 	})
@@ -342,4 +373,6 @@ func initPlugins(sc *godog.ScenarioContext) {
 	registerSignature(sc, func() *signatureWorld { return sw })
 	registerInstall(sc, func() *installWorld { return iw })
 	registerExample(sc, func() *exampleWorld { return ew })
+	registerDependencyInstall(sc, func() *installWorld { return iw })
+	registerExports(sc, func() *exportWorld { return xw })
 }

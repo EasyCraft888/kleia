@@ -36,8 +36,8 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0030](0030-attachments.md) | Attachments: a content-addressed copy, with the user's provenance | Accepted (embedded reader superseded by 0057) |
 | [0031](0031-wasm-plugin-crash.md) | Wasm plugin crash | Accepted |
 | [0032](0032-plugin-acceptance-marker.md) | Plugin acceptance marker | Accepted |
-| [0033](0033-plugin-archive.md) | Plugin archive format | Accepted |
-| [0034](0034-wasm-host-abi.md) | Wasm host ABI | Accepted |
+| [0033](0033-plugin-archive.md) | Plugin archive format | Accepted (extended by 0074) |
+| [0034](0034-wasm-host-abi.md) | Wasm host ABI | Accepted (extended by 0074) |
 | [0035](0035-plugin-signature-envelope.md) | Plugin signature envelope | Accepted |
 | [0036](0036-incognito-mode.md) | Incognito mode: suspending the recording, never the checks | Accepted (amends 0005 in part; superseded in part by 0066) |
 | [0037](0037-local-transcription.md) | Local transcription: whisper.cpp and an LGPL ffmpeg, fetched at first use | Proposed (superseded in part by 0057) |
@@ -74,5 +74,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0070](0070-user-configuration-zones.md) | The user's configuration zones | Accepted (amends 0054 in part) |
 | [0071](0071-clipboard-tools.md) | Clipboard tools | Accepted |
 | [0072](0072-locked-duckdb-data-queries.md) | Data queries through a locked DuckDB | Accepted (supplements 0053) |
+| [0074](0074-plugin-dependencies-and-exports.md) | Plugin dependencies and exports | Accepted (extends 0033, 0034) |
 
 To add a decision, copy an existing record with the next number.

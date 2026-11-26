@@ -180,6 +180,15 @@ const (
 	// PluginInvalidSignature: the detached signature does not verify the
 	// archive (ADR 0035). The archive is not re-signed.
 	PluginInvalidSignature Code = "plugin.invalid_signature"
+	// PluginDependencyMissing: the plugin depends on {dependency} in the
+	// range {range}, and no plugin {dependency} is installed (ADR 0074).
+	PluginDependencyMissing Code = "plugin.dependency_missing"
+	// PluginDependencyIncompatible: the plugin depends on {dependency} in
+	// the range {range}, and the installed version is {installed}.
+	PluginDependencyIncompatible Code = "plugin.dependency_incompatible"
+	// PluginDependencyCycle: through its dependency {dependency} (range
+	// {range}), the plugin would end up depending on itself.
+	PluginDependencyCycle Code = "plugin.dependency_cycle"
 	// KnowledgeEmbedderUnavailable: the embedder cannot answer.
 	KnowledgeEmbedderUnavailable Code = "knowledge.embedder_unavailable"
 	// KnowledgeEmbedderUnauthorized: the embedding provider refused the key.
@@ -685,6 +694,7 @@ func Catalogue() []Code {
 		DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
+		PluginDependencyMissing, PluginDependencyIncompatible, PluginDependencyCycle,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

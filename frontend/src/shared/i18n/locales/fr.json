@@ -125,7 +125,10 @@
       "ui_unsupported": "Ce plugin contient une interface, qui n'est pas prise en charge.",
       "capability_unavailable": "Ce plugin demande la capacité « {{capability}} », qui n'est pas disponible.",
       "network_unavailable": "Ce plugin demande un accès réseau, qui n'est pas disponible.",
-      "invalid_signature": "La signature de ce plugin est invalide."
+      "invalid_signature": "La signature de ce plugin est invalide.",
+      "dependency_missing": "Ce plugin a besoin du plugin « {{dependency}} » ({{range}}), qui n'est pas installé.",
+      "dependency_incompatible": "Ce plugin a besoin du plugin « {{dependency}} » ({{range}}), mais la version {{installed}} est installée.",
+      "dependency_cycle": "Ce plugin ne peut pas être installé : par « {{dependency}} », il dépendrait de lui-même."
     },
     "memory": {
       "not_found": "Ce souvenir n'existe plus.",
@@ -850,6 +853,9 @@
       "dialogDescription": "Ces outils restent à confirmer tant que vous ne changez pas les permissions.",
       "tools": "Outils",
       "moduleTools": "Outils de module",
+      "dependencies": "Plugins dont il dépend",
+      "dependency": "{{id}} {{range}}",
+      "dependencyTools": "Outils de ces plugins",
       "accept": "Accepter",
       "cancel": "Annuler",
       "badge": {

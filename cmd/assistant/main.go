@@ -363,8 +363,10 @@ func run() error {
 	mcpServers.Start(ctx, config.Current().MCPServers)
 	defer mcpServers.Stop()
 
-	// Accept starts the one plugin the user just agreed to. Launch does
-	// not start the plugins already marked enabled.
+	// Accept starts the one plugin the user just agreed to, with the tools
+	// of its dependencies resolved from the installed manifests (ADR 0074).
+	// Launch does not start the plugins already marked enabled: with no
+	// supervisor, a dependency does not run next to its dependent.
 	plug, err := installer.New(installer.Deps{
 		Dirs:     dirs,
 		Keys:     secrets,

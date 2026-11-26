@@ -55,6 +55,15 @@ func (c *Command) Spec() Spec {
 	return spec
 }
 
+// Visibility returns who may call the tool, as Wrap read it. It reads no
+// description.
+func (c *Command) Visibility() Visibility {
+	if !c.Valid() {
+		return VisibilityAgent
+	}
+	return c.spec.Visibility
+}
+
 // Effects returns the tool's declared effects.
 func (c *Command) Effects() Effects {
 	if !c.Valid() {

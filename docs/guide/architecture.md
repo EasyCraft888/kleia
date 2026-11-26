@@ -149,6 +149,14 @@ arguments the tool ran with ([ADR 0023](../adr/0023-edited-arguments-reported-to
 minus the fixed ones its call did not hold, which `Prepare` filled in
 ([ADR 0026](../adr/0026-reply-threading.md)).
 
+A tool also says who may call it (`Spec.Visibility`, read once at `Wrap`):
+the model (the zero value), other plugins only, or both. The registry
+leaves a plugins-only tool out of `Tools` and `Offered`, and `Execute`
+answers `unknown_tool` for it unless the direct caller of the chain is a
+plugin; a plugin sets it on its own tools from its manifest's `exports`,
+never from the guest, and calls only the exports of the plugins it depends
+on ([ADR 0074](../adr/0074-plugin-dependencies-and-exports.md)).
+
 The journal step records metadata only
 ([ADR 0025](../adr/0025-tool-warnings-in-the-journal.md)): `ArgsDigest` is
 `sha256:` and the hex SHA-256 of the executed arguments in canonical JSON,
