@@ -160,8 +160,19 @@ func newServer(t *testing.T, mode serverMode) *fakeServer {
 		opts.InsecureAuth = true
 	}
 	srv := imapserver.New(opts)
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close() })
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		_ = srv.Serve(ln)
+	}()
+	// Serve adds to the server's WaitGroup when it starts, and Close waits
+	// on it: closing the server before Serve started races them. Closing
+	// the listener ends Serve first, then Close only closes the sessions.
+	t.Cleanup(func() {
+		_ = ln.Close()
+		<-served
+		_ = srv.Close()
+	})
 
 	addr := ln.Addr().(*net.TCPAddr)
 	fs.account = email.Account{Host: addr.IP.String(), Port: addr.Port, Username: testUser, Password: testRef}
