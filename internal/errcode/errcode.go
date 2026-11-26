@@ -602,6 +602,10 @@ const (
 	// the settings do not allow them without one (E13-3).
 	BashSandboxUnavailable Code = "bash.sandbox_unavailable"
 
+	// ClipboardUnavailable: the system refused to write the clipboard, or
+	// Kleia has no clipboard on this system (E13-18).
+	ClipboardUnavailable Code = "clipboard.unavailable"
+
 	// DocumentAnalysisNotConfigured: no module of the routing table reads
 	// documents of the type {type} (pdf, image, office, other) (E38-4).
 	DocumentAnalysisNotConfigured Code = "document_analysis.not_configured"
@@ -669,7 +673,7 @@ func Catalogue() []Code {
 		CLIBinaryMissing, CLIProcessFailed, CLIUnknownCommand, CLIForbiddenCommand,
 		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
 		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused,
-		BashSandboxUnavailable, DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
+		BashSandboxUnavailable, ClipboardUnavailable, DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 	}

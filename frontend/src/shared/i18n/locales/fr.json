@@ -324,6 +324,9 @@
     "bash": {
       "sandbox_unavailable": "Cet ordinateur n’a pas de bac à sable pour les scripts. Vous pouvez les autoriser sans dans Réglages › Modules › Bash."
     },
+    "clipboard": {
+      "unavailable": "Kleia n’a pas pu écrire dans le presse-papiers : le système l’a refusé, ou cet ordinateur n’a pas de presse-papiers."
+    },
     "embedding": {
       "not_configured": "Aucun moteur d’embeddings n’est choisi : la recherche sémantique est désactivée. Choisissez-en un dans Réglages › Recherche sémantique."
     },

@@ -26,6 +26,12 @@ change something.
   scratchpad: they run automatically, even in a conversation with external
   content. In such a conversation, what the scratchpad returns counts as
   external content.
+- `clipboard.write` copies a text to your clipboard, replacing what you had
+  copied: it asks you by default, and the window shows the exact text. A
+  refused copy leaves your clipboard as it was. Kleia only writes the
+  clipboard, at most 64 KiB of plain text, and never reads it. When Kleia
+  runs in a browser tab (the server build), it has no clipboard, and the
+  copy fails.
 - `help.list`, `help.read` and `help.search` only read this guide, which is
   part of the application: they run automatically and never count as
   external content.

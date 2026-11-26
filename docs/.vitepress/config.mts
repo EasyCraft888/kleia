@@ -157,6 +157,7 @@ export default withMermaid(
               { text: '0068 – Email indexing', link: '/adr/0068-email-indexing' },
               { text: '0069 – Conversation settings and policy resolution', link: '/adr/0069-conversation-settings-and-policy-resolution' },
               { text: '0070 – User configuration zones', link: '/adr/0070-user-configuration-zones' },
+              { text: '0071 – Clipboard tools', link: '/adr/0071-clipboard-tools' },
             ],
           },
         ],

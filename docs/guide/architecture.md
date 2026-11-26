@@ -383,6 +383,22 @@ missing, nothing more. The attachments are those of the user messages,
 newest first and once per id (`{id, name, type, size}`). An unknown
 conversation is `conversation.not_found`.
 
+## Clipboard module
+
+`internal/modules/clipboard` provides `clipboard.write` (`{text}`,
+[ADR 0071](../adr/0071-clipboard-tools.md)) over the `ports.Clipboard` port
+(`WriteText(ctx, text) error`, write only: nothing in Kleia reads the
+clipboard). It is `SideEffect` and `Trusted`, "to confirm" by default
+(`clipboard.Defaults()`), and the approval window shows the text. The text
+is not empty, holds no NUL character and is at most `clipboard.MaxTextBytes`
+(64 KiB, in bytes): `Prepare` refuses any other with `invalid_args` before
+the approval, `Run` checks again a text the user edited. The adapter is
+`Desktop.Clipboard()` of `internal/adapters/wails`, over
+`application.ClipboardManager.SetText` (plain text). A refusal of the system,
+or no clipboard (a nil port: the tool is registered all the same), fails
+with `clipboard.unavailable`. The webview's clipboard-read permission stays
+denied (ADR 0039).
+
 ## Notes module
 
 `internal/modules/notes` provides `notes.create` (`title`, `content`),
@@ -566,7 +582,8 @@ each paste (no event tells a settings change). A clipboard holding only
 unnamed images beside plain text and HTML (a spreadsheet or document copy)
 pastes as text. Text the composer types in goes through
 `execCommand('insertText')`, so Undo takes it back. It never reads the
-clipboard outside a paste event, and Kleia has no clipboard access on the Go side. WebKit's pasteboard
+clipboard outside a paste event: the webview never reads the clipboard otherwise, and the Go side
+only writes it, through `clipboard.write` (see [Clipboard module](#clipboard-module)). WebKit's pasteboard
 reader hands the files copied in Finder to the paste event as `File`
 objects, with their names and bytes (to be confirmed by hand in the packaged
 app); the page reads them and sends the bytes, so no path crosses the page

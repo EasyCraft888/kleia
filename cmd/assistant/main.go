@@ -44,6 +44,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/cli"
+	"github.com/easycraft/kleia/internal/modules/clipboard"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/gmail"
 	"github.com/easycraft/kleia/internal/modules/email/imap"
@@ -305,6 +306,11 @@ func run() error {
 	scratchpads := convs.Scratchpads(store, inMemory)
 	if err := registerTools(core, tools, scratchpad.Handlers(scratchpad.Deps{Store: scratchpads})); err != nil {
 		return fmt.Errorf("scratchpad: %w", err)
+	}
+	// Clipboard module (E13-18, ADR 0071): the model copies a text to the
+	// clipboard of the computer, write only, after the user's approval.
+	if err := registerTools(core, tools, clipboard.Handlers(clipboard.Deps{Clipboard: desktop.Clipboard()})); err != nil {
+		return fmt.Errorf("clipboard: %w", err)
 	}
 	// Help module (ADR 0006): the user guide embedded in the binary, read by
 	// the assistant to explain Kleia. Trusted content, read on its own.
@@ -698,7 +704,8 @@ func agentCatalogs(current func() ports.Settings, users subagent.UserAgents) (*s
 // (knowledge.Defaults: read-only, its result still taints the conversation),
 // loading a skill (skills.Defaults), delegating to a sub-agent
 // (subagent.Defaults: each of its calls has its own level) and reading mail
-// (email.DefaultRules).
+// (email.DefaultRules); copying to the clipboard asks the user
+// (clipboard.Defaults).
 // The contamination settings say which sources mark a conversation and
 // whether it still offers session approvals (ADR 0048).
 func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationSettings) (*policy.Policy, error) {
@@ -710,6 +717,7 @@ func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationS
 	defaults = append(defaults, todo.Defaults()...)
 	defaults = append(defaults, notes.Defaults()...)
 	defaults = append(defaults, scratchpad.Defaults()...)
+	defaults = append(defaults, clipboard.Defaults()...)
 	defaults = append(defaults, help.Defaults()...)
 	defaults = append(defaults, knowledge.Defaults()...)
 	defaults = append(defaults, skills.Defaults()...)
