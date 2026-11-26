@@ -765,6 +765,15 @@ once, and show an earlier one in the history as its placeholder.
 `pdf` and `office` to the module `embedded`, the embedded extractor below,
 until E38-18 removes it. A module is a `docrouter.Module`, a struct of
 function fields (`ID`, `Supports`, `Extract`).
+`docrouter.Default` takes extra modules, registered with no route until the
+table names them: Mistral OCR, `internal/adapters/mistralocr` (E38-7), the
+module `mistral_ocr` for PDFs and images, posts the document whole as a data
+URL to `<BaseURL>/ocr` of the OpenAI-compatible provider of its
+`mistralocr.Config` (model `mistral-ocr-latest` by default) and returns
+Mistral's Markdown of each page; over 50 MiB, or an answer over 1000 pages, is
+`document_analysis.too_large` (`limit`, `unit`); provider failures keep the
+settings codes (ADR 0057), logged once, never retried nor redirected; each
+successful call is one usage record without tokens, at an unknown cost.
 
 The embedded extractor is `internal/adapters/docextract` (ADR 0030): anydoc compiled
 to WASI (`tools/anydoc-wasm`, rebuilt by `task anydoc:build`), embedded

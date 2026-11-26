@@ -470,6 +470,9 @@ const (
 	// DocumentAnalysisNotConfigured: no module of the routing table reads
 	// documents of the type {type} (pdf, image, office, other) (E38-4).
 	DocumentAnalysisNotConfigured Code = "document_analysis.not_configured"
+	// DocumentAnalysisTooLarge: the document is over the {limit} {unit}
+	// (mib or pages) a document module takes.
+	DocumentAnalysisTooLarge Code = "document_analysis.too_large"
 )
 
 // Catalogue returns every code, sorted.
@@ -515,7 +518,7 @@ func Catalogue() []Code {
 		CLIBinaryMissing, CLIProcessFailed, CLIUnknownCommand, CLIForbiddenCommand,
 		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
 		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused,
-		BashSandboxUnavailable, DocumentAnalysisNotConfigured,
+		BashSandboxUnavailable, DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 	}

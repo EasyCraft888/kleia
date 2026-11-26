@@ -72,7 +72,8 @@ type docWorld struct {
 	table    map[string][]string
 	modules  map[string]*fakeDocModule
 	order    []string
-	embedded bool // the default table over the embedded extractor
+	embedded bool          // the default table over the embedded extractor
+	ocr      *mistralWorld // Mistral OCR, the module "mistral_ocr" (E38-7)
 
 	text ports.ExtractedText
 	err  error
@@ -100,13 +101,25 @@ func (w *docWorld) router(ctx context.Context) (ports.TextExtractor, error) {
 	}
 	modules := make([]sceneModule, 0, len(w.order))
 	for _, id := range w.order {
+		if w.ocr != nil && id == mistralOCRModuleID {
+			continue // the real module, not a fake
+		}
 		modules = append(modules, w.modules[id])
+	}
+	if w.ocr != nil {
+		return mistralOCRRouter(w.table, w.ocr.rig(), modules)
 	}
 	return newDocumentRouter(w.table, modules)
 }
 
 func (w *docWorld) ask(ctx context.Context, data []byte, mediaType string) error {
 	r, err := w.router(ctx)
+	if err != nil && w.ocr != nil {
+		// A router over Mistral OCR that cannot be built is the read's
+		// outcome, which the Then steps report (E38-7).
+		w.err, w.read = fmt.Errorf("building the router: %w", err), true
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -246,6 +259,8 @@ func initDocumentAnalysis(sc *godog.ScenarioContext) {
 		}
 		return coded(w.err, code, table)
 	})
+
+	initMistralOCR(sc, func() *docWorld { return w })
 }
 
 // documentAnalysisSendSteps are the steps of the attachments read through

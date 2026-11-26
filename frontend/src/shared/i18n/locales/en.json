@@ -275,7 +275,10 @@
       "sandbox_unavailable": "This computer has no sandbox for scripts. You can allow them without one in Settings › Modules › Bash."
     },
     "document_analysis": {
-      "not_configured": "No document analysis module reads {{type}} documents: Kleia can’t read the text of this one. Remove it, or choose a model that reads it."
+      "not_configured": "No document analysis module reads {{type}} documents: Kleia can’t read the text of this one. Remove it, or choose a model that reads it.",
+      "too_large": "This document is over the {{limit}} MiB this reader takes.",
+      "too_large§pages": "This document is over the {{limit}} pages this reader takes.",
+      "too_large§tokens": "This document is too long for this reader: its text would exceed {{limit}} tokens."
     }
   },
   "shell": {

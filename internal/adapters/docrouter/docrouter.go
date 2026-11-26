@@ -157,13 +157,13 @@ func DefaultTable() Table {
 
 // Default is the router Kleia builds at start: the default table over the
 // embedded reader x, registered as the module "embedded" for PDF and
-// Office documents.
-func Default(x ports.TextExtractor) (*Router, error) {
-	return New(DefaultTable(), Module{
+// Office documents, and the extra modules, registered with no route.
+func Default(x ports.TextExtractor, extra ...Module) (*Router, error) {
+	return New(DefaultTable(), append([]Module{{
 		ID: EmbeddedModule,
 		Supports: func(t ports.DocumentType) bool {
 			return t == ports.DocumentPDF || t == ports.DocumentOffice
 		},
 		Extract: x.Extract,
-	})
+	}}, extra...)...)
 }

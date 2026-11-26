@@ -1,0 +1,3 @@
+HTTP 200 application/json
+
+{"pages": [{"index": 0, "markdown": "# Invoice INV-2026-114\n\nConsulting, November: 1 200.00 EUR", "images": [], "dimensions": {"dpi": 200, "height": 2339, "width": 1654}}, {"index": 1, "markdown": "## Payment terms\n\nPayable within 30 days.", "images": [], "dimensions": {"dpi": 200, "height": 2339, "width": 1654}}], "model": "mistral-ocr-2505-completion", "document_annotation": null, "usage_info": {"pages_processed": 2, "doc_size_bytes": 48213}}

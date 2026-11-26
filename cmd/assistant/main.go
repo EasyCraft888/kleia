@@ -138,10 +138,13 @@ func run() error {
 			log.Printf("document extractor: %v", err)
 		}
 	}()
+	secrets := keyring.New()
 	// Every reader of documents asks the router of document analysis
 	// (E38-4): the default table sends PDF and Office documents to the
-	// embedded extractor, the module "embedded".
-	documents, err := docrouter.Default(extractor)
+	// embedded extractor, the module "embedded". Mistral OCR (E38-7) is
+	// registered with no route and no choice until its settings exist
+	// (E38-9).
+	documents, err := docrouter.Default(extractor, documentModules(config.Current, secrets, store)...)
 	if err != nil {
 		return fmt.Errorf("document analysis: %w", err)
 	}
@@ -222,7 +225,6 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("security core: %w", err)
 	}
-	secrets := keyring.New()
 	tools := registry.New()
 	// Core tools, always registered.
 	questions := wails.NewQuestionService(desktop.Emit)
