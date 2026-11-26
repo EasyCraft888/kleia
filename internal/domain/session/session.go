@@ -124,6 +124,10 @@ type Deps struct {
 	// a non-empty one is recalled in the system prompt at each message, so
 	// the model finds its working state again.
 	Scratchpads ports.ScratchpadStore
+	// Settings are the conversations' own settings (ADR 0069, optional):
+	// their instructions are added to the system prompt at each message,
+	// after the global prompt.
+	Settings ports.ConversationSettingsStore
 	// Changed is called once a conversation and its usage have been saved
 	// (list and costs refresh).
 	Changed func(ports.ConversationID)
@@ -314,6 +318,7 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	})
 	system, tools, index := m.skills(ctx)
 	system = m.scratchpad(ctx, system, conv.ID)
+	system = m.instructions(ctx, system, conv.ID)
 	a, err := agent.New(llm, tools, agent.Config{Model: model.Model, System: system, SkillTokens: skill.Tokens(index)}, agent.WithHub(hub), agent.WithBlobs(m.d.Blobs), agent.WithImageCache(m.images), agent.WithAttachmentLimits(m.limits()), agent.WithTextExtractor(m.d.Extractor))
 	if err != nil {
 		m.release(ctx, ids, false)
@@ -412,6 +417,26 @@ func ScratchpadRecall(size int, updated time.Time) string {
 	return fmt.Sprintf("This conversation has a scratchpad (%d bytes, updated %s): your working notes for it. "+
 		"Call scratchpad.read before resuming a task.", size, updated.UTC().Format(time.RFC3339))
 }
+
+// instructions adds to the system prompt the conversation's own
+// instructions (ADR 0069), under InstructionsHeading, after the global
+// prompt. They are read at each message, so a change applies from the next
+// one. Blank instructions or an unreadable store add nothing.
+func (m *Manager) instructions(ctx context.Context, system string, id ports.ConversationID) string {
+	if m.d.Settings == nil {
+		return system
+	}
+	s, _, err := m.d.Settings.ConversationSettings(ctx, id)
+	text := strings.TrimSpace(s.Instructions)
+	if err != nil || text == "" {
+		return system
+	}
+	return system + "\n\n" + InstructionsHeading + "\n" + text
+}
+
+// InstructionsHeading introduces the conversation's instructions in the
+// system prompt.
+const InstructionsHeading = "The user's instructions for this conversation:"
 
 // without hides one tool: it is neither offered to the model nor run.
 type without struct {

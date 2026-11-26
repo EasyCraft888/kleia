@@ -1963,6 +1963,15 @@ conversation is reused; a conversation without its copy is undone.
 `ErrConversationNotFound`, and one without settings (created before E26)
 reads the user's current defaults with `found` false.
 
+At each message, `session.Manager` reads the conversation's instructions
+through `Deps.Settings` (`History.Settings()`, E26-5) and appends them,
+trimmed and under `session.InstructionsHeading`, to the system prompt after
+the global prompt, the skills index and the scratchpad recall; read again at
+every message, a change applies from the next one. Blank instructions or an
+unreadable store leave the prompt unchanged. A sub-agent keeps its own fixed
+prompt, and summaries their own: neither gets the conversation's
+instructions.
+
 The interface (E15-6) is `frontend/src/features/incognito`: `useIncognito()`
 reads `State()` and follows `incognito:changed` (through `api/incognito.ts`,
 the only place that subscribes), so the indicator shows the frozen switches,

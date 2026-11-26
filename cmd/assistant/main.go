@@ -426,6 +426,8 @@ func run() error {
 		Skills: skillStore,
 		// The scratchpads, recalled in the system prompt (ADR 0052).
 		Scratchpads: scratchpads,
+		// The conversations' instructions, after the global prompt (ADR 0069).
+		Settings: convs.Settings(),
 		Changed: func(ports.ConversationID) {
 			desktop.Emit(wails.ConversationsChangedEvent)
 		},
