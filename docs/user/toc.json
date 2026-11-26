@@ -3,6 +3,7 @@
   "pages": [
     "index",
     "interface",
+    "conversation",
     "setup-wizard",
     "reading",
     "validation",

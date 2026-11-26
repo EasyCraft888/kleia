@@ -110,8 +110,12 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     await user.click(await within(nav).findByRole('button', { name: new RegExp(`^${name}`) }))
     await screen.findByText(`About ${name}.`)
   }
+  // The header's toggle is the button with aria-pressed: the help panel
+  // lists a guide page of the same name.
   const clickInHeader = async (_ctx: unknown, name: string) => {
-    await user.click(screen.getByRole('button', { name }))
+    const toggle = screen.getAllByRole('button', { name }).find((b) => b.hasAttribute('aria-pressed'))
+    if (toggle === undefined) throw new Error(`no header toggle named ${name}`)
+    await user.click(toggle)
   }
   const showsTab = async (_ctx: unknown, title: string, tab: string) => {
     const panel = await sidePanel(title)

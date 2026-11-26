@@ -1,0 +1,65 @@
+# Conversation settings
+
+Each conversation has its own settings: the files it produced or received,
+where the assistant searches, what the assistant may do, and which model
+answers with which instructions. Only you change them; the assistant never
+reads nor changes them.
+
+## Opening the conversation panel
+
+Click the **Conversation settings** button (the sliders icon) in the
+conversation header. The panel opens in the side panel, next to the help,
+the modules and the costs, and follows the conversation you open. It has
+four tabs: **Files**, **Sources**, **Permissions** and **Settings**; the
+panel reopens on the last tab you used.
+
+## Files
+
+- **Files written**: the files the assistant created or moved in this
+  conversation, the most recent first. Click one to preview it. A file
+  deleted or moved away since is marked **Missing**.
+- **Attachments**: the files you attached to your messages, with their
+  size.
+
+## Sources
+
+The search scope of this conversation: where the assistant looks when it
+searches your documents, notes, past conversations and emails (see
+[Semantic search](semantic-search.md)). Choose one of your scopes, or
+**Use my default**. If the chosen scope is deleted later, the conversation
+goes back to your default scope and the tab says so.
+
+## Permissions
+
+Every tool, grouped by module, with its level in this conversation:
+**Automatic**, **Ask** or **Forbidden**, the built-in defaults included (see
+[Validating actions](validation.md)).
+
+- A conversation can only be **stricter** than your own permissions: the
+  levels looser than yours are greyed out. Forbid `email.send` in a
+  conversation that reads untrusted mail, for example.
+- A tool whose level differs from your defaults shows **Your default:** and
+  your level.
+- **Reset to my defaults** replaces the conversation's levels by a copy of
+  your current permissions.
+
+A new conversation starts with a copy of your permissions. When you change
+your permissions in Settings later:
+
+- **tightening** a rule applies at once, in every conversation;
+- **loosening** a rule applies only to new conversations, and to one you
+  reset to your defaults.
+
+The "for this session" approvals of a conversation are forgotten when you
+change its permissions.
+
+## Settings
+
+- **Model**: the model that answers in this conversation.
+- **Instructions for this conversation**: text added to the assistant's
+  instructions, from your next message on. Click **Save** to keep it.
+
+## Incognito conversations
+
+An incognito conversation has the same tabs. Its settings stay in memory
+with it and are gone when it is (see [Incognito mode](incognito.md)).

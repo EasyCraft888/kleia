@@ -1,0 +1,70 @@
+# Réglages de la conversation
+
+Chaque conversation a ses propres réglages : les fichiers qu'elle a produits
+ou reçus, l'endroit où l'assistante cherche, ce que l'assistante peut faire,
+et le modèle qui répond avec quelles instructions. C'est vous qui les
+changez ; l'assistante ne les lit ni ne les modifie jamais.
+
+## Ouvrir le panneau de la conversation
+
+Cliquez sur le bouton **Réglages de la conversation** (l'icône des curseurs)
+de l'en-tête de la conversation. Le panneau s'ouvre dans le panneau latéral,
+à côté de l'aide, des modules et des coûts, et suit la conversation que vous
+ouvrez. Il a quatre onglets : **Fichiers**, **Sources**, **Permissions** et
+**Réglages** ; le panneau rouvre le dernier onglet utilisé.
+
+## Fichiers
+
+- **Fichiers écrits** : les fichiers que l'assistante a créés ou déplacés
+  dans cette conversation, les plus récents d'abord. Cliquez sur l'un d'eux
+  pour le prévisualiser. Un fichier supprimé ou déplacé depuis est marqué
+  **Introuvable**.
+- **Pièces jointes** : les fichiers joints à vos messages, avec leur taille.
+
+## Sources
+
+Le périmètre de recherche de cette conversation : là où l'assistante cherche
+dans vos documents, vos notes, vos conversations passées et vos emails (voir
+[Recherche sémantique](semantic-search.md)). Choisissez l'un de vos
+périmètres, ou **Utiliser mon périmètre par défaut**. Si le périmètre choisi
+est supprimé plus tard, la conversation revient à votre périmètre par défaut
+et l'onglet le signale.
+
+## Permissions
+
+Chaque outil, groupé par module, avec son niveau dans cette conversation :
+**Automatique**, **À confirmer** ou **Interdit**, valeurs par défaut intégrées
+comprises (voir [Valider les actions](validation.md)).
+
+- Une conversation peut seulement être **plus stricte** que vos propres
+  permissions : les niveaux plus permissifs que les vôtres sont grisés.
+  Interdisez par exemple `email.send` dans une conversation qui lit des
+  emails non fiables.
+- Un outil dont le niveau diffère de vos réglages affiche **Par défaut :**
+  et votre niveau.
+- **Revenir à mes réglages par défaut** remplace les niveaux de la
+  conversation par une copie de vos permissions actuelles.
+
+Une nouvelle conversation part d'une copie de vos permissions. Quand vous
+changez ensuite vos permissions dans les Réglages :
+
+- **durcir** une règle s'applique tout de suite, dans toutes les
+  conversations ;
+- **assouplir** une règle ne vaut que pour les nouvelles conversations, et
+  pour une conversation que vous ramenez à vos réglages par défaut.
+
+Les autorisations « pour cette session » d'une conversation sont oubliées
+quand vous changez ses permissions.
+
+## Réglages
+
+- **Modèle** : le modèle qui répond dans cette conversation.
+- **Instructions pour cette conversation** : un texte ajouté aux
+  instructions de l'assistante, à partir de votre prochain message. Cliquez
+  sur **Enregistrer** pour le garder.
+
+## Conversations incognito
+
+Une conversation incognito a les mêmes onglets. Ses réglages restent en
+mémoire avec elle et disparaissent avec elle (voir
+[Mode incognito](incognito.md)).
