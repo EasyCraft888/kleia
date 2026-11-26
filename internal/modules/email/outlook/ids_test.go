@@ -90,7 +90,7 @@ func TestListIDsListsTheNamedFoldersExactlyWithImmutableIDs(t *testing.T) {
 		if strings.Contains(c, "/messages?$filter") && !strings.Contains(c, "$filter=receivedDateTime%20ge%202026-01-01T00%3A00%3A00Z") {
 			t.Errorf("listing %s", c)
 		}
-		if strings.Contains(c, "/messages?$filter") && !strings.Contains(c, "$select=id%2Cfrom%2CreceivedDateTime%2CparentFolderId") {
+		if strings.Contains(c, "/messages?$filter") && !strings.Contains(c, "$select=id%2Cfrom%2CreceivedDateTime%2CparentFolderId%2CchangeKey") {
 			t.Errorf("listing %s", c)
 		}
 	}
@@ -264,5 +264,35 @@ func TestListIDsOfEveryFolderLeavesOutTheTrashAndTheSpam(t *testing.T) {
 	mb, _ = New(acc, allowed, failing.opts()...)
 	if _, err := mb.ListIDs(ctx, email.IDQuery{}); !errors.Is(err, email.ErrUnreachable) {
 		t.Errorf("trash unresolved: %v", err)
+	}
+}
+
+// An edited draft keeps its immutable id: its changeKey is the entry's
+// version, so the pass reads its new text.
+func TestListIDsGivesTheChangeKeyAsVersion(t *testing.T) {
+	key := "CQAAABYAAAA-v1"
+	g := newGraph(t, func(w http.ResponseWriter, r *http.Request) {
+		switch strings.TrimPrefix(r.URL.Path, "/v1.0/me/") {
+		case "mailFolders/inbox":
+			writeJSON(w, 200, map[string]any{"id": "F-inbox"})
+		case "mailFolders":
+			writeJSON(w, 200, map[string]any{"value": []map[string]any{{"id": "F-drafts", "displayName": "Drafts"}}})
+		case "mailFolders/F-drafts/messages":
+			msg := graphMsg("D1", "F-drafts", "2026-03-13T10:00:00Z")
+			msg["changeKey"] = key
+			writeJSON(w, 200, map[string]any{"value": []map[string]any{msg}})
+		default:
+			writeJSON(w, 404, map[string]any{"error": map[string]string{"code": "ErrorItemNotFound"}})
+		}
+	})
+	mb, _ := New(acc, allowed, g.opts()...)
+	got, err := mb.ListIDs(context.Background(), email.IDQuery{})
+	if err != nil || len(got) != 1 || got[0].Version != "CQAAABYAAAA-v1" {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	key = "CQAAABYAAAA-v2"
+	again, err := mb.ListIDs(context.Background(), email.IDQuery{})
+	if err != nil || len(again) != 1 || again[0].ID != got[0].ID || again[0].Version == got[0].Version {
+		t.Errorf("edited: %+v, %v", again, err)
 	}
 }

@@ -69,8 +69,10 @@ func entry(id, folder, from string, date time.Time) email.Entry {
 
 func TestFeedListsWhatTheSourcesKeep(t *testing.T) {
 	march := time.Date(2026, 3, 10, 9, 0, 0, 0, time.UTC)
+	versioned := entry("1", "INBOX", "Bob@Example.test", march)
+	versioned.Version = "v1"
 	work := &listingBox{fakeBox: &fakeBox{}, entries: []email.Entry{
-		entry("1", "INBOX", "Bob@Example.test", march),
+		versioned,
 		entry("2", "Archive", "carol@example.test", march),
 		entry("3", "INBOX", "dave@example.test", march.AddDate(-1, 0, 0)),
 		entry("4", "INBOX", "letter@news.example", march),
@@ -90,7 +92,7 @@ func TestFeedListsWhatTheSourcesKeep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Items) != 1 || got.Items[0].Ref != "work:1" || len(got.Failures) != 0 {
+	if len(got.Items) != 1 || got.Items[0].Ref != "work:1" || got.Items[0].Version != "v1" || len(got.Failures) != 0 {
 		t.Fatalf("listing %+v", got)
 	}
 	meta := got.Items[0].Meta

@@ -181,8 +181,9 @@ func (m *Mailbox) withoutTrash(ctx context.Context, tree []folderNode) ([]folder
 	return slices.DeleteFunc(slices.Clone(tree), func(f folderNode) bool { return under(f.id) }), nil
 }
 
-// idsSelect are the properties a listing of ids reads.
-const idsSelect = "id,from,receivedDateTime,parentFolderId"
+// idsSelect are the properties a listing of ids reads: changeKey is the
+// entry's version, since an edited draft keeps its immutable id.
+const idsSelect = "id,from,receivedDateTime,parentFolderId,changeKey"
 
 // leftOut are the well-known folders a listing of every folder leaves
 // out, with the folders under them: the trash and the spam, so that a mail
@@ -194,7 +195,7 @@ var leftOut = []string{"deleteditems", "junkemail"}
 // folder's child folders are not its own), or of every folder when none is
 // named but Deleted Items and Junk Email and the folders under them,
 // received since q.Since, each with its immutable id, its folder's path,
-// its sender and its date. A folder the account does not have lists
+// its sender, its date and its changeKey as version. A folder the account does not have lists
 // nothing.
 func (m *Mailbox) ListIDs(ctx context.Context, q email.IDQuery) ([]email.Entry, error) {
 	tree, err := m.tree(ctx)
@@ -235,6 +236,7 @@ func (m *Mailbox) ListIDs(ctx context.Context, q email.IDQuery) ([]email.Entry, 
 			}
 			out = append(out, email.Entry{
 				ID: email.MessageID(msg.ID), Folders: []string{folder}, From: msg.From.address(), Date: msg.ReceivedDateTime.UTC(),
+				Version: msg.ChangeKey,
 			})
 		})
 		switch {
