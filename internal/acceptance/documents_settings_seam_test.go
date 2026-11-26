@@ -19,10 +19,11 @@ import (
 //	  Applied: d.Applied, Now: d.Now}), its View/SetRoutes/Consent/Reset adapted to
 //	  documentsSettings (the views converted field for field).
 //	documentRoutes: the effective table of s.Documents — the zero value is
-//	  the default table (pdf/office → [embedded]) — keyed by
+//	  the default table (no module for any type, E38-18) — keyed by
 //	  string(ports.DocumentType); a type with no module may be absent.
 //	documentConsents: s.Documents.ConsentedAt.
-//	documentRouterFor: the router of the table of s over these modules,
+//	documentRouterFor, documentRouterDropping: the router of the table of
+//	  s over these modules (and the ids it left out),
 //	  built by the same exported function cmd/assistant calls at start and
 //	  on every settings change, each sceneModule wrapped as
 //	  docrouter_seam_test.go wraps it.
@@ -136,17 +137,16 @@ func documentConsents(s ports.Settings) (map[string]time.Time, error) {
 // documentRouterFor is the router Kleia builds from the settings over
 // these modules.
 func documentRouterFor(s ports.Settings, modules []sceneModule) (ports.TextExtractor, error) {
-	wrapped := make([]docrouter.Module, 0, len(modules))
-	for _, m := range modules {
-		wrapped = append(wrapped, docrouter.Module{
-			ID:       m.moduleID(),
-			Supports: func(t ports.DocumentType) bool { return m.supports(string(t)) },
-			Extract:  m.extract,
-		})
-	}
-	r, _, err := docrouter.FromSettings(s.Documents, wrapped...)
+	r, _, err := documentRouterDropping(s, modules)
+	return r, err
+}
+
+// documentRouterDropping is documentRouterFor with the ids of the table
+// left out, as "type/id": the modules the router does not know (E38-18).
+func documentRouterDropping(s ports.Settings, modules []sceneModule) (ports.TextExtractor, []string, error) {
+	r, dropped, err := docrouter.FromSettings(s.Documents, wrapModules(modules)...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return r, nil
+	return r, dropped, nil
 }

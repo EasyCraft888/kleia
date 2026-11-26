@@ -18,10 +18,12 @@ key or address is missing) or **Needs an account**. A module marked
 **Leaves this computer** sends the documents to a service outside your
 computer.
 
-By default, PDF and Office documents are read by the **Built-in reader**,
-on this computer; images and other documents have no module.
+By default, no type has a module: Kleia has no reader of its own, and
+reads no document until you choose a module for its type, the
+[Kleia toolkit](#the-kleia-toolkit) first: **Use the Kleia toolkit** sets
+it for every type at once.
 
-Next to it, the list offers `vision` (a vision model), `mistral_ocr`
+The list offers `vision` (a vision model), `mistral_ocr`
 (Mistral OCR) and `docling` (a docling-serve you host). They are marked **Leaves this
 computer**, so Kleia asks your consent before they read anything, and show
 **Not configured** for now: this version has no form to configure them yet.
@@ -40,9 +42,11 @@ scanned PDFs, images and Office documents on the toolkit you run (see
 Every change is saved at once and applies to the next document you attach.
 
 When no module reads a type, a document of that type is refused when you
-attach it, with a message naming its type. A PDF is the exception: it is
-kept, for a model that reads PDFs itself, and its chip says that its text
-could not be read.
+attach it, with a message naming its type and pointing to
+**Settings › Documents**. A PDF is the exception: it is kept, for a model
+that reads PDFs itself, and its chip says that its text could not be
+read; sent to a model that does not read PDFs, it is refused with the same
+message.
 
 ## Documents that leave this computer
 
@@ -83,8 +87,9 @@ sends it to another module in its place.
 
 ## Reset to defaults
 
-**Reset to defaults** gives back the default lists. The consents you gave
-are kept.
+**Reset to defaults** gives back the default lists, which have no module:
+documents are no longer read until you choose one again. The consents you
+gave are kept.
 
 ## In the configuration file
 
@@ -94,19 +99,21 @@ can also edit by hand:
 ```yaml
 documents:
   routes:
-    pdf: [embedded]
-    office: [embedded]
-    image: []
+    pdf: [kleia_toolkit]
+    office: [kleia_toolkit]
+    image: [kleia_toolkit]
     other: []
   consented:
     cloud_ocr: 2026-11-26T09:00:00Z
 ```
 
-`routes` gives the module ids of each type, in order (`embedded` is the
-Built-in reader); without it, Kleia uses its default lists. An id that is
-no module of this version of Kleia is left out of its type, which then
-reads with its next module, and Kleia's log names it; the section shows the
-lists without it. `consented` holds the date of your consent to each
+`routes` gives the module ids of each type, in order (`kleia_toolkit` is
+the Kleia toolkit); without it, Kleia uses its default lists, with no
+module. An id that is no module of this version of Kleia is left out of
+its type, which then reads with its next module, and Kleia's log names it;
+the section shows the lists without it. So does `embedded`, the built-in
+reader of earlier versions: a file that still names it loads, and its
+types read with their other modules or not at all. `consented` holds the date of your consent to each
 remote module. A type other than `pdf`, `image`, `office` and `other` makes
 the file invalid. Each change of the lists writes one line to Kleia's log,
 with the module ids only.

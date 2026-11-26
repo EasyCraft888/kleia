@@ -19,6 +19,6 @@ of Mistral's API (`message` alone for the gateway's 401 and 429, the
 | `error_500` | a server failure |
 
 No document is kept here: the scenarios read the extractor's test documents
-(`internal/adapters/docextract/testdata`) or generate their images.
+(`internal/acceptance/testdata/documents`) or generate their images.
 Recordings of the real API go in `recorded/`, made by a human with a real
 key, and replace the hand-written cassettes they stand for.

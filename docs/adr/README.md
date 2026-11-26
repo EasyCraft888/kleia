@@ -33,7 +33,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0027](0027-oauth-sign-in-for-mail-providers.md) | OAuth 2.0 sign-in for mail providers | Accepted (amended in part by 0041) |
 | [0028](0028-account-connection-in-settings.md) | Connecting an account in the settings | Accepted |
 | [0029](0029-mail-app-automation.md) | Installed mail apps through their automation interface | Accepted |
-| [0030](0030-attachments.md) | Attachments: a content-addressed copy, with the user's provenance | Accepted |
+| [0030](0030-attachments.md) | Attachments: a content-addressed copy, with the user's provenance | Accepted (embedded reader superseded by 0057) |
 | [0031](0031-wasm-plugin-crash.md) | Wasm plugin crash | Accepted |
 | [0032](0032-plugin-acceptance-marker.md) | Plugin acceptance marker | Accepted |
 | [0033](0033-plugin-archive.md) | Plugin archive format | Accepted |

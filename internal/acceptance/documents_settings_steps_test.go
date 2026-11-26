@@ -15,6 +15,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -37,6 +38,18 @@ type documentsSettingsWorld struct {
 	applyErr error
 
 	view documentsView
+
+	// The router of a loaded configuration (E38-18) and the ids it left out.
+	router  ports.TextExtractor
+	dropped []string
+}
+
+// sampleMediaTypes are a media type of each document type.
+var sampleMediaTypes = map[string]string{
+	"pdf":    "application/pdf",
+	"image":  "image/png",
+	"office": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	"other":  "text/plain",
 }
 
 var dsv *documentsSettingsWorld
@@ -466,7 +479,81 @@ func initDocumentsSettings(sc *godog.ScenarioContext) {
 		return consentOn(s, id, at)
 	})
 
-	step(sc, `^the application log records (\d+) document analysis changes?(?:, from "([^"]+)" to "([^"]+)")?$`, func(n int, from, to string) error {
+	step(sc, `^the configuration file sends (pdf|image|office|other) documents to no module$`, func(ctx context.Context, kind string) error {
+		s, err := reload(ctx)
+		if err != nil {
+			return err
+		}
+		got, err := effective(s, kind)
+		if err != nil {
+			return err
+		}
+		if len(got) != 0 {
+			return fmt.Errorf("the file sends %s documents to %v, want no module", kind, got)
+		}
+		return nil
+	})
+
+	// E38-18: a table naming a module this build lacks still loads.
+	step(sc, `^Kleia builds its document analysis router from the loaded configuration$`, func() error {
+		w, err := documentsWorld()
+		if err != nil {
+			return err
+		}
+		s, err := loaded()
+		if err != nil {
+			return err
+		}
+		w.router, w.dropped, err = documentRouterDropping(s, w.sceneModules())
+		return err
+	})
+	step(sc, `^the router leaves out "([^"]+)" and "([^"]+)"$`, func(a, b string) error {
+		w, err := documentsWorld()
+		if err != nil {
+			return err
+		}
+		if want := []string{a, b}; !slices.Equal(w.dropped, want) {
+			return fmt.Errorf("the router left out %v, want %v", w.dropped, want)
+		}
+		return nil
+	})
+	step(sc, `^the router reads (pdf|image|office|other) documents with the module "([^"]+)"$`, func(ctx context.Context, kind, id string) error {
+		w, err := documentsWorld()
+		if err != nil {
+			return err
+		}
+		if w.router == nil {
+			return errors.New("no router was built")
+		}
+		got, err := w.router.Extract(ctx, []byte("a document of the scenarios"), sampleMediaTypes[kind])
+		if err != nil {
+			return fmt.Errorf("the read failed: %w", err)
+		}
+		if module := producedBy(got); module != id {
+			return fmt.Errorf("the text was produced by the module %q, want %q", module, id)
+		}
+		return nil
+	})
+	step(sc, `^the router answers (pdf|image|office|other) documents with the code "([^"]+)" and the type "([^"]+)"$`, func(ctx context.Context, kind, code, typ string) error {
+		w, err := documentsWorld()
+		if err != nil {
+			return err
+		}
+		if w.router == nil {
+			return errors.New("no router was built")
+		}
+		got, err := w.router.Extract(ctx, []byte("a document of the scenarios"), sampleMediaTypes[kind])
+		if err == nil {
+			return fmt.Errorf("the read gave %+v, want %s", got, code)
+		}
+		c, ok := errcode.As(err)
+		if !ok || string(c.Code) != code || len(c.Params) != 1 || c.Params["type"] != typ {
+			return fmt.Errorf("the read failed with %w, want %s {type: %s}", err, code, typ)
+		}
+		return nil
+	})
+
+	step(sc, `^the application log records (\d+) document analysis changes?(?:, from "([^"]*)" to "([^"]*)")?$`, func(n int, from, to string) error {
 		if choiceLogs == nil {
 			return errors.New("the application log is not captured")
 		}

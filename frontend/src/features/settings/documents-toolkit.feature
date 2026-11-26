@@ -14,15 +14,15 @@ Feature: The Kleia toolkit in the document analysis settings
   Background:
     Given the routing table:
       | type   | modules  |
-      | pdf    | embedded |
+      | pdf    | docling  |
       | image  |          |
-      | office | embedded |
+      | office | docling  |
       | other  |          |
 
   Scenario: with the toolkit on this computer, "Use the Kleia toolkit" sends every type to it with no question
     Given the document analysis modules:
       | module        | where  | state | consented |
-      | embedded      | local  | ready | no        |
+      | docling       | local  | ready | no        |
       | kleia_toolkit | local  | ready | no        |
     When I open the section "Documents"
     And I click "Use the Kleia toolkit"
@@ -32,7 +32,7 @@ Feature: The Kleia toolkit in the document analysis settings
   Scenario: with the toolkit on another host, "Use the Kleia toolkit" says the documents leave the computer before saving
     Given the document analysis modules:
       | module        | where  | state | consented |
-      | embedded      | local  | ready | no        |
+      | docling       | local  | ready | no        |
       | kleia_toolkit | remote | ready | no        |
     When I open the section "Documents"
     And I click "Use the Kleia toolkit"
@@ -44,7 +44,7 @@ Feature: The Kleia toolkit in the document analysis settings
   Scenario: cancelling the question about the remote toolkit saves nothing
     Given the document analysis modules:
       | module        | where  | state | consented |
-      | embedded      | local  | ready | no        |
+      | docling       | local  | ready | no        |
       | kleia_toolkit | remote | ready | no        |
     When I open the section "Documents"
     And I click "Use the Kleia toolkit"
@@ -55,7 +55,7 @@ Feature: The Kleia toolkit in the document analysis settings
   Scenario: a remote toolkit consented once is used with no question
     Given the document analysis modules:
       | module        | where  | state | consented |
-      | embedded      | local  | ready | no        |
+      | docling       | local  | ready | no        |
       | kleia_toolkit | remote | ready | yes       |
     When I open the section "Documents"
     And I click "Use the Kleia toolkit"
@@ -65,7 +65,7 @@ Feature: The Kleia toolkit in the document analysis settings
   Scenario: the toolkit's module is shown under its translated name
     Given the document analysis modules:
       | module        | where  | state | consented |
-      | embedded      | local  | ready | no        |
+      | docling       | local  | ready | no        |
       | kleia_toolkit | local  | ready | no        |
     When I open the section "Documents"
     Then the module "kleia_toolkit" is offered as "Kleia toolkit" for the type "PDF"

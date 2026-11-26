@@ -544,7 +544,6 @@
       "other": "Other"
     },
     "modules": {
-      "embedded": "Built-in reader",
       "kleia_toolkit": "Kleia toolkit"
     }
   },

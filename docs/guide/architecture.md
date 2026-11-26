@@ -25,7 +25,7 @@ flowchart LR
   end
 
   subgraph impl["Implementations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docextract · docvision · execrun"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · docvision · execrun"]
     modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (gh, pandoc…)<br/>subagent · providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
@@ -212,12 +212,11 @@ asks a consent once, stored with the choice; a failing provider returns
 its error, never a silent fallback; incognito keeps the chosen providers
 but never writes to a remote store. Documents go through a routing table,
 an ordered list of modules per type (`pdf`, `image`, `office`, `other`);
-the embedded anydoc reader is the module `embedded` of the default table
-until it is removed, after which the table is empty until the wizard or
-the settings fill it. Today the embedder can already be remote, and the
-runtimes are still in the code: E38-16 removes the local whisper.cpp
-runtime, E38-17 the embedded llama-server and E38-18 anydoc, each after
-its replacement.
+the default table is empty (Kleia embeds no reader since E38-18, which
+removed anydoc) until the wizard or the settings fill it. Today the
+embedder can already be remote, and the other runtimes are still in the
+code: E38-16 removes the local whisper.cpp runtime and E38-17 the
+embedded llama-server, each after its replacement.
 
 ## Files module
 
@@ -762,18 +761,21 @@ keep such a PDF at registration for a model that reads PDFs natively (and
 refuse it when sending to one that does not), refuse an Office document at
 once, and show an earlier one in the history as its placeholder.
 `cmd/assistant` builds it with `docrouter.FromSettings` over the modules
-it registers (today `docrouter.Embedded`, the embedded extractor below, as
-the module `embedded`, until E38-18 removes it), from the user's table
+it registers (vision, Mistral OCR, docling and the Kleia toolkit below;
+Kleia embeds no reader since E38-18), from the user's table
 (`ports.Settings.Documents`, E38-9), at start and again on every change of
 the settings. An id of the table that is no registered module is dropped
 from its type, which then follows the usual rule (next module, or
-`document_analysis.not_configured`), and one warning names the dropped ids;
+`document_analysis.not_configured`), and one warning names the dropped ids
+(a file still naming `embedded`, the reader E38-18 removed, loads so);
 the section shows the same effective table. A remote module (`docrouter.Module.Remote`) the user never
 consented to (no date in `documents.consented`) stays in its routes but
 answers `ports.ErrModuleNotConfigured`, so the next module is tried: the
 remote modules do not check the consent themselves, `FromSettings` is the
 gate. The zero `ports.DocumentAnalysisSettings` is the default
-table (`ports.DefaultDocumentRoutes`): `pdf` and `office` to `embedded`.
+table (`ports.DefaultDocumentRoutes`): empty, no module for any type, so
+nothing is read until the user picks a module (the Kleia toolkit by
+default).
 `wails.DocumentsService` is the Documents section of the settings: it lists
 the table and the module registry (id, remote, state), saves a table after
 checking its types and module ids (`SetRoutes`, which never records a
@@ -783,8 +785,8 @@ only, on a change. `Consent` records the dated consent to a remote module
 user confirms the "Documents leave this computer" dialog, on adding the
 module or from the "Give consent" of a module listed without one. A module is a `docrouter.Module`, a struct of
 function fields (`ID`, `Supports`, `Extract`).
-`docrouter.Default` takes extra modules, registered with no route until the
-table names them: Mistral OCR, `internal/adapters/mistralocr` (E38-7), the
+The modules are registered with no route until the table names them:
+Mistral OCR, `internal/adapters/mistralocr` (E38-7), the
 module `mistral_ocr` for PDFs and images, posts the document whole as a data
 URL to `<BaseURL>/ocr` of the OpenAI-compatible provider of its
 `mistralocr.Config` (model `mistral-ocr-latest` by default) and returns
@@ -813,9 +815,8 @@ Markdown `ports.ErrDocumentNoText`, anything else (a dial failure, the
 `Timeout` of 300 s, a 5xx, an answer that is not JSON)
 `settings.provider_unreachable`, all with the id `docling`; no retry,
 redirects refused, one warning per failed call without the document, its
-text or the key, none on a cancel. `cmd/assistant` registers it through
-`docrouter.Default(x, extra...)` with no route until the settings give it an
-endpoint (E38-9). Whether a document sent to an endpoint leaves the machine
+text or the key, none on a cancel. `cmd/assistant` registers it with no
+route until the settings give it an endpoint (E38-9). Whether a document sent to an endpoint leaves the machine
 (ADR 0057's consent) is `ports.LeavesMachine(url, trusted)`: false for a
 loopback host (`localhost`, `127.0.0.0/8`, `::1`) or a trusted endpoint.
 
@@ -861,27 +862,7 @@ Every failure but not configured or a cancellation is one `slog.Warn` line
 (capability, module, provider, code), never the content or a key. A call the
 model answers (cut or not) is one `UsageRecord` (tokens, cost from the price
 grid, local or not), outside any conversation. `cmd/assistant` registers it
-through `docrouter.Default(x, extra...)` with no route and no model until
-the settings (E38-9) choose them.
-
-The embedded extractor is `internal/adapters/docextract` (ADR 0030): anydoc compiled
-to WASI (`tools/anydoc-wasm`, rebuilt by `task anydoc:build`), embedded
-gzip-compressed with its SHA-256 (`anydoc.wasm.gz`, `anydoc.wasm.sha256`;
-`docextract.Module` checks it), run by wazero's compiler. `docextract.New(
-Options{CacheDir, MemoryBytes, Concurrency, Timeout, CacheBytes})`: the
-module is compiled once (`Warm`, called in the background by
-`cmd/assistant`; the compiled code is cached in `appdirs.Dirs.CompiledWasm`,
-a protected zone), each document runs in a fresh instance with stdin and
-stdout only (no file system, environment or network), under a memory cap
-(512 MB), a timeout (1 min) and a bound of two at once, cancelled with its
-context (`WithCloseOnContextDone`). The module writes a PDF's pages
-separated by form feeds, an empty page for one without a reliable text
-layer, and tells the outcome by its exit code (4 encrypted; any other
-failure, a trap included, is `ports.ErrDocumentUnreadable`). The texts of
-the last documents (16 MB) are kept in memory by the SHA-256 of their bytes:
-a PDF is extracted when attached, then for each request that sends it to a
-model that does not read PDFs. depguard keeps `github.com/tetratelabs/wazero`
-out of the domain and the core.
+with no route and no model until the settings (E38-9) choose them.
 
 ### Office documents
 
@@ -907,16 +888,9 @@ password is `attachment.encrypted`, any other failure
 `attachment.office_unreadable` (`name`), refused at once. In the history,
 one that gives no text becomes `[office: <name> — not shown, no text could
 be extracted]` (`agent.UnextractedOffice`), and the agent emits once the
-notice `attachment.office_omitted` (`names`). A sheet over anydoc's limit
-of two million XML nodes per part (about half a million cells) cannot be
-read at all: `attachment.office_unreadable` when attached (ADR 0030).
-
-The module writes the shapes ADR 0030 describes thanks to a patch of
-anydoc (`tools/anydoc-wasm/patches/anydoc.patch`): every sheet under its
-name, one `## Slide n[: <title>]` section per slide, speaker notes after a
-`Notes:` line. `task anydoc:build` fetches the pinned commit into
-`tools/anydoc-wasm/vendor/anydoc` (ignored by git and excluded from the
-crate's workspace), applies the patch, then builds.
+notice `attachment.office_omitted` (`names`). The fidelity of the
+Markdown (headings, tables, one section per slide) is the module's: Kleia
+embeds no reader since E38-18.
 
 ### Audio and video
 

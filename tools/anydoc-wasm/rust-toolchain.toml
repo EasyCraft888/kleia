@@ -1,5 +1,0 @@
-# The toolchain the embedded extractor is built with (task anydoc:build).
-[toolchain]
-channel = "1.100.0"
-targets = ["wasm32-wasip1"]
-profile = "minimal"

@@ -7,15 +7,14 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-func TestDocumentAnalysisZeroIsTheDefaultTable(t *testing.T) {
+func TestDocumentAnalysisZeroIsTheEmptyDefaultTable(t *testing.T) {
 	var d ports.DocumentAnalysisSettings
 	table := d.Table()
-	if len(table) != 2 || table[ports.DocumentPDF][0] != ports.EmbeddedDocumentModule ||
-		table[ports.DocumentOffice][0] != ports.EmbeddedDocumentModule {
-		t.Fatalf("zero table %v", table)
+	if table == nil || len(table) != 0 {
+		t.Fatalf("zero table %v, want empty: no module for any type", table)
 	}
-	table[ports.DocumentPDF][0] = "changed"
-	if (ports.DocumentAnalysisSettings{}).Table()[ports.DocumentPDF][0] != ports.EmbeddedDocumentModule {
+	table[ports.DocumentPDF] = []string{"changed"}
+	if len((ports.DocumentAnalysisSettings{}).Table()) != 0 {
 		t.Error("the default table is shared")
 	}
 }

@@ -19,11 +19,13 @@ sa clé ou son adresse manque) ou **Compte requis**. Un module marqué
 **Quitte cet ordinateur** envoie les documents à un service hors de votre
 ordinateur.
 
-Par défaut, les PDF et les documents Office sont lus par le **Lecteur
-intégré**, sur cet ordinateur ; les images et les autres documents n’ont
-aucun module.
+Par défaut, aucun type n’a de module : Kleia n’a pas de lecteur à lui, et
+ne lit aucun document tant que vous n’avez pas choisi un module pour son
+type, la [boîte à outils Kleia](#la-boite-a-outils-kleia) en premier :
+**Utiliser la boîte à outils Kleia** la choisit pour tous les types d’un
+coup.
 
-À côté, la liste propose `vision` (un modèle de vision), `mistral_ocr`
+La liste propose `vision` (un modèle de vision), `mistral_ocr`
 (Mistral OCR) et `docling` (un docling-serve que vous hébergez). Ils sont marqués **Quitte cet
 ordinateur** : Kleia demande donc votre accord avant qu’ils ne lisent quoi
 que ce soit. Ils affichent pour l’instant **Non configuré** : cette version
@@ -46,9 +48,11 @@ Chaque changement est enregistré aussitôt et s’applique au prochain
 document que vous joignez.
 
 Quand aucun module ne lit un type, un document de ce type est refusé quand
-vous le joignez, avec un message qui nomme son type. Le PDF fait exception :
-il est gardé, pour un modèle qui lit lui-même les PDF, et sa puce indique
-que son texte n’a pas pu être lu.
+vous le joignez, avec un message qui nomme son type et renvoie à
+**Réglages › Documents**. Le PDF fait exception : il est gardé, pour un
+modèle qui lit lui-même les PDF, et sa puce indique que son texte n’a pas
+pu être lu ; envoyé à un modèle qui ne lit pas les PDF, il est refusé avec
+le même message.
 
 ## Les documents qui quittent cet ordinateur
 
@@ -92,8 +96,9 @@ l’envoie jamais à un autre module à sa place.
 
 ## Rétablir les valeurs par défaut
 
-**Rétablir les valeurs par défaut** redonne les listes par défaut. Les
-accords que vous avez donnés sont gardés.
+**Rétablir les valeurs par défaut** redonne les listes par défaut, qui
+n’ont aucun module : les documents ne sont plus lus tant que vous n’en
+choisissez pas un de nouveau. Les accords que vous avez donnés sont gardés.
 
 ## Dans le fichier de configuration
 
@@ -103,19 +108,22 @@ Les listes sont enregistrées dans le fichier de configuration sous
 ```yaml
 documents:
   routes:
-    pdf: [embedded]
-    office: [embedded]
-    image: []
+    pdf: [kleia_toolkit]
+    office: [kleia_toolkit]
+    image: [kleia_toolkit]
     other: []
   consented:
     cloud_ocr: 2026-11-26T09:00:00Z
 ```
 
 `routes` donne les identifiants des modules de chaque type, dans l’ordre
-(`embedded` est le Lecteur intégré) ; sans lui, Kleia utilise ses listes
-par défaut. Un identifiant qui n’est aucun module de cette version de Kleia
-est écarté de son type, qui lit alors avec son module suivant, et le journal
-de Kleia le nomme ; la section montre les listes sans lui. `consented` garde la date de
+(`kleia_toolkit` est la boîte à outils Kleia) ; sans lui, Kleia utilise ses
+listes par défaut, sans aucun module. Un identifiant qui n’est aucun module
+de cette version de Kleia est écarté de son type, qui lit alors avec son
+module suivant, et le journal de Kleia le nomme ; la section montre les
+listes sans lui. Il en va de même d’`embedded`, le lecteur intégré des
+versions précédentes : un fichier qui le nomme encore se charge, et ses
+types lisent avec leurs autres modules, ou pas du tout. `consented` garde la date de
 votre accord à chaque module distant. Un type autre que `pdf`, `image`,
 `office` et `other` rend le fichier invalide. Chaque changement des listes
 écrit une ligne dans le journal de Kleia, avec les seuls identifiants des

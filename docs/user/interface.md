@@ -120,8 +120,9 @@ pages. A model that reads PDFs itself (Claude, and the models of other
 providers that say they do, see
 [Images and PDF documents a model reads](configuration.md#images-and-pdf-documents-a-model-reads))
 receives the document. Any other model, local ones included, receives its
-text, which Kleia extracts on your computer, page by page, each page marked
-with its number; a page without text (a scanned page) is marked as such. A
+text, read by the module you chose for PDFs in
+[Documents](documents.md), page by page, each page marked with its
+number; a page without text (a scanned page) is marked as such. A
 PDF that is only scanned pages has no text to extract: its chip warns "This
 PDF contains no selectable text" while the selected model does not read
 PDFs, and **Send** stays disabled until you remove it or choose a model that
@@ -134,19 +135,16 @@ says which.
 
 Kleia takes office documents too: Word (.docx), Excel (.xlsx), PowerPoint
 (.pptx) and their OpenDocument equivalents (.odt, .ods, .odp). No office
-suite is needed: Kleia extracts their text on your computer, and every
-model, local ones included, receives it, marked with the file's name. A
-document keeps its headings, lists and tables; a spreadsheet becomes one
-table per sheet, under the sheet's name, holding the values you see, not
-the formulas; a presentation becomes one section per slide, with its
-title, its text and its speaker notes. Pictures and embedded objects are
-not read, and nothing in a document ever runs: files with macros (.docm,
+suite is needed: the module you chose for Office documents in
+[Documents](documents.md) reads their text, and every model, local ones
+included, receives it, marked with the file's name. With no module, an
+Office document is refused when you attach it. A document keeps its
+headings, lists and tables as the module reads them. Nothing in a
+document ever runs: files with macros (.docm,
 .xlsm, .pptm, and OpenDocument files holding macros) are refused. A sheet longer than the row limit of
 [Attachment limits](configuration.md#attachment-limits) reaches the model
 cut, its header row and its first rows kept; the chip and the card say so,
 for example "Sheet “Sales”: the model reads the first 1,000 of 5,000 rows".
-A sheet too large to read (over about half a million cells, for example
-40,000 rows of 15 columns) is refused when you attach it.
 The old formats (.doc, .xls, .ppt) are refused when you attach them: open
 the file in its application, save it as .docx, .xlsx or .pptx, and attach
 the new copy. So is a document protected by a password, or one Kleia
