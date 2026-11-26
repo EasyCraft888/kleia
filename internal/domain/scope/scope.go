@@ -151,13 +151,27 @@ func Find(k ports.KnowledgeSettings, id string) (ports.KnowledgeScope, bool) {
 	return k.Scopes[i], true
 }
 
-// Active is the scope a search runs in: the default one, until projects
-// (E30) and the choice of a conversation (E26-8) bring others. With no
-// default scope (an invalid configuration), it is an empty scope: nothing
-// is found.
+// Active is the default scope: the one a search runs in when its
+// conversation chose none (ForConversation), until projects (E30) bring
+// their own. With no default scope (an invalid configuration), it is an
+// empty scope: nothing is found.
 func Active(k ports.KnowledgeSettings) ports.KnowledgeScope {
 	s, _ := Find(k, k.DefaultScope)
 	return s
+}
+
+// ForConversation is the scope a search of a conversation runs in: the
+// scope id its settings chose, while it exists; otherwise the default scope
+// (Active). missing tells that the chosen scope no longer exists (deleted
+// since), so the default applies instead.
+func ForConversation(k ports.KnowledgeSettings, id string) (s ports.KnowledgeScope, missing bool) {
+	if id == "" {
+		return Active(k), false
+	}
+	if s, ok := Find(k, id); ok {
+		return s, false
+	}
+	return Active(k), true
 }
 
 // FileSource is a file or folder the indexer walks, minus the files and

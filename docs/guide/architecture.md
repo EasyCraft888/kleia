@@ -102,7 +102,7 @@ each of its calls runs under that conversation's rules.
 
 The user reads and changes these rules through
 `wails.ConversationSettingsService` (`Get`, `SetPermissions`,
-`ResetPermissions`, `SetInstructions`), never through a tool.
+`ResetPermissions`, `SetInstructions`, `SetScope`), never through a tool.
 `SetPermissions` runs the save check `policy.CheckWithin` against the
 current ceiling and the registered tool names: a conversation rule that
 would make one of them looser is refused with `settings.above_ceiling`
@@ -1819,6 +1819,19 @@ so. The model reads numbered passages under their file
 (`query`, `results[]` with `kind`, `source`, `chunk`, `text`, `score`) for
 the result view. An empty index tells the model where the user adds sources.
 
+It searches one scope (ADR 0064), which `SearchDeps.Scope(ctx)` resolves
+from the call's context, never from its arguments: the schema has no scope
+argument and refuses any other (`additionalProperties: false`), so the model
+neither names, reads nor changes it. `cmd/assistant` wires
+`knowledge.ConversationScope` (E26-8): the conversation of the call's
+`command.Invocation` (a sub-agent's calls carry its parent's), its settings
+read through `History.Settings()`, and `scope.ForConversation` — the scope
+the settings name (`ConversationSettings.Scope`) while it exists, else the
+default scope (`scope.Active`; the project's scope once E30 exists). A
+scope deleted since falls back to the default; settings that cannot be read
+refuse the search (`command.conversation_settings_unavailable`) rather than
+widen it.
+
 It is `ReadOnly` and `Untrusted`: the passages are file content anyone may
 have written, so a result taints the conversation and shows the
 contamination banner. `knowledge.Defaults()` makes it Automatic under the
@@ -1961,7 +1974,13 @@ contamination settings) into the owner's store, also when an empty current
 conversation is reused; a conversation without its copy is undone.
 `History.Settings()` routes by owner: a discarded conversation is
 `ErrConversationNotFound`, and one without settings (created before E26)
-reads the user's current defaults with `found` false.
+reads the user's current defaults with `found` false. They also hold the
+conversation's search scope (`Scope`, a scope id, `""` for the default one,
+column `scope` of `conversation_settings`, E26-8): a new conversation
+chooses none; the user sets it through `ConversationSettingsService.SetScope`
+(an unknown id is refused with `knowledge.scope_not_found {id}`), and `Get`
+returns it with `scopeMissing` when that scope was deleted since (the
+default applies; the scopes themselves are in `KnowledgeService.Get`).
 
 At each message, `session.Manager` reads the conversation's instructions
 through `Deps.Settings` (`History.Settings()`, E26-5) and appends them,

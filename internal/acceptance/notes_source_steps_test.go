@@ -68,7 +68,7 @@ func (w *notesSourceWorld) search(ctx context.Context, query string) ([]knowledg
 	h := knowledge.NewSearch(knowledge.SearchDeps{
 		Index:    w.index,
 		Embedder: func() (ports.Embedder, error) { return w.embedder, nil },
-		Scope:    func() ports.KnowledgeScope { return scope.Active(w.scopes()) },
+		Scope:    func(context.Context) (ports.KnowledgeScope, error) { return scope.Active(w.scopes()), nil },
 	})
 	args, err := json.Marshal(map[string]any{"query": query, "limit": 20})
 	if err != nil {

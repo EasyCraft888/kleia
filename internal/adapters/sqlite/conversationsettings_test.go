@@ -23,6 +23,7 @@ func TestConversationSettingsRoundTrip(t *testing.T) {
 	want := ports.ConversationSettings{
 		Permissions:  []ports.PermissionRule{{Pattern: "files.*", Level: ports.LevelConfirm}, {Pattern: "email.send", Level: ports.LevelForbidden}},
 		Instructions: "Answer in French.",
+		Scope:        "s-project",
 	}
 	if err := s.SetConversationSettings(ctx, c.ID, ports.ConversationSettings{Instructions: "first"}); err != nil {
 		t.Fatal(err)
@@ -82,7 +83,7 @@ func TestConversationSettingsUnknownConversation(t *testing.T) {
 func TestConversationSettingsMigrationOnExistingBase(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "kleia.db")
-	db, err := open(ctx, path, migrations[:len(migrations)-1])
+	db, err := open(ctx, path, migrations[:migrationIndex(t, "conversation settings")])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,13 +105,55 @@ func TestConversationSettingsMigrationOnExistingBase(t *testing.T) {
 	}
 }
 
+// A row saved before the scope column existed reads an empty scope: the
+// conversation searches the default scope.
+func TestConversationSettingsScopeMigration(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "kleia.db")
+	db, err := open(ctx, path, migrations[:migrationIndex(t, "conversation scope")])
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := &Store{db: db}
+	id := sample().ID
+	if err := old.Save(ctx, sample()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx,
+		`INSERT INTO conversation_settings VALUES (?, '[]', 'kept', 0)`, string(id)); err != nil {
+		t.Fatal(err)
+	}
+	_ = old.Close()
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	set, found, err := s.ConversationSettings(ctx, id)
+	if err != nil || !found || set.Scope != "" || set.Instructions != "kept" {
+		t.Fatalf("%+v, %v, %v", set, found, err)
+	}
+}
+
+// migrationIndex is the position of the migration name.
+func migrationIndex(t *testing.T, name string) int {
+	t.Helper()
+	for i, m := range migrations {
+		if m.name == name {
+			return i
+		}
+	}
+	t.Fatalf("no migration %q", name)
+	return 0
+}
+
 func TestConversationSettingsCorruptRow(t *testing.T) {
 	ctx := context.Background()
 	s, _ := openTest(t)
 	c := sample()
 	_ = s.Save(ctx, c)
 	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO conversation_settings VALUES (?, 'not json', '', 0)`, string(c.ID)); err != nil {
+		`INSERT INTO conversation_settings (conversation_id, permissions, instructions, updated_at) VALUES (?, 'not json', '', 0)`, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := s.ConversationSettings(ctx, c.ID); err == nil {

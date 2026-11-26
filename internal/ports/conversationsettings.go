@@ -15,6 +15,10 @@ type ConversationSettings struct {
 	Permissions []PermissionRule
 	// Instructions are the conversation's own instructions.
 	Instructions string
+	// Scope is the id of the search scope the conversation's knowledge
+	// search runs in (ADR 0064); "" uses the default scope, and so does an
+	// id no scope has any more.
+	Scope string
 }
 
 // Clone returns a copy that shares no slice with s.

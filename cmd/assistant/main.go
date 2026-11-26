@@ -206,6 +206,7 @@ func run() error {
 		OnCurrent: func(id ports.ConversationID) { desktop.EmitData(wails.CurrentConversationEvent, string(id)) },
 		// A new conversation gets a copy of the rules the user wrote
 		// (ADR 0069), saved with it: kleia.db, or memory when incognito.
+		// It chooses no search scope: the default one applies (E26-8).
 		Defaults: func() ports.ConversationSettings {
 			return ports.ConversationSettings{Permissions: slices.Clone(config.Current().Permissions)}
 		},
@@ -336,7 +337,7 @@ func run() error {
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
 	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
-	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(), cliDeps)
+	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings()), cliDeps)
 	if err != nil {
 		return err
 	}
@@ -525,11 +526,12 @@ func run() error {
 		// rule looser than the user's is refused, and a change forgets the
 		// conversation's session approvals (ADR 0069).
 		ConversationSettings: wails.NewConversationSettingsService(wails.ConversationSettingsDeps{
-			Store:    convs.Settings(),
-			Ceiling:  core.Policy,
-			Tools:    tools.Names,
-			Defaults: func() []ports.PermissionRule { return config.Current().Permissions },
-			Forget:   core.ForgetConversation,
+			Store:     convs.Settings(),
+			Ceiling:   core.Policy,
+			Tools:     tools.Names,
+			Defaults:  func() []ports.PermissionRule { return config.Current().Permissions },
+			Forget:    core.ForgetConversation,
+			Knowledge: func() ports.KnowledgeSettings { return config.Current().Knowledge },
 		}),
 	})
 	if err := desktop.Run(); err != nil {

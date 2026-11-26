@@ -107,3 +107,25 @@ func TestIncludes(t *testing.T) {
 		t.Error("a kind of no scope is not included")
 	}
 }
+
+func TestForConversation(t *testing.T) {
+	k := ports.KnowledgeSettings{DefaultScope: "d", Scopes: []ports.KnowledgeScope{{ID: "d", Name: "D"}, {ID: "p", Name: "Project"}}}
+	for name, c := range map[string]struct {
+		id, want string
+		missing  bool
+	}{
+		"chosen":            {id: "p", want: "p"},
+		"no choice":         {id: "", want: "d"},
+		"the default named": {id: "d", want: "d"},
+		"deleted since":     {id: "gone", want: "d", missing: true},
+	} {
+		got, missing := scope.ForConversation(k, c.id)
+		if got.ID != c.want || missing != c.missing {
+			t.Errorf("%s: %q, missing %v", name, got.ID, missing)
+		}
+	}
+	// No default scope (invalid settings): a missing choice finds nothing.
+	if got, missing := scope.ForConversation(ports.KnowledgeSettings{}, "gone"); got.ID != "" || len(got.Sources) != 0 || !missing {
+		t.Errorf("no default: %+v, %v", got, missing)
+	}
+}

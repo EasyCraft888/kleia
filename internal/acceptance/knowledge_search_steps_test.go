@@ -66,11 +66,11 @@ func (w *knowledgeSearchWorld) build() error {
 	}
 	cmd, err := core.Wrap(knowledge.NewSearch(knowledge.SearchDeps{
 		Index: w.index, Embedder: func() (ports.Embedder, error) { return w.embedder, nil },
-		Scope: func() ports.KnowledgeScope {
+		Scope: func(context.Context) (ports.KnowledgeScope, error) {
 			if w.scope != nil {
-				return *w.scope
+				return *w.scope, nil
 			}
-			return scope.Default([]string{"/Users/me/Notes"})
+			return scope.Default([]string{"/Users/me/Notes"}), nil
 		},
 	}))
 	if err != nil {

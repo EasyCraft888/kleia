@@ -134,4 +134,9 @@ CREATE TABLE conversation_settings (
 	updated_at      INTEGER NOT NULL
 );
 `},
+	{name: "conversation scope", sql: `
+-- The search scope a conversation chose (E26-8): a scope id, '' for the
+-- default scope.
+ALTER TABLE conversation_settings ADD COLUMN scope TEXT NOT NULL DEFAULT '';
+`},
 }

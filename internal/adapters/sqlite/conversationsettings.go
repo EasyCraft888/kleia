@@ -30,8 +30,8 @@ func (s *Store) ConversationSettings(ctx context.Context, id ports.ConversationI
 		out   ports.ConversationSettings
 	)
 	err := s.db.QueryRowContext(ctx,
-		`SELECT permissions, instructions FROM conversation_settings WHERE conversation_id = ?`,
-		string(id)).Scan(&perms, &out.Instructions)
+		`SELECT permissions, instructions, scope FROM conversation_settings WHERE conversation_id = ?`,
+		string(id)).Scan(&perms, &out.Instructions, &out.Scope)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ports.ConversationSettings{}, false, nil
 	}
@@ -60,10 +60,11 @@ func (s *Store) SetConversationSettings(ctx context.Context, id ports.Conversati
 		return fmt.Errorf("sqlite: settings of %s: %w", id, err)
 	}
 	_, err = s.db.ExecContext(ctx, `
-INSERT INTO conversation_settings (conversation_id, permissions, instructions, updated_at) VALUES (?, ?, ?, ?)
+INSERT INTO conversation_settings (conversation_id, permissions, instructions, scope, updated_at) VALUES (?, ?, ?, ?, ?)
 ON CONFLICT (conversation_id) DO UPDATE SET
-	permissions = excluded.permissions, instructions = excluded.instructions, updated_at = excluded.updated_at`,
-		string(id), string(perms), set.Instructions, nanos(time.Now()))
+	permissions = excluded.permissions, instructions = excluded.instructions, scope = excluded.scope,
+	updated_at = excluded.updated_at`,
+		string(id), string(perms), set.Instructions, set.Scope, nanos(time.Now()))
 	if err != nil {
 		if strings.Contains(err.Error(), "FOREIGN KEY") {
 			return fmt.Errorf("sqlite: %s: %w", id, ports.ErrConversationNotFound)

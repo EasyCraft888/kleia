@@ -7,6 +7,8 @@ import (
 	"sync"
 
 	"github.com/easycraft/kleia/internal/domain/policy"
+	"github.com/easycraft/kleia/internal/domain/scope"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -19,6 +21,13 @@ type ConversationSettingsView struct {
 	// created before E26, which follows the user's current rules (shown in
 	// Permissions).
 	Custom bool `json:"custom"`
+	// Scope is the id of the search scope the conversation chose, "" for
+	// the default one. The scopes and the default id are in
+	// KnowledgeService.Get.
+	Scope string `json:"scope"`
+	// ScopeMissing: the chosen scope no longer exists (deleted since), the
+	// default scope applies instead.
+	ScopeMissing bool `json:"scopeMissing"`
 }
 
 // ConversationSettingsDeps are the dependencies of the service.
@@ -35,6 +44,9 @@ type ConversationSettingsDeps struct {
 	Defaults func() []ports.PermissionRule
 	// Forget forgets the session approvals of a conversation.
 	Forget func(ports.ConversationID)
+	// Knowledge returns the current search settings: the named scopes a
+	// conversation may choose.
+	Knowledge func() ports.KnowledgeSettings
 }
 
 // ConversationSettingsService lets the user read and change the settings
@@ -57,7 +69,10 @@ func (s *ConversationSettingsService) Get(ctx context.Context, id string) (Conve
 	if err != nil {
 		return ConversationSettingsView{}, fail(err)
 	}
-	v := ConversationSettingsView{Permissions: []PermissionView{}, Instructions: set.Instructions, Custom: found}
+	v := ConversationSettingsView{Permissions: []PermissionView{}, Instructions: set.Instructions, Custom: found, Scope: set.Scope}
+	if set.Scope != "" && s.d.Knowledge != nil {
+		_, v.ScopeMissing = scope.ForConversation(s.d.Knowledge(), set.Scope)
+	}
 	for _, r := range set.Permissions {
 		v.Permissions = append(v.Permissions, PermissionView{Pattern: r.Pattern, Level: string(r.Level)})
 	}
@@ -90,6 +105,24 @@ func (s *ConversationSettingsService) ResetPermissions(ctx context.Context, id s
 // SetInstructions replaces the conversation's own instructions.
 func (s *ConversationSettingsService) SetInstructions(ctx context.Context, id, text string) error {
 	return s.update(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings) { set.Instructions = text })
+}
+
+// SetScope chooses the search scope of the conversation's knowledge search
+// (E26-8): a scope id, or "" for the user's default scope. An id no scope
+// has is refused with knowledge.scope_not_found {id}. The model never
+// reads nor changes this choice.
+func (s *ConversationSettingsService) SetScope(ctx context.Context, id, scopeID string) error {
+	scopeID = strings.TrimSpace(scopeID)
+	if scopeID != "" {
+		var k ports.KnowledgeSettings
+		if s.d.Knowledge != nil {
+			k = s.d.Knowledge()
+		}
+		if _, ok := scope.Find(k, scopeID); !ok {
+			return fail(errcode.New(errcode.KnowledgeScopeNotFound, "id", scopeID))
+		}
+	}
+	return s.update(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings) { set.Scope = scopeID })
 }
 
 func (s *ConversationSettingsService) setPermissions(ctx context.Context, id ports.ConversationID, rules []ports.PermissionRule) error {

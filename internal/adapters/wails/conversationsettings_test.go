@@ -18,6 +18,7 @@ type convSettingsFixture struct {
 	svc       *wails.ConversationSettingsService
 	userRules []ports.PermissionRule
 	forgotten []ports.ConversationID
+	knowledge ports.KnowledgeSettings
 }
 
 func newConvSettingsFixture(t *testing.T) *convSettingsFixture {
@@ -44,10 +45,14 @@ func newConvSettingsFixture(t *testing.T) *convSettingsFixture {
 			}
 			return p
 		},
-		Tools:    func() []string { return []string{"core.ask_user", "email.send", "notes.read"} },
-		Defaults: func() []ports.PermissionRule { return f.userRules },
-		Forget:   func(id ports.ConversationID) { f.forgotten = append(f.forgotten, id) },
+		Tools:     func() []string { return []string{"core.ask_user", "email.send", "notes.read"} },
+		Defaults:  func() []ports.PermissionRule { return f.userRules },
+		Forget:    func(id ports.ConversationID) { f.forgotten = append(f.forgotten, id) },
+		Knowledge: func() ports.KnowledgeSettings { return f.knowledge },
 	})
+	f.knowledge = ports.KnowledgeSettings{DefaultScope: "default", Scopes: []ports.KnowledgeScope{
+		{ID: "default", Name: "Everything"}, {ID: "s-project", Name: "Project"},
+	}}
 	return f
 }
 
@@ -152,5 +157,47 @@ func TestConversationSettingsStoreFailureIsCoded(t *testing.T) {
 	}
 	if err := svc.SetInstructions(context.Background(), "c1", "x"); err == nil {
 		t.Fatal("no error")
+	}
+}
+
+func TestConversationSettingsSetScope(t *testing.T) {
+	f := newConvSettingsFixture(t)
+	ctx := context.Background()
+	if err := f.svc.SetScope(ctx, "c1", " s-project "); err != nil {
+		t.Fatal(err)
+	}
+	set, _, _ := f.store.ConversationSettings(ctx, "c1")
+	if set.Scope != "s-project" || set.Instructions != "terse" || len(set.Permissions) != 2 {
+		t.Fatalf("saved %+v", set)
+	}
+	if v, err := f.svc.Get(ctx, "c1"); err != nil || v.Scope != "s-project" || v.ScopeMissing {
+		t.Fatalf("get %+v, %v", v, err)
+	}
+	// The scope is deleted since: the default applies, and the view says so.
+	f.knowledge.Scopes = f.knowledge.Scopes[:1]
+	if v, err := f.svc.Get(ctx, "c1"); err != nil || v.Scope != "s-project" || !v.ScopeMissing {
+		t.Fatalf("deleted: %+v, %v", v, err)
+	}
+	// An unknown scope is refused, and the choice is kept.
+	err := f.svc.SetScope(ctx, "c1", "s-project")
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.KnowledgeScopeNotFound || c.Params["id"] != "s-project" {
+		t.Fatalf("unknown scope: %v", err)
+	}
+	// "" goes back to the default scope.
+	if err := f.svc.SetScope(ctx, "c1", ""); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := f.svc.Get(ctx, "c1"); v.Scope != "" || v.ScopeMissing {
+		t.Fatalf("back to the default: %+v", v)
+	}
+	if len(f.forgotten) != 0 {
+		t.Fatalf("a scope change forgets no approval: %v", f.forgotten)
+	}
+}
+
+func TestConversationSettingsSetScopeUnknownConversation(t *testing.T) {
+	f := newConvSettingsFixture(t)
+	if err := f.svc.SetScope(context.Background(), "nope", "s-project"); err == nil {
+		t.Fatal("unknown conversation")
 	}
 }
