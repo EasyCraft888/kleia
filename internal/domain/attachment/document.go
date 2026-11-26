@@ -34,7 +34,9 @@ type Document struct {
 // file decoded (attachment.binary when it does not decode); a PDF extracted
 // by x, page by page, each page after its marker (PagedText); an Office
 // document extracted by x as Markdown, each sheet of a spreadsheet cut to
-// limits.MaxSheetRows rows (CapSheets). No extractor is
+// limits.MaxSheetRows rows (CapSheets); an image read by x like a PDF (its
+// text recognised, none attachment.no_text_layer) — files.read reads image
+// files so (E42-46), attachments never do (IsDocument). No extractor is
 // attachment.kind_not_supported, a password attachment.encrypted, a PDF
 // with no page of text attachment.no_text_layer, and a failure of the
 // extractor attachment.document_unreadable (attachment.office_unreadable
@@ -48,7 +50,7 @@ func ReadDocument(ctx context.Context, x ports.TextExtractor, limits ports.Attac
 			return Document{}, refuse(errcode.AttachmentBinary, "name", p.Name)
 		}
 		return Document{Text: text}, nil
-	case ports.AttachmentPDF, ports.AttachmentOffice:
+	case ports.AttachmentPDF, ports.AttachmentOffice, ports.AttachmentImage:
 	default:
 		return Document{}, refuse(errcode.AttachmentKindNotSupported, "kind", string(p.Kind), "name", p.Name)
 	}

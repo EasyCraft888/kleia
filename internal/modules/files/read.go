@@ -24,6 +24,9 @@ type ReadResult struct {
 	Size      int64  `json:"size"`      // size of the whole file, in bytes
 	Content   string `json:"content"`   // text, at most MaxReadBytes
 	Truncated bool   `json:"truncated"` // the file is longer than Content
+	// TextSize is the length of the text converted from a document (PDF,
+	// Office, image), in bytes; zero for a text file.
+	TextSize int64 `json:"textSize,omitempty"`
 	// Downloaded marks a file that came from the Internet: external content.
 	Downloaded bool `json:"downloaded"`
 }
@@ -46,9 +49,11 @@ type Read struct {
 func (r *Read) Spec() command.Spec {
 	return command.Spec{
 		Name: ReadName,
-		Description: "Read a text file in the folders the user allowed. Returns its content, cut after " +
+		Description: "Reads text files and PDF, Word, Excel, PowerPoint, OpenDocument and image files (converted to text) " +
+			"in the folders the user allowed. Returns the content, cut after " +
 			fmt.Sprint(MaxReadBytes/1024) + " KiB (the result then says it is truncated). " +
-			"Binary files cannot be read. Paths outside the allowed folders or in the application's own folders are refused.",
+			"Other binary files cannot be read; do not try other tools to read them. " +
+			"Paths outside the allowed folders or in the application's own folders are refused.",
 		InputSchema: json.RawMessage(readSchema),
 	}
 }
@@ -70,7 +75,7 @@ func (r *Read) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	if err := ctx.Err(); err != nil {
 		return command.Output{}, fmt.Errorf("files.read: %w", err)
 	}
-	res, err := r.deps.read(in.Path)
+	res, err := r.deps.readForModel(ctx, in.Path)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.read: %w", err)
 	}
@@ -80,9 +85,31 @@ func (r *Read) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	}
 	text := res.Content
 	if res.Truncated {
-		text += fmt.Sprintf("\n\n[Truncated: only the first %d of %d bytes are shown.]", len(res.Content), res.Size)
+		total := res.Size
+		if res.TextSize > 0 {
+			total = res.TextSize
+		}
+		text += fmt.Sprintf("\n\n[Truncated: only the first %d of %d bytes are shown.]", len(res.Content), total)
 	}
 	return command.Output{Text: text, Data: data, External: res.Downloaded}, nil
+}
+
+// readForModel reads a file for the model: a text file as read does; a
+// PDF, Office or image file converted to text by the extractor (E42-46).
+func (d Deps) readForModel(ctx context.Context, path string) (ReadResult, error) {
+	resolved, err := d.resolve(path)
+	if err != nil {
+		return ReadResult{}, err
+	}
+	res, err := readText(resolved)
+	if errors.Is(err, errBinary) {
+		res, err = d.readDocument(ctx, resolved)
+	}
+	if err != nil {
+		return ReadResult{}, fmt.Errorf("%s: %w", path, err)
+	}
+	res.Downloaded = d.downloaded(resolved)
+	return res, nil
 }
 
 // Preview reads a text file for the user's own preview in the interface:
@@ -94,13 +121,18 @@ func (d Deps) Preview(path string) (ReadResult, error) {
 	return d.read(path)
 }
 
-// read resolves the path through the current guard and reads the file.
-func (d Deps) read(path string) (ReadResult, error) {
+// resolve resolves the path through the current guard, for reading.
+func (d Deps) resolve(path string) (string, error) {
 	g, err := d.guard()
 	if err != nil {
-		return ReadResult{}, err
+		return "", err
 	}
-	resolved, err := check(g, path)
+	return check(g, path)
+}
+
+// read resolves the path through the current guard and reads the text file.
+func (d Deps) read(path string) (ReadResult, error) {
+	resolved, err := d.resolve(path)
 	if err != nil {
 		return ReadResult{}, err
 	}
@@ -123,7 +155,7 @@ func (e notText) Error() string        { return string(e) }
 func (e notText) Is(target error) bool { return target == ErrNotText }
 
 // errBinary refuses a file that is not UTF-8 text.
-var errBinary error = notText("binary file: only text files can be read")
+var errBinary error = notText("binary file: this format cannot be read; do not try other tools to read it")
 
 func readText(path string) (ReadResult, error) {
 	info, err := os.Stat(path)

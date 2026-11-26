@@ -260,6 +260,21 @@ const (
 	FilesNotFound Code = "files.not_found"
 	// FilesNotText: the path is not a text file (binary, folder…).
 	FilesNotText Code = "files.not_text"
+	// FilesDocumentTooLarge: files.read refused the document {name}, over
+	// the {limit} MiB per file of the attachment limits (E42-46).
+	FilesDocumentTooLarge Code = "files.document_too_large"
+	// FilesDocumentEncrypted: the document {name} files.read was asked to
+	// read is protected by a password.
+	FilesDocumentEncrypted Code = "files.document_encrypted"
+	// FilesDocumentNoText: no text was found in the document {name} (a
+	// photo, a scan the reader could not read).
+	FilesDocumentNoText Code = "files.document_no_text"
+	// FilesDocumentUnreadable: the reader could not read the document
+	// {name} (damaged, or not the format its name suggests).
+	FilesDocumentUnreadable Code = "files.document_unreadable"
+	// FilesDocumentNoReader: no module of document analysis reads the
+	// document {name} of the type {type} (pdf, image, office, other).
+	FilesDocumentNoReader Code = "files.document_no_reader"
 	// TasksNotFound: no task has the id {id} (any more).
 	TasksNotFound Code = "tasks.not_found"
 	// TasksInvalid: the task is invalid (empty title, title on several
@@ -592,6 +607,8 @@ func Catalogue() []Code {
 		SettingsUnknownAccountKind, SettingsAccountTestUnsupported, SettingsSignInRequired,
 		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth, MemoryNotFound, MemoryIncognito,
 		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
+		FilesDocumentTooLarge, FilesDocumentEncrypted, FilesDocumentNoText, FilesDocumentUnreadable,
+		FilesDocumentNoReader,
 		TasksNotFound, TasksInvalid, NotesNotFound, NotesInvalid, NotesConflict,
 		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
 		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret, MCPUnknownPreset,

@@ -257,7 +257,7 @@ func run() error {
 	}
 	// Files module (E8): always registered, no settings page yet. The guard
 	// reads the allowed folders of the current settings on each call.
-	filesDeps := filesDeps(config.Current, dirs)
+	filesDeps := filesDeps(config.Current, dirs, documents)
 	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
@@ -592,8 +592,10 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 
 // filesDeps are the dependencies of the files module, shared by its tools and
 // the preview of the interface. A file under the user's Downloads folder, or
-// carrying the system's download marker, is external content.
-func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs) files.Deps {
+// carrying the system's download marker, is external content. files.read
+// reads the PDF, Office and image files through the router of document
+// analysis, like attachments (E42-46); the preview stays text only.
+func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs, documents ports.TextExtractor) files.Deps {
 	var downloads []string
 	if home, err := os.UserHomeDir(); err == nil {
 		downloads = append(downloads, filepath.Join(home, "Downloads"))
@@ -602,6 +604,7 @@ func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs) files.Deps {
 		Settings:   settings,
 		Protected:  dirs.Protected(),
 		Downloaded: files.DownloadDetector(downloads...),
+		Extractor:  documents,
 	}
 }
 

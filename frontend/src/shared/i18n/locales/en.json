@@ -134,7 +134,12 @@
       "outside_folders": "This file is outside the folders you allowed.",
       "protected_zone": "This file is in Kleia's own folders and cannot be opened.",
       "not_found": "This file no longer exists.",
-      "not_text": "Only text files can be previewed."
+      "not_text": "Only text files can be previewed.",
+      "document_too_large": "“{{name}}” is too large to be read (limit: {{limit}} MiB per file).",
+      "document_encrypted": "“{{name}}” is protected by a password: Kleia doesn’t open it.",
+      "document_no_text": "No text was found in “{{name}}”: it is probably a photo, or a scan the document reader couldn’t read.",
+      "document_unreadable": "“{{name}}” could not be read: the file seems damaged or is not in the format its name suggests.",
+      "document_no_reader": "No document analysis module reads this type of document ({{type}}): Kleia can’t read “{{name}}”. Add a module for it in Settings › Documents."
     },
     "tasks": {
       "not_found": "This task no longer exists.",

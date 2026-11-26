@@ -50,6 +50,10 @@ type Deps struct {
 	// Downloaded reports whether a file came from the Internet
 	// (DownloadDetector). Nil: no file is.
 	Downloaded func(path string) bool
+	// Extractor reads the text of the PDF, Office and image files files.read
+	// is asked to read (the router of document analysis, the one attachments
+	// use). Nil: no document can be read.
+	Extractor ports.TextExtractor
 }
 
 // Handlers returns the module's tools.

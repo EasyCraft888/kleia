@@ -221,7 +221,11 @@ the embedder is always a chosen provider.
 ## Files module
 
 `internal/modules/files` provides `files.search` (by name and/or content),
-`files.read` (a text file, capped, binary refused), `files.create`,
+`files.read` (a text file, or a PDF / Office / image document converted
+through the document analysis router like an attachment —
+`attachment.ReadDocument` over `files.Deps.Extractor`, within the attachment
+size limit, its failures re-coded `files.document_*` —, capped; another
+binary refused, and the preview stays text-only), `files.create`,
 `files.move` and `files.delete`. Every path goes through
 `internal/fsguard`, built on each call from the allowed folders of the
 current settings plus the protected zones of `appdirs.Dirs.Protected()`: a

@@ -90,6 +90,29 @@ func TestTheFailuresOfAnExtraction(t *testing.T) {
 	}
 }
 
+// An image is read like a PDF, for files.read (E42-46): its recognised
+// text, none attachment.no_text_layer; attachments never send one there.
+func TestTheTextOfAnImage(t *testing.T) {
+	ctx := context.Background()
+	image := ports.AttachmentPart{Name: "whiteboard.png", MediaType: "image/png", Kind: ports.AttachmentImage}
+	if attachment.IsDocument(image.Kind) {
+		t.Error("an image attachment is not read as a document")
+	}
+	read := &scriptedExtractor{text: ports.ExtractedText{Text: "Sprint goals."}}
+	if got, err := docText(ctx, read, image, nil); err != nil || got != "Sprint goals." || read.calls != 1 {
+		t.Errorf("text: %q, %v (%d calls)", got, err, read.calls)
+	}
+	if _, err := docText(ctx, &scriptedExtractor{}, image, nil); codeOf(err) != "attachment.no_text_layer map[name:whiteboard.png]" {
+		t.Errorf("a photo: %v", err)
+	}
+	if _, err := docText(ctx, &scriptedExtractor{err: ports.ErrDocumentUnreadable}, image, nil); codeOf(err) != "attachment.document_unreadable map[name:whiteboard.png]" {
+		t.Errorf("unreadable: %v", err)
+	}
+	if _, err := docText(ctx, nil, image, nil); codeOf(err) != "attachment.kind_not_supported map[kind:image name:whiteboard.png]" {
+		t.Errorf("no extractor: %v", err)
+	}
+}
+
 const pdfBytes = "%PDF-1.7\n%test\n"
 
 func TestAPDFIsInspectedWhenRegistered(t *testing.T) {
