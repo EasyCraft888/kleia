@@ -5,6 +5,7 @@ import type {
   KnowledgeEmbedderView,
   KnowledgeModelView,
   KnowledgeProviderView,
+  KnowledgeScopeView,
   KnowledgeSourceView,
   KnowledgeStoreStateView,
   KnowledgeStoreView,
@@ -18,6 +19,7 @@ export type {
   KnowledgeEmbedderView,
   KnowledgeModelView,
   KnowledgeProviderView,
+  KnowledgeScopeView,
   KnowledgeSourceView,
   KnowledgeStoreStateView,
   KnowledgeStoreView,
@@ -45,12 +47,41 @@ export async function chooseSources(): Promise<string[]> {
   return (await KnowledgeService.Choose()) ?? []
 }
 
-export async function addSources(paths: string[]): Promise<void> {
-  return KnowledgeService.AddSources(paths)
+// Scopes (ADR 0064): every change is saved and starts an indexing pass. A
+// refusal rejects with its code (knowledge.default_scope_locked,
+// knowledge.invalid_scope_name, knowledge.scope_not_found…).
+
+/** Creates an empty scope named `name`. */
+export async function createScope(name: string): Promise<KnowledgeScopeView> {
+  return KnowledgeService.CreateScope(name)
 }
 
-export async function removeSource(path: string): Promise<void> {
-  return KnowledgeService.RemoveSource(path)
+export async function renameScope(id: string, name: string): Promise<void> {
+  return KnowledgeService.RenameScope(id, name)
+}
+
+/** Deletes a scope; never the default one. */
+export async function deleteScope(id: string): Promise<void> {
+  return KnowledgeService.DeleteScope(id)
+}
+
+/** Adds files or folders to a scope. */
+export async function addScopeSources(id: string, paths: string[]): Promise<void> {
+  return KnowledgeService.AddScopeSources(id, paths)
+}
+
+export async function removeScopeSource(id: string, path: string): Promise<void> {
+  return KnowledgeService.RemoveScopeSource(id, path)
+}
+
+/** Leaves files or folders inside a folder source of a scope out of it. */
+export async function excludePaths(id: string, source: string, paths: string[]): Promise<void> {
+  return KnowledgeService.ExcludePaths(id, source, paths)
+}
+
+/** Takes back into a source a path it excluded. */
+export async function includePath(id: string, source: string, path: string): Promise<void> {
+  return KnowledgeService.IncludePath(id, source, path)
 }
 
 /** Chooses the embedder; an empty provider is the local one. */

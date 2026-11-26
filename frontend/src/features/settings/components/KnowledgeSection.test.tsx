@@ -32,7 +32,7 @@ vi.mock('../api/knowledge', () => ({
   IndexerState: { Idle: 'idle', Indexing: 'indexing', Failed: 'failed' },
   getKnowledge: () =>
     Promise.resolve({
-      sources: [],
+      scopes: [],
       providers: [{ id: 'openai', remote: true }],
       embedder: { provider: 'openai', model: 'text-embedding-3-small', dimensions: 0 },
       progress: { state: 'idle', files: 0, done: 0 },
@@ -43,8 +43,6 @@ vi.mock('../api/knowledge', () => ({
   onModelDownload: () => () => undefined,
   testEmbedder: api.testEmbedder,
   setEmbedder: () => Promise.resolve(),
-  addSources: () => Promise.resolve(),
-  removeSource: () => Promise.resolve(),
   chooseSources: () => Promise.resolve([]),
   setStore: api.setStore,
   setStoreKey: api.setStoreKey,

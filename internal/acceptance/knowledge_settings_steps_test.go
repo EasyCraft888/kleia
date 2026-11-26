@@ -102,14 +102,14 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		return w.service.AddSources([]string{path(w, folder), path(w, file)})
+		return w.service.AddScopeSources(scope.DefaultID, []string{path(w, folder), path(w, file)})
 	})
 	step(sc, `^the user removes the source "([^"]+)" in the settings$`, func(name string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
-		return w.service.RemoveSource(path(w, name))
+		return w.service.RemoveScopeSource(scope.DefaultID, path(w, name))
 	})
 	step(sc, `^the user (?:chooses|chose) the model "([^"]+)" of "([^"]+)", with (\d+) dimensions$`, func(model, provider string, dims int) error {
 		w, err := world()
@@ -125,7 +125,7 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		}
 		switch choice {
 		case "a relative source path":
-			w.err = w.service.AddSources([]string{"Notes"})
+			w.err = w.service.AddScopeSources(scope.DefaultID, []string{"Notes"})
 		case "a provider model without dimensions":
 			w.err = w.service.SetEmbedder(wails.KnowledgeEmbedderView{Provider: "openai", Model: "text-embedding-3-small"})
 		case "an unknown provider":

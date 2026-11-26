@@ -82,6 +82,8 @@ type KnowledgeSourceView struct {
 	// Files and Chunks are what the index holds of the source.
 	Files  int `json:"files"`
 	Chunks int `json:"chunks"`
+	// Excluded are the files and folders inside it the scope leaves out.
+	Excluded []string `json:"excluded"`
 }
 
 // KnowledgeEmbedderView is the chosen embedder; an empty provider is the
@@ -122,10 +124,9 @@ type KnowledgeScopeView struct {
 	Sources []KnowledgeSourceView `json:"sources"`
 }
 
-// KnowledgeView is the section. Sources are those of the default scope.
+// KnowledgeView is the section.
 type KnowledgeView struct {
 	Scopes    []KnowledgeScopeView    `json:"scopes"`
-	Sources   []KnowledgeSourceView   `json:"sources"`
 	Embedder  KnowledgeEmbedderView   `json:"embedder"`
 	Providers []KnowledgeProviderView `json:"providers"`
 	Progress  knowledge.Progress      `json:"progress"`
@@ -142,7 +143,6 @@ func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 	}
 	v := KnowledgeView{
 		Scopes:    []KnowledgeScopeView{},
-		Sources:   []KnowledgeSourceView{},
 		Providers: []KnowledgeProviderView{},
 		Embedder: KnowledgeEmbedderView{
 			Provider: settings.Knowledge.Embedder.Provider, Model: settings.Knowledge.Embedder.Model,
@@ -153,11 +153,9 @@ func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 	}
 	v.Store = storeState(settings.Knowledge.Store, v.Progress, storeErr)
 	for _, sc := range settings.Knowledge.Scopes {
-		view := KnowledgeScopeView{ID: sc.ID, Name: sc.Name, Default: sc.ID == settings.Knowledge.DefaultScope, Sources: sourceViews(sc, indexed)}
-		v.Scopes = append(v.Scopes, view)
-		if view.Default {
-			v.Sources = view.Sources
-		}
+		v.Scopes = append(v.Scopes, KnowledgeScopeView{
+			ID: sc.ID, Name: sc.Name, Default: sc.ID == settings.Knowledge.DefaultScope, Sources: sourceViews(sc, indexed),
+		})
 	}
 	for _, p := range settings.Providers {
 		if p.Kind == "openai" && p.BaseURL != "" {
@@ -172,7 +170,7 @@ func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 func sourceViews(sc ports.KnowledgeScope, indexed []ports.KnowledgeSource) []KnowledgeSourceView {
 	out := []KnowledgeSourceView{}
 	for _, src := range scope.Files(sc) {
-		view := KnowledgeSourceView{Path: src.Root, Kind: "missing"}
+		view := KnowledgeSourceView{Path: src.Root, Kind: "missing", Excluded: append([]string{}, src.Exclude...)}
 		if info, err := os.Stat(src.Root); err == nil {
 			view.Kind = "file"
 			if info.IsDir() {
@@ -204,17 +202,6 @@ func (s *KnowledgeService) Choose() ([]string, error) {
 		paths = []string{}
 	}
 	return paths, nil
-}
-
-// AddSources adds absolute files or folders to the default scope, once
-// each.
-func (s *KnowledgeService) AddSources(paths []string) error {
-	return s.AddScopeSources(s.deps.Store.Current().Knowledge.DefaultScope, paths)
-}
-
-// RemoveSource removes a file source from the default scope.
-func (s *KnowledgeService) RemoveSource(path string) error {
-	return s.RemoveScopeSource(s.deps.Store.Current().Knowledge.DefaultScope, path)
 }
 
 // CreateScope adds an empty scope named name, with an id of its own, and
@@ -281,6 +268,45 @@ func (s *KnowledgeService) RemoveScopeSource(id, path string) error {
 		sc.Sources = slices.DeleteFunc(slices.Clone(sc.Sources), func(src ports.KnowledgeScopeSource) bool {
 			return src.Kind == ports.KnowledgeFile && src.Ref == path
 		})
+		return nil
+	})
+}
+
+// ExcludePaths leaves files or folders inside the file source of the
+// scope id out of it (knowledge.invalid_rule_value for a path outside the
+// source); the next pass forgets them unless another scope keeps them.
+func (s *KnowledgeService) ExcludePaths(id, source string, paths []string) error {
+	return s.editSource(id, source, func(src *ports.KnowledgeScopeSource) {
+		for _, p := range paths {
+			r := ports.KnowledgeRule{Dimension: ports.RulePath, Value: filepath.Clean(p)}
+			if !slices.Contains(src.Exclude, r) {
+				src.Exclude = append(src.Exclude, r)
+			}
+		}
+	})
+}
+
+// IncludePath takes back into the file source of the scope id a path it
+// excluded.
+func (s *KnowledgeService) IncludePath(id, source, path string) error {
+	return s.editSource(id, source, func(src *ports.KnowledgeScopeSource) {
+		src.Exclude = slices.DeleteFunc(slices.Clone(src.Exclude), func(r ports.KnowledgeRule) bool {
+			return r.Dimension == ports.RulePath && r.Value == path
+		})
+	})
+}
+
+// editSource applies edit to the file source of the scope id
+// (knowledge.invalid_source when the scope has none at that path).
+func (s *KnowledgeService) editSource(id, source string, edit func(*ports.KnowledgeScopeSource)) error {
+	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
+		i := slices.IndexFunc(sc.Sources, func(src ports.KnowledgeScopeSource) bool {
+			return src.Kind == ports.KnowledgeFile && src.Ref == source
+		})
+		if i < 0 {
+			return errcode.New(errcode.KnowledgeInvalidSource, "path", source)
+		}
+		edit(&sc.Sources[i])
 		return nil
 	})
 }
