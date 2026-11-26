@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -60,18 +62,23 @@ func (p *Provider) Model() ports.EmbeddingModel {
 	return ports.EmbeddingModel{ID: p.opts.Provider.ID + "/" + p.opts.Model, Dimensions: p.opts.Dimensions}
 }
 
-// Embed sends texts to the provider.
+// Embed sends texts to the provider. A failure writes one line to the
+// application log (logFailure).
 func (p *Provider) Embed(ctx context.Context, purpose ports.EmbedPurpose, texts []string) ([][]float32, error) {
 	if len(texts) == 0 {
 		return nil, nil
 	}
-	var key string
-	if ref := p.opts.Provider.APIKey; ref != "" {
-		k, err := p.opts.Secrets.Get(ctx, ref)
-		if err != nil {
-			return nil, fmt.Errorf("embedder: provider key: %w: %w", ports.ErrEmbeddingUnauthorized, err)
-		}
-		key = k
+	vectors, err := p.embed(ctx, purpose, texts)
+	if err != nil {
+		logFailure(p.opts.Provider.ID, err)
+	}
+	return vectors, err
+}
+
+func (p *Provider) embed(ctx context.Context, purpose ports.EmbedPurpose, texts []string) ([][]float32, error) {
+	key, err := providerKey(ctx, p.opts.Provider, p.opts.Secrets)
+	if err != nil {
+		return nil, err
 	}
 	pre := p.opts.DocumentPrefix
 	if purpose == ports.EmbedQuery {
@@ -80,4 +87,19 @@ func (p *Provider) Embed(ctx context.Context, purpose ports.EmbedPurpose, texts 
 	return p.opts.Client.Embed(ctx, Target{
 		BaseURL: p.opts.Provider.BaseURL, APIKey: key, Model: p.opts.Model, Dimensions: p.opts.Dimensions,
 	}, withPrefix(texts, pre))
+}
+
+// logFailure writes the failure of a provider of the embedding capability
+// to the application log (ADR 0057): the capability, the provider's id and
+// the error code, never the texts sent nor the key. A cancellation is no
+// failure of the provider.
+func logFailure(provider string, err error) {
+	if errors.Is(err, context.Canceled) {
+		return
+	}
+	code := Code(err)
+	if coded, ok := errcode.As(err); ok {
+		code = coded.Code
+	}
+	slog.Warn("provider call failed", "capability", string(ports.CapabilityEmbedding), "provider", provider, "code", string(code))
 }

@@ -244,7 +244,7 @@ func TestKnowledgeInputsChangeOnlyWithTheirSettings(t *testing.T) {
 		Providers: []ports.ProviderConfig{{ID: "ollama", BaseURL: "http://127.0.0.1:11434"}, {ID: "openai"}},
 		Knowledge: ports.KnowledgeSettings{
 			Sources:  []string{"/Users/me/notes"},
-			Embedder: ports.KnowledgeEmbedder{Provider: "ollama", Model: "nomic", Dimensions: 768},
+			Embedder: ports.KnowledgeEmbedder{CapabilityChoice: ports.CapabilityChoice{Provider: "ollama", Model: "nomic"}, Dimensions: 768},
 		},
 	}
 	k.remember(base.Clone())

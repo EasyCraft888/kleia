@@ -1268,22 +1268,37 @@ model's failing with `ErrEmbeddingMismatch`, 401/403 →
   OpenRouter, LM Studio, Ollama), its key read from `ports.Secrets` at each
   request. Its model is named `<provider>/<model>`: the same model name on
   two providers is two models for the index.
-- `Select(choice, providers, local, …)` returns the local embedder for the
-  zero `Choice`, else the provider it names (`settings.unknown_provider`
-  when it is gone).
+- `Select(choice, providers, local, …)` takes the `ports.KnowledgeEmbedder`
+  of the settings (a `ports.CapabilityChoice`, the vectors' `Dimensions` and
+  the `ConsentedAt` of a remote provider) and returns the provider it names
+  (`settings.unknown_provider` when it is gone), or the local embedder for
+  an empty choice: transitional (ADR 0057), until E38-17 removes the
+  embedded runtime and an empty choice answers `embedding.not_configured`.
+- `Probe(ctx, ProbeOptions{Provider, Model, Secrets, Client})` sends one
+  text to a provider's model and returns the size of its vector, with no
+  size expected, bounded to 30 seconds when neither its context nor its
+  client sets a deadline; an answer without a vector is
+  `knowledge.embedder_no_vector`. A failure of `Probe` or of
+  `Provider.Embed` writes one `provider call failed` warning to the
+  application log (`capability`, `provider`, `code`), never the texts or the
+  key.
 - `Code(err)` maps a failure to its code (`knowledge.runtime_missing`,
   `knowledge.model_download_failed`, `knowledge.embedder_unauthorized`,
   `knowledge.embedder_rate_limited`, `knowledge.embedder_unavailable`); the
   Wails classification uses it.
 
-Real responses of `llama-server` (the same protocol as the providers, no
-billed request) are recorded in `testdata/recorded` and replayed.
+Real responses of `llama-server` and Ollama (the same protocol as the
+providers, no billed request) are recorded in `testdata/recorded` and
+replayed. The probe's answers of OpenAI, Mistral and an OpenAI-compatible
+server are hand-written from the documented API shapes in
+`testdata/handwritten` (its README), until real recordings replace them.
 
 ### Indexer
 
 The user's choices are `ports.Settings.Knowledge` (`knowledge` in the YAML
 file): `Sources` (absolute files and folders), `Embedder` (a provider, a
-model and its dimensions; zero is local) and `IdleSeconds`.
+model and its dimensions, plus the date of the consent to a remote provider,
+`consented_at` in RFC 3339; zero is local) and `IdleSeconds`.
 
 `internal/modules/knowledge` runs the `Indexer`. A pass:
 
@@ -1340,15 +1355,25 @@ or missing — and what the index holds of each, the embedder, the
 OpenAI-compatible providers and whether they are remote, the progress, the
 local model and whether the build embeds the engine), `Choose` (the native
 picker of files and folders, `Desktop.PickFilesAndFolders`), `AddSources`,
-`RemoveSource` and `SetEmbedder`. Each change is saved to the configuration
-file and asks the indexer for a pass. Its refusals are codes:
+`RemoveSource`, `SetEmbedder` and `TestEmbedder`. Each change is saved to
+the configuration file and asks the indexer for a pass. `SetEmbedder` never
+calls the provider: choosing a remote one (`!cost.IsLocal`, until E38-3)
+stamps `ConsentedAt` from the injected clock (`KnowledgeDeps.Now`), kept
+while the same provider and model are saved again, and a change of provider
+logs `provider choice changed` (`capability`, `from`, `to`: provider ids,
+`local` for the built-in). `TestEmbedder` saves nothing: it probes the
+model of the form (`KnowledgeDeps.Probe`, `embedder.Probe` in the
+composition root) and returns `{dimensions}`, or
+`knowledge.embedder_dimensions_mismatch` (`expected`, `actual`) when the
+form gave another size. Its refusals are codes:
 `knowledge.invalid_source` (`path`), `knowledge.invalid_embedder` (per
 field), `settings.unknown_provider`.
 
 The section of the interface (`features/settings`, `KnowledgeSection`)
 follows the `knowledge:progress` and `knowledge:model` events, warns when
-the chosen provider is remote, and asks to confirm a change of engine, which
-reindexes everything.
+the chosen provider is remote, tests a provider's model (**Test**: the size
+found fills an empty size field, a refusal shows its translated code), and
+asks to confirm a change of engine, which reindexes everything.
 
 ## Incognito mode
 

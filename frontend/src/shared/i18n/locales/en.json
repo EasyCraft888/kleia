@@ -205,7 +205,9 @@
       "embedder_unauthorized": "The embedding provider refused the API key.",
       "embedder_rate_limited": "The embedding provider's rate limit is reached. Try again later.",
       "invalid_source": "“{{path}}” is not a full path to a file or folder.",
-      "invalid_embedder": "Give the model of the provider and the size of its vectors."
+      "invalid_embedder": "Give the model of the provider and the size of its vectors.",
+      "embedder_dimensions_mismatch": "This model gives vectors of {{actual}} values, not {{expected}}.",
+      "embedder_no_vector": "This model answered without a vector: it is not an embedding model."
     },
     "skills": {
       "not_found": "The skill “{{name}}” no longer exists.",
@@ -982,6 +984,8 @@
         "dimensions": "Vector size",
         "remote": "The content of your indexed files is sent to {{provider}}.",
         "save": "Change the engine",
+        "test": "Test",
+        "tested": "This model gives vectors of {{dimensions}} values.",
         "confirmTitle": "Index everything again?",
         "confirmDescription": "Vectors of two engines cannot be compared: every indexed file is embedded again with the new engine. Searches find less until it is done.",
         "confirm": "Change and reindex",

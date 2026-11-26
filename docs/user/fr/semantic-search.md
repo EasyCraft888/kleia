@@ -49,7 +49,14 @@ OpenRouter, LM Studio ou Ollama que vous avez configuré dans **Fournisseurs et
 modèles**, avec le nom de son modèle d'embeddings et la taille de ses
 vecteurs. Avec un fournisseur distant (OpenAI, OpenRouter), le contenu de
 chaque fichier indexé lui est envoyé : la section vous prévient avant que vous
-confirmiez.
+confirmiez, et Kleia garde la date de votre accord avec le choix.
+
+Cliquez sur **Tester** pour vérifier un modèle avant de le choisir : Kleia lui
+envoie un court texte et affiche la taille de ses vecteurs (« Ce modèle donne
+des vecteurs de 1536 valeurs. »). Si vous avez laissé la taille vide, elle est
+remplie pour vous ; si la taille indiquée diffère, ou si le modèle répond sans
+vecteur (ce n'est pas un modèle d'embeddings), la section vous le dit. Tester
+n'enregistre rien.
 
 Changer de moteur réindexe tout, car les résultats de deux moteurs ne se
 comparent pas. Kleia vous demande d'abord de confirmer ; les recherches

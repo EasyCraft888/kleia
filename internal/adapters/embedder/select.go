@@ -7,22 +7,10 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Choice is the embedder the user chose. The zero Choice is the local
-// embedder: it needs no configuration.
-type Choice struct {
-	// Provider is the id of a provider of the settings; empty is local.
-	Provider string
-	// Model and Dimensions name the provider's embedding model.
-	Model      string
-	Dimensions int
-}
-
-// Local tells whether the choice is the local embedder.
-func (c Choice) Local() bool { return c.Provider == "" }
-
-// Select returns the embedder of a choice: local, or the provider of the
-// settings it names (settings.unknown_provider when there is none).
-func Select(c Choice, providers []ports.ProviderConfig, local *Local, secrets ports.Secrets, client *Client) (ports.Embedder, error) {
+// Select returns the embedder of the user's choice: the provider of the
+// settings it names (settings.unknown_provider when there is none), or the
+// local embedder for an empty choice, until E38-17 removes it (ADR 0057).
+func Select(c ports.KnowledgeEmbedder, providers []ports.ProviderConfig, local *Local, secrets ports.Secrets, client *Client) (ports.Embedder, error) {
 	if c.Local() {
 		return local, nil
 	}

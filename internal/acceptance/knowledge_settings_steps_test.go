@@ -26,11 +26,13 @@ type knowledgeSettingsWorld struct {
 	service *wails.KnowledgeService
 	passes  int
 	err     error
+	e38     *embedderChoiceWorld
 }
 
 var ksv *knowledgeSettingsWorld
 
 func initKnowledgeSettings(sc *godog.ScenarioContext) {
+	initEmbedderChoice(sc)
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		ksv = nil
 		return ctx, nil
@@ -76,13 +78,15 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		if err := w.store.Save(s); err != nil {
 			return err
 		}
-		w.service = wails.NewKnowledgeService(wails.KnowledgeDeps{
+		deps := wails.KnowledgeDeps{
 			Store:    w.store,
 			Applied:  func(ports.Settings) { w.passes++ },
 			Indexed:  func(context.Context) ([]ports.KnowledgeSource, error) { return nil, nil },
 			Progress: func() knowledge.Progress { return knowledge.Progress{State: knowledge.Idle} },
 			Model:    func() wails.KnowledgeModelView { return wails.KnowledgeModelView{} },
-		})
+		}
+		w.e38 = newEmbedderChoiceWorld(&deps)
+		w.service = wails.NewKnowledgeService(deps)
 		return nil
 	})
 	step(sc, `^the user adds the folder "([^"]+)" and the file "([^"]+)" to the sources$`, func(folder, file string) error {
@@ -99,7 +103,7 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		}
 		return w.service.RemoveSource(path(w, name))
 	})
-	step(sc, `^the user chooses the model "([^"]+)" of "([^"]+)", with (\d+) dimensions$`, func(model, provider string, dims int) error {
+	step(sc, `^the user (?:chooses|chose) the model "([^"]+)" of "([^"]+)", with (\d+) dimensions$`, func(model, provider string, dims int) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -194,7 +198,9 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		if want := (ports.KnowledgeEmbedder{Provider: provider, Model: model, Dimensions: dims}); s.Knowledge.Embedder != want {
+		// Field by field: the consent the choice of a remote provider stores
+		// (E38-10) is the embedder choice steps'.
+		if e := s.Knowledge.Embedder; e.Provider != provider || e.Model != model || e.Dimensions != dims {
 			return fmt.Errorf("embedder %+v", s.Knowledge.Embedder)
 		}
 		return nil

@@ -1,6 +1,7 @@
 import { Events } from '@wailsio/runtime'
 import { State, type Progress } from '@/bindings/github.com/easycraft/kleia/internal/modules/knowledge/models'
 import type {
+  KnowledgeEmbedderTestView,
   KnowledgeEmbedderView,
   KnowledgeModelView,
   KnowledgeProviderView,
@@ -11,6 +12,7 @@ import * as KnowledgeService from '@/bindings/github.com/easycraft/kleia/interna
 
 export { State as IndexerState }
 export type {
+  KnowledgeEmbedderTestView,
   KnowledgeEmbedderView,
   KnowledgeModelView,
   KnowledgeProviderView,
@@ -26,7 +28,8 @@ export interface ModelDownload {
 }
 
 // A refusal rejects with an error code (knowledge.invalid_source,
-// knowledge.invalid_embedder, settings.unknown_provider…).
+// knowledge.invalid_embedder, knowledge.embedder_dimensions_mismatch,
+// settings.unknown_provider…).
 
 /** The semantic search section: sources, embedder, progress, model. */
 export async function getKnowledge(): Promise<KnowledgeView> {
@@ -49,6 +52,11 @@ export async function removeSource(path: string): Promise<void> {
 /** Chooses the embedder; an empty provider is the local one. */
 export async function setEmbedder(embedder: KnowledgeEmbedderView): Promise<void> {
   return KnowledgeService.SetEmbedder(embedder)
+}
+
+/** Sends one probe text to the provider's model: the size of its vectors. Saves nothing. */
+export async function testEmbedder(embedder: KnowledgeEmbedderView): Promise<KnowledgeEmbedderTestView> {
+  return KnowledgeService.TestEmbedder(embedder)
 }
 
 /** Calls `listener` with every progress of the indexer. */

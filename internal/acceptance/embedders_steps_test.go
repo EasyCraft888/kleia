@@ -38,7 +38,7 @@ type embeddersWorld struct {
 	runtime   func() (string, error)
 	providers []ports.ProviderConfig
 	keychain  map[ports.SecretRef]string
-	choice    embedder.Choice
+	choice    ports.KnowledgeEmbedder
 	provider  *providerServer
 	local     *embedder.Local
 	used      ports.Embedder
@@ -140,7 +140,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		w.choice = embedder.Choice{}
+		w.choice = ports.KnowledgeEmbedder{}
 		return nil
 	})
 	step(sc, `^the local model expects "([^"]*)" before a query and "([^"]*)" before a document$`, func(q, d string) error {
@@ -175,7 +175,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		w.choice = embedder.Choice{Provider: provider, Model: model, Dimensions: dims}
+		w.choice = ports.KnowledgeEmbedder{CapabilityChoice: ports.CapabilityChoice{Provider: provider, Model: model}, Dimensions: dims}
 		return nil
 	})
 	step(sc, `^the provider answers (\d+)$`, func(status int) error {

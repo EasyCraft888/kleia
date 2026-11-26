@@ -84,3 +84,29 @@ Feature: Semantic search in the settings
     And I click "Change the engine"
     And I click "Change and reindex"
     Then the embedder "" / "" / 0 is saved
+
+  # E38-10: "Test" sends one probe text to the provider of the form and
+  # shows the size of its vectors, or the translated refusal; it saves
+  # nothing.
+
+  @E38-10
+  Scenario: testing a provider's model shows its size and fills the empty size field
+    Given the provider answers the test with vectors of 1536 values
+    When I open the section "Semantic search"
+    And I choose "With a provider"
+    And I choose the provider "openai" and the model "text-embedding-3-small", leaving the size empty
+    And I click "Test"
+    Then the section shows "This model gives vectors of 1536 values."
+    And the size field shows 1536
+    And the embedder "openai" / "text-embedding-3-small" / 0 was tested
+    And the embedder is not saved yet
+
+  @E38-10
+  Scenario: a model whose size differs from the size given shows the translated refusal
+    Given the provider refuses the test with the code "knowledge.embedder_dimensions_mismatch", expecting 1536 and getting 1024
+    When I open the section "Semantic search"
+    And I choose "With a provider"
+    And I choose the provider "openai", the model "text-embedding-3-small" and the size 1536
+    And I click "Test"
+    Then the section shows "This model gives vectors of 1024 values, not 1536."
+    And the size field shows 1536

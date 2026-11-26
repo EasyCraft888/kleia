@@ -435,7 +435,11 @@ source.
 knowledge:
   sources: [/Users/me/Notes, /Users/me/plan.md]  # absolute paths, files or folders
   # No embedder: the local engine, on this computer (the default).
-  embedder: {provider: openai, model: text-embedding-3-small, dimensions: 1536}
+  embedder:
+    provider: openai
+    model: text-embedding-3-small
+    dimensions: 1536
+    consented_at: 2026-11-26T09:00:00Z  # written by Kleia: when you accepted to send your files to a remote provider
   idle_seconds: 60  # the local engine stops after this delay without request
 ```
 

@@ -466,7 +466,11 @@ n'ajoutez pas de source.
 knowledge:
   sources: [/Users/me/Notes, /Users/me/plan.md]  # chemins absolus, fichiers ou dossiers
   # Sans embedder : le moteur local, sur cet ordinateur (par défaut).
-  embedder: {provider: openai, model: text-embedding-3-small, dimensions: 1536}
+  embedder:
+    provider: openai
+    model: text-embedding-3-small
+    dimensions: 1536
+    consented_at: 2026-11-26T09:00:00Z  # écrit par Kleia : quand vous avez accepté d'envoyer vos fichiers à un fournisseur distant
   idle_seconds: 60  # le moteur local s'arrête après ce délai sans requête
 ```
 

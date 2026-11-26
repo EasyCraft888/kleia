@@ -42,7 +42,14 @@ You can choose **With a provider** instead: an OpenAI, OpenRouter, LM Studio
 or Ollama provider you configured in **Model providers**, with the name of
 its embedding model and the size of its vectors. With a remote provider
 (OpenAI, OpenRouter), the content of every indexed file is sent to it: the
-section warns you before you confirm.
+section warns you before you confirm, and Kleia keeps the date of your
+consent with the choice.
+
+Click **Test** to check a model before you choose it: Kleia sends it one
+short text and shows the size of its vectors (“This model gives vectors of
+1536 values.”). If you left the size empty, it is filled in for you; if the
+size you gave differs, or the model answers without a vector (it is not an
+embedding model), the section says so. Testing saves nothing.
 
 Changing the engine indexes everything again, because the results of two
 engines cannot be compared. Kleia asks you to confirm first; searches find

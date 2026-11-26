@@ -2,10 +2,13 @@ package wails
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -37,6 +40,11 @@ type KnowledgeDeps struct {
 	// Pick opens the native picker of files and folders; nil when there is
 	// no window (tests).
 	Pick func() ([]string, error)
+	// Probe sends one text to a provider's model and returns the size of
+	// its vectors (embedder.Probe): the "Test" of the section.
+	Probe func(ctx context.Context, provider ports.ProviderConfig, model string) (int, error)
+	// Now dates the consent to a remote embedder; nil is time.Now.
+	Now func() time.Time
 }
 
 // KnowledgeService is the "Semantic search" section of the settings: the
@@ -50,6 +58,9 @@ type KnowledgeService struct {
 func NewKnowledgeService(d KnowledgeDeps) *KnowledgeService {
 	if d.Applied == nil {
 		d.Applied = func(ports.Settings) {}
+	}
+	if d.Now == nil {
+		d.Now = time.Now
 	}
 	return &KnowledgeService{deps: d}
 }
@@ -70,6 +81,12 @@ type KnowledgeEmbedderView struct {
 	Provider   string `json:"provider"`
 	Model      string `json:"model"`
 	Dimensions int    `json:"dimensions"`
+}
+
+// KnowledgeEmbedderTestView is what the test of an embedder found: the size
+// of the model's vectors.
+type KnowledgeEmbedderTestView struct {
+	Dimensions int `json:"dimensions"`
 }
 
 // KnowledgeProviderView is a provider that can embed: an OpenAI-compatible
@@ -186,13 +203,17 @@ func (s *KnowledgeService) RemoveSource(path string) error {
 // SetEmbedder chooses the embedder: no provider is the local one; a
 // provider needs an OpenAI-compatible provider of the settings, a model and
 // its dimensions. The interface announces the full reindex before calling.
+// Choosing a remote provider stores the user's consent, dated; it is kept
+// while the same provider and model are saved again. A change of provider
+// writes one line to the application log. Nothing is sent to the provider.
 func (s *KnowledgeService) SetEmbedder(e KnowledgeEmbedderView) error {
 	settings := s.deps.Store.Current()
+	previous := settings.Knowledge.Embedder
 	choice := ports.KnowledgeEmbedder{}
 	if e.Provider != "" {
-		i := slices.IndexFunc(settings.Providers, func(p ports.ProviderConfig) bool { return p.ID == e.Provider })
-		if i < 0 || settings.Providers[i].Kind != "openai" {
-			return fail(errcode.New(errcode.SettingsUnknownProvider, "id", e.Provider))
+		provider, err := embeddingProvider(settings, e.Provider)
+		if err != nil {
+			return err
 		}
 		var fields []errcode.FieldError
 		if strings.TrimSpace(e.Model) == "" {
@@ -204,10 +225,72 @@ func (s *KnowledgeService) SetEmbedder(e KnowledgeEmbedderView) error {
 		if len(fields) > 0 {
 			return fail(errcode.New(errcode.KnowledgeInvalidEmbedder).WithFields(fields))
 		}
-		choice = ports.KnowledgeEmbedder{Provider: e.Provider, Model: strings.TrimSpace(e.Model), Dimensions: e.Dimensions}
+		choice = ports.KnowledgeEmbedder{
+			CapabilityChoice: ports.CapabilityChoice{Provider: e.Provider, Model: strings.TrimSpace(e.Model)},
+			Dimensions:       e.Dimensions,
+		}
+		if !cost.IsLocal(provider) {
+			choice.ConsentedAt = previous.ConsentedAt
+			if previous.CapabilityChoice != choice.CapabilityChoice || choice.ConsentedAt.IsZero() {
+				choice.ConsentedAt = s.deps.Now().UTC().Truncate(time.Second)
+			}
+		}
 	}
 	settings.Knowledge.Embedder = choice
-	return s.save(settings)
+	if err := s.save(settings); err != nil {
+		return err
+	}
+	if previous.Provider != choice.Provider {
+		slog.Info("provider choice changed", "capability", string(ports.CapabilityEmbedding),
+			"from", choiceID(previous.CapabilityChoice), "to", choiceID(choice.CapabilityChoice))
+	}
+	return nil
+}
+
+// TestEmbedder sends one probe text to the model of the form and returns
+// the size of its vectors; it saves nothing. A size given that differs is
+// knowledge.embedder_dimensions_mismatch {expected, actual}.
+func (s *KnowledgeService) TestEmbedder(ctx context.Context, e KnowledgeEmbedderView) (KnowledgeEmbedderTestView, error) {
+	provider, err := embeddingProvider(s.deps.Store.Current(), e.Provider)
+	if err != nil {
+		return KnowledgeEmbedderTestView{}, err
+	}
+	model := strings.TrimSpace(e.Model)
+	if model == "" {
+		return KnowledgeEmbedderTestView{}, fail(errcode.New(errcode.KnowledgeInvalidEmbedder).WithFields(
+			[]errcode.FieldError{{InstancePath: "/model", Keyword: "required"}}))
+	}
+	if s.deps.Probe == nil {
+		return KnowledgeEmbedderTestView{}, fail(errcode.New(errcode.KnowledgeEmbedderUnavailable))
+	}
+	dims, err := s.deps.Probe(ctx, provider, model)
+	if err != nil {
+		return KnowledgeEmbedderTestView{}, fail(err)
+	}
+	if e.Dimensions > 0 && dims != e.Dimensions {
+		return KnowledgeEmbedderTestView{}, fail(errcode.New(errcode.KnowledgeEmbedderDimensionsMismatch,
+			"expected", strconv.Itoa(e.Dimensions), "actual", strconv.Itoa(dims)))
+	}
+	return KnowledgeEmbedderTestView{Dimensions: dims}, nil
+}
+
+// embeddingProvider is the OpenAI-compatible provider of the settings named
+// id (settings.unknown_provider otherwise).
+func embeddingProvider(settings ports.Settings, id string) (ports.ProviderConfig, error) {
+	i := slices.IndexFunc(settings.Providers, func(p ports.ProviderConfig) bool { return p.ID == id })
+	if id == "" || i < 0 || settings.Providers[i].Kind != "openai" {
+		return ports.ProviderConfig{}, fail(errcode.New(errcode.SettingsUnknownProvider, "id", id))
+	}
+	return settings.Providers[i], nil
+}
+
+// choiceID names a choice in the application log: its provider, "local"
+// for the embedded local embedder.
+func choiceID(c ports.CapabilityChoice) string {
+	if !c.Chosen() {
+		return "local"
+	}
+	return c.Provider
 }
 
 func (s *KnowledgeService) save(settings ports.Settings) error {

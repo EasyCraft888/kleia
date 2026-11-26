@@ -30,6 +30,7 @@ type knowledgeEngine struct {
 	indexer *knowledge.Indexer
 	current func() (ports.Embedder, error)
 	models  *embedmodel.Downloader
+	secrets ports.Secrets // the providers' keys, for the test of an embedder
 
 	mu   sync.Mutex
 	last knowledgeInputs         // what the last pass was started from
@@ -48,7 +49,9 @@ type knowledgeInputs struct {
 }
 
 func (in knowledgeInputs) equal(o knowledgeInputs) bool {
-	return slices.Equal(in.sources, o.sources) && in.embedder == o.embedder && in.key == o.key &&
+	// The consent date is not an input: the same choice embeds the same.
+	return slices.Equal(in.sources, o.sources) && in.embedder.CapabilityChoice == o.embedder.CapabilityChoice &&
+		in.embedder.Dimensions == o.embedder.Dimensions && in.key == o.key &&
 		reflect.DeepEqual(in.provider, o.provider)
 }
 
@@ -142,9 +145,7 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 	// current is the embedder of the settings, for the indexer and the tool.
 	current := func() (ports.Embedder, error) {
 		s := settings()
-		e := s.Knowledge.Embedder
-		return embedder.Select(embedder.Choice{Provider: e.Provider, Model: e.Model, Dimensions: e.Dimensions},
-			s.Providers, local, secrets, nil)
+		return embedder.Select(s.Knowledge.Embedder, s.Providers, local, secrets, nil)
 	}
 	models := embedmodel.New(dirs.Models, nil)
 	local = embedder.NewLocal(embedder.LocalOptions{
@@ -165,7 +166,7 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		Changed:   func(p knowledge.Progress) { emit(wails.KnowledgeProgressEvent, p) },
 	})
 	engine := &knowledgeEngine{
-		index: index, local: local, indexer: indexer, current: current, models: models,
+		index: index, local: local, indexer: indexer, current: current, models: models, secrets: secrets,
 	}
 	engine.remember(settings())
 	return engine, nil
@@ -186,6 +187,10 @@ func (k *knowledgeEngine) service(store wails.SettingsStore, pick func() ([]stri
 			}
 		},
 		Pick: pick,
+		Probe: func(ctx context.Context, p ports.ProviderConfig, model string) (int, error) {
+			return embedder.Probe(ctx, embedder.ProbeOptions{Provider: p, Model: model, Secrets: k.secrets})
+		},
+		Now: time.Now,
 	})
 }
 

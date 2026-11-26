@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Config is the configuration port: loading and watching, to
@@ -230,6 +231,13 @@ type CapabilityChoice struct {
 // Chosen tells whether a provider is chosen. A model alone is no choice.
 func (c CapabilityChoice) Chosen() bool { return c.Provider != "" }
 
+// Capability names a capability with a provider choice (ADR 0057), as the
+// application log and the error codes name it.
+type Capability string
+
+// CapabilityEmbedding is the embedding of the semantic search.
+const CapabilityEmbedding Capability = "embedding"
+
 // KnowledgeSettings is the semantic search of the user (E16). Nothing is
 // indexed but the sources the user chose.
 type KnowledgeSettings struct {
@@ -242,16 +250,23 @@ type KnowledgeSettings struct {
 	IdleSeconds int
 }
 
-// KnowledgeEmbedder is the embedder of the semantic search: an embedding
-// model of a provider of the settings, or, with no provider, the local one.
+// KnowledgeEmbedder is the embedder of the semantic search, the choice of
+// the embedding capability (ADR 0057): an embedding model of a provider of
+// the settings and the size of its vectors, or, with no provider, the local
+// one.
 type KnowledgeEmbedder struct {
-	Provider   string
-	Model      string
+	CapabilityChoice
 	Dimensions int
+	// ConsentedAt is when the user consented to send the indexed content to
+	// the chosen provider, a remote one; zero for a local provider. It is
+	// kept while the same provider and model stay chosen.
+	ConsentedAt time.Time
 }
 
-// Local tells whether the local embedder is chosen.
-func (e KnowledgeEmbedder) Local() bool { return e.Provider == "" }
+// Local tells whether the embedded local embedder is chosen. Transitional
+// (ADR 0057): until E38-17 removes the embedded runtime, an empty choice
+// still means the local embedder, not "embedding.not_configured".
+func (e KnowledgeEmbedder) Local() bool { return !e.Chosen() }
 
 // IncognitoSettings are the three independent switches of the incognito
 // mode (ADR 0036). Each one means "incognito disables this": with the mode

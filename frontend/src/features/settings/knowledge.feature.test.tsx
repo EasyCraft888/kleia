@@ -17,6 +17,7 @@ const backend = vi.hoisted(() => {
     providers: [] as { id: string; remote: boolean }[],
     embedder: { provider: '', model: '', dimensions: 0 },
     picked: [] as string[],
+    test: { dimensions: 0 } as { dimensions: number } | { code: string; params: Record<string, string> },
     calls: [] as [string, unknown[]][],
     listeners: new Map<string, (event: { data: unknown }) => void>(),
   }
@@ -41,6 +42,13 @@ const backend = vi.hoisted(() => {
       AddSources: record('add'),
       RemoveSource: record('remove'),
       SetEmbedder: record('setEmbedder'),
+      TestEmbedder: (...args: unknown[]) => {
+        state.calls.push(['testEmbedder', args])
+        const answer = state.test
+        return 'code' in answer
+          ? Promise.reject(new Error(answer.code, { cause: answer }))
+          : Promise.resolve({ dimensions: answer.dimensions })
+      },
     },
     settings: {
       Get: () =>
@@ -111,6 +119,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
     backend.state.calls = []
     backend.state.picked = []
     backend.state.embedder = { provider: '', model: '', dimensions: 0 }
+    backend.state.test = { dimensions: 0 }
   })
 
   Background(({ Given, And }) => {
@@ -231,7 +240,9 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
     await userEvent.type(modelBox, model)
     const sizeBox = screen.getByRole('spinbutton', { name: 'Vector size' })
     await userEvent.clear(sizeBox)
-    await userEvent.type(sizeBox, size)
+    if (size !== '') {
+      await userEvent.type(sizeBox, size)
+    }
   }
 
   Scenario(
@@ -302,4 +313,71 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
       })
     })
   })
+
+  const sizeField = () => screen.getByRole('spinbutton', { name: 'Vector size' })
+
+  Scenario(
+    "testing a provider's model shows its size and fills the empty size field",
+    ({ Given, When, And, Then }) => {
+      Given('the provider answers the test with vectors of 1536 values', () => {
+        backend.state.test = { dimensions: 1536 }
+      })
+      When('I open the section "Semantic search"', openSection)
+      And('I choose "With a provider"', async () => {
+        await userEvent.click(screen.getByRole('radio', { name: 'With a provider' }))
+      })
+      And(
+        'I choose the provider "openai" and the model "text-embedding-3-small", leaving the size empty',
+        async () => {
+          await chooseProvider('openai', 'text-embedding-3-small', '')
+        },
+      )
+      And('I click "Test"', async () => {
+        await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+      })
+      Then('the section shows "This model gives vectors of 1536 values."', async () => {
+        expect(await screen.findByText('This model gives vectors of 1536 values.')).toBeVisible()
+      })
+      And('the size field shows 1536', () => {
+        expect(sizeField()).toHaveValue(1536)
+      })
+      And('the embedder "openai" / "text-embedding-3-small" / 0 was tested', () => {
+        expect(calls('testEmbedder')).toEqual([[{ provider: 'openai', model: 'text-embedding-3-small', dimensions: 0 }]])
+      })
+      And('the embedder is not saved yet', () => {
+        expect(calls('setEmbedder')).toEqual([])
+      })
+    },
+  )
+
+  Scenario(
+    'a model whose size differs from the size given shows the translated refusal',
+    ({ Given, When, And, Then }) => {
+      Given(
+        'the provider refuses the test with the code "knowledge.embedder_dimensions_mismatch", expecting 1536 and getting 1024',
+        () => {
+          backend.state.test = {
+            code: 'knowledge.embedder_dimensions_mismatch',
+            params: { expected: '1536', actual: '1024' },
+          }
+        },
+      )
+      When('I open the section "Semantic search"', openSection)
+      And('I choose "With a provider"', async () => {
+        await userEvent.click(screen.getByRole('radio', { name: 'With a provider' }))
+      })
+      And('I choose the provider "openai", the model "text-embedding-3-small" and the size 1536', async () => {
+        await chooseProvider('openai', 'text-embedding-3-small', '1536')
+      })
+      And('I click "Test"', async () => {
+        await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+      })
+      Then('the section shows "This model gives vectors of 1024 values, not 1536."', async () => {
+        expect(await screen.findByText('This model gives vectors of 1024 values, not 1536.')).toBeVisible()
+      })
+      And('the size field shows 1536', () => {
+        expect(sizeField()).toHaveValue(1536)
+      })
+    },
+  )
 })

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -21,6 +22,9 @@ type knowledgeEmbedderFile struct {
 	Provider   string `yaml:"provider"`
 	Model      string `yaml:"model"`
 	Dimensions int    `yaml:"dimensions"`
+	// ConsentedAt is the date of the consent to a remote provider, RFC 3339;
+	// absent from the files written before E38-10.
+	ConsentedAt string `yaml:"consented_at,omitempty"`
 }
 
 // knowledge validates the section; providers are the ids of the settings.
@@ -44,7 +48,16 @@ func (k *knowledgeFile) knowledge(providers map[string]bool, problems []string) 
 		case e.Model == "" || e.Dimensions <= 0:
 			add("knowledge.embedder: a model and its dimensions are required")
 		}
-		out.Embedder = ports.KnowledgeEmbedder{Provider: e.Provider, Model: e.Model, Dimensions: e.Dimensions}
+		out.Embedder = ports.KnowledgeEmbedder{
+			CapabilityChoice: ports.CapabilityChoice{Provider: e.Provider, Model: e.Model}, Dimensions: e.Dimensions,
+		}
+		if e.ConsentedAt != "" {
+			at, err := time.Parse(time.RFC3339, e.ConsentedAt)
+			if err != nil {
+				add("knowledge.embedder.consented_at: an RFC 3339 date is required")
+			}
+			out.Embedder.ConsentedAt = at
+		}
 	}
 	if k.IdleSeconds < 0 {
 		add("knowledge.idle_seconds: must be positive")
@@ -60,6 +73,9 @@ func knowledgeToFile(k ports.KnowledgeSettings) *knowledgeFile {
 	f := &knowledgeFile{Sources: k.Sources, IdleSeconds: k.IdleSeconds}
 	if !k.Embedder.Local() {
 		f.Embedder = &knowledgeEmbedderFile{Provider: k.Embedder.Provider, Model: k.Embedder.Model, Dimensions: k.Embedder.Dimensions}
+		if !k.Embedder.ConsentedAt.IsZero() {
+			f.Embedder.ConsentedAt = k.Embedder.ConsentedAt.UTC().Format(time.RFC3339)
+		}
 	}
 	return f
 }

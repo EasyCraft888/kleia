@@ -1,11 +1,18 @@
 package wails_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
@@ -99,7 +106,8 @@ func TestKnowledgeEmbedderChoice(t *testing.T) {
 	if err := svc.SetEmbedder(wails.KnowledgeEmbedderView{Provider: "openai", Model: " text-embedding-3-small ", Dimensions: 1536}); err != nil {
 		t.Fatal(err)
 	}
-	if e := store.Current().Knowledge.Embedder; e != (ports.KnowledgeEmbedder{Provider: "openai", Model: "text-embedding-3-small", Dimensions: 1536}) || *applied != 1 {
+	if e := store.Current().Knowledge.Embedder; e.CapabilityChoice != (ports.CapabilityChoice{Provider: "openai", Model: "text-embedding-3-small"}) ||
+		e.Dimensions != 1536 || e.ConsentedAt.IsZero() || *applied != 1 {
 		t.Fatalf("embedder %+v", e)
 	}
 	if err := svc.SetEmbedder(wails.KnowledgeEmbedderView{Provider: "openai", Model: "ignored"}); err == nil {
@@ -115,6 +123,120 @@ func TestKnowledgeEmbedderChoice(t *testing.T) {
 	}
 	if err := svc.SetEmbedder(wails.KnowledgeEmbedderView{Model: "anything"}); err != nil || !store.Current().Knowledge.Embedder.Local() {
 		t.Fatalf("back to local: %v %+v", err, store.Current().Knowledge.Embedder)
+	}
+}
+
+// The consent is dated for a remote provider only, kept while the same
+// model of the same provider is saved again, and dated again for another.
+func TestKnowledgeEmbedderConsent(t *testing.T) {
+	_, store, _ := newKnowledgeService(t, nil, nil)
+	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	svc := wails.NewKnowledgeService(wails.KnowledgeDeps{Store: store, Now: func() time.Time { return now }})
+	first := store.Current().Knowledge.Embedder.ConsentedAt
+	if !first.IsZero() {
+		t.Fatalf("consent before any choice: %v", first)
+	}
+	if err := svc.SetEmbedder(wails.KnowledgeEmbedderView{Provider: "lmstudio", Model: "nomic", Dimensions: 768}); err != nil {
+		t.Fatal(err)
+	}
+	if at := store.Current().Knowledge.Embedder.ConsentedAt; !at.IsZero() {
+		t.Errorf("a local provider needs no consent: %v", at)
+	}
+	save := func(model string) time.Time {
+		t.Helper()
+		if err := svc.SetEmbedder(wails.KnowledgeEmbedderView{Provider: "openai", Model: model, Dimensions: 1536}); err != nil {
+			t.Fatal(err)
+		}
+		return store.Current().Knowledge.Embedder.ConsentedAt
+	}
+	small := save("text-embedding-3-small")
+	now = now.Add(time.Hour)
+	if !small.Equal(time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)) || !save("text-embedding-3-small").Equal(small) {
+		t.Fatalf("consent %v not kept", small)
+	}
+	if large := save("text-embedding-3-large"); !large.Equal(now) {
+		t.Errorf("another model kept the consent %v, want %v", large, now)
+	}
+}
+
+// A change of provider writes one line to the application log; another
+// model of the same provider, or the same choice again, writes none.
+func TestKnowledgeEmbedderSwitchIsLogged(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	svc, _, _ := newKnowledgeService(t, nil, nil)
+	for _, e := range []wails.KnowledgeEmbedderView{
+		{Provider: "lmstudio", Model: "nomic", Dimensions: 768},
+		{Provider: "lmstudio", Model: "nomic-v2", Dimensions: 768},
+		{Provider: "openai", Model: "text-embedding-3-small", Dimensions: 1536},
+		{Provider: "openai", Model: "text-embedding-3-small", Dimensions: 1536},
+		{},
+	} {
+		if err := svc.SetEmbedder(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []string
+	for line := range strings.SplitSeq(strings.TrimSpace(buf.String()), "\n") {
+		var r map[string]any
+		if json.Unmarshal([]byte(line), &r) == nil && r["msg"] == "provider choice changed" {
+			got = append(got, fmt.Sprintf("%v:%v>%v", r["capability"], r["from"], r["to"]))
+		}
+	}
+	want := []string{"embedding:local>lmstudio", "embedding:lmstudio>openai", "embedding:openai>local"}
+	if !slices.Equal(got, want) {
+		t.Errorf("logged %v, want %v", got, want)
+	}
+}
+
+func newProbedService(t *testing.T, dims int, err error) (*wails.KnowledgeService, *[]string) {
+	t.Helper()
+	_, store, _ := newKnowledgeService(t, nil, nil)
+	var probed []string
+	return wails.NewKnowledgeService(wails.KnowledgeDeps{
+		Store: store,
+		Probe: func(_ context.Context, p ports.ProviderConfig, model string) (int, error) {
+			probed = append(probed, p.ID+"/"+model)
+			return dims, err
+		},
+	}), &probed
+}
+
+func TestKnowledgeTestEmbedder(t *testing.T) {
+	svc, probed := newProbedService(t, 1536, nil)
+	ctx := context.Background()
+	v, err := svc.TestEmbedder(ctx, wails.KnowledgeEmbedderView{Provider: "openai", Model: " text-embedding-3-small "})
+	if err != nil || v.Dimensions != 1536 || len(*probed) != 1 || (*probed)[0] != "openai/text-embedding-3-small" {
+		t.Fatalf("test %+v %v %v", v, err, *probed)
+	}
+	if v, err := svc.TestEmbedder(ctx, wails.KnowledgeEmbedderView{Provider: "openai", Model: "m", Dimensions: 1536}); err != nil || v.Dimensions != 1536 {
+		t.Errorf("the same size: %+v %v", v, err)
+	}
+	for _, id := range []string{"", "anthropic", "gone"} {
+		_, err := svc.TestEmbedder(ctx, wails.KnowledgeEmbedderView{Provider: id, Model: "m"})
+		if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsUnknownProvider {
+			t.Errorf("%q: %v", id, err)
+		}
+	}
+	_, err = svc.TestEmbedder(ctx, wails.KnowledgeEmbedderView{Provider: "openai", Model: " "})
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.KnowledgeInvalidEmbedder || len(c.Fields) != 1 || c.Fields[0].InstancePath != "/model" {
+		t.Errorf("no model: %v", err)
+	}
+	if len(*probed) != 2 {
+		t.Errorf("a refused test probed: %v", *probed)
+	}
+
+	failing, _ := newProbedService(t, 0, errcode.New(errcode.KnowledgeEmbedderNoVector))
+	_, err = failing.TestEmbedder(ctx, wails.KnowledgeEmbedderView{Provider: "openai", Model: "m"})
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.KnowledgeEmbedderNoVector {
+		t.Errorf("no vector: %v", err)
+	}
+	noProbe, _, _ := newKnowledgeService(t, nil, nil)
+	_, err = noProbe.TestEmbedder(ctx, wails.KnowledgeEmbedderView{Provider: "openai", Model: "m"})
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.KnowledgeEmbedderUnavailable {
+		t.Errorf("no probe: %v", err)
 	}
 }
 

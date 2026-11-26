@@ -1,5 +1,5 @@
 import { File, Folder, FolderX, Plus, Trash2, TriangleAlert } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
@@ -19,6 +19,7 @@ import {
   IndexerState,
   removeSource,
   setEmbedder,
+  testEmbedder,
   type KnowledgeEmbedderView,
   type KnowledgeView,
   type ModelDownload,
@@ -131,11 +132,62 @@ function Status({ view, download }: { view: KnowledgeView; download: ModelDownlo
   )
 }
 
+/** What the last test of the form found: the size of the vectors, or the refusal. */
+type Tested = { dimensions: number } | { failure: unknown }
+
+/** The live region stays rendered, empty, so that a screen reader announces the result. */
+function TestResult({ tested }: { tested: Tested | undefined }) {
+  const { t } = useTranslation()
+  return (
+    <p
+      aria-live="polite"
+      className={tested !== undefined && 'failure' in tested ? 'text-primary' : 'text-muted-foreground'}
+    >
+      {tested === undefined ? null : 'failure' in tested ? (
+        <ErrorMessage error={tested.failure} />
+      ) : (
+        t('settings.knowledge.embedder.tested', { dimensions: tested.dimensions })
+      )}
+    </p>
+  )
+}
+
 function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<unknown>) => Promise<boolean> }) {
   const { t } = useTranslation()
   const providers = view.providers ?? []
-  const [draft, setDraft] = useState<KnowledgeEmbedderView>(view.embedder)
+  const [draft, setDraftState] = useState<KnowledgeEmbedderView>(view.embedder)
   const [confirming, setConfirming] = useState(false)
+  const [tested, setTested] = useState<Tested | undefined>(undefined)
+  const [testing, setTesting] = useState(false)
+  // A test answers for the form it was run on: every edit and every new
+  // test starts a new generation, and a reply of an older one is dropped.
+  const generation = useRef(0)
+  const setDraft = (next: KnowledgeEmbedderView) => {
+    generation.current++
+    setDraftState(next)
+    setTested(undefined)
+    setTesting(false)
+  }
+  const test = async () => {
+    const asked = draft
+    const mine = ++generation.current
+    setTesting(true)
+    let result: Tested
+    try {
+      const { dimensions } = await testEmbedder(asked)
+      result = { dimensions }
+    } catch (failure: unknown) {
+      result = { failure }
+    }
+    if (generation.current !== mine) {
+      return
+    }
+    setTesting(false)
+    setTested(result)
+    if ('dimensions' in result && asked.dimensions === 0) {
+      setDraftState({ ...asked, dimensions: result.dimensions })
+    }
+  }
   const local = draft.provider === ''
   const remote = providers.find((p) => p.id === draft.provider)?.remote === true
   const changed =
@@ -224,7 +276,23 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
           )}
         </div>
       )}
-      <div>
+      {!local && (
+        <div className="ml-6">
+          <TestResult tested={tested} />
+        </div>
+      )}
+      <div className="flex gap-2">
+        {!local && (
+          <Button
+            variant="secondary"
+            disabled={testing || draft.model.trim() === ''}
+            onClick={() => {
+              void test()
+            }}
+          >
+            {t('settings.knowledge.embedder.test')}
+          </Button>
+        )}
         <Button
           disabled={!changed}
           onClick={() => {

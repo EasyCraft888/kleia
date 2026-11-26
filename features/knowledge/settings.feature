@@ -35,3 +35,42 @@ Feature: Semantic search settings service
       | a relative source path              | knowledge.invalid_source   |
       | a provider model without dimensions | knowledge.invalid_embedder |
       | an unknown provider                 | settings.unknown_provider  |
+
+  # E38-10: the embedder choice is a provider choice per capability (ADR
+  # 0057). "Test" sends one probe text to the provider of the form and
+  # reports the size of the vectors; it saves nothing. Saving a remote
+  # provider stores the user's consent with the date of the injected clock,
+  # and a change of provider writes one line to the application log. The
+  # probe is the test's: it answers what each scenario tells it.
+
+  @E38-10
+  Scenario: testing an OpenAI embedder reports 1536 dimensions
+    Given the provider "openai" answers the probe with vectors of 1536 values
+    When the user tests the model "text-embedding-3-small" of "openai", with no size given
+    Then the test reports 1536 dimensions
+    And the provider "openai" was probed 1 time, for the model "text-embedding-3-small"
+    And the configuration file chooses the local embedder
+
+  @E38-10
+  Scenario: a model whose vectors do not have the size given is refused
+    Given the provider "openai" answers the probe with vectors of 1024 values
+    When the user tests the model "text-embedding-3-small" of "openai", with 1536 dimensions
+    Then the test is refused with the code "knowledge.embedder_dimensions_mismatch", expecting 1536 and getting 1024
+
+  @E38-10
+  Scenario: saving a remote embedder stores the consent, dated, and logs the switch
+    Given the application log is captured
+    And the clock reads "2026-11-26T09:00:00Z"
+    When the user chooses the model "text-embedding-3-small" of "openai", with 1536 dimensions
+    Then the configuration file records the consent to the embedder on "2026-11-26T09:00:00Z"
+    And the application log records 1 provider choice change of "embedding" from "local" to "openai"
+
+  @E38-10
+  Scenario: saving the same remote embedder again keeps the first consent and logs nothing new
+    Given the application log is captured
+    And the clock reads "2026-11-26T09:00:00Z"
+    And the user chose the model "text-embedding-3-small" of "openai", with 1536 dimensions
+    And the clock reads "2026-11-27T10:00:00Z"
+    When the user chooses the model "text-embedding-3-small" of "openai", with 1536 dimensions
+    Then the configuration file records the consent to the embedder on "2026-11-26T09:00:00Z"
+    And the application log records 1 provider choice change of "embedding" from "local" to "openai"

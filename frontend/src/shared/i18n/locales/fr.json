@@ -205,7 +205,9 @@
       "embedder_unauthorized": "Le fournisseur d'embeddings a refusé la clé d'API.",
       "embedder_rate_limited": "La limite de requêtes du fournisseur d'embeddings est atteinte. Réessayez plus tard.",
       "invalid_source": "« {{path}} » n'est pas le chemin complet d'un fichier ou d'un dossier.",
-      "invalid_embedder": "Indiquez le modèle du fournisseur et la taille de ses vecteurs."
+      "invalid_embedder": "Indiquez le modèle du fournisseur et la taille de ses vecteurs.",
+      "embedder_dimensions_mismatch": "Ce modèle donne des vecteurs de {{actual}} valeurs, pas {{expected}}.",
+      "embedder_no_vector": "Ce modèle a répondu sans vecteur : ce n'est pas un modèle d'embeddings."
     },
     "skills": {
       "not_found": "Le skill « {{name}} » n’existe plus.",
@@ -982,6 +984,8 @@
         "dimensions": "Taille des vecteurs",
         "remote": "Le contenu de vos fichiers indexés est envoyé à {{provider}}.",
         "save": "Changer de moteur",
+        "test": "Tester",
+        "tested": "Ce modèle donne des vecteurs de {{dimensions}} valeurs.",
         "confirmTitle": "Tout indexer à nouveau ?",
         "confirmDescription": "Les vecteurs de deux moteurs ne se comparent pas : chaque fichier indexé est de nouveau traité par le nouveau moteur. Les recherches trouvent moins de choses en attendant.",
         "confirm": "Changer et réindexer",

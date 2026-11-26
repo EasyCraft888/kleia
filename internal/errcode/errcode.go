@@ -131,6 +131,12 @@ const (
 	// KnowledgeInvalidEmbedder: a provider's embedder needs a model and its
 	// dimensions; the errors are per field.
 	KnowledgeInvalidEmbedder Code = "knowledge.invalid_embedder"
+	// KnowledgeEmbedderDimensionsMismatch: the tested model gives vectors of
+	// {actual} values, not the {expected} given.
+	KnowledgeEmbedderDimensionsMismatch Code = "knowledge.embedder_dimensions_mismatch"
+	// KnowledgeEmbedderNoVector: the tested model answered without a vector:
+	// it is not an embedding model.
+	KnowledgeEmbedderNoVector Code = "knowledge.embedder_no_vector"
 	// MemoryNotFound: the memory {id} does not exist.
 	MemoryNotFound Code = "memory.not_found"
 	// FilesNoFolder: no folder is allowed, so no file can be opened.
@@ -472,6 +478,7 @@ func Catalogue() []Code {
 		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing,
 		KnowledgeRuntimeMissing, KnowledgeModelDownloadFailed, KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
+		KnowledgeEmbedderDimensionsMismatch, KnowledgeEmbedderNoVector,
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
 		SkillsContextExceeded,
