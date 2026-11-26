@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -40,6 +41,9 @@ type indexerWorld struct {
 	mu        sync.Mutex
 	events    []knowledge.Progress
 	before    int // texts embedded before the last pass
+	// documents, once a scenario sets the document analysis, gives the
+	// indexer its router and its limits on documents (E25-2).
+	documents *indexedDocuments
 }
 
 // countingEmbedder is the fake embedder that can fail after a number of
@@ -76,8 +80,8 @@ func (w *indexerWorld) settings() ports.KnowledgeSettings {
 	return ports.KnowledgeSettings{Scopes: []ports.KnowledgeScope{scope.Default(w.sources)}, DefaultScope: scope.DefaultID}
 }
 
-func (w *indexerWorld) newIndexer() {
-	w.ix = knowledge.New(knowledge.Deps{
+func (w *indexerWorld) newIndexer() error {
+	deps := knowledge.Deps{
 		Index:     w.index,
 		Embedder:  func() (ports.Embedder, error) { return w.embedder, nil },
 		Sources:   func() []scope.FileSource { w.mu.Lock(); defer w.mu.Unlock(); return scope.FileSources(w.settings()) },
@@ -85,7 +89,14 @@ func (w *indexerWorld) newIndexer() {
 		Code:      embedder.Code,
 		Changed:   func(p knowledge.Progress) { w.mu.Lock(); w.events = append(w.events, p); w.mu.Unlock() },
 		Batch:     w.batch,
-	})
+	}
+	if w.documents != nil {
+		if err := w.documents.wire(&deps); err != nil {
+			return err
+		}
+	}
+	w.ix = knowledge.New(deps)
+	return nil
 }
 
 func initIndexer(sc *godog.ScenarioContext) {
@@ -135,7 +146,9 @@ func initIndexer(sc *godog.ScenarioContext) {
 			}
 		}
 		if w.ix == nil {
-			w.newIndexer()
+			if err := w.newIndexer(); err != nil {
+				return err
+			}
 		}
 		w.before = w.embedder.Embedded()
 		_ = w.ix.Run(ctx) // a failure is in the progress
@@ -298,7 +311,7 @@ func initIndexer(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		if p := w.ix.Progress(); p != (knowledge.Progress{State: knowledge.Idle, Files: files, Done: done}) {
+		if p := w.ix.Progress(); !reflect.DeepEqual(p, knowledge.Progress{State: knowledge.Idle, Files: files, Done: done}) {
 			return fmt.Errorf("progress %+v", p)
 		}
 		return nil
@@ -403,4 +416,5 @@ func initIndexer(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	indexedDocumentSteps(sc, world, pass, indexed)
 }

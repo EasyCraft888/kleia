@@ -82,6 +82,11 @@ type Progress struct {
 	Current string `json:"current,omitempty"`
 	// Error is the code of the failure that stopped the last pass.
 	Error errcode.Code `json:"error,omitempty"`
+	// Failed are the files of the sources the pass could not index (a
+	// document unreadable, encrypted, over a limit…), at most MaxFailed;
+	// FailedCount counts them all.
+	Failed      []NotIndexed `json:"failed,omitempty"`
+	FailedCount int          `json:"failedCount,omitempty"`
 }
 
 // Deps are what the indexer needs; the composition root provides them.
@@ -101,6 +106,13 @@ type Deps struct {
 	Changed func(Progress)
 	// Providers are the kinds of Kleia's own content to index (ADR 0066).
 	Providers []Provider
+	// Extractor reads the text of the documents (.pdf, .docx, .xlsx,
+	// .pptx): the document analysis router (ADR 0057, 0066). Nil: they are
+	// not indexed.
+	Extractor ports.TextExtractor
+	// DocumentLimits, read at each pass, are the limits of a document;
+	// nil, or a zero field, is the default.
+	DocumentLimits func() DocumentLimits
 	// Batch, MaxFileSize and Rescan: zero is the default.
 	Batch       int
 	MaxFileSize int64
@@ -123,6 +135,10 @@ type Indexer struct {
 
 	write   sync.Mutex                  // a provider's item stored, or deleted
 	deleted map[ports.KnowledgeRef]bool // items deleted since the pass listed
+	// failures are the documents that could not be indexed, by reference;
+	// generation counts the Retry calls that forgot them.
+	failures   map[string]failure
+	generation int
 }
 
 // New returns an idle indexer.
@@ -150,6 +166,7 @@ func (ix *Indexer) Progress() Progress {
 }
 
 func (ix *Indexer) set(p Progress) {
+	p.Failed = slices.Clone(p.Failed) // the pass goes on appending to its own
 	ix.mu.Lock()
 	ix.progress = p
 	ix.mu.Unlock()
@@ -263,6 +280,10 @@ func (ix *Indexer) Run(ctx context.Context) error {
 		return ix.fail(ctx, Progress{}, err)
 	}
 
+	docs := &documentPass{emb: emb, limits: ix.documentLimits()}
+	var generation int
+	docs.failures, generation = ix.remembered()
+	defer ix.remember(docs.failures, generation, wanted)
 	p := Progress{State: Indexing, Files: len(items) + len(files)}
 	ix.set(p)
 	if err := ix.provide(ctx, emb, items, &p); err != nil {
@@ -270,8 +291,17 @@ func (ix *Indexer) Run(ctx context.Context) error {
 	}
 	for _, f := range files {
 		if err := ctx.Err(); err != nil {
-			ix.set(Progress{State: Idle, Files: p.Files, Done: p.Done})
+			ix.set(Progress{State: Idle, Files: p.Files, Done: p.Done, Failed: p.Failed, FailedCount: p.FailedCount})
 			return fmt.Errorf("knowledge: %w", err)
+		}
+		if _, ok := mediaTypeOf(f.ref); ok {
+			if err := ix.document(ctx, docs, f, fingerprints[f.ref], &p); err != nil {
+				return ix.fail(ctx, p, err)
+			}
+			p.Done++
+			p.Current = ""
+			ix.set(p)
+			continue
 		}
 		text, ok := ix.read(f.real)
 		if !ok {
@@ -310,8 +340,16 @@ func (ix *Indexer) Run(ctx context.Context) error {
 		p.Current = ""
 		ix.set(p)
 	}
-	ix.set(Progress{State: Idle, Files: p.Files, Done: p.Done})
+	ix.set(Progress{State: Idle, Files: p.Files, Done: p.Done, Failed: p.Failed, FailedCount: p.FailedCount})
 	return nil
+}
+
+// documentLimits are the limits of the documents for a pass.
+func (ix *Indexer) documentLimits() DocumentLimits {
+	if ix.deps.DocumentLimits == nil {
+		return DocumentLimits{}.withDefaults()
+	}
+	return ix.deps.DocumentLimits().withDefaults()
 }
 
 // fail ends a pass. A pass cancelled (shutdown, Trigger) is not failed,
@@ -368,7 +406,7 @@ func (ix *Indexer) collect() []file {
 	seen := map[string]bool{}
 	var out []file
 	add := func(ref string) {
-		if !indexable(ref) {
+		if _, document := mediaTypeOf(ref); !indexable(ref) && (!document || ix.deps.Extractor == nil) {
 			return
 		}
 		real, err := guard.Check(ref, fsguard.Read)

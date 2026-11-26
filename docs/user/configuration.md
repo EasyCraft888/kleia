@@ -598,6 +598,8 @@ knowledge:
     collection: kleia  # the default
     trusted: false  # true: a server of your own, no consent asked
     consented_at: 2026-11-26T09:00:00Z  # written by Kleia: when you accepted to send your files to that server
+  max_document_mib: 32  # the largest PDF or Office document indexed (default 32)
+  max_extracted_text_mib: 4  # the most text read from one document (default 4)
 ```
 
 What is indexed is the union of the sources of every scope, each file
@@ -629,9 +631,12 @@ In the **Semantic search** section, choose **With a provider**, then
 **Kleia toolkit** as **Provider**: leave **Model** empty, and **Test**
 fills the vector size. The address is set in [Kleia toolkit](#kleia-toolkit).
 
-Only plain-text files are indexed (text, Markdown, data, source code, up to
-2 MB; the list is in [Semantic search](semantic-search.md)); hidden folders
-and Kleia's own folders are skipped. A provider receives the content of the
+Plain-text files are indexed (text, Markdown, data, source code, up to
+2 MB; the list is in [Semantic search](semantic-search.md)), and so are PDF
+and Office documents (`.pdf`, `.docx`, `.xlsx`, `.pptx`), read by the
+modules of [Documents](documents.md) within `max_document_mib` and
+`max_extracted_text_mib`: a document over a limit is not indexed at all.
+Hidden folders and Kleia's own folders are skipped. A provider receives the content of the
 indexed files. Changing the embedder indexes everything again, and so does
 changing the store, into the new one; the previous store is left as it is.
 Use one Qdrant collection per computer.

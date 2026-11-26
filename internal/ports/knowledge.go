@@ -102,6 +102,9 @@ type KnowledgeMeta struct {
 	// Date is the date of the chunk's content (an email's, an event's),
 	// to the second; zero when unknown.
 	Date time.Time
+	// Page is the 1-based page of a chunk of a paged document (a PDF), 0
+	// for none (ADR 0066). It is shown, never filtered on.
+	Page int
 }
 
 // Fields of KnowledgeMeta a KnowledgeMatch filters on.

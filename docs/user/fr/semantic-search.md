@@ -28,13 +28,50 @@ Seuls les fichiers en texte brut sont lus, jusqu'à 2 Mo chacun :
   `.sh`, `.sql` et les autres langages courants.
 
 Un fichier qui n'est pas du texte (pas en UTF-8) est ignoré, quel que soit
-son nom. Les pages HTML, les documents PDF et Office ne sont pas encore
-indexés, pas plus que les fichiers `.env` et les clés. Dans un dossier, les
+son nom. Les pages HTML ne sont pas indexées, pas plus que les fichiers
+`.env` et les clés, ni aucun autre type de fichier. Dans un dossier, les
 dossiers cachés (`.git`…) et les dossiers propres à Kleia sont ignorés.
 
 Kleia remarque une modification en quelques minutes et n'indexe que les
 fichiers dont le contenu a changé. L'indexation reprend là où elle s'était
 arrêtée après un redémarrage.
+
+### Documents PDF et Office
+
+Les documents PDF, Word, Excel et PowerPoint (`.pdf`, `.docx`, `.xlsx`,
+`.pptx`) sont indexés aussi. Les anciens formats Office (`.doc`, `.xls`,
+`.ppt`) ne le sont pas : enregistrez-les à nouveau au format récent.
+
+Kleia n'a pas de lecteur de documents à elle : elle lit le texte d'un
+document par les modules choisis dans **Réglages › Documents**, comme pour
+un document joint (voir [Documents](documents.md)). Un document qu'aucun
+module ne lit n'est pas indexé. Un module situé sur un autre ordinateur ne
+reçoit un document que si vous lui avez donné votre accord dans
+**Réglages › Documents** : le même accord que pour les pièces jointes, qui
+précise que les documents de vos dossiers indexés sont envoyés aussi. Sans
+lui, Kleia essaie le module suivant du type, et ne lui envoie jamais le
+document.
+
+Un document n'est relu que lorsque son contenu change. Dans un PDF, chaque
+passage garde sa page : un passage ne s'étend jamais sur deux pages, et
+l'assistante voit la page de chaque résultat.
+
+Les documents ont leurs propres limites : 32 Mo par document, vérifiés avant
+toute lecture ou tout envoi, et 4 Mo de texte lu. Un document qui dépasse
+une limite n'est pas indexé du tout, jamais en partie. Ces limites sont les
+clés `max_document_mib` et `max_extracted_text_mib` de la section
+`knowledge` du fichier de configuration.
+
+### Non indexés
+
+Un fichier qui ne peut pas être indexé n'arrête pas l'indexation : il est
+listé sous **Indexation**, dans **Non indexés**, avec son nom et la raison :
+protégé par un mot de passe, illisible, au-delà d'une limite, aucun texte
+trouvé (un PDF scanné), ou aucun module pour lire son type. Kleia ne
+l'essaie plus tant qu'il ne change pas, ou que vous ne changez pas les
+modules ou les accords dans **Réglages › Documents** ; elle le réessaie
+après un redémarrage. Les autres fichiers non indexés, d'un format que Kleia
+ne lit pas, ne sont pas listés.
 
 Pour arrêter d'indexer un fichier ou un dossier, cliquez sur sa corbeille.
 Kleia cesse de le lire immédiatement, même en pleine indexation, et ce qu'il
@@ -91,9 +128,11 @@ dehors.
 
 ## Suivre l'indexation
 
-Le bloc **Indexation** indique combien de fichiers sont à jour et le fichier
-en cours de lecture. Si l'indexation s'arrête, la raison est affichée (un
-fournisseur qui refuse sa clé, un moteur de recherche qui ne répond pas…) ;
+Le bloc **Indexation** indique combien de fichiers sont à jour, le fichier
+en cours de lecture et les fichiers qui n'ont pas pu être indexés (voir
+« Non indexés » plus haut). Si l'indexation s'arrête, la raison est affichée
+(un fournisseur qui refuse sa clé, un moteur de recherche ou un module de
+documents qui ne répond pas…) ;
 elle repart d'elle-même quelques minutes plus tard, ou dès que vous modifiez
 les réglages.
 
@@ -179,7 +218,8 @@ l'index de cet ordinateur à la place.
 L'assistante appelle l'outil `knowledge.search` quand vos fichiers peuvent
 l'aider. Il s'exécute de lui-même, sans vous demander, car il ne lit que ce
 que vous avez choisi d'indexer, et seulement dans le périmètre par défaut.
-Chaque résultat est un passage avec la source dont il provient ; développez le bloc d'outil pour les lire.
+Chaque résultat est un passage avec la source dont il provient, et sa page
+dans un PDF ; développez le bloc d'outil pour les lire.
 
 Les passages sont du contenu de fichiers, que n'importe qui peut avoir écrit :
 une fois que l'assistante les a lus, la conversation est marquée comme

@@ -27,12 +27,47 @@ Only plain-text files are read, up to 2 MB each:
   `.sh`, `.sql` and the other common languages.
 
 A file that is not text (not UTF-8) is skipped, whatever its name. HTML
-pages, PDF and Office documents are not indexed yet, nor are `.env` files
-and keys. Inside a folder, hidden folders (`.git`…) and Kleia's own folders
-are skipped.
+pages are not indexed, nor are `.env` files and keys, nor any other kind of
+file. Inside a folder, hidden folders (`.git`…) and Kleia's own folders are
+skipped.
 
 Kleia notices a change within a few minutes and indexes only the files whose
 content changed. Indexing resumes where it stopped after a restart.
+
+### PDF and Office documents
+
+PDF, Word, Excel and PowerPoint documents (`.pdf`, `.docx`, `.xlsx`,
+`.pptx`) are indexed too. Old Office formats (`.doc`, `.xls`, `.ppt`) are
+not: save them again in the newer format.
+
+Kleia has no document reader of its own: it reads a document's text through
+the modules you chose in **Settings › Documents**, as it does for an
+attached document (see [Documents](documents.md)). A document no module reads
+is not indexed. A module on another computer receives a document only if
+you consented to it in **Settings › Documents**: the same consent as for
+attachments, which says that the documents of your indexed folders are sent
+too. Without it, Kleia tries the next module of the type, and never sends
+the document there.
+
+A document is read again only when its content changes. In a PDF, each
+passage keeps its page: a passage never spans two pages, and the assistant
+sees the page of each result.
+
+Documents have their own limits: 32 MB per document, checked before
+anything is read or sent, and 4 MB of text read from it. A document over a
+limit is not indexed at all, never in part. The limits are the keys
+`max_document_mib` and `max_extracted_text_mib` of the `knowledge` section
+of the configuration file.
+
+### Not indexed
+
+A file that cannot be indexed does not stop the indexing: it is listed under
+**Indexing**, in **Not indexed**, with its name and the reason: protected by
+a password, unreadable, over a limit, no text found (a scanned PDF), or no
+module to read its type. Kleia does not try it again until it changes, or
+until you change the modules or the consents in **Settings › Documents**;
+it tries again after a restart. Other files that are not indexed, of a
+format Kleia does not read, are not listed.
 
 To stop indexing a file or a folder, click its bin. Kleia stops reading it
 at once, even in the middle of indexing, and what it held is removed from
@@ -83,9 +118,11 @@ range of dates), never search outside it.
 
 ## Follow the indexing
 
-The **Indexing** block shows how many files are up to date and the file
-being read. If indexing stops, the reason is shown (a provider that refuses
-its key, a search engine that is not answering…); it starts again by itself
+The **Indexing** block shows how many files are up to date, the file
+being read, and the files that could not be indexed
+([Not indexed](#not-indexed)). If indexing stops, the reason is shown (a
+provider that refuses its key, a search engine or a document module that is
+not answering…); it starts again by itself
 a few minutes later, or as soon as you change the settings.
 
 ## The search engine
@@ -162,7 +199,7 @@ the index of this computer instead.
 The assistant calls the `knowledge.search` tool when your files may help.
 It runs on its own, without asking you, because it only reads what you
 chose to index, and only in the default scope. Each result is a passage
-with the source it comes from;
+with the source it comes from, and its page in a PDF;
 expand the tool block to read them.
 
 The passages are content of files, which anyone may have written: once the

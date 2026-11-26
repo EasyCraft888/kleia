@@ -64,7 +64,7 @@ func TestDocumentAnalysisFollowsTheSettings(t *testing.T) {
 	if _, err := store.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if m := d.service(store).View().Modules; len(m) != 1 || m[0].ID != ports.KleiaToolkit || m[0].Remote {
+	if m := d.service(store, nil).View().Modules; len(m) != 1 || m[0].ID != ports.KleiaToolkit || m[0].Remote {
 		t.Errorf("the section shows the modules %+v, want the toolkit alone", m)
 	}
 }

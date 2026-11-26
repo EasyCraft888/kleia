@@ -222,7 +222,11 @@
       "unknown_kind": "Kleia ne sait pas chercher dans les sources de type « {{kind}} ».",
       "invalid_source_ref": "Cette source de type {{kind}} n'est pas valide (« {{ref}} »).",
       "invalid_rule": "Une source de type {{kind}} ne peut pas avoir de règle sur « {{dimension}} ».",
-      "invalid_rule_value": "« {{value}} » n'est pas une valeur valide pour une règle sur « {{dimension}} »."
+      "invalid_rule_value": "« {{value}} » n'est pas une valeur valide pour une règle sur « {{dimension}} ».",
+      "document_too_large": "Ce document, ou le texte qu’il contient, dépasse la limite de {{limit}} Mio des documents indexés : il n’est pas indexé.",
+      "document_encrypted": "Ce document est protégé par un mot de passe : il n’est pas indexé.",
+      "document_unreadable": "Ce document est illisible : il est endommagé, ou d’un format que son lecteur ne prend pas.",
+      "document_no_text": "Aucun texte n’a été trouvé dans ce document (un scan ?) : il n’y a rien à indexer."
     },
     "skills": {
       "not_found": "Le skill « {{name}} » n’existe plus.",
@@ -1043,8 +1047,9 @@
       },
       "consent": {
         "title": "Les documents quittent cet ordinateur",
-        "description": "Les documents de type « {{type}} » que vous joignez seront envoyés à {{module}}, hors de cet ordinateur, pour qu’il en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
+        "description": "Les documents de type « {{type}} » que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’il en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
         "descriptionAll": "Tous les documents que vous joignez seront envoyés à {{module}}, hors de cet ordinateur, pour qu’elle en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
+        "descriptionAllIndexed": "Tous les documents que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’elle en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
         "cancel": "Annuler",
         "give": "Donner mon accord",
         "confirm": "Ajouter le module",
@@ -1138,6 +1143,10 @@
         "leaves": "Le contenu de vos fichiers indexés est envoyé à {{host}}.",
         "confirm": "Changer et réindexer",
         "cancel": "Annuler"
+      },
+      "notIndexed": {
+        "title": "Non indexés ({{count}})",
+        "more": "Et {{count}} de plus."
       }
     },
     "transcription": {

@@ -562,3 +562,29 @@ func TestRejectedRequestDropsTheCachedModel(t *testing.T) {
 		t.Fatal("an unreachable server drops the cached model")
 	}
 }
+
+// The page of a chunk (ADR 0066) is a payload field, written when there is
+// one and read back with the hit.
+func TestPageIsAPayloadFieldReadBack(t *testing.T) {
+	s := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/points/query") {
+			status(http.StatusOK, `{"result":{"points":[{"score":1,"payload":{"kind":"file","ref":"/a.pdf","ord":1,"text":"b","page":2}}]}}`)(w, r)
+			return
+		}
+		status(http.StatusOK, `{"result":{}}`)(w, r)
+	})
+	x := newIndex(t, s.srv.URL, secrets{keyRef: "k"})
+	x.remember(ports.EmbeddingModel{ID: "m", Dimensions: 1})
+	chunks := []ports.KnowledgeChunk{{Text: "a", Vector: []float32{1}}, {Text: "b", Vector: []float32{1}, Meta: ports.KnowledgeMeta{Page: 2}}}
+	if err := x.Upsert(context.Background(), ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: "file", Ref: "/a.pdf"}}, chunks); err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(s.bodies, "\n")
+	if strings.Count(all, `"page":`) != 1 || !strings.Contains(all, `"page":2`) {
+		t.Fatalf("the page is not the payload of the paged chunk only: %s", all)
+	}
+	hits, err := x.Search(context.Background(), ports.KnowledgeQuery{Vector: []float32{1}})
+	if err != nil || len(hits) != 1 || hits[0].Meta.Page != 2 {
+		t.Fatalf("hits %+v, %v", hits, err)
+	}
+}

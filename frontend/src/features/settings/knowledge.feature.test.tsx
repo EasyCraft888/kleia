@@ -846,4 +846,41 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
       })
     },
   )
+
+  // E25-2: the progress lists the files not indexed ({ref, code, params}),
+  // bounded, with their count.
+  Scenario('the files not indexed are listed with their translated reason', ({ When, And, Then }) => {
+    const failed = [
+      { ref: '/Users/me/Notes/scans.pdf', code: 'knowledge.document_too_large', params: { limit: '32' } },
+      { ref: '/Users/me/Notes/report.pdf', code: 'document_analysis.not_configured', params: { type: 'pdf' } },
+    ]
+    When('I open the section "Semantic search"', openSection)
+    And(
+      'the indexer reports "/Users/me/Notes/scans.pdf" too large and "/Users/me/Notes/report.pdf" read by no module',
+      () => {
+        emit('knowledge:progress', { state: 'idle', files: 13, done: 13, failed, failedCount: failed.length })
+      },
+    )
+    Then('the section shows "Not indexed (2)"', async () => {
+      expect(await screen.findByText('Not indexed (2)')).toBeVisible()
+    })
+    const listed = (name: string) => {
+      const item = screen.getAllByRole('listitem').find((li) => li.textContent.includes(name))
+      if (item === undefined) {
+        throw new Error(`${name} is not listed`)
+      }
+      expect(item).toBeVisible()
+      const reason = item.textContent.replace(/\S*\.pdf/g, '').trim()
+      expect(reason).not.toBe('')
+      for (const { code } of failed) {
+        expect(item).not.toHaveTextContent(code)
+      }
+    }
+    And('"scans.pdf" is listed as not indexed, with a translated reason', () => {
+      listed('scans.pdf')
+    })
+    And('"report.pdf" is listed as not indexed, with a translated reason', () => {
+      listed('report.pdf')
+    })
+  })
 })

@@ -254,7 +254,7 @@ func run() error {
 	notesFiles := notesfs.New(notesfs.Deps{Dir: filepath.Join(dirs.Data, notesfs.FolderName)})
 	// Semantic search (E16): the indexer runs in the background until Kleia
 	// stops; a change of the settings asks for a pass at once.
-	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, notesFiles, desktop.EmitData)
+	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, notesFiles, documents, desktop.EmitData)
 	if err != nil {
 		return err
 	}
@@ -351,9 +351,11 @@ func run() error {
 		if err := modules.Apply(s); err != nil {
 			log.Printf("modules: %v", err)
 		}
+		// The router first: a change of its table retries the documents
+		// the indexer could not index (ADR 0066).
+		documents.settingsSaved(s)
 		semantic.settingsSaved(s)
 		applyTranscription(transcriber, config.Current)
-		documents.settingsSaved(s)
 	}
 	// Sub-agents (E37-1, ADR 0059): a core tool, always registered, whose
 	// sub-agent calls the tools of this same registry (read on each call)
@@ -444,7 +446,7 @@ func run() error {
 		// The semantic search section: each change saves and starts a pass.
 		Knowledge: semantic.service(config, semantic.watchKeys(secrets), desktop.PickFilesAndFolders),
 		// The Documents section: each change saves and rebuilds the router.
-		Documents: documents.service(config),
+		Documents: documents.service(config, semantic.settingsSaved),
 		// The Skills section: direct actions of the user on the skills folder.
 		Skills: wails.NewSkillsService(skillStore),
 		// Incognito lives in memory only; no tool exposes it (ADR 0036).

@@ -229,6 +229,19 @@ const (
 	// KnowledgeStoreRejected: the remote knowledge store refused a request
 	// (400), or is older than Qdrant 1.10.
 	KnowledgeStoreRejected Code = "knowledge.store_rejected"
+	// KnowledgeDocumentTooLarge: a document of an indexed folder, or the
+	// text extracted from it, is over the limit of {limit} MiB of the
+	// settings; it is not indexed (E25-2, ADR 0066).
+	KnowledgeDocumentTooLarge Code = "knowledge.document_too_large"
+	// KnowledgeDocumentEncrypted: a document of an indexed folder is
+	// protected by a password; it is not indexed.
+	KnowledgeDocumentEncrypted Code = "knowledge.document_encrypted"
+	// KnowledgeDocumentUnreadable: a document of an indexed folder cannot
+	// be read (damaged, or of a format its module does not take).
+	KnowledgeDocumentUnreadable Code = "knowledge.document_unreadable"
+	// KnowledgeDocumentNoText: no text was found in a document of an
+	// indexed folder (a scanned PDF).
+	KnowledgeDocumentNoText Code = "knowledge.document_no_text"
 	// KnowledgeStoreForeignCollection: the collection {collection} exists on
 	// the server and is not Kleia's; it is never deleted.
 	KnowledgeStoreForeignCollection Code = "knowledge.store_foreign_collection"
@@ -603,6 +616,7 @@ func Catalogue() []Code {
 		KnowledgeInvalidRuleValue,
 		KnowledgeEmbedderDimensionsMismatch, KnowledgeEmbedderNoVector, KnowledgeEmbedderConsentRequired,
 		KnowledgeStoreUnreachable, KnowledgeStoreUnauthorized, KnowledgeStoreRejected, KnowledgeStoreForeignCollection,
+		KnowledgeDocumentTooLarge, KnowledgeDocumentEncrypted, KnowledgeDocumentUnreadable, KnowledgeDocumentNoText,
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
 		SkillsContextExceeded,

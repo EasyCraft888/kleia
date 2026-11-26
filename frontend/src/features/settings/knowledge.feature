@@ -262,3 +262,16 @@ Feature: Semantic search in the settings
     And I click "Add the notes" in the scope "Default"
     Then the dialog "Add your notes?" says "Your notes leave for qdrant.example.com."
     And the notes are not added yet
+
+  # E25-2: the files of the indexed folders the indexer could not index (a
+  # document unreadable, encrypted, over a limit, or that no module reads)
+  # are listed under the indexing, by file name, each with the reason its
+  # code gives, in the interface language.
+
+  @E25-2
+  Scenario: the files not indexed are listed with their translated reason
+    When I open the section "Semantic search"
+    And the indexer reports "/Users/me/Notes/scans.pdf" too large and "/Users/me/Notes/report.pdf" read by no module
+    Then the section shows "Not indexed (2)"
+    And "scans.pdf" is listed as not indexed, with a translated reason
+    And "report.pdf" is listed as not indexed, with a translated reason

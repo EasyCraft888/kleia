@@ -1,6 +1,6 @@
 import { TriangleAlert } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { ErrorMessage } from '@/shared/errors'
+import { ErrorMessage, useErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import {
@@ -50,6 +50,48 @@ function Status({ view }: { view: KnowledgeView }) {
       {p.state === IndexerState.Failed && p.error !== undefined && (
         <p className="text-primary">
           <ErrorMessage error={{ code: p.error }} />
+        </p>
+      )}
+      <NotIndexed progress={p} />
+    </section>
+  )
+}
+
+/** The file name of a path, whatever its separator. */
+function baseName(path: string): string {
+  return path.split(/[/\\]/).pop() ?? path
+}
+
+/**
+ * The files the indexer could not index (E25-2): each by its name, with
+ * the reason its code gives; the list is bounded, the count is not.
+ */
+function NotIndexed({ progress }: { progress: KnowledgeView['progress'] }) {
+  const { t } = useTranslation()
+  const message = useErrorMessage()
+  const failed = progress.failed ?? []
+  const count = progress.failedCount ?? failed.length
+  if (count === 0) {
+    return null
+  }
+  return (
+    <section aria-labelledby="knowledge-not-indexed" className="mt-2 flex flex-col gap-1">
+      <h4 id="knowledge-not-indexed" className="font-medium">
+        {t('settings.knowledge.notIndexed.title', { count })}
+      </h4>
+      <ul className="flex flex-col gap-1 text-[12px]">
+        {failed.map((f) => (
+          <li key={f.ref}>
+            <span className="font-medium" title={f.ref}>
+              {baseName(f.ref)}
+            </span>{' '}
+            <span className="text-muted-foreground">{message({ code: f.code, params: f.params ?? {} })}</span>
+          </li>
+        ))}
+      </ul>
+      {count > failed.length && (
+        <p className="text-[12px] text-muted-foreground">
+          {t('settings.knowledge.notIndexed.more', { count: count - failed.length })}
         </p>
       )}
     </section>

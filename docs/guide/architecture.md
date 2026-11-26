@@ -1526,8 +1526,13 @@ documents and to Kleia's own content (epic E25).
 - **Failures per file.** `Progress.Failed` lists up to 100 files (reference,
   code, parameters) and `Progress.FailedCount` counts them; they are kept in
   memory and not retried while the bytes, the routing table and the
-  consents are unchanged. A failure of the module itself stops the pass
-  like an embedder's.
+  consents are unchanged: `cmd/assistant` calls `Indexer.Retry` when a
+  save changes the table, a consent or a limit. Their codes are
+  `knowledge.document_too_large` (`{limit}` in MiB, for both limits),
+  `knowledge.document_encrypted`, `knowledge.document_unreadable`,
+  `knowledge.document_no_text`, and the router's
+  `document_analysis.not_configured` and `document_analysis.too_large`.
+  A failure of the module itself stops the pass like an embedder's.
 - **Providers.** Notes, conversations and memory are each a `Provider` of
   the knowledge module (kind, `List` with fingerprints, `Read` sections over
   its store's port), registered by `cmd/assistant` when a scope includes the
@@ -1597,7 +1602,9 @@ follows the `knowledge:progress` events, offers no embedder until the user
 chooses a provider (a failed pass shows `embedding.not_configured`, which
 points to this section), warns when the chosen provider is remote, tests a provider's model (**Test**: the size
 found fills an empty size field, a refusal shows its translated code), and
-asks to confirm a change of engine, which reindexes everything.
+asks to confirm a change of engine, which reindexes everything. Under the
+indexing, **Not indexed (n)** lists the files of `Progress.Failed` by
+name, each with the message of its code.
 
 ## Incognito mode
 

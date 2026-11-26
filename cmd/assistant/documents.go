@@ -134,11 +134,18 @@ func (d *documentAnalysis) Extract(ctx context.Context, data []byte, mediaType s
 	return d.state.Load().router.Extract(ctx, data, mediaType) //nolint:wrapcheck // the router's coded error, as is
 }
 
-// service is the Documents section of the settings, on the module registry.
-func (d *documentAnalysis) service(store wails.SettingsStore) *wails.DocumentsService {
+// service is the Documents section of the settings, on the module registry;
+// then, if set, follows each save once the router is rebuilt (the indexer
+// retries the documents it could not index, ADR 0066).
+func (d *documentAnalysis) service(store wails.SettingsStore, then func(ports.Settings)) *wails.DocumentsService {
 	return wails.NewDocumentsService(wails.DocumentsDeps{
 		Store:   store,
 		Modules: d.modulesNow,
-		Applied: d.settingsSaved,
+		Applied: func(s ports.Settings) {
+			d.settingsSaved(s)
+			if then != nil {
+				then(s)
+			}
+		},
 	})
 }

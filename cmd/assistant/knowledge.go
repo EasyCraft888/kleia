@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
@@ -35,6 +36,40 @@ type knowledgeEngine struct {
 	mu   sync.Mutex
 	last knowledgeInputs         // what the last pass was started from
 	keys map[ports.SecretRef]int // how many times each secret was written
+	// documents is what the failed documents last failed with (ADR 0066).
+	documents documentInputs
+}
+
+// documentInputs is what a document that could not be indexed may read
+// differently with: the routing table of the document analysis, the remote
+// modules the user consented to, and the limits of an indexed document.
+type documentInputs struct {
+	routes    map[ports.DocumentType][]string
+	consented []string
+	maxBytes  int64
+	maxText   int64
+}
+
+func documentInputsOf(s ports.Settings) documentInputs {
+	in := documentInputs{
+		routes: s.Documents.Table(), maxBytes: s.Knowledge.MaxDocumentBytes, maxText: s.Knowledge.MaxExtractedTextBytes,
+	}
+	for id := range s.Documents.ConsentedAt {
+		in.consented = append(in.consented, id)
+	}
+	slices.Sort(in.consented)
+	return in
+}
+
+// rememberDocuments keeps what the documents read with and tells whether
+// it changed.
+func (k *knowledgeEngine) rememberDocuments(s ports.Settings) bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	in := documentInputsOf(s)
+	changed := !reflect.DeepEqual(in, k.documents)
+	k.documents = in
+	return changed
 }
 
 // knowledgeInputs is what a pass depends on in the settings: the sources,
@@ -76,9 +111,18 @@ func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
 // settingsSaved starts a new pass when a save of the settings changed what
 // the indexer depends on; any other save (a permission, a module, another
 // provider) leaves the running pass alone.
+//
+// A change of the routing table of the document analysis, of a consent to
+// one of its modules or of the limits of a document retries the documents
+// that could not be indexed (Indexer.Retry): the router must be rebuilt
+// first.
 func (k *knowledgeEngine) settingsSaved(s ports.Settings) {
+	retry := k.rememberDocuments(s)
 	if k.remember(s) {
 		k.indexer.Trigger()
+	}
+	if retry {
+		k.indexer.Retry()
 	}
 }
 
@@ -142,8 +186,10 @@ func (k *knowledgeEngine) written(ref ports.SecretRef) {
 }
 
 // notes are Kleia's notes, a source while a scope includes them (ADR 0066).
+// The documents of the indexed folders are read by documents, the router
+// of document analysis (ADR 0066), within the limits of the settings.
 func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.Settings, secrets ports.Secrets,
-	notes ports.NoteStore, emit func(string, any),
+	notes ports.NoteStore, documents ports.TextExtractor, emit func(string, any),
 ) (*knowledgeEngine, error) {
 	local, err := sqlite.OpenKnowledge(ctx, dirs.Knowledge, nil)
 	if err != nil {
@@ -164,12 +210,18 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		Providers: []knowledge.Provider{
 			knowledge.WhileIncluded(func() ports.KnowledgeSettings { return settings().Knowledge }, knowledge.Notes(notes)),
 		},
+		Extractor: documents,
+		DocumentLimits: func() knowledge.DocumentLimits {
+			k := settings().Knowledge
+			return knowledge.DocumentLimits{MaxBytes: k.MaxDocumentBytes, MaxText: k.MaxExtractedTextBytes}
+		},
 	})
 	engine := &knowledgeEngine{
 		local: local, index: index, client: qdrantClient(), indexer: indexer, current: current, secrets: secrets,
 		settings: settings,
 	}
 	engine.remember(settings())
+	engine.rememberDocuments(settings())
 	return engine, nil
 }
 

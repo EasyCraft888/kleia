@@ -222,7 +222,11 @@
       "unknown_kind": "Kleia cannot search sources of the kind “{{kind}}”.",
       "invalid_source_ref": "This {{kind}} source is not valid (“{{ref}}”).",
       "invalid_rule": "A {{kind}} source cannot have a rule on “{{dimension}}”.",
-      "invalid_rule_value": "“{{value}}” is not a valid value for a rule on “{{dimension}}”."
+      "invalid_rule_value": "“{{value}}” is not a valid value for a rule on “{{dimension}}”.",
+      "document_too_large": "This document, or the text it holds, is over the limit of {{limit}} MiB for indexed documents: it is not indexed.",
+      "document_encrypted": "This document is protected by a password: it is not indexed.",
+      "document_unreadable": "This document can’t be read: it is damaged, or of a format its reader doesn’t take.",
+      "document_no_text": "No text was found in this document (a scan?): there is nothing to index."
     },
     "skills": {
       "not_found": "The skill “{{name}}” no longer exists.",
@@ -1043,8 +1047,9 @@
       },
       "consent": {
         "title": "Documents leave this computer",
-        "description": "The documents of type “{{type}}” you attach will be sent to {{module}}, outside this computer, so that it reads their text. You are asked once for this module.",
+        "description": "The documents of type “{{type}}” you attach, and those of your indexed folders, will be sent to {{module}}, outside this computer, so that it reads their text. You are asked once for this module.",
         "descriptionAll": "Every document you attach will be sent to {{module}}, outside this computer, so that it reads its text. You are asked once for this module.",
+        "descriptionAllIndexed": "Every document you attach, and those of your indexed folders, will be sent to {{module}}, outside this computer, so that it reads its text. You are asked once for this module.",
         "cancel": "Cancel",
         "give": "Give consent",
         "confirm": "Add the module",
@@ -1138,6 +1143,10 @@
         "leaves": "The content of your indexed files is sent to {{host}}.",
         "confirm": "Change and reindex",
         "cancel": "Cancel"
+      },
+      "notIndexed": {
+        "title": "Not indexed ({{count}})",
+        "more": "And {{count}} more."
       }
     },
     "transcription": {

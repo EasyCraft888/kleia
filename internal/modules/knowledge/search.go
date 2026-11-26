@@ -96,11 +96,13 @@ func (h *searchHandler) Effects() command.Effects {
 
 // Result is a passage, as the result view receives it (Output.Data).
 type Result struct {
-	Kind   string  `json:"kind"`
-	Source string  `json:"source"`
-	Chunk  int     `json:"chunk"`
-	Text   string  `json:"text"`
-	Score  float64 `json:"score"`
+	Kind   string `json:"kind"`
+	Source string `json:"source"`
+	Chunk  int    `json:"chunk"`
+	// Page is the 1-based page of a passage of a paged document, 0 for none.
+	Page  int     `json:"page,omitempty"`
+	Text  string  `json:"text"`
+	Score float64 `json:"score"`
 }
 
 // Results is the Output.Data of a search.
@@ -180,7 +182,7 @@ func (h *searchHandler) Run(ctx context.Context, args json.RawMessage) (command.
 	}
 	data := Results{Query: query, Results: []Result{}, KeywordOnly: keywordOnly}
 	for _, hit := range hits {
-		data.Results = append(data.Results, Result{Kind: hit.Kind, Source: hit.Ref, Chunk: hit.Chunk, Text: hit.Text, Score: hit.Score})
+		data.Results = append(data.Results, Result{Kind: hit.Kind, Source: hit.Ref, Chunk: hit.Chunk, Page: hit.Meta.Page, Text: hit.Text, Score: hit.Score})
 	}
 	raw, err := json.Marshal(data)
 	if err != nil {
@@ -234,6 +236,10 @@ func render(query string, data Results) string {
 	for i, r := range data.Results {
 		if i > 0 {
 			b.WriteString("\n\n")
+		}
+		if r.Page > 0 {
+			fmt.Fprintf(&b, "%d. %s (page %d, passage %d)\n%s", i+1, r.Source, r.Page, r.Chunk+1, r.Text)
+			continue
 		}
 		fmt.Fprintf(&b, "%d. %s (passage %d)\n%s", i+1, r.Source, r.Chunk+1, r.Text)
 	}
