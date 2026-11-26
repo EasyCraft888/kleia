@@ -46,6 +46,10 @@ dossier, sa taille et la date de sa dernière modification. Pour une recherche
 par contenu, chaque résultat indique aussi le numéro de ligne et la ligne
 correspondante.
 
+La recherche est plus rapide quand [ripgrep](https://github.com/BurntSushi/ripgrep)
+est installé sur votre ordinateur : Kleia l'utilise automatiquement, avec les
+mêmes résultats et les mêmes règles de dossiers.
+
 Cliquez sur un résultat pour ouvrir son aperçu dans le panneau latéral.
 L'aperçu est lu sur votre ordinateur uniquement : rien n'est envoyé au modèle,
 et les mêmes règles de dossiers s'appliquent (un fichier situé hors des

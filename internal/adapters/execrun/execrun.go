@@ -53,6 +53,9 @@ func (Runner) Run(ctx context.Context, req ports.ProcessRequest) (ports.ProcessR
 	cmd := procsup.Command(req.Path, req.Args, env, "")
 	cmd.Dir = req.Dir
 	stdout, stderr := &capped{max: limit}, &capped{max: limit}
+	if req.StopAtCap {
+		stdout.full = make(chan struct{})
+	}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	cmd.Stdin = bytes.NewReader(req.Stdin)
 	cmd.WaitDelay = waitDelay
@@ -70,6 +73,14 @@ func (Runner) Run(ctx context.Context, req ports.ProcessRequest) (ports.ProcessR
 	var waitErr error
 	select {
 	case waitErr = <-done:
+	case <-stdout.full: // nil unless StopAtCap: never ready
+		procsup.Kill(cmd)
+		release()
+		<-done //nolint:errcheck // killed at the cap: its status says nothing
+		return ports.ProcessResult{
+			ExitCode: -1, Stdout: stdout.buf.Bytes(), Stderr: stderr.buf.Bytes(),
+			Truncated: true, Stopped: true,
+		}, nil
 	case <-ctx.Done():
 		procsup.Kill(cmd)
 		release()
@@ -98,25 +109,34 @@ func (Runner) Run(ctx context.Context, req ports.ProcessRequest) (ports.ProcessR
 	return res, nil
 }
 
-// capped keeps the first max bytes written to it and drops the rest.
+// capped keeps the first max bytes written to it and drops the rest. With
+// full set, it closes full the first time it drops something.
 type capped struct {
-	max int
-	buf bytes.Buffer
-	cut bool
+	max  int
+	buf  bytes.Buffer
+	cut  bool
+	full chan struct{}
 }
 
 func (c *capped) Write(p []byte) (int, error) {
 	if room := c.max - c.buf.Len(); room > 0 {
 		if len(p) > room {
 			c.buf.Write(p[:room])
-			c.cut = true
+			c.setCut()
 		} else {
 			c.buf.Write(p)
 		}
 	} else if len(p) > 0 {
-		c.cut = true
+		c.setCut()
 	}
 	return len(p), nil
+}
+
+func (c *capped) setCut() {
+	if !c.cut && c.full != nil {
+		close(c.full)
+	}
+	c.cut = true
 }
 
 // Locator is ports.BinaryLocator. It looks in the folders of PATH, then in

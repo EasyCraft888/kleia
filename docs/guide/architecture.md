@@ -313,6 +313,29 @@ read falls back to `EvalSymlinks` for that prefix. Every caller
 of `fsguard.New` (files, command-line tools, bash, knowledge indexer)
 inherits these zones.
 
+When ripgrep is installed, `files.search` runs it over each root instead
+of walking the folders itself ([ADR 0076](../adr/0076-known-programs-in-core-tools.md)),
+through `files.Deps.Locator` and `files.Deps.Runner` — the locator and the
+runner of the CLI runner, wired in `cmd/assistant`. Kleia builds the whole
+command line (`--no-config`, fixed flags, the content as `--regexp=…`, the
+root after `--`, a minimal environment); the protected zones under the root
+are excluded from rg's walk by globs, and every path rg reports is checked
+again by the guard, then kept or dropped exactly as the walker would (a
+regular text file within the scan size, seen once, the name matched in Go,
+the downloaded mark). Hidden files are searched and no ignore file is read,
+on both backends. rg does not follow symbolic links, so a link to a file
+is found by the walker only. rg has no global limit, so its output cap is
+sized from the search limit (`limit` × 5 matches × 4 KiB for a content
+search, `limit` × 4 KiB for a name glob, at most 4 MiB) and the runner
+stops rg as soon as it is reached (`ProcessRequest.StopAtCap`): a common
+word ends rg almost at once, with "limit reached". A run stopped or cut
+with fewer results kept than the limit (a very long line, records of
+rejected files) proves nothing: the walker runs the whole search instead.
+rg searches in parallel, so once the limit is reached which results are
+kept is not deterministic. File lists are read NUL-separated
+(`--files -0`). rg missing, unable to start, or failing with no answer:
+the walker runs, silently; past its 30 s timeout the search stops.
+
 The write tools check every path with `fsguard.Write`, which also refuses a
 folder that contains one of Kleia's folders or a zone of the home folder; a
 move checks both ends. A file is
@@ -2325,7 +2348,10 @@ a missing one is `cli.binary_missing`) and runs it through
 `ports.ProcessRunner` (`execrun.Runner`): `exec` without a shell, the exact
 environment of the request, its own process group (a job object on
 Windows) killed on cancellation and at the end of the call, each output
-capped. The model reads `exit code: N`, then `stdout:` and `stderr:`, and
+capped. A request with `StopAtCap` (ripgrep in `files.search`) has the
+program killed as soon as its standard output goes past the cap; the
+result is then `Stopped` and `Truncated`, exit code -1, with no error.
+The model reads `exit code: N`, then `stdout:` and `stderr:`, and
 a line when the output was cut; a non-zero exit is a successful call.
 
 A failed handler can wrap an `errcode.Error`: `command.Result.Error` keeps

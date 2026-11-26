@@ -152,7 +152,28 @@ jobs:
           version: 3.x
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
+      # The real ripgrep files.search's tests run against (E13-9, ADR
+      # 0076): pinned, checked against its sha256 (the release asset
+      # digest). A setup step: no test reaches the network.
+      - name: ripgrep (Linux, macOS)
+        if: runner.os != 'Windows'
+        env:
+          RIPGREP_VERSION: 16.0.0
+          RIPGREP_TARGET: ${{ runner.os == 'Linux' && 'x86_64-unknown-linux-musl' || 'aarch64-apple-darwin' }}
+          RIPGREP_SHA256: ${{ runner.os == 'Linux' && '54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0' || '5a145656d5067144001bfce6648767fd3254599aa736f1ffdb7fb907760b8ca1' }}
+        run: |
+          name="ripgrep-${RIPGREP_VERSION}-${RIPGREP_TARGET}"
+          curl -fsSL -o "$RUNNER_TEMP/ripgrep.tar.gz" \
+            "https://github.com/BurntSushi/ripgrep/releases/download/${RIPGREP_VERSION}/${name}.tar.gz"
+          echo "${RIPGREP_SHA256}  $RUNNER_TEMP/ripgrep.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/ripgrep.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/${name}" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/${name}/rg" --version
+
+      # On Linux and macOS the real-ripgrep tests must run, not skip.
       - name: Scenarios
+        env:
+          KLEIA_REQUIRE_RIPGREP: ${{ runner.os != 'Windows' && '1' || '' }}
         run: task test:go:acceptance
 
       - name: Acceptance coverage profile

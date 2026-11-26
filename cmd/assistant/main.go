@@ -278,7 +278,11 @@ func run() error {
 	}
 	// Files module (E8): always registered, no settings page yet. The guard
 	// reads the allowed folders of the current settings on each call.
-	filesDeps := filesDeps(config.Current, dirs, documents)
+	// The CLI runner (E13-1, ADR 0053): installed programs, through their
+	// profiles, each a privileged module the user enables. Its locator and
+	// runner also run ripgrep for files.search (E13-9, ADR 0076).
+	cliDeps, programs := newCLIDeps(config.Current, dirs)
+	filesDeps := filesDeps(config.Current, dirs, documents, cliDeps)
 	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
@@ -337,9 +341,6 @@ func run() error {
 	// Built-in modules: their tools are wrapped once, and registered while
 	// the user's settings enable the module; the email accounts are reread
 	// on every call.
-	// The CLI runner (E13-1, ADR 0053): installed programs, through their
-	// profiles, each a privileged module the user enables.
-	cliDeps, programs := newCLIDeps(config.Current, dirs)
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
 	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
@@ -638,7 +639,9 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 // carrying the system's download marker, is external content. files.read
 // reads the PDF, Office and image files through the router of document
 // analysis, like attachments (E42-46); the preview stays text only.
-func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs, documents ports.TextExtractor) files.Deps {
+// files.search runs ripgrep when it is installed, through the programs of
+// the CLI runner (E13-9).
+func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs, documents ports.TextExtractor, programs cli.Deps) files.Deps {
 	var downloads []string
 	if home, err := os.UserHomeDir(); err == nil {
 		downloads = append(downloads, filepath.Join(home, "Downloads"))
@@ -648,6 +651,8 @@ func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs, documents port
 		Protected:  dirs.Protected(),
 		Downloaded: files.DownloadDetector(downloads...),
 		Extractor:  documents,
+		Locator:    programs.Locator,
+		Runner:     programs.Runner,
 	}
 }
 

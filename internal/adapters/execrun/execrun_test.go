@@ -76,6 +76,27 @@ func TestExitCodeAndCap(t *testing.T) {
 	}
 }
 
+func TestStopAtCapKillsTheProgram(t *testing.T) {
+	_, p := installed(t, "demo")
+	start := time.Now()
+	res, err := execrun.New().Run(context.Background(), ports.ProcessRequest{
+		Path: p, Args: []string{"forever"}, Dir: t.TempDir(), MaxOutput: 64 << 10, StopAtCap: true,
+	})
+	if err != nil || !res.Stopped || !res.Truncated || res.ExitCode != -1 || len(res.Stdout) != 64<<10 {
+		t.Fatalf("%v stopped=%v truncated=%v exit=%d len=%d", err, res.Stopped, res.Truncated, res.ExitCode, len(res.Stdout))
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("stopped after %v", d)
+	}
+	// Under the cap, StopAtCap changes nothing.
+	res, err = execrun.New().Run(context.Background(), ports.ProcessRequest{
+		Path: p, Args: []string{"big"}, Dir: t.TempDir(), MaxOutput: 2 << 20, StopAtCap: true,
+	})
+	if err != nil || res.Stopped || res.Truncated || res.ExitCode != 0 || len(res.Stdout) != 1<<20 {
+		t.Fatalf("%v %+v", err, res.Stopped)
+	}
+}
+
 func TestCancelKills(t *testing.T) {
 	_, p := installed(t, "demo")
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)

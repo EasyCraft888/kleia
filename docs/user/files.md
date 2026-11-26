@@ -44,6 +44,10 @@ found, directly in the conversation: the file name, its folder, its size and
 the date it was last changed. For a search by content, each result also
 shows the line number and the matching line.
 
+Search is faster when [ripgrep](https://github.com/BurntSushi/ripgrep) is
+installed on your computer: Kleia uses it on its own, with the same
+results and the same folder rules.
+
 Click a result to open its preview in the side panel. The preview is read
 on your computer only: nothing is sent to the model, and the same folder
 rules apply (a file outside the allowed folders, in a

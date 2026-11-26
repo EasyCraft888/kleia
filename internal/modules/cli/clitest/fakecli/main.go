@@ -1,5 +1,5 @@
 // Command fakecli plays the programs the CLI tools run, in the tests: it is
-// installed under their names (demo, gh, pandoc…) and behaves by its own
+// installed under their names (demo, gh, pandoc, rg…) and behaves by its own
 // name and its arguments. Every run appends one JSON line to calls.jsonl
 // next to the executable: its name, its arguments, its folder and its
 // environment, so a test can tell what ran, and what never did.
@@ -45,6 +45,8 @@ func main() {
 		gh(args)
 	case "duckdb":
 		duckdb(exe, args)
+	case "rg":
+		ripgrep(exe)
 	}
 	if len(args) > 0 {
 		switch args[0] {
@@ -53,6 +55,13 @@ func main() {
 		case "big":
 			fmt.Print(strings.Repeat("x", 1<<20))
 			return
+		case "forever":
+			line := strings.Repeat("y", 1023) + "\n"
+			for {
+				if _, err := os.Stdout.WriteString(line); err != nil {
+					return
+				}
+			}
 		case "fail":
 			fmt.Fprintln(os.Stderr, "boom")
 			os.Exit(3)
@@ -77,6 +86,18 @@ func gh(args []string) {
 		fmt.Println("12\tFix the login\tfix-login\tOPEN")
 		os.Exit(0)
 	}
+}
+
+// ripgrep prints the answer a test scripted in rg.out next to the
+// executable, whatever its arguments, and exits as rg does: 0 when it
+// printed something, 1 when it found nothing.
+func ripgrep(exe string) {
+	out, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "rg.out")) //nolint:gosec // a test fake
+	if err != nil || len(out) == 0 {
+		os.Exit(1)
+	}
+	_, _ = os.Stdout.Write(out)
+	os.Exit(0)
 }
 
 // pandoc writes its --output file from its input file.
