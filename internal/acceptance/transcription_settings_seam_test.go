@@ -34,8 +34,9 @@ import (
 //
 // newFollowingTranscriber becomes the transcriber cmd/assistant shares
 // between the session (attachments) and the dictation: built from the
-// settings with remotetranscriber.Select (an empty choice is local, an
-// unknown id settings.unknown_provider, another kind than openai
+// settings with remotetranscriber.Select (an empty choice is
+// transcription.not_configured since E38-16, an unknown id
+// settings.unknown_provider, another kind than openai
 // settings.provider_unsupported), with the upload limit of
 // transcription.max_upload_mib, and rebuilt by Apply on every saved change.
 
@@ -71,7 +72,7 @@ type transcriptionSectionView struct {
 }
 
 // transcriptionChoiceView is what the section saves; an empty provider is
-// this computer.
+// no choice.
 type transcriptionChoiceView struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
@@ -128,9 +129,6 @@ func overJSON(from, to any) error {
 // transcriberRuntime is what the transcriber Kleia builds is given besides
 // the settings.
 type transcriberRuntime struct {
-	// Local is this computer's runtime, the choice of an empty provider
-	// until E38-16.
-	Local   ports.Transcriber
 	Secrets ports.Secrets
 	HTTP    *http.Client
 	// Locator finds the system ffmpeg; Runner runs it.
@@ -146,15 +144,12 @@ type followingTranscriber interface {
 	Apply(s ports.Settings) error
 }
 
-// newFollowingTranscriber builds the transcriber from the settings (on
-// remotetranscriber.Select once it exists); a choice it cannot build is its
-// error.
+// newFollowingTranscriber builds the transcriber from the settings, as
+// cmd/assistant does; a choice it cannot build is its error, and the
+// transcriber, still returned, fails every transcription with it.
 func newFollowingTranscriber(s ports.Settings, rt transcriberRuntime) (followingTranscriber, error) {
-	t := remotetranscriber.NewFollowing(rt.Local, remotetranscriber.Options{
+	t := remotetranscriber.NewFollowing(remotetranscriber.Options{
 		Secrets: rt.Secrets, HTTP: rt.HTTP, Locator: rt.Locator, Runner: rt.Runner,
 	})
-	if err := t.Apply(s); err != nil {
-		return nil, err
-	}
-	return t, nil
+	return t, t.Apply(s)
 }

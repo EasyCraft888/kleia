@@ -106,7 +106,7 @@ func TestTranscriptionConsentIsKeptForTheSameChoice(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c := store.Current().Transcription; c.Chosen() || c.Model != "" {
-		t.Errorf("this computer: %+v", c)
+		t.Errorf("no choice: %+v", c)
 	}
 }
 
@@ -147,8 +147,8 @@ func TestTranscriptionSwitchIsLoggedOnce(t *testing.T) {
 	}
 	out := logs.String()
 	if strings.Count(out, "provider choice changed") != 2 ||
-		!strings.Contains(out, "capability=transcription from=local to=openai") ||
-		!strings.Contains(out, "capability=transcription from=openai to=local") {
+		!strings.Contains(out, "capability=transcription from=none to=openai") ||
+		!strings.Contains(out, "capability=transcription from=openai to=none") {
 		t.Errorf("log:\n%s", out)
 	}
 }

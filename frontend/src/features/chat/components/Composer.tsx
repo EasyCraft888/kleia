@@ -208,7 +208,6 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
         chips={chips}
         reads={modelReads}
         estimates={attachmentTokens(estimate)}
-        speech={overflow.speech}
         actions={{
           onRemove: (key) => {
             remove(key)
@@ -228,11 +227,9 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
           },
           onCancelTranscription: overflow.cancelTranscription,
           onRetryTranscription: overflow.retryTranscription,
-          onDownloadSpeechModel: overflow.downloadSpeechModel,
-          onCancelSpeechModelDownload: overflow.cancelSpeechModelDownload,
         }}
       />
-      <DictationStatus dictation={dictation} speech={overflow.speech} onDownload={overflow.downloadSpeechModel} />
+      <DictationStatus dictation={dictation} />
       {failure !== undefined && (
         <p className="px-3 pt-2 text-[12px] text-primary">
           <ErrorMessage error={failure} />
@@ -291,7 +288,7 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
           size="icon-sm"
           aria-label={t('chat.dictation.dictate')}
           title={t('chat.dictation.dictate')}
-          disabled={dictating || overflow.speech.state === 'running'}
+          disabled={dictating}
           onClick={dictation.start}
         >
           <Mic aria-hidden className="size-4" />

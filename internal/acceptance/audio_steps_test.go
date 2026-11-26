@@ -14,7 +14,7 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/adapters/remotetranscriber"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
@@ -23,20 +23,18 @@ import (
 
 // Audio and video steps (E17-13), on the world of the send steps: the
 // interface's ChatService starts the transcription of a registered audio or
-// video, as the composer does once it is attached, and its
-// SpeechModelService offers and downloads the speech model. The
-// transcription runtime is the transcribertest double.
+// video, as the composer does once it is attached. The chosen provider is
+// the transcribertest double; with no provider chosen (E38-16), the
+// session manager gets the transcriber Kleia builds from the settings.
 
 func init() {
 	laterSendSteps = append(laterSendSteps, audioSteps)
 	laterAttachSteps = append(laterAttachSteps, audioSettingSteps)
 }
 
-// The events the interface listens to, by their name on the wire.
-const (
-	transcriptionEvent = "attachments:transcription"
-	speechModelEvent   = "speech:model"
-)
+// transcriptionEvent is the event the interface listens to, by its name on
+// the wire.
+const transcriptionEvent = "attachments:transcription"
 
 // wireError is an error code and its parameters, as the interface reads it.
 type wireError struct {
@@ -53,21 +51,6 @@ type transcriptionProgress struct {
 	Percent         int        `json:"percent"`
 	DurationSeconds float64    `json:"durationSeconds"`
 	Error           *wireError `json:"error"`
-}
-
-// speechProgress is the data of the speech model event.
-type speechProgress struct {
-	State   string     `json:"state"` // running, done, failed, cancelled
-	Percent int        `json:"percent"`
-	Error   *wireError `json:"error"`
-}
-
-// speechNeed is what the speech model needs, as the interface reads it:
-// null when it is in place.
-type speechNeed struct {
-	ModelSize string `json:"modelSize"`
-	Size      int64  `json:"size"`
-	Source    string `json:"source"`
 }
 
 // transcriptView is a stored transcript, as the "Show transcript" dialog
@@ -96,38 +79,22 @@ type audioWorld struct {
 
 	mu     sync.Mutex
 	events []transcriptionProgress
-	speech []speechProgress
-
-	models *wails.SpeechModelService
-	need   *speechNeed
-	// needErr is what asking what the speech model needs failed with.
-	needErr error
-	err     error
+	err    error
 }
 
 func (a *audioWorld) listen(name string, data any) {
-	switch name {
-	case transcriptionEvent:
-		var p transcriptionProgress
-		err := wire(data, &p)
-		a.mu.Lock()
-		if err != nil {
-			a.err = err
-		} else {
-			a.events = append(a.events, p)
-		}
-		a.mu.Unlock()
-	case speechModelEvent:
-		var p speechProgress
-		err := wire(data, &p)
-		a.mu.Lock()
-		if err != nil {
-			a.err = err
-		} else {
-			a.speech = append(a.speech, p)
-		}
-		a.mu.Unlock()
+	if name != transcriptionEvent {
+		return
 	}
+	var p transcriptionProgress
+	err := wire(data, &p)
+	a.mu.Lock()
+	if err != nil {
+		a.err = err
+	} else {
+		a.events = append(a.events, p)
+	}
+	a.mu.Unlock()
 }
 
 // failure is an event the interface could not read.
@@ -290,26 +257,24 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		}
 		return ctx, nil
 	})
-	speech := func() *wails.SpeechModelService {
-		if a.models == nil {
-			a.models = wails.NewSpeechModelService(a.fake, world().emitted)
-		}
-		return a.models
-	}
-
-	step(sc, `^the speech model is installed$`, func() {
+	step(sc, `^a transcription provider is chosen$`, func() {
 		w := world()
 		a = &audioWorld{fake: &transcribertest.Fake{}}
+		w.transcription.CapabilityChoice = ports.CapabilityChoice{Provider: "openai", Model: "whisper-1"}
 		w.wire = append(w.wire, func(d *session.Deps) { d.Transcriber = a.fake })
 		w.listen = append(w.listen, a.listen)
 	})
-	step(sc, `^the speech model is missing: "([^"]+)", of (\d+) bytes, from "([^"]+)"$`, func(size string, total int64, source string) {
-		a.fake.MissModel(ports.ModelMissingError{ModelSize: size, Size: total, Source: source})
+	step(sc, `^no transcription provider is chosen$`, func() {
+		// The transcriber Kleia builds from settings with no choice, in
+		// place of the double: the session and the dictation share it.
+		w := world()
+		w.transcription.CapabilityChoice = ports.CapabilityChoice{}
+		t := remotetranscriber.NewFollowing(remotetranscriber.Options{})
+		_ = t.Apply(ports.Settings{Transcription: w.transcription}) // transcription.not_configured, every call
+		w.wire = append(w.wire, func(d *session.Deps) { d.Transcriber = t })
 	})
-	step(sc, `^the transcription runtime is unavailable$`, func() {
-		err := fmt.Errorf("no runtime for this target: %w", ports.ErrTranscriberUnavailable)
-		a.fake.Fail(err)
-		a.fake.Unavailable(err)
+	step(sc, `^the transcriber is unavailable$`, func() {
+		a.fake.Fail(fmt.Errorf("provider failed: %w", ports.ErrTranscriberUnavailable))
 	})
 	step(sc, `^the transcription provider "([^"]+)" refuses its API key$`, func(id string) {
 		// What the remote transcriber (E38-2) fails with on a 401: the
@@ -320,9 +285,9 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 	step(sc, `^the transcriber cannot read the audio of the file$`, func() {
 		a.fake.Fail(fmt.Errorf("decoder exited 1: %w", ports.ErrAudioUnreadable))
 	})
-	step(sc, `^the transcription language is "([^"]+)", which the speech model does not support$`, func(lang string) {
+	step(sc, `^the transcription language is "([^"]+)", which the transcription provider does not support$`, func(lang string) {
 		world().transcription.Language = lang
-		a.fake.Fail(fmt.Errorf("whisper: %w", ports.ErrLanguageUnsupported))
+		a.fake.Fail(fmt.Errorf("provider: %w", ports.ErrLanguageUnsupported))
 	})
 	step(sc, `^the transcriber finds the audio longer than the limit it is given$`, func() {
 		a.fake.Fail(fmt.Errorf("decoded past the limit: %w", ports.ErrAudioTooLong))
@@ -332,7 +297,7 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		a.fake.Block = a.block
 	})
 	step(sc, `^the transcriber answers (\d+) segments of speech$`, func(n int) {
-		t := ports.Transcript{Language: "en", Duration: time.Duration(n) * 5 * time.Second, Decoder: "ffmpeg-downloaded"}
+		t := ports.Transcript{Language: "en", Duration: time.Duration(n) * 5 * time.Second, Decoder: "ffmpeg-system"}
 		for i := range n {
 			start := time.Duration(i) * 5 * time.Second
 			t.Segments = append(t.Segments, ports.TranscriptSegment{
@@ -537,84 +502,6 @@ func audioSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		return world().readsEarlier(text, transcriptBlock(name, transcribertest.DefaultTranscript))
 	})
 
-	// The speech model.
-	step(sc, `^the interface asks what the speech model needs$`, func() error {
-		a.need = nil
-		need, err := speech().Missing()
-		a.needErr = err
-		return wire(need, &a.need)
-	})
-	step(sc, `^it is told the transcription is unavailable, with nothing to download$`, func() error {
-		c, ok := errcode.As(a.needErr)
-		if !ok || c.Code != errcode.TranscriptionUnavailable {
-			return fmt.Errorf("asked what the speech model needs: %w, want transcription.unavailable", a.needErr)
-		}
-		if a.need != nil {
-			return fmt.Errorf("offered %+v", *a.need)
-		}
-		return nil
-	})
-	step(sc, `^it is offered the speech model "([^"]+)", of (\d+) bytes, from "([^"]+)"$`, func(size string, total int64, source string) error {
-		want := speechNeed{ModelSize: size, Size: total, Source: source}
-		if a.need == nil || *a.need != want {
-			return fmt.Errorf("offered %+v, want %+v", a.need, want)
-		}
-		return nil
-	})
-	step(sc, `^the speech model was downloaded (\d+) times?$`, func(n int) error {
-		if got := a.fake.Downloads(); got != n {
-			return fmt.Errorf("the speech model was downloaded %d times, want %d", got, n)
-		}
-		return nil
-	})
-	step(sc, `^the user downloads the speech model$`, func(ctx context.Context) error {
-		if err := speech().Download(ctx); err != nil {
-			return err
-		}
-		deadline := time.Now().Add(10 * time.Second)
-		for time.Now().Before(deadline) {
-			a.mu.Lock()
-			n := len(a.speech)
-			ended := n > 0 && a.speech[n-1].State != "running"
-			a.mu.Unlock()
-			if ended {
-				return a.failure()
-			}
-			time.Sleep(5 * time.Millisecond)
-		}
-		return errors.New("the download of the speech model did not end")
-	})
-	step(sc, `^the interface is told the speech model download ran at (.+), then is done$`, func(steps string) error {
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		var running []int
-		for _, p := range a.speech {
-			if p.State == "running" {
-				running = append(running, p.Percent)
-			}
-		}
-		if got := percents(running); got != steps {
-			return fmt.Errorf("progress %s, want %s", got, steps)
-		}
-		if last := a.speech[len(a.speech)-1]; last.State != "done" {
-			return fmt.Errorf("end %+v (error %+v), want done", last, last.Error)
-		}
-		return nil
-	})
-	step(sc, `^the interface is told the speech model needs nothing more$`, func() error {
-		var need *speechNeed
-		got, err := speech().Missing()
-		if err != nil {
-			return err
-		}
-		if err := wire(got, &need); err != nil {
-			return err
-		}
-		if need != nil {
-			return fmt.Errorf("the speech model still needs %+v", *need)
-		}
-		return nil
-	})
 }
 
 // audioSettingSteps are the steps of the duration limit setting, on the

@@ -100,7 +100,6 @@ func Defaults() ports.Settings {
 		Notifications: ports.NotificationSettings{Native: true, Sources: map[string]bool{}},
 		Incognito:     ports.IncognitoSettings{AuditLog: true, History: true, Logs: true},
 		Attachments:   attachment.DefaultLimits(),
-		Transcription: ports.TranscriptionSettings{ModelSize: ports.DefaultTranscriptionModelSize},
 		SubAgents:     ports.SubAgentSettings{MaxParallel: ports.DefaultSubAgentsParallel},
 	}
 }

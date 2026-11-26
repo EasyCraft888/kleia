@@ -44,7 +44,7 @@ These rules win over every later section.
 | Vector index | Semantic search ([ADR 0014](../adr/0014-local-semantic-search.md)); scopes, email and local sources planned (E23–E25); a replaceable `vector_store` planned (E31) | An index available while the computer is off |
 | Background jobs | [Schedules](schedules.md) (E22): a schedule due while the app is closed is missed | The job starts on time |
 | WhatsApp, Telegram | Parked tickets E13-23 and E13-24, no server design | An entry point that is always on |
-| Transcription | Local whisper.cpp ([ADR 0037](../adr/0037-local-transcription.md)), runtime not published yet (E17-16) | Voice notes from the phone |
+| Transcription | A chosen provider, the Kleia toolkit or a third party ([ADR 0057](../adr/0057-provider-choice-per-capability.md)); no embedded runtime since E38-16 | Voice notes from the phone |
 | Backup, sync | Nothing planned, no export | Everything |
 
 ## Two regimes

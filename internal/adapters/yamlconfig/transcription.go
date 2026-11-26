@@ -2,20 +2,21 @@ package yamlconfig
 
 import (
 	"regexp"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// transcriptionFile holds the transcription settings: the language and the
-// size of the local model (E17-12), the chosen provider, its upload limit
-// and the consent to it (E38-3). Every key is optional.
+// transcriptionFile holds the transcription settings: the language
+// (E17-12), the chosen provider, its upload limit and the consent to it
+// (E38-3). Every key is optional.
 type transcriptionFile struct {
-	Provider  string `yaml:"provider,omitempty"`
-	Model     string `yaml:"model,omitempty"`
-	Language  string `yaml:"language,omitempty"`
+	Provider string `yaml:"provider,omitempty"`
+	Model    string `yaml:"model,omitempty"`
+	Language string `yaml:"language,omitempty"`
+	// ModelSize was the size of the local speech model, removed with it
+	// (E38-16): a file that still has it loads, the key read and ignored,
+	// and it is never written back.
 	ModelSize string `yaml:"model_size,omitempty"`
 	// MaxUploadMiB is the upload limit of the chosen provider; absent: 25.
 	MaxUploadMiB int `yaml:"max_upload_mib,omitempty"`
@@ -33,7 +34,7 @@ var isoLanguage = regexp.MustCompile(`^[a-z]{2}$`)
 // against the providers: Kleia refuses a choice it cannot build when it
 // builds the transcriber (settings.unknown_provider).
 func (t *transcriptionFile) settings(add func(format string, args ...any)) ports.TranscriptionSettings {
-	out := ports.TranscriptionSettings{ModelSize: ports.DefaultTranscriptionModelSize}
+	var out ports.TranscriptionSettings
 	if t == nil {
 		return out
 	}
@@ -56,13 +57,6 @@ func (t *transcriptionFile) settings(add func(format string, args ...any)) ports
 	} else {
 		out.Language = t.Language
 	}
-	switch {
-	case t.ModelSize == "":
-	case !slices.Contains(ports.TranscriptionModelSizes(), t.ModelSize):
-		add("transcription.model_size: %q is unknown (%s)", t.ModelSize, strings.Join(ports.TranscriptionModelSizes(), ", "))
-	default:
-		out.ModelSize = t.ModelSize
-	}
 	return out
 }
 
@@ -70,9 +64,6 @@ func transcriptionToFile(t ports.TranscriptionSettings) *transcriptionFile {
 	f := &transcriptionFile{
 		Provider: t.Provider, Model: t.Model, Language: t.Language, MaxUploadMiB: t.MaxUploadMiB,
 		ConsentedTo: t.ConsentedTo,
-	}
-	if t.ModelSize != ports.DefaultTranscriptionModelSize {
-		f.ModelSize = t.ModelSize
 	}
 	if !t.ConsentedAt.IsZero() {
 		f.ConsentedAt = t.ConsentedAt.UTC().Format(time.RFC3339)

@@ -402,29 +402,19 @@ type ContaminationSettings struct {
 	StrictSession bool
 }
 
-// DefaultTranscriptionModelSize is the speech model used when the user chose
-// none.
-const DefaultTranscriptionModelSize = "small"
-
-// TranscriptionModelSizes are the sizes of speech model Kleia knows, from
-// the lightest to the most accurate.
-func TranscriptionModelSizes() []string { return []string{"base", "small", "medium"} }
-
 // DefaultTranscriptionMaxUploadMiB is the upload limit of a transcription
 // provider when the settings set none: OpenAI's, 25 MiB.
 const DefaultTranscriptionMaxUploadMiB = 25
 
 // TranscriptionSettings is the transcription of audio and video (E17): the
 // provider chosen for it (E38-3, ADR 0057), shared by the attachments and
-// the dictation, with no choice still meaning the local runtime until
-// E38-16. It holds values only: copying it copies it.
+// the dictation; with no choice, transcription is not configured
+// (transcription.not_configured, E38-16). It holds values only: copying
+// it copies it.
 type TranscriptionSettings struct {
 	CapabilityChoice
 	// Language is an ISO 639-1 code ("fr"); "" detects the language.
 	Language string
-	// ModelSize is one of TranscriptionModelSizes, for the local runtime;
-	// "small" by default.
-	ModelSize string
 	// ConsentedAt is when the user consented to send their recordings to
 	// the chosen provider, one the sound leaves the computer for; zero
 	// otherwise. It is kept while the same provider and model stay chosen,

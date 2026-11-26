@@ -244,10 +244,10 @@
       "app_account_missing": "The mail app no longer holds the account behind “{{account}}”. Connect it again from its settings."
     },
     "transcription": {
-      "unavailable": "Local transcription isn’t available on this computer.",
-      "language_unsupported": "The speech model doesn’t know the language “{{language}}” of the settings.",
-      "language_unsupported§unknown": "The speech model doesn’t know the language of this recording.",
-      "model_missing": "The speech model “{{modelSize}}” isn’t on this computer: {{size}} to download from {{source}}.",
+      "unavailable": "The transcription isn’t available right now.",
+      "not_configured": "No transcription provider is chosen. Choose one in Settings › Transcription.",
+      "language_unsupported": "The transcription provider doesn’t know the language “{{language}}” of the settings.",
+      "language_unsupported§unknown": "The transcription provider doesn’t know the language of this recording.",
       "file_too_large": "The recording is larger than the {{limit}} MiB the transcription provider takes. Install ffmpeg on this computer to send it in parts.",
       "file_too_large§provider": "The provider refused a part of {{limit}} MiB as too large: lower its upload limit.",
       "format_unsupported": "The transcription provider doesn’t take “{{format}}” recordings. Install ffmpeg on this computer to convert it."
@@ -479,11 +479,7 @@
         "cancelFile": "Cancel: {{name}}",
         "cancelled": "Transcription cancelled",
         "retry": "Retry",
-        "retryFile": "Retry the transcription: {{name}}",
-        "retryDownload": "Retry the download of the speech model: {{name}}",
-        "download": "Download the speech model ({{size}})",
-        "downloadFile": "Download the speech model ({{size}}) for {{name}}",
-        "downloading": "Downloading the speech model… {{percent}}%"
+        "retryFile": "Retry the transcription: {{name}}"
       },
       "transcript": {
         "show": "Show transcript",
@@ -501,7 +497,6 @@
       "transcribing": "Transcribing the dictation…",
       "cancel": "Cancel",
       "cancelName": "Cancel the dictation",
-      "download": "Download the speech model ({{size}}) to dictate",
       "silence": "No speech was heard.",
       "limit_one": "Dictation stopped at the {{count}}-minute limit.",
       "limit_other": "Dictation stopped at the {{count}}-minute limit.",
@@ -1114,7 +1109,8 @@
       "description": "Recordings you attach and your dictation are transcribed by this choice.",
       "choice": "Who transcribes",
       "provider": "Provider",
-      "local": "On this computer (current)",
+      "none": "None",
+      "notConfigured": "No provider is chosen: the recordings you attach and your dictation aren’t transcribed.",
       "model": "Model",
       "save": "Save",
       "consentTitle": "Send your recordings to {{provider}}?",

@@ -40,12 +40,12 @@ describe('errorMessage', () => {
     )
   })
 
-  it('names the language a speech model does not know only when it is known', () => {
+  it('names the language a provider does not know only when it is known', () => {
     expect(errorMessage(translator, { code: 'transcription.language_unsupported', params: { language: 'xx' } })).toBe(
-      'Le modèle vocal ne connaît pas la langue « xx » des réglages.',
+      'Le fournisseur de transcription ne connaît pas la langue « xx » des réglages.',
     )
     expect(errorMessage(translator, { code: 'transcription.language_unsupported', params: {} })).toBe(
-      'Le modèle vocal ne connaît pas la langue de cet enregistrement.',
+      'Le fournisseur de transcription ne connaît pas la langue de cet enregistrement.',
     )
   })
 

@@ -16,15 +16,13 @@ import (
 // upload limit (settings.unknown_provider when the settings declare none,
 // settings.provider_unsupported when it cannot transcribe), the Kleia
 // toolkit's endpoint for kleia_toolkit (ADR 0065), on the toolkit's model
-// when the choice names none, or local for an empty choice, until E38-16
-// removes it (ADR 0057, the transition).
-func Select(s ports.Settings, local ports.Transcriber, o Options) (ports.Transcriber, error) {
+// when the choice names none; transcription.not_configured for an empty
+// choice (ADR 0057, E38-16).
+func Select(s ports.Settings, o Options) (ports.Transcriber, error) {
 	c := s.Transcription.CapabilityChoice
 	if !c.Chosen() {
-		if local == nil {
-			return nil, fmt.Errorf("remotetranscriber: no local runtime: %w", ports.ErrTranscriberUnavailable)
-		}
-		return local, nil
+		return nil, errcode.Wrap(errcode.TranscriptionNotConfigured,
+			fmt.Errorf("remotetranscriber: no provider chosen: %w", ports.ErrTranscriberUnavailable))
 	}
 	p, err := chosen(s)
 	if err != nil {
@@ -92,8 +90,7 @@ func Check(s ports.Settings) error {
 // switches it at once, with no restart. A transcription in flight finishes
 // on the transcriber it started on.
 type Following struct {
-	local ports.Transcriber
-	base  Options
+	base Options
 
 	// applying covers a whole Apply: two saves applied at once are built
 	// one after the other, the last one read winning.
@@ -104,11 +101,11 @@ type Following struct {
 
 var _ ports.Transcriber = (*Following)(nil)
 
-// NewFollowing returns the transcriber over this computer's runtime and the
-// options every provider gets (keychain, HTTP client, system ffmpeg); it
-// transcribes nothing until Apply.
-func NewFollowing(local ports.Transcriber, base Options) *Following {
-	return &Following{local: local, base: base, current: refused{fmt.Errorf("remotetranscriber: no settings applied: %w", ports.ErrTranscriberUnavailable)}}
+// NewFollowing returns the transcriber over the options every provider
+// gets (keychain, HTTP client, system ffmpeg); it transcribes nothing until
+// Apply.
+func NewFollowing(base Options) *Following {
+	return &Following{base: base, current: refused{fmt.Errorf("remotetranscriber: no settings applied: %w", ports.ErrTranscriberUnavailable)}}
 }
 
 // Apply builds the transcriber of s's choice, with the upload limit of the
@@ -143,7 +140,7 @@ func (f *Following) build(s ports.Settings) (ports.Transcriber, error) {
 	}
 	o := f.base
 	o.MaxUploadBytes = int64(s.Transcription.UploadLimitMiB()) << 20
-	return Select(s, f.local, o)
+	return Select(s, o)
 }
 
 // Transcribe transcribes on the current choice.

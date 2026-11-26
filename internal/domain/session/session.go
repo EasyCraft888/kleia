@@ -105,9 +105,9 @@ type Deps struct {
 	// budget (E17-9), and the transcripts of audio and video (E17-13);
 	// optional: without them, Summarize and Transcribe fail.
 	Summaries Summaries
-	// Transcriber transcribes audio and video on the user's machine
-	// (E17-12); optional: without it, Transcribe is
-	// transcription.unavailable.
+	// Transcriber transcribes audio and video on the provider chosen for
+	// transcription (E17-12, ADR 0057); optional: without it, Transcribe
+	// is transcription.unavailable.
 	Transcriber ports.Transcriber
 	// Limits gives the attachment limits of the settings (the text
 	// budget); optional: the defaults.

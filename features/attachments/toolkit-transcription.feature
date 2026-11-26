@@ -18,15 +18,14 @@ Feature: Transcription through the Kleia toolkit
   (transcription.max_upload_mib, 25 MiB by default) is sent in one request,
   never split. An unreachable toolkit is settings.provider_unreachable
   {id: kleia_toolkit}, logged once in the application log; the recording is
-  never sent to another provider nor transcribed on this computer.
+  never sent to another provider.
 
   The scenarios drive the transcriber Kleia builds from a real
   configuration file, which the attachments and the dictation share. The
   toolkit is replayed from the hand-written cassettes of the remote
   transcription (E38-2), behind the same in-order queue; a declared
-  provider "openai" stands for anywhere else the sound could go. This
-  computer's runtime is the transcription double; the system ffmpeg is the
-  fake of the remote transcription. No network: only the unreachable
+  provider "openai" stands for anywhere else the sound could go. The
+  system ffmpeg is the fake of the remote transcription. No network: only the unreachable
   toolkit is dialled, on a local port nothing listens on.
 
   Background:
@@ -43,7 +42,6 @@ Feature: Transcription through the Kleia toolkit
     And the configuration file chooses the Kleia toolkit for transcription
     Then the recording "memo.mp3" attached next is transcribed by "kleia_toolkit", the transcript naming it
     And the Kleia toolkit received 1 request at "http://127.0.0.1:8765/v1/audio/transcriptions", with no credential, for the model "Systran/faster-whisper-small"
-    And this computer transcribed nothing
 
   Scenario: the dictation is transcribed by the toolkit at the address of the settings
     Given the Kleia toolkit answers in order:
@@ -54,7 +52,6 @@ Feature: Transcription through the Kleia toolkit
     When the user dictates "memo.mp3"
     Then the dictation types "Hello everyone Let us begin"
     And the Kleia toolkit received 1 request at "http://localhost:9000/v1/audio/transcriptions", with no credential, for the model "Systran/faster-whisper-small"
-    And this computer transcribed nothing
 
   Scenario: without a system ffmpeg, a recording over the upload limit is sent whole to the toolkit
     Given no ffmpeg is installed on the system
@@ -129,4 +126,3 @@ Feature: Transcription through the Kleia toolkit
     And the failure is still a failure of the transcription
     And the application log records 1 failure of the transcription provider "kleia_toolkit" with the code "settings.provider_unreachable"
     And nothing was sent to the transcription provider
-    And this computer transcribed nothing

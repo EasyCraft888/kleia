@@ -213,10 +213,10 @@ its error, never a silent fallback; incognito keeps the chosen providers
 but never writes to a remote store. Documents go through a routing table,
 an ordered list of modules per type (`pdf`, `image`, `office`, `other`);
 the default table is empty (Kleia embeds no reader since E38-18, which
-removed anydoc) until the wizard or the settings fill it. Today the
-embedder can already be remote, and the other runtimes are still in the
-code: E38-16 removes the local whisper.cpp runtime and E38-17 the
-embedded llama-server, each after its replacement.
+removed anydoc) until the wizard or the settings fill it. Transcription has
+no embedded runtime any more (E38-16): with no provider chosen it is
+`transcription.not_configured`. The embedder can already be remote; E38-17
+removes the embedded llama-server after its replacement.
 
 ## Files module
 
@@ -895,8 +895,9 @@ embeds no reader since E38-18.
 ### Audio and video
 
 An audio or a video (kinds `audio`, `video`) reaches every model as its
-transcript, made on the user's machine by the `ports.Transcriber`
-(`whispercpp`, ADR 0037), never as its sound (ADR 0038). The composer starts
+transcript, made by the `ports.Transcriber` of the provider chosen for
+transcription (`remotetranscriber`, ADR 0057), never as its sound (ADR
+0038). The composer starts
 it as soon as the file is registered: `ChatService.Transcribe(conversationID,
 id, name)` returns at once and emits `attachments:transcription`
 (`wails.TranscriptionProgress{id, name, state: running | done | failed |
@@ -909,8 +910,9 @@ mirrors `Summarize`: one run per blob (the same bytes running are
 `AttachmentLimits.MaxAudioDuration`, `attachments.max_audio_minutes`, 60 by
 default) and codes its failures: `transcription.unavailable`,
 `attachment.audio_unreadable` (`name`), `attachment.too_long` (`name`,
-`limit` in minutes), `transcription.language_unsupported` (`language`),
-`transcription.model_missing` (`modelSize`, `size`, `source`).
+`limit` in minutes), `transcription.language_unsupported` (`language`);
+the transcriber's own codes pass through (`transcription.not_configured`
+with no provider chosen, `settings.*`, …).
 `Keeper.Transcribe` returns a transcript already held, or one a saved message
 keeps (`ConversationStore.SavedTranscript`, a query on `$.transcript` by id)
 while its blob is stored; otherwise it reads the bytes, runs the transcriber
@@ -934,17 +936,11 @@ conversation, id)` → `TranscriptView{durationSeconds, segments: [{start,
 end, text}]}` (seconds) is what the "Show transcript" dialog of the card
 reads.
 
-The speech model is offered by `wails.SpeechModelService`
-(`NewSpeechModelService(ports.TranscriptionModels, emit)`): `Missing()` →
-`SpeechModelNeed{modelSize, size, source}` or null, the size being all the
-download fetches (the model and the runtime archives not installed);
-`Download()` returns at once and emits `speech:model`
-(`SpeechModelProgress{state, percent, error?}`), one download at a time;
-`CancelDownload()`. In the frontend, `features/chat/model/useAttachments.ts`
-keeps the chip's `transcription` step (`running`, `done`, `cancelled`,
-`failed`, `modelMissing`) and the shared `SpeechDownload`; the chips
-waiting for the model start again once it is downloaded, and `blocked`
-waits for every audio and video to be transcribed (`untranscribed`). The
+In the frontend, `features/chat/model/useAttachments.ts` keeps the chip's
+`transcription` step (`running`, `done`, `cancelled`, `failed`); Retry is
+offered after `transcription.unavailable` and
+`transcription.not_configured` (whose message points to Settings ›
+Transcription), and `blocked` waits for every audio and video to be transcribed (`untranscribed`). The
 chips of the same bytes share one run: its events move every chip of that id,
 a request answered `agent.busy` waits for the run going on, and removing a
 chip cancels the run only when no other chip holds the bytes. A language
@@ -967,8 +963,10 @@ location, notifications and clipboard read denied. macOS asks from
 `NSMicrophoneUsageDescription` (both plists, `fr.lproj/InfoPlist.strings`).
 
 `wails.DictationService` (`NewDictationService(ports.Transcriber, settings)`,
-on the session's transcriber) has one method, `Transcribe(ctx, data)` →
-plain text (`ports.Transcript.Text()`), synchronous: the frontend cancels
+on the session's transcriber) has `Ready()`, called before the microphone
+is opened (`transcription.not_configured` with no provider chosen,
+`transcription.unavailable` with no transcriber), and `Transcribe(ctx,
+data)` → plain text (`ports.Transcript.Text()`), synchronous: the frontend cancels
 its promise to cancel the transcription. It stores nothing, emits nothing,
 logs no byte. It applies `attachment.EffectiveLimits`: an empty recording is
 `dictation.unreadable`, one over `MaxFileBytes` `dictation.too_long`
@@ -977,13 +975,11 @@ transcriber gets `TranscribeRequest{Data, Language (settings), MaxDuration}`
 and its failures are coded by the service: `ErrAudioTooLong` →
 `dictation.too_long`, `ErrAudioUnreadable` → `dictation.unreadable`, the
 others as for an attachment (`transcription.unavailable`,
-`transcription.language_unsupported` with or without `language`,
-`transcription.model_missing`), a cancelled call `cancelled`. `whispercpp`
-drops the segments that only name what is not speech (`[BLANK_AUDIO]`,
-`[MUSIC]`, `(silence)`: one short bracketed annotation of letters).
+`transcription.language_unsupported` with or without `language`), the
+transcriber's own codes unchanged, a cancelled call `cancelled`.
 `ChatService.AttachmentLimits()` gives the composer `maxAudioSeconds`.
 
-`internal/adapters/remotetranscriber` (E38-2) is a second
+`internal/adapters/remotetranscriber` (E38-2) is the
 `ports.Transcriber`, on a provider of the settings of kind `openai`
 (`New(Options{Provider, Model, MaxUploadBytes, Secrets, HTTP, Locator,
 Runner})`; another kind, or no address, is `settings.provider_unsupported`
@@ -1013,10 +1009,10 @@ each failed call logs one `transcription: remote provider failed` line
 (provider, status, error; never the sound, the text or the key), as does a
 recording dropped after its upload because the provider measured it over
 `MaxDuration`; a cancel none. An empty decode is unreadable. The session and the dictation pass a `settings.*`,
-`transcription.file_too_large` or `transcription.format_unsupported` code
-through unchanged (`errcode.PassesThroughTranscription`). A transcript it
-made names its provider (`Transcript.Provider`, in memory only; "" is this
-computer).
+`transcription.not_configured`, `transcription.file_too_large` or
+`transcription.format_unsupported` code through unchanged
+(`errcode.PassesThroughTranscription`). A transcript it made names its
+provider (`Transcript.Provider`, in memory only).
 
 The transcription choice (E38-3, ADR 0057) is
 `ports.TranscriptionSettings.CapabilityChoice`, with `ConsentedAt`,
@@ -1028,9 +1024,8 @@ the choice without building it: `settings.unknown_provider`,
 `settings.provider_unsupported`, or `settings.consent_required` {`id`} when
 `TranscriptionSettings.ConsentMissing(provider)` (the sound leaves the
 machine with no consent for that address); `TranscriptionView.unavailable`
-is its code. `remotetranscriber.Select(settings,
-local, opts)` builds it: an empty choice is the local `whispercpp` until
-E38-16, an unknown id `settings.unknown_provider` {`id`}, another kind
+is its code. `remotetranscriber.Select(settings, opts)` builds it: an
+empty choice is `transcription.not_configured` (E38-16), an unknown id `settings.unknown_provider` {`id`}, another kind
 `settings.provider_unsupported`. The id `kleia_toolkit` (E38-13, ADR 0065)
 resolves, in `Check` and `Select` alike, to `Settings.Toolkit.Provider()`
 (`<toolkit URL>/v1`, no key, so no `Authorization` header), with
@@ -1048,16 +1043,18 @@ section: `View` (the choice, the language, the OpenAI-compatible providers
 with `remote`, whether a system ffmpeg is found, the upload limit),
 `SetProvider` (consent stamped from `TranscriptionDeps.Now` when the sound
 leaves the machine, kept for the same choice; one `provider choice changed`
-line when the provider changes) and `SetLanguage`. Whether content leaves
+line when the provider changes, `none` naming no choice) and
+`SetLanguage`. The YAML key `transcription.model_size` of the removed
+local runtime is read and ignored, never written back. Whether content leaves
 the machine is `ports.LeavesMachine(baseURL, trusted)` for every capability:
 loopback or `ProviderConfig.Trusted` stays, anything else leaves;
 `ProviderConfig.Local` only means no cost.
 
 `features/chat/model/useDictation.ts` is the state machine: `idle` →
-`starting` (`SpeechModelService.Missing()`, then the microphone) →
-`recording` (elapsed time) → `transcribing` → `idle`, or `modelMissing` (the
-download of E17-13, shared with the chips through `useAttachments`; Dictate
-again once it is done). The recording stops by itself
+`starting` (`DictationService.Ready()`, then the microphone) →
+`recording` (elapsed time) → `transcribing` → `idle`; a refused `Ready`
+(`transcription.not_configured`) records nothing and shows its message.
+The recording stops by itself
 `AUTO_STOP_MARGIN_SECONDS` (2 s) before
 `recordingLimitSeconds(maxAudioSeconds, maxFileBytes)` (the size at the
 fixed bit rate), counted from when the recorder started, so that the

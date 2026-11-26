@@ -6,10 +6,8 @@ import { Composer } from './Composer'
 
 const recorder = vi.hoisted(() => ({ cancelled: 0, stopped: 0 }))
 
-vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/speechmodelservice', () => ({
-  Missing: () => Promise.resolve(null),
-  Download: () => Promise.resolve(),
-  CancelDownload: () => Promise.resolve(true),
+vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/dictationservice', () => ({
+  Ready: () => Promise.resolve(),
 }))
 vi.mock('../api/recorder', () => ({
   startRecording: () =>

@@ -3,8 +3,9 @@
 Feature: Transcription in the settings
   The "Transcription" section chooses who transcribes the recordings
   attached to a message and the dictation: one choice for both (ADR 0057).
-  It offers this computer, the current runtime until it is removed
-  (E38-16), and the configured OpenAI-compatible providers, with a model.
+  It offers the configured OpenAI-compatible providers, with a model, or
+  none: with no provider chosen, the section says that nothing is
+  transcribed (E38-16).
   A provider the sound leaves the computer for asks for the user's consent
   before the choice is saved; a provider on this computer or marked trusted
   does not. What the consent says depends on the system ffmpeg: with it,
@@ -17,13 +18,25 @@ Feature: Transcription in the settings
   Background:
     Given the configured providers "openai" (remote) and "lmstudio" (on this computer)
 
-  Scenario: the section offers this computer and the configured providers, for the attachments and the dictation
+  Scenario: the section offers no provider and the configured providers, for the attachments and the dictation
     Given a system ffmpeg was found
     When I open the section "Transcription"
-    Then the provider picker offers "On this computer (current)", "openai" and "lmstudio"
-    And the provider picker shows "On this computer (current)"
+    Then the provider picker offers "None", "openai" and "lmstudio"
     And the section shows "Recordings you attach and your dictation are transcribed by this choice."
     And the section shows "A system ffmpeg was found."
+
+  @E38-16
+  Scenario: with no provider chosen, the section says nothing is transcribed
+    When I open the section "Transcription"
+    Then the provider picker shows "None"
+    And the section shows "No provider is chosen: the recordings you attach and your dictation aren’t transcribed."
+
+  @E38-16
+  Scenario: once a provider is chosen, the section no longer says nothing is transcribed
+    Given the transcription choice is "lmstudio" with the model "whisper-large-v3"
+    When I open the section "Transcription"
+    Then the provider picker shows "lmstudio"
+    And the section does not show "No provider is chosen: the recordings you attach and your dictation aren’t transcribed."
 
   Scenario: choosing a remote provider asks for the consent, which says only the sound is sent
     Given a system ffmpeg was found

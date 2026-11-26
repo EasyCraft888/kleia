@@ -12,8 +12,8 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Transcribe makes the transcript of a registered audio or video, on the
-// user's machine, with the Transcriber (ADR 0037), and holds it with the
+// Transcribe makes the transcript of a registered audio or video with the
+// Transcriber, the provider chosen for transcription (ADR 0057), and holds it with the
 // attachment (Summaries.Transcribe, ADR 0038): it is the composer's doing
 // once the file is attached, not a tool call. language is the language of
 // the settings ("" detects it); the duration limit of the settings caps it.
@@ -23,9 +23,9 @@ import (
 // stops it, with an error rattached to context.Canceled. The failures of
 // the Transcriber are coded: transcription.unavailable,
 // attachment.audio_unreadable {name}, attachment.too_long {name, limit in
-// minutes}, transcription.language_unsupported {language},
-// transcription.model_missing {modelSize, size, source}. A remote
+// minutes}, transcription.language_unsupported {language}. The
 // transcriber's own code (settings.* of its provider,
+// transcription.not_configured with no provider chosen,
 // transcription.file_too_large, transcription.format_unsupported) is kept.
 func (m *Manager) Transcribe(ctx context.Context, ref ports.AttachmentRef, language string, progress func(percent int)) (ports.AttachmentPart, error) {
 	sums, err := m.summaries()
@@ -70,15 +70,11 @@ func (m *Manager) Transcribe(ctx context.Context, ref ports.AttachmentRef, langu
 
 // transcriptionFailure codes a failure of the Transcriber.
 func transcriptionFailure(err error, name, language string, limit time.Duration) error {
-	var missing *ports.ModelMissingError
 	var coded *errcode.Error
 	switch {
 	case errors.As(err, &coded) && errcode.PassesThroughTranscription(coded.Code):
 		// A remote transcriber's own code, kept as it is.
 		return fmt.Errorf("session: %w", err)
-	case errors.As(err, &missing):
-		coded = errcode.Wrap(errcode.TranscriptionModelMissing, err,
-			"modelSize", missing.ModelSize, "size", strconv.FormatInt(missing.Size, 10), "source", missing.Source)
 	case errors.Is(err, ports.ErrAudioTooLong):
 		coded = errcode.Wrap(errcode.AttachmentTooLong, err, "name", name, "limit", strconv.Itoa(int(limit/time.Minute)))
 	case errors.Is(err, ports.ErrAudioUnreadable):
@@ -89,7 +85,7 @@ func transcriptionFailure(err error, name, language string, limit time.Duration)
 		// Detected, not set: the language is not known here.
 		coded = errcode.Wrap(errcode.TranscriptionLanguageUnsupported, err)
 	default:
-		// The runtime unavailable, or any failure of it.
+		// The transcriber unavailable, or any failure of it.
 		coded = errcode.Wrap(errcode.TranscriptionUnavailable, err)
 	}
 	return fmt.Errorf("session: %w", coded)

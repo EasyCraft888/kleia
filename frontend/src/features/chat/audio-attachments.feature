@@ -2,18 +2,17 @@
 @E17-13
 Feature: Audio and video on their chip and card
   An audio file or a video is attached like any file. Its chip starts its
-  transcription at once, on the user's machine, and shows its progress
-  ("Transcribing… 40%") with a Cancel; once done, it shows the duration of
-  the file. Send waits until every audio and video is transcribed or
-  removed. A transcription that stopped keeps its chip, with the message of
-  its error code, and offers Retry only when retrying can help (cancelled,
-  runtime unavailable, download failed); Remove is always there. Without
-  the speech model, the chip offers to download it, with the size still to
-  download, then its progress and a Cancel; one download serves every chip
-  waiting for it, and their transcriptions start once it is done. In the
-  thread, the card of an audio or a video shows its duration and offers
-  "Show transcript": a read-only dialog titled with the file name and its
-  duration, holding the timestamped segments.
+  transcription at once, by the provider chosen for transcription, and
+  shows its progress ("Transcribing… 40%") with a Cancel; once done, it
+  shows the duration of the file. Send waits until every audio and video is
+  transcribed or removed. A transcription that stopped keeps its chip, with
+  the message of its error code, and offers Retry only when retrying can
+  help (cancelled, transcription unavailable, or not configured: with no
+  provider chosen, the message points to Settings › Transcription,
+  E38-16); Remove is always there. In the thread, the card of an audio or a
+  video shows its duration and offers "Show transcript": a read-only dialog
+  titled with the file name and its duration, holding the timestamped
+  segments.
 
   Scenario Outline: an attached recording or video is transcribed on its chip, and Send waits for it (<file>)
     Given an open conversation
@@ -67,6 +66,8 @@ Feature: Audio and video on their chip and card
     Examples:
       | code                               | locale |
       | transcription.unavailable          | en     |
+      | transcription.not_configured       | en     |
+      | transcription.not_configured       | fr     |
       | attachment.audio_unreadable        | fr     |
       | transcription.language_unsupported | en     |
       | attachment.too_long                | en     |
@@ -78,43 +79,15 @@ Feature: Audio and video on their chip and card
     When I choose "Retry" on the chip "memo.mp3"
     Then the transcription of "memo.mp3" was started twice
 
-  Scenario: without the speech model, the chip offers its download, with the size still to download
+  @E38-16
+  Scenario: with no transcription provider chosen, the chip points to the settings, and Retry transcribes once one is chosen
     Given an open conversation
     And I attached "memo.mp3", an MP3 file
-    When the transcription of "memo.mp3" fails as the speech model "small" of 488636416 bytes is missing
-    Then the chip "memo.mp3" offers "Download the speech model (466 MB)"
-    And the chip "memo.mp3" offers "Remove memo.mp3"
+    When the transcription of "memo.mp3" fails with "transcription.not_configured"
+    Then the chip "memo.mp3" alerts "No transcription provider is chosen. Choose one in Settings › Transcription."
     And "Send" is disabled
-
-  Scenario: one download of the speech model serves every waiting chip, with its progress
-    Given an open conversation
-    And I attached "memo.mp3" and "meeting.mp4", both waiting for the speech model "small" of 488636416 bytes
-    When I choose "Download the speech model (466 MB)" on the chip "memo.mp3"
-    And the speech model download reaches 25%
-    Then the speech model is downloaded once
-    And the chips "memo.mp3" and "meeting.mp4" show "Downloading the speech model… 25%"
-    And the chip "memo.mp3" offers "Cancel"
-
-  Scenario: once the speech model is downloaded, the waiting transcriptions start
-    Given an open conversation
-    And I attached "memo.mp3" and "meeting.mp4", both waiting for the speech model "small" of 488636416 bytes
-    And I chose to download the speech model on the chip "memo.mp3"
-    When the speech model download is done
-    Then the transcriptions of "memo.mp3" and "meeting.mp4" are started again
-
-  Scenario: the download of the speech model can be cancelled
-    Given an open conversation
-    And I attached "memo.mp3" and "meeting.mp4", both waiting for the speech model "small" of 488636416 bytes
-    And I chose to download the speech model on the chip "memo.mp3"
-    When I choose "Cancel" on the chip "memo.mp3"
-    Then the speech model download is cancelled
-
-  Scenario: a failed download of the speech model offers Retry
-    Given an open conversation
-    And I attached "memo.mp3" and "meeting.mp4", both waiting for the speech model "small" of 488636416 bytes
-    And I chose to download the speech model on the chip "memo.mp3"
-    When the speech model download fails with "transcription.unavailable"
-    Then the chip "memo.mp3" offers "Retry"
+    When I choose "Retry" on the chip "memo.mp3"
+    Then the transcription of "memo.mp3" was started twice
 
   Scenario: the card of a sent recording shows its duration and its transcript, read-only
     Given a reopened conversation whose turn "Sum it up" holds "memo.mp3" of 185 seconds

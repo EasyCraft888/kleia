@@ -127,12 +127,11 @@ const PARAM_FORMATS: Readonly<Record<string, Readonly<Record<string, ParamFormat
   'attachment.kind_not_supported': { kind: 'attachmentKind' },
   'attachment.unsupported_by_model': { kind: 'attachmentKind' },
   'attachment.over_budget': { size: 'bytes', limit: 'bytes' },
-  'transcription.model_missing': { size: 'bytes' },
   'document_analysis.not_configured': { type: 'documentType' },
 }
 
 /**
- * The codes whose parameter may be missing (the language a speech model
+ * The codes whose parameter may be missing (the language a provider
  * detected, E17-13): without it, the message of the "unknown" context
  * (`errors.<code>§unknown`).
  */

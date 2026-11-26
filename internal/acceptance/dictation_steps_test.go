@@ -20,7 +20,8 @@ import (
 // Dictation steps (E17-14), on the world of the send steps: the interface's
 // DictationService transcribes the bytes the composer recorded, on the
 // transcriber the session manager is wired with (the transcribertest
-// double, set by "the speech model is installed").
+// double, set by "a transcription provider is chosen", or the transcriber
+// Kleia builds from settings with no choice).
 
 func init() {
 	laterSendSteps = append(laterSendSteps, dictationSteps)
@@ -34,31 +35,48 @@ type dictationWorld struct {
 	recording []byte
 	text      string
 	err       error
+	// ready is what asking whether a dictation can be transcribed answered.
+	ready error
 }
 
-// sessionTranscriber is the transcriber the session manager is wired with:
-// the dictation uses the same one (cmd/assistant).
-func sessionTranscriber(w *sendWorld) (*transcribertest.Fake, error) {
+func seconds(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
+
+// sessionPort is the transcriber the session manager is wired with: the
+// dictation uses the same one (cmd/assistant).
+func sessionPort(w *sendWorld) (ports.Transcriber, error) {
 	var deps session.Deps
 	for _, wire := range w.wire {
 		wire(&deps)
 	}
-	fake, ok := deps.Transcriber.(*transcribertest.Fake)
+	if deps.Transcriber == nil {
+		return nil, errors.New("no transcriber: the Background chooses a transcription provider")
+	}
+	return deps.Transcriber, nil
+}
+
+// sessionTranscriber is the transcribertest double standing for the chosen
+// provider.
+func sessionTranscriber(w *sendWorld) (*transcribertest.Fake, error) {
+	t, err := sessionPort(w)
+	if err != nil {
+		return nil, err
+	}
+	fake, ok := t.(*transcribertest.Fake)
 	if !ok {
-		return nil, errors.New("no transcriber: the Background installs the speech model")
+		return nil, errors.New("no transcription double: no provider is chosen")
 	}
 	return fake, nil
 }
 
 // dictation is the interface's DictationService, over the settings of the
 // scenario.
-func dictation(w *sendWorld) (*wails.DictationService, *transcribertest.Fake, error) {
-	fake, err := sessionTranscriber(w)
+func dictation(w *sendWorld) (*wails.DictationService, error) {
+	t, err := sessionPort(w)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	settings := func() ports.Settings { return ports.Settings{Attachments: w.limits, Transcription: w.transcription} }
-	return wails.NewDictationService(fake, settings), fake, nil
+	return wails.NewDictationService(t, settings), nil
 }
 
 // unquoted reads a table cell written between double quotes, so that its
@@ -82,7 +100,7 @@ func dictationSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 		if err != nil {
 			return err
 		}
-		t := ports.Transcript{Language: "en", Decoder: "ffmpeg-downloaded"}
+		t := ports.Transcript{Language: "en", Decoder: "ffmpeg-system"}
 		for _, row := range table.Rows[1:] {
 			start, err := strconv.ParseFloat(row.Cells[0].Value, 64)
 			if err != nil {
@@ -121,15 +139,39 @@ func dictationSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
 	})
 
 	step(sc, `^the user dictates the recording$`, func(ctx context.Context) error {
-		svc, _, err := dictation(world())
+		svc, err := dictation(world())
 		if err != nil {
 			return err
 		}
 		d.text, d.err = svc.Transcribe(ctx, d.recording)
 		return nil
 	})
+	step(sc, `^the interface asks whether a dictation can be transcribed$`, func() error {
+		svc, err := dictation(world())
+		if err != nil {
+			return err
+		}
+		d.ready = svc.Ready()
+		return nil
+	})
+	step(sc, `^it is told the dictation can be transcribed$`, func() error {
+		if d.ready != nil {
+			return fmt.Errorf("told %w, want ready", d.ready)
+		}
+		return nil
+	})
+	step(sc, `^it is told the code "([^"]+)"$`, func(code string) error {
+		if c, ok := errcode.As(d.ready); !ok || string(c.Code) != code {
+			return fmt.Errorf("told %w, want the code %s", d.ready, code)
+		}
+		return nil
+	})
 	step(sc, `^the user dictates the recording and the interface cancels the call once it runs$`, func(ctx context.Context) error {
-		svc, fake, err := dictation(world())
+		svc, err := dictation(world())
+		if err != nil {
+			return err
+		}
+		fake, err := sessionTranscriber(world())
 		if err != nil {
 			return err
 		}

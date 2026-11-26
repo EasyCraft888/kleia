@@ -185,7 +185,7 @@ func TestTranscribedAttachments(t *testing.T) {
 	}
 	want := []ports.Part{
 		ports.AttachmentPart{ID: "a", Name: "a.mp3", Kind: ports.AttachmentAudio, Duration: 6 * time.Second, TextBytes: 40,
-			Transcript: &ports.AttachmentTranscript{ID: "tr", Decoder: "ffmpeg-downloaded"}},
+			Transcript: &ports.AttachmentTranscript{ID: "tr", Decoder: "ffmpeg-system"}},
 		ports.AttachmentPart{ID: "v", Name: "v.mp4", Kind: ports.AttachmentVideo},
 	}
 	s, _ := openTest(t)

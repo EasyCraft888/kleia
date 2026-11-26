@@ -20,15 +20,13 @@ interface Info {
 
 const backend = vi.hoisted(() => {
   const listeners = new Map<string, Set<(event: { data: unknown }) => void>>()
-  const state: { next: unknown[]; messages: unknown[]; missing: unknown } = { next: [], messages: [], missing: null }
+  const state: { next: unknown[]; messages: unknown[] } = { next: [], messages: [] }
   // Each step is a test and mock calls are cleared between tests: the calls
   // are recorded here.
   const calls = {
     transcribed: [] as string[],
     cancelled: [] as string[],
     transcripts: [] as string[],
-    downloads: 0,
-    downloadsCancelled: 0,
   }
   return {
     listeners,
@@ -70,18 +68,6 @@ const backend = vi.hoisted(() => {
         })
       }),
     },
-    // E17-13: the speech model, offered for download on the chip.
-    speech: {
-      Missing: vi.fn(() => Promise.resolve(state.missing)),
-      Download: vi.fn(() => {
-        calls.downloads++
-        return Promise.resolve()
-      }),
-      CancelDownload: vi.fn(() => {
-        calls.downloadsCancelled++
-        return Promise.resolve(true)
-      }),
-    },
     models: {
       Selection: vi.fn(() =>
         Promise.resolve({ provider: 'p', model: 'm', local: false, capabilities: { reads: [], maxImageBytes: 0, maxImages: 0 } }),
@@ -91,7 +77,6 @@ const backend = vi.hoisted(() => {
 })
 
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/chatservice', () => backend.chat)
-vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/speechmodelservice', () => backend.speech)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice', () => backend.models)
 vi.mock('@wailsio/runtime', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -107,11 +92,8 @@ vi.mock('@wailsio/runtime', async (importOriginal) => ({
 
 const feature = await loadFeature('./audio-attachments.feature')
 
-/** The events of the backend the interface listens to (E17-13). */
+/** The event of the backend the interface listens to (E17-13). */
 const TRANSCRIPTION = 'attachments:transcription'
-const SPEECH_MODEL = 'speech:model'
-
-const SOURCE = 'https://huggingface.co/ggerganov/whisper.cpp/ggml-small.bin'
 
 const MEDIA: Record<string, [string, string]> = {
   mp3: ['audio', 'audio/mpeg'],
@@ -135,12 +117,9 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
     backend.listeners.clear()
     backend.state.next = []
     backend.state.messages = []
-    backend.state.missing = null
     backend.calls.transcribed.length = 0
     backend.calls.cancelled.length = 0
     backend.calls.transcripts.length = 0
-    backend.calls.downloads = 0
-    backend.calls.downloadsCancelled = 0
     user = userEvent.setup()
   })
 
@@ -189,17 +168,12 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
   const failure = (name: string, code: string) => {
     const params: Record<string, string> = {
       'transcription.unavailable': {},
+      'transcription.not_configured': {},
       'attachment.audio_unreadable': { name },
       'transcription.language_unsupported': { language: 'xx' },
       'attachment.too_long': { name, limit: '60' },
     }[code] ?? { name }
     progress(name, { state: 'failed', error: { code, params } })
-  }
-  const modelMissing = (name: string, modelSize: string, size: number) => {
-    progress(name, {
-      state: 'failed',
-      error: { code: 'transcription.model_missing', params: { modelSize, size: String(size), source: SOURCE } },
-    })
   }
   const send = () => screen.getByRole('button', { name: /^(Send|Envoyer)$/ })
   const shows = async (_ctx: unknown, name: string, text: string) => {
@@ -219,21 +193,6 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
   const startedTimes = (name: string, times: number) => {
     expect(backend.calls.transcribed.filter((c) => c === `c1/id-${name}`)).toHaveLength(times)
   }
-  const waitingForModel = async (_ctx: unknown, a: string, b: string, modelSize: string, size: number) => {
-    await opens()
-    await attach(media(a), media(b))
-    modelMissing(a, modelSize, size)
-    modelMissing(b, modelSize, size)
-  }
-  const choseDownload = async (_ctx: unknown, name: string) => {
-    await chooseOnChip(undefined, 'Download the speech model', name)
-  }
-  const speechModel = (data: Record<string, unknown>) => {
-    act(() => {
-      backend.emit(SPEECH_MODEL, { percent: 0, ...data })
-    })
-  }
-
   // The thread: a reopened conversation, and the card of a sent file.
   const reopen = async (text: string, attachments: Info[], locale?: Locale) => {
     backend.state.messages = [
@@ -344,6 +303,7 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
       expect(i18n.exists(errorKey(code()))).toBe(true)
       const params: Record<string, string> = {
         'transcription.unavailable': {},
+        'transcription.not_configured': {},
         'attachment.audio_unreadable': { name: 'memo.mp3' },
         'transcription.language_unsupported': { language: 'xx' },
         'attachment.too_long': { name: 'memo.mp3', limit: '60' },
@@ -370,75 +330,26 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
     })
   })
 
-  Scenario('without the speech model, the chip offers its download, with the size still to download', ({ Given, When, Then, And }) => {
-    Given('an open conversation', opens)
-    And('I attached {string}, an MP3 file', attached)
-    When(
-      'the transcription of {string} fails as the speech model {string} of {int} bytes is missing',
-      (_ctx, name: string, modelSize: string, size: number) => {
-        modelMissing(name, modelSize, size)
-      },
-    )
-    Then('the chip {string} offers {string}', offers)
-    And('the chip {string} offers {string}', offers)
-    And('{string} is disabled', sendDisabled)
-  })
-
-  Scenario('one download of the speech model serves every waiting chip, with its progress', ({ Given, When, Then, And }) => {
-    Given('an open conversation', () => undefined)
-    And('I attached {string} and {string}, both waiting for the speech model {string} of {int} bytes', waitingForModel)
-    When('I choose {string} on the chip {string}', chooseOnChip)
-    And('the speech model download reaches {int}%', (_ctx, percent: number) => {
-      speechModel({ state: 'running', percent })
-    })
-    Then('the speech model is downloaded once', () => {
-      expect(backend.calls.downloads).toBe(1)
-    })
-    And('the chips {string} and {string} show {string}', async (_ctx, a: string, b: string, text: string) => {
-      await shows(undefined, a, text)
-      await shows(undefined, b, text)
-    })
-    And('the chip {string} offers {string}', offers)
-  })
-
-  Scenario('once the speech model is downloaded, the waiting transcriptions start', ({ Given, When, Then, And }) => {
-    Given('an open conversation', () => undefined)
-    And('I attached {string} and {string}, both waiting for the speech model {string} of {int} bytes', waitingForModel)
-    And('I chose to download the speech model on the chip {string}', choseDownload)
-    When('the speech model download is done', () => {
-      speechModel({ state: 'done', percent: 100 })
-    })
-    Then('the transcriptions of {string} and {string} are started again', async (_ctx, a: string, b: string) => {
-      await waitFor(() => {
-        startedTimes(a, 2)
-        startedTimes(b, 2)
+  Scenario(
+    'with no transcription provider chosen, the chip points to the settings, and Retry transcribes once one is chosen',
+    ({ Given, When, Then, And }) => {
+      Given('an open conversation', opens)
+      And('I attached {string}, an MP3 file', attached)
+      When('the transcription of {string} fails with {string}', (_ctx, name: string, code: string) => {
+        failure(name, code)
       })
-    })
-  })
-
-  Scenario('the download of the speech model can be cancelled', ({ Given, When, Then, And }) => {
-    Given('an open conversation', () => undefined)
-    And('I attached {string} and {string}, both waiting for the speech model {string} of {int} bytes', waitingForModel)
-    And('I chose to download the speech model on the chip {string}', async (ctx, name: string) => {
-      await choseDownload(ctx, name)
-      speechModel({ state: 'running', percent: 10 })
-    })
-    When('I choose {string} on the chip {string}', chooseOnChip)
-    Then('the speech model download is cancelled', () => {
-      expect(backend.calls.downloadsCancelled).toBe(1)
-      expect(backend.calls.cancelled).toEqual([])
-    })
-  })
-
-  Scenario('a failed download of the speech model offers Retry', ({ Given, When, Then, And }) => {
-    Given('an open conversation', () => undefined)
-    And('I attached {string} and {string}, both waiting for the speech model {string} of {int} bytes', waitingForModel)
-    And('I chose to download the speech model on the chip {string}', choseDownload)
-    When('the speech model download fails with {string}', (_ctx, code: string) => {
-      speechModel({ state: 'failed', error: { code, params: {} } })
-    })
-    Then('the chip {string} offers {string}', offers)
-  })
+      Then('the chip {string} alerts {string}', async (_ctx, name: string, text: string) => {
+        expect(await within(chip(name)).findByRole('alert')).toHaveTextContent(text)
+      })
+      And('{string} is disabled', sendDisabled)
+      When('I choose {string} on the chip {string}', chooseOnChip)
+      Then('the transcription of {string} was started twice', async (_ctx, name: string) => {
+        await waitFor(() => {
+          startedTimes(name, 2)
+        })
+      })
+    },
+  )
 
   Scenario('the card of a sent recording shows its duration and its transcript, read-only', ({ Given, When, Then, And }) => {
     Given('a reopened conversation whose turn {string} holds {string} of {int} seconds', (_ctx, text: string, name: string, seconds: number) =>

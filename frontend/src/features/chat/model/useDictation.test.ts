@@ -4,8 +4,7 @@ import { useDictation } from './useDictation'
 
 interface Backend {
   limits: { pasteTextChars: number; maxFileBytes: number; maxMessageBytes: number; maxAudioSeconds: number }
-  missing: { size: number } | undefined
-  missingError: Error | undefined
+  readyError: Error | undefined
   stopError: Error | undefined
   answer: string
   stopped: number
@@ -18,8 +17,7 @@ interface Backend {
 
 const api = vi.hoisted((): Backend => ({
   limits: { pasteTextChars: 5000, maxFileBytes: 32 << 20, maxMessageBytes: 64 << 20, maxAudioSeconds: 3600 },
-  missing: undefined,
-  missingError: undefined,
+  readyError: undefined,
   stopError: undefined,
   answer: 'meet at noon',
   stopped: 0,
@@ -34,11 +32,8 @@ vi.mock('../api/chat', () => ({ attachmentLimits: async () => {
   await api.limitsHold
   return api.limits
 } }))
-vi.mock('../api/transcription', () => ({
-  speechModelMissing: () => (api.missingError === undefined ? Promise.resolve(api.missing) : Promise.reject(api.missingError)),
-  onSpeechModel: () => () => undefined,
-}))
 vi.mock('../api/dictation', () => ({
+  dictationReady: () => (api.readyError === undefined ? Promise.resolve() : Promise.reject(api.readyError)),
   transcribeDictation: () => {
     api.transcribed++
     return Object.assign(Promise.resolve(api.answer), { cancel: () => undefined })
@@ -66,8 +61,7 @@ describe('useDictation', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     api.limits = { pasteTextChars: 5000, maxFileBytes: 32 << 20, maxMessageBytes: 64 << 20, maxAudioSeconds: 3600 }
-    api.missing = undefined
-    api.missingError = undefined
+    api.readyError = undefined
     api.stopError = undefined
     api.answer = 'meet at noon'
     api.stopped = 0
@@ -170,14 +164,14 @@ describe('useDictation', () => {
     expect(api.transcribed).toBe(0)
   })
 
-  it('tells a speech model that cannot be checked by its code', async () => {
-    api.missingError = new Error('refused', { cause: { code: 'transcription.unavailable', params: {} } })
+  it('tells a transcription that is not configured by its code, and records nothing', async () => {
+    api.readyError = new Error('refused', { cause: { code: 'transcription.not_configured', params: {} } })
     const { result } = renderHook(() => useDictation({ scope: 'c1', onText: vi.fn() }))
     act(() => {
       result.current.start()
     })
     await settle()
-    expect(result.current.message).toEqual({ kind: 'error', error: { code: 'transcription.unavailable', params: {} } })
+    expect(result.current.message).toEqual({ kind: 'error', error: { code: 'transcription.not_configured', params: {} } })
     expect(result.current.state.step).toBe('idle')
     // The microphone is never opened: nothing is recorded.
     expect(api.opened).toBe(0)

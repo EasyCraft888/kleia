@@ -396,18 +396,17 @@ const (
 	// AttachmentTooLong: {name} lasts longer than the limit of {limit}
 	// minutes of the settings (attachments.max_audio_minutes).
 	AttachmentTooLong Code = "attachment.too_long"
-	// TranscriptionUnavailable: the local transcription runtime cannot run
-	// on this machine (not published for it, a failed download, a process
-	// that does not start).
+	// TranscriptionUnavailable: the chosen transcriber cannot run (no
+	// choice applied yet, a provider that fails with no code of its own).
 	TranscriptionUnavailable Code = "transcription.unavailable"
-	// TranscriptionLanguageUnsupported: the speech model does not know the
+	// TranscriptionNotConfigured: no provider is chosen for transcription
+	// (ADR 0057): the attachments and the dictation point to Settings ›
+	// Transcription (E38-16).
+	TranscriptionNotConfigured Code = "transcription.not_configured"
+	// TranscriptionLanguageUnsupported: the provider does not know the
 	// language {language} of the settings; without {language}, the one it
 	// detected.
 	TranscriptionLanguageUnsupported Code = "transcription.language_unsupported"
-	// TranscriptionModelMissing: the speech model {modelSize} is not on the
-	// machine; downloading it takes {size} bytes from {source}, only once
-	// the user asks for it.
-	TranscriptionModelMissing Code = "transcription.model_missing"
 	// TranscriptionFileTooLarge: the recording is larger than the upload
 	// limit of {limit} MiB of the transcription provider, and no system
 	// ffmpeg can cut it; with {source} "provider", the provider refused a
@@ -564,7 +563,7 @@ func Catalogue() []Code {
 		AttachmentEncrypted, AttachmentNoTextLayer, AttachmentDocumentUnreadable, AttachmentTooManyPages,
 		AttachmentPDFAsText, AttachmentDocumentsOmitted, AttachmentLegacyOffice, AttachmentOfficeUnreadable,
 		AttachmentOfficeOmitted, AttachmentTranscriptMissing, AttachmentAudioUnreadable, AttachmentTooLong,
-		TranscriptionUnavailable, TranscriptionLanguageUnsupported, TranscriptionModelMissing,
+		TranscriptionUnavailable, TranscriptionNotConfigured, TranscriptionLanguageUnsupported,
 		TranscriptionFileTooLarge, TranscriptionFormatUnsupported,
 		DictationUnreadable, DictationTooLong,
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
@@ -590,9 +589,10 @@ func Catalogue() []Code {
 
 // PassesThroughTranscription tells a code a remote transcriber gives its
 // failures that the callers of ports.Transcriber keep as it is: a settings
-// code of its provider, or the limit or format the provider refused.
+// code of its provider, no provider chosen, or the limit or format the
+// provider refused.
 func PassesThroughTranscription(code Code) bool {
-	return strings.HasPrefix(string(code), "settings.") ||
+	return strings.HasPrefix(string(code), "settings.") || code == TranscriptionNotConfigured ||
 		code == TranscriptionFileTooLarge || code == TranscriptionFormatUnsupported
 }
 

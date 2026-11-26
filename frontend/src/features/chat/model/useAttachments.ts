@@ -17,16 +17,8 @@ import {
   type AttachResult,
   type SummaryProgress,
 } from '../api/chat'
-import {
-  cancelSpeechModelDownload,
-  cancelTranscription,
-  downloadSpeechModel,
-  onSpeechModel,
-  onTranscription,
-  transcribe,
-  type TranscriptionProgress,
-} from '../api/transcription'
-import { attached, isTranscribed, toChip, type Chip, type SpeechDownload, type SummaryStep, type TranscriptionStep } from './attachments'
+import { cancelTranscription, onTranscription, transcribe, type TranscriptionProgress } from '../api/transcription'
+import { attached, isTranscribed, toChip, type Chip, type SummaryStep, type TranscriptionStep } from './attachments'
 import type { Attachment, TextOverflow } from './thread'
 
 /**
@@ -78,16 +70,10 @@ export interface Attachments {
   summarizeWithSelected: (key: string) => void
   /** Stops a summary being made, or leaves its estimate. */
   cancelSummary: (key: string) => void
-  /** The download of the speech model, shared by the chips waiting for it (E17-13). */
-  speech: SpeechDownload
   /** Stops the transcription of an audio or a video. */
   cancelTranscription: (key: string) => void
   /** Starts the transcription of an audio or a video again. */
   retryTranscription: (key: string) => void
-  /** Downloads the speech model the user accepted; the waiting transcriptions start once it is done. */
-  downloadSpeechModel: () => void
-  /** Stops the download of the speech model. */
-  cancelSpeechModelDownload: () => void
 }
 
 type ReadyChip = Extract<Chip, { state: 'ready' }>
@@ -108,12 +94,8 @@ function transcriptionStep(progress: TranscriptionProgress): TranscriptionStep {
       return { step: 'done' }
     case 'cancelled':
       return { step: 'cancelled' }
-    case 'failed': {
-      const error = toAppError(progress.error)
-      return error.code === 'transcription.model_missing'
-        ? { step: 'modelMissing', size: Number(error.params['size'] ?? 0) }
-        : { step: 'failed', error }
-    }
+    case 'failed':
+      return { step: 'failed', error: toAppError(progress.error) }
   }
 }
 
@@ -181,7 +163,6 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
   const generation = useRef(0)
   const batches = useRef(0)
   const pastes = useRef(0)
-  const [speech, setSpeech] = useState<SpeechDownload>({ state: 'idle' })
   const conversation = useRef(conversationId)
 
   useEffect(() => {
@@ -203,8 +184,8 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
     [update],
   )
 
-  // Starts the transcription of audio and video chips, on the user's
-  // machine: their progress comes through onTranscription.
+  // Starts the transcription of audio and video chips, by the provider
+  // chosen for transcription: their progress comes through onTranscription.
   const startTranscriptions = useCallback(
     (started: readonly ReadyChip[]) => {
       for (const chip of started) {
@@ -246,29 +227,6 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
         setChips((previous) => previous.map((c) => (transcribing(c) && c.attachment.id === progress.id ? transcribed(c, progress) : c)))
       }),
     [],
-  )
-
-  // The download of the speech model: once done, the chips waiting for it
-  // are transcribed.
-  useEffect(
-    () =>
-      onSpeechModel((progress) => {
-        switch (progress.state) {
-          case 'running':
-            setSpeech({ state: 'running', percent: progress.percent })
-            return
-          case 'failed':
-            setSpeech({ state: 'failed', error: toAppError(progress.error) })
-            return
-          case 'cancelled':
-            setSpeech({ state: 'idle' })
-            return
-          case 'done':
-            setSpeech({ state: 'idle' })
-            restart((c) => c.transcription?.step === 'modelMissing')
-        }
-      }),
-    [restart],
   )
 
   // The summaries being made: their progress, then their outcome.
@@ -546,17 +504,6 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
     [restart],
   )
 
-  const download = useCallback(() => {
-    setSpeech({ state: 'running', percent: 0 })
-    downloadSpeechModel().catch((error: unknown) => {
-      setSpeech({ state: 'failed', error: toAppError(error) })
-    })
-  }, [])
-
-  const stopDownload = useCallback(() => {
-    cancelSpeechModelDownload().catch(setFailure)
-  }, [])
-
   const send = useCallback((deliver: (files: Attachment[]) => Promise<boolean>) => {
     const keys = new Set(chipsRef.current.map((c) => c.key))
     const files = attached(chipsRef.current)
@@ -592,10 +539,7 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
     confirmSummary,
     summarizeWithSelected,
     cancelSummary: stopSummary,
-    speech,
     cancelTranscription: stopTranscription,
     retryTranscription,
-    downloadSpeechModel: download,
-    cancelSpeechModelDownload: stopDownload,
   }
 }

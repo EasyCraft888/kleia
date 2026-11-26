@@ -9,9 +9,9 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-func TestTranscriptionDefaultsAreAutomaticAndSmall(t *testing.T) {
+func TestTranscriptionDefaultsAreNoChoiceAndAutomatic(t *testing.T) {
 	s, problems := yamlconfig.Parse([]byte("version: 1\n"))
-	if len(problems) != 0 || s.Transcription != (ports.TranscriptionSettings{ModelSize: "small"}) {
+	if len(problems) != 0 || s.Transcription != (ports.TranscriptionSettings{}) {
 		t.Fatalf("%v %+v", problems, s.Transcription)
 	}
 	data, _ := yamlconfig.Marshal(yamlconfig.Defaults())
@@ -22,7 +22,7 @@ func TestTranscriptionDefaultsAreAutomaticAndSmall(t *testing.T) {
 
 func TestTranscriptionRoundTrip(t *testing.T) {
 	s := yamlconfig.Defaults()
-	s.Transcription = ports.TranscriptionSettings{Language: "fr", ModelSize: "medium"}
+	s.Transcription = ports.TranscriptionSettings{Language: "fr"}
 	data, err := yamlconfig.Marshal(s)
 	if err != nil {
 		t.Fatal(err)
@@ -36,19 +36,30 @@ func TestTranscriptionRoundTrip(t *testing.T) {
 	if got.Transcription.Language != "fr" {
 		t.Error("Clone shares the transcription settings")
 	}
-	// Only a language: the size stays the default.
-	got, problems = yamlconfig.Parse([]byte("version: 1\ntranscription:\n  language: es\n"))
-	if len(problems) != 0 || got.Transcription != (ports.TranscriptionSettings{Language: "es", ModelSize: "small"}) {
-		t.Errorf("%v %+v", problems, got.Transcription)
+}
+
+// The size of the removed local speech model (E38-16): any value loads,
+// is ignored, and is not written back.
+func TestTranscriptionModelSizeIsReadAndIgnored(t *testing.T) {
+	for _, size := range []string{"small", "huge"} {
+		got, problems := yamlconfig.Parse([]byte("version: 1\ntranscription:\n  language: es\n  model_size: " + size + "\n"))
+		if len(problems) != 0 || got.Transcription != (ports.TranscriptionSettings{Language: "es"}) {
+			t.Fatalf("%s: %v %+v", size, problems, got.Transcription)
+		}
+		data, err := yamlconfig.Marshal(got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), "model_size") {
+			t.Errorf("%s: written back:\n%s", size, data)
+		}
 	}
 }
 
 func TestTranscriptionValidation(t *testing.T) {
 	for name, yaml := range map[string]string{
-		"language name":   "transcription:\n  language: french\n",
-		"upper language":  "transcription:\n  language: FR\n",
-		"unknown size":    "transcription:\n  model_size: huge\n",
-		"large not known": "transcription:\n  model_size: large\n",
+		"language name":  "transcription:\n  language: french\n",
+		"upper language": "transcription:\n  language: FR\n",
 	} {
 		if _, problems := yamlconfig.Parse([]byte("version: 1\n" + yaml)); len(problems) == 0 {
 			t.Errorf("%s: accepted", name)

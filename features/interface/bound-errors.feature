@@ -27,8 +27,8 @@ Feature: Coded errors through every bound service
     When the interface opens the inbox through the bindings
     Then the bindings reject the call with the error code "email.no_account"
 
-  Scenario: a dictation without local transcription is rejected as unavailable
-    Given local transcription is not available to the bindings
+  Scenario: a dictation without a transcriber is rejected as unavailable
+    Given no transcriber is available to the bindings
     When the interface transcribes a recording through the bindings
     Then the bindings reject the call with the error code "transcription.unavailable"
 

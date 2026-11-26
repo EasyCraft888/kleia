@@ -299,14 +299,6 @@ func run() error {
 	}()
 	semantic.indexer.Start(knowledgeCtx)
 
-	// Local transcription (E17-12): the transcripts of the audio and video
-	// attachments (E17-13); it downloads nothing until it is used, and the
-	// speech model only when the user asks for it.
-	localTranscriber, err := newTranscriber(dirs, config.Current)
-	if err != nil {
-		return err
-	}
-
 	// Built-in modules: their tools are wrapped once, and registered while
 	// the user's settings enable the module; the email accounts are reread
 	// on every call.
@@ -316,7 +308,7 @@ func run() error {
 	cliDeps, programs := newCLIDeps(config.Current, dirs)
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
-	transcriber := newFollowingTranscriber(localTranscriber, config.Current, secrets, programs, cliDeps.Runner)
+	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
 	modules, err := builtinModules(core, tools, config.Current, secrets, store, mail, semantic.search(), cliDeps)
 	if err != nil {
 		return err
@@ -480,8 +472,6 @@ func run() error {
 		}), models), standardAgents), userAgents, tools.Tools, subagent.Forbidden()),
 			subagent.NewDrafter(models, tracker, tools.Tools)),
 		Plugins: wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
-		// The speech model, downloaded only when the user asks for it.
-		Speech: wails.NewSpeechModelService(localTranscriber, desktop.EmitData),
 		// The dictation, on the same transcriber as the session: bytes in,
 		// text out, nothing kept.
 		Dictation: wails.NewDictationService(transcriber, config.Current),

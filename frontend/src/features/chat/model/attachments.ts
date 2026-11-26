@@ -9,18 +9,9 @@ export function isTranscribed(kind: AttachmentKind): boolean {
 
 /**
  * The transcription of an audio or a video, on its chip (E17-13): running
- * (its percent), done, cancelled, failed (its error), or waiting for the
- * speech model, of `size` bytes still to download.
+ * (its percent), done, cancelled, or failed (its error).
  */
-export type TranscriptionStep =
-  | { step: 'running'; percent: number }
-  | { step: 'done' }
-  | { step: 'cancelled' }
-  | { step: 'failed'; error: AppError }
-  | { step: 'modelMissing'; size: number }
-
-/** The download of the speech model, shared by every chip waiting for it. */
-export type SpeechDownload = { state: 'idle' } | { state: 'running'; percent: number } | { state: 'failed'; error: AppError }
+export type TranscriptionStep = { step: 'running'; percent: number } | { step: 'done' } | { step: 'cancelled' } | { step: 'failed'; error: AppError }
 
 /** Kinds a model must read natively (ModelEntry.capabilities.reads), with their warning. */
 export const NATIVE_ONLY = ['image'] as const

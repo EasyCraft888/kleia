@@ -8,32 +8,16 @@ import (
 )
 
 // Transcriber is the transcription port (E17-12): it turns an audio file, or
-// the audio track of a video, into text with timestamps, on the user's
-// machine (ADR 0037) or on a provider of the settings the user chose
-// (E38-2: an OpenAI-compatible /audio/transcriptions endpoint). A
+// the audio track of a video, into text with timestamps, on the provider
+// the user chose for transcription (ADR 0057: an OpenAI-compatible
+// /audio/transcriptions endpoint, the Kleia toolkit's included). A
 // transcription is not a tool call: the application runs it, never the
 // agent.
 type Transcriber interface {
 	// Transcribe decodes the bytes of req.Data and transcribes them. progress,
 	// if not nil, receives 0 to 100, never decreasing. Cancelling ctx stops
-	// the work and kills its processes. It never downloads the speech
-	// model: a missing model is a *ModelMissingError; fetching it is
-	// TranscriptionModels.Download, the user's explicit choice.
+	// the work and kills its processes.
 	Transcribe(ctx context.Context, req TranscribeRequest, progress func(percent int)) (Transcript, error)
-}
-
-// TranscriptionModels is the explicit download of the speech model, which
-// Transcribe never does by itself.
-type TranscriptionModels interface {
-	// Download fetches the speech model of the configured size, with
-	// progress (0 to 100, never decreasing), and checks it. Cancelling ctx
-	// stops it; a later Download resumes. It returns nil at once when the
-	// model is in place.
-	Download(ctx context.Context, progress func(percent int)) error
-	// Missing returns the model the configured size needs, or nil when it
-	// is installed. It fails with ErrTranscriberUnavailable when no model
-	// can be offered: the transcription cannot run here at all.
-	Missing() (*ModelMissingError, error)
 }
 
 // TranscribeRequest is a file to transcribe.
@@ -45,9 +29,9 @@ type TranscribeRequest struct {
 	// and, if there is none, detects it.
 	Language string
 	// MaxDuration is the longest audio transcribed; a longer one is
-	// ErrAudioTooLong, found before the speech model runs (a remote adapter
-	// that cannot decode the file locally finds it in the provider's
-	// answer, and drops the text). Zero: no limit.
+	// ErrAudioTooLong, found before the upload when a system ffmpeg
+	// decodes the file, otherwise in the provider's answer, the text
+	// dropped. Zero: no limit.
 	MaxDuration time.Duration
 }
 
@@ -59,11 +43,11 @@ type Transcript struct {
 	Duration time.Duration
 	Segments []TranscriptSegment
 	// Decoder names what decoded the file to 16 kHz mono WAV
-	// ("ffmpeg-downloaded", "ffmpeg-system"); "" when the file was sent
-	// as it is to a provider.
+	// ("ffmpeg-system"); "" when the file was sent as it is to a provider.
+	// Transcripts stored before E38-16 may say "ffmpeg-downloaded".
 	Decoder string
-	// Provider is the id of the provider of the settings that transcribed
-	// it; "" for this computer. It is kept in memory only (E38-3).
+	// Provider is the id of the provider that transcribed it. It is kept
+	// in memory only (E38-3).
 	Provider string
 }
 
@@ -89,34 +73,19 @@ type TranscriptSegment struct {
 // errors.Is. They carry codes, never text for the user. A remote adapter
 // may wrap the sentinel in an errcode.Error of its own: a settings.* code
 // of its provider (settings.provider_unauthorized {id}…),
+// transcription.not_configured when no provider is chosen,
 // transcription.file_too_large {limit} or transcription.format_unsupported
 // {format}; callers pass such a code through unchanged.
 var (
-	// ErrTranscriberUnavailable: the runtime cannot run (no pinned runtime
-	// for this target, a download that failed, a runtime that does not match
-	// its checksum, a process that does not start).
+	// ErrTranscriberUnavailable: the transcriber cannot run (no choice
+	// applied yet, a provider that cannot transcribe, a failure of the
+	// provider with no code of its own).
 	ErrTranscriberUnavailable = errors.New("transcription: unavailable")
 	// ErrAudioUnreadable: the file is not audio or video, or is damaged.
 	ErrAudioUnreadable = errors.New("transcription: audio unreadable")
-	// ErrLanguageUnsupported: the model does not know the language.
+	// ErrLanguageUnsupported: the provider does not know the language.
 	ErrLanguageUnsupported = errors.New("transcription: language unsupported")
 	// ErrAudioTooLong: the audio lasts longer than the request's
 	// MaxDuration.
 	ErrAudioTooLong = errors.New("transcription: audio too long")
 )
-
-// ModelMissingError means the speech model is not on the machine. It carries
-// what the user is asked to accept before Download.
-type ModelMissingError struct {
-	// ModelSize is "base", "small" or "medium".
-	ModelSize string
-	// Size is the size of the download, in bytes.
-	Size int64
-	// Source is the address the model comes from.
-	Source string
-}
-
-// Error is a code and its parameters.
-func (e *ModelMissingError) Error() string {
-	return "transcription: model missing " + e.ModelSize
-}
