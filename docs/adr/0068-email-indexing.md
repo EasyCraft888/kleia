@@ -129,8 +129,8 @@ design.
 
 **`ports.KnowledgeFeed`** is how a source kind other than files reaches
 the indexer: its `Kind`, `List(sources, indexed)` returning the items to
-keep (reference, metadata, an optional fingerprint, whether the item is
-still changing), the references to hold and the per-account failures, and
+keep (reference, metadata, an optional fingerprint, an optional version,
+whether the item is still changing), the references to hold and the per-account failures, and
 `Read(refs, each)` handing the sections of each listed item (a text
 chunked on its own, with its metadata, or a document whose text the
 indexer extracts, § Attachments) to the indexer, one at a time, so that a module reads a
@@ -147,7 +147,8 @@ Kleia's own content gives each item the SHA-256 of its text as
 fingerprint (unchanged from ADR 0066, so nothing is embedded again), lists
 nothing when it is given no source of its kind (no scope includes it),
 and has no account to fail; a mail has no fingerprint of its own (the
-indexer derives one from its reference and metadata) and one section,
+indexer derives one from its reference, metadata and version, § The index
+unit) and one section,
 which carries the listing's metadata. The order of a pass is kept: Kleia's
 own content before the files, counted with them; the mail after them,
 counted by account.

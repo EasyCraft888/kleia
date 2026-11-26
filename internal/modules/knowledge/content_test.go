@@ -42,9 +42,10 @@ func TestAnIndexOfTheEarlierFingerprintsIsNotEmbeddedAgain(t *testing.T) {
 		{Kind: ports.KnowledgeNote, Ref: note.ID}:       sha("Call the notary\n\nAsk about the deed."),
 		{Kind: ports.KnowledgeMemory, Ref: string(mem)}: sha("Claire prefers Monday"),
 		{Kind: ports.KnowledgeConversation, Ref: "c1"}:  sha("Find a hotel in Lisbon\n\nThe Memmo Alfama is quiet.\n\nBook it\n\nBooked."),
-		// What the mail feed stored: the SHA-256 of the JSON of the item,
-		// {"Ref":"work:1","Meta":{"Account":"work","Folders":["INBOX"],…}}.
-		{Kind: ports.KnowledgeEmail, Ref: "work:1"}: "e12c5daa746134c503a7bc3cc5dc00bb8279e0c845798c4e26855244acdf769a",
+		// What the mail feed stored: the SHA-256 of the frozen projection
+		// of the item, {"ref":"work:1","account":"work","folders":["INBOX"],
+		// "sender":"","senderDomain":"","date":0,"page":0,"chapter":""}.
+		{Kind: ports.KnowledgeEmail, Ref: "work:1"}: "ee008824a6172781dec6a8f7eecf8397c209a408f2866d470b8b768f230361a9",
 	}
 	for ref, fp := range earlier {
 		if err := index.Upsert(ctx, ports.KnowledgeSource{KnowledgeRef: ref, Fingerprint: fp}, nil); err != nil {

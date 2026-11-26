@@ -1535,8 +1535,8 @@ Every kind of source other than files comes through one seam, a
 `ports.KnowledgeFeed` (ADR 0068 § The seam): Kleia's own content
 (`Deps.Content`) as well as the mail (`Deps.Feeds`). A feed has its `Kind`,
 `List(sources, indexed)` — the items its sources keep (`KnowledgeItem`:
-reference, metadata, an optional fingerprint, `Later` for an item still
-changing), the references to hold and the accounts that failed — and
+reference, metadata, an optional fingerprint, an optional `Version`,
+`Later` for an item still changing), the references to hold and the accounts that failed — and
 `Read(refs, each)`, which reads the items given and calls `each` with the
 sections of each one (`KnowledgeSection`: a text, chunked on its own, and
 the metadata of its chunks, the item's when it has none), in order, so that
@@ -1547,8 +1547,11 @@ includes the kind, and the feed lists nothing) and what the index holds of
 the kind; it forgets what is neither listed nor held, then reads, embeds
 and stores each item whose fingerprint differs from the index's and that
 is not `Later`. An item without a fingerprint of its own (a mail) gets the
-SHA-256 of its reference and metadata: the content behind such a reference
-does not change. The indexer stays the only embedder and the only writer of
+SHA-256 of its reference, a frozen projection of its metadata (account,
+sorted folders, sender, sender domain, date, page, chapter) and its
+`Version`, the provider's version of a content that can change behind its
+reference (an edited Outlook draft): a field added to `KnowledgeMeta` reads
+no indexed item again. The indexer stays the only embedder and the only writer of
 the index. A failing account is a `Progress.Failures` entry (`kind`, `account`,
 `code`): its indexed items are held, its other reads are left to the next
 pass, and the pass ends `idle`. An item that cannot be read (gone since the

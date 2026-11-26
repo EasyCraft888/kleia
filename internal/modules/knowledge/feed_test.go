@@ -150,6 +150,17 @@ func TestFeedPassIndexesForgetsAndHolds(t *testing.T) {
 	if !slices.Equal(f.reads, []string{"work:1"}) {
 		t.Errorf("third pass read %v", f.reads)
 	}
+	// The same folders in another order are the same metadata; a new
+	// version of the mail (an edited draft) is read again.
+	f.reads = nil
+	f.listing.Items[0].Meta.Folders = []string{"Work", "INBOX"}
+	f.listing.Items[1].Version = "v2"
+	if err := ix.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(f.reads, []string{"work:2"}) {
+		t.Errorf("fourth pass read %v", f.reads)
+	}
 }
 
 func TestFeedPassSkipsTheOtherMailOfAnAccountThatFailed(t *testing.T) {

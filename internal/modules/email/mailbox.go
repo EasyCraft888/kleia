@@ -76,6 +76,10 @@ type Entry struct {
 	Folders []string
 	From    Address
 	Date    time.Time
+	// Version is the provider's version of a message that can change
+	// behind its id (an Outlook draft edited); empty when it cannot (an
+	// IMAP UID, a Gmail id name one version). A new version is read again.
+	Version string
 }
 
 // Security is how the connection to the mail server is encrypted. The empty

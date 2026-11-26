@@ -48,10 +48,16 @@ type KnowledgeItem struct {
 	// Fingerprint tells the version of the item's text (a SHA-256 of a
 	// note's text): an item indexed with the same one is not read again.
 	// Empty, the content behind the reference does not change (a mail's
-	// reference names one version of it): the indexer derives the
-	// fingerprint from the reference and the metadata, and an item
-	// indexed with the same metadata is not read again.
+	// reference names one version of it, or Version tells it): the
+	// indexer derives the fingerprint from the reference, a fixed set of
+	// the metadata and Version, and an item indexed with the same ones is
+	// not read again.
 	Fingerprint string
+	// Version, with no Fingerprint, is the provider's version of a content
+	// that can change behind its reference (an edited Outlook draft keeps
+	// its id): part of the derived fingerprint, so a new version is read
+	// again. Empty when the content behind the reference never changes.
+	Version string
 	// Later: the item is still changing (a conversation going on); the
 	// pass leaves it as it is indexed, or not indexed, and does not read
 	// it.

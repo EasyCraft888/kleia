@@ -154,7 +154,7 @@ func (f *Feed) list(ctx context.Context, a account, sources []ports.KnowledgeSco
 				continue
 			}
 			seen[e.ID] = true
-			out = append(out, ports.KnowledgeItem{Ref: Ref(a.id, a.stamp, e.ID), Meta: scope.EmailChunkMeta(a.id, meta)})
+			out = append(out, ports.KnowledgeItem{Ref: Ref(a.id, a.stamp, e.ID), Meta: scope.EmailChunkMeta(a.id, meta), Version: e.Version})
 		}
 	}
 	return f.listAttachments(ctx, a, mb, out, indexed)

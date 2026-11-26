@@ -259,21 +259,43 @@ func (ix *Indexer) Deleted(ref ports.KnowledgeRef) {
 }
 
 // fingerprint is the item's own fingerprint, or else the SHA-256 of its
-// reference and metadata: the content behind such a reference does not
-// change, so the item is read again only when its metadata did (a mail
-// given another label). The JSON hashed is the reference and the metadata
-// alone, as it always was: no mail indexed is read again for the fields
-// the item gained.
+// reference, a frozen projection of its metadata and its version: the
+// content behind such a reference changes only with its version, so the
+// item is read again only when its metadata (a mail given another label)
+// or its version did. The projection names its fields: one added to
+// KnowledgeMeta later reads no indexed item again.
 func fingerprint(it ports.KnowledgeItem) string {
 	if it.Fingerprint != "" {
 		return it.Fingerprint
 	}
-	raw, _ := json.Marshal(struct { //nolint:errchkjson // strings, a slice of strings and a time always marshal
-		Ref  string
-		Meta ports.KnowledgeMeta
-	}{it.Ref, it.Meta})
+	folders := slices.Sorted(slices.Values(it.Meta.Folders))
+	if folders == nil {
+		folders = []string{}
+	}
+	var date int64
+	if !it.Meta.Date.IsZero() {
+		date = it.Meta.Date.Unix()
+	}
+	raw, _ := json.Marshal(fingerprinted{ //nolint:errchkjson // strings, ints and a slice of strings always marshal
+		Ref: it.Ref, Account: it.Meta.Account, Folders: folders, Sender: it.Meta.Sender,
+		SenderDomain: it.Meta.SenderDomain, Date: date, Page: it.Meta.Page, Chapter: it.Meta.Chapter, Version: it.Version,
+	})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
+}
+
+// fingerprinted is what a derived fingerprint hashes. Frozen: changing a
+// field, its name or its encoding reads every such item again.
+type fingerprinted struct {
+	Ref          string   `json:"ref"`
+	Account      string   `json:"account"`
+	Folders      []string `json:"folders"`
+	Sender       string   `json:"sender"`
+	SenderDomain string   `json:"senderDomain"`
+	Date         int64    `json:"date"`
+	Page         int      `json:"page"`
+	Chapter      string   `json:"chapter"`
+	Version      string   `json:"version,omitempty"`
 }
 
 // failureCode is the code of an account's failure, internal when the feed
