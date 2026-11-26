@@ -63,6 +63,15 @@ export async function addScopeSources(id: string, paths: string[]): Promise<void
   return KnowledgeService.AddScopeSources(id, paths)
 }
 
+/** Adds every item of a kind with no reference (the notes) to a scope. */
+export async function addScopeKind(id: string, kind: string): Promise<void> {
+  return KnowledgeService.AddScopeKind(id, kind)
+}
+
+export async function removeScopeKind(id: string, kind: string): Promise<void> {
+  return KnowledgeService.RemoveScopeKind(id, kind)
+}
+
 export async function removeScopeSource(id: string, path: string): Promise<void> {
   return KnowledgeService.RemoveScopeSource(id, path)
 }

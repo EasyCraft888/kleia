@@ -124,6 +124,30 @@ func TestContaminationIsSticky(t *testing.T) {
 	}
 }
 
+// A conversation created with incognito on and persisted (History switch
+// off) stays incognito, in Load and List, whatever a later Save says.
+func TestIncognitoIsPersistedAndSticky(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	c := sample()
+	c.Incognito = true
+	if err := s.Save(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	c.Incognito = false
+	if err := s.Save(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.Load(ctx, c.ID)
+	list, err := s.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Incognito || len(list) != 1 || !list[0].Incognito {
+		t.Errorf("the incognito status is lost: %v, %+v", got.Incognito, list)
+	}
+}
+
 func TestSaveAppendsAndTruncates(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()

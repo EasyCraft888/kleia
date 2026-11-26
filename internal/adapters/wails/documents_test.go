@@ -44,7 +44,7 @@ func TestDocumentsViewListsEveryTypeAndModule(t *testing.T) {
 			t.Errorf("type %s has nil modules: the interface reads a list", ty.Type)
 		}
 	}
-	if !slices.Equal(types, []string{"pdf", "image", "office", "other"}) || len(v.Modules) != 2 ||
+	if !slices.Equal(types, []string{"pdf", "image", "office", "ebook", "other"}) || len(v.Modules) != 2 ||
 		v.Modules[1] != (wails.DocumentModuleView{ID: "cloud", Remote: true, State: wails.DocumentModuleNeedsAccount}) {
 		t.Errorf("view %+v", v)
 	}

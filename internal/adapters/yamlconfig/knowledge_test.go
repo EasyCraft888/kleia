@@ -189,3 +189,25 @@ func TestKnowledgeStoreRoundTrip(t *testing.T) {
 		t.Fatalf("%v %+v", problems, got.Knowledge.Store)
 	}
 }
+
+// The limits of an indexed document (ADR 0066) are in MiB, absent when they
+// are the default; anything but a positive whole number is a problem.
+func TestKnowledgeDocumentLimits(t *testing.T) {
+	s := yamlconfig.Defaults()
+	s.Knowledge.MaxDocumentBytes, s.Knowledge.MaxExtractedTextBytes = 64<<20, 8<<20
+	data, err := yamlconfig.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "max_document_mib: 64") || !strings.Contains(string(data), "max_extracted_text_mib: 8") {
+		t.Fatalf("file:\n%s", data)
+	}
+	got, problems := yamlconfig.Parse(data)
+	if len(problems) != 0 || got.Knowledge.MaxDocumentBytes != 64<<20 || got.Knowledge.MaxExtractedTextBytes != 8<<20 {
+		t.Fatalf("knowledge %+v, problems %v", got.Knowledge, problems)
+	}
+	got, problems = yamlconfig.Parse([]byte("version: 1\nknowledge:\n  max_document_mib: 0\n  max_extracted_text_mib: -2\n"))
+	if len(problems) != 2 || got.Knowledge.MaxDocumentBytes != 0 || got.Knowledge.MaxExtractedTextBytes != 0 {
+		t.Fatalf("knowledge %+v, problems %v", got.Knowledge, problems)
+	}
+}

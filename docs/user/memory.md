@@ -27,6 +27,13 @@ model finds is sent to the model with the rest of the conversation: with a
 remote provider (Anthropic, OpenAI, OpenRouter), it leaves your machine for
 that provider, like your messages do.
 
+During an [incognito](incognito.md) conversation, no memory is saved: the
+assistant can still search its memory, but anything it tries to remember is
+refused, and nothing is kept.
+
+Your memory can also be searched by meaning, once you add it to a scope of
+the [semantic search](semantic-search.md#your-memory).
+
 ## View and delete memories
 
 Open **Settings › Modules and plugins › Memory**. Below the module's

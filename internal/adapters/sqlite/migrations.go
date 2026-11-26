@@ -117,4 +117,9 @@ CREATE TABLE scratchpads (
 	updated_at      INTEGER NOT NULL
 );
 `},
+	{name: "conversation incognito", sql: `
+-- A conversation created with incognito on and kept by the History switch
+-- off: never indexed (ADR 0066).
+ALTER TABLE conversations ADD COLUMN incognito INTEGER NOT NULL DEFAULT 0;
+`},
 }

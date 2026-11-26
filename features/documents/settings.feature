@@ -35,6 +35,7 @@ Feature: Document analysis settings
       | pdf    |         |
       | image  |         |
       | office |         |
+      | ebook  |         |
       | other  |         |
     And the section shows the modules:
       | module        | remote | state            | consented |

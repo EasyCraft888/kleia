@@ -75,6 +75,14 @@ func TestOpenWithHistorySwitchNotInEffect(t *testing.T) {
 	if !has(w.disk, w.h.Current()) {
 		t.Fatal("the conversation must be persisted")
 	}
+	// Persisted, it is still incognito: it is never indexed (ADR 0066).
+	if c, _ := w.disk.Load(ctx, w.h.Current()); !c.Incognito {
+		t.Fatal("the persisted conversation forgot it is incognito")
+	}
+	_ = w.h.Deactivate(ctx)
+	if c, _ := w.disk.Load(ctx, w.h.Current()); c.Incognito {
+		t.Fatal("a normal conversation is not incognito")
+	}
 }
 
 func TestStatusIsFrozenAndSaveFollowsOwner(t *testing.T) {

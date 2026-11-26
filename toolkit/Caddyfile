@@ -1,4 +1,4 @@
-# The toolkit's one base URL (ADR 0065): three standard APIs and a health
+# The toolkit's one base URL (ADR 0065, 0067): four APIs and a health
 # route. No limit on the request body: a long recording is sent whole.
 {
 	admin off
@@ -17,6 +17,11 @@
 	}
 	handle /v1/convert/file {
 		reverse_proxy docling:5001
+	}
+	# pandoc-server answers on its root: the prefix is stripped.
+	handle_path /v1/convert/epub {
+		rewrite * /
+		reverse_proxy pandoc:3030
 	}
 	handle {
 		respond 404

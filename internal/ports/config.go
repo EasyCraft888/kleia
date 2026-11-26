@@ -268,6 +268,11 @@ type KnowledgeSettings struct {
 	// Store is where the index lives; the zero value is the local SQLite
 	// index (E38-12).
 	Store KnowledgeStore
+	// MaxDocumentBytes and MaxExtractedTextBytes are the limits of a
+	// document of an indexed folder, on its file and on its extracted text
+	// (ADR 0066); zero is the indexer's default (32 MiB, 4 MiB).
+	MaxDocumentBytes      int64
+	MaxExtractedTextBytes int64
 }
 
 // KnowledgeScope is a named set of typed sources (ADR 0064). Only the user

@@ -7,7 +7,8 @@ online service:
 - **transcription** of recordings and meetings (faster-whisper, model
   `Systran/faster-whisper-small`);
 - **document analysis**: PDFs, scans, images and Office documents turned
-  into text, with OCR (docling);
+  into text, with OCR (docling), and EPUB books split into chapters
+  (pandoc);
 - **embeddings** for semantic search (the granite multilingual model, the
   same one Kleia uses on this computer).
 

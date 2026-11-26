@@ -208,7 +208,29 @@ func run() error {
 		return fmt.Errorf("history: %w", err)
 	}
 
-	attachments = attachment.NewKeeper(convs, blobs, func() ports.AttachmentLimits { return config.Current().Attachments },
+	// Kleia's notes, one Markdown file per note in the data folder: a source
+	// of the semantic search, and the store of the notes module below.
+	notesFiles := notesfs.New(notesfs.Deps{Dir: filepath.Join(dirs.Data, notesfs.FolderName)})
+	// Semantic search (E16): the indexer runs in the background until Kleia
+	// stops; a change of the settings asks for a pass at once.
+	// The past conversations and the memory are sources too (ADR 0066).
+	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, notesFiles, convs, store, documents, desktop.EmitData)
+	if err != nil {
+		return err
+	}
+	knowledgeCtx, stopKnowledge := context.WithCancel(ctx)
+	defer func() {
+		stopKnowledge() // the pass in flight stops before the index closes
+		semantic.Close()
+	}()
+	semantic.indexer.Start(knowledgeCtx)
+	// Kleia's memory as the memory module and the memory list write to it:
+	// every save and deletion keeps the knowledge index in step.
+	memories := semantic.memories(store)
+
+	// The attachments keeper deletes the conversations: through Kleia, a
+	// deleted conversation leaves the knowledge index at once.
+	attachments = attachment.NewKeeper(semantic.conversations(convs), blobs, func() ports.AttachmentLimits { return config.Current().Attachments },
 		attachment.WithOnDelete(copies.Forget), attachment.WithImageConverter(imageconv.New()),
 		attachment.WithTextExtractor(documents))
 	if err := attachments.Sweep(ctx, time.Now(), attachment.SweepGrace); err != nil {
@@ -252,8 +274,8 @@ func run() error {
 	// Notes module (E8-6): Kleia's own Markdown notes, one file per note in
 	// the data folder. The tools only know the NoteStore port; they and the
 	// notes view (E8-7) share one store, and every write of either refreshes
-	// the views.
-	noteStore := notesfs.New(notesfs.Deps{Dir: filepath.Join(dirs.Data, notesfs.FolderName)})
+	// the views. Every write through Kleia keeps the knowledge index in step.
+	noteStore := semantic.notes(notesFiles)
 	notesChanged := func() { desktop.Emit(wails.NotesChangedEvent) }
 	if err := registerTools(core, tools, notes.Handlers(notes.Deps{Store: noteStore, Changed: notesChanged})); err != nil {
 		return fmt.Errorf("notes: %w", err)
@@ -286,19 +308,6 @@ func run() error {
 		return fmt.Errorf("skills: %w", err)
 	}
 
-	// Semantic search (E16): the indexer runs in the background until Kleia
-	// stops; a change of the settings asks for a pass at once.
-	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, desktop.EmitData)
-	if err != nil {
-		return err
-	}
-	knowledgeCtx, stopKnowledge := context.WithCancel(ctx)
-	defer func() {
-		stopKnowledge() // the pass in flight stops before the index closes
-		semantic.Close()
-	}()
-	semantic.indexer.Start(knowledgeCtx)
-
 	// Built-in modules: their tools are wrapped once, and registered while
 	// the user's settings enable the module; the email accounts are reread
 	// on every call.
@@ -309,7 +318,7 @@ func run() error {
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
 	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
-	modules, err := builtinModules(core, tools, config.Current, secrets, store, mail, semantic.search(), cliDeps)
+	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(), cliDeps)
 	if err != nil {
 		return err
 	}
@@ -348,9 +357,11 @@ func run() error {
 		if err := modules.Apply(s); err != nil {
 			log.Printf("modules: %v", err)
 		}
+		// The router first: a change of its table retries the documents
+		// the indexer could not index (ADR 0066).
+		documents.settingsSaved(s)
 		semantic.settingsSaved(s)
 		applyTranscription(transcriber, config.Current)
-		documents.settingsSaved(s)
 	}
 	// Sub-agents (E37-1, ADR 0059): a core tool, always registered, whose
 	// sub-agent calls the tools of this same registry (read on each call)
@@ -441,7 +452,7 @@ func run() error {
 		// The semantic search section: each change saves and starts a pass.
 		Knowledge: semantic.service(config, semantic.watchKeys(secrets), desktop.PickFilesAndFolders),
 		// The Documents section: each change saves and rebuilds the router.
-		Documents: documents.service(config),
+		Documents: documents.service(config, semantic.settingsSaved),
 		// The Skills section: direct actions of the user on the skills folder.
 		Skills: wails.NewSkillsService(skillStore),
 		// Incognito lives in memory only; no tool exposes it (ADR 0036).
@@ -451,7 +462,7 @@ func run() error {
 		Questions:     questions,
 		// The memory list is a user action, not a tool call: direct to the
 		// store, not journaled, available while the module is disabled.
-		Memory: wails.NewMemoryService(store),
+		Memory: wails.NewMemoryService(memories),
 		// The web search history is a user action too, read from the saved
 		// conversations; it says whether the module is on, by the single
 		// resolution rule of the modules.
@@ -519,7 +530,7 @@ func visionModule(settings func() ports.Settings, models *catalog.Catalog, ledge
 // builtinModules wraps the tools of the built-in modules with the security
 // core, in a catalog that registers them in tools.
 func builtinModules(core *command.Core, tools *registry.Registry, settings func() ports.Settings, secrets ports.Secrets,
-	memories ports.MemoryStore, mail email.Deps, knowledgeSearch command.Handler, cliDeps cli.Deps,
+	memories ports.MemoryStore, incognito ports.Incognito, convs memory.Conversations, mail email.Deps, knowledgeSearch command.Handler, cliDeps cli.Deps,
 ) (*builtin.Catalog, error) {
 	// The provider is the one the module's settings name, read on every
 	// search, as is the SearXNG address.
@@ -555,7 +566,7 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", websearch.FetchName, err)
 	}
-	remember, err := wrapAll(core, memory.New(memories, time.Now))
+	remember, err := wrapAll(core, memory.New(memories, time.Now, incognito, convs))
 	if err != nil {
 		return nil, err
 	}

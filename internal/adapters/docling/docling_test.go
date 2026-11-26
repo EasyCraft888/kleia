@@ -1,6 +1,7 @@
 package docling_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
@@ -125,12 +126,44 @@ func TestModuleIDAndSupports(t *testing.T) {
 	}
 	want := map[ports.DocumentType]bool{
 		ports.DocumentPDF: true, ports.DocumentImage: true, ports.DocumentOffice: true, ports.DocumentOther: false,
-		"unknown": false,
+		ports.DocumentEbook: false, "unknown": false,
 	}
 	for typ, ok := range want {
 		if got := m.Supports(typ); got != ok {
 			t.Errorf("Supports(%s) = %t, want %t", typ, got, ok)
 		}
+	}
+}
+
+// The toolkit's module reads books too (ADR 0067): an EPUB goes to the
+// toolkit's pandoc-server route, any other type to docling-serve.
+func TestToolkitSendsBooksToPandoc(t *testing.T) {
+	s := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/convert/epub" {
+			answering(http.StatusOK, `{"output":"{\"blocks\":[{\"t\":\"Header\",\"c\":[1,[\"\",[],[]],[{\"t\":\"Str\",\"c\":\"One\"}]]},{\"t\":\"Para\",\"c\":[{\"t\":\"Str\",\"c\":\"Text.\"}]}]}","base64":false}`)(w, r)
+			return
+		}
+		answering(http.StatusOK, success)(w, r)
+	})
+	m := docling.Toolkit(ports.ToolkitSettings{URL: s.srv.URL}, docling.Options{})
+	if m.ID != ports.KleiaToolkit || m.Remote || !m.Supports(ports.DocumentEbook) || !m.Supports(ports.DocumentPDF) || m.Supports(ports.DocumentOther) {
+		t.Fatalf("module %+v", m)
+	}
+	var epub bytes.Buffer
+	z := zip.NewWriter(&epub)
+	_, _ = z.Create("mimetype")
+	_ = z.Close()
+	book, err := m.Extract(context.Background(), epub.Bytes(), "application/epub+zip")
+	if err != nil || len(book.Chapters) != 1 || book.Chapters[0].Title != "One" || book.Chapters[0].Text != "Text." {
+		t.Fatalf("book %+v, %v", book, err)
+	}
+	pdf, err := m.Extract(context.Background(), []byte(content), "application/pdf")
+	if err != nil || pdf.Text != markdown {
+		t.Fatalf("PDF %+v, %v", pdf, err)
+	}
+	got := s.requests()
+	if len(got) != 2 || got[0].path != "/v1/convert/epub" || got[1].path != "/v1/convert/file" {
+		t.Fatalf("requests %+v", got)
 	}
 }
 

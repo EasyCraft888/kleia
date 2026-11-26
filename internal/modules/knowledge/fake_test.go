@@ -85,7 +85,7 @@ func (m *memIndex) Search(_ context.Context, q ports.KnowledgeQuery) ([]ports.Kn
 				}
 			}
 			if score > 0.5 {
-				hits = append(hits, ports.KnowledgeHit{KnowledgeRef: ref, Chunk: i, Text: c.Text, Score: score})
+				hits = append(hits, ports.KnowledgeHit{KnowledgeRef: ref, Chunk: i, Text: c.Text, Score: score, Meta: c.Meta})
 			}
 		}
 	}

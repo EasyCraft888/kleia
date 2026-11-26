@@ -3,6 +3,10 @@
 // match a few keywords, whatever their case and accents. The memories live
 // behind the ports.MemoryStore port (Kleia's database).
 //
+// No memory is saved during an incognito conversation (ADR 0066, which
+// supersedes ADR 0036 § Memory): memory.save stays offered and fails with
+// memory.incognito.
+//
 // Both outputs are trusted: a memory is a fact the model wrote. Saving is a
 // side effect, so in a tainted conversation the security core asks the user
 // before every save (ADR 0005), which is the defence against poisoning.
@@ -17,6 +21,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -69,15 +74,50 @@ func Manifest() module.Manifest {
 	}
 }
 
+// Conversations loads the conversation a call runs in, to know whether it
+// is incognito (ports.ConversationStore satisfies it).
+type Conversations interface {
+	Load(ctx context.Context, id ports.ConversationID) (ports.Conversation, error)
+}
+
 // New creates the tools memory.save and memory.search on this store; now
-// stamps the saved memories.
-func New(store ports.MemoryStore, now func() time.Time) []command.Handler {
-	return []command.Handler{&saveHandler{store: store, now: now}, &searchHandler{store: store}}
+// stamps the saved memories; memory.save stores nothing while incognito is
+// active, nor in a conversation created incognito (ADR 0066), which
+// conversations tells — nil: none is.
+func New(store ports.MemoryStore, now func() time.Time, incognito ports.Incognito, conversations Conversations) []command.Handler {
+	return []command.Handler{
+		&saveHandler{store: store, now: now, incognito: incognito, conversations: conversations},
+		&searchHandler{store: store},
+	}
 }
 
 type saveHandler struct {
-	store ports.MemoryStore
-	now   func() time.Time
+	store         ports.MemoryStore
+	now           func() time.Time
+	incognito     ports.Incognito
+	conversations Conversations
+}
+
+// inIncognito tells whether the call runs while incognito is active or in a
+// conversation created incognito: one the History switch kept on disk may be
+// reopened with incognito off. A conversation that cannot be read is
+// refused too.
+func (h *saveHandler) inIncognito(ctx context.Context) (bool, error) {
+	if h.incognito.State().Active {
+		return true, nil
+	}
+	inv, ok := command.InvocationFrom(ctx)
+	if !ok || inv.Conversation == "" || h.conversations == nil {
+		return false, nil
+	}
+	c, err := h.conversations.Load(ctx, inv.Conversation)
+	switch {
+	case errors.Is(err, ports.ErrConversationNotFound):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("memory.save: conversation: %w", err)
+	}
+	return c.Incognito, nil
 }
 
 func (h *saveHandler) Spec() command.Spec {
@@ -105,6 +145,13 @@ func (h *saveHandler) Run(ctx context.Context, args json.RawMessage) (command.Ou
 	text := oneLine(in.Text)
 	if text == "" {
 		return command.Output{}, fmt.Errorf("memory.save: empty text: %w", command.ErrInvalidArgs)
+	}
+	incognito, err := h.inIncognito(ctx)
+	if err != nil {
+		return command.Output{}, failure(ctx)
+	}
+	if incognito {
+		return command.Output{}, fmt.Errorf("no memory is saved during an incognito conversation: %w", errcode.New(errcode.MemoryIncognito))
 	}
 	if _, err := h.store.SaveMemory(ctx, ports.Memory{Text: text, CreatedAt: h.now()}); err != nil {
 		return command.Output{}, failure(ctx)

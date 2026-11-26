@@ -157,8 +157,15 @@ func newServer(t *testing.T, mode serverMode) *fakeServer {
 		opts.InsecureAuth = true
 	}
 	srv := imapserver.New(opts)
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close() })
+	// Serve adds to a WaitGroup that Close waits on: closing before Serve
+	// got there is a race (imapserver v2 beta). Serve accepts right after
+	// that Add, so the cleanup closes once it accepts.
+	serving := &acceptSignal{Listener: ln, accepting: make(chan struct{})}
+	go func() { _ = srv.Serve(serving) }()
+	t.Cleanup(func() {
+		<-serving.accepting
+		_ = srv.Close()
+	})
 
 	addr := ln.Addr().(*net.TCPAddr)
 	fs.account = email.Account{Host: addr.IP.String(), Port: addr.Port, Username: testUser, Password: testRef}
@@ -351,4 +358,16 @@ func plainMessage(subject, date, body string) string {
 	}
 	fmt.Fprintf(&b, "MIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\n%s\n", body)
 	return b.String()
+}
+
+// acceptSignal closes accepting at the first Accept of its listener.
+type acceptSignal struct {
+	net.Listener
+	once      sync.Once
+	accepting chan struct{}
+}
+
+func (l *acceptSignal) Accept() (net.Conn, error) {
+	l.once.Do(func() { close(l.accepting) })
+	return l.Listener.Accept() //nolint:wrapcheck // the listener's own error
 }

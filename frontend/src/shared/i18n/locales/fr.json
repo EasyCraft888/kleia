@@ -126,7 +126,8 @@
       "invalid_signature": "La signature de ce plugin est invalide."
     },
     "memory": {
-      "not_found": "Ce souvenir n'existe plus."
+      "not_found": "Ce souvenir n'existe plus.",
+      "incognito": "Aucun souvenir n’est enregistré pendant une conversation incognito."
     },
     "files": {
       "no_folder": "Aucun dossier n’est autorisé. Autorisez des dossiers dans les réglages.",
@@ -222,7 +223,11 @@
       "unknown_kind": "Kleia ne sait pas chercher dans les sources de type « {{kind}} ».",
       "invalid_source_ref": "Cette source de type {{kind}} n'est pas valide (« {{ref}} »).",
       "invalid_rule": "Une source de type {{kind}} ne peut pas avoir de règle sur « {{dimension}} ».",
-      "invalid_rule_value": "« {{value}} » n'est pas une valeur valide pour une règle sur « {{dimension}} »."
+      "invalid_rule_value": "« {{value}} » n'est pas une valeur valide pour une règle sur « {{dimension}} ».",
+      "document_too_large": "Ce document, ou le texte qu’il contient, dépasse la limite de {{limit}} Mio des documents indexés : il n’est pas indexé.",
+      "document_encrypted": "Ce document est protégé par un mot de passe ou des DRM : il n’est pas indexé.",
+      "document_unreadable": "Ce document est illisible : il est endommagé, ou d’un format que son lecteur ne prend pas.",
+      "document_no_text": "Aucun texte n’a été trouvé dans ce document (un scan ?) : il n’y a rien à indexer."
     },
     "skills": {
       "not_found": "Le skill « {{name}} » n’existe plus.",
@@ -547,6 +552,7 @@
       "pdf": "PDF",
       "image": "Images",
       "office": "Office",
+      "ebook": "Livres numériques",
       "other": "Autres"
     },
     "modules": {
@@ -1043,8 +1049,8 @@
       },
       "consent": {
         "title": "Les documents quittent cet ordinateur",
-        "description": "Les documents de type « {{type}} » que vous joignez seront envoyés à {{module}}, hors de cet ordinateur, pour qu’il en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
-        "descriptionAll": "Tous les documents que vous joignez seront envoyés à {{module}}, hors de cet ordinateur, pour qu’elle en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
+        "description": "Les documents de type « {{type}} » que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’il en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
+        "descriptionAll": "Tous les documents que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’elle en lise le texte. Cette question n’est posée qu’une fois pour ce module.",
         "cancel": "Annuler",
         "give": "Donner mon accord",
         "confirm": "Ajouter le module",
@@ -1052,8 +1058,8 @@
       }
     },
     "knowledge": {
-      "description": "Kleia indexe les fichiers et dossiers que vous choisissez ici, pour que l'assistant puisse y chercher par le sens, pas seulement par mot-clé. Seuls les fichiers en texte brut sont lus (texte, Markdown, données comme CSV ou JSON, code source) ; rien d'autre n'est indexé.",
-      "sources": "Fichiers et dossiers indexés",
+      "description": "Kleia indexe les fichiers et dossiers que vous choisissez ici, et vos notes, conversations passées et votre mémoire si vous les ajoutez, pour que l'assistant puisse y chercher par le sens, pas seulement par mot-clé. Les fichiers en texte brut sont lus (texte, Markdown, données comme CSV ou JSON, code source), ainsi que les documents PDF, Office et OpenDocument, par les modules de la section Documents.",
+      "sources": "Sources indexées",
       "empty": "Rien n'est encore indexé.",
       "scopes": {
         "title": "Périmètres de recherche",
@@ -1073,6 +1079,36 @@
         "create": "Créer le périmètre"
       },
       "add": "Ajouter des fichiers ou des dossiers",
+      "notes": {
+        "label": "Notes",
+        "add": "Ajouter les notes",
+        "count_one": "{{count}} note",
+        "count_other": "{{count}} notes",
+        "confirmTitle": "Ajouter vos notes ?",
+        "leaves": "Vos notes partent vers {{host}}.",
+        "confirm": "Ajouter les notes",
+        "cancel": "Annuler"
+      },
+      "conversations": {
+        "label": "Conversations",
+        "add": "Ajouter les conversations",
+        "count_one": "{{count}} conversation",
+        "count_other": "{{count}} conversations",
+        "confirmTitle": "Ajouter vos conversations ?",
+        "leaves": "Vos conversations partent vers {{host}}.",
+        "confirm": "Ajouter les conversations",
+        "cancel": "Annuler"
+      },
+      "memory": {
+        "label": "Mémoire",
+        "add": "Ajouter la mémoire",
+        "count_one": "{{count}} souvenir",
+        "count_other": "{{count}} souvenirs",
+        "confirmTitle": "Ajouter votre mémoire ?",
+        "leaves": "Vos souvenirs partent vers {{host}}.",
+        "confirm": "Ajouter la mémoire",
+        "cancel": "Annuler"
+      },
       "remove": "Retirer {{path}}",
       "missing": "Introuvable",
       "indexed": "{{files}}, {{passages}}",
@@ -1128,6 +1164,10 @@
         "leaves": "Le contenu de vos fichiers indexés est envoyé à {{host}}.",
         "confirm": "Changer et réindexer",
         "cancel": "Annuler"
+      },
+      "notIndexed": {
+        "title": "Non indexés ({{count}})",
+        "more": "Et {{count}} de plus."
       }
     },
     "transcription": {

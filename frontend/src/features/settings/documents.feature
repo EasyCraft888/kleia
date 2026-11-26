@@ -68,3 +68,12 @@ Feature: Document analysis in the settings
     When I open the section "Documents"
     And I click "Reset to defaults"
     Then the table is reset
+
+  # E25-2: the background indexer reads the documents of the indexed
+  # folders through the same router and the same consent (ADR 0066).
+
+  @E25-2
+  Scenario: the consent to a remote module says the documents of the indexed folders are sent too
+    When I open the section "Documents"
+    And I add the module "vision" to the type "Office"
+    Then the dialog "Documents leave this computer" says the documents of the indexed folders are sent too

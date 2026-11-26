@@ -26,7 +26,7 @@ func TestDocumentsRoundTrip(t *testing.T) {
 		t.Fatalf("problems %v\n%s", problems, data)
 	}
 	d := got.Documents
-	if !slices.Equal(d.Routes[ports.DocumentPDF], []string{"cloud", "reader"}) || len(d.Routes) != 4 ||
+	if !slices.Equal(d.Routes[ports.DocumentPDF], []string{"cloud", "reader"}) || len(d.Routes) != len(ports.DocumentTypes()) ||
 		len(d.Routes[ports.DocumentOffice]) != 0 || !d.ConsentedAt["cloud"].Equal(at) {
 		t.Fatalf("documents %+v\n%s", d, data)
 	}

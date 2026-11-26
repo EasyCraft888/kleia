@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
@@ -35,31 +36,80 @@ type knowledgeEngine struct {
 	mu   sync.Mutex
 	last knowledgeInputs         // what the last pass was started from
 	keys map[ports.SecretRef]int // how many times each secret was written
+	// documents is what the failed documents last failed with (ADR 0066).
+	documents documentInputs
+}
+
+// documentInputs is what a document that could not be indexed may read
+// differently with: the routing table of the document analysis, the remote
+// modules the user consented to, the toolkit's address and whether it is
+// trusted (they make its module remote or not), and the limits of an
+// indexed document.
+type documentInputs struct {
+	routes    map[ports.DocumentType][]string
+	consented []string
+	toolkit   string
+	trusted   bool
+	maxBytes  int64
+	maxText   int64
+}
+
+func documentInputsOf(s ports.Settings) documentInputs {
+	in := documentInputs{
+		routes: s.Documents.Table(), toolkit: s.Toolkit.BaseURL(), trusted: s.Toolkit.Trusted,
+		maxBytes: s.Knowledge.MaxDocumentBytes, maxText: s.Knowledge.MaxExtractedTextBytes,
+	}
+	for id := range s.Documents.ConsentedAt {
+		in.consented = append(in.consented, id)
+	}
+	slices.Sort(in.consented)
+	return in
+}
+
+// rememberDocuments keeps what the documents read with and tells whether
+// it changed.
+func (k *knowledgeEngine) rememberDocuments(s ports.Settings) bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	in := documentInputsOf(s)
+	changed := !reflect.DeepEqual(in, k.documents)
+	k.documents = in
+	return changed
 }
 
 // knowledgeInputs is what a pass depends on in the settings: the sources,
 // the embedder, the provider the embedder runs on (its address, the Kleia
 // toolkit's URL for the toolkit), how many times that provider's key was
 // written to the keychain (a new key keeps the same reference in the
-// settings), and the vector store.
+// settings), the vector store, and whether a scope includes the notes, the
+// conversations, the memory.
 type knowledgeInputs struct {
-	sources  []scope.FileSource
-	embedder ports.KnowledgeEmbedder
-	provider *ports.ProviderConfig
-	key      int
-	store    storeInputs
+	sources       []scope.FileSource
+	notes         bool
+	conversations bool
+	memory        bool
+	embedder      ports.KnowledgeEmbedder
+	provider      *ports.ProviderConfig
+	key           int
+	store         storeInputs
 }
 
 func (in knowledgeInputs) equal(o knowledgeInputs) bool {
 	// The consent date is not an input: the same choice embeds the same.
-	return reflect.DeepEqual(in.sources, o.sources) && in.embedder.CapabilityChoice == o.embedder.CapabilityChoice &&
+	return reflect.DeepEqual(in.sources, o.sources) && in.notes == o.notes && in.conversations == o.conversations &&
+		in.memory == o.memory && in.embedder.CapabilityChoice == o.embedder.CapabilityChoice &&
 		in.embedder.Dimensions == o.embedder.Dimensions && in.key == o.key &&
 		reflect.DeepEqual(in.provider, o.provider) && in.store == o.store
 }
 
 // inputsOf is what s gives the indexer. Called with k.mu held.
 func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
-	in := knowledgeInputs{sources: scope.FileSources(s.Knowledge), embedder: s.Knowledge.Embedder, store: k.storeInputsOf(s.Knowledge.Store)}
+	in := knowledgeInputs{
+		sources: scope.FileSources(s.Knowledge), notes: scope.Includes(s.Knowledge, ports.KnowledgeNote),
+		conversations: scope.Includes(s.Knowledge, ports.KnowledgeConversation),
+		memory:        scope.Includes(s.Knowledge, ports.KnowledgeMemory),
+		embedder:      s.Knowledge.Embedder, store: k.storeInputsOf(s.Knowledge.Store),
+	}
 	// The provider of the choice, the Kleia toolkit's endpoint included: a
 	// new toolkit URL re-applies the embedder.
 	if p, ok := ports.ResolveProvider(s, s.Knowledge.Embedder.Provider); ok && s.Knowledge.Embedder.Chosen() {
@@ -72,9 +122,18 @@ func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
 // settingsSaved starts a new pass when a save of the settings changed what
 // the indexer depends on; any other save (a permission, a module, another
 // provider) leaves the running pass alone.
+//
+// A change of the routing table of the document analysis, of a consent to
+// one of its modules or of the limits of a document retries the documents
+// that could not be indexed (Indexer.Retry): the router must be rebuilt
+// first.
 func (k *knowledgeEngine) settingsSaved(s ports.Settings) {
+	retry := k.rememberDocuments(s)
 	if k.remember(s) {
 		k.indexer.Trigger()
+	}
+	if retry {
+		k.indexer.Retry()
 	}
 }
 
@@ -137,7 +196,13 @@ func (k *knowledgeEngine) written(ref ports.SecretRef) {
 	k.keys[ref]++
 }
 
+// notes are Kleia's notes, conversations its past conversations, memories
+// its memory, each a source while a scope includes it (ADR 0066); a
+// conversation is indexed once quiet for one rescan interval.
+// The documents of the indexed folders are read by documents, the router
+// of document analysis (ADR 0066), within the limits of the settings.
 func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.Settings, secrets ports.Secrets,
+	notes ports.NoteStore, conversations ports.ConversationStore, memories ports.MemoryStore, documents ports.TextExtractor,
 	emit func(string, any),
 ) (*knowledgeEngine, error) {
 	local, err := sqlite.OpenKnowledge(ctx, dirs.Knowledge, nil)
@@ -149,6 +214,7 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 	current := func() (ports.Embedder, error) {
 		return embedder.Select(settings(), secrets, nil)
 	}
+	included := func() ports.KnowledgeSettings { return settings().Knowledge }
 	indexer := knowledge.New(knowledge.Deps{
 		Index:     index,
 		Embedder:  current,
@@ -156,12 +222,23 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		Protected: dirs.Protected(),
 		Code:      knowledgeCode,
 		Changed:   func(p knowledge.Progress) { emit(wails.KnowledgeProgressEvent, p) },
+		Providers: []knowledge.Provider{
+			knowledge.WhileIncluded(included, knowledge.Notes(notes)),
+			knowledge.WhileIncluded(included, knowledge.Conversations(conversations, knowledge.DefaultRescan, time.Now)),
+			knowledge.WhileIncluded(included, knowledge.Memory(memories)),
+		},
+		Extractor: documents,
+		DocumentLimits: func() knowledge.DocumentLimits {
+			k := settings().Knowledge
+			return knowledge.DocumentLimits{MaxBytes: k.MaxDocumentBytes, MaxText: k.MaxExtractedTextBytes}
+		},
 	})
 	engine := &knowledgeEngine{
 		local: local, index: index, client: qdrantClient(), indexer: indexer, current: current, secrets: secrets,
 		settings: settings,
 	}
 	engine.remember(settings())
+	engine.rememberDocuments(settings())
 	return engine, nil
 }
 
@@ -181,6 +258,24 @@ func (k *knowledgeEngine) service(store wails.SettingsStore, keychain wails.Secr
 		Secrets:    keychain,
 		CheckStore: k.checkStore,
 	})
+}
+
+// notes is store as Kleia writes to it: every write keeps the index in
+// step (ADR 0066).
+func (k *knowledgeEngine) notes(store ports.NoteStore) ports.NoteStore {
+	return knowledge.IndexedNotes(store, k.indexer, k.index)
+}
+
+// conversations is store as Kleia deletes from it: a deleted conversation
+// leaves the index at once (ADR 0066).
+func (k *knowledgeEngine) conversations(store ports.ConversationStore) ports.ConversationStore {
+	return knowledge.IndexedConversations(store, k.indexer, k.index)
+}
+
+// memories is store as Kleia writes to it: every save and deletion keeps
+// the index in step (ADR 0066).
+func (k *knowledgeEngine) memories(store ports.MemoryStore) ports.MemoryStore {
+	return knowledge.IndexedMemories(store, k.indexer, k.index)
 }
 
 // search is the knowledge.search tool, on the same index and embedder.

@@ -643,6 +643,8 @@ knowledge:
     collection: kleia  # par défaut
     trusted: false  # true : un serveur à vous, aucun accord demandé
     consented_at: 2026-11-26T09:00:00Z  # écrit par Kleia : quand vous avez accepté d'envoyer vos fichiers à ce serveur
+  max_document_mib: 32  # le plus gros document PDF ou Office indexé (32 par défaut)
+  max_extracted_text_mib: 4  # le plus de texte lu dans un document (4 par défaut)
 ```
 
 Ce qui est indexé est la réunion des sources de tous les périmètres, chaque
@@ -676,10 +678,15 @@ Kleia** comme **Fournisseur** : laissez **Modèle** vide, et **Tester**
 remplit la taille des vecteurs. L'adresse se règle dans
 [Boîte à outils Kleia](#boite-a-outils-kleia).
 
-Seuls les fichiers en texte brut sont indexés (texte, Markdown, données,
-code source, jusqu'à 2 Mo ; la liste est dans [Recherche
-sémantique](semantic-search.md)) ; les dossiers cachés et les propres
-dossiers de Kleia sont ignorés. Un fournisseur reçoit le contenu des
+Les fichiers en texte brut sont indexés (texte, Markdown, données, code
+source, jusqu'à 2 Mo ; la liste est dans [Recherche
+sémantique](semantic-search.md)), de même que les documents PDF et Office
+(`.pdf`, `.docx`, `.xlsx`, `.pptx`, et les OpenDocument `.odt`, `.ods`,
+`.odp`), lus par les modules de
+[Documents](documents.md) dans les limites `max_document_mib` et
+`max_extracted_text_mib` : un document qui dépasse une limite n'est pas
+indexé du tout. Les dossiers cachés et les propres dossiers de Kleia sont
+ignorés. Un fournisseur reçoit le contenu des
 fichiers indexés. Changer d'embedder réindexe tout, de même que changer de
 stockage, dans le nouveau ; l'ancien est laissé tel quel. Utilisez une
 collection Qdrant par ordinateur.

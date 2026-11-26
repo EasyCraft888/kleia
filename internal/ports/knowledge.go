@@ -102,6 +102,12 @@ type KnowledgeMeta struct {
 	// Date is the date of the chunk's content (an email's, an event's),
 	// to the second; zero when unknown.
 	Date time.Time
+	// Page is the 1-based page of a chunk of a paged document (a PDF), 0
+	// for none (ADR 0066). It is shown, never filtered on.
+	Page int
+	// Chapter is the title of the chapter of a chunk of a book, "" for
+	// none (ADR 0067). It is shown, never filtered on.
+	Chapter string
 }
 
 // Fields of KnowledgeMeta a KnowledgeMatch filters on.
@@ -140,6 +146,9 @@ type KnowledgeClause struct {
 	// Refs are the exact references the chunk's source must be one of;
 	// empty is any reference of the kind.
 	Refs []string
+	// ExceptRefs are references the chunk's source must not be: the
+	// conversation a search runs in (ADR 0066).
+	ExceptRefs []string
 	// Meta are predicates on the chunk's metadata, all to be met.
 	Meta []KnowledgeMatch
 	// Since, when set, keeps the chunks dated that instant or later; a
@@ -168,7 +177,7 @@ func (f KnowledgeFilter) Matches(ref KnowledgeRef, meta KnowledgeMeta) bool {
 }
 
 func (c KnowledgeClause) matches(ref KnowledgeRef, meta KnowledgeMeta) bool {
-	if c.Kind != ref.Kind || (len(c.Refs) > 0 && !slices.Contains(c.Refs, ref.Ref)) {
+	if c.Kind != ref.Kind || (len(c.Refs) > 0 && !slices.Contains(c.Refs, ref.Ref)) || slices.Contains(c.ExceptRefs, ref.Ref) {
 		return false
 	}
 	if !c.Since.IsZero() && (meta.Date.IsZero() || meta.Date.Before(c.Since)) {

@@ -10,9 +10,11 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/memory"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/ports"
+	"github.com/easycraft/kleia/internal/ports/incognitotest"
 )
 
 // store is a scripted memory store that keeps what it is asked.
@@ -48,8 +50,21 @@ var clock = time.Date(2026, 11, 21, 9, 30, 0, 0, time.UTC)
 // execute runs a memory tool through the security core, set to auto.
 func execute(t *testing.T, s *store, name, args string, timeout time.Duration) command.Result {
 	t.Helper()
+	return executeIn(t, s, incognitotest.New(), name, args, timeout)
+}
+
+// executeIn runs a memory tool with this incognito mode.
+func executeIn(t *testing.T, s *store, incognito ports.Incognito, name, args string, timeout time.Duration) command.Result {
+	t.Helper()
+	return executeWith(t, s, incognito, nil, name, args, timeout)
+}
+
+// executeWith runs a memory tool in the conversation "c" of these
+// conversations.
+func executeWith(t *testing.T, s *store, incognito ports.Incognito, convs memory.Conversations, name, args string, timeout time.Duration) command.Result {
+	t.Helper()
 	env := commandtest.NewEnv(t, command.Deps{Timeout: timeout}, "memory.*", "auto")
-	for _, h := range memory.New(s, func() time.Time { return clock }) {
+	for _, h := range memory.New(s, func() time.Time { return clock }, incognito, convs) {
 		if h.Spec().Name != name {
 			continue
 		}
@@ -80,7 +95,7 @@ func TestTools(t *testing.T) {
 		memory.SaveName:   {Impact: command.SideEffect, Output: command.Trusted},
 		memory.SearchName: {Impact: command.ReadOnly, Output: command.Trusted},
 	}
-	handlers := memory.New(&store{}, time.Now)
+	handlers := memory.New(&store{}, time.Now, incognitotest.New(), nil)
 	if len(handlers) != len(want) {
 		t.Fatalf("%d tools, want %d", len(handlers), len(want))
 	}
@@ -162,5 +177,63 @@ func TestSlowStoreTimesOut(t *testing.T) {
 	res := execute(t, &store{block: true}, memory.SaveName, `{"text":"x"}`, 20*time.Millisecond)
 	if res.Status != command.StatusTimeout {
 		t.Errorf("status %s, want timeout", res.Status)
+	}
+}
+
+// TestNoMemoryIsSavedWhileIncognito: memory.save stays offered, stores
+// nothing and answers memory.incognito (ADR 0066); memory.search still
+// reads.
+func TestNoMemoryIsSavedWhileIncognito(t *testing.T) {
+	incognito := incognitotest.New()
+	if err := incognito.Activate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s := &store{}
+	res := executeIn(t, s, incognito, memory.SaveName, `{"text":"Claire now lives in Lyon"}`, 0)
+	if res.Status != command.StatusFailed || res.Error == nil || res.Error.Code != errcode.MemoryIncognito {
+		t.Fatalf("result %+v", res)
+	}
+	if len(s.saved) != 0 {
+		t.Errorf("saved %+v during incognito", s.saved)
+	}
+	if res := executeIn(t, s, incognito, memory.SearchName, `{"query":"Lyon"}`, 0); res.Status != command.StatusSuccess {
+		t.Errorf("search during incognito: %+v", res)
+	}
+}
+
+// conversations answers one conversation, or an error.
+type conversations struct {
+	c   ports.Conversation
+	err error
+}
+
+func (c conversations) Load(context.Context, ports.ConversationID) (ports.Conversation, error) {
+	return c.c, c.err
+}
+
+// A conversation created incognito and kept on disk (History switch off)
+// may be reopened with incognito off: no memory is saved in it either.
+func TestNoMemoryIsSavedInAConversationCreatedIncognito(t *testing.T) {
+	const args = `{"text":"Claire now lives in Lyon"}`
+	cases := map[string]struct {
+		convs conversations
+		want  bool // saved
+	}{
+		"created incognito": {convs: conversations{c: ports.Conversation{ID: "c", Incognito: true}}},
+		"created normally":  {convs: conversations{c: ports.Conversation{ID: "c"}}, want: true},
+		"not found":         {convs: conversations{err: ports.ErrConversationNotFound}, want: true},
+		"cannot be read":    {convs: conversations{err: errors.New("disk")}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := &store{}
+			res := executeWith(t, s, incognitotest.New(), tc.convs, memory.SaveName, args, 0)
+			if saved := len(s.saved) == 1; saved != tc.want || (res.Status == command.StatusSuccess) != tc.want {
+				t.Fatalf("saved %v, result %+v; want saved %v", s.saved, res, tc.want)
+			}
+			if name == "created incognito" && (res.Error == nil || res.Error.Code != errcode.MemoryIncognito) {
+				t.Fatalf("result %+v, want %s", res, errcode.MemoryIncognito)
+			}
+		})
 	}
 }

@@ -8,15 +8,16 @@ English. You choose what is indexed; nothing else is ever read.
 ## Choose what is indexed
 
 Open **Settings › Semantic search**. What you index is grouped into
-**search scopes**: a scope has a name and holds files and folders. Kleia
-starts with one scope, **Default**, the one the assistant searches.
+**search scopes**: a scope has a name and holds files, folders, your notes,
+your past conversations and your memory. Kleia starts with one scope,
+**Default**, the one the assistant searches.
 
 In a scope, click **Add files or folders** and pick one or more files and
 folders in the window that opens. Kleia indexes them in the background;
 each one shows how many files and passages it holds, or **Not found** when
 it no longer exists.
 
-Only plain-text files are read, up to 2 MB each:
+Plain-text files are read up to 2 MB each:
 
 - text and markup: `.md`, `.markdown`, `.txt`, `.text`, `.rst`, `.adoc`,
   `.org`, `.tex`, `.log`;
@@ -26,18 +27,132 @@ Only plain-text files are read, up to 2 MB each:
   `.sh`, `.sql` and the other common languages.
 
 A file that is not text (not UTF-8) is skipped, whatever its name. HTML
-pages, PDF and Office documents are not indexed yet, nor are `.env` files
-and keys. Inside a folder, hidden folders (`.git`…) and Kleia's own folders
-are skipped.
+pages are not indexed, nor are `.env` files and keys, nor any other kind of
+file. Inside a folder, hidden folders (`.git`…) and Kleia's own folders are
+skipped.
 
 Kleia notices a change within a few minutes and indexes only the files whose
 content changed. Indexing resumes where it stopped after a restart.
+
+### PDF and Office documents
+
+PDF, Word, Excel and PowerPoint documents (`.pdf`, `.docx`, `.xlsx`,
+`.pptx`) are indexed too, and so are their LibreOffice (OpenDocument)
+counterparts: text documents, spreadsheets and presentations (`.odt`,
+`.ods`, `.odp`), read and limited like the Office documents. Old Office
+formats (`.doc`, `.xls`, `.ppt`) are not: save them again in the newer
+format.
+
+Kleia has no document reader of its own: it reads a document's text through
+the modules you chose in **Settings › Documents**, as it does for an
+attached document (see [Documents](documents.md)). A document no module reads
+is not indexed. A module on another computer receives a document only if
+you consented to it in **Settings › Documents**: the same consent as for
+attachments, which says that the documents of your indexed folders are sent
+too. Without it, Kleia tries the next module of the type, and never sends
+the document there.
+
+A document is read again only when its content changes. In a PDF, each
+passage keeps its page: a passage never spans two pages, and the assistant
+sees the page of each result.
+
+Documents have their own limits: 32 MB per document, checked before
+anything is read or sent, and 4 MB of text read from it. A document over a
+limit is not indexed at all, never in part. The limits are the keys
+`max_document_mib` and `max_extracted_text_mib` of the `knowledge` section
+of the configuration file.
+
+### EPUB books
+
+EPUB books (`.epub`) are indexed too, read, consented and limited like the
+other documents through **Settings › Documents**, under the type
+**E-books**: the [Kleia toolkit](toolkit.md) converts them. In a book, each passage keeps its
+chapter: a passage never spans two chapters, and the assistant sees the
+chapter's title with each result. A book protected by DRM is never sent:
+it is listed under **Not indexed**, as protected. MOBI and AZW books are
+not read.
+
+If your document lists were saved before this version, the type **E-books**
+has no module yet: add one, or click **Use the Kleia toolkit**.
+
+### Not indexed
+
+A file that cannot be indexed does not stop the indexing: it is listed under
+**Indexing**, in **Not indexed**, with its name and the reason: protected by
+a password or by DRM, unreadable, over a limit, no text found (a scanned
+PDF), or no module to read its type. Kleia does not try it again until it changes, or
+until you change the modules or the consents in **Settings › Documents**,
+or the toolkit's address;
+it tries again after a restart. Other files that are not indexed, of a
+format Kleia does not read, are not listed.
 
 To stop indexing a file or a folder, click its bin. Kleia stops reading it
 at once, even in the middle of indexing, and what it held is removed from
 the index, unless another scope still holds it: the assistant can no longer
 find it. A file you delete is removed from the index when Kleia notices the
 change.
+
+## Your notes
+
+Your [notes](notes.md) can be searched by meaning too. In a scope, click
+**Add the notes**: every note is indexed, its title and its text, and the
+scope lists **Notes** with how many notes and passages the index holds. The
+notes have no rule: a scope holds all of them or none.
+
+The index follows your notes. A note you create or edit in Kleia, or that
+the assistant writes, is indexed again right away; a note you delete leaves
+the index at once. A note you edit by hand in its file is seen within a few
+minutes. To stop searching your notes, click the bin of **Notes**.
+
+If the search engine or the vector store is not on this computer, your
+notes are sent there to be indexed: Kleia asks you to confirm first
+(“Your notes leave for …”).
+
+## Your past conversations
+
+The assistant can find what you said together before, by meaning. In a
+scope, click **Add the conversations**: every past conversation is
+indexed, exchange by exchange — what you wrote and what the assistant
+answered, never a tool result, an attachment or a summary — and the scope
+lists **Conversations** with how many conversations and passages the index
+holds. Each passage comes with the conversation it belongs to and its date.
+The conversations have no rule: a scope holds all of them or none.
+
+A conversation is indexed once it has been quiet for a few minutes, so a
+conversation still going on is not indexed again at each message. A
+conversation you delete leaves the index at once. A search never returns
+the conversation it runs in. To stop searching your conversations, click
+the bin of **Conversations**.
+
+**Incognito conversations are never indexed**, whatever the
+[incognito](incognito.md) switches. One exception: Kleia remembers that a
+conversation was incognito only since this version. An incognito
+conversation kept in your history (the **History** switch off) by an earlier
+version is indexed like any other: delete it before you add your
+conversations to a scope. A passage of a conversation that held
+external content (a web page, an email) stays external content: the
+conversation that reads it is marked as such too.
+
+If the search engine or the vector store is not on this computer, your
+conversations are sent there to be indexed: Kleia asks you to confirm first
+(“Your conversations leave for …”).
+
+## Your memory
+
+What the assistant [remembers](memory.md) can be searched by meaning too,
+where `memory.search` only matches its words. In a scope, click **Add the
+memory**: every memory is indexed, dated by the day it was saved, and the
+scope lists **Memory** with how many memories and passages the index holds.
+The memory has no rule: a scope holds all of it or none.
+
+The index follows the memory. A memory the assistant saves is indexed right
+away; a memory you delete in **Settings › Modules and plugins › Memory**
+leaves the index at once. To stop searching your memory, click the bin of
+**Memory**.
+
+If the search engine or the vector store is not on this computer, your
+memories are sent there to be indexed: Kleia asks you to confirm first
+(“Your memories leave for …”).
 
 ## Search scopes
 
@@ -56,8 +171,8 @@ click **Include … again** to take it back.
   scope only limits what a search finds. Deleting a scope removes from the
   index what no other scope holds.
 
-Only files and folders can be added today; emails, notes, contacts and
-events come with their own modules.
+Files, folders, your notes, your past conversations and your memory can be
+added today; emails, contacts and events come with their own modules.
 
 **The assistant never changes a scope.** It does not see your scopes, not
 even their names: Kleia passes it the default scope as a limit, and the
@@ -66,9 +181,11 @@ range of dates), never search outside it.
 
 ## Follow the indexing
 
-The **Indexing** block shows how many files are up to date and the file
-being read. If indexing stops, the reason is shown (a provider that refuses
-its key, a search engine that is not answering…); it starts again by itself
+The **Indexing** block shows how many files are up to date, the file
+being read, and the files that could not be indexed
+([Not indexed](#not-indexed)). If indexing stops, the reason is shown (a
+provider that refuses its key, a search engine or a document module that is
+not answering…); it starts again by itself
 a few minutes later, or as soon as you change the settings.
 
 ## The search engine
@@ -145,8 +262,8 @@ the index of this computer instead.
 The assistant calls the `knowledge.search` tool when your files may help.
 It runs on its own, without asking you, because it only reads what you
 chose to index, and only in the default scope. Each result is a passage
-with the source it comes from;
-expand the tool block to read them.
+with the source it comes from, and its page in a PDF or its chapter in a
+book; expand the tool block to read them.
 
 The passages are content of files, which anyone may have written: once the
 assistant has read them, the conversation is marked as containing external

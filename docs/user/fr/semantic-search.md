@@ -10,15 +10,16 @@ rien d'autre n'est jamais lu.
 
 Ouvrez **Réglages › Recherche sémantique**. Ce que vous indexez est regroupé
 en **périmètres de recherche** : un périmètre a un nom et contient des
-fichiers et des dossiers. Kleia commence avec un périmètre, **Default**,
-celui où cherche l'assistante.
+fichiers, des dossiers, vos notes, vos conversations passées et votre
+mémoire. Kleia commence avec un périmètre, **Default**, celui où cherche
+l'assistante.
 
 Dans un périmètre, cliquez sur **Ajouter des fichiers ou des dossiers** et
 choisissez un ou plusieurs fichiers et dossiers dans la fenêtre qui s'ouvre.
 Kleia les indexe en arrière-plan ; chacun indique combien de fichiers et de
 passages il contient, ou **Introuvable** quand il n'existe plus.
 
-Seuls les fichiers en texte brut sont lus, jusqu'à 2 Mo chacun :
+Les fichiers en texte brut sont lus jusqu'à 2 Mo chacun :
 
 - texte et balisage : `.md`, `.markdown`, `.txt`, `.text`, `.rst`, `.adoc`,
   `.org`, `.tex`, `.log` ;
@@ -28,19 +29,144 @@ Seuls les fichiers en texte brut sont lus, jusqu'à 2 Mo chacun :
   `.sh`, `.sql` et les autres langages courants.
 
 Un fichier qui n'est pas du texte (pas en UTF-8) est ignoré, quel que soit
-son nom. Les pages HTML, les documents PDF et Office ne sont pas encore
-indexés, pas plus que les fichiers `.env` et les clés. Dans un dossier, les
+son nom. Les pages HTML ne sont pas indexées, pas plus que les fichiers
+`.env` et les clés, ni aucun autre type de fichier. Dans un dossier, les
 dossiers cachés (`.git`…) et les dossiers propres à Kleia sont ignorés.
 
 Kleia remarque une modification en quelques minutes et n'indexe que les
 fichiers dont le contenu a changé. L'indexation reprend là où elle s'était
 arrêtée après un redémarrage.
 
+### Documents PDF et Office
+
+Les documents PDF, Word, Excel et PowerPoint (`.pdf`, `.docx`, `.xlsx`,
+`.pptx`) sont indexés aussi, de même que leurs équivalents LibreOffice
+(OpenDocument) : textes, classeurs et présentations (`.odt`, `.ods`,
+`.odp`), lus et limités comme les documents Office. Les anciens formats
+Office (`.doc`, `.xls`, `.ppt`) ne le sont pas : enregistrez-les à nouveau
+au format récent.
+
+Kleia n'a pas de lecteur de documents à elle : elle lit le texte d'un
+document par les modules choisis dans **Réglages › Documents**, comme pour
+un document joint (voir [Documents](documents.md)). Un document qu'aucun
+module ne lit n'est pas indexé. Un module situé sur un autre ordinateur ne
+reçoit un document que si vous lui avez donné votre accord dans
+**Réglages › Documents** : le même accord que pour les pièces jointes, qui
+précise que les documents de vos dossiers indexés sont envoyés aussi. Sans
+lui, Kleia essaie le module suivant du type, et ne lui envoie jamais le
+document.
+
+Un document n'est relu que lorsque son contenu change. Dans un PDF, chaque
+passage garde sa page : un passage ne s'étend jamais sur deux pages, et
+l'assistante voit la page de chaque résultat.
+
+Les documents ont leurs propres limites : 32 Mo par document, vérifiés avant
+toute lecture ou tout envoi, et 4 Mo de texte lu. Un document qui dépasse
+une limite n'est pas indexé du tout, jamais en partie. Ces limites sont les
+clés `max_document_mib` et `max_extracted_text_mib` de la section
+`knowledge` du fichier de configuration.
+
+### Livres EPUB
+
+Les livres EPUB (`.epub`) sont indexés aussi, lus, soumis aux mêmes accords
+et aux mêmes limites que les autres documents par **Réglages › Documents**, sous le type **Livres numériques** :
+la [boîte à outils Kleia](toolkit.md) les convertit. Dans un livre, chaque
+passage garde son chapitre : un passage ne s'étend jamais sur deux
+chapitres, et l'assistante voit le titre du chapitre de chaque résultat. Un
+livre protégé par des DRM n'est jamais envoyé : il est listé dans
+**Non indexés**, comme protégé. Les livres MOBI et AZW ne sont pas lus.
+
+Si vos listes de documents ont été enregistrées avant cette version, le
+type **Livres numériques** n'a pas encore de module : ajoutez-en un, ou
+cliquez sur **Utiliser la boîte à outils Kleia**.
+
+### Non indexés
+
+Un fichier qui ne peut pas être indexé n'arrête pas l'indexation : il est
+listé sous **Indexation**, dans **Non indexés**, avec son nom et la raison :
+protégé par un mot de passe ou par des DRM, illisible, au-delà d'une limite,
+aucun texte trouvé (un PDF scanné), ou aucun module pour lire son type. Kleia ne
+l'essaie plus tant qu'il ne change pas, ou que vous ne changez pas les
+modules ou les accords dans **Réglages › Documents**, ou l'adresse de la
+boîte à outils ; elle le réessaie
+après un redémarrage. Les autres fichiers non indexés, d'un format que Kleia
+ne lit pas, ne sont pas listés.
+
 Pour arrêter d'indexer un fichier ou un dossier, cliquez sur sa corbeille.
 Kleia cesse de le lire immédiatement, même en pleine indexation, et ce qu'il
 contenait est retiré de l'index, sauf si un autre périmètre le contient
 encore : l'assistante ne peut plus le trouver. Un fichier que vous supprimez
 est retiré de l'index quand Kleia remarque le changement.
+
+## Vos notes
+
+Vos [notes](notes.md) peuvent aussi être cherchées par le sens. Dans un
+périmètre, cliquez sur **Ajouter les notes** : chaque note est indexée, son
+titre et son texte, et le périmètre affiche **Notes** avec le nombre de
+notes et de passages que contient l'index. Les notes n'ont pas de règle :
+un périmètre les contient toutes ou aucune.
+
+L'index suit vos notes. Une note que vous créez ou modifiez dans Kleia, ou
+que l'assistante écrit, est indexée de nouveau aussitôt ; une note que vous
+supprimez quitte l'index immédiatement. Une note modifiée à la main dans
+son fichier est vue en quelques minutes. Pour ne plus chercher dans vos
+notes, cliquez sur la corbeille de **Notes**.
+
+Si le moteur de recherche ou le stockage des vecteurs n'est pas sur cet
+ordinateur, vos notes y sont envoyées pour être indexées : Kleia vous
+demande d'abord de confirmer (« Vos notes partent vers … »).
+
+## Vos conversations passées
+
+L'assistante peut retrouver par le sens ce que vous vous êtes dit
+auparavant. Dans un périmètre, cliquez sur **Ajouter les conversations** :
+chaque conversation passée est indexée, échange par échange — ce que vous
+avez écrit et ce que l'assistante a répondu, jamais un résultat d'outil,
+une pièce jointe ou un résumé — et le périmètre affiche **Conversations**
+avec le nombre de conversations et de passages que contient l'index.
+Chaque passage indique la conversation dont il vient et sa date. Les
+conversations n'ont pas de règle : un périmètre les contient toutes ou
+aucune.
+
+Une conversation est indexée une fois restée calme quelques minutes : une
+conversation en cours n'est pas indexée de nouveau à chaque message. Une
+conversation que vous supprimez quitte l'index immédiatement. Une recherche
+ne renvoie jamais la conversation dans laquelle elle est lancée. Pour ne
+plus chercher dans vos conversations, cliquez sur la corbeille de
+**Conversations**.
+
+**Les conversations incognito ne sont jamais indexées**, quels que soient
+les interrupteurs de la [navigation privée](incognito.md). Une exception :
+Kleia ne retient qu'une conversation était incognito que depuis cette
+version. Une conversation incognito gardée dans votre historique
+(interrupteur **Historique** désactivé) par une version précédente est
+indexée comme les autres : supprimez-la avant d'ajouter vos conversations à
+une portée. Un passage d'une
+conversation qui contenait du contenu extérieur (une page web, un e-mail)
+reste du contenu extérieur : la conversation qui le lit est marquée elle
+aussi.
+
+Si le moteur de recherche ou le stockage des vecteurs n'est pas sur cet
+ordinateur, vos conversations y sont envoyées pour être indexées : Kleia
+vous demande d'abord de confirmer (« Vos conversations partent vers … »).
+
+## Votre mémoire
+
+Ce dont l'assistante [se souvient](memory.md) peut aussi être cherché par le
+sens, là où `memory.search` ne trouve que ses mots. Dans un périmètre,
+cliquez sur **Ajouter la mémoire** : chaque souvenir est indexé, daté du
+jour de son enregistrement, et le périmètre affiche **Mémoire** avec le
+nombre de souvenirs et de passages que contient l'index. La mémoire n'a pas
+de règle : un périmètre la contient toute ou pas du tout.
+
+L'index suit la mémoire. Un souvenir que l'assistante enregistre est indexé
+aussitôt ; un souvenir que vous supprimez dans **Réglages › Modules et
+plugins › Mémoire** quitte l'index immédiatement. Pour ne plus chercher dans
+votre mémoire, cliquez sur la corbeille de **Mémoire**.
+
+Si le moteur de recherche ou le stockage des vecteurs n'est pas sur cet
+ordinateur, vos souvenirs y sont envoyés pour être indexés : Kleia vous
+demande d'abord de confirmer (« Vos souvenirs partent vers … »).
 
 ## Périmètres de recherche
 
@@ -61,9 +187,9 @@ nouveau …** pour le reprendre.
   trouve une recherche. Supprimer un périmètre retire de l'index ce
   qu'aucun autre périmètre ne contient.
 
-Seuls des fichiers et des dossiers peuvent être ajoutés aujourd'hui ; les
-e-mails, les notes, les contacts et les événements arriveront avec leurs
-propres modules.
+Des fichiers, des dossiers, vos notes, vos conversations passées et votre
+mémoire peuvent être ajoutés aujourd'hui ; les e-mails, les contacts et les
+événements arriveront avec leurs propres modules.
 
 **L'assistante ne modifie jamais un périmètre.** Elle ne voit pas vos
 périmètres, pas même leurs noms : Kleia lui transmet le périmètre par
@@ -73,9 +199,11 @@ dehors.
 
 ## Suivre l'indexation
 
-Le bloc **Indexation** indique combien de fichiers sont à jour et le fichier
-en cours de lecture. Si l'indexation s'arrête, la raison est affichée (un
-fournisseur qui refuse sa clé, un moteur de recherche qui ne répond pas…) ;
+Le bloc **Indexation** indique combien de fichiers sont à jour, le fichier
+en cours de lecture et les fichiers qui n'ont pas pu être indexés (voir
+« Non indexés » plus haut). Si l'indexation s'arrête, la raison est affichée
+(un fournisseur qui refuse sa clé, un moteur de recherche ou un module de
+documents qui ne répond pas…) ;
 elle repart d'elle-même quelques minutes plus tard, ou dès que vous modifiez
 les réglages.
 
@@ -161,7 +289,8 @@ l'index de cet ordinateur à la place.
 L'assistante appelle l'outil `knowledge.search` quand vos fichiers peuvent
 l'aider. Il s'exécute de lui-même, sans vous demander, car il ne lit que ce
 que vous avez choisi d'indexer, et seulement dans le périmètre par défaut.
-Chaque résultat est un passage avec la source dont il provient ; développez le bloc d'outil pour les lire.
+Chaque résultat est un passage avec la source dont il provient, et sa page
+dans un PDF ou son chapitre dans un livre ; développez le bloc d'outil pour les lire.
 
 Les passages sont du contenu de fichiers, que n'importe qui peut avoir écrit :
 une fois que l'assistante les a lus, la conversation est marquée comme

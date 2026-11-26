@@ -27,7 +27,7 @@ import (
 func TestStandardAgentsUseRealTools(t *testing.T) {
 	env := commandtest.NewEnv(t, command.Deps{})
 	tools := registry.New()
-	modules, err := builtinModules(env.Core, tools, func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), cli.Deps{})
+	modules, err := builtinModules(env.Core, tools, func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), cli.Deps{})
 	if err != nil {
 		t.Fatal(err)
 	}

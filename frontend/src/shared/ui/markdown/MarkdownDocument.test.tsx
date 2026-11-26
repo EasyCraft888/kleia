@@ -83,9 +83,13 @@ describe('MarkdownDocument', () => {
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
     const { rerender } = render(<MarkdownDocument onOpenLink={() => undefined}>{DOC}</MarkdownDocument>)
     await user.click(screen.getByRole('button', { name: 'Find in document' }))
-    await user.type(screen.getByRole('searchbox'), 'water')
+    // One input, so no scan of a prefix ("w", "wa"…) lands after the
+    // clear below: the scroll of the query itself is awaited first.
+    await user.click(screen.getByRole('searchbox'))
+    await user.paste('water')
     await waitFor(() => {
       expect(screen.getByText('1 of 1')).toBeVisible()
+      expect(scroll).toHaveBeenCalled()
     })
     scroll.mockClear()
     rerender(<MarkdownDocument onOpenLink={() => undefined}>{`${DOC}\n\nMore text.`}</MarkdownDocument>)

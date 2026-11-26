@@ -256,3 +256,30 @@ func TestKnowledgeClosedDatabaseFails(t *testing.T) {
 		t.Errorf("closing twice: %v", err)
 	}
 }
+
+// The references a clause excludes (ADR 0066) are left out of both lists
+// before fusion: the best match of an excluded source is never returned.
+func TestKnowledgeExceptRefs(t *testing.T) {
+	ctx := context.Background()
+	k := openKnowledge(t, "")
+	setModel(t, k, testModel)
+	conversation := func(ref string) ports.KnowledgeSource {
+		return ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: ports.KnowledgeConversation, Ref: ref}, Fingerprint: "fp-" + ref}
+	}
+	if err := k.Upsert(ctx, conversation("current"), chunks("hotel in Lisbon")); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.Upsert(ctx, conversation("past"), chunks("the hotel in Lisbon is booked")); err != nil {
+		t.Fatal(err)
+	}
+	q := "hotel in Lisbon"
+	hits, err := k.Search(ctx, ports.KnowledgeQuery{Text: q, Vector: embeddertest.Vector(q, dims), Filter: &ports.KnowledgeFilter{
+		Clauses: []ports.KnowledgeClause{{Kind: ports.KnowledgeConversation, ExceptRefs: []string{"current"}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || hits[0].Ref != "past" {
+		t.Fatalf("hits %+v, want the past conversation only", hits)
+	}
+}

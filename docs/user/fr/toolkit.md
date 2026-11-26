@@ -7,7 +7,8 @@ sans rien envoyer à un service en ligne :
 - la **transcription** des enregistrements et des réunions (faster-whisper,
   modèle `Systran/faster-whisper-small`) ;
 - l'**analyse de documents** : PDF, scans, images et documents Office
-  transformés en texte, avec OCR (docling) ;
+  transformés en texte, avec OCR (docling), et livres EPUB découpés en
+  chapitres (pandoc) ;
 - les **embeddings** de la recherche sémantique (le modèle multilingue
   granite, celui que Kleia utilise sur cet ordinateur).
 

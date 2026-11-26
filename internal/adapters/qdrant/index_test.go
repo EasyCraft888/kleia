@@ -562,3 +562,71 @@ func TestRejectedRequestDropsTheCachedModel(t *testing.T) {
 		t.Fatal("an unreachable server drops the cached model")
 	}
 }
+
+// The page of a chunk (ADR 0066) is a payload field, written when there is
+// one and read back with the hit.
+func TestPageIsAPayloadFieldReadBack(t *testing.T) {
+	s := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/points/query") {
+			status(http.StatusOK, `{"result":{"points":[{"score":1,"payload":{"kind":"file","ref":"/a.pdf","ord":1,"text":"b","page":2}}]}}`)(w, r)
+			return
+		}
+		status(http.StatusOK, `{"result":{}}`)(w, r)
+	})
+	x := newIndex(t, s.srv.URL, secrets{keyRef: "k"})
+	x.remember(ports.EmbeddingModel{ID: "m", Dimensions: 1})
+	chunks := []ports.KnowledgeChunk{{Text: "a", Vector: []float32{1}}, {Text: "b", Vector: []float32{1}, Meta: ports.KnowledgeMeta{Page: 2}}}
+	if err := x.Upsert(context.Background(), ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: "file", Ref: "/a.pdf"}}, chunks); err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(s.bodies, "\n")
+	if strings.Count(all, `"page":`) != 1 || !strings.Contains(all, `"page":2`) {
+		t.Fatalf("the page is not the payload of the paged chunk only: %s", all)
+	}
+	hits, err := x.Search(context.Background(), ports.KnowledgeQuery{Vector: []float32{1}})
+	if err != nil || len(hits) != 1 || hits[0].Meta.Page != 2 {
+		t.Fatalf("hits %+v, %v", hits, err)
+	}
+}
+
+// The references a clause excludes (ADR 0066) are a must_not of the
+// clause, on each prefetch: the candidates are outside them before fusion.
+func TestExceptRefsAreAMustNotOfEachPrefetch(t *testing.T) {
+	q := ports.KnowledgeQuery{Text: "hotel", Vector: []float32{1}, Filter: &ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{
+		{Kind: ports.KnowledgeConversation, ExceptRefs: []string{"conv-1"}},
+	}}}
+	raw, err := json.Marshal(searchQuery(q, 3, 20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const except = `"must_not":[{"key":"ref","match":{"any":["conv-1"]}}]`
+	if strings.Count(string(raw), except) != 2 || !strings.Contains(string(raw), `"fusion":"rrf"`) {
+		t.Fatalf("query %s: the excluded reference is not filtered out of each prefetch", raw)
+	}
+}
+
+// The chapter of a chunk (ADR 0067) is a payload field, written when there
+// is one and read back with the hit.
+func TestChapterIsAPayloadFieldReadBack(t *testing.T) {
+	s := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/points/query") {
+			status(http.StatusOK, `{"result":{"points":[{"score":1,"payload":{"kind":"file","ref":"/a.epub","ord":1,"text":"b","chapter":"Arrival"}}]}}`)(w, r)
+			return
+		}
+		status(http.StatusOK, `{"result":{}}`)(w, r)
+	})
+	x := newIndex(t, s.srv.URL, secrets{keyRef: "k"})
+	x.remember(ports.EmbeddingModel{ID: "m", Dimensions: 1})
+	chunks := []ports.KnowledgeChunk{{Text: "a", Vector: []float32{1}}, {Text: "b", Vector: []float32{1}, Meta: ports.KnowledgeMeta{Chapter: "Arrival"}}}
+	if err := x.Upsert(context.Background(), ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: "file", Ref: "/a.epub"}}, chunks); err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(s.bodies, "\n")
+	if strings.Count(all, `"chapter":`) != 1 || !strings.Contains(all, `"chapter":"Arrival"`) {
+		t.Fatalf("the chapter is not the payload of the book's chunk only: %s", all)
+	}
+	hits, err := x.Search(context.Background(), ports.KnowledgeQuery{Vector: []float32{1}})
+	if err != nil || len(hits) != 1 || hits[0].Meta.Chapter != "Arrival" {
+		t.Fatalf("hits %+v, %v", hits, err)
+	}
+}

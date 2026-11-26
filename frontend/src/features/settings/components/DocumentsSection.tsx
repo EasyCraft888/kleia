@@ -29,6 +29,7 @@ const TYPE_KEYS = {
   pdf: 'documents.types.pdf',
   image: 'documents.types.image',
   office: 'documents.types.office',
+  ebook: 'documents.types.ebook',
   other: 'documents.types.other',
 } as const
 

@@ -55,19 +55,21 @@ func (s *Store) Save(ctx context.Context, c ports.Conversation) error {
 		sumAt = sql.NullInt64{Int64: nanos(c.Summary.CreatedAt), Valid: true}
 	}
 	if _, err := tx.ExecContext(ctx, `
-INSERT INTO conversations (id, title, contaminated, provider, model, summary_text, summary_covers, summary_created_at, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO conversations (id, title, contaminated, incognito, provider, model, summary_text, summary_covers, summary_created_at, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET
 	title = excluded.title,
 	-- A tainted conversation stays so, even if the caller forgets it.
 	contaminated = MAX(conversations.contaminated, excluded.contaminated),
+	-- An incognito conversation stays so: its status is fixed at creation.
+	incognito = MAX(conversations.incognito, excluded.incognito),
 	provider = excluded.provider,
 	model = excluded.model,
 	summary_text = excluded.summary_text,
 	summary_covers = excluded.summary_covers,
 	summary_created_at = excluded.summary_created_at,
 	updated_at = excluded.updated_at`,
-		string(c.ID), c.Title, c.Contaminated, c.Provider, c.Model, sumText, sumCovers, sumAt, nanos(c.CreatedAt), nanos(c.UpdatedAt),
+		string(c.ID), c.Title, c.Contaminated, c.Incognito, c.Provider, c.Model, sumText, sumCovers, sumAt, nanos(c.CreatedAt), nanos(c.UpdatedAt),
 	); err != nil {
 		return fmt.Errorf("sqlite: conversation %s: %w", c.ID, err)
 	}
@@ -112,9 +114,9 @@ func (s *Store) Load(ctx context.Context, id ports.ConversationID) (ports.Conver
 	var sumCovers, sumAt sql.NullInt64
 	var created, updated int64
 	err := s.db.QueryRowContext(ctx, `
-SELECT title, contaminated, provider, model, summary_text, summary_covers, summary_created_at, created_at, updated_at
+SELECT title, contaminated, incognito, provider, model, summary_text, summary_covers, summary_created_at, created_at, updated_at
 FROM conversations WHERE id = ?`, string(id)).Scan(
-		&c.Title, &c.Contaminated, &c.Provider, &c.Model, &sumText, &sumCovers, &sumAt, &created, &updated)
+		&c.Title, &c.Contaminated, &c.Incognito, &c.Provider, &c.Model, &sumText, &sumCovers, &sumAt, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ports.Conversation{}, fmt.Errorf("sqlite: %s: %w", id, ports.ErrConversationNotFound)
 	}
@@ -157,7 +159,7 @@ FROM conversations WHERE id = ?`, string(id)).Scan(
 // List returns the conversations, pinned first, then the most recent.
 func (s *Store) List(ctx context.Context) ([]ports.ConversationSummary, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT id, title, pinned, contaminated, updated_at FROM conversations
+SELECT id, title, pinned, contaminated, incognito, updated_at FROM conversations
 ORDER BY pinned DESC, updated_at DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: liste: %w", err)
@@ -172,7 +174,7 @@ func scanSummaries(rows *sql.Rows, snippet bool) ([]ports.ConversationSummary, e
 		var c ports.ConversationSummary
 		var id string
 		var updated int64
-		dest := []any{&id, &c.Title, &c.Pinned, &c.Contaminated, &updated}
+		dest := []any{&id, &c.Title, &c.Pinned, &c.Contaminated, &c.Incognito, &updated}
 		if snippet {
 			dest = append(dest, &c.Snippet)
 		}

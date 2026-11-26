@@ -383,11 +383,11 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
     And('I click "Finish"', click('Finish'))
     Then(
-      'the dialog "Content leaves this computer" shows the consent "Every document you attach will be sent to cloud_ocr, outside this computer, so that it reads its text. You are asked once for this module."',
+      'the dialog "Content leaves this computer" shows the consent "Every document you attach, and those of your indexed folders, will be sent to cloud_ocr, outside this computer, so that it reads its text. You are asked once for this module."',
       async () => {
         const dialog = await screen.findByRole('dialog', { name: 'Content leaves this computer' })
         expect(within(dialog).getByRole('listitem')).toHaveTextContent(
-          'Every document you attach will be sent to cloud_ocr, outside this computer, so that it reads its text. You are asked once for this module.',
+          'Every document you attach, and those of your indexed folders, will be sent to cloud_ocr, outside this computer, so that it reads its text. You are asked once for this module.',
         )
       },
     )

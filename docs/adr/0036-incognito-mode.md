@@ -1,6 +1,8 @@
 # 0036 – Incognito mode: suspending the recording, never the checks
 
-- Status: accepted
+- Status: accepted; superseded in part by
+  [0066](0066-local-sources-in-the-index.md) (§ Memory: no memory is saved
+  during an incognito conversation)
 - Date: 2026-11-22
 - Amends: [ADR 0005](0005-command-model.md) (in part)
 

@@ -18,7 +18,9 @@ const (
 	DocumentImage DocumentType = "image"
 	// DocumentOffice is a Word, Excel or PowerPoint document.
 	DocumentOffice DocumentType = "office"
-	DocumentOther  DocumentType = "other"
+	// DocumentEbook is an EPUB book (ADR 0067).
+	DocumentEbook DocumentType = "ebook"
+	DocumentOther DocumentType = "other"
 )
 
 // The failures of a module of document analysis that make the router try
@@ -33,7 +35,7 @@ var (
 // DocumentTypes are the document types, in the order the settings list
 // them.
 func DocumentTypes() []DocumentType {
-	return []DocumentType{DocumentPDF, DocumentImage, DocumentOffice, DocumentOther}
+	return []DocumentType{DocumentPDF, DocumentImage, DocumentOffice, DocumentEbook, DocumentOther}
 }
 
 // DefaultDocumentRoutes is the routing table Kleia starts with: empty, no

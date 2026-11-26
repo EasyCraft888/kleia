@@ -69,6 +69,14 @@ ALTER TABLE knowledge_chunks ADD COLUMN folder TEXT NOT NULL DEFAULT '';
 ALTER TABLE knowledge_chunks ADD COLUMN sender TEXT NOT NULL DEFAULT '';
 ALTER TABLE knowledge_chunks ADD COLUMN at INTEGER;
 `},
+	{name: "chunk page", sql: `
+-- The 1-based page of a chunk of a paged document, 0 for none (ADR 0066).
+ALTER TABLE knowledge_chunks ADD COLUMN page INTEGER NOT NULL DEFAULT 0;
+`},
+	{name: "chunk chapter", sql: `
+-- The title of the chapter of a chunk of a book, '' for none (ADR 0067).
+ALTER TABLE knowledge_chunks ADD COLUMN chapter TEXT NOT NULL DEFAULT '';
+`},
 }
 
 // rrfK is the constant of Reciprocal Rank Fusion: a chunk ranked r in a
@@ -207,9 +215,9 @@ func (k *Knowledge) Upsert(ctx context.Context, src ports.KnowledgeSource, chunk
 		return fmt.Errorf("sqlite: knowledge source: %w", err)
 	}
 	for i, c := range chunks {
-		res, err := tx.ExecContext(ctx, `INSERT INTO knowledge_chunks (source_id, ord, text, model, dimensions, account, folder, sender, at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			sourceID, i, c.Text, m.ID, m.Dimensions, c.Meta.Account, c.Meta.Folder, c.Meta.Sender, unixOrNull(c.Meta.Date))
+		res, err := tx.ExecContext(ctx, `INSERT INTO knowledge_chunks (source_id, ord, text, model, dimensions, account, folder, sender, at, page, chapter)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			sourceID, i, c.Text, m.ID, m.Dimensions, c.Meta.Account, c.Meta.Folder, c.Meta.Sender, unixOrNull(c.Meta.Date), c.Meta.Page, c.Meta.Chapter)
 		if err != nil {
 			return fmt.Errorf("sqlite: knowledge chunk: %w", err)
 		}
@@ -337,9 +345,9 @@ func (k *Knowledge) Search(ctx context.Context, q ports.KnowledgeQuery) ([]ports
 	for _, id := range ranked {
 		h := ports.KnowledgeHit{Score: scores[id]}
 		var at sql.NullInt64
-		err := k.db.QueryRowContext(ctx, `SELECT s.kind, s.ref, c.ord, c.text, c.account, c.folder, c.sender, c.at
+		err := k.db.QueryRowContext(ctx, `SELECT s.kind, s.ref, c.ord, c.text, c.account, c.folder, c.sender, c.at, c.page, c.chapter
 			FROM knowledge_chunks c JOIN knowledge_sources s ON s.id = c.source_id WHERE c.id = ?`, id).
-			Scan(&h.Kind, &h.Ref, &h.Chunk, &h.Text, &h.Meta.Account, &h.Meta.Folder, &h.Meta.Sender, &at)
+			Scan(&h.Kind, &h.Ref, &h.Chunk, &h.Text, &h.Meta.Account, &h.Meta.Folder, &h.Meta.Sender, &at, &h.Meta.Page, &h.Meta.Chapter)
 		if at.Valid {
 			h.Meta.Date = time.Unix(at.Int64, 0).UTC()
 		}
@@ -407,6 +415,9 @@ func filterSQL(f *ports.KnowledgeFilter) (string, []any) {
 		conds := []string{`s.kind = ?`}
 		if len(c.Refs) > 0 {
 			conds = append(conds, `s.ref IN `+set(c.Refs))
+		}
+		if len(c.ExceptRefs) > 0 {
+			conds = append(conds, `s.ref NOT IN `+set(c.ExceptRefs))
 		}
 		for _, m := range c.Meta {
 			column, ok := metaColumns[m.Field]

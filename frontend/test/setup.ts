@@ -4,7 +4,7 @@
 import '@testing-library/jest-dom/vitest'
 import { setVitestCucumberConfiguration } from '@amiceli/vitest-cucumber'
 import { cleanup, configure } from '@testing-library/react'
-import { afterEach, vi } from 'vitest'
+import { afterAll, afterEach, vi } from 'vitest'
 
 // .feature files are written in English (ADR 0008). vitest-cucumber ignores
 // the "# language:" header (a comment for editors): the language is set here
@@ -32,6 +32,12 @@ afterEach(({ task }) => {
   }
   cleanup()
 })
+
+// Once loaded, @wailsio/runtime polls every 50 ms (window.setInterval, its
+// drag handlers) until a first tick stops it. A test file done sooner tears
+// jsdom down first, and that tick throws "window is not defined", an
+// unhandled error that fails the run. Each file waits for one tick.
+afterAll(() => new Promise((resolve) => setTimeout(resolve, 60)))
 
 // jsdom has neither ResizeObserver (resizable panels, Radix) nor matchMedia
 // (system theme). Tests that depend on the theme stub matchMedia themselves.

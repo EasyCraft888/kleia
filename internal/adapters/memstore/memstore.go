@@ -129,7 +129,7 @@ func (s *Store) summaries(keep func(ports.Conversation) bool) []ports.Conversati
 		if keep(e.conv) {
 			out = append(out, ports.ConversationSummary{
 				ID: e.conv.ID, Title: e.conv.Title, Pinned: e.pinned,
-				Contaminated: e.conv.Contaminated, UpdatedAt: e.conv.UpdatedAt,
+				Contaminated: e.conv.Contaminated, Incognito: e.conv.Incognito, UpdatedAt: e.conv.UpdatedAt,
 			})
 		}
 	}

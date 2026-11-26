@@ -22,6 +22,10 @@ type knowledgeFile struct {
 	Scopes       []knowledgeScopeFile   `yaml:"scopes,omitempty"`
 	Embedder     *knowledgeEmbedderFile `yaml:"embedder,omitempty"`
 	Store        *knowledgeStoreFile    `yaml:"store,omitempty"`
+	// MaxDocumentMiB and MaxExtractedTextMiB are the limits of an indexed
+	// document (ADR 0066); absent is the default.
+	MaxDocumentMiB      *int `yaml:"max_document_mib,omitempty"`
+	MaxExtractedTextMiB *int `yaml:"max_extracted_text_mib,omitempty"`
 	// IdleSeconds was the idle delay of the embedded embedder, removed by
 	// E38-17: a file that still has it loads, the value is ignored and
 	// never written back.
@@ -235,16 +239,45 @@ func (k *knowledgeFile) knowledge(providers map[string]bool, problems []string) 
 		}
 	}
 	out.Store = k.Store.store(add)
+	out.MaxDocumentBytes = positiveMiB("knowledge.max_document_mib", k.MaxDocumentMiB, add)
+	out.MaxExtractedTextBytes = positiveMiB("knowledge.max_extracted_text_mib", k.MaxExtractedTextMiB, add)
 	return out, problems
+}
+
+// positiveMiB is a limit given in MiB, in bytes: 0 when absent or not a
+// positive whole number (a problem).
+func positiveMiB(key string, v *int, add func(string, ...any)) int64 {
+	if v == nil {
+		return 0
+	}
+	if *v <= 0 {
+		add("%s: must be a positive whole number", key)
+		return 0
+	}
+	return int64(*v) * mib
+}
+
+// mibOf is a limit in bytes as the file writes it: nil when it is the
+// default.
+func mibOf(bytes int64) *int {
+	if bytes <= 0 {
+		return nil
+	}
+	v := int(bytes / mib)
+	return &v
 }
 
 func knowledgeToFile(k ports.KnowledgeSettings) *knowledgeFile {
 	store := storeToFile(k.Store)
 	defaultScope, scopes := scopesToFile(k)
-	if scopes == nil && !k.Embedder.Chosen() && store == nil {
+	maxDocument, maxText := mibOf(k.MaxDocumentBytes), mibOf(k.MaxExtractedTextBytes)
+	if scopes == nil && !k.Embedder.Chosen() && store == nil && maxDocument == nil && maxText == nil {
 		return nil
 	}
-	f := &knowledgeFile{DefaultScope: defaultScope, Scopes: scopes, Store: store}
+	f := &knowledgeFile{
+		DefaultScope: defaultScope, Scopes: scopes, Store: store,
+		MaxDocumentMiB: maxDocument, MaxExtractedTextMiB: maxText,
+	}
 	if k.Embedder.Chosen() {
 		f.Embedder = &knowledgeEmbedderFile{Provider: k.Embedder.Provider, Model: k.Embedder.Model, Dimensions: k.Embedder.Dimensions}
 		if !k.Embedder.ConsentedAt.IsZero() {

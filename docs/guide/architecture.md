@@ -25,7 +25,7 @@ flowchart LR
   end
 
   subgraph impl["Implementations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · docvision · execrun"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · docvision · execrun"]
     modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (gh, pandoc…)<br/>subagent · providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
@@ -211,7 +211,7 @@ Content sent to a host other than loopback, and not marked `trusted`,
 asks a consent once, stored with the choice; a failing provider returns
 its error, never a silent fallback; incognito keeps the chosen providers
 but never writes to a remote store. Documents go through a routing table,
-an ordered list of modules per type (`pdf`, `image`, `office`, `other`);
+an ordered list of modules per type (`pdf`, `image`, `office`, `ebook`, `other`);
 the default table is empty (Kleia embeds no reader since E38-18, which
 removed anydoc) until the wizard or the settings fill it. Transcription has
 no embedded runtime any more (E38-16): with no provider chosen it is
@@ -748,7 +748,8 @@ sessions, `ChatService`) is the router of document analysis,
 modules of a routing table (`docrouter.Table`, document type → module ids in
 order). It finds the type from the media type (`docrouter.TypeOf`:
 `ports.DocumentType` `pdf`, `image` for any `image/*`, `office` for the
-Office and OpenDocument types the attachments take, `other`), skips a module
+Office and OpenDocument types the attachments take, `ebook` for
+`application/epub+zip` (ADR 0067, not an attachment type), `other`), skips a module
 that does not support it, and tries the next one only when a module is not
 configured (`ports.ErrModuleNotConfigured`) or finds no text
 (`ports.ErrDocumentNoText`, or an empty result); any other failure
@@ -834,6 +835,22 @@ document is posted to is always the one its remote flag, the router's
 consent gate and the Documents section were judged on. A remote toolkit
 uses the per-module consent of `documents.consented`; an unreachable one is
 `settings.provider_unreachable {id: kleia_toolkit}`, never another module.
+The toolkit's module also reads `ebook`
+([ADR 0067](../adr/0067-epub-through-the-toolkit.md)): an EPUB goes to
+`internal/adapters/pandoc` (`pandoc.New(Options{ID, HTTP, MaxBytes,
+Timeout}).Extract(ctx, baseURL, data)`), which first reads the zip
+directory only (`pandoc.Protected`: a `META-INF/rights.xml`, or a
+`META-INF/encryption.xml` encrypting anything but fonts, is
+`ports.ErrDocumentEncrypted`, nothing sent), then posts
+`{"text": <base64>, "from": "epub", "to": "json"}` with `Accept:
+application/json` to `<toolkit BaseURL()>/v1/convert/epub`, the proxy's
+route to pandoc-server. The answer's `output` is the pandoc JSON AST,
+split at each level-1 header (also inside a `Div`) into
+`ExtractedText.Chapters` (`{Title, Text}`; the text before the first header
+is an untitled chapter); a `{"error"}` answer is
+`ports.ErrDocumentUnreadable`, a book with no text
+`ports.ErrDocumentNoText`, and the statuses map as docling's. The module
+`docling` of a user's docling-serve does not read `ebook`.
 
 The vision module is `internal/adapters/docvision` (E38-6, ADR 0057),
 `docvision.Module(Options{Config, Settings, LLM, Classify, Ledger, Price,
@@ -1504,6 +1521,80 @@ returns after the change is not stored, and the next pass starts at once. The co
 guard's protected zones and the events, and stops the indexer before it
 closes the index.
 
+### Local sources
+
+[ADR 0066](../adr/0066-local-sources-in-the-index.md) extends the index to
+documents and to Kleia's own content (epic E25).
+
+- **Documents.** A `.pdf`, `.docx`, `.xlsx`, `.pptx`, OpenDocument
+  `.odt`, `.ods`, `.odp` (routed as `office`, E25-8) or `.epub` (routed as
+  `ebook`, ADR 0067) of an indexed folder is read through `fsguard`, then
+  its text comes out of the
+  `document_analysis` router (`docrouter.FromSettings`, ADR 0057): a remote
+  module reads it only with the attachment consent (`documents.consented`),
+  otherwise the route goes on, and a document no module reads is reported
+  `document_analysis.not_configured`. Its own limits are the settings keys
+  `knowledge.max_document_mib` (32, checked by `stat` before any read) and
+  `knowledge.max_extracted_text_mib` (4); over a limit, the document is
+  skipped whole. The fingerprint is the SHA-256 of the file's bytes, so an
+  unchanged document is never extracted again.
+- **Pages.** `ports.KnowledgeMeta.Page` (1-based, 0 for none) is a column
+  of `knowledge_chunks` and a payload field of a Qdrant chunk point, not a
+  filter; a chunk never spans two pages, and a `knowledge.search` result
+  shows its page.
+- **Chapters.** A book's text is its chapters
+  ([ADR 0067](../adr/0067-epub-through-the-toolkit.md)): the indexer chunks
+  chapter by chapter, and `ports.KnowledgeMeta.Chapter` (the chapter's
+  title, `""` for none) is a column of `knowledge_chunks` and a payload
+  field of a Qdrant chunk point when not empty, not a filter; a
+  `knowledge.search` result gives it (`chapter`, and `chapter «Title»` in
+  the model's text).
+- **Failures per file.** `Progress.Failed` lists up to 100 files (reference,
+  code, parameters) and `Progress.FailedCount` counts them; they are kept in
+  memory and not retried while the bytes, the routing table and the
+  consents are unchanged: `cmd/assistant` calls `Indexer.Retry` when a
+  save changes the table, a consent, the toolkit's address or trust, or a
+  limit. Their codes are
+  `knowledge.document_too_large` (`{limit}` in MiB, for both limits),
+  `knowledge.document_encrypted`, `knowledge.document_unreadable`,
+  `knowledge.document_no_text`, and the router's
+  `document_analysis.not_configured` and `document_analysis.too_large`.
+  A failure of the module itself stops the pass like an embedder's.
+- **Providers.** Notes, conversations and memory are each a `Provider` of
+  the knowledge module (kind, `List` with fingerprints, `Read` sections over
+  its store's port), registered by `cmd/assistant` when a scope includes the
+  kind (`knowledge.WhileIncluded`: a provider lists nothing while no scope
+  includes its kind, so the pass forgets what it indexed). A pass runs the
+  providers before the files and forgets the items they no longer list. A
+  store decorator (`knowledge.IndexedNotes` for the notes,
+  `knowledge.IndexedMemories` for the memory, given to the memory module
+  and to `MemoryService`) calls
+  `Indexer.Nudge()` on a write — it queues a pass and never cancels the
+  running one, unlike `Trigger` — and forgets an item's chunks at once on a
+  delete, after `Indexer.Deleted` so that a running pass which listed the
+  item does not store it again; the periodic pass catches the rest.
+- **Conversations and incognito.** `knowledge.Conversations` indexes a
+  conversation exchange by exchange (user and assistant text, dated by the
+  user's message) once quiet for one rescan interval: a conversation updated
+  more recently is listed as `Item.Later`, which the pass leaves as it is
+  indexed (neither embedded nor forgotten). Saving does not nudge; the
+  decorator `knowledge.IndexedConversations`, given to the attachments
+  keeper that deletes conversations, forgets a deleted one at once. An
+  incognito conversation is never indexed: `ports.Conversation.Incognito`
+  is set at creation by `history.History` whenever incognito is on, and
+  persisted (sticky, like the tainted state) when the History switch is off;
+  no memory is saved during one. The migration adding the column cannot know
+  the conversations an earlier version kept: they read as not incognito, a
+  limit the user guide states. A conversation that cannot be loaded is
+  listed as later, never forgotten. `KnowledgeClause.ExceptRefs` keeps the
+  current conversation out of its own results: `knowledge.search` fills it
+  from `command.InvocationFrom` for the `conversation` clauses, and both
+  stores apply it before fusion (SQLite `ref NOT IN`, Qdrant `must_not`). A
+  result carries its `date` (YYYY-MM-DD), which the model reads next to the
+  conversation id.
+- **Consent.** Adding Notes, Conversations or Memory to a scope asks for
+  confirmation when the embedder or the store is remote.
+
 ### knowledge.search
 
 `knowledge.NewSearch` is the `knowledge.search` tool (`query`, optional
@@ -1554,7 +1645,9 @@ follows the `knowledge:progress` events, offers no embedder until the user
 chooses a provider (a failed pass shows `embedding.not_configured`, which
 points to this section), warns when the chosen provider is remote, tests a provider's model (**Test**: the size
 found fills an empty size field, a refusal shows its translated code), and
-asks to confirm a change of engine, which reindexes everything.
+asks to confirm a change of engine, which reindexes everything. Under the
+indexing, **Not indexed (n)** lists the files of `Progress.Failed` by
+name, each with the message of its code.
 
 ## Incognito mode
 
@@ -1614,6 +1707,16 @@ turned off. SQLite is untouched: the empty key groups into one
 `ConversationCost{ID: ""}`, which `wails.CostService` sends as
 `incognito: true` with no id, no title and never `deleted`. Only the monthly
 budget exists; there is no daily budget.
+
+The memory is not a switch: no memory is saved during an incognito
+conversation, whatever the switches ([ADR 0066](../adr/0066-local-sources-in-the-index.md),
+superseding ADR 0036 § Memory). `memory.New` takes the same `ports.Incognito`
+and the conversations (`memory.Conversations`, the history): while
+`State().Active`, or in a conversation created incognito (`Incognito`, kept
+on disk when the History switch is off and reopened later), `memory.save`
+stays offered, stores nothing and fails with `memory.incognito`; a
+conversation that cannot be read refuses the save too. `memory.search`
+still reads.
 
 The history switch (E15-3) is `internal/domain/history`, the
 `ports.ConversationStore` everything uses (sessions, the Wails services),
@@ -1999,6 +2102,7 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | model provider failure (`agent.ErrModel`) | `model.failed` | |
 | unknown conversation (`ports.ErrConversationNotFound`) | `conversation.not_found` | `id` |
 | unknown memory (`ports.ErrMemoryNotFound`) | `memory.not_found` | `id` |
+| memory save during incognito (`memory.save`) | `memory.incognito` | |
 | unsupported interface language | `settings.unsupported_language` | `language` |
 | settings rejected on save (`yamlconfig.InvalidError`) | `settings.invalid` | |
 | malformed month (costs screen) | `costs.invalid_month` | `month` |

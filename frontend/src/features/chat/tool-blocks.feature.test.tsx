@@ -95,4 +95,15 @@ describeFeature(feature, ({ Scenario }) => {
       shows(a, b)
     })
   })
+
+  Scenario('a memory refused during an incognito conversation says why', ({ Given, When, Then }) => {
+    Given('the tool {string} failed with the code {string}', (_ctx, name: string, code: string) => {
+      const call: ToolCall = { id: '1', name, args: {}, status: 'error', outcome: 'failed', error: { code, params: {} } }
+      render(<ToolCallBlock call={call} />)
+    })
+    When('I expand the block', expand)
+    Then('the error {string} is shown', (_ctx, text: string) => {
+      expect(screen.getByRole('alert')).toHaveTextContent(text)
+    })
+  })
 })

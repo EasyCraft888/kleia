@@ -11,7 +11,7 @@
 //   - one source point per source (kind, ref, fingerprint, indexed_at,
 //     chunks), with no vector;
 //   - one chunk point per chunk (kind, ref, ord, text, and the metadata its
-//     source knows: account, folder, sender, date), with a dense vector
+//     source knows: account, folder, sender, date, page, chapter), with a dense vector
 //     "dense" (cosine, at the model's size) and a sparse vector "bm25"
 //     (client-side term counts, weighted by the server's idf modifier).
 //
@@ -432,6 +432,12 @@ func (x *Index) Upsert(ctx context.Context, src ports.KnowledgeSource, chunks []
 		if !c.Meta.Date.IsZero() {
 			payload["date"] = c.Meta.Date.Unix()
 		}
+		if c.Meta.Page > 0 {
+			payload["page"] = c.Meta.Page // shown with the passage, not indexed: never a filter (ADR 0066)
+		}
+		if c.Meta.Chapter != "" {
+			payload["chapter"] = c.Meta.Chapter // shown with the passage, never a filter (ADR 0067)
+		}
 		points = append(points, point{ID: pointID(typeChunk, src.Kind, src.Ref, i), Vector: vector, Payload: payload})
 	}
 	for start := 0; start < len(points); start += pointsBatch {
@@ -545,7 +551,7 @@ func searchQuery(q ports.KnowledgeQuery, limit, candidates int) map[string]any {
 		body = map[string]any{"prefetch": prefetch, "query": map[string]any{"fusion": "rrf"}}
 	}
 	body["limit"] = limit
-	body["with_payload"] = []string{"kind", "ref", "ord", "text", "account", "folder", "sender", "date"}
+	body["with_payload"] = []string{"kind", "ref", "ord", "text", "account", "folder", "sender", "date", "page", "chapter"}
 	return body
 }
 
@@ -561,6 +567,9 @@ func searchFilter(f ports.KnowledgeFilter) map[string]any {
 			must = append(must, isAny("ref", c.Refs))
 		}
 		var mustNot []any
+		if len(c.ExceptRefs) > 0 {
+			mustNot = append(mustNot, isAny("ref", c.ExceptRefs))
+		}
 		for _, m := range c.Meta {
 			switch {
 			case !metaFields[m.Field]:
@@ -654,6 +663,8 @@ func (x *Index) Search(ctx context.Context, q ports.KnowledgeQuery) ([]ports.Kno
 				Folder  string `json:"folder"`
 				Sender  string `json:"sender"`
 				Date    *int64 `json:"date"`
+				Page    int    `json:"page"`
+				Chapter string `json:"chapter"`
 			} `json:"payload"`
 		} `json:"points"`
 	}
@@ -669,7 +680,7 @@ func (x *Index) Search(ctx context.Context, q ports.KnowledgeQuery) ([]ports.Kno
 		h := ports.KnowledgeHit{
 			KnowledgeRef: ports.KnowledgeRef{Kind: p.Payload.Kind, Ref: p.Payload.Ref},
 			Chunk:        p.Payload.Ord, Text: p.Payload.Text, Score: p.Score,
-			Meta: ports.KnowledgeMeta{Account: p.Payload.Account, Folder: p.Payload.Folder, Sender: p.Payload.Sender},
+			Meta: ports.KnowledgeMeta{Account: p.Payload.Account, Folder: p.Payload.Folder, Sender: p.Payload.Sender, Page: p.Payload.Page, Chapter: p.Payload.Chapter},
 		}
 		if p.Payload.Date != nil {
 			h.Meta.Date = time.Unix(*p.Payload.Date, 0).UTC()
