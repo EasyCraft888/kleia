@@ -15,7 +15,8 @@ const view = (over: Partial<KnowledgeView>): KnowledgeView => ({
     ...over,
   })
 
-const qdrant = (url: string, trusted: boolean) => ({ kind: 'qdrant', url, collection: 'k', trusted, remote: false, consentedAt: '', error: '' })
+// remote is what the backend sends: ports.LeavesMachine of the URL, not trusted.
+const qdrant = (url: string, trusted: boolean, remote: boolean) => ({ kind: 'qdrant', url, collection: 'k', trusted, remote, consentedAt: '', error: '' })
 
 describe('leavesFor', () => {
   it.each([
@@ -28,9 +29,9 @@ describe('leavesFor', () => {
       'kleia_toolkit',
     ],
     ['a local toolkit', view({ embedder: { provider: 'kleia_toolkit', model: '', dimensions: 8 } }), undefined],
-    ['a remote store', view({ store: qdrant('https://q.example.com:6333', false) }), 'q.example.com'],
-    ['a trusted store', view({ store: qdrant('https://q.example.com:6333', true) }), undefined],
-    ['a store on this computer', view({ store: qdrant('http://localhost:6333', false) }), undefined],
+    ['a remote store', view({ store: qdrant('https://q.example.com:6333', false, true) }), 'q.example.com'],
+    ['a trusted store', view({ store: qdrant('https://q.example.com:6333', true, false) }), undefined],
+    ['a store on this computer', view({ store: qdrant('http://localhost:6333', false, false) }), undefined],
   ])('%s', (_name, v, want) => {
     expect(leavesFor(v)).toBe(want)
   })

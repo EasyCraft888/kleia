@@ -1,5 +1,5 @@
 import type { EmailSource, KnowledgeView, Rule } from '../api/knowledge'
-import { hostOf } from './leavesMachine'
+import { remoteEmbedder, remoteStore } from './destinations'
 
 /** The "since" presets of an email source, in months. */
 export const SINCE_PRESETS = [3, 6, 12] as const
@@ -126,18 +126,9 @@ export function sourceOf(draft: EmailDraft): EmailSource {
  * remote and not trusted. Empty: it stays here.
  */
 export function emailDestinations(view: KnowledgeView, name: (provider: string) => string): string[] {
-  const out: string[] = []
-  const provider = view.embedder.provider
-  // The toolkit first, when the backend offers it, then the providers.
-  const toolkit = view.toolkit ?? undefined
-  const offers = toolkit === undefined ? (view.providers ?? []) : [toolkit, ...(view.providers ?? [])]
-  if (provider !== '' && offers.find((p) => p.id === provider)?.remote === true) {
-    out.push(name(provider))
-  }
-  if (view.store.remote) {
-    out.push(hostOf(view.store.url))
-  }
-  return out
+  const embedder = remoteEmbedder(view)
+  const store = remoteStore(view)
+  return [...(embedder === undefined ? [] : [name(embedder)]), ...(store === undefined ? [] : [store])]
 }
 
 /** Whether a scope of the section holds an email source. */

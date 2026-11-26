@@ -26,6 +26,9 @@ interface StoreState {
   url: string
   collection: string
   trusted: boolean
+  // Off this computer and not trusted: ports.LeavesMachine, as the backend
+  // decides it.
+  remote: boolean
   consentedAt: string
   error: string
 }
@@ -35,6 +38,7 @@ const LOCAL_STORE: StoreState = vi.hoisted(() => ({
   url: '',
   collection: '',
   trusted: false,
+  remote: false,
   consentedAt: '0001-01-01T00:00:00Z',
   error: '',
 }))
@@ -577,6 +581,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
           url: 'https://qdrant.example.com:6333',
           collection: 'kleia',
           trusted: false,
+          remote: true,
           consentedAt: '2026-11-26T09:00:00Z',
           error: 'knowledge.store_unreachable',
         }
@@ -832,6 +837,8 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
           kind: 'qdrant',
           url: 'https://qdrant.example.com:6333',
           collection: 'kleia',
+          // What the backend sends for a store off the computer, not trusted.
+          remote: true,
           consentedAt: '2026-11-26T09:00:00Z',
         }
       })
@@ -968,6 +975,8 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
           kind: 'qdrant',
           url: 'https://qdrant.example.com:6333',
           collection: 'kleia',
+          // What the backend sends for a store off the computer, not trusted.
+          remote: true,
           consentedAt: '2026-11-26T09:00:00Z',
         }
       })
@@ -1065,6 +1074,8 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
           kind: 'qdrant',
           url: 'https://qdrant.example.com:6333',
           collection: 'kleia',
+          // What the backend sends for a store off the computer, not trusted.
+          remote: true,
           consentedAt: '2026-11-26T09:00:00Z',
         }
       })
