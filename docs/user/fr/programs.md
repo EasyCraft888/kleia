@@ -129,3 +129,85 @@ lancer cette commande.
 tout dépôt que votre connexion atteint, ou indiquez `propriétaire/nom` ou
 `propriétaire/*`. Une fois la liste renseignée, chaque appel doit nommer son
 dépôt, et tout autre est refusé.
+
+## Git
+
+Le module **Git** lance [`git`](https://git-scm.com) sur un dépôt de vos
+[dossiers autorisés](files.md), avec vos propres réglages git (votre nom,
+vos clés SSH, votre gestionnaire d’identifiants).
+
+- **Se lance seul** : l’état (`status`), l’historique (`log`), les
+  différences (`diff`, `show`), `blame`, la liste des branches, et ce que
+  `clean -n` supprimerait.
+- **Demande** : ajouter des fichiers, valider un commit (toujours avec un
+  message : aucun éditeur ne s’ouvre), passer sur une branche, créer une
+  branche, supprimer une branche fusionnée, et un `reset` qui garde vos
+  modifications.
+- **Demande à chaque fois** : pousser (`push`), `reset --hard`,
+  `clean -f`, et ce qui jette du travail : restaurer des fichiers avec
+  `checkout`, forcer un `checkout`, supprimer une branche non fusionnée,
+  modifier le dernier commit (`--amend`).
+- **Jamais** : `rebase`, `fetch`, `pull`, `stash`, `switch`, `restore`,
+  `tag`, `merge`, `clone`, `remote`, vos alias, les options globales de
+  git, une forme interactive ou `--patch`, et un push forcé.
+
+**Les hooks ne se lancent jamais** : ni ceux du dépôt ni les vôtres, quoi
+que disent ses réglages. Vos vérifications avant commit se lancent quand
+vous validez dans un terminal.
+
+**Le dépôt doit être dans vos dossiers autorisés** : sa copie de travail,
+son dossier git, le dépôt que partage une copie de travail liée et les
+objets qu’il emprunte. Un dossier situé dans un dossier autorisé mais dont
+le dépôt est au-dessus est refusé, de même qu’un dépôt dont le dossier git
+contient un lien symbolique (ou, sous Windows, une jonction) : git le
+suivrait hors du dossier. Il en va de même d’un dépôt dont le dossier git
+contient autre chose que des dossiers et des fichiers ordinaires (un tube
+nommé, par exemple). Avant que vos dossiers autorisés aient été vérifiés,
+Kleia ne lit rien du dépôt que le fichier `.git` de sa copie de travail.
+
+**Un dépôt dont l’index nomme un chemin hors de lui est refusé** : git se
+fie à la liste des fichiers de son index (`.git/index`), donc un index qui
+nomme `../../secret.txt`, un chemin absolu ou un fichier du dossier `.git`
+ferait afficher ou écraser ce fichier par git. Kleia lit l’index d’abord
+et refuse, avec le chemin, celui qui nomme un chemin hors de la copie de
+travail ou dans son dossier git, ou qu’il ne sait pas lire. Les index que
+git écrit lui-même passent.
+
+**Un dépôt dont la configuration propre contient autre chose que l’habituel
+est refusé** : le `.git/config` d’un dépôt est écrit par qui l’a créé, donc
+Kleia n’y lance git que s’il contient ce qu’écrivent `git init` et
+`git clone` : les réglages de format et de fichiers de `core`, les
+extensions de format qu’écrit `git init`, l’adresse et les règles de
+récupération de ses dépôts distants (qui ne récupèrent que dans les
+`refs/remotes/<dépôt distant>/` de ce dépôt distant), le dépôt distant que
+suit chaque branche, l’adresse de ses sous-modules, votre nom et votre
+e-mail, `init.defaultBranch` et `pull.rebase`. Tout le reste (un alias, un
+filtre comme celui de Git LFS, un programme de diff, un pager, un proxy, un
+réglage de push, un `include`, un gestionnaire d’identifiants…) est refusé,
+avec le nom du réglage. Déplacez un tel réglage dans votre configuration
+globale (`git config --global`) si vous vous y fiez. Votre configuration
+globale est prise telle quelle : le `.gitattributes` d’un dépôt peut
+toujours choisir un filtre que vous y avez défini (celui de Git LFS, par
+exemple), qui s’applique aux fichiers que le dépôt indique.
+
+**Un push ne va que vers un dépôt distant que le dépôt déclare**
+(`origin`, par exemple), jamais vers une adresse écrite par l’assistant, et
+l’assistant doit le nommer : un push sans dépôt distant est refusé. La
+fenêtre de validation montre le dépôt distant et l’adresse que le dépôt lui
+donne ; votre propre réglage `url.….pushInsteadOf`, si vous en avez un,
+peut encore la réécrire. Un push vérifie toujours le certificat du serveur.
+Les signatures ne sont jamais vérifiées : aucun programme de signature ne
+se lance (`%G?` dans un format de log affiche `N`).
+
+**Git ne fait que lire un dépôt qui en contient un autre** : un dépôt avec
+des sous-modules (un fichier `.gitmodules`), ou avec un autre dépôt dans sa
+copie de travail (un dossier qui contient un `.git`, copie de travail liée
+comprise). Ajouter, valider, pousser et toute autre modification y sont
+refusés, car git lancerait ce que dit la configuration propre de cet autre
+dépôt ; la lecture fonctionne toujours, et la modification d’un sous-module
+s’affiche comme son commit. Une copie de travail trop grande pour être
+vérifiée (plus de 200 000 fichiers et dossiers) est refusée pour les
+modifications aussi.
+
+Ce qu’affiche git, messages de commit et différences compris, est du
+[contenu externe](external-content.md).

@@ -184,7 +184,7 @@ func (t *Tool) check(args json.RawMessage) (*Call, error) {
 	}
 	call.Dir = dir
 	if t.profile.Refine != nil {
-		if err := t.profile.Refine(call, settings.Modules[t.profile.ID].Config); err != nil {
+		if err := t.profile.Refine(call, settings.Modules[t.profile.ID].Config, guard); err != nil {
 			return nil, err
 		}
 	}

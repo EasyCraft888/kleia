@@ -123,3 +123,77 @@ that command.
 any repository your sign-in reaches, or list `owner/name` or `owner/*`.
 Once the list is set, every call must name its repository, and any other is
 refused.
+
+## Git
+
+The **Git** module runs [`git`](https://git-scm.com) on a repository of
+your [allowed folders](files.md), with your own git settings (your name,
+your SSH keys, your credential helper).
+
+- **Reads on its own**: the status, the history (`log`), the differences
+  (`diff`, `show`), `blame`, the list of branches, and what `clean -n` would
+  remove.
+- **Asks**: adding files, committing (always with a message: no editor
+  opens), checking out a branch, creating a branch, deleting a merged
+  branch, and a `reset` that keeps your changes.
+- **Asks every time**: pushing, `reset --hard`, `clean -f`, and what
+  discards work: checking out files, forcing a checkout, deleting an
+  unmerged branch, amending the last commit.
+- **Never**: `rebase`, `fetch`, `pull`, `stash`, `switch`, `restore`,
+  `tag`, `merge`, `clone`, `remote`, your aliases, git's global options, an
+  interactive or `--patch` form, and a forced push.
+
+**Hooks never run**: neither the repository's hooks nor yours, whatever its
+settings say. Your pre-commit checks run when you commit in a terminal.
+
+**The repository must be in your allowed folders**: its work tree, its git
+folder, the repository a linked work tree shares and the objects it borrows
+from. A folder inside an allowed folder whose repository lies above it is
+refused, and so is a repository whose git folder holds a symbolic link (or,
+on Windows, a junction): git would follow it out of the folder. So is one
+whose git folder holds anything but folders and ordinary files (a named
+pipe, say). Before your allowed folders have been checked, Kleia reads
+nothing of the repository but the `.git` file of its work tree.
+
+**A repository whose index names a path outside it is refused**: git
+trusts the list of files in its index (`.git/index`), so an index naming
+`../../secret.txt`, an absolute path or a file of the `.git` folder would
+have git show or overwrite that file. Kleia reads the index first and
+refuses, with the path, one that names a path outside the work tree or in
+its git folder, or that it cannot read. The indexes git writes itself pass.
+
+**A repository whose own configuration sets anything unusual is refused**:
+a repository's `.git/config` is written by whoever made it, so Kleia runs
+git on it only if it holds what `git init` and `git clone` write: the
+format and file settings of `core`, the format extensions `git init`
+writes, its remotes' addresses and fetch rules (fetching only into that
+remote's own `refs/remotes/<remote>/`),
+which remote each branch tracks, its submodules' addresses, your name and
+email, `init.defaultBranch` and `pull.rebase`. Anything else (an alias, a
+filter such as Git LFS's, a diff program, a pager, a proxy, a push setting,
+an `include`, a credential helper…) is refused, with the name of the
+setting. Move such a setting to your global configuration
+(`git config --global`) if you trust it. Your global configuration is
+trusted as it is: a repository's `.gitattributes` can still select a filter
+you defined there (Git LFS's, for instance), and it runs on the files the
+repository says.
+
+**A push goes only to a remote the repository declares** (`origin`, for
+instance), never to an address the assistant writes, and the assistant must
+name it: a push without a remote is refused. The approval window shows the
+remote and the address the repository gives it; your own
+`url.….pushInsteadOf` setting, if you have one, may still rewrite it. A
+push always checks the server's certificate. Signatures are never
+checked: no signature program runs (`%G?` in a log format shows `N`).
+
+**Git only reads a repository that holds another one**: one with
+submodules (a `.gitmodules` file), or with another repository inside its
+work tree (a folder holding a `.git`, a linked work tree included). Adding,
+committing, pushing and every other change are refused there, because git
+would run what that other repository's own configuration says; reading
+still works, and a submodule's change shows as its commit. A work tree
+too large to check (over 200 000 files and folders) is refused for changes
+too.
+
+What git prints, commit messages and diffs included, is
+[external content](external-content.md).

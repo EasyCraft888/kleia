@@ -58,6 +58,12 @@ type cliWorld struct {
 	journal       *commandtest.Journal
 	timeout       time.Duration // the demo profile's, when a scenario sets it
 	explain       *explainWorld // the summary of the confirmations, when a scenario sets it
+	// path are folders searched after bin: the folder of a real program a
+	// scenario needs (git, for its hooks).
+	path []string
+	// trash are folders of the scenario removed with it, besides the three
+	// above (an allowed folder a scenario replaced).
+	trash []string
 }
 
 // fakeSandbox records the policy of each run and leaves the request as it
@@ -79,6 +85,7 @@ func (s *fakeSandbox) Wrap(req ports.ProcessRequest, p ports.SandboxPolicy) (por
 var cliProfiles = map[string]func() cli.Profile{
 	"demo":   demoProfile,
 	"gh":     gh.Profile,
+	"git":    gitProfile,
 	"pandoc": pandoc.Profile,
 }
 
@@ -129,7 +136,7 @@ func newCLIWorld() (*cliWorld, error) {
 }
 
 func (w *cliWorld) close() {
-	for _, d := range []string{w.allowed, w.outside, w.bin} {
+	for _, d := range append([]string{w.allowed, w.outside, w.bin}, w.trash...) {
 		_ = os.RemoveAll(d)
 	}
 }
@@ -163,7 +170,7 @@ func (w *cliWorld) settings() ports.Settings {
 func (w *cliWorld) deps() cli.Deps {
 	return cli.Deps{
 		Runner:    execrun.New(),
-		Locator:   execrun.NewLocator(func() []string { return []string{w.bin} }),
+		Locator:   execrun.NewLocator(func() []string { return append([]string{w.bin}, w.path...) }),
 		Settings:  w.settings,
 		Protected: w.protected,
 		Environ:   func() []string { return w.environ },
@@ -386,6 +393,7 @@ func initCLI(sc *godog.ScenarioContext) {
 	cliSteps(sc, with)
 	duckdbSteps(sc, with)
 	explainSteps(sc, with)
+	gitSteps(sc, with)
 }
 
 // cliSteps are the steps every CLI feature shares.

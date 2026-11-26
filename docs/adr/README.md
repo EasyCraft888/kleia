@@ -56,7 +56,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0050](0050-ask-user-full-form-subset.md) | ask_user uses the full form subset | Accepted (amends 0009 in part) |
 | [0051](0051-repeated-groups-conditional-fields.md) | Repeated groups and conditional fields in generated forms | Accepted (amends 0009 in part) |
 | [0052](0052-conversation-scratchpad.md) | Conversation scratchpad | Accepted |
-| [0053](0053-allowlisted-cli-runner.md) | Allowlisted CLI runner and profile format | Accepted (supplements 0003, 0005; supplemented by 0072, 0076) |
+| [0053](0053-allowlisted-cli-runner.md) | Allowlisted CLI runner and profile format | Accepted (supplements 0003, 0005; supplemented by 0072, 0076; amended in part by 0073) |
 | [0054](0054-bash-tool-sandbox.md) | Bash tool: sandboxing per OS | Accepted (amends 0025 in part; amended in part by 0078) |
 | [0057](0057-provider-choice-per-capability.md) | Provider choice per capability | Accepted (supersedes in part 0014, 0037, 0039; superseded in part by 0065; supplemented by 0076) |
 | [0058](0058-qdrant-knowledge-index.md) | Qdrant as an optional remote knowledge index | Accepted (amends 0014 in part; amended in part by 0064, 0066) |
@@ -74,6 +74,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0070](0070-summary-of-commands-to-confirm.md) | Summary of the commands to confirm | Accepted |
 | [0071](0071-clipboard-tools.md) | Clipboard tools | Accepted |
 | [0072](0072-locked-duckdb-data-queries.md) | Data queries through a locked DuckDB | Accepted (supplements 0053) |
+| [0073](0073-git-profile.md) | Git profile: repository confinement and untrusted repository config | Accepted (supplements 0053, amends it in part) |
 | [0074](0074-plugin-dependencies-and-exports.md) | Plugin dependencies and exports | Accepted (extends 0033, 0034) |
 | [0076](0076-known-programs-in-core-tools.md) | Known programs in core tools | Accepted (supplements 0053, 0057) |
 | [0077](0077-sandboxed-python-on-wasi.md) | Sandboxed Python on WASI | Accepted (supplements 0034, 0054) |

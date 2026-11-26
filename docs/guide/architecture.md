@@ -2321,7 +2321,10 @@ A `cli.Profile` names the binary, the variables of Kleia's environment it
 gets (nothing else), a timeout, an output cap, the subcommands allowed with
 their flags and their effect class (`read`, `write`, `destructive`), the
 subcommands forbidden, and an optional `Refine` hook for what the format
-cannot say. Each profile is a built-in module, disabled by default and
+cannot say: `Refine(call, config, guard)` receives the `fsguard.Guard` of
+the call's allowed folders, to check a path it finds itself; it may read
+files, may raise the class, rewrite the argv or add `Details`, and never
+runs the program ([ADR 0073](../adr/0073-git-profile.md)). Each profile is a built-in module, disabled by default and
 flagged `Privileged` in its manifest; `Programs` lets the settings page say
 whether its binary is installed (`ProgramCatalog`, through the locator).
 
@@ -2390,6 +2393,98 @@ a backslash and appends `--from=<markdown reader>-raw_tex-raw_attribute`
 (replacing the model's `--from`), since LaTeX reads any file an `\input`
 names and `--sandbox` does not cover the PDF engine. A tool exists for each
 class a subcommand **or a flag** reaches.
+
+### git profile
+
+`internal/modules/git` (E13-10, [ADR 0073](../adr/0073-git-profile.md)).
+`git.read`: `status`, `log`, `diff`, `show`, `blame`, `branch` without a
+name, `clean -n`. `git.write`: `add`, `commit -m`, `checkout <branch>`,
+`branch <name>`, `branch -d`, `reset`. `git.destructive`: `push`,
+`reset --hard`, `clean -f`, and, raised by `Refine` or a flag, `checkout`
+with a pathspec or `-f`, `branch -D` / `--delete --force`,
+`commit --amend`. Any other subcommand is `cli.unknown_command`, so git's
+global options (`-c`, `-C`, `--git-dir`, `--exec-path`) and aliases never
+reach it; `-i`/`-p`, `commit -F`, `--upload-pack`, `--receive-pack`,
+`--exec` and `--force*` are not declared; a `+refspec` is refused, as is a
+`commit` without `-m` and a `clean` without `-n` or `-f` (`cli.flag_value`).
+
+`Refine` finds the repository from the working folder (`.git` folder or
+file, `gitdir:`, `commondir`, `objects/info/alternates` up to depth 5) and
+checks each part with the guard: the work tree root for reading or writing
+as the call does, the git folder, commondir and alternates for reading
+(git writes its own folder; `fsguard` refuses writes under `.git`).
+Refusals: `git.not_a_repository` (a bare repository included),
+`git.repo_outside_folders`, also for a file git would read otherwise than
+Kleia (a `.git` file or `commondir` of more than one line, with a `\r` or
+trailing spaces; an alternates file with a `\r`; a quoted alternates line
+that is not one C-quoted path ending the line). The git folder, then the
+commondir, then each alternate object folder is walked without following
+links (`filepath.WalkDir`, 200 000 entries at most): anything but a folder
+or a regular file anywhere in it (a symbolic link, a junction or another
+reparse point in `objects`, `refs`, `packed-refs`, `index`, `HEAD`,
+`config`…; a FIFO, a socket, a device), or a folder over the budget, is
+`git.repo_outside_folders`; alternates are read only after the walk of
+the folder that names them. Each file Refine reads (`.git`, `commondir`,
+alternates, config, the index) must be a regular file (`Lstat`, opened
+with `O_NONBLOCK` on Unix and checked on its handle). For every class it
+parses `<gitdir>/index` (`index.go`: versions 2 to 4, v4 prefix
+compression, extended flags, the extensions as git skips them, the
+object format's hash size, at most 64 MiB and 1 000 000 entries) and, for
+a split index, `<gitdir>/sharedindex.<hash>` (a regular file, not split
+again), and refuses with `git.unsafe_index` an index that does not parse
+or an entry that `verify_path` refuses or that could leave the work tree:
+empty, absolute, a `.`, `..` or empty component, a `.git` component case
+folded with the HFS+ (ignored code points) and NTFS (`git~1`, trailing
+dots and spaces, `::$INDEX_ALLOCATION`) variants, a backslash, a drive
+prefix, a NUL, a symbolic link named as `.gitmodules` and its kin. git
+trusts the index's paths: `diff` reads, `checkout` writes, what they
+name. The untracked cache (`UNTR`), whose folder names are not checked, is
+never consulted: `-c core.untrackedCache=false`. The index is loaded in one
+thread (`-c index.threads=1`): a threaded load reads entries from the
+offsets `IEOT` names, which could point into an extension Kleia skips. A write or destructive call is
+`git.nested_repository` when the work tree holds another repository:
+`.gitmodules` at its root, `<commondir>/modules`, or a nested `.git` file
+or folder found by a walk of the work tree (the top-level `.git` skipped,
+links not followed, the same budget; over it, the root is named). A
+positional argument or a
+flag value naming an existing path is checked by the guard too
+(`files.outside_folders`): `git diff` given a path outside the work tree
+acts as `--no-index`. Every value flag reaches git inline in its long form
+(`--unified=3`, `--max-count=5`, `-L1,5`); `--unified` and `--max-count`
+take only a number (`cli.flag_value`). It parses `<commondir>/config` and
+`<gitdir>/config.worktree` and refuses, with `git.unsafe_config` and the
+key, a file that does not parse or any variable outside `allowedKeys`
+(`core.repositoryformatversion`, `core.filemode`, `core.bare`… what
+`git init` and `git clone` write, `extensions.objectformat` (`sha1`,
+`sha256`), `extensions.worktreeconfig` (a boolean),
+`extensions.refstorage` (`files`, `reftable`), `remote.*.url`,
+`remote.*.pushurl`, `remote.*.fetch` (its destination under
+`refs/remotes/<remote>/`), `branch.*.remote|merge|rebase`,
+`submodule.*.url|active`, `user.name`, `user.email`, `init.defaultbranch`,
+`pull.rebase`; the list is in ADR 0073). Pinning with `--git-dir` turns
+git's own `safe.directory` ownership check off: the allowlist is the
+defence. A push names its remote as its first argument (`git.remote_required`
+without one), a remote the repository declares with a non-empty address
+(`git.remote_not_allowed`); `Details.remote` and `Details.url` show it. The argv git receives is:
+
+```text
+-c core.hooksPath=<os.DevNull> -c core.fsmonitor=false
+-c core.untrackedCache=false -c index.threads=1 -c core.pager=cat
+-c color.ui=false -c gpg.ssh.defaultKeyCommand= -c commit.gpgSign=false
+-c tag.gpgSign=false -c gpg.program=false -c gpg.x509.program=false
+-c gpg.ssh.program=false -c submodule.recurse=false -c diff.submodule=short
+-c status.submoduleSummary=false -c push.recurseSubmodules=no
+[-c http.sslVerify=true, on push] --git-dir=… --work-tree=…
+<subcommand> [--no-ext-diff --no-textconv --ignore-submodules=all --submodule=short
+  on diff, show, log | --no-textconv on blame | --ignore-submodules=all on status]
+<model's arguments, value flags inline>
+```
+
+`Details.repository` is the root. `FixedEnv` turns prompts, editors,
+pagers, optional locks and lazy fetches (`GIT_NO_LAZY_FETCH=1`) off and
+allows only `https` and `ssh`; no `GIT_*`
+variable of Kleia's environment passes, `SSH_AUTH_SOCK` does. The user's
+global and system configuration is used as it is.
 
 ### Bash tool
 

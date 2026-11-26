@@ -324,6 +324,15 @@
       "repo_required": "Les réglages limitent les dépôts : l’appel doit en nommer un.",
       "endpoint_refused": "gh api prend un chemin de l’API GitHub, pas une adresse ({{endpoint}})."
     },
+    "git": {
+      "not_a_repository": "{{path}} n’est pas dans un dépôt git avec une copie de travail.",
+      "repo_outside_folders": "Ce dépôt sort de vos dossiers autorisés ({{path}}) : Kleia n’y lance pas git.",
+      "unsafe_config": "La configuration propre à ce dépôt définit {{key}}, que Kleia n’autorise pas, ou ne peut pas être lue : Kleia n’y lance pas git.",
+      "remote_not_allowed": "{{remote}} n’est pas un dépôt distant de ce dépôt : git push ne va que vers un dépôt distant que le dépôt déclare.",
+      "remote_required": "git push doit nommer le dépôt distant vers lequel pousser, l’un de ceux que ce dépôt déclare (origin, par exemple).",
+      "nested_repository": "Ce dépôt en contient un autre ({{path}}) : un sous-module ou un dépôt imbriqué. Kleia ne fait que le lire avec git.",
+      "unsafe_index": "L’index de ce dépôt nomme {{path}}, un chemin hors de son arbre de travail ou dans son dossier git, ou ne se lit pas : Kleia n’y lance pas git."
+    },
     "bash": {
       "sandbox_unavailable": "Cet ordinateur n’a pas de bac à sable pour les scripts. Vous pouvez les autoriser sans dans Réglages › Modules › Bash."
     },
@@ -693,6 +702,8 @@
       },
       "method": "Méthode",
       "path": "Chemin",
+      "repository": "Dépôt",
+      "url": "Adresse",
       "sandbox": "Bac à sable",
       "network": "Réseau",
       "networks": {
@@ -1567,6 +1578,9 @@
     },
     "duckdb": {
       "name": "Requêtes sur les données (DuckDB)"
+    },
+    "git": {
+      "name": "Git"
     },
     "pandoc": {
       "name": "Conversion de documents (pandoc)"

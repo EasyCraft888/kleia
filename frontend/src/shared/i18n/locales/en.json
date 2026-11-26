@@ -324,6 +324,15 @@
       "repo_required": "The settings restrict the repositories: the call must name one.",
       "endpoint_refused": "gh api takes a path of the GitHub API, not an address ({{endpoint}})."
     },
+    "git": {
+      "not_a_repository": "{{path}} is not in a git repository with a work tree.",
+      "repo_outside_folders": "This repository reaches outside your allowed folders ({{path}}): Kleia does not run git on it.",
+      "unsafe_config": "This repository’s own configuration sets {{key}}, which Kleia does not allow, or cannot be read: Kleia does not run git on it.",
+      "remote_not_allowed": "{{remote}} is not a remote of this repository: git push goes only to a remote the repository declares.",
+      "remote_required": "git push must name the remote to push to, one this repository declares (origin, for instance).",
+      "nested_repository": "This repository holds another repository ({{path}}): a submodule or an embedded repository. Kleia only reads it with git.",
+      "unsafe_index": "This repository’s index names {{path}}, a path outside its work tree or in its git folder, or cannot be read: Kleia does not run git on it."
+    },
     "bash": {
       "sandbox_unavailable": "This computer has no sandbox for scripts. You can allow them without one in Settings › Modules › Bash."
     },
@@ -693,6 +702,8 @@
       },
       "method": "Method",
       "path": "Path",
+      "repository": "Repository",
+      "url": "Address",
       "sandbox": "Sandbox",
       "network": "Network",
       "networks": {
@@ -1567,6 +1578,9 @@
     },
     "duckdb": {
       "name": "Data queries (DuckDB)"
+    },
+    "git": {
+      "name": "Git"
     },
     "pandoc": {
       "name": "Document conversion (pandoc)"

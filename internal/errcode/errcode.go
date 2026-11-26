@@ -607,6 +607,33 @@ const (
 	// than a path of the GitHub API.
 	GHEndpointRefused Code = "gh.endpoint_refused"
 
+	// GitNotARepository: the working folder {path} is not in a git work
+	// tree (a bare repository included) (E13-10).
+	GitNotARepository Code = "git.not_a_repository"
+	// GitRepoOutsideFolders: a part of the repository ({path}: its work
+	// tree, git folder, shared repository or borrowed objects) is outside
+	// the allowed folders.
+	GitRepoOutsideFolders Code = "git.repo_outside_folders"
+	// GitUnsafeConfig: the repository's own configuration sets {key},
+	// which can run a program, or a configuration file of it ({key} is its
+	// name) cannot be read.
+	GitUnsafeConfig Code = "git.unsafe_config"
+	// GitRemoteNotAllowed: git push names {remote}, which is not a remote
+	// the repository declares.
+	GitRemoteNotAllowed Code = "git.remote_not_allowed"
+	// GitRemoteRequired: git push names no remote; it must name one the
+	// repository declares.
+	GitRemoteRequired Code = "git.remote_required"
+	// GitNestedRepository: the work tree holds another repository ({path}:
+	// .gitmodules, the git folder's modules, or a nested .git; the work
+	// tree's root when it is too large to check), so git does not change
+	// it.
+	GitNestedRepository Code = "git.nested_repository"
+	// GitUnsafeIndex: the repository's index names {path}, a path outside
+	// its work tree or in its git folder that git would read or write, or
+	// the index ({path} is its file) does not read.
+	GitUnsafeIndex Code = "git.unsafe_index"
+
 	// BashSandboxUnavailable: the computer has no sandbox for scripts, and
 	// the settings do not allow them without one (E13-3).
 	BashSandboxUnavailable Code = "bash.sandbox_unavailable"
@@ -694,6 +721,8 @@ func Catalogue() []Code {
 		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
 		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused,
 		BashSandboxUnavailable, ClipboardUnavailable, DuckDBVersionUnsupported, DuckDBExtensionMissing, DuckDBNoFile,
+		GitNotARepository, GitRepoOutsideFolders, GitUnsafeConfig, GitRemoteNotAllowed,
+		GitRemoteRequired, GitNestedRepository, GitUnsafeIndex,
 		PythonMemoryLimit, DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,

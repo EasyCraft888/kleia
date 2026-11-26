@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -138,9 +139,12 @@ type Profile struct {
 	ConfigSchema  json.RawMessage
 	DefaultConfig json.RawMessage
 	// Refine checks what the format cannot say (an allowlist of the
-	// settings, a method), and may raise the call's Effect or add Details
-	// for the approval window. It never runs the program. Nil: nothing.
-	Refine func(call *Call, config json.RawMessage) error
+	// settings, a method, the repository a folder belongs to), and may raise
+	// the call's Effect, rewrite its Argv or add Details for the approval
+	// window. It receives the guard of the call's allowed folders, to check
+	// a path it finds itself; it may read files, but it never runs the
+	// program. Nil: nothing.
+	Refine func(call *Call, config json.RawMessage, guard *fsguard.Guard) error
 	// Inspect reads a finished run and may turn it into a failure (gh's
 	// "not signed in"); the output is then not passed on. Nil: every run
 	// is a result.

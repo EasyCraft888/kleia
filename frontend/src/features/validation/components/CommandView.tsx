@@ -2,7 +2,7 @@ import { Sparkles } from 'lucide-react'
 import { useTranslation } from '@/shared/i18n'
 
 /** Details of a command shown beside it, in this order, when present. */
-const ROWS = ['folder', 'effect', 'method', 'path', 'sandbox', 'network'] as const
+const ROWS = ['folder', 'repository', 'effect', 'method', 'path', 'url', 'sandbox', 'network'] as const
 
 const EFFECTS = ['read', 'write', 'destructive'] as const
 type Effect = (typeof EFFECTS)[number]

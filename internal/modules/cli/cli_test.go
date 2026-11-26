@@ -12,6 +12,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -47,7 +48,7 @@ func profile() cli.Profile {
 			}},
 			{Path: []string{"rm"}, Effect: cli.Destructive, Args: 1, DashDash: true},
 		},
-		Refine: func(call *cli.Call, _ json.RawMessage) error {
+		Refine: func(call *cli.Call, _ json.RawMessage, _ *fsguard.Guard) error {
 			if call.Has("--quiet") {
 				call.Details = map[string]string{"quiet": "yes"}
 			}

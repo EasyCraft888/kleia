@@ -160,6 +160,7 @@ export default withMermaid(
               { text: '0070 – Summary of the commands to confirm', link: '/adr/0070-summary-of-commands-to-confirm' },
               { text: '0071 – Clipboard tools', link: '/adr/0071-clipboard-tools' },
               { text: '0072 – Data queries through a locked DuckDB', link: '/adr/0072-locked-duckdb-data-queries' },
+              { text: '0073 – Git profile', link: '/adr/0073-git-profile' },
               { text: '0074 – Plugin dependencies and exports', link: '/adr/0074-plugin-dependencies-and-exports' },
               { text: '0076 – Known programs in core tools', link: '/adr/0076-known-programs-in-core-tools' },
               { text: '0077 – Sandboxed Python on WASI', link: '/adr/0077-sandboxed-python-on-wasi' },
