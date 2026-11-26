@@ -275,3 +275,49 @@ func TestSearchLeavesOutTheCurrentConversation(t *testing.T) {
 		t.Fatalf("the model reads %q", res.Output.Text)
 	}
 }
+
+// failingLoad fails to load one conversation, as a damaged row would.
+type failingLoad struct {
+	*memConversations
+	bad ports.ConversationID
+}
+
+func (f failingLoad) Load(ctx context.Context, id ports.ConversationID) (ports.Conversation, error) {
+	if id == f.bad {
+		return ports.Conversation{}, errors.New("disk")
+	}
+	return f.memConversations.Load(ctx, id)
+}
+
+// A conversation that cannot be read is left as it is indexed, not
+// forgotten as if it were deleted.
+func TestAConversationThatCannotBeReadStaysIndexed(t *testing.T) {
+	store := newMemConversations()
+	ctx := context.Background()
+	now := lunch.AddDate(0, 0, 1)
+	_ = store.Save(ctx, pastConversation("lisbon"))
+	index := newMemIndex()
+	emb := embeddertest.New(ports.EmbeddingModel{ID: "fake", Dimensions: 32})
+	run := func(convs ports.ConversationStore) {
+		t.Helper()
+		ix := knowledge.New(knowledge.Deps{
+			Index:     index,
+			Embedder:  func() (ports.Embedder, error) { return emb, nil },
+			Sources:   func() []scope.FileSource { return nil },
+			Providers: []knowledge.Provider{knowledge.Conversations(convs, time.Hour, func() time.Time { return now })},
+		})
+		if err := ix.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(store)
+	before := emb.Embedded()
+	run(failingLoad{memConversations: store, bad: "lisbon"})
+	if got := index.holds(ports.KnowledgeConversation); !slices.Equal(got, []string{"lisbon"}) {
+		t.Fatalf("conversations indexed %v, want lisbon kept", got)
+	}
+	run(store)
+	if emb.Embedded() != before {
+		t.Fatalf("%d chunks embedded again after a failed read", emb.Embedded()-before)
+	}
+}

@@ -2,6 +2,7 @@ package knowledge
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -48,8 +49,13 @@ func (c conversations) List(ctx context.Context) ([]Item, error) {
 			continue
 		}
 		sections, err := c.Read(ctx, ref)
-		if err != nil {
+		switch {
+		case errors.Is(err, ports.ErrConversationNotFound):
+			continue // deleted since the listing: forgotten
+		case err != nil:
+			// Left as it is indexed: a read that fails is not a deletion.
 			slog.Warn("knowledge: conversation", "id", ref, "err", err)
+			out = append(out, Item{Ref: ref, Later: true})
 			continue
 		}
 		if len(sections) == 0 {
