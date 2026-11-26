@@ -142,6 +142,9 @@ type KnowledgeClause struct {
 	Refs []string
 	// Meta are predicates on the chunk's metadata, all to be met.
 	Meta []KnowledgeMatch
+	// Since, when set, keeps the chunks dated that instant or later; a
+	// chunk with no date does not match.
+	Since time.Time
 }
 
 // KnowledgeMatch is a predicate on a field of the chunk's metadata
@@ -166,6 +169,9 @@ func (f KnowledgeFilter) Matches(ref KnowledgeRef, meta KnowledgeMeta) bool {
 
 func (c KnowledgeClause) matches(ref KnowledgeRef, meta KnowledgeMeta) bool {
 	if c.Kind != ref.Kind || (len(c.Refs) > 0 && !slices.Contains(c.Refs, ref.Ref)) {
+		return false
+	}
+	if !c.Since.IsZero() && (meta.Date.IsZero() || meta.Date.Before(c.Since)) {
 		return false
 	}
 	for _, m := range c.Meta {

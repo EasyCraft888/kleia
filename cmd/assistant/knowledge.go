@@ -34,6 +34,8 @@ type knowledgeEngine struct {
 	current func() (ports.Embedder, error)
 	models  *embedmodel.Downloader
 	secrets ports.Secrets // the providers' and the store's keys
+	// settings are the current settings: the active scope of a search.
+	settings func() ports.Settings
 
 	mu   sync.Mutex
 	last knowledgeInputs         // what the last pass was started from
@@ -180,7 +182,7 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 	})
 	engine := &knowledgeEngine{
 		local: local, index: index, client: qdrantClient(), embed: embed, indexer: indexer, current: current,
-		models: models, secrets: secrets,
+		models: models, secrets: secrets, settings: settings,
 	}
 	engine.remember(settings())
 	return engine, nil
@@ -213,7 +215,10 @@ func (k *knowledgeEngine) service(store wails.SettingsStore, keychain wails.Secr
 
 // search is the knowledge.search tool, on the same index and embedder.
 func (k *knowledgeEngine) search() command.Handler {
-	return knowledge.NewSearch(knowledge.SearchDeps{Index: k.index, Embedder: k.current})
+	return knowledge.NewSearch(knowledge.SearchDeps{
+		Index: k.index, Embedder: k.current,
+		Scope: func() ports.KnowledgeScope { return scope.Active(k.settings().Knowledge) },
+	})
 }
 
 // Close stops the local server and closes the local index.

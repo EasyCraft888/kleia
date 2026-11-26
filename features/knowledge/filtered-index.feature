@@ -88,3 +88,11 @@ Feature: Typed sources and filtered search in the knowledge index
   Scenario: a filtered search never returns a chunk outside the filter, whatever its score
     When the index is searched for "Budget review for the finance team", 50 results at most, in the kinds "email, note"
     Then no result comes from "/docs/budget.md"
+
+  @E23-4
+  Scenario: a clause's date applies to its own kind only
+    When the index is searched for "budget", 8 results at most, in the emails since "2026-01-01" and the notes
+    Then the results come from:
+      | kind  | source |
+      | email | msg-1  |
+      | note  | n-1    |

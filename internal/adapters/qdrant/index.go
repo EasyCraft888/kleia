@@ -571,6 +571,9 @@ func searchFilter(f ports.KnowledgeFilter) map[string]any {
 				must = append(must, isAny(m.Field, m.Values))
 			}
 		}
+		if !c.Since.IsZero() {
+			must = append(must, map[string]any{"key": "date", "range": map[string]any{"gte": ceilUnix(c.Since)}})
+		}
 		clause := map[string]any{"must": must}
 		if len(mustNot) > 0 {
 			clause["must_not"] = mustNot
@@ -586,11 +589,7 @@ func searchFilter(f ports.KnowledgeFilter) map[string]any {
 	if !f.From.IsZero() || !f.To.IsZero() {
 		bounds := map[string]any{}
 		if !f.From.IsZero() {
-			from := f.From.Unix()
-			if f.From.Nanosecond() > 0 {
-				from++ // the dates are whole seconds
-			}
-			bounds["gte"] = from
+			bounds["gte"] = ceilUnix(f.From)
 		}
 		if !f.To.IsZero() {
 			bounds["lte"] = f.To.Unix()
@@ -598,6 +597,15 @@ func searchFilter(f ports.KnowledgeFilter) map[string]any {
 		must = append(must, map[string]any{"key": "date", "range": bounds})
 	}
 	return map[string]any{"must": must}
+}
+
+// ceilUnix is the first whole second at or after t: the dates of the
+// chunks are whole seconds.
+func ceilUnix(t time.Time) int64 {
+	if t.Nanosecond() > 0 {
+		return t.Unix() + 1
+	}
+	return t.Unix()
 }
 
 // metaFields are the metadata fields a filter may read.

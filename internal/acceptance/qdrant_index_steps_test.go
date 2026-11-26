@@ -116,7 +116,7 @@ func qdrantRealStore(url, key string) knowledgeStore {
 func runKnowledgeContract(t *testing.T, store knowledgeStore, out io.Writer) int {
 	o := godog.Options{
 		Paths:    contractFeatures,
-		Tags:     "@E16-2,@E23-2 && ~@wip",
+		Tags:     "@E16-2,@E23-2,@E23-4 && ~@wip",
 		Dialect:  "en",
 		Strict:   true,
 		Format:   "progress",

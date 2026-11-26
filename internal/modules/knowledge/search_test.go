@@ -34,6 +34,11 @@ func indexed(t *testing.T) (*memIndex, *embeddertest.Embedder) {
 	return idx, emb
 }
 
+// everything is a scope holding the folder of the indexed files.
+func everything() ports.KnowledgeScope {
+	return ports.KnowledgeScope{ID: "default", Name: "Default", Sources: []ports.KnowledgeScopeSource{{Kind: ports.KnowledgeFile, Ref: "/notes"}}}
+}
+
 func run(t *testing.T, h command.Handler, args string) (command.Output, error) {
 	t.Helper()
 	return h.Run(context.Background(), json.RawMessage(args))
@@ -41,7 +46,7 @@ func run(t *testing.T, h command.Handler, args string) (command.Output, error) {
 
 func TestSearchReturnsPassagesWithTheirSource(t *testing.T) {
 	idx, emb := indexed(t)
-	h := knowledge.NewSearch(knowledge.SearchDeps{Index: idx, Embedder: func() (ports.Embedder, error) { return emb, nil }})
+	h := knowledge.NewSearch(knowledge.SearchDeps{Index: idx, Embedder: func() (ports.Embedder, error) { return emb, nil }, Scope: everything})
 	if s := h.Spec(); s.Name != "knowledge.search" || len(s.InputSchema) == 0 {
 		t.Fatalf("spec %+v", s)
 	}
@@ -72,7 +77,7 @@ func TestSearchReturnsPassagesWithTheirSource(t *testing.T) {
 func TestSearchFallsBackToKeywords(t *testing.T) {
 	idx, emb := indexed(t)
 	emb.Fail(ports.ErrEmbeddingUnavailable)
-	h := knowledge.NewSearch(knowledge.SearchDeps{Index: idx, Embedder: func() (ports.Embedder, error) { return emb, nil }})
+	h := knowledge.NewSearch(knowledge.SearchDeps{Index: idx, Embedder: func() (ports.Embedder, error) { return emb, nil }, Scope: everything})
 	out, err := run(t, h, `{"query":"budget"}`)
 	if err != nil {
 		t.Fatal(err)
@@ -80,13 +85,13 @@ func TestSearchFallsBackToKeywords(t *testing.T) {
 	if !strings.HasPrefix(out.Text, "(Keyword search only") {
 		t.Errorf("text %q", out.Text)
 	}
-	h = knowledge.NewSearch(knowledge.SearchDeps{Index: idx, Embedder: func() (ports.Embedder, error) { return nil, errBroken }})
+	h = knowledge.NewSearch(knowledge.SearchDeps{Index: idx, Embedder: func() (ports.Embedder, error) { return nil, errBroken }, Scope: everything})
 	if _, err := run(t, h, `{"query":"budget"}`); err != nil {
 		t.Fatal(err)
 	}
 	other := embeddertest.New(ports.EmbeddingModel{ID: "other", Dimensions: 8})
 	mismatch := &mismatchIndex{idx}
-	h = knowledge.NewSearch(knowledge.SearchDeps{Index: mismatch, Embedder: func() (ports.Embedder, error) { return other, nil }})
+	h = knowledge.NewSearch(knowledge.SearchDeps{Index: mismatch, Embedder: func() (ports.Embedder, error) { return other, nil }, Scope: everything})
 	if out, err := run(t, h, `{"query":"budget"}`); err != nil || !strings.Contains(out.Text, "Keyword search only") {
 		t.Fatalf("mismatch: %q %v", out.Text, err)
 	}
@@ -104,7 +109,7 @@ func (m *mismatchIndex) Search(ctx context.Context, q ports.KnowledgeQuery) ([]p
 
 func TestSearchArgumentsAndFailures(t *testing.T) {
 	idx, emb := indexed(t)
-	h := knowledge.NewSearch(knowledge.SearchDeps{Index: idx, Embedder: func() (ports.Embedder, error) { return emb, nil }})
+	h := knowledge.NewSearch(knowledge.SearchDeps{Index: idx, Embedder: func() (ports.Embedder, error) { return emb, nil }, Scope: everything})
 	for _, args := range []string{`{"query":"   "}`, `{"query":3}`, `[`} {
 		if _, err := run(t, h, args); !errors.Is(err, command.ErrInvalidArgs) {
 			t.Errorf("%s: %v", args, err)
@@ -124,7 +129,7 @@ func TestSearchArgumentsAndFailures(t *testing.T) {
 	if _, err := h.Run(ctx, json.RawMessage(`{"query":"budget"}`)); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled: %v", err)
 	}
-	empty := knowledge.NewSearch(knowledge.SearchDeps{Index: newMemIndex(), Embedder: func() (ports.Embedder, error) { return emb, nil }})
+	empty := knowledge.NewSearch(knowledge.SearchDeps{Index: newMemIndex(), Embedder: func() (ports.Embedder, error) { return emb, nil }, Scope: everything})
 	if out, err := run(t, empty, `{"query":"budget"}`); err != nil || !strings.HasPrefix(out.Text, "Nothing is indexed yet") {
 		t.Errorf("empty index: %q %v", out.Text, err)
 	}

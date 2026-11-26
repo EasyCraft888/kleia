@@ -420,6 +420,10 @@ func filterSQL(f *ports.KnowledgeFilter) (string, []any) {
 			}
 			conds = append(conds, column+op+set(m.Values))
 		}
+		if !c.Since.IsZero() {
+			conds = append(conds, `c.at >= ?`)
+			args = append(args, ceilUnix(c.Since))
+		}
 		clauses = append(clauses, `(`+strings.Join(conds, ` AND `)+`)`)
 	}
 	where := `0`
@@ -427,12 +431,8 @@ func filterSQL(f *ports.KnowledgeFilter) (string, []any) {
 		where = `(` + strings.Join(clauses, ` OR `) + `)`
 	}
 	if !f.From.IsZero() {
-		from := f.From.Unix()
-		if f.From.Nanosecond() > 0 {
-			from++ // the dates are whole seconds
-		}
 		where += ` AND c.at >= ?`
-		args = append(args, from)
+		args = append(args, ceilUnix(f.From))
 	}
 	if !f.To.IsZero() {
 		where += ` AND c.at <= ?`
@@ -446,6 +446,15 @@ var metaColumns = map[string]string{
 	ports.KnowledgeFieldAccount: "c.account",
 	ports.KnowledgeFieldFolder:  "c.folder",
 	ports.KnowledgeFieldSender:  "c.sender",
+}
+
+// ceilUnix is the first whole second at or after t: the dates of the
+// chunks are whole seconds.
+func ceilUnix(t time.Time) int64 {
+	if t.Nanosecond() > 0 {
+		return t.Unix() + 1
+	}
+	return t.Unix()
 }
 
 // unixOrNull is a date in Unix seconds, NULL when unknown.

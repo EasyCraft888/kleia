@@ -72,6 +72,9 @@ func (m *memIndex) Search(_ context.Context, q ports.KnowledgeQuery) ([]ports.Kn
 	var hits []ports.KnowledgeHit
 	for ref, chunks := range m.chunks {
 		for i, c := range chunks {
+			if q.Filter != nil && !q.Filter.Matches(ref, c.Meta) {
+				continue
+			}
 			var score float64
 			if q.Vector != nil {
 				score = embeddertest.Cosine(q.Vector, c.Vector)

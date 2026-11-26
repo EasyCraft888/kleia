@@ -26,6 +26,7 @@ var (
 	filterAccount = regexp.MustCompile(`^in the emails of the account "([^"]+)"$`)
 	filterSender  = regexp.MustCompile(`^in the emails not from "([^"]+)"$`)
 	filterDates   = regexp.MustCompile(`^in every kind, from "([^"]+)" to "([^"]+)"$`)
+	filterSince   = regexp.MustCompile(`^in the emails since "([^"]+)" and the notes$`)
 )
 
 // parseFilter reads the filter a scenario describes.
@@ -49,6 +50,15 @@ func parseFilter(desc string) (*ports.KnowledgeFilter, error) {
 		return &ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{{
 			Kind: ports.KnowledgeEmail, Meta: []ports.KnowledgeMatch{{Field: ports.KnowledgeFieldSender, Values: []string{m[1]}, Not: true}},
 		}}}, nil
+	}
+	if m := filterSince.FindStringSubmatch(desc); m != nil {
+		since, err := day(m[1])
+		if err != nil {
+			return nil, err
+		}
+		return &ports.KnowledgeFilter{Clauses: []ports.KnowledgeClause{
+			{Kind: ports.KnowledgeEmail, Since: since}, {Kind: ports.KnowledgeNote},
+		}}, nil
 	}
 	if m := filterDates.FindStringSubmatch(desc); m != nil {
 		from, err := day(m[1])
