@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/adapters/memstore"
@@ -199,5 +200,95 @@ func TestConversationSettingsSetScopeUnknownConversation(t *testing.T) {
 	f := newConvSettingsFixture(t)
 	if err := f.svc.SetScope(context.Background(), "nope", "s-project"); err == nil {
 		t.Fatal("unknown conversation")
+	}
+}
+
+func TestConversationSettingsTools(t *testing.T) {
+	f := newConvSettingsFixture(t)
+	ctx := context.Background()
+	if err := f.svc.SetPermissions(ctx, "c1", []wails.PermissionView{{Pattern: "notes.*", Level: "auto"}, {Pattern: "notes.read", Level: "forbidden"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.svc.Tools(ctx, "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []wails.ConversationToolView{
+		{Tool: "core.ask_user", Module: "core", Level: "auto", DefaultLevel: "auto", Allowed: []string{"auto", "confirm", "forbidden"}},
+		{Tool: "email.send", Module: "email", Level: "forbidden", DefaultLevel: "forbidden", Allowed: []string{"forbidden"}},
+		{Tool: "notes.read", Module: "notes", Level: "forbidden", DefaultLevel: "auto", Differs: true, Allowed: []string{"auto", "confirm", "forbidden"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v", got)
+	}
+	// Without settings of its own, a conversation follows the defaults.
+	got, err = f.svc.Tools(ctx, "old")
+	if err != nil || got[2].Level != "auto" || got[2].Differs {
+		t.Fatalf("without settings: %+v, %v", got, err)
+	}
+	if _, err := wails.NewConversationSettingsService(wails.ConversationSettingsDeps{Store: failingSettings{errors.New("disk")}}).Tools(ctx, "c1"); err == nil {
+		t.Fatal("store failure: no error")
+	}
+}
+
+func TestConversationSettingsToolWithoutModule(t *testing.T) {
+	svc := wails.NewConversationSettingsService(wails.ConversationSettingsDeps{
+		Store:   memstore.New(),
+		Ceiling: func() *policy.Policy { return nil },
+		Tools:   func() []string { return []string{"ask_user"} },
+	})
+	got, err := svc.Tools(context.Background(), "c1")
+	if err != nil || len(got) != 1 || got[0].Module != "" || got[0].Level != "confirm" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestConversationSettingsSetToolLevel(t *testing.T) {
+	f := newConvSettingsFixture(t)
+	ctx := context.Background()
+	if err := f.svc.SetToolLevel(ctx, "c1", "notes.read", "confirm"); err != nil {
+		t.Fatal(err)
+	}
+	set, _, _ := f.store.ConversationSettings(ctx, "c1")
+	if want := append(slices.Clone(f.userRules), ports.PermissionRule{Pattern: "notes.read", Level: ports.LevelConfirm}); !reflect.DeepEqual(set.Permissions, want) || set.Instructions != "terse" {
+		t.Fatalf("saved %+v", set)
+	}
+	// The same tool again replaces its rule.
+	if err := f.svc.SetToolLevel(ctx, "c1", "notes.read", "auto"); err != nil {
+		t.Fatal(err)
+	}
+	set, _, _ = f.store.ConversationSettings(ctx, "c1")
+	if len(set.Permissions) != 3 || set.Permissions[2].Level != ports.LevelAuto {
+		t.Fatalf("replaced %+v", set)
+	}
+	if len(f.forgotten) != 2 {
+		t.Errorf("forgotten %v", f.forgotten)
+	}
+	// Looser than the user's: refused, nothing saved.
+	err := f.svc.SetToolLevel(ctx, "c1", "email.send", "auto")
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsAboveCeiling || c.Params["tool"] != "email.send" {
+		t.Fatalf("looser: %v", err)
+	}
+	// A conversation without settings starts from a copy of the user's rules.
+	if err := f.svc.SetToolLevel(ctx, "old", "notes.read", "forbidden"); err != nil {
+		t.Fatal(err)
+	}
+	set, found, _ := f.store.ConversationSettings(ctx, "old")
+	if want := append(slices.Clone(f.userRules), ports.PermissionRule{Pattern: "notes.read", Level: ports.LevelForbidden}); !found || !reflect.DeepEqual(set.Permissions, want) {
+		t.Fatalf("old: %+v", set)
+	}
+	if err := wails.NewConversationSettingsService(wails.ConversationSettingsDeps{Store: failingSettings{errors.New("disk")}}).SetToolLevel(ctx, "c1", "x.y", "auto"); err == nil {
+		t.Fatal("store failure: no error")
+	}
+}
+
+func TestConversationSettingsScopes(t *testing.T) {
+	f := newConvSettingsFixture(t)
+	want := []wails.ConversationScopeView{{ID: "default", Name: "Everything", Default: true}, {ID: "s-project", Name: "Project"}}
+	if got := f.svc.Scopes(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v", got)
+	}
+	if got := wails.NewConversationSettingsService(wails.ConversationSettingsDeps{}).Scopes(); len(got) != 0 || got == nil {
+		t.Fatalf("no knowledge: %#v", got)
 	}
 }

@@ -807,7 +807,8 @@
         "files_delete": "Delete files",
         "files_all": "Work with your files",
         "all": "Anything else"
-      }
+      },
+      "conversationsNotice": "Loosening a rule applies to new conversations only, and to a conversation you reset to your defaults. Tightening a rule applies at once, in every conversation."
     },
     "folders": {
       "description": "The files module only works inside these folders. Kleia's own folders are always protected.",
@@ -1808,6 +1809,50 @@
       "auditLog": "Audit log",
       "history": "History",
       "logs": "Logs"
+    }
+  },
+  "conversationPanel": {
+    "open": "Conversation settings",
+    "title": "Conversation",
+    "noConversation": "Open or start a conversation to see its files, sources, permissions and settings.",
+    "loading": "Loading…",
+    "tabs": {
+      "files": "Files",
+      "sources": "Sources",
+      "permissions": "Permissions",
+      "settings": "Settings"
+    },
+    "files": {
+      "written": "Files written",
+      "attachments": "Attachments",
+      "noWritten": "The assistant has not created or moved any file in this conversation.",
+      "noAttachments": "No file is attached to this conversation.",
+      "missing": "Missing",
+      "missingHint": "This file no longer exists.",
+      "open": "Preview {{name}}"
+    },
+    "sources": {
+      "description": "Where the assistant searches when it looks into your documents in this conversation.",
+      "scope": "Search scope",
+      "useDefault": "Use my default ({{name}})",
+      "useDefaultUnnamed": "Use my default",
+      "missing": "The scope chosen for this conversation was deleted: your default scope applies.",
+      "noScopes": "You have no search scope yet: create one in Settings › Semantic search."
+    },
+    "permissions": {
+      "description": "What the assistant may do in this conversation. A conversation can only be stricter than your permissions.",
+      "general": "General",
+      "levelOf": "Level of {{tool}}",
+      "differs": "Your default: {{level}}",
+      "reset": "Reset to my defaults",
+      "noTools": "No tool is registered."
+    },
+    "settings": {
+      "model": "Model",
+      "instructions": "Instructions for this conversation",
+      "instructionsHint": "Added to the assistant’s instructions from the next message.",
+      "save": "Save",
+      "saved": "Saved."
     }
   }
 }

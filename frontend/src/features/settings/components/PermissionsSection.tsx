@@ -53,6 +53,7 @@ export function PermissionsSection({ rules, onSave }: PermissionsSectionProps) {
         <ShieldAlert aria-hidden className="size-4 flex-none" />
         {t('settings.permissions.reminder')}
       </p>
+      <p className="text-[13px] text-muted-foreground">{t('settings.permissions.conversationsNotice')}</p>
       {adding && (
         <form
           className="flex items-center gap-2"

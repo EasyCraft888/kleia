@@ -102,7 +102,18 @@ each of its calls runs under that conversation's rules.
 
 The user reads and changes these rules through
 `wails.ConversationSettingsService` (`Get`, `SetPermissions`,
-`ResetPermissions`, `SetInstructions`, `SetScope`), never through a tool.
+`ResetPermissions`, `SetInstructions`, `SetScope`, `Tools`,
+`SetToolLevel`, `Scopes`), never through a tool. `Tools(id)` lists every
+registered tool, forbidden ones included, with its module (the prefix
+before the first dot), its level in the conversation, its level under the
+user's current defaults (`defaultLevel`, built-ins included), whether the
+two differ and the levels the user may choose (never looser than the
+default), all computed by `policy.ToolLevels`; a conversation without
+settings of its own follows the ceiling. `SetToolLevel(id, tool, level)`
+adds or replaces the exact rule of one tool (`policy.WithRule`, starting
+from a copy of the user's rules for a conversation without settings) and
+goes through the same save check as `SetPermissions`. `Scopes()` lists the
+named search scopes, the default one flagged.
 `SetPermissions` runs the save check `policy.CheckWithin` against the
 current ceiling and the registered tool names: a conversation rule that
 would make one of them looser is refused with `settings.above_ceiling`
@@ -2325,6 +2336,19 @@ and `shared/`. The ESLint rule `kleia/feature-boundaries`
 - a deep import into a feature instead of its `index.ts`;
 - an import of `features` or `app` from `shared`;
 - an access to the Wails bindings or runtime outside an `api/` folder.
+
+Features compose in the shell. The conversation panel
+(`features/conversation-panel`, E26-4) is a `PanelView` of the side panel
+(`{ kind: "conversation" }`), opened by a control of the conversation
+header next to the help, module, costs and file views. It follows the
+active conversation and shows four tabs (shadcn `Tabs`, the last one
+remembered in `localStorage`): the files the conversation wrote and its
+attachments (`FilesService.ConversationFiles`, refreshed on
+`conversations:changed` and at the end of a turn), its search scope, its
+permissions (`ConversationSettingsService.Tools` / `SetToolLevel` /
+`ResetPermissions`) and its settings (instructions, saved with a button).
+It imports no other feature: `app/` passes it the model picker
+(`ModelPicker` of `features/models`) and the opener of the file preview.
 
 ## Error codes at the Wails boundary
 

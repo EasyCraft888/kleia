@@ -73,3 +73,74 @@ func CheckWithin(ceiling *Policy, conv []ports.PermissionRule, tools []string) e
 	}
 	return nil
 }
+
+// ToolLevel is how one tool stands in a conversation, against the ceiling
+// (the conversation panel's Permissions tab, E26-4).
+type ToolLevel struct {
+	Tool string
+	// Level is the tool's level in the conversation: the stricter side.
+	Level ports.PermissionLevel
+	// Default is the ceiling's level: the user's current defaults, the
+	// built-in ones included.
+	Default ports.PermissionLevel
+	// Allowed are the levels the user may give the tool in the
+	// conversation, from the loosest: never looser than Default.
+	Allowed []ports.PermissionLevel
+}
+
+// Differs reports whether the conversation sets the tool apart from the
+// user's current defaults.
+func (t ToolLevel) Differs() bool { return t.Level != t.Default }
+
+// levels are the permission levels, from the loosest to the strictest.
+var levels = []ports.PermissionLevel{ports.LevelAuto, ports.LevelConfirm, ports.LevelForbidden}
+
+// AllowedLevels returns the levels no looser than ceiling, from the
+// loosest.
+func AllowedLevels(ceiling ports.PermissionLevel) []ports.PermissionLevel {
+	out := make([]ports.PermissionLevel, 0, len(levels))
+	for _, l := range levels {
+		if strictness(l) >= strictness(ceiling) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// ToolLevels returns the level of each tool in a conversation whose own
+// rules are conv, under the receiver as the ceiling. custom false is a
+// conversation without settings of its own: it follows the ceiling alone,
+// whatever conv holds (ADR 0069).
+func (p *Policy) ToolLevels(conv []ports.PermissionRule, custom bool, tools []string) ([]ToolLevel, error) {
+	effective := p
+	if custom {
+		var err error
+		if effective, err = p.Within(conv); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]ToolLevel, 0, len(tools))
+	for _, tool := range tools {
+		def := p.Level(tool).Level
+		out = append(out, ToolLevel{Tool: tool, Level: effective.Level(tool).Level, Default: def, Allowed: AllowedLevels(def)})
+	}
+	return out, nil
+}
+
+// WithRule returns a copy of rules with an exact rule giving tool the
+// level, in place of the exact rule it had.
+func WithRule(rules []ports.PermissionRule, tool string, level ports.PermissionLevel) []ports.PermissionRule {
+	out := make([]ports.PermissionRule, 0, len(rules)+1)
+	set := false
+	for _, r := range rules {
+		if r.Pattern == tool {
+			r.Level = level
+			set = true
+		}
+		out = append(out, r)
+	}
+	if !set {
+		out = append(out, ports.PermissionRule{Pattern: tool, Level: level})
+	}
+	return out
+}
