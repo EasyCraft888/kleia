@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -80,16 +81,43 @@ func TestPrepareShowsTheLockedCommandLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := prep.Details["command"]
-	for _, want := range []string{`duckdb -bail -csv -init "<empty init file>"`,
+	if want := `duckdb -bail -csv -init "<empty init file>"`; !strings.HasPrefix(cmd, want) {
+		t.Errorf("command %q does not start with %q", cmd, want)
+	}
+	// The prelude and the SQL are shown quoted as Go quotes: on Windows the
+	// window doubles the backslashes DuckDB gets single (see
+	// TestArgvKeepsWindowsPathsAsTheyAre).
+	for _, want := range []string{
 		"SET autoinstall_known_extensions=false; SET autoload_known_extensions=false; SET allowed_paths=['a.csv', '" + filepath.Join(dir, "a.csv") + "']",
 		"SET temp_directory='" + filepath.Join("<temporary folder>", "spill") + "'",
 		"SET enable_external_access=false; SET lock_configuration=true;", `SELECT * FROM query('SELECT ''a''')`} {
-		if !strings.Contains(cmd, want) {
-			t.Errorf("command %q lacks %q", cmd, want)
+		if shown := strings.Trim(strconv.Quote(want), `"`); !strings.Contains(cmd, shown) {
+			t.Errorf("command %q lacks %q", cmd, shown)
 		}
 	}
 	if prep.Details["folder"] != dir || prep.Details["effect"] != "read" {
 		t.Errorf("details %v", prep.Details)
+	}
+}
+
+// DuckDB's '…' strings take a backslash as it is: a Windows path reaches
+// it with single backslashes, only its quotes doubled.
+func TestArgvKeepsWindowsPathsAsTheyAre(t *testing.T) {
+	q := query{sql: `SELECT '\n'`, paths: []string{`C:\Users\o'neil\a.csv`}}
+	got := argv(q, `C:\Temp\kleia-duckdb-1`, `C:\Temp\kleia-duckdb-1\init.sql`)
+	if got[3] != `C:\Temp\kleia-duckdb-1\init.sql` {
+		t.Errorf("init file %q", got[3])
+	}
+	for _, want := range []string{`SET allowed_paths=['C:\Users\o''neil\a.csv']`, `SET temp_directory='C:\Temp\kleia-duckdb-1`} {
+		if !strings.Contains(got[5], want) {
+			t.Errorf("prelude %q lacks %q", got[5], want)
+		}
+	}
+	if strings.Contains(got[5], `\\`) {
+		t.Errorf("prelude %q doubles a backslash", got[5])
+	}
+	if want := `SELECT * FROM query('SELECT ''\n''')`; got[7] != want {
+		t.Errorf("SQL %q, want %q", got[7], want)
 	}
 }
 

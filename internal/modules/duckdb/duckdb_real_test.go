@@ -84,6 +84,14 @@ type realWorld struct {
 
 const salesCSV = "date,amount\n2026-01-03,1000.00\n2026-01-20,250.00\n2026-02-11,980.50\n"
 
+// secretCSV is the content of the files DuckDB may not read. A leak is
+// told by its marker, never by a file name: DuckDB's refusal echoes the
+// path it refused.
+const (
+	secretMarker = "S3CR3T-CONTENT"
+	secretCSV    = "marker\n" + secretMarker + "\n"
+)
+
 func newRealWorld(t *testing.T) *realWorld {
 	t.Helper()
 	w := &realWorld{duckdb: realDuckDB(t)}
@@ -92,7 +100,7 @@ func newRealWorld(t *testing.T) *realWorld {
 		t.Fatal(err)
 	}
 	w.dir = dir
-	for name, data := range map[string]string{"sales.csv": salesCSV, "other.csv": "secret\n42\n"} {
+	for name, data := range map[string]string{"sales.csv": salesCSV, "other.csv": secretCSV} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -175,7 +183,7 @@ func TestRealOnlyTheDeclaredFilesAreRead(t *testing.T) {
 	w := newRealWorld(t)
 	w.refused(t, "an undeclared file of the allowed folder", "SELECT * FROM read_csv('"+w.path("other.csv")+"')", "sales.csv")
 	outside := filepath.Join(t.TempDir(), "secret.csv")
-	if err := os.WriteFile(outside, []byte("secret\n42\n"), 0o600); err != nil {
+	if err := os.WriteFile(outside, []byte(secretCSV), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	w.refused(t, "a file outside the allowed folders", "SELECT * FROM read_csv('"+outside+"')", "sales.csv")
@@ -190,7 +198,7 @@ func TestRealOnlyTheDeclaredFilesAreRead(t *testing.T) {
 		"read_text outside":         "SELECT content FROM read_text('" + outside + "')",
 		"read_blob outside":         "SELECT content FROM read_blob('" + outside + "')",
 	} {
-		if out := w.refused(t, what, sql, "sales.csv"); strings.Contains(out, "secret") || strings.Contains(out, "other.csv") {
+		if out := w.refused(t, what, sql, "sales.csv"); strings.Contains(out, secretMarker) {
 			t.Errorf("%s leaked:\n%s", what, out)
 		}
 	}
@@ -226,7 +234,10 @@ func TestRealADeclaredFileIsReadAsDeclared(t *testing.T) {
 func TestRealQuotesRoundTrip(t *testing.T) {
 	w := newRealWorld(t)
 	out, err := w.query(t, "SELECT 'it''s' AS a, 'a''b''c' AS b, count(*) AS n FROM read_csv('sales.csv')", "sales.csv")
-	if err != nil || !strings.HasPrefix(out, "exit code: 0\n") || !strings.Contains(out, "it's,a'b'c,3") {
+	// DuckDB's CSV writer quotes a field holding a quote; the values are
+	// the same either way: the doubled quotes came back single.
+	if err != nil || !strings.HasPrefix(out, "exit code: 0\n") ||
+		!strings.Contains(out, `"it's","a'b'c",3`) && !strings.Contains(out, "it's,a'b'c,3") {
 		t.Errorf("%q %v", out, err)
 	}
 }
@@ -298,7 +309,7 @@ func TestRealNothingButASelectRuns(t *testing.T) {
 		"a call to an extension loader": "CALL load_extension('httpfs')",
 	} {
 		out := w.refused(t, what, sql, "sales.csv")
-		if strings.Contains(out, "secret") {
+		if strings.Contains(out, secretMarker) {
 			t.Errorf("%s read other.csv:\n%s", what, out)
 		}
 	}
