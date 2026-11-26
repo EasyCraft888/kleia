@@ -5,17 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/cucumber/godog"
 
 	"github.com/easycraft/kleia/internal/adapters/embedder"
-	"github.com/easycraft/kleia/internal/adapters/embedmodel"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/appdirs"
@@ -31,39 +27,17 @@ import (
 // knowledge.search tool on a real SQLite index, whose embedder is
 // embedder.Select of the saved settings. The toolkit is a fake
 // OpenAI-compatible /v1/embeddings server on loopback (providerServer);
-// the provider "openai" of the Background is moved to another such server
-// and the local embedder downloads from a transport that only counts, so
-// that a fallback to either is seen.
+// the provider "openai" of the Background is moved to another such server,
+// so that a fallback to it is seen.
 
 type toolkitEmbedderWorld struct {
 	toolkit, second *providerServer
 	elsewhere       *providerServer // the provider "openai"
-	local           *embedder.Local
-	localCalls      *countingTransport
-	runtimeCalls    int
 
-	index *sqlite.Knowledge
-	ix    *knowledge.Indexer
-	found knowledge.Results
-}
-
-// countingTransport counts the requests and answers none.
-type countingTransport struct {
-	mu sync.Mutex
-	n  int
-}
-
-func (c *countingTransport) RoundTrip(*http.Request) (*http.Response, error) {
-	c.mu.Lock()
-	c.n++
-	c.mu.Unlock()
-	return nil, errors.New("the local embedder must not be used")
-}
-
-func (c *countingTransport) count() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.n
+	index     *sqlite.Knowledge
+	ix        *knowledge.Indexer
+	found     knowledge.Results
+	searchErr error
 }
 
 var tkw *toolkitEmbedderWorld
@@ -89,7 +63,32 @@ func (w *toolkitEmbedderWorld) requests(s *providerServer) []providerRequest {
 // embedderOf is the embedder of the saved settings, as the composition
 // root's knowledgeEngine.current selects it.
 func (w *toolkitEmbedderWorld) embedderOf() (ports.Embedder, error) {
-	return embedder.Select(ksv.store.Current(), w.local, nil, nil)
+	return embedder.Select(ksv.store.Current(), nil, nil)
+}
+
+// openIndex opens the SQLite index of the scenario once.
+func (w *toolkitEmbedderWorld) openIndex(ctx context.Context) error {
+	if w.index != nil {
+		return nil
+	}
+	index, err := sqlite.OpenKnowledge(ctx, filepath.Join(ksv.dir, "knowledge"), nil)
+	if err != nil {
+		return err
+	}
+	w.index = index
+	return nil
+}
+
+// indexer is an indexer of the scenario's sources into its index, with the
+// embedder emb returns.
+func (w *toolkitEmbedderWorld) indexer(emb func() (ports.Embedder, error)) *knowledge.Indexer {
+	return knowledge.New(knowledge.Deps{
+		Index:     w.index,
+		Embedder:  emb,
+		Sources:   func() []string { return ksv.store.Current().Knowledge.Sources },
+		Protected: appdirs.In(filepath.Join(ksv.dir, "Kleia")).Protected(),
+		Code:      embedder.Code,
+	})
 }
 
 func initToolkitEmbedder(sc *godog.ScenarioContext) {
@@ -107,7 +106,6 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 			if tkw.index != nil {
 				_ = tkw.index.Close()
 			}
-			_ = tkw.local.Close()
 		}
 		return ctx, nil
 	})
@@ -127,16 +125,8 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 		if ksv == nil {
 			return errors.New("no settings: the Background declares them")
 		}
-		w := &toolkitEmbedderWorld{toolkit: fakeToolkit(dims), elsewhere: fakeToolkit(dims), localCalls: &countingTransport{}}
+		w := &toolkitEmbedderWorld{toolkit: fakeToolkit(dims), elsewhere: fakeToolkit(dims)}
 		tkw = w
-		w.local = embedder.NewLocal(embedder.LocalOptions{
-			Model: embedmodel.Spec{
-				ID: "local", URL: "http://local-model.invalid/model.gguf", File: "model.gguf", Size: 4,
-				SHA256: strings.Repeat("0", 64),
-			},
-			Models:  embedmodel.New(filepath.Join(ksv.dir, "models"), &http.Client{Transport: w.localCalls}),
-			Runtime: func() (string, error) { w.runtimeCalls++; return "", errors.New("the local embedder must not be used") },
-		})
 		if err := save(func(s *ports.Settings) {
 			s.Toolkit = ports.ToolkitSettings{URL: w.toolkit.URL}
 			for i := range s.Providers {
@@ -214,19 +204,30 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		if w.index == nil {
-			if w.index, err = sqlite.OpenKnowledge(ctx, filepath.Join(ksv.dir, "knowledge"), nil); err != nil {
-				return err
-			}
-			w.ix = knowledge.New(knowledge.Deps{
-				Index:     w.index,
-				Embedder:  w.embedderOf,
-				Sources:   func() []string { return ksv.store.Current().Knowledge.Sources },
-				Protected: appdirs.In(filepath.Join(ksv.dir, "Kleia")).Protected(),
-				Code:      embedder.Code,
-			})
+		if err := w.openIndex(ctx); err != nil {
+			return err
+		}
+		if w.ix == nil {
+			w.ix = w.indexer(w.embedderOf)
 		}
 		_ = w.ix.Run(ctx) // a failure is in the progress
+		return nil
+	})
+	// An index an earlier Kleia built with its embedded embedder (E38-17):
+	// the same sources, embedded by a model of that id.
+	step(sc, `^an earlier Kleia indexed the sources with its embedded model "([^"]+)" of (\d+) values$`, func(ctx context.Context, model string, dims int) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if err := w.openIndex(ctx); err != nil {
+			return err
+		}
+		old := embeddertest.New(ports.EmbeddingModel{ID: model, Dimensions: dims})
+		ix := w.indexer(func() (ports.Embedder, error) { return old, nil })
+		if err := ix.Run(ctx); err != nil {
+			return fmt.Errorf("the earlier pass: %w", err)
+		}
 		return nil
 	})
 	step(sc, `^the model searches the knowledge for "([^"]+)" through the configured embedder$`, func(ctx context.Context, query string) error {
@@ -234,13 +235,28 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
+		if err := w.openIndex(ctx); err != nil {
+			return err
+		}
 		search := knowledge.NewSearch(knowledge.SearchDeps{Index: w.index, Embedder: w.embedderOf})
 		args, _ := json.Marshal(map[string]any{"query": query})
-		out, err := search.Run(ctx, args)
-		if err != nil {
-			return fmt.Errorf("knowledge.search: %w", err)
+		w.found = knowledge.Results{}
+		// A failure is the outcome steps' to read.
+		out, searchErr := search.Run(ctx, args)
+		if w.searchErr = searchErr; searchErr == nil {
+			return json.Unmarshal(out.Data, &w.found)
 		}
-		return json.Unmarshal(out.Data, &w.found)
+		return nil
+	})
+	step(sc, `^the search through the configured embedder fails with the code "([^"]+)"$`, func(code string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		if c, ok := errcode.As(w.searchErr); !ok || string(c.Code) != code {
+			return fmt.Errorf("knowledge.search answered %+v, want the code %s: %w", w.found, code, w.searchErr)
+		}
+		return nil
 	})
 
 	step(sc, `^the toolkit received (\d+) embedding requests?, without credential, for the model "([^"]+)"$`, func(n int, model string) error {
@@ -288,16 +304,13 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	step(sc, `^nothing was embedded by another provider nor by the local embedder$`, func() error {
+	step(sc, `^nothing was embedded by another provider$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
 		if reqs := w.requests(w.elsewhere); len(reqs) != 0 {
 			return fmt.Errorf("the provider openai received %+v", reqs)
-		}
-		if n := w.localCalls.count() + w.runtimeCalls; n != 0 {
-			return fmt.Errorf("the local embedder was used %d times", n)
 		}
 		return nil
 	})
@@ -306,8 +319,10 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		if p := w.ix.Progress(); p.Error != "" {
-			return fmt.Errorf("the pass failed with %s", p.Error)
+		if w.ix != nil {
+			if p := w.ix.Progress(); p.Error != "" {
+				return fmt.Errorf("the pass failed with %s", p.Error)
+			}
 		}
 		m, err := w.index.Model(ctx)
 		if err != nil {
@@ -333,6 +348,9 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 		w, err := world()
 		if err != nil {
 			return err
+		}
+		if w.searchErr != nil {
+			return fmt.Errorf("knowledge.search failed: %w", w.searchErr)
 		}
 		if w.found.KeywordOnly || len(w.found.Results) == 0 || filepath.Base(w.found.Results[0].Source) != file {
 			return fmt.Errorf("the search found %+v", w.found)

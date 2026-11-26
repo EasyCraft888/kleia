@@ -42,10 +42,7 @@ func newKnowledgeService(t *testing.T, indexed []ports.KnowledgeSource, pick fun
 		Applied:  func(ports.Settings) { applied++ },
 		Indexed:  func(context.Context) ([]ports.KnowledgeSource, error) { return indexed, nil },
 		Progress: func() knowledge.Progress { return knowledge.Progress{State: knowledge.Indexing, Files: 3, Done: 1} },
-		Model: func() wails.KnowledgeModelView {
-			return wails.KnowledgeModelView{ID: "granite", Size: 10, Runtime: true}
-		},
-		Pick: pick,
+		Pick:     pick,
 	}), store, &applied
 }
 
@@ -86,7 +83,7 @@ func TestKnowledgeSourcesAddListRemove(t *testing.T) {
 	if len(v.Providers) != 2 || v.Providers[0] != (wails.KnowledgeProviderView{ID: "openai", Remote: true}) || v.Providers[1].Remote {
 		t.Errorf("providers %+v", v.Providers)
 	}
-	if v.Progress.Files != 3 || !v.Model.Runtime || v.Embedder.Provider != "" {
+	if v.Progress.Files != 3 || v.Embedder.Provider != "" {
 		t.Errorf("view %+v", v)
 	}
 	if err := svc.RemoveSource(gone); err != nil {
@@ -121,8 +118,8 @@ func TestKnowledgeEmbedderChoice(t *testing.T) {
 			t.Errorf("%s: %v", id, err)
 		}
 	}
-	if err := svc.SetEmbedder(wails.KnowledgeEmbedderView{Model: "anything"}); err != nil || !store.Current().Knowledge.Embedder.Local() {
-		t.Fatalf("back to local: %v %+v", err, store.Current().Knowledge.Embedder)
+	if err := svc.SetEmbedder(wails.KnowledgeEmbedderView{Model: "anything"}); err != nil || store.Current().Knowledge.Embedder.Chosen() {
+		t.Fatalf("back to none: %v %+v", err, store.Current().Knowledge.Embedder)
 	}
 }
 
@@ -185,7 +182,7 @@ func TestKnowledgeEmbedderSwitchIsLogged(t *testing.T) {
 			got = append(got, fmt.Sprintf("%v:%v>%v", r["capability"], r["from"], r["to"]))
 		}
 	}
-	want := []string{"embedding:local>lmstudio", "embedding:lmstudio>openai", "embedding:openai>local"}
+	want := []string{"embedding:none>lmstudio", "embedding:lmstudio>openai", "embedding:openai>none"}
 	if !slices.Equal(got, want) {
 		t.Errorf("logged %v, want %v", got, want)
 	}

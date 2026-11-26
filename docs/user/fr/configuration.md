@@ -571,7 +571,7 @@ n'ajoutez pas de source.
 ```yaml
 knowledge:
   sources: [/Users/me/Notes, /Users/me/plan.md]  # chemins absolus, fichiers ou dossiers
-  # Sans embedder : le moteur local, sur cet ordinateur (par défaut).
+  # Sans embedder (par défaut) : la recherche sémantique est désactivée tant que vous n'en choisissez pas.
   embedder:
     provider: openai
     model: text-embedding-3-small
@@ -586,8 +586,10 @@ knowledge:
     collection: kleia  # par défaut
     trusted: false  # true : un serveur à vous, aucun accord demandé
     consented_at: 2026-11-26T09:00:00Z  # écrit par Kleia : quand vous avez accepté d'envoyer vos fichiers à ce serveur
-  idle_seconds: 60  # le moteur local s'arrête après ce délai sans requête
 ```
+
+Un `idle_seconds` laissé par une version précédente de Kleia est ignoré, et
+retiré la prochaine fois que Kleia enregistre le fichier.
 
 Pour calculer les embeddings avec la boîte à outils Kleia, nommez-la comme
 fournisseur et omettez le modèle : Kleia envoie le modèle de la boîte à

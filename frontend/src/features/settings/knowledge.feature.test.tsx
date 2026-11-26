@@ -59,7 +59,6 @@ const backend = vi.hoisted(() => {
           embedder: state.embedder,
           store: state.store,
           progress: { state: 'idle', files: 13, done: 13 },
-          model: { id: 'granite', size: 347_018_080, present: false, runtime: true },
         }),
       Choose: () => Promise.resolve(state.picked),
       AddSources: record('add'),
@@ -235,34 +234,42 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     })
   })
 
-  Scenario('the model download is visible with its progress', ({ When, Then }) => {
+  Scenario('with no embedder chosen, the section says semantic search is off', ({ When, Then, And }) => {
     When('I open the section "Semantic search"', openSection)
-    Then('the section shows "The search model (347 MB) is downloaded on first use."', () => {
-      expect(screen.getByText('The search model (347 MB) is downloaded on first use.')).toBeVisible()
+    Then('the embedder "No embedder" is chosen', () => {
+      expect(screen.getByRole('radio', { name: 'No embedder' })).toBeChecked()
     })
-    When('the model download reaches 173500000 of 347000000 bytes', () => {
-      emit('knowledge:model', { done: 173_500_000, total: 347_000_000 })
-    })
-    Then('the section shows "Downloading the search model: 50 % of 347 MB."', () => {
-      expect(screen.getByText('Downloading the search model: 50 % of 347 MB.')).toBeVisible()
+    And(
+      'the section shows "Semantic search is off: nothing is indexed nor searched until you choose an engine."',
+      () => {
+        expect(
+          screen.getByText('Semantic search is off: nothing is indexed nor searched until you choose an engine.'),
+        ).toBeVisible()
+      },
+    )
+    And('the section does not mention a search model to download', () => {
+      expect(screen.queryByText(/search model/)).toBeNull()
     })
   })
 
-  Scenario('a failed model download does not stay on screen', ({ When, And, Then }) => {
+  Scenario('a pass without an embedder points to the settings', ({ When, And, Then }) => {
     When('I open the section "Semantic search"', openSection)
-    And('the model download reaches 138800000 of 347000000 bytes', () => {
-      emit('knowledge:model', { done: 138_800_000, total: 347_000_000 })
-      expect(screen.getByText('Downloading the search model: 40 % of 347 MB.')).toBeVisible()
-    })
-    And('the indexer fails with the code "knowledge.embedder_unavailable"', () => {
-      emit('knowledge:progress', { state: 'failed', files: 13, done: 3, error: 'knowledge.embedder_unavailable' })
+    And('the indexer fails with the code "embedding.not_configured"', () => {
+      emit('knowledge:progress', { state: 'failed', files: 13, done: 0, error: 'embedding.not_configured' })
     })
     Then('the section shows "Indexing stopped."', async () => {
       expect(await screen.findByText('Indexing stopped.')).toBeVisible()
     })
-    And('the section no longer shows the model download', () => {
-      expect(screen.queryByText(/Downloading the search model/)).toBeNull()
-    })
+    And(
+      'the section shows "No embedding engine is chosen: semantic search is off. Choose one in Settings › Semantic search."',
+      () => {
+        expect(
+          screen.getByText(
+            'No embedding engine is chosen: semantic search is off. Choose one in Settings › Semantic search.',
+          ),
+        ).toBeVisible()
+      },
+    )
   })
 
   const chooseProvider = async (provider: string, model: string, size: string) => {
@@ -325,13 +332,13 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     })
   })
 
-  Scenario('going back to the local engine is confirmed too', ({ Given, When, And, Then }) => {
+  Scenario('choosing no embedder is confirmed too', ({ Given, When, And, Then }) => {
     Given('the embedder is "openai" / "text-embedding-3-small" / 1536', () => {
       backend.state.embedder = { provider: 'openai', model: 'text-embedding-3-small', dimensions: 1536 }
     })
     When('I open the section "Semantic search"', openSection)
-    And('I choose "On this computer (recommended)"', async () => {
-      await userEvent.click(screen.getByRole('radio', { name: 'On this computer (recommended)' }))
+    And('I choose "No embedder"', async () => {
+      await userEvent.click(screen.getByRole('radio', { name: 'No embedder' }))
     })
     And('I click "Change the engine"', async () => {
       await userEvent.click(screen.getByRole('button', { name: 'Change the engine' }))

@@ -202,8 +202,6 @@
       "too_long": "« {{name}} » dure plus que la limite de {{limit}} minutes par enregistrement."
     },
     "knowledge": {
-      "runtime_missing": "Cette version de Kleia n'a pas de moteur de recherche local. Choisissez un fournisseur pour les embeddings, ou utilisez une version officielle.",
-      "model_download_failed": "Le modèle de recherche n'a pas pu être téléchargé. Vérifiez votre connexion et réessayez.",
       "embedder_unavailable": "Le moteur d'embeddings ne répond pas. Réessayez dans un instant.",
       "embedder_unauthorized": "Le fournisseur d'embeddings a refusé la clé d'API.",
       "embedder_rate_limited": "La limite de requêtes du fournisseur d'embeddings est atteinte. Réessayez plus tard.",
@@ -298,6 +296,9 @@
     },
     "bash": {
       "sandbox_unavailable": "Cet ordinateur n’a pas de bac à sable pour les scripts. Vous pouvez les autoriser sans dans Réglages › Modules › Bash."
+    },
+    "embedding": {
+      "not_configured": "Aucun moteur d’embeddings n’est choisi : la recherche sémantique est désactivée. Choisissez-en un dans Réglages › Recherche sémantique."
     },
     "document_analysis": {
       "not_configured": "Aucun module d’analyse de documents ne lit ce type de document ({{type}}) : Kleia ne peut pas en lire le texte. Ajoutez-lui un module dans Réglages › Documents, retirez le fichier, ou choisissez un modèle qui le lit.",
@@ -1058,16 +1059,10 @@
         "current": "En cours : {{path}}",
         "failed": "L'indexation s'est arrêtée."
       },
-      "model": {
-        "present": "Modèle de recherche téléchargé ({{size}} Mo).",
-        "absent": "Le modèle de recherche ({{size}} Mo) est téléchargé à la première utilisation.",
-        "downloading": "Téléchargement du modèle de recherche : {{percent}} % de {{total}} Mo.",
-        "noRuntime": "Cette version de Kleia n'a pas de moteur de recherche local : choisissez un fournisseur ci-dessous."
-      },
       "embedder": {
         "title": "Moteur d'embeddings",
-        "local": "Sur cet ordinateur (recommandé)",
-        "localHint": "Rien ne quitte votre ordinateur.",
+        "none": "Aucun moteur",
+        "noneHint": "La recherche sémantique est désactivée : rien n’est indexé ni cherché tant que vous ne choisissez pas de moteur.",
         "provider": "Avec un fournisseur",
         "noProvider": "Aucun fournisseur compatible : ajoutez OpenAI, OpenRouter, LM Studio ou Ollama dans Fournisseurs de modèles.",
         "providerLabel": "Fournisseur",

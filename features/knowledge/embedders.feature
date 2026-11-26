@@ -1,35 +1,23 @@
 # language: en
 @E16-5
-Feature: Local and provider embedders
-  Two embedders share one client of the OpenAI-compatible /v1/embeddings
-  endpoint. The local embedder is the default and needs no configuration:
-  it downloads its model on first use, starts the embedded llama-server on
-  demand and adds the model's prompts. The provider embedder uses a
-  provider of the settings, whose key comes from the keychain. Failures
-  reach the interface as error codes.
+Feature: Provider embedders
+  The embedder is the provider the user chose (ADR 0057): a provider of
+  the settings, whose key comes from the keychain, or the Kleia toolkit. It
+  calls the OpenAI-compatible /v1/embeddings endpoint. Kleia embeds no
+  embedding runtime and downloads no model (E38-17): with no embedder
+  chosen there is none, and nothing else is used instead. Failures reach
+  the interface as error codes.
 
-  The scenarios run the fake llama-server, a local model server and a local
-  OpenAI-compatible server; real responses of llama-server and of Ollama
+  The scenarios run a local OpenAI-compatible server; real responses of
+  llama-server (the server of the toolkit's embeddings) and of Ollama
   (nomic-embed-text, through the provider embedder) are replayed from
   testdata/.
 
-  Scenario: with no configuration, the local embedder downloads its model, starts the server and embeds
+  @E38-17
+  Scenario: with no embedder chosen, embedding is not configured
     Given no embedder is configured
     When Kleia embeds the documents "Quarterly budget" and "Holiday photos"
-    Then the embedder used is the local one, with the model "test-model" of 64 dimensions
-    And the model was downloaded into the models folder
-    And the local server runs with that model
-    And 2 vectors of 64 values come back
-
-  Scenario: the local embedder adds the model's prompts
-    Given no embedder is configured
-    And the local model expects "query: " before a query and "passage: " before a document
-    When Kleia embeds the documents "Quarterly budget" and "Holiday photos"
-    And Kleia embeds the query "budget"
-    Then the local server received the texts:
-      | passage: Quarterly budget |
-      | passage: Holiday photos   |
-      | query: budget             |
+    Then the embedding fails with the code "embedding.not_configured"
 
   Scenario: a provider of the settings is called with its key from the keychain
     Given the provider "openai" of the settings, whose key "sk-test" is in the keychain
@@ -51,12 +39,6 @@ Feature: Local and provider embedders
       | 401    | knowledge.embedder_unauthorized |
       | 429    | knowledge.embedder_rate_limited |
       | 503    | knowledge.embedder_unavailable  |
-
-  Scenario: a build without the local runtime reports it with a code
-    Given no embedder is configured
-    And the build embeds no llama-server runtime for the local embedder
-    When Kleia embeds the documents "Quarterly budget" and "Holiday photos"
-    Then the embedding fails with the code "knowledge.runtime_missing"
 
   Scenario: an embedder on a provider that is no longer in the settings is refused
     Given the embedder chosen is the model "text-embedding-3-small" of "gone", with 4 dimensions

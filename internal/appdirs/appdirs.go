@@ -25,7 +25,8 @@ type Dirs struct {
 	// Knowledge is the semantic search index (knowledge.db), derived from
 	// the user's sources and rebuildable at will.
 	Knowledge string
-	// Models holds the downloaded embedding models.
+	// Models holds the downloaded models (the speech models of the local
+	// transcription; no embedding model since E38-17).
 	Models string
 }
 

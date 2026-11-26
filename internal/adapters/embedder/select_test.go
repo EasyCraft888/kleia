@@ -9,24 +9,28 @@ import (
 )
 
 func TestSelect(t *testing.T) {
-	local := embedder.NewLocal(embedder.LocalOptions{})
 	providers := []ports.ProviderConfig{
 		{ID: "claude", Kind: "anthropic"},
 		{ID: "lmstudio", Kind: "openai", BaseURL: "http://localhost:1234/v1", Local: true},
 	}
-	if e, err := embedder.Select(settings(ports.KnowledgeEmbedder{}, providers), local, nil, nil); err != nil || e != local {
+	// No choice is no embedder: never a hidden default (E38-17).
+	if e, err := embedder.Select(settings(ports.KnowledgeEmbedder{}, providers), nil, nil); e != nil || embedder.Code(err) != errcode.EmbeddingNotConfigured {
 		t.Fatalf("no choice: %v %v", e, err)
 	}
-	e, err := embedder.Select(settings(choice("lmstudio", "nomic", 768), providers), local, nil, nil)
+	// A model alone is no choice either.
+	if _, err := embedder.Select(settings(choice("", "nomic", 768), providers), nil, nil); embedder.Code(err) != errcode.EmbeddingNotConfigured {
+		t.Fatalf("a model alone: %v", err)
+	}
+	e, err := embedder.Select(settings(choice("lmstudio", "nomic", 768), providers), nil, nil)
 	if err != nil || e.Model().ID != "lmstudio/nomic" {
 		t.Fatalf("provider: %v %v", e, err)
 	}
-	if _, err := embedder.Select(settings(choice("gone", "m", 1), providers), local, nil, nil); err == nil {
+	if _, err := embedder.Select(settings(choice("gone", "m", 1), providers), nil, nil); err == nil {
 		t.Fatal("unknown provider accepted")
 	} else if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsUnknownProvider {
 		t.Fatalf("unknown provider: %v", err)
 	}
-	if _, err := embedder.Select(settings(choice("claude", "m", 1), providers), local, nil, nil); err == nil {
+	if _, err := embedder.Select(settings(choice("claude", "m", 1), providers), nil, nil); err == nil {
 		t.Fatal("anthropic accepted")
 	}
 }
@@ -35,7 +39,7 @@ func TestSelect(t *testing.T) {
 // the choice names none (ADR 0065).
 func TestSelectTheToolkit(t *testing.T) {
 	s := settings(choice(ports.KleiaToolkit, "", 768), nil)
-	e, err := embedder.Select(s, nil, nil, nil)
+	e, err := embedder.Select(s, nil, nil)
 	if err != nil || e.Model() != (ports.EmbeddingModel{ID: ports.KleiaToolkit + "/" + ports.ToolkitEmbeddingModel, Dimensions: 768}) {
 		t.Fatalf("toolkit: %v %v", e, err)
 	}

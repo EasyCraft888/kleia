@@ -9,13 +9,13 @@ import (
 
 // Select returns the embedder of the user's choice (s.Knowledge.Embedder):
 // the provider it names (ProviderOf; settings.unknown_provider when there
-// is none), or the local embedder for an empty choice, until E38-17
-// removes it (ADR 0057). A choice of the Kleia toolkit never falls back to
-// another embedder (ADR 0065).
-func Select(s ports.Settings, local *Local, secrets ports.Secrets, client *Client) (ports.Embedder, error) {
+// is none). With no choice there is no embedder: embedding.not_configured,
+// never a hidden default (ADR 0057, E38-17). A choice of the Kleia toolkit
+// never falls back to another embedder (ADR 0065).
+func Select(s ports.Settings, secrets ports.Secrets, client *Client) (ports.Embedder, error) {
 	c := s.Knowledge.Embedder
-	if c.Local() {
-		return local, nil
+	if !c.Chosen() {
+		return nil, fmt.Errorf("embedder: %w", errcode.New(errcode.EmbeddingNotConfigured))
 	}
 	p, ok := ProviderOf(s, c.Provider)
 	if !ok {

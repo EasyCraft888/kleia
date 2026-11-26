@@ -11,13 +11,15 @@ import (
 )
 
 // knowledgeFile holds the semantic search settings (E16): the files and
-// folders the user chose to index, the embedder, and the idle delay of the
-// local engine.
+// folders the user chose to index, the embedder and the vector store.
 type knowledgeFile struct {
-	Sources     []string               `yaml:"sources,omitempty"`
-	Embedder    *knowledgeEmbedderFile `yaml:"embedder,omitempty"`
-	Store       *knowledgeStoreFile    `yaml:"store,omitempty"`
-	IdleSeconds int                    `yaml:"idle_seconds,omitempty"`
+	Sources  []string               `yaml:"sources,omitempty"`
+	Embedder *knowledgeEmbedderFile `yaml:"embedder,omitempty"`
+	Store    *knowledgeStoreFile    `yaml:"store,omitempty"`
+	// IdleSeconds was the idle delay of the embedded embedder, removed by
+	// E38-17: a file that still has it loads, the value is ignored and
+	// never written back.
+	IdleSeconds any `yaml:"idle_seconds,omitempty"`
 }
 
 // knowledgeStoreFile is the vector store (E38-12); absent is the local
@@ -133,20 +135,16 @@ func (k *knowledgeFile) knowledge(providers map[string]bool, problems []string) 
 		}
 	}
 	out.Store = k.Store.store(add)
-	if k.IdleSeconds < 0 {
-		add("knowledge.idle_seconds: must be positive")
-	}
-	out.IdleSeconds = k.IdleSeconds
 	return out, problems
 }
 
 func knowledgeToFile(k ports.KnowledgeSettings) *knowledgeFile {
 	store := storeToFile(k.Store)
-	if len(k.Sources) == 0 && k.Embedder.Local() && store == nil && k.IdleSeconds == 0 {
+	if len(k.Sources) == 0 && !k.Embedder.Chosen() && store == nil {
 		return nil
 	}
-	f := &knowledgeFile{Sources: k.Sources, Store: store, IdleSeconds: k.IdleSeconds}
-	if !k.Embedder.Local() {
+	f := &knowledgeFile{Sources: k.Sources, Store: store}
+	if k.Embedder.Chosen() {
 		f.Embedder = &knowledgeEmbedderFile{Provider: k.Embedder.Provider, Model: k.Embedder.Model, Dimensions: k.Embedder.Dimensions}
 		if !k.Embedder.ConsentedAt.IsZero() {
 			f.Embedder.ConsentedAt = k.Embedder.ConsentedAt.UTC().Format(time.RFC3339)

@@ -12,8 +12,7 @@ Feature: Embeddings through the Kleia toolkit
   indexed content leaves the machine and the embedder's consent is
   recorded, unless the toolkit is marked trusted. An unreachable toolkit
   fails with the embedder's code and writes one line to the application
-  log: the content is never sent to another provider, nor to the local
-  embedder.
+  log: the content is never sent to another provider.
 
   The scenarios drive the semantic search settings service, the indexer
   and the knowledge.search tool as the composition root wires them, on a
@@ -29,7 +28,7 @@ Feature: Embeddings through the Kleia toolkit
     When the user tests the toolkit embedder, with no model and no size given
     Then the test reports 8 dimensions
     And the toolkit received 1 embedding request, without credential, for the model "granite-embedding-311m-multilingual-r2"
-    And the configuration file chooses the local embedder
+    And the configuration file chooses no embedder
 
   Scenario: the files are indexed and searched through the toolkit, without credential
     Given the user chose the toolkit embedder, with no model, with 8 dimensions
@@ -40,7 +39,7 @@ Feature: Embeddings through the Kleia toolkit
     Then the index holds 2 passages of the model "kleia_toolkit/granite-embedding-311m-multilingual-r2"
     And the search finds "budget.md" first, by meaning
     And every request the toolkit received was without credential, for the model "granite-embedding-311m-multilingual-r2"
-    And nothing was embedded by another provider nor by the local embedder
+    And nothing was embedded by another provider
 
   Scenario: the toolkit on this computer needs no consent
     Given the clock reads "2026-11-26T09:00:00Z"
@@ -70,7 +69,7 @@ Feature: Embeddings through the Kleia toolkit
     When Kleia indexes the sources through the configured embedder
     Then the indexing pass fails with the code "knowledge.embedder_unavailable"
     And the application log records 1 failure of the "embedding" provider "kleia_toolkit" with the code "knowledge.embedder_unavailable"
-    And nothing was embedded by another provider nor by the local embedder
+    And nothing was embedded by another provider
 
   Scenario: testing an unreachable toolkit is refused with its code
     Given the application log is captured
@@ -78,7 +77,7 @@ Feature: Embeddings through the Kleia toolkit
     When the user tests the toolkit embedder, with no model and no size given
     Then the test fails with the code "knowledge.embedder_unavailable"
     And the application log records 1 failure of the "embedding" provider "kleia_toolkit" with the code "knowledge.embedder_unavailable"
-    And nothing was embedded by another provider nor by the local embedder
+    And nothing was embedded by another provider
 
   Scenario: a new toolkit URL moves the embedder to the new address
     Given the user chose the toolkit embedder, with no model, with 8 dimensions

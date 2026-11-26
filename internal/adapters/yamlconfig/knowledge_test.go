@@ -22,7 +22,6 @@ func TestKnowledgeRoundTrip(t *testing.T) {
 			CapabilityChoice: ports.CapabilityChoice{Provider: "openai", Model: "text-embedding-3-small"}, Dimensions: 1536,
 			ConsentedAt: time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC),
 		},
-		IdleSeconds: 90,
 	}
 	data, err := yamlconfig.Marshal(s)
 	if err != nil {
@@ -34,7 +33,7 @@ func TestKnowledgeRoundTrip(t *testing.T) {
 	}
 	ge, se := got.Knowledge.Embedder, s.Knowledge.Embedder
 	if !slices.Equal(got.Knowledge.Sources, s.Knowledge.Sources) || ge.CapabilityChoice != se.CapabilityChoice ||
-		ge.Dimensions != se.Dimensions || !ge.ConsentedAt.Equal(se.ConsentedAt) || got.Knowledge.IdleSeconds != 90 {
+		ge.Dimensions != se.Dimensions || !ge.ConsentedAt.Equal(se.ConsentedAt) {
 		t.Fatalf("knowledge %+v", got.Knowledge)
 	}
 	// The defaults write no knowledge section.
@@ -55,7 +54,6 @@ func TestKnowledgeValidation(t *testing.T) {
 		"empty source":     "knowledge:\n  sources: ['']\n",
 		"unknown provider": "knowledge:\n  embedder: {provider: gone, model: m, dimensions: 4}\n",
 		"no model":         "providers:\n  - {id: openai, kind: openai, base_url: 'https://x/v1'}\nknowledge:\n  embedder: {provider: openai, dimensions: 4}\n",
-		"negative idle":    "knowledge:\n  idle_seconds: -1\n",
 		"consent date":     "providers:\n  - {id: openai, kind: openai, base_url: 'https://x/v1'}\nknowledge:\n  embedder: {provider: openai, model: m, dimensions: 4, consented_at: yesterday}\n",
 		"store kind":       "knowledge:\n  store: {kind: milvus, url: 'http://x'}\n",
 		"store address":    "knowledge:\n  store: {kind: qdrant, url: 'ftp://x'}\n",
@@ -70,8 +68,24 @@ func TestKnowledgeValidation(t *testing.T) {
 		return // "/a" is not an absolute path there
 	}
 	s, problems := yamlconfig.Parse([]byte("version: 1\nknowledge:\n  sources: [/a/../b]\n"))
-	if len(problems) != 0 || s.Knowledge.Sources[0] != "/b" || !s.Knowledge.Embedder.Local() {
+	if len(problems) != 0 || s.Knowledge.Sources[0] != "/b" || s.Knowledge.Embedder.Chosen() {
 		t.Errorf("%v %+v", problems, s.Knowledge)
+	}
+}
+
+// A file written before E38-17 may hold the idle delay of the removed
+// embedded embedder: it loads, and is written back without it.
+func TestKnowledgeIdleSecondsIsIgnored(t *testing.T) {
+	s, problems := yamlconfig.Parse([]byte("version: 1\nknowledge:\n  idle_seconds: 90\n"))
+	if len(problems) != 0 {
+		t.Fatalf("problems %v", problems)
+	}
+	data, err := yamlconfig.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "idle_seconds") || strings.Contains(string(data), "knowledge") {
+		t.Errorf("written back:\n%s", data)
 	}
 }
 

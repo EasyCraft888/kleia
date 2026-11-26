@@ -531,7 +531,7 @@ source.
 ```yaml
 knowledge:
   sources: [/Users/me/Notes, /Users/me/plan.md]  # absolute paths, files or folders
-  # No embedder: the local engine, on this computer (the default).
+  # No embedder (the default): semantic search is off until you choose one.
   embedder:
     provider: openai
     model: text-embedding-3-small
@@ -546,8 +546,10 @@ knowledge:
     collection: kleia  # the default
     trusted: false  # true: a server of your own, no consent asked
     consented_at: 2026-11-26T09:00:00Z  # written by Kleia: when you accepted to send your files to that server
-  idle_seconds: 60  # the local engine stops after this delay without request
 ```
+
+An `idle_seconds` left by an earlier version of Kleia is ignored, and
+removed the next time Kleia saves the file.
 
 To compute the embeddings with the Kleia toolkit, name it as the provider
 and leave the model out: Kleia sends the toolkit's model to

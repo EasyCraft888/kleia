@@ -82,8 +82,8 @@ const systemPrompt = "You are Kleia, an executive assistant running on the user'
 const webSearchTimeout = 30 * time.Second
 
 func main() {
-	// Kleia's executable doubles as the supervisor of the embedded
-	// llama-server: it never returns in that mode.
+	// Kleia's executable doubles as the supervisor of the programs it runs
+	// (whisper-cli): it never returns in that mode.
 	procsup.RunSupervisorIfAsked()
 	if err := run(); err != nil {
 		log.Fatal(err)

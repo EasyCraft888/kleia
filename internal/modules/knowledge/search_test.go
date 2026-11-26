@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -89,6 +90,20 @@ func TestSearchFallsBackToKeywords(t *testing.T) {
 	h = knowledge.NewSearch(knowledge.SearchDeps{Index: mismatch, Embedder: func() (ports.Embedder, error) { return other, nil }})
 	if out, err := run(t, h, `{"query":"budget"}`); err != nil || !strings.Contains(out.Text, "Keyword search only") {
 		t.Fatalf("mismatch: %q %v", out.Text, err)
+	}
+}
+
+// With no embedder chosen the search is not configured: the passages an
+// earlier model left in the index are not searched (E38-17).
+func TestSearchWithoutEmbedderIsNotConfigured(t *testing.T) {
+	idx, _ := indexed(t)
+	none := func() (ports.Embedder, error) {
+		return nil, fmt.Errorf("embedder: %w", errcode.New(errcode.EmbeddingNotConfigured))
+	}
+	h := knowledge.NewSearch(knowledge.SearchDeps{Index: idx, Embedder: none})
+	_, err := run(t, h, `{"query":"budget"}`)
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.EmbeddingNotConfigured {
+		t.Fatalf("no embedder: %v", err)
 	}
 }
 

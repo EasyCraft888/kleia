@@ -21,9 +21,6 @@ const (
 	// KnowledgeProgressEvent carries the indexer's progress
 	// (knowledge.Progress) at every change.
 	KnowledgeProgressEvent = "knowledge:progress"
-	// KnowledgeModelEvent carries the download of the local model
-	// (embedmodel.Progress: done and total bytes).
-	KnowledgeModelEvent = "knowledge:model"
 )
 
 // KnowledgeDeps are what the semantic search section needs.
@@ -35,8 +32,6 @@ type KnowledgeDeps struct {
 	Indexed func(ctx context.Context) ([]ports.KnowledgeSource, error)
 	// Progress is the indexer's current state.
 	Progress func() knowledge.Progress
-	// Model describes the local model.
-	Model func() KnowledgeModelView
 	// Pick opens the native picker of files and folders; nil when there is
 	// no window (tests).
 	Pick func() ([]string, error)
@@ -81,8 +76,8 @@ type KnowledgeSourceView struct {
 	Chunks int `json:"chunks"`
 }
 
-// KnowledgeEmbedderView is the chosen embedder; an empty provider is the
-// local one.
+// KnowledgeEmbedderView is the chosen embedder; an empty provider is none
+// (embedding.not_configured).
 type KnowledgeEmbedderView struct {
 	Provider   string `json:"provider"`
 	Model      string `json:"model"`
@@ -102,22 +97,12 @@ type KnowledgeProviderView struct {
 	Remote bool   `json:"remote"`
 }
 
-// KnowledgeModelView is the local model: its size, whether it is
-// downloaded, and whether this build embeds the local engine.
-type KnowledgeModelView struct {
-	ID      string `json:"id"`
-	Size    int64  `json:"size"`
-	Present bool   `json:"present"`
-	Runtime bool   `json:"runtime"`
-}
-
 // KnowledgeView is the section.
 type KnowledgeView struct {
 	Sources   []KnowledgeSourceView   `json:"sources"`
 	Embedder  KnowledgeEmbedderView   `json:"embedder"`
 	Providers []KnowledgeProviderView `json:"providers"`
 	Progress  knowledge.Progress      `json:"progress"`
-	Model     KnowledgeModelView      `json:"model"`
 	Store     KnowledgeStoreStateView `json:"store"`
 }
 
@@ -136,7 +121,6 @@ func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 			Dimensions: settings.Knowledge.Embedder.Dimensions,
 		},
 		Progress: s.deps.Progress(),
-		Model:    s.deps.Model(),
 	}
 	v.Store = storeState(settings.Knowledge.Store, v.Progress, storeErr)
 	for _, src := range settings.Knowledge.Sources {
@@ -208,7 +192,8 @@ func (s *KnowledgeService) RemoveSource(path string) error {
 	return s.save(settings)
 }
 
-// SetEmbedder chooses the embedder: no provider is the local one; a
+// SetEmbedder chooses the embedder: no provider is none (the semantic
+// search is then embedding.not_configured); a
 // provider needs an OpenAI-compatible provider of the settings, a model and
 // its dimensions. The Kleia toolkit (ports.KleiaToolkit, ADR 0065) needs
 // only the dimensions: an empty model is the toolkit's. The interface
@@ -253,9 +238,19 @@ func (s *KnowledgeService) SetEmbedder(e KnowledgeEmbedderView) error {
 	}
 	if previous.Provider != choice.Provider {
 		slog.Info("provider choice changed", "capability", string(ports.CapabilityEmbedding),
-			"from", choiceID(previous.CapabilityChoice), "to", choiceID(choice.CapabilityChoice))
+			"from", embedderID(previous.CapabilityChoice), "to", embedderID(choice.CapabilityChoice))
 	}
 	return nil
+}
+
+// embedderID names an embedder choice in the application log: its
+// provider, "none" when no embedder is chosen (E38-17: there is no local
+// embedder any more).
+func embedderID(c ports.CapabilityChoice) string {
+	if !c.Chosen() {
+		return "none"
+	}
+	return c.Provider
 }
 
 // TestEmbedder sends one probe text to the model of the form and returns
@@ -310,7 +305,7 @@ func embeddingProvider(settings ports.Settings, id string) (ports.ProviderConfig
 }
 
 // choiceID names a choice in the application log: its provider, "local"
-// for this computer's embedded runtime.
+// for the local SQLite index or this computer's transcription runtime.
 func choiceID(c ports.CapabilityChoice) string {
 	if !c.Chosen() {
 		return "local"

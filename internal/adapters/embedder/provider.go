@@ -103,3 +103,14 @@ func logFailure(provider string, err error) {
 	}
 	slog.Warn("provider call failed", "capability", string(ports.CapabilityEmbedding), "provider", provider, "code", string(code))
 }
+
+func withPrefix(texts []string, p string) []string {
+	if p == "" {
+		return texts
+	}
+	out := make([]string, len(texts))
+	for i, t := range texts {
+		out[i] = p + t
+	}
+	return out
+}
