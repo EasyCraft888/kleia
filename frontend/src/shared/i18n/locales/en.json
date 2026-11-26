@@ -211,7 +211,7 @@
       "embedder_dimensions_mismatch": "This model gives vectors of {{actual}} values, not {{expected}}.",
       "embedder_no_vector": "This model answered without a vector: it is not an embedding model.",
       "store_unreachable": "The knowledge server is not answering. Check its address and try again.",
-      "store_unauthorized": "The knowledge server refused the API key.",
+      "store_unauthorized": "The knowledge server refused the API key, or the key can only read.",
       "store_rejected": "The vector store refused the request: check its version (Qdrant 1.10 or later) and the collection.",
       "store_foreign_collection": "The collection “{{collection}}” already exists on the server and is not Kleia's. Choose another collection name."
     },
@@ -1004,6 +1004,28 @@
         "tested": "This model gives vectors of {{dimensions}} values.",
         "confirmTitle": "Index everything again?",
         "confirmDescription": "Vectors of two engines cannot be compared: every indexed file is embedded again with the new engine. Searches find less until it is done.",
+        "confirm": "Change and reindex",
+        "cancel": "Cancel"
+      },
+      "store": {
+        "title": "Vector store",
+        "local": "On this computer (default)",
+        "localHint": "The index stays in Kleia's folder on this computer.",
+        "qdrant": "Qdrant",
+        "qdrantHint": "A Qdrant server you host or rent, version 1.10 or later.",
+        "address": "Address",
+        "apiKey": "API key",
+        "apiKeyHint": "Kept in the system keychain, for this address only. Leave it empty to keep the saved key.",
+        "collection": "Collection",
+        "collectionHint": "Empty: “kleia”. Kleia never deletes a collection that is not its own.",
+        "trusted": "Trusted server",
+        "trustedHint": "A server of your own network: no consent is asked before sending it your files.",
+        "test": "Test the connection",
+        "tested": "Connected to the server.",
+        "save": "Change the store",
+        "confirmTitle": "Index everything again?",
+        "confirmDescription": "Every indexed file is indexed again into the new store; the previous store is left as it is. Searches find less until it is done.",
+        "leaves": "The content of your indexed files is sent to {{host}}.",
         "confirm": "Change and reindex",
         "cancel": "Cancel"
       }

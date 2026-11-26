@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"sort"
@@ -310,6 +311,28 @@ func atLeast(version string, minimum [2]int) bool {
 	return ma > minimum[0] || (ma == minimum[0] && mi >= minimum[1])
 }
 
+// Check tests the server for the connection test of the settings (E38-12),
+// reading only: its version, the key, and that the collection, if it
+// exists, is Kleia's. It never creates nor deletes anything. Absent or of
+// Kleia's shape is nil; a collection of another tool is
+// knowledge.store_foreign_collection, a refused key store_unauthorized, an
+// older server store_rejected, a server down store_unreachable. A failure
+// writes one warning to the log, its code only.
+func (x *Index) Check(ctx context.Context) error {
+	ctx = context.WithValue(ctx, quiet{}, true)
+	x.mu.Lock()
+	x.checked = false // the server may have changed since the last read
+	x.mu.Unlock()
+	err := x.checkVersion(ctx)
+	if err == nil {
+		err = x.checkOwned(ctx)
+	}
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("qdrant: connection test failed", "kind", providerID, "code", codeOf(err))
+	}
+	return err
+}
+
 // checkOwned fails unless the collection is absent, empty or of Kleia's
 // shape (the dense vector "dense" and the sparse vector "bm25" only): a
 // collection of the user's is never deleted.
@@ -357,7 +380,7 @@ func (x *Index) upsert(ctx context.Context, points []point) error {
 		x.remember(ports.EmbeddingModel{})
 		return fmt.Errorf("qdrant: the collection is gone: %w", ports.ErrKnowledgeModelMismatch)
 	}
-	return err
+	return x.heal(err)
 }
 
 // Upsert replaces the points of a source: its chunks first, then its source
@@ -409,7 +432,7 @@ func (x *Index) Forget(ctx context.Context, ref ports.KnowledgeRef) error {
 	if errors.Is(err, errNotFound) {
 		return nil
 	}
-	return err
+	return x.heal(err)
 }
 
 // Sources scrolls the source points, sorted by kind then reference.
@@ -533,7 +556,7 @@ func (x *Index) Search(ctx context.Context, q ports.KnowledgeQuery) ([]ports.Kno
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, x.heal(err)
 	}
 	hits := make([]ports.KnowledgeHit, 0, len(res.Points))
 	for _, p := range res.Points {

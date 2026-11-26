@@ -57,6 +57,10 @@ func TestKnowledgeValidation(t *testing.T) {
 		"no model":         "providers:\n  - {id: openai, kind: openai, base_url: 'https://x/v1'}\nknowledge:\n  embedder: {provider: openai, dimensions: 4}\n",
 		"negative idle":    "knowledge:\n  idle_seconds: -1\n",
 		"consent date":     "providers:\n  - {id: openai, kind: openai, base_url: 'https://x/v1'}\nknowledge:\n  embedder: {provider: openai, model: m, dimensions: 4, consented_at: yesterday}\n",
+		"store kind":       "knowledge:\n  store: {kind: milvus, url: 'http://x'}\n",
+		"store address":    "knowledge:\n  store: {kind: qdrant, url: 'ftp://x'}\n",
+		"store key":        "knowledge:\n  store: {kind: qdrant, url: 'http://x', api_key: 'QD secret 4711'}\n",
+		"store consent":    "knowledge:\n  store: {kind: qdrant, url: 'http://x', consented_at: yesterday}\n",
 	} {
 		if _, problems := yamlconfig.Parse([]byte("version: 1\n" + yaml)); len(problems) == 0 {
 			t.Errorf("%s: accepted", name)
@@ -87,5 +91,45 @@ func TestKnowledgeEmbedderWithoutConsent(t *testing.T) {
 	}
 	if strings.Contains(string(data), "consented_at") {
 		t.Errorf("a consent date was written:\n%s", data)
+	}
+}
+
+// The vector store (E38-12): its key stays a reference, the collection
+// defaults to "kleia", and a file without the section is the local index.
+func TestKnowledgeStoreRoundTrip(t *testing.T) {
+	s := yamlconfig.Defaults()
+	s.Knowledge.Store = ports.KnowledgeStore{
+		CapabilityChoice: ports.CapabilityChoice{Provider: ports.KnowledgeStoreQdrant},
+		URL:              "https://qdrant.example.com:6333", APIKey: "provider/qdrant", APIKeyFor: "https://qdrant.example.com:6333",
+		Collection: "notes", Trusted: true,
+		ConsentedAt: time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC),
+	}
+	data, err := yamlconfig.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, problems := yamlconfig.Parse(data)
+	if len(problems) != 0 {
+		t.Fatalf("problems %v\n%s", problems, data)
+	}
+	g := got.Knowledge.Store
+	if g.CapabilityChoice != s.Knowledge.Store.CapabilityChoice || g.URL != s.Knowledge.Store.URL || g.APIKey != "provider/qdrant" ||
+		g.APIKeyFor != "https://qdrant.example.com:6333" ||
+		g.Collection != "notes" || !g.Trusted || !g.ConsentedAt.Equal(s.Knowledge.Store.ConsentedAt) {
+		t.Fatalf("store %+v\n%s", g, data)
+	}
+	got, problems = yamlconfig.Parse([]byte("version: 1\nknowledge:\n  store: {kind: qdrant, url: 'http://localhost:6333'}\n"))
+	if len(problems) != 0 || got.Knowledge.Store.Collection != "kleia" {
+		t.Fatalf("%v %+v", problems, got.Knowledge.Store)
+	}
+	// The local index with a key kept for later writes only the reference.
+	local := yamlconfig.Defaults()
+	local.Knowledge.Store = ports.KnowledgeStore{APIKey: "provider/qdrant", URL: "ignored"}
+	data, _ = yamlconfig.Marshal(local)
+	if !strings.Contains(string(data), "api_key: provider/qdrant") || strings.Contains(string(data), "ignored") || strings.Contains(string(data), "kind") {
+		t.Fatalf("local store:\n%s", data)
+	}
+	if got, problems := yamlconfig.Parse(data); len(problems) != 0 || !got.Knowledge.Store.Local() || got.Knowledge.Store.APIKey != "provider/qdrant" {
+		t.Fatalf("%v %+v", problems, got.Knowledge.Store)
 	}
 }

@@ -61,11 +61,17 @@ func (x *Index) send(ctx context.Context, kind, method, url string, in any, deco
 	case ctx.Err() != nil:
 		// The caller stopped: not a failure of the store.
 		return fmt.Errorf("qdrant: %w", ctx.Err())
+	case ctx.Value(quiet{}) != nil:
+		// A connection test logs its own outcome, once.
 	default:
 		slog.Warn("qdrant: request failed", "endpoint", kind, "code", codeOf(err))
 	}
 	return err
 }
+
+// quiet marks the context of a connection test: its requests are not
+// logged one by one.
+type quiet struct{}
 
 func (x *Index) do(ctx context.Context, method, url string, in any) ([]byte, error) {
 	key, err := x.key(ctx)
@@ -128,14 +134,17 @@ func (x *Index) key(ctx context.Context) (string, error) {
 	if x.apiKey == "" {
 		return "", nil
 	}
+	// A key that cannot be read is a failure of the store, with the code
+	// of its cause: the settings show it with the store.
 	key, err := x.secrets.Get(ctx, x.apiKey)
 	switch {
 	case errors.Is(err, ports.ErrSecretNotFound):
-		return "", errcode.Wrap(errcode.SettingsProviderKeyMissing, fmt.Errorf("qdrant: key: %w", err), "id", providerID)
+		return "", errcode.Wrap(errcode.SettingsProviderKeyMissing,
+			fmt.Errorf("qdrant: key: %w: %w", ports.ErrKnowledgeStoreKey, err), "id", providerID)
 	case err != nil:
-		return "", errcode.Wrap(errcode.SettingsKeychainUnavailable, fmt.Errorf("qdrant: key: %w", err))
+		return "", errcode.Wrap(errcode.SettingsKeychainUnavailable, fmt.Errorf("qdrant: key: %w: %w", ports.ErrKnowledgeStoreKey, err))
 	case key == "":
-		return "", fmt.Errorf("qdrant: empty key: %w", errcode.New(errcode.SettingsProviderKeyMissing, "id", providerID))
+		return "", errcode.Wrap(errcode.SettingsProviderKeyMissing, fmt.Errorf("qdrant: empty key: %w", ports.ErrKnowledgeStoreKey), "id", providerID)
 	}
 	return key, nil
 }
@@ -152,6 +161,18 @@ func found(err error) error {
 // collection of another shape.
 func rejected(cause error) error {
 	return errcode.Wrap(errcode.KnowledgeStoreRejected, cause)
+}
+
+// heal drops the cached model when the server refused a request: the
+// collection may have been recreated for another model, by another machine
+// writing to it, so the next call reads the meta point again.
+func (x *Index) heal(err error) error {
+	if c, ok := errcode.As(err); ok && c.Code == errcode.KnowledgeStoreRejected {
+		x.mu.Lock()
+		x.model = nil
+		x.mu.Unlock()
+	}
+	return err
 }
 
 func unreachable(cause error) error {

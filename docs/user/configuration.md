@@ -481,10 +481,21 @@ knowledge:
     model: text-embedding-3-small
     dimensions: 1536
     consented_at: 2026-11-26T09:00:00Z  # written by Kleia: when you accepted to send your files to a remote provider
+  # No store: the index on this computer (the default).
+  store:
+    kind: qdrant
+    url: https://qdrant.example.com:6333  # http or https
+    api_key: provider/qdrant  # a reference to the keychain, written by Kleia; never the key itself
+    api_key_for: https://qdrant.example.com:6333  # written by Kleia: the address the key was typed for, the only one it is sent to
+    collection: kleia  # the default
+    trusted: false  # true: a server of your own, no consent asked
+    consented_at: 2026-11-26T09:00:00Z  # written by Kleia: when you accepted to send your files to that server
   idle_seconds: 60  # the local engine stops after this delay without request
 ```
 
 Only text and Markdown files are indexed (`.md`, `.markdown`, `.txt`,
 `.text`, up to 2 MB); hidden folders and Kleia's own folders are skipped. A
 provider receives the content of the indexed files. Changing the embedder
-indexes everything again.
+indexes everything again, and so does changing the store, into the new one;
+the previous store is left as it is. Use one Qdrant collection per
+computer.

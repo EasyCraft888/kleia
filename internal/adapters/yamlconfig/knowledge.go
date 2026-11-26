@@ -2,6 +2,7 @@ package yamlconfig
 
 import (
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -15,7 +16,76 @@ import (
 type knowledgeFile struct {
 	Sources     []string               `yaml:"sources,omitempty"`
 	Embedder    *knowledgeEmbedderFile `yaml:"embedder,omitempty"`
+	Store       *knowledgeStoreFile    `yaml:"store,omitempty"`
 	IdleSeconds int                    `yaml:"idle_seconds,omitempty"`
+}
+
+// knowledgeStoreFile is the vector store (E38-12); absent is the local
+// index. The key stays in the keychain: api_key is its reference.
+type knowledgeStoreFile struct {
+	Kind   string `yaml:"kind,omitempty"`
+	URL    string `yaml:"url,omitempty"`
+	APIKey string `yaml:"api_key,omitempty"`
+	// APIKeyFor is the address the key was typed for: it is sent there
+	// only.
+	APIKeyFor   string `yaml:"api_key_for,omitempty"`
+	Collection  string `yaml:"collection,omitempty"`
+	Trusted     bool   `yaml:"trusted,omitempty"`
+	ConsentedAt string `yaml:"consented_at,omitempty"`
+}
+
+// defaultCollection is the Qdrant collection when the file names none.
+const defaultCollection = "kleia"
+
+// store validates the vector store section.
+func (f *knowledgeStoreFile) store(add func(string, ...any)) ports.KnowledgeStore {
+	if f == nil {
+		return ports.KnowledgeStore{}
+	}
+	out := ports.KnowledgeStore{APIKey: ports.SecretRef(f.APIKey), APIKeyFor: f.APIKeyFor}
+	if f.APIKey != "" && !out.APIKey.Valid() {
+		add("knowledge.store.api_key must be a reference to the keyring (e.g. provider/qdrant), never the key itself")
+	}
+	switch f.Kind {
+	case "":
+		return out
+	case ports.KnowledgeStoreQdrant:
+	default:
+		add("knowledge.store.kind: unknown store %q", f.Kind)
+		return out
+	}
+	if u, err := url.Parse(f.URL); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
+		add("knowledge.store.url: an http or https address is required")
+	}
+	out.Provider, out.URL, out.Collection, out.Trusted = f.Kind, f.URL, f.Collection, f.Trusted
+	if out.Collection == "" {
+		out.Collection = defaultCollection
+	}
+	if f.ConsentedAt != "" {
+		at, err := time.Parse(time.RFC3339, f.ConsentedAt)
+		if err != nil {
+			add("knowledge.store.consented_at: an RFC 3339 date is required")
+		}
+		out.ConsentedAt = at
+	}
+	return out
+}
+
+func storeToFile(s ports.KnowledgeStore) *knowledgeStoreFile {
+	if s.Local() && s.APIKey == "" {
+		return nil
+	}
+	f := &knowledgeStoreFile{APIKey: string(s.APIKey)}
+	if s.APIKey != "" {
+		f.APIKeyFor = s.APIKeyFor
+	}
+	if s.Chosen() {
+		f.Kind, f.URL, f.Collection, f.Trusted = s.Provider, s.URL, s.Collection, s.Trusted
+		if !s.ConsentedAt.IsZero() {
+			f.ConsentedAt = s.ConsentedAt.UTC().Format(time.RFC3339)
+		}
+	}
+	return f
 }
 
 type knowledgeEmbedderFile struct {
@@ -59,6 +129,7 @@ func (k *knowledgeFile) knowledge(providers map[string]bool, problems []string) 
 			out.Embedder.ConsentedAt = at
 		}
 	}
+	out.Store = k.Store.store(add)
 	if k.IdleSeconds < 0 {
 		add("knowledge.idle_seconds: must be positive")
 	}
@@ -67,10 +138,11 @@ func (k *knowledgeFile) knowledge(providers map[string]bool, problems []string) 
 }
 
 func knowledgeToFile(k ports.KnowledgeSettings) *knowledgeFile {
-	if len(k.Sources) == 0 && k.Embedder.Local() && k.IdleSeconds == 0 {
+	store := storeToFile(k.Store)
+	if len(k.Sources) == 0 && k.Embedder.Local() && store == nil && k.IdleSeconds == 0 {
 		return nil
 	}
-	f := &knowledgeFile{Sources: k.Sources, IdleSeconds: k.IdleSeconds}
+	f := &knowledgeFile{Sources: k.Sources, Store: store, IdleSeconds: k.IdleSeconds}
 	if !k.Embedder.Local() {
 		f.Embedder = &knowledgeEmbedderFile{Provider: k.Embedder.Provider, Model: k.Embedder.Model, Dimensions: k.Embedder.Dimensions}
 		if !k.Embedder.ConsentedAt.IsZero() {

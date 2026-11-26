@@ -17,4 +17,6 @@ const (
 	// document analysis walks the modules of the routing table for it
 	// (E38-4).
 	CapabilityDocumentAnalysis Capability = "document_analysis"
+	// CapabilityVectorStore is where the semantic index lives (E38-12).
+	CapabilityVectorStore Capability = "vector_store"
 )

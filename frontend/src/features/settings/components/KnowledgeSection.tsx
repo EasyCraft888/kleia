@@ -25,6 +25,7 @@ import {
   type ModelDownload,
 } from '../api/knowledge'
 import { useKnowledge } from '../model/useKnowledge'
+import { VectorStore } from './VectorStore'
 
 const megabytes = (bytes: number) => Math.round(bytes / 1_000_000)
 
@@ -328,7 +329,7 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
   )
 }
 
-/** Semantic search: the indexed sources, the progress and the embedder. */
+/** Semantic search: the indexed sources, the progress, the embedder and the vector store. */
 export function KnowledgeSection() {
   const { t } = useTranslation()
   const { view, download, failure, run } = useKnowledge()
@@ -345,6 +346,11 @@ export function KnowledgeSection() {
           <Sources view={view} run={run} />
           <Status view={view} download={download} />
           <Embedder key={`${view.embedder.provider}/${view.embedder.model}`} view={view} run={run} />
+          <VectorStore
+            key={`${view.store.kind}/${view.store.url}/${view.store.collection}/${String(view.store.trusted)}`}
+            view={view}
+            run={run}
+          />
         </>
       )}
     </div>

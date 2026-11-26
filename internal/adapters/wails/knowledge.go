@@ -42,8 +42,14 @@ type KnowledgeDeps struct {
 	// Probe sends one text to a provider's model and returns the size of
 	// its vectors (embedder.Probe): the "Test" of the section.
 	Probe func(ctx context.Context, provider ports.ProviderConfig, model string) (int, error)
-	// Now dates the consent to a remote embedder; nil is time.Now.
+	// Now dates the consent to a remote embedder or store; nil is
+	// time.Now.
 	Now func() time.Time
+	// Secrets is the keychain the vector store's key is written to.
+	Secrets SecretStore
+	// CheckStore tests a vector store, reading only (the Check of a Qdrant
+	// index opened on it): the "Test the connection" of the section.
+	CheckStore func(ctx context.Context, store ports.KnowledgeStore) error
 }
 
 // KnowledgeService is the "Semantic search" section of the settings: the
@@ -111,14 +117,15 @@ type KnowledgeView struct {
 	Providers []KnowledgeProviderView `json:"providers"`
 	Progress  knowledge.Progress      `json:"progress"`
 	Model     KnowledgeModelView      `json:"model"`
+	Store     KnowledgeStoreStateView `json:"store"`
 }
 
 // Get returns the section.
 func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 	settings := s.deps.Store.Current()
-	indexed, err := s.deps.Indexed(ctx)
+	indexed, storeErr, err := s.indexed(ctx, settings.Knowledge.Store)
 	if err != nil {
-		return KnowledgeView{}, fail(err)
+		return KnowledgeView{}, err
 	}
 	v := KnowledgeView{
 		Sources:   []KnowledgeSourceView{},
@@ -130,6 +137,7 @@ func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 		Progress: s.deps.Progress(),
 		Model:    s.deps.Model(),
 	}
+	v.Store = storeState(settings.Knowledge.Store, v.Progress, storeErr)
 	for _, src := range settings.Knowledge.Sources {
 		view := KnowledgeSourceView{Path: src, Kind: "missing"}
 		if info, err := os.Stat(src); err == nil {

@@ -515,10 +515,21 @@ knowledge:
     model: text-embedding-3-small
     dimensions: 1536
     consented_at: 2026-11-26T09:00:00Z  # écrit par Kleia : quand vous avez accepté d'envoyer vos fichiers à un fournisseur distant
+  # Sans store : l'index sur cet ordinateur (par défaut).
+  store:
+    kind: qdrant
+    url: https://qdrant.example.com:6333  # http ou https
+    api_key: provider/qdrant  # une référence au trousseau, écrite par Kleia ; jamais la clé elle-même
+    api_key_for: https://qdrant.example.com:6333  # écrit par Kleia : l'adresse pour laquelle la clé a été saisie, la seule à qui elle est envoyée
+    collection: kleia  # par défaut
+    trusted: false  # true : un serveur à vous, aucun accord demandé
+    consented_at: 2026-11-26T09:00:00Z  # écrit par Kleia : quand vous avez accepté d'envoyer vos fichiers à ce serveur
   idle_seconds: 60  # le moteur local s'arrête après ce délai sans requête
 ```
 
 Seuls les fichiers texte et Markdown sont indexés (`.md`, `.markdown`, `.txt`,
 `.text`, jusqu'à 2 Mo) ; les dossiers cachés et les propres dossiers de Kleia
 sont ignorés. Un fournisseur reçoit le contenu des fichiers indexés. Changer
-d'embedder réindexe tout.
+d'embedder réindexe tout, de même que changer de stockage, dans le nouveau ;
+l'ancien est laissé tel quel. Utilisez une collection Qdrant par
+ordinateur.

@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"encoding/json"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -243,6 +244,9 @@ type KnowledgeSettings struct {
 	Sources []string
 	// Embedder is the chosen embedder; the zero value is the local one.
 	Embedder KnowledgeEmbedder
+	// Store is where the index lives; the zero value is the local SQLite
+	// index (E38-12).
+	Store KnowledgeStore
 	// IdleSeconds is the idle delay of the local engine; zero is the
 	// default (one minute).
 	IdleSeconds int
@@ -265,6 +269,49 @@ type KnowledgeEmbedder struct {
 // (ADR 0057): until E38-17 removes the embedded runtime, an empty choice
 // still means the local embedder, not "embedding.not_configured".
 func (e KnowledgeEmbedder) Local() bool { return !e.Chosen() }
+
+// KnowledgeStoreQdrant is the endpoint kind of a Qdrant vector store.
+const KnowledgeStoreQdrant = "qdrant"
+
+// KnowledgeStore is the vector store of the semantic search, the choice of
+// the vector_store capability (ADR 0057, 0058): with no provider, the local
+// SQLite index (the exception of ADR 0057); with the provider
+// KnowledgeStoreQdrant, a Qdrant server. Model is unused.
+type KnowledgeStore struct {
+	CapabilityChoice
+	// URL is the server's address, http or https.
+	URL string
+	// APIKey is the keychain reference of the server's key; empty for a
+	// server without one. It is kept when the user switches back to the
+	// local index.
+	APIKey SecretRef
+	// APIKeyFor is the address the key was typed for; the key is sent to
+	// that host only. Empty: typed before any address, bound by the next
+	// one chosen.
+	APIKeyFor string
+	// Collection is the collection's name; empty is the default, "kleia".
+	Collection string
+	// Trusted: the user marked the server as theirs; no consent is asked.
+	Trusted bool
+	// ConsentedAt is when the user consented to send the indexed content to
+	// a server on another computer; zero when it needs none. It is kept
+	// while the same kind, address and collection stay chosen.
+	ConsentedAt time.Time
+}
+
+// Local tells whether the local SQLite index is chosen.
+func (s KnowledgeStore) Local() bool { return !s.Chosen() }
+
+// KeyFits tells whether the saved key may be sent to rawURL: the key was
+// typed for the same host (and port), or before any address.
+func (s KnowledgeStore) KeyFits(rawURL string) bool {
+	if s.APIKeyFor == "" {
+		return true
+	}
+	a, errA := url.Parse(s.APIKeyFor)
+	b, errB := url.Parse(rawURL)
+	return errA == nil && errB == nil && a.Host != "" && strings.EqualFold(a.Host, b.Host)
+}
 
 // IncognitoSettings are the three independent switches of the incognito
 // mode (ADR 0036). Each one means "incognito disables this": with the mode

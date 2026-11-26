@@ -258,8 +258,11 @@ func TestKeyFailures(t *testing.T) {
 	if c, _ := errcode.As(err); c.Params["id"] != "qdrant" {
 		t.Fatalf("params %v", c.Params)
 	}
-	wantCode(t, newIndex(t, s.srv.URL, secrets{keyRef: ""}).Forget(context.Background(), ref), errcode.SettingsProviderKeyMissing, nil)
-	wantCode(t, newIndex(t, s.srv.URL, failingSecrets{}).Forget(context.Background(), ref), errcode.SettingsKeychainUnavailable, nil)
+	if !errors.Is(err, ports.ErrKnowledgeStoreKey) {
+		t.Fatalf("a missing key is no failure of the store: %v", err)
+	}
+	wantCode(t, newIndex(t, s.srv.URL, secrets{keyRef: ""}).Forget(context.Background(), ref), errcode.SettingsProviderKeyMissing, ports.ErrKnowledgeStoreKey)
+	wantCode(t, newIndex(t, s.srv.URL, failingSecrets{}).Forget(context.Background(), ref), errcode.SettingsKeychainUnavailable, ports.ErrKnowledgeStoreKey)
 	if len(s.bodies) != 0 {
 		t.Fatalf("requests sent without a key: %v", s.bodies)
 	}
@@ -472,5 +475,90 @@ func TestSetModelNeverDeletesAForeignCollection(t *testing.T) {
 				t.Fatalf("error %v, deleted %v", err, deleted)
 			}
 		})
+	}
+}
+
+func TestCheckOnlyReadsAndMapsEachFailure(t *testing.T) {
+	kleia := `{"points_count":3,"config":{"params":{"vectors":{"dense":{"size":4,"distance":"Cosine"}},"sparse_vectors":{"bm25":{"modifier":"idf"}}}}}`
+	foreign := `{"points_count":1,"config":{"params":{"vectors":{"image":{"size":4,"distance":"Dot"}}}}}`
+	cases := []struct {
+		name, version, collection string
+		status                    int
+		code                      errcode.Code
+	}{
+		{"absent collection", "1.12.0", "", 0, ""},
+		{"Kleia's collection", "1.12.0", kleia, 0, ""},
+		{"foreign collection", "1.12.0", foreign, 0, errcode.KnowledgeStoreForeignCollection},
+		{"old server", "1.9.0", "", 0, errcode.KnowledgeStoreRejected},
+		{"refused key", "1.12.0", "", http.StatusUnauthorized, errcode.KnowledgeStoreUnauthorized},
+		{"server error", "1.12.0", "", http.StatusBadGateway, errcode.KnowledgeStoreUnreachable},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			log := captureLog(t)
+			s := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.Method != http.MethodGet:
+					t.Errorf("the check wrote: %s %s", r.Method, r.URL)
+					status(http.StatusOK, `{"result":true}`)(w, r)
+				case r.URL.Path == "/":
+					status(http.StatusOK, `{"version":"`+c.version+`"}`)(w, r)
+				case c.status != 0:
+					status(c.status, `{}`)(w, r)
+				case c.collection != "":
+					status(http.StatusOK, `{"result":`+c.collection+`}`)(w, r)
+				default:
+					status(http.StatusNotFound, `{}`)(w, r)
+				}
+			})
+			err := newIndex(t, s.srv.URL, secrets{keyRef: "secret-key"}).Check(context.Background())
+			out := log.String()
+			if c.code == "" {
+				if err != nil || out != "" {
+					t.Fatalf("error %v, log %q", err, out)
+				}
+				return
+			}
+			wantCode(t, err, c.code, nil)
+			if strings.Count(out, "level=WARN") != 1 || !strings.Contains(out, string(c.code)) || !strings.Contains(out, "kind=qdrant") ||
+				strings.Contains(out, "secret-key") {
+				t.Fatalf("log %q, want one warning with the kind and the code, never the key", out)
+			}
+		})
+	}
+	s := newServer(t, status(http.StatusOK, `{}`))
+	s.srv.Close()
+	wantCode(t, newIndex(t, s.srv.URL, secrets{keyRef: "k"}).Check(context.Background()), errcode.KnowledgeStoreUnreachable, ports.ErrKnowledgeStoreUnreachable)
+}
+
+func TestRejectedRequestDropsTheCachedModel(t *testing.T) {
+	s := newServer(t, status(http.StatusBadRequest, `{}`))
+	x := newIndex(t, s.srv.URL, secrets{keyRef: "k"})
+	ctx := context.Background()
+	m := ports.EmbeddingModel{ID: "m", Dimensions: 1}
+	x.remember(m)
+	if _, err := x.Search(ctx, ports.KnowledgeQuery{Vector: []float32{1}}); !isCode(err, errcode.KnowledgeStoreRejected) {
+		t.Fatalf("search: %v", err)
+	}
+	if _, ok := x.cachedModel(); ok {
+		t.Fatal("a rejected search keeps the cached model")
+	}
+	x.remember(m)
+	src := ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: "file", Ref: "/a"}}
+	if err := x.Upsert(ctx, src, []ports.KnowledgeChunk{{Text: "a", Vector: []float32{1}}}); !isCode(err, errcode.KnowledgeStoreRejected) {
+		t.Fatalf("upsert: %v", err)
+	}
+	if _, ok := x.cachedModel(); ok {
+		t.Fatal("a rejected upsert keeps the cached model")
+	}
+	x.remember(m)
+	u := newServer(t, status(http.StatusServiceUnavailable, `{}`))
+	y := newIndex(t, u.srv.URL, secrets{keyRef: "k"})
+	y.remember(m)
+	if _, err := y.Search(ctx, ports.KnowledgeQuery{Vector: []float32{1}}); !isCode(err, errcode.KnowledgeStoreUnreachable) {
+		t.Fatalf("search: %v", err)
+	}
+	if got, ok := y.cachedModel(); !ok || got != m {
+		t.Fatal("an unreachable server drops the cached model")
 	}
 }

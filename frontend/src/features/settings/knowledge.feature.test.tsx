@@ -11,6 +11,26 @@ interface Source {
   chunks: number
 }
 
+// The store of the section, as KnowledgeService.Get reports it (E38-12):
+// kind "" is the local index.
+interface StoreState {
+  kind: string
+  url: string
+  collection: string
+  trusted: boolean
+  consentedAt: string
+  error: string
+}
+
+const LOCAL_STORE: StoreState = vi.hoisted(() => ({
+  kind: '',
+  url: '',
+  collection: '',
+  trusted: false,
+  consentedAt: '0001-01-01T00:00:00Z',
+  error: '',
+}))
+
 const backend = vi.hoisted(() => {
   const state = {
     sources: [] as Source[],
@@ -18,6 +38,8 @@ const backend = vi.hoisted(() => {
     embedder: { provider: '', model: '', dimensions: 0 },
     picked: [] as string[],
     test: { dimensions: 0 } as { dimensions: number } | { code: string; params: Record<string, string> },
+    store: { ...LOCAL_STORE },
+    storeTest: { code: 'knowledge.store_unreachable' } as { ok: true } | { code: string },
     calls: [] as [string, unknown[]][],
     listeners: new Map<string, (event: { data: unknown }) => void>(),
   }
@@ -35,6 +57,7 @@ const backend = vi.hoisted(() => {
           sources: state.sources,
           providers: state.providers,
           embedder: state.embedder,
+          store: state.store,
           progress: { state: 'idle', files: 13, done: 13 },
           model: { id: 'granite', size: 347_018_080, present: false, runtime: true },
         }),
@@ -42,6 +65,13 @@ const backend = vi.hoisted(() => {
       AddSources: record('add'),
       RemoveSource: record('remove'),
       SetEmbedder: record('setEmbedder'),
+      SetStore: record('setStore'),
+      SetStoreKey: record('setStoreKey'),
+      TestStore: (...args: unknown[]) => {
+        state.calls.push(['testStore', args])
+        const answer = state.storeTest
+        return 'code' in answer ? Promise.reject(new Error(answer.code, { cause: answer })) : Promise.resolve()
+      },
       TestEmbedder: (...args: unknown[]) => {
         state.calls.push(['testEmbedder', args])
         const answer = state.test
@@ -114,8 +144,10 @@ function sourceRow(path: string): HTMLElement {
   return row
 }
 
-describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
+describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachScenario }) => {
   BeforeEachScenario(() => {
+    backend.state.store = { ...LOCAL_STORE }
+    backend.state.storeTest = { code: 'knowledge.store_unreachable' }
     backend.state.calls = []
     backend.state.picked = []
     backend.state.embedder = { provider: '', model: '', dimensions: 0 }
@@ -380,4 +412,150 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
       })
     },
   )
+
+  // E38-12: the vector store.
+  const LEAVES = 'The content of your indexed files is sent to'
+  const storeGroup = () => screen.getByRole('group', { name: 'Vector store' })
+  const chooseQdrant = async () => {
+    await userEvent.click(within(storeGroup()).getByRole('radio', { name: 'Qdrant' }))
+  }
+  const enterStore = async (address: string, key: string, collection: string) => {
+    const group = storeGroup()
+    const addressBox = within(group).getByRole('textbox', { name: 'Address' })
+    await userEvent.clear(addressBox)
+    await userEvent.type(addressBox, address)
+    const keyBox = within(group).getByLabelText('API key')
+    await userEvent.clear(keyBox)
+    await userEvent.type(keyBox, key)
+    const collectionBox = within(group).getByRole('textbox', { name: 'Collection' })
+    await userEvent.clear(collectionBox)
+    await userEvent.type(collectionBox, collection)
+  }
+  const clickInStore = async (name: string) => {
+    await userEvent.click(within(storeGroup()).getByRole('button', { name }))
+  }
+  const reindexDialog = () => screen.getByRole('dialog', { name: 'Index everything again?' })
+
+  Scenario(
+    'choosing a Qdrant on another host asks the consent and announces a full reindex',
+    ({ When, And, Then }) => {
+      When('I open the section "Semantic search"', openSection)
+      And('I choose the vector store "Qdrant"', chooseQdrant)
+      And(
+        'I enter the address "https://qdrant.example.com:6333", the API key "qd-secret-4711" and the collection "notes"',
+        async () => {
+          await enterStore('https://qdrant.example.com:6333', 'qd-secret-4711', 'notes')
+        },
+      )
+      And('I click "Change the store"', async () => {
+        await clickInStore('Change the store')
+      })
+      Then(
+        'the dialog "Index everything again?" says "The content of your indexed files is sent to qdrant.example.com."',
+        () => {
+          expect(within(reindexDialog()).getByText(`${LEAVES} qdrant.example.com.`)).toBeVisible()
+        },
+      )
+      And('the store is not saved yet', () => {
+        expect(calls('setStore')).toEqual([])
+        expect(calls('setStoreKey')).toEqual([])
+      })
+      When('I click "Change and reindex"', async () => {
+        await userEvent.click(within(reindexDialog()).getByRole('button', { name: 'Change and reindex' }))
+      })
+      Then(
+        'the store "https://qdrant.example.com:6333" / "notes", not trusted, is saved with the key "qd-secret-4711"',
+        async () => {
+          await waitFor(() => {
+            expect(calls('setStore')).toEqual([
+              [{ kind: 'qdrant', url: 'https://qdrant.example.com:6333', collection: 'notes', trusted: false }],
+            ])
+          })
+          expect(calls('setStoreKey')).toEqual([['qd-secret-4711']])
+        },
+      )
+    },
+  )
+
+  ScenarioOutline(
+    'a Qdrant on this computer or marked trusted announces the reindex without asking the consent',
+    ({ When, And, Then }, variables) => {
+      When('I open the section "Semantic search"', openSection)
+      And('I choose the vector store "Qdrant"', chooseQdrant)
+      And('I enter the address "<address>", <trust>', async () => {
+        const group = storeGroup()
+        const addressBox = within(group).getByRole('textbox', { name: 'Address' })
+        await userEvent.clear(addressBox)
+        await userEvent.type(addressBox, String(variables['address']))
+        if (variables['trust'] === 'marked trusted') {
+          await userEvent.click(within(group).getByRole('checkbox', { name: 'Trusted server' }))
+        }
+      })
+      And('I click "Change the store"', async () => {
+        await clickInStore('Change the store')
+      })
+      Then('the dialog "Index everything again?" does not say that content leaves the computer', () => {
+        expect(reindexDialog()).toBeVisible()
+        expect(within(reindexDialog()).queryByText(new RegExp(LEAVES))).toBeNull()
+      })
+    },
+  )
+
+  Scenario('testing the connection reports it works and saves nothing', ({ Given, When, And, Then }) => {
+    Given('the store answers the connection test', () => {
+      backend.state.storeTest = { ok: true }
+    })
+    When('I open the section "Semantic search"', openSection)
+    And('I choose the vector store "Qdrant"', chooseQdrant)
+    And(
+      'I enter the address "https://qdrant.example.com:6333", the API key "qd-secret-4711" and the collection "notes"',
+      async () => {
+        await enterStore('https://qdrant.example.com:6333', 'qd-secret-4711', 'notes')
+      },
+    )
+    And('I click "Test the connection"', async () => {
+      await clickInStore('Test the connection')
+    })
+    Then('the vector store shows "Connected to the server."', async () => {
+      expect(await within(storeGroup()).findByText('Connected to the server.')).toBeVisible()
+    })
+    And('the connection to "https://qdrant.example.com:6333" / "notes" was tested', () => {
+      expect(calls('testStore')).toEqual([
+        [expect.objectContaining({ kind: 'qdrant', url: 'https://qdrant.example.com:6333', collection: 'notes' })],
+      ])
+    })
+    And('the store is not saved yet', () => {
+      expect(calls('setStore')).toEqual([])
+    })
+  })
+
+  Scenario('an unreachable store is shown with the store, translated', ({ Given, When, Then, And }) => {
+    Given(
+      'the vector store is Qdrant at "https://qdrant.example.com:6333" and its last error is "knowledge.store_unreachable"',
+      () => {
+        backend.state.store = {
+          kind: 'qdrant',
+          url: 'https://qdrant.example.com:6333',
+          collection: 'kleia',
+          trusted: false,
+          consentedAt: '2026-11-26T09:00:00Z',
+          error: 'knowledge.store_unreachable',
+        }
+      },
+    )
+    When('I open the section "Semantic search"', openSection)
+    Then('the vector store offers "On this computer (default)" and "Qdrant", "Qdrant" chosen', () => {
+      const group = storeGroup()
+      expect(within(group).getByRole('radio', { name: 'On this computer (default)' })).not.toBeChecked()
+      expect(within(group).getByRole('radio', { name: 'Qdrant' })).toBeChecked()
+    })
+    And(
+      'the vector store shows "The knowledge server is not answering. Check its address and try again."',
+      () => {
+        expect(
+          within(storeGroup()).getByText('The knowledge server is not answering. Check its address and try again.'),
+        ).toBeVisible()
+      },
+    )
+  })
 })

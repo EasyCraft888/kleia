@@ -29,12 +29,14 @@ type knowledgeSettingsWorld struct {
 	err     error
 	e38     *embedderChoiceWorld
 	view    wails.KnowledgeView // what the section showed when opened (E38-3)
+	e38s    *storeChoiceWorld
 }
 
 var ksv *knowledgeSettingsWorld
 
 func initKnowledgeSettings(sc *godog.ScenarioContext) {
 	initEmbedderChoice(sc)
+	initStoreChoice(sc)
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		ksv = nil
 		return ctx, nil
@@ -88,6 +90,7 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 			Model:    func() wails.KnowledgeModelView { return wails.KnowledgeModelView{} },
 		}
 		w.e38 = newEmbedderChoiceWorld(&deps)
+		w.e38s = newStoreChoiceWorld(&deps)
 		w.service = wails.NewKnowledgeService(deps)
 		return nil
 	})
@@ -124,6 +127,8 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 			w.err = w.service.SetEmbedder(wails.KnowledgeEmbedderView{Provider: "openai", Model: "text-embedding-3-small"})
 		case "an unknown provider":
 			w.err = w.service.SetEmbedder(wails.KnowledgeEmbedderView{Provider: "gone", Model: "m", Dimensions: 4})
+		case "a Qdrant store at an ftp address":
+			_, w.err = knowledgeCall(w.service, "SetStore", storeView("ftp://qdrant.example.com", "kleia", false))
 		default:
 			return fmt.Errorf("unknown choice %q", choice)
 		}

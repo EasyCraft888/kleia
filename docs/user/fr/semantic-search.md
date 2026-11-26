@@ -66,6 +66,46 @@ Changer de moteur réindexe tout, car les résultats de deux moteurs ne se
 comparent pas. Kleia vous demande d'abord de confirmer ; les recherches
 trouvent moins de choses tant que ce n'est pas terminé.
 
+## Le stockage des vecteurs
+
+Le stockage des vecteurs est l'endroit où vit l'index. Par défaut, il est
+**Sur cet ordinateur**, dans le dossier de Kleia. Vous pouvez choisir
+**Qdrant** à la place : un serveur Qdrant (version 1.10 ou plus récente) que
+vous hébergez ou louez. Indiquez son **Adresse** (`http://` ou `https://`),
+sa **Clé d'API** s'il en a une, et une **Collection** (vide : `kleia`).
+Utilisez une collection par ordinateur : chaque passe retire de la
+collection les fichiers qui ne sont pas des sources de cet ordinateur, et
+deux ordinateurs qui écrivent dans la même collection défont le travail
+l'un de l'autre. La clé est conservée dans le trousseau du système, jamais
+dans le fichier de configuration, et n'est envoyée qu'à l'adresse pour
+laquelle elle a été saisie : après avoir changé l'adresse du serveur,
+saisissez de nouveau la clé. Laissez le champ vide pour garder la clé
+enregistrée.
+
+Cliquez sur **Tester la connexion** pour vérifier le serveur avant de le
+choisir : Kleia lit sa version, vérifie la clé, et vérifie que la
+collection, si elle existe déjà, est celle de Kleia (« Connecté au
+serveur. »). Le test ne crée ni ne supprime jamais rien ; Kleia ne supprime
+jamais une collection qui n'est pas la sienne, choisissez donc un autre nom
+si la section indique que la collection appartient à un autre outil. Tester
+n'enregistre rien.
+
+Un serveur sur un autre ordinateur reçoit le contenu de chaque fichier
+indexé : la confirmation le dit (« Le contenu de vos fichiers indexés est
+envoyé à qdrant.example.com. »), et confirmer vaut accord, gardé avec sa
+date tant que vous gardez le même serveur et la même collection. Un serveur
+sur cet ordinateur (`localhost`, `127.0.0.1`, `::1`) ne demande aucun
+accord, pas plus qu'un serveur que vous marquez **Serveur de confiance**,
+un serveur de votre propre réseau par exemple. Seuls les fichiers que vous
+avez choisis sont indexés aujourd'hui : rien de ce qui est écrit en mode
+incognito n'atteint le stockage.
+
+Changer de stockage réindexe tout dans le nouveau, qui démarre vide ;
+l'ancien est laissé tel quel, et y revenir n'indexe que ce qui a changé
+depuis. Si le serveur ne répond plus ou refuse la clé, la raison s'affiche
+avec le stockage et la recherche échoue : Kleia ne cherche jamais dans
+l'index de cet ordinateur à la place.
+
 ## Comment l'assistante l'utilise
 
 L'assistante appelle l'outil `knowledge.search` quand vos fichiers peuvent

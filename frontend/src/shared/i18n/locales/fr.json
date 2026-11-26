@@ -211,7 +211,7 @@
       "embedder_dimensions_mismatch": "Ce modèle donne des vecteurs de {{actual}} valeurs, pas {{expected}}.",
       "embedder_no_vector": "Ce modèle a répondu sans vecteur : ce n'est pas un modèle d'embeddings.",
       "store_unreachable": "Le serveur de connaissances ne répond pas. Vérifiez son adresse et réessayez.",
-      "store_unauthorized": "Le serveur de connaissances a refusé la clé d'API.",
+      "store_unauthorized": "Le serveur de connaissances a refusé la clé d'API, ou la clé ne permet que la lecture.",
       "store_rejected": "Le serveur de vecteurs a refusé la requête : vérifiez sa version (Qdrant 1.10 ou plus récent) et la collection.",
       "store_foreign_collection": "La collection « {{collection}} » existe déjà sur le serveur et n'appartient pas à Kleia. Choisissez un autre nom de collection."
     },
@@ -1004,6 +1004,28 @@
         "tested": "Ce modèle donne des vecteurs de {{dimensions}} valeurs.",
         "confirmTitle": "Tout indexer à nouveau ?",
         "confirmDescription": "Les vecteurs de deux moteurs ne se comparent pas : chaque fichier indexé est de nouveau traité par le nouveau moteur. Les recherches trouvent moins de choses en attendant.",
+        "confirm": "Changer et réindexer",
+        "cancel": "Annuler"
+      },
+      "store": {
+        "title": "Stockage des vecteurs",
+        "local": "Sur cet ordinateur (par défaut)",
+        "localHint": "L'index reste dans le dossier de Kleia sur cet ordinateur.",
+        "qdrant": "Qdrant",
+        "qdrantHint": "Un serveur Qdrant que vous hébergez ou louez, en version 1.10 ou plus récente.",
+        "address": "Adresse",
+        "apiKey": "Clé d'API",
+        "apiKeyHint": "Conservée dans le trousseau du système, pour cette adresse seulement. Laissez vide pour garder la clé enregistrée.",
+        "collection": "Collection",
+        "collectionHint": "Vide : « kleia ». Kleia ne supprime jamais une collection qui n'est pas la sienne.",
+        "trusted": "Serveur de confiance",
+        "trustedHint": "Un serveur de votre propre réseau : aucun consentement n'est demandé avant de lui envoyer vos fichiers.",
+        "test": "Tester la connexion",
+        "tested": "Connecté au serveur.",
+        "save": "Changer de stockage",
+        "confirmTitle": "Tout indexer à nouveau ?",
+        "confirmDescription": "Chaque fichier indexé est de nouveau indexé dans le nouveau stockage ; l'ancien est laissé tel quel. Les recherches trouvent moins de choses en attendant.",
+        "leaves": "Le contenu de vos fichiers indexés est envoyé à {{host}}.",
         "confirm": "Changer et réindexer",
         "cancel": "Annuler"
       }

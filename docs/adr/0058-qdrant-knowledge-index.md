@@ -110,3 +110,13 @@ against a real server (`KLEIA_QDRANT_URL`) to keep the fake honest.
 - The fake Qdrant server is test code we maintain; its fidelity rests on the
   `@network` run.
 - A future store (a plugin, E31) passes the same contract.
+- The index caches the model it read from the meta point. A request the
+  server refuses (`knowledge.store_rejected`) during an upsert or a search
+  drops that cache, so a collection recreated for another model by another
+  machine is read again on the next call, without a restart (E38-12).
+  A collection still serves one computer: each pass forgets the files
+  that are not its own sources, so two computers sharing a collection undo
+  each other's work (the user guide says so).
+- Switching stores (E38-12) leaves the previous one untouched and fills the
+  new one with a full pass; a remote store that fails is never replaced by
+  the local index, `knowledge.search` fails with its code instead.

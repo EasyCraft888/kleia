@@ -1301,8 +1301,7 @@ The knowledge index and `appdirs.Dirs.Models` (the downloaded models) are
 protected zones.
 
 `internal/adapters/qdrant` is a second implementation, on a Qdrant server
-the user hosts or rents (ADR 0058); the SQLite index stays the default and
-the Qdrant one is not wired yet (E38-12). `New(Options{URL, APIKey,
+the user hosts or rents (ADR 0058); the SQLite index stays the default. `New(Options{URL, APIKey,
 Secrets, Collection, HTTP, Now})` talks to Qdrant's REST API with a client
 of its own, the key read from `ports.Secrets` at each request and sent in
 the `api-key` header; no redirect is followed. `SetModel` checks once that
@@ -1321,7 +1320,35 @@ or a server older than 1.10), `knowledge.store_unauthorized`
 (`ports.ErrKnowledgeStoreUnauthorized`), `knowledge.store_foreign_collection
 {collection}` or `settings.provider_key_missing {id: qdrant}`, logged once per failed request without content or key;
 nothing is written locally instead. The `@E16-2` scenarios run against both
-stores (`TestKnowledgeIndexContractOnQdrant`, on a fake Qdrant server).
+stores (`TestKnowledgeIndexContractOnQdrant`, on a fake Qdrant server). A
+`knowledge.store_rejected` during an upsert or a search drops the cached
+model, so a collection recreated by another machine is read again.
+`Check(ctx)` is the connection test of the settings: it reads the version,
+the key and the collection's ownership, never creates nor deletes, and logs
+one warning per failure (kind and code, never the key).
+
+The store is the capability `vector_store` (ADR 0057),
+`ports.KnowledgeSettings.Store` (`ports.KnowledgeStore`: no provider is the
+local index, provider `qdrant` a server with its URL, key reference
+`provider/qdrant` and the address it was typed for (`APIKeyFor`,
+`KeyFits`: the key is never sent to another host, the store fails with
+`settings.provider_key_missing` until it is typed again), collection,
+`Trusted` and dated consent, asked when `ports.LeavesMachine(url,
+trusted)`). `cmd/assistant` gives the indexer and `knowledge.search` a
+swappable index (`storeIndex`): when a save changes the store's kind,
+address, collection or key (the count of its keychain writes; `trusted`
+does not count), it cancels the running pass, then opens the new store's
+index before the pass the save starts, which fills it; the previous store
+is left untouched and the SQLite index stays open. One collection serves
+one computer: a pass forgets the files that are not its sources. The Qdrant client connects within 10 s and
+answers within 30 s per request. A failure of the store, a key that
+cannot be read included (`ports.ErrKnowledgeStoreKey`), keeps its code in the
+indexer's progress and in `knowledge.search`'s error
+(`knowledge.StoreFailure`): nothing falls back to the local index.
+`KnowledgeService.Get` lists a remote store's sources within 3 s and shows
+a failure with the store. `wails.KnowledgeService` has `SetStore`, `SetStoreKey`
+and `TestStore` (`KnowledgeDeps.CheckStore`, the read-only `Check`, with the
+key typed in the form when given, else the keychain's).
 
 ### Embedded llama-server
 

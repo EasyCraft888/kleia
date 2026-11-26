@@ -22,8 +22,9 @@ import (
 // API uses, and refuses what it does not understand with a 400 rather than
 // guessing:
 //
-//   - the server: GET / (its title and version, 1.12.0, outside the
-//     result envelope as Qdrant answers it);
+//   - the server: GET / (its title and version, 1.12.0 unless the
+//     scenario sets another, outside the result envelope as Qdrant answers
+//     it);
 //   - collections: GET /collections/{c} (and …/exists), PUT /collections/{c}
 //     with named dense vectors (size, distance) and named sparse vectors
 //     (modifier "idf" or none), DELETE /collections/{c}, PUT
@@ -54,8 +55,9 @@ type qdrantFake struct {
 	key      string // the key every request must carry; "" for none
 	readOnly string // a key that may only read
 
-	status  int  // when set, the status every request is answered with
-	garbage bool // every request is answered with something other than JSON
+	version string // the version GET / reports
+	status  int    // when set, the status every request is answered with
+	garbage bool   // every request is answered with something other than JSON
 
 	collections map[string]*qdrantCollection
 	requests    []qdrantRequest
@@ -96,7 +98,7 @@ type qdrantPoint struct {
 }
 
 func newQdrantFake(key string) *qdrantFake {
-	f := &qdrantFake{key: key, collections: map[string]*qdrantCollection{}}
+	f := &qdrantFake{key: key, version: "1.12.0", collections: map[string]*qdrantCollection{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	return f
 }
@@ -120,6 +122,13 @@ func (f *qdrantFake) acceptReadOnly(key string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.readOnly = key
+}
+
+// reportVersion makes GET / report version.
+func (f *qdrantFake) reportVersion(version string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.version = version
 }
 
 // answer makes the server answer every request with status.
@@ -206,7 +215,7 @@ func (f *qdrantFake) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/" {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"title": "qdrant - vector search engine", "version": "1.12.0"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"title": "qdrant - vector search engine", "version": f.version})
 		return
 	}
 	m := qdrantCollPath.FindStringSubmatch(r.URL.Path)

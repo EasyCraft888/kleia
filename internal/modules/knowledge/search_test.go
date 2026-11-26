@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/embeddertest"
@@ -113,6 +114,11 @@ func TestSearchArgumentsAndFailures(t *testing.T) {
 	if _, err := run(t, h, `{"query":"budget"}`); err == nil || err.Error() != "the knowledge search is unavailable" {
 		t.Errorf("broken index: %v", err)
 	}
+	idx.fail = errcode.Wrap(errcode.KnowledgeStoreUnreachable, errors.New("qdrant: dial tcp 10.0.0.7:6333: refused"))
+	if _, err := run(t, h, `{"query":"budget"}`); err == nil || err.Error() != "knowledge.store_unreachable" {
+		t.Errorf("unreachable store: %v, want its code and not its error", err)
+	}
+	idx.fail = errBroken
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := h.Run(ctx, json.RawMessage(`{"query":"budget"}`)); !errors.Is(err, context.Canceled) {

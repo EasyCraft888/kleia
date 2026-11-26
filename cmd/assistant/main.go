@@ -425,7 +425,7 @@ func run() error {
 		// The MCP servers section: a change starts or stops the server at once.
 		MCP: wails.NewMCPService(config, secrets, mcpServers, wails.WithKleiaClients(kleiaClients)),
 		// The semantic search section: each change saves and starts a pass.
-		Knowledge: semantic.service(config, desktop.PickFilesAndFolders),
+		Knowledge: semantic.service(config, semantic.watchKeys(secrets), desktop.PickFilesAndFolders),
 		// The Skills section: direct actions of the user on the skills folder.
 		Skills: wails.NewSkillsService(skillStore),
 		// Incognito lives in memory only; no tool exposes it (ADR 0036).

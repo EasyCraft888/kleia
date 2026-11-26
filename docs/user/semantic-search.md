@@ -58,6 +58,42 @@ Changing the engine indexes everything again, because the results of two
 engines cannot be compared. Kleia asks you to confirm first; searches find
 less until it is done.
 
+## The vector store
+
+The vector store is where the index lives. By default it is **On this
+computer**, in Kleia's folder. You can choose **Qdrant** instead: a Qdrant
+server (version 1.10 or later) you host or rent. Give its **Address**
+(`http://` or `https://`), its **API key** if it has one, and a
+**Collection** (empty: `kleia`). Use one collection per computer: each pass
+forgets from the collection the files that are not this computer's
+sources, so two computers writing the same collection undo each other's
+work. The key is kept in the system keychain, never in the configuration
+file, and is sent only to the address it was typed for: after you change
+the server's address, type the key again. Leave the field empty to keep the
+saved key.
+
+Click **Test the connection** to check the server before you choose it:
+Kleia reads its version, checks the key, and checks that the collection, if
+it already exists, is Kleia's (“Connected to the server.”). The test never
+creates nor deletes anything; Kleia never deletes a collection that is not
+its own, so choose another name if the section says the collection belongs
+to another tool. Testing saves nothing.
+
+A server on another computer receives the content of every indexed file:
+the confirmation says so (“The content of your indexed files is sent to
+qdrant.example.com.”), and confirming is your consent, kept with its date
+while you keep the same server and collection. A server on this computer
+(`localhost`, `127.0.0.1`, `::1`) needs no consent, nor does one you mark
+**Trusted server**, a server of your own network for instance. Only the
+files you chose are indexed today: nothing written in incognito reaches
+the store.
+
+Changing the store indexes everything again into the new one, which starts
+empty; the previous store is left as it is, so switching back only indexes
+what changed since. If the server stops answering or refuses the key, the
+reason is shown with the store and the search fails: Kleia never searches
+the index of this computer instead.
+
 ## How the assistant uses it
 
 The assistant calls the `knowledge.search` tool when your files may help.

@@ -194,11 +194,16 @@ func render(query string, data Results) string {
 }
 
 // failure is the error the model is told: never the index's own error. A
-// cancelled or expired call keeps its context error.
+// cancelled or expired call keeps its context error; a remote store that
+// fails keeps its code (knowledge.store_unreachable…): nothing is searched
+// elsewhere instead.
 func (h *searchHandler) failure(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return fmt.Errorf("%s: %w", SearchName, ctx.Err())
 	}
 	slog.Warn("knowledge.search failed", "err", err)
+	if coded, ok := StoreFailure(err); ok {
+		return coded
+	}
 	return errors.New(textUnavailable)
 }

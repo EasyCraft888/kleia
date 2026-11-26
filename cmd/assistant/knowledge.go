@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -25,12 +26,14 @@ import (
 // knowledge.db, the local embedder (downloaded model, embedded
 // llama-server) and the background indexer of the user's sources.
 type knowledgeEngine struct {
-	index   *sqlite.Knowledge
-	local   *embedder.Local
+	local   *sqlite.Knowledge // the local index, kept open whatever the store
+	index   *storeIndex       // the index of the chosen store
+	client  *http.Client      // the client of a Qdrant store
+	embed   *embedder.Local
 	indexer *knowledge.Indexer
 	current func() (ports.Embedder, error)
 	models  *embedmodel.Downloader
-	secrets ports.Secrets // the providers' keys, for the test of an embedder
+	secrets ports.Secrets // the providers' and the store's keys
 
 	mu   sync.Mutex
 	last knowledgeInputs         // what the last pass was started from
@@ -38,26 +41,27 @@ type knowledgeEngine struct {
 }
 
 // knowledgeInputs is what a pass depends on in the settings: the sources,
-// the embedder, the provider the embedder runs on (its address), and how
-// many times that provider's key was written to the keychain: a new key
-// keeps the same reference in the settings.
+// the embedder, the provider the embedder runs on (its address), how many
+// times that provider's key was written to the keychain (a new key keeps
+// the same reference in the settings), and the vector store.
 type knowledgeInputs struct {
 	sources  []string
 	embedder ports.KnowledgeEmbedder
 	provider *ports.ProviderConfig
 	key      int
+	store    storeInputs
 }
 
 func (in knowledgeInputs) equal(o knowledgeInputs) bool {
 	// The consent date is not an input: the same choice embeds the same.
 	return slices.Equal(in.sources, o.sources) && in.embedder.CapabilityChoice == o.embedder.CapabilityChoice &&
 		in.embedder.Dimensions == o.embedder.Dimensions && in.key == o.key &&
-		reflect.DeepEqual(in.provider, o.provider)
+		reflect.DeepEqual(in.provider, o.provider) && in.store == o.store
 }
 
 // inputsOf is what s gives the indexer. Called with k.mu held.
 func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
-	in := knowledgeInputs{sources: s.Knowledge.Sources, embedder: s.Knowledge.Embedder}
+	in := knowledgeInputs{sources: s.Knowledge.Sources, embedder: s.Knowledge.Embedder, store: k.storeInputsOf(s.Knowledge.Store)}
 	for i := range s.Providers {
 		if p := s.Providers[i]; p.ID == s.Knowledge.Embedder.Provider {
 			in.provider = &p
@@ -85,11 +89,19 @@ func (k *knowledgeEngine) knowledgeSaved(s ports.Settings) {
 }
 
 // remember keeps what s gives the indexer and tells whether it changed.
+// A change of the store cancels the running pass, then swaps the index
+// before the pass it starts: no call of the old pass reaches the new store.
 func (k *knowledgeEngine) remember(s ports.Settings) bool {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	in := k.inputsOf(s)
 	changed := !in.equal(k.last)
+	if in.store != k.last.store && k.index != nil {
+		if k.indexer != nil {
+			k.indexer.Trigger()
+		}
+		k.index.set(k.indexFor(s.Knowledge.Store))
+	}
 	k.last = in
 	return changed
 }
@@ -130,25 +142,26 @@ func (k *knowledgeEngine) written(ref ports.SecretRef) {
 func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.Settings, secrets ports.Secrets,
 	emit func(string, any),
 ) (*knowledgeEngine, error) {
-	index, err := sqlite.OpenKnowledge(ctx, dirs.Knowledge, nil)
+	local, err := sqlite.OpenKnowledge(ctx, dirs.Knowledge, nil)
 	if err != nil {
 		return nil, fmt.Errorf("knowledge index: %w", err)
 	}
+	index := &storeIndex{current: local}
 	// Kleia's own executable supervises the server (RunSupervisorIfAsked in
 	// main); Windows uses a job object instead and ignores it.
 	self, err := os.Executable()
 	if err != nil {
-		_ = index.Close()
+		_ = local.Close()
 		return nil, fmt.Errorf("executable: %w", err)
 	}
-	var local *embedder.Local
+	var embed *embedder.Local
 	// current is the embedder of the settings, for the indexer and the tool.
 	current := func() (ports.Embedder, error) {
 		s := settings()
-		return embedder.Select(s.Knowledge.Embedder, s.Providers, local, secrets, nil)
+		return embedder.Select(s.Knowledge.Embedder, s.Providers, embed, secrets, nil)
 	}
 	models := embedmodel.New(dirs.Models, nil)
-	local = embedder.NewLocal(embedder.LocalOptions{
+	embed = embedder.NewLocal(embedder.LocalOptions{
 		Models: models,
 		Runtime: func() (string, error) {
 			return llamaserver.Install(llamaserver.Payload(), filepath.Join(dirs.Data, "runtime"))
@@ -162,18 +175,20 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		Embedder:  current,
 		Sources:   func() []string { return settings().Knowledge.Sources },
 		Protected: dirs.Protected(),
-		Code:      embedder.Code,
+		Code:      knowledgeCode,
 		Changed:   func(p knowledge.Progress) { emit(wails.KnowledgeProgressEvent, p) },
 	})
 	engine := &knowledgeEngine{
-		index: index, local: local, indexer: indexer, current: current, models: models, secrets: secrets,
+		local: local, index: index, client: qdrantClient(), embed: embed, indexer: indexer, current: current,
+		models: models, secrets: secrets,
 	}
 	engine.remember(settings())
 	return engine, nil
 }
 
-// service is the "Semantic search" section of the settings.
-func (k *knowledgeEngine) service(store wails.SettingsStore, pick func() ([]string, error)) *wails.KnowledgeService {
+// service is the "Semantic search" section of the settings; keychain is
+// where the store's key is written.
+func (k *knowledgeEngine) service(store wails.SettingsStore, keychain wails.SecretStore, pick func() ([]string, error)) *wails.KnowledgeService {
 	_, runtimeErr := llamaserver.ReadManifest(llamaserver.Payload())
 	return wails.NewKnowledgeService(wails.KnowledgeDeps{
 		Store:    store,
@@ -190,7 +205,9 @@ func (k *knowledgeEngine) service(store wails.SettingsStore, pick func() ([]stri
 		Probe: func(ctx context.Context, p ports.ProviderConfig, model string) (int, error) {
 			return embedder.Probe(ctx, embedder.ProbeOptions{Provider: p, Model: model, Secrets: k.secrets})
 		},
-		Now: time.Now,
+		Now:        time.Now,
+		Secrets:    keychain,
+		CheckStore: k.checkStore,
 	})
 }
 
@@ -199,8 +216,8 @@ func (k *knowledgeEngine) search() command.Handler {
 	return knowledge.NewSearch(knowledge.SearchDeps{Index: k.index, Embedder: k.current})
 }
 
-// Close stops the local server and closes the index.
+// Close stops the local server and closes the local index.
 func (k *knowledgeEngine) Close() {
+	_ = k.embed.Close()
 	_ = k.local.Close()
-	_ = k.index.Close()
 }

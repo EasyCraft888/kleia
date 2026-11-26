@@ -102,4 +102,7 @@ var (
 	ErrKnowledgeStoreUnreachable = errors.New("knowledge: store unreachable")
 	// ErrKnowledgeStoreUnauthorized: a remote store refused the key.
 	ErrKnowledgeStoreUnauthorized = errors.New("knowledge: store refused the key")
+	// ErrKnowledgeStoreKey: the key of a remote store could not be read
+	// (missing, empty, for another address, or the keychain unavailable).
+	ErrKnowledgeStoreKey = errors.New("knowledge: store key unavailable")
 )
