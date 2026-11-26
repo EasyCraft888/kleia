@@ -94,3 +94,16 @@ func TestFileSources(t *testing.T) {
 		t.Errorf("default %+v", d)
 	}
 }
+
+func TestIncludes(t *testing.T) {
+	k := ports.KnowledgeSettings{Scopes: []ports.KnowledgeScope{
+		{ID: "a", Sources: []ports.KnowledgeScopeSource{{Kind: ports.KnowledgeFile, Ref: abs("Notes")}}},
+		{ID: "b", Sources: []ports.KnowledgeScopeSource{{Kind: ports.KnowledgeNote}}},
+	}}
+	if !scope.Includes(k, ports.KnowledgeNote) || !scope.Includes(k, ports.KnowledgeFile) {
+		t.Error("a kind of a scope is included")
+	}
+	if scope.Includes(k, ports.KnowledgeMemory) || scope.Includes(ports.KnowledgeSettings{}, ports.KnowledgeNote) {
+		t.Error("a kind of no scope is not included")
+	}
+}

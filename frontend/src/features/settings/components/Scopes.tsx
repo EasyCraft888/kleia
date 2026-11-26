@@ -1,28 +1,72 @@
-import { File, Folder, FolderMinus, FolderX, Pencil, Plus, Trash2, Undo2 } from 'lucide-react'
+import { File, Folder, FolderMinus, FolderX, NotebookPen, Pencil, Plus, Trash2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/ui/dialog'
 import { Input } from '@/shared/ui/input'
 import {
+  addScopeKind,
   addScopeSources,
   chooseSources,
   createScope,
   deleteScope,
   excludePaths,
   includePath,
+  removeScopeKind,
   removeScopeSource,
   renameScope,
   type KnowledgeScopeView,
   type KnowledgeSourceView,
   type KnowledgeView,
 } from '../api/knowledge'
+import { leavesFor, NOTES } from '../model/kleiaContent'
+import { TOOLKIT } from '../model/setupChoices'
 
 type Run = (action: () => Promise<unknown>) => Promise<boolean>
+
+/** The notes of a scope (E25-3): no reference, no rule. */
+function NotesSource({ scope, source, run }: { scope: KnowledgeScopeView; source: KnowledgeSourceView; run: Run }) {
+  const { t } = useTranslation()
+  const label = t('settings.knowledge.notes.label')
+  return (
+    <li className="flex items-center gap-2 rounded-md border bg-card px-3 py-1.5">
+      <NotebookPen aria-hidden className="size-4 text-muted-foreground" />
+      <span className="flex-1 truncate text-[12px]">{label}</span>
+      <span className="text-[12px] text-muted-foreground">
+        {t('settings.knowledge.indexed', {
+          files: t('settings.knowledge.notes.count', { count: source.files }),
+          passages: t('settings.knowledge.passages', { count: source.chunks }),
+        })}
+      </span>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t('settings.knowledge.remove', { path: label })}
+        onClick={() => {
+          void run(() => removeScopeKind(scope.id, NOTES))
+        }}
+      >
+        <Trash2 aria-hidden className="size-3.5" />
+      </Button>
+    </li>
+  )
+}
 
 /** A file or folder of a scope, its state and what it leaves out. */
 function Source({ scope, source, run }: { scope: KnowledgeScopeView; source: KnowledgeSourceView; run: Run }) {
   const { t } = useTranslation()
+  if (source.kind === NOTES) {
+    return <NotesSource scope={scope} source={source} run={run} />
+  }
   const Icon = source.kind === 'folder' ? Folder : source.kind === 'file' ? File : FolderX
   const excluded = source.excluded ?? []
   return (
@@ -153,10 +197,65 @@ function ScopeName({ scope, run }: { scope: KnowledgeScopeView; run: Run }) {
   )
 }
 
+/**
+ * "Add the notes" to a scope (E25-3): at once while the notes stay on this
+ * computer; otherwise after a confirmation naming where they go (ADR 0066).
+ */
+function AddNotes({ scope, leaves, run }: { scope: KnowledgeScopeView; leaves: string | undefined; run: Run }) {
+  const { t } = useTranslation()
+  const [confirming, setConfirming] = useState(false)
+  const add = () => {
+    void run(() => addScopeKind(scope.id, NOTES))
+  }
+  return (
+    <>
+      <Button
+        variant="secondary"
+        onClick={() => {
+          if (leaves === undefined) {
+            add()
+          } else {
+            setConfirming(true)
+          }
+        }}
+      >
+        <Plus aria-hidden className="size-4" />
+        {t('settings.knowledge.notes.add')}
+      </Button>
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent className="gap-4 p-5">
+          <DialogHeader>
+            <DialogTitle>{t('settings.knowledge.notes.confirmTitle')}</DialogTitle>
+            <DialogDescription>
+              {t('settings.knowledge.notes.leaves', {
+                host: leaves === TOOLKIT ? t('settings.knowledge.embedder.toolkit') : leaves,
+              })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="secondary">{t('settings.knowledge.notes.cancel')}</Button>
+            </DialogClose>
+            <Button
+              onClick={() => {
+                setConfirming(false)
+                add()
+              }}
+            >
+              {t('settings.knowledge.notes.confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
 /** A scope: its name, its sources by kind, and its actions. */
-function Scope({ scope, run }: { scope: KnowledgeScopeView; run: Run }) {
+function Scope({ scope, leaves, run }: { scope: KnowledgeScopeView; leaves: string | undefined; run: Run }) {
   const { t } = useTranslation()
   const sources = scope.sources ?? []
+  const hasNotes = sources.some((s) => s.kind === NOTES)
   return (
     <article aria-labelledby={`scope-${scope.id}`} className="flex flex-col gap-2 rounded-lg border p-3">
       <div className="flex items-start justify-between gap-2">
@@ -176,15 +275,15 @@ function Scope({ scope, run }: { scope: KnowledgeScopeView; run: Run }) {
       {scope.default && (
         <p className="text-[12px] text-muted-foreground">{t('settings.knowledge.scopes.defaultHint')}</p>
       )}
-      {/* Kinds whose module is not there yet (emails, notes…) are not offered. */}
+      {/* Kinds whose module is not there yet (emails, conversations…) are not offered. */}
       <h5 className="text-[12px] font-medium text-muted-foreground">{t('settings.knowledge.sources')}</h5>
       {sources.length === 0 && <p className="text-muted-foreground">{t('settings.knowledge.empty')}</p>}
       <ul className="flex flex-col gap-1">
         {sources.map((s) => (
-          <Source key={s.path} scope={scope} source={s} run={run} />
+          <Source key={`${s.kind}:${s.path}`} scope={scope} source={s} run={run} />
         ))}
       </ul>
-      <div>
+      <div className="flex flex-wrap gap-2">
         <Button
           variant="secondary"
           onClick={() => {
@@ -199,6 +298,7 @@ function Scope({ scope, run }: { scope: KnowledgeScopeView; run: Run }) {
           <Plus aria-hidden className="size-4" />
           {t('settings.knowledge.add')}
         </Button>
+        {!hasNotes && <AddNotes scope={scope} leaves={leaves} run={run} />}
       </div>
     </article>
   )
@@ -209,6 +309,7 @@ export function Scopes({ view, run }: { view: KnowledgeView; run: Run }) {
   const { t } = useTranslation()
   const [name, setName] = useState('')
   const scopes = view.scopes ?? []
+  const leaves = leavesFor(view)
   return (
     <section aria-labelledby="knowledge-scopes" className="flex flex-col gap-2">
       <h3 id="knowledge-scopes" className="font-semibold">
@@ -216,7 +317,7 @@ export function Scopes({ view, run }: { view: KnowledgeView; run: Run }) {
       </h3>
       <p className="text-[12px] text-muted-foreground">{t('settings.knowledge.scopes.hint')}</p>
       {scopes.map((s) => (
-        <Scope key={s.id} scope={s} run={run} />
+        <Scope key={s.id} scope={s} leaves={leaves} run={run} />
       ))}
       <form
         className="flex items-center gap-2"

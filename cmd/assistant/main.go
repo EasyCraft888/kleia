@@ -249,11 +249,27 @@ func run() error {
 	if err := registerTools(core, tools, tasks.Handlers()); err != nil {
 		return fmt.Errorf("tasks: %w", err)
 	}
+	// Kleia's notes, one Markdown file per note in the data folder: a source
+	// of the semantic search, and the store of the notes module below.
+	notesFiles := notesfs.New(notesfs.Deps{Dir: filepath.Join(dirs.Data, notesfs.FolderName)})
+	// Semantic search (E16): the indexer runs in the background until Kleia
+	// stops; a change of the settings asks for a pass at once.
+	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, notesFiles, desktop.EmitData)
+	if err != nil {
+		return err
+	}
+	knowledgeCtx, stopKnowledge := context.WithCancel(ctx)
+	defer func() {
+		stopKnowledge() // the pass in flight stops before the index closes
+		semantic.Close()
+	}()
+	semantic.indexer.Start(knowledgeCtx)
+
 	// Notes module (E8-6): Kleia's own Markdown notes, one file per note in
 	// the data folder. The tools only know the NoteStore port; they and the
 	// notes view (E8-7) share one store, and every write of either refreshes
-	// the views.
-	noteStore := notesfs.New(notesfs.Deps{Dir: filepath.Join(dirs.Data, notesfs.FolderName)})
+	// the views. Every write through Kleia keeps the knowledge index in step.
+	noteStore := semantic.notes(notesFiles)
 	notesChanged := func() { desktop.Emit(wails.NotesChangedEvent) }
 	if err := registerTools(core, tools, notes.Handlers(notes.Deps{Store: noteStore, Changed: notesChanged})); err != nil {
 		return fmt.Errorf("notes: %w", err)
@@ -285,19 +301,6 @@ func run() error {
 	if err := registerTools(core, tools, []command.Handler{skills.New(skillStore)}); err != nil {
 		return fmt.Errorf("skills: %w", err)
 	}
-
-	// Semantic search (E16): the indexer runs in the background until Kleia
-	// stops; a change of the settings asks for a pass at once.
-	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, desktop.EmitData)
-	if err != nil {
-		return err
-	}
-	knowledgeCtx, stopKnowledge := context.WithCancel(ctx)
-	defer func() {
-		stopKnowledge() // the pass in flight stops before the index closes
-		semantic.Close()
-	}()
-	semantic.indexer.Start(knowledgeCtx)
 
 	// Built-in modules: their tools are wrapped once, and registered while
 	// the user's settings enable the module; the email accounts are reread

@@ -353,3 +353,43 @@ func TestKnowledgeIndexFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestKnowledgeScopeKinds(t *testing.T) {
+	indexed := []ports.KnowledgeSource{
+		{KnowledgeRef: ports.KnowledgeRef{Kind: ports.KnowledgeNote, Ref: "n1"}, Chunks: 2},
+		{KnowledgeRef: ports.KnowledgeRef{Kind: ports.KnowledgeNote, Ref: "n2"}, Chunks: 1},
+	}
+	svc, store, applied := newKnowledgeService(t, indexed, nil)
+	for range 2 { // added once
+		if err := svc.AddScopeKind("default", ports.KnowledgeNote); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := store.Current().Knowledge.Scopes[0].Sources; len(got) != 1 || got[0].Kind != ports.KnowledgeNote || got[0].Ref != "" || *applied != 2 {
+		t.Fatalf("sources %+v, %d passes", got, *applied)
+	}
+	v, err := svc.Get(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []wails.KnowledgeSourceView{{Kind: ports.KnowledgeNote, Files: 2, Chunks: 3, Excluded: []string{}}}
+	if !reflect.DeepEqual(v.Scopes[0].Sources, want) {
+		t.Fatalf("view %+v", v.Scopes[0].Sources)
+	}
+	for kind, want := range map[string]errcode.Code{
+		ports.KnowledgeMemory: errcode.KnowledgeUnknownKind, ports.KnowledgeFile: errcode.KnowledgeUnknownKind, "fax": errcode.KnowledgeUnknownKind,
+	} {
+		if c, _ := errcode.As(svc.AddScopeKind("default", kind)); c == nil || c.Code != want {
+			t.Errorf("%s: %v, want %s", kind, c, want)
+		}
+	}
+	if c, _ := errcode.As(svc.AddScopeKind("gone", ports.KnowledgeNote)); c == nil || c.Code != errcode.KnowledgeScopeNotFound {
+		t.Errorf("unknown scope: %v", c)
+	}
+	if err := svc.RemoveScopeKind("default", ports.KnowledgeNote); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Current().Knowledge.Scopes[0].Sources; len(got) != 0 {
+		t.Fatalf("sources after removal %+v", got)
+	}
+}

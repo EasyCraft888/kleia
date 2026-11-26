@@ -72,10 +72,13 @@ func NewKnowledgeService(d KnowledgeDeps) *KnowledgeService {
 
 // KnowledgeSourceView is a source of the settings and its state.
 type KnowledgeSourceView struct {
+	// Path is the file or folder; empty for a kind with no reference.
 	Path string `json:"path"`
-	// Kind: folder, file, or missing (the path no longer exists).
+	// Kind: folder, file, or missing (the path no longer exists); for a
+	// kind with no reference, the kind itself (note).
 	Kind string `json:"kind"`
-	// Files and Chunks are what the index holds of the source.
+	// Files and Chunks are what the index holds of the source: files, or
+	// items of the kind (notes).
 	Files  int `json:"files"`
 	Chunks int `json:"chunks"`
 	// Excluded are the files and folders inside it the scope leaves out.
@@ -103,7 +106,8 @@ type KnowledgeProviderView struct {
 	Remote bool   `json:"remote"`
 }
 
-// KnowledgeScopeView is a named scope (ADR 0064) and its file sources.
+// KnowledgeScopeView is a named scope (ADR 0064) and its sources: files
+// and folders, then the kinds with no reference (the notes).
 type KnowledgeScopeView struct {
 	ID      string                `json:"id"`
 	Name    string                `json:"name"`
@@ -154,8 +158,9 @@ func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 	return v, nil
 }
 
-// sourceViews are the file sources of a scope with what the index holds
-// of each: the indexed files the source keeps, its exclusions left out.
+// sourceViews are the sources of a scope with what the index holds of
+// each: the indexed files a file source keeps, its exclusions left out;
+// every indexed item of a kind with no reference.
 func sourceViews(sc ports.KnowledgeScope, indexed []ports.KnowledgeSource) []KnowledgeSourceView {
 	out := []KnowledgeSourceView{}
 	for _, src := range scope.Files(sc) {
@@ -174,8 +179,25 @@ func sourceViews(sc ports.KnowledgeScope, indexed []ports.KnowledgeSource) []Kno
 		}
 		out = append(out, view)
 	}
+	for _, src := range sc.Sources {
+		if !slices.Contains(offeredKinds, src.Kind) {
+			continue
+		}
+		view := KnowledgeSourceView{Kind: src.Kind, Excluded: []string{}}
+		for _, i := range indexed {
+			if i.Kind == src.Kind {
+				view.Files++
+				view.Chunks += i.Chunks
+			}
+		}
+		out = append(out, view)
+	}
 	return out
 }
+
+// offeredKinds are the kinds with no reference a scope can include: the
+// others come with their modules (ADR 0066).
+var offeredKinds = []string{ports.KnowledgeNote}
 
 // Choose opens the native picker and returns the files and folders the user
 // picked; nothing when they cancel.
@@ -245,6 +267,33 @@ func (s *KnowledgeService) AddScopeSources(id string, paths []string) error {
 				sc.Sources = append(sc.Sources, ports.KnowledgeScopeSource{Kind: ports.KnowledgeFile, Ref: p})
 			}
 		}
+		return nil
+	})
+}
+
+// AddScopeKind adds every item of a kind with no reference to the scope
+// id, once: the notes (knowledge.unknown_kind for a kind not offered).
+// Whether the user agreed to send them to a remote embedder or store is
+// asked before, by the section.
+func (s *KnowledgeService) AddScopeKind(id, kind string) error {
+	if !slices.Contains(offeredKinds, kind) {
+		return fail(errcode.New(errcode.KnowledgeUnknownKind, "kind", kind))
+	}
+	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
+		if !slices.ContainsFunc(sc.Sources, func(src ports.KnowledgeScopeSource) bool { return src.Kind == kind }) {
+			sc.Sources = append(sc.Sources, ports.KnowledgeScopeSource{Kind: kind})
+		}
+		return nil
+	})
+}
+
+// RemoveScopeKind removes a kind with no reference from the scope id; the
+// next pass forgets its items unless another scope includes the kind.
+func (s *KnowledgeService) RemoveScopeKind(id, kind string) error {
+	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
+		sc.Sources = slices.DeleteFunc(slices.Clone(sc.Sources), func(src ports.KnowledgeScopeSource) bool {
+			return src.Kind == kind && src.Ref == ""
+		})
 		return nil
 	})
 }

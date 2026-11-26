@@ -8,7 +8,8 @@ English. You choose what is indexed; nothing else is ever read.
 ## Choose what is indexed
 
 Open **Settings › Semantic search**. What you index is grouped into
-**search scopes**: a scope has a name and holds files and folders. Kleia
+**search scopes**: a scope has a name and holds files, folders and your
+notes. Kleia
 starts with one scope, **Default**, the one the assistant searches.
 
 In a scope, click **Add files or folders** and pick one or more files and
@@ -39,6 +40,22 @@ the index, unless another scope still holds it: the assistant can no longer
 find it. A file you delete is removed from the index when Kleia notices the
 change.
 
+## Your notes
+
+Your [notes](notes.md) can be searched by meaning too. In a scope, click
+**Add the notes**: every note is indexed, its title and its text, and the
+scope lists **Notes** with how many notes and passages the index holds. The
+notes have no rule: a scope holds all of them or none.
+
+The index follows your notes. A note you create or edit in Kleia, or that
+the assistant writes, is indexed again right away; a note you delete leaves
+the index at once. A note you edit by hand in its file is seen within a few
+minutes. To stop searching your notes, click the bin of **Notes**.
+
+If the search engine or the vector store is not on this computer, your
+notes are sent there to be indexed: Kleia asks you to confirm first
+(“Your notes leave for …”).
+
 ## Search scopes
 
 A scope is a named set of sources, each with its **rules**: what it keeps
@@ -56,8 +73,8 @@ click **Include … again** to take it back.
   scope only limits what a search finds. Deleting a scope removes from the
   index what no other scope holds.
 
-Only files and folders can be added today; emails, notes, contacts and
-events come with their own modules.
+Files, folders and your notes can be added today; emails, conversations,
+memory, contacts and events come with their own modules.
 
 **The assistant never changes a scope.** It does not see your scopes, not
 even their names: Kleia passes it the default scope as a limit, and the

@@ -1531,9 +1531,14 @@ documents and to Kleia's own content (epic E25).
 - **Providers.** Notes, conversations and memory are each a `Provider` of
   the knowledge module (kind, `List` with fingerprints, `Read` sections over
   its store's port), registered by `cmd/assistant` when a scope includes the
-  kind. A store decorator calls `Indexer.Nudge()` on a write — it queues a
-  pass and never cancels the running one, unlike `Trigger` — and forgets an
-  item's chunks at once on a delete; the periodic pass catches the rest.
+  kind (`knowledge.WhileIncluded`: a provider lists nothing while no scope
+  includes its kind, so the pass forgets what it indexed). A pass runs the
+  providers before the files and forgets the items they no longer list. A
+  store decorator (`knowledge.IndexedNotes` for the notes) calls
+  `Indexer.Nudge()` on a write — it queues a pass and never cancels the
+  running one, unlike `Trigger` — and forgets an item's chunks at once on a
+  delete, after `Indexer.Deleted` so that a running pass which listed the
+  item does not store it again; the periodic pass catches the rest.
 - **Conversations and incognito.** A conversation is indexed exchange by
   exchange (user and assistant text) once quiet for one rescan interval; an
   incognito conversation never is, and no memory is saved during one.

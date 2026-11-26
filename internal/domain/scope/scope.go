@@ -182,6 +182,15 @@ func FileSources(k ports.KnowledgeSettings) []FileSource {
 	return out
 }
 
+// Includes tells whether a scope of k includes the kind: the indexer reads
+// a kind with no reference (Kleia's notes, conversations, memory) only
+// while one does.
+func Includes(k ports.KnowledgeSettings, kind string) bool {
+	return slices.ContainsFunc(k.Scopes, func(s ports.KnowledgeScope) bool {
+		return slices.ContainsFunc(s.Sources, func(src ports.KnowledgeScopeSource) bool { return src.Kind == kind })
+	})
+}
+
 // Files are the file sources of one scope.
 func Files(s ports.KnowledgeScope) []FileSource {
 	var out []FileSource

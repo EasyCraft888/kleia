@@ -1052,8 +1052,8 @@
       }
     },
     "knowledge": {
-      "description": "Kleia indexes the files and folders you choose here, so the assistant can search them by meaning, not only by keyword. Only plain-text files are read (text, Markdown, data such as CSV or JSON, source code); nothing else is indexed.",
-      "sources": "Indexed files and folders",
+      "description": "Kleia indexes the files and folders you choose here, and your notes if you add them, so the assistant can search them by meaning, not only by keyword. Only plain-text files are read (text, Markdown, data such as CSV or JSON, source code); nothing else is indexed.",
+      "sources": "Indexed sources",
       "empty": "Nothing is indexed yet.",
       "scopes": {
         "title": "Search scopes",
@@ -1073,6 +1073,16 @@
         "create": "Create the scope"
       },
       "add": "Add files or folders",
+      "notes": {
+        "label": "Notes",
+        "add": "Add the notes",
+        "count_one": "{{count}} note",
+        "count_other": "{{count}} notes",
+        "confirmTitle": "Add your notes?",
+        "leaves": "Your notes leave for {{host}}.",
+        "confirm": "Add the notes",
+        "cancel": "Cancel"
+      },
       "remove": "Remove {{path}}",
       "missing": "Not found",
       "indexed": "{{files}}, {{passages}}",

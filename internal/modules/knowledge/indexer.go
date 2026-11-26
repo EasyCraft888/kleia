@@ -74,8 +74,8 @@ const (
 // Progress is the state of the indexer, as the interface shows it.
 type Progress struct {
 	State State `json:"state"`
-	// Files is the number of files of the sources, Done how many are
-	// up to date in the index.
+	// Files is the number of items of the sources (files, notes…), Done
+	// how many are up to date in the index.
 	Files int `json:"files"`
 	Done  int `json:"done"`
 	// Current is the file being embedded.
@@ -99,6 +99,8 @@ type Deps struct {
 	Code func(error) errcode.Code
 	// Changed, if set, receives every progress.
 	Changed func(Progress)
+	// Providers are the kinds of Kleia's own content to index (ADR 0066).
+	Providers []Provider
 	// Batch, MaxFileSize and Rescan: zero is the default.
 	Batch       int
 	MaxFileSize int64
@@ -118,6 +120,9 @@ type Indexer struct {
 	mu       sync.Mutex
 	progress Progress
 	stop     context.CancelFunc // cancels the running pass, if any
+
+	write   sync.Mutex                  // a provider's item stored, or deleted
+	deleted map[ports.KnowledgeRef]bool // items deleted since the pass listed
 }
 
 // New returns an idle indexer.
@@ -164,6 +169,12 @@ func (ix *Indexer) Trigger() {
 		ix.stop()
 	}
 	ix.mu.Unlock()
+	ix.Nudge()
+}
+
+// Nudge asks for a pass after the running one, which it never cancels: an
+// item of a provider was written (ADR 0066).
+func (ix *Indexer) Nudge() {
 	select {
 	case ix.trigger <- struct{}{}:
 	default:
@@ -171,7 +182,7 @@ func (ix *Indexer) Trigger() {
 }
 
 // Start runs passes in the background until ctx ends: one at once, then
-// one on each Trigger, or after the rescan delay.
+// one on each Trigger or Nudge, or after the rescan delay.
 func (ix *Indexer) Start(ctx context.Context) {
 	go func() {
 		for {
@@ -247,9 +258,16 @@ func (ix *Indexer) Run(ctx context.Context) error {
 		}
 		fingerprints[s.Ref] = s.Fingerprint
 	}
+	items, err := ix.listProviders(ctx, indexed)
+	if err != nil {
+		return ix.fail(ctx, Progress{}, err)
+	}
 
-	p := Progress{State: Indexing, Files: len(files)}
+	p := Progress{State: Indexing, Files: len(items) + len(files)}
 	ix.set(p)
+	if err := ix.provide(ctx, emb, items, &p); err != nil {
+		return ix.fail(ctx, p, err)
+	}
 	for _, f := range files {
 		if err := ctx.Err(); err != nil {
 			ix.set(Progress{State: Idle, Files: p.Files, Done: p.Done})

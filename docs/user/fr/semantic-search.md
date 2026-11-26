@@ -10,7 +10,7 @@ rien d'autre n'est jamais lu.
 
 Ouvrez **Réglages › Recherche sémantique**. Ce que vous indexez est regroupé
 en **périmètres de recherche** : un périmètre a un nom et contient des
-fichiers et des dossiers. Kleia commence avec un périmètre, **Default**,
+fichiers, des dossiers et vos notes. Kleia commence avec un périmètre, **Default**,
 celui où cherche l'assistante.
 
 Dans un périmètre, cliquez sur **Ajouter des fichiers ou des dossiers** et
@@ -42,6 +42,24 @@ contenait est retiré de l'index, sauf si un autre périmètre le contient
 encore : l'assistante ne peut plus le trouver. Un fichier que vous supprimez
 est retiré de l'index quand Kleia remarque le changement.
 
+## Vos notes
+
+Vos [notes](notes.md) peuvent aussi être cherchées par le sens. Dans un
+périmètre, cliquez sur **Ajouter les notes** : chaque note est indexée, son
+titre et son texte, et le périmètre affiche **Notes** avec le nombre de
+notes et de passages que contient l'index. Les notes n'ont pas de règle :
+un périmètre les contient toutes ou aucune.
+
+L'index suit vos notes. Une note que vous créez ou modifiez dans Kleia, ou
+que l'assistante écrit, est indexée de nouveau aussitôt ; une note que vous
+supprimez quitte l'index immédiatement. Une note modifiée à la main dans
+son fichier est vue en quelques minutes. Pour ne plus chercher dans vos
+notes, cliquez sur la corbeille de **Notes**.
+
+Si le moteur de recherche ou le stockage des vecteurs n'est pas sur cet
+ordinateur, vos notes y sont envoyées pour être indexées : Kleia vous
+demande d'abord de confirmer (« Vos notes partent vers … »).
+
 ## Périmètres de recherche
 
 Un périmètre est un ensemble nommé de sources, chacune avec ses **règles** :
@@ -61,9 +79,9 @@ nouveau …** pour le reprendre.
   trouve une recherche. Supprimer un périmètre retire de l'index ce
   qu'aucun autre périmètre ne contient.
 
-Seuls des fichiers et des dossiers peuvent être ajoutés aujourd'hui ; les
-e-mails, les notes, les contacts et les événements arriveront avec leurs
-propres modules.
+Des fichiers, des dossiers et vos notes peuvent être ajoutés aujourd'hui ;
+les e-mails, les conversations, la mémoire, les contacts et les événements
+arriveront avec leurs propres modules.
 
 **L'assistante ne modifie jamais un périmètre.** Elle ne voit pas vos
 périmètres, pas même leurs noms : Kleia lui transmet le périmètre par

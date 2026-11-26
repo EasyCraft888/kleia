@@ -70,8 +70,13 @@ const backend = vi.hoisted(() => {
           store: state.store,
           progress: { state: 'idle', files: 13, done: 13 },
         }),
-      Choose: () => Promise.resolve(state.picked),
+      Choose: () => {
+        state.calls.push(['choose', []])
+        return Promise.resolve(state.picked)
+      },
       AddScopeSources: record('add'),
+      // E25-3: a source kind with no reference (the notes), added to a scope.
+      AddScopeKind: record('addKind'),
       RemoveScopeSource: record('remove'),
       CreateScope: (...args: unknown[]) => {
         state.calls.push(['create', args])
@@ -611,10 +616,13 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     And('the scope "Work" lists the source "/Users/me/Projects"', () => {
       expect(within(scopeArticle('Work')).getByText('/Users/me/Projects')).toBeVisible()
     })
-    And('only files and folders are offered as sources', () => {
+    And('only files, folders and the notes are offered as sources', () => {
       for (const name of ['Default', 'Work']) {
         const scope = within(scopeArticle(name))
-        expect(scope.getAllByRole('button', { name: /^Add/ }).map((b) => b.textContent)).toEqual(['Add files or folders'])
+        expect(scope.getAllByRole('button', { name: /^Add/ }).map((b) => b.textContent)).toEqual([
+          'Add files or folders',
+          'Add the notes',
+        ])
       }
       expect(screen.queryByText(/email/i)).toBeNull()
     })
@@ -741,4 +749,101 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
       })
     })
   })
+
+  // E25-3: the notes as a source of a scope.
+  const notesDialog = () => screen.getByRole('dialog', { name: 'Add your notes?' })
+  const localEmbedder = () => {
+    backend.state.embedder = { provider: 'lmstudio', model: 'nomic-embed-text', dimensions: 768 }
+  }
+  const clickAddNotes = async (name: string) => {
+    await userEvent.click(within(scopeArticle(name)).getByRole('button', { name: 'Add the notes' }))
+  }
+  const notesAdded = async (scope: string) => {
+    await waitFor(() => {
+      expect(calls('addKind')).toEqual([[scope, 'note']])
+    })
+  }
+
+  Scenario(
+    'the notes are added to a scope at once, with no reference and no rule',
+    ({ Given, And, When, Then }) => {
+      Given('the embedder is "lmstudio" / "nomic-embed-text" / 768', localEmbedder)
+      And('the scope "Work" holds the notes', () => {
+        backend.state.scopes = [
+          { id: 'work', name: 'Work', default: false, sources: [{ path: '', kind: 'note', files: 3, chunks: 5 }] },
+        ]
+      })
+      When('I open the section "Semantic search"', openSection)
+      And('I click "Add the notes" in the scope "Default"', async () => {
+        await clickAddNotes('Default')
+      })
+      Then('the notes are added to the scope "Default", without a picker nor a confirmation', async () => {
+        await notesAdded('default')
+        expect(calls('choose')).toEqual([])
+        expect(calls('add')).toEqual([])
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
+      And('the scope "Work" lists the source "Notes", with no folder to exclude', () => {
+        const work = within(scopeArticle('Work'))
+        expect(work.getByText('Notes')).toBeVisible()
+        expect(work.queryByRole('button', { name: /^Exclude a folder from/ })).toBeNull()
+      })
+      And('the scope "Work" does not offer "Add the notes" again', () => {
+        expect(within(scopeArticle('Work')).queryByRole('button', { name: 'Add the notes' })).toBeNull()
+      })
+    },
+  )
+
+  Scenario(
+    'adding the notes while the embedder is remote asks for a confirmation first',
+    ({ Given, When, And, Then }) => {
+      Given('the embedder is "openai" / "text-embedding-3-small" / 1536', () => {
+        backend.state.embedder = { provider: 'openai', model: 'text-embedding-3-small', dimensions: 1536 }
+      })
+      When('I open the section "Semantic search"', openSection)
+      And('I click "Add the notes" in the scope "Default"', async () => {
+        await clickAddNotes('Default')
+      })
+      Then('the dialog "Add your notes?" says "Your notes leave for openai."', async () => {
+        expect(await screen.findByRole('dialog', { name: 'Add your notes?' })).toBeVisible()
+        expect(within(notesDialog()).getByText('Your notes leave for openai.')).toBeVisible()
+      })
+      And('the notes are not added yet', () => {
+        expect(calls('addKind')).toEqual([])
+      })
+      When('I click "Add the notes" in the dialog', async () => {
+        await userEvent.click(within(notesDialog()).getByRole('button', { name: 'Add the notes' }))
+      })
+      Then('the notes are added to the scope "Default"', async () => {
+        await notesAdded('default')
+      })
+    },
+  )
+
+  Scenario(
+    'adding the notes while the vector store is remote asks for a confirmation first',
+    ({ Given, And, When, Then }) => {
+      Given('the embedder is "lmstudio" / "nomic-embed-text" / 768', localEmbedder)
+      And('the vector store is Qdrant at "https://qdrant.example.com:6333", not trusted', () => {
+        backend.state.store = {
+          ...LOCAL_STORE,
+          kind: 'qdrant',
+          url: 'https://qdrant.example.com:6333',
+          collection: 'kleia',
+          consentedAt: '2026-11-26T09:00:00Z',
+        }
+      })
+      When('I open the section "Semantic search"', openSection)
+      And('I click "Add the notes" in the scope "Default"', async () => {
+        await clickAddNotes('Default')
+      })
+      Then('the dialog "Add your notes?" says "Your notes leave for qdrant.example.com."', async () => {
+        expect(await screen.findByRole('dialog', { name: 'Add your notes?' })).toBeVisible()
+        expect(within(notesDialog()).getByText('Your notes leave for qdrant.example.com.')).toBeVisible()
+      })
+      And('the notes are not added yet', () => {
+        expect(calls('addKind')).toEqual([])
+      })
+    },
+  )
 })

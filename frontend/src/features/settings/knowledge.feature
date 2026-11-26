@@ -165,8 +165,9 @@ Feature: Semantic search in the settings
     And the vector store shows "The knowledge server is not answering. Check its address and try again."
 
   # E23-5: the sources live in named scopes (ADR 0064). The default scope
-  # is the one the assistant searches; it cannot be deleted. Only files and
-  # folders are offered: the other kinds come with their modules.
+  # is the one the assistant searches; it cannot be deleted. Files, folders
+  # and, since E25-3, the notes are offered: the other kinds come with their
+  # modules.
 
   @E23-5
   Scenario: the scopes are listed by name, the default one marked
@@ -174,7 +175,7 @@ Feature: Semantic search in the settings
     When I open the section "Semantic search"
     Then the scope "Default" is marked as the default one
     And the scope "Work" lists the source "/Users/me/Projects"
-    And only files and folders are offered as sources
+    And only files, folders and the notes are offered as sources
 
   @E23-5
   Scenario: create a scope
@@ -227,3 +228,37 @@ Feature: Semantic search in the settings
     Then the section shows "Except /Users/me/Archive/2019"
     When I click "Include /Users/me/Archive/2019 again"
     Then "/Users/me/Archive/2019" is included again in "/Users/me/Notes" of the default scope
+
+  # E25-3: "Notes" is a source kind of its own — every note of Kleia, with no
+  # reference and no rule (notes have no folders). Kleia's own content
+  # leaving the computer is confirmed: adding the notes while the embedder
+  # or the vector store is remote asks first, and names where they go.
+
+  @E25-3
+  Scenario: the notes are added to a scope at once, with no reference and no rule
+    Given the embedder is "lmstudio" / "nomic-embed-text" / 768
+    And the scope "Work" holds the notes
+    When I open the section "Semantic search"
+    And I click "Add the notes" in the scope "Default"
+    Then the notes are added to the scope "Default", without a picker nor a confirmation
+    And the scope "Work" lists the source "Notes", with no folder to exclude
+    And the scope "Work" does not offer "Add the notes" again
+
+  @E25-3
+  Scenario: adding the notes while the embedder is remote asks for a confirmation first
+    Given the embedder is "openai" / "text-embedding-3-small" / 1536
+    When I open the section "Semantic search"
+    And I click "Add the notes" in the scope "Default"
+    Then the dialog "Add your notes?" says "Your notes leave for openai."
+    And the notes are not added yet
+    When I click "Add the notes" in the dialog
+    Then the notes are added to the scope "Default"
+
+  @E25-3
+  Scenario: adding the notes while the vector store is remote asks for a confirmation first
+    Given the embedder is "lmstudio" / "nomic-embed-text" / 768
+    And the vector store is Qdrant at "https://qdrant.example.com:6333", not trusted
+    When I open the section "Semantic search"
+    And I click "Add the notes" in the scope "Default"
+    Then the dialog "Add your notes?" says "Your notes leave for qdrant.example.com."
+    And the notes are not added yet
