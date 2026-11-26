@@ -130,6 +130,27 @@ func TestDocumentsAreChunkedByPageWithTheirMediaType(t *testing.T) {
 	}
 }
 
+func TestOpenDocumentFilesAreSentWithTheirMediaType(t *testing.T) {
+	e := newDocEnv(t, nil)
+	write(t, e.path("notes.odt"), "text:Notes.")
+	write(t, e.path("sales.ODS"), "text:Sales.")
+	write(t, e.path("pitch.odp"), "text:Pitch.")
+	p := e.run(t)
+	if p.FailedCount != 0 || p.Files != 3 || p.Done != 3 {
+		t.Fatalf("progress %+v", p)
+	}
+	types := strings.Join(e.x.types, " ")
+	for _, want := range []string{
+		"application/vnd.oasis.opendocument.text",
+		"application/vnd.oasis.opendocument.spreadsheet",
+		"application/vnd.oasis.opendocument.presentation",
+	} {
+		if !strings.Contains(types, want) {
+			t.Fatalf("media types %s, want %s", types, want)
+		}
+	}
+}
+
 func TestDocumentsWithoutAnExtractorStayOut(t *testing.T) {
 	e := newDocEnv(t, nil)
 	e.ix = knowledge.New(knowledge.Deps{

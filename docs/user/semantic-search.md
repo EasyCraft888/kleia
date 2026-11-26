@@ -17,7 +17,7 @@ folders in the window that opens. Kleia indexes them in the background;
 each one shows how many files and passages it holds, or **Not found** when
 it no longer exists.
 
-Only plain-text files are read, up to 2 MB each:
+Plain-text files are read up to 2 MB each:
 
 - text and markup: `.md`, `.markdown`, `.txt`, `.text`, `.rst`, `.adoc`,
   `.org`, `.tex`, `.log`;
@@ -37,8 +37,11 @@ content changed. Indexing resumes where it stopped after a restart.
 ### PDF and Office documents
 
 PDF, Word, Excel and PowerPoint documents (`.pdf`, `.docx`, `.xlsx`,
-`.pptx`) are indexed too. Old Office formats (`.doc`, `.xls`, `.ppt`) are
-not: save them again in the newer format.
+`.pptx`) are indexed too, and so are their LibreOffice (OpenDocument)
+counterparts: text documents, spreadsheets and presentations (`.odt`,
+`.ods`, `.odp`), read and limited like the Office documents. Old Office
+formats (`.doc`, `.xls`, `.ppt`) are not: save them again in the newer
+format.
 
 Kleia has no document reader of its own: it reads a document's text through
 the modules you chose in **Settings › Documents**, as it does for an

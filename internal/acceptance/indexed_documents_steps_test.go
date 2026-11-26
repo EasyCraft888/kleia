@@ -48,16 +48,20 @@ type indexReader struct {
 	mu    sync.Mutex
 	reads map[string]int
 	total int
+	// mediaTypes is the media type each file was last sent with (E25-8).
+	mediaTypes map[string]string
 }
 
 func (m *indexReader) moduleID() string { return m.id }
 
 func (m *indexReader) remote() bool { return m.offsite }
 
-func (m *indexReader) extract(_ context.Context, data []byte, _ string) (ports.ExtractedText, error) {
+func (m *indexReader) extract(_ context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
+	file := fakeDocumentFile(data)
 	m.mu.Lock()
 	m.total++
-	m.reads[fakeDocumentFile(data)]++
+	m.reads[file]++
+	m.mediaTypes[file] = mediaType
 	m.mu.Unlock()
 	if text, ok, err := fakeOffice(data); ok {
 		return text, err
@@ -91,6 +95,13 @@ func (m *indexReader) read(file string) (int, int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.reads[file], m.total
+}
+
+// mediaType is the media type the module was last sent file with.
+func (m *indexReader) mediaType(file string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.mediaTypes[file]
 }
 
 // longPages are pages of a text of mib MiB, 64 KiB each.
@@ -145,7 +156,7 @@ type indexedDocuments struct {
 func (d *indexedDocuments) module(id string, remote bool) *indexReader {
 	m, ok := d.modules[id]
 	if !ok {
-		m = &indexReader{id: id, reads: map[string]int{}}
+		m = &indexReader{id: id, reads: map[string]int{}, mediaTypes: map[string]string{}}
 		d.modules[id] = m
 		d.order = append(d.order, id)
 	}
@@ -186,12 +197,27 @@ func fakeDocument(file string, pages []string) ([]byte, error) {
 		return fakeIndexedOffice("spreadsheetml.sheet.main", file, officeText, strings.Join(pages, "\n\n"))
 	case ".pptx":
 		return fakeIndexedOffice("presentationml.presentation.main", file, officeText, strings.Join(pages, "\n\n"))
+	case ".odt":
+		return fakeOpenDocument("text", file, strings.Join(pages, "\n\n"))
+	case ".ods":
+		return fakeOpenDocument("spreadsheet", file, strings.Join(pages, "\n\n"))
+	case ".odp":
+		return fakeOpenDocument("presentation", file, strings.Join(pages, "\n\n"))
 	}
 	return nil, fmt.Errorf("%s: not a document of the scenarios", file)
 }
 
 func fakeIndexedOffice(main, file, entry, content string) ([]byte, error) {
 	return zipOf(map[string]string{"[Content_Types].xml": ooxmlTypes(main), officeFile: file, entry: content})
+}
+
+// fakeOpenDocument is a fake OpenDocument package of this kind (text,
+// spreadsheet, presentation) naming its file and holding its text.
+func fakeOpenDocument(kind, file, content string) ([]byte, error) {
+	return zipOf(map[string]string{
+		"mimetype": "application/vnd.oasis.opendocument." + kind, "content.xml": "<o/>",
+		officeFile: file, officeText: content,
+	})
 }
 
 // documentPages reads a table | file | page | text | into the pages of each
@@ -345,6 +371,21 @@ func indexedDocumentSteps(sc *godog.ScenarioContext, world func() (*indexerWorld
 		// A sparse file: its size, not its bytes, is over the limit.
 		return os.Truncate(w.path(file), mib<<20)
 	})
+	step(sc, `^"([^"]+)" is a document of (\d+) MiB$`, func(file string, mib int64) error {
+		w, _, err := docs()
+		if err != nil {
+			return err
+		}
+		data, err := fakeDocument(file, []string{"A large document."})
+		if err != nil {
+			return err
+		}
+		if err := write(w, file, data); err != nil {
+			return err
+		}
+		// A sparse file: its size, not its bytes, is over the limit.
+		return os.Truncate(w.path(file), mib<<20)
+	})
 	step(sc, `^"([^"]+)" is a PDF whose text is (\d+) MiB$`, func(file string, mib int) error {
 		w, _, err := docs()
 		if err != nil {
@@ -478,6 +519,16 @@ func indexedDocumentSteps(sc *godog.ScenarioContext, world func() (*indexerWorld
 		}
 		if n, _ := m.read(file); n != 0 {
 			return fmt.Errorf("the module %s read %s %d times", id, file, n)
+		}
+		return nil
+	})
+	step(sc, `^the module "([^"]+)" read "([^"]+)" as "([^"]+)"$`, func(id, file, mediaType string) error {
+		m, err := reader(id)
+		if err != nil {
+			return err
+		}
+		if got := m.mediaType(file); got != mediaType {
+			return fmt.Errorf("the module %s was sent %s as %q, want %q", id, file, got, mediaType)
 		}
 		return nil
 	})

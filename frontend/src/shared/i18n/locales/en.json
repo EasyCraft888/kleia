@@ -1057,7 +1057,7 @@
       }
     },
     "knowledge": {
-      "description": "Kleia indexes the files and folders you choose here, and your notes if you add them, so the assistant can search them by meaning, not only by keyword. Only plain-text files are read (text, Markdown, data such as CSV or JSON, source code); nothing else is indexed.",
+      "description": "Kleia indexes the files and folders you choose here, and your notes if you add them, so the assistant can search them by meaning, not only by keyword. Plain-text files are read (text, Markdown, data such as CSV or JSON, source code), and PDF, Office and OpenDocument documents through the modules of the Documents section.",
       "sources": "Indexed sources",
       "empty": "Nothing is indexed yet.",
       "scopes": {

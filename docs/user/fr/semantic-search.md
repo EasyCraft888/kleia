@@ -18,7 +18,7 @@ choisissez un ou plusieurs fichiers et dossiers dans la fenêtre qui s'ouvre.
 Kleia les indexe en arrière-plan ; chacun indique combien de fichiers et de
 passages il contient, ou **Introuvable** quand il n'existe plus.
 
-Seuls les fichiers en texte brut sont lus, jusqu'à 2 Mo chacun :
+Les fichiers en texte brut sont lus jusqu'à 2 Mo chacun :
 
 - texte et balisage : `.md`, `.markdown`, `.txt`, `.text`, `.rst`, `.adoc`,
   `.org`, `.tex`, `.log` ;
@@ -39,8 +39,11 @@ arrêtée après un redémarrage.
 ### Documents PDF et Office
 
 Les documents PDF, Word, Excel et PowerPoint (`.pdf`, `.docx`, `.xlsx`,
-`.pptx`) sont indexés aussi. Les anciens formats Office (`.doc`, `.xls`,
-`.ppt`) ne le sont pas : enregistrez-les à nouveau au format récent.
+`.pptx`) sont indexés aussi, de même que leurs équivalents LibreOffice
+(OpenDocument) : textes, classeurs et présentations (`.odt`, `.ods`,
+`.odp`), lus et limités comme les documents Office. Les anciens formats
+Office (`.doc`, `.xls`, `.ppt`) ne le sont pas : enregistrez-les à nouveau
+au format récent.
 
 Kleia n'a pas de lecteur de documents à elle : elle lit le texte d'un
 document par les modules choisis dans **Réglages › Documents**, comme pour

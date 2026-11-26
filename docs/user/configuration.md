@@ -633,7 +633,8 @@ fills the vector size. The address is set in [Kleia toolkit](#kleia-toolkit).
 
 Plain-text files are indexed (text, Markdown, data, source code, up to
 2 MB; the list is in [Semantic search](semantic-search.md)), and so are PDF
-and Office documents (`.pdf`, `.docx`, `.xlsx`, `.pptx`), read by the
+and Office documents (`.pdf`, `.docx`, `.xlsx`, `.pptx`, and the
+OpenDocument `.odt`, `.ods`, `.odp`), read by the
 modules of [Documents](documents.md) within `max_document_mib` and
 `max_extracted_text_mib`: a document over a limit is not indexed at all.
 Hidden folders and Kleia's own folders are skipped. A provider receives the content of the

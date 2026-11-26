@@ -1057,7 +1057,7 @@
       }
     },
     "knowledge": {
-      "description": "Kleia indexe les fichiers et dossiers que vous choisissez ici, et vos notes si vous les ajoutez, pour que l'assistant puisse y chercher par le sens, pas seulement par mot-clé. Seuls les fichiers en texte brut sont lus (texte, Markdown, données comme CSV ou JSON, code source) ; rien d'autre n'est indexé.",
+      "description": "Kleia indexe les fichiers et dossiers que vous choisissez ici, et vos notes si vous les ajoutez, pour que l'assistant puisse y chercher par le sens, pas seulement par mot-clé. Les fichiers en texte brut sont lus (texte, Markdown, données comme CSV ou JSON, code source), ainsi que les documents PDF, Office et OpenDocument, par les modules de la section Documents.",
       "sources": "Sources indexées",
       "empty": "Rien n'est encore indexé.",
       "scopes": {

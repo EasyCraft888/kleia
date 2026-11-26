@@ -1509,7 +1509,8 @@ closes the index.
 [ADR 0066](../adr/0066-local-sources-in-the-index.md) extends the index to
 documents and to Kleia's own content (epic E25).
 
-- **Documents.** A `.pdf`, `.docx`, `.xlsx` or `.pptx` of an indexed folder
+- **Documents.** A `.pdf`, `.docx`, `.xlsx`, `.pptx`, or OpenDocument
+  `.odt`, `.ods`, `.odp` (routed as `office`, E25-8) of an indexed folder
   is read through `fsguard`, then its text comes out of the
   `document_analysis` router (`docrouter.FromSettings`, ADR 0057): a remote
   module reads it only with the attachment consent (`documents.consented`),

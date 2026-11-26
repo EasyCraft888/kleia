@@ -681,7 +681,8 @@ remplit la taille des vecteurs. L'adresse se règle dans
 Les fichiers en texte brut sont indexés (texte, Markdown, données, code
 source, jusqu'à 2 Mo ; la liste est dans [Recherche
 sémantique](semantic-search.md)), de même que les documents PDF et Office
-(`.pdf`, `.docx`, `.xlsx`, `.pptx`), lus par les modules de
+(`.pdf`, `.docx`, `.xlsx`, `.pptx`, et les OpenDocument `.odt`, `.ods`,
+`.odp`), lus par les modules de
 [Documents](documents.md) dans les limites `max_document_mib` et
 `max_extracted_text_mib` : un document qui dépasse une limite n'est pas
 indexé du tout. Les dossiers cachés et les propres dossiers de Kleia sont

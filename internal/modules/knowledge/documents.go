@@ -33,13 +33,17 @@ const (
 )
 
 // documentTypes are the documents indexed, by extension, with the media
-// type the router finds their type from. Legacy Office formats stay out
-// (ADR 0030).
+// type the router finds their type from: the OpenDocument files of
+// LibreOffice are Office documents like their Word, Excel and PowerPoint
+// counterparts. Legacy Office formats stay out (ADR 0030).
 var documentTypes = map[string]string{
 	".pdf":  "application/pdf",
 	".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 	".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 	".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+	".odt":  "application/vnd.oasis.opendocument.text",
+	".ods":  "application/vnd.oasis.opendocument.spreadsheet",
+	".odp":  "application/vnd.oasis.opendocument.presentation",
 }
 
 // mediaTypeOf is the media type of a document indexed through the
