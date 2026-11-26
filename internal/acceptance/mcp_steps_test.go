@@ -315,7 +315,7 @@ func (w *mcpWorld) last() (agent.ToolCallFinished, error) {
 }
 
 func (w *mcpWorld) offered(name string) (ports.ToolSpec, bool) {
-	for _, t := range w.tools.Tools() {
+	for _, t := range w.tools.Tools(context.Background(), "") {
 		if t.Name == name {
 			return t, true
 		}

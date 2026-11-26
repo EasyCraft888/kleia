@@ -10,7 +10,9 @@ La fenêtre de Kleia a trois colonnes.
   réponses.
 - **Le panneau latéral**, à droite : le module (par exemple vos
   [tâches](tasks.md#le-panneau-des-taches) ou vos
-  [notes](notes.md#le-panneau-des-notes)) ou l'aide que vous avez ouverte.
+  [notes](notes.md#le-panneau-des-notes)), l'aide que vous avez ouverte, ou
+  les réglages de la conversation ouverte (voir
+  [Réglages de la conversation](conversation.md)).
   Faites glisser son bord gauche pour le redimensionner ; fermez-le avec la
   croix de son en-tête et rouvrez-le avec le bouton « Panneau latéral » de
   l'en-tête de la conversation. Il ne recouvre jamais la conversation.

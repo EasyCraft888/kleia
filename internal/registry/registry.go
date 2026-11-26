@@ -61,12 +61,13 @@ func (r *Registry) UnregisterPrefix(prefix string) int {
 	return n
 }
 
-// Tools returns the list of tools to offer the model, sorted by name. Tools
-// forbidden by the current configuration are excluded. The specifications
-// are read outside the lock: the description of a command.Describer may
-// itself read the registry (Offered).
-func (r *Registry) Tools() []ports.ToolSpec {
-	cmds := r.offered()
+// Tools returns the list of tools to offer the model of the conversation
+// conv ("" for none), sorted by name. Tools forbidden by the user's rules or
+// by the conversation's own are excluded (ADR 0069). The specifications are
+// read outside the lock: the description of a command.Describer may itself
+// read the registry (Offered).
+func (r *Registry) Tools(ctx context.Context, conv ports.ConversationID) []ports.ToolSpec {
+	cmds := r.offered(ctx, conv)
 	tools := make([]ports.ToolSpec, 0, len(cmds))
 	for _, cmd := range cmds {
 		tools = append(tools, cmd.Spec().ToolSpec())
@@ -77,8 +78,8 @@ func (r *Registry) Tools() []ports.ToolSpec {
 
 // Offered returns the names of the tools Tools offers, sorted, without
 // reading their specifications.
-func (r *Registry) Offered() []string {
-	cmds := r.offered()
+func (r *Registry) Offered(ctx context.Context, conv ports.ConversationID) []string {
+	cmds := r.offered(ctx, conv)
 	names := make([]string, 0, len(cmds))
 	for _, cmd := range cmds {
 		names = append(names, cmd.Name())
@@ -87,17 +88,16 @@ func (r *Registry) Offered() []string {
 	return names
 }
 
-// offered are the commands the current configuration does not forbid.
-func (r *Registry) offered() []*command.Command {
+// offered are the commands not forbidden in the conversation. The
+// conversation's rules are read outside the lock.
+func (r *Registry) offered(ctx context.Context, conv ports.ConversationID) []*command.Command {
 	r.mu.RLock()
-	defer r.mu.RUnlock()
 	cmds := make([]*command.Command, 0, len(r.commands))
 	for _, cmd := range r.commands {
-		if !cmd.Forbidden() {
-			cmds = append(cmds, cmd)
-		}
+		cmds = append(cmds, cmd)
 	}
-	return cmds
+	r.mu.RUnlock()
+	return command.Allowed(ctx, conv, cmds)
 }
 
 // Names returns the names of all registered tools, forbidden ones included,

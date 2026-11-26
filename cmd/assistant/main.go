@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/easycraft/kleia"
@@ -203,6 +204,14 @@ func run() error {
 		Memory:    inMemory,
 		Mode:      incog,
 		OnCurrent: func(id ports.ConversationID) { desktop.EmitData(wails.CurrentConversationEvent, string(id)) },
+		// A new conversation gets a copy of the rules the user wrote
+		// (ADR 0069), saved with it: kleia.db, or memory when incognito.
+		// It chooses no search scope: the default one applies (E26-8).
+		Defaults: func() ports.ConversationSettings {
+			return ports.ConversationSettings{Permissions: slices.Clone(config.Current().Permissions)}
+		},
+		PersistedSettings: store,
+		MemorySettings:    inMemory,
 	})
 	if err != nil {
 		return fmt.Errorf("history: %w", err)
@@ -247,8 +256,11 @@ func run() error {
 	core, err := command.NewCore(command.Deps{
 		Incognito: incog,
 		Policy:    rules,
-		Approver:  agent.NewHub(desktop.AgentSink()).Approver(approvals),
-		Journal:   journal,
+		// Each conversation's own rules, which can only restrict the user's
+		// (ADR 0069): the core reads them itself, on each call.
+		Permissions: convs.Permissions(),
+		Approver:    agent.NewHub(desktop.AgentSink()).Approver(approvals),
+		Journal:     journal,
 	})
 	if err != nil {
 		return fmt.Errorf("security core: %w", err)
@@ -325,7 +337,7 @@ func run() error {
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
 	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
-	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(), cliDeps)
+	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings()), cliDeps)
 	if err != nil {
 		return err
 	}
@@ -415,6 +427,8 @@ func run() error {
 		Skills: skillStore,
 		// The scratchpads, recalled in the system prompt (ADR 0052).
 		Scratchpads: scratchpads,
+		// The conversations' instructions, after the global prompt (ADR 0069).
+		Settings: convs.Settings(),
 		Changed: func(ports.ConversationID) {
 			desktop.Emit(wails.ConversationsChangedEvent)
 		},
@@ -426,6 +440,9 @@ func run() error {
 	// conversation it discards.
 	convs.SetCanceller(sessions.Cancel)
 
+	// The tools of Settings › Sub-agents and of "Write with help": those the
+	// user's rules offer, outside any conversation.
+	offeredTools := func() []ports.ToolSpec { return tools.Tools(ctx, "") }
 	desktop.Bind(wails.Services{
 		Preferences: wails.NewPreferencesService(config),
 		Conversations: wails.WithRemover(wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open),
@@ -449,7 +466,7 @@ func run() error {
 		Email: wails.NewEmailService(email.NewInbox(mail)),
 		// The preview of a file the user clicks: same folder rules as the
 		// module, outside the agent loop.
-		Files: wails.NewFilesService(filesDeps),
+		Files: wails.NewFilesService(filesDeps, convs),
 		// The tasks view: direct actions of the user on the task file.
 		Tasks: wails.NewTasksService(tasks),
 		// The notes view: direct actions of the user on the notes folder.
@@ -487,8 +504,8 @@ func run() error {
 			connectors: map[string]module.AccountConnector{email.ID: email.NewAccountConnector(mail)},
 			available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
 			programs:   programs,
-		}), models), standardAgents), userAgents, tools.Tools, subagent.Forbidden()),
-			subagent.NewDrafter(models, tracker, tools.Tools)),
+		}), models), standardAgents), userAgents, offeredTools, subagent.Forbidden()),
+			subagent.NewDrafter(models, tracker, offeredTools)),
 		Plugins: wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
 		// The dictation, on the same transcriber as the session: bytes in,
 		// text out, nothing kept.
@@ -505,6 +522,17 @@ func run() error {
 		// The setup wizard of the first launch: whether it opens, and that
 		// the user went through it; each choice is saved by its section.
 		Setup: wails.NewSetupService(wails.SetupDeps{Store: config, Now: time.Now}),
+		// The settings of one conversation, changed by the user only: a
+		// rule looser than the user's is refused, and a change forgets the
+		// conversation's session approvals (ADR 0069).
+		ConversationSettings: wails.NewConversationSettingsService(wails.ConversationSettingsDeps{
+			Store:     convs.Settings(),
+			Ceiling:   core.Policy,
+			Tools:     tools.Names,
+			Defaults:  func() []ports.PermissionRule { return config.Current().Permissions },
+			Forget:    core.ForgetConversation,
+			Knowledge: func() ports.KnowledgeSettings { return config.Current().Knowledge },
+		}),
 	})
 	if err := desktop.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)

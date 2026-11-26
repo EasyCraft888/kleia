@@ -1,6 +1,7 @@
 package command
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"regexp"
@@ -28,6 +29,9 @@ type Deps struct {
 	// Incognito, optional: nil means never incognito. While it is on with the
 	// audit log switch in effect, calls are not journaled (ADR 0036).
 	Incognito ports.Incognito
+	// Permissions, optional, holds the rules of each conversation, which
+	// can only restrict Policy (ADR 0069). Nil: Policy alone.
+	Permissions ports.ConversationPermissions
 }
 
 // Core builds the Commands and carries their shared state: the current policy
@@ -40,6 +44,7 @@ type Core struct {
 	timeout   time.Duration
 	debug     bool
 	incognito ports.Incognito
+	perms     ports.ConversationPermissions
 	grants    grants
 }
 
@@ -48,7 +53,7 @@ func NewCore(d Deps) (*Core, error) {
 	if d.Approver == nil || d.Journal == nil {
 		return nil, errors.New("command: Approver and Journal are required")
 	}
-	c := &Core{approver: d.Approver, journal: d.Journal, timeout: d.Timeout, debug: d.Debug, incognito: d.Incognito}
+	c := &Core{approver: d.Approver, journal: d.Journal, timeout: d.Timeout, debug: d.Debug, incognito: d.Incognito, perms: d.Permissions}
 	if c.timeout <= 0 {
 		c.timeout = DefaultTimeout
 	}
@@ -63,9 +68,51 @@ func (c *Core) SetPolicy(p *policy.Policy) {
 	c.grants.reset()
 }
 
-// Policy returns the current policy.
+// Policy returns the current policy: the user's rules, the ceiling of
+// every conversation.
 func (c *Core) Policy() *policy.Policy {
 	return c.policy.Load()
+}
+
+// listing is the policy the tools offered to a conversation's model follow:
+// its rules unreadable, the ceiling (ADR 0069); Execute still refuses the
+// call.
+func (c *Core) listing(ctx context.Context, conv ports.ConversationID) *policy.Policy {
+	p, err := c.policyFor(ctx, conv)
+	if err != nil {
+		return c.Policy()
+	}
+	return p
+}
+
+// ForgetConversation forgets the "for this session" approvals of one
+// conversation, after the user saved its settings (ADR 0069).
+func (c *Core) ForgetConversation(conv ports.ConversationID) {
+	c.grants.forget(conv)
+}
+
+// policyFor is the policy of a conversation: the ceiling under the
+// conversation's own rules (policy.Within), or the ceiling alone without a
+// conversation, without Permissions, or for a conversation without rules
+// of its own. An error means the conversation's rules are unknown: the
+// caller never falls back to the ceiling for a call.
+func (c *Core) policyFor(ctx context.Context, conv ports.ConversationID) (*policy.Policy, error) {
+	ceiling := c.Policy()
+	if conv == "" || c.perms == nil {
+		return ceiling, nil
+	}
+	rules, found, err := c.perms.Rules(ctx, conv)
+	if err != nil {
+		return nil, fmt.Errorf("command: conversation rules: %w", err)
+	}
+	if !found {
+		return ceiling, nil
+	}
+	p, err := ceiling.Within(rules)
+	if err != nil {
+		return nil, fmt.Errorf("command: %w", err)
+	}
+	return p, nil
 }
 
 // Wrap checks a handler's declaration and wraps it in a Command. The
@@ -130,6 +177,17 @@ func (g *grants) revoke(conv ports.ConversationID) {
 	defer g.mu.Unlock()
 	for k := range g.set {
 		if k.conversation == conv && !k.contaminated {
+			delete(g.set, k)
+		}
+	}
+}
+
+// forget drops every approval of a conversation.
+func (g *grants) forget(conv ports.ConversationID) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for k := range g.set {
+		if k.conversation == conv {
 			delete(g.set, k)
 		}
 	}

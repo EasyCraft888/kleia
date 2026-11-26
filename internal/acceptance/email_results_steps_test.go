@@ -297,7 +297,7 @@ func (w *emailResultsWorld) send(ctx context.Context, mw *emailIndexWorld, text 
 	search, err := core.Wrap(knowledge.NewSearch(knowledge.SearchDeps{
 		Index:    mw.index,
 		Embedder: func() (ports.Embedder, error) { return mw.embedder, nil },
-		Scope:    func() ports.KnowledgeScope { return scope.Active(mw.knowledge()) },
+		Scope:    func(context.Context) (ports.KnowledgeScope, error) { return scope.Active(mw.knowledge()), nil },
 	}))
 	if err != nil {
 		return fmt.Errorf("wrap: %w", err)

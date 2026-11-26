@@ -74,6 +74,55 @@ sequenceDiagram
   A-->>U: answer
 ```
 
+The policy is read per conversation (E26-3,
+[ADR 0069](../adr/0069-conversation-settings-and-policy-resolution.md)).
+In step 3 of `Execute`, the `Command` looks up the conversation's own rules
+itself, through `ports.ConversationPermissions` (`command.Deps.Permissions`,
+wired in `cmd/assistant` to `History.Permissions()`, which reads
+`History.Settings()`), and resolves the call under
+`Core.Policy().Within(rules)`: for each tool, the stricter
+(`forbidden` > `confirm` > `auto`) of two independent longest matches, the
+ceiling's (the user's current rules, the project's once E30 ships) and the
+conversation's copy, the pattern reported being the stricter side's, the
+conversation's on a tie. Both sides get the built-in defaults the ceiling
+was built with (`policy.WithDefaults` keeps them), and the contamination
+settings come from the ceiling only. A conversation can only restrict; a
+tool forbidden by the ceiling stays forbidden; without a conversation id or
+without settings of its own (`found` false), the ceiling alone applies; a
+lookup error, or stored rules that no longer validate, refuse the call
+(`StatusForbidden`, `command.conversation_settings_unavailable`, journaled).
+The taint rule and once-only tools then apply as before. The listing takes
+the conversation too: `registry.Tools(ctx, conv)` / `Offered(ctx, conv)`,
+`Command.Forbidden(ctx, conv)` and `command.Allowed` (one lookup per
+listing) leave out a tool forbidden there, and fall back to the ceiling if
+the rules cannot be read (`Execute` still refuses the call). The agent loop
+lists the tools of its conversation (`agent.Tools.Tools(ctx, conv)`); a
+sub-agent's tools are those offered in the conversation it works for, and
+each of its calls runs under that conversation's rules.
+
+The user reads and changes these rules through
+`wails.ConversationSettingsService` (`Get`, `SetPermissions`,
+`ResetPermissions`, `SetInstructions`, `SetScope`, `Tools`,
+`SetToolLevel`, `Scopes`), never through a tool. `Tools(id)` lists every
+registered tool, forbidden ones included, with its module (the prefix
+before the first dot), its level in the conversation, its level under the
+user's current defaults (`defaultLevel`, built-ins included), whether the
+two differ and the levels the user may choose (never looser than the
+default), all computed by `policy.ToolLevels`; a conversation without
+settings of its own follows the ceiling. `SetToolLevel(id, tool, level)`
+adds or replaces the exact rule of one tool (`policy.WithRule`, starting
+from a copy of the user's rules for a conversation without settings) and
+goes through the same save check as `SetPermissions`. `Scopes()` lists the
+named search scopes, the default one flagged.
+`SetPermissions` runs the save check `policy.CheckWithin` against the
+current ceiling and the registered tool names: a conversation rule that
+would make one of them looser is refused with `settings.above_ceiling`
+`{pattern, tool}` (a tool registered later is clamped at runtime anyway).
+Every change is a read-modify-write that keeps the other fields; saving the
+rules, or resetting them to a copy of the user's current rules, forgets the
+conversation's session approvals (`Core.ForgetConversation`), while
+`Core.SetPolicy` still forgets them all.
+
 Between the policy and the approval, a handler that implements
 `command.Preparer` completes its arguments (`email.send` fills in the only
 enabled account), so the approval window shows what will really run; the
@@ -241,7 +290,11 @@ names (a link itself, not its target) and never to an allowed folder itself.
 path (all or nothing), and declares the `files` view of the validation
 dialog. The module's default levels (`files.Defaults()`: deletion "to
 confirm", the rest automatic) are added by `corePolicy` in `cmd/assistant`
-under the user's rules, which win.
+under the user's rules, which win. With conversation settings (E26-3),
+the policy `corePolicy` builds remembers these defaults and `Policy.Within`
+gives them to the conversation's side too, so the built-in defaults apply
+in a conversation with its own rules as well
+([ADR 0069](../adr/0069-conversation-settings-and-policy-resolution.md)).
 
 A downloaded file (macOS `com.apple.quarantine`, Windows `Zone.Identifier`,
 Linux `user.xdg.origin.url`, or a file under the user's Downloads folder) is
@@ -289,6 +342,20 @@ the user, outside the agent loop: nothing reaches the model and nothing is
 journaled. Its refusals are error codes (`files.no_folder`,
 `files.outside_folders`, `files.protected_zone`, `files.not_found`,
 `files.not_text`).
+
+The Files tab of the conversation panel lists the files of a conversation
+through `FilesService.ConversationFiles(id)`, built on the module's
+`files.Deps.ConversationFiles`: derived from the stored messages (loaded from
+the history store, incognito conversations included), no table of its own.
+The files are the paths written by the successful `files.create` calls and
+the destinations of the successful `files.move` calls, read from the
+result's data (the resolved path the tool ran with, an edited approval
+included), newest first and once each (`{path, exists, at}`). `exists` is a
+read-only check through the guard of the current settings: a path removed,
+moved away by a later call, or outside the allowed folders now is reported
+missing, nothing more. The attachments are those of the user messages,
+newest first and once per id (`{id, name, type, size}`). An unknown
+conversation is `conversation.not_found`.
 
 ## Notes module
 
@@ -1763,6 +1830,19 @@ so. The model reads numbered passages under their file
 (`query`, `results[]` with `kind`, `source`, `chunk`, `text`, `score`) for
 the result view. An empty index tells the model where the user adds sources.
 
+It searches one scope (ADR 0064), which `SearchDeps.Scope(ctx)` resolves
+from the call's context, never from its arguments: the schema has no scope
+argument and refuses any other (`additionalProperties: false`), so the model
+neither names, reads nor changes it. `cmd/assistant` wires
+`knowledge.ConversationScope` (E26-8): the conversation of the call's
+`command.Invocation` (a sub-agent's calls carry its parent's), its settings
+read through `History.Settings()`, and `scope.ForConversation` — the scope
+the settings name (`ConversationSettings.Scope`) while it exists, else the
+default scope (`scope.Active`; the project's scope once E30 exists). A
+scope deleted since falls back to the default; settings that cannot be read
+refuse the search (`command.conversation_settings_unavailable`) rather than
+widen it.
+
 It is `ReadOnly` and `Untrusted`: the passages are file content anyone may
 have written, so a result taints the conversation and shows the
 contamination banner. `knowledge.Defaults()` makes it Automatic under the
@@ -1891,6 +1971,36 @@ incognito conversations (cancelling their running request through
 refused with `ErrConversationNotFound`), opens a new conversation in the new
 mode and emits the `conversation:current` event with its id. A normal
 conversation stays persisted as it was; nothing is persisted retroactively.
+
+The settings of a conversation ([ADR 0069](../adr/0069-conversation-settings-and-policy-resolution.md),
+E26-2) follow the same owner. `ports.ConversationSettingsStore` holds a copy
+of the permission rules the user wrote and the conversation's own
+instructions (the provider and the model stay columns of `conversations`).
+SQLite keeps them in `conversation_settings`, one row per conversation,
+deleted with it; `memstore` keeps those of an incognito conversation in its
+entry, gone when the conversation is discarded. `History.open` saves the copy
+from `Deps.Defaults` (in `cmd/assistant`, a clone of
+`config.Current().Permissions`, without the built-in defaults nor the
+contamination settings) into the owner's store, also when an empty current
+conversation is reused; a conversation without its copy is undone.
+`History.Settings()` routes by owner: a discarded conversation is
+`ErrConversationNotFound`, and one without settings (created before E26)
+reads the user's current defaults with `found` false. They also hold the
+conversation's search scope (`Scope`, a scope id, `""` for the default one,
+column `scope` of `conversation_settings`, E26-8): a new conversation
+chooses none; the user sets it through `ConversationSettingsService.SetScope`
+(an unknown id is refused with `knowledge.scope_not_found {id}`), and `Get`
+returns it with `scopeMissing` when that scope was deleted since (the
+default applies; the scopes themselves are in `KnowledgeService.Get`).
+
+At each message, `session.Manager` reads the conversation's instructions
+through `Deps.Settings` (`History.Settings()`, E26-5) and appends them,
+trimmed and under `session.InstructionsHeading`, to the system prompt after
+the global prompt, the skills index and the scratchpad recall; read again at
+every message, a change applies from the next one. Blank instructions or an
+unreadable store leave the prompt unchanged. A sub-agent keeps its own fixed
+prompt, and summaries their own: neither gets the conversation's
+instructions.
 
 The interface (E15-6) is `frontend/src/features/incognito`: `useIncognito()`
 reads `State()` and follows `incognito:changed` (through `api/incognito.ts`,
@@ -2226,6 +2336,19 @@ and `shared/`. The ESLint rule `kleia/feature-boundaries`
 - a deep import into a feature instead of its `index.ts`;
 - an import of `features` or `app` from `shared`;
 - an access to the Wails bindings or runtime outside an `api/` folder.
+
+Features compose in the shell. The conversation panel
+(`features/conversation-panel`, E26-4) is a `PanelView` of the side panel
+(`{ kind: "conversation" }`), opened by a control of the conversation
+header next to the help, module, costs and file views. It follows the
+active conversation and shows four tabs (shadcn `Tabs`, the last one
+remembered in `localStorage`): the files the conversation wrote and its
+attachments (`FilesService.ConversationFiles`, refreshed on
+`conversations:changed` and at the end of a turn), its search scope, its
+permissions (`ConversationSettingsService.Tools` / `SetToolLevel` /
+`ResetPermissions`) and its settings (instructions, saved with a button).
+It imports no other feature: `app/` passes it the model picker
+(`ModelPicker` of `features/models`) and the opener of the file preview.
 
 ## Error codes at the Wails boundary
 

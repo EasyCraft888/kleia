@@ -70,6 +70,9 @@ Vous pouvez arrêter Kleia à tout moment, même au milieu d'une suite d'actions
 Les niveaux se règlent outil par outil (`files.delete`) ou par famille
 (`files.*`, `email.*`). Voir [Configuration](configuration.md#regles-de-validation).
 
+Une conversation peut être rendue plus stricte que ces niveaux, jamais plus
+permissive : voir [Réglages de la conversation](conversation.md#permissions).
+
 ## La fenêtre de validation
 
 Quand une action attend votre réponse, une fenêtre s'ouvre par-dessus

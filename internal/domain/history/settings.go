@@ -1,0 +1,93 @@
+package history
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// copyDefaults saves a copy of the user's current settings for a new
+// conversation, in the store of its owner (ADR 0069). Called with h.mu held.
+func (h *History) copyDefaults(ctx context.Context, id ports.ConversationID, incognito bool) error {
+	if h.d.Defaults == nil {
+		return nil
+	}
+	store := h.d.PersistedSettings
+	if incognito {
+		store = h.d.MemorySettings
+	}
+	if err := store.SetConversationSettings(ctx, id, h.d.Defaults().Clone()); err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+	return nil
+}
+
+// Settings returns the settings store that follows the conversations
+// (ADR 0069): the settings of an incognito conversation stay in memory with
+// it, never on disk; a discarded one has none. A conversation without
+// settings (created before E26) reads the user's current defaults, with
+// found false.
+func (h *History) Settings() ports.ConversationSettingsStore { return settings{h: h} }
+
+type settings struct{ h *History }
+
+// route returns the settings store of the conversation's owner (nil when
+// no store was given), or ports.ErrConversationNotFound for a discarded
+// conversation.
+func (s settings) route(id ports.ConversationID) (ports.ConversationSettingsStore, error) {
+	s.h.mu.Lock()
+	defer s.h.mu.Unlock()
+	switch {
+	case s.h.discarded[id]:
+		return nil, fmt.Errorf("history: %w", ports.ErrConversationNotFound)
+	case s.h.incognito[id]:
+		return s.h.d.MemorySettings, nil
+	default:
+		return s.h.d.PersistedSettings, nil
+	}
+}
+
+func (s settings) ConversationSettings(ctx context.Context, id ports.ConversationID) (ports.ConversationSettings, bool, error) {
+	store, err := s.route(id)
+	if err != nil {
+		return ports.ConversationSettings{}, false, err
+	}
+	if store != nil {
+		set, found, err := store.ConversationSettings(ctx, id)
+		if err != nil || found {
+			return set, found, err //nolint:wrapcheck // the store's own error
+		}
+	}
+	if s.h.d.Defaults == nil {
+		return ports.ConversationSettings{}, false, nil
+	}
+	return s.h.d.Defaults().Clone(), false, nil
+}
+
+func (s settings) SetConversationSettings(ctx context.Context, id ports.ConversationID, set ports.ConversationSettings) error {
+	store, err := s.route(id)
+	if err != nil {
+		return err
+	}
+	if store == nil {
+		return errors.New("history: no conversation settings store")
+	}
+	return store.SetConversationSettings(ctx, id, set.Clone()) //nolint:wrapcheck // the store's own error
+}
+
+// Permissions are the rules of each conversation as the security core reads
+// them (ADR 0069), through Settings: found is false for a conversation
+// without settings of its own, which follows the user's current rules.
+func (h *History) Permissions() ports.ConversationPermissions { return permissions{s: settings{h: h}} }
+
+type permissions struct{ s settings }
+
+func (p permissions) Rules(ctx context.Context, id ports.ConversationID) ([]ports.PermissionRule, bool, error) {
+	set, found, err := p.s.ConversationSettings(ctx, id)
+	if err != nil || !found {
+		return nil, false, err
+	}
+	return set.Permissions, true, nil
+}

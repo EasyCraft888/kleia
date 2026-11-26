@@ -346,7 +346,7 @@ func TestNoToolExposesIncognito(t *testing.T) {
 			t.Errorf("tool %q exposes incognito", name)
 		}
 	}
-	for _, spec := range tools.Tools() {
+	for _, spec := range tools.Tools(context.Background(), "") {
 		if strings.Contains(strings.ToLower(spec.Name+spec.Description), "incognito") {
 			t.Errorf("tool %q mentions incognito", spec.Name)
 		}

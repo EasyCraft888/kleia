@@ -273,10 +273,10 @@ func indexedBookSteps(sc *godog.ScenarioContext, docs func() (*indexerWorld, *in
 		search := knowledge.NewSearch(knowledge.SearchDeps{
 			Index:    w.index,
 			Embedder: func() (ports.Embedder, error) { return w.embedder, nil },
-			Scope: func() ports.KnowledgeScope {
+			Scope: func(context.Context) (ports.KnowledgeScope, error) {
 				w.mu.Lock()
 				defer w.mu.Unlock()
-				return scope.Default(w.sources)
+				return scope.Default(w.sources), nil
 			},
 		})
 		args, err := json.Marshal(map[string]any{"query": q})

@@ -28,7 +28,9 @@ var warningCode = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`)
 //
 //  1. integrity: a Command not built by the core refuses to run;
 //  2. validation of the arguments against the schema;
-//  3. permission resolution (contamination included);
+//  3. permission resolution (contamination included), under the rules of
+//     the invocation's conversation, which the Command looks up itself
+//     (ADR 0069): unreadable, the call is refused;
 //  4. forbidden: immediate refusal;
 //  5. preparation: a handler that implements Preparer completes its
 //     arguments, which are revalidated (ADR 0021);
@@ -49,7 +51,7 @@ func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMess
 		return Result{Status: StatusFailed, Decision: ports.DecisionNone, Note: ErrInvalidCommand.Error()}, ErrInvalidCommand
 	}
 	proposed := normalizeArgs(args)
-	run := &execution{cmd: c, inv: inv, args: proposed, proposed: proposed, start: time.Now(), decision: ports.DecisionNone}
+	run := &execution{cmd: c, inv: inv, args: proposed, proposed: proposed, start: time.Now(), decision: ports.DecisionNone, policy: c.core.Policy()}
 	res, err := run.steps(ctx)
 	// 8. Journal, whatever the outcome.
 	if jerr := run.record(ctx, res); jerr != nil {
@@ -58,7 +60,7 @@ func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMess
 	// 9. Marking of the untrusted result. The handler can only raise the mark
 	// (Output.External), never lower it (ADR 0012).
 	res.Untrusted = run.ran && (c.effects.Output == Untrusted || res.Output.External)
-	res.Contaminates = res.Untrusted && c.core.Policy().Contaminates(c.spec.Name, c.effects.Source)
+	res.Contaminates = res.Untrusted && run.policy.Contaminates(c.spec.Name, c.effects.Source)
 	if run.ran && run.edited {
 		res.Edited = editedNote(run.args, run.proposed, c.spec.Fixed)
 	}
@@ -70,6 +72,7 @@ func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMess
 type execution struct {
 	cmd      *Command
 	inv      Invocation
+	policy   *policy.Policy // the ceiling, then the conversation's from step 3
 	args     json.RawMessage
 	proposed json.RawMessage   // the arguments of the model's call, before any preparation
 	details  map[string]string // prepared for the approval window, never journaled
@@ -86,8 +89,22 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 		return issue(StatusInvalidArgs, err)
 	}
 
-	// 3. Permission resolution.
-	resolution := c.core.Policy().Resolve(policy.Call{
+	// 3. Permission resolution, under the conversation's rules. They are
+	// never guessed: unreadable, the call is refused.
+	p, err := c.core.policyFor(ctx, e.inv.Conversation)
+	if err != nil {
+		if ctx.Err() != nil {
+			return cancelled(ctx)
+		}
+		e.decision = ports.DecisionForbidden
+		return Result{
+			Status: StatusForbidden,
+			Note:   "the conversation's settings could not be read: the call is refused",
+			Error:  errcode.Wrap(errcode.CommandConversationSettingsUnavailable, err),
+		}, nil
+	}
+	e.policy = p
+	resolution := p.Resolve(policy.Call{
 		Tool:         c.spec.Name,
 		SideEffect:   c.effects.Impact == SideEffect,
 		Contaminated: e.inv.Contaminated,
@@ -165,7 +182,7 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 	// conversation were revoked by the contamination (ADR 0048).
 	grantable := !c.spec.OnceOnly &&
 		(resolution.Reason == ports.ReasonPolicy || resolution.Reason == ports.ReasonContaminated) &&
-		(!e.inv.Contaminated || c.core.Policy().SessionWhenContaminated())
+		(!e.inv.Contaminated || e.policy.SessionWhenContaminated())
 	key := grantKey{conversation: e.inv.Conversation, tool: c.spec.Name, contaminated: e.inv.Contaminated}
 	if e.inv.Contaminated {
 		c.core.grants.revoke(e.inv.Conversation)

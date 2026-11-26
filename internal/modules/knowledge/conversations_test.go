@@ -269,8 +269,8 @@ func TestSearchLeavesOutTheCurrentConversation(t *testing.T) {
 	}
 	h := knowledge.NewSearch(knowledge.SearchDeps{
 		Index: idx, Embedder: func() (ports.Embedder, error) { return emb, nil },
-		Scope: func() ports.KnowledgeScope {
-			return ports.KnowledgeScope{ID: "default", Sources: []ports.KnowledgeScopeSource{{Kind: ports.KnowledgeConversation}}}
+		Scope: func(context.Context) (ports.KnowledgeScope, error) {
+			return ports.KnowledgeScope{ID: "default", Sources: []ports.KnowledgeScopeSource{{Kind: ports.KnowledgeConversation}}}, nil
 		},
 	})
 	var rules []string

@@ -129,7 +129,7 @@ func initFlow(sc *godog.ScenarioContext) {
 			return err
 		}
 		var got []string
-		for _, t := range world.registry.Tools() {
+		for _, t := range world.registry.Tools(context.Background(), "") {
 			got = append(got, t.Name)
 		}
 		if want := strings.Split(list, ", "); !slices.Equal(got, want) {

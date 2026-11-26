@@ -87,6 +87,12 @@ const (
 	SettingsUnsupportedLanguage Code = "settings.unsupported_language"
 	// CommandInvalidArguments: tool arguments do not match the schema.
 	CommandInvalidArguments Code = "command.invalid_arguments"
+	// CommandConversationSettingsUnavailable: the rules of the conversation
+	// could not be read, the call is refused (ADR 0069).
+	CommandConversationSettingsUnavailable Code = "command.conversation_settings_unavailable"
+	// SettingsAboveCeiling: the conversation rule {pattern} would make the
+	// tool {tool} looser than the user's rules (ADR 0069).
+	SettingsAboveCeiling Code = "settings.above_ceiling"
 	// ApprovalNotFound: the validation {id} is no longer pending.
 	ApprovalNotFound Code = "approval.not_found"
 	// SettingsInvalidPattern: the permission pattern {pattern} is invalid.
@@ -615,7 +621,7 @@ func Catalogue() []Code {
 		AgentProfileNoTools, AgentProfileUnknownTool, AgentProfileForbiddenTool, AgentProfileInvalidModel,
 		AgentProfileTooLong, AgentProfileDuplicateName, AgentProfileNotFound,
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
-		CommandInvalidArguments, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
+		CommandInvalidArguments, CommandConversationSettingsUnavailable, SettingsAboveCeiling, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsProviderUnreachable, SettingsProviderUnauthorized, SettingsProviderKeyMissing, SettingsProviderUnsupported,
 		SettingsConsentRequired,

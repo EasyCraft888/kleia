@@ -101,7 +101,7 @@ func TestEveryRegisteredToolRunsThroughCommand(t *testing.T) {
 // it is refused and journaled without being executed.
 func TestForbiddenToolCalledAnywayIsRefused(t *testing.T) {
 	r, env, handlers := setup(t)
-	if slices.Contains(names(r.Tools()), "email.send") {
+	if slices.Contains(names(r.Tools(context.Background(), "")), "email.send") {
 		t.Fatal("forbidden tool offered to the model")
 	}
 	for _, contaminated := range []bool{false, true} {

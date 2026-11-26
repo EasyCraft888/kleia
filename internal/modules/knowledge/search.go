@@ -68,10 +68,12 @@ type SearchDeps struct {
 	Index ports.KnowledgeIndex
 	// Embedder returns the embedder of the current settings.
 	Embedder func() (ports.Embedder, error)
-	// Scope returns the active scope (ADR 0064), resolved by the core: the
-	// search never returns what it does not hold, and the model cannot
-	// name another. nil searches nothing.
-	Scope func() ports.KnowledgeScope
+	// Scope returns the scope the call searches (ADR 0064), resolved by the
+	// core from the call's context (ConversationScope: the scope its
+	// conversation chose, or the default one): the search never returns
+	// what it does not hold, and the model can neither name, read nor
+	// change it. An error refuses the search. nil searches nothing.
+	Scope func(ctx context.Context) (ports.KnowledgeScope, error)
 }
 
 // NewSearch returns the knowledge.search tool.
@@ -166,7 +168,9 @@ func (h *searchHandler) Run(ctx context.Context, args json.RawMessage) (command.
 	}
 	var active ports.KnowledgeScope
 	if h.deps.Scope != nil {
-		active = h.deps.Scope()
+		if active, err = h.deps.Scope(ctx); err != nil {
+			return command.Output{}, fmt.Errorf("%s: %w", SearchName, err)
+		}
 	}
 	// The scope is the core's; the arguments only narrow it.
 	filter := exceptCurrent(ctx, scope.Narrow(scope.Filter(active, sources), in.Kinds, from, to))

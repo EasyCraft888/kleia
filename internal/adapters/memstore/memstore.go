@@ -19,11 +19,12 @@ var (
 )
 
 // entry is a conversation and what goes with it: forgetting or deleting it
-// drops its scratchpad too.
+// drops its scratchpad and its settings too.
 type entry struct {
 	conv       ports.Conversation
 	pinned     bool
 	scratchpad ports.Scratchpad
+	settings   *ports.ConversationSettings // nil: none saved
 }
 
 // Store keeps conversations in memory.

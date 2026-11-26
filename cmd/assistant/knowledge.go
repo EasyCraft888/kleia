@@ -302,11 +302,13 @@ func (k *knowledgeEngine) memories(store ports.MemoryStore) ports.MemoryStore {
 	return knowledge.IndexedMemories(store, k.indexer, k.index)
 }
 
-// search is the knowledge.search tool, on the same index and embedder.
-func (k *knowledgeEngine) search() command.Handler {
+// search is the knowledge.search tool, on the same index and embedder. It
+// searches the scope the conversation chose in its settings (E26-8), or the
+// default one.
+func (k *knowledgeEngine) search(conversations ports.ConversationSettingsStore) command.Handler {
 	return knowledge.NewSearch(knowledge.SearchDeps{
 		Index: k.index, Embedder: k.current,
-		Scope: func() ports.KnowledgeScope { return scope.Active(k.settings().Knowledge) },
+		Scope: knowledge.ConversationScope(func() ports.KnowledgeSettings { return k.settings().Knowledge }, conversations),
 	})
 }
 

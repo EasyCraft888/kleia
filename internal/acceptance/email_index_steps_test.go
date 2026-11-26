@@ -758,7 +758,7 @@ func (w *emailIndexWorld) search(ctx context.Context, q string) ([]knowledge.Res
 	cmd, err := core.Wrap(knowledge.NewSearch(knowledge.SearchDeps{
 		Index:    w.index,
 		Embedder: func() (ports.Embedder, error) { return w.embedder, nil },
-		Scope:    func() ports.KnowledgeScope { return scope.Active(w.knowledge()) },
+		Scope:    func(context.Context) (ports.KnowledgeScope, error) { return scope.Active(w.knowledge()), nil },
 	}))
 	if err != nil {
 		return nil, fmt.Errorf("wrap: %w", err)

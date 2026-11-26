@@ -78,6 +78,7 @@
       "invalid": "Les réglages sont invalides et n'ont pas été enregistrés.",
       "unsupported_language": "La langue « {{language}} » n'est pas disponible.",
       "invalid_pattern": "Le motif « {{pattern}} » est invalide.",
+      "above_ceiling": "La règle « {{pattern}} » rendrait « {{tool}} » plus permissif que vos permissions : une conversation peut seulement les restreindre.",
       "invalid_budget": "Le budget doit être un montant positif.",
       "invalid_folder": "Un chemin de dossier est vide.",
       "invalid_url": "L'adresse n'est pas une URL http ou https valide.",
@@ -100,7 +101,8 @@
       "invalid_subagents": "Choisissez entre 1 et {{max}} sous-agents à la fois."
     },
     "command": {
-      "invalid_arguments": "Les arguments de l'outil sont invalides."
+      "invalid_arguments": "Les arguments de l'outil sont invalides.",
+      "conversation_settings_unavailable": "Les réglages de la conversation n'ont pas pu être lus : l'outil a été refusé."
     },
     "approval": {
       "not_found": "Cette validation n'est plus en attente."
@@ -805,7 +807,8 @@
         "files_delete": "Supprimer des fichiers",
         "files_all": "Travailler sur vos fichiers",
         "all": "Tout le reste"
-      }
+      },
+      "conversationsNotice": "Assouplir une règle ne vaut que pour les nouvelles conversations, et pour une conversation que vous ramenez à vos réglages par défaut. Durcir une règle s’applique tout de suite, dans toutes les conversations."
     },
     "folders": {
       "description": "Le module fichiers ne travaille que dans ces dossiers. Les dossiers de Kleia restent toujours protégés.",
@@ -1806,6 +1809,50 @@
       "auditLog": "Journal d’audit",
       "history": "Historique",
       "logs": "Journaux"
+    }
+  },
+  "conversationPanel": {
+    "open": "Réglages de la conversation",
+    "title": "Conversation",
+    "noConversation": "Ouvrez ou commencez une conversation pour voir ses fichiers, ses sources, ses permissions et ses réglages.",
+    "loading": "Chargement…",
+    "tabs": {
+      "files": "Fichiers",
+      "sources": "Sources",
+      "permissions": "Permissions",
+      "settings": "Réglages"
+    },
+    "files": {
+      "written": "Fichiers écrits",
+      "attachments": "Pièces jointes",
+      "noWritten": "L’assistant n’a créé ni déplacé aucun fichier dans cette conversation.",
+      "noAttachments": "Aucun fichier n’est joint à cette conversation.",
+      "missing": "Introuvable",
+      "missingHint": "Ce fichier n’existe plus.",
+      "open": "Prévisualiser {{name}}"
+    },
+    "sources": {
+      "description": "Là où l’assistant cherche quand il consulte vos documents dans cette conversation.",
+      "scope": "Périmètre de recherche",
+      "useDefault": "Utiliser mon périmètre par défaut ({{name}})",
+      "useDefaultUnnamed": "Utiliser mon périmètre par défaut",
+      "missing": "Le périmètre choisi pour cette conversation a été supprimé : votre périmètre par défaut s’applique.",
+      "noScopes": "Vous n’avez encore aucun périmètre de recherche : créez-en un dans Réglages › Recherche sémantique."
+    },
+    "permissions": {
+      "description": "Ce que l’assistant peut faire dans cette conversation. Une conversation peut seulement être plus stricte que vos permissions.",
+      "general": "Général",
+      "levelOf": "Niveau de {{tool}}",
+      "differs": "Par défaut : {{level}}",
+      "reset": "Revenir à mes réglages par défaut",
+      "noTools": "Aucun outil n’est enregistré."
+    },
+    "settings": {
+      "model": "Modèle",
+      "instructions": "Instructions pour cette conversation",
+      "instructionsHint": "Ajoutées aux instructions de l’assistant à partir du prochain message.",
+      "save": "Enregistrer",
+      "saved": "Enregistré."
     }
   }
 }

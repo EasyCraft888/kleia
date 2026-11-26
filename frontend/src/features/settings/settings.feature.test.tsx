@@ -226,6 +226,13 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     })
   })
 
+  Scenario('the permissions say how a change reaches the open conversations', ({ When, Then }) => {
+    When('I open the section {string}', openSection)
+    Then('the notice {string} is shown', (_ctx, text: string) => {
+      expect(screen.getByText(text)).toBeVisible()
+    })
+  })
+
   Scenario('allow a folder', ({ When, And, Then }) => {
     When('I open the section {string}', openSection)
     And('I add the folder {string}', async (_ctx, path: string) => {

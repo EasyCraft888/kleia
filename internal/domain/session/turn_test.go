@@ -23,7 +23,7 @@ type background struct {
 	ended   chan struct{}
 }
 
-func (b *background) Tools() []ports.ToolSpec {
+func (b *background) Tools(context.Context, ports.ConversationID) []ports.ToolSpec {
 	return []ports.ToolSpec{{Name: "bg.start", InputSchema: json.RawMessage(`{"type":"object"}`)}}
 }
 

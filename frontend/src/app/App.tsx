@@ -1,4 +1,9 @@
-import { CircleDollarSign, FileText, LifeBuoy } from "lucide-react";
+import {
+  CircleDollarSign,
+  FileText,
+  LifeBuoy,
+  SlidersHorizontal,
+} from "lucide-react";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import {
   ConversationList,
@@ -10,6 +15,7 @@ import {
   useConversations,
 } from "@/features/conversations";
 import { ChatView, type ToolCall } from "@/features/chat";
+import { ConversationPanel } from "@/features/conversation-panel";
 import { CostsPanel, useMonthCost } from "@/features/costs";
 import { FilePreviewPanel, fileName, fileResultViews } from "@/features/files";
 import { HelpPanel, parseHelpTarget } from "@/features/help";
@@ -19,7 +25,7 @@ import {
   IncognitoIndicator,
   useFollowCurrentConversation,
 } from "@/features/incognito";
-import { ModelHeader } from "@/features/models";
+import { ModelHeader, ModelPicker } from "@/features/models";
 import {
   NotesPanel,
   noteResultViews,
@@ -47,6 +53,7 @@ import { Validations } from "@/features/validation";
 import { useTranslation } from "@/shared/i18n";
 import { useSystemTheme } from "@/shared/ui/theme";
 import { Toaster } from "@/shared/ui/sonner";
+import { Button } from "@/shared/ui/button";
 import { TooltipProvider } from "@/shared/ui/tooltip";
 import { Shell } from "./shell/Shell";
 import { SidePanel } from "./shell/SidePanel";
@@ -56,8 +63,14 @@ import { MODULE_PANELS } from "./modulePanels";
 import { renderToolResult } from "./toolResults";
 import { logger } from "@/shared/logging";
 
-/** A view of the right panel: one opened from the sidebar, or a file preview. */
-type PanelView = SidebarView | { kind: "file"; path: string };
+/**
+ * A view of the right panel: one opened from the sidebar, a file preview,
+ * or the panel of the active conversation (E26-4).
+ */
+type PanelView =
+  | SidebarView
+  | { kind: "file"; path: string }
+  | { kind: "conversation" };
 
 function Empty() {
   const { t } = useTranslation();
@@ -278,6 +291,29 @@ export function App() {
           </SidePanel>
         );
         break;
+      case "conversation":
+        // It follows the active conversation.
+        panel = (
+          <SidePanel
+            icon={<SlidersHorizontal aria-hidden />}
+            title={t("conversationPanel.title")}
+            onClose={close}
+          >
+            <ConversationPanel
+              conversationId={activeId}
+              onOpenFile={(path) => {
+                show({ kind: "file", path });
+              }}
+              modelPicker={
+                <ModelPicker
+                  conversationId={activeId}
+                  createConversation={createConversationWithId}
+                />
+              }
+            />
+          </SidePanel>
+        );
+        break;
       case "settings":
         break;
     }
@@ -294,7 +330,7 @@ export function App() {
             active={
               screen === "settings"
                 ? { kind: "settings" }
-                : view?.kind === "file"
+                : view?.kind === "file" || view?.kind === "conversation"
                   ? undefined
                   : view
             }
@@ -354,6 +390,17 @@ export function App() {
                 conversationId={activeId}
                 createConversation={createConversationWithId}
               />
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("conversationPanel.open")}
+                aria-pressed={view?.kind === "conversation"}
+                onClick={() => {
+                  show({ kind: "conversation" });
+                }}
+              >
+                <SlidersHorizontal aria-hidden className="size-4" />
+              </Button>
               <IncognitoControl />
             </>
           )

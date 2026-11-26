@@ -16,7 +16,7 @@ type modelSpy struct {
 	ok  []bool
 }
 
-func (s *modelSpy) Tools() []ports.ToolSpec {
+func (s *modelSpy) Tools(context.Context, ports.ConversationID) []ports.ToolSpec {
 	return []ports.ToolSpec{{Name: "spy.model", InputSchema: []byte(`{"type":"object"}`)}}
 }
 

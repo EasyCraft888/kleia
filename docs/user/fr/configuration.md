@@ -389,7 +389,9 @@ parti, plus ses destinataires en Cci, que vous seul voyez.
 **Réglages**, en bas de la barre latérale, ouvre les réglages au centre de la
 fenêtre. C'est le seul endroit, avec ce fichier, où les permissions changent ;
 chaque modification est enregistrée dans le fichier et s'applique
-immédiatement.
+immédiatement, sauf une permission assouplie, qui ne vaut que pour les
+nouvelles conversations (voir
+[Réglages de la conversation](conversation.md#permissions)).
 
 - **Général** : la langue de l'interface (système, anglais, français), et
   **Ouvrir l'assistant de configuration** (voir

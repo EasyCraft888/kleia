@@ -364,7 +364,9 @@ Bcc recipients, which only you see.
 
 **Settings**, at the bottom of the sidebar, opens the settings in the centre
 of the window. It is the only place, besides this file, where the
-permissions change; every change is saved to the file and applies at once.
+permissions change; every change is saved to the file and applies at once,
+except a loosened permission, which applies to new conversations only (see
+[Conversation settings](conversation.md#permissions)).
 
 - **General**: the interface language (system, English, French), and
   **Open the setup wizard** (see [Setup wizard](setup-wizard.md)).

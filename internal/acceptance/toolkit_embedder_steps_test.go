@@ -239,7 +239,9 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 		if err := w.openIndex(ctx); err != nil {
 			return err
 		}
-		search := knowledge.NewSearch(knowledge.SearchDeps{Index: w.index, Embedder: w.embedderOf, Scope: func() ports.KnowledgeScope { return scope.Active(ksv.store.Current().Knowledge) }})
+		search := knowledge.NewSearch(knowledge.SearchDeps{Index: w.index, Embedder: w.embedderOf, Scope: func(context.Context) (ports.KnowledgeScope, error) {
+			return scope.Active(ksv.store.Current().Knowledge), nil
+		}})
 		args, _ := json.Marshal(map[string]any{"query": query})
 		w.found = knowledge.Results{}
 		// A failure is the outcome steps' to read.

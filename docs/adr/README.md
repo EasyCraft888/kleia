@@ -10,7 +10,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0002](0002-wails-v3.md) | Wails v3 for the desktop application | Accepted |
 | [0003](0003-wasm-plugins.md) | WebAssembly as the default plugin format | Accepted |
 | [0004](0004-mcp-rather-than-grpc.md) | MCP rather than gRPC for the plugin protocol | Accepted |
-| [0005](0005-command-model.md) | Command model for tool execution | Accepted (amended by 0021, 0025, 0060) |
+| [0005](0005-command-model.md) | Command model for tool execution | Accepted (amended by 0021, 0025, 0060, 0069) |
 | [0006](0006-embedded-user-documentation.md) | Embedded user documentation and Markdown rendering | Accepted (amended in part by 0040 and 0046) |
 | [0007](0007-test-strategy.md) | Test strategy and Gherkin scenarios | Accepted (language superseded by 0008) |
 | [0008](0008-english-repository-language.md) | English as the repository language | Accepted |
@@ -70,5 +70,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0066](0066-local-sources-in-the-index.md) | Local sources in the knowledge index | Accepted (amends 0058, 0064 in part; supersedes in part 0036; amended in part by 0067, 0068) |
 | [0067](0067-epub-through-the-toolkit.md) | EPUB through the toolkit | Accepted (amends 0065, 0066 in part) |
 | [0068](0068-email-indexing.md) | Email indexing | Accepted (amends 0064, 0066 in part) |
+| [0069](0069-conversation-settings-and-policy-resolution.md) | Conversation settings and policy resolution | Accepted (amends 0005 in part) |
 
 To add a decision, copy an existing record with the next number.

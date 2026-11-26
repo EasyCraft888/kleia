@@ -33,6 +33,11 @@ Feature: Settings
     And I add the pattern "x*y"
     Then the error "The pattern “x*y” is invalid." is shown
 
+  @E26-4
+  Scenario: the permissions say how a change reaches the open conversations
+    When I open the section "Permissions"
+    Then the notice "Loosening a rule applies to new conversations only, and to a conversation you reset to your defaults. Tightening a rule applies at once, in every conversation." is shown
+
   Scenario: allow a folder
     When I open the section "Allowed folders"
     And I add the folder "~/Documents"

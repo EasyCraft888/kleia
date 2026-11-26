@@ -1,0 +1,48 @@
+package ports
+
+import (
+	"context"
+	"slices"
+)
+
+// ConversationSettings is what the user set for one conversation (ADR 0069).
+// The model never reads nor changes it. The provider and the model are not
+// here: they are saved with the conversation itself.
+type ConversationSettings struct {
+	// Permissions is a copy of the rules the user wrote (Settings.Permissions),
+	// without the built-in defaults of the core tools nor the contamination
+	// settings, which both stay user-level.
+	Permissions []PermissionRule
+	// Instructions are the conversation's own instructions.
+	Instructions string
+	// Scope is the id of the search scope the conversation's knowledge
+	// search runs in (ADR 0064); "" uses the default scope, and so does an
+	// id no scope has any more.
+	Scope string
+}
+
+// Clone returns a copy that shares no slice with s.
+func (s ConversationSettings) Clone() ConversationSettings {
+	s.Permissions = slices.Clone(s.Permissions)
+	return s
+}
+
+// ConversationSettingsStore keeps the settings of each conversation. They
+// live with the conversation and go with it.
+type ConversationSettingsStore interface {
+	// ConversationSettings returns the conversation's settings; found is
+	// false when none were saved.
+	ConversationSettings(ctx context.Context, id ConversationID) (s ConversationSettings, found bool, err error)
+	// SetConversationSettings replaces them. ErrConversationNotFound if the
+	// conversation does not exist.
+	SetConversationSettings(ctx context.Context, id ConversationID, s ConversationSettings) error
+}
+
+// ConversationPermissions is where the security core finds the permission
+// rules of a conversation (ADR 0069). The core looks them up itself, on
+// each call; no caller passes them.
+type ConversationPermissions interface {
+	// Rules returns the conversation's own rules; found is false when it
+	// has none (created before E26): the user's current rules apply.
+	Rules(ctx context.Context, id ConversationID) (rules []PermissionRule, found bool, err error)
+}

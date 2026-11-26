@@ -122,4 +122,21 @@ CREATE TABLE scratchpads (
 -- off: never indexed (ADR 0066).
 ALTER TABLE conversations ADD COLUMN incognito INTEGER NOT NULL DEFAULT 0;
 `},
+	{name: "conversation settings", sql: `
+-- Settings the user set for one conversation (ADR 0069): a copy of their
+-- permission rules taken at creation (JSON array of {pattern, level}) and
+-- the conversation's own instructions. A conversation without a row follows
+-- the user's current defaults. It goes with its conversation.
+CREATE TABLE conversation_settings (
+	conversation_id TEXT    PRIMARY KEY REFERENCES conversations (id) ON DELETE CASCADE,
+	permissions     TEXT    NOT NULL,
+	instructions    TEXT    NOT NULL,
+	updated_at      INTEGER NOT NULL
+);
+`},
+	{name: "conversation scope", sql: `
+-- The search scope a conversation chose (E26-8): a scope id, '' for the
+-- default scope.
+ALTER TABLE conversation_settings ADD COLUMN scope TEXT NOT NULL DEFAULT '';
+`},
 }

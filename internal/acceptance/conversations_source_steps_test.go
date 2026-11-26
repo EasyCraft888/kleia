@@ -121,7 +121,7 @@ func (w *conversationsSourceWorld) tool() error {
 	cmd, err := core.Wrap(knowledge.NewSearch(searchExceptingCurrent(knowledge.SearchDeps{
 		Index:    w.index,
 		Embedder: func() (ports.Embedder, error) { return w.embedder, nil },
-		Scope:    func() ports.KnowledgeScope { return scope.Active(w.scopes()) },
+		Scope:    func(context.Context) (ports.KnowledgeScope, error) { return scope.Active(w.scopes()), nil },
 	})))
 	if err != nil {
 		return fmt.Errorf("wrap: %w", err)

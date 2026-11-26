@@ -36,8 +36,8 @@ func indexed(t *testing.T) (*memIndex, *embeddertest.Embedder) {
 }
 
 // everything is a scope holding the folder of the indexed files.
-func everything() ports.KnowledgeScope {
-	return ports.KnowledgeScope{ID: "default", Name: "Default", Sources: []ports.KnowledgeScopeSource{{Kind: ports.KnowledgeFile, Ref: "/notes"}}}
+func everything(context.Context) (ports.KnowledgeScope, error) {
+	return ports.KnowledgeScope{ID: "default", Name: "Default", Sources: []ports.KnowledgeScopeSource{{Kind: ports.KnowledgeFile, Ref: "/notes"}}}, nil
 }
 
 func run(t *testing.T, h command.Handler, args string) (command.Output, error) {
@@ -86,10 +86,10 @@ func TestSearchEmailPassageCarriesItsAccount(t *testing.T) {
 	mail := ports.KnowledgeRef{Kind: ports.KnowledgeEmail, Ref: "work:v1.1.1.SU5CT1g"}
 	_ = idx.Upsert(ctx, ports.KnowledgeSource{KnowledgeRef: mail},
 		[]ports.KnowledgeChunk{{Text: text, Vector: vectors[0], Meta: ports.KnowledgeMeta{Account: "work"}}})
-	inbox := func() ports.KnowledgeScope {
-		s := everything()
+	inbox := func(ctx context.Context) (ports.KnowledgeScope, error) {
+		s, _ := everything(ctx)
 		s.Sources = append(s.Sources, ports.KnowledgeScopeSource{Kind: ports.KnowledgeEmail, Ref: "work"})
-		return s
+		return s, nil
 	}
 	h := knowledge.NewSearch(knowledge.SearchDeps{Index: idx, Embedder: func() (ports.Embedder, error) { return emb, nil }, Scope: inbox})
 	if d := h.Spec().Description; !strings.Contains(d, "email.read") || !strings.Contains(d, "source") {

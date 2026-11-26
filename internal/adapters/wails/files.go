@@ -1,13 +1,16 @@
 package wails
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"time"
 
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/modules/files"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // FilePreview is a text file as the preview of the side panel shows it.
@@ -28,11 +31,68 @@ type FilePreview struct {
 // folder rules as the module, nothing is sent to the model.
 type FilesService struct {
 	deps files.Deps
+	// convs are the conversations, incognito ones included (the history
+	// store); nil: ConversationFiles knows none.
+	convs ports.ConversationStore
 }
 
-// NewFilesService creates the service on the files module's dependencies.
-func NewFilesService(deps files.Deps) *FilesService {
-	return &FilesService{deps: deps}
+// NewFilesService creates the service on the files module's dependencies
+// and the conversation store.
+func NewFilesService(deps files.Deps, convs ports.ConversationStore) *FilesService {
+	return &FilesService{deps: deps, convs: convs}
+}
+
+// ConversationFile is a path a conversation wrote (files.create, or the
+// destination of files.move).
+type ConversationFile struct {
+	Path string `json:"path"`
+	// Exists: the path is still there, within the allowed folders.
+	Exists bool `json:"exists"`
+	// At is an RFC 3339 date; absent when unknown.
+	At string `json:"at,omitempty"`
+}
+
+// ConversationAttachment is a file the user attached to the conversation.
+type ConversationAttachment struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"` // MIME type
+	Size int64  `json:"size"` // bytes
+}
+
+// ConversationFiles is what the Files tab of the conversation panel lists.
+type ConversationFiles struct {
+	Files       []ConversationFile       `json:"files"`
+	Attachments []ConversationAttachment `json:"attachments"`
+}
+
+// ConversationFiles lists the files a conversation wrote and the ones the
+// user attached to it, newest first, derived from its stored messages. An
+// unknown conversation is the error code conversation.not_found.
+func (s *FilesService) ConversationFiles(ctx context.Context, id string) (ConversationFiles, error) {
+	if s.convs == nil {
+		return ConversationFiles{}, fail(withID(ports.ErrConversationNotFound, id))
+	}
+	conv, err := s.convs.Load(ctx, ports.ConversationID(id))
+	if err != nil {
+		return ConversationFiles{}, fail(withID(err, id))
+	}
+	got := s.deps.ConversationFiles(conv)
+	out := ConversationFiles{
+		Files:       make([]ConversationFile, 0, len(got.Files)),
+		Attachments: make([]ConversationAttachment, 0, len(got.Attachments)),
+	}
+	for _, f := range got.Files {
+		row := ConversationFile{Path: f.Path, Exists: f.Exists}
+		if !f.At.IsZero() {
+			row.At = f.At.Format(time.RFC3339)
+		}
+		out.Files = append(out.Files, row)
+	}
+	for _, a := range got.Attachments {
+		out.Attachments = append(out.Attachments, ConversationAttachment{ID: a.ID, Name: a.Name, Type: a.MediaType, Size: a.Size})
+	}
+	return out, nil
 }
 
 // Preview reads a text file of the allowed folders. A refusal is an error
