@@ -212,6 +212,9 @@ const (
 	// {account}, which the settings do not declare (checked when the
 	// settings are saved, ADR 0068).
 	KnowledgeUnknownAccount Code = "knowledge.unknown_account"
+	// KnowledgeSourceNotFound: the scope has no such {kind} source of
+	// {ref} to change (it was changed or removed meanwhile).
+	KnowledgeSourceNotFound Code = "knowledge.source_not_found"
 	// KnowledgeInvalidEmbedder: a provider's embedder needs a model and its
 	// dimensions; the errors are per field.
 	KnowledgeInvalidEmbedder Code = "knowledge.invalid_embedder"
@@ -623,7 +626,7 @@ func Catalogue() []Code {
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,
 		KnowledgeScopeNotFound, KnowledgeUnknownKind, KnowledgeInvalidSourceRef, KnowledgeInvalidRule,
-		KnowledgeInvalidRuleValue, KnowledgeUnknownAccount,
+		KnowledgeInvalidRuleValue, KnowledgeUnknownAccount, KnowledgeSourceNotFound,
 		KnowledgeEmbedderDimensionsMismatch, KnowledgeEmbedderNoVector, KnowledgeEmbedderConsentRequired,
 		KnowledgeStoreUnreachable, KnowledgeStoreUnauthorized, KnowledgeStoreRejected, KnowledgeStoreForeignCollection,
 		KnowledgeDocumentTooLarge, KnowledgeDocumentEncrypted, KnowledgeDocumentUnreadable, KnowledgeDocumentNoText,

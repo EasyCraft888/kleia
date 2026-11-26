@@ -187,15 +187,70 @@ nouveau …** pour le reprendre.
   trouve une recherche. Supprimer un périmètre retire de l'index ce
   qu'aucun autre périmètre ne contient.
 
-Des fichiers, des dossiers, vos notes, vos conversations passées et votre
-mémoire peuvent être ajoutés aujourd'hui ; les e-mails, les contacts et les
-événements arriveront avec leurs propres modules.
+Des fichiers, des dossiers, vos notes, vos conversations passées, votre
+mémoire et des [e-mails](#indexer-des-e-mails) peuvent être ajoutés
+aujourd’hui ; les contacts et les événements viendront avec leurs propres
+modules.
 
 **L'assistante ne modifie jamais un périmètre.** Elle ne voit pas vos
 périmètres, pas même leurs noms : Kleia lui transmet le périmètre par
 défaut comme limite, et elle peut seulement resserrer une recherche à
 l'intérieur (à un type de source, ou à une période), jamais chercher en
 dehors.
+
+## Indexer des e-mails
+
+Un périmètre peut aussi contenir le courrier d'un compte e-mail : cliquez
+sur **Ajouter des e-mails** dans le périmètre. Dans la fenêtre :
+
+- **Compte** : choisissez l'un des comptes de
+  [Réglages › Modules › E-mails](configuration.md#comptes-email). Seuls les
+  comptes IMAP peuvent être indexés pour l'instant ; les comptes Gmail et
+  Outlook, et ceux d'Apple Mail et d'Outlook classique, sont grisés avec la
+  raison.
+- **Dossiers** : les dossiers du compte, lus sur son serveur. Cochez ceux à
+  indexer ; aucun coché indexe tous les dossiers.
+- **Expéditeurs à inclure** et **Expéditeurs à exclure** : des adresses
+  (`ana@example.com`) ou des domaines entiers (`@newsletter.example.com`),
+  séparés par des virgules. Avec des expéditeurs à inclure, seul leur
+  courrier est gardé ; un expéditeur à exclure n'est jamais lu, même
+  inclus. Une valeur qui n'est ni une adresse ni un `@domaine` est signalée
+  en rouge et empêche l'enregistrement.
+- **Depuis** : la date d'envoi du plus ancien e-mail gardé. Elle commence à
+  il y a 12 mois ; **Les 3 derniers mois**, **Les 6 derniers mois** et
+  **Les 12 derniers mois** écrivent la date correspondante, qui reste
+  ensuite fixe. **Tout le courrier**, ou un champ vide, garde toutes les
+  dates.
+
+Cliquez sur **Enregistrer** : l'indexation démarre aussitôt. La source
+affiche le compte, ses dossiers et sa date ; son crayon rouvre la même
+fenêtre pour changer les règles, sa corbeille la retire. Un compte est indexé une seule fois, quel
+que soit le nombre de sources qui l'utilisent, et chaque source de ce
+compte affiche sa progression (« 1 240 / 8 300 e-mails », ou « 1 240
+e-mails » tant que le total n'est pas connu). Quand le compte échoue, la
+source dit pourquoi (« Le serveur de messagerie de « work » a refusé les
+identifiants. ») avec **Reconnecter**, qui ouvre le compte dans
+**Réglages › Modules › E-mails** : ce qui en était déjà indexé reste
+trouvable jusqu'à la prochaine passe qui atteint le serveur.
+
+Kleia ne fait que lire : il ne marque jamais un e-mail comme lu, n'en
+déplace ni n'en supprime aucun. L'index suit la boîte aux lettres à chaque
+passe : un e-mail que vous supprimez, ou que vous sortez des dossiers,
+expéditeurs ou dates de la source, est oublié à la passe suivante, comme le
+courrier d'une source que vous retirez, sauf si une autre source le garde,
+et celui d'un compte que vous retirez des réglages.
+
+**Ce qui quitte cet ordinateur.** Le contenu de chaque e-mail indexé, son
+objet, son expéditeur et son texte, est envoyé au moteur de recherche et
+conservé dans le stockage des vecteurs, comme le contenu de vos fichiers.
+Quand le moteur est un fournisseur sur un autre ordinateur, ou que le
+stockage est un serveur Qdrant sur un autre ordinateur non marqué de
+confiance, enregistrer une source e-mail vous le demande d'abord et nomme
+où part le courrier (« Le contenu de vos e-mails indexés est envoyé à
+openai. ») ; **Annuler** n'enregistre rien. La question revient pour chaque
+source e-mail que vous ajoutez. Avec un moteur et un stockage sur cet
+ordinateur, ou de confiance, rien n'est demandé. Changer de moteur ou de
+stockage le signale aussi pour vos e-mails.
 
 ## Suivre l'indexation
 
@@ -252,7 +307,8 @@ Le stockage des vecteurs est l'endroit où vit l'index. Par défaut, il est
 vous hébergez ou louez. Indiquez son **Adresse** (`http://` ou `https://`),
 sa **Clé d'API** s'il en a une, et une **Collection** (vide : `kleia`).
 Utilisez une collection par ordinateur : chaque passe retire de la
-collection les fichiers qui ne sont pas des sources de cet ordinateur, et
+collection les fichiers et e-mails qui ne sont pas des sources de cet
+ordinateur, et
 deux ordinateurs qui écrivent dans la même collection défont le travail
 l'un de l'autre. La clé est conservée dans le trousseau du système, jamais
 dans le fichier de configuration, et n'est envoyée qu'à l'adresse pour
@@ -274,8 +330,8 @@ envoyé à qdrant.example.com. »), et confirmer vaut accord, gardé avec sa
 date tant que vous gardez le même serveur et la même collection. Un serveur
 sur cet ordinateur (`localhost`, `127.0.0.1`, `::1`) ne demande aucun
 accord, pas plus qu'un serveur que vous marquez **Serveur de confiance**,
-un serveur de votre propre réseau par exemple. Seuls les fichiers que vous
-avez choisis sont indexés aujourd'hui : rien de ce qui est écrit en mode
+un serveur de votre propre réseau par exemple. Seuls les fichiers et e-mails
+que vous avez choisis sont indexés : rien de ce qui est écrit en mode
 incognito n'atteint le stockage.
 
 Changer de stockage réindexe tout dans le nouveau, qui démarre vide ;

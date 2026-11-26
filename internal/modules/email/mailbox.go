@@ -51,6 +51,13 @@ type SessionReader interface {
 	ReadSession(ctx context.Context, read func(get func(MessageID) (Message, error)) error) error
 }
 
+// FolderLister is a Mailbox that lists its folders (or labels), for the
+// choice of an email source's folders in the settings (ADR 0068).
+type FolderLister interface {
+	// Folders are the names of the account's selectable folders.
+	Folders(ctx context.Context) ([]string, error)
+}
+
 // IDQuery selects the messages ListIDs returns.
 type IDQuery struct {
 	// Mailboxes are the folders to list; empty is every folder of the

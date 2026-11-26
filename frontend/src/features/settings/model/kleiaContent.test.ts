@@ -10,12 +10,12 @@ const view = (over: Partial<KnowledgeView>): KnowledgeView => ({
     ],
     embedder: { provider: 'lmstudio', model: 'm', dimensions: 8 },
     progress: { state: IndexerState.Idle, files: 0, done: 0 },
-    store: { kind: '', url: '', collection: '', trusted: false, consentedAt: '', error: '' },
+    store: { kind: '', url: '', collection: '', trusted: false, remote: false, consentedAt: '', error: '' },
     toolkit: { id: 'kleia_toolkit', remote: false },
     ...over,
   })
 
-const qdrant = (url: string, trusted: boolean) => ({ kind: 'qdrant', url, collection: 'k', trusted, consentedAt: '', error: '' })
+const qdrant = (url: string, trusted: boolean) => ({ kind: 'qdrant', url, collection: 'k', trusted, remote: false, consentedAt: '', error: '' })
 
 describe('leavesFor', () => {
   it.each([

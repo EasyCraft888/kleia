@@ -9,7 +9,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -53,6 +52,9 @@ type KnowledgeDeps struct {
 	// CheckStore tests a vector store, reading only (the Check of a Qdrant
 	// index opened on it): the "Test the connection" of the section.
 	CheckStore func(ctx context.Context, store ports.KnowledgeStore) error
+	// Folders lists the folders of an email account, its failures coded
+	// (email.Feed.Folders); nil when there is no email module (tests).
+	Folders func(ctx context.Context, account string) ([]string, error)
 }
 
 // KnowledgeService is the "Semantic search" section of the settings: the
@@ -111,12 +113,13 @@ type KnowledgeProviderView struct {
 
 // KnowledgeScopeView is a named scope (ADR 0064) and its sources: files
 // and folders, then the kinds with no reference (the notes, the
-// conversations, the memory).
+// conversations, the memory), and its email sources (ADR 0068).
 type KnowledgeScopeView struct {
-	ID      string                `json:"id"`
-	Name    string                `json:"name"`
-	Default bool                  `json:"default"`
-	Sources []KnowledgeSourceView `json:"sources"`
+	ID      string                     `json:"id"`
+	Name    string                     `json:"name"`
+	Default bool                       `json:"default"`
+	Sources []KnowledgeSourceView      `json:"sources"`
+	Emails  []KnowledgeEmailSourceView `json:"emails"`
 }
 
 // KnowledgeView is the section.
@@ -152,6 +155,7 @@ func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 	for _, sc := range settings.Knowledge.Scopes {
 		v.Scopes = append(v.Scopes, KnowledgeScopeView{
 			ID: sc.ID, Name: sc.Name, Default: sc.ID == settings.Knowledge.DefaultScope, Sources: sourceViews(sc, indexed),
+			Emails: emailViews(sc),
 		})
 	}
 	for _, p := range settings.Providers {
@@ -232,7 +236,7 @@ func (s *KnowledgeService) CreateScope(name string) (KnowledgeScopeView, error) 
 	if err := s.save(settings); err != nil {
 		return KnowledgeScopeView{}, err
 	}
-	return KnowledgeScopeView{ID: sc.ID, Name: sc.Name, Sources: []KnowledgeSourceView{}}, nil
+	return KnowledgeScopeView{ID: sc.ID, Name: sc.Name, Sources: []KnowledgeSourceView{}, Emails: []KnowledgeEmailSourceView{}}, nil
 }
 
 // RenameScope renames the scope id; its sources do not change.
@@ -294,13 +298,14 @@ func (s *KnowledgeService) AddScopeKind(id, kind string) error {
 
 // AddEmailSource adds an email source to the scope id (ADR 0068): the mail
 // of an account the settings declare (knowledge.unknown_account
-// otherwise), with its rules. The same source twice is added once.
+// otherwise), with its rules. The same source twice is added once
+// (scope.SameSource: no rules and an empty list of rules are the same).
 func (s *KnowledgeService) AddEmailSource(id string, src ports.KnowledgeScopeSource) error {
 	if src.Kind != ports.KnowledgeEmail {
 		return fail(errcode.New(errcode.KnowledgeInvalidSourceRef, "kind", src.Kind, "ref", src.Ref))
 	}
 	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
-		if !slices.ContainsFunc(sc.Sources, func(o ports.KnowledgeScopeSource) bool { return reflect.DeepEqual(o, src) }) {
+		if !slices.ContainsFunc(sc.Sources, func(o ports.KnowledgeScopeSource) bool { return scope.SameSource(o, src) }) {
 			sc.Sources = append(sc.Sources, src)
 		}
 		return nil

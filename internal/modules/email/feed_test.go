@@ -285,3 +285,55 @@ func TestFeedReadsWithoutASession(t *testing.T) {
 		t.Errorf("a cancelled read: %v", err)
 	}
 }
+
+// folderBox is a mailbox that lists its folders.
+type folderBox struct {
+	*fakeBox
+	folders []string
+}
+
+func (b *folderBox) Folders(context.Context) ([]string, error) {
+	if b.err != nil {
+		return nil, b.err
+	}
+	return b.folders, nil
+}
+
+func TestFeedFolders(t *testing.T) {
+	work := &folderBox{fakeBox: &fakeBox{}, folders: []string{"INBOX", "Archive"}}
+	broken := &folderBox{fakeBox: &fakeBox{err: email.ErrAuthFailed}}
+	w := newWorld(map[string]*fakeBox{"work": work.fakeBox, "broken": broken.fakeBox, "plain": {}})
+	d := w.deps()
+	d.Open[email.KindIMAPSMTP] = func(acc email.Account) (email.Mailbox, error) {
+		mb, err := w.open(acc)
+		for _, b := range []*folderBox{work, broken} {
+			if b.fakeBox == mb {
+				return b, nil
+			}
+		}
+		return mb, err
+	}
+	d.Settings = func() ports.Settings {
+		s := w.settings()
+		s.Modules[email.ID].Accounts["perso"] = ports.AccountConfig{Kind: email.KindGmail, Config: []byte(`{"address":"me@gmail.example"}`)}
+		return s
+	}
+	f := email.NewFeed(d)
+	got, err := f.Folders(context.Background(), "work")
+	if err != nil || !slices.Equal(got, []string{"INBOX", "Archive"}) {
+		t.Fatalf("folders %v, %v", got, err)
+	}
+	want := map[string]errcode.Code{
+		"broken": errcode.EmailAuthFailed, "plain": errcode.EmailIndexingUnsupported,
+		"perso": errcode.EmailIndexingUnsupported, "nobody": errcode.EmailUnknownAccount,
+	}
+	for account, code := range want {
+		_, err := f.Folders(context.Background(), account)
+		if c, ok := errcode.As(err); !ok || c.Code != code {
+			t.Errorf("%s: %v, want %s", account, err, code)
+		}
+	}
+	if len(w.opened) != 3 {
+		t.Errorf("opened %d mailboxes, want 3: the gmail account is refused before", len(w.opened))
+	}
+}

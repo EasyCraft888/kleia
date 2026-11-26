@@ -1,0 +1,180 @@
+import { Mail, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { ErrorMessage } from '@/shared/errors'
+import { useTranslation } from '@/shared/i18n'
+import { Button } from '@/shared/ui/button'
+import { removeEmailSource, type EmailSource, type KnowledgeScopeView, type KnowledgeView } from '../api/knowledge'
+import { emailDestinations } from '../model/emailSource'
+import { EmailSourceDialog } from './EmailSourceDialog'
+
+/** The provider name of the Kleia toolkit (ADR 0065). */
+const TOOLKIT = 'kleia_toolkit'
+
+/** The progress of an account in the pass, or its failure (E24-3). */
+function AccountState({
+  view,
+  account,
+  onReconnect,
+}: {
+  view: KnowledgeView
+  account: string
+  onReconnect: ((account: string) => void) | undefined
+}) {
+  const { t, i18n } = useTranslation()
+  const number = (n: number) => new Intl.NumberFormat(i18n.language).format(n)
+  const failure = (view.progress.failures ?? []).find((f) => f.kind === 'email' && f.account === account)
+  if (failure !== undefined) {
+    return (
+      <div className="flex items-center gap-2 text-[12px] text-primary">
+        <ErrorMessage error={{ code: failure.code, params: { account } }} />
+        {onReconnect !== undefined && (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              onReconnect(account)
+            }}
+          >
+            {t('settings.knowledge.emails.reconnect')}
+          </Button>
+        )}
+      </div>
+    )
+  }
+  const progress = (view.progress.accounts ?? []).find((p) => p.kind === 'email' && p.account === account)
+  if (progress === undefined) {
+    return null
+  }
+  return (
+    <span className="text-[12px] text-muted-foreground">
+      {progress.total > 0
+        ? t('settings.knowledge.emails.progress', { done: number(progress.done), total: number(progress.total) })
+        : t('settings.knowledge.emails.done', { count: progress.done, formatted: number(progress.done) })}
+    </span>
+  )
+}
+
+/** What a source keeps: its folders (none is every one) and its since date. */
+function kept(source: EmailSource): { folders: string; since: string | undefined } {
+  return {
+    folders: source.include
+      .filter((r) => r.dimension === 'folder')
+      .map((r) => r.value)
+      .join(', '),
+    since: source.include.find((r) => r.dimension === 'since')?.value,
+  }
+}
+
+function Kept({ source }: { source: EmailSource }) {
+  const { t } = useTranslation()
+  const { folders, since } = kept(source)
+  return (
+    <>
+      {folders === '' ? t('settings.knowledge.emails.everyFolder') : folders}
+      {since !== undefined && ` · ${t('settings.knowledge.emails.sinceDate', { date: since })}`}
+    </>
+  )
+}
+
+/** The dialog open: adding a source, or editing one. */
+type Editor = { mode: 'add' } | { mode: 'edit'; source: EmailSource }
+
+/**
+ * The email sources of a scope (ADR 0068), each with the progress of its
+ * account, then the scope's add buttons: `children`, and "Add emails".
+ */
+export function EmailSources({
+  view,
+  scope,
+  run,
+  onReconnect,
+  children,
+}: {
+  view: KnowledgeView
+  scope: KnowledgeScopeView
+  /** Runs an action then reloads the section; its error, if any, is shown with it. */
+  run: (action: () => Promise<unknown>) => Promise<boolean>
+  onReconnect: ((account: string) => void) | undefined
+  children: ReactNode
+}) {
+  const { t } = useTranslation()
+  const [editor, setEditor] = useState<Editor | undefined>(undefined)
+  const sources: EmailSource[] = (scope.emails ?? []).map((e) => ({
+    account: e.account,
+    include: e.include ?? [],
+    exclude: e.exclude ?? [],
+  }))
+  const name = (id: string) => (id === TOOLKIT ? t('settings.knowledge.embedder.toolkit') : id)
+  return (
+    <>
+      {sources.length > 0 && (
+        <>
+          <h5 className="text-[12px] font-medium text-muted-foreground">{t('settings.knowledge.emails.title')}</h5>
+          <ul className="flex flex-col gap-1">
+            {sources.map((s) => (
+              <li
+                key={`${s.account}/${JSON.stringify(s)}`}
+                className="flex flex-col gap-1 rounded-md border bg-card px-3 py-1.5"
+              >
+                <div className="flex items-center gap-2">
+                  <Mail aria-hidden className="size-4 text-muted-foreground" />
+                  <span className="font-mono text-[12px]">{s.account}</span>
+                  <span className="flex-1 truncate text-[12px] text-muted-foreground">
+                    <Kept source={s} />
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t('settings.knowledge.emails.edit', { account: s.account })}
+                    onClick={() => {
+                      setEditor({ mode: 'edit', source: s })
+                    }}
+                  >
+                    <Pencil aria-hidden className="size-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t('settings.knowledge.emails.remove', { account: s.account })}
+                    onClick={() => {
+                      void run(() => removeEmailSource(scope.id, s))
+                    }}
+                  >
+                    <Trash2 aria-hidden className="size-3.5" />
+                  </Button>
+                </div>
+                <AccountState view={view} account={s.account} onReconnect={onReconnect} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {children}
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setEditor({ mode: 'add' })
+          }}
+        >
+          <Plus aria-hidden className="size-4" />
+          {t('settings.knowledge.emails.add')}
+        </Button>
+      </div>
+      {editor !== undefined && (
+        <EmailSourceDialog
+          scope={scope.id}
+          {...(editor.mode === 'edit' ? { editing: editor.source } : {})}
+          destinations={emailDestinations(view, name)}
+          onClose={() => {
+            setEditor(undefined)
+          }}
+          onSaved={() => {
+            setEditor(undefined)
+            void run(() => Promise.resolve())
+          }}
+        />
+      )}
+    </>
+  )
+}

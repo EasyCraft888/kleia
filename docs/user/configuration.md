@@ -285,6 +285,10 @@ The email module reads and sends with several accounts at once. Add them in
   your conversations no longer open, even if you add an account with the
   same name again: it is a new account.
 
+To let the assistant search the mail of an account by meaning, add it to
+a scope of [Semantic search](semantic-search.md#index-emails) (IMAP
+accounts for now).
+
 Every change reaches the inbox and the assistant at once, without a
 restart. Adding an account does not switch the module on: use the
 **Enabled** switch of the page. Switching the module off removes its tools

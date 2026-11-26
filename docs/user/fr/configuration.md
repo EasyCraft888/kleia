@@ -307,6 +307,11 @@ dans **Réglages › Modules › E-mails**, sous **Comptes** :
   conversations ne s'ouvrent plus, même si vous ajoutez à nouveau un compte du
   même nom : c'est un nouveau compte.
 
+Pour que l'assistante cherche par le sens dans le courrier d'un compte,
+ajoutez-le à un périmètre de la
+[recherche sémantique](semantic-search.md#indexer-des-e-mails) (comptes IMAP
+pour l'instant).
+
 Chaque modification atteint la boîte de réception et l'assistante
 immédiatement, sans redémarrage. Ajouter un compte n'active pas le module :
 utilisez l'interrupteur **Activé** de la page. Désactiver le module retire

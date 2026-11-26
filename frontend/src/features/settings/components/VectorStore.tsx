@@ -13,6 +13,7 @@ import {
 } from '@/shared/ui/dialog'
 import { Input } from '@/shared/ui/input'
 import { setStore, setStoreKey, testStore, type KnowledgeStoreView, type KnowledgeView } from '../api/knowledge'
+import { hasEmailSources } from '../model/emailSource'
 import { hostOf, leavesMachine } from '../model/leavesMachine'
 
 const QDRANT = 'qdrant'
@@ -225,6 +226,13 @@ export function VectorStore({
             <DialogDescription>{t('settings.knowledge.store.confirmDescription')}</DialogDescription>
           </DialogHeader>
           {leaves && <p className="text-brand-800">{t('settings.knowledge.store.leaves', { host: hostOf(store.url) })}</p>}
+          {hasEmailSources(view) && (
+            <p className={leaves ? 'text-brand-800' : undefined}>
+              {leaves
+                ? t('settings.knowledge.emails.leaves', { host: hostOf(store.url) })
+                : t('settings.knowledge.emails.reindexed')}
+            </p>
+          )}
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="secondary">{t('settings.knowledge.store.cancel')}</Button>

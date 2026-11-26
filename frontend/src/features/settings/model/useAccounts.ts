@@ -64,9 +64,9 @@ export interface AccountsState {
   test: (id: string, kind: string, config: unknown) => Promise<AccountCheckView[]>
 }
 
-/** The account operations of a module's settings page. */
-export function useAccounts(module: string, onChanged: () => void): AccountsState {
-  const [editor, setEditor] = useState<AccountEditor | undefined>(undefined)
+/** The account operations of a module's settings page; `initial` is the editor open first. */
+export function useAccounts(module: string, onChanged: () => void, initial?: AccountEditor): AccountsState {
+  const [editor, setEditor] = useState<AccountEditor | undefined>(initial)
   const [removing, setRemoving] = useState<string | undefined>(undefined)
   const [failure, setFailure] = useState<unknown>(undefined)
 

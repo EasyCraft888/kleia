@@ -228,7 +228,8 @@
       "document_encrypted": "This document is protected by a password or DRM: it is not indexed.",
       "document_unreadable": "This document can’t be read: it is damaged, or of a format its reader doesn’t take.",
       "document_no_text": "No text was found in this document (a scan?): there is nothing to index.",
-      "unknown_account": "The email account “{{account}}” is not configured: an email source needs an account of the settings."
+      "unknown_account": "The email account “{{account}}” is not configured: an email source needs an account of the settings.",
+      "source_not_found": "This source of “{{ref}}” has changed meanwhile: open it again."
     },
     "skills": {
       "not_found": "The skill “{{name}}” no longer exists.",
@@ -1170,6 +1171,42 @@
       "notIndexed": {
         "title": "Not indexed ({{count}})",
         "more": "And {{count}} more."
+      },
+      "emails": {
+        "title": "Indexed emails",
+        "add": "Add emails",
+        "dialogTitle": "Add emails",
+        "editTitle": "Edit the emails of “{{account}}”",
+        "description": "Kleia indexes the mail of this account that matches the rules below. A mail deleted or moved out of them is forgotten at the next pass.",
+        "account": "Account",
+        "noAccount": "No email account: add one in Settings › Emails.",
+        "folders": "Folders",
+        "foldersHint": "None checked: every folder.",
+        "loadingFolders": "Reading the folders…",
+        "include": "Senders to include",
+        "exclude": "Senders to exclude",
+        "sendersHint": "Addresses or @domains, separated by commas. Empty: every sender.",
+        "since": "Since",
+        "allMail": "All the mail",
+        "sinceHint": "Empty: all the mail.",
+        "sinceInvalid": "Finish typing the date, or clear it to keep all the mail.",
+        "pickAccount": "Pick an account.",
+        "save": "Save",
+        "cancel": "Cancel",
+        "leavesTitle": "Send your emails off this computer?",
+        "leaves": "The content of your indexed emails is sent to {{host}}.",
+        "confirm": "Send and index",
+        "reindexed": "Your indexed emails are indexed again too, read from their mail servers.",
+        "progress": "{{done}} / {{total}} emails",
+        "done_one": "{{formatted}} email",
+        "done_other": "{{formatted}} emails",
+        "everyFolder": "Every folder",
+        "sinceDate": "since {{date}}",
+        "reconnect": "Reconnect",
+        "edit": "Edit the emails of {{account}}",
+        "remove": "Remove the emails of {{account}}",
+        "preset_one": "Last month",
+        "preset_other": "Last {{count}} months"
       }
     },
     "transcription": {

@@ -103,3 +103,23 @@ func TestReadSessionLogsInOnce(t *testing.T) {
 		t.Errorf("%v, %d logins, %v", err, fs.logins.Load()-before, subjects)
 	}
 }
+
+func TestFolders(t *testing.T) {
+	fs := newServer(t, modeTLS)
+	if err := fs.user.Create("Archive", nil); err != nil {
+		t.Fatal(err)
+	}
+	m, s := fs.mailbox(t)
+	got, err := m.Folders(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"Archive", "INBOX"}) {
+		t.Errorf("folders %v", got)
+	}
+	s.set("wrong")
+	if _, err := m.Folders(context.Background()); !errors.Is(err, email.ErrAuthFailed) {
+		t.Errorf("error %v", err)
+	}
+}

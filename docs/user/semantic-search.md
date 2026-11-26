@@ -171,13 +171,62 @@ click **Include … again** to take it back.
   scope only limits what a search finds. Deleting a scope removes from the
   index what no other scope holds.
 
-Files, folders, your notes, your past conversations and your memory can be
-added today; emails, contacts and events come with their own modules.
+Files, folders, your notes, your past conversations, your memory and
+[emails](#index-emails) can be added today; contacts and events come with
+their own modules.
 
 **The assistant never changes a scope.** It does not see your scopes, not
 even their names: Kleia passes it the default scope as a limit, and the
 assistant may only narrow a search inside it (to a kind of source, or a
 range of dates), never search outside it.
+
+## Index emails
+
+A scope can also hold the mail of an email account: click **Add emails** in
+the scope. In the dialog:
+
+- **Account**: pick one of the accounts of
+  [Settings › Modules › Emails](configuration.md#email-accounts). Only IMAP
+  accounts can be indexed for now; Gmail and Outlook accounts, and the
+  accounts of Apple Mail and classic Outlook, are shown greyed with the
+  reason.
+- **Folders**: the folders of the account, read from its server. Check the
+  ones to index; none checked indexes every folder.
+- **Senders to include** and **Senders to exclude**: addresses
+  (`ana@example.com`) or whole domains (`@newsletter.example.com`),
+  separated by commas. With senders to include, only their mail is kept; a
+  sender to exclude is never read, even when included. A value that is not
+  an address nor an `@domain` is shown in red and blocks the save.
+- **Since**: the date the oldest mail kept was sent. It starts at 12 months
+  ago; **Last 3 months**, **Last 6 months** and **Last 12 months** write the
+  matching date, which then stays fixed. **All the mail**, or an empty
+  field, keeps every date.
+
+Click **Save**: indexing starts at once. The source shows the account, its
+folders and its date; its pencil opens the same dialog to change the
+rules, its bin removes it. An account is indexed once, whatever the number of sources that use
+it, and each source of that account shows its progress (“1,240 / 8,300
+emails”, or “1,240 emails” while the total is not known yet). When the
+account fails, the source shows why (“The mail server of “work” refused
+the credentials.”) with **Reconnect**, which opens the account in
+**Settings › Modules › Emails**: what was already indexed of it stays
+searchable until the next pass that reaches the server.
+
+Kleia only reads: it never marks a mail as read, moves nor deletes one. The
+index follows the mailbox at each pass: a mail you delete, or move out of
+the folders, senders or dates of the source, is forgotten at the next pass,
+as is the mail of a source you remove, unless another source keeps it,
+and the mail of an account you remove from the settings.
+
+**What leaves this computer.** The content of each indexed email, its
+subject, sender and text, is sent to the search engine and stored in the
+vector store, like the content of your files. When the engine is a provider
+on another computer, or the store is a Qdrant server on another computer
+not marked trusted, saving an email source asks you first and names where
+the mail goes (“The content of your indexed emails is sent to openai.”);
+**Cancel** saves nothing. This is asked again for every email source you
+add. With an engine and a store on this computer, or trusted, nothing is
+asked. Changing the engine or the store says so for your emails too.
 
 ## Follow the indexing
 
@@ -228,9 +277,9 @@ computer**, in Kleia's folder. You can choose **Qdrant** instead: a Qdrant
 server (version 1.10 or later) you host or rent. Give its **Address**
 (`http://` or `https://`), its **API key** if it has one, and a
 **Collection** (empty: `kleia`). Use one collection per computer: each pass
-forgets from the collection the files that are not this computer's
-sources, so two computers writing the same collection undo each other's
-work. The key is kept in the system keychain, never in the configuration
+forgets from the collection the files and emails that are not this
+computer's sources, so two computers writing the same collection undo each
+other's work. The key is kept in the system keychain, never in the configuration
 file, and is sent only to the address it was typed for: after you change
 the server's address, type the key again. Leave the field empty to keep the
 saved key.
@@ -248,8 +297,8 @@ qdrant.example.com.”), and confirming is your consent, kept with its date
 while you keep the same server and collection. A server on this computer
 (`localhost`, `127.0.0.1`, `::1`) needs no consent, nor does one you mark
 **Trusted server**, a server of your own network for instance. Only the
-files you chose are indexed today: nothing written in incognito reaches
-the store.
+files and emails you chose are indexed: nothing written in incognito
+reaches the store.
 
 Changing the store indexes everything again into the new one, which starts
 empty; the previous store is left as it is, so switching back only indexes

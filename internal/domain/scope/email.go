@@ -71,7 +71,7 @@ func ValidateAccounts(saved, next ports.KnowledgeSettings, accounts []string) er
 	for _, s := range next.Scopes {
 		for _, src := range s.Sources {
 			if src.Kind != ports.KnowledgeEmail || slices.Contains(accounts, src.Ref) ||
-				slices.ContainsFunc(before, func(b ports.KnowledgeScopeSource) bool { return sameSource(b, src) }) {
+				slices.ContainsFunc(before, func(b ports.KnowledgeScopeSource) bool { return SameSource(b, src) }) {
 				continue
 			}
 			return coded(errcode.KnowledgeUnknownAccount, "account", src.Ref)
@@ -80,7 +80,9 @@ func ValidateAccounts(saved, next ports.KnowledgeSettings, accounts []string) er
 	return nil
 }
 
-func sameSource(a, b ports.KnowledgeScopeSource) bool {
+// SameSource tells whether two sources are the same: kind, reference and
+// rules, no rules and an empty rule list being the same.
+func SameSource(a, b ports.KnowledgeScopeSource) bool {
 	return a.Kind == b.Kind && a.Ref == b.Ref && slices.Equal(a.Include, b.Include) && slices.Equal(a.Exclude, b.Exclude)
 }
 

@@ -20,6 +20,7 @@ import {
   type KnowledgeEmbedderView,
   type KnowledgeView,
 } from '../api/knowledge'
+import { hasEmailSources } from '../model/emailSource'
 import { useKnowledge } from '../model/useKnowledge'
 import { Scopes } from './Scopes'
 import { VectorStore } from './VectorStore'
@@ -285,6 +286,13 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
           {remote && (
             <p className="text-brand-800">{t('settings.knowledge.embedder.remote', { provider: name(draft.provider) })}</p>
           )}
+          {hasEmailSources(view) && (
+            <p className={remote ? 'text-brand-800' : undefined}>
+              {remote
+                ? t('settings.knowledge.emails.leaves', { host: name(draft.provider) })
+                : t('settings.knowledge.emails.reindexed')}
+            </p>
+          )}
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="secondary">{t('settings.knowledge.embedder.cancel')}</Button>
@@ -304,8 +312,13 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
   )
 }
 
+export interface KnowledgeSectionProps {
+  /** Opens an email account in Settings › Emails, to sign in again. */
+  onReconnect?: (account: string) => void
+}
+
 /** Semantic search: the indexed sources, the progress, the embedder and the vector store. */
-export function KnowledgeSection() {
+export function KnowledgeSection({ onReconnect }: KnowledgeSectionProps = {}) {
   const { t } = useTranslation()
   const { view, failure, run } = useKnowledge()
   return (
@@ -318,7 +331,7 @@ export function KnowledgeSection() {
       )}
       {view !== undefined && (
         <>
-          <Scopes view={view} run={run} />
+          <Scopes view={view} run={run} {...(onReconnect === undefined ? {} : { onReconnect })} />
           <Status view={view} />
           <Embedder key={`${view.embedder.provider}/${view.embedder.model}`} view={view} run={run} />
           <VectorStore

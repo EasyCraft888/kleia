@@ -259,8 +259,12 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 }
 
 // service is the "Semantic search" section of the settings; keychain is
-// where the store's key is written.
-func (k *knowledgeEngine) service(store wails.SettingsStore, keychain wails.SecretStore, pick func() ([]string, error)) *wails.KnowledgeService {
+// where the store's key is written, folders lists an email account's
+// folders.
+func (k *knowledgeEngine) service(
+	store wails.SettingsStore, keychain wails.SecretStore, pick func() ([]string, error),
+	folders func(ctx context.Context, account string) ([]string, error),
+) *wails.KnowledgeService {
 	return wails.NewKnowledgeService(wails.KnowledgeDeps{
 		Store:    store,
 		Applied:  k.knowledgeSaved,
@@ -273,6 +277,7 @@ func (k *knowledgeEngine) service(store wails.SettingsStore, keychain wails.Secr
 		Now:        time.Now,
 		Secrets:    keychain,
 		CheckStore: k.checkStore,
+		Folders:    folders,
 	})
 }
 

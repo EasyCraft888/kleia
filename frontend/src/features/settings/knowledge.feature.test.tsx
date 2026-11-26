@@ -616,7 +616,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     And('the scope "Work" lists the source "/Users/me/Projects"', () => {
       expect(within(scopeArticle('Work')).getByText('/Users/me/Projects')).toBeVisible()
     })
-    And('only files, folders, the notes, the conversations and the memory are offered as sources', () => {
+    And('only files, folders, the notes, the conversations, the memory and emails are offered as sources', () => {
       for (const name of ['Default', 'Work']) {
         const scope = within(scopeArticle(name))
         expect(scope.getAllByRole('button', { name: /^Add/ }).map((b) => b.textContent)).toEqual([
@@ -624,9 +624,9 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
           'Add the notes',
           'Add the conversations',
           'Add the memory',
+          'Add emails',
         ])
       }
-      expect(screen.queryByText(/email/i)).toBeNull()
     })
   })
 

@@ -106,3 +106,23 @@ func entries(ctx context.Context, c *imapclient.Client, name string, sc *imap.Se
 	}
 	return out, nil
 }
+
+var _ email.FolderLister = (*Mailbox)(nil)
+
+// Folders are the selectable folders of the account, as LIST gives them:
+// a folder marked \Noselect (a level of the hierarchy) is left out.
+func (m *Mailbox) Folders(ctx context.Context) ([]string, error) {
+	var out []string
+	err := m.session(ctx, func(c *imapclient.Client) error {
+		var err error
+		out, err = folders(ctx, c)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = []string{}
+	}
+	return out, nil
+}

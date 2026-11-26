@@ -26,11 +26,6 @@ func NewFeed(d Deps) *Feed {
 	return &Feed{in: NewInbox(d)}
 }
 
-// indexable are the account kinds whose mail can be indexed: IMAP only for
-// now (Gmail and Outlook: E24-8; the mail apps: not yet). The kind decides,
-// before anything is opened: no keychain, no app is reached for the others.
-var indexable = map[string]bool{KindIMAPSMTP: true}
-
 // Kind is the email kind.
 func (*Feed) Kind() string { return ports.KnowledgeEmail }
 
@@ -91,13 +86,44 @@ func (f *Feed) List(ctx context.Context, sources []ports.KnowledgeScopeSource, i
 	return out, nil
 }
 
+// Folders are the folders of the account named, for the choice of an
+// email source's folders in the settings; an account whose mail cannot be
+// indexed (IndexingSupported) is email.indexing_unsupported, without
+// reaching its server. The errors carry their code.
+func (f *Feed) Folders(ctx context.Context, name string) ([]string, error) {
+	all, err := f.in.accounts()
+	if err == nil {
+		all, err = pick(all, name)
+	}
+	if err != nil {
+		return nil, coded(name, err)
+	}
+	a := all[0]
+	if !IndexingSupported(a.kind) {
+		return nil, coded(name, errIndexingUnsupported)
+	}
+	mb, err := f.in.open(a)
+	if err != nil {
+		return nil, coded(name, err)
+	}
+	lister, ok := mb.(FolderLister)
+	if !ok {
+		return nil, coded(name, errIndexingUnsupported)
+	}
+	folders, err := lister.Folders(ctx)
+	if err != nil {
+		return nil, coded(name, err)
+	}
+	return folders, nil
+}
+
 // errIndexingUnsupported: the mail of this kind of account cannot be
 // indexed yet.
 var errIndexingUnsupported = errors.New("email: the mail of this account cannot be indexed yet")
 
 // list is the mail of one account its sources keep.
 func (f *Feed) list(ctx context.Context, a account, sources []ports.KnowledgeScopeSource) ([]ports.KnowledgeItem, error) {
-	if !indexable[a.kind] {
+	if !IndexingSupported(a.kind) {
 		return nil, errIndexingUnsupported
 	}
 	mb, err := f.in.open(a)
@@ -209,7 +235,7 @@ func (f *Feed) Read(ctx context.Context, refs []string, each func(ref, text stri
 
 // read reads the mail of refs in the account a.
 func (f *Feed) read(ctx context.Context, a account, refs []string, each func(ref, text string) error) error {
-	if !indexable[a.kind] {
+	if !IndexingSupported(a.kind) {
 		return errIndexingUnsupported
 	}
 	mb, err := f.in.open(a)

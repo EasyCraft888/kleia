@@ -10,6 +10,8 @@ export interface AccountsSectionProps {
   module: ModuleView
   /** Called once an account was added, edited or removed. */
   onChanged: () => void
+  /** The account whose edit dialog is open first (the "Reconnect" of an email source). */
+  editAccount?: string
 }
 
 /** What a row shows besides the name: the account's address, if any. */
@@ -27,13 +29,14 @@ function address(account: AccountView): string {
  * The accounts of a module (ADR 0019): listed, added, edited, tested and
  * removed. Removing asks for a confirmation that names the account.
  */
-export function AccountsSection({ module, onChanged }: AccountsSectionProps) {
+export function AccountsSection({ module, onChanged, editAccount }: AccountsSectionProps) {
   const { t } = useTranslation()
   const accounts = module.accounts ?? []
   const kinds = Object.fromEntries(
     Object.entries(module.accountKinds ?? {}).flatMap(([k, v]) => (v === undefined ? [] : [[k, v]])),
   )
-  const state = useAccounts(module.id, onChanged)
+  const opened = accounts.find((a) => a.id === editAccount)
+  const state = useAccounts(module.id, onChanged, opened === undefined ? undefined : { mode: 'edit', account: opened })
   const titleId = `accounts-${module.id}`
 
   return (

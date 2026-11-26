@@ -1,6 +1,13 @@
 import { Events } from '@wailsio/runtime'
-import { State, type Progress } from '@/bindings/github.com/easycraft/kleia/internal/modules/knowledge/models'
+import {
+  State,
+  type AccountProgress,
+  type Failure,
+  type Progress,
+} from '@/bindings/github.com/easycraft/kleia/internal/modules/knowledge/models'
 import type {
+  KnowledgeEmailAccountView,
+  KnowledgeEmailSourceView,
   KnowledgeEmbedderTestView,
   KnowledgeEmbedderView,
   KnowledgeProviderView,
@@ -14,6 +21,10 @@ import * as KnowledgeService from '@/bindings/github.com/easycraft/kleia/interna
 
 export { State as IndexerState }
 export type {
+  AccountProgress,
+  Failure,
+  KnowledgeEmailAccountView,
+  KnowledgeEmailSourceView,
   KnowledgeEmbedderTestView,
   KnowledgeEmbedderView,
   KnowledgeProviderView,
@@ -84,6 +95,55 @@ export async function excludePaths(id: string, source: string, paths: string[]):
 /** Takes back into a source a path it excluded. */
 export async function includePath(id: string, source: string, path: string): Promise<void> {
   return KnowledgeService.IncludePath(id, source, path)
+}
+
+// Email sources (ADR 0068): the mail of an account and its rules. A refusal
+// rejects with its code (knowledge.unknown_account,
+// knowledge.invalid_rule_value, knowledge.source_not_found…).
+
+/** A rule of a source: a dimension (folder, sender, since) and its value. */
+export interface Rule {
+  dimension: string
+  value: string
+}
+
+/** An email source as the settings show and save it. */
+export interface EmailSource {
+  account: string
+  include: Rule[]
+  exclude: Rule[]
+}
+
+const toScopeSource = (src: EmailSource) => ({
+  Kind: 'email',
+  Ref: src.account,
+  Include: src.include.map((r) => ({ Dimension: r.dimension, Value: r.value })),
+  Exclude: src.exclude.map((r) => ({ Dimension: r.dimension, Value: r.value })),
+})
+
+/** The email accounts, each indexable or with the code of why not. */
+export async function emailAccounts(): Promise<KnowledgeEmailAccountView[]> {
+  return (await KnowledgeService.EmailAccounts()) ?? []
+}
+
+/** The folders of an account, read from its server. */
+export async function emailFolders(account: string): Promise<string[]> {
+  return (await KnowledgeService.EmailFolders(account)) ?? []
+}
+
+/** Adds an email source to a scope. */
+export async function addEmailSource(id: string, source: EmailSource): Promise<void> {
+  return KnowledgeService.AddEmailSource(id, toScopeSource(source))
+}
+
+/** Replaces the email source `old` of a scope with `next`. */
+export async function replaceEmailSource(id: string, old: EmailSource, next: EmailSource): Promise<void> {
+  return KnowledgeService.ReplaceEmailSource(id, toScopeSource(old), toScopeSource(next))
+}
+
+/** Removes an email source from a scope. */
+export async function removeEmailSource(id: string, source: EmailSource): Promise<void> {
+  return KnowledgeService.RemoveEmailSource(id, toScopeSource(source))
 }
 
 /** Chooses the embedder; an empty provider is none (semantic search off). */

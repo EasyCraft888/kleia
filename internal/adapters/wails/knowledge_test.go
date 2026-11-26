@@ -431,7 +431,13 @@ func TestKnowledgeAddEmailSource(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := store.Current().Knowledge.Scopes[0].Sources; len(got) != 1 || !reflect.DeepEqual(got[0], src) || *applied != 2 {
+	// No rules and an empty list of rules are the same source.
+	same := src
+	same.Exclude = []ports.KnowledgeRule{}
+	if err := svc.AddEmailSource("default", same); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Current().Knowledge.Scopes[0].Sources; len(got) != 1 || !reflect.DeepEqual(got[0], src) || *applied != 3 {
 		t.Errorf("sources %+v, passes %d", got, *applied)
 	}
 	cases := []struct {
@@ -450,7 +456,7 @@ func TestKnowledgeAddEmailSource(t *testing.T) {
 	if got := code(svc.AddEmailSource("nope", src)); got != errcode.KnowledgeScopeNotFound {
 		t.Errorf("unknown scope: %q", got)
 	}
-	if len(store.Current().Knowledge.Scopes[0].Sources) != 1 || *applied != 2 {
+	if len(store.Current().Knowledge.Scopes[0].Sources) != 1 || *applied != 3 {
 		t.Errorf("a refusal saved: %+v", store.Current().Knowledge)
 	}
 }
