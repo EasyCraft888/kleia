@@ -2,7 +2,7 @@ package ports
 
 import "context"
 
-// AgentProfile is a reusable sub-agent (ADR 0061): the format of a
+// AgentProfile is a reusable sub-agent (ADR 0063): the format of a
 // standard agent and of a user's one. internal/domain/agentprofile parses
 // and checks it.
 type AgentProfile struct {
@@ -19,7 +19,7 @@ type AgentProfile struct {
 	Model string
 }
 
-// AgentStore is the port of the user's own agents (E39-3, ADR 0061): one
+// AgentStore is the port of the user's own agents (E39-3, ADR 0063): one
 // profile file per agent, its name the file's. The adapter checks a file on
 // load (format, name, the tools a sub-agent never gets) and on save; the
 // tools the assistant has now are the caller's to check.

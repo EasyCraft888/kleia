@@ -180,7 +180,7 @@ export function fromState(state: ChatState): Thread {
   }
 }
 
-/** The state of a sub-agent, as its delegate call's data says it once the message ended (ADR 0059). */
+/** The state of a sub-agent, as its delegate call's data says it once the message ended (ADR 0061). */
 function subAgentState(data: unknown): { state?: string; code?: string } {
   if (data === null || typeof data !== 'object') {
     return {}

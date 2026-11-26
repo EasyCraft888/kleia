@@ -50,7 +50,7 @@ const (
 	SubagentDraftFailed Code = "subagent.draft_failed"
 
 	// AgentProfileInvalidFormat: the profile is not a YAML front matter of
-	// the known keys followed by a prompt (E39-1, ADR 0061).
+	// the known keys followed by a prompt (E39-1, ADR 0063).
 	AgentProfileInvalidFormat Code = "agent_profile.invalid_format"
 	// AgentProfileInvalidName: {name} is not a valid agent name.
 	AgentProfileInvalidName Code = "agent_profile.invalid_name"

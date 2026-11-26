@@ -1,5 +1,5 @@
-// Package subagent holds the core tools of the sub-agents (ADR 0057, ADR
-// 0059): core.delegate starts a sub-agent in the background, an agent loop
+// Package subagent holds the core tools of the sub-agents (ADR 0059, ADR
+// 0061): core.delegate starts a sub-agent in the background, an agent loop
 // of its own that starts from the task alone, with a subset of the agent's
 // tools and a model among the offered ones, and returns at once;
 // core.subagent_wait reads the answers of the sub-agents once they ended;
@@ -17,10 +17,10 @@
 //
 // Each model call of the sub-agent is priced and recorded on the user's
 // conversation once it ended, whatever the outcome, and written back on its
-// delegate call before the conversation is saved (ADR 0058, ADR 0059).
+// delegate call before the conversation is saved (ADR 0060, ADR 0061).
 //
 // The assistant may start an agent of the catalog by name (E39-1, ADR
-// 0061) rather than list the tools itself: an agent profile gives the
+// 0063) rather than list the tools itself: an agent profile gives the
 // sub-agent its instructions, after System, its tools (those the assistant
 // has now) and the model it prefers. Kleia ships the standard agents of
 // agents/*.md (Standard); the delegate tool's description lists the

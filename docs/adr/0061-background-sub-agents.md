@@ -1,16 +1,16 @@
-# 0059 – Background sub-agents
+# 0061 – Background sub-agents
 
 - Status: accepted
 - Date: 2026-11-25
-- Supersedes in part: [ADR 0057](0057-sub-agents.md) (blocking delegation,
+- Supersedes in part: [ADR 0059](0059-sub-agents.md) (blocking delegation,
   the tool timeout, the outcomes mapped by the Command, the taint on the
   delegate result, "configurable limits")
-- Amends in part: [ADR 0058](0058-tool-model-usage.md) (how the usage
+- Amends in part: [ADR 0060](0060-tool-model-usage.md) (how the usage
   travels, and § Record failure: where the warning goes)
 
 ## Context
 
-With [ADR 0057](0057-sub-agents.md), `core.delegate` blocks the agent until
+With [ADR 0059](0059-sub-agents.md), `core.delegate` blocks the agent until
 its sub-agent answers. The agent runs its tools one after the other, so two
 delegations of one turn run one after the other too, and the agent cannot
 keep working while a sub-agent searches. Epic E37 asks for sub-agents that
@@ -51,7 +51,7 @@ Delegation is non-blocking. The agent loop is unchanged.
   lifetime of `subagent.Timeout` (10 minutes); a wait may last that and 30
   seconds more, so a sub-agent that runs out of it is reported
   `stopped: tool.timeout` rather than the wait timing out. Once its loop returned, it
-  prices and records its calls (ADR 0058), emits `agent.SubAgentEnded`, then
+  prices and records its calls (ADR 0060), emits `agent.SubAgentEnded`, then
   stays readable by the wait until the message ends. Its state goes from
   `running` to `done`, `failed` (its code: `agent.turn_limit`,
   `model.failed`, `tool.failed`) or `stopped`: by the stop tool
@@ -89,12 +89,12 @@ Delegation is non-blocking. The agent loop is unchanged.
   goroutine: a `Sink` may now be called from several goroutines at once,
   and the events of one goroutine keep their order. It may come after the
   message's `finished`.
-- **Usage (amends ADR 0058).** The sub-agent's priced calls no longer travel
+- **Usage (amends ADR 0060).** The sub-agent's priced calls no longer travel
   in the delegate call's `Output.Usage`: they travel in its `LateResult`,
   written on the delegate call's result before the save, and in
   `SubAgentEnded`. The pricing, the persistence and the usage line are
   unchanged.
-- **Record failure (amends ADR 0058 § Record failure).** A sub-agent whose
+- **Record failure (amends ADR 0060 § Record failure).** A sub-agent whose
   usage could not all be recorded no longer warns on the delegate call,
   which returned long before: the wait that returns it carries the warning
   `subagent.usage_not_recorded`, whatever the sub-agent's outcome (done,
@@ -119,7 +119,7 @@ Delegation is non-blocking. The agent loop is unchanged.
 - Two sub-agents may both ask for the same tool before a session approval
   exists; the second asks again.
 - Following the running sub-agents and cancelling one (E37-4) is recorded
-  by [ADR 0060](0060-running-sub-agents-in-the-interface.md), through
+  by [ADR 0062](0062-running-sub-agents-in-the-interface.md), through
   `Handler.Cancel(conv, callID)`. Sub-agents that outlive the message, a queue at
   the limit, and a configurable turn limit or lifetime would each need a new
   decision.

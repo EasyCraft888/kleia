@@ -1,4 +1,4 @@
-// Package agentprofile is the format of an agent profile (ADR 0061): a
+// Package agentprofile is the format of an agent profile (ADR 0063): a
 // reusable sub-agent, written as a Markdown file whose YAML front matter
 // gives its name, description, tools and optional model, and whose body is
 // its system prompt, like a skill (ADR 0017). It parses and checks a
@@ -41,7 +41,7 @@ const (
 type Profile = ports.AgentProfile
 
 // namePattern is the form of an agent's name: the one of a sub-agent's
-// name (ADR 0057).
+// name (ADR 0059).
 var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
 // ValidName reports whether name is a valid agent name: a lowercase slug of

@@ -15,7 +15,7 @@ import (
 )
 
 // Catalog is the catalog of agents core.delegate starts by name (E39-1,
-// ADR 0061), read at each tool listing and each delegation: what the
+// ADR 0063), read at each tool listing and each delegation: what the
 // assistant can start may change between two calls (the user's switches,
 // E39-2).
 type Catalog interface {
@@ -70,7 +70,7 @@ func unknownAgent(name string) error {
 }
 
 // Forbidden are the tools a sub-agent never gets, which no agent profile
-// may list (ADR 0061).
+// may list (ADR 0063).
 func Forbidden() []string { return slices.Clone(never) }
 
 // UserAgents lists the user's agent files (ports.AgentStore).

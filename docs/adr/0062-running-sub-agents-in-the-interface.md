@@ -1,12 +1,12 @@
-# 0060 – Running sub-agents in the interface
+# 0062 – Running sub-agents in the interface
 
 - Status: accepted
 - Date: 2026-11-25
-- Completes: [ADR 0059](0059-background-sub-agents.md)
+- Completes: [ADR 0061](0061-background-sub-agents.md)
 
 ## Context
 
-With [ADR 0059](0059-background-sub-agents.md), sub-agents work in the
+With [ADR 0061](0061-background-sub-agents.md), sub-agents work in the
 background while the agent goes on. Their delegate block stays running until
 they end, but the user sees neither what a sub-agent is doing nor on which
 model, and can only stop the whole request. Epic E37 asks that the user

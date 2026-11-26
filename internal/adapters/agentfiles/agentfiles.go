@@ -1,4 +1,4 @@
-// Package agentfiles keeps the user's own agents (E39-3, ADR 0061): one
+// Package agentfiles keeps the user's own agents (E39-3, ADR 0063): one
 // profile file per agent, "<name>.md" in the "agents" folder of the
 // configuration folder, readable by the user alone (folder 0700, files
 // 0600), each written atomically (a temporary file renamed over it).

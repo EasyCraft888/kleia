@@ -53,7 +53,7 @@ type DraftModels interface {
 // settings (E39-4): one call, with no tool to call. It is the user's
 // action in Settings › Sub-agents, not a tool call: it saves nothing, the
 // user saves the draft from the editor, where it is checked as any agent
-// of theirs (ADR 0061).
+// of theirs (ADR 0063).
 type Drafter struct {
 	models DraftModels
 	usage  session.Usage

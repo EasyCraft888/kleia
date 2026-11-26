@@ -1470,8 +1470,8 @@ matter gives `name`, `description`, and optionally `version` and
 ## Sub-agents
 
 The agent can hand a sub-task to a sub-agent that works in the background
-([ADR 0057](../adr/0057-sub-agents.md),
-[ADR 0059](../adr/0059-background-sub-agents.md), plan in
+([ADR 0059](../adr/0059-sub-agents.md),
+[ADR 0061](../adr/0061-background-sub-agents.md), plan in
 [Sub-agents](../design/subagents.md)). Three core tools share the running
 sub-agents: `core.delegate {name, task, agent?, tools?, model?}` starts one and
 returns at once, `core.subagent_wait {names?}` reads the answers of those
@@ -1486,7 +1486,7 @@ that ended, `core.subagent_stop {name}` stops one.
   agents it starts by name (see below; nil: none). `Handlers()` gives
   the three tools over one registry of running sub-agents, by conversation
   and name; `Handler.Cancel(conv, callID)` is the user's cancel of one, by
-  its delegate call (E37-4, [ADR 0060](../adr/0060-running-sub-agents-in-the-interface.md)):
+  its delegate call (E37-4, [ADR 0062](../adr/0062-running-sub-agents-in-the-interface.md)):
   it ends `subagent.cancelled_by_user`, the first stop code winning, and
   returns false once the sub-agent ended.
   `subagent.Defaults()` makes all three Automatic: they are `ReadOnly` and
@@ -1571,7 +1571,7 @@ that ended, `core.subagent_stop {name}` stops one.
   the delegate call's data. A wait is a plain line, `waiting for <names>`.
   The confirmation window renders the chain link `subagent:<name>` with the
   locale key `validation.subagent`, the name as data.
-- **Agent profiles** (E39-1, [ADR 0061](../adr/0061-agent-profiles.md)). The
+- **Agent profiles** (E39-1, [ADR 0063](../adr/0063-agent-profiles.md)). The
   pure package `internal/domain/agentprofile` parses a profile, Markdown
   with a YAML front matter `{name, description, tools, model?}` whose body
   is the prompt (`Parse`), and checks it against the assistant's tools
@@ -1632,7 +1632,7 @@ that ended, `core.subagent_stop {name}` stops one.
   recorded with an empty `ConversationID`. `wails.WithAgentDrafter` binds
   it as `SettingsService.DraftSubAgent(description)`, which saves nothing.
   It is a settings action, not a tool: it does not go through the Command
-  ([ADR 0061](../adr/0061-agent-profiles.md)).
+  ([ADR 0063](../adr/0063-agent-profiles.md)).
 
 ## CLI runner
 
@@ -1902,10 +1902,10 @@ reads ([ADR 0011](../adr/0011-structured-tool-results.md)).
   `ToolResultPart.Content` only. The journal never records it.
 - A tool that calls a model prices and records each call itself and
   returns them in `command.Output.Usage`, kept even when it fails
-  ([ADR 0058](../adr/0058-tool-model-usage.md)); the agent copies them into
+  ([ADR 0060](../adr/0060-tool-model-usage.md)); the agent copies them into
   `ports.ToolResultPart.Usage`. A sub-agent's calls come later, in the
   `ports.LateResult` the session writes on its delegate call's result
-  before the save ([ADR 0059](../adr/0059-background-sub-agents.md)).
+  before the save ([ADR 0061](../adr/0061-background-sub-agents.md)).
   SQLite keeps them in the parts JSON under `usage`, and the chat adds them
   to the answer's usage line, tagged with the call id (`CallUsage.callId`).
   The session never records them.

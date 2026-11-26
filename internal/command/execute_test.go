@@ -421,7 +421,7 @@ func TestHandlerFailures(t *testing.T) {
 }
 
 // A handler that fails keeps the usage of its model calls on the result,
-// and only it: the text, data and warnings are the success's (ADR 0058).
+// and only it: the text, data and warnings are the success's (ADR 0060).
 func TestHandlerFailureKeepsOnlyItsUsage(t *testing.T) {
 	e := newEnv(t, command.Deps{}, "*", "auto")
 	usage := []ports.MessageUsage{{Provider: "openai", Model: "gpt", InputTokens: 10, OutputTokens: 5, Cost: 0.5, Priced: true}}

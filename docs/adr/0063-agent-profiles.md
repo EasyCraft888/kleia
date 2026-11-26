@@ -1,13 +1,13 @@
-# 0061 – Agent profiles
+# 0063 – Agent profiles
 
 - Status: accepted
 - Date: 2026-11-26
-- Amends: [ADR 0057](0057-sub-agents.md) (the arguments of `core.delegate`),
-  [ADR 0059](0059-background-sub-agents.md) (the three tools)
+- Amends: [ADR 0059](0059-sub-agents.md) (the arguments of `core.delegate`),
+  [ADR 0061](0061-background-sub-agents.md) (the three tools)
 
 ## Context
 
-With [ADR 0057](0057-sub-agents.md) and [ADR 0059](0059-background-sub-agents.md),
+With [ADR 0059](0059-sub-agents.md) and [ADR 0061](0061-background-sub-agents.md),
 the assistant writes every delegation from scratch: a name, a task, the list
 of tools and maybe a model. The same kinds of sub-agents come back (search
 and report, review a text, sum up documents), each time with tools picked
@@ -69,7 +69,7 @@ one by name.
   - The sub-agent gets the profile's tools the assistant has now, never a
     forbidden one (defence in depth). With none left, the delegation is
     refused with `subagent.agent_unavailable {agent}`.
-  - The model named in the delegation wins, and stays strict (ADR 0057).
+  - The model named in the delegation wins, and stays strict (ADR 0059).
     Otherwise the profile's model, when it is offered and allowed (a
     conversation on a local model only delegates to local models);
     otherwise the conversation's model. A profile's model is a preference,
