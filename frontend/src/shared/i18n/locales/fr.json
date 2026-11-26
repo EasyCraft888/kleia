@@ -1266,6 +1266,46 @@
       "describeAgent": "Décrivez l'agent",
       "draft": "Rédiger",
       "drafting": "Rédaction…"
+    },
+    "setup": {
+      "title": "Configurer Kleia",
+      "progress": "Étape {{step}} sur {{count}}",
+      "skipAll": "Passer la configuration",
+      "next": "Suivant",
+      "back": "Retour",
+      "finish": "Terminer",
+      "reopen": "Ouvrir l’assistant de configuration",
+      "reopenHint": "L’assistant de configuration du premier lancement : le modèle de conversation, puis qui transcrit, lit les documents et calcule les embeddings de la recherche sémantique.",
+      "llm": {
+        "title": "Votre modèle de conversation",
+        "description": "Kleia converse avec le modèle de votre choix. Enregistrez la clé d’API de votre fournisseur, ou l’adresse d’un modèle qui tourne sur cet ordinateur, puis cochez les modèles à proposer."
+      },
+      "capabilities": {
+        "title": "Transcription, documents et recherche sémantique",
+        "description": "Choisissez qui transcrit vos enregistrements, lit vos documents et calcule les embeddings de la recherche sémantique. Chaque choix se change ensuite dans les réglages.",
+        "checking": "Vérification de la boîte à outils Kleia…",
+        "answers": "La boîte à outils Kleia répond : elle est choisie pour les trois capacités. Vous pouvez choisir un autre fournisseur ou passer chacune.",
+        "silent": "La boîte à outils Kleia ne répond pas. Installez-la pour transcrire, lire les documents et chercher par le sens sur votre propre ordinateur, puis vérifiez à nouveau.",
+        "guide": "Lire « Boîte à outils auto-hébergée »",
+        "retry": "Vérifier à nouveau",
+        "skip": "Passer : non configuré",
+        "keep": "Garder la table actuelle",
+        "toolkit": "Boîte à outils Kleia",
+        "model": "Modèle",
+        "modelOf": "Modèle pour {{capability}}",
+        "capability": {
+          "transcription": "Transcription",
+          "document_analysis": "Documents",
+          "embedding": "Recherche sémantique"
+        },
+        "vectorStore": "L’index sémantique reste sur cet ordinateur : vous pouvez le changer dans Réglages › Recherche sémantique."
+      },
+      "consent": {
+        "title": "Du contenu quitte cet ordinateur",
+        "description": "Certains de vos choix envoient du contenu vers un autre ordinateur :",
+        "confirm": "Envoyer et terminer",
+        "cancel": "Annuler"
+      }
     }
   },
   "modules": {

@@ -11,8 +11,9 @@ import { Checkbox } from '@/shared/ui/checkbox'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
-import type { ModelEntry, ProviderView } from '../api/settings'
+import { saveSettings, type ModelEntry, type ProviderView, type SettingsView } from '../api/settings'
 import { useProviderModels } from '../model/useProviderModels'
+import type { SettingsState } from '../model/useSettings'
 
 export interface ProvidersSectionProps {
   providers: readonly ProviderView[]
@@ -232,6 +233,27 @@ function ProviderCard({
       </CardContent>
     </Card>
   )
+}
+
+/**
+ * The section's props over the loaded settings: every change is saved by
+ * the settings service then reloaded. Shared by the settings screen and the
+ * setup wizard (E38-15), which edit the providers the same way.
+ */
+export function providersSectionProps(
+  settings: SettingsView,
+  models: readonly ModelEntry[],
+  run: SettingsState['run'],
+): ProvidersSectionProps {
+  return {
+    providers: settings.providers ?? [],
+    models,
+    defaultModel: settings.defaultModel,
+    onDefaultModel: (name) => void run(() => saveSettings.defaultModel(name)),
+    onSaveKey: (id, key) => run(() => saveSettings.providerKey(id, key)),
+    onSaveModels: (id, list) => run(() => saveSettings.providerModels(id, list)),
+    onSaveAddress: (id, url) => run(() => saveSettings.providerURL(id, url)),
+  }
 }
 
 /** Providers and models (screen 2c). */

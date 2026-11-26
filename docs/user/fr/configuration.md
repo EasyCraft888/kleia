@@ -386,7 +386,9 @@ fenêtre. C'est le seul endroit, avec ce fichier, où les permissions changent ;
 chaque modification est enregistrée dans le fichier et s'applique
 immédiatement.
 
-- **Général** : la langue de l'interface (système, anglais, français).
+- **Général** : la langue de l'interface (système, anglais, français), et
+  **Ouvrir l'assistant de configuration** (voir
+  [Assistant de configuration](setup-wizard.md)).
 - **Fournisseurs et modèles** : le modèle par défaut, et une carte par
   fournisseur (Anthropic, OpenAI, OpenRouter, LM Studio, Ollama). Une clé d'API
   est enregistrée dans le trousseau du système ; seule sa fin est affichée

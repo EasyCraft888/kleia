@@ -53,6 +53,9 @@ type Settings struct {
 	// Toolkit is the endpoint of the Kleia toolkit (ADR 0065), which the
 	// capabilities may choose.
 	Toolkit ToolkitSettings
+	// Setup is the setup wizard of the first launch (E38-15): whether the
+	// user went through it.
+	Setup SetupSettings
 	// Incognito is the configuration of the incognito mode (E15): what it
 	// disables once the user turns it on.
 	Incognito IncognitoSettings

@@ -362,7 +362,8 @@ Bcc recipients, which only you see.
 of the window. It is the only place, besides this file, where the
 permissions change; every change is saved to the file and applies at once.
 
-- **General**: the interface language (system, English, French).
+- **General**: the interface language (system, English, French), and
+  **Open the setup wizard** (see [Setup wizard](setup-wizard.md)).
 - **Providers and models**: the default model, and one card per provider
   (Anthropic, OpenAI, OpenRouter, LM Studio, Ollama). An API key is saved to the
   system keychain; only its end is shown afterwards (`sk-ant-••••7f3a`). The

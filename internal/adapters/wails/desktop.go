@@ -54,6 +54,8 @@ type Services struct {
 	Transcription *TranscriptionService
 	// Toolkit is the Kleia toolkit endpoint of the settings (E38-21).
 	Toolkit *ToolkitService
+	// Setup tells whether the setup wizard of the first launch opens (E38-15).
+	Setup *SetupService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -91,6 +93,7 @@ func (s Services) Bound() []application.Service {
 	list = appendBound(list, s.Dictation)
 	list = appendBound(list, s.Transcription)
 	list = appendBound(list, s.Toolkit)
+	list = appendBound(list, s.Setup)
 	return list
 }
 

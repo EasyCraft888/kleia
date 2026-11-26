@@ -74,6 +74,7 @@ func Marshal(s ports.Settings) ([]byte, error) {
 	f.Documents = documentsToFile(s.Documents)
 	f.Transcription = transcriptionToFile(s.Transcription)
 	f.Toolkit = toolkitToFile(s.Toolkit)
+	f.Setup = setupToFile(s.Setup)
 	f.Incognito = incognitoToFile(s.Incognito)
 	f.Contamination = contaminationToFile(s.Contamination)
 	f.SubAgents = subAgentsToFile(s.SubAgents)

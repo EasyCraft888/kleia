@@ -31,7 +31,12 @@ import {
   Notifications,
   type NotificationEntry,
 } from "@/features/notifications";
-import { SettingsView, useLanguagePreference } from "@/features/settings";
+import {
+  SettingsView,
+  SetupWizard,
+  useLanguagePreference,
+  useSetupAtStartup,
+} from "@/features/settings";
 import {
   SkillsSection,
   skillResultViews,
@@ -70,8 +75,16 @@ export function App() {
   // The enabled skills, offered by "/" in the composer (E18-8).
   const enabledSkills = useEnabledSkills();
   const [activeId, setActive] = useState<string | undefined>(undefined);
-  // The central area shows the chat, or the settings.
-  const [screen, setScreen] = useState<"chat" | "settings">("chat");
+  // The central area shows the chat, the settings, or the setup wizard.
+  const [screen, setScreen] = useState<"chat" | "settings" | "setup">(
+    "chat",
+  );
+  // The setup wizard opens at startup when the setup lacks something and
+  // the user never went through it (E38-15).
+  const openSetup = useCallback(() => {
+    setScreen("setup");
+  }, []);
+  useSetupAtStartup(openSetup);
   // The module page the settings open on, when a panel points to it.
   const [settingsModule, setSettingsModule] = useState<string | undefined>(
     undefined,
@@ -324,9 +337,11 @@ export function App() {
           />
         }
         header={
-          screen === "settings" ? (
+          screen !== "chat" ? (
             <h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">
-              {t("settings.title")}
+              {screen === "settings"
+                ? t("settings.title")
+                : t("settings.setup.title")}
             </h1>
           ) : (
             <>
@@ -348,11 +363,21 @@ export function App() {
           setView(lastView);
         }}
       >
-        {screen === "settings" ? (
+        {screen === "setup" ? (
+          <SetupWizard
+            onDone={() => {
+              setScreen("chat");
+            }}
+            onOpenGuide={(page) => {
+              show({ kind: "help", target: page });
+            }}
+          />
+        ) : screen === "settings" ? (
           <SettingsView
             key={settingsModule ?? ""}
             renderModuleExtra={renderModuleExtra}
             renderSkills={() => <SkillsSection />}
+            onOpenSetup={openSetup}
             {...(settingsModule === undefined
               ? {}
               : { initialSection: "modules", initialModule: settingsModule })}
