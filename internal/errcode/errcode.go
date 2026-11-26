@@ -605,6 +605,14 @@ const (
 	// ClipboardUnavailable: the system refused to write the clipboard, or
 	// Kleia has no clipboard on this system (E13-18).
 	ClipboardUnavailable Code = "clipboard.unavailable"
+	// DuckDBVersionUnsupported: the installed DuckDB is version {found},
+	// older than the {min} its lock needs (E13-8, ADR 0072).
+	DuckDBVersionUnsupported Code = "duckdb.version_unsupported"
+	// DuckDBExtensionMissing: a declared file needs the DuckDB extension
+	// {extension}, which is not installed; Kleia never installs one.
+	DuckDBExtensionMissing Code = "duckdb.extension_missing"
+	// DuckDBNoFile: the query declares no file to read.
+	DuckDBNoFile Code = "duckdb.no_file"
 
 	// DocumentAnalysisNotConfigured: no module of the routing table reads
 	// documents of the type {type} (pdf, image, office, other) (E38-4).
@@ -673,7 +681,8 @@ func Catalogue() []Code {
 		CLIBinaryMissing, CLIProcessFailed, CLIUnknownCommand, CLIForbiddenCommand,
 		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
 		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused,
-		BashSandboxUnavailable, ClipboardUnavailable, DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
+		BashSandboxUnavailable, ClipboardUnavailable, DuckDBVersionUnsupported, DuckDBExtensionMissing, DuckDBNoFile,
+		DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 	}

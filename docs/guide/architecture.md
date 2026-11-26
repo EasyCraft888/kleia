@@ -26,7 +26,7 @@ flowchart LR
 
   subgraph impl["Implementations"]
     adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · docvision · execrun"]
-    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (gh, pandoc…)<br/>subagent · providers (anthropic, openai)"]
+    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (gh, pandoc…) · duckdb<br/>subagent · providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
 
@@ -2375,6 +2375,26 @@ are not made read-only in the sandbox. Without a sandbox it fails with
 `bash.sandbox_unavailable` unless the module's `unsandboxed` setting is on.
 Its `Output.Journal` (script, exit code, output size) is kept in
 `JournalEntry.Facts`.
+
+### DuckDB data queries
+
+`internal/modules/duckdb` provides `duckdb.query` (`{sql, files[], cwd?}`,
+[ADR 0072](../adr/0072-locked-duckdb-data-queries.md)): `ReadOnly`,
+`Untrusted` (source `cli`), Auto by default. It is not a profile: the model
+gives SQL and the exact files it reads, each checked by `fsguard`
+(`cli.CheckPath(…, PathIn)`; a folder or a glob is refused, none is
+`duckdb.no_file`), and the module builds
+`duckdb -bail -csv -init <empty file> -cmd <prelude> -c "SELECT * FROM query('<sql>')"`:
+in memory, the prelude turning off the extension autoinstall and autoload,
+setting `allowed_paths` to the declared files (as declared, joined to the
+folder, resolved), loading `excel` for an `.xlsx`, pointing
+`temp_directory` at the call's temp folder, then turning off external
+access and locking the configuration. The located binary's `--version`
+is checked until it passes (`duckdb.version_unsupported` below
+`duckdb.MinVersion`); the prelude's failed `LOAD excel` is
+`duckdb.extension_missing`. The output goes through `cli.Format`, capped at
+64 KiB. What DuckDB refuses is tested against the real binary
+(`duckdb_real_test.go`, required in CI by `KLEIA_REQUIRE_DUCKDB=1`).
 
 ## Feature-based frontend
 

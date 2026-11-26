@@ -49,6 +49,34 @@ Lua, dossier de données, fichier de valeurs par défaut, modèles et moteur
 PDF ne peuvent pas être choisis. Pour un PDF, le LaTeX brut du Markdown est
 ignoré, car il pourrait lire n’importe quel fichier de votre ordinateur.
 
+## Requêtes sur les données (DuckDB)
+
+Le module **Requêtes sur les données** lance [DuckDB](https://duckdb.org)
+pour que l’assistant calcule sur tout un tableur ou fichier de données, au
+lieu d’en lire les premières lignes : demandez-lui par exemple « le total de
+la colonne montant par mois dans ce tableur ». Il lit les fichiers CSV,
+Parquet, JSON et Excel (`.xlsx`) de vos [dossiers autorisés](files.md).
+
+Une requête ne fait que lire : elle se lance seule. L’assistant nomme chaque
+fichier qu’il lit, et DuckDB n’en lit aucun autre : ni un autre fichier du
+dossier, ni rien hors de vos dossiers autorisés ou dans les dossiers de
+Kleia, ni rien sur le réseau. Kleia lance DuckDB sans fichier de base de
+données et le verrouille avant la requête : un seul `SELECT`, et rien qui
+écrive un fichier, ouvre une base, change un réglage ou installe ou charge
+une extension. Pour exporter un résultat dans un fichier, demandez-le par un
+autre outil (un fichier écrit, pandoc, ou un script [Bash](#bash) que vous
+validez). Le résultat revient en CSV ; au-delà de 64 Kio il est coupé, et
+l’assistant en est averti.
+
+Kleia a besoin de DuckDB **1.4.1 ou plus récent** ; une version plus
+ancienne est refusée, avec son numéro. Les fichiers Excel demandent
+l’extension `excel` de DuckDB, que Kleia n’installe jamais lui-même.
+Installez-la une fois, dans un terminal :
+
+```sh
+duckdb -c "INSTALL excel"
+```
+
 ## Bash
 
 Le module **Bash** permet à l’assistant de lancer un script bash qu’il

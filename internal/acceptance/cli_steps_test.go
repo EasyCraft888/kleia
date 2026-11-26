@@ -50,9 +50,13 @@ type cliWorld struct {
 	finished []agent.ToolCallFinished
 	tainted  bool
 	extra    []command.Handler // tools of other modules the scenario needs
-	sandbox  *fakeSandbox
-	journal  *commandtest.Journal
-	timeout  time.Duration // the demo profile's, when a scenario sets it
+	// extraDefaults are the default levels of the extra tools.
+	extraDefaults []ports.PermissionRule
+	protected     []string // the application's protected zones, resolved
+	duckdb        bool     // the duckdb module is on
+	sandbox       *fakeSandbox
+	journal       *commandtest.Journal
+	timeout       time.Duration // the demo profile's, when a scenario sets it
 }
 
 // fakeSandbox records the policy of each run and leaves the request as it
@@ -157,10 +161,11 @@ func (w *cliWorld) settings() ports.Settings {
 
 func (w *cliWorld) deps() cli.Deps {
 	return cli.Deps{
-		Runner:   execrun.New(),
-		Locator:  execrun.NewLocator(func() []string { return []string{w.bin} }),
-		Settings: w.settings,
-		Environ:  func() []string { return w.environ },
+		Runner:    execrun.New(),
+		Locator:   execrun.NewLocator(func() []string { return []string{w.bin} }),
+		Settings:  w.settings,
+		Protected: w.protected,
+		Environ:   func() []string { return w.environ },
 	}
 }
 
@@ -178,6 +183,7 @@ func (w *cliWorld) run(tool string, args json.RawMessage) error {
 	}
 	defaults = append(defaults, bash.Defaults()...)
 	defaults = append(defaults, files.Defaults()...)
+	defaults = append(defaults, w.extraDefaults...)
 	handlers = append(handlers, bash.New(bash.Deps{Deps: w.deps(), Sandbox: w.sandbox}))
 	handlers = append(handlers, files.Handlers(files.Deps{Settings: w.settings})...)
 	handlers = append(handlers, w.extra...)
@@ -376,6 +382,7 @@ func initCLI(sc *godog.ScenarioContext) {
 		return fn(w)
 	}
 	cliSteps(sc, with)
+	duckdbSteps(sc, with)
 }
 
 // cliSteps are the steps every CLI feature shares.

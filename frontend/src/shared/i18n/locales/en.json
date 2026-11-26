@@ -327,6 +327,11 @@
     "clipboard": {
       "unavailable": "Kleia couldn’t write to the clipboard: the system refused it, or there is no clipboard on this computer."
     },
+    "duckdb": {
+      "version_unsupported": "DuckDB {{found}} is too old: Kleia needs DuckDB {{min}} or later to keep a query read-only. Update DuckDB, then try again.",
+      "extension_missing": "The DuckDB extension {{extension}} is not installed. Run duckdb -c \"INSTALL {{extension}}\" once in a terminal, then try again.",
+      "no_file": "The query names no file to read."
+    },
     "embedding": {
       "not_configured": "No embedding engine is chosen: semantic search is off. Choose one in Settings › Semantic search."
     },
@@ -1542,6 +1547,9 @@
           "unsandboxed": "Windows has no sandbox: a script would run with all your rights. Leave it off unless you review every script."
         }
       }
+    },
+    "duckdb": {
+      "name": "Data queries (DuckDB)"
     },
     "pandoc": {
       "name": "Document conversion (pandoc)"

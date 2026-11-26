@@ -48,6 +48,32 @@ data folder, a defaults file, templates and the PDF engine cannot be chosen.
 For a PDF, raw LaTeX in the Markdown is ignored, since it could read any
 file of your computer.
 
+## Data queries (DuckDB)
+
+The **Data queries** module runs [DuckDB](https://duckdb.org) so the
+assistant can compute over a whole spreadsheet or data file, instead of
+reading its first rows: ask it for "the total of the amount column by month
+in this spreadsheet", for instance. It reads CSV, Parquet, JSON and Excel
+(`.xlsx`) files of your [allowed folders](files.md).
+
+A query only reads, so it runs on its own. The assistant names every file
+it reads, and DuckDB may read no other one: not another file of the folder,
+nothing outside your allowed folders or in Kleia's own folders, nothing on
+the network. Kleia runs DuckDB without a database file and locks it before
+the query: one `SELECT`, and nothing that writes a file, opens a database,
+changes a setting or installs or loads an extension. To export a result to
+a file, ask for it through another tool (a written file, pandoc, or a
+[Bash](#bash) script you approve). The result comes back as CSV; past
+64 KiB it is cut, and the assistant is told.
+
+Kleia needs DuckDB **1.4.1 or later**; an older one is refused with its
+version. Excel files need DuckDB's `excel` extension, which Kleia never
+installs itself. Install it once, in a terminal:
+
+```sh
+duckdb -c "INSTALL excel"
+```
+
 ## Bash
 
 The **Bash** module lets the assistant run a bash script it writes, when no

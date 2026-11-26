@@ -158,6 +158,7 @@ export default withMermaid(
               { text: '0069 – Conversation settings and policy resolution', link: '/adr/0069-conversation-settings-and-policy-resolution' },
               { text: '0070 – User configuration zones', link: '/adr/0070-user-configuration-zones' },
               { text: '0071 – Clipboard tools', link: '/adr/0071-clipboard-tools' },
+              { text: '0072 – Data queries through a locked DuckDB', link: '/adr/0072-locked-duckdb-data-queries' },
             ],
           },
         ],

@@ -56,7 +56,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0050](0050-ask-user-full-form-subset.md) | ask_user uses the full form subset | Accepted (amends 0009 in part) |
 | [0051](0051-repeated-groups-conditional-fields.md) | Repeated groups and conditional fields in generated forms | Accepted (amends 0009 in part) |
 | [0052](0052-conversation-scratchpad.md) | Conversation scratchpad | Accepted |
-| [0053](0053-allowlisted-cli-runner.md) | Allowlisted CLI runner and profile format | Accepted (supplements 0003, 0005) |
+| [0053](0053-allowlisted-cli-runner.md) | Allowlisted CLI runner and profile format | Accepted (supplements 0003, 0005; supplemented by 0072) |
 | [0054](0054-bash-tool-sandbox.md) | Bash tool: sandboxing per OS | Accepted (amends 0025 in part; amended in part by 0070) |
 | [0057](0057-provider-choice-per-capability.md) | Provider choice per capability | Accepted (supersedes in part 0014, 0037, 0039; superseded in part by 0065) |
 | [0058](0058-qdrant-knowledge-index.md) | Qdrant as an optional remote knowledge index | Accepted (amends 0014 in part; amended in part by 0064, 0066) |
@@ -73,5 +73,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0069](0069-conversation-settings-and-policy-resolution.md) | Conversation settings and policy resolution | Accepted (amends 0005 in part) |
 | [0070](0070-user-configuration-zones.md) | The user's configuration zones | Accepted (amends 0054 in part) |
 | [0071](0071-clipboard-tools.md) | Clipboard tools | Accepted |
+| [0072](0072-locked-duckdb-data-queries.md) | Data queries through a locked DuckDB | Accepted (supplements 0053) |
 
 To add a decision, copy an existing record with the next number.
