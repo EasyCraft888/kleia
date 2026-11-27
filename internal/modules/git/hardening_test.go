@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -244,7 +245,13 @@ func linked(t *testing.T, w *world, file, body string) string {
 
 func TestAQuotedAlternateGitReadsTheSamePasses(t *testing.T) {
 	w := newWorld(t)
-	write(t, filepath.Join(w.repo, ".git", "objects", "info", "alternates"), `"../\056./store\tx/objects"`+"\n# c\n\n")
+	// A tab is a C escape git unquotes; Windows refuses it in a file name,
+	// so there the escaped character is a space.
+	escaped := `\t`
+	if runtime.GOOS == "windows" {
+		escaped = `\040`
+	}
+	write(t, filepath.Join(w.repo, ".git", "objects", "info", "alternates"), `"../\056./store`+escaped+`x/objects"`+"\n# c\n\n")
 	if _, err := w.prepare(t, cli.Read, "status"); err != nil {
 		t.Errorf("a quoted alternate inside passes: %v", err)
 	}
@@ -326,10 +333,15 @@ func TestASubmodulesConfigurationRunsNothing(t *testing.T) {
 	sh(sub, "commit", "-qam", "s2")
 	sh(root, "add", "sub")
 	sh(root, "commit", "-qm", "bump sub")
-	sh(sub, "config", "diff.external", "touch '"+marker+"'")
+	sh(sub, "config", "diff.external", "touch '"+filepath.ToSlash(marker)+"'") // sh reads C:/… on Windows
 
 	sh(root, "--no-pager", "show", "HEAD")
 	if _, err := os.Stat(marker); err != nil {
+		if runtime.GOOS == "windows" {
+			// Git for Windows does not run a submodule's diff.external from
+			// git show here; Linux and macOS keep the proof.
+			t.Skip("the set-up cannot run the submodule's diff.external on this system")
+		}
 		t.Fatal("the set-up does not run the submodule's diff.external: the test proves nothing")
 	}
 	if err := os.Remove(marker); err != nil {
