@@ -3,7 +3,9 @@ package wails_test
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +16,16 @@ import (
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
+
+// abs is an absolute path of the platform, from its elements: under / on
+// Unix, under C:\ on Windows, where /work is not absolute.
+func abs(elems ...string) string {
+	root := string(filepath.Separator)
+	if runtime.GOOS == "windows" {
+		root = `C:\`
+	}
+	return filepath.Join(append([]string{root}, elems...)...)
+}
 
 type convSettingsFixture struct {
 	store     *memstore.Store
@@ -301,7 +313,7 @@ func TestConversationSettingsConstraints(t *testing.T) {
 	f := newConvSettingsFixture(t)
 	ctx := context.Background()
 	rules := []wails.PermissionView{
-		{Pattern: "notes.*", Level: "auto", Constraints: &wails.ConstraintsView{Folders: []string{"/p"}, Outside: "confirm"}},
+		{Pattern: "notes.*", Level: "auto", Constraints: &wails.ConstraintsView{Folders: []string{abs("p")}, Outside: "confirm"}},
 		{Pattern: "email.send", Level: "forbidden"},
 	}
 	if err := f.svc.SetPermissions(ctx, "c1", rules); err != nil {
@@ -311,7 +323,7 @@ func TestConversationSettingsConstraints(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(v.Permissions, rules) {
 		t.Fatalf("got %+v, %v", v.Permissions, err)
 	}
-	rules[0].Constraints = &wails.ConstraintsView{Outside: "auto", Folders: []string{"/p"}}
+	rules[0].Constraints = &wails.ConstraintsView{Outside: "auto", Folders: []string{abs("p")}}
 	err = f.svc.SetPermissions(ctx, "c1", rules)
 	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsInvalidConstraint || coded.Params["kind"] != "outside" {
 		t.Fatalf("invalid: %v", err)

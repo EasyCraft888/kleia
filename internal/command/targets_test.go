@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -14,7 +15,17 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-var projects = filepath.Join(string(filepath.Separator), "home", "u", "Projects")
+// abs is an absolute path of the platform, from its elements: under / on
+// Unix, under C:\ on Windows, where /home/u is not absolute.
+func abs(elems ...string) string {
+	root := string(filepath.Separator)
+	if runtime.GOOS == "windows" {
+		root = `C:\`
+	}
+	return filepath.Join(append([]string{root}, elems...)...)
+}
+
+var projects = abs("home", "u", "Projects")
 
 // constrainedEnv is a core whose files.write rule is level inside projects
 // and outside out of it, with a files.write handler that tells its path.
@@ -45,7 +56,7 @@ func TestConstraintsInsideRunsAtTheRuleLevel(t *testing.T) {
 
 func TestConstraintsOutsideAsksWithTheReason(t *testing.T) {
 	e, h := constrainedEnv(t, ports.LevelAuto, ports.LevelConfirm)
-	res := execute(t, e.wrap(t, h), inv(), pathArgs("/etc/hosts"))
+	res := execute(t, e.wrap(t, h), inv(), pathArgs(abs("etc", "hosts")))
 	if res.Status != command.StatusSuccess || res.Decision != ports.DecisionApproved {
 		t.Fatalf("result = %+v", res)
 	}
@@ -58,7 +69,7 @@ func TestConstraintsOutsideAsksWithTheReason(t *testing.T) {
 
 func TestConstraintsOutsideForbiddenRefuses(t *testing.T) {
 	e, h := constrainedEnv(t, ports.LevelAuto, ports.LevelForbidden)
-	res := execute(t, e.wrap(t, h), inv(), pathArgs("/etc/hosts"))
+	res := execute(t, e.wrap(t, h), inv(), pathArgs(abs("etc", "hosts")))
 	if res.Status != command.StatusForbidden || res.Decision != ports.DecisionForbidden || len(h.Calls()) != 0 || len(e.approver.Requests()) != 0 {
 		t.Fatalf("result = %+v", res)
 	}
@@ -74,7 +85,7 @@ func TestConstraintsSessionGrantCoversTheConstraint(t *testing.T) {
 	}
 	cmd := e.wrap(t, h)
 	for range 2 {
-		if res := execute(t, cmd, inv(), pathArgs("/etc/hosts")); res.Status != command.StatusSuccess {
+		if res := execute(t, cmd, inv(), pathArgs(abs("etc", "hosts"))); res.Status != command.StatusSuccess {
 			t.Fatalf("result = %+v", res)
 		}
 	}
@@ -85,7 +96,7 @@ func TestConstraintsSessionGrantCoversTheConstraint(t *testing.T) {
 
 func TestConstraintsTargetsAfterPreparation(t *testing.T) {
 	e, h := constrainedEnv(t, ports.LevelAuto, ports.LevelForbidden)
-	prep := targetedPreparer{Targeted: h, args: pathArgs("/etc/hosts")}
+	prep := targetedPreparer{Targeted: h, args: pathArgs(abs("etc", "hosts"))}
 	res := execute(t, e.wrap(t, prep), inv(), pathArgs(filepath.Join(projects, "a")))
 	if res.Status != command.StatusForbidden {
 		t.Fatalf("the prepared path was not checked: %+v", res)
@@ -136,7 +147,7 @@ func TestConstraintsEditedOutsideForbiddenRefuses(t *testing.T) {
 		}
 	}
 	cmd := e.wrap(t, h)
-	edit("/etc/hosts")
+	edit(abs("etc", "hosts"))
 	res := execute(t, cmd, inv(), pathArgs(filepath.Join(projects, "a")))
 	if res.Status != command.StatusForbidden || res.Decision != ports.DecisionForbidden || len(h.Calls()) != 0 {
 		t.Fatalf("edited outside: %+v", res)

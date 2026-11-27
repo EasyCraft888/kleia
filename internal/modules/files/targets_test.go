@@ -15,6 +15,12 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
+// quote is s as a JSON string: a Windows path's backslashes escaped.
+func quote(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
 func targetsOf(t *testing.T, h command.Targeter, args string) []string {
 	t.Helper()
 	got, err := h.Targets(context.Background(), json.RawMessage(args))
@@ -48,7 +54,7 @@ func TestTargetsResolveLikeRun(t *testing.T) {
 		{"read, relative", &Read{deps: f.deps}, `{"path":"a.txt"}`, []string{a}},
 		{"read, through a link", &Read{deps: f.deps}, `{"path":"link/b.txt"}`, []string{filepath.Join(outside, "b.txt")}},
 		{"create, a new file", &Create{deps: f.deps}, `{"path":"new/c.txt","content":""}`, []string{filepath.Join(f.root, "new", "c.txt")}},
-		{"create, outside", &Create{deps: f.deps}, `{"path":"` + filepath.Join(outside, "c.txt") + `","content":""}`, []string{filepath.Join(outside, "c.txt")}},
+		{"create, outside", &Create{deps: f.deps}, `{"path":` + quote(filepath.Join(outside, "c.txt")) + `,"content":""}`, []string{filepath.Join(outside, "c.txt")}},
 		{"move: the destination, the source and its entry", &Move{deps: f.deps}, `{"from":"link","to":"b.txt"}`,
 			[]string{filepath.Join(f.root, "b.txt"), outside, filepath.Join(f.root, "link")}},
 		{"delete, every path", &Delete{deps: f.deps}, `{"paths":["a.txt"]}`, []string{a, a}},
@@ -72,7 +78,7 @@ func TestTargetsDeclareFoldersEvenWithout(t *testing.T) {
 	}
 	// Unreadable allowed folders: the paths resolve without them.
 	f.settings.AllowedFolders = []string{"\x00bad"}
-	if got := targetsOf(t, &Read{deps: f.deps}, `{"path":"`+filepath.Join(f.root, "a")+`"}`); len(got) != 1 || got[0] != filepath.Join(f.root, "a") {
+	if got := targetsOf(t, &Read{deps: f.deps}, `{"path":`+quote(filepath.Join(f.root, "a"))+`}`); len(got) != 1 || got[0] != filepath.Join(f.root, "a") {
 		t.Errorf("unreadable folders: %q", got)
 	}
 }
