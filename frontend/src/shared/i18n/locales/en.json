@@ -730,6 +730,10 @@
     "onceUnavailable": "Unavailable: this conversation forbids the tool, only a rule of the conversation can allow it",
     "conversationAboveCeiling": "Unavailable: your own rules are stricter for this tool, and a conversation can never go further than them. Grant it once, or change your rules in Settings.",
     "conversationUnavailable": "Unavailable for this request",
+    "project": "For this project",
+    "projectUnavailable": "Unavailable: your own rules are stricter for this tool, and a project can never go further than them.",
+    "projectHint": "Saved in the project: it holds for every conversation of this project.",
+    "conversationAboveProject": "Unavailable: the project’s rules are stricter for this tool, and a conversation can never go further than them. Grant it once, or for this project.",
     "note": "Note for the model if you refuse (optional)",
     "shortcuts": "⌘↵ approve · Esc refuse",
     "refuse": "Refuse",
@@ -822,6 +826,7 @@
       "always": "Yes, always, even in contaminated conversations",
       "where": "Where to save it",
       "conversation": "This conversation",
+      "project": "This project",
       "defaults": "My defaults (every conversation)",
       "warning": "This conversation contains external content that may try to steer the assistant. Read the action before approving it.",
       "alwaysWarning": "This conversation contains external content that may try to steer the assistant. “Yes, always” lets this tool run without asking from now on, even in contaminated conversations. You can revoke it in Settings › Permissions or in the conversation panel.",
@@ -2344,6 +2349,15 @@
     }
   },
   "projects": {
+    "permissions": {
+      "title": "Permissions",
+      "description": "What the assistant may do in the conversations of this project. A project can only be stricter than your permissions, and its conversations than the project.",
+      "general": "General",
+      "levelOf": "Level of {{tool}}",
+      "differs": "Your default: {{level}}",
+      "noTools": "No tool is registered.",
+      "contaminatedGrants": "These tools run without asking in every conversation of this project, even once it contains external content. They come on top of those of Settings › Permissions."
+    },
     "page": {
       "loading": "Loading the project…"
     },

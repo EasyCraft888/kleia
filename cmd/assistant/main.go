@@ -226,7 +226,8 @@ func run() error {
 		return fmt.Errorf("history: %w", err)
 	}
 	// The project a conversation belongs to, looked up live at each use
-	// (ADR 0082): its settings hold the link, kleia.db the projects.
+	// (ADR 0082): the one resolver every reader of a project's settings
+	// shares; its settings hold the link, kleia.db the projects.
 	projectResolver := project.NewResolver(convs.Settings(), store)
 
 	// Kleia's notes, one Markdown file per note in the data folder: a source
@@ -280,15 +281,22 @@ func run() error {
 	// A model summarizes the command of a confirmation while the user reads
 	// it (ADR 0070); the switch is in Settings › General.
 	explainer := explain.New(models, tracker, func() bool { return config.Current().ExplainsCommands() }, preferences.ShownLanguage)
+	// The project service, built once the core is: "this project" granted
+	// from a dialog is saved through it.
+	var projects *project.Service
 	core, err := command.NewCore(command.Deps{
 		Incognito: incog,
 		Policy:    rules,
 		// Each conversation's own rules, which can only restrict the user's
 		// (ADR 0069): the core reads them itself, on each call.
 		Permissions: convs.Permissions(),
+		// Each conversation's project, whose rules are a ceiling between
+		// the user's and the conversation's (ADR 0082).
+		Projects: projectResolver,
 		// What the user grants a conversation from a permission request is
-		// saved with its settings (ADR 0079).
-		Grants: convs.Grants(),
+		// saved with its settings (ADR 0079), "this project" in its project
+		// (ADR 0082).
+		Grants: project.NewGrants(convs.Grants(), projectResolver, func() *project.Service { return projects }),
 		// An incognito conversation's grants stay in its memory store: it
 		// never saves one to the user's defaults (ADR 0036, ADR 0079).
 		IsIncognito: convs.IsIncognito,
@@ -523,7 +531,7 @@ func run() error {
 	// Projects (ADR 0082): kept in kleia.db; a conversation's project is in
 	// its settings, which only the project service sets. A move re-applies
 	// the new ceiling to the conversation's own settings.
-	projects, err := project.New(project.Deps{
+	projects, err = project.New(project.Deps{
 		Store:              store,
 		Settings:           convs,
 		Open:               convs.OpenIn,
@@ -545,8 +553,15 @@ func run() error {
 		Preferences:   preferences,
 		Conversations: wails.WithRemover(wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open), removeConversation),
 		// Projects and their conversations, changed by the user only.
-		// Its working folders stay within the user's allowed folders.
-		Projects: wails.WithProjectFolders(wails.NewProjectService(projects, convs, desktop.Emit),
+		// Its Permissions section: a project can only restrict the user's
+		// rules; its working folders stay within the user's allowed folders
+		// (ADR 0082).
+		Projects: wails.WithProjectFolders(
+			wails.WithProjectPermissions(wails.NewProjectService(projects, convs, desktop.Emit), wails.ProjectPermissionsDeps{
+				Defaults:  func() []ports.PermissionRule { return config.Current().Permissions },
+				Grantable: canGrant,
+				Kinds:     tools.TargetKinds,
+			}),
 			func() []string { return config.Current().AllowedFolders }, dirs.Protected(), desktop.PickFolder),
 		Chat: wails.NewChatService(sessions, convs, attachments, dirs.Protected(), config.Current,
 			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithFileDrops(desktop.FileDrops(), desktop.EmitData),
@@ -630,7 +645,8 @@ func run() error {
 			Accounts:   func() []string { return slices.Sorted(maps.Keys(config.Current().Modules[email.ID].Accounts)) },
 			PickFolder: desktop.PickFolder,
 			Kinds:      tools.TargetKinds,
-			// A project conversation shows its project's scope (E30-4).
+			// A project conversation shows its project's scope (E30-4) and
+			// its rules sit under its project's (E30-3).
 			Projects: projectResolver,
 		}),
 	})

@@ -41,6 +41,15 @@ func (p scopeProjects) ProjectOf(_ context.Context, id ports.ConversationID) (po
 	return pr, ok, p.err
 }
 
+func (p scopeProjects) Project(_ context.Context, id ports.ProjectID) (ports.Project, bool, error) {
+	for _, pr := range p.of {
+		if pr.ID == id {
+			return pr, true, p.err
+		}
+	}
+	return ports.Project{}, false, p.err
+}
+
 // A project conversation shows its project's scope, read-only (E30-4).
 func TestConversationSettingsScopeOfAProject(t *testing.T) {
 	ctx := context.Background()

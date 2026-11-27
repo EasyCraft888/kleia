@@ -81,11 +81,31 @@ type Grants struct {
 	Err      error
 	// ContaminatedErr, if set, fails GrantContaminated only.
 	ContaminatedErr error
+	// RuleErr, if set, fails GrantRule only.
+	RuleErr error
 	// Saved are the dedicated grants saved to the user's defaults
 	// (GrantContaminated with ScopeDefaults), in order; OnDefaults, if set,
 	// is called after each, as the composition root applies the settings.
 	Saved      []ports.Grant
 	OnDefaults func([]ports.Grant)
+	// ProjectRules and ProjectGrants are what was granted "this project"
+	// (ADR 0082), in order; ProjectErr, if set, fails those grants.
+	ProjectRules  []ports.PermissionRule
+	ProjectGrants []ports.Grant
+	ProjectErr    error
+}
+
+// GrantProjectRule implements ports.PermissionGrants: the rule joins
+// ProjectRules.
+func (g *Grants) GrantProjectRule(_ context.Context, _ ports.ConversationID, rule ports.PermissionRule) error {
+	if g.Err != nil {
+		return g.Err
+	}
+	if g.ProjectErr != nil {
+		return g.ProjectErr
+	}
+	g.ProjectRules = policy.WithRule(g.ProjectRules, rule)
+	return nil
 }
 
 // GrantContaminated implements ports.PermissionGrants: a conversation's
@@ -104,6 +124,11 @@ func (g *Grants) GrantContaminated(ctx context.Context, conv ports.ConversationI
 			return err
 		}
 		g.Perms.SetGrants(conv, policy.WithGrant(own, grant)...)
+	case ports.ScopeProject:
+		if g.ProjectErr != nil {
+			return g.ProjectErr
+		}
+		g.ProjectGrants = policy.WithGrant(g.ProjectGrants, grant)
 	case ports.ScopeDefaults:
 		g.Saved = policy.WithGrant(g.Saved, grant)
 		if g.OnDefaults != nil {
@@ -119,6 +144,9 @@ func (g *Grants) GrantContaminated(ctx context.Context, conv ports.ConversationI
 func (g *Grants) GrantRule(ctx context.Context, conv ports.ConversationID, rule ports.PermissionRule) error {
 	if g.Err != nil {
 		return g.Err
+	}
+	if g.RuleErr != nil {
+		return g.RuleErr
 	}
 	rules, found, err := g.Perms.Rules(ctx, conv)
 	if err != nil {

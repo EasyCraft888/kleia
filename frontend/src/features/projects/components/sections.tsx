@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import type { Project } from '../api/projects'
+import { PermissionsSection } from './sections/PermissionsSection'
 import { ScopeSection } from './sections/ScopeSection'
 import { FoldersSection } from './sections/FoldersSection'
 
@@ -23,6 +24,7 @@ export interface ProjectSection {
  * adds one file components/sections/<Topic>Section.tsx and one entry here.
  */
 export const SECTIONS: readonly ProjectSection[] = [
+  { id: 'permissions', Component: PermissionsSection },
   { id: 'scope', Component: ScopeSection },
   { id: 'folders', Component: FoldersSection },
 ]

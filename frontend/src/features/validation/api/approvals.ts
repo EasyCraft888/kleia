@@ -9,7 +9,7 @@ export type { PendingApproval, PermissionAskEvent }
 
 export interface Answer {
   verdict: 'approved' | 'rejected'
-  scope?: 'once' | 'session' | 'conversation' | 'defaults'
+  scope?: 'once' | 'session' | 'conversation' | 'project' | 'defaults'
   /** "Yes, always, even in contaminated conversations", saved where scope says (ADR 0079). */
   evenContaminated?: boolean
   note?: string

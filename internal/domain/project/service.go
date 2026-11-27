@@ -330,12 +330,19 @@ func (s *Service) settle(set *ports.ConversationSettings, to ports.ProjectID, ce
 }
 
 // ceiling is the ceiling of a conversation in the project p (nil: in
-// none): the user's policy, the built-in defaults included. Hook point of
-// E30-3, which folds the project's rules in (Policy.WithProject).
-//
-//nolint:unparam // hook point: E30-3 reads p and may fail
-func (s *Service) ceiling(_ *ports.Project) (*policy.Policy, error) {
-	return s.d.Ceiling(), nil
+// none): the user's policy, the built-in defaults included, with the
+// project's rules and dedicated grants folded in (Policy.WithProject, ADR
+// 0082).
+func (s *Service) ceiling(p *ports.Project) (*policy.Policy, error) {
+	user := s.d.Ceiling()
+	if p == nil {
+		return user, nil
+	}
+	c, err := user.WithProject(p.Permissions, p.ContaminatedGrants)
+	if err != nil {
+		return nil, fmt.Errorf("project: %w", errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", ""))
+	}
+	return c, nil
 }
 
 // applyModel switches a conversation moved into the project p (nil: out

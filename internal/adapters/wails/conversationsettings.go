@@ -68,9 +68,9 @@ type ConversationSettingsDeps struct {
 	// Kinds are the kinds of constraints each registered tool declares
 	// (ADR 0079); nil: none offered, none checked.
 	Kinds ToolKinds
-	// Projects tells the project a conversation belongs to (ADR 0082);
-	// nil: no projects.
-	Projects ports.ConversationProjects
+	// Projects tells the project of a conversation, whose rules are part
+	// of its ceiling (ADR 0082); nil: no projects.
+	Projects SettingsProjects
 }
 
 // ConversationSettingsService lets the user read and change the settings
@@ -116,24 +116,26 @@ func (s *ConversationSettingsService) Get(ctx context.Context, id string) (Conve
 // forgotten.
 func (s *ConversationSettingsService) SetPermissions(ctx context.Context, id string, rules []PermissionView) error {
 	out := permissionRules(rules)
-	if err := policy.CheckWithin(s.d.Ceiling(), out, s.d.Tools()); err != nil {
-		return fail(err)
-	}
-	before, _, err := s.d.Store.ConversationSettings(ctx, ports.ConversationID(id))
-	if err != nil {
-		return fail(err)
-	}
-	if err := checkKinds(out, before.Permissions, s.kinds()); err != nil {
-		return fail(err)
-	}
-	return s.setPermissions(ctx, ports.ConversationID(id), out)
+	return s.setPermissions(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings, ceiling *policy.Policy) ([]ports.PermissionRule, error) {
+		if err := policy.CheckWithin(ceiling, out, s.d.Tools()); err != nil {
+			return nil, err //nolint:wrapcheck // a coded error, wrapped by fail
+		}
+		if err := checkKinds(out, set.Permissions, s.kinds()); err != nil {
+			return nil, err
+		}
+		return out, nil
+	})
 }
 
 // ResetPermissions replaces the conversation's rules by a copy of the rules
 // the user wrote now ("reset to my defaults"). The conversation's session
 // approvals are forgotten.
 func (s *ConversationSettingsService) ResetPermissions(ctx context.Context, id string) error {
-	return s.setPermissions(ctx, ports.ConversationID(id), ports.ClonePermissions(s.d.Defaults()))
+	return s.setPermissions(ctx, ports.ConversationID(id), func(_ *ports.ConversationSettings, ceiling *policy.Policy) ([]ports.PermissionRule, error) {
+		// In a project, the copy is clamped under its ceiling (ADR 0082).
+		rules, _ := policy.Clamp(ceiling, s.d.Defaults(), s.d.Tools())
+		return rules, nil
+	})
 }
 
 // SetContaminatedGrants replaces the dedicated grants the conversation
@@ -244,7 +246,11 @@ func (s *ConversationSettingsService) Tools(ctx context.Context, id string) ([]C
 	if err != nil {
 		return nil, fail(err)
 	}
-	levels, err := s.d.Ceiling().ToolLevels(set.Permissions, found, s.d.Tools())
+	ceiling, err := s.ceilingFor(ctx, ports.ConversationID(id))
+	if err != nil {
+		return nil, fail(err)
+	}
+	levels, err := ceiling.ToolLevels(set.Permissions, found, s.d.Tools())
 	if err != nil {
 		return nil, fail(errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", ""))
 	}
@@ -285,6 +291,10 @@ func (s *ConversationSettingsService) SetToolLevel(ctx context.Context, id, tool
 	conv := ports.ConversationID(id)
 	tool = strings.TrimSpace(tool)
 	err := s.change(ctx, conv, func(set *ports.ConversationSettings, found bool) error {
+		ceiling, err := s.ceilingIn(ctx, set.Project)
+		if err != nil {
+			return err
+		}
 		base := set.Permissions
 		if !found {
 			base = ports.ClonePermissions(s.d.Defaults())
@@ -301,7 +311,7 @@ func (s *ConversationSettingsService) SetToolLevel(ctx context.Context, id, tool
 				rules = withConstraints(rules, tool, s.projected(from.Constraints, tool))
 			}
 		}
-		if err := policy.CheckWithin(s.d.Ceiling(), rules, s.d.Tools()); err != nil {
+		if err := policy.CheckWithin(ceiling, rules, s.d.Tools()); err != nil {
 			return err //nolint:wrapcheck // a coded error, wrapped by fail
 		}
 		set.Permissions = rules
@@ -329,20 +339,24 @@ func (s *ConversationSettingsService) SetToolConstraints(ctx context.Context, id
 	conv := ports.ConversationID(id)
 	tool = strings.TrimSpace(tool)
 	err := s.change(ctx, conv, func(set *ports.ConversationSettings, found bool) error {
+		ceiling, err := s.ceilingIn(ctx, set.Project)
+		if err != nil {
+			return err
+		}
 		base := set.Permissions
 		if !found {
 			base = ports.ClonePermissions(s.d.Defaults())
 		}
 		rules := slices.Clone(base)
 		if !slices.ContainsFunc(rules, func(r ports.PermissionRule) bool { return r.Pattern == tool }) {
-			effective, err := s.d.Ceiling().Within(base)
+			effective, err := ceiling.Within(base)
 			if err != nil {
 				return errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", "")
 			}
 			rules = append(rules, ports.PermissionRule{Pattern: tool, Level: effective.Level(tool).Level})
 		}
 		next := withConstraints(rules, tool, permissionRules([]PermissionView{{Pattern: tool, Constraints: constraints}})[0].Constraints)
-		if err := policy.CheckWithin(s.d.Ceiling(), next, s.d.Tools()); err != nil {
+		if err := policy.CheckWithin(ceiling, next, s.d.Tools()); err != nil {
 			return err //nolint:wrapcheck // a coded error, wrapped by fail
 		}
 		if err := checkKinds(next, base, s.kinds()); err != nil {
@@ -453,9 +467,26 @@ func (s *ConversationSettingsService) Scopes() []ConversationScopeView {
 	return out
 }
 
-func (s *ConversationSettingsService) setPermissions(ctx context.Context, id ports.ConversationID, rules []ports.PermissionRule) error {
-	if err := s.update(ctx, id, func(set *ports.ConversationSettings) { set.Permissions = rules }); err != nil {
-		return err
+// setPermissions replaces the conversation's rules by those rules gives,
+// from its settings and its ceiling, in one read-modify-write: the
+// ceiling is the one of the project the settings name.
+func (s *ConversationSettingsService) setPermissions(ctx context.Context, id ports.ConversationID,
+	rules func(*ports.ConversationSettings, *policy.Policy) ([]ports.PermissionRule, error),
+) error {
+	err := s.change(ctx, id, func(set *ports.ConversationSettings, _ bool) error {
+		ceiling, err := s.ceilingIn(ctx, set.Project)
+		if err != nil {
+			return err
+		}
+		out, err := rules(set, ceiling)
+		if err != nil {
+			return err
+		}
+		set.Permissions = out
+		return nil
+	})
+	if err != nil {
+		return fail(err)
 	}
 	if s.d.Forget != nil {
 		s.d.Forget(id)

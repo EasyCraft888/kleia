@@ -730,6 +730,10 @@
     "onceUnavailable": "Indisponible : cette conversation interdit l'outil, seule une règle de la conversation peut l'autoriser",
     "conversationAboveCeiling": "Indisponible : vos propres règles sont plus strictes pour cet outil, et une conversation ne peut jamais aller au-delà. Accordez-la une fois, ou changez vos règles dans les Réglages.",
     "conversationUnavailable": "Indisponible pour cette demande",
+    "project": "Pour ce projet",
+    "projectUnavailable": "Indisponible : vos propres règles sont plus strictes pour cet outil, et un projet ne peut jamais aller plus loin qu’elles.",
+    "projectHint": "Enregistré dans le projet : valable pour toutes les conversations de ce projet.",
+    "conversationAboveProject": "Indisponible : les règles du projet sont plus strictes pour cet outil, et une conversation ne peut jamais aller plus loin qu’elles. Accordez-la une fois, ou pour ce projet.",
     "note": "Note pour le modèle si vous refusez (facultatif)",
     "shortcuts": "⌘↵ approuver · Échap refuser",
     "refuse": "Refuser",
@@ -822,6 +826,7 @@
       "always": "Oui, toujours, même dans les conversations contaminées",
       "where": "Où l’enregistrer",
       "conversation": "Cette conversation",
+      "project": "Ce projet",
       "defaults": "Mes réglages par défaut (toutes les conversations)",
       "warning": "Cette conversation contient du contenu externe qui peut chercher à orienter l’assistant. Lisez l’action avant de l’approuver.",
       "alwaysWarning": "Cette conversation contient du contenu externe qui peut chercher à orienter l’assistant. « Oui, toujours » laisse cet outil s’exécuter sans demander désormais, même dans les conversations contaminées. Vous pouvez le révoquer dans Réglages › Permissions ou dans le panneau de la conversation.",
@@ -2344,6 +2349,15 @@
     }
   },
   "projects": {
+    "permissions": {
+      "title": "Permissions",
+      "description": "Ce que l’assistant peut faire dans les conversations de ce projet. Un projet peut seulement être plus strict que vos permissions, et ses conversations que le projet.",
+      "general": "Général",
+      "levelOf": "Niveau de {{tool}}",
+      "differs": "Votre réglage par défaut : {{level}}",
+      "noTools": "Aucun outil n’est enregistré.",
+      "contaminatedGrants": "Ces outils s’exécutent sans demander dans toutes les conversations de ce projet, même une fois qu’elles contiennent du contenu externe. Ils s’ajoutent à ceux de Réglages › Permissions."
+    },
     "page": {
       "loading": "Chargement du projet…"
     },

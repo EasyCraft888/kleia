@@ -49,3 +49,19 @@ func (r *Resolver) ProjectOf(ctx context.Context, id ports.ConversationID) (port
 	}
 	return p, true, nil
 }
+
+// Project returns the project of that id; found false: none (an empty id,
+// or a dangling one). An error is a lookup that failed.
+func (r *Resolver) Project(ctx context.Context, id ports.ProjectID) (ports.Project, bool, error) {
+	if id == "" {
+		return ports.Project{}, false, nil
+	}
+	p, err := r.store.Project(ctx, id)
+	switch {
+	case errors.Is(err, ports.ErrProjectNotFound):
+		return ports.Project{}, false, nil
+	case err != nil:
+		return ports.Project{}, false, fmt.Errorf("project: %w", err)
+	}
+	return p, true, nil
+}

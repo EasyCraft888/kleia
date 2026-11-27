@@ -69,7 +69,8 @@ type ProjectService struct {
 	convs    ports.ConversationStore
 	notify   func(event string)
 	now      func() time.Time
-	folders  projectFolders // E30-5, projects_folders.go
+	folders  projectFolders         // E30-5, projects_folders.go
+	perms    ProjectPermissionsDeps // E30-3
 }
 
 // NewProjectService creates the service over the projects and the

@@ -240,7 +240,9 @@ then user.
 - **Dedicated grants** (ADR 0079 § The chain): a project's grant covers
   its conversations unless the conversation's own rules made the tool
   stricter than the ceiling; it is overridden only by a forbidden level, at
-  any of the three levels.
+  any of the three levels. The user's own grant covers a project
+  conversation unless the project's or the conversation's rules made the
+  tool stricter than the user's.
 - **"This project"** is offered by the approval dialog and by a
   `permissions.request` in a project conversation:
   - a request **within** the user ∧ project ceiling offers "once", "this
@@ -257,7 +259,23 @@ then user.
   `GrantContaminated` accepts `ScopeProject`. Both write the project of
   `conv` through `UpdateProject` and forget its conversations' session
   grants; no project is `command.grant_unsaved`. The journal records the
-  scope `project` (ADR 0079 § Journal), never the project's name.
+  scope `project` (ADR 0079 § Journal), never the project's name. The
+  history keeps no project (its grants refuse the project scope):
+  `project.Grants` (`NewGrants(History.Grants(), resolver, service)`)
+  wraps them and sends the project scope to `Service.GrantRule` /
+  `Service.GrantContaminated`, which check the rule as the project's own
+  save does.
+- Granted "this project" from a permission request, the rule is saved in
+  the project's rules **and** in the asking conversation's own, so the
+  conversation that asked gets it whatever its own rules held; the other
+  conversations of the project get it unless their own rules are stricter.
+- A project without a rule for a tool leaves it to the user's rules (the
+  project side of the lookup is neutral there), unlike a conversation,
+  whose rules start as a copy of the user's.
+- The approval dialog of a tool call offers "this project" only as a
+  place for "yes, always, even in contaminated conversations" (with this
+  conversation and the user's defaults); a clean call keeps "once" and
+  "for this session".
 
 ### Search scope
 
@@ -450,13 +468,16 @@ E30-10 too. To keep them apart:
   `project.name_taken`, `project.archived`, `project.incognito`,
   `project.not_empty`, `command.project_unavailable`. Wired in
   `cmd/assistant`.
-- **E30-3 — Permissions as a ceiling.** `Policy.WithProject`, three-side
-  lookup and dedicated grants, `command.Deps.Projects`, project-aware
-  save checks, tool levels and reset in `ConversationSettingsService`,
-  `ProjectService` `Tools`/`SetPermissions`/`SetToolLevel`/
-  `SetToolConstraints`/`SetContaminatedGrants`, `GrantProjectRule` and
-  `ScopeProject` in the grants adapter and `requestScopes`, the "this
-  project" choice in `features/validation`, the Permissions section.
+- **E30-3 — Permissions as a ceiling.** `Policy.WithProject` (with
+  `InProject`, `ProjectLevels`), three-side lookup and dedicated grants,
+  `command.Deps.Projects`, project-aware save checks, tool levels and
+  reset in `ConversationSettingsService` (`ConversationSettingsDeps.Projects`),
+  `ProjectService` `Tools`/`ContaminatedGrants`/`SetPermissions`/
+  `SetToolLevel`/`SetToolConstraints`/`SetContaminatedGrants`
+  (`WithProjectPermissions`), `GrantProjectRule` and `ScopeProject` in
+  `project.Grants` and `requestScopes`, the "this project" choice in
+  `features/validation`, the Permissions section. Wires the single
+  `project.NewResolver` of `cmd/assistant`.
 - **E30-4 — Search scope.** `ProjectService.SetScope`, the project branch
   of `knowledge.ConversationScope`, `settings.scope_set_by_project`, the
   read-only scope in the conversation panel, the Scope section.

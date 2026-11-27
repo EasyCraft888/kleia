@@ -35,13 +35,14 @@ func (p *Policy) Grants() []ports.Grant {
 }
 
 // Dedicated tells where a dedicated grant covers a call of tool to targets
-// that resolves to confirm (ADR 0079): ScopeConversation for one the
-// conversation holds (conv), ScopeDefaults for one of the user's defaults,
+// that resolves to confirm (ADR 0079, ADR 0082): ScopeConversation for one
+// the conversation holds (conv), ScopeProject for one of its project,
 // unless the conversation's own rules made the tool stricter than the
-// ceiling for that call (its restriction wins). A grant with constraints
-// covers only a call whose targets are known and inside them (Covers). The
-// caller never asks for a forbidden tool nor a once-only one: no grant
-// applies to them.
+// ceiling for that call, ScopeDefaults for one of the user's defaults,
+// unless the conversation's or the project's rules made it stricter than
+// the user's (a restriction wins). A grant with constraints covers only a
+// call whose targets are known and inside them (Covers). The caller never
+// asks for a forbidden tool nor a once-only one: no grant applies to them.
 func (p *Policy) Dedicated(tool string, targets *ports.Targets, conv []ports.Grant) (ports.Scope, bool) {
 	_, scope, ok := p.DedicatedGrant(tool, targets, conv)
 	return scope, ok
@@ -56,6 +57,14 @@ func (p *Policy) DedicatedGrant(tool string, targets *ports.Targets, conv []port
 	if p == nil || p.restricted(tool, targets) {
 		return ports.Grant{}, "", false
 	}
+	if p.project != nil {
+		if g, ok := covered(p.project.grants, tool, targets); ok {
+			return g, ports.ScopeProject, true
+		}
+		if m, ok := p.projectLookup(tool, targets); ok && strictness(m.Level) > strictness(p.lookup(tool, targets).Level) {
+			return ports.Grant{}, "", false
+		}
+	}
 	g, ok := covered(p.grants, tool, targets)
 	if !ok {
 		return ports.Grant{}, "", false
@@ -69,7 +78,7 @@ func (p *Policy) restricted(tool string, targets *ports.Targets) bool {
 	if p.conversation == nil {
 		return false
 	}
-	return strictness(p.conversation.lookup(tool, targets).Level) > strictness(p.lookup(tool, targets).Level)
+	return strictness(p.conversation.lookup(tool, targets).Level) > strictness(p.ceilingLookup(tool, targets).Level)
 }
 
 // covered is the grant of grants for tool that covers a call to targets,
@@ -149,20 +158,25 @@ func (p *Policy) SameRules(q *Policy) bool {
 
 // GrantBounds are the constraints a dedicated grant of tool saved from a
 // dialog carries (ADR 0079): those of the rules that give the tool its
-// level, on both sides under a conversation's rules, so the grant stays
-// bounded the way the rules bound the call. Both sides constrained, a kind
-// is bounded by what both allow. Nil: no rule bounds the tool. ok is false
+// level, on every side under a project's or a conversation's rules, so the
+// grant stays bounded the way the rules bound the call. Several sides
+// constrained, a kind is bounded by what all allow. Nil: no rule bounds the tool. ok is false
 // when the sides allow nothing in common for a kind: no grant can be
 // saved.
 func (p *Policy) GrantBounds(tool string) (bounds *ports.Constraints, ok bool) {
 	if p == nil {
 		return nil, true
 	}
-	bounds = p.ruleConstraints(tool)
-	if p.conversation == nil {
-		return bounds, true
+	bounds, ok = p.ruleConstraints(tool), true
+	for _, side := range []*Policy{p.project, p.conversation} {
+		if side == nil {
+			continue
+		}
+		var both bool
+		bounds, both = intersect(bounds, side.ruleConstraints(tool))
+		ok = ok && both
 	}
-	return intersect(bounds, p.conversation.ruleConstraints(tool))
+	return bounds, ok
 }
 
 // ruleConstraints are the constraints of the policy's own rule for tool,
