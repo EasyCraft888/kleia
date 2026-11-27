@@ -5,13 +5,26 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 
 	"github.com/cucumber/godog"
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/ports"
 )
+
+// featurePath is a feature's absolute path, written with slashes
+// ("/home/me/Projects"), as an absolute path of the platform: on the drive
+// C: on Windows, where /home/me is not absolute. Other paths are unchanged.
+func featurePath(p string) string {
+	if runtime.GOOS == "windows" && strings.HasPrefix(p, "/") {
+		return "C:" + filepath.FromSlash(p)
+	}
+	return p
+}
 
 // Permission request steps (E27-4, ADR 0079): the core tool
 // permissions.request in the core world, its conversations those of the
@@ -59,7 +72,7 @@ func initPermissionRequests(sc *godog.ScenarioContext, with convPermsStep) {
 			if err != nil {
 				return err
 			}
-			raw, err := json.Marshal(map[string]string{"path": path})
+			raw, err := json.Marshal(map[string]string{"path": featurePath(path)})
 			if err != nil {
 				return err
 			}
@@ -100,7 +113,7 @@ func initPermissionRequests(sc *godog.ScenarioContext, with convPermsStep) {
 				}
 				args := map[string]any{"tool": tool, "level": level, "reason": reason}
 				if folder != "" {
-					args["constraints"] = map[string]any{"folders": []string{folder}}
+					args["constraints"] = map[string]any{"folders": []string{featurePath(folder)}}
 				}
 				raw, err := json.Marshal(args)
 				if err != nil {
@@ -137,7 +150,7 @@ func initPermissionRequests(sc *godog.ScenarioContext, with convPermsStep) {
 		if err != nil {
 			return err
 		}
-		if ask.Constraints == nil || !slices.Equal(ask.Constraints.Folders, []string{folder}) {
+		if ask.Constraints == nil || !slices.Equal(ask.Constraints.Folders, []string{featurePath(folder)}) {
 			return fmt.Errorf("constraints asked %+v", ask.Constraints)
 		}
 		return nil
@@ -177,7 +190,7 @@ func initPermissionRequests(sc *godog.ScenarioContext, with convPermsStep) {
 			if folder == "" && r.Constraints != nil {
 				return fmt.Errorf("rule %q has constraints %+v", tool, r.Constraints)
 			}
-			if folder != "" && (r.Constraints == nil || !slices.Equal(r.Constraints.Folders, []string{folder})) {
+			if folder != "" && (r.Constraints == nil || !slices.Equal(r.Constraints.Folders, []string{featurePath(folder)})) {
 				return fmt.Errorf("rule %q has constraints %+v, expected the folder %q", tool, r.Constraints, folder)
 			}
 			return nil

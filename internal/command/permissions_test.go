@@ -17,6 +17,12 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
+// quote is s as a JSON string: a Windows path's backslashes escaped.
+func quote(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
 // requestEnv is a core with permissions.request over its registered
 // tools, the conversations' rules in perms and the grants saved into them.
 type requestEnv struct {
@@ -107,7 +113,7 @@ func TestPermissionRequestGrantedForTheConversation(t *testing.T) {
 	write := r.targeted(t, "files.write")
 	r.approver.Decide = decide(ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeConversation}, nil)
 
-	res, a := r.ask(t, invIn("c"), `{"tool":"files.write","level":"auto","reason":"save the report","constraints":{"folders":["/home/me/Projects"]}}`)
+	res, a := r.ask(t, invIn("c"), `{"tool":"files.write","level":"auto","reason":"save the report","constraints":{"folders":[`+quote(abs("home", "me", "Projects"))+`]}}`)
 	if a.Status != command.RequestGranted || a.Scope != ports.ScopeConversation || !strings.HasPrefix(res.Text(), "granted (conversation)") {
 		t.Fatalf("answer %+v, text %q", a, res.Text())
 	}
@@ -120,13 +126,13 @@ func TestPermissionRequestGrantedForTheConversation(t *testing.T) {
 	rules, _, _ := r.perms.Rules(context.Background(), "c")
 	i := slices.IndexFunc(rules, func(p ports.PermissionRule) bool { return p.Pattern == "files.write" })
 	if i < 0 || rules[i].Level != ports.LevelAuto || rules[i].Constraints == nil ||
-		!slices.Equal(rules[i].Constraints.Folders, []string{"/home/me/Projects"}) || rules[i].Constraints.Outside != ports.LevelConfirm {
+		!slices.Equal(rules[i].Constraints.Folders, []string{abs("home", "me", "Projects")}) || rules[i].Constraints.Outside != ports.LevelConfirm {
 		t.Fatalf("rules %+v", rules)
 	}
-	if res := execute(t, write, invIn("c"), `{"path":"/home/me/Projects/a"}`); res.Status != command.StatusSuccess || res.Decision != ports.DecisionAuto {
+	if res := execute(t, write, invIn("c"), pathArgs(abs("home", "me", "Projects", "a"))); res.Status != command.StatusSuccess || res.Decision != ports.DecisionAuto {
 		t.Fatalf("call inside after the grant: %+v", res)
 	}
-	if res := execute(t, write, invIn("c"), `{"path":"/home/me/Other/a"}`); res.Decision != ports.DecisionApproved || len(r.approver.Requests()) != 2 {
+	if res := execute(t, write, invIn("c"), pathArgs(abs("home", "me", "Other", "a"))); res.Decision != ports.DecisionApproved || len(r.approver.Requests()) != 2 {
 		t.Fatalf("call outside after the grant: %+v, %d approvals", res, len(r.approver.Requests()))
 	}
 }
@@ -136,12 +142,12 @@ func TestPermissionRequestGrantedForTheConversation(t *testing.T) {
 func TestPermissionRequestOnceGrantFollowsItsConstraints(t *testing.T) {
 	r := newRequestEnv(t, false, "files.write", "confirm")
 	write := r.targeted(t, "files.write")
-	r.ask(t, invIn("c"), `{"tool":"files.write","level":"auto","reason":"r","constraints":{"folders":["/home/me/Projects"]}}`)
-	execute(t, write, invIn("c"), `{"path":"/home/me/Other/a"}`)
+	r.ask(t, invIn("c"), `{"tool":"files.write","level":"auto","reason":"r","constraints":{"folders":[`+quote(abs("home", "me", "Projects"))+`]}}`)
+	execute(t, write, invIn("c"), pathArgs(abs("home", "me", "Other", "a")))
 	if n := len(r.approver.Requests()); n != 2 {
 		t.Fatalf("%d approvals: the call outside used the grant", n)
 	}
-	if res := execute(t, write, invIn("c"), `{"path":"/home/me/Projects/a"}`); res.Decision != ports.DecisionGranted || len(r.approver.Requests()) != 2 {
+	if res := execute(t, write, invIn("c"), pathArgs(abs("home", "me", "Projects", "a"))); res.Decision != ports.DecisionGranted || len(r.approver.Requests()) != 2 {
 		t.Fatalf("call inside: %+v, %d approvals", res, len(r.approver.Requests()))
 	}
 }
@@ -157,7 +163,7 @@ func TestPermissionRequestNormalizesItsConstraints(t *testing.T) {
 	if got := r.approver.Requests()[0].Permission.Constraints; got == nil || got.Folders[0] != filepath.Join(home, "Projects") || got.Outside != ports.LevelConfirm {
 		t.Fatalf("constraints %+v", got)
 	}
-	if res, _ := r.ask(t, invIn("c"), `{"tool":"files.plain","level":"auto","reason":"r","constraints":{"folders":["/p"]}}`); res.Status != command.StatusInvalidArgs {
+	if res, _ := r.ask(t, invIn("c"), `{"tool":"files.plain","level":"auto","reason":"r","constraints":{"folders":[`+quote(abs("p"))+`]}}`); res.Status != command.StatusInvalidArgs {
 		t.Errorf("undeclared kind: %+v", res)
 	}
 	if res, _ := r.ask(t, invIn("c"), `{"tool":"files.write","level":"auto","reason":"r","constraints":{"recipients":["not an address"]}}`); res.Status != command.StatusInvalidArgs {
