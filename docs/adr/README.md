@@ -74,5 +74,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0070](0070-summary-of-commands-to-confirm.md) | Summary of the commands to confirm | Accepted |
 | [0079](0079-permission-constraints-and-requests.md) | Permission constraints, permission requests and the contaminated-conversation permission | Accepted (amends 0005, 0048, 0069 in part) |
 | [0080](0080-calendar.md) | Calendar | Accepted |
+| [0081](0081-contacts.md) | Contacts | Accepted (amends 0048, 0064 in part) |
 
 To add a decision, copy an existing record with the next number.
