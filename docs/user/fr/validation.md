@@ -49,6 +49,13 @@ toujours « à confirmer » tant que vous n'avez rien changé.
   Envoyés, avec ses destinataires en Cci. Si cette copie échoue, l'email est
   tout de même envoyé et l'assistante vous en explique la raison (voir
   [Copie des emails envoyés](configuration.md#copie-des-emails-envoyes)).
+- `calendar.list`, `calendar.search` et `calendar.read` ne font que lire vos
+  agendas : ils s'exécutent automatiquement. Ce qu'ils renvoient est du
+  contenu externe (une invitation est écrite par quelqu'un d'autre).
+- `calendar.create`, `calendar.update` et `calendar.delete` modifient votre
+  agenda et peuvent prévenir les participants : ils demandent votre accord à
+  chaque fois, une modification par accord, comme `email.send`. Un agenda
+  que vous pouvez seulement lire est refusé avant l'ouverture de la fenêtre.
 
 ## Accepter ou refuser
 
@@ -231,6 +238,16 @@ L'email envoyé est la version que vous avez approuvée, revérifiée par Kleia
 avant que quoi que ce soit ne parte. L'assistante est informée que vous l'avez
 modifié, avec la version qui a été envoyée, afin qu'elle ne reparte pas de sa
 propre proposition.
+
+### Modifier l'agenda
+
+La fenêtre dit en une phrase ce que fait la modification : elle ajoute un
+événement, modifie ou supprime **seulement cette occurrence** d'un événement
+récurrent, ou **toute la série** : chaque occurrence, pas seulement une.
+En dessous, elle montre l'événement tel que Kleia l'a lu juste avant de
+demander, son début et son agenda. Si l'événement change entre-temps
+(quelqu'un le déplace), la modification n'est pas faite : l'assistante est
+invitée à relire l'événement.
 
 ## Ce que garde le journal
 

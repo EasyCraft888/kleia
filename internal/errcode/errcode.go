@@ -580,6 +580,8 @@ const (
 	CalendarEventChanged Code = "calendar.event_changed"
 	// CalendarReadOnly: the calendar of {account} cannot be written.
 	CalendarReadOnly Code = "calendar.read_only"
+	// CalendarNoAccount: no calendar account is turned on (E29-5).
+	CalendarNoAccount Code = "calendar.no_account"
 	// SettingsSignInRequired: the account {id} must be signed in from its
 	// form before it is saved (ADR 0028).
 	SettingsSignInRequired Code = "settings.sign_in_required"
@@ -704,6 +706,7 @@ func Catalogue() []Code {
 		CalendarUnknownAccount, CalendarAccountMismatch, CalendarScopeMissing, CalendarAccountIDTaken,
 		CalendarSignInDenied, CalendarSignInTimeout, CalendarAuthFailed, CalendarUnreachable, CalendarTLS,
 		CalendarEventNotFound, CalendarEventChanged, CalendarReadOnly,
+		CalendarNoAccount,
 		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,

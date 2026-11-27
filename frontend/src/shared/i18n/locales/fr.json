@@ -290,7 +290,8 @@
       "tls": "La connexion sécurisée à l’agenda de « {{account}} » a échoué.",
       "event_not_found": "Cet événement n’existe plus.",
       "event_changed": "Cet événement a changé depuis sa lecture : il n’a pas été écrasé.",
-      "read_only": "L’agenda de « {{account}} » ne peut pas être modifié."
+      "read_only": "L’agenda de « {{account}} » ne peut pas être modifié.",
+      "no_account": "Aucun agenda n’est activé. Activez-en un dans Réglages › Agenda."
     },
     "transcription": {
       "unavailable": "La transcription n’est pas disponible pour le moment.",
@@ -635,6 +636,11 @@
         "send": "Envoyer un email à {{to}}",
         "draft": "Rédiger un email à {{to}}"
       },
+      "calendar": {
+        "create": "Ajouter un événement à votre agenda",
+        "update": "Modifier un événement de votre agenda",
+        "delete": "Supprimer un événement de votre agenda"
+      },
       "files": {
         "delete_one": "Supprimer {{count}} fichier ({{size}})",
         "delete_other": "Supprimer {{count}} fichiers ({{size}})",
@@ -679,6 +685,11 @@
       "email": {
         "send": "Approuver et envoyer"
       },
+      "calendar": {
+        "create": "Approuver et ajouter",
+        "update": "Approuver et modifier",
+        "delete": "Approuver et supprimer"
+      },
       "files": {
         "delete_one": "Supprimer {{count}} fichier",
         "delete_other": "Supprimer {{count}} fichiers"
@@ -692,6 +703,20 @@
     "recipientsHint": "Séparez les adresses par une virgule ou un point-virgule.",
     "noRecipient": "L'email n'a aucun destinataire : ajoutez au moins une adresse.",
     "replyTo": "En réponse à {{original}}",
+    "calendar": {
+      "title": "L’événement",
+      "create": "Ceci ajoute « {{title}} » à votre agenda.",
+      "update": "Ceci modifie « {{title}} ».",
+      "updateOccurrence": "Ceci modifie seulement cette occurrence de « {{title}} » ; le reste de la série ne change pas.",
+      "updateSeries": "Ceci modifie toute la série « {{title}} » : chaque occurrence, pas seulement une.",
+      "delete": "Ceci supprime « {{title}} ».",
+      "deleteOccurrence": "Ceci supprime seulement cette occurrence de « {{title}} » ; le reste de la série reste.",
+      "deleteSeries": "Ceci supprime toute la série « {{title}} » : chaque occurrence, pas seulement une.",
+      "start": "Début",
+      "calendar": "Agenda",
+      "defaultCalendar": "L’agenda par défaut du compte",
+      "notify": "Les participants peuvent être prévenus depuis votre adresse."
+    },
     "command": {
       "title": "Commande",
       "folder": "Dossier",
@@ -1364,6 +1389,8 @@
         "pluginHint": "Tout résultat d’un outil d’un plugin.",
         "email": "Emails",
         "emailHint": "Les emails que l’assistant liste, cherche ou lit.",
+        "calendar": "Agendas",
+        "calendarHint": "Les événements que l’assistant liste, cherche ou lit, invitations comprises.",
         "knowledge": "Recherche sémantique",
         "knowledgeHint": "Les passages trouvés dans vos documents indexés.",
         "downloaded_file": "Fichiers téléchargés",

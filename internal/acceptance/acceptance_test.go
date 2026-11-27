@@ -70,6 +70,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initEmailTools(sc, google, microsoft, mail)
 	initAccounts(sc, google, microsoft, mail)
 	initCalendar(sc)
+	initCalendarTools(sc)
 	initWebSearch(sc)
 	initWebSearchModule(sc)
 	initWebSearchSearXNG(sc)

@@ -131,7 +131,14 @@ never prepared. The preparation is read-only: settings and secrets, plus
 at most one bounded lookup through a module's read port — a reply's
 `email.send` reads the original's headers once, within
 `email.ReplyLookupTimeout` (15 s), to write its threading
-([ADR 0026](../adr/0026-reply-threading.md)). A tool may also restrict its
+([ADR 0026](../adr/0026-reply-threading.md)). The second allowed lookup is
+the calendar's: `calendar.update` and `calendar.delete` read the event
+they apply to (an occurrence, or its series for `apply: series`) and the
+account's calendars, once, within `calendar.LookupTimeout` (15 s), and fix
+its account and version (the etag) in the prepared arguments; the write
+sends that version as If-Match, so an event changed since is
+`calendar.event_changed`, never overwritten
+([ADR 0080](../adr/0080-calendar.md)). A tool may also restrict its
 approvals to "once" (`Spec.OnceOnly`): no "for this session" grant ever
 covers it ([ADR 0021](../adr/0021-tool-preparation.md)).
 
@@ -259,6 +266,24 @@ come from `calendar.Deps.Connected`, built by `cmd/assistant` from the
 email settings (`email.OAuthAccounts`): the calendar module never imports
 the email module. `calendar/ical` parses iCalendar events and expands
 their occurrences locally, for the sources that need it.
+
+The calendar tools (`calendar.Tools`: `calendar.list`, `calendar.search`,
+`calendar.read`, `calendar.create`, `calendar.update`, `calendar.delete`)
+and the agenda panel read through one use case, `calendar.Agenda`: it
+fans out over the enabled accounts through `Deps.Open`, checks the stamp
+of a reference (ADR 0019), reads the occurrences of a window (by default
+the start of today to 7 days later in the user's zone, at most 92 days and
+200 events, a cut reported in `Page.Truncated`), applies one
+`calendar.MatchText` whatever the source, and reports an account that
+fails by its code. The clock and the zone are `Deps.Now` and `Deps.Zone`,
+never `time.Local`; the outputs echo the window, `now` and the zone. The
+reads run without approval and their results taint the conversation as
+the source `calendar` (`ports.SourceCalendar`). The writes ask every time
+(`OnceOnly`); a kind without an editor, or a read-only calendar of an
+update or a delete, is refused with `calendar.read_only` before the
+approval. Their approval view (`calendar`) shows the event the
+preparation read, and says plainly when a write applies to the whole
+series. A new source needs no tool change: only its factories.
 
 See [Agent loop](../design/specifications.md#agent-loop)
 and [ADR 0005 – Command model](../adr/0005-command-model.md).

@@ -46,6 +46,18 @@ var (
 	ErrInvalidEvent = errors.New("calendar: invalid event")
 )
 
+// Errors of the use cases and the tools (E29-5).
+var (
+	// ErrNoAccount: no calendar account is turned on.
+	ErrNoAccount = errors.New("calendar: no calendar is turned on")
+	// ErrAccountRequired: several accounts are turned on and a write names
+	// none.
+	ErrAccountRequired = errors.New("calendar: name the account")
+	// ErrInvalidQuery: a window, a time, a limit or a calendar the use
+	// cases refuse; its text, the module's own, says why.
+	ErrInvalidQuery = errors.New("calendar: invalid request")
+)
+
 // FromOAuth gives an error of the oauth package the calendar sentinel of
 // its kind (ADR 0080, § The OAuth package); any other error is returned as
 // it is.
@@ -88,6 +100,7 @@ func ErrorCode(account string, err error) *errcode.Error {
 		{ErrEventNotFound, errcode.CalendarEventNotFound, false},
 		{ErrEventChanged, errcode.CalendarEventChanged, false},
 		{ErrReadOnly, errcode.CalendarReadOnly, true},
+		{ErrNoAccount, errcode.CalendarNoAccount, false},
 	} {
 		if !errors.Is(err, m.err) {
 			continue

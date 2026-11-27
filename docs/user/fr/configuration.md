@@ -185,7 +185,7 @@ exception, et ses fenêtres proposent « Oui, toujours, même dans les
 conversations contaminées ».
 
 - `ignored_sources` : les sources qui ne signalent plus la conversation,
-  parmi `web_search`, `web_page`, `mcp`, `plugin`, `email`, `knowledge`,
+  parmi `web_search`, `web_page`, `mcp`, `plugin`, `email`, `calendar`, `knowledge`,
   `downloaded_file`, `imported_skill` et `cli` (ce qu’affiche un programme
   installé sur l’ordinateur).
 - `exceptions` : des noms d'outils ou des motifs, comme dans les

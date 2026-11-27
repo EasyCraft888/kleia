@@ -290,7 +290,8 @@
       "tls": "The secure connection to the calendar of “{{account}}” failed.",
       "event_not_found": "This event no longer exists.",
       "event_changed": "This event changed since it was read: it was not overwritten.",
-      "read_only": "The calendar of “{{account}}” cannot be changed."
+      "read_only": "The calendar of “{{account}}” cannot be changed.",
+      "no_account": "No calendar is turned on. Turn one on in Settings › Calendar."
     },
     "transcription": {
       "unavailable": "The transcription isn’t available right now.",
@@ -635,6 +636,11 @@
         "send": "Send an email to {{to}}",
         "draft": "Draft an email to {{to}}"
       },
+      "calendar": {
+        "create": "Add an event to your calendar",
+        "update": "Change an event of your calendar",
+        "delete": "Delete an event of your calendar"
+      },
       "files": {
         "delete_one": "Delete {{count}} file ({{size}})",
         "delete_other": "Delete {{count}} files ({{size}})",
@@ -679,6 +685,11 @@
       "email": {
         "send": "Approve and send"
       },
+      "calendar": {
+        "create": "Approve and add",
+        "update": "Approve and change",
+        "delete": "Approve and delete"
+      },
       "files": {
         "delete_one": "Delete {{count}} file",
         "delete_other": "Delete {{count}} files"
@@ -692,6 +703,20 @@
     "recipientsHint": "Separate addresses with a comma or a semicolon.",
     "noRecipient": "The email has no recipient: add at least one address.",
     "replyTo": "In reply to {{original}}",
+    "calendar": {
+      "title": "The event",
+      "create": "This adds “{{title}}” to your calendar.",
+      "update": "This changes “{{title}}”.",
+      "updateOccurrence": "This changes only this occurrence of “{{title}}”; the rest of the series stays as it is.",
+      "updateSeries": "This changes the whole series of “{{title}}”: every occurrence, not only one.",
+      "delete": "This deletes “{{title}}”.",
+      "deleteOccurrence": "This deletes only this occurrence of “{{title}}”; the rest of the series stays.",
+      "deleteSeries": "This deletes the whole series of “{{title}}”: every occurrence, not only one.",
+      "start": "Starts",
+      "calendar": "Calendar",
+      "defaultCalendar": "The account’s default calendar",
+      "notify": "Attendees may be notified from your address."
+    },
     "command": {
       "title": "Command",
       "folder": "Folder",
@@ -1364,6 +1389,8 @@
         "pluginHint": "Any result of a tool of a plugin.",
         "email": "Emails",
         "emailHint": "The emails the assistant lists, searches or reads.",
+        "calendar": "Calendars",
+        "calendarHint": "The events the assistant lists, searches or reads, invitations included.",
         "knowledge": "Semantic search",
         "knowledgeHint": "The passages found in your indexed documents.",
         "downloaded_file": "Downloaded files",
