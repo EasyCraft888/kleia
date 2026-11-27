@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
@@ -43,6 +44,16 @@ func (c *Command) Name() string {
 		return ""
 	}
 	return c.spec.Name
+}
+
+// TargetKinds are the kinds of constraints the tool's calls can be bounded
+// by (Targeter.TargetKinds, ADR 0079); none for a tool that declares no
+// targets.
+func (c *Command) TargetKinds() []TargetKind {
+	if !c.Valid() || c.targets == nil {
+		return nil
+	}
+	return slices.Clone(c.targets.TargetKinds())
 }
 
 // Spec returns the tool's specification; the description of a Describer

@@ -48,6 +48,14 @@ type PermissionView struct {
 	// Constraints bound what the tool may touch at that level (ADR 0079);
 	// absent: none. Kept as read when the interface sends the rule back.
 	Constraints *ConstraintsView `json:"constraints,omitempty"`
+	// Kinds are the kinds of constraints the rule may carry: those declared
+	// by the registered tools its pattern matches; none, none to offer.
+	// Read only.
+	Kinds []string `json:"kinds,omitempty"`
+	// PartialKinds: a tool the pattern matches does not declare every one
+	// of Kinds, and a constraint of such a kind leaves it unbounded. Read
+	// only.
+	PartialKinds bool `json:"partialKinds,omitempty"`
 }
 
 // ConstraintsView are the constraints of a rule (ADR 0079).
@@ -212,6 +220,11 @@ type SettingsService struct {
 	users *userAgents
 	// drafter writes a user's agent with a model's help (nil: none, E39-4).
 	drafter AgentDrafter
+	// pickFolder opens the native folder picker (nil: none).
+	pickFolder func() (string, error)
+	// kinds are the kinds of constraints of the registered tools (nil:
+	// none offered, none checked).
+	kinds ToolKinds
 }
 
 // NewSettingsService creates the service. applied is called with the saved
@@ -229,6 +242,43 @@ func NewSettingsService(store SettingsStore, secrets SecretStore, applied func(p
 func WithModelLister(s *SettingsService, l ModelLister) *SettingsService {
 	s.lister = l
 	return s
+}
+
+// WithFolderPicker lets Settings › Permissions choose a folder constraint
+// with the native folder picker (ADR 0079). A function, not a method: Wails
+// would bind a method.
+func WithFolderPicker(s *SettingsService, pick func() (string, error)) *SettingsService {
+	s.pickFolder = pick
+	return s
+}
+
+// WithTargetKinds lets Settings › Permissions offer, and check at save,
+// the kinds of constraints the registered tools declare (ADR 0079). A
+// function, not a method: Wails would bind a method.
+func WithTargetKinds(s *SettingsService, kinds ToolKinds) *SettingsService {
+	s.kinds = kinds
+	return s
+}
+
+// toolKinds are the kinds of the registered tools; nil without them.
+func (s *SettingsService) toolKinds() map[string][]string {
+	if s.kinds == nil {
+		return nil
+	}
+	return s.kinds()
+}
+
+// PickFolder opens the native folder picker, to choose a folder constraint
+// of a rule: "" when the user cancels or there is no picker.
+func (s *SettingsService) PickFolder() (string, error) {
+	if s.pickFolder == nil {
+		return "", nil
+	}
+	path, err := s.pickFolder()
+	if err != nil {
+		return "", fail(err)
+	}
+	return path, nil
 }
 
 // WithStandardAgents lets the Sub-agents section list and switch the
@@ -294,8 +344,11 @@ func (s *SettingsService) Get(ctx context.Context) SettingsView {
 	if v.Budget.Currency == "" {
 		v.Budget.Currency = DefaultCurrency
 	}
+	kinds := s.toolKinds()
 	for _, r := range cur.Permissions {
-		v.Permissions = append(v.Permissions, permissionView(r))
+		view := permissionView(r)
+		view.Kinds, view.PartialKinds, _ = patternKinds(r.Pattern, kinds)
+		v.Permissions = append(v.Permissions, view)
 	}
 	seen := map[string]bool{}
 	for _, p := range cur.Providers {
@@ -333,7 +386,8 @@ func (s *SettingsService) save(settings ports.Settings) error {
 
 // SavePermissions replaces the permission rules. The most specific rule
 // wins; an invalid pattern is refused with its code, invalid constraints
-// with settings.invalid_constraint {pattern, kind}.
+// with settings.invalid_constraint {pattern, kind}, a kind no registered
+// tool of the pattern declares too.
 func (s *SettingsService) SavePermissions(rules []PermissionView) error {
 	out := permissionRules(rules)
 	for i, rule := range out {
@@ -345,6 +399,9 @@ func (s *SettingsService) SavePermissions(rules []PermissionView) error {
 		return fail(errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", ""))
 	}
 	settings := s.store.Current()
+	if err := checkKinds(out, settings.Permissions, s.toolKinds()); err != nil {
+		return fail(err)
+	}
 	settings.Permissions = out
 	return s.save(settings)
 }

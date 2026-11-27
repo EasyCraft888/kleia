@@ -1895,5 +1895,42 @@
       "save": "Save",
       "saved": "Saved."
     }
+  },
+  "constraints": {
+    "button": "Constraints",
+    "count_one": "{{count}} constraint",
+    "count_other": "{{count}} constraints",
+    "description": "Limit what the rule allows: its level applies inside these constraints only.",
+    "remove": "Remove {{value}}",
+    "ceiling": "Your permissions allow only: {{list}}",
+    "folders": {
+      "label": "Folders",
+      "choose": "Choose a folder…"
+    },
+    "accounts": {
+      "label": "Email accounts",
+      "account": "Account {{account}}",
+      "none": "No email account is configured."
+    },
+    "recipients": {
+      "label": "Recipients",
+      "new": "New recipient",
+      "placeholder": "name@example.com or @example.com",
+      "add": "Add"
+    },
+    "outside": {
+      "label": "Outside these constraints",
+      "confirm": "Ask",
+      "forbidden": "Forbidden",
+      "askRule": "This rule already asks: outside its constraints, an action can only be forbidden."
+    },
+    "problem": {
+      "folderOutside": "This folder is outside the folders your permissions allow.",
+      "recipientInvalid": "Give an address (name@example.com) or a domain (@example.com).",
+      "recipientOutside": "This recipient is outside the recipients your permissions allow."
+    },
+    "toggle": "{{label}} of {{pattern}}",
+    "editor": "Edit the constraints of {{pattern}}",
+    "partial": "Some tools of this rule cannot be bounded by every kind below: what they touch stays unbounded."
   }
 }

@@ -42,6 +42,15 @@ Every tool, grouped by module, with its level in this conversation:
   your level.
 - **Reset to my defaults** replaces the conversation's levels by a copy of
   your current permissions.
+- **Constraints** on a tool's row limits what it may touch in this
+  conversation: folders (with your system's folder picker), email accounts,
+  recipients of `email.send`, and whether an action outside them asks or is
+  forbidden (see [Constraints](configuration.md#constraints)); only the
+  kinds the tool can be bounded by are offered. Your own
+  constraints are shown as **Your permissions allow only:**, and only
+  folders, accounts and recipients within them are accepted: a conversation
+  can narrow your constraints, never widen them. A forbidden tool, or one
+  that touches no folder, account or recipient, has none.
 
 A new conversation starts with a copy of your permissions. When you change
 your permissions in Settings later:

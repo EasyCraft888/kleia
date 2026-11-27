@@ -48,6 +48,11 @@ export async function loadSettings(): Promise<SettingsView> {
   return SettingsService.Get()
 }
 
+/** Opens the native folder picker, for a folder constraint: "" when cancelled. */
+export async function pickFolder(): Promise<string> {
+  return SettingsService.PickFolder()
+}
+
 export async function listModels(): Promise<ModelEntry[]> {
   return (await ModelService.List()) ?? []
 }

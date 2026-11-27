@@ -200,3 +200,22 @@ func TestDescriberReadAtEachListing(t *testing.T) {
 		t.Errorf("after a registration: %q", got)
 	}
 }
+
+func TestTargetKinds(t *testing.T) {
+	env := commandtest.NewEnv(t, command.Deps{}, "*", "auto")
+	r := registry.New()
+	if err := r.Register(
+		env.Wrap(t, commandtest.NewHandler("notes.read")),
+		env.Wrap(t, commandtest.Targeted{Handler: commandtest.NewHandler("files.create")}),
+	); err != nil {
+		t.Fatal(err)
+	}
+	got := r.TargetKinds()
+	if len(got) != 2 || len(got["notes.read"]) != 0 || got["notes.read"] == nil ||
+		!slices.Equal(got["files.create"], []string{"folders", "accounts", "recipients"}) {
+		t.Fatalf("kinds %v", got)
+	}
+	if (&command.Command{}).TargetKinds() != nil {
+		t.Error("an invalid command declares no kind")
+	}
+}

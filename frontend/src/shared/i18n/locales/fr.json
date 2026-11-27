@@ -1895,5 +1895,42 @@
       "save": "Enregistrer",
       "saved": "Enregistré."
     }
+  },
+  "constraints": {
+    "button": "Contraintes",
+    "count_one": "{{count}} contrainte",
+    "count_other": "{{count}} contraintes",
+    "description": "Limitez ce que la règle permet : son niveau ne s’applique qu’à l’intérieur de ces contraintes.",
+    "remove": "Retirer {{value}}",
+    "ceiling": "Vos permissions n’autorisent que : {{list}}",
+    "folders": {
+      "label": "Dossiers",
+      "choose": "Choisir un dossier…"
+    },
+    "accounts": {
+      "label": "Comptes e-mail",
+      "account": "Compte {{account}}",
+      "none": "Aucun compte e-mail n’est configuré."
+    },
+    "recipients": {
+      "label": "Destinataires",
+      "new": "Nouveau destinataire",
+      "placeholder": "nom@exemple.fr ou @exemple.fr",
+      "add": "Ajouter"
+    },
+    "outside": {
+      "label": "En dehors de ces contraintes",
+      "confirm": "À confirmer",
+      "forbidden": "Interdit",
+      "askRule": "Cette règle demande déjà : en dehors de ses contraintes, une action ne peut qu’être interdite."
+    },
+    "problem": {
+      "folderOutside": "Ce dossier est en dehors des dossiers que vos permissions autorisent.",
+      "recipientInvalid": "Indiquez une adresse (nom@exemple.fr) ou un domaine (@exemple.fr).",
+      "recipientOutside": "Ce destinataire est en dehors des destinataires que vos permissions autorisent."
+    },
+    "toggle": "{{label}} de {{pattern}}",
+    "editor": "Modifier les contraintes de {{pattern}}",
+    "partial": "Certains outils de cette règle ne peuvent pas être bornés par chaque type ci-dessous : ce qu’ils touchent reste sans borne."
   }
 }

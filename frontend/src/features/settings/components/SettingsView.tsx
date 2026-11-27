@@ -32,7 +32,7 @@ import {
 } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
 import { saveLanguagePreference, showLanguage } from '../api/language'
-import { saveModuleConfig, saveSettings } from '../api/settings'
+import { pickFolder, saveModuleConfig, saveSettings } from '../api/settings'
 import { useSettings } from '../model/useSettings'
 import { BudgetSection } from './BudgetSection'
 import { ContaminationSection } from './ContaminationSection'
@@ -173,6 +173,14 @@ export function SettingsView({
           <PermissionsSection
             rules={settings.permissions ?? []}
             onSave={(rules) => run(() => saveSettings.permissions(rules))}
+            accounts={(modules.find((m) => m.id === 'email')?.accounts ?? []).map((a) => a.id)}
+            pickFolder={pickFolder}
+            onError={(error) => {
+              // Shown like a failed save.
+              void run(() => {
+                throw error
+              })
+            }}
           />
         )
         break

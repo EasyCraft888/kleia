@@ -130,6 +130,19 @@ passages of files and emails that are already indexed, wherever they come
 from. To keep a conversation's search to some folders or accounts, choose a
 search scope for it.
 
+In **Settings › Permissions**, **Constraints** on a rule's row opens its
+constraints: **Choose a folder…** opens the folder picker of your system,
+**Email accounts** lists your configured accounts to tick, **Recipients**
+takes an address (`name@example.com`) or a domain (`@example.com`), and
+**Outside these constraints** chooses **Ask** or **Forbidden** (a rule at
+**Ask** already asks, so it offers **Forbidden** only). Only the kinds the
+rule's installed tools can be bounded by are offered (folders for `files.*`,
+accounts and recipients for `email.send`); a rule whose tools have none, or
+a forbidden rule, has no **Constraints**. For a rule over several kinds of
+tools, such as `*`, the editor warns that a tool is bounded only by the
+kinds it has: a folder constraint does not bound the email tools. Removing
+the last entry removes the constraints.
+
 ## Contamination
 
 ```yaml

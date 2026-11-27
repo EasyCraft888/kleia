@@ -135,6 +135,20 @@ renvoie des passages de fichiers et d'emails déjà indexés, d'où qu'ils
 viennent. Pour limiter la recherche d'une conversation à certains dossiers
 ou comptes, choisissez-lui une portée de recherche.
 
+Dans **Réglages › Permissions**, **Contraintes** sur la ligne d'une règle
+ouvre ses contraintes : **Choisir un dossier…** ouvre le sélecteur de
+dossiers de votre système, **Comptes e-mail** liste vos comptes configurés à
+cocher, **Destinataires** prend une adresse (`nom@exemple.fr`) ou un domaine
+(`@exemple.fr`), et **En dehors de ces contraintes** choisit **À confirmer**
+ou **Interdit** (une règle à **À confirmer** demande déjà : elle ne propose
+qu'**Interdit**). Seuls les types qui peuvent borner les outils installés de
+la règle sont proposés (dossiers pour `files.*`, comptes et destinataires
+pour `email.send`) ; une règle dont les outils n'en ont aucun, ou une règle
+interdite, n'a pas de **Contraintes**. Pour une règle sur plusieurs sortes
+d'outils, comme `*`, l'éditeur prévient qu'un outil n'est borné que par les
+types qu'il a : une contrainte de dossiers ne borne pas les outils d'email.
+Retirer la dernière entrée retire les contraintes.
+
 ## Contamination
 
 ```yaml

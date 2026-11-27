@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/easycraft/kleia"
@@ -511,14 +513,14 @@ func run() error {
 		// once, from the next message.
 		// "Write with help" drafts a new agent of the user's with the default
 		// model, priced and recorded with no conversation (E39-4).
-		Settings: wails.WithAgentDrafter(wails.WithUserAgents(wails.WithStandardAgents(wails.WithModelLister(wails.NewSettingsService(config, semantic.watchKeys(secrets), apply, catalogue{
+		Settings: wails.WithTargetKinds(wails.WithFolderPicker(wails.WithAgentDrafter(wails.WithUserAgents(wails.WithStandardAgents(wails.WithModelLister(wails.NewSettingsService(config, semantic.watchKeys(secrets), apply, catalogue{
 			Catalog:    modules,
 			testers:    map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)},
 			connectors: map[string]module.AccountConnector{email.ID: email.NewAccountConnector(mail)},
 			available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
 			programs:   programs,
 		}), models), standardAgents), userAgents, offeredTools, subagent.Forbidden()),
-			subagent.NewDrafter(models, tracker, offeredTools)),
+			subagent.NewDrafter(models, tracker, offeredTools)), desktop.PickFolder), tools.TargetKinds),
 		Plugins: wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
 		// The dictation, on the same transcriber as the session: bytes in,
 		// text out, nothing kept.
@@ -545,6 +547,10 @@ func run() error {
 			Defaults:  func() []ports.PermissionRule { return config.Current().Permissions },
 			Forget:    core.ForgetConversation,
 			Knowledge: func() ports.KnowledgeSettings { return config.Current().Knowledge },
+			// The account and folder constraints of a rule (ADR 0079).
+			Accounts:   func() []string { return slices.Sorted(maps.Keys(config.Current().Modules[email.ID].Accounts)) },
+			PickFolder: desktop.PickFolder,
+			Kinds:      tools.TargetKinds,
 		}),
 	})
 	if err := desktop.Run(); err != nil {

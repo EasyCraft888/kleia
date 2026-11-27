@@ -329,3 +329,49 @@ func TestPermissionsKeepTheirConstraints(t *testing.T) {
 		t.Fatalf("invalid constraints: %v", err)
 	}
 }
+
+func TestSettingsPickFolder(t *testing.T) {
+	svc, _, _, _ := newSettings(t)
+	if got, err := svc.PickFolder(); got != "" || err != nil {
+		t.Fatalf("no picker: %q, %v", got, err)
+	}
+	wails.WithFolderPicker(svc, func() (string, error) { return "/picked", nil })
+	if got, err := svc.PickFolder(); got != "/picked" || err != nil {
+		t.Fatalf("picked %q, %v", got, err)
+	}
+	wails.WithFolderPicker(svc, func() (string, error) { return "", errors.New("dialog") })
+	if _, err := svc.PickFolder(); err == nil {
+		t.Fatal("picker failure: no error")
+	}
+}
+
+// TestPermissionsKinds: a rule shows the kinds the registered tools of its
+// pattern declare, and a kind none of them declares is refused at save.
+func TestPermissionsKinds(t *testing.T) {
+	svc, _, _, _ := newSettings(t)
+	wails.WithTargetKinds(svc, func() map[string][]string {
+		return map[string][]string{"files.create": {"folders"}, "email.send": {"accounts", "recipients"}, "email.list": {"accounts"}, "notes.read": {}}
+	})
+	rules := []wails.PermissionView{
+		{Pattern: "files.*", Level: "auto"}, {Pattern: "email.*", Level: "confirm"},
+		{Pattern: "notes.*", Level: "auto"}, {Pattern: "*", Level: "confirm"},
+	}
+	if err := svc.SavePermissions(rules); err != nil {
+		t.Fatal(err)
+	}
+	got := svc.Get(context.Background()).Permissions
+	want := []struct {
+		kinds   []string
+		partial bool
+	}{{[]string{"folders"}, false}, {[]string{"accounts", "recipients"}, true}, {nil, false}, {[]string{"folders", "accounts", "recipients"}, true}}
+	for i, w := range want {
+		if !slices.Equal(got[i].Kinds, w.kinds) || got[i].PartialKinds != w.partial {
+			t.Errorf("%s: %v %v", got[i].Pattern, got[i].Kinds, got[i].PartialKinds)
+		}
+	}
+	rules[0].Constraints = &wails.ConstraintsView{Accounts: []string{"work"}}
+	err := svc.SavePermissions(rules)
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsInvalidConstraint || c.Params["pattern"] != "files.*" || c.Params["kind"] != "accounts" {
+		t.Fatalf("kind: %v", err)
+	}
+}
