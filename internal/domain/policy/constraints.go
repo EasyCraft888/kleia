@@ -79,6 +79,16 @@ func outsideLevel(c *ports.Constraints) ports.PermissionLevel {
 	return ports.LevelConfirm
 }
 
+// Covers reports whether a grant bounded by c covers a call to targets
+// (ADR 0079): always without constraints; with constraints, only a call
+// whose targets are known and inside them.
+func Covers(c *ports.Constraints, targets *ports.Targets) bool {
+	if c == nil {
+		return true
+	}
+	return targets != nil && allows(c, *targets)
+}
+
 // allows reports whether every target of a constrained kind is inside c. A
 // kind c does not bound, or that the call does not declare (nil), does not
 // apply.

@@ -32,6 +32,10 @@ type Deps struct {
 	// Permissions, optional, holds the rules of each conversation, which
 	// can only restrict Policy (ADR 0069). Nil: Policy alone.
 	Permissions ports.ConversationPermissions
+	// Grants, optional, saves the permissions the user grants a
+	// conversation from a permissions.request (ADR 0079). Nil: only "once"
+	// is offered.
+	Grants ports.PermissionGrants
 }
 
 // Core builds the Commands and carries their shared state: the current policy
@@ -45,6 +49,7 @@ type Core struct {
 	debug     bool
 	incognito ports.Incognito
 	perms     ports.ConversationPermissions
+	saved     ports.PermissionGrants
 	grants    grants
 }
 
@@ -53,7 +58,7 @@ func NewCore(d Deps) (*Core, error) {
 	if d.Approver == nil || d.Journal == nil {
 		return nil, errors.New("command: Approver and Journal are required")
 	}
-	c := &Core{approver: d.Approver, journal: d.Journal, timeout: d.Timeout, debug: d.Debug, incognito: d.Incognito, perms: d.Permissions}
+	c := &Core{approver: d.Approver, journal: d.Journal, timeout: d.Timeout, debug: d.Debug, incognito: d.Incognito, perms: d.Permissions, saved: d.Grants}
 	if c.timeout <= 0 {
 		c.timeout = DefaultTimeout
 	}
@@ -140,12 +145,40 @@ func (c *Core) Wrap(h Handler) (*Command, error) {
 	return &Command{core: c, handler: h, prepare: prepare, describe: describe, targets: targets, spec: spec, effects: effects, schema: schema}, nil
 }
 
-// grants remembers the "for this session" approvals, per conversation, per
-// tool and per contamination state: an approval given while the
-// conversation was sound never applies once it is contaminated.
+// grants remembers the "for this session" approvals and the one-shot
+// grants of a permissions.request answered "once" (ADR 0079), per
+// conversation, per tool and per contamination state: an approval given
+// while the conversation was sound never applies once it is contaminated.
 type grants struct {
 	mu  sync.Mutex
 	set map[grantKey]struct{}
+	// once are the one-shot grants, each used by the next call of its
+	// tool, with the constraints the user granted it under (nil: none).
+	once map[grantKey]*ports.Constraints
+}
+
+// addOnce gives the next call of the tool the level asked for.
+func (g *grants) addOnce(k grantKey, c *ports.Constraints) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.once == nil {
+		g.once = make(map[grantKey]*ports.Constraints)
+	}
+	g.once[k] = c
+}
+
+// takeOnce uses the one-shot grant of k when covers accepts the
+// constraints it was granted under (the call's targets inside them): it is
+// gone afterwards. A call outside them neither uses nor consumes it.
+func (g *grants) takeOnce(k grantKey, covers func(*ports.Constraints) bool) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	c, ok := g.once[k]
+	if !ok || !covers(c) {
+		return false
+	}
+	delete(g.once, k)
+	return true
 }
 
 type grantKey struct {
@@ -181,6 +214,11 @@ func (g *grants) revoke(conv ports.ConversationID) {
 			delete(g.set, k)
 		}
 	}
+	for k := range g.once {
+		if k.conversation == conv && !k.contaminated {
+			delete(g.once, k)
+		}
+	}
 }
 
 // forget drops every approval of a conversation.
@@ -192,10 +230,16 @@ func (g *grants) forget(conv ports.ConversationID) {
 			delete(g.set, k)
 		}
 	}
+	for k := range g.once {
+		if k.conversation == conv {
+			delete(g.once, k)
+		}
+	}
 }
 
 func (g *grants) reset() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.set = nil
+	g.once = nil
 }

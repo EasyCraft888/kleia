@@ -223,15 +223,42 @@ func TestNormalizeConstraints(t *testing.T) {
 	}
 }
 
-func TestWithRuleKeepsConstraints(t *testing.T) {
+func TestWithLevelKeepsConstraints(t *testing.T) {
 	in := []ports.PermissionRule{constrained("files.create", ports.LevelAuto, ports.Constraints{Folders: []string{abs("p")}})}
-	if got := policy.WithRule(in, "files.create", ports.LevelConfirm); got[0].Constraints == nil || got[0].Constraints == in[0].Constraints {
+	if got := policy.WithLevel(in, "files.create", ports.LevelConfirm); got[0].Constraints == nil || got[0].Constraints == in[0].Constraints {
 		t.Errorf("constraints not kept as a copy: %+v", got[0])
 	}
-	if got := policy.WithRule(in, "files.create", ports.LevelForbidden); got[0].Constraints != nil {
+	if got := policy.WithLevel(in, "files.create", ports.LevelForbidden); got[0].Constraints != nil {
 		t.Errorf("a forbidden rule kept its constraints: %+v", got[0])
 	}
 	if in[0].Level != ports.LevelAuto || in[0].Constraints == nil {
 		t.Error("the input changed")
+	}
+}
+
+func TestCoversAndConstrained(t *testing.T) {
+	within := &ports.Constraints{Folders: []string{abs("p")}}
+	if !policy.Covers(nil, nil) || policy.Covers(within, nil) {
+		t.Error("no constraints cover every call; constraints never cover unknown targets")
+	}
+	if !policy.Covers(within, &ports.Targets{Folders: []string{filepath.Join(abs("p"), "a")}}) ||
+		policy.Covers(within, &ports.Targets{Folders: []string{abs("q")}}) {
+		t.Error("covers the targets inside only")
+	}
+	p, err := policy.New([]ports.PermissionRule{
+		constrained("files.create", ports.LevelAuto, *within), {Pattern: "files.*", Level: ports.LevelConfirm},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Constrained("files.create") || p.Constrained("files.read") || p.Constrained("notes.read") {
+		t.Error("Constrained follows the matching rule")
+	}
+	conv, err := p.Within([]ports.PermissionRule{constrained("files.read", ports.LevelConfirm, *within)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !conv.Constrained("files.read") || (*policy.Policy)(nil).Constrained("x.y") {
+		t.Error("Constrained reads the conversation's side too")
 	}
 }

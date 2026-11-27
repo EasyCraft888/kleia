@@ -85,6 +85,8 @@ type execution struct {
 	decision ports.DecisionKind
 	ran      bool // the handler was called
 	edited   bool // the user changed the arguments before approving
+	// touched is what the prepared call touches (Targeter); nil: not known.
+	touched *ports.Targets
 }
 
 func (e *execution) steps(ctx context.Context) (Result, error) {
@@ -126,6 +128,7 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 		if res != nil {
 			return *res, nil
 		}
+		e.touched = targets
 		resolution = e.resolve(targets)
 		if res := e.refused(resolution); res != nil {
 			return *res, nil
@@ -241,6 +244,12 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		c.core.grants.revoke(e.inv.Conversation)
 	}
 	if grantable && c.core.grants.has(key) {
+		e.decision = ports.DecisionApproved
+		return nil, nil
+	}
+	// A permissions.request answered "once" (ADR 0079) covers this call,
+	// and only this one, inside the constraints it was granted under.
+	if grantable && c.core.grants.takeOnce(key, func(cons *ports.Constraints) bool { return policy.Covers(cons, e.touched) }) {
 		e.decision = ports.DecisionApproved
 		return nil, nil
 	}

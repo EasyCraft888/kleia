@@ -24,11 +24,25 @@ import (
 // wires them, and saved by the user through the Wails service. The user's
 // rules are the core world's.
 type convPermsWorld struct {
-	hist  *history.History
-	svc   *wails.ConversationSettingsService
-	ids   map[string]ports.ConversationID
-	read  *unreadablePermissions
-	saved error
+	hist   *history.History
+	svc    *wails.ConversationSettingsService
+	ids    map[string]ports.ConversationID
+	read   *unreadablePermissions
+	grants *unsavableGrants
+	saved  error
+}
+
+// unsavableGrants are the history's grants, or err once set (E27-4).
+type unsavableGrants struct {
+	ports.PermissionGrants
+	err error
+}
+
+func (u *unsavableGrants) GrantRule(ctx context.Context, id ports.ConversationID, rule ports.PermissionRule) error {
+	if u.err != nil {
+		return u.err
+	}
+	return u.PermissionGrants.GrantRule(ctx, id, rule) //nolint:wrapcheck // the history's own error
 }
 
 // unreadablePermissions are the history's rules, or err once set.
@@ -65,6 +79,8 @@ func newConvPermsWorld() (*convPermsWorld, error) {
 	w := &convPermsWorld{hist: h, ids: map[string]ports.ConversationID{}}
 	w.read = &unreadablePermissions{ConversationPermissions: h.Permissions()}
 	world.permissions = w.read
+	w.grants = &unsavableGrants{PermissionGrants: h.Grants()}
+	world.grants = w.grants
 	w.svc = wails.NewConversationSettingsService(wails.ConversationSettingsDeps{
 		Store:    h.Settings(),
 		Ceiling:  func() *policy.Policy { return world.core.Policy() },
@@ -163,6 +179,7 @@ func initConversationPermissions(sc *godog.ScenarioContext) {
 		}
 		return fn(w)
 	}
+	initPermissionRequests(sc, with)
 	initConversationPermissionsGiven(sc, with)
 	initConversationPermissionsWhen(sc, with)
 	initConversationPermissionsThen(sc, with)

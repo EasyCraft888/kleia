@@ -80,6 +80,37 @@ Ses règles peuvent restreindre vos contraintes (moins de dossiers), jamais
 les élargir : une action hors de vos propres contraintes est toujours
 demandée, ou refusée, quoi que dise la conversation.
 
+## Quand l'assistant demande une permission
+
+L'assistant ne change jamais un niveau. Quand une tâche en a besoin, il peut
+vous le demander avec l'outil `permissions.request` : il indique l'outil, le
+niveau voulu (« Exécuter sans demander » ou « Demander avant chaque
+appel »), des limites éventuelles (les dossiers, les comptes email ou les
+destinataires concernés) et sa raison. La fenêtre montre le tout ; la raison
+est mise à part, comme les mots de l'assistant et non un conseil de Kleia.
+
+- **Une fois** : seul le prochain appel de cet outil, dans cette
+  conversation et dans les limites demandées, s'exécute au niveau demandé.
+  Un appel hors de ces limites demande comme d'habitude et garde
+  l'autorisation ; le suivant revient à vos niveaux.
+- **Pour cette conversation** : la règle est enregistrée dans les réglages
+  de la conversation, avec ses limites : un appel hors de ces limites
+  demande toujours. Elle apparaît dans l'onglet Permissions de la
+  conversation. Vos propres niveaux et les autres conversations ne changent
+  pas.
+- **Refuser** : rien ne change, et la note facultative dit pourquoi à
+  l'assistant.
+
+Une conversation ne peut jamais être plus permissive que vos propres
+niveaux : quand l'assistant demande plus qu'ils ne permettent (un outil
+réglé sur « Demander », à exécuter sans demander), « Pour cette
+conversation » est désactivé et explique pourquoi ; vous pouvez toujours
+l'accorder une fois, ou changer vos niveaux dans les réglages. Certaines
+demandes reçoivent une réponse sans fenêtre : un outil que vous interdisez
+reste interdit, un email à envoyer demande toujours, un par un, et un outil
+qui a déjà le niveau demandé n'a besoin de rien de plus. Vous pouvez
+interdire `permissions.request` lui-même, comme tout outil.
+
 ## La fenêtre de validation
 
 Quand une action attend votre réponse, une fenêtre s'ouvre par-dessus

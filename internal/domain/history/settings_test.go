@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
+	"sync"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/domain/history"
@@ -16,6 +18,15 @@ import (
 type settingsStore struct {
 	m   map[ports.ConversationID]ports.ConversationSettings
 	err error
+	mu  *sync.Mutex // optional, for concurrent tests
+}
+
+func (s *settingsStore) lock() func() {
+	if s.mu == nil {
+		return func() {}
+	}
+	s.mu.Lock()
+	return s.mu.Unlock
 }
 
 func newSettingsStore() *settingsStore {
@@ -23,11 +34,13 @@ func newSettingsStore() *settingsStore {
 }
 
 func (s *settingsStore) ConversationSettings(_ context.Context, id ports.ConversationID) (ports.ConversationSettings, bool, error) {
+	defer s.lock()()
 	set, ok := s.m[id]
 	return set, ok, nil
 }
 
 func (s *settingsStore) SetConversationSettings(_ context.Context, id ports.ConversationID, set ports.ConversationSettings) error {
+	defer s.lock()()
 	if s.err != nil {
 		return s.err
 	}
@@ -205,5 +218,47 @@ func TestPermissionsAreTheConversationsOwnRules(t *testing.T) {
 	_ = w.h.Deactivate(ctx)
 	if _, _, err := perms.Rules(ctx, secret); !errors.Is(err, ports.ErrConversationNotFound) {
 		t.Fatalf("discarded: %v", err)
+	}
+}
+
+// A rule granted from a permission request (ADR 0079) joins the
+// conversation's rules; one without settings first gets the copy of the
+// user's rules.
+func TestGrantRuleSavesInTheConversationSettings(t *testing.T) {
+	ctx := context.Background()
+	w := newSettingsWorld(t)
+	_ = w.h.Save(ctx, ports.Conversation{ID: "old"})
+	within := &ports.Constraints{Folders: []string{"/home/me/Projects"}, Outside: ports.LevelConfirm}
+	if err := w.h.Grants().GrantRule(ctx, "old", ports.PermissionRule{Pattern: "files.write", Level: ports.LevelAuto, Constraints: within}); err != nil {
+		t.Fatal(err)
+	}
+	got := w.disk.m["old"].Permissions
+	if len(got) != 2 || got[0].Pattern != "files.*" || got[1].Pattern != "files.write" || !reflect.DeepEqual(got[1].Constraints, within) {
+		t.Fatalf("rules = %+v", got)
+	}
+	w.disk.err = errors.New("disk full")
+	if err := w.h.Grants().GrantRule(ctx, "old", ports.PermissionRule{Pattern: "files.read", Level: ports.LevelAuto}); err == nil {
+		t.Fatal("a failed write must fail the grant")
+	}
+}
+
+// Grants and the user's changes are serialised: none loses the other's.
+func TestGrantRulesDoNotLoseEachOther(t *testing.T) {
+	ctx := context.Background()
+	w := newSettingsWorld(t)
+	w.disk.mu = &sync.Mutex{}
+	_ = w.h.Save(ctx, ports.Conversation{ID: "c"})
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = w.h.Grants().GrantRule(ctx, "c", ports.PermissionRule{Pattern: fmt.Sprintf("notes.t%d", i), Level: ports.LevelAuto})
+		}()
+	}
+	wg.Wait()
+	set, _, _ := w.h.Settings().ConversationSettings(ctx, "c")
+	if len(set.Permissions) != 21 {
+		t.Fatalf("%d rules, expected 21", len(set.Permissions))
 	}
 }

@@ -109,7 +109,8 @@
     },
     "command": {
       "invalid_arguments": "The tool arguments are invalid.",
-      "conversation_settings_unavailable": "The conversation’s settings could not be read: the tool was refused."
+      "conversation_settings_unavailable": "The conversation’s settings could not be read: the tool was refused.",
+      "grant_unsaved": "The permission could not be saved in the conversation’s settings: it was not granted."
     },
     "approval": {
       "not_found": "This validation is no longer pending."
@@ -650,6 +651,10 @@
     "once": "Once",
     "session": "For this session",
     "sessionUnavailable": "Unavailable: this action asks every time",
+    "conversation": "For this conversation",
+    "onceUnavailable": "Unavailable: this conversation forbids the tool, only a rule of the conversation can allow it",
+    "conversationAboveCeiling": "Unavailable: your own rules are stricter for this tool, and a conversation can never go further than them. Grant it once, or change your rules in Settings.",
+    "conversationUnavailable": "Unavailable for this request",
     "taintedSession": {
       "warning": "This conversation contains external content that may try to steer the assistant. Approving for the session lets this tool run again without asking until the end of the session.",
       "confirm": "Click again to confirm: this tool will run without asking for the rest of this tainted session.",
@@ -697,6 +702,26 @@
       "summary": "In short",
       "summaryLoading": "Summarizing the script…",
       "summaryDisclaimer": "Written by a model, it may be wrong: what runs is the script below."
+    },
+    "permission": {
+      "title": "The assistant asks for a permission",
+      "explanation": "The assistant asks to change how a tool runs. Only you decide: refusing changes nothing.",
+      "section": "Permission asked for",
+      "tool": "Tool",
+      "level": "Level",
+      "levels": {
+        "auto": "Run without asking",
+        "confirm": "Ask before each call"
+      },
+      "bounds": "Bounds",
+      "unbounded": "None: every call of the tool",
+      "kinds": {
+        "folders": "Folders",
+        "accounts": "Accounts",
+        "recipients": "Recipients"
+      },
+      "reason": "The assistant’s words, not Kleia’s",
+      "grant": "Grant"
     }
   },
   "notifications": {

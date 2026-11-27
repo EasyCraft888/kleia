@@ -19,6 +19,24 @@ var (
 	_ command.Targeter = sendTool{}
 )
 
+// accountKinds: reading the mail is bounded by accounts.
+var accountKinds = []command.TargetKind{command.TargetAccounts}
+
+// TargetKinds implements command.Targeter.
+func (t listTool) TargetKinds() []command.TargetKind { return accountKinds }
+
+// TargetKinds implements command.Targeter.
+func (t searchTool) TargetKinds() []command.TargetKind { return accountKinds }
+
+// TargetKinds implements command.Targeter.
+func (t readTool) TargetKinds() []command.TargetKind { return accountKinds }
+
+// TargetKinds implements command.Targeter: sending is bounded by accounts
+// and recipients.
+func (t sendTool) TargetKinds() []command.TargetKind {
+	return []command.TargetKind{command.TargetAccounts, command.TargetRecipients}
+}
+
 // Targets implements command.Targeter: the account named, or every
 // enabled account.
 func (t listTool) Targets(_ context.Context, args json.RawMessage) (ports.Targets, error) {

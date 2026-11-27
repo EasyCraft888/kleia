@@ -35,6 +35,15 @@ type ConversationSettingsStore interface {
 	SetConversationSettings(ctx context.Context, id ConversationID, s ConversationSettings) error
 }
 
+// ConversationSettingsUpdater is a ConversationSettingsStore that changes
+// a conversation's settings in one read-modify-write, serialised with the
+// others (the history switch): change gets the settings read (the user's
+// defaults with found false when the conversation has none) and changes
+// them in place; an error from it saves nothing.
+type ConversationSettingsUpdater interface {
+	UpdateConversationSettings(ctx context.Context, id ConversationID, change func(set *ConversationSettings, found bool) error) error
+}
+
 // ConversationPermissions is where the security core finds the permission
 // rules of a conversation (ADR 0069). The core looks them up itself, on
 // each call; no caller passes them.
@@ -42,4 +51,15 @@ type ConversationPermissions interface {
 	// Rules returns the conversation's own rules; found is false when it
 	// has none (created before E26): the user's current rules apply.
 	Rules(ctx context.Context, id ConversationID) (rules []PermissionRule, found bool, err error)
+}
+
+// PermissionGrants is where the security core saves what the user granted
+// in an approval dialog (ADR 0079). The adapter hides where a
+// conversation's settings live (kleia.db, or memory when incognito).
+type PermissionGrants interface {
+	// GrantRule saves the rule in the conversation's settings ("this
+	// conversation"), in place of the exact rule of its pattern. A
+	// conversation without settings first gets the copy of the user's rules
+	// a new conversation would.
+	GrantRule(ctx context.Context, id ConversationID, rule PermissionRule) error
 }

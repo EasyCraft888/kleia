@@ -41,6 +41,14 @@ type coreWorld struct {
 	// sets them (E26-3).
 	defaults    []ports.PermissionRule
 	permissions ports.ConversationPermissions
+	// grants saves the permissions granted to a conversation, requests
+	// registers the core tool permissions.request (E27-4); unset unless a
+	// scenario needs them.
+	grants   ports.PermissionGrants
+	requests bool
+	// targeted are the tools that tell what their calls touch
+	// (commandtest.Targeted: "path" as a folder), by name.
+	targeted map[string]bool
 	// conv is the conversation of the model's calls; "" for "conversation".
 	conv ports.ConversationID
 
@@ -82,15 +90,28 @@ func (w *coreWorld) build() error {
 			return err
 		}
 		c, err := command.NewCore(command.Deps{Policy: p, Approver: w.approver, Journal: w.journal, Incognito: w.incognito,
-			Permissions: w.permissions, Timeout: testTimeout})
+			Permissions: w.permissions, Grants: w.grants, Timeout: testTimeout})
 		if err != nil {
 			return fmt.Errorf("core: %w", err)
 		}
 		w.core, w.registry = c, registry.New()
 		for _, name := range w.order {
-			cmd, err := c.Wrap(w.handlers[name])
+			var h command.Handler = w.handlers[name]
+			if w.targeted[name] {
+				h = commandtest.Targeted{Handler: w.handlers[name]}
+			}
+			cmd, err := c.Wrap(h)
 			if err != nil {
 				return fmt.Errorf("tool %s: %w", name, err)
+			}
+			if err := w.registry.Register(cmd); err != nil {
+				return fmt.Errorf("registry: %w", err)
+			}
+		}
+		if w.requests {
+			cmd, err := c.Wrap(c.PermissionRequest(w.registry.Lookup))
+			if err != nil {
+				return fmt.Errorf("permissions.request: %w", err)
 			}
 			if err := w.registry.Register(cmd); err != nil {
 				return fmt.Errorf("registry: %w", err)
@@ -176,13 +197,15 @@ var outcomes = map[string]ports.Outcome{
 }
 
 var scopes = map[string]ports.Scope{
-	"once":    ports.ScopeOnce,
-	"session": ports.ScopeSession,
+	"once":         ports.ScopeOnce,
+	"session":      ports.ScopeSession,
+	"conversation": ports.ScopeConversation,
 }
 
 var reasons = map[string]ports.ApprovalReason{
 	"the configuration": ports.ReasonPolicy,
 	"the taint":         ports.ReasonContaminated,
+	"the constraints":   ports.ReasonConstraint,
 }
 
 func lookup[V any](m map[string]V, kind, word string) (V, error) {
@@ -384,7 +407,7 @@ func initCore(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	step(sc, `^a validation is requested because of (the configuration|the taint)$`, func(word string) error {
+	step(sc, `^a validation is requested because of (the configuration|the taint|the constraints)$`, func(word string) error {
 		req, err := lastApproval()
 		if err != nil {
 			return err

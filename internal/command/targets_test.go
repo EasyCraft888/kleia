@@ -112,6 +112,10 @@ func TestConstraintsTargetsErrorIsInvalidArgs(t *testing.T) {
 
 type panickyTargets struct{ *commandtest.Handler }
 
+func (panickyTargets) TargetKinds() []command.TargetKind {
+	return []command.TargetKind{command.TargetFolders}
+}
+
 func (panickyTargets) Targets(context.Context, json.RawMessage) (ports.Targets, error) {
 	panic("boom")
 }

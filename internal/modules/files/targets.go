@@ -23,6 +23,24 @@ var (
 	_ command.Targeter = (*Delete)(nil)
 )
 
+// folderKinds: the files tools are bounded by folders only.
+var folderKinds = []command.TargetKind{command.TargetFolders}
+
+// TargetKinds implements command.Targeter.
+func (s *Search) TargetKinds() []command.TargetKind { return folderKinds }
+
+// TargetKinds implements command.Targeter.
+func (r *Read) TargetKinds() []command.TargetKind { return folderKinds }
+
+// TargetKinds implements command.Targeter.
+func (c *Create) TargetKinds() []command.TargetKind { return folderKinds }
+
+// TargetKinds implements command.Targeter.
+func (m *Move) TargetKinds() []command.TargetKind { return folderKinds }
+
+// TargetKinds implements command.Targeter.
+func (d *Delete) TargetKinds() []command.TargetKind { return folderKinds }
+
 // Targets implements command.Targeter: the folder searched, or every
 // allowed folder.
 func (s *Search) Targets(_ context.Context, args json.RawMessage) (ports.Targets, error) {

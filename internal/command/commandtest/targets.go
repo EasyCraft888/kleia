@@ -21,6 +21,11 @@ type Targeted struct {
 
 var _ command.Targeter = Targeted{}
 
+// TargetKinds implements command.Targeter: every kind.
+func (h Targeted) TargetKinds() []command.TargetKind {
+	return []command.TargetKind{command.TargetFolders, command.TargetAccounts, command.TargetRecipients}
+}
+
 // Targets implements command.Targeter.
 func (h Targeted) Targets(_ context.Context, args json.RawMessage) (ports.Targets, error) {
 	if h.Err != nil {

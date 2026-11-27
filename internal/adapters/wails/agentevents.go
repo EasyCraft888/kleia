@@ -114,6 +114,39 @@ type ApprovalEvent struct {
 	// Explaining: a summary is being written; an approval_explained
 	// follows, its summary empty when none could be written.
 	Explaining bool `json:"explaining,omitempty"`
+	// Permission is the permission the model asks for (view "permission",
+	// ADR 0079).
+	Permission *PermissionAskEvent `json:"permission,omitempty"`
+}
+
+// PermissionAskEvent is a permission the model asks for (permissions.request,
+// ADR 0079): the reason is the model's words, shown as such.
+type PermissionAskEvent struct {
+	Tool        string            `json:"tool"`
+	Level       string            `json:"level"`
+	Constraints *ConstraintsEvent `json:"constraints,omitempty"`
+	Reason      string            `json:"reason"`
+	// AboveCeiling: looser than the user's rules, so it cannot be granted
+	// for the conversation, only once.
+	AboveCeiling bool `json:"aboveCeiling,omitempty"`
+}
+
+// ConstraintsEvent are the bounds of a permission (ADR 0079).
+type ConstraintsEvent struct {
+	Folders    []string `json:"folders,omitempty"`
+	Accounts   []string `json:"accounts,omitempty"`
+	Recipients []string `json:"recipients,omitempty"`
+}
+
+func permissionAskEvent(p *ports.PermissionAsk) *PermissionAskEvent {
+	if p == nil {
+		return nil
+	}
+	out := &PermissionAskEvent{Tool: p.Tool, Level: string(p.Level), Reason: p.Reason, AboveCeiling: p.AboveCeiling}
+	if c := p.Constraints; c != nil {
+		out.Constraints = &ConstraintsEvent{Folders: c.Folders, Accounts: c.Accounts, Recipients: c.Recipients}
+	}
+	return out
 }
 
 // UsageEvent is the token consumption of a message.
@@ -223,7 +256,7 @@ func subAgentEvent(e agent.SubAgentEnded) *SubAgentEvent {
 func approvalEvent(r ports.ApprovalRequest) ApprovalEvent {
 	a := ApprovalEvent{
 		ID: string(r.ID), Tool: r.Tool, Args: r.Args, View: string(r.View), Reason: string(r.Reason), CallID: r.CallID,
-		Contaminated: r.Contaminated, Schema: r.Schema, Details: r.Details,
+		Contaminated: r.Contaminated, Schema: r.Schema, Details: r.Details, Permission: permissionAskEvent(r.Permission),
 	}
 	for _, c := range r.Chain {
 		a.Chain = append(a.Chain, string(c.Kind)+":"+c.ID)

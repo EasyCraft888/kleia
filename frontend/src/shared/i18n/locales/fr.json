@@ -109,7 +109,8 @@
     },
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides.",
-      "conversation_settings_unavailable": "Les réglages de la conversation n'ont pas pu être lus : l'outil a été refusé."
+      "conversation_settings_unavailable": "Les réglages de la conversation n'ont pas pu être lus : l'outil a été refusé.",
+      "grant_unsaved": "La permission n'a pas pu être enregistrée dans les réglages de la conversation : elle n'a pas été accordée."
     },
     "approval": {
       "not_found": "Cette validation n'est plus en attente."
@@ -650,6 +651,10 @@
     "once": "Une fois",
     "session": "Pour cette session",
     "sessionUnavailable": "Indisponible : cette action demande à chaque fois",
+    "conversation": "Pour cette conversation",
+    "onceUnavailable": "Indisponible : cette conversation interdit l'outil, seule une règle de la conversation peut l'autoriser",
+    "conversationAboveCeiling": "Indisponible : vos propres règles sont plus strictes pour cet outil, et une conversation ne peut jamais aller au-delà. Accordez-la une fois, ou changez vos règles dans les Réglages.",
+    "conversationUnavailable": "Indisponible pour cette demande",
     "taintedSession": {
       "warning": "Cette conversation contient du contenu extérieur qui peut chercher à orienter l'assistant. Approuver pour la session laisse cet outil s'exécuter sans redemander jusqu'à la fin de la session.",
       "confirm": "Cliquez à nouveau pour confirmer : cet outil s'exécutera sans demander pour le reste de cette session contaminée.",
@@ -697,6 +702,26 @@
       "summary": "En bref",
       "summaryLoading": "Résumé du script en cours…",
       "summaryDisclaimer": "Écrit par un modèle, il peut se tromper : c’est le script ci-dessous qui s’exécute."
+    },
+    "permission": {
+      "title": "L'assistant demande une permission",
+      "explanation": "L'assistant demande à changer la façon dont un outil s'exécute. Vous seul décidez : refuser ne change rien.",
+      "section": "Permission demandée",
+      "tool": "Outil",
+      "level": "Niveau",
+      "levels": {
+        "auto": "Exécuter sans demander",
+        "confirm": "Demander avant chaque appel"
+      },
+      "bounds": "Limites",
+      "unbounded": "Aucune : chaque appel de l'outil",
+      "kinds": {
+        "folders": "Dossiers",
+        "accounts": "Comptes",
+        "recipients": "Destinataires"
+      },
+      "reason": "Les mots de l'assistant, pas ceux de Kleia",
+      "grant": "Accorder"
     }
   },
   "notifications": {

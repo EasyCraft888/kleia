@@ -49,6 +49,9 @@ type Deps struct {
 type History struct {
 	d  Deps
 	mu sync.Mutex
+	// settingsMu serialises the read-modify-writes of the conversations'
+	// settings (UpdateConversationSettings): the user's and the grants.
+	settingsMu sync.Mutex
 	// incognito: the conversations held in memory, by id. The owner is
 	// recorded at creation and never changes.
 	incognito map[ports.ConversationID]bool

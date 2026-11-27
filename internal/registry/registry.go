@@ -113,6 +113,15 @@ func (r *Registry) Names() []string {
 	return names
 }
 
+// Lookup returns the registered tool named name, exactly, forbidden or not
+// (permissions.request, ADR 0079).
+func (r *Registry) Lookup(name string) (*command.Command, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	cmd, ok := r.commands[name]
+	return cmd, ok
+}
+
 // Execute runs a tool call from the model through its Command. An unknown
 // tool gives an unknown_tool result, returned to the model; a forbidden tool
 // is refused by its Command, even if it was never offered.

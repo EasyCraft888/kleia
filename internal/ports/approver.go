@@ -56,6 +56,26 @@ type ApprovalRequest struct {
 	// Details are what the tool resolved for the user to see, beyond the
 	// arguments (the sender address of an email). Shown, never journaled.
 	Details map[string]string
+	// Permission is the permission the model asks for, with the view
+	// ViewPermission (permissions.request, ADR 0079); nil otherwise.
+	Permission *PermissionAsk
+}
+
+// ViewPermission is the view of a permission request (ADR 0079).
+const ViewPermission ViewType = "permission"
+
+// PermissionAsk is a permission the model asks the user for
+// (permissions.request, ADR 0079).
+type PermissionAsk struct {
+	Tool        string
+	Level       PermissionLevel
+	Constraints *Constraints // nil: none
+	// Reason is the model's words: shown as such, never as Kleia's.
+	Reason string
+	// AboveCeiling: the level is looser than the user's rules give the
+	// tool, so the request cannot be granted for the conversation (the
+	// scope conversation is not offered); only once.
+	AboveCeiling bool
 }
 
 // Verdict is the user's answer.
@@ -75,6 +95,14 @@ type Scope string
 const (
 	ScopeOnce    Scope = "once"
 	ScopeSession Scope = "session"
+	// ScopeConversation saves the grant in the conversation's settings
+	// (ADR 0079).
+	ScopeConversation Scope = "conversation"
+	// ScopeProject saves it in the project: reserved, never offered before
+	// projects exist (E30).
+	ScopeProject Scope = "project"
+	// ScopeDefaults saves it in the user's settings (E27-5).
+	ScopeDefaults Scope = "defaults"
 )
 
 // Decision is the user's decision.

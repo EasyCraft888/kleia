@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -44,4 +45,30 @@ func (p *Permissions) Reads() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.reads
+}
+
+// Grants is the in-memory ports.PermissionGrants over Permissions: a rule
+// granted to a conversation joins its rules (policy.WithRule), or the
+// rules given by Defaults for a conversation without any. Err, if set, is
+// returned by each GrantRule.
+type Grants struct {
+	Perms    *Permissions
+	Defaults []ports.PermissionRule
+	Err      error
+}
+
+// GrantRule implements ports.PermissionGrants.
+func (g *Grants) GrantRule(ctx context.Context, conv ports.ConversationID, rule ports.PermissionRule) error {
+	if g.Err != nil {
+		return g.Err
+	}
+	rules, found, err := g.Perms.Rules(ctx, conv)
+	if err != nil {
+		return err
+	}
+	if !found {
+		rules = slices.Clone(g.Defaults)
+	}
+	g.Perms.Set(conv, policy.WithRule(rules, rule)...)
+	return nil
 }

@@ -1,12 +1,15 @@
 import { Events } from '@wailsio/runtime'
 import * as ApprovalService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/approvalservice'
-import type { PendingApproval } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
+import type {
+  PendingApproval,
+  PermissionAskEvent,
+} from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 
-export type { PendingApproval }
+export type { PendingApproval, PermissionAskEvent }
 
 export interface Answer {
   verdict: 'approved' | 'rejected'
-  scope?: 'once' | 'session'
+  scope?: 'once' | 'session' | 'conversation'
   note?: string
   editedArgs?: unknown
 }

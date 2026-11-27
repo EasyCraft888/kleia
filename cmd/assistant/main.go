@@ -263,8 +263,11 @@ func run() error {
 		// Each conversation's own rules, which can only restrict the user's
 		// (ADR 0069): the core reads them itself, on each call.
 		Permissions: convs.Permissions(),
-		Approver:    agent.NewHub(desktop.AgentSink()).Explaining(explainer).Approver(approvals),
-		Journal:     journal,
+		// What the user grants a conversation from a permission request is
+		// saved with its settings (ADR 0079).
+		Grants:   convs.Grants(),
+		Approver: agent.NewHub(desktop.AgentSink()).Explaining(explainer).Approver(approvals),
+		Journal:  journal,
 	})
 	if err != nil {
 		return fmt.Errorf("security core: %w", err)
@@ -276,7 +279,13 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("ask_user: %w", err)
 	}
-	if err := tools.Register(askUser); err != nil {
+	// The model asks for a permission; only the user grants it (ADR 0079).
+	// It finds the tool asked for among those registered at the call.
+	permissionRequest, err := core.Wrap(core.PermissionRequest(tools.Lookup))
+	if err != nil {
+		return fmt.Errorf("permissions.request: %w", err)
+	}
+	if err := tools.Register(askUser, permissionRequest); err != nil {
 		return fmt.Errorf("tools: %w", err)
 	}
 	// Files module (E8): always registered, no settings page yet. The guard
@@ -693,7 +702,8 @@ func agentCatalogs(current func() ports.Settings, users subagent.UserAgents) (*s
 
 // corePolicy is the user's policy plus the defaults of the core tools, unless
 // a rule of the user says otherwise: asking the user a question (ask_user)
-// needs no validation of its own, nor do saving and searching a memory (in a
+// or for a permission (permissions.request, whose dialog is its content,
+// ADR 0079) needs no validation of its own, nor do saving and searching a memory (in a
 // tainted conversation, a memory save still asks, ADR 0005); in the allowed
 // folders, reading, creating and moving run on their own while deleting asks
 // the user (files.Defaults); every task, note and scratchpad tool runs on its
@@ -708,6 +718,7 @@ func agentCatalogs(current func() ports.Settings, users subagent.UserAgents) (*s
 func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationSettings) (*policy.Policy, error) {
 	defaults := append([]ports.PermissionRule{
 		{Pattern: askuser.Name, Level: ports.LevelAuto},
+		{Pattern: command.PermissionRequestName, Level: ports.LevelAuto},
 		{Pattern: memory.SaveName, Level: ports.LevelAuto},
 		{Pattern: memory.SearchName, Level: ports.LevelAuto},
 	}, files.Defaults()...)

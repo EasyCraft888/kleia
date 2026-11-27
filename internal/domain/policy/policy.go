@@ -148,6 +148,27 @@ func (r rule) match(pattern string, targets *ports.Targets) Match {
 	return Match{Level: r.level, Pattern: pattern}
 }
 
+// Constrained reports whether the rule a tool matches carries constraints,
+// on either side under a conversation's rules: its level then holds only
+// inside them (permissions.request, ADR 0079).
+func (p *Policy) Constrained(tool string) bool {
+	if p == nil {
+		return false
+	}
+	if p.conversation.Constrained(tool) {
+		return true
+	}
+	if r, ok := p.exact[tool]; ok {
+		return r.constraints != nil
+	}
+	for _, w := range p.wildcards {
+		if strings.HasPrefix(tool, w.prefix) {
+			return w.constraints != nil
+		}
+	}
+	return false
+}
+
 // Forbidden reports whether a tool is forbidden by the configuration. A
 // forbidden tool is never offered to the model.
 func (p *Policy) Forbidden(tool string) bool {

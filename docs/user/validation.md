@@ -76,6 +76,34 @@ A conversation can be made stricter than these levels, never looser: see
 your constraints (fewer folders), never widen them: an action outside your
 own constraints still asks, or is refused, whatever the conversation says.
 
+## When the assistant asks for a permission
+
+The assistant never changes a level. When a task needs one, it may ask you
+for it with the tool `permissions.request`: it names the tool, the level it
+wants ("Run without asking" or "Ask before each call"), optional bounds (the
+folders, the email accounts or the recipients it would touch) and its
+reason. The dialog shows all of it; the reason is set apart as the
+assistant's own words, not Kleia's advice.
+
+- **Once**: only the next call of that tool, in this conversation and
+  inside the bounds asked for, runs at the level asked for. A call outside
+  them asks as usual and keeps the grant; the one after follows your levels
+  again.
+- **For this conversation**: the rule is saved in the conversation's
+  settings, with its bounds: a call outside them still asks. You see it in
+  the conversation's Permissions tab. Your own
+  levels and the other conversations do not change.
+- **Refuse**: nothing changes, and the optional note tells the assistant why.
+
+A conversation can never be looser than your own levels: when the assistant
+asks for more than they allow (a tool you set to "Ask", to run without
+asking), "For this conversation" is disabled and says why; you can still
+grant it once, or change your levels in the settings. Some requests are
+answered without a dialog: a tool you forbid stays forbidden, an email to
+send always asks, one by one, and a tool that already has the level asked
+for needs nothing more. You can forbid `permissions.request` itself like any
+tool.
+
 ## The validation dialog
 
 When an action waits for you, a dialog opens over the window:

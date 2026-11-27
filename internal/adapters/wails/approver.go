@@ -16,7 +16,7 @@ import (
 type ApprovalResponse struct {
 	// Verdict: approved or rejected.
 	Verdict string `json:"verdict"`
-	// Scope: once or session (only when offered).
+	// Scope: once, session or conversation (only when offered).
 	Scope string `json:"scope,omitempty"`
 	// Note is sent to the model when the action is refused.
 	Note string `json:"note,omitempty"`
@@ -103,8 +103,8 @@ func (s *ApprovalService) Respond(id string, r ApprovalResponse) error {
 	d := ports.Decision{Verdict: ports.VerdictRejected, Note: r.Note}
 	if r.Verdict == string(ports.VerdictApproved) {
 		d = ports.Decision{Verdict: ports.VerdictApproved, EditedArgs: r.EditedArgs, Scope: ports.ScopeOnce}
-		if r.Scope == string(ports.ScopeSession) && offers(p.req.Scopes, ports.ScopeSession) {
-			d.Scope = ports.ScopeSession
+		if s := ports.Scope(r.Scope); s != "" && offers(p.req.Scopes, s) {
+			d.Scope = s
 		}
 	}
 	p.answer <- d

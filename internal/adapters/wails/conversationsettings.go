@@ -179,19 +179,25 @@ func (s *ConversationSettingsService) Tools(ctx context.Context, id string) ([]C
 // conversation's session approvals are forgotten.
 func (s *ConversationSettingsService) SetToolLevel(ctx context.Context, id, tool, level string) error {
 	conv := ports.ConversationID(id)
-	set, found, err := s.d.Store.ConversationSettings(ctx, conv)
+	err := s.change(ctx, conv, func(set *ports.ConversationSettings, found bool) error {
+		base := set.Permissions
+		if !found {
+			base = slices.Clone(s.d.Defaults())
+		}
+		rules := policy.WithLevel(base, strings.TrimSpace(tool), ports.PermissionLevel(level))
+		if err := policy.CheckWithin(s.d.Ceiling(), rules, s.d.Tools()); err != nil {
+			return err //nolint:wrapcheck // a coded error, wrapped by fail
+		}
+		set.Permissions = rules
+		return nil
+	})
 	if err != nil {
 		return fail(err)
 	}
-	base := set.Permissions
-	if !found {
-		base = slices.Clone(s.d.Defaults())
+	if s.d.Forget != nil {
+		s.d.Forget(conv)
 	}
-	rules := policy.WithRule(base, strings.TrimSpace(tool), ports.PermissionLevel(level))
-	if err := policy.CheckWithin(s.d.Ceiling(), rules, s.d.Tools()); err != nil {
-		return fail(err)
-	}
-	return s.setPermissions(ctx, conv, rules)
+	return nil
 }
 
 // ConversationScopeView is a named search scope a conversation may choose.
@@ -229,15 +235,30 @@ func (s *ConversationSettingsService) setPermissions(ctx context.Context, id por
 
 // update reads the settings, changes them with change and saves them.
 func (s *ConversationSettingsService) update(ctx context.Context, id ports.ConversationID, change func(*ports.ConversationSettings)) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	set, _, err := s.d.Store.ConversationSettings(ctx, id)
-	if err != nil {
-		return fail(err)
-	}
-	change(&set)
-	if err := s.d.Store.SetConversationSettings(ctx, id, set); err != nil {
+	if err := s.change(ctx, id, func(set *ports.ConversationSettings, _ bool) error { change(set); return nil }); err != nil {
 		return fail(err)
 	}
 	return nil
+}
+
+// change is one read-modify-write of the settings: through the store's
+// own serialisation when it has one (the history switch, shared with the
+// permissions the user grants from a request, ADR 0079), under this
+// service's lock otherwise.
+func (s *ConversationSettingsService) change(ctx context.Context, id ports.ConversationID,
+	change func(set *ports.ConversationSettings, found bool) error,
+) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if u, ok := s.d.Store.(ports.ConversationSettingsUpdater); ok {
+		return u.UpdateConversationSettings(ctx, id, change) //nolint:wrapcheck // wrapped by the callers
+	}
+	set, found, err := s.d.Store.ConversationSettings(ctx, id)
+	if err != nil {
+		return err //nolint:wrapcheck // wrapped by the callers
+	}
+	if err := change(&set, found); err != nil {
+		return err
+	}
+	return s.d.Store.SetConversationSettings(ctx, id, set) //nolint:wrapcheck // wrapped by the callers
 }

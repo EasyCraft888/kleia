@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -90,4 +91,38 @@ func (p permissions) Rules(ctx context.Context, id ports.ConversationID) ([]port
 		return nil, false, err
 	}
 	return set.Permissions, true, nil
+}
+
+// Grants saves what the user granted a conversation from a permission
+// request (ADR 0079), through Settings: in kleia.db, or in memory for an
+// incognito conversation. A conversation without settings of its own
+// first gets the copy of the user's rules a new conversation would.
+func (h *History) Grants() ports.PermissionGrants { return grants{s: settings{h: h}} }
+
+type grants struct{ s settings }
+
+func (g grants) GrantRule(ctx context.Context, id ports.ConversationID, rule ports.PermissionRule) error {
+	return g.s.UpdateConversationSettings(ctx, id, func(set *ports.ConversationSettings, _ bool) error {
+		set.Permissions = policy.WithRule(set.Permissions, rule)
+		return nil
+	})
+}
+
+// UpdateConversationSettings implements ports.ConversationSettingsUpdater:
+// one read-modify-write at a time, so a grant and a change of the user
+// never lose each other's rules. A conversation without settings reads the
+// user's current defaults (found false).
+func (s settings) UpdateConversationSettings(ctx context.Context, id ports.ConversationID,
+	change func(set *ports.ConversationSettings, found bool) error,
+) error {
+	s.h.settingsMu.Lock()
+	defer s.h.settingsMu.Unlock()
+	set, found, err := s.ConversationSettings(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := change(&set, found); err != nil {
+		return err
+	}
+	return s.SetConversationSettings(ctx, id, set)
 }

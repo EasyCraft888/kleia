@@ -90,6 +90,9 @@ const (
 	// CommandConversationSettingsUnavailable: the rules of the conversation
 	// could not be read, the call is refused (ADR 0069).
 	CommandConversationSettingsUnavailable Code = "command.conversation_settings_unavailable"
+	// CommandGrantUnsaved: the permission the user granted could not be
+	// saved in the conversation's settings; it was not granted (ADR 0079).
+	CommandGrantUnsaved Code = "command.grant_unsaved"
 	// SettingsAboveCeiling: the conversation rule {pattern} would make the
 	// tool {tool} looser than the user's rules (ADR 0069).
 	SettingsAboveCeiling Code = "settings.above_ceiling"
@@ -625,7 +628,7 @@ func Catalogue() []Code {
 		AgentProfileNoTools, AgentProfileUnknownTool, AgentProfileForbiddenTool, AgentProfileInvalidModel,
 		AgentProfileTooLong, AgentProfileDuplicateName, AgentProfileNotFound,
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
-		CommandInvalidArguments, CommandConversationSettingsUnavailable, SettingsAboveCeiling, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
+		CommandInvalidArguments, CommandConversationSettingsUnavailable, CommandGrantUnsaved, SettingsAboveCeiling, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidConstraint, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsProviderUnreachable, SettingsProviderUnauthorized, SettingsProviderKeyMissing, SettingsProviderUnsupported,
 		SettingsConsentRequired,

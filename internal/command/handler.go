@@ -153,7 +153,22 @@ type Prepared struct {
 // tool does not declare: no constraint of that kind applies to it.
 type Targeter interface {
 	Targets(ctx context.Context, args json.RawMessage) (ports.Targets, error)
+	// TargetKinds are the kinds Targets may declare: a constraint of
+	// another kind can never bound the tool (permissions.request refuses
+	// it).
+	TargetKinds() []TargetKind
 }
+
+// TargetKind is a kind of constraint a tool's calls can be bounded by
+// (ADR 0079), named as in the constraints of permissions.request.
+type TargetKind string
+
+// The kinds of constraints.
+const (
+	TargetFolders    TargetKind = "folders"
+	TargetAccounts   TargetKind = "accounts"
+	TargetRecipients TargetKind = "recipients"
+)
 
 type invocationKey struct{}
 

@@ -14,15 +14,21 @@ import { draftArgs, draftOf, draftProblems, draftTextOf, replyToOf, type DraftTe
 import { CommandView } from './CommandView'
 import { EmailView } from './EmailView'
 import { FilesView } from './FilesView'
+import { PermissionView } from './PermissionView'
 
 export interface ValidationDialogProps {
   queue: readonly PendingApproval[]
   onAnswer: (id: string, answer: Answer) => void
 }
 
-type View = 'email' | 'files' | 'command' | 'generic'
+type View = 'email' | 'files' | 'command' | 'permission' | 'generic'
+
+type Scope = 'once' | 'session' | 'conversation'
 
 function viewOf(approval: PendingApproval): View {
+  if (approval.view === 'permission' && approval.permission != null) {
+    return 'permission'
+  }
   if (approval.view === 'email') {
     return 'email'
   }
@@ -46,7 +52,12 @@ function Request({ approval, position, total, onAnswer }: {
   const args = parseArgs(approval.args)
   const tool = approval.tool ?? ''
   const view = viewOf(approval)
-  const sessionOffered = (approval.scopes ?? []).includes('session')
+  const offered = approval.scopes ?? []
+  const sessionOffered = offered.includes('session')
+  // A permission request (ADR 0079): once, or saved for this conversation.
+  const permission = view === 'permission' ? approval.permission : undefined
+  const choices: readonly Scope[] = permission != null ? ['once', 'conversation'] : ['once', 'session']
+  const isOffered = (s: Scope) => (s === 'once' && permission == null) || offered.includes(s)
   // Tainted whatever the reason: a tool set to Ask has the reason "policy" in a
   // tainted conversation too (ADR 0048).
   const tainted = approval.contaminated === true || approval.reason === 'contaminated'
@@ -55,7 +66,7 @@ function Request({ approval, position, total, onAnswer }: {
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const [draftText, setDraftText] = useState<DraftText>(() => draftTextOf(args))
   const [formArgs, setFormArgs] = useState<unknown>(undefined)
-  const [scope, setScope] = useState<'once' | 'session'>('once')
+  const [scope, setScope] = useState<Scope>(() => choices.find(isOffered) ?? 'once')
   const [note, setNote] = useState('')
   // Approving for the session in a tainted conversation takes a second click.
   const [confirming, setConfirming] = useState(false)
@@ -90,7 +101,7 @@ function Request({ approval, position, total, onAnswer }: {
       setConfirming(true)
       return
     }
-    const answer: Answer = { verdict: 'approved', scope: sessionOffered ? scope : 'once' }
+    const answer: Answer = { verdict: 'approved', scope: isOffered(scope) ? scope : 'once' }
     const edited = editedArgs()
     if (edited !== undefined) {
       answer.editedArgs = edited
@@ -129,7 +140,7 @@ function Request({ approval, position, total, onAnswer }: {
       </div>
       <div className="flex flex-col gap-4 px-6 pt-2 pb-5">
         <DialogTitle className="text-[21px] leading-tight font-semibold">
-          {describeAction(t, exists, i18n.language, tool, args)}
+          {permission != null ? t('validation.permission.title') : describeAction(t, exists, i18n.language, tool, args)}
         </DialogTitle>
         <div className="flex flex-wrap items-center gap-1.5 rounded-md border bg-background px-3 py-2 text-[13px]">
           {chainLabels(t, approval.chain ?? []).map((label, i) => (
@@ -144,13 +155,15 @@ function Request({ approval, position, total, onAnswer }: {
         </div>
         <DialogDescription asChild>
           <div className="flex flex-col gap-1">
-            <strong className="font-semibold text-foreground">{t('validation.explanation')}</strong>
+            <strong className="font-semibold text-foreground">
+              {t(permission != null ? 'validation.permission.explanation' : 'validation.explanation')}
+            </strong>
             {tainted ? (
               <span className="flex items-center gap-1.5 text-brand-800">
                 <ShieldAlert aria-hidden className="size-4" />
                 {t('validation.reason.contaminated')}
               </span>
-            ) : approval.reason === 'constraint' ? (
+            ) : permission != null ? null : approval.reason === 'constraint' ? (
               <span>
                 <Trans
                   i18nKey="validation.reason.constraint"
@@ -189,6 +202,7 @@ function Request({ approval, position, total, onAnswer }: {
             }}
           />
         )}
+        {permission != null && <PermissionView permission={permission} />}
         {view === 'command' && (
           <CommandView
             details={approval.details ?? {}}
@@ -212,26 +226,30 @@ function Request({ approval, position, total, onAnswer }: {
             aria-label={t('validation.scope')}
             value={scope}
             onValueChange={(value) => {
-              if (value === 'once' || value === 'session') {
-                setScope(value)
+              const next = choices.find((c) => c === value)
+              if (next !== undefined) {
+                setScope(next)
                 setConfirming(false)
               }
             }}
           >
-            <ToggleGroupItem value="once">{t('validation.once')}</ToggleGroupItem>
-            {sessionOffered ? (
-              <ToggleGroupItem value="session">{t('validation.session')}</ToggleGroupItem>
-            ) : (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span tabIndex={0}>
-                    <ToggleGroupItem value="session" disabled>
-                      {t('validation.session')}
-                    </ToggleGroupItem>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>{t('validation.sessionUnavailable')}</TooltipContent>
-              </Tooltip>
+            {choices.map((choice) =>
+              isOffered(choice) ? (
+                <ToggleGroupItem key={choice} value={choice}>
+                  {t(`validation.${choice}`)}
+                </ToggleGroupItem>
+              ) : (
+                <Tooltip key={choice}>
+                  <TooltipTrigger asChild>
+                    <span tabIndex={0}>
+                      <ToggleGroupItem value={choice} disabled>
+                        {t(`validation.${choice}`)}
+                      </ToggleGroupItem>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>{t(unavailable(choice, permission?.aboveCeiling === true))}</TooltipContent>
+                </Tooltip>
+              ),
             )}
           </ToggleGroup>
           <Input
@@ -263,11 +281,23 @@ function Request({ approval, position, total, onAnswer }: {
           {t('validation.refuse')}
         </Button>
         <Button variant="primary" onClick={approve} disabled={blocked}>
-          {confirming && taintedSession ? t('validation.taintedSession.approve') : approveLabel(t, exists, tool, count)}
+          {confirming && taintedSession
+            ? t('validation.taintedSession.approve')
+            : permission != null
+              ? t('validation.permission.grant')
+              : approveLabel(t, exists, tool, count)}
         </Button>
       </div>
     </DialogContent>
   )
+}
+
+/** Why a scope is not offered, as a locale key. */
+function unavailable(scope: Scope, aboveCeiling: boolean) {
+  if (scope === 'conversation') {
+    return aboveCeiling ? 'validation.conversationAboveCeiling' : 'validation.conversationUnavailable'
+  }
+  return scope === 'session' ? 'validation.sessionUnavailable' : 'validation.onceUnavailable'
 }
 
 /**
