@@ -253,7 +253,8 @@ The security core governs the tool calls the model initiates. A module's
 panel is the user's own act: it reads through the module's use case
 (`email.Inbox` for the Emails panel, bound as `wails.EmailService`;
 `calendar.Agenda` for the Calendar panel, bound as
-`wails.CalendarService.Events`), outside
+`wails.CalendarService.Events`; `contacts.Directory` for the Contacts
+panel, bound as `wails.ContactsService.Sources`, `List` and `Get`), outside
 the security core — no policy, no journal, no contamination of a
 conversation. The email HTML it shows is rendered sandboxed
 ([ADR 0022](../adr/0022-untrusted-email-html.md)). The Calendar panel shows
@@ -262,6 +263,12 @@ backend's (`calendar.Deps.Now`, `Deps.Zone`), never the browser's; an
 event's title, location and calendar name come as plain one-line text
 (`calendar.PlainText`, the ADR 0026 rule), without description or
 attendees, and an account that fails is a code beside the others' events.
+The Contacts panel lists at most 200 contacts of every enabled source (an
+account, a group reference, a text), with the groups of the accounts read,
+and opens one contact's card; every field comes as plain one-line text
+(`contacts.PlainText`), never the contact's notes, and an account that
+fails is a code beside the others' contacts (ADR 0081, § The contacts
+panel).
 
 The calendar module (`internal/modules/calendar`,
 [ADR 0080](../adr/0080-calendar.md)) has the same shape: a module-level

@@ -104,7 +104,7 @@ func (w *calendarWorld) contactsSeam() contacts.Deps {
 // the calendar world has started.
 func (w *calendarWorld) startContacts() {
 	w.people.deps = w.withCardDAV(w.contactsSeam())
-	w.people.service = wails.NewContactsService(w.settings, w.people.deps.Connected)
+	w.people.service = wails.NewContactsService(w.settings, w.people.deps.Connected, contacts.NewDirectory(w.people.deps))
 }
 
 func (w *calendarWorld) turnContactsOn(id string) {

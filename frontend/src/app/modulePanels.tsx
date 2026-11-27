@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { AgendaPanel } from '@/features/calendar'
+import { ContactsPanel } from '@/features/contacts'
 import { InboxPanel } from '@/features/email'
 import { WebSearchHistory } from '@/features/websearch'
 import type { ModuleId } from './shell/Sidebar'
@@ -31,6 +32,13 @@ export const MODULE_PANELS: Partial<Record<ModuleId, (actions: ModulePanelAction
     <AgendaPanel
       onOpenSettings={() => {
         actions.onOpenModuleSettings('calendar')
+      }}
+    />
+  ),
+  contacts: (actions) => (
+    <ContactsPanel
+      onOpenSettings={() => {
+        actions.onOpenModuleSettings('contacts')
       }}
     />
   ),

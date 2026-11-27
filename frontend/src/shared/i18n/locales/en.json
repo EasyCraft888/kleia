@@ -420,7 +420,8 @@
       "emails": "Emails",
       "files": "Files",
       "web": "Web search",
-      "calendar": "Calendar"
+      "calendar": "Calendar",
+      "contacts": "Contacts"
     }
   },
   "conversations": {
@@ -1880,7 +1881,9 @@
         "title": "Contact sources",
         "checks": {
           "read": "Contacts"
-        }
+        },
+        "hint": "Every source of contacts, whatever its kind: the Contacts app of this Mac, classic Outlook, a CardDAV server, a .vcf file… The contacts of a Gmail or Outlook account are turned on below.",
+        "removeConsequence": "Kleia forgets this source, and any password it kept for it in the system keychain; the contacts stay where they are."
       }
     }
   },
@@ -2283,6 +2286,45 @@
         "microsoft": "Outlook contacts"
       },
       "signingIn": "Waiting for the sign-in in the browser…"
+    },
+    "panel": {
+      "refresh": "Refresh",
+      "loading": "Loading the contacts…",
+      "search": "Search the contacts",
+      "searchPlaceholder": "Name, email, phone…",
+      "account": "Account",
+      "allAccounts": "All accounts",
+      "accountOption": "{{account}} ({{address}})",
+      "group": "Group",
+      "allGroups": "All groups",
+      "groupOption": "{{group}} · {{account}}",
+      "list": "Contacts",
+      "unnamed": "(no name)",
+      "noSource": "No contacts are turned on.",
+      "noSourceHint": "Turn on the contacts of a Gmail or Outlook account, or add the Contacts app of this Mac, classic Outlook, a CardDAV server or a .vcf file, in Settings › Contacts.",
+      "openSettings": "Open Settings › Contacts",
+      "allFailed": "No contacts could be read.",
+      "someFailed": "Some contacts could not be read; the others are shown.",
+      "accountFailure": "{{account}}: {{error}}",
+      "empty": "No contacts yet.",
+      "noMatch": "No contact matches.",
+      "truncated": "Only the first contacts are shown: search to narrow them.",
+      "back": "Back to the contacts",
+      "emails": "Email",
+      "phones": "Phone",
+      "addresses": "Address",
+      "birthday": "Birthday",
+      "websites": "Websites",
+      "groups": "Groups",
+      "source": "Source",
+      "sourceValue": "{{account}} · {{kind}}",
+      "sourceWithAddress": "{{account}} · {{kind}} · {{address}}",
+      "label": {
+        "home": "home",
+        "work": "work",
+        "mobile": "mobile",
+        "other": "other"
+      }
     }
   }
 }

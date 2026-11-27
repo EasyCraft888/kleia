@@ -420,7 +420,8 @@
       "emails": "Emails",
       "files": "Fichiers",
       "web": "Recherche web",
-      "calendar": "Agenda"
+      "calendar": "Agenda",
+      "contacts": "Contacts"
     }
   },
   "conversations": {
@@ -818,7 +819,7 @@
       "update": "Ceci modifie le contact « {{name}} » de « {{account}} ».",
       "unnamed": "un contact sans nom",
       "fields": "Champs",
-      "replacesList": "Chaque liste donnée (emails, téléphones, adresses, sites web) remplace toute la liste du contact.",
+      "replacesList": "Chaque liste donnée (e-mails, téléphones, adresses, sites web) remplace toute la liste du contact.",
       "changed": "Si le contact change avant votre accord, il n’est pas écrasé.",
       "field": {
         "displayName": "Nom",
@@ -827,7 +828,7 @@
         "nickname": "Surnom",
         "organization": "Organisation",
         "jobTitle": "Fonction",
-        "emails": "Emails",
+        "emails": "E-mails",
         "phones": "Téléphones",
         "addresses": "Adresses",
         "birthday": "Anniversaire",
@@ -1880,7 +1881,9 @@
         "title": "Sources de contacts",
         "checks": {
           "read": "Contacts"
-        }
+        },
+        "hint": "Toutes les sources de contacts, quel que soit leur type : l’app Contacts de ce Mac, Outlook classique, un serveur CardDAV, un fichier .vcf… Les contacts d’un compte Gmail ou Outlook s’activent plus bas.",
+        "removeConsequence": "Kleia oublie cette source, et le mot de passe qu’elle en gardait dans le trousseau du système s’il y en a un ; les contacts restent où ils sont."
       }
     }
   },
@@ -2283,6 +2286,45 @@
         "microsoft": "Contacts Outlook"
       },
       "signingIn": "En attente de la connexion dans le navigateur…"
+    },
+    "panel": {
+      "refresh": "Actualiser",
+      "loading": "Chargement des contacts…",
+      "search": "Rechercher dans les contacts",
+      "searchPlaceholder": "Nom, e-mail, téléphone…",
+      "account": "Compte",
+      "allAccounts": "Tous les comptes",
+      "accountOption": "{{account}} ({{address}})",
+      "group": "Groupe",
+      "allGroups": "Tous les groupes",
+      "groupOption": "{{group}} · {{account}}",
+      "list": "Contacts",
+      "unnamed": "(sans nom)",
+      "noSource": "Aucun contact n’est activé.",
+      "noSourceHint": "Activez les contacts d’un compte Gmail ou Outlook, ou ajoutez l’app Contacts de ce Mac, Outlook classique, un serveur CardDAV ou un fichier .vcf, dans Réglages › Contacts.",
+      "openSettings": "Ouvrir Réglages › Contacts",
+      "allFailed": "Aucun contact n’a pu être lu.",
+      "someFailed": "Certains contacts n’ont pas pu être lus ; les autres sont affichés.",
+      "accountFailure": "{{account}} : {{error}}",
+      "empty": "Aucun contact pour l’instant.",
+      "noMatch": "Aucun contact ne correspond.",
+      "truncated": "Seuls les premiers contacts sont affichés : recherchez pour les affiner.",
+      "back": "Retour aux contacts",
+      "emails": "E-mail",
+      "phones": "Téléphone",
+      "addresses": "Adresse",
+      "birthday": "Anniversaire",
+      "websites": "Sites web",
+      "groups": "Groupes",
+      "source": "Source",
+      "sourceValue": "{{account}} · {{kind}}",
+      "sourceWithAddress": "{{account}} · {{kind}} · {{address}}",
+      "label": {
+        "home": "domicile",
+        "work": "travail",
+        "mobile": "mobile",
+        "other": "autre"
+      }
     }
   }
 }

@@ -38,6 +38,16 @@ export function AccountsSection({ module, onChanged, editAccount }: AccountsSect
   const tr = t as unknown as (key: string) => string
   const title = i18n.exists(`${own}.title`) ? tr(`${own}.title`) : t('settings.accounts.title')
   const hint = i18n.exists(`${own}.hint`) ? tr(`${own}.hint`) : undefined
+  // What removing an account does differs by module (the contacts keep no mail).
+  const removeConsequence = i18n.exists(`${own}.removeConsequence`)
+    ? tr(`${own}.removeConsequence`)
+    : t('settings.accounts.removeConsequence')
+  // A row names its kind when the module's locale does (the sources of the
+  // calendar and of the contacts are of many kinds).
+  const kindLabel = (kind: string) => {
+    const key = `modules.${module.id}.kinds.${kind}.label`
+    return i18n.exists(key) ? tr(key) : undefined
+  }
   const kinds = Object.fromEntries(
     Object.entries(module.accountKinds ?? {}).flatMap(([k, v]) => (v === undefined ? [] : [[k, v]])),
   )
@@ -80,6 +90,9 @@ export function AccountsSection({ module, onChanged, editAccount }: AccountsSect
             <li key={a.id} className="flex items-center gap-3 border-b px-3 py-2 last:border-b-0">
               <AccountKindIcon kind={a.kind} />
               <span className="font-mono font-semibold">{a.id}</span>
+              {kindLabel(a.kind) !== undefined && (
+                <span className="shrink-0 text-[12px] text-muted-foreground">{kindLabel(a.kind)}</span>
+              )}
               <span className="min-w-0 truncate text-muted-foreground">{address(a)}</span>
               {a.error !== undefined && a.error !== null && (
                 <span className="text-[12px] text-primary">
@@ -132,7 +145,7 @@ export function AccountsSection({ module, onChanged, editAccount }: AccountsSect
         <DialogContent role="alertdialog" className="gap-3 p-5">
           <DialogHeader>
             <DialogTitle>{t('settings.accounts.removeQuestion', { id: state.removing ?? '' })}</DialogTitle>
-            <DialogDescription>{t('settings.accounts.removeConsequence')}</DialogDescription>
+            <DialogDescription>{removeConsequence}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button

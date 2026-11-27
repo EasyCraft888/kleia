@@ -533,8 +533,9 @@ func run() error {
 		// Outlook account, turned on with a sign-in of its own.
 		Calendar: wails.NewCalendarService(settingsService, cal.Connected, calendar.NewAgenda(cal)),
 		// Settings › Contacts: the contacts of each connected Gmail or
-		// Outlook account, turned on with a sign-in of their own.
-		Contacts: wails.NewContactsService(settingsService, people.Connected),
+		// Outlook account, turned on with a sign-in of their own; and the
+		// contacts panel, read outside the core.
+		Contacts: wails.NewContactsService(settingsService, people.Connected, contacts.NewDirectory(people)),
 		// The preview of a file the user clicks: same folder rules as the
 		// module, outside the agent loop.
 		Files: wails.NewFilesService(filesDeps, convs),

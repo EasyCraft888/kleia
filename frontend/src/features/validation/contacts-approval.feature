@@ -27,4 +27,4 @@ Feature: Approving a contact change
     Given a pending "contacts.update" of the contact "Ana Lima" in "work", setting "jobTitle, emails", shown in "fr"
     Then the dialog is titled "Modifier un contact"
     And the contact change reads "Ceci modifie le contact « Ana Lima » de « work »."
-    And the contact change lists the fields "Fonction, Emails"
+    And the contact change lists the fields "Fonction, E-mails"

@@ -143,3 +143,30 @@ describe('ModulePage of the contacts module with the kinds a user adds (E28-4)',
     expect(within(dialog).getByRole('button', { name: kinds.carddav.connect })).toBeInTheDocument()
   })
 })
+
+describe('ModulePage of the contacts module as one section of sources (E28-7)', () => {
+  const kind = (available: boolean) => ({ schema: { type: 'object', properties: {} }, available })
+
+  it('lists every source with its kind and its address', () => {
+    page({
+      id: 'contacts',
+      accountKinds: { google: kind(false), apple_contacts: kind(true), outlook_classic: kind(false), carddav: kind(true) },
+      accounts: [
+        { id: 'perso', kind: 'google', config: { address: 'alice@gmail.test' } },
+        { id: 'mac', kind: 'apple_contacts', config: { address: 'Contacts' } },
+        { id: 'nas', kind: 'carddav', config: { username: 'alice' } },
+      ],
+    })
+    const section = screen.getByRole('region', { name: en.modules.contacts.accounts.title })
+    expect(within(section).getByText(en.modules.contacts.accounts.hint)).toBeInTheDocument()
+    const rows = within(section).getAllByRole('listitem')
+    expect(rows).toHaveLength(3)
+    const [google, mac, nas] = rows.map((r) => within(r))
+    expect(google?.getByText(en.modules.contacts.kinds.google.label)).toBeInTheDocument()
+    expect(google?.getByText('alice@gmail.test')).toBeInTheDocument()
+    expect(mac?.getByText(en.modules.contacts.kinds.apple_contacts.label)).toBeInTheDocument()
+    // A kind added later shows the same way, by its id and its address.
+    expect(nas?.getByText('nas')).toBeInTheDocument()
+    expect(nas?.getByText('alice')).toBeInTheDocument()
+  })
+})

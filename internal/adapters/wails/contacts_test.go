@@ -31,7 +31,7 @@ func newContacts(t *testing.T, connect contacts.ConnectFunc) (*wails.ContactsSer
 		manifests: manifests{contacts.Module{}.Manifest()}, connector: contacts.NewAccountConnector(d),
 	})
 	current = store.Current
-	return wails.NewContactsService(svc, d.Connected), store.Current, secrets
+	return wails.NewContactsService(svc, d.Connected, contacts.NewDirectory(d)), store.Current, secrets
 }
 
 func contactsSignIn(_ context.Context, r contacts.ConnectRequest) ([]module.Identity, error) {
@@ -90,7 +90,7 @@ func TestTurningContactsOnIsRefusedWithTheContactsCodes(t *testing.T) {
 	if len(secrets) != 0 {
 		t.Errorf("keychain %v", secrets)
 	}
-	if views := wails.NewContactsService(nil, nil); views == nil {
+	if views := wails.NewContactsService(nil, nil, nil); views == nil {
 		t.Error("no service")
 	}
 }

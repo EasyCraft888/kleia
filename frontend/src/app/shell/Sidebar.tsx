@@ -1,4 +1,4 @@
-import { Bell, CalendarDays, CircleDollarSign, FileText, Folder, Globe, LifeBuoy, Mail, Plus, Puzzle, Search, Settings, SquareCheck } from 'lucide-react'
+import { Bell, BookUser, CalendarDays, CircleDollarSign, FileText, Folder, Globe, LifeBuoy, Mail, Plus, Puzzle, Search, Settings, SquareCheck } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { Badge } from '@/shared/ui/badge'
@@ -7,7 +7,7 @@ import { ScrollArea } from '@/shared/ui/scroll-area'
 import { Separator } from '@/shared/ui/separator'
 import { NavItem, SectionLabel } from './NavItem'
 
-export const MODULES = ['tasks', 'notes', 'emails', 'calendar', 'files', 'web'] as const
+export const MODULES = ['tasks', 'notes', 'emails', 'calendar', 'contacts', 'files', 'web'] as const
 export type ModuleId = (typeof MODULES)[number]
 
 export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
@@ -15,6 +15,7 @@ export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
   notes: <FileText aria-hidden />,
   emails: <Mail aria-hidden />,
   calendar: <CalendarDays aria-hidden />,
+  contacts: <BookUser aria-hidden />,
   files: <Folder aria-hidden />,
   web: <Globe aria-hidden />,
 }

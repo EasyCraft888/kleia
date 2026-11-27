@@ -27,15 +27,21 @@ type ContactsAccountView struct {
 // their own (ADR 0081). It signs in and saves through the settings, as
 // the account forms do (ADR 0028): the email account and its token are
 // never written.
+//
+// It is also the contacts panel (E28-7, contacts_panel.go): the contacts
+// of every enabled contacts account, read through contacts.Directory
+// outside the security core, as the Emails and Agenda panels read theirs.
 type ContactsService struct {
 	settings  *SettingsService
 	connected func() []contacts.Identity
+	directory *contacts.Directory
 }
 
 // NewContactsService creates the service on the settings, with the
-// connected email accounts connected lists.
-func NewContactsService(settings *SettingsService, connected func() []contacts.Identity) *ContactsService {
-	return &ContactsService{settings: settings, connected: connected}
+// connected email accounts connected lists and the directory the panel
+// reads.
+func NewContactsService(settings *SettingsService, connected func() []contacts.Identity, directory *contacts.Directory) *ContactsService {
+	return &ContactsService{settings: settings, connected: connected, directory: directory}
 }
 
 func (s *ContactsService) candidates() []linkedCandidate {

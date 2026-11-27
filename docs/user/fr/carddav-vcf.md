@@ -10,7 +10,7 @@ Ajouter un compte** :
   fichiers : Kleia ne fait que le lire.
 
 Chaque modification d’un contact par Kleia vous demande d’abord votre
-accord ([Approuver les actions](validation.md)), et n’écrase jamais un
+accord ([Valider les actions](validation.md)), et n’écrase jamais un
 contact modifié ailleurs depuis que Kleia l’a lu.
 
 ## Un serveur CardDAV
