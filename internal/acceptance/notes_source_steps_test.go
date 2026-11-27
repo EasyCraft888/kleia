@@ -236,7 +236,7 @@ func initNotesSource(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		n, err := w.notes.Create(ctx, title, body)
+		n, err := w.notes.Create(ctx, title, body, "")
 		if err != nil {
 			return fmt.Errorf("writing the note: %w", err)
 		}
@@ -258,7 +258,7 @@ func initNotesSource(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		n, err := w.notes.Create(ctx, title, body)
+		n, err := w.notes.Create(ctx, title, body, "")
 		if err != nil {
 			return fmt.Errorf("writing the note: %w", err)
 		}
@@ -288,7 +288,7 @@ func initNotesSource(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		if _, err := w.notes.Delete(ctx, id); err != nil {
+		if _, err := w.notes.Delete(ctx, id, ports.AnyProject); err != nil {
 			return fmt.Errorf("deleting the note: %w", err)
 		}
 		return nil

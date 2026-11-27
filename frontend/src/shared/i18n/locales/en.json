@@ -2390,6 +2390,20 @@
       "empty": "No working folder: the files tools reach every folder you allow in the settings.",
       "add": "Add a folder…",
       "remove": "Remove {{path}}"
+    },
+    "items": {
+      "title": "Notes, tasks and memory",
+      "notes": "Notes",
+      "tasks": "Tasks",
+      "memories": "Memories",
+      "loading": "Loading the items…",
+      "empty": "No note, task or memory is attached to this project yet.",
+      "none": "None yet.",
+      "hint": "Attach a note, a task or a memory to this project from the Notes, Tasks and Memory panels.",
+      "filter": "Project",
+      "all": "All projects",
+      "noProject": "No project",
+      "moveOne": "Move to a project: {{name}}"
     }
   }
 }

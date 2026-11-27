@@ -86,3 +86,20 @@ type ConversationProjects interface {
 	// is a lookup that failed: the caller refuses rather than guess.
 	ProjectOf(ctx context.Context, id ConversationID) (p Project, found bool, err error)
 }
+
+// ProjectFilter selects items (notes, tasks, memories) by the project they
+// are attached to (ADR 0082 § Notes, tasks and memory): All is every item;
+// otherwise exactly Project, "" for the items of no project. Inside a
+// project conversation the tools use {Project: p}; outside, {All: true}.
+type ProjectFilter struct {
+	All     bool
+	Project ProjectID
+}
+
+// AnyProject is the filter of every item.
+var AnyProject = ProjectFilter{All: true}
+
+// Admits tells whether an item attached to p is selected.
+func (f ProjectFilter) Admits(p ProjectID) bool {
+	return f.All || f.Project == p
+}

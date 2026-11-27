@@ -2,6 +2,7 @@ import { Trash2 } from 'lucide-react'
 import { useTranslation } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
 import { formatDate } from '@/shared/lib/format'
+import { MoveToProjectSelect, type ProjectChoice } from '@/shared/projects'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
@@ -13,6 +14,9 @@ export interface TaskListProps {
   today: string
   onToggle: (task: TaskItem, done: boolean) => void
   onDelete: (task: TaskItem) => void
+  /** The user's projects: with any, each task can be moved to one. */
+  projects?: readonly ProjectChoice[]
+  onMove?: (task: TaskItem, project: string) => void
 }
 
 function Due({ due, today, done }: { due: string; today: string; done: boolean }) {
@@ -39,7 +43,7 @@ function Due({ due, today, done }: { due: string; today: string; done: boolean }
  * the due date (overdue and today stand out), the priority when it is not
  * normal, and a delete button.
  */
-export function TaskList({ tasks, today, onToggle, onDelete }: TaskListProps) {
+export function TaskList({ tasks, today, onToggle, onDelete, projects = [], onMove }: TaskListProps) {
   const { t } = useTranslation()
   return (
     <ul aria-label={t('tasks.list')} className="flex flex-col py-1">
@@ -58,6 +62,16 @@ export function TaskList({ tasks, today, onToggle, onDelete }: TaskListProps) {
           {task.due !== undefined && <Due due={task.due} today={today} done={task.done} />}
           {task.priority !== 'normal' && (
             <Badge variant={task.priority === 'high' ? 'accent' : 'outline'}>{t(`tasks.priority.${task.priority}`)}</Badge>
+          )}
+          {projects.length > 0 && onMove !== undefined && (
+            <MoveToProjectSelect
+              projects={projects}
+              project={task.project ?? ''}
+              name={task.title}
+              onMove={(project) => {
+                onMove(task, project)
+              }}
+            />
           )}
           <Button
             variant="ghost"

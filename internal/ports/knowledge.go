@@ -113,6 +113,9 @@ type KnowledgeMeta struct {
 	// Chapter is the title of the chapter of a chunk of a book, "" for
 	// none (ADR 0067). It is shown, never filtered on.
 	Chapter string
+	// Project is the project a note or a memory is attached to, "" for
+	// none (ADR 0082): a project conversation searches only its own.
+	Project string
 }
 
 // Fields of KnowledgeMeta a KnowledgeMatch filters on.
@@ -121,6 +124,7 @@ const (
 	KnowledgeFieldFolder       = "folder"
 	KnowledgeFieldSender       = "sender"
 	KnowledgeFieldSenderDomain = "sender_domain"
+	KnowledgeFieldProject      = "project"
 )
 
 // KnowledgeQuery is a search of the index. Text feeds the keyword search;
@@ -210,6 +214,8 @@ func (m KnowledgeMeta) field(name string) []string {
 		return []string{m.Sender}
 	case KnowledgeFieldSenderDomain:
 		return []string{m.SenderDomain}
+	case KnowledgeFieldProject:
+		return []string{m.Project}
 	}
 	return nil
 }

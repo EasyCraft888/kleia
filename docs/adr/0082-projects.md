@@ -377,7 +377,26 @@ no field in a tool's result.
   true}`.
 - The panels (Notes, Tasks, Memory) list everything with a project filter
   (all, one project, no project); the user can change an item's project
-  there. "No project" includes an id no project has any more.
+  there. "No project" includes an id no project has any more: the panels
+  filter on the list they load, which carries each item's project, against
+  the projects they know.
+- The stores take the filter (E30-7): `NoteStore.Create(…, project)`,
+  `List(ctx, filter)`, `Search(ctx, query, filter)`, `Delete(ctx, id,
+  within)`, and `NoteUpdate.Project` (the move) and `NoteUpdate.Within` (a
+  note it does not admit is not found, checked under the store's lock);
+  `MemoryStore.SearchMemories(…, filter)`, `ListMemories(ctx, filter)`
+  and `MoveMemory(ctx, id, project)` (the same text already in the
+  project is kept once: the one moved replaces it); `todo.Store` takes a
+  filter on `List`, `Update`, `SetDone` and `Delete`, and `SetProject`.
+  `project.Items(ctx, ConversationProjects)` is the filter of a call
+  (`command.project_unavailable` when the lookup fails), shared by the
+  three modules and `knowledge.search`.
+- The moves and the Items section go through their own Wails service,
+  `wails.ProjectItemsService` (`projects_items.go`: `Items`, `MoveNote`,
+  `MoveTask`, `MoveMemory`; an unknown project is `project.not_found`),
+  not methods of `ProjectService`: it needs the item stores, which the
+  project service does not hold. The Notes, Tasks and Memory views return
+  each item's `project`; the tools never do.
 - Memory: migration 13 rebuilds `memories` with `project TEXT NOT NULL
   DEFAULT ''` and `UNIQUE (project, text)` (ids kept, `memories_fts` and
   its triggers recreated, then `rebuild`): the same fact may live in two
@@ -386,7 +405,11 @@ no field in a tool's result.
   `KnowledgeFieldProject` (knowledge.db migration 6, `ALTER TABLE
   knowledge_chunks ADD COLUMN project TEXT NOT NULL DEFAULT ''`; a Qdrant
   payload field and index). The notes and memory feeds set it and include
-  it in the fingerprint, so a change of project re-indexes the item. In a
+  it in the fingerprint, so a change of project re-indexes the item; a
+  note or memory moved by Kleia leaves the index at once (`Indexer.Deleted`
+  then `Forget`, as a deletion, and the duplicate a memory move deletes
+  too), so the search of its old project never finds it while the pass
+  that re-indexes it waits, on an unavailable embedder say. In a
   project conversation, `knowledge.search` keeps only the notes and memory
   chunks of that project; other kinds follow the scope alone.
   Conversation chunks are not filtered by project.
@@ -498,7 +521,9 @@ E30-10 too. To keep them apart:
 - **E30-7 — Notes, tasks and memory.** The three storages above,
   migration 13, knowledge.db migration 6, Qdrant payload,
   `ProjectFilter`, the tools' filtering through `ConversationProjects`,
-  the panels' project filter and "move to project", the Items section.
+  `wails.ProjectItemsService`, the panels' project filter and "move to
+  project", the Items section. Builds `project.NewResolver` in
+  `cmd/assistant` as `projectResolver`, right after the history.
 - **E30-8 — Schedules.** Needs E22 (schedules) in its base; it is not on
   this branch yet. Project page listing and creation of agent schedules,
   an acceptance scenario showing a scheduled turn under the project's

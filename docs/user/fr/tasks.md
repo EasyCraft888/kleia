@@ -66,9 +66,10 @@ C'est une liste de contrôle Markdown, une tâche par ligne :
 
 - `[ ]` est une tâche à faire, `[x]` une tâche faite.
 - Le commentaire en fin de ligne contient l'identifiant de la tâche (c'est par
-  lui que l'assistante désigne une tâche), son échéance (année-mois-jour) et
-  sa priorité. Une tâche sans échéance n'a pas de `due`, une tâche de priorité
-  normale pas de `priority`. Les lecteurs Markdown masquent le commentaire.
+  lui que l'assistante désigne une tâche), son échéance (année-mois-jour), sa
+  priorité et son projet. Une tâche sans échéance n'a pas de `due`, une tâche
+  de priorité normale pas de `priority`, une tâche rattachée à aucun projet
+  pas de `project`. Les lecteurs Markdown masquent le commentaire.
 
 ## Modifier le fichier à la main
 

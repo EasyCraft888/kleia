@@ -266,8 +266,9 @@ func run() error {
 	}()
 	semantic.indexer.Start(knowledgeCtx)
 	// Kleia's memory as the memory module and the memory list write to it:
-	// every save and deletion keeps the knowledge index in step.
-	memories := semantic.memories(store)
+	// every save, deletion and move keeps the knowledge index in step, and
+	// tells the views (memories:changed).
+	memories := wails.NotifyingMemories(semantic.memories(store), func() { desktop.Emit(wails.MemoriesChangedEvent) })
 
 	// The attachments keeper deletes the conversations: through Kleia, a
 	// deleted conversation leaves the knowledge index at once.
@@ -332,8 +333,9 @@ func run() error {
 	// editable by hand. Its tools and the tasks view share one store; every
 	// change refreshes the views.
 	tasks := todo.NewStore(todo.Deps{
-		Path:    filepath.Join(dirs.Data, todo.FileName),
-		Changed: func() { desktop.Emit(wails.TasksChangedEvent) },
+		Path:     filepath.Join(dirs.Data, todo.FileName),
+		Changed:  func() { desktop.Emit(wails.TasksChangedEvent) },
+		Projects: projectResolver,
 	})
 	if err := registerTools(core, tools, tasks.Handlers()); err != nil {
 		return fmt.Errorf("tasks: %w", err)
@@ -344,7 +346,7 @@ func run() error {
 	// the views. Every write through Kleia keeps the knowledge index in step.
 	noteStore := semantic.notes(notesFiles)
 	notesChanged := func() { desktop.Emit(wails.NotesChangedEvent) }
-	if err := registerTools(core, tools, notes.Handlers(notes.Deps{Store: noteStore, Changed: notesChanged})); err != nil {
+	if err := registerTools(core, tools, notes.Handlers(notes.Deps{Store: noteStore, Changed: notesChanged, Projects: projectResolver})); err != nil {
 		return fmt.Errorf("notes: %w", err)
 	}
 	// Scratchpad module (ADR 0052): the model's working document of each
@@ -384,7 +386,8 @@ func run() error {
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
 	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
-	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings(), projectResolver), cliDeps, cal, people)
+	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings(), projectResolver), cliDeps, cal, people,
+		projectResolver)
 	if err != nil {
 		return err
 	}
@@ -593,6 +596,11 @@ func run() error {
 		Tasks: wails.NewTasksService(tasks),
 		// The notes view: direct actions of the user on the notes folder.
 		Notes: wails.NewNotesService(noteStore, notesChanged),
+		// The items of the projects (E30-7): the Items section of a
+		// project's page and "move to project" in the panels.
+		ProjectItems: wails.NewProjectItemsService(wails.ProjectItemsDeps{
+			Projects: store, Notes: noteStore, Tasks: tasks, Memories: memories, NotesChanged: notesChanged,
+		}),
 		// The MCP servers section: a change starts or stops the server at once.
 		MCP: wails.NewMCPService(config, secrets, mcpServers, wails.WithKleiaClients(kleiaClients)),
 		// The semantic search section: each change saves and starts a pass.
@@ -687,7 +695,7 @@ func visionModule(settings func() ports.Settings, models *catalog.Catalog, ledge
 // core, in a catalog that registers them in tools.
 func builtinModules(core *command.Core, tools *registry.Registry, settings func() ports.Settings, secrets ports.Secrets,
 	memories ports.MemoryStore, incognito ports.Incognito, convs memory.Conversations, mail email.Deps, knowledgeSearch command.Handler, cliDeps cli.Deps,
-	cal calendar.Deps, people contacts.Deps,
+	cal calendar.Deps, people contacts.Deps, projects ports.ConversationProjects,
 ) (*builtin.Catalog, error) {
 	// The provider is the one the module's settings name, read on every
 	// search, as is the SearXNG address.
@@ -723,7 +731,7 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", websearch.FetchName, err)
 	}
-	remember, err := wrapAll(core, memory.New(memories, time.Now, incognito, convs))
+	remember, err := wrapAll(core, memory.New(memories, time.Now, incognito, convs, projects))
 	if err != nil {
 		return nil, err
 	}

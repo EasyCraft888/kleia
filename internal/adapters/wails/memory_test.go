@@ -44,7 +44,7 @@ func TestMemoryListAndDelete(t *testing.T) {
 
 type brokenMemories struct{ ports.MemoryStore }
 
-func (brokenMemories) ListMemories(context.Context) ([]ports.Memory, error) {
+func (brokenMemories) ListMemories(context.Context, ports.ProjectFilter) ([]ports.Memory, error) {
 	return nil, errors.New("disk full")
 }
 
@@ -59,5 +59,33 @@ func TestMemoryFailuresAreCodes(t *testing.T) {
 	}
 	if err := svc.Delete(context.Background(), "1"); wails.Classify(err).Code != errcode.Internal || err.Error() != "internal" {
 		t.Errorf("delete: %v", err)
+	}
+}
+
+// Every write that succeeds tells the views; a failed one does not.
+func TestNotifyingMemories(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	n := 0
+	mems := wails.NotifyingMemories(store, func() { n++ })
+	id, err := mems.SaveMemory(ctx, ports.Memory{Text: "Paul heads finance"})
+	if err != nil || n != 1 {
+		t.Fatalf("save: %v, %d", err, n)
+	}
+	if err := mems.MoveMemory(ctx, id, "p1"); err != nil || n != 2 {
+		t.Fatalf("move: %v, %d", err, n)
+	}
+	if err := mems.DeleteMemory(ctx, id); err != nil || n != 3 {
+		t.Fatalf("delete: %v, %d", err, n)
+	}
+	if err := mems.DeleteMemory(ctx, id); err == nil || n != 3 {
+		t.Fatalf("a failed delete: %v, %d", err, n)
+	}
+	if _, err := wails.NotifyingMemories(store, nil).SaveMemory(ctx, ports.Memory{Text: "x"}); err != nil {
+		t.Fatalf("without a listener: %v", err)
 	}
 }

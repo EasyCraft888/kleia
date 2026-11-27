@@ -17,8 +17,8 @@ une clé d'API, un numéro de carte ou de compte).
 
 Chaque enregistrement est un bloc d'outil dans la conversation : développez-le
 pour lire ce qui a été retenu (les retours à la ligne et les espaces répétées
-sont conservés comme une seule espace). Enregistrer deux fois le même texte ne
-conserve qu'un seul souvenir.
+sont conservés comme une seule espace). Enregistrer deux fois le même texte dans le
+même projet (ou hors de tout projet) ne conserve qu'un seul souvenir.
 
 Le modèle cherche dans sa mémoire avec quelques mots-clés, quelles que soient
 la casse et les accents : « comite » trouve « Comité ». Il reçoit les souvenirs

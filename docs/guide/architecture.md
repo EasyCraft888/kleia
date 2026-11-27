@@ -586,7 +586,8 @@ detected.
 The first adapter, `internal/adapters/notesfs`, keeps one Markdown file per
 note in `notes/` under `appdirs.Dirs.Data` (a protected zone of the files
 module). A file is a YAML front matter (`id`, `title`, `created`,
-`updated`, RFC 3339) then the body, byte for byte; other front matter keys
+`updated`, RFC 3339, and `project` when the note is attached to one, ADR
+0082) then the body, byte for byte; other front matter keys
 are kept in place on a rewrite. The file is named after the title at
 creation (lowercase ASCII slug, `-2`, `-3`… on collision) and never renamed:
 the id is the identity. Ids are `n` and 8 base32 characters drawn at random,

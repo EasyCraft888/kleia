@@ -4,6 +4,7 @@ import { PermissionsSection } from './sections/PermissionsSection'
 import { InstructionsSection } from './sections/InstructionsSection'
 import { ScopeSection } from './sections/ScopeSection'
 import { FoldersSection } from './sections/FoldersSection'
+import { ItemsSection } from './sections/ItemsSection'
 
 /** What a section of the project page receives. */
 export interface ProjectSectionProps {
@@ -29,4 +30,5 @@ export const SECTIONS: readonly ProjectSection[] = [
   { id: 'scope', Component: ScopeSection },
   { id: 'instructions', Component: InstructionsSection },
   { id: 'folders', Component: FoldersSection },
+  { id: 'items', Component: ItemsSection },
 ]

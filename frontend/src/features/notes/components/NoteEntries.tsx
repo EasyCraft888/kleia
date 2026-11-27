@@ -1,6 +1,7 @@
 import { FileText } from 'lucide-react'
 import { useTranslation } from '@/shared/i18n'
 import { formatDate } from '@/shared/lib/format'
+import { MoveToProjectSelect, type ProjectChoice } from '@/shared/projects'
 import type { NoteEntry } from '../model/data'
 
 export interface NoteEntriesProps {
@@ -8,15 +9,18 @@ export interface NoteEntriesProps {
   /** Accessible name of the list. */
   label: string
   onOpen: (id: string) => void
+  /** The user's projects: with any, each note can be moved to one. */
+  projects?: readonly ProjectChoice[]
+  onMove?: (id: string, project: string) => void
 }
 
 /** Notes as a compact list: title, update date, extract of a search hit. A click opens the note. */
-export function NoteEntries({ notes, label, onOpen }: NoteEntriesProps) {
+export function NoteEntries({ notes, label, onOpen, projects = [], onMove }: NoteEntriesProps) {
   const { t, i18n } = useTranslation()
   return (
     <ul aria-label={label} className="flex flex-col py-1">
       {notes.map((n) => (
-        <li key={n.id} aria-label={n.title}>
+        <li key={n.id} aria-label={n.title} className="flex items-center gap-1 pr-2">
           <button
             type="button"
             aria-label={t('notes.open', { title: n.title })}
@@ -36,6 +40,16 @@ export function NoteEntries({ notes, label, onOpen }: NoteEntriesProps) {
               {formatDate(new Date(n.updated), i18n.language)}
             </span>
           </button>
+          {projects.length > 0 && onMove !== undefined && (
+            <MoveToProjectSelect
+              projects={projects}
+              project={n.project ?? ''}
+              name={n.title}
+              onMove={(project) => {
+                onMove(n.id, project)
+              }}
+            />
+          )}
         </li>
       ))}
     </ul>

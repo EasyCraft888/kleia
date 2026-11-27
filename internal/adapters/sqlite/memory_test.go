@@ -45,7 +45,7 @@ func TestSaveMemoryIsIdempotent(t *testing.T) {
 	if again != first[0] || first[0] == first[1] || first[0] == "" {
 		t.Errorf("ids %v, then %q for the same text", first, again)
 	}
-	list, err := s.ListMemories(ctx)
+	list, err := s.ListMemories(ctx, ports.AnyProject)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestSearchMemories(t *testing.T) {
 		"every word needed": {"paul claire", 5, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := s.SearchMemories(ctx, tc.query, tc.limit)
+			got, err := s.SearchMemories(ctx, tc.query, tc.limit, ports.AnyProject)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -101,7 +101,7 @@ func TestDeleteMemory(t *testing.T) {
 	if err := s.DeleteMemory(ctx, ids[0]); err != nil {
 		t.Fatal(err)
 	}
-	found, err := s.SearchMemories(ctx, "lyon", 5)
+	found, err := s.SearchMemories(ctx, "lyon", 5, ports.AnyProject)
 	if err != nil || len(found) != 0 {
 		t.Errorf("a deleted memory is still found: %v, %v", found, err)
 	}
@@ -110,7 +110,7 @@ func TestDeleteMemory(t *testing.T) {
 			t.Errorf("DeleteMemory(%q) = %v, want ErrMemoryNotFound", id, err)
 		}
 	}
-	list, err := s.ListMemories(ctx)
+	list, err := s.ListMemories(ctx, ports.AnyProject)
 	if err != nil || !slices.Equal(memoryTexts(list), []string{"Paul heads finance"}) {
 		t.Errorf("list = %q, %v", memoryTexts(list), err)
 	}
@@ -123,10 +123,10 @@ func TestMemoriesOnAClosedStore(t *testing.T) {
 	if _, err := s.SaveMemory(ctx, ports.Memory{Text: "x"}); err == nil {
 		t.Error("SaveMemory on a closed store")
 	}
-	if _, err := s.SearchMemories(ctx, "x", 5); err == nil {
+	if _, err := s.SearchMemories(ctx, "x", 5, ports.AnyProject); err == nil {
 		t.Error("SearchMemories on a closed store")
 	}
-	if _, err := s.ListMemories(ctx); err == nil {
+	if _, err := s.ListMemories(ctx, ports.AnyProject); err == nil {
 		t.Error("ListMemories on a closed store")
 	}
 	if err := s.DeleteMemory(ctx, "1"); err == nil {

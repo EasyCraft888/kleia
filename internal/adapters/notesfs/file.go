@@ -19,6 +19,9 @@ const (
 	keyTitle   = "title"
 	keyCreated = "created"
 	keyUpdated = "updated"
+	// keyProject is the project the note is attached to (ADR 0082),
+	// absent for none.
+	keyProject = "project"
 )
 
 const fence = "---\n"
@@ -54,6 +57,7 @@ func parse(name, text string, modified time.Time) *file {
 	if t, ok := parseTime(f.value(keyUpdated)); ok {
 		f.note.Updated = t
 	}
+	f.note.Project = ports.ProjectID(strings.TrimSpace(f.value(keyProject)))
 	return f
 }
 
@@ -116,6 +120,16 @@ func (f *file) set(key, value, tag string) {
 	f.meta.Content = append(f.meta.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, node)
 }
 
+// unset removes a front matter key.
+func (f *file) unset(key string) {
+	for i := 0; i+1 < len(f.meta.Content); i += 2 {
+		if f.meta.Content[i].Value == key {
+			f.meta.Content = append(f.meta.Content[:i], f.meta.Content[i+2:]...)
+			return
+		}
+	}
+}
+
 // render is the content of the file: the front matter, then the body.
 func (f *file) render() ([]byte, error) {
 	if f.meta == nil {
@@ -125,6 +139,11 @@ func (f *file) render() ([]byte, error) {
 	f.set(keyTitle, f.note.Title, "!!str")
 	f.set(keyCreated, f.note.Created.Format(time.RFC3339), "!!timestamp")
 	f.set(keyUpdated, f.note.Updated.Format(time.RFC3339), "!!timestamp")
+	if f.note.Project == "" {
+		f.unset(keyProject)
+	} else {
+		f.set(keyProject, string(f.note.Project), "!!str")
+	}
 	var buf bytes.Buffer
 	buf.WriteString(fence)
 	enc := yaml.NewEncoder(&buf)

@@ -13,7 +13,7 @@
 //   - one chunk point per chunk (kind, ref, ord, text, and the metadata its
 //     source knows: account, folder — an array of the folders, a string
 //     on a point written before ADR 0068 —, sender, sender_domain,
-//     date, page, chapter), with a dense vector
+//     date, page, chapter, project), with a dense vector
 //     "dense" (cosine, at the model's size) and a sparse vector "bm25"
 //     (client-side term counts, weighted by the server's idf modifier).
 //
@@ -267,6 +267,7 @@ func (x *Index) SetModel(ctx context.Context, m ports.EmbeddingModel) (bool, err
 var payloadIndexes = [][2]string{
 	{"type", "keyword"}, {"kind", "keyword"}, {"ref", "keyword"},
 	{"account", "keyword"}, {"folder", "keyword"}, {"sender", "keyword"}, {"sender_domain", "keyword"}, {"date", "integer"},
+	{"project", "keyword"},
 }
 
 // minVersion is the oldest Qdrant the index works with: the Query API, its
@@ -426,7 +427,9 @@ func (x *Index) Upsert(ctx context.Context, src ports.KnowledgeSource, chunks []
 			vector[sparseName] = s
 		}
 		payload := map[string]any{"type": typeChunk, "kind": src.Kind, "ref": src.Ref, "ord": i, "text": c.Text}
-		for field, value := range map[string]string{"account": c.Meta.Account, "sender": c.Meta.Sender, "sender_domain": c.Meta.SenderDomain} {
+		for field, value := range map[string]string{
+			"account": c.Meta.Account, "sender": c.Meta.Sender, "sender_domain": c.Meta.SenderDomain, "project": c.Meta.Project,
+		} {
 			if value != "" {
 				payload[field] = value
 			}
@@ -556,7 +559,7 @@ func searchQuery(q ports.KnowledgeQuery, limit, candidates int) map[string]any {
 		body = map[string]any{"prefetch": prefetch, "query": map[string]any{"fusion": "rrf"}}
 	}
 	body["limit"] = limit
-	body["with_payload"] = []string{"kind", "ref", "ord", "text", "account", "folder", "sender", "sender_domain", "date", "page", "chapter"}
+	body["with_payload"] = []string{"kind", "ref", "ord", "text", "account", "folder", "sender", "sender_domain", "date", "page", "chapter", "project"}
 	return body
 }
 
@@ -625,7 +628,7 @@ func ceilUnix(t time.Time) int64 {
 // metaFields are the metadata fields a filter may read.
 var metaFields = map[string]bool{
 	ports.KnowledgeFieldAccount: true, ports.KnowledgeFieldFolder: true, ports.KnowledgeFieldSender: true,
-	ports.KnowledgeFieldSenderDomain: true,
+	ports.KnowledgeFieldSenderDomain: true, ports.KnowledgeFieldProject: true,
 }
 
 // isAny matches a field among values. An empty set matches nothing, as
@@ -672,6 +675,7 @@ func (x *Index) Search(ctx context.Context, q ports.KnowledgeQuery) ([]ports.Kno
 				Date         *int64  `json:"date"`
 				Page         int     `json:"page"`
 				Chapter      string  `json:"chapter"`
+				Project      string  `json:"project"`
 			} `json:"payload"`
 		} `json:"points"`
 	}
@@ -689,7 +693,7 @@ func (x *Index) Search(ctx context.Context, q ports.KnowledgeQuery) ([]ports.Kno
 			Chunk:        p.Payload.Ord, Text: p.Payload.Text, Score: p.Score,
 			Meta: ports.KnowledgeMeta{
 				Account: p.Payload.Account, Folders: p.Payload.Folder, Sender: p.Payload.Sender, SenderDomain: p.Payload.SenderDomain,
-				Page: p.Payload.Page, Chapter: p.Payload.Chapter,
+				Page: p.Payload.Page, Chapter: p.Payload.Chapter, Project: p.Payload.Project,
 			},
 		}
 		if p.Payload.Date != nil {

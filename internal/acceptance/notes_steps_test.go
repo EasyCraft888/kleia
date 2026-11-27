@@ -311,7 +311,7 @@ func initNotesWhen(sc *godog.ScenarioContext, world func() *notesWorld) {
 	})
 	step(sc, `^the model appends "([^"]+)" to the note listed as "([^"]+)"$`, func(text, title string) error {
 		w := world()
-		list, err := w.store.List(context.Background())
+		list, err := w.store.List(context.Background(), ports.AnyProject)
 		if err != nil {
 			return err
 		}

@@ -2390,6 +2390,20 @@
       "empty": "Aucun dossier de travail : les outils de fichiers atteignent tous les dossiers que vous autorisez dans les réglages.",
       "add": "Ajouter un dossier…",
       "remove": "Retirer {{path}}"
+    },
+    "items": {
+      "title": "Notes, tâches et mémoire",
+      "notes": "Notes",
+      "tasks": "Tâches",
+      "memories": "Souvenirs",
+      "loading": "Chargement des éléments…",
+      "empty": "Aucune note, aucune tâche ni aucun souvenir n’est encore rattaché à ce projet.",
+      "none": "Aucun pour l’instant.",
+      "hint": "Rattachez une note, une tâche ou un souvenir à ce projet depuis les panneaux Notes, Tâches et Mémoire.",
+      "filter": "Projet",
+      "all": "Tous les projets",
+      "noProject": "Aucun projet",
+      "moveOne": "Déplacer vers un projet : {{name}}"
     }
   }
 }

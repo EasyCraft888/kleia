@@ -50,6 +50,10 @@ type Deps struct {
 	// file, by a tool or by the interface: the interface refreshes its
 	// views. It must not block.
 	Changed func()
+	// Projects tells the project of the conversation a call runs in (ADR
+	// 0082): inside a project the tools see only its tasks, and a task they
+	// add gets it. Nil: no projects, every task is seen.
+	Projects ports.ConversationProjects
 }
 
 // Handlers returns the module's tools on a store of their own.
@@ -61,8 +65,8 @@ func Handlers(d Deps) []command.Handler {
 // calls and those of the interface.
 func (s *Store) Handlers() []command.Handler {
 	return []command.Handler{
-		&Add{store: s}, &List{store: s}, &Update{store: s},
-		&Complete{store: s}, &Delete{store: s},
+		&Add{s}, &List{s}, &Update{s},
+		&Complete{s}, &Delete{s},
 	}
 }
 
@@ -79,22 +83,24 @@ func unknown(id string) error {
 // argument is an error wrapping command.ErrInvalidArgs, an unknown id one
 // wrapping ErrUnknown.
 type Store struct {
-	path    string
-	changed func()
-	mu      sync.Mutex
+	path     string
+	changed  func()
+	projects ports.ConversationProjects
+	mu       sync.Mutex
 }
 
 // NewStore creates the store of the task file.
 func NewStore(d Deps) *Store {
-	return &Store{path: d.Path, changed: d.Changed}
+	return &Store{path: d.Path, changed: d.Changed, projects: d.Projects}
 }
 
-// Draft is a new task: a title, an optional due date (YYYY-MM-DD) and a
-// priority (normal when empty).
+// Draft is a new task: a title, an optional due date (YYYY-MM-DD), a
+// priority (normal when empty) and a project ("" for none).
 type Draft struct {
-	Title    string `json:"title"`
-	Due      string `json:"due,omitempty"`
-	Priority string `json:"priority,omitempty"`
+	Title    string          `json:"title"`
+	Due      string          `json:"due,omitempty"`
+	Priority string          `json:"priority,omitempty"`
+	Project  ports.ProjectID `json:"project,omitempty"`
 }
 
 // Patch is a change of a task: the fields set change, an empty Due removes
@@ -105,9 +111,9 @@ type Patch struct {
 	Priority *string `json:"priority,omitempty"`
 }
 
-// List returns the tasks of a status (StatusOpen when empty), in the order
-// of the file.
-func (s *Store) List(status string) ([]Task, error) {
+// List returns the tasks of a status (StatusOpen when empty) the filter
+// admits, in the order of the file.
+func (s *Store) List(status string, within ports.ProjectFilter) ([]Task, error) {
 	if status == "" {
 		status = StatusOpen
 	}
@@ -120,7 +126,7 @@ func (s *Store) List(status string) ([]Task, error) {
 	}
 	out := []Task{}
 	for _, t := range doc.tasks() {
-		if status == StatusAll || t.Done == (status == StatusDone) {
+		if within.Admits(t.Project) && (status == StatusAll || t.Done == (status == StatusDone)) {
 			out = append(out, t)
 		}
 	}
@@ -129,7 +135,7 @@ func (s *Store) List(status string) ([]Task, error) {
 
 // Add adds a task after the last one and returns it with its id.
 func (s *Store) Add(d Draft) (Task, error) {
-	t := Task{Due: d.Due, Priority: d.Priority}
+	t := Task{Due: d.Due, Priority: d.Priority, Project: d.Project}
 	if t.Priority == "" {
 		t.Priority = PriorityNormal
 	}
@@ -146,8 +152,9 @@ func (s *Store) Add(d Draft) (Task, error) {
 	return s.change(func(doc *document) (Task, error) { return doc.add(t), nil })
 }
 
-// Update changes the fields of a task the patch sets.
-func (s *Store) Update(id string, p Patch) (Task, error) {
+// Update changes the fields of a task the patch sets. A task the filter
+// does not admit is unknown.
+func (s *Store) Update(id string, p Patch, within ports.ProjectFilter) (Task, error) {
 	if p.Title == nil && p.Due == nil && p.Priority == nil {
 		return Task{}, fmt.Errorf("give at least one of title, due and priority: %w", command.ErrInvalidArgs)
 	}
@@ -165,7 +172,7 @@ func (s *Store) Update(id string, p Patch) (Task, error) {
 		return Task{}, errBadPriority
 	}
 	return s.change(func(d *document) (Task, error) {
-		t, ok := d.find(id)
+		t, ok := d.find(id, within)
 		if !ok {
 			return Task{}, unknown(id)
 		}
@@ -182,10 +189,11 @@ func (s *Store) Update(id string, p Patch) (Task, error) {
 	})
 }
 
-// SetDone marks a task done, or reopens it.
-func (s *Store) SetDone(id string, done bool) (Task, error) {
+// SetDone marks a task done, or reopens it. A task the filter does not
+// admit is unknown.
+func (s *Store) SetDone(id string, done bool, within ports.ProjectFilter) (Task, error) {
 	return s.change(func(d *document) (Task, error) {
-		t, ok := d.find(id)
+		t, ok := d.find(id, within)
 		if !ok {
 			return Task{}, unknown(id)
 		}
@@ -194,10 +202,24 @@ func (s *Store) SetDone(id string, done bool) (Task, error) {
 	})
 }
 
-// Delete removes a task and returns it as it was.
-func (s *Store) Delete(id string) (Task, error) {
+// SetProject attaches a task to a project, "" for none (ADR 0082): an
+// action of the user only.
+func (s *Store) SetProject(id string, project ports.ProjectID) (Task, error) {
+	return s.change(func(d *document) (Task, error) {
+		t, ok := d.find(id, ports.AnyProject)
+		if !ok {
+			return Task{}, unknown(id)
+		}
+		t.Project = project
+		return *t, nil
+	})
+}
+
+// Delete removes a task and returns it as it was. A task the filter does
+// not admit is unknown.
+func (s *Store) Delete(id string, within ports.ProjectFilter) (Task, error) {
 	return s.change(func(doc *document) (Task, error) {
-		t, ok := doc.find(id)
+		t, ok := doc.find(id, within)
 		if !ok {
 			return Task{}, unknown(id)
 		}

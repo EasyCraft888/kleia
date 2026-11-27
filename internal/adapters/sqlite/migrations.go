@@ -167,4 +167,33 @@ CREATE TABLE projects (
 ALTER TABLE conversation_settings ADD COLUMN project TEXT NOT NULL DEFAULT '';
 CREATE INDEX conversation_settings_project ON conversation_settings (project) WHERE project <> '';
 `},
+	// Version 13 (E30-7): memories attached to a project (ADR 0082).
+	{name: "memory project", sql: `
+-- A memory is attached to a project, '' for none: the same fact may live in
+-- two projects, so the text is unique within a project. The table is
+-- rebuilt with its ids; the full-text index and its triggers with it.
+DROP TRIGGER memories_fts_insert;
+DROP TRIGGER memories_fts_delete;
+DROP TABLE memories_fts;
+CREATE TABLE memories_new (
+	id         INTEGER PRIMARY KEY,
+	text       TEXT    NOT NULL,
+	created_at INTEGER NOT NULL,
+	project    TEXT    NOT NULL DEFAULT '',
+	UNIQUE (project, text)
+);
+INSERT INTO memories_new (id, text, created_at) SELECT id, text, created_at FROM memories;
+DROP TABLE memories;
+ALTER TABLE memories_new RENAME TO memories;
+CREATE VIRTUAL TABLE memories_fts USING fts5(
+	text, content = 'memories', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER memories_fts_insert AFTER INSERT ON memories BEGIN
+	INSERT INTO memories_fts (rowid, text) VALUES (new.id, new.text);
+END;
+CREATE TRIGGER memories_fts_delete AFTER DELETE ON memories BEGIN
+	INSERT INTO memories_fts (memories_fts, rowid, text) VALUES ('delete', old.id, old.text);
+END;
+INSERT INTO memories_fts (memories_fts) VALUES ('rebuild');
+`},
 }

@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // Priorities.
@@ -24,6 +26,10 @@ type Task struct {
 	Done     bool   `json:"done"`
 	Due      string `json:"due,omitempty"` // YYYY-MM-DD
 	Priority string `json:"priority"`      // low, normal or high
+	// Project is the task's project, "" for none (ADR 0082): shown by the
+	// tasks view only, the tools leave it out (the model never sees a
+	// project).
+	Project ports.ProjectID `json:"project,omitempty"`
 }
 
 // ListResult is the structured result of tasks.list (Output.Data).
@@ -51,9 +57,10 @@ type document struct {
 
 // The file format, one task per line:
 //
-//   - [ ] Call the notary <!-- id=t7 due=2026-11-30 priority=high -->
+//   - [ ] Call the notary <!-- id=t7 due=2026-11-30 priority=high project=4f… -->
 //
-// [x] marks a done task; due is omitted when absent, priority when normal.
+// [x] marks a done task; due is omitted when absent, priority when normal,
+// project when the task is attached to none.
 const (
 	openBox      = "- [ ] "
 	doneBox      = "- [x] "
@@ -147,6 +154,8 @@ func (t *Task) apply(pairs []string) []string {
 			t.Due = v
 		case k == "priority" && validPriority(v):
 			t.Priority = v
+		case k == "project" && v != "":
+			t.Project = ports.ProjectID(v)
 		default:
 			extra = append(extra, p)
 		}
@@ -190,6 +199,9 @@ func renderTask(t Task, extra []string) string {
 	if t.Priority != PriorityNormal {
 		pairs = append(pairs, "priority="+t.Priority)
 	}
+	if t.Project != "" {
+		pairs = append(pairs, "project="+string(t.Project))
+	}
 	pairs = append(pairs, extra...)
 	return box + t.Title + " " + commentOpen + " " + strings.Join(pairs, " ") + " " + commentClose
 }
@@ -205,11 +217,11 @@ func (d *document) tasks() []Task {
 	return out
 }
 
-// find returns the task of an id.
-func (d *document) find(id string) (*Task, bool) {
+// find returns the task of an id, if the filter admits it.
+func (d *document) find(id string, within ports.ProjectFilter) (*Task, bool) {
 	for _, l := range d.lines {
 		if l.task != nil && l.task.ID == id {
-			return l.task, true
+			return l.task, within.Admits(l.task.Project)
 		}
 	}
 	return nil, false

@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/domain/project"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // List filters.
@@ -97,11 +99,15 @@ func (a *Add) Run(ctx context.Context, args json.RawMessage) (command.Output, er
 	if err := decode(ctx, AddName, args, &in); err != nil {
 		return command.Output{}, err
 	}
-	t, err := a.store.Add(Draft(in))
+	within, err := a.store.within(ctx, AddName)
+	if err != nil {
+		return command.Output{}, err
+	}
+	t, err := a.store.Add(Draft{Title: in.Title, Due: in.Due, Priority: in.Priority, Project: project.Of(within)})
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", AddName, err)
 	}
-	return output(t, "Added "+describe(t)+".")
+	return output(hidden(t), "Added "+describe(t)+".")
 }
 
 // List is the tasks.list tool.
@@ -127,13 +133,18 @@ func (l *List) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	if in.Status == "" {
 		in.Status = StatusOpen
 	}
-	tasks, err := l.store.List(in.Status)
+	within, err := l.store.within(ctx, ListName)
+	if err != nil {
+		return command.Output{}, err
+	}
+	tasks, err := l.store.List(in.Status, within)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", ListName, err)
 	}
 	lines := make([]string, 0, len(tasks))
-	for _, t := range tasks {
+	for i, t := range tasks {
 		lines = append(lines, describe(t))
+		tasks[i] = hidden(t)
 	}
 	text := strings.Join(lines, "\n")
 	if len(lines) == 0 {
@@ -168,11 +179,15 @@ func (u *Update) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if err := decode(ctx, UpdateName, args, &in); err != nil {
 		return command.Output{}, err
 	}
-	t, err := u.store.Update(in.ID, Patch{Title: in.Title, Due: in.Due, Priority: in.Priority})
+	within, err := u.store.within(ctx, UpdateName)
+	if err != nil {
+		return command.Output{}, err
+	}
+	t, err := u.store.Update(in.ID, Patch{Title: in.Title, Due: in.Due, Priority: in.Priority}, within)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", UpdateName, err)
 	}
-	return output(t, "Updated "+describe(t)+".")
+	return output(hidden(t), "Updated "+describe(t)+".")
 }
 
 // Complete is the tasks.complete tool.
@@ -195,7 +210,11 @@ func (c *Complete) Run(ctx context.Context, args json.RawMessage) (command.Outpu
 	if err := decode(ctx, CompleteName, args, &in); err != nil {
 		return command.Output{}, err
 	}
-	t, err := c.store.SetDone(in.ID, in.Done)
+	within, err := c.store.within(ctx, CompleteName)
+	if err != nil {
+		return command.Output{}, err
+	}
+	t, err := c.store.SetDone(in.ID, in.Done, within)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", CompleteName, err)
 	}
@@ -203,7 +222,7 @@ func (c *Complete) Run(ctx context.Context, args json.RawMessage) (command.Outpu
 	if !t.Done {
 		verb = "Reopened "
 	}
-	return output(t, verb+describe(t)+".")
+	return output(hidden(t), verb+describe(t)+".")
 }
 
 // Delete is the tasks.delete tool.
@@ -225,11 +244,31 @@ func (d *Delete) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if err := decode(ctx, DeleteName, args, &in); err != nil {
 		return command.Output{}, err
 	}
-	t, err := d.store.Delete(in.ID)
+	within, err := d.store.within(ctx, DeleteName)
+	if err != nil {
+		return command.Output{}, err
+	}
+	t, err := d.store.Delete(in.ID, within)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", DeleteName, err)
 	}
 	return output(DeleteResult{ID: t.ID}, "Deleted "+t.ID+": "+t.Title+".")
+}
+
+// within is the filter of the tasks a call sees (ADR 0082).
+func (s *Store) within(ctx context.Context, name string) (ports.ProjectFilter, error) {
+	f, err := project.Items(ctx, s.projects)
+	if err != nil {
+		return f, fmt.Errorf("%s: %w", name, err)
+	}
+	return f, nil
+}
+
+// hidden is a task as a tool returns it: without its project, which the
+// model never sees (ADR 0082).
+func hidden(t Task) Task {
+	t.Project = ""
+	return t
 }
 
 // decode reads the arguments of a call.
