@@ -78,6 +78,8 @@
       "invalid": "The settings are invalid and were not saved.",
       "unsupported_language": "The language “{{language}}” is not available.",
       "invalid_pattern": "The pattern “{{pattern}}” is invalid.",
+      "invalid_grant": "The constraints of the dedicated permission of “{{tool}}” are invalid, or it is given twice.",
+      "change_pending": "A change of the configuration file made outside Kleia waits for your approval: approve or reject it first.",
       "invalid_constraint": "The constraints of the rule “{{pattern}}” are invalid.",
       "invalid_constraint§folders": "The rule “{{pattern}}” has an invalid folder: give absolute folders (or ~/…).",
       "invalid_constraint§accounts": "The rule “{{pattern}}” has an invalid account: give account ids.",
@@ -655,11 +657,6 @@
     "onceUnavailable": "Unavailable: this conversation forbids the tool, only a rule of the conversation can allow it",
     "conversationAboveCeiling": "Unavailable: your own rules are stricter for this tool, and a conversation can never go further than them. Grant it once, or change your rules in Settings.",
     "conversationUnavailable": "Unavailable for this request",
-    "taintedSession": {
-      "warning": "This conversation contains external content that may try to steer the assistant. Approving for the session lets this tool run again without asking until the end of the session.",
-      "confirm": "Click again to confirm: this tool will run without asking for the rest of this tainted session.",
-      "approve": "Approve for this session anyway"
-    },
     "note": "Note for the model if you refuse (optional)",
     "shortcuts": "⌘↵ approve · Esc refuse",
     "refuse": "Refuse",
@@ -722,6 +719,16 @@
       },
       "reason": "The assistant’s words, not Kleia’s",
       "grant": "Grant"
+    },
+    "contaminated": {
+      "once": "Yes, this time",
+      "always": "Yes, always, even in contaminated conversations",
+      "where": "Where to save it",
+      "conversation": "This conversation",
+      "defaults": "My defaults (every conversation)",
+      "warning": "This conversation contains external content that may try to steer the assistant. Read the action before approving it.",
+      "alwaysWarning": "This conversation contains external content that may try to steer the assistant. “Yes, always” lets this tool run without asking from now on, even in contaminated conversations. You can revoke it in Settings › Permissions or in the conversation panel.",
+      "outsideOnce": "Only “Yes, this time”: this action is outside the folders, accounts or recipients your permissions set for this tool, and “always” would widen them."
     }
   },
   "notifications": {
@@ -849,7 +856,8 @@
         "files_all": "Work with your files",
         "all": "Anything else"
       },
-      "conversationsNotice": "Loosening a rule applies to new conversations only, and to a conversation you reset to your defaults. Tightening a rule applies at once, in every conversation."
+      "conversationsNotice": "Loosening a rule applies to new conversations only, and to a conversation you reset to your defaults. Tightening a rule applies at once, in every conversation; a tool trusted even when contaminated (below) keeps running without asking unless you forbid it or revoke it.",
+      "contaminatedGrants": "These tools run without asking in every conversation, even one that contains external content. Dialogs add one when you answer “Yes, always, even in contaminated conversations” for your defaults. A forbidden tool stays forbidden, and a tool that asks every time keeps asking."
     },
     "folders": {
       "description": "The files module only works inside these folders. Kleia's own folders are always protected.",
@@ -1357,8 +1365,8 @@
       "patternPlaceholder": "notion.*",
       "addException": "Add",
       "removeException": "Remove {{pattern}}",
-      "sessionApproval": "Approve for the session in a tainted conversation",
-      "sessionApprovalHint": "Offers “For this session” in a tainted conversation, behind a warning and a second click. The approvals given before the taint are revoked. Off: every action asks each time."
+      "sessionApproval": "Offer “Yes, always” in a tainted conversation",
+      "sessionApprovalHint": "Offers “Yes, always, even in contaminated conversations” in a tainted conversation’s dialogs. Off: every action asks each time; the tools you trust in Settings › Permissions still run without asking."
     },
     "incognito": {
       "note": "A change applies the next time incognito is turned on.",
@@ -1886,7 +1894,8 @@
       "levelOf": "Level of {{tool}}",
       "differs": "Your default: {{level}}",
       "reset": "Reset to my defaults",
-      "noTools": "No tool is registered."
+      "noTools": "No tool is registered.",
+      "contaminatedGrants": "These tools run without asking in this conversation, even once it contains external content. They come on top of those of Settings › Permissions."
     },
     "settings": {
       "model": "Model",
@@ -1932,5 +1941,13 @@
     "toggle": "{{label}} of {{pattern}}",
     "editor": "Edit the constraints of {{pattern}}",
     "partial": "Some tools of this rule cannot be bounded by every kind below: what they touch stays unbounded."
+  },
+  "contaminatedGrants": {
+    "title": "Even when contaminated",
+    "none": "No tool runs without asking in contaminated conversations.",
+    "bounds": "Only within: {{bounds}}",
+    "revoke": "Revoke {{tool}}",
+    "pick": "Choose a tool",
+    "add": "Add"
   }
 }

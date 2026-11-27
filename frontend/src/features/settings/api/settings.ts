@@ -9,6 +9,7 @@ import type {
   BudgetView,
   ConnectView,
   ContaminationView,
+  GrantView,
   IdentityView,
   IncognitoView,
   ModuleView,
@@ -32,6 +33,7 @@ export type {
   BudgetView,
   ConnectView,
   ContaminationView,
+  GrantView,
   IdentityView,
   IncognitoView,
   ModelEntry,
@@ -64,6 +66,8 @@ export async function providerModels(id: string): Promise<string[]> {
 
 export const saveSettings = {
   permissions: (rules: PermissionView[]) => SettingsService.SavePermissions(rules),
+  /** The dedicated permissions of contaminated conversations (ADR 0079). */
+  contaminatedGrants: (grants: GrantView[]) => SettingsService.SaveContaminatedGrants(grants),
   folders: (folders: string[]) => SettingsService.SaveFolders(folders),
   notifications: (n: NotificationsView) => SettingsService.SaveNotifications(n),
   /** The summary of the commands to confirm (ADR 0070). */

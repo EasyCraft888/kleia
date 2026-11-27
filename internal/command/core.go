@@ -36,21 +36,26 @@ type Deps struct {
 	// conversation from a permissions.request (ADR 0079). Nil: only "once"
 	// is offered.
 	Grants ports.PermissionGrants
+	// IsIncognito, optional, tells an incognito conversation: it is never
+	// offered to save a grant to the user's defaults, its grants staying in
+	// its memory store (ADR 0036, ADR 0079). Nil: none is.
+	IsIncognito func(ports.ConversationID) bool
 }
 
 // Core builds the Commands and carries their shared state: the current policy
 // and the "for this session" approvals. It is the only constructor of
 // Command.
 type Core struct {
-	policy    atomic.Pointer[policy.Policy]
-	approver  ports.Approver
-	journal   ports.Journal
-	timeout   time.Duration
-	debug     bool
-	incognito ports.Incognito
-	perms     ports.ConversationPermissions
-	saved     ports.PermissionGrants
-	grants    grants
+	policy        atomic.Pointer[policy.Policy]
+	approver      ports.Approver
+	journal       ports.Journal
+	timeout       time.Duration
+	debug         bool
+	incognito     ports.Incognito
+	perms         ports.ConversationPermissions
+	saved         ports.PermissionGrants
+	incognitoConv func(ports.ConversationID) bool
+	grants        grants
 }
 
 // NewCore creates the core.
@@ -58,7 +63,7 @@ func NewCore(d Deps) (*Core, error) {
 	if d.Approver == nil || d.Journal == nil {
 		return nil, errors.New("command: Approver and Journal are required")
 	}
-	c := &Core{approver: d.Approver, journal: d.Journal, timeout: d.Timeout, debug: d.Debug, incognito: d.Incognito, perms: d.Permissions, saved: d.Grants}
+	c := &Core{approver: d.Approver, journal: d.Journal, timeout: d.Timeout, debug: d.Debug, incognito: d.Incognito, perms: d.Permissions, saved: d.Grants, incognitoConv: d.IsIncognito}
 	if c.timeout <= 0 {
 		c.timeout = DefaultTimeout
 	}
@@ -67,10 +72,13 @@ func NewCore(d Deps) (*Core, error) {
 }
 
 // SetPolicy replaces the policy, after the user changed the settings. The
-// "for this session" approvals are forgotten.
+// "for this session" approvals are forgotten when the levels or the
+// contamination settings changed; a change of the dedicated grants alone
+// (one saved from a dialog, ADR 0079) keeps them.
 func (c *Core) SetPolicy(p *policy.Policy) {
-	c.policy.Store(p)
-	c.grants.reset()
+	if old := c.policy.Swap(p); !old.SameRules(p) {
+		c.grants.reset()
+	}
 }
 
 // Policy returns the current policy: the user's rules, the ceiling of
@@ -118,6 +126,26 @@ func (c *Core) policyFor(ctx context.Context, conv ports.ConversationID) (*polic
 		return nil, fmt.Errorf("command: %w", err)
 	}
 	return p, nil
+}
+
+// defaultsOffered reports whether a grant of conv may be saved to the
+// user's defaults: a grant store, and a conversation that is not incognito.
+func (c *Core) defaultsOffered(conv ports.ConversationID) bool {
+	return c.saved != nil && (c.incognitoConv == nil || !c.incognitoConv(conv))
+}
+
+// dedicated tells where a dedicated grant covers a call of tool to targets
+// in the conversation, under its policy p (ADR 0079). The conversation's grants
+// unreadable, only the user's defaults count: the call asks rather than
+// guess.
+func (c *Core) dedicated(ctx context.Context, conv ports.ConversationID, tool string, targets *ports.Targets, p *policy.Policy) (ports.Scope, bool) {
+	var own []ports.Grant
+	if conv != "" && c.perms != nil {
+		if g, err := c.perms.ContaminatedGrants(ctx, conv); err == nil {
+			own = g
+		}
+	}
+	return p.Dedicated(tool, targets, own)
 }
 
 // Wrap checks a handler's declaration and wraps it in a Command. The

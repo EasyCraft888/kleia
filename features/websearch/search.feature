@@ -35,7 +35,7 @@ Feature: Web search module
     When the user asks Kleia "Compare these two topics"
     Then the conversation is tainted
     And the first search ran without asking the user
-    And the second search asked the user because the conversation is tainted, offering the scopes "once" and "session"
+    And the second search asked the user because the conversation is tainted, offering the scopes "once", "conversation" and "defaults"
     And the provider received exactly 2 requests
 
   Scenario: without an API key the model is told the search is not configured

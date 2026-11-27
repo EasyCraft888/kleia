@@ -62,6 +62,12 @@ your permissions in Settings later:
 The "for this session" approvals of a conversation are forgotten when you
 change its permissions.
 
+Under **Even when contaminated**, the tab lists the tools this conversation
+trusts even once it contains external content (see
+[Validation](validation.md#in-a-conversation-with-external-content)): pick a
+tool and click **Add**, or revoke one with its bin. They come on top of
+those of Settings › Permissions.
+
 ## Settings
 
 - **Model**: the model that answers in this conversation.

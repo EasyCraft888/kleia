@@ -181,6 +181,9 @@ export function SettingsView({
                 throw error
               })
             }}
+            grants={settings.contaminatedGrants ?? []}
+            tools={settings.tools ?? []}
+            onSaveGrants={(grants) => run(() => saveSettings.contaminatedGrants(grants))}
           />
         )
         break

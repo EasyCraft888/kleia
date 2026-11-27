@@ -104,6 +104,13 @@ const (
 	// invalid, for the {kind} (folders, accounts, recipients, outside, level:
 	// constraints on a forbidden rule, empty: no constraint given) (ADR 0079).
 	SettingsInvalidConstraint Code = "settings.invalid_constraint"
+	// SettingsInvalidGrant: the dedicated grant of {tool} is invalid: not an
+	// exact tool name, given twice, or with empty or relative constraints
+	// (ADR 0079).
+	SettingsInvalidGrant Code = "settings.invalid_grant"
+	// SettingsChangePending: a change of the configuration file made outside
+	// Kleia waits for the user's approval; nothing is saved meanwhile.
+	SettingsChangePending Code = "settings.change_pending"
 	// SettingsInvalidBudget: the budget must be a positive amount.
 	SettingsInvalidBudget Code = "settings.invalid_budget"
 	// SettingsInvalidSubAgents: the number of sub-agents at once must be
@@ -629,7 +636,7 @@ func Catalogue() []Code {
 		AgentProfileTooLong, AgentProfileDuplicateName, AgentProfileNotFound,
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
 		CommandInvalidArguments, CommandConversationSettingsUnavailable, CommandGrantUnsaved, SettingsAboveCeiling, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
-		SettingsInvalidPattern, SettingsInvalidConstraint, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
+		SettingsInvalidPattern, SettingsInvalidConstraint, SettingsInvalidGrant, SettingsChangePending, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsProviderUnreachable, SettingsProviderUnauthorized, SettingsProviderKeyMissing, SettingsProviderUnsupported,
 		SettingsConsentRequired,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,

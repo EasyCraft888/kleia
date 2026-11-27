@@ -9,7 +9,9 @@ export type { PendingApproval, PermissionAskEvent }
 
 export interface Answer {
   verdict: 'approved' | 'rejected'
-  scope?: 'once' | 'session' | 'conversation'
+  scope?: 'once' | 'session' | 'conversation' | 'defaults'
+  /** "Yes, always, even in contaminated conversations", saved where scope says (ADR 0079). */
+  evenContaminated?: boolean
   note?: string
   editedArgs?: unknown
 }
@@ -22,6 +24,7 @@ export async function respond(id: string, answer: Answer): Promise<void> {
   await ApprovalService.Respond(id, {
     verdict: answer.verdict,
     scope: answer.scope ?? 'once',
+    evenContaminated: answer.evenContaminated === true,
     note: answer.note ?? '',
     editedArgs: answer.editedArgs,
   })

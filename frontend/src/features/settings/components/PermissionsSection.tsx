@@ -5,8 +5,9 @@ import { ConstraintsEditor, ConstraintsToggle, kindsOf, type Constraints } from 
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table'
+import { ContaminatedGrants } from '@/shared/ui/contaminated-grants'
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
-import type { PermissionView } from '../api/settings'
+import type { GrantView, PermissionView } from '../api/settings'
 import { actionKey, groupOf, GROUPS } from '../model/permissions'
 
 const LEVELS = ['auto', 'confirm', 'forbidden'] as const
@@ -20,11 +21,18 @@ export interface PermissionsSectionProps {
   pickFolder?: () => Promise<string>
   /** Shows a failure outside a save (the folder picker). */
   onError?: (error: unknown) => void
+  /** The dedicated permissions of contaminated conversations (ADR 0079), apart from the rules. */
+  grants?: readonly GrantView[]
+  /** The registered tools a dedicated permission may name. */
+  tools?: readonly string[]
+  onSaveGrants?: (grants: GrantView[]) => Promise<boolean>
 }
 
 const NO_ACCOUNTS: readonly string[] = []
 const NO_PICKER = () => Promise.resolve('')
 const NO_ERROR = () => undefined
+const NO_GRANTS: readonly GrantView[] = []
+const NO_TOOLS: readonly string[] = []
 
 /**
  * Permissions (screen 2b): the only place to change them. A rule whose
@@ -37,6 +45,9 @@ export function PermissionsSection({
   accounts = NO_ACCOUNTS,
   pickFolder = NO_PICKER,
   onError = NO_ERROR,
+  grants = NO_GRANTS,
+  tools = NO_TOOLS,
+  onSaveGrants,
 }: PermissionsSectionProps) {
   const { t, i18n } = useTranslation()
   const [adding, setAdding] = useState(false)
@@ -217,6 +228,14 @@ export function PermissionsSection({
           )
         })}
       </Table>
+      {onSaveGrants !== undefined && (
+        <ContaminatedGrants
+          grants={grants}
+          tools={tools}
+          onChange={onSaveGrants}
+          description={t('settings.permissions.contaminatedGrants')}
+        />
+      )}
     </div>
   )
 }

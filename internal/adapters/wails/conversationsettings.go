@@ -15,8 +15,12 @@ import (
 // ConversationSettingsView is what the user set for one conversation
 // (ADR 0069).
 type ConversationSettingsView struct {
-	Permissions  []PermissionView `json:"permissions"`
-	Instructions string           `json:"instructions"`
+	Permissions []PermissionView `json:"permissions"`
+	// ContaminatedGrants are the tools that run without asking in this
+	// conversation, even once contaminated (ADR 0079), apart from the
+	// rules.
+	ContaminatedGrants []GrantView `json:"contaminatedGrants"`
+	Instructions       string      `json:"instructions"`
 	// Custom: the conversation has settings of its own; false for one
 	// created before E26, which follows the user's current rules (shown in
 	// Permissions).
@@ -44,6 +48,10 @@ type ConversationSettingsDeps struct {
 	Defaults func() []ports.PermissionRule
 	// Forget forgets the session approvals of a conversation.
 	Forget func(ports.ConversationID)
+	// Grantable tells the tools a dedicated grant of contaminated
+	// conversations may name: registered, not once-only, not forbidden by
+	// the user's rules (ADR 0079). Nil: any tool.
+	Grantable func(tool string) bool
 	// Knowledge returns the current search settings: the named scopes a
 	// conversation may choose.
 	Knowledge func() ports.KnowledgeSettings
@@ -78,7 +86,10 @@ func (s *ConversationSettingsService) Get(ctx context.Context, id string) (Conve
 	if err != nil {
 		return ConversationSettingsView{}, fail(err)
 	}
-	v := ConversationSettingsView{Permissions: []PermissionView{}, Instructions: set.Instructions, Custom: found, Scope: set.Scope}
+	v := ConversationSettingsView{
+		Permissions: []PermissionView{}, ContaminatedGrants: grantViews(set.ContaminatedGrants),
+		Instructions: set.Instructions, Custom: found, Scope: set.Scope,
+	}
 	if set.Scope != "" && s.d.Knowledge != nil {
 		_, v.ScopeMissing = scope.ForConversation(s.d.Knowledge(), set.Scope)
 	}
@@ -113,6 +124,26 @@ func (s *ConversationSettingsService) SetPermissions(ctx context.Context, id str
 // approvals are forgotten.
 func (s *ConversationSettingsService) ResetPermissions(ctx context.Context, id string) error {
 	return s.setPermissions(ctx, ports.ConversationID(id), ports.ClonePermissions(s.d.Defaults()))
+}
+
+// SetContaminatedGrants replaces the dedicated grants the conversation
+// holds (ADR 0079): the tools that run without asking in it, even once
+// contaminated. An invalid grant is refused with settings.invalid_grant
+// {tool}. A conversation without settings starts from a copy of the
+// user's rules.
+func (s *ConversationSettingsService) SetContaminatedGrants(ctx context.Context, id string, grants []GrantView) error {
+	out, err := grantsOf(grants)
+	if err != nil {
+		return err
+	}
+	set, _, err := s.d.Store.ConversationSettings(ctx, ports.ConversationID(id))
+	if err != nil {
+		return fail(err)
+	}
+	if err := refuseUngrantable(out, set.ContaminatedGrants, s.d.Grantable); err != nil {
+		return err
+	}
+	return s.update(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings) { set.ContaminatedGrants = out })
 }
 
 // SetInstructions replaces the conversation's own instructions.
@@ -166,6 +197,9 @@ type ConversationToolView struct {
 	// accounts, recipients); none: it takes no constraints. Constraints
 	// and CeilingConstraints hold these kinds only.
 	Kinds []string `json:"kinds,omitempty"`
+	// Grantable: the tool may get a dedicated grant of contaminated
+	// conversations here (ADR 0079): neither once-only nor forbidden.
+	Grantable bool `json:"grantable"`
 }
 
 // Tools lists every registered tool, forbidden ones included, with its
@@ -200,7 +234,8 @@ func (s *ConversationSettingsService) Tools(ctx context.Context, id string) ([]C
 			Tool: l.Tool, Module: module, Level: string(l.Level), DefaultLevel: string(l.Default),
 			Differs: l.Differs(), Allowed: allowed,
 			Constraints: constraintsOf(base, l.Tool, kinds[l.Tool]), CeilingConstraints: constraintsOf(defaults, l.Tool, kinds[l.Tool]),
-			Kinds: kinds[l.Tool],
+			Kinds:     kinds[l.Tool],
+			Grantable: l.Level != ports.LevelForbidden && (s.d.Grantable == nil || s.d.Grantable(l.Tool)),
 		})
 	}
 	return out, nil

@@ -111,6 +111,12 @@ reste interdit, un email à envoyer demande toujours, un par un, et un outil
 qui a déjà le niveau demandé n'a besoin de rien de plus. Vous pouvez
 interdire `permissions.request` lui-même, comme tout outil.
 
+Dans une conversation contenant du contenu externe, la demande propose à la
+place « Oui, cette fois » et « Oui, toujours, même dans les conversations
+contaminées » (voir plus bas) : « toujours » enregistre la règle dans la
+conversation, comme « Pour cette conversation », et fait confiance à l'outil
+même quand la conversation est contaminée.
+
 ## La fenêtre de validation
 
 Quand une action attend votre réponse, une fenêtre s'ouvre par-dessus
@@ -128,12 +134,8 @@ l'application :
   avant d'approuver ;
 - **la portée** : « Une fois », ou « Pour cette session » pour ne plus
   demander cet outil dans cette conversation. Certaines actions (envoyer un
-  email) sont toujours « Une fois ». Dans une conversation contenant du
-  contenu externe, choisir « Pour cette session » affiche un avertissement,
-  et le bouton devient « Approuver quand même pour la session » : un second
-  clic confirme. Quand une conversation reçoit du contenu externe, les
-  accords « Pour cette session » donnés avant sont annulés. Pour n'y garder
-  que « Une fois », voir [Contenu externe](external-content.md#choisir-ce-qui-compte-comme-contenu-externe).
+  email) sont toujours « Une fois ». Une conversation contenant du contenu
+  externe a ses propres choix : voir plus bas.
 
 Cliquez sur le bouton d'action précis (par exemple « Approuver et envoyer ») ou
 appuyez sur ⌘↵ pour approuver. « Refuser », la croix ou Échap refusent ; la
@@ -141,6 +143,55 @@ note facultative explique la raison au modèle. Si plusieurs actions attendent,
 la fenêtre les présente l'une après l'autre (« 1 sur 2 en attente »). Tant que
 vous ne répondez pas, rien ne s'exécute ; si vous arrêtez l'assistante,
 l'action est refusée.
+
+### Dans une conversation avec du contenu externe
+
+Quand la conversation contient du contenu externe, chaque fenêtre (une action
+à approuver, ou une permission que l'assistant demande) affiche un
+avertissement et propose exactement :
+
+- **Oui, cette fois** : cette action seulement ;
+- **Oui, toujours, même dans les conversations contaminées** : l'outil
+  s'exécute alors sans demander, même dans une conversation contenant du
+  contenu externe. La fenêtre demande où l'enregistrer : **Cette
+  conversation**, ou **Mes réglages par défaut (toutes les conversations)** ;
+- **Refuser**.
+
+Cette permission dédiée est à part de vos niveaux : dire « Pour cette
+session », ou régler un outil sur « Automatique », dans une conversation sans
+contenu externe ne couvre jamais une conversation qui en contient. Dès
+qu'une conversation reçoit du contenu externe, les accords « Pour cette
+session » donnés avant ne valent plus, une action réglée sur « Automatique »
+qui modifie quelque chose demande, et une règle accordée à l'assistant avec
+`permissions.request` aussi.
+
+Une permission dédiée répond ensuite aux actions qui vous seraient
+demandées, dans les conversations avec ou sans contenu externe :
+
+- celle enregistrée dans vos réglages par défaut couvre toutes les
+  conversations, sauf une dont les permissions ont rendu cet outil plus
+  strict que les vôtres : sa restriction l'emporte. Celle enregistrée dans
+  une conversation couvre cette conversation ;
+- seul « Interdit » l'emporte : régler l'outil sur « À confirmer » laisse la
+  permission dédiée en place ; révoquez-la dans les listes ci-dessous. Un
+  outil qui demande à chaque fois (envoyer un email) continue de demander :
+  sa fenêtre ne propose que « Oui, cette fois » ;
+- une permission limitée à des dossiers, des comptes ou des destinataires ne
+  couvre que les actions qui y restent. « Toujours » garde les limites des
+  règles qui fixent le niveau de l'outil ; pour une action hors de ces
+  limites, la fenêtre ne propose que « Oui, cette fois » ;
+- une permission demandée à « Demander avant chaque appel » garde ses choix
+  habituels (« Une fois », « Pour cette conversation ») : elle ne devient
+  jamais « toujours » ;
+- une conversation incognito ne propose jamais « Mes réglages par défaut » :
+  ses permissions restent dans sa mémoire.
+
+Vous les voyez, les ajoutez et les révoquez dans **Réglages › Permissions**
+et dans l'onglet **Permissions** de la conversation, sous **Même
+contaminée** (voir [Réglages de la conversation](conversation.md#permissions)).
+Pour ne jamais proposer « Oui, toujours » dans ces fenêtres, voir
+[Contenu externe](external-content.md#choisir-ce-qui-compte-comme-contenu-externe) :
+les permissions dédiées que vous avez réglées s'appliquent toujours.
 
 ### Le résumé d'un script
 

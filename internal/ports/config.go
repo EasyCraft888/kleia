@@ -28,9 +28,13 @@ type Settings struct {
 	// trusts for every plugin. Comparison is by decoded key bytes (ADR 0035).
 	TrustedPluginKeys []string
 	Permissions       []PermissionRule
-	AllowedFolders    []string
-	Notifications     NotificationSettings
-	Budget            *BudgetConfig
+	// ContaminatedGrants are the tools the user trusts even in a
+	// contaminated conversation (ADR 0079): a call of one that resolves to
+	// confirm runs without asking, in every conversation.
+	ContaminatedGrants []Grant
+	AllowedFolders     []string
+	Notifications      NotificationSettings
+	Budget             *BudgetConfig
 	// Pricing is the model price grid, editable by
 	// the user: prices change.
 	Pricing []PriceRule
@@ -118,6 +122,7 @@ func (s Settings) Clone() Settings {
 	if len(s.Permissions) > 0 {
 		out.Permissions = ClonePermissions(s.Permissions)
 	}
+	out.ContaminatedGrants = CloneGrants(s.ContaminatedGrants)
 	out.AllowedFolders = append([]string(nil), s.AllowedFolders...)
 	out.Notifications.Sources = make(map[string]bool, len(s.Notifications.Sources))
 	for k, v := range s.Notifications.Sources {
@@ -254,6 +259,30 @@ func ClonePermissions(rules []PermissionRule) []PermissionRule {
 	for i, r := range rules {
 		r.Constraints = r.Constraints.Clone()
 		out[i] = r
+	}
+	return out
+}
+
+// Grant is the dedicated permission of a tool in contaminated
+// conversations (ADR 0079): not a rule, it skips the question of a call
+// that resolves to confirm. It never applies to a forbidden tool nor to a
+// once-only one.
+type Grant struct {
+	// Tool is an exact tool name, never a pattern.
+	Tool string
+	// Constraints bound the calls it covers; nil: every call of the tool.
+	Constraints *Constraints
+}
+
+// CloneGrants returns a copy of grants that shares nothing with them.
+func CloneGrants(grants []Grant) []Grant {
+	if grants == nil {
+		return nil
+	}
+	out := make([]Grant, len(grants))
+	for i, g := range grants {
+		g.Constraints = g.Constraints.Clone()
+		out[i] = g
 	}
 	return out
 }

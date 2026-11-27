@@ -138,3 +138,31 @@ func TestConversationScopeOnlyWhenOffered(t *testing.T) {
 		t.Errorf("scope %s when only once is offered", d.Scope)
 	}
 }
+
+// In a contaminated conversation, "yes, always, even in contaminated
+// conversations" reaches the core with where to save it (ADR 0079); a
+// clean conversation never sends it.
+func TestEvenContaminatedOnlyInAContaminatedConversation(t *testing.T) {
+	s := wails.NewApprovalService(nil)
+	ask := func(id string, contaminated bool) <-chan ports.Decision {
+		got := make(chan ports.Decision, 1)
+		go func() {
+			d, _ := s.Approve(context.Background(), ports.ApprovalRequest{ID: ports.ApprovalID(id), Contaminated: contaminated,
+				Scopes: []ports.Scope{ports.ScopeOnce, ports.ScopeConversation, ports.ScopeDefaults}})
+			got <- d
+		}()
+		return got
+	}
+	tainted := ask("a", true)
+	waitPending(t, s, 1)
+	_ = s.Respond("a", wails.ApprovalResponse{Verdict: "approved", Scope: "defaults", EvenContaminated: true})
+	if d := <-tainted; d.Scope != ports.ScopeDefaults || !d.EvenContaminated {
+		t.Errorf("%+v", d)
+	}
+	clean := ask("b", false)
+	waitPending(t, s, 1)
+	_ = s.Respond("b", wails.ApprovalResponse{Verdict: "approved", Scope: "conversation", EvenContaminated: true})
+	if d := <-clean; d.EvenContaminated {
+		t.Errorf("%+v in a clean conversation", d)
+	}
+}

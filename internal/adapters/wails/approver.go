@@ -16,8 +16,11 @@ import (
 type ApprovalResponse struct {
 	// Verdict: approved or rejected.
 	Verdict string `json:"verdict"`
-	// Scope: once, session or conversation (only when offered).
+	// Scope: once, session, conversation or defaults (only when offered).
 	Scope string `json:"scope,omitempty"`
+	// EvenContaminated: "yes, always, even in contaminated conversations"
+	// (ADR 0079), saved where Scope says: conversation or defaults.
+	EvenContaminated bool `json:"evenContaminated,omitempty"`
 	// Note is sent to the model when the action is refused.
 	Note string `json:"note,omitempty"`
 	// EditedArgs replaces the arguments (dedicated view, generated form);
@@ -105,6 +108,7 @@ func (s *ApprovalService) Respond(id string, r ApprovalResponse) error {
 		d = ports.Decision{Verdict: ports.VerdictApproved, EditedArgs: r.EditedArgs, Scope: ports.ScopeOnce}
 		if s := ports.Scope(r.Scope); s != "" && offers(p.req.Scopes, s) {
 			d.Scope = s
+			d.EvenContaminated = r.EvenContaminated && p.req.Contaminated && s != ports.ScopeOnce
 		}
 	}
 	p.answer <- d

@@ -62,8 +62,9 @@ func TestConversationSettingsGet(t *testing.T) {
 	f := newConvSettingsFixture(t)
 	v, err := f.svc.Get(context.Background(), "c1")
 	want := wails.ConversationSettingsView{
-		Permissions:  []wails.PermissionView{{Pattern: "notes.*", Level: "auto"}, {Pattern: "email.send", Level: "forbidden"}},
-		Instructions: "terse", Custom: true,
+		Permissions:        []wails.PermissionView{{Pattern: "notes.*", Level: "auto"}, {Pattern: "email.send", Level: "forbidden"}},
+		ContaminatedGrants: []wails.GrantView{},
+		Instructions:       "terse", Custom: true,
 	}
 	if err != nil || !reflect.DeepEqual(v, want) {
 		t.Fatalf("got %+v, %v", v, err)
@@ -215,7 +216,7 @@ func TestConversationSettingsTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []wails.ConversationToolView{
-		{Tool: "core.ask_user", Module: "core", Level: "auto", DefaultLevel: "auto", Allowed: []string{"auto", "confirm", "forbidden"}},
+		{Tool: "core.ask_user", Module: "core", Level: "auto", DefaultLevel: "auto", Allowed: []string{"auto", "confirm", "forbidden"}, Grantable: true},
 		{Tool: "email.send", Module: "email", Level: "forbidden", DefaultLevel: "forbidden", Allowed: []string{"forbidden"}},
 		{Tool: "notes.read", Module: "notes", Level: "forbidden", DefaultLevel: "auto", Differs: true, Allowed: []string{"auto", "confirm", "forbidden"}},
 	}
@@ -558,5 +559,41 @@ func TestConversationSettingsConstraintsOfTheToolsKinds(t *testing.T) {
 	// A pattern matching no registered tool is not checked.
 	if err := f.svc.SetPermissions(ctx, "c1", []wails.PermissionView{{Pattern: "email.*", Level: "confirm", Constraints: &wails.ConstraintsView{Accounts: []string{"work"}}}}); err != nil {
 		t.Fatalf("unmatched: %v", err)
+	}
+}
+
+// The dedicated grants of contaminated conversations are set apart from
+// the rules (ADR 0079), checked, and keep the rest of the settings.
+func TestConversationSettingsContaminatedGrants(t *testing.T) {
+	f := newConvSettingsFixture(t)
+	ctx := context.Background()
+	if err := f.svc.SetContaminatedGrants(ctx, "c1", []wails.GrantView{{Tool: " email.send "}, {Tool: "files.write", Folders: []string{"/home/me"}}}); err != nil {
+		t.Fatal(err)
+	}
+	v, err := f.svc.Get(ctx, "c1")
+	if err != nil || len(v.ContaminatedGrants) != 2 || v.ContaminatedGrants[0].Tool != "email.send" ||
+		v.ContaminatedGrants[1].Folders[0] != "/home/me" || v.Instructions != "terse" || len(v.Permissions) != 2 {
+		t.Fatalf("%+v, %v", v, err)
+	}
+	err = f.svc.SetContaminatedGrants(ctx, "c1", []wails.GrantView{{Tool: "files.*"}})
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsInvalidGrant {
+		t.Fatalf("a pattern: %v", err)
+	}
+}
+
+// The panel offers a dedicated grant for the grantable tools only, and its
+// save refuses another (ADR 0079).
+func TestConversationGrantsOnlyForGrantableTools(t *testing.T) {
+	f := newConvSettingsFixture(t)
+	svc := wails.NewConversationSettingsService(wails.ConversationSettingsDeps{
+		Store: f.store, Grantable: func(tool string) bool { return tool != "notes.create" },
+		Ceiling: func() *policy.Policy { return nil }, Tools: func() []string { return []string{"notes.create"} },
+	})
+	if tools, err := svc.Tools(context.Background(), "c1"); err != nil || len(tools) != 1 || tools[0].Grantable {
+		t.Fatalf("%+v %v", tools, err)
+	}
+	err := svc.SetContaminatedGrants(context.Background(), "c1", []wails.GrantView{{Tool: "notes.create"}})
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsInvalidGrant {
+		t.Fatalf("%v", err)
 	}
 }

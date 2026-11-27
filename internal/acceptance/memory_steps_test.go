@@ -277,13 +277,13 @@ func initMemory(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	step(sc, `^saving the memory asked the user because the conversation is tainted, offering the scopes "([^"]+)" and "([^"]+)"$`,
-		func(a, b string) error {
+	step(sc, `^saving the memory asked the user because the conversation is tainted, offering the scopes ((?:"[^"]+"(?:, | and )?)+)$`,
+		func(list string) error {
 			req, err := mem.onlyApproval()
 			if err != nil {
 				return err
 			}
-			want := []ports.Scope{ports.Scope(a), ports.Scope(b)}
+			want := asScopes(quotedWords(list))
 			if req.Tool != memorySaveTool || req.Reason != ports.ReasonContaminated || !req.Contaminated ||
 				!slices.Equal(req.Scopes, want) {
 				return fmt.Errorf("confirmation for %s, reason %q, scopes %q; want %s, tainted conversation, %q",
@@ -353,6 +353,7 @@ func memWorld(ctx context.Context, now time.Time) (*memoryWorld, error) {
 	core, err := command.NewCore(command.Deps{
 		Policy: rules, Approver: w.approver,
 		Journal: &commandtest.Journal{Log: &commandtest.Log{}}, Timeout: agentToolTimeout,
+		Grants: &commandtest.Grants{Perms: &commandtest.Permissions{}},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("core: %w", err)

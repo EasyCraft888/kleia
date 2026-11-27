@@ -4,14 +4,18 @@ import { useTranslation } from '@/shared/i18n'
 import { ConstraintsEditor, ConstraintsToggle, kindsOf, type Constraints } from '@/shared/permissions'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
+import { ContaminatedGrants } from '@/shared/ui/contaminated-grants'
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
 import {
+  conversationSettings,
   conversationTools,
   emailAccounts,
   pickFolder,
   resetPermissions,
+  setContaminatedGrants,
   setToolConstraints,
   setToolLevel,
+  type GrantView,
 } from '../api/conversationPanel'
 import { actionKey, byModule } from '../model/permissions'
 import { useLoaded } from '../model/useLoaded'
@@ -53,6 +57,9 @@ export function PermissionsTab({ conversationId }: { conversationId: string }) {
       active = false
     }
   }, [])
+  // The dedicated "even when contaminated" permissions, apart (ADR 0079).
+  const loadSettings = useCallback(() => conversationSettings(conversationId), [conversationId])
+  const settings = useLoaded(loadSettings)
   if (data === undefined) {
     return error === undefined ? (
       <p className="text-muted-foreground">{t('conversationPanel.loading')}</p>
@@ -90,6 +97,10 @@ export function PermissionsTab({ conversationId }: { conversationId: string }) {
   const reset = () => {
     resetPermissions(conversationId).then(reload).catch(setError)
   }
+  const saveGrants = (grants: GrantView[]) =>
+    setContaminatedGrants(conversationId, grants)
+      .then(settings.reload)
+      .catch(setError)
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-start gap-2">
@@ -169,6 +180,14 @@ export function PermissionsTab({ conversationId }: { conversationId: string }) {
           </ul>
         </section>
       ))}
+      {settings.data !== undefined && (
+        <ContaminatedGrants
+          grants={settings.data.contaminatedGrants ?? []}
+          tools={data.filter((tool) => tool.grantable).map((tool) => tool.tool)}
+          onChange={saveGrants}
+          description={t('conversationPanel.permissions.contaminatedGrants')}
+        />
+      )}
     </div>
   )
 }

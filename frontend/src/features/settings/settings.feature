@@ -36,7 +36,7 @@ Feature: Settings
   @E26-4
   Scenario: the permissions say how a change reaches the open conversations
     When I open the section "Permissions"
-    Then the notice "Loosening a rule applies to new conversations only, and to a conversation you reset to your defaults. Tightening a rule applies at once, in every conversation." is shown
+    Then the notice "Loosening a rule applies to new conversations only, and to a conversation you reset to your defaults. Tightening a rule applies at once, in every conversation; a tool trusted even when contaminated (below) keeps running without asking unless you forbid it or revoke it." is shown
 
   Scenario: allow a folder
     When I open the section "Allowed folders"

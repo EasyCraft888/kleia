@@ -8,6 +8,7 @@ const tool = (name: string, module: string) => ({
   defaultLevel: 'confirm',
   differs: false,
   allowed: ['confirm', 'forbidden'],
+  grantable: true,
 })
 
 describe('tools by module', () => {

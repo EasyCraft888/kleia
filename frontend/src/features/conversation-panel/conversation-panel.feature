@@ -79,6 +79,23 @@ Feature: Conversation panel
     And I set "files.delete" to "Forbidden"
     Then the error "The rule “files.delete” would make “files.delete” looser than your permissions: a conversation can only restrict them." is shown
 
+  @E27-5
+  Scenario: the dedicated "even when contaminated" permissions are listed apart, added and revoked
+    Given the tools of the conversation
+      | tool         | level     | default   | allowed                | once-only |
+      | email.send   | forbidden | forbidden | forbidden              | no        |
+      | files.write  | auto      | auto      | auto,confirm,forbidden | no        |
+      | mail.send    | confirm   | confirm   | confirm,forbidden      | yes       |
+      | notes.create | confirm   | confirm   | confirm,forbidden      | no        |
+    And the conversation trusts "notes.create" even when contaminated
+    When I open the conversation panel on the tab "Permissions"
+    Then the section "Even when contaminated" lists "notes.create"
+    And the tools offered for a dedicated permission are "files.write"
+    When I pick "files.write" and click "Add"
+    Then the dedicated permissions of "c1" are saved as "notes.create, files.write"
+    When I click "Revoke notes.create"
+    Then only "files.write" is left in the dedicated permissions of "c1"
+
   Scenario: the instructions of the conversation are saved
     Given the instructions of the conversation are "Be brief."
     When I open the conversation panel on the tab "Settings"

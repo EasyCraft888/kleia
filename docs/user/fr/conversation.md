@@ -67,6 +67,12 @@ changez ensuite vos permissions dans les Réglages :
 Les autorisations « pour cette session » d'une conversation sont oubliées
 quand vous changez ses permissions.
 
+Sous **Même contaminée**, l'onglet liste les outils auxquels cette
+conversation fait confiance même une fois qu'elle contient du contenu externe
+(voir [Validation](validation.md#dans-une-conversation-avec-du-contenu-externe)) : choisissez un outil et
+cliquez sur **Ajouter**, ou révoquez-en un avec sa corbeille. Ils s'ajoutent
+à ceux de Réglages › Permissions.
+
 ## Réglages
 
 - **Modèle** : le modèle qui répond dans cette conversation.

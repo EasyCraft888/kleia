@@ -52,6 +52,8 @@ type settingsWorld struct {
 	*world
 	rules     []ports.PermissionRule // the user's current rules
 	disk, mem *settingsStore
+	// defaults are the grants saved to the user's settings (ADR 0079).
+	defaults []ports.Grant
 }
 
 func newSettingsWorld(t *testing.T) *settingsWorld {
@@ -70,6 +72,10 @@ func newSettingsWorld(t *testing.T) *settingsWorld {
 		// Returns the user's slice itself: History must clone it.
 		Defaults:          func() ports.ConversationSettings { return ports.ConversationSettings{Permissions: w.rules} },
 		PersistedSettings: w.disk, MemorySettings: w.mem,
+		SaveDefaultGrant: func(_ context.Context, g ports.Grant) error {
+			w.defaults = append(w.defaults, g)
+			return nil
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -260,5 +266,63 @@ func TestGrantRulesDoNotLoseEachOther(t *testing.T) {
 	set, _, _ := w.h.Settings().ConversationSettings(ctx, "c")
 	if len(set.Permissions) != 21 {
 		t.Fatalf("%d rules, expected 21", len(set.Permissions))
+	}
+}
+
+// A dedicated grant of contaminated conversations (ADR 0079) is saved in
+// the conversation's settings or handed to the user's defaults.
+func TestGrantContaminatedSavesWhereTheUserChose(t *testing.T) {
+	ctx := context.Background()
+	w := newSettingsWorld(t)
+	_ = w.h.Save(ctx, ports.Conversation{ID: "old"})
+	perms := w.h.Permissions()
+	if g, err := perms.ContaminatedGrants(ctx, "old"); err != nil || g != nil {
+		t.Fatalf("without settings: %+v, %v", g, err)
+	}
+	grants := w.h.Grants()
+	if err := grants.GrantContaminated(ctx, "old", ports.Grant{Tool: "email.send"}, ports.ScopeConversation); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.disk.m["old"]; len(got.ContaminatedGrants) != 1 || len(got.Permissions) != 1 {
+		t.Fatalf("settings = %+v", got)
+	}
+	if g, err := perms.ContaminatedGrants(ctx, "old"); err != nil || len(g) != 1 || g[0].Tool != "email.send" {
+		t.Fatalf("read back: %+v, %v", g, err)
+	}
+	if err := grants.GrantContaminated(ctx, "old", ports.Grant{Tool: "files.write"}, ports.ScopeDefaults); err != nil || len(w.defaults) != 1 {
+		t.Fatalf("defaults: %v %+v", err, w.defaults)
+	}
+	if err := grants.GrantContaminated(ctx, "old", ports.Grant{Tool: "files.write"}, ports.ScopeSession); err == nil {
+		t.Fatal("a session scope saved a grant")
+	}
+}
+
+func TestGrantContaminatedToDefaultsWithoutSaver(t *testing.T) {
+	h, err := history.New(history.Deps{Persisted: newFake(), Memory: newFake(),
+		Mode: incognito.New(func() ports.Settings { return ports.Settings{} })})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Grants().GrantContaminated(context.Background(), "c", ports.Grant{Tool: "a.b"}, ports.ScopeDefaults); err == nil {
+		t.Fatal("saved without a saver")
+	}
+}
+
+// An incognito conversation's grants stay in its memory store: one for the
+// user's defaults is refused (ADR 0036, ADR 0079).
+func TestIncognitoGrantsStayInMemory(t *testing.T) {
+	ctx := context.Background()
+	w := newSettingsWorld(t)
+	_ = w.h.Activate(ctx)
+	secret := w.h.Current()
+	grants := w.h.Grants()
+	if err := grants.GrantContaminated(ctx, secret, ports.Grant{Tool: "files.write"}, ports.ScopeDefaults); err == nil || len(w.defaults) != 0 {
+		t.Fatalf("defaults: %v %+v", err, w.defaults)
+	}
+	if err := grants.GrantContaminated(ctx, secret, ports.Grant{Tool: "files.write"}, ports.ScopeConversation); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := w.disk.m[secret]; ok || len(w.mem.m[secret].ContaminatedGrants) != 1 {
+		t.Fatalf("disk %v, memory %v", w.disk.m, w.mem.m)
 	}
 }

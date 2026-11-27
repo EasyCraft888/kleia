@@ -121,7 +121,8 @@ permissions:
 - `outside` : ce que devient une action hors des contraintes : `confirm`
   (par défaut) vous la demande, `forbidden` la refuse. Une action hors des
   contraintes ne s'exécute jamais sans votre accord : vous l'approuvez, ou
-  vous avez approuvé cet outil « Pour cette session » dans la conversation.
+  vous avez approuvé cet outil « Pour cette session » dans la conversation,
+  ou vous lui faites confiance même contaminée dans ces limites.
 
 Une contrainte ne s'applique qu'aux outils qu'elle concerne : `recipients`
 sur `email.*` ne change rien à `email.list`. Une règle interdite ne prend
@@ -149,6 +150,26 @@ d'outils, comme `*`, l'éditeur prévient qu'un outil n'est borné que par les
 types qu'il a : une contrainte de dossiers ne borne pas les outils d'email.
 Retirer la dernière entrée retire les contraintes.
 
+### Permissions dédiées des conversations contaminées
+
+```yaml
+contaminated_grants:
+  - tool: files.write
+  - tool: email.send
+    constraints:
+      recipients: ["@example.org"]
+```
+
+Les outils qui s'exécutent sans demander même dans une conversation
+contenant du [contenu externe](validation.md#dans-une-conversation-avec-du-contenu-externe), dans toutes les
+conversations. `tool` est un nom d'outil exact, jamais un motif, donné une
+seule fois. `constraints` (facultatif) borne les actions couvertes, avec
+`folders`, `accounts` et `recipients` comme ci-dessus, et sans `outside` :
+en dehors, l'action demande comme d'habitude. Un outil interdit reste
+interdit, et un outil qui demande à chaque fois continue de demander.
+« Oui, toujours, même dans les conversations contaminées » enregistré dans
+vos réglages par défaut ajoute une entrée ici.
+
 ## Contamination
 
 ```yaml
@@ -160,7 +181,8 @@ contamination:
 
 Ce qui signale qu'une conversation contient du [contenu externe](external-content.md).
 Sans cette section, toutes les sources la signalent, aucun outil ne fait
-exception, et « Pour cette session » reste proposé derrière un avertissement.
+exception, et ses fenêtres proposent « Oui, toujours, même dans les
+conversations contaminées ».
 
 - `ignored_sources` : les sources qui ne signalent plus la conversation,
   parmi `web_search`, `web_page`, `mcp`, `plugin`, `email`, `knowledge`,
@@ -170,7 +192,9 @@ exception, et « Pour cette session » reste proposé derrière un avertissement
   [règles de validation](#regles-de-validation), dont les résultats ne la
   signalent jamais.
 - `session_approval: false` : une conversation contenant du contenu externe
-  ne propose que « Une fois ».
+  ne propose que « Oui, cette fois » ; les
+  [permissions dédiées](#permissions-dediees-des-conversations-contaminees)
+  réglées s'appliquent toujours.
 
 ## Dossiers autorisés
 
@@ -473,10 +497,14 @@ nouvelles conversations (voir
   Interdit. La règle la plus précise l'emporte ; dans une conversation
   contenant du contenu externe, toute action qui modifie quelque chose ou sort
   de votre machine demande une validation, quelle que soit la règle (voir
-  [Contenu externe](external-content.md)).
+  [Contenu externe](external-content.md)). Sous les règles, **Même
+  contaminée** liste les outils auxquels vous faites confiance même là, à
+  ajouter ou révoquer (voir
+  [Permissions dédiées](#permissions-dediees-des-conversations-contaminees)).
 - **Contamination** : quelles sources signalent qu'une conversation contient
-  du contenu externe, les outils qui ne le font jamais, et si « Pour cette
-  session » y reste proposé ; voir [Contamination](#contamination).
+  du contenu externe, les outils qui ne le font jamais, et si « Oui,
+  toujours, même dans les conversations contaminées » y est proposé ; voir
+  [Contamination](#contamination).
 - **Dossiers autorisés**, **Notifications**, **Budget** : les mêmes réglages
   que dans le fichier ci-dessous.
 - **Transcription** : qui transcrit les enregistrements que vous joignez et

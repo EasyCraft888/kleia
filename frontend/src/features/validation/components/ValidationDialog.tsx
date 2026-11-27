@@ -25,6 +25,11 @@ type View = 'email' | 'files' | 'command' | 'permission' | 'generic'
 
 type Scope = 'once' | 'session' | 'conversation'
 
+/** Where "yes, always, even in contaminated conversations" is saved (ADR 0079). */
+type Where = 'conversation' | 'defaults'
+
+const WHERES: readonly Where[] = ['conversation', 'defaults']
+
 function viewOf(approval: PendingApproval): View {
   if (approval.view === 'permission' && approval.permission != null) {
     return 'permission'
@@ -53,14 +58,29 @@ function Request({ approval, position, total, onAnswer }: {
   const tool = approval.tool ?? ''
   const view = viewOf(approval)
   const offered = approval.scopes ?? []
-  const sessionOffered = offered.includes('session')
   // A permission request (ADR 0079): once, or saved for this conversation.
   const permission = view === 'permission' ? approval.permission : undefined
-  const choices: readonly Scope[] = permission != null ? ['once', 'conversation'] : ['once', 'session']
-  const isOffered = (s: Scope) => (s === 'once' && permission == null) || offered.includes(s)
   // Tainted whatever the reason: a tool set to Ask has the reason "policy" in a
   // tainted conversation too (ADR 0048).
   const tainted = approval.contaminated === true || approval.reason === 'contaminated'
+  // In a tainted conversation: "yes, this time" and, unless the strict rule, a
+  // once-only tool or an action outside its constraints hides it, "yes,
+  // always, even in contaminated conversations", saved where the user
+  // chooses (ADR 0079). A permission asked at "Ask before each call" keeps
+  // its usual choices: "always" would mean never asking.
+  const dedicated = tainted && (permission == null || permission.level === 'auto')
+  const wheres = dedicated ? WHERES.filter((w) => offered.includes(w)) : []
+  const choices: readonly Scope[] = dedicated
+    ? wheres.length > 0
+      ? ['once', 'conversation']
+      : ['once']
+    : permission != null
+      ? ['once', 'conversation']
+      : ['once', 'session']
+  const isOffered = (s: Scope) =>
+    dedicated && s === 'conversation' ? wheres.length > 0 : (s === 'once' && permission == null) || offered.includes(s)
+  const choiceLabel = (s: Scope) =>
+    dedicated ? t(s === 'once' ? 'validation.contaminated.once' : 'validation.contaminated.always') : t(`validation.${s}`)
 
   const files = filesOf(args)
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
@@ -68,9 +88,10 @@ function Request({ approval, position, total, onAnswer }: {
   const [formArgs, setFormArgs] = useState<unknown>(undefined)
   const [scope, setScope] = useState<Scope>(() => choices.find(isOffered) ?? 'once')
   const [note, setNote] = useState('')
-  // Approving for the session in a tainted conversation takes a second click.
-  const [confirming, setConfirming] = useState(false)
-  const taintedSession = tainted && sessionOffered && scope === 'session'
+  const [where, setWhere] = useState<Where>(() => wheres[0] ?? 'conversation')
+  const always = dedicated && scope === 'conversation' && wheres.length > 0
+  // Outside its constraints, "always" would widen them: this time only.
+  const outsideOnce = dedicated && wheres.length === 0 && approval.reason === 'constraint'
 
   const selected = new Set(files.map((f) => f.path).filter((p) => !kept.has(p)))
   // The email draft (E10-5), checked as the user types: the backend checks again.
@@ -97,11 +118,9 @@ function Request({ approval, position, total, onAnswer }: {
     if (blocked) {
       return
     }
-    if (taintedSession && !confirming) {
-      setConfirming(true)
-      return
-    }
-    const answer: Answer = { verdict: 'approved', scope: isOffered(scope) ? scope : 'once' }
+    const answer: Answer = always
+      ? { verdict: 'approved', scope: where, evenContaminated: true }
+      : { verdict: 'approved', scope: isOffered(scope) ? scope : 'once' }
     const edited = editedArgs()
     if (edited !== undefined) {
       answer.editedArgs = edited
@@ -158,12 +177,15 @@ function Request({ approval, position, total, onAnswer }: {
             <strong className="font-semibold text-foreground">
               {t(permission != null ? 'validation.permission.explanation' : 'validation.explanation')}
             </strong>
-            {tainted ? (
+            {tainted && (
               <span className="flex items-center gap-1.5 text-brand-800">
                 <ShieldAlert aria-hidden className="size-4" />
                 {t('validation.reason.contaminated')}
               </span>
-            ) : permission != null ? null : approval.reason === 'constraint' ? (
+            )}
+            {/* The confirmation's own reason, tainted or not: only an action the
+                taint alone escalated has none. */}
+            {permission != null || approval.reason === 'contaminated' ? null : approval.reason === 'constraint' ? (
               <span>
                 <Trans
                   i18nKey="validation.reason.constraint"
@@ -229,21 +251,20 @@ function Request({ approval, position, total, onAnswer }: {
               const next = choices.find((c) => c === value)
               if (next !== undefined) {
                 setScope(next)
-                setConfirming(false)
               }
             }}
           >
             {choices.map((choice) =>
               isOffered(choice) ? (
                 <ToggleGroupItem key={choice} value={choice}>
-                  {t(`validation.${choice}`)}
+                  {choiceLabel(choice)}
                 </ToggleGroupItem>
               ) : (
                 <Tooltip key={choice}>
                   <TooltipTrigger asChild>
                     <span tabIndex={0}>
                       <ToggleGroupItem value={choice} disabled>
-                        {t(`validation.${choice}`)}
+                        {choiceLabel(choice)}
                       </ToggleGroupItem>
                     </span>
                   </TooltipTrigger>
@@ -262,11 +283,31 @@ function Request({ approval, position, total, onAnswer }: {
             }}
           />
         </div>
-        {taintedSession && (
+        {always && (
+          <ToggleGroup
+            type="single"
+            aria-label={t('validation.contaminated.where')}
+            value={where}
+            onValueChange={(value) => {
+              const next = wheres.find((w) => w === value)
+              if (next !== undefined) {
+                setWhere(next)
+              }
+            }}
+          >
+            {wheres.map((w) => (
+              <ToggleGroupItem key={w} value={w}>
+                {t(`validation.contaminated.${w}`)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        )}
+        {outsideOnce && <p className="text-[12px] text-muted-foreground">{t('validation.contaminated.outsideOnce')}</p>}
+        {tainted && (
           <Alert variant="taint" className="rounded-md border">
             <ShieldAlert aria-hidden />
             <AlertDescription>
-              {t(confirming ? 'validation.taintedSession.confirm' : 'validation.taintedSession.warning')}
+              {t(always ? 'validation.contaminated.alwaysWarning' : 'validation.contaminated.warning')}
             </AlertDescription>
           </Alert>
         )}
@@ -281,9 +322,7 @@ function Request({ approval, position, total, onAnswer }: {
           {t('validation.refuse')}
         </Button>
         <Button variant="primary" onClick={approve} disabled={blocked}>
-          {confirming && taintedSession
-            ? t('validation.taintedSession.approve')
-            : permission != null
+          {permission != null
               ? t('validation.permission.grant')
               : approveLabel(t, exists, tool, count)}
         </Button>

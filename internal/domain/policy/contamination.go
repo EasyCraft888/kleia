@@ -65,8 +65,10 @@ func (p *Policy) Contaminates(tool string, source ports.TaintSource) bool {
 	return source == "" || !p.trust.ignored[source]
 }
 
-// SessionWhenContaminated reports whether a contaminated conversation still
-// offers, and honours, "for this session" approvals.
+// SessionWhenContaminated reports whether a contaminated conversation
+// offers "yes, always, even in contaminated conversations" (ADR 0079):
+// false under the strict rule (contamination.session_approval: false). The
+// grants the user set in the settings apply all the same.
 func (p *Policy) SessionWhenContaminated() bool {
 	return p == nil || !p.trust.strict
 }

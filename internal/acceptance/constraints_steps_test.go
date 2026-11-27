@@ -40,6 +40,13 @@ type constraintsWorld struct {
 	sender   *recordingSender
 	approver *commandtest.Approver
 	session  bool // the user approves every call for the session
+	// grants are the dedicated grants of the user's defaults (ADR 0079);
+	// tainted, the conversation holds external content; always, the user
+	// answers "yes, always, even in contaminated conversations" for it.
+	grants  []ports.Grant
+	tainted bool
+	always  bool
+	perms   *commandtest.Permissions
 
 	core     *command.Core
 	registry *registry.Registry
@@ -75,6 +82,9 @@ func newConstraintsWorld() (*constraintsWorld, error) {
 	w := &constraintsWorld{home: home, sender: &recordingSender{}}
 	w.approver = &commandtest.Approver{Log: &commandtest.Log{}}
 	w.approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
+		if w.always {
+			return ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeConversation, EvenContaminated: true}, nil
+		}
 		scope := ports.ScopeOnce
 		if w.session {
 			scope = ports.ScopeSession
@@ -131,7 +141,7 @@ func (w *constraintsWorld) ceiling() (*policy.Policy, error) {
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)
 	}
-	return p, nil
+	return p.WithGrants(w.grants), nil
 }
 
 func (w *constraintsWorld) build() error {
@@ -146,8 +156,10 @@ func (w *constraintsWorld) build() error {
 	if w.conv != nil {
 		perms.Set(constraintsConversation, w.conv...)
 	}
+	w.perms = perms
 	core, err := command.NewCore(command.Deps{Policy: p, Approver: w.approver,
-		Journal: &commandtest.Journal{Log: &commandtest.Log{}}, Permissions: perms})
+		Journal: &commandtest.Journal{Log: &commandtest.Log{}}, Permissions: perms,
+		Grants: &commandtest.Grants{Perms: perms}})
 	if err != nil {
 		return err
 	}
@@ -182,7 +194,8 @@ func (w *constraintsWorld) call(ctx context.Context, tool string, args map[strin
 		return err
 	}
 	before := len(w.approver.Requests())
-	inv := command.Invocation{Conversation: constraintsConversation, Chain: []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}}}
+	inv := command.Invocation{Conversation: constraintsConversation, Chain: []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}},
+		Contaminated: w.tainted}
 	res, err := w.registry.Execute(ctx, inv, ports.ToolCall{ID: "call", Name: tool, Args: raw})
 	if err != nil {
 		return err
@@ -291,6 +304,18 @@ func initConstraintsGiven(sc *godog.ScenarioContext, with constraintsStep) {
 	step(sc, `^the email account "([^"]+)"$`, func(id string) error {
 		return with(func(w *constraintsWorld) error { w.accounts = append(w.accounts, id); return nil })
 	})
+	step(sc, `^the user trusts "([^"]+)" even when contaminated within the folders "([^"]+)"$`, func(tool, paths string) error {
+		return with(func(w *constraintsWorld) error {
+			w.grants = append(w.grants, ports.Grant{Tool: tool, Constraints: &ports.Constraints{Folders: w.folders(paths)}})
+			return nil
+		})
+	})
+	step(sc, `^the conversation of the files holds external content$`, func() error {
+		return with(func(w *constraintsWorld) error { w.tainted = true; return nil })
+	})
+	step(sc, `^the user answers "yes, always, even in contaminated conversations" for this conversation$`, func() error {
+		return with(func(w *constraintsWorld) error { w.always = true; return nil })
+	})
 	step(sc, `^the user approves every call for the session$`, func() error {
 		return with(func(w *constraintsWorld) error { w.session = true; return nil })
 	})
@@ -377,6 +402,33 @@ func initConstraintsThen(sc *godog.ScenarioContext, with constraintsStep) {
 		return with(func(w *constraintsWorld) error {
 			if w.result.Status != command.StatusForbidden || !strings.Contains(w.result.Note, "outside") {
 				return fmt.Errorf("result %+v", w.result)
+			}
+			return nil
+		})
+	})
+	step(sc, `^the last dialog offered "yes, this time" only$`, func() error {
+		return with(func(w *constraintsWorld) error {
+			reqs := w.approver.Requests()
+			if len(reqs) == 0 || !slices.Equal(reqs[len(reqs)-1].Scopes, []ports.Scope{ports.ScopeOnce}) {
+				return fmt.Errorf("requests %+v", reqs)
+			}
+			return nil
+		})
+	})
+	step(sc, `^the conversation of the files (trusts nothing|trusts "([^"]+)" within the folders "([^"]+)") even when contaminated$`, func(_, tool, paths string) error {
+		return with(func(w *constraintsWorld) error {
+			grants, err := w.perms.ContaminatedGrants(context.Background(), constraintsConversation)
+			if err != nil {
+				return err
+			}
+			if tool == "" {
+				if len(grants) != 0 {
+					return fmt.Errorf("grants %+v", grants)
+				}
+				return nil
+			}
+			if len(grants) != 1 || grants[0].Tool != tool || grants[0].Constraints == nil || !slices.Equal(grants[0].Constraints.Folders, w.folders(paths)) {
+				return fmt.Errorf("grants %+v", grants)
 			}
 			return nil
 		})

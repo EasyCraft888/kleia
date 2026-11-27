@@ -51,6 +51,9 @@ type Policy struct {
 	// conversation, set by Within, holds the rules of one conversation: the
 	// level of a tool is then the stricter of both sides (ADR 0069).
 	conversation *Policy
+	// grants are the dedicated grants of the user's defaults (ADR 0079),
+	// set by WithGrants.
+	grants []ports.Grant
 }
 
 // New validates the user's rules and builds the policy.

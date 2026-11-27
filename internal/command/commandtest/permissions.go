@@ -2,6 +2,7 @@ package commandtest
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 
@@ -12,10 +13,32 @@ import (
 // Permissions is an in-memory ports.ConversationPermissions: the rules of
 // each conversation, set with Set. Err, if set, is returned by each Rules.
 type Permissions struct {
-	mu    sync.Mutex
-	rules map[ports.ConversationID][]ports.PermissionRule
-	Err   error
-	reads int
+	mu     sync.Mutex
+	rules  map[ports.ConversationID][]ports.PermissionRule
+	grants map[ports.ConversationID][]ports.Grant
+	Err    error
+	reads  int
+}
+
+// SetGrants gives a conversation its own dedicated grants (ADR 0079).
+func (p *Permissions) SetGrants(conv ports.ConversationID, grants ...ports.Grant) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.grants == nil {
+		p.grants = make(map[ports.ConversationID][]ports.Grant)
+	}
+	p.grants[conv] = ports.CloneGrants(grants)
+}
+
+// ContaminatedGrants implements ports.ConversationPermissions; Err, if
+// set, is returned too.
+func (p *Permissions) ContaminatedGrants(_ context.Context, conv ports.ConversationID) ([]ports.Grant, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.Err != nil {
+		return nil, p.Err
+	}
+	return ports.CloneGrants(p.grants[conv]), nil
 }
 
 // Set gives a conversation its own rules.
@@ -55,6 +78,35 @@ type Grants struct {
 	Perms    *Permissions
 	Defaults []ports.PermissionRule
 	Err      error
+	// Saved are the dedicated grants saved to the user's defaults
+	// (GrantContaminated with ScopeDefaults), in order; OnDefaults, if set,
+	// is called after each, as the composition root applies the settings.
+	Saved      []ports.Grant
+	OnDefaults func([]ports.Grant)
+}
+
+// GrantContaminated implements ports.PermissionGrants: a conversation's
+// grant joins its grants in Perms, a defaults' one joins Saved.
+func (g *Grants) GrantContaminated(ctx context.Context, conv ports.ConversationID, grant ports.Grant, scope ports.Scope) error {
+	if g.Err != nil {
+		return g.Err
+	}
+	switch scope {
+	case ports.ScopeConversation:
+		own, err := g.Perms.ContaminatedGrants(ctx, conv)
+		if err != nil {
+			return err
+		}
+		g.Perms.SetGrants(conv, policy.WithGrant(own, grant)...)
+	case ports.ScopeDefaults:
+		g.Saved = policy.WithGrant(g.Saved, grant)
+		if g.OnDefaults != nil {
+			g.OnDefaults(ports.CloneGrants(g.Saved))
+		}
+	default:
+		return fmt.Errorf("commandtest: no grant for the scope %q", scope)
+	}
+	return nil
 }
 
 // GrantRule implements ports.PermissionGrants.

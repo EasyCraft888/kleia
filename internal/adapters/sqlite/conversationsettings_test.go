@@ -26,6 +26,11 @@ func TestConversationSettingsRoundTrip(t *testing.T) {
 			{Pattern: "email.send", Level: ports.LevelForbidden},
 			{Pattern: "email.*", Level: ports.LevelAuto, Constraints: &ports.Constraints{Accounts: []string{"work"}, Recipients: []string{"@x.org"}, Outside: ports.LevelConfirm}},
 		},
+		// The dedicated grants of contaminated conversations (ADR 0079).
+		ContaminatedGrants: []ports.Grant{
+			{Tool: "email.send"},
+			{Tool: "files.write", Constraints: &ports.Constraints{Folders: []string{"/home/me/Projects"}}},
+		},
 		Instructions: "Answer in French.",
 		Scope:        "s-project",
 	}

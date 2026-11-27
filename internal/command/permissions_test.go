@@ -12,6 +12,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
+	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -203,7 +204,11 @@ func TestPermissionRequestOnceGrantIsForgotten(t *testing.T) {
 	r.ask(t, invIn("d"), `{"tool":"files.write","level":"auto","reason":"one file"}`)
 	r.core.ForgetConversation("d")
 	r.ask(t, invIn("e"), `{"tool":"files.write","level":"auto","reason":"one file"}`)
-	r.core.SetPolicy(r.core.Policy())
+	changed, err := policy.New([]ports.PermissionRule{{Pattern: "files.write", Level: ports.LevelConfirm}, {Pattern: "notes.*", Level: ports.LevelAuto}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.core.SetPolicy(changed)
 	execute(t, write, invIn("d"), `{"path":"a"}`)
 	execute(t, write, invIn("e"), `{"path":"a"}`)
 	if n := len(r.approver.Requests()); n != 7 {

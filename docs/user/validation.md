@@ -104,6 +104,12 @@ send always asks, one by one, and a tool that already has the level asked
 for needs nothing more. You can forbid `permissions.request` itself like any
 tool.
 
+In a conversation with external content, the request offers "Yes, this
+time" and "Yes, always, even in contaminated conversations" instead (see
+below): "always" saves the rule in the conversation, as "For this
+conversation" does, and trusts the tool even when the conversation is
+contaminated.
+
 ## The validation dialog
 
 When an action waits for you, a dialog opens over the window:
@@ -119,17 +125,58 @@ When an action waits for you, a dialog opens over the window:
   action's details that you can correct before approving;
 - **the scope**: "Once", or "For this session" to stop asking for this tool
   in this conversation. Some actions (sending an email) are always "Once".
-  In a conversation with external content, choosing "For this session" shows
-  a warning, and the button becomes "Approve for this session anyway": a
-  second click confirms. When a conversation receives external content, the
-  "For this session" approvals given before are cancelled. To keep only
-  "Once" there, see [External content](external-content.md#choosing-what-counts-as-external-content).
+  A conversation with external content has its own choices: see below.
 
 Click the precise action button (for example "Approve and send") or press
 ⌘↵ to approve. "Refuse", the cross or Esc refuse; the optional note tells the
 model why. If several actions wait, the dialog shows them one after the
 other ("1 of 2 pending"). As long as you do not answer, nothing runs; if you
 stop the assistant, the action is refused.
+
+### In a conversation with external content
+
+When the conversation contains external content, every dialog (an action to
+approve, or a permission the assistant asks for) shows a warning and offers
+exactly:
+
+- **Yes, this time**: this action only;
+- **Yes, always, even in contaminated conversations**: the tool then runs
+  without asking, even in a conversation with external content. The dialog
+  asks where to save it: **This conversation**, or **My defaults (every
+  conversation)**;
+- **Refuse**.
+
+This dedicated permission is apart from your levels: saying "For this
+session", or setting a tool to "Automatic", in a conversation without
+external content never covers one that has some. Once a conversation
+receives external content, the "For this session" approvals given before no
+longer apply, an action set to "Automatic" that changes something asks, and
+so does a rule the assistant was granted with `permissions.request`.
+
+A dedicated permission then answers the actions that would ask you, in
+conversations with or without external content:
+
+- one saved in your defaults covers every conversation, except one whose
+  own permissions made that tool stricter than yours: its restriction wins.
+  One saved in a conversation covers that conversation;
+- only "Forbidden" overrides it: setting the tool to "Ask" leaves the
+  dedicated permission in place; revoke it in the lists below. A tool that
+  asks every time (sending an email) keeps asking: its dialog offers "Yes,
+  this time" only;
+- a permission bounded to folders, accounts or recipients covers only the
+  actions inside them. "Always" keeps the bounds of the rules that set the
+  tool's level; for an action outside them, the dialog offers "Yes, this
+  time" only;
+- a permission asked at "Ask before each call" keeps its usual choices
+  ("Once", "For this conversation"): it never becomes "always";
+- an incognito conversation never offers "My defaults": its permissions
+  stay in its memory.
+
+You see them, add them and revoke them in **Settings › Permissions** and in
+the conversation's **Permissions** tab, under **Even when contaminated**
+(see [Conversation settings](conversation.md#permissions)). To never offer
+"Yes, always" in these dialogs, see [External content](external-content.md#choosing-what-counts-as-external-content):
+the dedicated permissions you set in the settings still apply.
 
 ### The summary of a script
 

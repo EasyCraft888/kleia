@@ -41,9 +41,14 @@ type ApprovalRequest struct {
 	View   ViewType
 	Chain  []Caller
 	Reason ApprovalReason
-	Scopes []Scope // offered scopes; "once" only for a once-only tool, or if contaminated under the strict rule
+	// Scopes are the offered scopes: "once" only for a once-only tool, or if
+	// contaminated under the strict rule. In a contaminated conversation,
+	// conversation and defaults are where "yes, always, even in contaminated
+	// conversations" may save its grant (ADR 0079).
+	Scopes []Scope
 	// Contaminated: the conversation holds untrusted content, whatever the
-	// Reason; approving for the session then deserves a warning (ADR 0048).
+	// Reason: the dialog shows the warning banner and offers "yes, this
+	// time" and "yes, always, even in contaminated conversations" (ADR 0079).
 	Contaminated bool
 	Conversation ConversationID
 	// CallID is the model's tool call the request belongs to: the call
@@ -101,7 +106,8 @@ const (
 	// ScopeProject saves it in the project: reserved, never offered before
 	// projects exist (E30).
 	ScopeProject Scope = "project"
-	// ScopeDefaults saves it in the user's settings (E27-5).
+	// ScopeDefaults saves it in the user's settings: a dedicated grant of
+	// contaminated conversations only (ADR 0079).
 	ScopeDefaults Scope = "defaults"
 )
 
@@ -111,6 +117,10 @@ type Decision struct {
 	EditedArgs json.RawMessage // edited arguments, revalidated against the schema
 	Note       string          // explanation returned to the model on refusal
 	Scope      Scope
+	// EvenContaminated: the user answered "yes, always, even in
+	// contaminated conversations" (ADR 0079); Scope is then where the
+	// dedicated grant is saved, conversation or defaults.
+	EvenContaminated bool
 }
 
 // CallerKind is the nature of a link in the call chain.

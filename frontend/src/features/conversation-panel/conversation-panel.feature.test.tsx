@@ -13,6 +13,7 @@ interface Tool {
   defaultLevel: string
   differs: boolean
   allowed: string[]
+  grantable: boolean
 }
 
 // In-memory backend behind the generated bindings of the conversation's
@@ -26,6 +27,7 @@ const backend = vi.hoisted(() => {
     scopeMissing: false,
     instructions: '',
     tools: [] as Tool[],
+    grants: [] as { tool: string }[],
     refuseLevel: undefined as { code: string; params: Record<string, string> } | undefined,
     calls: [] as string[],
   }
@@ -41,6 +43,7 @@ const backend = vi.hoisted(() => {
       state.scopeMissing = false
       state.instructions = ''
       state.tools = []
+      state.grants = []
       state.refuseLevel = undefined
       state.calls = []
     },
@@ -48,6 +51,7 @@ const backend = vi.hoisted(() => {
       Get: () =>
         Promise.resolve({
           permissions: [],
+          contaminatedGrants: state.grants,
           instructions: state.instructions,
           custom: true,
           scope: state.scope,
@@ -60,6 +64,11 @@ const backend = vi.hoisted(() => {
           return reject(state.refuseLevel)
         }
         state.calls.push(`level ${id} ${tool} ${level}`)
+        return Promise.resolve()
+      },
+      SetContaminatedGrants: (id: string, grants: { tool: string }[]) => {
+        state.calls.push(`grants ${id} ${grants.map((g) => g.tool).join(', ')}`)
+        state.grants = grants
         return Promise.resolve()
       },
       ResetPermissions: (id: string) => {
@@ -137,6 +146,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
         defaultLevel,
         differs: level !== defaultLevel,
         allowed: (row['allowed'] ?? '').split(','),
+        grantable: level !== 'forbidden' && row['once-only'] !== 'yes',
       }
     })
   }
@@ -335,6 +345,45 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
       expect(await screen.findByRole('alert')).toHaveTextContent(text)
     })
   })
+
+  Scenario(
+    'the dedicated "even when contaminated" permissions are listed apart, added and revoked',
+    ({ Given, When, Then, And }) => {
+      Given('the tools of the conversation', toolsOf)
+      And('the conversation trusts {string} even when contaminated', (_ctx, tool: string) => {
+        backend.state.grants = [{ tool }]
+      })
+      When('I open the conversation panel on the tab {string}', openOnTab)
+      Then('the section {string} lists {string}', async (_ctx, name: string, tool: string) => {
+        const region = await screen.findByRole('region', { name })
+        expect(within(region).getByText(tool)).toBeVisible()
+      })
+      And('the tools offered for a dedicated permission are {string}', (_ctx, list: string) => {
+        const options = within(screen.getByRole('combobox', { name: 'Choose a tool' }))
+          .getAllByRole('option')
+          .map((o) => o.textContent)
+          .slice(1)
+        expect(options).toEqual(list.split(', '))
+      })
+      When('I pick {string} and click {string}', async (_ctx, tool: string, button: string) => {
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Choose a tool' }), tool)
+        await user.click(screen.getByRole('button', { name: button }))
+      })
+      Then('the dedicated permissions of {string} are saved as {string}', async (_ctx, id: string, list: string) => {
+        await waitFor(() => {
+          expect(backend.state.calls.at(-1)).toBe(`grants ${id} ${list}`)
+        })
+      })
+      When('I click {string}', async (_ctx, button: string) => {
+        await user.click(await screen.findByRole('button', { name: button }))
+      })
+      Then('only {string} is left in the dedicated permissions of {string}', async (_ctx, list: string, id: string) => {
+        await waitFor(() => {
+          expect(backend.state.calls.at(-1)).toBe(`grants ${id} ${list}`)
+        })
+      })
+    },
+  )
 
   Scenario('the instructions of the conversation are saved', ({ Given, When, Then, And }) => {
     Given('the instructions of the conversation are {string}', (_ctx, text: string) => {

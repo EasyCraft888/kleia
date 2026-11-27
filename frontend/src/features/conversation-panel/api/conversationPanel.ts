@@ -6,6 +6,7 @@ import type {
   ConversationScopeView,
   ConversationSettingsView,
   ConversationToolView,
+  GrantView,
 } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import * as SettingsService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationsettingsservice'
 import * as FilesService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/filesservice'
@@ -17,6 +18,7 @@ export type {
   ConversationScopeView,
   ConversationSettingsView,
   ConversationToolView,
+  GrantView,
 }
 
 /** The settings of one conversation (instructions, scope; E26-2). */
@@ -53,6 +55,14 @@ export async function emailAccounts(): Promise<string[]> {
 /** Opens the native folder picker, for a folder constraint: "" when cancelled. */
 export async function pickFolder(): Promise<string> {
   return SettingsService.PickFolder()
+}
+
+/**
+ * Replaces the dedicated permissions the conversation holds (ADR 0079): the
+ * tools that run without asking in it, even once contaminated.
+ */
+export async function setContaminatedGrants(id: string, grants: GrantView[]): Promise<void> {
+  await SettingsService.SetContaminatedGrants(id, grants)
 }
 
 /** Replaces the conversation's rules by the user's current ones. */

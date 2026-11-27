@@ -204,14 +204,14 @@ func initWebSearchModule(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	step(sc, `^the second search asked the user because the conversation is tainted, offering the scopes "([^"]+)" and "([^"]+)"$`,
-		func(a, b string) error {
+	step(sc, `^the second search asked the user because the conversation is tainted, offering the scopes ((?:"[^"]+"(?:, | and )?)+)$`,
+		func(list string) error {
 			reqs := searchModule.approver.Requests()
 			if len(reqs) != 1 {
 				return fmt.Errorf("%d validations asked, want 1 for the second search", len(reqs))
 			}
 			req := reqs[0]
-			want := []ports.Scope{ports.Scope(a), ports.Scope(b)}
+			want := asScopes(quotedWords(list))
 			if req.Tool != webSearchToolName || req.Reason != ports.ReasonContaminated ||
 				!slices.Equal(req.Scopes, want) {
 				return fmt.Errorf("validation for %s, reason %q, scopes %q; want %s, tainted conversation, %q",
@@ -283,6 +283,7 @@ func moduleWorld() (*searchModuleWorld, error) {
 	core, err := command.NewCore(command.Deps{
 		Policy: mustPolicy(w.store.Current().Permissions), Approver: w.approver,
 		Journal: &commandtest.Journal{Log: &commandtest.Log{}}, Timeout: agentToolTimeout,
+		Grants: &commandtest.Grants{Perms: &commandtest.Permissions{}},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("core: %w", err)

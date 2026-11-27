@@ -176,6 +176,9 @@ It replaces ADR 0048's "for this session" in a contaminated conversation.
   unless that conversation's own rules made the tool stricter than the
   ceiling (its restriction wins); a grant held by the conversation covers
   it. A forbidden tool stays forbidden at every level.
+- **What overrides a grant.** A dedicated grant is overridden only by a
+  forbidden level; tightening a tool to confirm leaves its grants, which the
+  user revokes in the same lists.
 - **Once-only tools** stay once-only, contaminated or not: no grant of any
   kind applies to them, and their dialog offers "yes, this time" only.
 - **The strict rule.** `contamination.session_approval: false` hides "yes,

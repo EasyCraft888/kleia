@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/easycraft/kleia/internal/domain/policy"
@@ -227,32 +228,23 @@ func (e *execution) prepare(ctx context.Context) (res *Result) {
 }
 
 // confirm asks for the user's decision. A non-nil result stops the call
-// (refusal, invalid edited arguments, cancellation).
+// (refusal, invalid edited arguments, cancellation, a grant not saved).
 func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (*Result, error) {
 	c := e.cmd
-	// A session grant covers every reason of a confirmation: the
-	// configuration, the constraints (ADR 0079) and the taint. In a
-	// contaminated conversation it applies only if the user allows it, and
-	// only grants given while contaminated count: those of the sound
-	// conversation were revoked by the contamination (ADR 0048).
-	grantable := !c.spec.OnceOnly &&
-		(resolution.Reason == ports.ReasonPolicy || resolution.Reason == ports.ReasonContaminated ||
-			resolution.Reason == ports.ReasonConstraint) &&
-		(!e.inv.Contaminated || e.policy.SessionWhenContaminated())
-	key := grantKey{conversation: e.inv.Conversation, tool: c.spec.Name, contaminated: e.inv.Contaminated}
-	if e.inv.Contaminated {
-		c.core.grants.revoke(e.inv.Conversation)
+	core := c.core
+	contaminated := e.inv.Contaminated
+	key := grantKey{conversation: e.inv.Conversation, tool: c.spec.Name, contaminated: contaminated}
+	if contaminated {
+		// The approvals of the clean conversation never cross (ADR 0079).
+		core.grants.revoke(e.inv.Conversation)
 	}
-	if grantable && c.core.grants.has(key) {
+	// No grant of any kind applies to a once-only tool.
+	grantable := !c.spec.OnceOnly
+	if grantable && e.granted(ctx, key) {
 		e.decision = ports.DecisionApproved
 		return nil, nil
 	}
-	// A permissions.request answered "once" (ADR 0079) covers this call,
-	// and only this one, inside the constraints it was granted under.
-	if grantable && c.core.grants.takeOnce(key, func(cons *ports.Constraints) bool { return policy.Covers(cons, e.touched) }) {
-		e.decision = ports.DecisionApproved
-		return nil, nil
-	}
+	scopes, bounds := e.offered(resolution)
 
 	decision, err := c.core.approver.Approve(ctx, ports.ApprovalRequest{
 		ID:           newApprovalID(),
@@ -261,7 +253,7 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		View:         c.spec.View,
 		Chain:        e.inv.Chain,
 		Reason:       resolution.Reason,
-		Scopes:       resolution.Scopes,
+		Scopes:       scopes,
 		Contaminated: resolution.Contaminated,
 		Conversation: e.inv.Conversation,
 		CallID:       e.inv.CallID,
@@ -302,8 +294,19 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		}
 		e.args, e.edited = edited, changed
 	}
-	if grantable && decision.Scope == ports.ScopeSession {
-		c.core.grants.add(key)
+	if !grantable || !slices.Contains(scopes, decision.Scope) {
+		return nil, nil
+	}
+	switch {
+	case !contaminated && decision.Scope == ports.ScopeSession:
+		core.grants.add(key)
+	case contaminated && decision.EvenContaminated && (decision.Scope == ports.ScopeConversation || decision.Scope == ports.ScopeDefaults):
+		// "Yes, always, even in contaminated conversations": the call
+		// never runs on a grant that was not saved (ADR 0079).
+		if err := core.saved.GrantContaminated(ctx, e.inv.Conversation, ports.Grant{Tool: c.spec.Name, Constraints: bounds}, decision.Scope); err != nil {
+			return &Result{Status: StatusFailed, Note: "the permission could not be saved: the call is not run",
+				Error: errcode.Wrap(errcode.CommandGrantUnsaved, err)}, nil
+		}
 	}
 	return nil, nil
 }
@@ -326,6 +329,50 @@ func (e *execution) editedOutside(ctx context.Context, edited json.RawMessage, c
 		return &Result{Status: StatusForbidden, Note: "arguments edited by the user: outside the folders, accounts or recipients the user's configuration allows for this tool"}
 	}
 	return nil
+}
+
+// granted reports whether a grant answers the call without asking: a
+// dedicated grant of contaminated conversations, held by the conversation or
+// the user's defaults, in every conversation, inside its constraints; a
+// permissions.request answered
+// "once", for this call only; a "for this session" approval, in a clean
+// conversation only (ADR 0079).
+func (e *execution) granted(ctx context.Context, key grantKey) bool {
+	core := e.cmd.core
+	if _, ok := core.dedicated(ctx, e.inv.Conversation, e.cmd.spec.Name, e.touched, e.policy); ok {
+		return true
+	}
+	// Inside the constraints the "once" was granted under.
+	if core.grants.takeOnce(key, func(cons *ports.Constraints) bool { return policy.Covers(cons, e.touched) }) {
+		return true
+	}
+	return !key.contaminated && core.grants.has(key)
+}
+
+// offered are the scopes of the resolution the core can honour, and the
+// constraints a dedicated grant saved from this dialog carries: those of
+// the rules that give the tool its level (policy.GrantBounds), so the grant
+// stays bounded as they are (ADR 0079). It is saved through Deps.Grants, in
+// the conversation's settings only for a call that has a conversation, in
+// the user's defaults never for an incognito conversation (ADR 0036). A
+// call outside its rules' constraints, or rules with nothing in common, is
+// offered "yes, this time" only: an "always" there would widen them.
+func (e *execution) offered(resolution policy.Resolution) ([]ports.Scope, *ports.Constraints) {
+	core := e.cmd.core
+	saved := core.saved != nil
+	bounds, bounded := e.policy.GrantBounds(e.cmd.spec.Name)
+	always := resolution.Reason != ports.ReasonConstraint && bounded
+	scopes := slices.DeleteFunc(slices.Clone(resolution.Scopes), func(s ports.Scope) bool {
+		switch s {
+		case ports.ScopeConversation:
+			return !saved || !always || e.inv.Conversation == ""
+		case ports.ScopeDefaults:
+			return !always || !core.defaultsOffered(e.inv.Conversation)
+		default:
+			return false
+		}
+	})
+	return scopes, bounds
 }
 
 type runResult struct {

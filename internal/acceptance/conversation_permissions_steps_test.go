@@ -45,6 +45,13 @@ func (u *unsavableGrants) GrantRule(ctx context.Context, id ports.ConversationID
 	return u.PermissionGrants.GrantRule(ctx, id, rule) //nolint:wrapcheck // the history's own error
 }
 
+func (u *unsavableGrants) GrantContaminated(ctx context.Context, id ports.ConversationID, g ports.Grant, scope ports.Scope) error {
+	if u.err != nil {
+		return u.err
+	}
+	return u.PermissionGrants.GrantContaminated(ctx, id, g, scope) //nolint:wrapcheck // the history's own error
+}
+
 // unreadablePermissions are the history's rules, or err once set.
 type unreadablePermissions struct {
 	ports.ConversationPermissions
@@ -67,11 +74,17 @@ func newConvPermsWorld() (*convPermsWorld, error) {
 	mem, disk := memstore.New(), memstore.New()
 	h, err := history.New(history.Deps{
 		Persisted: disk, Memory: mem,
-		Mode: incognito.New(func() ports.Settings { return ports.Settings{} }),
+		// Incognito, when a scenario turns it on, keeps its conversations
+		// in memory (ADR 0036).
+		Mode: incognito.New(func() ports.Settings { return ports.Settings{Incognito: ports.IncognitoSettings{History: true}} }),
 		Defaults: func() ports.ConversationSettings {
 			return ports.ConversationSettings{Permissions: slices.Clone(world.rules)}
 		},
 		PersistedSettings: disk, MemorySettings: mem,
+		// The user's defaults, saved and applied at once (ADR 0079).
+		SaveDefaultGrant: func(_ context.Context, g ports.Grant) error {
+			return world.applyDefaults(policy.WithGrant(world.contaminatedGrants, g))
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -81,6 +94,7 @@ func newConvPermsWorld() (*convPermsWorld, error) {
 	world.permissions = w.read
 	w.grants = &unsavableGrants{PermissionGrants: h.Grants()}
 	world.grants = w.grants
+	world.isIncognito = h.IsIncognito
 	w.svc = wails.NewConversationSettingsService(wails.ConversationSettingsDeps{
 		Store:    h.Settings(),
 		Ceiling:  func() *policy.Policy { return world.core.Policy() },
@@ -180,6 +194,7 @@ func initConversationPermissions(sc *godog.ScenarioContext) {
 		return fn(w)
 	}
 	initPermissionRequests(sc, with)
+	initContaminatedPermission(sc, with)
 	initConversationPermissionsGiven(sc, with)
 	initConversationPermissionsWhen(sc, with)
 	initConversationPermissionsThen(sc, with)

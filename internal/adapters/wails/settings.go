@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/easycraft/kleia/internal/domain/agentprofile"
@@ -171,9 +172,14 @@ type AgentCatalog interface {
 
 // SettingsView is everything the settings screen shows.
 type SettingsView struct {
-	Providers      []ProviderView    `json:"providers"`
-	DefaultModel   string            `json:"defaultModel"`
-	Permissions    []PermissionView  `json:"permissions"`
+	Providers    []ProviderView   `json:"providers"`
+	DefaultModel string           `json:"defaultModel"`
+	Permissions  []PermissionView `json:"permissions"`
+	// ContaminatedGrants are the tools that run without asking even in a
+	// contaminated conversation (ADR 0079), apart from the rules.
+	ContaminatedGrants []GrantView `json:"contaminatedGrants"`
+	// Tools are the registered tools a dedicated grant may name.
+	Tools          []string          `json:"tools"`
 	AllowedFolders []string          `json:"allowedFolders"`
 	Notifications  NotificationsView `json:"notifications"`
 	Budget         BudgetView        `json:"budget"`
@@ -225,6 +231,12 @@ type SettingsService struct {
 	// kinds are the kinds of constraints of the registered tools (nil:
 	// none offered, none checked).
 	kinds ToolKinds
+	// tools are the registered tools' names (nil: none, ADR 0079).
+	tools func() []string
+	// mu serialises each save with the apply that follows it, and the
+	// read-modify-write of a dedicated grant saved from a dialog
+	// (SaveDefaultGrant): the last settings saved are the last applied.
+	mu sync.Mutex
 }
 
 // NewSettingsService creates the service. applied is called with the saved
@@ -324,16 +336,21 @@ func Mask(secret string) string {
 func (s *SettingsService) Get(ctx context.Context) SettingsView {
 	cur := s.store.Current()
 	v := SettingsView{
-		DefaultModel:    effectiveDefault(cur),
-		AllowedFolders:  append([]string{}, cur.AllowedFolders...),
-		Notifications:   NotificationsView{Native: cur.Notifications.Native, Sources: map[string]bool{}},
-		Language:        cur.Language,
-		ExplainCommands: cur.ExplainsCommands(),
-		Incognito:       IncognitoView(cur.Incognito),
-		Contamination:   contaminationView(cur.Contamination),
-		SubAgents:       s.subAgentsView(cur.SubAgents),
-		SafeMode:        cur.SafeMode,
-		Permissions:     []PermissionView{},
+		DefaultModel:       effectiveDefault(cur),
+		AllowedFolders:     append([]string{}, cur.AllowedFolders...),
+		Notifications:      NotificationsView{Native: cur.Notifications.Native, Sources: map[string]bool{}},
+		Language:           cur.Language,
+		ExplainCommands:    cur.ExplainsCommands(),
+		Incognito:          IncognitoView(cur.Incognito),
+		Contamination:      contaminationView(cur.Contamination),
+		SubAgents:          s.subAgentsView(cur.SubAgents),
+		SafeMode:           cur.SafeMode,
+		Permissions:        []PermissionView{},
+		ContaminatedGrants: grantViews(cur.ContaminatedGrants),
+		Tools:              []string{},
+	}
+	if s.tools != nil {
+		v.Tools = append(v.Tools, s.tools()...)
 	}
 	for k, on := range cur.Notifications.Sources {
 		v.Notifications.Sources[k] = on
@@ -377,6 +394,13 @@ func (s *SettingsService) providerView(ctx context.Context, p ports.ProviderConf
 }
 
 func (s *SettingsService) save(settings ports.Settings) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.saveLocked(settings)
+}
+
+// saveLocked saves and applies the settings, s.mu held.
+func (s *SettingsService) saveLocked(settings ports.Settings) error {
 	if err := s.store.Save(settings); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalid, err))
 	}
