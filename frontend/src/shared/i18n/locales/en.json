@@ -320,7 +320,9 @@
       "app_unavailable": "The contacts app of “{{account}}” is not available on this computer.",
       "app_account_missing": "The contacts app no longer holds the account behind “{{account}}”. Connect it again from its settings.",
       "tls_required": "The CardDAV server of “{{account}}” must be reached over HTTPS: give an address that starts with https://.",
-      "path_not_allowed": "The .vcf file or folder of “{{account}}” is not in an allowed folder. Allow its folder in Settings › Allowed folders, or choose another path."
+      "path_not_allowed": "The .vcf file or folder of “{{account}}” is not in an allowed folder. Allow its folder in Settings › Allowed folders, or choose another path.",
+      "no_account": "No contacts are turned on. Turn them on in Settings › Contacts.",
+      "account_required": "Several contacts accounts can be written: say which one the contact goes to."
     },
     "transcription": {
       "unavailable": "The transcription isn’t available right now.",
@@ -682,6 +684,10 @@
       },
       "bash": {
         "run": "Run a script"
+      },
+      "contacts": {
+        "create": "Add a contact",
+        "update": "Change a contact"
       }
     },
     "agent": "Assistant",
@@ -723,6 +729,10 @@
       "files": {
         "delete_one": "Delete {{count}} file",
         "delete_other": "Delete {{count}} files"
+      },
+      "contacts": {
+        "create": "Approve and add",
+        "update": "Approve and change"
       }
     },
     "kept_one": "{{count}} file kept",
@@ -799,6 +809,29 @@
       "warning": "This conversation contains external content that may try to steer the assistant. Read the action before approving it.",
       "alwaysWarning": "This conversation contains external content that may try to steer the assistant. “Yes, always” lets this tool run without asking from now on, even in contaminated conversations. You can revoke it in Settings › Permissions or in the conversation panel.",
       "outsideOnce": "Only “Yes, this time”: this action is outside the folders, accounts or recipients your permissions set for this tool, and “always” would widen them."
+    },
+    "contacts": {
+      "title": "The contact",
+      "create": "This adds “{{name}}” to the contacts of “{{account}}”.",
+      "update": "This changes the contact “{{name}}” of “{{account}}”.",
+      "unnamed": "a contact without a name",
+      "fields": "Fields",
+      "replacesList": "Each list given (emails, phones, addresses, websites) replaces the contact’s whole list.",
+      "changed": "If the contact changes before you approve, it is not overwritten.",
+      "field": {
+        "displayName": "Name",
+        "givenName": "First name",
+        "familyName": "Last name",
+        "nickname": "Nickname",
+        "organization": "Organization",
+        "jobTitle": "Job title",
+        "emails": "Emails",
+        "phones": "Phones",
+        "addresses": "Addresses",
+        "birthday": "Birthday",
+        "urls": "Websites",
+        "notes": "Notes"
+      }
     }
   },
   "notifications": {
@@ -1429,7 +1462,9 @@
         "imported_skill": "Imported skills",
         "imported_skillHint": "A skill you imported rather than created.",
         "cli": "Command-line programs",
-        "cliHint": "What a program installed on this computer prints, run by the assistant."
+        "cliHint": "What a program installed on this computer prints, run by the assistant.",
+        "contacts": "Contacts",
+        "contactsHint": "The contacts the assistant lists, searches or reads, their notes included."
       },
       "exceptions": "Tools that never taint",
       "exceptionsHint": "A tool name or a pattern, as in the permissions: notion.* covers every tool of the MCP server notion.",

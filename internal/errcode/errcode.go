@@ -663,6 +663,11 @@ const (
 	// ContactsPathNotAllowed: the .vcf file or folder of {account} is
 	// outside the allowed folders, or in a protected zone.
 	ContactsPathNotAllowed Code = "contacts.path_not_allowed"
+	// ContactsNoAccount: no contacts account is turned on (E28-5).
+	ContactsNoAccount Code = "contacts.no_account"
+	// ContactsAccountRequired: several writable contacts accounts are
+	// turned on and the creation names none (E28-5).
+	ContactsAccountRequired Code = "contacts.account_required"
 	// SettingsSignInRequired: the account {id} must be signed in from its
 	// form before it is saved (ADR 0028).
 	SettingsSignInRequired Code = "settings.sign_in_required"
@@ -797,6 +802,7 @@ func Catalogue() []Code {
 		ContactsContactNotFound, ContactsContactChanged, ContactsReadOnly,
 		ContactsAutomationDenied, ContactsAppUnavailable, ContactsAppAccountMissing,
 		ContactsTLSRequired, ContactsPathNotAllowed,
+		ContactsNoAccount, ContactsAccountRequired,
 		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,

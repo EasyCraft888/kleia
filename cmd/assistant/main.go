@@ -369,7 +369,7 @@ func run() error {
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
 	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
-	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings()), cliDeps, cal)
+	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings()), cliDeps, cal, people)
 	if err != nil {
 		return err
 	}
@@ -630,7 +630,7 @@ func visionModule(settings func() ports.Settings, models *catalog.Catalog, ledge
 // core, in a catalog that registers them in tools.
 func builtinModules(core *command.Core, tools *registry.Registry, settings func() ports.Settings, secrets ports.Secrets,
 	memories ports.MemoryStore, incognito ports.Incognito, convs memory.Conversations, mail email.Deps, knowledgeSearch command.Handler, cliDeps cli.Deps,
-	cal calendar.Deps,
+	cal calendar.Deps, people contacts.Deps,
 ) (*builtin.Catalog, error) {
 	// The provider is the one the module's settings name, read on every
 	// search, as is the SearXNG address.
@@ -678,6 +678,10 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	if err != nil {
 		return nil, err
 	}
+	contactsTools, err := wrapAll(core, contacts.Tools(people))
+	if err != nil {
+		return nil, err
+	}
 	semantic, err := core.Wrap(knowledgeSearch)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", knowledge.SearchName, err)
@@ -692,8 +696,7 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 		{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
 		{Manifest: email.Module{}.Manifest(), Commands: mailTools},
 		{Manifest: calendar.Module{}.Manifest(), Commands: calendarTools},
-		// No tool yet: its accounts are turned on in Settings › Contacts.
-		{Manifest: contacts.Module{}.Manifest()},
+		{Manifest: contacts.Module{}.Manifest(), Commands: contactsTools},
 	}, programs...)...), nil
 }
 
@@ -771,7 +774,8 @@ func agentCatalogs(current func() ports.Settings, users subagent.UserAgents) (*s
 // (knowledge.Defaults: read-only, its result still taints the conversation),
 // loading a skill (skills.Defaults), delegating to a sub-agent
 // (subagent.Defaults: each of its calls has its own level) and reading mail
-// (email.DefaultRules) or the calendar (calendar.DefaultRules).
+// (email.DefaultRules), the calendar (calendar.DefaultRules) or the
+// contacts (contacts.DefaultRules).
 // The contamination settings say which sources mark a conversation and
 // whether it offers "yes, always, even in contaminated conversations"; the
 // dedicated grants of the user's defaults are the tools trusted even there
@@ -792,6 +796,7 @@ func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationS
 	defaults = append(defaults, subagent.Defaults()...)
 	defaults = append(defaults, email.DefaultRules...)
 	defaults = append(defaults, calendar.DefaultRules...)
+	defaults = append(defaults, contacts.DefaultRules...)
 	defaults = append(defaults, cliDefaults()...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {

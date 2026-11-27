@@ -15,6 +15,7 @@ const SOURCES = [
   'plugin',
   'email',
   'calendar',
+  'contacts',
   'knowledge',
   'downloaded_file',
   'imported_skill',

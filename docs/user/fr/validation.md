@@ -56,6 +56,14 @@ toujours « à confirmer » tant que vous n'avez rien changé.
   agenda et peuvent prévenir les participants : ils demandent votre accord à
   chaque fois, une modification par accord, comme `email.send`. Un agenda
   que vous pouvez seulement lire est refusé avant l'ouverture de la fenêtre.
+- `contacts.list`, `contacts.search` et `contacts.read` ne font que lire vos
+  contacts : ils s'exécutent automatiquement. Ce qu'ils renvoient est du
+  contenu externe (un carnet partagé, ou une fiche que l'on vous a envoyée,
+  peut contenir n'importe quoi, à commencer par ses notes).
+- `contacts.create` et `contacts.update` modifient vos contacts : ils
+  demandent votre accord, et « pour cette session » peut être proposé. Des
+  contacts que vous pouvez seulement lire (Contacts.app, Outlook classique,
+  un fichier `.vcf`) sont refusés avant l'ouverture de la fenêtre.
 
 ## Accepter ou refuser
 
@@ -248,6 +256,16 @@ En dessous, elle montre l'événement tel que Kleia l'a lu juste avant de
 demander, son début et son agenda. Si l'événement change entre-temps
 (quelqu'un le déplace), la modification n'est pas faite : l'assistante est
 invitée à relire l'événement.
+
+### Modifier un contact
+
+La fenêtre dit en une phrase ce que fait la modification et dans quel compte
+de contacts : elle ajoute un contact, ou modifie le contact que Kleia a lu
+juste avant de demander, nommé tel qu'il a été lu. En dessous, elle liste
+les champs modifiés. Une liste donnée (emails, téléphones, adresses, sites
+web) remplace toute la liste du contact. Si le contact change entre-temps,
+la modification n'est pas faite : l'assistante est invitée à relire le
+contact.
 
 ## Ce que garde le journal
 

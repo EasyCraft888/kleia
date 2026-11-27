@@ -53,6 +53,14 @@ change something.
   calendar and may notify the attendees: they ask you every time, one
   change per approval, like `email.send`. A calendar you can only read is
   refused before the window opens.
+- `contacts.list`, `contacts.search` and `contacts.read` only read your
+  contacts: they run automatically. What they return is external content
+  (a shared address book, or a card someone sent you, may hold anything,
+  its notes first).
+- `contacts.create` and `contacts.update` change your contacts: they ask
+  you first, and "for this session" may be offered. Contacts you can only
+  read (Contacts.app, classic Outlook, a `.vcf` file) are refused before
+  the window opens.
 
 ## Approving or refusing
 
@@ -228,6 +236,15 @@ changes or deletes **only this occurrence** of a recurring event, or the
 event as Kleia read it just before asking, its start and its calendar.
 If the event changes in the meantime (someone moves it), the change is not
 made: the assistant is told to read the event again.
+
+### Changing a contact
+
+The window says in one sentence what the change does and in which contacts
+account: it adds a contact, or changes the contact Kleia read just before
+asking, named as it was read. Below, it lists the fields the change sets.
+A list given (emails, phones, addresses, websites) replaces the contact's
+whole list. If the contact changes in the meantime, the change is not
+made: the assistant is told to read the contact again.
 
 ## What the journal keeps
 

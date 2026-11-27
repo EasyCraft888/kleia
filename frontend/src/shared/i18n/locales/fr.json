@@ -320,7 +320,9 @@
       "app_unavailable": "L’app de contacts de « {{account}} » n’est pas disponible sur cet ordinateur.",
       "app_account_missing": "L’app de contacts ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages.",
       "tls_required": "Le serveur CardDAV de « {{account}} » doit être joint en HTTPS : donnez une adresse qui commence par https://.",
-      "path_not_allowed": "Le fichier ou le dossier .vcf de « {{account}} » n’est pas dans un dossier autorisé. Autorisez son dossier dans Réglages › Dossiers autorisés, ou choisissez un autre chemin."
+      "path_not_allowed": "Le fichier ou le dossier .vcf de « {{account}} » n’est pas dans un dossier autorisé. Autorisez son dossier dans Réglages › Dossiers autorisés, ou choisissez un autre chemin.",
+      "no_account": "Aucun contact n’est activé. Activez-les dans Réglages › Contacts.",
+      "account_required": "Plusieurs comptes de contacts peuvent être modifiés : précisez celui où ajouter le contact."
     },
     "transcription": {
       "unavailable": "La transcription n’est pas disponible pour le moment.",
@@ -682,6 +684,10 @@
       },
       "bash": {
         "run": "Exécuter un script"
+      },
+      "contacts": {
+        "create": "Ajouter un contact",
+        "update": "Modifier un contact"
       }
     },
     "agent": "Assistant",
@@ -723,6 +729,10 @@
       "files": {
         "delete_one": "Supprimer {{count}} fichier",
         "delete_other": "Supprimer {{count}} fichiers"
+      },
+      "contacts": {
+        "create": "Approuver et ajouter",
+        "update": "Approuver et modifier"
       }
     },
     "kept_one": "{{count}} fichier conservé",
@@ -799,6 +809,29 @@
       "warning": "Cette conversation contient du contenu externe qui peut chercher à orienter l’assistant. Lisez l’action avant de l’approuver.",
       "alwaysWarning": "Cette conversation contient du contenu externe qui peut chercher à orienter l’assistant. « Oui, toujours » laisse cet outil s’exécuter sans demander désormais, même dans les conversations contaminées. Vous pouvez le révoquer dans Réglages › Permissions ou dans le panneau de la conversation.",
       "outsideOnce": "Seulement « Oui, cette fois » : cette action sort des dossiers, comptes ou destinataires que vos permissions fixent pour cet outil, et « toujours » les élargirait."
+    },
+    "contacts": {
+      "title": "Le contact",
+      "create": "Ceci ajoute « {{name}} » aux contacts de « {{account}} ».",
+      "update": "Ceci modifie le contact « {{name}} » de « {{account}} ».",
+      "unnamed": "un contact sans nom",
+      "fields": "Champs",
+      "replacesList": "Chaque liste donnée (emails, téléphones, adresses, sites web) remplace toute la liste du contact.",
+      "changed": "Si le contact change avant votre accord, il n’est pas écrasé.",
+      "field": {
+        "displayName": "Nom",
+        "givenName": "Prénom",
+        "familyName": "Nom de famille",
+        "nickname": "Surnom",
+        "organization": "Organisation",
+        "jobTitle": "Fonction",
+        "emails": "Emails",
+        "phones": "Téléphones",
+        "addresses": "Adresses",
+        "birthday": "Anniversaire",
+        "urls": "Sites web",
+        "notes": "Notes"
+      }
     }
   },
   "notifications": {
@@ -1429,7 +1462,9 @@
         "imported_skill": "Skills importés",
         "imported_skillHint": "Un skill que vous avez importé plutôt que créé.",
         "cli": "Programmes en ligne de commande",
-        "cliHint": "Ce qu’affiche un programme installé sur cet ordinateur, lancé par l’assistant."
+        "cliHint": "Ce qu’affiche un programme installé sur cet ordinateur, lancé par l’assistant.",
+        "contacts": "Contacts",
+        "contactsHint": "Les contacts que l’assistant liste, cherche ou lit, leurs notes comprises."
       },
       "exceptions": "Outils qui ne contaminent jamais",
       "exceptionsHint": "Un nom d’outil ou un motif, comme dans les permissions : notion.* couvre tous les outils du serveur MCP notion.",

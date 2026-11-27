@@ -370,6 +370,26 @@ in 4.0, an updated one keeping its version and the properties the patch
 does not name). The settings check an account at save through
 `contacts.Deps.Check`, as the calendar's do.
 
+The contacts tools (`contacts.Tools`: `contacts.list`, `contacts.search`,
+`contacts.read`, `contacts.create`, `contacts.update`) read through one use
+case, `contacts.Directory`: it fans out over the enabled accounts through
+`Deps.Open`, checks the stamp of a reference (ADR 0019), merges the
+answers by name and cuts them to the tool's limit (200 for a listing, 50
+for a search, the cut reported in the output's `limits`); an account that
+fails is reported by its code. The reads run without approval and their
+results taint the conversation as the source `contacts`
+(`ports.SourceContacts`). The writes are confirmed and not `OnceOnly`: a
+creation fills in the account named, or the only enabled one that can be
+written (`contacts.account_required` otherwise); an update reads the
+contact once, within `contacts.LookupTimeout` (15 s), and fixes its
+account and version in the prepared arguments, so a contact changed since
+is `contacts.contact_changed`, never overwritten. A kind without an editor
+is refused with `contacts.read_only` before the approval. Their approval
+view (`contacts`) names the contact as read, its account and the fields
+set. `Directory.Addresses` and `Directory.GroupAddresses` turn a contact or
+a group reference into its email addresses, for the scope rules that name
+one.
+
 See [Agent loop](../design/specifications.md#agent-loop)
 and [ADR 0005 – Command model](../adr/0005-command-model.md).
 
