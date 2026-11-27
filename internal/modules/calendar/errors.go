@@ -58,6 +58,10 @@ var (
 	// ErrPathNotAllowed: an .ics path outside the allowed folders, or in a
 	// protected zone.
 	ErrPathNotAllowed = errors.New("calendar: the path is not in an allowed folder")
+	// ErrDiscoveryFailed: the CalDAV discovery found no calendar at the
+	// address, or only on a host that is neither the one typed nor one of
+	// its subdomains, where the password is never sent.
+	ErrDiscoveryFailed = fmt.Errorf("%w: no CalDAV calendar found at this address", ErrInvalidAccount)
 )
 
 // Errors of the use cases and the tools (E29-5).
@@ -97,6 +101,7 @@ func FromOAuth(err error) error {
 // an invalid event…): the caller classifies it as any other.
 func ErrorCode(account string, err error) *errcode.Error {
 	err = FromOAuth(err)
+	// Specific errors wrapping ErrInvalidAccount come before it.
 	for _, m := range []struct {
 		err     error
 		code    errcode.Code
@@ -104,6 +109,7 @@ func ErrorCode(account string, err error) *errcode.Error {
 	}{
 		{ErrUnknownAccount, errcode.CalendarUnknownAccount, true},
 		{ErrNoClient, errcode.CalendarNoClient, true},
+		{ErrDiscoveryFailed, errcode.CalendarDiscoveryFailed, true},
 		{ErrInvalidAccount, errcode.CalendarInvalidAccount, true},
 		{ErrAccountMismatch, errcode.CalendarAccountMismatch, true},
 		{ErrScopeMissing, errcode.CalendarScopeMissing, true},

@@ -21,7 +21,11 @@ accord ([Valider les actions](validation.md)), et n'écrase jamais un
    Kleia n'envoie jamais votre mot de passe sur une connexion non chiffrée,
    et refuse une adresse `http://` (« doit être joint en HTTPS »).
    L'adresse du serveur suffit (par exemple `https://caldav.fastmail.com`) :
-   Kleia trouve vos agendas lui-même.
+   Kleia trouve vos agendas lui-même. Il n'envoie votre mot de passe qu'à
+   l'hôte saisi ou à l'un de ses sous-domaines : si le serveur renvoie
+   ailleurs, Kleia s'arrête (« Aucun calendrier CalDAV n'a été trouvé ») et
+   vous saisissez l'adresse complète de vos agendas, telle que votre
+   fournisseur l'indique.
 3. Saisissez votre **identifiant** et votre **mot de passe**. Avec iCloud ou
    Fastmail, utilisez un mot de passe d'application créé pour Kleia dans les
    réglages de sécurité de votre compte.

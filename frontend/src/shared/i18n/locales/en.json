@@ -298,7 +298,8 @@
       "app_unavailable": "The calendar app of “{{account}}” is not available on this computer.",
       "app_account_missing": "The calendar app no longer holds the account behind “{{account}}”. Connect it again from its settings.",
       "tls_required": "The CalDAV server of “{{account}}” must be reached over HTTPS: give an address that starts with https://.",
-      "path_not_allowed": "The .ics file or folder of “{{account}}” is not in an allowed folder. Allow its folder in Settings › Allowed folders, or choose another path."
+      "path_not_allowed": "The .ics file or folder of “{{account}}” is not in an allowed folder. Allow its folder in Settings › Allowed folders, or choose another path.",
+      "discovery_failed": "No CalDAV calendar was found at the address of “{{account}}” on that server. Give the full https:// address of your calendars, as your provider shows it."
     },
     "transcription": {
       "unavailable": "The transcription isn’t available right now.",

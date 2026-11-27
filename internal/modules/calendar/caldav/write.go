@@ -88,10 +88,84 @@ func (a *Adapter) Update(ctx context.Context, id calendar.EventID, p calendar.Pa
 	if err != nil {
 		return err
 	}
+	var before *goical.Prop
+	if r.rid.IsZero() && p.Start != nil {
+		if s := target.Props.Get(goical.PropDateTimeStart); s != nil {
+			cp := *s
+			before = &cp
+		}
+	}
 	if err := a.apply(target, p); err != nil {
 		return err
 	}
+	if before != nil {
+		a.shiftExceptions(obj.Data, r.uid, target, before)
+	}
 	return a.put(ctx, c, r.href, obj)
+}
+
+// shiftExceptions follows a move of the series master from the DTSTART
+// before: every RECURRENCE-ID of its overrides and every EXDATE moves by
+// the same wall-clock difference, in the zone of the DTSTART, so that each
+// still names an occurrence the rule generates; the overrides keep their
+// own start. Otherwise a moved series would show its overrides beside the
+// occurrences they replaced, and its deleted occurrences again.
+func (a *Adapter) shiftExceptions(cal *goical.Calendar, uid string, master *goical.Component, before *goical.Prop) {
+	old, _, err := ical.ReadTime(before, a.o.zone)
+	if err != nil {
+		return
+	}
+	like := master.Props.Get(goical.PropDateTimeStart)
+	start, allDay, err := ical.ReadTime(like, a.o.zone)
+	if err != nil {
+		return
+	}
+	from, to := old.Location(), start.Location()
+	delta := wall(start, to).Sub(wall(old, from))
+	if delta == 0 && from == to {
+		return
+	}
+	shift := func(t time.Time) time.Time {
+		w := wall(t, from).Add(delta)
+		return time.Date(w.Year(), w.Month(), w.Day(), w.Hour(), w.Minute(), w.Second(), w.Nanosecond(), to)
+	}
+	_, overrides := components(cal, uid)
+	for _, o := range overrides {
+		rid := o.Props.Get(goical.PropRecurrenceID)
+		t, _, err := ical.ReadTime(rid, a.o.zone)
+		if err != nil {
+			continue
+		}
+		moved := timeProp(goical.PropRecurrenceID, shift(t), allDay, like)
+		if r := rid.Params.Get("RANGE"); r != "" {
+			moved.Params.Set("RANGE", r)
+		}
+		o.Props.Set(moved)
+	}
+	var excluded []time.Time
+	for _, ex := range master.Props[goical.PropExceptionDates] {
+		for _, v := range strings.Split(ex.Value, ",") {
+			one := ex
+			one.Value = strings.TrimSpace(v)
+			if t, _, err := ical.ReadTime(&one, a.o.zone); err == nil {
+				excluded = append(excluded, t)
+			}
+		}
+	}
+	if len(excluded) == 0 {
+		return
+	}
+	master.Props.Del(goical.PropExceptionDates)
+	for _, t := range excluded {
+		master.Props.Add(timeProp(goical.PropExceptionDates, shift(t), allDay, like))
+	}
+}
+
+// wall is the wall-clock time of t in loc, as a time of UTC: differences
+// between walls ignore the changes of daylight saving time.
+func wall(t time.Time, loc *time.Location) time.Time {
+	l := t.In(loc)
+	return time.Date(l.Year(), l.Month(), l.Day(), l.Hour(), l.Minute(), l.Second(), l.Nanosecond(), time.UTC)
 }
 
 // Delete implements calendar.Editor: a series or a single event removes
@@ -144,7 +218,11 @@ func (a *Adapter) open(ctx context.Context, id calendar.EventID, version string)
 	if err != nil {
 		return ref{}, nil, nil, classify(err)
 	}
-	if col, ok := collection(cals, parent(r.href)); ok && col.ReadOnly {
+	col, err := inCalendar(cals, r)
+	if err != nil {
+		return ref{}, nil, nil, err
+	}
+	if col.ReadOnly {
 		return ref{}, nil, nil, fmt.Errorf("caldav: %w", calendar.ErrReadOnly)
 	}
 	obj, err := c.GetCalendarObject(ctx, r.href)

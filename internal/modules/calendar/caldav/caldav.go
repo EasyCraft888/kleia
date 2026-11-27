@@ -217,6 +217,9 @@ func (a *Adapter) httpClient(ctx context.Context) (webdav.HTTPClient, error) {
 		if len(via) >= maxRedirects {
 			return fmt.Errorf("%w: too many redirections", calendar.ErrUnreachable)
 		}
+		if !pinned(via[0].URL.Hostname(), req.URL.Hostname()) {
+			return fmt.Errorf("%w: redirected to the host %s", calendar.ErrDiscoveryFailed, req.URL.Hostname())
+		}
 		return nil
 	}
 	return webdav.HTTPClientWithBasicAuth(httpsOnly{&h}, a.cfg.Username, password), nil
@@ -240,8 +243,20 @@ func (h httpsOnly) Do(req *http.Request) (*http.Response, error) {
 		_ = resp.Body.Close()
 		return nil, fmt.Errorf("caldav: %w", calhttp.Classify(&calhttp.StatusError{Status: resp.StatusCode}))
 	}
+	strongETag(resp.Header)
 	resp.Body = bounded{io.LimitReader(resp.Body, MaxResponse), resp.Body}
 	return resp, nil
+}
+
+// strongETag drops the W/ of a weak ETag header, which go-webdav cannot
+// unquote: the resource is then read, and written back with If-Match of
+// the strong form (a server that compares strictly answers 412, the event
+// is reported changed, never overwritten). A weak ETag inside a
+// multistatus body is not rewritten.
+func strongETag(h http.Header) {
+	if v := h.Get("ETag"); strings.HasPrefix(v, "W/") {
+		h.Set("ETag", strings.TrimPrefix(v, "W/"))
+	}
 }
 
 type bounded struct {
@@ -250,7 +265,7 @@ type bounded struct {
 }
 
 func transportError(ctx context.Context, err error) error {
-	if errors.Is(err, calendar.ErrTLSRequired) || errors.Is(err, calendar.ErrUnreachable) {
+	if errors.Is(err, calendar.ErrTLSRequired) || errors.Is(err, calendar.ErrUnreachable) || errors.Is(err, calendar.ErrDiscoveryFailed) {
 		return err
 	}
 	if ctx.Err() != nil {

@@ -51,6 +51,32 @@ type Server struct {
 	requests  []Request
 	// Redirects answers a path with a redirection to its URL.
 	Redirects map[string]string
+	// WeakETags answers the ETag headers as weak ones (W/"…"), as a
+	// proxy that compresses does.
+	WeakETags bool
+}
+
+// weakWriter answers the ETag header of the handler as a weak one.
+type weakWriter struct {
+	http.ResponseWriter
+	done bool
+}
+
+func (w *weakWriter) WriteHeader(status int) {
+	if !w.done {
+		w.done = true
+		if v := w.Header().Get("ETag"); v != "" && !strings.HasPrefix(v, "W/") {
+			w.Header().Set("ETag", "W/"+v)
+		}
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *weakWriter) Write(b []byte) (int, error) {
+	if !w.done {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.Write(b) //nolint:wrapcheck // the test server's writer
 }
 
 type object struct {
@@ -78,7 +104,11 @@ func (s *Server) serve(h http.Handler, w http.ResponseWriter, r *http.Request) {
 		Expand: r.Method == "REPORT" && bytes.Contains(body, []byte("expand")),
 	})
 	to, redirect := s.Redirects[r.URL.Path]
+	weak := s.WeakETags
 	s.mu.Unlock()
+	if weak {
+		w = &weakWriter{ResponseWriter: w}
+	}
 	if redirect {
 		http.Redirect(w, r, to, http.StatusTemporaryRedirect)
 		return

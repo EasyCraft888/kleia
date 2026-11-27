@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/url"
 	"path"
 	"sort"
 	"strings"
@@ -173,7 +174,7 @@ func decode(id calendar.EventID) (ref, error) {
 		return ref{}, err //nolint:wrapcheck // the port's errors
 	}
 	href, uid := parts[0], parts[1]
-	if !strings.HasPrefix(href, "/") || strings.HasPrefix(href, "//") || strings.Contains(href, "://") || uid == "" {
+	if !strings.HasPrefix(href, "/") || strings.HasPrefix(href, "//") || strings.Contains(href, "://") || uid == "" || dotted(href) {
 		return ref{}, calendar.ErrEventNotFound
 	}
 	rid, err := ical.ParseRecurrenceID(parts[2])
@@ -181,6 +182,33 @@ func decode(id calendar.EventID) (ref, error) {
 		return ref{}, calendar.ErrEventNotFound
 	}
 	return ref{href: href, uid: uid, rid: rid}, nil
+}
+
+// dotted tells whether href holds a dot segment, escaped or not: an id
+// never climbs out of a calendar.
+func dotted(href string) bool {
+	unescaped, err := url.PathUnescape(href)
+	if err != nil {
+		return true
+	}
+	for _, h := range []string{href, unescaped} {
+		for _, seg := range strings.Split(h, "/") {
+			if seg == "." || seg == ".." {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// inCalendar is the calendar collection of r among those discovered:
+// ErrEventNotFound for an href outside them (a forged id).
+func inCalendar(cals []caldav.Calendar, r ref) (caldav.Calendar, error) {
+	col, ok := collection(cals, parent(r.href))
+	if !ok {
+		return caldav.Calendar{}, calendar.ErrEventNotFound
+	}
+	return col, nil
 }
 
 // parent is the collection of a resource: its calendar.
@@ -192,9 +220,12 @@ func (a *Adapter) Get(ctx context.Context, id calendar.EventID) (calendar.Event,
 	if err != nil {
 		return calendar.Event{}, err
 	}
-	c, _, err := a.dial(ctx)
+	c, cals, err := a.dial(ctx)
 	if err != nil {
 		return calendar.Event{}, classify(err)
+	}
+	if _, err := inCalendar(cals, r); err != nil {
+		return calendar.Event{}, err
 	}
 	obj, err := c.GetCalendarObject(ctx, r.href)
 	if err != nil {

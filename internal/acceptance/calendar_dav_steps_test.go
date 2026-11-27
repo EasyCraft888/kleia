@@ -409,6 +409,36 @@ func initCalendarDAV(sc *godog.ScenarioContext, world func() *calendarWorld) {
 		}
 		return ed.Delete(context.Background(), e.ID, e.Version)
 	})
+	step(sc, `^Kleia moves the series of "([^"]+)" one hour later$`, func(title string) error {
+		w := world()
+		cal, ed, err := w.editor("dav")
+		if err != nil {
+			return err
+		}
+		events, err := cal.Events(context.Background(), calendar.Query{From: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), To: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)})
+		if err != nil {
+			return err
+		}
+		for _, e := range events {
+			if e.Title != title || e.SeriesID == "" {
+				continue
+			}
+			series, err := cal.Get(context.Background(), e.SeriesID)
+			if err != nil {
+				return err
+			}
+			later := series.Start.Add(time.Hour)
+			return ed.Update(context.Background(), series.ID, calendar.Patch{Start: &later}, series.Version)
+		}
+		return fmt.Errorf("no occurrence of %q", title)
+	})
+	step(sc, `^the CalDAV server redirects every address to another host$`, func() {
+		w := world()
+		elsewhere := strings.Replace(w.dav.server.URL, "127.0.0.1", "localhost", 1)
+		w.dav.server.Redirects["/"] = elsewhere + "/"
+		w.dav.server.Redirects["/.well-known/caldav"] = elsewhere + "/"
+	})
+	step(sc, `^the CalDAV server answers weak ETags$`, func() { world().dav.server.WeakETags = true })
 	step(sc, `^Kleia renames the event "([^"]+)" it read to "([^"]+)"$`, func(title, to string) error {
 		w := world()
 		for _, e := range w.events {

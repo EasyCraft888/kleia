@@ -298,7 +298,8 @@
       "app_unavailable": "L’app d’agenda de « {{account}} » n’est pas disponible sur cet ordinateur.",
       "app_account_missing": "L’app d’agenda ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages.",
       "tls_required": "Le serveur CalDAV de « {{account}} » doit être joint en HTTPS : donnez une adresse qui commence par https://.",
-      "path_not_allowed": "Le fichier ou le dossier .ics de « {{account}} » n’est pas dans un dossier autorisé. Autorisez son dossier dans Réglages › Dossiers autorisés, ou choisissez un autre chemin."
+      "path_not_allowed": "Le fichier ou le dossier .ics de « {{account}} » n’est pas dans un dossier autorisé. Autorisez son dossier dans Réglages › Dossiers autorisés, ou choisissez un autre chemin.",
+      "discovery_failed": "Aucun calendrier CalDAV n’a été trouvé à l’adresse de « {{account}} » sur ce serveur. Donnez l’adresse https:// complète de vos calendriers, telle que votre fournisseur l’indique."
     },
     "transcription": {
       "unavailable": "La transcription n’est pas disponible pour le moment.",

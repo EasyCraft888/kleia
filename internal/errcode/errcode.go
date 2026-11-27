@@ -603,6 +603,10 @@ const (
 	// CalendarPathNotAllowed: the .ics file or folder of {account} is
 	// outside the allowed folders, or in a protected zone.
 	CalendarPathNotAllowed Code = "calendar.path_not_allowed"
+	// CalendarDiscoveryFailed: no CalDAV calendar was found at the address
+	// of {account}, or only on another host than the one typed: the full
+	// URL of the calendars must be given.
+	CalendarDiscoveryFailed Code = "calendar.discovery_failed"
 	// SettingsSignInRequired: the account {id} must be signed in from its
 	// form before it is saved (ADR 0028).
 	SettingsSignInRequired Code = "settings.sign_in_required"
@@ -730,7 +734,7 @@ func Catalogue() []Code {
 		CalendarEventNotFound, CalendarEventChanged, CalendarReadOnly,
 		CalendarNoAccount,
 		CalendarAutomationDenied, CalendarAppUnavailable, CalendarAppAccountMissing,
-		CalendarTLSRequired, CalendarPathNotAllowed,
+		CalendarTLSRequired, CalendarPathNotAllowed, CalendarDiscoveryFailed,
 		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,

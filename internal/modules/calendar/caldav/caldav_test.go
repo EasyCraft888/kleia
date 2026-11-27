@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/calendar"
 	"github.com/easycraft/kleia/internal/modules/calendar/caldav"
 	"github.com/easycraft/kleia/internal/modules/calendar/caldav/caldavtest"
@@ -462,5 +463,182 @@ func TestReadOnlyCalendarWrite(t *testing.T) {
 	title := "x"
 	if err := w.a.Update(context.Background(), id, calendar.Patch{Title: &title}, ""); !errors.Is(err, calendar.ErrReadOnly) {
 		t.Fatalf("update read-only: %v", err)
+	}
+}
+
+// Moving a series moves its overrides' RECURRENCE-IDs and its EXDATEs
+// with it: no occurrence appears twice, a deleted one stays deleted.
+func TestMovingASeriesKeepsItsExceptions(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	evs, err := w.a.Events(ctx, calendar.Query{From: window("2026-12-01", "").From, To: window("2026-12-03", "").From, Text: "Team stand-up"})
+	if err != nil || len(evs) != 2 {
+		t.Fatalf("%s, %v", titles(evs), err)
+	}
+	title := "Stand-up (Bob leads)"
+	if err := w.a.Update(ctx, evs[0].ID, calendar.Patch{Title: &title}, evs[0].Version); err != nil {
+		t.Fatal(err)
+	}
+	second, _ := w.a.Get(ctx, evs[1].ID)
+	if err := w.a.Delete(ctx, evs[1].ID, second.Version); err != nil {
+		t.Fatal(err)
+	}
+	series, err := w.a.Get(ctx, evs[0].SeriesID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := series.Start.Add(time.Hour)
+	if err := w.a.Update(ctx, series.ID, calendar.Patch{Start: &later}, series.Version); err != nil {
+		t.Fatal(err)
+	}
+	q := window("2026-11-30", "2026-12-06")
+	q.Text = "stand-up"
+	got, err := w.a.Events(ctx, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Team stand-up@11-30T09:00,Stand-up (Bob leads)@12-01T08:00,Team stand-up@12-03T09:00,Team stand-up@12-04T09:00"
+	if titles(got) != want {
+		raw, _ := w.srv.Object(w.work + "standup.ics")
+		t.Fatalf("events %s, want %s\n%s", titles(got), want, raw)
+	}
+}
+
+// An all-day series moved by whole days moves its EXDATEs by as many.
+func TestMovingAnAllDaySeriesShiftsItsDates(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.srv.Put(w.work+"gym.ics", "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Test//EN\nBEGIN:VEVENT\nUID:gym@test\nDTSTAMP:20261101T000000Z\n"+
+		"DTSTART;VALUE=DATE:20261130\nDTEND;VALUE=DATE:20261201\nRRULE:FREQ=DAILY;COUNT=4\nEXDATE;VALUE=DATE:20261201\nSUMMARY:Gym\nEND:VEVENT\nEND:VCALENDAR\n")
+	id, _ := calendar.EncodeID(1, w.work+"gym.ics", "gym@test", "")
+	series, err := w.a.Get(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, allDay := series.Start.AddDate(0, 0, 1), true
+	if err := w.a.Update(ctx, id, calendar.Patch{Start: &next, AllDay: &allDay}, series.Version); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := w.a.Events(ctx, window("2026-11-29", "2026-12-06"))
+	var gym []string
+	for _, e := range got {
+		if e.Title == "Gym" {
+			gym = append(gym, e.Start.Format("01-02"))
+		}
+	}
+	if strings.Join(gym, ",") != "12-01,12-03,12-04" {
+		raw, _ := w.srv.Object(w.work + "gym.ics")
+		t.Fatalf("gym %v\n%s", gym, raw)
+	}
+}
+
+// The discovery sends the password only to the host typed or one of its
+// subdomains: an SRV record or a redirection to another host is the
+// discovery code, nothing sent there; a redirection the rule allows is
+// followed to the host it leads to.
+func TestDiscoveryStaysOnTheHostTyped(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	plain := caldavtest.New("alice", "s3cret")
+	t.Cleanup(plain.Close)
+	plain.Redirects["/somewhere/"] = "/nothing/here/at/all/"
+	elsewhere := strings.Replace(w.srv.URL, "127.0.0.1", "localhost", 1)
+
+	// An SRV record naming another host.
+	opts := append(w.opts(), caldav.WithLookup(func(context.Context, string) (string, error) { return elsewhere + "/", nil }))
+	plain.Redirects["/.well-known/caldav"] = "/nothing/here/at/all/"
+	before := len(w.srv.Requests())
+	srv, _ := caldav.New(account(t, plain.URL+"/somewhere/", w.work), password("s3cret"), opts...)
+	_, err := srv.Calendars(ctx)
+	if !errors.Is(err, calendar.ErrDiscoveryFailed) {
+		t.Fatalf("srv to another host: %v", err)
+	}
+	if c := calendar.ErrorCode("dav", err); c == nil || c.Code != errcode.CalendarDiscoveryFailed {
+		t.Fatalf("code %v", c)
+	}
+	if n := len(w.srv.Requests()); n != before {
+		t.Fatalf("the other host received %d requests", n-before)
+	}
+
+	// A redirection of the well-known URI to another host.
+	plain.Redirects["/.well-known/caldav"] = elsewhere + "/"
+	moved, _ := caldav.New(account(t, plain.URL+"/somewhere/", w.work), password("s3cret"), w.opts()...)
+	if _, err := moved.Calendars(ctx); !errors.Is(err, calendar.ErrDiscoveryFailed) || errors.Is(err, calendar.ErrAuthFailed) {
+		t.Fatalf("redirect to another host: %v", err)
+	}
+	if n := len(w.srv.Requests()); n != before {
+		t.Fatalf("the other host received %d requests", n-before)
+	}
+
+	// A redirection to the same host, another port: followed, and the
+	// calendars are read there.
+	plain.Redirects["/.well-known/caldav"] = w.srv.URL + "/"
+	same, _ := caldav.New(account(t, plain.URL+"/somewhere/", w.work), password("s3cret"), w.opts()...)
+	if infos, err := same.Calendars(ctx); err != nil || len(infos) != 2 {
+		t.Fatalf("redirect on the same host: %v %v", infos, err)
+	}
+	if evs, err := same.Events(ctx, window("2026-12-01", "2026-12-02")); err != nil || len(evs) == 0 {
+		t.Fatalf("events after the redirect: %v %v", evs, err)
+	}
+}
+
+// An id names a resource of a discovered calendar only: a forged href
+// outside them, or one that climbs out of a calendar, is not found, and
+// nothing is asked of the server for it.
+func TestForgedHrefsAreNotFound(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.srv.Put(caldavtest.Principal+"secret.ics", strings.ReplaceAll(fixture(t, "lunch.ics"), "lunch@test", "secret@test"))
+	if _, err := w.a.Calendars(ctx); err != nil {
+		t.Fatal(err)
+	}
+	title := "x"
+	for _, href := range []string{
+		caldavtest.Principal + "secret.ics",
+		w.work + "../../secret.ics",
+		w.work + "%2e%2e/%2e%2e/secret.ics",
+		w.work + "./lunch.ics",
+	} {
+		id, _ := calendar.EncodeID(1, href, "secret@test", "")
+		before := len(w.srv.Requests())
+		if _, err := w.a.Get(ctx, id); !errors.Is(err, calendar.ErrEventNotFound) {
+			t.Errorf("get %s: %v", href, err)
+		}
+		if err := w.a.Update(ctx, id, calendar.Patch{Title: &title}, ""); !errors.Is(err, calendar.ErrEventNotFound) {
+			t.Errorf("update %s: %v", href, err)
+		}
+		if err := w.a.Delete(ctx, id, ""); !errors.Is(err, calendar.ErrEventNotFound) {
+			t.Errorf("delete %s: %v", href, err)
+		}
+		if n := len(w.srv.Requests()); n != before {
+			t.Errorf("%s: %d requests sent", href, n-before)
+		}
+	}
+	if _, ok := w.srv.Object(caldavtest.Principal + "secret.ics"); !ok {
+		t.Fatal("the resource outside the calendars was deleted")
+	}
+}
+
+// A server that answers weak ETags (W/"…") is read, and written with the
+// strong form of the ETag.
+func TestWeakETags(t *testing.T) {
+	w := newWorld(t)
+	w.srv.WeakETags = true
+	ctx := context.Background()
+	evs, err := w.a.Events(ctx, window("2026-12-01", "2026-12-02"))
+	if err != nil || len(evs) == 0 {
+		t.Fatalf("%v %v", evs, err)
+	}
+	e, err := w.a.Get(ctx, evs[0].ID)
+	if err != nil || strings.HasPrefix(e.Version, "W/") {
+		t.Fatalf("get %+v, %v", e, err)
+	}
+	title := "Stand-up (weak)"
+	if err := w.a.Update(ctx, evs[0].ID, calendar.Patch{Title: &title}, e.Version); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	start := time.Date(2026, 12, 3, 14, 0, 0, 0, time.UTC)
+	if _, err := w.a.Create(ctx, "", calendar.Draft{Title: "Review", Start: start, End: start.Add(time.Hour)}); err != nil {
+		t.Fatalf("create: %v", err)
 	}
 }

@@ -111,3 +111,29 @@ Feature: CalDAV servers and local .ics files
     And Kleia renames the event "Lunch with Bob" it read to "Lunch moved"
     Then the write is refused with the code "calendar.event_changed"
     And the CalDAV event "Lunch with Bob" is as the other client left it
+
+  Scenario: a CalDAV series moved keeps its changed and its deleted occurrences
+    Given the CalDAV server, faked on loopback, of "alice" with the password "s3cret" has the calendars "Work"
+    And the CalDAV calendar "Work" holds the daily event "Team stand-up" from 2026-11-30 09:00 to 09:15 UTC, 4 times
+    And the user connected and saved the CalDAV account "dav" of "alice" with the password "s3cret"
+    And Kleia renames the occurrence of "Team stand-up" on 2026-12-01 to "Stand-up (Bob leads)"
+    And Kleia deletes the occurrence of "Team stand-up" on 2026-12-02
+    When Kleia moves the series of "Team stand-up" one hour later
+    And Kleia lists the events of the calendar "dav" from 2026-11-30 to 2026-12-04
+    Then the events listed are "Team stand-up, Stand-up (Bob leads), Team stand-up"
+
+  Scenario: a CalDAV server that sends the discovery to another host is refused, the password kept
+    Given the CalDAV server, faked on loopback, of "alice" with the password "s3cret" has the calendars "Work"
+    And the CalDAV server redirects every address to another host
+    When the user connects the CalDAV account "dav" at "https://" with the password "s3cret"
+    Then it is refused with the code "calendar.discovery_failed" naming the account "dav"
+
+  Scenario: a CalDAV server that answers weak ETags is read and written
+    Given the CalDAV server, faked on loopback, of "alice" with the password "s3cret" has the calendars "Work"
+    And the CalDAV calendar "Work" holds the event "Lunch with Bob" on 2026-12-01 from 12:00 to 13:00 UTC
+    And the user connected and saved the CalDAV account "dav" of "alice" with the password "s3cret"
+    And the CalDAV server answers weak ETags
+    And Kleia listed the events of the calendar "dav" from 2026-12-01 to 2026-12-02
+    When Kleia renames the event "Lunch with Bob" it read to "Lunch moved"
+    And Kleia lists the events of the calendar "dav" from 2026-12-01 to 2026-12-02
+    Then the events listed are "Lunch moved"

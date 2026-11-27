@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -31,6 +33,11 @@ func discover(ctx context.Context, hc webdav.HTTPClient, u *url.URL, lookup Look
 			if uerr != nil {
 				return nil, nil, uerr
 			}
+			if !pinned(u.Hostname(), srv.Hostname()) {
+				// The DNS answer names another host: the password is not
+				// sent there; the user gives the calendars' full URL.
+				return nil, nil, fmt.Errorf("%w: the SRV record names the host %s", calendar.ErrDiscoveryFailed, srv.Hostname())
+			}
 			c, home, err = homeSet(ctx, hc, srv)
 		}
 	}
@@ -50,14 +57,45 @@ func discover(ctx context.Context, hc webdav.HTTPClient, u *url.URL, lookup Look
 	return c, out, nil
 }
 
+// pinned tells whether the host target may be sent the credentials typed
+// for the host typed: it is that host or one of its subdomains (an IP
+// address only itself, and is reached only when typed). It is close to the rule Go follows to keep Authorization
+// on a redirection.
+func pinned(typed, target string) bool {
+	typed, target = strings.ToLower(strings.TrimSuffix(typed, ".")), strings.ToLower(strings.TrimSuffix(target, "."))
+	if typed == "" || target == "" {
+		return false
+	}
+	if target == typed {
+		return true
+	}
+	if net.ParseIP(typed) != nil || net.ParseIP(target) != nil {
+		return false
+	}
+	return strings.HasSuffix(target, "."+typed)
+}
+
+// finalHost records the host the last answer came from, after its
+// redirections.
+type finalHost struct {
+	hc   webdav.HTTPClient
+	host string
+}
+
+func (f *finalHost) Do(req *http.Request) (*http.Response, error) {
+	resp, err := f.hc.Do(req)
+	if err == nil && resp.Request != nil && resp.Request.URL != nil {
+		f.host = resp.Request.URL.Host
+	}
+	return resp, err //nolint:wrapcheck // the transport's errors, already classified
+}
+
 // homeSet is the calendar home set of the current user, asked of u's path
-// then of the well-known URI, with the client of u's host.
+// then of the well-known URI, with the client of the host that answered:
+// u's, or the one a redirection led to (which the transport pins to u's
+// host or its subdomains).
 func homeSet(ctx context.Context, hc webdav.HTTPClient, u *url.URL) (*caldav.Client, string, error) {
 	root := "https://" + u.Host
-	c, err := caldav.NewClient(hc, root)
-	if err != nil {
-		return nil, "", fmt.Errorf("%w: %w", calendar.ErrInvalidAccount, err)
-	}
 	paths := []string{u.EscapedPath()}
 	if paths[0] == "" {
 		paths[0] = "/"
@@ -67,12 +105,17 @@ func homeSet(ctx context.Context, hc webdav.HTTPClient, u *url.URL) (*caldav.Cli
 	}
 	var last error
 	for _, p := range paths {
-		at, err := caldav.NewClient(hc, root+p)
+		final := &finalHost{hc: hc, host: u.Host}
+		at, err := caldav.NewClient(final, root+p)
 		if err != nil {
 			return nil, "", fmt.Errorf("%w: %w", calendar.ErrInvalidAccount, err)
 		}
 		principal, err := at.FindCurrentUserPrincipal(ctx)
 		if err == nil && principal != "" {
+			c, cerr := caldav.NewClient(hc, "https://"+final.host)
+			if cerr != nil {
+				return nil, "", fmt.Errorf("%w: %w", calendar.ErrInvalidAccount, cerr)
+			}
 			home, herr := c.FindCalendarHomeSet(ctx, principal)
 			if herr == nil && home != "" {
 				return c, home, nil
@@ -115,5 +158,8 @@ func discoveryError(err error) error {
 	if strings.Contains(err.Error(), "unauthenticated") {
 		return fmt.Errorf("%w: %w", calendar.ErrAuthFailed, err)
 	}
-	return fmt.Errorf("%w: no CalDAV calendar found at this address: %w", calendar.ErrInvalidAccount, err)
+	if errors.Is(err, calendar.ErrDiscoveryFailed) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", calendar.ErrDiscoveryFailed, err)
 }

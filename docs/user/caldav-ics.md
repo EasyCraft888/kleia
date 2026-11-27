@@ -21,7 +21,10 @@ elsewhere since Kleia read it.
    sends your password over an unencrypted connection, and refuses an
    `http://` address ("must be reached over HTTPS"). The server's address
    is enough (for example `https://caldav.fastmail.com`): Kleia finds your
-   calendars itself.
+   calendars itself. It sends your password only to the host you typed or
+   one of its subdomains: if the server points elsewhere, Kleia stops ("No
+   CalDAV calendar was found") and you type the full address of your
+   calendars, as your provider shows it.
 3. Type your **username** and your **password**. With iCloud or Fastmail,
    use an app-specific password made for Kleia in your account's security
    settings.
