@@ -47,7 +47,7 @@ var warningCode = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`)
 //  8. journal, whatever the outcome, with the grant the call ran on
 //     (decision granted) or the one the user saved from its dialog;
 //  9. marking of the untrusted result, by the Command; the handler can only
-//     raise it (Output.External).
+//     raise it (Output.External, Output.Sources).
 //
 // The Result always describes the outcome to return to the model: a refusal, a
 // failure or a timeout are not errors. The error is non-nil only if the
@@ -66,14 +66,29 @@ func (c *Command) Execute(ctx context.Context, inv Invocation, args json.RawMess
 		err = errors.Join(err, jerr)
 	}
 	// 9. Marking of the untrusted result. The handler can only raise the mark
-	// (Output.External), never lower it (ADR 0012).
-	res.Untrusted = run.ran && (c.effects.Output == Untrusted || res.Output.External)
-	res.Contaminates = res.Untrusted && run.policy.Contaminates(c.spec.Name, c.effects.Source)
+	// (Output.External, Output.Sources), never lower it (ADR 0012).
+	res.Untrusted, res.Contaminates = run.mark(res.Output)
 	if run.ran && run.edited {
 		res.Edited = editedNote(run.args, run.proposed, c.spec.Fixed)
 	}
 	res.Decision = run.decision
 	return res, err
+}
+
+// mark is whether the result of out is untrusted, and whether it
+// contaminates the conversation: untrusted when the tool is declared so,
+// or when the handler raises it (External, or further Sources); it
+// contaminates unless every source it brings is spared (ignored, or the
+// tool trusted by an exception). A trusted tool that raises the mark with
+// Sources only brings those sources, not its declared one.
+func (e *execution) mark(out Output) (untrusted, contaminates bool) {
+	c := e.cmd
+	declared := c.effects.Output == Untrusted || out.External
+	if !e.ran || !declared && len(out.Sources) == 0 {
+		return false, false
+	}
+	contaminating := func(s ports.TaintSource) bool { return e.policy.Contaminates(c.spec.Name, s) }
+	return true, declared && contaminating(c.effects.Source) || slices.ContainsFunc(out.Sources, contaminating)
 }
 
 // execution carries the state of a call while it runs.

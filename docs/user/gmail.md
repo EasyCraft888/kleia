@@ -78,6 +78,29 @@ another address, its old calendar is shown off, "came back with another
 account": turning it on signs the new address in and replaces the old
 calendar and its token.
 
+## Turn the contacts on
+
+The contacts of a Gmail account are off by default too. To let Kleia read
+your Google contacts and add or change some:
+
+1. Open **Settings › Contacts** (in the modules of the settings). It lists
+   your connected Gmail and Outlook accounts, each with a switch.
+2. Turn on the switch of the account. Your browser opens on Google's page,
+   already on the address of the account.
+3. Sign in with **that** address and allow the contacts: Kleia asks only to
+   **see, edit, download and permanently delete your contacts** and to
+   **see your primary Google Account email address** (to check that you
+   signed in with the right account). Nothing of the mail nor of the
+   calendar is asked again.
+
+Kleia reads your **My contacts** and their labels (the groups), never your
+"Other contacts" nor your organisation's directory. It keeps a refresh
+token of its own for the contacts, in your keychain: the Gmail account,
+its calendar and their tokens are not changed. Another Google account, or
+a sign-in that does not allow the contacts, is refused as for the
+calendar, and nothing is saved. Turning the switch off deletes the
+contacts' token; the mail and the calendar stay.
+
 ## When the account fails
 
 - **The mail server of "perso" refused the credentials**: Google no longer

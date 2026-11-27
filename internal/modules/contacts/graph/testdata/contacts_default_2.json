@@ -1,0 +1,24 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('alice%40contoso.test')/contacts",
+  "value": [
+    {
+      "@odata.etag": "W/\"EQAAABYAAAAiIsqMbYjsT5e+T7KzowPTAAABbCJk\"",
+      "id": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0AIiLKjG2I7E-Xvk-ys6MD0wAAAWwhxgAA",
+      "changeKey": "EQAAABYAAAAiIsqMbYjsT5e+T7KzowPTAAABbCJk",
+      "parentFolderId": "AAMkAGVmMDEzMTM4LTZmYWUtNDdkNC1hMDZiLTU1OGY5OTZhYmY4OAAuAAAAAAAiQ8W967B7TKBjgx9rVEURAQAiIsqMbYjsT5e-T7KzowPTAAAAAAEOAAB=",
+      "displayName": "Ana Souza",
+      "givenName": "Ana",
+      "surname": "Souza",
+      "emailAddresses": [{"name": "Ana Souza", "address": "ana.souza@fabrikam.test"}],
+      "businessPhones": [],
+      "homePhones": ["+55 11 91234-5678"],
+      "mobilePhone": null,
+      "homeAddress": {"street": "", "city": "São Paulo", "state": "SP", "countryOrRegion": "Brazil", "postalCode": ""},
+      "businessAddress": {},
+      "otherAddress": {},
+      "birthday": "1604-07-09T11:59:00Z",
+      "businessHomePage": null,
+      "personalNotes": "Plain text, a <3 heart"
+    }
+  ]
+}

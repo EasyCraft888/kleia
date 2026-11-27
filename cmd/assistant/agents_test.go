@@ -13,6 +13,7 @@ import (
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/calendar"
 	"github.com/easycraft/kleia/internal/modules/cli"
+	"github.com/easycraft/kleia/internal/modules/contacts"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/files"
 	"github.com/easycraft/kleia/internal/modules/notes"
@@ -28,7 +29,7 @@ import (
 func TestStandardAgentsUseRealTools(t *testing.T) {
 	env := commandtest.NewEnv(t, command.Deps{})
 	tools := registry.New()
-	modules, err := builtinModules(env.Core, tools, func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), cli.Deps{}, calendar.Deps{})
+	modules, err := builtinModules(env.Core, tools, func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), cli.Deps{}, calendar.Deps{}, contacts.Deps{})
 	if err != nil {
 		t.Fatal(err)
 	}

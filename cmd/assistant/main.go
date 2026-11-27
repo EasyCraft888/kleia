@@ -47,6 +47,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/calendar"
 	"github.com/easycraft/kleia/internal/modules/cli"
+	"github.com/easycraft/kleia/internal/modules/contacts"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/gmail"
 	"github.com/easycraft/kleia/internal/modules/email/imap"
@@ -235,15 +236,21 @@ func run() error {
 	// The calendar module's factories, its accounts its own (ADR 0080).
 	cal := calendarDeps(config.Current, secrets, tokens, desktop.OpenURL)
 	cal = withCalDAVAndICS(cal, config.Current, secrets, dirs.Protected())
+	// The contacts module's factories, its accounts its own (ADR 0081).
+	people := contactsDeps(config.Current, secrets, tokens, desktop.OpenURL)
+	people = withCardDAVAndVCF(people, config.Current, secrets, dirs.Protected())
 	// One feed of the mail, for the indexer and for the folders the
 	// settings offer.
 	mailFeed := email.NewFeed(mail)
+	// The contacts, for the contact sources and the email rules naming a
+	// contact or a group (ADR 0081).
+	peopleDir := contacts.NewDirectory(people)
 	// Semantic search (E16): the indexer runs in the background until Kleia
 	// stops; a change of the settings asks for a pass at once.
-	// The past conversations and the memory are sources too (ADR 0066), and
-	// the mail of the email sources (ADR 0068).
+	// The past conversations and the memory are sources too (ADR 0066), the
+	// mail of the email sources (ADR 0068) and the contacts (ADR 0081).
 	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, notesFiles, convs, store, documents, desktop.EmitData,
-		mailFeed)
+		knowledge.NewContactRules(contactResolver{dir: peopleDir}), mailFeed, contacts.NewFeed(people))
 	if err != nil {
 		return err
 	}
@@ -365,7 +372,7 @@ func run() error {
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
 	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
-	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings()), cliDeps, cal)
+	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings()), cliDeps, cal, people)
 	if err != nil {
 		return err
 	}
@@ -480,13 +487,19 @@ func run() error {
 		Catalog: modules,
 		testers: map[string]module.AccountTester{
 			email.ID: email.NewAccountTester(mail), calendar.ID: calendar.NewAccountTester(cal),
+			contacts.ID: contacts.NewAccountTester(people),
 		},
-		checkers: map[string]module.AccountChecker{calendar.ID: calendar.NewAccountChecker(cal)},
+		checkers: map[string]module.AccountChecker{
+			calendar.ID: calendar.NewAccountChecker(cal), contacts.ID: contacts.NewAccountChecker(people),
+		},
 		connectors: map[string]module.AccountConnector{
 			email.ID: email.NewAccountConnector(mail), calendar.ID: calendar.NewAccountConnector(cal),
+			contacts.ID: contacts.NewAccountConnector(people),
 		},
-		available: map[string]func(string) bool{email.ID: email.KindAvailable(mail), calendar.ID: calendar.KindAvailable(cal)},
-		programs:  programs,
+		available: map[string]func(string) bool{
+			email.ID: email.KindAvailable(mail), calendar.ID: calendar.KindAvailable(cal), contacts.ID: contacts.KindAvailable(people),
+		},
+		programs: programs,
 	}), models), standardAgents), userAgents, offeredTools, subagent.Forbidden()),
 		subagent.NewDrafter(models, tracker, offeredTools)), desktop.PickFolder), tools.TargetKinds),
 		// The tools a dedicated grant of contaminated conversations may
@@ -519,6 +532,10 @@ func run() error {
 		// Settings › Calendar: the calendar of each connected Gmail or
 		// Outlook account, turned on with a sign-in of its own.
 		Calendar: wails.NewCalendarService(settingsService, cal.Connected, calendar.NewAgenda(cal)),
+		// Settings › Contacts: the contacts of each connected Gmail or
+		// Outlook account, turned on with a sign-in of their own; and the
+		// contacts panel, read outside the core.
+		Contacts: wails.NewContactsService(settingsService, people.Connected, contacts.NewDirectory(people)),
 		// The preview of a file the user clicks: same folder rules as the
 		// module, outside the agent loop.
 		Files: wails.NewFilesService(filesDeps, convs),
@@ -529,7 +546,7 @@ func run() error {
 		// The MCP servers section: a change starts or stops the server at once.
 		MCP: wails.NewMCPService(config, secrets, mcpServers, wails.WithKleiaClients(kleiaClients)),
 		// The semantic search section: each change saves and starts a pass.
-		Knowledge: semantic.service(config, semantic.watchKeys(secrets), desktop.PickFilesAndFolders, mailFeed.Folders),
+		Knowledge: semantic.service(config, semantic.watchKeys(secrets), desktop.PickFilesAndFolders, mailFeed.Folders, peopleDir),
 		// The Documents section: each change saves and rebuilds the router.
 		Documents: documents.service(config, semantic.settingsSaved),
 		// The Skills section: direct actions of the user on the skills folder.
@@ -617,7 +634,7 @@ func visionModule(settings func() ports.Settings, models *catalog.Catalog, ledge
 // core, in a catalog that registers them in tools.
 func builtinModules(core *command.Core, tools *registry.Registry, settings func() ports.Settings, secrets ports.Secrets,
 	memories ports.MemoryStore, incognito ports.Incognito, convs memory.Conversations, mail email.Deps, knowledgeSearch command.Handler, cliDeps cli.Deps,
-	cal calendar.Deps,
+	cal calendar.Deps, people contacts.Deps,
 ) (*builtin.Catalog, error) {
 	// The provider is the one the module's settings name, read on every
 	// search, as is the SearXNG address.
@@ -665,6 +682,10 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	if err != nil {
 		return nil, err
 	}
+	contactsTools, err := wrapAll(core, contacts.Tools(people))
+	if err != nil {
+		return nil, err
+	}
 	semantic, err := core.Wrap(knowledgeSearch)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", knowledge.SearchName, err)
@@ -679,6 +700,7 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 		{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
 		{Manifest: email.Module{}.Manifest(), Commands: mailTools},
 		{Manifest: calendar.Module{}.Manifest(), Commands: calendarTools},
+		{Manifest: contacts.Module{}.Manifest(), Commands: contactsTools},
 	}, programs...)...), nil
 }
 
@@ -756,7 +778,8 @@ func agentCatalogs(current func() ports.Settings, users subagent.UserAgents) (*s
 // (knowledge.Defaults: read-only, its result still taints the conversation),
 // loading a skill (skills.Defaults), delegating to a sub-agent
 // (subagent.Defaults: each of its calls has its own level) and reading mail
-// (email.DefaultRules) or the calendar (calendar.DefaultRules).
+// (email.DefaultRules), the calendar (calendar.DefaultRules) or the
+// contacts (contacts.DefaultRules).
 // The contamination settings say which sources mark a conversation and
 // whether it offers "yes, always, even in contaminated conversations"; the
 // dedicated grants of the user's defaults are the tools trusted even there
@@ -777,6 +800,7 @@ func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationS
 	defaults = append(defaults, subagent.Defaults()...)
 	defaults = append(defaults, email.DefaultRules...)
 	defaults = append(defaults, calendar.DefaultRules...)
+	defaults = append(defaults, contacts.DefaultRules...)
 	defaults = append(defaults, cliDefaults()...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {

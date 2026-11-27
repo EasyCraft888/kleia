@@ -14,6 +14,7 @@ import {
 import { Input } from '@/shared/ui/input'
 import {
   addEmailSource,
+  contactAccounts,
   emailAccounts,
   emailFolders,
   replaceEmailSource,
@@ -31,6 +32,7 @@ import {
   type EmailDestination,
   type EmailDraft,
 } from '../model/emailSource'
+import { ContactRulesField } from './ContactRulesField'
 
 export interface EmailSourceDialogProps {
   /** The scope the source is added to or edited in. */
@@ -294,9 +296,18 @@ export function EmailSourceDialog({ scope, editing, destinations, onClose, onSav
   const pickHint = useId()
   const folders = useFolders(draft.account)
 
+  // The contacts rules are offered while a contacts account is on (ADR 0081).
+  const [people, setPeople] = useState(false)
+
   useEffect(() => {
     emailAccounts().then(setAccounts).catch(setFailure)
+    contactAccounts()
+      .then((a) => {
+        setPeople(a.length > 0)
+      })
+      .catch(() => undefined)
   }, [])
+  const showPeople = people || draft.people.include.length + draft.people.exclude.length > 0
 
   const invalid = checked ? invalidSenders(draft) : []
   const invalidIn = (field: 'include' | 'exclude') =>
@@ -387,6 +398,25 @@ export function EmailSourceDialog({ scope, editing, destinations, onClose, onSav
           }}
         />
         <p className="-mt-2 text-[12px] text-muted-foreground">{t('settings.knowledge.emails.sendersHint')}</p>
+        {showPeople && (
+          <>
+            <ContactRulesField
+              label={t('settings.knowledge.emails.contactsInclude')}
+              rules={draft.people.include}
+              onChange={(include) => {
+                setDraft({ ...draft, people: { ...draft.people, include } })
+              }}
+            />
+            <ContactRulesField
+              label={t('settings.knowledge.emails.contactsExclude')}
+              rules={draft.people.exclude}
+              onChange={(exclude) => {
+                setDraft({ ...draft, people: { ...draft.people, exclude } })
+              }}
+            />
+            <p className="-mt-2 text-[12px] text-muted-foreground">{t('settings.knowledge.emails.contactsHint')}</p>
+          </>
+        )}
         <SinceField
           value={draft.since}
           bad={badSince}

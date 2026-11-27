@@ -171,9 +171,9 @@ click **Include … again** to take it back.
   scope only limits what a search finds. Deleting a scope removes from the
   index what no other scope holds.
 
-Files, folders, your notes, your past conversations, your memory and
-[emails](#index-emails) can be added today; contacts and events come with
-their own modules.
+Files, folders, your notes, your past conversations, your memory,
+[emails](#index-emails) and [contacts](#index-contacts) can be added
+today; events come with their own module.
 
 **The assistant never changes a scope.** It does not see your scopes, not
 even their names: Kleia passes it the default scope as a limit, and the
@@ -209,6 +209,23 @@ the scope. In the dialog:
   ago; **Last 3 months**, **Last 6 months** and **Last 12 months** write the
   matching date, which then stays fixed. **All the mail**, or an empty
   field, keeps every date.
+- **Contacts and groups to include** and **Contacts and groups to
+  exclude** (when the contacts of an account are on, see
+  [Contacts](#index-contacts)): type at least two letters of a name, an
+  address or a group name, and pick the contact or the group in the list. A contact stands for all
+  of its addresses, a group for the addresses of all of its contacts, as
+  if you had typed them as senders; they add to the senders above. Kleia
+  reads them again at every indexing pass: a contact who gains an address
+  widens the rule at the next pass. A contact or a group that no longer
+  exists, or whose contacts were turned off, keeps no mail when included
+  and excludes nothing when excluded; the source then says so (“A contact
+  or a group named by a rule of “work” no longer exists, or its contacts
+  are off: that rule keeps no email.”), and the dialog shows it as
+  **Contact or group not found**: remove it, or pick another one. While
+  the dialog reads the names, a rule shows **Reading the contact…**; when
+  its account cannot be read right now (offline, a sign-in to renew), it
+  shows **Contact or group (its account can’t be read right now)**: the
+  rule still exists, keep it.
 
 Click **Save**: indexing starts at once. The source shows the account, its
 folders and its date; its pencil opens the same dialog to change the
@@ -275,6 +292,34 @@ progress (“1,240 / 8,300 emails · 3 attachments skipped”), and one that
 could not be read is listed under [Not indexed](#not-indexed) too. A
 skipped attachment is tried again when you change the modules, the
 consents or these limits, or after a restart.
+
+## Index contacts
+
+A scope can also hold the contacts of a contacts account (a Gmail or
+Outlook account whose contacts are on in **Settings › Contacts**, the
+contacts of an app of this computer, a CardDAV server or a `.vcf` file or
+folder, see [CardDAV and .vcf](carddav-vcf.md)): click **Add contacts** in the scope.
+In the dialog, pick the **Account**, then, if you wish, **Groups to
+include** (none checked: every contact) and **Groups to leave out**. Click
+**Save**: indexing starts at once.
+
+Each contact is indexed as one passage: its names, organization, job
+title, emails, phones, postal addresses and notes (not its birthday nor
+its web pages). The source shows the account and the groups it keeps, and
+the progress of its account (“120 / 340 contacts”); its pencil changes the
+groups, its bin removes it. At each pass, Kleia lists the contacts of the
+account again: a new contact is indexed, a changed one indexed again, and
+one you delete, or move out of the groups, is forgotten. When the account
+cannot be reached, what was indexed of it stays searchable until the next
+pass that reaches it.
+
+A passage of a contact found by a search is third-party content: it
+taints the conversation as the source **Contacts** of
+[Settings › Contamination](external-content.md), even if you chose that
+the semantic search itself no longer does. What leaves this computer is
+asked as for emails: with a search engine or a store on another computer,
+saving a contact source names where the contacts go (“The content of your
+indexed contacts is sent to openai.”).
 
 ## Follow the indexing
 

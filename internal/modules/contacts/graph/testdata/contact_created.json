@@ -1,0 +1,7 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('alice%40contoso.test')/contacts/$entity",
+  "@odata.etag": "W/\"EQAAABYAAAAiIsqMbYjsT5e+T7KzowPTAAABbCK0\"",
+  "id": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0AIiLKjG2I7E-Xvk-ys6MD0wAAAWwhzQAA",
+  "changeKey": "EQAAABYAAAAiIsqMbYjsT5e+T7KzowPTAAABbCK0",
+  "displayName": "Zoé Leroy"
+}

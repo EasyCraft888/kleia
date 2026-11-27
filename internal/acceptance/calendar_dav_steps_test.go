@@ -21,6 +21,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/calendar/caldav"
 	"github.com/easycraft/kleia/internal/modules/calendar/caldav/caldavtest"
 	"github.com/easycraft/kleia/internal/modules/calendar/ics"
+	"github.com/easycraft/kleia/internal/modules/contacts"
 	"github.com/easycraft/kleia/internal/modules/module"
 )
 
@@ -74,17 +75,23 @@ func (w *calendarWorld) withDAV(d calendar.Deps) calendar.Deps {
 // Checker and Tester complete the settings' catalogue as cmd/assistant's
 // does.
 func (c calendarCatalog) Checker(moduleID string) module.AccountChecker {
-	if moduleID != calendar.ID {
-		return nil
+	switch moduleID {
+	case calendar.ID:
+		return calendar.NewAccountChecker(c.w.deps)
+	case contacts.ID:
+		return contacts.NewAccountChecker(c.w.people.deps)
 	}
-	return calendar.NewAccountChecker(c.w.deps)
+	return nil
 }
 
 func (c calendarCatalog) Tester(moduleID string) module.AccountTester {
-	if moduleID != calendar.ID {
-		return nil
+	switch moduleID {
+	case calendar.ID:
+		return calendar.NewAccountTester(c.w.deps)
+	case contacts.ID:
+		return contacts.NewAccountTester(c.w.people.deps)
 	}
-	return calendar.NewAccountTester(c.w.deps)
+	return nil
 }
 
 func (w *calendarWorld) file(rel string) string {

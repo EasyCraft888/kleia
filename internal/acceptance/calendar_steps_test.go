@@ -20,6 +20,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/calendar"
 	"github.com/easycraft/kleia/internal/modules/calendar/google"
 	"github.com/easycraft/kleia/internal/modules/calendar/graph"
+	"github.com/easycraft/kleia/internal/modules/contacts"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/oauth"
@@ -55,6 +56,7 @@ type calendarWorld struct {
 	views  []wails.CalendarAccountView // Settings › Calendar as last opened
 	events []calendar.Event            // the events Kleia listed
 	dav    davState                    // CalDAV and .ics (E29-4)
+	people contactsState               // Settings › Contacts (E28-2)
 }
 
 // calendarSeam wires the calendar module as cmd/assistant's calendarDeps
@@ -123,14 +125,17 @@ func (w *calendarWorld) calendarSeam() calendar.Deps {
 type calendarCatalog struct{ w *calendarWorld }
 
 func (calendarCatalog) Manifests() []module.Manifest {
-	return []module.Manifest{email.Module{}.Manifest(), calendar.Module{}.Manifest()}
+	return []module.Manifest{email.Module{}.Manifest(), calendar.Module{}.Manifest(), contacts.Module{}.Manifest()}
 }
 
 func (c calendarCatalog) Connector(moduleID string) module.AccountConnector {
-	if moduleID != calendar.ID {
-		return nil
+	switch moduleID {
+	case calendar.ID:
+		return calendar.NewAccountConnector(c.w.deps)
+	case contacts.ID:
+		return contacts.NewAccountConnector(c.w.people.deps)
 	}
-	return calendar.NewAccountConnector(c.w.deps)
+	return nil
 }
 
 func (w *calendarWorld) start() error {
@@ -146,6 +151,7 @@ func (w *calendarWorld) start() error {
 	w.deps = w.withDAV(w.calendarSeam())
 	w.settings = wails.NewSettingsService(w.store, w.keychain, nil, calendarCatalog{w})
 	w.service = wails.NewCalendarService(w.settings, w.deps.Connected, calendar.NewAgenda(w.deps))
+	w.startContacts()
 	return nil
 }
 
@@ -245,6 +251,7 @@ func initCalendar(sc *godog.ScenarioContext) {
 		return ctx, err
 	})
 	initCalendarDAV(sc, func() *calendarWorld { return w })
+	initContacts(sc, func() *calendarWorld { return w })
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if w.dav.server != nil {
 			w.dav.server.Close()
@@ -536,13 +543,28 @@ func (w *calendarWorld) expectConsent(provider, path, client string, scopes []st
 // expectCalendarAccount checks a calendar account of config.yaml: its kind,
 // a stamp, its configuration exactly, and no secret.
 func (w *calendarWorld) expectCalendarAccount(id, kind string, want map[string]string) error {
-	accounts, err := w.savedCalendar()
+	return w.expectModuleAccount(calendar.ID, id, kind, want)
+}
+
+// reloadSettings is config.yaml, reread.
+func reloadSettings(path string) (ports.Settings, error) {
+	s, err := yamlconfig.New(path).Load(context.Background())
+	if err != nil {
+		return ports.Settings{}, fmt.Errorf("reload config.yaml: %w", err)
+	}
+	return s, nil
+}
+
+// expectModuleAccount checks an account of a module in config.yaml: its
+// kind, a stamp, its configuration exactly, and no secret.
+func (w *calendarWorld) expectModuleAccount(moduleID, id, kind string, want map[string]string) error {
+	s, err := reloadSettings(w.store.Path())
 	if err != nil {
 		return err
 	}
-	acc, ok := accounts[id]
+	acc, ok := s.Modules[moduleID].Accounts[id]
 	if !ok {
-		return fmt.Errorf("config.yaml holds no calendar account %q", id)
+		return fmt.Errorf("config.yaml holds no %s account %q", moduleID, id)
 	}
 	var got map[string]string
 	if err := json.Unmarshal(acc.Config, &got); err != nil {

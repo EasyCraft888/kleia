@@ -6,6 +6,9 @@ import {
   type Progress,
 } from '@/bindings/github.com/easycraft/kleia/internal/modules/knowledge/models'
 import type {
+  KnowledgeContactAccountView,
+  KnowledgeContactLabelView,
+  KnowledgeContactPickView,
   KnowledgeEmailAccountView,
   KnowledgeEmailSourceView,
   KnowledgeEmbedderTestView,
@@ -18,11 +21,18 @@ import type {
   KnowledgeView,
 } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import * as KnowledgeService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/knowledgeservice'
+import { Code } from '@/bindings/github.com/easycraft/kleia/internal/errcode/models'
+
+/** The code of an email rule naming a contact or a group that no longer resolves (ADR 0081). */
+export const CONTACT_UNRESOLVED = Code.KnowledgeContactUnresolved
 
 export { State as IndexerState }
 export type {
   AccountProgress,
   Failure,
+  KnowledgeContactAccountView,
+  KnowledgeContactLabelView,
+  KnowledgeContactPickView,
   KnowledgeEmailAccountView,
   KnowledgeEmailSourceView,
   KnowledgeEmbedderTestView,
@@ -114,8 +124,8 @@ export interface EmailSource {
   exclude: Rule[]
 }
 
-const toScopeSource = (src: EmailSource) => ({
-  Kind: 'email',
+const toScopeSource = (src: EmailSource, kind = 'email') => ({
+  Kind: kind,
   Ref: src.account,
   Include: src.include.map((r) => ({ Dimension: r.dimension, Value: r.value })),
   Exclude: src.exclude.map((r) => ({ Dimension: r.dimension, Value: r.value })),
@@ -144,6 +154,50 @@ export async function replaceEmailSource(id: string, old: EmailSource, next: Ema
 /** Removes an email source from a scope. */
 export async function removeEmailSource(id: string, source: EmailSource): Promise<void> {
   return KnowledgeService.RemoveEmailSource(id, toScopeSource(source))
+}
+
+// Contact sources (ADR 0081): the contacts of an account, with rules on
+// their groups, in the shape of an email source; and the contacts and groups
+// an email rule may name. A refusal rejects with its code
+// (knowledge.invalid_rule_value, contacts.unreachable…).
+
+/** The contacts accounts turned on. */
+export async function contactAccounts(): Promise<KnowledgeContactAccountView[]> {
+  return (await KnowledgeService.ContactAccounts()) ?? []
+}
+
+/** The groups of a contacts account, read from its source. */
+export async function contactGroups(account: string): Promise<KnowledgeContactPickView[]> {
+  return (await KnowledgeService.ContactGroups(account)) ?? []
+}
+
+/** The contacts, then the groups, that match `text`, across the accounts. */
+export async function lookupContacts(text: string): Promise<KnowledgeContactPickView[]> {
+  return (await KnowledgeService.ContactLookup(text)) ?? []
+}
+
+/**
+ * The labels of the contacts and groups the rules name, in order: a name
+ * when found, else the status "gone" (it no longer resolves) or
+ * "unreadable" (its source could not be read).
+ */
+export async function contactLabels(rules: Rule[]): Promise<KnowledgeContactLabelView[]> {
+  return (await KnowledgeService.ContactLabels(rules)) ?? []
+}
+
+/** Adds a contact source to a scope. */
+export async function addContactSource(id: string, source: EmailSource): Promise<void> {
+  return KnowledgeService.AddContactSource(id, toScopeSource(source, 'contact'))
+}
+
+/** Replaces the contact source `old` of a scope with `next`. */
+export async function replaceContactSource(id: string, old: EmailSource, next: EmailSource): Promise<void> {
+  return KnowledgeService.ReplaceContactSource(id, toScopeSource(old, 'contact'), toScopeSource(next, 'contact'))
+}
+
+/** Removes a contact source from a scope. */
+export async function removeContactSource(id: string, source: EmailSource): Promise<void> {
+  return KnowledgeService.RemoveContactSource(id, toScopeSource(source, 'contact'))
 }
 
 /** Chooses the embedder; an empty provider is none (semantic search off). */

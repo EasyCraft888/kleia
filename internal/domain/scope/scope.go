@@ -37,10 +37,13 @@ func Default(paths []string) ports.KnowledgeScope {
 // dimensions are the rule dimensions each kind accepts (ADR 0064), to
 // include and to exclude on.
 var dimensions = map[string]struct{ include, exclude []string }{
-	ports.KnowledgeFile:         {exclude: []string{ports.RulePath}},
-	ports.KnowledgeNote:         {include: []string{ports.RuleFolder}, exclude: []string{ports.RuleFolder}},
-	ports.KnowledgeEmail:        {include: []string{ports.RuleFolder, ports.RuleSince, ports.RuleSender}, exclude: []string{ports.RuleFolder, ports.RuleSender}},
-	ports.KnowledgeContact:      {},
+	ports.KnowledgeFile: {exclude: []string{ports.RulePath}},
+	ports.KnowledgeNote: {include: []string{ports.RuleFolder}, exclude: []string{ports.RuleFolder}},
+	ports.KnowledgeEmail: {
+		include: []string{ports.RuleFolder, ports.RuleSince, ports.RuleSender, ports.RuleContact, ports.RuleContactGroup},
+		exclude: []string{ports.RuleFolder, ports.RuleSender, ports.RuleContact, ports.RuleContactGroup},
+	},
+	ports.KnowledgeContact:      {include: []string{ports.RuleGroup}, exclude: []string{ports.RuleGroup}},
 	ports.KnowledgeEvent:        {include: []string{ports.RuleFolder, ports.RuleSince}, exclude: []string{ports.RuleFolder}},
 	ports.KnowledgeConversation: {include: []string{ports.RuleSince}},
 	ports.KnowledgeMemory:       {},
@@ -66,7 +69,9 @@ var referenced = []string{ports.KnowledgeFile, ports.KnowledgeEmail, ports.Knowl
 // error code (knowledge.*), nil when they are valid: unique non-empty ids,
 // non-empty names, a default scope among them, known kinds, references
 // and rules each kind accepts, with values of the right syntax (a path
-// inside its source, a YYYY-MM-DD date, an address or an @domain). It
+// inside its source, a YYYY-MM-DD date, an address or an @domain, a
+// contact or group reference, a group of the contact source's own
+// account). It
 // never checks that an email account exists: see ValidateAccounts.
 func Validate(k ports.KnowledgeSettings) error {
 	ids := map[string]bool{}
@@ -127,6 +132,11 @@ func validRule(src ports.KnowledgeScopeSource, r ports.KnowledgeRule, exclude bo
 		ok = err == nil
 	case ports.RuleSender:
 		ok = validSender(r.Value)
+	case ports.RuleContact, ports.RuleContactGroup:
+		_, ok = refAccount(r.Value)
+	case ports.RuleGroup:
+		account, valid := refAccount(r.Value)
+		ok = valid && account == src.Ref
 	}
 	if !ok {
 		return coded(errcode.KnowledgeInvalidRuleValue, "dimension", r.Dimension, "value", r.Value)

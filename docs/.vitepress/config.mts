@@ -160,6 +160,7 @@ export default withMermaid(
               { text: '0070 – Summary of the commands to confirm', link: '/adr/0070-summary-of-commands-to-confirm' },
               { text: '0079 – Permission constraints and requests', link: '/adr/0079-permission-constraints-and-requests' },
               { text: '0080 – Calendar', link: '/adr/0080-calendar' },
+              { text: '0081 – Contacts', link: '/adr/0081-contacts' },
             ],
           },
         ],

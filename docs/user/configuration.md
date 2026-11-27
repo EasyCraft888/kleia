@@ -177,7 +177,7 @@ Without this section, every source marks it, no tool is an exception, and
 its dialogs offer "Yes, always, even in contaminated conversations".
 
 - `ignored_sources`: the sources that no longer mark a conversation, among
-  `web_search`, `web_page`, `mcp`, `plugin`, `email`, `calendar`, `knowledge`,
+  `web_search`, `web_page`, `mcp`, `plugin`, `email`, `calendar`, `contacts`, `knowledge`,
   `downloaded_file`, `imported_skill` and `cli` (what a program installed
   on the computer prints).
 - `exceptions`: tool names or patterns, as in the

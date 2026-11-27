@@ -175,7 +175,7 @@ Feature: Semantic search in the settings
     When I open the section "Semantic search"
     Then the scope "Default" is marked as the default one
     And the scope "Work" lists the source "/Users/me/Projects"
-    And only files, folders, the notes, the conversations, the memory and emails are offered as sources
+    And only files, folders, the notes, the conversations, the memory, contacts and emails are offered as sources
 
   @E23-5
   Scenario: create a scope

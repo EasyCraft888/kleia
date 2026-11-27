@@ -14,6 +14,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/calendar"
 	"github.com/easycraft/kleia/internal/modules/cli"
+	"github.com/easycraft/kleia/internal/modules/contacts"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/mailapp"
 	"github.com/easycraft/kleia/internal/modules/email/mailapp/mailapptest"
@@ -34,7 +35,7 @@ func switchedEmail(on bool) ports.Settings {
 func TestEmailToolsFollowTheSwitch(t *testing.T) {
 	env := commandtest.NewEnv(t, command.Deps{})
 	tools := registry.New()
-	modules, err := builtinModules(env.Core, tools, func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), cli.Deps{}, calendar.Deps{})
+	modules, err := builtinModules(env.Core, tools, func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), cli.Deps{}, calendar.Deps{}, contacts.Deps{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +49,7 @@ func TestEmailToolsFollowTheSwitch(t *testing.T) {
 
 func TestCatalogue(t *testing.T) {
 	env := commandtest.NewEnv(t, command.Deps{})
-	modules, err := builtinModules(env.Core, registry.New(), func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), cli.Deps{}, calendar.Deps{})
+	modules, err := builtinModules(env.Core, registry.New(), func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), cli.Deps{}, calendar.Deps{}, contacts.Deps{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +336,7 @@ func TestKnowledgeInputsChangeOnlyWithTheirSettings(t *testing.T) {
 func TestNoToolExposesIncognito(t *testing.T) {
 	env := commandtest.NewEnv(t, command.Deps{})
 	tools := registry.New()
-	modules, err := builtinModules(env.Core, tools, func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), cli.Deps{}, calendar.Deps{})
+	modules, err := builtinModules(env.Core, tools, func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), cli.Deps{}, calendar.Deps{}, contacts.Deps{})
 	if err != nil {
 		t.Fatal(err)
 	}

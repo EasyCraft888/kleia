@@ -1,0 +1,9 @@
+{
+  "contactGroups": [
+    {"resourceName": "contactGroups/myContacts", "etag": "6XxE0z3Kqw4=", "groupType": "SYSTEM_CONTACT_GROUP", "name": "myContacts", "formattedName": "My Contacts"},
+    {"resourceName": "contactGroups/starred", "etag": "Y8k3wWw2ycQ=", "groupType": "SYSTEM_CONTACT_GROUP", "name": "starred", "formattedName": "Starred"},
+    {"resourceName": "contactGroups/4f1e0b2a8c3d7e61", "etag": "cN3J3mFQ1aY=", "groupType": "USER_CONTACT_GROUP", "name": "Chantier Lilas", "formattedName": "Chantier Lilas"},
+    {"resourceName": "contactGroups/7a2b9c4d", "etag": "hH9c1Wfk0Wc=", "groupType": "USER_CONTACT_GROUP", "name": "Famille", "formattedName": "Famille"}
+  ],
+  "totalItems": 4
+}

@@ -253,7 +253,8 @@ The security core governs the tool calls the model initiates. A module's
 panel is the user's own act: it reads through the module's use case
 (`email.Inbox` for the Emails panel, bound as `wails.EmailService`;
 `calendar.Agenda` for the Calendar panel, bound as
-`wails.CalendarService.Events`), outside
+`wails.CalendarService.Events`; `contacts.Directory` for the Contacts
+panel, bound as `wails.ContactsService.Sources`, `List` and `Get`), outside
 the security core — no policy, no journal, no contamination of a
 conversation. The email HTML it shows is rendered sandboxed
 ([ADR 0022](../adr/0022-untrusted-email-html.md)). The Calendar panel shows
@@ -262,6 +263,12 @@ backend's (`calendar.Deps.Now`, `Deps.Zone`), never the browser's; an
 event's title, location and calendar name come as plain one-line text
 (`calendar.PlainText`, the ADR 0026 rule), without description or
 attendees, and an account that fails is a code beside the others' events.
+The Contacts panel lists at most 200 contacts of every enabled source (an
+account, a group reference, a text), with the groups of the accounts read,
+and opens one contact's card; every field comes as plain one-line text
+(`contacts.PlainText`), never the contact's notes, and an account that
+fails is a code beside the others' contacts (ADR 0081, § The contacts
+panel).
 
 The calendar module (`internal/modules/calendar`,
 [ADR 0080](../adr/0080-calendar.md)) has the same shape: a module-level
@@ -319,6 +326,103 @@ update or a delete, is refused with `calendar.read_only` before the
 approval. Their approval view (`calendar`) shows the event the
 preparation read, and says plainly when a write applies to the whole
 series. A new source needs no tool change: only its factories.
+
+The contacts module (`internal/modules/contacts`,
+[ADR 0081](../adr/0081-contacts.md)) is the calendar's twin: a
+module-level port, `contacts.ContactBook` (groups, a listing with a group,
+a text and a limit, one contact) and `contacts.ContactEditor` (create,
+update with the version read), each from its own factory in
+`contacts.Deps` by account kind. A kind declares itself from a file of its
+own (`contacts.RegisterKind`, `kinds_oauth.go`). The kinds `google`
+(`contacts/google`, People API: "My contacts" and the user's contact
+groups) and `microsoft` (`contacts/graph`, Microsoft Graph: the contacts
+of the default folder and of the folders under it, with immutable ids)
+are the contacts of the connected Gmail and Outlook accounts, turned on in
+Settings › Contacts (`wails.ContactsService`), with their own sign-in
+asking the contacts scopes only and their own refresh token, the
+candidates from `contacts.Deps.Connected`. Search is a listing with a
+text: every adapter lists (at most 5000 contacts) and filters with one
+`contacts.MatchText` (accents and case ignored on the names, the
+organization and the addresses; digits only on the phone numbers). A
+write never overwrites a contact changed since it was read: Google's etag
+and Graph's change key are checked on a read before the write, which
+sends them again. Both modules' OAuth adapters share one JSON client,
+`oauth/restapi`, each classifying its failures into its own sentinels
+(`calendar/calhttp`, `contacts/conthttp`); the switches of Settings ›
+Calendar and Settings › Contacts share one implementation in the Wails
+adapter.
+The kinds `apple_contacts` and `outlook_classic` (`contacts/contactsapp`,
+ADR 0081 § Installed apps) read the Contacts app of macOS and classic
+Outlook through the `appscript` runners, with their own closed scripts
+(`contactsapp.Bridge`, one JSON contract for both apps, every property
+of every person read in one Apple event each on Contacts). Both are
+read-only: `contactsapp.Wire` fills `Deps.Open`, `Deps.Connect` and
+`Deps.Available` but no `Deps.OpenEditor`, so a write is
+`contacts.read_only` before any script runs. Contacts' groups are its
+top-level groups; Outlook's are the contact folders under the default one,
+as with Graph. `contactsapp.Detect` gives `Deps.Available` without asking
+the app; a refused permission, the app gone and an account removed from
+Outlook are `contacts.automation_denied`, `contacts.app_unavailable` and
+`contacts.app_account_missing`; `contactsapptest` fakes both apps for the
+tests.
+
+The contacts kinds a user adds by hand are `carddav` (`contacts/carddav`,
+on go-webdav: HTTPS only, RFC 6764 discovery, one address book chosen at
+connect, writes with If-Match on the ETag, `carddavtest` faking a server)
+and `vcf` (`contacts/vcf`: a file or a folder, read-only, checked by
+`fsguard` against the allowed folders at save and on every read, read
+again on every call). Both map vCard 3.0 and 4.0 with one package,
+`contacts/vcard` (CATEGORIES and Apple group cards as groups; a new card
+in 4.0, an updated one keeping its version and the properties the patch
+does not name). The settings check an account at save through
+`contacts.Deps.Check`, as the calendar's do.
+
+The contacts tools (`contacts.Tools`: `contacts.list`, `contacts.search`,
+`contacts.read`, `contacts.create`, `contacts.update`) read through one use
+case, `contacts.Directory`: it fans out over the enabled accounts through
+`Deps.Open`, checks the stamp of a reference (ADR 0019), merges the
+answers by name and cuts them to the tool's limit (200 for a listing, 50
+for a search, the cut reported in the output's `limits`); an account that
+fails is reported by its code. The reads run without approval and their
+results taint the conversation as the source `contacts`
+(`ports.SourceContacts`). The writes are confirmed and not `OnceOnly`: a
+creation fills in the account named, or the only enabled one that can be
+written (`contacts.account_required` otherwise); an update reads the
+contact once, within `contacts.LookupTimeout` (15 s), and fixes its
+account and version in the prepared arguments, so a contact changed since
+is `contacts.contact_changed`, never overwritten. A kind without an editor
+is refused with `contacts.read_only` before the approval. Their approval
+view (`contacts`) names the contact as read, its account and the fields
+set. `Directory.Addresses` and `Directory.GroupAddresses` turn a contact or
+a group reference into its email addresses, for the scope rules that name
+one.
+
+Contacts reach the semantic search as `contact` sources (E28-6, ADR 0081 §
+Indexing and scope rules). `contacts.Feed` is a `ports.KnowledgeFeed`
+wired among the indexer's feeds in `cmd/assistant`: each pass lists every
+contact of each account a contact source names (one `Directory` read, at
+most `contacts.MaxRead`), keeps those its `group` rules keep
+(`scope.KeepsContact`, on the group references), and hands one item per
+contact, its text `contacts.IndexText` (names, organization, job title,
+emails, phones, addresses, notes), its metadata the account and its group
+references (in `KnowledgeMeta.Folders`, which a `group` rule filters on at
+search time), and a fingerprint of that text and those groups: list and
+diff, no cursor, as for the mail. A search that returns a contact passage
+raises `command.Output.Sources` with `contacts`, so the result taints the
+conversation unless the user ignores both `knowledge` and `contacts`. The
+email rules on `contact` and `contact_group` are resolved by
+`knowledge.ContactRules` over a `knowledge.ContactResolver`, which
+`cmd/assistant` implements over `contacts.Directory` (the knowledge module
+never imports the contacts module): the indexer resolves them again at
+the start of every email listing (`Refresh`) and hands the email feed
+sources whose rules are plain `sender` rules (`scope.WithContacts`); the
+search applies what the last pass resolved (`Scope`). A rule that does
+not resolve stands for a sender no mail has when included, for nothing
+when excluded, and the pass reports it as a `knowledge.Failure` with
+`knowledge.contact_unresolved`. The settings read the contacts accounts,
+groups and contacts through `wails.KnowledgeService` (`ContactAccounts`,
+`ContactGroups`, `ContactLookup`, `ContactLabels`), over the same
+directory.
 
 See [Agent loop](../design/specifications.md#agent-loop)
 and [ADR 0005 – Command model](../adr/0005-command-model.md).

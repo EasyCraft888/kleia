@@ -109,6 +109,13 @@ type Output struct {
 	// declared Trusted). It can only raise the mark, never lower it: an
 	// Untrusted declaration always marks the result (ADR 0012).
 	External bool
+	// Sources are further families of untrusted content this one result
+	// brings, besides the declared Source (a knowledge search that returns
+	// contacts, ADR 0081): non-empty, they mark the result untrusted even
+	// from a Trusted tool, and it contaminates unless every one of them is
+	// spared (ignored, or the tool trusted by an exception). They can only
+	// raise the mark, never lower it.
+	Sources []ports.TaintSource
 
 	// Usage are the model calls the handler made, priced (ADR 0060). Unlike
 	// the rest of the output, they are kept when the handler fails: the

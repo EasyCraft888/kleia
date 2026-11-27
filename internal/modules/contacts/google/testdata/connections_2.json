@@ -1,0 +1,15 @@
+{
+  "connections": [
+    {
+      "resourceName": "people/c1111222233334444555",
+      "etag": "%EgcBAgMJLjc9GgQBAgUHIgxaQmVhc3RvMDE9",
+      "metadata": {"sources": [{"type": "CONTACT", "id": "0011223344556677"}], "objectType": "PERSON"},
+      "organizations": [{"name": "Plomberie Générale"}],
+      "phoneNumbers": [{"value": "01 23 45 67 89", "type": "work"}],
+      "biographies": [{"value": "<p>Urgent <i>only</i></p><p>Ask for Marc</p>", "contentType": "TEXT_HTML"}],
+      "memberships": [{"contactGroupMembership": {"contactGroupId": "myContacts"}}, {"contactGroupMembership": {"contactGroupId": "4f1e0b2a8c3d7e61"}}]
+    }
+  ],
+  "totalPeople": 3,
+  "totalItems": 3
+}

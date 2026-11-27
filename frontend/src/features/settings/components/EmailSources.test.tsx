@@ -33,7 +33,7 @@ type Scope = NonNullable<KnowledgeView['scopes']>[number]
 
 /** The section of a scope holding `emails`, with the progress given. */
 const view = (progress: Partial<KnowledgeView['progress']> = {}, emails = [SOURCE]) => {
-  const scope: Scope = { id: 'default', name: 'Default', default: true, sources: [], emails }
+  const scope: Scope = { id: 'default', name: 'Default', default: true, sources: [], emails, contacts: [] }
   const v: KnowledgeView = {
     scopes: [scope],
     providers: [],

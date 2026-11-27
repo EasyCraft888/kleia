@@ -33,7 +33,8 @@ signed in with an account allowed to register applications:
 4. **Add the permissions**: *API permissions › Add a permission ›
    Microsoft Graph › Delegated permissions*: `Mail.Read`, `Mail.Send`,
    `offline_access` and `User.Read`. Add `Calendars.ReadWrite` too if you
-   want to [turn the calendar on](#turn-the-calendar-on) later.
+   want to [turn the calendar on](#turn-the-calendar-on) later, and
+   `Contacts.ReadWrite` to [turn the contacts on](#turn-the-contacts-on).
 5. **Copy the Client ID**: the *Overview* page shows the **Application
    (client) ID**: keep it for the next step. Create no client secret and
    no certificate: Kleia does not use them.
@@ -132,6 +133,31 @@ off: turn it off first. If you add an account again under the same name
 for another address, its old calendar is shown off, "came back with
 another account": turning it on signs the new address in and replaces the
 old calendar and its token.
+
+## Turn the contacts on
+
+The contacts of an Outlook account are off by default too, and they sign
+in with your own app as well:
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com/),
+   add the delegated permission **`Contacts.ReadWrite`** to your app (*API
+   permissions › Add a permission › Microsoft Graph › Delegated
+   permissions*). With a work or school account, your administrator may
+   have to grant consent again.
+2. In Kleia, open **Settings › Contacts** and turn on the switch of the
+   account. Your browser opens on Microsoft's page, already on the address
+   of the account.
+3. Sign in with **that** address and allow **Have full access to your
+   contacts** (`Contacts.ReadWrite`). Nothing of the mail nor of the
+   calendar is asked again.
+
+Kleia reads the contacts of your default contacts folder and of the
+folders under it (the groups), never your organisation's directory. It
+keeps a refresh token of its own for the contacts, in your keychain: the
+Outlook account, its calendar and their tokens are not changed. Without
+the `Contacts.ReadWrite` permission on your app, or with another Microsoft
+account, the contacts are refused and nothing is saved. Turning the switch
+off deletes the contacts' token; the mail and the calendar stay.
 
 ## When the account fails
 

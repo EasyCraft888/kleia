@@ -449,6 +449,15 @@ const (
 	RuleSender = "sender"
 	// RuleSince is a date, YYYY-MM-DD: the content dated that day or later.
 	RuleSince = "since"
+	// RuleGroup is a group of a contact source, by its reference
+	// ("<account>[.<stamp>]:<group id>", ADR 0081).
+	RuleGroup = "group"
+	// RuleContact is a contact, by its reference, on an email source: it
+	// stands for every address of the contact, as sender rules (ADR 0081).
+	RuleContact = "contact"
+	// RuleContactGroup is a group of contacts, by its reference, on an
+	// email source: every address of every contact of the group.
+	RuleContactGroup = "contact_group"
 )
 
 // cloneScopes returns a deep copy of the scopes.
@@ -560,13 +569,15 @@ const (
 	SourceCLI TaintSource = "cli"
 	// SourceCalendar is what the calendar's events hold (E29-5, ADR 0080).
 	SourceCalendar TaintSource = "calendar"
+	// SourceContacts is what the contacts hold (E28-5, ADR 0081).
+	SourceContacts TaintSource = "contacts"
 )
 
 // TaintSources lists the known taint sources, in the order of the settings.
 func TaintSources() []TaintSource {
 	return []TaintSource{
 		SourceWebSearch, SourceWebPage, SourceMCP, SourcePlugin,
-		SourceEmail, SourceCalendar, SourceKnowledge, SourceDownloadedFile, SourceImportedSkill,
+		SourceEmail, SourceCalendar, SourceContacts, SourceKnowledge, SourceDownloadedFile, SourceImportedSkill,
 		SourceCLI,
 	}
 }

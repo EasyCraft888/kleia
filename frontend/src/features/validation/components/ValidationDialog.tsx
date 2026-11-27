@@ -9,11 +9,13 @@ import { Input } from '@/shared/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip'
 import type { Answer, PendingApproval } from '../api/approvals'
+import { contactChangeOf } from '../model/contact'
 import { approveLabel, chainLabels, describeAction, filesOf, parseArgs } from '../model/describe'
 import { draftArgs, draftOf, draftProblems, draftTextOf, replyToOf, type DraftText } from '../model/draft'
 import { eventChangeOf } from '../model/event'
 import { CalendarView } from './CalendarView'
 import { CommandView } from './CommandView'
+import { ContactView } from './ContactView'
 import { EmailView } from './EmailView'
 import { FilesView } from './FilesView'
 import { PermissionView } from './PermissionView'
@@ -108,6 +110,9 @@ function Request({ approval, position, total, onAnswer }: {
     approval.view === 'calendar'
       ? eventChangeOf(tool, approval.details, i18n.language, { prepared: args, current: formArgs ?? args })
       : undefined
+  // A contact write (E28-5): the contact it applies to, as read before asking.
+  const contactChange =
+    approval.view === 'contacts' ? contactChangeOf(tool, approval.details, { prepared: args, current: formArgs ?? args }) : undefined
   const editedArgs = (): unknown => {
     if (view === 'files' && kept.size > 0) {
       const remaining = files.filter((f) => selected.has(f.path))
@@ -241,6 +246,7 @@ function Request({ approval, position, total, onAnswer }: {
           />
         )}
         {eventChange !== undefined && <CalendarView change={eventChange} />}
+        {contactChange !== undefined && <ContactView change={contactChange} />}
         {view === 'generic' &&
           (approval.schema !== undefined && approval.schema !== null ? (
             <div className="max-h-72 overflow-y-auto rounded-md border bg-background px-3">

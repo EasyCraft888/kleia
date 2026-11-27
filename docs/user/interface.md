@@ -394,6 +394,13 @@ you to add one: see [Email accounts](configuration.md#email-accounts).
 events of the next seven days from every calendar source turned on, grouped
 by day. See [Calendar](calendar.md#the-calendar-panel).
 
+## Contacts
+
+**Contacts**, in the sidebar, opens your contacts in the side panel: the
+contacts of every source turned on, sorted by name, with a search box and
+an account and a group filter. Click a contact to open its card. See
+[Contacts](contacts.md#the-contacts-panel).
+
 ## Questions from the assistant
 
 When the assistant needs information only you have, it asks in the

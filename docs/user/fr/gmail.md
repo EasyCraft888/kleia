@@ -87,6 +87,31 @@ le même nom pour une autre adresse, son ancien agenda apparaît désactivé,
 « est revenue avec un autre compte » : l'activer connecte la nouvelle
 adresse et remplace l'ancien agenda et son jeton.
 
+## Activer les contacts
+
+Les contacts d'un compte Gmail sont eux aussi désactivés par défaut. Pour
+que Kleia lise vos contacts Google et en ajoute ou en modifie :
+
+1. Ouvrez **Réglages › Contacts** (dans les modules des réglages). La page
+   liste vos comptes Gmail et Outlook connectés, chacun avec un
+   interrupteur.
+2. Activez l'interrupteur du compte. Votre navigateur s'ouvre sur la page
+   de Google, déjà sur l'adresse du compte.
+3. Connectez-vous avec **cette** adresse et autorisez les contacts : Kleia
+   demande seulement à **consulter, modifier, télécharger et supprimer
+   définitivement vos contacts** et à **voir l'adresse e-mail principale
+   de votre compte Google** (pour vérifier que vous vous êtes connecté avec
+   le bon compte). Rien de la messagerie ni de l'agenda n'est redemandé.
+
+Kleia lit vos **Mes contacts** et leurs libellés (les groupes), jamais vos
+« Autres contacts » ni l'annuaire de votre organisation. Il conserve pour
+les contacts un jeton d'actualisation à lui, dans votre trousseau : le
+compte Gmail, son agenda et leurs jetons ne sont pas modifiés. Un autre
+compte Google, ou une connexion qui n'autorise pas les contacts, est
+refusé comme pour l'agenda, et rien n'est enregistré. Désactiver
+l'interrupteur efface le jeton des contacts ; la messagerie et l'agenda
+restent.
+
 ## Quand le compte échoue
 
 - **Le serveur de messagerie de « perso » a refusé les identifiants** : Google

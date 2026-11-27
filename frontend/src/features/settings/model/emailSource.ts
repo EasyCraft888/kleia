@@ -54,8 +54,19 @@ export function senders(text: string): string[] {
   return text.split(/[\s,;]+/).filter((s) => s !== '')
 }
 
+/** The dimensions of the rules naming a contact or a group of contacts (ADR 0081). */
+export const CONTACT_DIMENSIONS = ['contact', 'contact_group'] as const
+
+/** Whether a rule names a contact or a group of contacts. */
+export function contactRule(r: Rule): boolean {
+  return (CONTACT_DIMENSIONS as readonly string[]).includes(r.dimension)
+}
+
 /** What the dialog shows of a source: the other rules are kept as they are. */
-const SHOWN = { include: ['folder', 'sender', 'since'], exclude: ['sender'] }
+const SHOWN = {
+  include: ['folder', 'sender', 'since', ...CONTACT_DIMENSIONS],
+  exclude: ['sender', ...CONTACT_DIMENSIONS],
+}
 
 /** What the "Add emails" dialog edits. */
 export interface EmailDraft {
@@ -65,6 +76,8 @@ export interface EmailDraft {
   exclude: string
   /** YYYY-MM-DD, or '' for all the mail: the earliest since of the source. */
   since: string
+  /** The contacts and groups whose addresses are included, and excluded (ADR 0081). */
+  people: { include: Rule[]; exclude: Rule[] }
   /**
    * The rules of the source the dialog does not show (an excluded folder,
    * a dimension it does not know…), and its since values as they were:
@@ -75,7 +88,14 @@ export interface EmailDraft {
 
 /** A new draft: no account yet, since 12 months before `today`. */
 export function newDraft(today: Date): EmailDraft {
-  return { account: '', folders: [], include: '', exclude: '', since: monthsBefore(today, DEFAULT_SINCE_MONTHS) }
+  return {
+    account: '',
+    folders: [],
+    include: '',
+    exclude: '',
+    since: monthsBefore(today, DEFAULT_SINCE_MONTHS),
+    people: { include: [], exclude: [] },
+  }
 }
 
 /** The draft of an existing source, to edit it. */
@@ -90,6 +110,7 @@ export function draftOf(source: EmailSource): EmailDraft {
     exclude: values(source.exclude, 'sender').join(', '),
     // YYYY-MM-DD sorts as dates: the first is the earliest, the one that counts.
     since: [...since].sort()[0] ?? '',
+    people: { include: source.include.filter(contactRule), exclude: source.exclude.filter(contactRule) },
     untouched: {
       include: source.include.filter((r) => !SHOWN.include.includes(r.dimension)),
       exclude: source.exclude.filter((r) => !SHOWN.exclude.includes(r.dimension)),
@@ -115,9 +136,10 @@ export function sourceOf(draft: EmailDraft): EmailSource {
       ...rules('folder', draft.folders),
       ...rules('sender', senders(draft.include)),
       ...rules('since', since),
+      ...draft.people.include,
       ...untouched.include,
     ],
-    exclude: [...rules('sender', senders(draft.exclude)), ...untouched.exclude],
+    exclude: [...rules('sender', senders(draft.exclude)), ...draft.people.exclude, ...untouched.exclude],
   }
 }
 

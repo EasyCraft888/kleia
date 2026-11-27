@@ -38,7 +38,8 @@ connecté avec un compte autorisé à inscrire des applications :
    autorisation › Microsoft Graph › Autorisations déléguées* : `Mail.Read`,
    `Mail.Send`, `offline_access` et `User.Read`. Ajoutez aussi
    `Calendars.ReadWrite` si vous voulez [activer l'agenda](#activer-l-agenda)
-   plus tard.
+   plus tard, et `Contacts.ReadWrite` pour
+   [activer les contacts](#activer-les-contacts).
 5. **Copiez l'ID client** : la page *Vue d'ensemble* affiche l'**ID de
    l'application (client)** : gardez-le pour l'étape suivante. Ne créez ni
    code secret du client ni certificat : Kleia ne les utilise pas.
@@ -146,6 +147,33 @@ agenda : désactivez-le d'abord. Si vous ajoutez de nouveau un compte sous
 le même nom pour une autre adresse, son ancien agenda apparaît désactivé,
 « est revenue avec un autre compte » : l'activer connecte la nouvelle
 adresse et remplace l'ancien agenda et son jeton.
+
+## Activer les contacts
+
+Les contacts d'un compte Outlook sont eux aussi désactivés par défaut, et
+se connectent également avec votre propre application :
+
+1. Dans le [centre d'administration Microsoft Entra](https://entra.microsoft.com/),
+   ajoutez à votre application la permission déléguée
+   **`Contacts.ReadWrite`** (*Autorisations d'API › Ajouter une
+   autorisation › Microsoft Graph › Autorisations déléguées*). Avec un
+   compte professionnel ou scolaire, votre administrateur devra peut-être
+   accorder de nouveau son consentement.
+2. Dans Kleia, ouvrez **Réglages › Contacts** et activez l'interrupteur du
+   compte. Votre navigateur s'ouvre sur la page de Microsoft, déjà sur
+   l'adresse du compte.
+3. Connectez-vous avec **cette** adresse et autorisez **Avoir un accès
+   complet à vos contacts** (`Contacts.ReadWrite`). Rien de la messagerie
+   ni de l'agenda n'est redemandé.
+
+Kleia lit les contacts de votre dossier de contacts par défaut et des
+dossiers qu'il contient (les groupes), jamais l'annuaire de votre
+organisation. Il conserve pour les contacts un jeton d'actualisation à
+lui, dans votre trousseau : le compte Outlook, son agenda et leurs jetons
+ne sont pas modifiés. Sans la permission `Contacts.ReadWrite` sur votre
+application, ou avec un autre compte Microsoft, les contacts sont refusés
+et rien n'est enregistré. Désactiver l'interrupteur efface le jeton des
+contacts ; la messagerie et l'agenda restent.
 
 ## Quand le compte échoue
 

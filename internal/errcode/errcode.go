@@ -232,6 +232,11 @@ const (
 	// {account}, which the settings do not declare (checked when the
 	// settings are saved, ADR 0068).
 	KnowledgeUnknownAccount Code = "knowledge.unknown_account"
+	// KnowledgeContactUnresolved: an email rule on {dimension} names the
+	// contact or group {rule}, which no longer resolves (deleted, its
+	// account off or unreachable): the rule includes nothing, excludes
+	// nothing (ADR 0081).
+	KnowledgeContactUnresolved Code = "knowledge.contact_unresolved"
 	// KnowledgeSourceNotFound: the scope has no such {kind} source of
 	// {ref} to change (it was changed or removed meanwhile).
 	KnowledgeSourceNotFound Code = "knowledge.source_not_found"
@@ -607,6 +612,70 @@ const (
 	// of {account}, or only on another host than the one typed: the full
 	// URL of the calendars must be given.
 	CalendarDiscoveryFailed Code = "calendar.discovery_failed"
+	// ContactsUnknownAccount: {account} is not a contacts account, nor a
+	// connected email account whose contacts can be turned on, or its
+	// stamp no longer matches (ADR 0081).
+	ContactsUnknownAccount Code = "contacts.unknown_account"
+	// ContactsInvalidAccount: the configuration of the contacts account
+	// {account} cannot be used.
+	ContactsInvalidAccount Code = "contacts.invalid_account"
+	// ContactsNoClient: this build of Kleia carries no OAuth client of its
+	// own for the provider of the contacts of {account} (ADR 0042).
+	ContactsNoClient Code = "contacts.no_client"
+	// ContactsAccountMismatch: the sign-in of the contacts of {account}
+	// came back with another address than the email account's.
+	ContactsAccountMismatch Code = "contacts.account_mismatch"
+	// ContactsScopeMissing: the sign-in of the contacts of {account} did
+	// not grant the contacts; the mail and the calendar keep working.
+	ContactsScopeMissing Code = "contacts.scope_missing"
+	// ContactsAccountIDTaken: another contacts account already holds the
+	// id {account}.
+	ContactsAccountIDTaken Code = "contacts.account_id_taken"
+	// ContactsSignInDenied: the user refused the sign-in of the contacts of
+	// {account}.
+	ContactsSignInDenied Code = "contacts.sign_in_denied"
+	// ContactsSignInTimeout: the sign-in of the contacts of {account} did
+	// not complete in time.
+	ContactsSignInTimeout Code = "contacts.sign_in_timeout"
+	// ContactsAuthFailed: the provider refused the credentials of the
+	// contacts of {account}.
+	ContactsAuthFailed Code = "contacts.auth_failed"
+	// ContactsUnreachable: the contacts of {account} do not answer.
+	ContactsUnreachable Code = "contacts.unreachable"
+	// ContactsTLS: the secure connection to the contacts of {account}
+	// failed.
+	ContactsTLS Code = "contacts.tls"
+	// ContactsContactNotFound: the contact no longer exists, or its
+	// reference is unknown.
+	ContactsContactNotFound Code = "contacts.contact_not_found"
+	// ContactsContactChanged: the contact changed since it was read; it was
+	// not overwritten.
+	ContactsContactChanged Code = "contacts.contact_changed"
+	// ContactsReadOnly: the contacts of {account} cannot be written.
+	ContactsReadOnly Code = "contacts.read_only"
+	// ContactsAutomationDenied: the system, or classic Outlook, does not
+	// allow Kleia to control the contacts app of {account} (ADR 0081).
+	ContactsAutomationDenied Code = "contacts.automation_denied"
+	// ContactsAppUnavailable: the contacts app of {account} is not
+	// available on this computer.
+	ContactsAppUnavailable Code = "contacts.app_unavailable"
+	// ContactsAppAccountMissing: the contacts app no longer holds the
+	// account behind {account}.
+	ContactsAppAccountMissing Code = "contacts.app_account_missing"
+	// ContactsTLSRequired: the CardDAV server of {account} is not reached
+	// over HTTPS (ADR 0081).
+	ContactsTLSRequired Code = "contacts.tls_required"
+	// ContactsPathNotAllowed: the .vcf file or folder of {account} is
+	// outside the allowed folders, or in a protected zone.
+	ContactsPathNotAllowed Code = "contacts.path_not_allowed"
+	// ContactsNoAccount: no contacts account is turned on (E28-5).
+	ContactsNoAccount Code = "contacts.no_account"
+	// ContactsAccountRequired: several writable contacts accounts are
+	// turned on and the creation names none (E28-5).
+	ContactsAccountRequired Code = "contacts.account_required"
+	// ContactsTruncated: {account} holds more than {max} contacts; the
+	// search indexes the first {max} it reads (ADR 0081, § Limits).
+	ContactsTruncated Code = "contacts.truncated"
 	// SettingsSignInRequired: the account {id} must be signed in from its
 	// form before it is saved (ADR 0028).
 	SettingsSignInRequired Code = "settings.sign_in_required"
@@ -735,11 +804,18 @@ func Catalogue() []Code {
 		CalendarNoAccount,
 		CalendarAutomationDenied, CalendarAppUnavailable, CalendarAppAccountMissing,
 		CalendarTLSRequired, CalendarPathNotAllowed, CalendarDiscoveryFailed,
+		ContactsUnknownAccount, ContactsInvalidAccount, ContactsNoClient,
+		ContactsAccountMismatch, ContactsScopeMissing, ContactsAccountIDTaken,
+		ContactsSignInDenied, ContactsSignInTimeout, ContactsAuthFailed, ContactsUnreachable, ContactsTLS,
+		ContactsContactNotFound, ContactsContactChanged, ContactsReadOnly,
+		ContactsAutomationDenied, ContactsAppUnavailable, ContactsAppAccountMissing,
+		ContactsTLSRequired, ContactsPathNotAllowed,
+		ContactsNoAccount, ContactsAccountRequired, ContactsTruncated,
 		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,
 		KnowledgeScopeNotFound, KnowledgeUnknownKind, KnowledgeInvalidSourceRef, KnowledgeInvalidRule,
-		KnowledgeInvalidRuleValue, KnowledgeUnknownAccount, KnowledgeSourceNotFound,
+		KnowledgeInvalidRuleValue, KnowledgeUnknownAccount, KnowledgeSourceNotFound, KnowledgeContactUnresolved,
 		KnowledgeEmbedderDimensionsMismatch, KnowledgeEmbedderNoVector, KnowledgeEmbedderConsentRequired,
 		KnowledgeStoreUnreachable, KnowledgeStoreUnauthorized, KnowledgeStoreRejected, KnowledgeStoreForeignCollection,
 		KnowledgeDocumentTooLarge, KnowledgeDocumentEncrypted, KnowledgeDocumentUnreadable, KnowledgeDocumentNoText,

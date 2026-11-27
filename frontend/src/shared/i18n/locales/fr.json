@@ -248,7 +248,8 @@
       "invalid_attachment_size": "La taille maximale des pièces jointes des e-mails doit être un nombre entier positif de Mio.",
       "unknown_attachment_type": "« {{type}} » n'est pas un format que Kleia indexe : indiquez les extensions des pièces jointes à indexer, comme pdf ou docx.",
       "unknown_account": "Le compte e-mail « {{account}} » n’est pas configuré : une source e-mail a besoin d’un compte des réglages.",
-      "source_not_found": "Cette source de « {{ref}} » a changé entre-temps : rouvrez-la."
+      "source_not_found": "Cette source de « {{ref}} » a changé entre-temps : rouvrez-la.",
+      "contact_unresolved": "Un contact ou un groupe nommé par une règle de « {{account}} » n’existe plus, ou ses contacts sont désactivés : cette règle ne garde aucun e-mail."
     },
     "skills": {
       "not_found": "Le skill « {{name}} » n’existe plus.",
@@ -300,6 +301,30 @@
       "tls_required": "Le serveur CalDAV de « {{account}} » doit être joint en HTTPS : donnez une adresse qui commence par https://.",
       "path_not_allowed": "Le fichier ou le dossier .ics de « {{account}} » n’est pas dans un dossier autorisé. Autorisez son dossier dans Réglages › Dossiers autorisés, ou choisissez un autre chemin.",
       "discovery_failed": "Aucun calendrier CalDAV n’a été trouvé à l’adresse de « {{account}} » sur ce serveur. Donnez l’adresse https:// complète de vos calendriers, telle que votre fournisseur l’indique."
+    },
+    "contacts": {
+      "unknown_account": "« {{account}} » n’est ni un compte de contacts, ni un compte Gmail ou Outlook connecté.",
+      "invalid_account": "Le compte de contacts « {{account}} » ne peut pas être utilisé : ses réglages ne sont pas valides. Désactivez-le puis réactivez-le, ou ajoutez-le de nouveau.",
+      "no_client": "Cette version de Kleia ne peut pas se connecter aux contacts de « {{account}} » : elle n’embarque pas de connexion propre pour ce fournisseur.",
+      "account_mismatch": "La connexion aux contacts de « {{account}} » est revenue avec un autre compte. Connectez-vous avec l’adresse du compte de messagerie.",
+      "scope_missing": "Les contacts de « {{account}} » n’ont pas été autorisés. Réactivez-les et autorisez les contacts ; la messagerie et l’agenda continuent de fonctionner.",
+      "account_id_taken": "Un autre compte de contacts s’appelle déjà « {{account}} ».",
+      "sign_in_denied": "La connexion aux contacts de « {{account}} » a été refusée.",
+      "sign_in_timeout": "La connexion aux contacts de « {{account}} » n’a pas abouti à temps. Réessayez.",
+      "auth_failed": "Les contacts de « {{account}} » ont refusé les identifiants. Désactivez-les puis réactivez-les pour vous reconnecter.",
+      "unreachable": "Les contacts de « {{account}} » ne répondent pas.",
+      "tls": "La connexion sécurisée aux contacts de « {{account}} » a échoué.",
+      "contact_not_found": "Ce contact n’existe plus.",
+      "contact_changed": "Ce contact a changé depuis sa lecture : il n’a pas été écrasé.",
+      "read_only": "Les contacts de « {{account}} » ne peuvent pas être modifiés.",
+      "automation_denied": "Kleia n’a pas été autorisé à contrôler l’app de contacts de « {{account}} ». Sur un Mac, autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Contacts sous Kleia ; vérifiez aussi Kleia dans Confidentialité et sécurité › Contacts. Avec Outlook classique, choisissez Autoriser dans l’avertissement d’Outlook quand Kleia réessaie.",
+      "app_unavailable": "L’app de contacts de « {{account}} » n’est pas disponible sur cet ordinateur.",
+      "app_account_missing": "L’app de contacts ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages.",
+      "tls_required": "Le serveur CardDAV de « {{account}} » doit être joint en HTTPS : donnez une adresse qui commence par https://.",
+      "path_not_allowed": "Le fichier ou le dossier .vcf de « {{account}} » n’est pas dans un dossier autorisé. Autorisez son dossier dans Réglages › Dossiers autorisés, ou choisissez un autre chemin.",
+      "no_account": "Aucun contact n’est activé. Activez-les dans Réglages › Contacts.",
+      "account_required": "Plusieurs comptes de contacts peuvent être modifiés : précisez celui où ajouter le contact.",
+      "truncated": "« {{account}} » contient plus de contacts que Kleia n’en lit en une fois : seule une partie est cherchée."
     },
     "transcription": {
       "unavailable": "La transcription n’est pas disponible pour le moment.",
@@ -395,7 +420,8 @@
       "emails": "Emails",
       "files": "Fichiers",
       "web": "Recherche web",
-      "calendar": "Agenda"
+      "calendar": "Agenda",
+      "contacts": "Contacts"
     }
   },
   "conversations": {
@@ -661,6 +687,10 @@
       },
       "bash": {
         "run": "Exécuter un script"
+      },
+      "contacts": {
+        "create": "Ajouter un contact",
+        "update": "Modifier un contact"
       }
     },
     "agent": "Assistant",
@@ -702,6 +732,10 @@
       "files": {
         "delete_one": "Supprimer {{count}} fichier",
         "delete_other": "Supprimer {{count}} fichiers"
+      },
+      "contacts": {
+        "create": "Approuver et ajouter",
+        "update": "Approuver et modifier"
       }
     },
     "kept_one": "{{count}} fichier conservé",
@@ -778,6 +812,29 @@
       "warning": "Cette conversation contient du contenu externe qui peut chercher à orienter l’assistant. Lisez l’action avant de l’approuver.",
       "alwaysWarning": "Cette conversation contient du contenu externe qui peut chercher à orienter l’assistant. « Oui, toujours » laisse cet outil s’exécuter sans demander désormais, même dans les conversations contaminées. Vous pouvez le révoquer dans Réglages › Permissions ou dans le panneau de la conversation.",
       "outsideOnce": "Seulement « Oui, cette fois » : cette action sort des dossiers, comptes ou destinataires que vos permissions fixent pour cet outil, et « toujours » les élargirait."
+    },
+    "contacts": {
+      "title": "Le contact",
+      "create": "Ceci ajoute « {{name}} » aux contacts de « {{account}} ».",
+      "update": "Ceci modifie le contact « {{name}} » de « {{account}} ».",
+      "unnamed": "un contact sans nom",
+      "fields": "Champs",
+      "replacesList": "Chaque liste donnée (e-mails, téléphones, adresses, sites web) remplace toute la liste du contact.",
+      "changed": "Si le contact change avant votre accord, il n’est pas écrasé.",
+      "field": {
+        "displayName": "Nom",
+        "givenName": "Prénom",
+        "familyName": "Nom de famille",
+        "nickname": "Surnom",
+        "organization": "Organisation",
+        "jobTitle": "Fonction",
+        "emails": "E-mails",
+        "phones": "Téléphones",
+        "addresses": "Adresses",
+        "birthday": "Anniversaire",
+        "urls": "Sites web",
+        "notes": "Notes"
+      }
     }
   },
   "notifications": {
@@ -1317,7 +1374,43 @@
         "sinceDate": "depuis le {{date}}",
         "reconnect": "Reconnecter",
         "edit": "Modifier les e-mails de {{account}}",
-        "remove": "Retirer les e-mails de {{account}}"
+        "remove": "Retirer les e-mails de {{account}}",
+        "contactsInclude": "Contacts et groupes à inclure",
+        "contactsExclude": "Contacts et groupes à exclure",
+        "contactsHint": "Un contact vaut toutes ses adresses, un groupe celles de tous ses contacts : relues à chaque passe d’indexation.",
+        "contactSearch": "Chercher un contact ou un groupe…",
+        "contactPick": "{{name}} · {{addresses}}",
+        "contactGroupPick": "Groupe {{name}} · {{account}}",
+        "contactNoAddress": "aucune adresse",
+        "contactGone": "Contact ou groupe introuvable",
+        "contactLoading": "Lecture du contact…",
+        "contactUnreadable": "Contact ou groupe (son compte est illisible pour l’instant)",
+        "contactRemove": "Retirer {{name}}"
+      },
+      "contacts": {
+        "title": "Contacts indexés",
+        "add": "Ajouter des contacts",
+        "dialogTitle": "Ajouter des contacts",
+        "editTitle": "Modifier les contacts de « {{account}} »",
+        "description": "Kleia indexe les contacts de ce compte : noms, organisation, e-mails, téléphones, adresses et notes. Un contact supprimé ou sorti des groupes est oublié à la passe suivante.",
+        "account": "Compte",
+        "noAccount": "Aucun compte de contacts : activez les contacts d’un compte dans Réglages › Contacts.",
+        "loadingGroups": "Lecture des groupes…",
+        "include": "Groupes à inclure",
+        "exclude": "Groupes à laisser de côté",
+        "groupsHint": "Aucun coché à inclure : tous les contacts.",
+        "everyContact": "Tous les contacts",
+        "without": "sans {{groups}}",
+        "save": "Enregistrer",
+        "cancel": "Annuler",
+        "leavesTitle": "Envoyer vos contacts hors de cet ordinateur ?",
+        "leaves": "Le contenu de vos contacts indexés est envoyé à {{host}}.",
+        "confirm": "Envoyer et indexer",
+        "progress": "{{done}} / {{total}} contacts",
+        "done_one": "{{formatted}} contact",
+        "done_other": "{{formatted}} contacts",
+        "edit": "Modifier les contacts de {{account}}",
+        "remove": "Retirer les contacts de {{account}}"
       }
     },
     "transcription": {
@@ -1408,7 +1501,9 @@
         "imported_skill": "Skills importés",
         "imported_skillHint": "Un skill que vous avez importé plutôt que créé.",
         "cli": "Programmes en ligne de commande",
-        "cliHint": "Ce qu’affiche un programme installé sur cet ordinateur, lancé par l’assistant."
+        "cliHint": "Ce qu’affiche un programme installé sur cet ordinateur, lancé par l’assistant.",
+        "contacts": "Contacts",
+        "contactsHint": "Les contacts que l’assistant liste, cherche ou lit, leurs notes comprises."
       },
       "exceptions": "Outils qui ne contaminent jamais",
       "exceptionsHint": "Un nom d’outil ou un motif, comme dans les permissions : notion.* couvre tous les outils du serveur MCP notion.",
@@ -1714,6 +1809,81 @@
         },
         "title": "Sources d’agenda",
         "hint": "Ajoutez un serveur CalDAV (iCloud, Fastmail, Nextcloud…), un fichier ou un dossier .ics, ou l’application d’agenda de cet ordinateur. L’agenda d’un compte Gmail ou Outlook s’active plus bas."
+      }
+    },
+    "contacts": {
+      "name": "Contacts",
+      "kinds": {
+        "google": {
+          "label": "Google Contacts"
+        },
+        "microsoft": {
+          "label": "Contacts Outlook"
+        },
+        "apple_contacts": {
+          "label": "Contacts (Mac)",
+          "connect": "Se connecter à Contacts",
+          "permission": "Contacts va s’ouvrir et macOS va demander si Kleia peut le contrôler. Kleia ne fait que lire vos contacts",
+          "connected": "Connecté à Contacts",
+          "signInAgain": "Se reconnecter à Contacts",
+          "pick": "Carnet d’adresses à utiliser",
+          "fields": {
+            "address": "Contacts",
+            "help": {
+              "address": "Rempli à la connexion à Contacts : tous les contacts de l’app Contacts de ce Mac."
+            }
+          }
+        },
+        "outlook_classic": {
+          "label": "Contacts Outlook (classique, Windows)",
+          "connect": "Se connecter à Outlook",
+          "permission": "Outlook peut avertir qu’un programme tente d’y accéder : choisissez Autoriser pour que Kleia puisse lire vos contacts",
+          "connected": "Connecté au compte Outlook {{address}}",
+          "signInAgain": "Se reconnecter à Outlook",
+          "pick": "Compte Outlook à utiliser",
+          "fields": {
+            "address": "Compte Outlook",
+            "appAccount": "Identifiant du compte Outlook",
+            "help": {
+              "address": "Rempli à la connexion à Outlook : l’adresse du compte Outlook choisi."
+            }
+          }
+        },
+        "carddav": {
+          "label": "Serveur CardDAV",
+          "connect": "Se connecter au serveur",
+          "connected": "Carnet d’adresses : {{address}}",
+          "signInAgain": "Se reconnecter",
+          "pick": "Carnet d’adresses",
+          "fields": {
+            "url": "Adresse du serveur",
+            "username": "Identifiant",
+            "password": "Mot de passe",
+            "addressBook": "Carnet d’adresses",
+            "help": {
+              "url": "L’adresse https:// du serveur CardDAV (iCloud, Fastmail, Nextcloud…) : l’adresse du serveur suffit, Kleia trouve les carnets d’adresses.",
+              "password": "Pour iCloud, un mot de passe pour app créé sur account.apple.com, pas le mot de passe de votre compte Apple.",
+              "addressBook": "Choisi à la connexion : le carnet d’adresses que Kleia lit, et où un nouveau contact est créé."
+            }
+          }
+        },
+        "vcf": {
+          "label": "Fichier vCard (.vcf)",
+          "fields": {
+            "path": "Fichier ou dossier",
+            "help": {
+              "path": "Un fichier .vcf, ou un dossier dont les fichiers .vcf sont lus (pas ses sous-dossiers), dans un dossier autorisé. Lecture seule : Kleia le relit à chaque fois."
+            }
+          }
+        }
+      },
+      "accounts": {
+        "title": "Sources de contacts",
+        "checks": {
+          "read": "Contacts"
+        },
+        "hint": "Toutes les sources de contacts, quel que soit leur type : l’app Contacts de ce Mac, Outlook classique, un serveur CardDAV, un fichier .vcf… Les contacts d’un compte Gmail ou Outlook s’activent plus bas.",
+        "removeConsequence": "Kleia oublie cette source, et le mot de passe qu’elle en gardait dans le trousseau du système s’il y en a un ; les contacts restent où ils sont."
       }
     }
   },
@@ -2103,6 +2273,58 @@
       "tomorrow": "Demain, {{date}}",
       "empty": "Rien dans les 7 prochains jours.",
       "truncated": "Seuls les premiers événements sont affichés : la semaine en compte davantage."
+    }
+  },
+  "contacts": {
+    "settings": {
+      "title": "Contacts des comptes connectés",
+      "hint": "Activez les contacts d’un compte Gmail ou Outlook : Kleia se reconnecte dans le navigateur et ne demande que les contacts. Le compte de messagerie n’est pas modifié, et désactiver les contacts laisse la messagerie telle quelle.",
+      "empty": "Aucun compte Gmail ou Outlook n’est connecté. Ajoutez-en un d’abord dans Réglages › E-mails.",
+      "account": "Contacts de {{address}}",
+      "kind": {
+        "google": "Google Contacts",
+        "microsoft": "Contacts Outlook"
+      },
+      "signingIn": "En attente de la connexion dans le navigateur…"
+    },
+    "panel": {
+      "refresh": "Actualiser",
+      "loading": "Chargement des contacts…",
+      "search": "Rechercher dans les contacts",
+      "searchPlaceholder": "Nom, e-mail, téléphone…",
+      "account": "Compte",
+      "allAccounts": "Tous les comptes",
+      "accountOption": "{{account}} ({{address}})",
+      "group": "Groupe",
+      "allGroups": "Tous les groupes",
+      "groupOption": "{{group}} · {{account}}",
+      "list": "Contacts",
+      "unnamed": "(sans nom)",
+      "noSource": "Aucun contact n’est activé.",
+      "noSourceHint": "Activez les contacts d’un compte Gmail ou Outlook, ou ajoutez l’app Contacts de ce Mac, Outlook classique, un serveur CardDAV ou un fichier .vcf, dans Réglages › Contacts.",
+      "openSettings": "Ouvrir Réglages › Contacts",
+      "allFailed": "Aucun contact n’a pu être lu.",
+      "someFailed": "Certains contacts n’ont pas pu être lus ; les autres sont affichés.",
+      "accountFailure": "{{account}} : {{error}}",
+      "empty": "Aucun contact pour l’instant.",
+      "noMatch": "Aucun contact ne correspond.",
+      "truncated": "Seuls les premiers contacts sont affichés : recherchez pour les affiner.",
+      "back": "Retour aux contacts",
+      "emails": "E-mail",
+      "phones": "Téléphone",
+      "addresses": "Adresse",
+      "birthday": "Anniversaire",
+      "websites": "Sites web",
+      "groups": "Groupes",
+      "source": "Source",
+      "sourceValue": "{{account}} · {{kind}}",
+      "sourceWithAddress": "{{account}} · {{kind}} · {{address}}",
+      "label": {
+        "home": "domicile",
+        "work": "travail",
+        "mobile": "mobile",
+        "other": "autre"
+      }
     }
   }
 }

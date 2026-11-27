@@ -435,6 +435,14 @@ latéral : les événements des sept prochains jours de toutes les sources
 d’agenda activées, regroupés par jour. Voir
 [Agenda](calendar.md#le-panneau-agenda).
 
+## Contacts
+
+**Contacts**, dans la barre latérale, ouvre vos contacts dans le panneau
+latéral : les contacts de toutes les sources activées, triés par nom, avec
+une recherche et un filtre par compte et par groupe. Cliquez sur un
+contact pour ouvrir sa fiche. Voir
+[Contacts](contacts.md#le-panneau-contacts).
+
 ## Questions de l'assistante
 
 Quand l'assistante a besoin d'une information que vous seul avez, elle la

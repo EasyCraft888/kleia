@@ -43,6 +43,7 @@ import {
 } from '../api/knowledge'
 import { CONVERSATIONS, leavesFor, MEMORY, NOTES } from '../model/kleiaContent'
 import { TOOLKIT } from '../model/setupChoices'
+import { AddContacts, ContactSources } from './ContactSources'
 import { EmailSources } from './EmailSources'
 
 type Run = (action: () => Promise<unknown>) => Promise<boolean>
@@ -336,9 +337,9 @@ function Scope({
       {scope.default && (
         <p className="text-[12px] text-muted-foreground">{t('settings.knowledge.scopes.defaultHint')}</p>
       )}
-      {/* Kinds whose module is not there yet (contacts, events…) are not offered. */}
+      {/* Kinds whose module is not there yet (events…) are not offered. */}
       <h5 className="text-[12px] font-medium text-muted-foreground">{t('settings.knowledge.sources')}</h5>
-      {sources.length === 0 && (scope.emails ?? []).length === 0 && (
+      {sources.length === 0 && (scope.emails ?? []).length === 0 && (scope.contacts ?? []).length === 0 && (
         <p className="text-muted-foreground">{t('settings.knowledge.empty')}</p>
       )}
       <ul className="flex flex-col gap-1">
@@ -346,6 +347,7 @@ function Scope({
           <Source key={`${s.kind}:${s.path}`} scope={scope} source={s} run={run} />
         ))}
       </ul>
+      <ContactSources view={view} scope={scope} run={run} />
       <EmailSources
         view={view}
         scope={scope}
@@ -369,6 +371,7 @@ function Scope({
         {KLEIA_KINDS.filter((k) => !sources.some((s) => s.kind === k.kind)).map((k) => (
           <AddKind key={k.kind} scope={scope} of={k} leaves={leaves} run={run} />
         ))}
+        <AddContacts view={view} scope={scope} run={run} />
       </EmailSources>
     </article>
   )
