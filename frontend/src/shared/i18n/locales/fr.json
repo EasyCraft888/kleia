@@ -715,6 +715,7 @@
       "update": "Ceci modifie « {{title}} ».",
       "updateOccurrence": "Ceci modifie seulement cette occurrence de « {{title}} » ; le reste de la série ne change pas.",
       "updateSeries": "Ceci modifie toute la série « {{title}} » : chaque occurrence, pas seulement une.",
+      "updateSeriesTime": "Ceci modifie toute la série « {{title}} » : chaque occurrence. La série garde sa première date ; seules son heure et sa durée changent.",
       "delete": "Ceci supprime « {{title}} ».",
       "deleteOccurrence": "Ceci supprime seulement cette occurrence de « {{title}} » ; le reste de la série reste.",
       "deleteSeries": "Ceci supprime toute la série « {{title}} » : chaque occurrence, pas seulement une.",

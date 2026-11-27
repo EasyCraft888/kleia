@@ -715,6 +715,7 @@
       "update": "This changes “{{title}}”.",
       "updateOccurrence": "This changes only this occurrence of “{{title}}”; the rest of the series stays as it is.",
       "updateSeries": "This changes the whole series of “{{title}}”: every occurrence, not only one.",
+      "updateSeriesTime": "This changes the whole series of “{{title}}”: every occurrence. The series keeps its first date; only its time of day and its length change.",
       "delete": "This deletes “{{title}}”.",
       "deleteOccurrence": "This deletes only this occurrence of “{{title}}”; the rest of the series stays.",
       "deleteSeries": "This deletes the whole series of “{{title}}”: every occurrence, not only one.",

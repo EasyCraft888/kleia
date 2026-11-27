@@ -73,6 +73,18 @@ describeFeature(feature, ({ Scenario }) => {
     Then('the calendar change reads {string}', reads)
   })
 
+  Scenario('moving a whole series in time says it keeps its first date', ({ Given, Then }) => {
+    Given(
+      'a pending {string} of the recurring event {string} in {string}, applied to the {string}, moved to 9am',
+      (_ctx, tool: string, title: string, calendar: string, apply: string) => {
+        const approval = recurring(tool, title, calendar, apply)
+        approval.args = { ...(approval.args as Record<string, unknown>), patch: { start: '2026-11-30T09:00:00+01:00', end: '2026-11-30T09:30:00+01:00' } }
+        render(dialog([approval]))
+      },
+    )
+    Then('the calendar change reads {string}', reads)
+  })
+
   Scenario('a new all-day event goes to the default calendar', ({ Given, Then, And }) => {
     Given('a pending {string} of the all-day event {string} on {any}', (_ctx, tool: string, title: string, day: string) => {
       render(dialog([calendarWrite(tool, { eventTitle: title, eventStart: day, eventAllDay: 'true', eventCalendar: '' })]))

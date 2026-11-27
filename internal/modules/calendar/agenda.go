@@ -18,8 +18,9 @@ const (
 	// DefaultDays is the length of the default window: the start of today,
 	// in the user's zone, to DefaultDays days later.
 	DefaultDays = 7
-	// MaxWindow is the longest window a read spans.
-	MaxWindow = 92 * 24 * time.Hour
+	// MaxDays is the longest window a read spans, in calendar days of the
+	// user's zone: a day across a change of offset counts as one.
+	MaxDays = 92
 	// MaxEvents is the most occurrences a read returns.
 	MaxEvents = 200
 	// LookupTimeout bounds the one read a write makes before its approval
@@ -155,7 +156,8 @@ func (a *Agenda) Zone() *time.Location {
 }
 
 // Window is the window of from and to, completed as AgendaQuery says and
-// checked: To after From, at most MaxWindow.
+// checked: To after From, at most MaxDays calendar days later in the
+// user's zone (a window across a change of offset is not an hour too long).
 func (a *Agenda) Window(from, to time.Time) (time.Time, time.Time, error) {
 	if from.IsZero() {
 		now := a.Now().In(a.Zone())
@@ -167,8 +169,8 @@ func (a *Agenda) Window(from, to time.Time) (time.Time, time.Time, error) {
 	switch {
 	case !to.After(from):
 		return time.Time{}, time.Time{}, fmt.Errorf("%w: the window ends before it starts", ErrInvalidQuery)
-	case to.Sub(from) > MaxWindow:
-		return time.Time{}, time.Time{}, fmt.Errorf("%w: a window spans at most %d days", ErrInvalidQuery, int(MaxWindow/(24*time.Hour)))
+	case to.After(from.In(a.Zone()).AddDate(0, 0, MaxDays)):
+		return time.Time{}, time.Time{}, fmt.Errorf("%w: a window spans at most %d days", ErrInvalidQuery, MaxDays)
 	}
 	return from, to, nil
 }
@@ -358,12 +360,47 @@ func (a *Agenda) read(ctx context.Context, acc Account, named []string, q Query,
 		ans.err = err
 		return ans
 	}
+	days := localDays(q.From, q.To, a.Zone())
 	for _, e := range found {
+		if e.AllDay && !days.overlaps(e) {
+			continue
+		}
 		if MatchText(e, q.Text) {
 			ans.events = append(ans.events, Listed{Account: acc.ID, Stamp: acc.Stamp, CalendarName: names[e.Calendar], Event: e})
 		}
 	}
 	return ans
+}
+
+// dayRange is the dates of a window in the user's zone, as UTC midnights:
+// From inclusive, To exclusive.
+type dayRange struct{ From, To time.Time }
+
+// localDays is the dates the window [from, to) covers in zone: the date of
+// from, to the date of to (the day after, when to is not a midnight).
+func localDays(from, to time.Time, zone *time.Location) dayRange {
+	date := func(t time.Time) time.Time {
+		l := t.In(zone)
+		return time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, time.UTC)
+	}
+	end := date(to)
+	if l := to.In(zone); l.Hour() != 0 || l.Minute() != 0 || l.Second() != 0 || l.Nanosecond() != 0 {
+		end = end.AddDate(0, 0, 1)
+	}
+	return dayRange{From: date(from), To: end}
+}
+
+// overlaps tells whether the dates of the all-day event e, [start, end),
+// meet the range: an adapter compares them as UTC instants, which keeps
+// the day before the window east of UTC and the day after it west of UTC.
+func (r dayRange) overlaps(e Event) bool {
+	start, end := e.Start.UTC(), e.End.UTC()
+	start = time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC)
+	end = time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, time.UTC)
+	if !end.After(start) {
+		end = start.AddDate(0, 0, 1)
+	}
+	return start.Before(r.To) && end.After(r.From)
 }
 
 // pickCalendars narrows the accounts to those the calendar references

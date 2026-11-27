@@ -323,6 +323,27 @@ func initCalendarTools(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	step(sc, `^the account "([^"]+)" holds no event "([^"]+)"$`, func(id, title string) error {
+		f := w.accounts[id].fake
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if e := f.byTitle(title); e != nil {
+			return fmt.Errorf("event %+v", e)
+		}
+		return nil
+	})
+	step(sc, `^the account "([^"]+)" holds the series "([^"]+)" from (\S+) to (\S+)$`, func(id, title, from, to string) error {
+		f := w.accounts[id].fake
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		start, _ := time.Parse(time.RFC3339, from)
+		end, _ := time.Parse(time.RFC3339, to)
+		i := f.find(f.seriesOf[title])
+		if i < 0 || !f.events[i].Start.Equal(start) || !f.events[i].End.Equal(end) {
+			return fmt.Errorf("series %q: %+v", title, f.events)
+		}
+		return nil
+	})
 	step(sc, `^the account "([^"]+)" holds the all-day event "([^"]+)" on (\S+)$`, func(id, title, day string) error {
 		f := w.accounts[id].fake
 		f.mu.Lock()

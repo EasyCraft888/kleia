@@ -254,6 +254,70 @@ func TestReadCutsALongDescription(t *testing.T) {
 	}
 }
 
+func TestWindowCountsCalendarDays(t *testing.T) {
+	a := calendar.NewAgenda(toolDeps(map[string]*memCalendar{"work": work()}, nil))
+	// Q4 in Paris: 92 calendar days, an hour more across the change of offset.
+	from, to := at("2026-10-01T00:00:00+02:00"), at("2027-01-01T00:00:00+01:00")
+	if _, _, err := a.Window(from, to); err != nil {
+		t.Errorf("Q4: %v", err)
+	}
+	if _, _, err := a.Window(from, to.Add(time.Minute)); !errors.Is(err, calendar.ErrInvalidQuery) {
+		t.Errorf("Q4 and a minute: %v", err)
+	}
+}
+
+func TestAllDayEventsAreTheWindowsLocalDates(t *testing.T) {
+	ctx := context.Background()
+	day := func(id, date string) calendar.Event {
+		start := at(date + "T00:00:00Z")
+		return calendar.Event{ID: calendar.EventID(id), Calendar: "main", Title: id, Start: start, End: start.AddDate(0, 0, 1), AllDay: true, Version: "v1"}
+	}
+	for zone, want := range map[string][]string{"Europe/Paris": {"d27", "d28"}, "America/New_York": {"d27", "d28"}} {
+		loc, _ := time.LoadLocation(zone)
+		// An adapter comparing UTC dates to the window's instants returns
+		// the day before (east of UTC) or the day after (west of UTC).
+		m := &memCalendar{infos: []calendar.Info{{ID: "main", Name: "Work", Default: true}}, events: []calendar.Event{
+			day("d26", "2026-11-26"), day("d27", "2026-11-27"), day("d28", "2026-11-28"), day("d29", "2026-11-29"),
+		}}
+		d := toolDeps(map[string]*memCalendar{"work": m}, nil)
+		d.Zone = func() *time.Location { return loc }
+		a := calendar.NewAgenda(d)
+		from := time.Date(2026, 11, 27, 0, 0, 0, 0, loc)
+		page, err := a.Events(ctx, calendar.AgendaQuery{From: from, To: from.AddDate(0, 0, 2)})
+		var got []string
+		for _, e := range page.Events {
+			got = append(got, string(e.ID))
+		}
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: %v %v", zone, got, err)
+		}
+		// A window ending mid-day keeps the event of that day.
+		page, err = a.Events(ctx, calendar.AgendaQuery{From: from, To: from.Add(36 * time.Hour)})
+		if err != nil || len(page.Events) != 2 {
+			t.Errorf("%s mid-day: %+v %v", zone, page.Events, err)
+		}
+	}
+}
+
+func TestSeriesKeepsItsAllDayFirstDate(t *testing.T) {
+	w := work()
+	w.events = append(w.events,
+		calendar.Event{ID: "days", Calendar: "main", Title: "Holiday", Start: at("2026-12-07T00:00:00Z"), End: at("2026-12-08T00:00:00Z"), AllDay: true, Recurring: true, Version: "v1"},
+		calendar.Event{ID: "day2", Calendar: "main", Title: "Holiday", Start: at("2026-12-14T00:00:00Z"), End: at("2026-12-15T00:00:00Z"), AllDay: true, Recurring: true, SeriesID: "days", Version: "v1"},
+	)
+	up := handler(t, toolDeps(map[string]*memCalendar{"work": w}, nil), calendar.ToolUpdate)
+	p, err := prepare(t, up, `{"id": "work:day2", "apply": "series", "patch": {"start": "2026-12-15", "end": "2026-12-17"}}`)
+	if err != nil || !strings.Contains(string(p.Args), `"start":"2026-12-07"`) || !strings.Contains(string(p.Args), `"end":"2026-12-09"`) {
+		t.Errorf("prepared %+v %v", p, err)
+	}
+	if _, err := prepare(t, up, `{"id": "work:day2", "apply": "series", "patch": {"start": "2026-12-15T09:00:00Z", "end": "2026-12-15T10:00:00Z"}}`); !errors.Is(err, command.ErrInvalidArgs) {
+		t.Errorf("all-day series to timed: %v", err)
+	}
+	if _, err := prepare(t, up, `{"id": "work:bank", "apply": "series", "patch": {"start": "2026-12-26", "end": "2026-12-27"}}`); err == nil {
+		t.Error("a single event in a read-only calendar is refused")
+	}
+}
+
 func TestCreate(t *testing.T) {
 	w := work()
 	d := toolDeps(map[string]*memCalendar{"work": w, "home": {infos: []calendar.Info{{ID: "x", ReadOnly: true}}}}, nil)
@@ -263,8 +327,18 @@ func TestCreate(t *testing.T) {
 		t.Errorf("several accounts: %v", err)
 	}
 	p, err := prepare(t, h, `{"calendar": "work:main", `+timed+`}`)
-	if err != nil || !strings.Contains(string(p.Args), `"account":"work"`) || p.Details[calendar.DetailCalendar] != "main" {
+	if err != nil || !strings.Contains(string(p.Args), `"account":"work"`) || p.Details[calendar.DetailCalendar] != "Work" {
 		t.Errorf("prepared %+v %v", p, err)
+	}
+	// A read-only calendar, or none writable, is refused before the approval.
+	if _, err := prepare(t, h, `{"calendar": "work:hol", `+timed+`}`); !errors.Is(err, calendar.ErrReadOnly) {
+		t.Errorf("prepare read-only calendar: %v", err)
+	}
+	if _, err := prepare(t, h, `{"account": "home", `+timed+`}`); !errors.Is(err, calendar.ErrReadOnly) {
+		t.Errorf("prepare no writable calendar: %v", err)
+	}
+	if _, err := prepare(t, h, `{"calendar": "work:gone", `+timed+`}`); !errors.Is(err, command.ErrInvalidArgs) {
+		t.Errorf("prepare unknown calendar: %v", err)
 	}
 	for name, args := range map[string]string{
 		"mismatch": `{"account": "home", "calendar": "work:main", ` + timed + `}`,
@@ -330,8 +404,33 @@ func TestUpdateAndDelete(t *testing.T) {
 	if err != nil || !strings.Contains(string(p.Args), `"id":"work:series"`) || p.Details[calendar.DetailApply] != "series" || p.Details[calendar.DetailRecurring] != "true" {
 		t.Fatalf("prepared %+v %v", p, err)
 	}
-	if _, err := run(t, up, string(p.Args)); err != nil || len(w.updated) != 1 || *w.updated[0].Zone != "Europe/Paris" {
+	// The series keeps its first date (2026-11-30): only the time of day
+	// and the length apply.
+	if !strings.Contains(string(p.Args), `"start":"2026-11-30T10:00:00+01:00"`) || !strings.Contains(string(p.Args), `"end":"2026-11-30T11:00:00+01:00"`) {
+		t.Errorf("prepared series timing %s", p.Args)
+	}
+	if _, err := run(t, up, string(p.Args)); err != nil || len(w.updated) != 1 || *w.updated[0].Zone != "Europe/Paris" ||
+		!w.updated[0].Start.Equal(at("2026-11-30T10:00:00+01:00")) || !w.updated[0].End.Equal(at("2026-11-30T11:00:00+01:00")) {
 		t.Errorf("updated %v %+v", err, w.updated)
+	}
+	// Edited in the approval to another date, the series still keeps its first one.
+	edited := `{"id": "work:series", "apply": "series", "account": "work", "version": "v1", "patch": {"start": "2027-01-04T08:30:00+01:00", "end": "2027-01-04T09:00:00+01:00"}}`
+	if _, err := run(t, up, edited); err != nil || len(w.updated) != 2 || !w.updated[1].Start.Equal(at("2026-11-30T08:30:00+01:00")) || !w.updated[1].End.Equal(at("2026-11-30T09:00:00+01:00")) {
+		t.Errorf("edited series %v %+v", err, w.updated)
+	}
+	if _, err := prepare(t, up, `{"id": "work:occ", "apply": "series", "patch": {"start": "2026-12-01", "end": "2026-12-02"}}`); !errors.Is(err, command.ErrInvalidArgs) {
+		t.Errorf("series to all day: %v", err)
+	}
+	if _, err := run(t, up, `{"id": "work:series", "apply": "series", "account": "work", "version": "v1", "patch": {"start": "2026-12-01", "end": "2026-12-02"}}`); !errors.Is(err, command.ErrInvalidArgs) {
+		t.Errorf("run series to all day: %v", err)
+	}
+	if _, err := run(t, up, `{"id": "work:gone", "apply": "series", "account": "work", "version": "v1", "patch": {"start": "2026-12-01T09:00:00Z", "end": "2026-12-01T10:00:00Z"}}`); !errors.Is(err, command.ErrInvalidArgs) {
+		t.Errorf("run unknown series: %v", err)
+	}
+	// One occurrence moves to the date it is given.
+	p, err = prepare(t, up, `{"id": "work:occ", "apply": "occurrence", "patch": {"start": "2026-12-01T09:00:00Z", "end": "2026-12-01T10:00:00Z"}}`)
+	if err != nil || !strings.Contains(string(p.Args), `"start":"2026-12-01T09:00:00Z"`) {
+		t.Errorf("prepared occurrence %+v %v", p, err)
 	}
 	if _, err := run(t, up, `{"id": "work:series", "apply": "series", "account": "home", "version": "v1", "patch": {"title": "x"}}`); !errors.Is(err, command.ErrInvalidArgs) {
 		t.Errorf("other account: %v", err)

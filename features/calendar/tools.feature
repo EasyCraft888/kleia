@@ -20,7 +20,8 @@ Feature: Calendar tools
   to the whole series, as the model says, and the event it writes is the one
   shown, at its version: an event changed since is never overwritten. A
   read-only calendar, or an account whose kind cannot write, is refused
-  before anything is asked.
+  before anything is asked. A series keeps its first date: a new start and
+  end change only its time of day and its length.
 
   Background:
     Given the user's time zone is "Europe/Paris" and the calendar clock reads 2026-11-30T08:00:00+01:00
@@ -64,6 +65,14 @@ Feature: Calendar tools
       | Weekly sync | 2026-11-30T10:00:00+01:00 | 2026-11-30T10:30:00+01:00 | no     | busy          | yes       |
       | Offsite     | 2026-12-02                | 2026-12-04                | yes    | out_of_office | no        |
     And the calendar result taints the conversation as "calendar"
+
+  Scenario: an all-day event of the day before the window is not read, east of UTC
+    Given the calendar account "work" also holds the read-only calendar "Holidays" with the event "Day before" on 2026-11-29
+    When the model calls "calendar.list" with {"from": "2026-11-30", "to": "2026-12-01"}
+    Then the calendar call succeeds, without approval
+    And the model sees the calendar events, in order:
+      | title       | start                     | end                       | allDay | availability | recurring |
+      | Weekly sync | 2026-11-30T10:00:00+01:00 | 2026-11-30T10:30:00+01:00 | no     | busy         | yes       |
 
   Scenario: the calendar source can be told not to taint the conversation
     Given the user's contamination settings ignore the source "calendar"
@@ -124,9 +133,10 @@ Feature: Calendar tools
   Scenario: calendar.create asks once and writes in the default calendar of the only account
     When the model calls "calendar.create" with {"title": "Lunch with Ana", "start": "2026-12-01T12:00:00+01:00", "end": "2026-12-01T13:00:00+01:00", "attendees": ["ana@example.test"]}
     Then a calendar approval was asked for "calendar.create", showing:
-      | detail     | value                     |
-      | eventTitle | Lunch with Ana            |
-      | eventStart | 2026-12-01T12:00:00+01:00 |
+      | detail        | value                     |
+      | eventTitle    | Lunch with Ana            |
+      | eventStart    | 2026-12-01T12:00:00+01:00 |
+      | eventCalendar | Work                      |
     And the calendar approval offered the scope "once" only
     And the calendar approval names the account "work"
     And the calendar call succeeds
@@ -152,6 +162,32 @@ Feature: Calendar tools
     Then the calendar call fails with the code "calendar.read_only" naming the account "work"
     And no calendar approval was asked
     And the account "work" holds the event "Bank holiday"
+
+  Scenario: calendar.create in a read-only calendar is refused before any approval is asked
+    Given the calendar account "work" also holds the read-only calendar "Holidays" with the event "Bank holiday" on 2026-12-25
+    When the model calls "calendar.create" with {"calendar": "work:cal-Holidays", "title": "Day off", "start": "2026-12-24", "end": "2026-12-25"}
+    Then the calendar call fails with the code "calendar.read_only" naming the account "work"
+    And no calendar approval was asked
+    And the account "work" holds no event "Day off"
+
+  Scenario: a window of 92 calendar days across a change of offset is read
+    When the model calls "calendar.list" with {"from": "2026-10-01", "to": "2027-01-01"}
+    Then the calendar call succeeds, without approval
+    And the model sees the calendar window 2026-10-01T00:00:00+02:00 to 2027-01-01T00:00:00+01:00, now 2026-11-30T08:00:00+01:00, zone "Europe/Paris"
+
+  Scenario: moving a weekly series to 9am keeps its first date
+    When the model calls "calendar.update" on the occurrence "Weekly sync" of 2026-12-07 with {"apply": "series", "patch": {"start": "2026-12-07T09:00:00+01:00", "end": "2026-12-07T09:45:00+01:00"}}
+    Then a calendar approval was asked for "calendar.update", showing:
+      | detail     | value                     |
+      | eventStart | 2026-11-30T10:00:00+01:00 |
+      | apply      | series                    |
+    And the calendar call succeeds
+    And the account "work" holds the series "Weekly sync" from 2026-11-30T09:00:00+01:00 to 2026-11-30T09:45:00+01:00
+
+  Scenario: a timed series is not turned into an all-day one
+    When the model calls "calendar.update" on the occurrence "Weekly sync" of 2026-12-07 with {"apply": "series", "patch": {"start": "2026-12-07", "end": "2026-12-08"}}
+    Then the calendar call is refused as invalid arguments
+    And no calendar approval was asked
 
   Scenario: an account whose kind cannot write is refused before anything is asked
     Given the calendar account "shared" of a kind without an editor holds the calendar "Shared" with the events:

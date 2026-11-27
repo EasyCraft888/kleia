@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/easycraft/kleia/internal/command"
@@ -77,7 +78,7 @@ const updateSchema = `{
       "properties": {` + eventProperties + `
       },
       "additionalProperties": false,
-      "description": "The fields that change; the others stay. start and end change together."
+      "description": "The fields that change; the others stay. start and end change together. With apply series, the series keeps its first date: only the time of day and the length that start and end give apply to every occurrence, and an all-day series stays all day, a timed one timed. attendees replaces the whole list: give every attendee the event keeps, not only the new ones."
     },` + reservedProperties + `
   },
   "additionalProperties": false
@@ -214,8 +215,10 @@ func (t createTool) draft(in createArgs) (Draft, error) {
 // Prepare fills in the account from the settings only (ADR 0080, §
 // Preparation): the one the calendar names, else the one named, else the
 // only enabled one. A kind without an editor is refused before the
-// approval.
-func (t createTool) Prepare(_ context.Context, args json.RawMessage) (command.Prepared, error) {
+// approval; so is, after one bounded read of the account's calendars
+// (targetCalendar), a read-only calendar or an account with no writable
+// one. The details name the calendar the event goes to.
+func (t createTool) Prepare(ctx context.Context, args json.RawMessage) (command.Prepared, error) {
 	var fields map[string]json.RawMessage
 	var in createArgs
 	if json.Unmarshal(args, &fields) != nil || json.Unmarshal(args, &in) != nil {
@@ -232,9 +235,13 @@ func (t createTool) Prepare(_ context.Context, args json.RawMessage) (command.Pr
 	if !t.a.writable(acc) {
 		return command.Prepared{}, toolError(ToolCreate, acc.ID, ErrReadOnly)
 	}
+	info, err := t.a.targetCalendar(ctx, acc, calendarID)
+	if err != nil {
+		return command.Prepared{}, toolError(ToolCreate, acc.ID, err)
+	}
 	details := map[string]string{
 		DetailTitle: detailText(d.Title), DetailStart: FormatTime(d.Start, d.AllDay, t.a.Zone()),
-		DetailCalendar: detailText(calendarID), DetailAllDay: strconv.FormatBool(d.AllDay),
+		DetailCalendar: detailText(info.Name), DetailAllDay: strconv.FormatBool(d.AllDay),
 	}
 	fields["account"], _ = json.Marshal(acc.ID) // a string always marshals
 	out, err := json.Marshal(fields)
@@ -284,6 +291,33 @@ func (t createTool) Run(ctx context.Context, args json.RawMessage) (command.Outp
 	return output(ToolCreate, createdJSON{Created: true, ID: Ref(acc.ID, acc.Stamp, id), Calendar: RefOfCalendar(acc.ID, info.ID)})
 }
 
+// targetCalendar is the calendar a creation writes in (pickCalendar), read
+// within LookupTimeout even if the adapter ignores its context.
+func (a *Agenda) targetCalendar(ctx context.Context, acc Account, calendarID string) (Info, error) {
+	ctx, cancel := context.WithTimeout(ctx, LookupTimeout)
+	defer cancel()
+	type picked struct {
+		info Info
+		err  error
+	}
+	done := make(chan picked, 1)
+	go func() {
+		cal, err := a.open(acc)
+		if err != nil {
+			done <- picked{err: err}
+			return
+		}
+		info, err := pickCalendar(ctx, cal, calendarID)
+		done <- picked{info, err}
+	}()
+	select {
+	case p := <-done:
+		return p.info, p.err
+	case <-ctx.Done():
+		return Info{}, fmt.Errorf("calendar: %w", ctx.Err())
+	}
+}
+
 // pickCalendar is the calendar id names, else the default one (the first
 // writable one when the adapter marks none as default); a read-only one is
 // refused.
@@ -331,7 +365,10 @@ var changeFixed = []string{"id", "apply", "account", "version"}
 // read-only one is refused before the approval. The prepared arguments
 // name that event (the series, for apply series), its account and its
 // version; the details show it.
-func (a *Agenda) prepareChange(ctx context.Context, tool string, args json.RawMessage) (command.Prepared, error) {
+//
+// adjust, when not nil, may rewrite the prepared arguments from the event
+// read, before they are shown.
+func (a *Agenda) prepareChange(ctx context.Context, tool string, args json.RawMessage, adjust func(Event, map[string]json.RawMessage) error) (command.Prepared, error) {
 	var fields map[string]json.RawMessage
 	var in changeArgs
 	if json.Unmarshal(args, &fields) != nil || json.Unmarshal(args, &in) != nil {
@@ -354,6 +391,11 @@ func (a *Agenda) prepareChange(ctx context.Context, tool string, args json.RawMe
 	target, calendarName, err := a.lookup(ctx, acc, id, in.Apply)
 	if err != nil {
 		return command.Prepared{}, toolError(tool, acc.ID, err)
+	}
+	if adjust != nil {
+		if err := adjust(target, fields); err != nil {
+			return command.Prepared{}, toolError(tool, acc.ID, err)
+		}
 	}
 	zone := a.Zone()
 	details := map[string]string{
@@ -452,7 +494,9 @@ func (updateTool) Spec() command.Spec {
 	return command.Spec{
 		Name: ToolUpdate,
 		Description: "Change an event of the user's calendars: its title, time, location, description or attendees. " +
-			"apply says whether the change is for this occurrence only or for the whole series of a recurring event. " +
+			"apply says whether the change is for this occurrence only or for the whole series of a recurring event; " +
+			"a series keeps its first date: a new start and end change only its time of day and its length. " +
+			"attendees replaces the whole list of attendees. " +
 			"An event changed since it was read is never overwritten: read it again. " +
 			`The result is {"updated": true, "id", "apply"}.` + writeNote,
 		InputSchema: json.RawMessage(updateSchema),
@@ -495,16 +539,64 @@ func (t updateTool) patch(in updateArgs) (Patch, error) {
 }
 
 // Prepare checks the patch, then reads the event the update applies to
-// (prepareChange).
+// (prepareChange). A new start and end of a series are moved onto its
+// first date (seriesTiming), so the approval shows what is written.
 func (t updateTool) Prepare(ctx context.Context, args json.RawMessage) (command.Prepared, error) {
 	var in updateArgs
 	if err := json.Unmarshal(args, &in); err != nil {
 		return command.Prepared{}, fmt.Errorf("%s: %w", ToolUpdate, command.ErrInvalidArgs)
 	}
-	if _, err := t.patch(in); err != nil {
+	p, err := t.patch(in)
+	if err != nil {
 		return command.Prepared{}, toolError(ToolUpdate, "", err)
 	}
-	return t.a.prepareChange(ctx, ToolUpdate, args)
+	if in.Apply != ApplySeries || p.Start == nil {
+		return t.a.prepareChange(ctx, ToolUpdate, args, nil)
+	}
+	return t.a.prepareChange(ctx, ToolUpdate, args, func(target Event, fields map[string]json.RawMessage) error {
+		if err := seriesTiming(&p, target); err != nil {
+			return err
+		}
+		var patch map[string]json.RawMessage
+		if err := json.Unmarshal(fields["patch"], &patch); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalidQuery, err)
+		}
+		zone, _ := time.LoadLocation(*p.Zone)                                   // checked by patch
+		patch["start"], _ = json.Marshal(FormatTime(*p.Start, *p.AllDay, zone)) // strings always marshal
+		patch["end"], _ = json.Marshal(FormatTime(*p.End, *p.AllDay, zone))
+		fields["patch"], _ = json.Marshal(patch) // raw messages of valid JSON always marshal
+		return nil
+	})
+}
+
+// seriesTiming moves the start and end p sets onto the series s (ADR
+// 0080, E29-5): a series keeps its first date, and takes only the time of
+// day, in p's zone, and the length p gives; past occurrences never
+// vanish. A switch between all day and timed is refused. A p that sets no
+// start, or an s that is not recurring, is left as it is.
+func seriesTiming(p *Patch, s Event) error {
+	if p.Start == nil || !s.Recurring {
+		return nil
+	}
+	if *p.AllDay != s.AllDay {
+		return fmt.Errorf("%w: a series keeps its form: an all-day series stays all day, a timed one timed", ErrInvalidQuery)
+	}
+	length := p.End.Sub(*p.Start)
+	var start time.Time
+	if s.AllDay {
+		d := s.Start.UTC()
+		start = time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.UTC)
+	} else {
+		zone, err := time.LoadLocation(*p.Zone)
+		if err != nil {
+			return fmt.Errorf("%w: %q is not an IANA time zone", ErrInvalidQuery, *p.Zone)
+		}
+		first, clock := s.Start.In(zone), p.Start.In(zone)
+		start = time.Date(first.Year(), first.Month(), first.Day(), clock.Hour(), clock.Minute(), clock.Second(), 0, zone)
+	}
+	end := start.Add(length)
+	p.Start, p.End = &start, &end
+	return nil
 }
 
 type changedJSON struct {
@@ -529,10 +621,30 @@ func (t updateTool) Run(ctx context.Context, args json.RawMessage) (command.Outp
 	if err != nil {
 		return command.Output{}, err
 	}
+	if in.Apply == ApplySeries && p.Start != nil {
+		// The arguments may have been edited in the approval: the series
+		// keeps its first date whatever the start says.
+		if err := t.a.onSeries(ctx, acc, id, &p); err != nil {
+			return command.Output{}, toolError(ToolUpdate, acc.ID, err)
+		}
+	}
 	if err := ed.Update(ctx, id, p, in.Version); err != nil {
 		return command.Output{}, toolError(ToolUpdate, acc.ID, err)
 	}
 	return output(ToolUpdate, changedJSON{Updated: true, ID: in.ID, Apply: in.Apply})
+}
+
+// onSeries reads the series id names and moves p onto it (seriesTiming).
+func (a *Agenda) onSeries(ctx context.Context, acc Account, id EventID, p *Patch) error {
+	cal, err := a.open(acc)
+	if err != nil {
+		return err
+	}
+	s, err := cal.Get(ctx, id)
+	if err != nil {
+		return err //nolint:wrapcheck // the port's errors
+	}
+	return seriesTiming(p, s)
 }
 
 type deleteTool struct{ a *Agenda }
@@ -556,7 +668,7 @@ func (deleteTool) Effects() command.Effects { return writeEffects }
 
 // Prepare reads the event the deletion applies to (prepareChange).
 func (t deleteTool) Prepare(ctx context.Context, args json.RawMessage) (command.Prepared, error) {
-	return t.a.prepareChange(ctx, ToolDelete, args)
+	return t.a.prepareChange(ctx, ToolDelete, args, nil)
 }
 
 // Run deletes the approved event, once, with the prepared version as

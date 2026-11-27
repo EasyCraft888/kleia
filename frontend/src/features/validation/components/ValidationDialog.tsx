@@ -103,7 +103,11 @@ function Request({ approval, position, total, onAnswer }: {
   const sender = approval.details?.['from'] ?? (typeof args['account'] === 'string' ? args['account'] : '')
   const replyTo = view === 'email' ? replyToOf(approval.details, i18n.language) : undefined
   // A calendar write (E29-5): the event it applies to, as read before asking.
-  const eventChange = approval.view === 'calendar' ? eventChangeOf(tool, approval.details, i18n.language) : undefined
+  // A creation shows what the form holds now, not what was prepared.
+  const eventChange =
+    approval.view === 'calendar'
+      ? eventChangeOf(tool, approval.details, i18n.language, { prepared: args, current: formArgs ?? args })
+      : undefined
   const editedArgs = (): unknown => {
     if (view === 'files' && kept.size > 0) {
       const remaining = files.filter((f) => selected.has(f.path))

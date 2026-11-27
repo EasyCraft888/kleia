@@ -18,6 +18,10 @@ Feature: Approving a calendar change
     Given a pending "calendar.update" of the recurring event "Weekly sync" in "Work", applied to the "occurrence"
     Then the calendar change reads "This changes only this occurrence of “Weekly sync”; the rest of the series stays as it is."
 
+  Scenario: moving a whole series in time says it keeps its first date
+    Given a pending "calendar.update" of the recurring event "Weekly sync" in "Work", applied to the "series", moved to 9am
+    Then the calendar change reads "This changes the whole series of “Weekly sync”: every occurrence. The series keeps its first date; only its time of day and its length change."
+
   Scenario: a new all-day event goes to the default calendar
     Given a pending "calendar.create" of the all-day event "Offsite" on 2026-12-02
     Then the dialog is titled "Add an event to your calendar"
