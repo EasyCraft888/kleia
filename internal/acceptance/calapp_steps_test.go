@@ -10,11 +10,15 @@ import (
 
 	"github.com/cucumber/godog"
 
+	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/command/commandtest"
+	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/calendar"
 	"github.com/easycraft/kleia/internal/modules/calendar/calapp"
 	"github.com/easycraft/kleia/internal/modules/calendar/calapp/calapptest"
 	"github.com/easycraft/kleia/internal/modules/module"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // Steps of the calendar apps installed on the computer (E29-3, ADR 0080 §
@@ -40,6 +44,9 @@ type calAppWorld struct {
 	ids       []module.Identity
 	err       error
 	events    []calendar.Event
+	approver  *commandtest.Approver
+	output    string
+	zone      *time.Location
 }
 
 func (w *calAppWorld) install(app string, installed bool) {
@@ -49,7 +56,12 @@ func (w *calAppWorld) install(app string, installed bool) {
 	}
 	w.app = calapptest.New(w.kind)
 	w.installed = installed
-	w.deps = calendar.Deps{Zone: func() *time.Location { return time.UTC }, Now: func() time.Time { return referenceDate }}
+	w.deps = calendar.Deps{Zone: func() *time.Location {
+		if w.zone != nil {
+			return w.zone
+		}
+		return time.UTC
+	}, Now: func() time.Time { return referenceDate }}
 	for kind, b := range map[string]calapp.Bridge{calendar.KindAppleCalendar: w.app, calendar.KindOutlookClassic: w.app} {
 		calapp.Wire(&w.deps, kind, b, func() bool { return w.installed && kind == w.kind })
 	}
@@ -148,6 +160,49 @@ func (w *calAppWorld) find(id, title string, day time.Time) (calendar.Calendar, 
 	return nil, calendar.Event{}, fmt.Errorf("no event %q in %s: %+v", title, id, events)
 }
 
+// tool runs a calendar tool as the model calls it, through the security
+// core, on the saved accounts; its refusal is kept.
+func (w *calAppWorld) tool(ctx context.Context, name string, args map[string]any) error {
+	accounts := map[string]ports.AccountConfig{}
+	for id, acc := range w.accounts {
+		accounts[id] = ports.AccountConfig{Kind: acc.Kind, Stamp: acc.Stamp, Config: acc.Config}
+	}
+	settings := ports.Settings{Modules: map[string]ports.ModuleConfig{calendar.ID: {Accounts: accounts}}}
+	d := w.deps
+	d.Settings = func() ports.Settings { return settings }
+	p, err := policy.WithDefaults(nil, calendar.DefaultRules...)
+	if err != nil {
+		return err
+	}
+	w.approver = &commandtest.Approver{Log: &commandtest.Log{}, Decide: func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
+		return ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeOnce}, nil
+	}}
+	core, err := command.NewCore(command.Deps{Policy: p, Approver: w.approver, Journal: &commandtest.Journal{Log: &commandtest.Log{}}})
+	if err != nil {
+		return err
+	}
+	raw, _ := json.Marshal(args)
+	for _, h := range calendar.Tools(d) {
+		if h.Spec().Name != name {
+			continue
+		}
+		cmd, err := core.Wrap(h)
+		if err != nil {
+			return err
+		}
+		res, err := cmd.Execute(ctx, command.Invocation{Conversation: "conv-calapp"}, raw)
+		if err != nil {
+			return err
+		}
+		w.err, w.output = nil, res.Output.Text
+		if res.Error != nil {
+			w.err = res.Error
+		}
+		return nil
+	}
+	return fmt.Errorf("no tool %s", name)
+}
+
 func calAppClock(day, hm string) (time.Time, error) {
 	return time.Parse("2006-01-02 15:04", day+" "+hm)
 }
@@ -184,6 +239,19 @@ func initCalendarApps(sc *godog.ScenarioContext) {
 			}
 			return nil
 		})
+	step(sc, `^the user's zone is "([^"]+)"$`, func(zone string) error {
+		loc, err := time.LoadLocation(zone)
+		w.zone = loc
+		return err
+	})
+	step(sc, `^the calendar "([^"]+)" holds the all-day event "([^"]+)" every week from (\d{4}-\d\d-\d\d)$`, func(cal, title, day string) error {
+		d, err := time.ParseInLocation("2006-01-02", day, w.deps.Zone())
+		if err != nil {
+			return err
+		}
+		w.app.AddEvent(calapptest.Event{Calendar: cal, Title: title, Start: d, End: d.AddDate(0, 0, 1), AllDay: true, RRule: "FREQ=WEEKLY"})
+		return nil
+	})
 	step(sc, `^Calendar is not installed on this Mac$`, func() { w.install("Calendar", false) })
 	step(sc, `^macOS refuses Kleia the control of Calendar$`, func() { w.app.Deny() })
 	step(sc, `^the user denies Kleia the calendar in Outlook's programmatic-access warning$`, func() { w.app.Deny() })
@@ -387,6 +455,69 @@ func initCalendarApps(sc *godog.ScenarioContext) {
 			w.refused(id, ed.Update(context.Background(), target.ID, calendar.Patch{Title: &renamed}, target.Version))
 			return nil
 		})
+	step(sc, `^the model calls "(calendar\.[a-z]+)" to rename the (occurrence|series) of the occurrence of "([^"]+)" on (\d{4}-\d\d-\d\d) of the account "([^"]+)" to "([^"]+)"$`,
+		func(ctx context.Context, tool, apply, title, day, id, renamed string) error {
+			d, err := time.Parse("2006-01-02", day)
+			if err != nil {
+				return err
+			}
+			_, e, err := w.find(id, title, d)
+			if err != nil {
+				return err
+			}
+			acc := w.accounts[id]
+			return w.tool(ctx, tool, map[string]any{
+				"id": calendar.Ref(acc.ID, acc.Stamp, e.ID), "apply": apply, "patch": map[string]any{"title": renamed},
+			})
+		})
+	step(sc, `^the model calls "(calendar\.[a-z]+)" on the occurrence of "([^"]+)" on (\d{4}-\d\d-\d\d) of the account "([^"]+)"$`,
+		func(ctx context.Context, tool, title, day, id string) error {
+			d, err := time.Parse("2006-01-02", day)
+			if err != nil {
+				return err
+			}
+			_, e, err := w.find(id, title, d)
+			if err != nil {
+				return err
+			}
+			acc := w.accounts[id]
+			return w.tool(ctx, tool, map[string]any{"id": calendar.Ref(acc.ID, acc.Stamp, e.ID)})
+		})
+	step(sc, `^the model reads the all-day event "([^"]+)" on (\d{4}-\d\d-\d\d)$`, func(title, day string) error {
+		if w.err != nil {
+			return w.err
+		}
+		var out struct {
+			Event struct {
+				Title, Start string
+				AllDay       bool
+			}
+		}
+		if err := json.Unmarshal([]byte(w.output), &out); err != nil {
+			return fmt.Errorf("output %q: %w", w.output, err)
+		}
+		if out.Event.Title != title || !out.Event.AllDay || out.Event.Start != day {
+			return fmt.Errorf("read %+v", out.Event)
+		}
+		return nil
+	})
+	step(sc, `^no approval was asked for the calendar app$`, func() error {
+		if w.approver == nil {
+			return errors.New("no tool was called")
+		}
+		if n := len(w.approver.Requests()); n != 0 {
+			return fmt.Errorf("%d approval(s) asked", n)
+		}
+		return nil
+	})
+	step(sc, `^the calendar app was not asked to write$`, func() error {
+		for _, r := range w.app.Runs() {
+			if r.Script == calapp.AppleUpdate || r.Script == calapp.AppleDelete || r.Script == calapp.AppleCreate {
+				return fmt.Errorf("the app was asked %s", r.Script)
+			}
+		}
+		return nil
+	})
 	step(sc, `^the app holds the event "([^"]+)" on (\d{4}-\d\d-\d\d) from (\d\d:\d\d) to (\d\d:\d\d)$`, func(title, day, from, to string) error {
 		start, _ := calAppClock(day, from)
 		end, _ := calAppClock(day, to)

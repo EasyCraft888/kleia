@@ -133,6 +133,27 @@ Feature: The calendar of an app installed on the computer
     When Kleia renames the series of the occurrence of "Review" on 2026-12-01 of the account "mac" to "Design review"
     Then the app account "mac" lists from 2026-11-30 to 2026-12-03 the titles "Design review, Design review, Design review"
 
+  Scenario: the model's change of one occurrence of a Calendar event is refused before any approval
+    Given Calendar is installed on this Mac with the calendars:
+      | id   | name | writable |
+      | home | Home | yes      |
+    And the user connected and saved the Calendar account "mac"
+    And the calendar "home" holds the event "Review" every day from 2026-11-30 at 14:00 to 14:30
+    When the model calls "calendar.update" to rename the occurrence of the occurrence of "Review" on 2026-12-01 of the account "mac" to "Design review"
+    Then the calendar app call is refused with the code "calendar.read_only" naming the account "mac"
+    And no approval was asked for the calendar app
+    And the calendar app was not asked to write
+
+  Scenario: an all-day occurrence of a Calendar series reads back by its reference east of UTC
+    Given Calendar is installed on this Mac with the calendars:
+      | id   | name | writable |
+      | home | Home | yes      |
+    And the user's zone is "Europe/Paris"
+    And the user connected and saved the Calendar account "mac"
+    And the calendar "home" holds the all-day event "Gym day" every week from 2026-11-30
+    When the model calls "calendar.read" on the occurrence of "Gym day" on 2026-12-07 of the account "mac"
+    Then the model reads the all-day event "Gym day" on 2026-12-07
+
   Scenario: an event of a read-only calendar cannot be changed
     Given Calendar is installed on this Mac with the calendars:
       | id       | name     | writable |

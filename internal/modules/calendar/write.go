@@ -450,6 +450,9 @@ func (a *Agenda) lookupSync(ctx context.Context, acc Account, id EventID, apply 
 	if apply == ApplyOccurrence && target.Recurring && target.SeriesID == "" {
 		return Event{}, "", fmt.Errorf("%w: this id names the whole series: give apply series, or the id of one occurrence", ErrInvalidQuery)
 	}
+	if w, ok := cal.(OccurrenceWriter); ok && apply == ApplyOccurrence && target.SeriesID != "" && !w.WritesOccurrences() {
+		return Event{}, "", fmt.Errorf("%w: the kind %s cannot change one occurrence of a recurring event alone, only its series", ErrReadOnly, acc.Kind)
+	}
 	infos, err := cal.Calendars(ctx)
 	if err != nil {
 		return Event{}, "", err //nolint:wrapcheck // the port's errors

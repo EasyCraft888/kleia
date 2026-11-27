@@ -302,15 +302,30 @@ function Target($ns, $store, $req) {
   if (-not $appt.IsRecurring) {
     Fail 'not_found'
   }
+  $original = Local $occurrence
   try {
-    return $appt.GetRecurrencePattern().GetOccurrence((Local $occurrence))
+    return $appt.GetRecurrencePattern().GetOccurrence($original)
   } catch {
     $code = CodeOf $_
-    if ($code -eq 'failed') {
-      $code = 'not_found'
+    if ($code -ne 'failed' -and $code -ne 'not_found') {
+      Fail $code
     }
-    Fail $code
   }
+  # GetOccurrence finds an occurrence at its start in the series: one moved
+  # by an exception is found by its original date instead.
+  try {
+    foreach ($ex in $appt.GetRecurrencePattern().Exceptions) {
+      if (-not $ex.Deleted -and $ex.OriginalDate -eq $original) {
+        return $ex.AppointmentItem
+      }
+    }
+  } catch {
+    $code = CodeOf $_
+    if ($code -ne 'failed' -and $code -ne 'not_found') {
+      Fail $code
+    }
+  }
+  Fail 'not_found'
 }
 
 function CheckVersion($appt, $want) {

@@ -149,6 +149,27 @@ func TestCalendarSeriesAreExpandedInTheUsersZone(t *testing.T) {
 	}
 }
 
+// East of UTC, an all-day occurrence starts at its local midnight in its
+// id, the day before at UTC, but reads back at midnight UTC.
+func TestAnAllDayOccurrenceReadsBackByItsIDEastOfUTC(t *testing.T) {
+	loc := paris(t)
+	app := appleApp()
+	first := time.Date(2026, 11, 2, 0, 0, 0, 0, loc)
+	app.AddEvent(calapptest.Event{
+		Calendar: "home", UID: "gym", Start: first, End: first.AddDate(0, 0, 1), AllDay: true,
+		Title: "Gym day", RRule: "FREQ=WEEKLY",
+	})
+	a := open(t, calendar.KindAppleCalendar, app, loc)
+	occs, err := a.Events(ctx, calendar.Query{From: time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC), To: time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)})
+	if err != nil || len(occs) != 1 {
+		t.Fatalf("occurrences %s, %v", titles(occs), err)
+	}
+	back, err := a.Get(ctx, occs[0].ID)
+	if err != nil || back.ID != occs[0].ID || !back.AllDay || !back.Start.Equal(time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("get %+v, %v", back, err)
+	}
+}
+
 func TestAnUnreadableRuleIsASingleEvent(t *testing.T) {
 	app := appleApp()
 	start := time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)

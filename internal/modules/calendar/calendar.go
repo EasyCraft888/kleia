@@ -35,6 +35,15 @@ type Editor interface {
 	Delete(ctx context.Context, id EventID, version string) error
 }
 
+// OccurrenceWriter is implemented by the adapters that tell whether their
+// Editor writes one occurrence of a series alone. One that does not
+// (Calendar, whose dictionary writes only the series) has a write with
+// apply occurrence refused as read-only before its approval; an adapter
+// that does not implement it writes occurrences.
+type OccurrenceWriter interface {
+	WritesOccurrences() bool
+}
+
 // Info is one calendar of an account.
 type Info struct {
 	ID   string

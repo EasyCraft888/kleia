@@ -55,9 +55,14 @@ type Adapter struct {
 }
 
 var (
-	_ calendar.Calendar = (*Adapter)(nil)
-	_ calendar.Editor   = (*Adapter)(nil)
+	_ calendar.Calendar         = (*Adapter)(nil)
+	_ calendar.Editor           = (*Adapter)(nil)
+	_ calendar.OccurrenceWriter = (*Adapter)(nil)
 )
+
+// WritesOccurrences implements calendar.OccurrenceWriter: Outlook writes
+// one occurrence as an exception of its series, Calendar cannot.
+func (a *Adapter) WritesOccurrences() bool { return !a.k.expands }
 
 // New opens the account acc of a calendar app (apple_calendar,
 // outlook_classic) through b; zone is the user's time zone, in which
@@ -157,7 +162,10 @@ func (a *Adapter) Get(ctx context.Context, id calendar.EventID) (calendar.Event,
 		raw.Occurrence = ""
 		return a.event(raw, loc)
 	case a.k.expands:
-		occs, err := a.occurrences(raw, loc, rid, rid.Add(time.Second))
+		// The window is wide: an all-day occurrence starts at its local
+		// midnight in rid but at midnight UTC once read, a few hours apart;
+		// the occurrence is then matched by its id.
+		occs, err := a.occurrences(raw, loc, rid.Add(-48*time.Hour), rid.Add(48*time.Hour))
 		if err != nil {
 			return calendar.Event{}, err
 		}
