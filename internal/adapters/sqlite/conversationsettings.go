@@ -17,8 +17,33 @@ var _ ports.ConversationSettingsStore = (*Store)(nil)
 // permissionRow is the stored shape of a rule: explicit names, so that
 // renaming a Go field never breaks a saved conversation.
 type permissionRow struct {
-	Pattern string `json:"pattern"`
-	Level   string `json:"level"`
+	Pattern     string          `json:"pattern"`
+	Level       string          `json:"level"`
+	Constraints *constraintsRow `json:"constraints,omitempty"`
+}
+
+// constraintsRow is the stored shape of a rule's constraints (ADR 0079).
+type constraintsRow struct {
+	Folders    []string `json:"folders,omitempty"`
+	Accounts   []string `json:"accounts,omitempty"`
+	Recipients []string `json:"recipients,omitempty"`
+	Outside    string   `json:"outside,omitempty"`
+}
+
+func (r permissionRow) rule() ports.PermissionRule {
+	rule := ports.PermissionRule{Pattern: r.Pattern, Level: ports.PermissionLevel(r.Level)}
+	if c := r.Constraints; c != nil {
+		rule.Constraints = &ports.Constraints{Folders: c.Folders, Accounts: c.Accounts, Recipients: c.Recipients, Outside: ports.PermissionLevel(c.Outside)}
+	}
+	return rule
+}
+
+func rowOf(r ports.PermissionRule) permissionRow {
+	row := permissionRow{Pattern: r.Pattern, Level: string(r.Level)}
+	if c := r.Constraints; c != nil {
+		row.Constraints = &constraintsRow{Folders: c.Folders, Accounts: c.Accounts, Recipients: c.Recipients, Outside: string(c.Outside)}
+	}
+	return row
 }
 
 // ConversationSettings implements ports.ConversationSettingsStore: found
@@ -43,7 +68,7 @@ func (s *Store) ConversationSettings(ctx context.Context, id ports.ConversationI
 		return ports.ConversationSettings{}, false, fmt.Errorf("sqlite: settings of %s: %w", id, err)
 	}
 	for _, r := range rows {
-		out.Permissions = append(out.Permissions, ports.PermissionRule{Pattern: r.Pattern, Level: ports.PermissionLevel(r.Level)})
+		out.Permissions = append(out.Permissions, r.rule())
 	}
 	return out, true, nil
 }
@@ -53,7 +78,7 @@ func (s *Store) ConversationSettings(ctx context.Context, id ports.ConversationI
 func (s *Store) SetConversationSettings(ctx context.Context, id ports.ConversationID, set ports.ConversationSettings) error {
 	rows := make([]permissionRow, 0, len(set.Permissions))
 	for _, r := range set.Permissions {
-		rows = append(rows, permissionRow{Pattern: r.Pattern, Level: string(r.Level)})
+		rows = append(rows, rowOf(r))
 	}
 	perms, err := json.Marshal(rows)
 	if err != nil {

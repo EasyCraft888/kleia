@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,6 +45,48 @@ type ProviderView struct {
 type PermissionView struct {
 	Pattern string `json:"pattern"`
 	Level   string `json:"level"` // auto, confirm, forbidden
+	// Constraints bound what the tool may touch at that level (ADR 0079);
+	// absent: none. Kept as read when the interface sends the rule back.
+	Constraints *ConstraintsView `json:"constraints,omitempty"`
+}
+
+// ConstraintsView are the constraints of a rule (ADR 0079).
+type ConstraintsView struct {
+	Folders    []string `json:"folders,omitempty"`
+	Accounts   []string `json:"accounts,omitempty"`
+	Recipients []string `json:"recipients,omitempty"`
+	Outside    string   `json:"outside,omitempty"` // confirm (default) or forbidden
+}
+
+// permissionView is the view of a rule.
+func permissionView(r ports.PermissionRule) PermissionView {
+	v := PermissionView{Pattern: r.Pattern, Level: string(r.Level)}
+	if c := r.Constraints; c != nil {
+		v.Constraints = &ConstraintsView{Folders: slices.Clone(c.Folders), Accounts: slices.Clone(c.Accounts),
+			Recipients: slices.Clone(c.Recipients), Outside: string(c.Outside)}
+	}
+	return v
+}
+
+// permissionRules are the rules of views as they are saved: patterns
+// trimmed, constraint folders absolute with "~" expanded (ADR 0079). A
+// forbidden rule takes no constraints: those the interface sent back with
+// it are dropped, as policy.WithRule does (a constrained rule set to
+// Forbidden).
+func permissionRules(views []PermissionView) []ports.PermissionRule {
+	out := make([]ports.PermissionRule, 0, len(views))
+	for _, v := range views {
+		r := ports.PermissionRule{Pattern: strings.TrimSpace(v.Pattern), Level: ports.PermissionLevel(v.Level)}
+		if c := v.Constraints; c != nil && r.Level != ports.LevelForbidden {
+			r.Constraints = &ports.Constraints{Folders: c.Folders, Accounts: c.Accounts, Recipients: c.Recipients, Outside: ports.PermissionLevel(c.Outside)}
+		}
+		out = append(out, r)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = "" // a "~" folder is then refused as relative
+	}
+	return policy.NormalizeConstraints(out, home)
 }
 
 // NotificationsView are the notification settings.
@@ -252,7 +295,7 @@ func (s *SettingsService) Get(ctx context.Context) SettingsView {
 		v.Budget.Currency = DefaultCurrency
 	}
 	for _, r := range cur.Permissions {
-		v.Permissions = append(v.Permissions, PermissionView{Pattern: r.Pattern, Level: string(r.Level)})
+		v.Permissions = append(v.Permissions, permissionView(r))
 	}
 	seen := map[string]bool{}
 	for _, p := range cur.Providers {
@@ -289,15 +332,14 @@ func (s *SettingsService) save(settings ports.Settings) error {
 }
 
 // SavePermissions replaces the permission rules. The most specific rule
-// wins; an invalid pattern is refused with its code.
+// wins; an invalid pattern is refused with its code, invalid constraints
+// with settings.invalid_constraint {pattern, kind}.
 func (s *SettingsService) SavePermissions(rules []PermissionView) error {
-	out := make([]ports.PermissionRule, 0, len(rules))
-	for _, r := range rules {
-		rule := ports.PermissionRule{Pattern: strings.TrimSpace(r.Pattern), Level: ports.PermissionLevel(r.Level)}
+	out := permissionRules(rules)
+	for i, rule := range out {
 		if _, err := policy.New([]ports.PermissionRule{rule}); err != nil {
-			return fail(errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", r.Pattern))
+			return fail(policy.RuleError(err, rules[i].Pattern))
 		}
-		out = append(out, rule)
 	}
 	if _, err := policy.New(out); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", ""))

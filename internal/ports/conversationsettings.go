@@ -1,9 +1,6 @@
 package ports
 
-import (
-	"context"
-	"slices"
-)
+import "context"
 
 // ConversationSettings is what the user set for one conversation (ADR 0069).
 // The model never reads nor changes it. The provider and the model are not
@@ -23,7 +20,7 @@ type ConversationSettings struct {
 
 // Clone returns a copy that shares no slice with s.
 func (s ConversationSettings) Clone() ConversationSettings {
-	s.Permissions = slices.Clone(s.Permissions)
+	s.Permissions = ClonePermissions(s.Permissions)
 	return s
 }
 

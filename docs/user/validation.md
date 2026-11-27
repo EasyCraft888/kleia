@@ -67,8 +67,14 @@ You can stop Kleia at any time, even in the middle of a series of actions.
 Levels are set tool by tool (`files.delete`) or by family (`files.*`,
 `email.*`). See [Configuration](configuration.md#validation-rules).
 
+A rule can also bound what its tool touches (folders, email accounts,
+recipients): an action outside these constraints asks you, or is refused.
+See [Constraints](configuration.md#constraints).
+
 A conversation can be made stricter than these levels, never looser: see
-[Conversation settings](conversation.md#permissions).
+[Conversation settings](conversation.md#permissions). Its rules can narrow
+your constraints (fewer folders), never widen them: an action outside your
+own constraints still asks, or is refused, whatever the conversation says.
 
 ## The validation dialog
 
@@ -77,8 +83,9 @@ When an action waits for you, a dialog opens over the window:
 - **the action in plain words** ("Send an email to Julien Morel", "Delete 5
   files (1.8 GB)", "Move draft.md to archive/draft.md"), then who asks for
   it: the assistant, or a plugin it called;
-- **why you are asked**: the tool is set to "Ask" in your settings, or the
-  conversation contains external content;
+- **why you are asked**: the tool is set to "Ask" in your settings, the
+  action is outside the folders, accounts or recipients its rule allows, or
+  the conversation contains external content;
 - **what will be done**: an email draft you can edit, the list of files,
   where you uncheck those to keep, or, for other actions, a form with the
   action's details that you can correct before approving;

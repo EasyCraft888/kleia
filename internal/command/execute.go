@@ -34,8 +34,13 @@ var warningCode = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`)
 //  4. forbidden: immediate refusal;
 //  5. preparation: a handler that implements Preparer completes its
 //     arguments, which are revalidated (ADR 0021);
+//     5b. constraints: a handler that implements Targeter tells what the call
+//     touches, and the level is resolved again on it: a call outside the
+//     constraints of its rule gets their Outside level, a refusal when it
+//     is forbidden (ADR 0079);
 //  6. confirm: call to the Approver, edited arguments revalidated,
-//     fixed arguments unchanged (Spec.Fixed, ADR 0023);
+//     fixed arguments unchanged (Spec.Fixed, ADR 0023), their targets
+//     checked again: edited outside a forbidden outside, nothing runs;
 //  7. handler execution, with a maximum delay and the cancellation passed on;
 //  8. journal, whatever the outcome;
 //  9. marking of the untrusted result, by the Command; the handler can only
@@ -104,27 +109,27 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 		}, nil
 	}
 	e.policy = p
-	resolution := p.Resolve(policy.Call{
-		Tool:         c.spec.Name,
-		SideEffect:   c.effects.Impact == SideEffect,
-		Contaminated: e.inv.Contaminated,
-		OnceOnly:     c.spec.OnceOnly,
-	})
-
-	switch resolution.Level {
-	case ports.LevelForbidden:
+	resolution := e.resolve(nil)
+	if res := e.refused(resolution); res != nil {
 		// 4. Forbidden.
-		e.decision = ports.DecisionForbidden
-		return Result{Status: StatusForbidden, Note: "tool forbidden by the user's configuration"}, nil
-	case ports.LevelConfirm, ports.LevelAuto:
-	default:
-		e.decision = ports.DecisionForbidden
-		return Result{Status: StatusForbidden, Note: "unknown approval level"}, nil
+		return *res, nil
 	}
 
 	// 5. Preparation, on both the confirm and the auto path.
 	if res := e.prepare(ctx); res != nil {
 		return *res, nil
+	}
+
+	// 5b. Constraints, on what the prepared call touches.
+	if e.cmd.targets != nil {
+		targets, res := e.targets(ctx, e.args)
+		if res != nil {
+			return *res, nil
+		}
+		resolution = e.resolve(targets)
+		if res := e.refused(resolution); res != nil {
+			return *res, nil
+		}
 	}
 
 	if resolution.Level == ports.LevelConfirm {
@@ -138,6 +143,52 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 
 	// 7. Execution.
 	return e.run(ctx)
+}
+
+// resolve is the level of the call under the conversation's policy, for
+// targets (nil: not known yet).
+func (e *execution) resolve(targets *ports.Targets) policy.Resolution {
+	c := e.cmd
+	return e.policy.Resolve(policy.Call{
+		Tool:         c.spec.Name,
+		SideEffect:   c.effects.Impact == SideEffect,
+		Contaminated: e.inv.Contaminated,
+		OnceOnly:     c.spec.OnceOnly,
+		Targets:      targets,
+	})
+}
+
+// refused is the refusal of a forbidden call, nil for a call that may go
+// on.
+func (e *execution) refused(resolution policy.Resolution) *Result {
+	switch resolution.Level {
+	case ports.LevelConfirm, ports.LevelAuto:
+		return nil
+	case ports.LevelForbidden:
+		e.decision = ports.DecisionForbidden
+		if resolution.Reason == ports.ReasonConstraint {
+			return &Result{Status: StatusForbidden, Note: "outside the folders, accounts or recipients the user's configuration allows for this tool"}
+		}
+		return &Result{Status: StatusForbidden, Note: "tool forbidden by the user's configuration"}
+	default:
+		e.decision = ports.DecisionForbidden
+		return &Result{Status: StatusForbidden, Note: "unknown approval level"}
+	}
+}
+
+// targets asks the Targeter what the call with args touches. A non-nil
+// result stops the call: the handler refused the arguments, or panicked.
+func (e *execution) targets(ctx context.Context, args json.RawMessage) (t *ports.Targets, res *Result) {
+	defer func() {
+		if p := recover(); p != nil {
+			t, res = nil, &Result{Status: StatusFailed, Note: fmt.Sprintf("panic while reading the call's targets: %v", p)}
+		}
+	}()
+	got, err := e.cmd.targets.Targets(context.WithValue(ctx, invocationKey{}, e.inv), args)
+	if err != nil {
+		return nil, &Result{Status: StatusInvalidArgs, Note: err.Error(), Error: coded(err)}
+	}
+	return &got, nil
 }
 
 // prepare lets a Preparer complete the arguments before the approval. A
@@ -176,12 +227,14 @@ func (e *execution) prepare(ctx context.Context) (res *Result) {
 // (refusal, invalid edited arguments, cancellation).
 func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (*Result, error) {
 	c := e.cmd
-	// A session grant covers both reasons of a confirmation. In a
+	// A session grant covers every reason of a confirmation: the
+	// configuration, the constraints (ADR 0079) and the taint. In a
 	// contaminated conversation it applies only if the user allows it, and
 	// only grants given while contaminated count: those of the sound
 	// conversation were revoked by the contamination (ADR 0048).
 	grantable := !c.spec.OnceOnly &&
-		(resolution.Reason == ports.ReasonPolicy || resolution.Reason == ports.ReasonContaminated) &&
+		(resolution.Reason == ports.ReasonPolicy || resolution.Reason == ports.ReasonContaminated ||
+			resolution.Reason == ports.ReasonConstraint) &&
 		(!e.inv.Contaminated || e.policy.SessionWhenContaminated())
 	key := grantKey{conversation: e.inv.Conversation, tool: c.spec.Name, contaminated: e.inv.Contaminated}
 	if e.inv.Contaminated {
@@ -235,12 +288,35 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		if fixed != "" {
 			return stop(StatusInvalidArgs, "arguments edited by the user: "+fixed+" cannot be changed")
 		}
+		if res := e.editedOutside(ctx, edited, changed); res != nil {
+			return res, nil
+		}
 		e.args, e.edited = edited, changed
 	}
 	if grantable && decision.Scope == ports.ScopeSession {
 		c.core.grants.add(key)
 	}
 	return nil, nil
+}
+
+// editedOutside checks the targets of the arguments the user edited: the
+// user approved them, so only a refusal counts (a path edited outside the
+// folders of a rule whose outside is forbidden). A non-nil result stops the
+// call, journaled as forbidden.
+func (e *execution) editedOutside(ctx context.Context, edited json.RawMessage, changed bool) *Result {
+	if e.cmd.targets == nil || !changed {
+		return nil
+	}
+	targets, res := e.targets(ctx, edited)
+	if res != nil {
+		res.Note = "arguments edited by the user: " + res.Note
+		return res
+	}
+	if e.resolve(targets).Level == ports.LevelForbidden {
+		e.decision = ports.DecisionForbidden
+		return &Result{Status: StatusForbidden, Note: "arguments edited by the user: outside the folders, accounts or recipients the user's configuration allows for this tool"}
+	}
+	return nil
 }
 
 type runResult struct {

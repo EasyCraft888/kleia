@@ -27,7 +27,7 @@ func strictness(l ports.PermissionLevel) int {
 // contamination settings are the ceiling's only. The receiver is not
 // changed; a nil receiver stands for the default levels.
 func (p *Policy) Within(conv []ports.PermissionRule) (*Policy, error) {
-	out := &Policy{exact: map[string]ports.PermissionLevel{}}
+	out := &Policy{exact: map[string]rule{}}
 	if p != nil {
 		*out = *p
 	}
@@ -48,7 +48,7 @@ func CheckWithin(ceiling *Policy, conv []ports.PermissionRule, tools []string) e
 	written := make(map[string]bool, len(conv))
 	for _, r := range conv {
 		if _, err := New([]ports.PermissionRule{r}); err != nil {
-			return errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", r.Pattern)
+			return RuleError(err, r.Pattern)
 		}
 		written[r.Pattern] = true
 	}
@@ -72,6 +72,16 @@ func CheckWithin(ceiling *Policy, conv []ports.PermissionRule, tools []string) e
 		}
 	}
 	return nil
+}
+
+// RuleError is the coded error of an invalid rule, for whoever saves rules:
+// its own code when it has one (settings.invalid_constraint),
+// settings.invalid_pattern {pattern} otherwise.
+func RuleError(err error, pattern string) error {
+	if _, ok := errcode.As(err); ok {
+		return err
+	}
+	return errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", pattern)
 }
 
 // ToolLevel is how one tool stands in a conversation, against the ceiling
@@ -128,13 +138,17 @@ func (p *Policy) ToolLevels(conv []ports.PermissionRule, custom bool, tools []st
 }
 
 // WithRule returns a copy of rules with an exact rule giving tool the
-// level, in place of the exact rule it had.
+// level, in place of the exact rule it had. The rule keeps its constraints,
+// unless the level is forbidden, which takes none (ADR 0079).
 func WithRule(rules []ports.PermissionRule, tool string, level ports.PermissionLevel) []ports.PermissionRule {
 	out := make([]ports.PermissionRule, 0, len(rules)+1)
 	set := false
-	for _, r := range rules {
+	for _, r := range ports.ClonePermissions(rules) {
 		if r.Pattern == tool {
 			r.Level = level
+			if level == ports.LevelForbidden {
+				r.Constraints = nil
+			}
 			set = true
 		}
 		out = append(out, r)

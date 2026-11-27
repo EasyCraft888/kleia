@@ -408,8 +408,42 @@ type pluginFile struct {
 }
 
 type permissionFile struct {
-	Pattern string `yaml:"pattern"`
-	Level   string `yaml:"level"`
+	Pattern     string           `yaml:"pattern"`
+	Level       string           `yaml:"level"`
+	Constraints *constraintsFile `yaml:"constraints,omitempty"`
+}
+
+// constraintsFile bounds what a rule's tool may touch (ADR 0079).
+type constraintsFile struct {
+	Folders    []string `yaml:"folders,omitempty"`
+	Accounts   []string `yaml:"accounts,omitempty"`
+	Recipients []string `yaml:"recipients,omitempty"`
+	Outside    string   `yaml:"outside,omitempty"`
+}
+
+func (c *constraintsFile) constraints() *ports.Constraints {
+	if c == nil {
+		return nil
+	}
+	return &ports.Constraints{Folders: c.Folders, Accounts: c.Accounts, Recipients: c.Recipients, Outside: ports.PermissionLevel(c.Outside)}
+}
+
+func constraintsToFile(c *ports.Constraints) *constraintsFile {
+	if c == nil {
+		return nil
+	}
+	return &constraintsFile{Folders: c.Folders, Accounts: c.Accounts, Recipients: c.Recipients, Outside: string(c.Outside)}
+}
+
+// homeDir is the user's home folder, against which "~" expands in the
+// folders of a constraint; "" when unknown (a "~" folder is then refused as
+// relative).
+func homeDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return home
 }
 
 type notificationsFile struct {
@@ -491,8 +525,14 @@ func (f *file) validate() (ports.Settings, []string) {
 		})
 	}
 
-	for i, r := range f.Permissions {
-		out.Permissions = append(out.Permissions, ports.PermissionRule{Pattern: r.Pattern, Level: ports.PermissionLevel(r.Level)})
+	for _, r := range f.Permissions {
+		out.Permissions = append(out.Permissions, ports.PermissionRule{Pattern: r.Pattern, Level: ports.PermissionLevel(r.Level), Constraints: r.Constraints.constraints()})
+	}
+	if len(out.Permissions) > 0 {
+		// Folders absolute, "~" expanded (ADR 0079).
+		out.Permissions = policy.NormalizeConstraints(out.Permissions, homeDir())
+	}
+	for i := range out.Permissions {
 		if _, err := policy.New(out.Permissions[i : i+1]); err != nil {
 			add("permissions[%d]: %s", i, strings.TrimPrefix(err.Error(), "policy: "))
 		}

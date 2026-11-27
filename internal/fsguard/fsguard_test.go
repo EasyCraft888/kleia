@@ -145,3 +145,34 @@ func TestOutsideProtected(t *testing.T) {
 		t.Error("an empty path")
 	}
 }
+
+// TestResolveDoesNotCheck: Resolve resolves as Check does, relative paths
+// against the first allowed folder, and refuses nothing (ADR 0079).
+func TestResolveDoesNotCheck(t *testing.T) {
+	home, dirs, g := layout(t)
+	real, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]string{
+		"docs/a.txt":             filepath.Join(real, "docs", "a.txt"),
+		dirs.ConfigFile():        filepath.Join(real, "Library", "Kleia", strings.TrimPrefix(dirs.ConfigFile(), filepath.Join(home, "Library", "Kleia"))),
+		filepath.Join(home, "x"): filepath.Join(real, "x"),
+	}
+	for in, want := range cases {
+		got, err := g.Resolve(in)
+		if err != nil || got != want {
+			t.Errorf("Resolve(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	if _, err := g.Resolve(""); err == nil {
+		t.Error("an empty path resolved")
+	}
+	none, err := fsguard.New(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := none.Resolve("rel"); err != nil || !filepath.IsAbs(got) {
+		t.Errorf("without folders: %q, %v", got, err)
+	}
+}

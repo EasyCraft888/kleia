@@ -196,3 +196,9 @@ Feature: Validation dialog
   Scenario: without a summary, the script is shown alone
     Given a pending script "ls -la" sandboxed by "sandbox-exec" with the network "off"
     Then no summary is shown
+
+  @E27-2
+  Scenario: an action outside the constraints of its rule says so
+    Given a pending validation of "files.create" outside the constraints of its rule
+    Then the reason says the action is outside what the permissions set for "files.create"
+    And "For this session" can be chosen

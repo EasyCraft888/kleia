@@ -136,7 +136,8 @@ func (c *Core) Wrap(h Handler) (*Command, error) {
 	}
 	prepare, _ := h.(Preparer)
 	describe, _ := h.(Describer)
-	return &Command{core: c, handler: h, prepare: prepare, describe: describe, spec: spec, effects: effects, schema: schema}, nil
+	targets, _ := h.(Targeter)
+	return &Command{core: c, handler: h, prepare: prepare, describe: describe, targets: targets, spec: spec, effects: effects, schema: schema}, nil
 }
 
 // grants remembers the "for this session" approvals, per conversation, per

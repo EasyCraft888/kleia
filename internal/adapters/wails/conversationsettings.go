@@ -74,7 +74,7 @@ func (s *ConversationSettingsService) Get(ctx context.Context, id string) (Conve
 		_, v.ScopeMissing = scope.ForConversation(s.d.Knowledge(), set.Scope)
 	}
 	for _, r := range set.Permissions {
-		v.Permissions = append(v.Permissions, PermissionView{Pattern: r.Pattern, Level: string(r.Level)})
+		v.Permissions = append(v.Permissions, permissionView(r))
 	}
 	return v, nil
 }
@@ -85,10 +85,7 @@ func (s *ConversationSettingsService) Get(ctx context.Context, id string) (Conve
 // settings.invalid_pattern. The conversation's session approvals are
 // forgotten.
 func (s *ConversationSettingsService) SetPermissions(ctx context.Context, id string, rules []PermissionView) error {
-	out := make([]ports.PermissionRule, 0, len(rules))
-	for _, r := range rules {
-		out = append(out, ports.PermissionRule{Pattern: strings.TrimSpace(r.Pattern), Level: ports.PermissionLevel(r.Level)})
-	}
+	out := permissionRules(rules)
 	if err := policy.CheckWithin(s.d.Ceiling(), out, s.d.Tools()); err != nil {
 		return fail(err)
 	}

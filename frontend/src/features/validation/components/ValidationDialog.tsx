@@ -150,6 +150,14 @@ function Request({ approval, position, total, onAnswer }: {
                 <ShieldAlert aria-hidden className="size-4" />
                 {t('validation.reason.contaminated')}
               </span>
+            ) : approval.reason === 'constraint' ? (
+              <span>
+                <Trans
+                  i18nKey="validation.reason.constraint"
+                  values={{ tool }}
+                  components={{ code: <code className="font-mono" /> }}
+                />
+              </span>
             ) : (
               <span>
                 <Trans

@@ -22,6 +22,9 @@ type Command struct {
 	core    *Core
 	handler Handler
 	prepare Preparer // nil: the handler does not prepare its arguments
+	// targets tells what a call touches (nil: the handler declares
+	// nothing, no constraint applies to it).
+	targets Targeter
 	// describe gives the description now (nil: the one Wrap read).
 	describe Describer
 	spec     Spec

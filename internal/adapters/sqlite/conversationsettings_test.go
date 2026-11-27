@@ -21,7 +21,11 @@ func TestConversationSettingsRoundTrip(t *testing.T) {
 		t.Fatalf("before any write: %+v, %v, %v", set, found, err)
 	}
 	want := ports.ConversationSettings{
-		Permissions:  []ports.PermissionRule{{Pattern: "files.*", Level: ports.LevelConfirm}, {Pattern: "email.send", Level: ports.LevelForbidden}},
+		Permissions: []ports.PermissionRule{
+			{Pattern: "files.*", Level: ports.LevelConfirm, Constraints: &ports.Constraints{Folders: []string{"/home/u/Projects"}, Outside: ports.LevelForbidden}},
+			{Pattern: "email.send", Level: ports.LevelForbidden},
+			{Pattern: "email.*", Level: ports.LevelAuto, Constraints: &ports.Constraints{Accounts: []string{"work"}, Recipients: []string{"@x.org"}, Outside: ports.LevelConfirm}},
+		},
 		Instructions: "Answer in French.",
 		Scope:        "s-project",
 	}

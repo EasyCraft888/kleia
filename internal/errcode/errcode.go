@@ -97,6 +97,10 @@ const (
 	ApprovalNotFound Code = "approval.not_found"
 	// SettingsInvalidPattern: the permission pattern {pattern} is invalid.
 	SettingsInvalidPattern Code = "settings.invalid_pattern"
+	// SettingsInvalidConstraint: the constraints of the rule {pattern} are
+	// invalid, for the {kind} (folders, accounts, recipients, outside, level:
+	// constraints on a forbidden rule, empty: no constraint given) (ADR 0079).
+	SettingsInvalidConstraint Code = "settings.invalid_constraint"
 	// SettingsInvalidBudget: the budget must be a positive amount.
 	SettingsInvalidBudget Code = "settings.invalid_budget"
 	// SettingsInvalidSubAgents: the number of sub-agents at once must be
@@ -622,7 +626,7 @@ func Catalogue() []Code {
 		AgentProfileTooLong, AgentProfileDuplicateName, AgentProfileNotFound,
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
 		CommandInvalidArguments, CommandConversationSettingsUnavailable, SettingsAboveCeiling, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
-		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
+		SettingsInvalidPattern, SettingsInvalidConstraint, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsProviderUnreachable, SettingsProviderUnauthorized, SettingsProviderKeyMissing, SettingsProviderUnsupported,
 		SettingsConsentRequired,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,

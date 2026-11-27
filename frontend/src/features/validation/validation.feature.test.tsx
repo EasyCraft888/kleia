@@ -680,4 +680,17 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       expect(screen.queryByRole('region', { name: sourceText('validation.command.summary') })).toBeNull()
     })
   })
+
+  Scenario('an action outside the constraints of its rule says so', ({ Given, Then, And }) => {
+    Given('a pending validation of {string} outside the constraints of its rule', (_ctx, tool: string) => {
+      show([approval({ tool, args: { path: '/tmp/a.txt' }, reason: 'constraint', chain: ['agent:agent'] })])
+    })
+    Then('the reason says the action is outside what the permissions set for {string}', (_ctx, tool: string) => {
+      const reason = sourceText('validation.reason.constraint').replace(/<[^>]+>/g, '').replace('{{tool}}', tool)
+      expect(screen.getByRole('dialog')).toHaveAccessibleDescription(new RegExp(reason))
+    })
+    And('{string} can be chosen', (_ctx, name: string) => {
+      expect(screen.getByRole('radio', { name })).toBeEnabled()
+    })
+  })
 })

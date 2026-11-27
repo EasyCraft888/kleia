@@ -78,6 +78,13 @@
       "invalid": "The settings are invalid and were not saved.",
       "unsupported_language": "The language “{{language}}” is not available.",
       "invalid_pattern": "The pattern “{{pattern}}” is invalid.",
+      "invalid_constraint": "The constraints of the rule “{{pattern}}” are invalid.",
+      "invalid_constraint§folders": "The rule “{{pattern}}” has an invalid folder: give absolute folders (or ~/…).",
+      "invalid_constraint§accounts": "The rule “{{pattern}}” has an invalid account: give account ids.",
+      "invalid_constraint§recipients": "The rule “{{pattern}}” has an invalid recipient: give addresses or @domain.",
+      "invalid_constraint§outside": "The rule “{{pattern}}” has an invalid level outside its constraints: Ask or Forbidden.",
+      "invalid_constraint§level": "The rule “{{pattern}}” is forbidden: a forbidden rule takes no constraints.",
+      "invalid_constraint§empty": "The rule “{{pattern}}” has constraints that bound nothing: give at least one folder, account or recipient.",
       "above_ceiling": "The rule “{{pattern}}” would make “{{tool}}” looser than your permissions: a conversation can only restrict them.",
       "invalid_budget": "The budget must be a positive amount.",
       "invalid_folder": "A folder path is empty.",
@@ -630,6 +637,7 @@
     "explanation": "The assistant asks for your approval before this action.",
     "reason": {
       "policy": "<code>{{tool}}</code> is set to <strong>Ask</strong>.",
+      "constraint": "This action is outside the folders, accounts or recipients your permissions set for <code>{{tool}}</code>.",
       "contaminated": "This conversation contains external content: every action asks for your validation."
     },
     "arguments": "Arguments",

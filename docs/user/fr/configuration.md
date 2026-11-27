@@ -89,6 +89,52 @@ permissions:
 `level` vaut `auto`, `confirm` ou `forbidden`. Voir
 [Valider les actions](validation.md).
 
+### Contraintes
+
+Une règle peut borner ce que son outil touche à son niveau, avec
+`constraints` :
+
+```yaml
+permissions:
+  - pattern: "files.*"
+    level: auto
+    constraints:
+      folders: ["~/Projects"]
+  - pattern: email.send
+    level: confirm
+    constraints:
+      accounts: [work]
+      recipients: ["@example.org", "bob@friends.net"]
+      outside: forbidden
+```
+
+- `folders` : pour les outils de fichiers, chaque chemin de l'action doit
+  être l'un de ces dossiers ou s'y trouver (`~/Projects-old` n'est pas dans
+  `~/Projects`). Les dossiers sont absolus ; `~` est votre dossier personnel,
+  enregistré développé. Ils restreignent les
+  [dossiers autorisés](#dossiers-autorises), sans jamais les remplacer.
+- `accounts` : pour les outils d'email, les identifiants des comptes qu'ils
+  peuvent utiliser.
+- `recipients` : pour `email.send`, chaque destinataire (à, cc, cci) doit
+  être l'une de ces adresses, ou appartenir à un `@domaine` indiqué (pas à
+  ses sous-domaines). La casse ne compte pas.
+- `outside` : ce que devient une action hors des contraintes : `confirm`
+  (par défaut) vous la demande, `forbidden` la refuse. Une action hors des
+  contraintes ne s'exécute jamais sans votre accord : vous l'approuvez, ou
+  vous avez approuvé cet outil « Pour cette session » dans la conversation.
+
+Une contrainte ne s'applique qu'aux outils qu'elle concerne : `recipients`
+sur `email.*` ne change rien à `email.list`. Une règle interdite ne prend
+pas de contraintes. Des contraintes invalides (un dossier relatif, une liste
+vide, un `outside` à `auto`) sont refusées à la lecture du fichier ou à
+l'enregistrement des réglages.
+
+Les contraintes bornent les outils de fichiers et d'email, pas la
+[recherche sémantique](semantic-search.md) (`knowledge.search`) : elle
+renvoie des passages de fichiers et d'emails déjà indexés, d'où qu'ils
+viennent. Pour limiter la recherche d'une conversation à certains dossiers
+ou comptes, choisissez-lui une portée de recherche.
+
 ## Contamination
 
 ```yaml

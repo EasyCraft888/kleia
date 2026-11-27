@@ -70,8 +70,15 @@ Vous pouvez arrêter Kleia à tout moment, même au milieu d'une suite d'actions
 Les niveaux se règlent outil par outil (`files.delete`) ou par famille
 (`files.*`, `email.*`). Voir [Configuration](configuration.md#regles-de-validation).
 
+Une règle peut aussi borner ce que son outil touche (dossiers, comptes
+email, destinataires) : une action hors de ces contraintes vous est demandée,
+ou refusée. Voir [Contraintes](configuration.md#contraintes).
+
 Une conversation peut être rendue plus stricte que ces niveaux, jamais plus
 permissive : voir [Réglages de la conversation](conversation.md#permissions).
+Ses règles peuvent restreindre vos contraintes (moins de dossiers), jamais
+les élargir : une action hors de vos propres contraintes est toujours
+demandée, ou refusée, quoi que dise la conversation.
 
 ## La fenêtre de validation
 
@@ -82,7 +89,8 @@ l'application :
   fichiers (1,8 Go) », « Déplacer draft.md vers archive/draft.md »), puis qui
   la demande : l'assistante, ou un plugin qu'elle a appelé ;
 - **pourquoi on vous demande** : l'outil est réglé sur « À confirmer » dans
-  vos réglages, ou la conversation contient du contenu externe ;
+  vos réglages, l'action sort des dossiers, comptes ou destinataires que sa
+  règle permet, ou la conversation contient du contenu externe ;
 - **ce qui sera fait** : un brouillon d'email que vous pouvez modifier, la
   liste des fichiers, où vous décochez ceux à conserver, ou, pour les autres
   actions, un formulaire avec le détail de l'action que vous pouvez corriger

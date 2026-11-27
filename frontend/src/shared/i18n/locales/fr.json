@@ -78,6 +78,13 @@
       "invalid": "Les réglages sont invalides et n'ont pas été enregistrés.",
       "unsupported_language": "La langue « {{language}} » n'est pas disponible.",
       "invalid_pattern": "Le motif « {{pattern}} » est invalide.",
+      "invalid_constraint": "Les contraintes de la règle « {{pattern}} » sont invalides.",
+      "invalid_constraint§folders": "La règle « {{pattern}} » a un dossier invalide : indiquez des dossiers absolus (ou ~/…).",
+      "invalid_constraint§accounts": "La règle « {{pattern}} » a un compte invalide : indiquez des identifiants de compte.",
+      "invalid_constraint§recipients": "La règle « {{pattern}} » a un destinataire invalide : indiquez des adresses ou @domaine.",
+      "invalid_constraint§outside": "La règle « {{pattern}} » a un niveau hors contraintes invalide : À confirmer ou Interdit.",
+      "invalid_constraint§level": "La règle « {{pattern}} » est interdite : une règle interdite ne prend pas de contraintes.",
+      "invalid_constraint§empty": "La règle « {{pattern}} » a des contraintes qui ne bornent rien : indiquez au moins un dossier, un compte ou un destinataire.",
       "above_ceiling": "La règle « {{pattern}} » rendrait « {{tool}} » plus permissif que vos permissions : une conversation peut seulement les restreindre.",
       "invalid_budget": "Le budget doit être un montant positif.",
       "invalid_folder": "Un chemin de dossier est vide.",
@@ -630,6 +637,7 @@
     "explanation": "L'assistant demande votre accord avant cette action.",
     "reason": {
       "policy": "<code>{{tool}}</code> est réglé sur <strong>À confirmer</strong>.",
+      "constraint": "Cette action sort des dossiers, comptes ou destinataires que vos permissions prévoient pour <code>{{tool}}</code>.",
       "contaminated": "Cette conversation contient du contenu extérieur : toutes les actions demandent votre validation."
     },
     "arguments": "Arguments",

@@ -86,6 +86,50 @@ permissions:
 `level` is `auto`, `confirm` or `forbidden`. See
 [Validating actions](validation.md).
 
+### Constraints
+
+A rule can bound what its tool may touch at its level, with `constraints`:
+
+```yaml
+permissions:
+  - pattern: "files.*"
+    level: auto
+    constraints:
+      folders: ["~/Projects"]
+  - pattern: email.send
+    level: confirm
+    constraints:
+      accounts: [work]
+      recipients: ["@example.org", "bob@friends.net"]
+      outside: forbidden
+```
+
+- `folders`: for the files tools, every path of the action must be one of
+  these folders or lie inside one (`~/Projects-old` is not inside
+  `~/Projects`). Folders are absolute; `~` is your home folder and is saved
+  expanded. They narrow the [allowed folders](#allowed-folders), never
+  replace them.
+- `accounts`: for the email tools, the ids of the accounts they may use.
+- `recipients`: for `email.send`, every recipient (to, cc, bcc) must be one
+  of these addresses, or belong to a `@domain` given (not its subdomains).
+  Case does not matter.
+- `outside`: what happens to an action outside the constraints: `confirm`
+  (the default) asks you, `forbidden` refuses it. An action outside the
+  constraints never runs without your approval: either you approve it, or
+  you approved that tool "For this session" in the conversation.
+
+A constraint applies only to the tools it concerns: `recipients` on
+`email.*` does not change `email.list`. A forbidden rule takes no
+constraints. Invalid constraints (a relative folder, an empty list, an
+`outside` of `auto`) are refused when the file is read or the settings are
+saved.
+
+Constraints bound the files and email tools, not the
+[semantic search](semantic-search.md) (`knowledge.search`): it returns
+passages of files and emails that are already indexed, wherever they come
+from. To keep a conversation's search to some folders or accounts, choose a
+search scope for it.
+
 ## Contamination
 
 ```yaml

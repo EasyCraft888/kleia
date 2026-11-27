@@ -3,6 +3,7 @@ package wails_test
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -291,5 +292,40 @@ func TestExplainCommandsSwitch(t *testing.T) {
 	}
 	if store.Current().ExplainsCommands() || svc.Get(context.Background()).ExplainCommands {
 		t.Fatal("still on")
+	}
+}
+
+// TestPermissionsKeepTheirConstraints: a rule's constraints are saved, "~"
+// expanded, shown back, and invalid ones refused with their code (ADR 0079).
+func TestPermissionsKeepTheirConstraints(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("no home folder:", err)
+	}
+	svc, store, _, _ := newSettings(t)
+	rule := wails.PermissionView{Pattern: "files.*", Level: "auto", Constraints: &wails.ConstraintsView{Folders: []string{"~/Projects"}, Outside: "forbidden"}}
+	if err := svc.SavePermissions([]wails.PermissionView{rule}); err != nil {
+		t.Fatal(err)
+	}
+	c := store.Current().Permissions[0].Constraints
+	if c == nil || c.Folders[0] != filepath.Join(home, "Projects") || c.Outside != ports.LevelForbidden {
+		t.Fatalf("saved %+v", c)
+	}
+	if got := svc.Get(context.Background()).Permissions[0].Constraints; got == nil || got.Folders[0] != filepath.Join(home, "Projects") || got.Outside != "forbidden" {
+		t.Fatalf("view %+v", got)
+	}
+	// Set to Forbidden, the rule loses its constraints instead of being
+	// refused.
+	rule.Level = "forbidden"
+	if err := svc.SavePermissions([]wails.PermissionView{rule}); err != nil {
+		t.Fatalf("a constrained rule set to forbidden: %v", err)
+	}
+	if got := store.Current().Permissions[0]; got.Level != ports.LevelForbidden || got.Constraints != nil {
+		t.Fatalf("saved %+v", got)
+	}
+	bad := wails.PermissionView{Pattern: "files.*", Level: "auto", Constraints: &wails.ConstraintsView{Folders: []string{"rel"}}}
+	err = svc.SavePermissions([]wails.PermissionView{bad})
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsInvalidConstraint || coded.Params["pattern"] != "files.*" || coded.Params["kind"] != "folders" {
+		t.Fatalf("invalid constraints: %v", err)
 	}
 }

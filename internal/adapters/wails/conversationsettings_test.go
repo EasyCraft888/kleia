@@ -292,3 +292,26 @@ func TestConversationSettingsScopes(t *testing.T) {
 		t.Fatalf("no knowledge: %#v", got)
 	}
 }
+
+// TestConversationSettingsConstraints: a conversation's rule keeps its
+// constraints, shown back; invalid ones are refused with their code.
+func TestConversationSettingsConstraints(t *testing.T) {
+	f := newConvSettingsFixture(t)
+	ctx := context.Background()
+	rules := []wails.PermissionView{
+		{Pattern: "notes.*", Level: "auto", Constraints: &wails.ConstraintsView{Folders: []string{"/p"}, Outside: "confirm"}},
+		{Pattern: "email.send", Level: "forbidden"},
+	}
+	if err := f.svc.SetPermissions(ctx, "c1", rules); err != nil {
+		t.Fatal(err)
+	}
+	v, err := f.svc.Get(ctx, "c1")
+	if err != nil || !reflect.DeepEqual(v.Permissions, rules) {
+		t.Fatalf("got %+v, %v", v.Permissions, err)
+	}
+	rules[0].Constraints = &wails.ConstraintsView{Outside: "auto", Folders: []string{"/p"}}
+	err = f.svc.SetPermissions(ctx, "c1", rules)
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsInvalidConstraint || coded.Params["kind"] != "outside" {
+		t.Fatalf("invalid: %v", err)
+	}
+}

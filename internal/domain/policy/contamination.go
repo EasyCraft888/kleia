@@ -46,7 +46,7 @@ func (p *Policy) WithContamination(c ports.ContaminationSettings) (*Policy, erro
 	if p != nil {
 		*out = *p
 	} else {
-		out.exact = map[string]ports.PermissionLevel{}
+		out.exact = map[string]rule{}
 	}
 	out.trust = t
 	return out, nil

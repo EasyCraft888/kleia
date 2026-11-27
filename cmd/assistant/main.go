@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/easycraft/kleia"
@@ -209,7 +208,7 @@ func run() error {
 		// (ADR 0069), saved with it: kleia.db, or memory when incognito.
 		// It chooses no search scope: the default one applies (E26-8).
 		Defaults: func() ports.ConversationSettings {
-			return ports.ConversationSettings{Permissions: slices.Clone(config.Current().Permissions)}
+			return ports.ConversationSettings{Permissions: ports.ClonePermissions(config.Current().Permissions)}
 		},
 		PersistedSettings: store,
 		MemorySettings:    inMemory,

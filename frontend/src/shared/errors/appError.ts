@@ -148,6 +148,7 @@ const UNKNOWN_CONTEXT: Readonly<Record<string, string>> = {
 const CONTEXT_PARAMS: Readonly<Record<string, string>> = {
   'transcription.file_too_large': 'source',
   'document_analysis.too_large': 'unit',
+  'settings.invalid_constraint': 'kind',
 }
 
 /**

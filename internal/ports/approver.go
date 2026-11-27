@@ -28,6 +28,9 @@ const (
 	ReasonPolicy ApprovalReason = "policy"
 	// ReasonContaminated: the session contains untrusted content.
 	ReasonContaminated ApprovalReason = "contaminated"
+	// ReasonConstraint: the call is outside the constraints of the tool's
+	// rule (ADR 0079).
+	ReasonConstraint ApprovalReason = "constraint"
 )
 
 // ApprovalRequest is a validation request presented to the user.

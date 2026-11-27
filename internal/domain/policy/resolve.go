@@ -9,6 +9,9 @@ type Call struct {
 	Contaminated bool // the conversation holds untrusted content
 	// OnceOnly: the tool allows "once" approvals only (command.Spec.OnceOnly).
 	OnceOnly bool
+	// Targets are what the call touches (command.Targeter), checked against
+	// the rules' constraints (ADR 0079); nil: not known, the rules' levels.
+	Targets *ports.Targets
 }
 
 // Resolution is the effective level of a call.
@@ -27,12 +30,17 @@ type Resolution struct {
 // if the configuration says automatic. "For this session" stays offered
 // there, unless the user restored the strict rule (ADR 0048). A forbidden
 // tool stays so in every case. A once-only tool is offered the scope "once"
-// only, in every conversation.
+// only, in every conversation. A call outside the constraints of its rule
+// gets their Outside level, with the reason ports.ReasonConstraint, also
+// set on a refusal it causes (ADR 0079).
 func (p *Policy) Resolve(c Call) Resolution {
-	match := p.Level(c.Tool)
+	match := p.LevelOf(c.Tool, c.Targets)
 	res := Resolution{Level: match.Level, Pattern: match.Pattern, Contaminated: c.Contaminated}
 	switch match.Level {
 	case ports.LevelForbidden:
+		if match.Outside {
+			res.Reason = ports.ReasonConstraint
+		}
 		return res
 	case ports.LevelAuto:
 		if !c.Contaminated || !c.SideEffect {
@@ -42,6 +50,9 @@ func (p *Policy) Resolve(c Call) Resolution {
 		res.Reason = ports.ReasonContaminated
 	case ports.LevelConfirm:
 		res.Reason = ports.ReasonPolicy
+		if match.Outside {
+			res.Reason = ports.ReasonConstraint
+		}
 	}
 	if c.OnceOnly || (c.Contaminated && !p.SessionWhenContaminated()) {
 		res.Scopes = []ports.Scope{ports.ScopeOnce}

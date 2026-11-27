@@ -98,3 +98,25 @@ func TestCloneCopiesAttachmentTypes(t *testing.T) {
 		t.Error("the clone shares the types")
 	}
 }
+
+// TestCloneCopiesConstraints: a clone of the settings or of a
+// conversation's settings shares no constraint with the original (E27-2).
+func TestCloneCopiesConstraints(t *testing.T) {
+	rules := []ports.PermissionRule{{Pattern: "files.*", Level: ports.LevelAuto, Constraints: &ports.Constraints{
+		Folders: []string{"/a"}, Accounts: []string{"work"}, Recipients: []string{"@x.org"}, Outside: ports.LevelForbidden,
+	}}}
+	s := ports.Settings{Permissions: rules}.Clone()
+	c := ports.ConversationSettings{Permissions: rules}.Clone()
+	s.Permissions[0].Constraints.Folders[0] = "/changed"
+	c.Permissions[0].Constraints.Recipients[0] = "@changed"
+	c.Permissions[0].Constraints.Outside = ports.LevelConfirm
+	if got := rules[0].Constraints; got.Folders[0] != "/a" || got.Recipients[0] != "@x.org" || got.Outside != ports.LevelForbidden {
+		t.Errorf("the original changed: %+v", got)
+	}
+	if ports.ClonePermissions(nil) != nil || (*ports.Constraints)(nil).Clone() != nil {
+		t.Error("nil is not cloned as nil")
+	}
+	if (ports.Settings{}).Clone().Permissions != nil {
+		t.Error("no rules cloned as a non-nil slice")
+	}
+}

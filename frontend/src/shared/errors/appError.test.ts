@@ -49,6 +49,19 @@ describe('errorMessage', () => {
     )
   })
 
+  it('tells which constraint of a rule is invalid, never its raw kind (E27-2)', () => {
+    expect(errorMessage(translator, { code: 'settings.invalid_constraint', params: { pattern: 'files.*', kind: 'folders' } })).toBe(
+      'La règle « files.* » a un dossier invalide : indiquez des dossiers absolus (ou ~/…).',
+    )
+    expect(errorMessage(translator, { code: 'settings.invalid_constraint', params: { pattern: 'files.*', kind: 'level' } })).not.toContain(
+      'level',
+    )
+    // A kind without a variant (a newer backend) reads the plain message.
+    expect(errorMessage(translator, { code: 'settings.invalid_constraint', params: { pattern: 'files.*', kind: 'other' } })).toBe(
+      'Les contraintes de la règle « files.* » sont invalides.',
+    )
+  })
+
   it('tells a part the transcription provider refused from a file too large to send', () => {
     expect(errorMessage(translator, { code: 'transcription.file_too_large', params: { limit: '25', source: 'provider' } })).toBe(
       'Le fournisseur a refusé comme trop grande une partie de 25 Mio : baissez sa limite d’envoi.',
