@@ -3,6 +3,8 @@ package project_test
 import (
 	"context"
 	"errors"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -91,7 +93,7 @@ func TestAProjectsRulesMayOnlyRestrictTheUsers(t *testing.T) {
 func TestAProjectsToolConstraints(t *testing.T) {
 	ctx := context.Background()
 	f := newPermsFixture(t)
-	c := &ports.Constraints{Folders: []string{"/home/me/Acme"}, Outside: ports.LevelForbidden}
+	c := &ports.Constraints{Folders: []string{platformAbs("home", "me", "Acme")}, Outside: ports.LevelForbidden}
 	if err := f.svc.SetToolConstraints(ctx, "p", "files.write", c); err != nil {
 		t.Fatal(err)
 	}
@@ -202,4 +204,14 @@ func (b *baseGrants) GrantProjectRule(context.Context, ports.ConversationID, por
 func (b *baseGrants) GrantContaminated(_ context.Context, _ ports.ConversationID, _ ports.Grant, scope ports.Scope) error {
 	b.scopes = append(b.scopes, scope)
 	return nil
+}
+
+// platformAbs is an absolute path of the platform, from its elements: a
+// folder constraint must be absolute, and "/home" is not on Windows.
+func platformAbs(elems ...string) string {
+	root := string(filepath.Separator)
+	if runtime.GOOS == "windows" {
+		root = `C:\`
+	}
+	return filepath.Join(append([]string{root}, elems...)...)
 }

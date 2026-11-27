@@ -68,20 +68,20 @@ func TestProjectIsACeilingBetweenTheUserAndTheConversation(t *testing.T) {
 func TestProjectConstraintsBoundItsConversations(t *testing.T) {
 	user, _ := policy.New(rules("files.*", "auto"))
 	p, err := user.WithProject([]ports.PermissionRule{{Pattern: "files.write", Level: ports.LevelAuto,
-		Constraints: &ports.Constraints{Folders: []string{"/home/me/Acme"}, Outside: ports.LevelForbidden}}}, nil)
+		Constraints: &ports.Constraints{Folders: []string{abs("home", "me", "Acme")}, Outside: ports.LevelForbidden}}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !p.Constrained("files.write") || p.Constrained("files.read") {
 		t.Error("the project's constraints are the tool's")
 	}
-	in := p.LevelOf("files.write", &ports.Targets{Folders: []string{"/home/me/Acme/a.md"}})
+	in := p.LevelOf("files.write", &ports.Targets{Folders: []string{abs("home", "me", "Acme", "a.md")}})
 	out := p.LevelOf("files.write", &ports.Targets{Folders: []string{"/tmp/a.md"}})
 	if in.Level != ports.LevelAuto || out.Level != ports.LevelForbidden || !out.Outside {
 		t.Errorf("inside %+v, outside %+v", in, out)
 	}
 	bounds, ok := p.GrantBounds("files.write")
-	if !ok || bounds == nil || !slices.Equal(bounds.Folders, []string{"/home/me/Acme"}) {
+	if !ok || bounds == nil || !slices.Equal(bounds.Folders, []string{abs("home", "me", "Acme")}) {
 		t.Errorf("bounds %+v %v", bounds, ok)
 	}
 }
