@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/easycraft/kleia/internal/domain/policy"
@@ -43,7 +44,8 @@ var warningCode = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`)
 //     fixed arguments unchanged (Spec.Fixed, ADR 0023), their targets
 //     checked again: edited outside a forbidden outside, nothing runs;
 //  7. handler execution, with a maximum delay and the cancellation passed on;
-//  8. journal, whatever the outcome;
+//  8. journal, whatever the outcome, with the grant the call ran on
+//     (decision granted) or the one the user saved from its dialog;
 //  9. marking of the untrusted result, by the Command; the handler can only
 //     raise it (Output.External).
 //
@@ -88,6 +90,25 @@ type execution struct {
 	edited   bool // the user changed the arguments before approving
 	// touched is what the prepared call touches (Targeter); nil: not known.
 	touched *ports.Targets
+	// grant is the grant the call ran on, or the one the user saved from
+	// its dialog, for the journal (ADR 0079).
+	grant *ports.GrantRecord
+	// saved is the last grant the handler saved (the core's own
+	// permissions.request, through noteGrant), whatever the outcome: a
+	// grant that is live is journaled, even when the call then fails or
+	// times out.
+	saved atomic.Pointer[ports.GrantRecord]
+}
+
+// grantSinkKey carries the execution's saved grant to the handler: only
+// this package can set or read it, so no other tool journals a grant.
+type grantSinkKey struct{}
+
+// noteGrant tells the journal the handler saved g (ADR 0079).
+func noteGrant(ctx context.Context, g *ports.GrantRecord) {
+	if sink, ok := ctx.Value(grantSinkKey{}).(*atomic.Pointer[ports.GrantRecord]); ok {
+		sink.Store(g)
+	}
 }
 
 func (e *execution) steps(ctx context.Context) (Result, error) {
@@ -240,9 +261,11 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 	}
 	// No grant of any kind applies to a once-only tool.
 	grantable := !c.spec.OnceOnly
-	if grantable && e.granted(ctx, key) {
-		e.decision = ports.DecisionApproved
-		return nil, nil
+	if grantable {
+		if g := e.granted(ctx, key); g != nil {
+			e.decision, e.grant = ports.DecisionGranted, g
+			return nil, nil
+		}
 	}
 	scopes, bounds := e.offered(resolution)
 
@@ -300,6 +323,7 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 	switch {
 	case !contaminated && decision.Scope == ports.ScopeSession:
 		core.grants.add(key)
+		e.grant = &ports.GrantRecord{Tool: c.spec.Name, Level: ports.LevelAuto, Scope: ports.ScopeSession}
 	case contaminated && decision.EvenContaminated && (decision.Scope == ports.ScopeConversation || decision.Scope == ports.ScopeDefaults):
 		// "Yes, always, even in contaminated conversations": the call
 		// never runs on a grant that was not saved (ADR 0079).
@@ -307,6 +331,7 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 			return &Result{Status: StatusFailed, Note: "the permission could not be saved: the call is not run",
 				Error: errcode.Wrap(errcode.CommandGrantUnsaved, err)}, nil
 		}
+		e.grant = &ports.GrantRecord{Tool: c.spec.Name, Level: ports.LevelAuto, Scope: decision.Scope, EvenContaminated: true, Constraints: bounds.Clone()}
 	}
 	return nil, nil
 }
@@ -331,22 +356,25 @@ func (e *execution) editedOutside(ctx context.Context, edited json.RawMessage, c
 	return nil
 }
 
-// granted reports whether a grant answers the call without asking: a
-// dedicated grant of contaminated conversations, held by the conversation or
-// the user's defaults, in every conversation, inside its constraints; a
-// permissions.request answered
-// "once", for this call only; a "for this session" approval, in a clean
-// conversation only (ADR 0079).
-func (e *execution) granted(ctx context.Context, key grantKey) bool {
+// granted is the grant that answers the call without asking, nil for none:
+// a dedicated grant of contaminated conversations, held by the conversation
+// or the user's defaults, in every conversation, inside its constraints; a
+// permissions.request answered "once", for this call only; a "for this
+// session" approval, in a clean conversation only (ADR 0079).
+func (e *execution) granted(ctx context.Context, key grantKey) *ports.GrantRecord {
 	core := e.cmd.core
-	if _, ok := core.dedicated(ctx, e.inv.Conversation, e.cmd.spec.Name, e.touched, e.policy); ok {
-		return true
+	tool := e.cmd.spec.Name
+	if g, scope, ok := core.dedicated(ctx, e.inv.Conversation, tool, e.touched, e.policy); ok {
+		return &ports.GrantRecord{Tool: tool, Level: ports.LevelAuto, Scope: scope, EvenContaminated: true, Constraints: g.Constraints}
 	}
 	// Inside the constraints the "once" was granted under.
-	if core.grants.takeOnce(key, func(cons *ports.Constraints) bool { return policy.Covers(cons, e.touched) }) {
-		return true
+	if o, ok := core.grants.takeOnce(key, func(cons *ports.Constraints) bool { return policy.Covers(cons, e.touched) }); ok {
+		return &ports.GrantRecord{Tool: tool, Level: o.level, Scope: ports.ScopeOnce, Constraints: o.constraints.Clone()}
 	}
-	return !key.contaminated && core.grants.has(key)
+	if !key.contaminated && core.grants.has(key) {
+		return &ports.GrantRecord{Tool: tool, Level: ports.LevelAuto, Scope: ports.ScopeSession}
+	}
+	return nil
 }
 
 // offered are the scopes of the resolution the core can honour, and the
@@ -388,7 +416,7 @@ func (e *execution) run(ctx context.Context) (Result, error) {
 	if e.cmd.spec.Timeout > 0 {
 		limit = e.cmd.spec.Timeout
 	}
-	runCtx, cancel := context.WithTimeout(context.WithValue(ctx, invocationKey{}, e.inv), limit)
+	runCtx, cancel := context.WithTimeout(context.WithValue(context.WithValue(ctx, invocationKey{}, e.inv), grantSinkKey{}, &e.saved), limit)
 	defer cancel()
 
 	done := make(chan runResult, 1)
@@ -468,6 +496,11 @@ func (e *execution) record(ctx context.Context, res Result) error {
 		entry.Warnings = warnings(res.Output.Warnings)
 		entry.Facts = res.Output.Journal
 	}
+	if e.grant == nil {
+		// What a permission request saved, whatever its outcome.
+		e.grant = e.saved.Load()
+	}
+	entry.Grant = e.grant
 	if e.cmd.core.debug {
 		detail, err := json.Marshal(struct {
 			Args   json.RawMessage `json:"args"`

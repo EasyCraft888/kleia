@@ -528,10 +528,11 @@ type JournalEntry struct {
     Chain        []Caller
     Tool         string
     ArgsDigest   string            // "sha256:" + hex SHA-256 of the executed arguments, never their content
-    Decision     DecisionKind      // auto, approved, rejected, forbidden
+    Decision     DecisionKind      // auto, approved, granted (ran on a grant), rejected, forbidden
     Outcome      Outcome           // success, error, cancelled
     Duration     time.Duration
     Warnings     []string          // codes of a successful call, e.g. email.sent_copy_failed
+    Grant        *GrantRecord      // the grant the call ran on or saved: tool, level, scope, even contaminated, constraints (ADR 0079)
     Detail       json.RawMessage   // debug mode only
 }
 

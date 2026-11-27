@@ -138,14 +138,14 @@ func (c *Core) defaultsOffered(conv ports.ConversationID) bool {
 // in the conversation, under its policy p (ADR 0079). The conversation's grants
 // unreadable, only the user's defaults count: the call asks rather than
 // guess.
-func (c *Core) dedicated(ctx context.Context, conv ports.ConversationID, tool string, targets *ports.Targets, p *policy.Policy) (ports.Scope, bool) {
+func (c *Core) dedicated(ctx context.Context, conv ports.ConversationID, tool string, targets *ports.Targets, p *policy.Policy) (ports.Grant, ports.Scope, bool) {
 	var own []ports.Grant
 	if conv != "" && c.perms != nil {
 		if g, err := c.perms.ContaminatedGrants(ctx, conv); err == nil {
 			own = g
 		}
 	}
-	return p.Dedicated(tool, targets, own)
+	return p.DedicatedGrant(tool, targets, own)
 }
 
 // Wrap checks a handler's declaration and wraps it in a Command. The
@@ -181,32 +181,39 @@ type grants struct {
 	mu  sync.Mutex
 	set map[grantKey]struct{}
 	// once are the one-shot grants, each used by the next call of its
-	// tool, with the constraints the user granted it under (nil: none).
-	once map[grantKey]*ports.Constraints
+	// tool, with the level and the constraints the user granted it under.
+	once map[grantKey]onceGrant
+}
+
+// onceGrant is a permission request answered "once": the level asked for,
+// inside its constraints (nil: none).
+type onceGrant struct {
+	level       ports.PermissionLevel
+	constraints *ports.Constraints
 }
 
 // addOnce gives the next call of the tool the level asked for.
-func (g *grants) addOnce(k grantKey, c *ports.Constraints) {
+func (g *grants) addOnce(k grantKey, level ports.PermissionLevel, c *ports.Constraints) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.once == nil {
-		g.once = make(map[grantKey]*ports.Constraints)
+		g.once = make(map[grantKey]onceGrant)
 	}
-	g.once[k] = c
+	g.once[k] = onceGrant{level: level, constraints: c}
 }
 
 // takeOnce uses the one-shot grant of k when covers accepts the
 // constraints it was granted under (the call's targets inside them): it is
 // gone afterwards. A call outside them neither uses nor consumes it.
-func (g *grants) takeOnce(k grantKey, covers func(*ports.Constraints) bool) bool {
+func (g *grants) takeOnce(k grantKey, covers func(*ports.Constraints) bool) (onceGrant, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	c, ok := g.once[k]
-	if !ok || !covers(c) {
-		return false
+	o, ok := g.once[k]
+	if !ok || !covers(o.constraints) {
+		return onceGrant{}, false
 	}
 	delete(g.once, k)
-	return true
+	return o, true
 }
 
 type grantKey struct {

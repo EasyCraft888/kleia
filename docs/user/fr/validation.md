@@ -80,14 +80,14 @@ Ses règles peuvent restreindre vos contraintes (moins de dossiers), jamais
 les élargir : une action hors de vos propres contraintes est toujours
 demandée, ou refusée, quoi que dise la conversation.
 
-## Quand l'assistant demande une permission
+## Quand l'assistante demande une permission
 
-L'assistant ne change jamais un niveau. Quand une tâche en a besoin, il peut
-vous le demander avec l'outil `permissions.request` : il indique l'outil, le
-niveau voulu (« Exécuter sans demander » ou « Demander avant chaque
-appel »), des limites éventuelles (les dossiers, les comptes email ou les
+L'assistante ne change jamais un niveau. Quand une tâche en a besoin, elle
+peut vous le demander avec l'outil `permissions.request` : elle indique
+l'outil, le niveau voulu (« Exécuter sans demander » ou « Demander avant
+chaque appel »), des limites éventuelles (les dossiers, les comptes email ou les
 destinataires concernés) et sa raison. La fenêtre montre le tout ; la raison
-est mise à part, comme les mots de l'assistant et non un conseil de Kleia.
+est mise à part, comme les mots de l'assistante et non un conseil de Kleia.
 
 - **Une fois** : seul le prochain appel de cet outil, dans cette
   conversation et dans les limites demandées, s'exécute au niveau demandé.
@@ -99,10 +99,10 @@ est mise à part, comme les mots de l'assistant et non un conseil de Kleia.
   conversation. Vos propres niveaux et les autres conversations ne changent
   pas.
 - **Refuser** : rien ne change, et la note facultative dit pourquoi à
-  l'assistant.
+  l'assistante.
 
 Une conversation ne peut jamais être plus permissive que vos propres
-niveaux : quand l'assistant demande plus qu'ils ne permettent (un outil
+niveaux : quand l'assistante demande plus qu'ils ne permettent (un outil
 réglé sur « Demander », à exécuter sans demander), « Pour cette
 conversation » est désactivé et explique pourquoi ; vous pouvez toujours
 l'accorder une fois, ou changer vos niveaux dans les réglages. Certaines
@@ -147,7 +147,7 @@ l'action est refusée.
 ### Dans une conversation avec du contenu externe
 
 Quand la conversation contient du contenu externe, chaque fenêtre (une action
-à approuver, ou une permission que l'assistant demande) affiche un
+à approuver, ou une permission que l'assistante demande) affiche un
 avertissement et propose exactement :
 
 - **Oui, cette fois** : cette action seulement ;
@@ -162,7 +162,7 @@ session », ou régler un outil sur « Automatique », dans une conversation san
 contenu externe ne couvre jamais une conversation qui en contient. Dès
 qu'une conversation reçoit du contenu externe, les accords « Pour cette
 session » donnés avant ne valent plus, une action réglée sur « Automatique »
-qui modifie quelque chose demande, et une règle accordée à l'assistant avec
+qui modifie quelque chose demande, et une règle accordée à l'assistante avec
 `permissions.request` aussi.
 
 Une permission dédiée répond ensuite aux actions qui vous seraient
@@ -231,3 +231,36 @@ L'email envoyé est la version que vous avez approuvée, revérifiée par Kleia
 avant que quoi que ce soit ne parte. L'assistante est informée que vous l'avez
 modifié, avec la version qui a été envoyée, afin qu'elle ne reparte pas de sa
 propre proposition.
+
+## Ce que garde le journal
+
+Le journal d'audit de Kleia inscrit chaque action, quelle qu'en soit
+l'issue, pour que ce qui a été demandé et accordé puisse être vérifié
+ensuite. Il ne garde que des métadonnées : l'outil, qui l'a demandé, votre
+décision et l'issue, jamais le contenu de l'action. Pour les permissions, il
+garde aussi :
+
+- **chaque demande** de l'assistante : l'outil (sauf si aucun outil ne
+  porte ce nom) et le niveau demandés, votre réponse (accordée, refusée, ou répondue sans fenêtre : déjà permise,
+  interdite, outil inconnu, demande à chaque fois) et, si elle est accordée,
+  sa portée : une fois, cette conversation, ou vos réglages par défaut. La
+  raison donnée par l'assistante n'est pas gardée ;
+- **chaque permission enregistrée depuis une fenêtre** : une règle accordée
+  pour cette conversation, une permission pour une seule fois, une
+  approbation « Pour cette session » ou un « Oui, toujours, même dans les
+  conversations contaminées » : l'outil, le niveau qu'elle donne, où elle
+  vaut, ses limites (dossiers, comptes, destinataires) et si elle vaut même
+  quand la conversation est contaminée ;
+- **chaque action exécutée sans demander grâce à une permission pour une
+  seule fois, une approbation « Pour cette session » ou un « Oui, toujours,
+  même dans les conversations contaminées »** : sa décision est
+  « accordée » (et non « approuvée » par vous dans une fenêtre), avec la
+  portée de la permission, pour savoir laquelle l'a laissée s'exécuter. Une
+  règle accordée pour cette conversation est inscrite une fois, avec la
+  demande ; elle devient ensuite une règle de la conversation, et les
+  actions qu'elle laisse s'exécuter apparaissent comme « automatiques »,
+  comme pour toute règle.
+
+En mode incognito, avec l'interrupteur **Journal d'audit** en vigueur, rien
+de tout cela n'est inscrit, comme pour toute autre action (voir
+[Incognito](incognito.md)).

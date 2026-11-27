@@ -114,6 +114,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initSkillsStore(sc)
 	initIncognito(sc)
 	initIncognitoAudit(sc)
+	initPermissionJournal(sc)
 	initIncognitoHistory(sc)
 	initConversationDelete(sc)
 	initIncognitoLogs(sc)

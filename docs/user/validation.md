@@ -212,3 +212,31 @@ deleted after you approve, the reply is still sent as approved.
 The email sent is the version you approved, checked again by Kleia before
 anything leaves. The assistant is told you edited it, with the version that
 was sent, so it does not go on from its own proposal.
+
+## What the journal keeps
+
+Kleia's audit journal records every action, whatever its outcome, so that
+what was asked and granted can be checked afterwards. It keeps metadata
+only: the tool, who asked for it, your decision and the outcome, never the
+content of the action. For permissions, it also keeps:
+
+- **each request** of the assistant: the tool (unless no tool has that
+  name) and the level it asked for, your answer (granted, refused, or answered without a dialog: already
+  allowed, forbidden, unknown tool, asks every time) and, when granted, its
+  scope: once, this conversation, or your defaults. The reason the
+  assistant gave is not kept;
+- **each permission saved from a dialog**: a rule granted for this
+  conversation, a one-shot grant, a "For this session" approval or a "Yes,
+  always, even in contaminated conversations": the tool, the level it
+  gives, where it holds, its bounds (folders, accounts, recipients) and
+  whether it holds even when the conversation is contaminated;
+- **each action that ran without asking because of a one-shot grant, a
+  "For this session" approval or a "Yes, always, even in contaminated
+  conversations"**: its decision is "granted" (rather than "approved" by
+  you in a dialog), with the permission's scope, so you can tell which one
+  let it run. A rule granted for this conversation is journaled once, with
+  the request; it then becomes one of the conversation's rules, and the
+  actions it lets run show as "automatic", like any rule's.
+
+In incognito, with the **Audit log** switch in effect, none of this is
+recorded, like every other action (see [Incognito](incognito.md)).

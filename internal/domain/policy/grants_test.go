@@ -117,6 +117,19 @@ func TestDedicatedGrantWithConstraints(t *testing.T) {
 	if _, ok := p.Dedicated("files.write", nil, nil); ok {
 		t.Error("targets unknown: a bounded grant covers nothing")
 	}
+	// The grant that covers the call, a copy, as the journal records it.
+	g, scope, ok := p.DedicatedGrant("files.write", inside, nil)
+	if !ok || scope != ports.ScopeDefaults || g.Tool != "files.write" || g.Constraints == nil || g.Constraints.Folders[0] != "/home/me/Projects" {
+		t.Fatalf("grant %+v, scope %q", g, scope)
+	}
+	g.Constraints.Folders[0] = "/"
+	if _, ok := p.Dedicated("files.write", inside, nil); !ok {
+		t.Error("the grant returned shares its constraints")
+	}
+	own := []ports.Grant{{Tool: "files.write"}}
+	if g, scope, ok := p.DedicatedGrant("files.write", nil, own); !ok || scope != ports.ScopeConversation || g.Constraints != nil {
+		t.Fatalf("conversation grant %+v, scope %q", g, scope)
+	}
 }
 
 func TestGrantBounds(t *testing.T) {

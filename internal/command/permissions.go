@@ -55,7 +55,7 @@ const permissionRequestSchema = `{
   "type": "object",
   "required": ["tool", "level", "reason"],
   "properties": {
-    "tool": {"type": "string", "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)+$", "description": "The exact name of the tool the permission is for (files.write), never a pattern."},
+    "tool": {"type": "string", "maxLength": 128, "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)+$", "description": "The exact name of the tool the permission is for (files.write), never a pattern."},
     "level": {"type": "string", "enum": ["auto", "confirm"], "description": "auto: the tool runs without asking; confirm: it runs after the user approves each call."},
     "constraints": {
       "type": "object",
@@ -171,32 +171,56 @@ func (h *permissionRequest) Run(ctx context.Context, raw json.RawMessage) (Outpu
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return Output{}, fmt.Errorf("permissions.request: %w: %w", err, ErrInvalidArgs)
 	}
+	a, err := h.ask(ctx, args, raw)
+	if err != nil {
+		return Output{}, err
+	}
+	out, err := answer(a)
+	if err != nil {
+		return Output{}, err
+	}
+	// The journal keeps the request and its answer, never the reason the
+	// model gave (ADR 0025, ADR 0079).
+	// The name of an unknown tool is the model's text, not a tool: it is
+	// not kept.
+	out.Journal = map[string]string{"level": string(args.Level), "status": string(a.Status)}
+	if a.Status != RequestUnknownTool {
+		out.Journal["tool"] = args.Tool
+	}
+	if a.Scope != "" {
+		out.Journal["scope"] = string(a.Scope)
+	}
+	return out, nil
+}
+
+// ask answers the request; the grant it saves is told to the journal.
+func (h *permissionRequest) ask(ctx context.Context, args permissionArgs, raw json.RawMessage) (RequestAnswer, error) {
 	inv, _ := InvocationFrom(ctx)
 	c := h.core
 	target, ok := h.find(args.Tool)
 	if !ok {
-		return answer(RequestAnswer{Status: RequestUnknownTool, Note: "no tool is named " + args.Tool})
+		return RequestAnswer{Status: RequestUnknownTool, Note: "no tool is named " + args.Tool}, nil
 	}
 	constraints, err := args.constraints(target)
 	if err != nil {
-		return Output{}, err
+		return RequestAnswer{}, err
 	}
 	// The calls the request is about: inside its constraints, or any call.
 	targets := targetsOf(constraints)
 	ceilingPolicy := c.Policy()
 	ceiling := ceilingPolicy.LevelOf(args.Tool, targets).Level
 	if ceiling == ports.LevelForbidden {
-		return answer(forbiddenAnswer(args.Tool))
+		return forbiddenAnswer(args.Tool), nil
 	}
 	if target.spec.OnceOnly && args.Level == ports.LevelAuto {
-		return answer(RequestAnswer{Status: RequestOnceOnly, Note: args.Tool + " asks the user at each call: it cannot run without asking"})
+		return RequestAnswer{Status: RequestOnceOnly, Note: args.Tool + " asks the user at each call: it cannot run without asking"}, nil
 	}
 	if inv.Conversation == "" {
-		return answer(RequestAnswer{Status: RequestRefused, Note: "a permission can only be granted in a conversation"})
+		return RequestAnswer{Status: RequestRefused, Note: "a permission can only be granted in a conversation"}, nil
 	}
 	p, err := c.policyFor(ctx, inv.Conversation)
 	if err != nil {
-		return Output{}, errcode.Wrap(errcode.CommandConversationSettingsUnavailable, err)
+		return RequestAnswer{}, errcode.Wrap(errcode.CommandConversationSettingsUnavailable, err)
 	}
 	now := p.Resolve(policy.Call{
 		Tool: args.Tool, SideEffect: target.effects.Impact == SideEffect, Contaminated: inv.Contaminated,
@@ -206,10 +230,10 @@ func (h *permissionRequest) Run(ctx context.Context, raw json.RawMessage) (Outpu
 	// unbounded request is never already allowed by it.
 	bounded := targets == nil && p.Constrained(args.Tool)
 	if now.Level != ports.LevelForbidden && !policy.Stricter(now.Level, args.Level) && !bounded {
-		return answer(RequestAnswer{Status: RequestAlreadyAllowed, Note: fmt.Sprintf("%s is already at level %s in this conversation", args.Tool, now.Level)})
+		return RequestAnswer{Status: RequestAlreadyAllowed, Note: fmt.Sprintf("%s is already at level %s in this conversation", args.Tool, now.Level)}, nil
 	}
-	if _, ok := c.dedicated(ctx, inv.Conversation, args.Tool, targets, p); ok && now.Level == ports.LevelConfirm && !target.spec.OnceOnly {
-		return answer(RequestAnswer{Status: RequestAlreadyAllowed, Note: args.Tool + " already runs without asking in this conversation"})
+	if _, _, ok := c.dedicated(ctx, inv.Conversation, args.Tool, targets, p); ok && now.Level == ports.LevelConfirm && !target.spec.OnceOnly {
+		return RequestAnswer{Status: RequestAlreadyAllowed, Note: args.Tool + " already runs without asking in this conversation"}, nil
 	}
 
 	// Above the ceiling, the conversation cannot hold it (ADR 0069 would
@@ -224,7 +248,7 @@ func (h *permissionRequest) Run(ctx context.Context, raw json.RawMessage) (Outpu
 	dedicated := inv.Contaminated && args.Level == ports.LevelAuto
 	scopes := c.requestScopes(inv, p, now.Level, above, target.spec.OnceOnly, dedicated)
 	if len(scopes) == 0 {
-		return answer(forbiddenAnswer(args.Tool))
+		return forbiddenAnswer(args.Tool), nil
 	}
 	decision, err := c.approver.Approve(ctx, ports.ApprovalRequest{
 		ID:           newApprovalID(),
@@ -242,13 +266,13 @@ func (h *permissionRequest) Run(ctx context.Context, raw json.RawMessage) (Outpu
 		},
 	})
 	if ctx.Err() != nil {
-		return Output{}, fmt.Errorf("permissions.request: %w", ctx.Err())
+		return RequestAnswer{}, fmt.Errorf("permissions.request: %w", ctx.Err())
 	}
 	if err != nil {
-		return answer(RequestAnswer{Status: RequestRefused, Note: "the request got no answer"})
+		return RequestAnswer{Status: RequestRefused, Note: "the request got no answer"}, nil //nolint:nilerr // without an answer, the request is refused
 	}
 	if decision.Verdict != ports.VerdictApproved {
-		return answer(RequestAnswer{Status: RequestRefused, Note: decision.Note})
+		return RequestAnswer{Status: RequestRefused, Note: decision.Note}, nil
 	}
 	// A scope that was not offered is never upgraded to: "once" if it was
 	// offered, a refusal otherwise.
@@ -260,37 +284,47 @@ func (h *permissionRequest) Run(ctx context.Context, raw json.RawMessage) (Outpu
 	}
 	if !slices.Contains(scopes, scope) {
 		if !slices.Contains(scopes, ports.ScopeOnce) {
-			return answer(RequestAnswer{Status: RequestRefused, Note: "the answer named a scope that was not offered"})
+			return RequestAnswer{Status: RequestRefused, Note: "the answer named a scope that was not offered"}, nil
 		}
 		scope = ports.ScopeOnce
 	}
 	rule := ports.PermissionRule{Pattern: args.Tool, Level: args.Level, Constraints: constraints}
+	// Each grant is told to the journal as soon as it is saved (noteGrant):
+	// a live grant is journaled even when the call then fails.
+	record := func(scope ports.Scope, even bool) *ports.GrantRecord {
+		return &ports.GrantRecord{Tool: args.Tool, Level: args.Level, Scope: scope, EvenContaminated: even, Constraints: constraints.Clone()}
+	}
 	switch {
 	case dedicated && scope != ports.ScopeOnce:
-		// "Yes, always, even in contaminated conversations": the dedicated
-		// grant where the user chose, and the rule in the conversation, as
-		// "this conversation" does (ADR 0079).
-		grant := ports.Grant{Tool: args.Tool, Constraints: constraints}
-		if err := c.saved.GrantContaminated(ctx, inv.Conversation, grant, scope); err != nil {
-			return Output{}, errcode.Wrap(errcode.CommandGrantUnsaved, err)
-		}
+		// "Yes, always, even in contaminated conversations": the rule in
+		// the conversation, as "this conversation" does, then the dedicated
+		// grant where the user chose (ADR 0079). The rule first: a
+		// dedicated grant is never left live without it.
 		if inv.Conversation != "" && !above {
 			if err := c.saved.GrantRule(ctx, inv.Conversation, rule); err != nil {
-				return Output{}, errcode.Wrap(errcode.CommandGrantUnsaved, err)
+				return RequestAnswer{}, errcode.Wrap(errcode.CommandGrantUnsaved, err)
 			}
+			noteGrant(ctx, record(ports.ScopeConversation, false))
 		}
-		return answer(RequestAnswer{Status: RequestGranted, Scope: scope,
-			Note: fmt.Sprintf("%s runs without asking, even in contaminated conversations", args.Tool)})
+		grant := ports.Grant{Tool: args.Tool, Constraints: constraints}
+		if err := c.saved.GrantContaminated(ctx, inv.Conversation, grant, scope); err != nil {
+			return RequestAnswer{}, errcode.Wrap(errcode.CommandGrantUnsaved, err)
+		}
+		noteGrant(ctx, record(scope, true))
+		return RequestAnswer{Status: RequestGranted, Scope: scope,
+			Note: fmt.Sprintf("%s runs without asking, even in contaminated conversations", args.Tool)}, nil
 	case scope == ports.ScopeConversation:
 		if err := c.saved.GrantRule(ctx, inv.Conversation, rule); err != nil {
-			return Output{}, errcode.Wrap(errcode.CommandGrantUnsaved, err)
+			return RequestAnswer{}, errcode.Wrap(errcode.CommandGrantUnsaved, err)
 		}
-		return answer(RequestAnswer{Status: RequestGranted, Scope: scope,
-			Note: fmt.Sprintf("%s is at level %s for the rest of this conversation", args.Tool, args.Level)})
+		noteGrant(ctx, record(scope, false))
+		return RequestAnswer{Status: RequestGranted, Scope: scope,
+			Note: fmt.Sprintf("%s is at level %s for the rest of this conversation", args.Tool, args.Level)}, nil
 	}
-	c.grants.addOnce(grantKey{conversation: inv.Conversation, tool: args.Tool, contaminated: inv.Contaminated}, constraints)
-	return answer(RequestAnswer{Status: RequestGranted, Scope: ports.ScopeOnce,
-		Note: fmt.Sprintf("the next call of %s in this conversation runs at level %s", args.Tool, args.Level)})
+	c.grants.addOnce(grantKey{conversation: inv.Conversation, tool: args.Tool, contaminated: inv.Contaminated}, args.Level, constraints)
+	noteGrant(ctx, record(ports.ScopeOnce, false))
+	return RequestAnswer{Status: RequestGranted, Scope: ports.ScopeOnce,
+		Note: fmt.Sprintf("the next call of %s in this conversation runs at level %s", args.Tool, args.Level)}, nil
 }
 
 // requestScopes are the scopes a permission request may be granted for

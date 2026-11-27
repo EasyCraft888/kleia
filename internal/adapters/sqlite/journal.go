@@ -46,6 +46,45 @@ ALTER TABLE journal ADD COLUMN warnings TEXT NOT NULL DEFAULT '';
 	{name: "journal_facts", sql: `
 ALTER TABLE journal ADD COLUMN facts TEXT NOT NULL DEFAULT '';
 `},
+	// The grant a call ran on or saved, as JSON (ADR 0079); '': none.
+	{name: "journal_grant", sql: `
+ALTER TABLE journal ADD COLUMN grant_record TEXT NOT NULL DEFAULT '';
+`},
+}
+
+// journalGrant is the stored form of a ports.GrantRecord: metadata only;
+// its constraints are stored as a rule's (constraintsRow).
+type journalGrant struct {
+	Tool             string                `json:"tool"`
+	Level            ports.PermissionLevel `json:"level"`
+	Scope            ports.Scope           `json:"scope"`
+	EvenContaminated bool                  `json:"even_contaminated,omitempty"`
+	Constraints      *constraintsRow       `json:"constraints,omitempty"`
+}
+
+func encodeGrant(g *ports.GrantRecord) (string, error) {
+	if g == nil {
+		return "", nil
+	}
+	row := journalGrant{Tool: g.Tool, Level: g.Level, Scope: g.Scope, EvenContaminated: g.EvenContaminated,
+		Constraints: rowOf(ports.PermissionRule{Constraints: g.Constraints}).Constraints}
+	raw, err := json.Marshal(row)
+	if err != nil {
+		return "", fmt.Errorf("sqlite: journal: %w", err)
+	}
+	return string(raw), nil
+}
+
+func decodeGrant(s string) (*ports.GrantRecord, error) {
+	if s == "" {
+		return nil, nil
+	}
+	var row journalGrant
+	if err := json.Unmarshal([]byte(s), &row); err != nil {
+		return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
+	}
+	return &ports.GrantRecord{Tool: row.Tool, Level: row.Level, Scope: row.Scope, EvenContaminated: row.EvenContaminated,
+		Constraints: permissionRow{Constraints: row.Constraints}.rule().Constraints}, nil
 }
 
 // JournalOptions configures the journal.
@@ -124,15 +163,19 @@ func (j *Journal) Record(ctx context.Context, e ports.JournalEntry) error {
 		}
 		facts = string(raw)
 	}
+	grant, err := encodeGrant(e.Grant)
+	if err != nil {
+		return err
+	}
 	at := e.At
 	if at.IsZero() {
 		at = j.opts.Now()
 	}
 	if _, err := j.db.ExecContext(ctx, `
-INSERT INTO journal (at, conversation, chain, tool, args_digest, decision, outcome, duration_ns, warnings, facts, detail)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+INSERT INTO journal (at, conversation, chain, tool, args_digest, decision, outcome, duration_ns, warnings, facts, grant_record, detail)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		at.UnixNano(), string(e.Conversation), encodeChain(e.Chain), e.Tool, e.ArgsDigest,
-		string(e.Decision), string(e.Outcome), int64(e.Duration), strings.Join(e.Warnings, ","), facts, detail,
+		string(e.Decision), string(e.Outcome), int64(e.Duration), strings.Join(e.Warnings, ","), facts, grant, detail,
 	); err != nil {
 		return fmt.Errorf("sqlite: journal: %w", err)
 	}
@@ -173,7 +216,7 @@ func (j *Journal) Entries(ctx context.Context, conv ports.ConversationID, limit 
 		limit = -1
 	}
 	rows, err := j.db.QueryContext(ctx, `
-SELECT at, conversation, chain, tool, args_digest, decision, outcome, duration_ns, warnings, facts, detail FROM journal
+SELECT at, conversation, chain, tool, args_digest, decision, outcome, duration_ns, warnings, facts, grant_record, detail FROM journal
 WHERE ?1 = '' OR conversation = ?1 ORDER BY at DESC, id DESC LIMIT ?2`, string(conv), limit)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
@@ -183,9 +226,9 @@ WHERE ?1 = '' OR conversation = ?1 ORDER BY at DESC, id DESC LIMIT ?2`, string(c
 	for rows.Next() {
 		var e ports.JournalEntry
 		var at, dur int64
-		var conversation, chain, decision, outcome, warnings, facts string
+		var conversation, chain, decision, outcome, warnings, facts, grant string
 		var detail sql.NullString
-		if err := rows.Scan(&at, &conversation, &chain, &e.Tool, &e.ArgsDigest, &decision, &outcome, &dur, &warnings, &facts, &detail); err != nil {
+		if err := rows.Scan(&at, &conversation, &chain, &e.Tool, &e.ArgsDigest, &decision, &outcome, &dur, &warnings, &facts, &grant, &detail); err != nil {
 			return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
 		}
 		e.At, e.Duration = time.Unix(0, at), time.Duration(dur)
@@ -199,6 +242,11 @@ WHERE ?1 = '' OR conversation = ?1 ORDER BY at DESC, id DESC LIMIT ?2`, string(c
 				return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
 			}
 		}
+		g, err := decodeGrant(grant)
+		if err != nil {
+			return nil, err
+		}
+		e.Grant = g
 		if detail.Valid {
 			e.Detail = json.RawMessage(detail.String)
 		}

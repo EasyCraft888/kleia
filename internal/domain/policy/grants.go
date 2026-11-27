@@ -43,13 +43,24 @@ func (p *Policy) Grants() []ports.Grant {
 // caller never asks for a forbidden tool nor a once-only one: no grant
 // applies to them.
 func (p *Policy) Dedicated(tool string, targets *ports.Targets, conv []ports.Grant) (ports.Scope, bool) {
-	if covered(conv, tool, targets) {
-		return ports.ScopeConversation, true
+	_, scope, ok := p.DedicatedGrant(tool, targets, conv)
+	return scope, ok
+}
+
+// DedicatedGrant is Dedicated with the grant that covers the call, as the
+// journal records it (ADR 0079).
+func (p *Policy) DedicatedGrant(tool string, targets *ports.Targets, conv []ports.Grant) (ports.Grant, ports.Scope, bool) {
+	if g, ok := covered(conv, tool, targets); ok {
+		return g, ports.ScopeConversation, true
 	}
-	if p == nil || !covered(p.grants, tool, targets) || p.restricted(tool, targets) {
-		return "", false
+	if p == nil || p.restricted(tool, targets) {
+		return ports.Grant{}, "", false
 	}
-	return ports.ScopeDefaults, true
+	g, ok := covered(p.grants, tool, targets)
+	if !ok {
+		return ports.Grant{}, "", false
+	}
+	return g, ports.ScopeDefaults, true
 }
 
 // restricted reports whether the conversation's own rules make a call of
@@ -61,15 +72,15 @@ func (p *Policy) restricted(tool string, targets *ports.Targets) bool {
 	return strictness(p.conversation.lookup(tool, targets).Level) > strictness(p.lookup(tool, targets).Level)
 }
 
-// covered reports whether grants holds one for tool that covers a call to
-// targets.
-func covered(grants []ports.Grant, tool string, targets *ports.Targets) bool {
+// covered is the grant of grants for tool that covers a call to targets,
+// if any.
+func covered(grants []ports.Grant, tool string, targets *ports.Targets) (ports.Grant, bool) {
 	for _, g := range grants {
 		if g.Tool == tool && Covers(g.Constraints, targets) {
-			return true
+			return ports.Grant{Tool: g.Tool, Constraints: g.Constraints.Clone()}, true
 		}
 	}
-	return false
+	return ports.Grant{}, false
 }
 
 // WithGrant returns a copy of grants with the grant of g.Tool replaced by

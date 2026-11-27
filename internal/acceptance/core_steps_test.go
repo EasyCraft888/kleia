@@ -219,6 +219,7 @@ var statuses = map[string]command.Status{
 var decisions = map[string]ports.DecisionKind{
 	"auto":      ports.DecisionAuto,
 	"approved":  ports.DecisionApproved,
+	"granted":   ports.DecisionGranted,
 	"rejected":  ports.DecisionRejected,
 	"forbidden": ports.DecisionForbidden,
 	"none":      ports.DecisionNone,

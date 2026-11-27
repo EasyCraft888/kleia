@@ -73,11 +73,14 @@ func (p *Permissions) Reads() int {
 // Grants is the in-memory ports.PermissionGrants over Permissions: a rule
 // granted to a conversation joins its rules (policy.WithRule), or the
 // rules given by Defaults for a conversation without any. Err, if set, is
-// returned by each GrantRule.
+// returned by each GrantRule and GrantContaminated; ContaminatedErr by each
+// GrantContaminated only.
 type Grants struct {
 	Perms    *Permissions
 	Defaults []ports.PermissionRule
 	Err      error
+	// ContaminatedErr, if set, fails GrantContaminated only.
+	ContaminatedErr error
 	// Saved are the dedicated grants saved to the user's defaults
 	// (GrantContaminated with ScopeDefaults), in order; OnDefaults, if set,
 	// is called after each, as the composition root applies the settings.
@@ -90,6 +93,9 @@ type Grants struct {
 func (g *Grants) GrantContaminated(ctx context.Context, conv ports.ConversationID, grant ports.Grant, scope ports.Scope) error {
 	if g.Err != nil {
 		return g.Err
+	}
+	if g.ContaminatedErr != nil {
+		return g.ContaminatedErr
 	}
 	switch scope {
 	case ports.ScopeConversation:

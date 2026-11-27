@@ -193,7 +193,10 @@ Every request, its answer and its scope, and every grant saved from a
 dialog, is a journal entry (subject to incognito's audit switch, ADR 0036).
 `ports.JournalEntry` gains `Grant *GrantRecord{Tool, Level, Scope,
 EvenContaminated, Constraints}`; a call that ran on a grant is journaled with
-the decision `granted` and the grant's scope.
+the decision `granted` and the grant's scope. Constraint values (folders,
+accounts, recipients) are kept in the grant record as policy metadata, never
+argument content nor the model's reason, and are subject to the journal's
+retention.
 
 ## Consequences
 

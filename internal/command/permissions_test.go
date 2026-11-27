@@ -29,9 +29,15 @@ type requestEnv struct {
 
 func newRequestEnv(t *testing.T, withGrants bool, rules ...string) *requestEnv {
 	t.Helper()
+	return newRequestEnvWith(t, command.Deps{}, withGrants, rules...)
+}
+
+// newRequestEnvWith is newRequestEnv over deps (Incognito, Debug...).
+func newRequestEnvWith(t *testing.T, deps command.Deps, withGrants bool, rules ...string) *requestEnv {
+	t.Helper()
 	perms := &commandtest.Permissions{}
 	r := &requestEnv{perms: perms, tools: map[string]*command.Command{}}
-	deps := command.Deps{Permissions: perms}
+	deps.Permissions = perms
 	if withGrants {
 		r.grants = &commandtest.Grants{Perms: perms, Defaults: commandtest.Rules(rules...)}
 		deps.Grants = r.grants
@@ -135,7 +141,7 @@ func TestPermissionRequestOnceGrantFollowsItsConstraints(t *testing.T) {
 	if n := len(r.approver.Requests()); n != 2 {
 		t.Fatalf("%d approvals: the call outside used the grant", n)
 	}
-	if res := execute(t, write, invIn("c"), `{"path":"/home/me/Projects/a"}`); res.Decision != ports.DecisionApproved || len(r.approver.Requests()) != 2 {
+	if res := execute(t, write, invIn("c"), `{"path":"/home/me/Projects/a"}`); res.Decision != ports.DecisionGranted || len(r.approver.Requests()) != 2 {
 		t.Fatalf("call inside: %+v, %d approvals", res, len(r.approver.Requests()))
 	}
 }
@@ -178,7 +184,7 @@ func TestPermissionRequestGrantedOnceCoversTheNextCallOnly(t *testing.T) {
 	if n := len(r.approver.Requests()); n != 2 {
 		t.Fatalf("%d approvals: the other conversation used the grant", n)
 	}
-	if res := execute(t, write, invIn("c"), `{"path":"a"}`); res.Decision != ports.DecisionApproved || len(r.approver.Requests()) != 2 {
+	if res := execute(t, write, invIn("c"), `{"path":"a"}`); res.Decision != ports.DecisionGranted || len(r.approver.Requests()) != 2 {
 		t.Fatalf("next call: %+v, %d approvals", res, len(r.approver.Requests()))
 	}
 	execute(t, write, invIn("c"), `{"path":"a"}`)
