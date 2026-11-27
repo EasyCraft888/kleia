@@ -66,13 +66,18 @@ type Deps struct {
 	// History switch). Optional: nil, none is.
 	IsIncognito func(ports.ConversationID) bool
 	// Incognito tells whether a new conversation would be held in memory
-	// now (incognito on, History switch on). Optional: nil, never.
+	// now (incognito on, History switch on). Optional: nil, never. It is
+	// also called under the history's lock, from Open's apply: it must not
+	// take it.
 	Incognito func() bool
 	// Knowledge returns the user's current search settings: the scopes a
 	// project may name (E30-4). Optional: nil, none.
 	Knowledge func() ports.KnowledgeSettings
-	Now       func() time.Time       // optional
-	NewID     func() ports.ProjectID // optional
+	// Models are the models a project may name, and the switch of a
+	// conversation's model (E30-6). Optional: nil, a project names none.
+	Models Models
+	Now    func() time.Time       // optional
+	NewID  func() ports.ProjectID // optional
 }
 
 // MoveReport is what a move dropped from the conversation's own settings,
@@ -87,6 +92,9 @@ type MoveReport struct {
 	// ModelChanged: the conversation now runs on the project's model
 	// (E30-6).
 	ModelChanged bool
+	// ModelErr is why the conversation could not be switched to the
+	// project's model; the move stands (E30-6).
+	ModelErr error
 }
 
 // Service creates, changes and deletes projects and moves conversations
@@ -224,7 +232,8 @@ func (s *Service) freeName(ctx context.Context, id ports.ProjectID, name string)
 
 // CreateConversation creates a conversation in the project and makes it
 // current: it starts from the copy of the user's defaults (ADR 0069),
-// moved into the project. An archived project is project.archived; while
+// moved into the project, on the project's model when it has a usable one
+// (E30-6). An archived project is project.archived; while
 // a new conversation would be incognito, project.incognito.
 func (s *Service) CreateConversation(ctx context.Context, id ports.ProjectID) (ports.ConversationID, error) {
 	p, err := s.Get(ctx, id)
@@ -241,8 +250,14 @@ func (s *Service) CreateConversation(ctx context.Context, id ports.ProjectID) (p
 	if err != nil {
 		return "", err
 	}
-	conv, err := s.d.Open(ctx, func(_ *ports.Conversation, set *ports.ConversationSettings) error {
+	conv, err := s.d.Open(ctx, func(c *ports.Conversation, set *ports.ConversationSettings) error {
+		// Again under the history's lock, which turning incognito on
+		// takes: the mode cannot change between this check and the save.
+		if s.d.Incognito != nil && s.d.Incognito() {
+			return refuse(errcode.ProjectIncognito)
+		}
 		s.settle(set, p.ID, ceiling)
+		s.startOn(c, &p)
 		return nil
 	})
 	if err != nil {
@@ -300,9 +315,8 @@ func (s *Service) Move(ctx context.Context, conv ports.ConversationID, to *ports
 	if s.d.Forget != nil {
 		s.d.Forget(conv)
 	}
-	if report.ModelChanged, err = s.applyModel(ctx, conv, target); err != nil {
-		return report, err
-	}
+	// A model that cannot be switched does not undo the move: it is told.
+	report.ModelChanged, report.ModelErr = s.applyModel(ctx, conv, target)
 	return report, nil
 }
 
@@ -343,15 +357,6 @@ func (s *Service) ceiling(p *ports.Project) (*policy.Policy, error) {
 		return nil, fmt.Errorf("project: %w", errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", ""))
 	}
 	return c, nil
-}
-
-// applyModel switches a conversation moved into the project p (nil: out
-// of any) to the project's model; changed tells it did. Hook point of
-// E30-6: a no-op until then.
-//
-//nolint:unparam // hook point: E30-6 switches the model and may fail
-func (s *Service) applyModel(_ context.Context, _ ports.ConversationID, _ *ports.Project) (changed bool, err error) {
-	return false, nil
 }
 
 // Delete deletes a project. With conversations, mode says what to do with

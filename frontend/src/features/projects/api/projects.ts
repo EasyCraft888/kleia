@@ -33,6 +33,8 @@ export interface MoveReport {
   droppedRules: string[]
   droppedGrants: string[]
   modelChanged: boolean
+  /** The error code of a model switch that failed, "" for none: the move stands. */
+  modelError: string
 }
 
 /** What deleting a project does with its conversations ("" when it has none). */
@@ -117,6 +119,7 @@ export async function moveConversation(conversation: string, project: string): P
     droppedRules: report.droppedRules ?? [],
     droppedGrants: report.droppedGrants ?? [],
     modelChanged: report.modelChanged,
+    modelError: report.modelError,
   }
 }
 

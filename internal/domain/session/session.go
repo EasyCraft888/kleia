@@ -128,6 +128,10 @@ type Deps struct {
 	// their instructions are added to the system prompt at each message,
 	// after the global prompt.
 	Settings ports.ConversationSettingsStore
+	// Projects tell the project of a conversation (ADR 0082, optional):
+	// its instructions are added to the system prompt at each message,
+	// between the global prompt and the conversation's.
+	Projects ports.ConversationProjects
 	// Changed is called once a conversation and its usage have been saved
 	// (list and costs refresh).
 	Changed func(ports.ConversationID)
@@ -318,6 +322,7 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	})
 	system, tools, index := m.skills(ctx)
 	system = m.scratchpad(ctx, system, conv.ID)
+	system = m.projectInstructions(ctx, system, conv.ID)
 	system = m.instructions(ctx, system, conv.ID)
 	a, err := agent.New(llm, tools, agent.Config{Model: model.Model, System: system, SkillTokens: skill.Tokens(index)}, agent.WithHub(hub), agent.WithBlobs(m.d.Blobs), agent.WithImageCache(m.images), agent.WithAttachmentLimits(m.limits()), agent.WithTextExtractor(m.d.Extractor))
 	if err != nil {

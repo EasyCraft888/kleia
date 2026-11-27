@@ -5,6 +5,7 @@ import (
 	"time"
 
 	projectsvc "github.com/easycraft/kleia/internal/domain/project"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -58,6 +59,10 @@ type MoveReportView struct {
 	DroppedGrants []string `json:"droppedGrants"`
 	// ModelChanged: it now runs on the project's model.
 	ModelChanged bool `json:"modelChanged"`
+	// ModelError is the code of why it could not be switched to the
+	// project's model, "" when it was or did not have to be; the move
+	// stands.
+	ModelError errcode.Code `json:"modelError"`
 }
 
 // ProjectService lets the user manage the projects and the conversations
@@ -199,7 +204,16 @@ func (s *ProjectService) MoveConversation(ctx context.Context, conv, projectID s
 	s.changed(true)
 	return MoveReportView{
 		DroppedRules: nonNil(report.DroppedRules), DroppedGrants: nonNil(report.DroppedGrants), ModelChanged: report.ModelChanged,
+		ModelError: modelError(report.ModelErr),
 	}, nil
+}
+
+// modelError is the code of a failed model switch, "" for none.
+func modelError(err error) errcode.Code {
+	if err == nil {
+		return ""
+	}
+	return Classify(err).Code
 }
 
 func nonNil(s []string) []string {

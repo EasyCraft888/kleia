@@ -151,7 +151,8 @@ func (w *projectsWorld) start() error {
 		Tools:       func() []string { return projectTools },
 		IsIncognito: w.hist.IsIncognito,
 		Incognito:   func() bool { st := w.hist.State(); return st.Active && st.Switches.History },
-		Knowledge:   projectKnowledge, // E30-4: projects_scope_steps_test.go
+		Knowledge:   projectKnowledge,      // E30-4: projects_scope_steps_test.go
+		Models:      projectModelSwitch(w), // E30-6: projects_instructions_steps_test.go
 		Now:         func() time.Time { return projectsAt },
 	})
 	if err != nil {

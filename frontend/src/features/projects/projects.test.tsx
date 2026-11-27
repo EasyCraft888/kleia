@@ -59,7 +59,8 @@ const backend = vi.hoisted(() => {
       },
       Conversations: () => Promise.resolve([conversation]),
       CreateConversation: () => Promise.resolve(conversation),
-      MoveConversation: () => Promise.resolve({ droppedRules: ['files.*'], droppedGrants: null, modelChanged: false }),
+      MoveConversation: () =>
+        Promise.resolve({ droppedRules: ['files.*'], droppedGrants: null, modelChanged: false, modelError: 'model.failed' }),
     },
   }
 })
@@ -91,7 +92,12 @@ describe('the projects api', () => {
       { id: 'c1', title: 'Kick-off', pinned: false, tainted: false, updatedAt: new Date('2026-11-27T10:00:00Z') },
     ])
     expect((await createProjectConversation('p1')).id).toBe('c1')
-    expect(await moveConversation('c1', '')).toEqual({ droppedRules: ['files.*'], droppedGrants: [], modelChanged: false })
+    expect(await moveConversation('c1', '')).toEqual({
+      droppedRules: ['files.*'],
+      droppedGrants: [],
+      modelChanged: false,
+      modelError: 'model.failed',
+    })
   })
 
   it('passes the user actions through', async () => {

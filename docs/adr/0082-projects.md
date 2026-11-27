@@ -347,9 +347,15 @@ then user.
   project's name is never sent.
 - A conversation created in a project starts on the project's model when
   it has one that is usable (`Manager.usable`), else on the default, as
-  any conversation. Moving it into a project with a model switches it
-  (`Manager.SetModel`); moving it out leaves its model. The project's
-  model is checked like a conversation's model change.
+  any conversation. Moving it into a project with a model the settings
+  offer switches it (`Manager.SetModel`, which accepts only those);
+  moving it out leaves its model. The project's
+  model is checked like a conversation's model change
+  (`model.not_configured` for a model the settings do not offer).
+- `project.Deps.Models` is a `project.Models` (`Offered`, `Usable`,
+  `Switch`), implemented by `session.NewModelSwitch(sessions)`; nil, a
+  project names no model. `Switch` reports `ModelChanged` false when the
+  conversation already ran on the project's model.
 
 ### Notes, tasks and memory
 

@@ -2361,6 +2361,18 @@
     "page": {
       "loading": "Chargement du projet…"
     },
+    "instructions": {
+      "title": "Instructions et modèle",
+      "label": "Instructions pour ce projet",
+      "hint": "Ajoutées aux instructions de l’assistant dans chaque conversation de ce projet, avant celles de la conversation, dès le prochain message.",
+      "save": "Enregistrer",
+      "saved": "Enregistré.",
+      "model": "Modèle du projet",
+      "defaultModel": "Utiliser le modèle par défaut",
+      "modelOption": "{{model}} ({{provider}})",
+      "modelHint": "Les nouvelles conversations de ce projet démarrent sur ce modèle ; une conversation déplacée dans le projet passe sur ce modèle.",
+      "modelMissing": "Le modèle de ce projet n’est plus proposé : ses nouvelles conversations démarrent sur le modèle par défaut."
+    },
     "scope": {
       "title": "Périmètre de recherche",
       "description": "Là où l’assistant cherche quand il consulte vos documents dans les conversations de ce projet.",

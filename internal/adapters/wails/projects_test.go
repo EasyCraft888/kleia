@@ -19,6 +19,13 @@ import (
 
 func newProjectService(t *testing.T) (*wails.ProjectService, *[]string) {
 	t.Helper()
+	return newProjectServiceWith(t, nil)
+}
+
+// newProjectServiceWith is newProjectService with the conversations'
+// models switched by models (nil: none).
+func newProjectServiceWith(t *testing.T, models project.Models) (*wails.ProjectService, *[]string) {
+	t.Helper()
 	ctx := context.Background()
 	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "kleia.db"))
 	if err != nil {
@@ -39,6 +46,7 @@ func newProjectService(t *testing.T) (*wails.ProjectService, *[]string) {
 		DeleteConversation: func(ctx context.Context, id ports.ConversationID) error { _, err := hist.Delete(ctx, id); return err },
 		Ceiling:            func() *policy.Policy { return nil },
 		Tools:              func() []string { return nil },
+		Models:             models,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -72,6 +80,45 @@ func TestProjectServiceEventsAndViews(t *testing.T) {
 	}
 	if err := s.Delete(ctx, p.ID, ""); err != nil {
 		t.Fatalf("delete empty: %v", err)
+	}
+}
+
+// failingModels offers every model and fails each switch.
+type failingModels struct{}
+
+func (failingModels) Offered(string, string) bool { return true }
+func (failingModels) Usable(string, string) bool  { return true }
+func (failingModels) Switch(context.Context, ports.ConversationID, string, string) (bool, error) {
+	return false, errcode.New(errcode.ModelFailed)
+}
+
+// A model that cannot be switched does not fail the move: its code is in
+// the report and the change is told.
+func TestProjectServiceMoveReportsAFailedModelSwitch(t *testing.T) {
+	ctx := context.Background()
+	s, events := newProjectServiceWith(t, failingModels{})
+	p, err := s.Create(ctx, "Acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetModel(ctx, p.ID, "anthropic", "opus"); err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.Create(ctx, "Globex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.CreateConversation(ctx, other.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(*events)
+	report, err := s.MoveConversation(ctx, c.ID, p.ID)
+	if err != nil || report.ModelChanged || report.ModelError != errcode.ModelFailed {
+		t.Fatalf("move %+v, %v", report, err)
+	}
+	if len(*events) == before {
+		t.Fatal("the move is told")
 	}
 }
 

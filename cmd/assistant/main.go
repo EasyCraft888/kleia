@@ -476,6 +476,8 @@ func run() error {
 		Scratchpads: scratchpads,
 		// The conversations' instructions, after the global prompt (ADR 0069).
 		Settings: convs.Settings(),
+		// The project's instructions, before the conversation's (E30-6).
+		Projects: projectResolver,
 		Changed: func(ports.ConversationID) {
 			desktop.Emit(wails.ConversationsChangedEvent)
 		},
@@ -545,6 +547,9 @@ func run() error {
 		Incognito: func() bool { st := convs.State(); return st.Active && st.Switches.History },
 		// The search scopes a project may name (E30-4).
 		Knowledge: func() ports.KnowledgeSettings { return config.Current().Knowledge },
+		// The model a project may name, and the switch of a conversation
+		// moved into it (E30-6).
+		Models: session.NewModelSwitch(sessions),
 	})
 	if err != nil {
 		return fmt.Errorf("projects: %w", err)

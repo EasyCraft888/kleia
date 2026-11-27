@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import type { Project } from '../api/projects'
 import { PermissionsSection } from './sections/PermissionsSection'
+import { InstructionsSection } from './sections/InstructionsSection'
 import { ScopeSection } from './sections/ScopeSection'
 import { FoldersSection } from './sections/FoldersSection'
 
@@ -26,5 +27,6 @@ export interface ProjectSection {
 export const SECTIONS: readonly ProjectSection[] = [
   { id: 'permissions', Component: PermissionsSection },
   { id: 'scope', Component: ScopeSection },
+  { id: 'instructions', Component: InstructionsSection },
   { id: 'folders', Component: FoldersSection },
 ]

@@ -114,6 +114,8 @@ type fixture struct {
 	store     *store
 	settings  *settings
 	incognito bool
+	// opening, if set, runs as the history takes its lock to open.
+	opening   func()
 	deleted   []ports.ConversationID
 	deleteErr error
 }
@@ -126,6 +128,9 @@ func newFixture(t *testing.T) *fixture {
 	svc, err := project.New(project.Deps{
 		Store: f.store, Settings: f.settings,
 		Open: func(_ context.Context, apply func(*ports.Conversation, *ports.ConversationSettings) error) (ports.ConversationID, error) {
+			if f.opening != nil {
+				f.opening()
+			}
 			var set ports.ConversationSettings
 			if err := apply(&ports.Conversation{}, &set); err != nil {
 				return "", err
@@ -210,7 +215,17 @@ func TestCreateConversation(t *testing.T) {
 	if _, err := f.svc.CreateConversation(ctx, acme.ID); code(err) != errcode.ProjectIncognito {
 		t.Fatalf("incognito: %v", err)
 	}
+	// Incognito turned on between the check and the opening, under the
+	// history's lock: still refused, nothing saved.
 	f.incognito = false
+	f.opening = func() { f.incognito = true }
+	if _, err := f.svc.CreateConversation(ctx, acme.ID); code(err) != errcode.ProjectIncognito {
+		t.Fatalf("incognito turned on meanwhile: %v", err)
+	}
+	if _, saved := f.settings.m["new"]; saved {
+		t.Fatal("a refused conversation was saved")
+	}
+	f.incognito, f.opening = false, nil
 	id, err := f.svc.CreateConversation(ctx, acme.ID)
 	if err != nil || f.settings.m[id].Project != acme.ID {
 		t.Fatalf("created %s, %v: %+v", id, err, f.settings.m[id])

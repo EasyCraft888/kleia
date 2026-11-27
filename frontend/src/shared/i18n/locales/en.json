@@ -2361,6 +2361,18 @@
     "page": {
       "loading": "Loading the project…"
     },
+    "instructions": {
+      "title": "Instructions and model",
+      "label": "Instructions for this project",
+      "hint": "Added to the assistant’s instructions in every conversation of this project, before the conversation’s own, from the next message.",
+      "save": "Save",
+      "saved": "Saved.",
+      "model": "Model of the project",
+      "defaultModel": "Use the default model",
+      "modelOption": "{{model}} ({{provider}})",
+      "modelHint": "New conversations of this project start on this model; a conversation moved into the project switches to it.",
+      "modelMissing": "The model of this project is no longer offered: its new conversations start on the default model."
+    },
     "scope": {
       "title": "Search scope",
       "description": "Where the assistant searches when it looks into your documents in the conversations of this project.",
