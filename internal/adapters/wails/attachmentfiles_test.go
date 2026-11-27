@@ -305,3 +305,27 @@ func TestAttachmentLookupIsScoped(t *testing.T) {
 		}
 	}
 }
+
+// Save as into a git folder would let git run what it holds: refused with
+// attachment.save_protected, nothing written (ADR 0078).
+func TestSaveIntoGitFolderRefused(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", os.Getenv("HOME"))
+	t.Setenv("XDG_CONFIG_HOME", "") // empty: ignored, like a relative one
+	ctx := context.Background()
+	blobs := attachmentfs.New(filepath.Join(t.TempDir(), "attachments"))
+	id, _ := blobs.Put(ctx, pngBytes)
+	part := ports.AttachmentPart{ID: id, Name: "photo.png", MediaType: "image/png", Kind: ports.AttachmentImage}
+	hooks := filepath.Join(t.TempDir(), "repo", ".git", "hooks")
+	if err := os.MkdirAll(hooks, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(hooks, "pre-commit")
+	svc := wails.NewChatService(nil, savedStore{part: part}, nil, nil, nil, wails.WithBlobs(blobs), wails.WithSaveDialog(pathDialog(dest)))
+	if code, params := sentCodeParams(t, svc.SaveAttachment(ctx, "c", id)); code != "attachment.save_protected" || params["name"] != "pre-commit" {
+		t.Errorf("save into .git: %s %v", code, params)
+	}
+	if _, err := os.Stat(dest); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("written: %v", err)
+	}
+}

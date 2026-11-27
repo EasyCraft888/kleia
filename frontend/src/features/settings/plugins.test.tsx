@@ -14,6 +14,8 @@ const plugins = vi.hoisted(() => {
     accepted: false,
     tools: ['local.weather.forecast'],
     moduleTools: ['notes.list'],
+    dependencies: [],
+    dependencyTools: [],
   }
   return { installed, preview }
 })
@@ -61,6 +63,8 @@ describe('plugin install dialog', () => {
       accepted: false,
       tools: ['local.weather.forecast'],
       moduleTools: ['notes.list'],
+      dependencies: [],
+      dependencyTools: [],
     }
     await changeLanguage('en')
   })
@@ -85,5 +89,24 @@ describe('plugin install dialog', () => {
     expect(within(dialog).queryByText(en.settings.plugins.badge.local)).not.toBeInTheDocument()
     expect(within(dialog).queryByText(en.settings.plugins.badge.unknown)).not.toBeInTheDocument()
     expect(within(dialog).getByText('local.weather.forecast')).toBeVisible()
+  })
+
+  it('lists the plugins it depends on and the tools of theirs it calls', async () => {
+    plugins.preview = {
+      ...plugins.preview,
+      dependencies: [{ id: 'contacts', version: '^1.0.0' }],
+      dependencyTools: ['local.contacts.lookup'],
+    }
+    const dialog = await openDialog()
+    expect(within(dialog).getByText(en.settings.plugins.dependencies)).toBeVisible()
+    expect(within(dialog).getByText('contacts ^1.0.0')).toBeVisible()
+    expect(within(dialog).getByText(en.settings.plugins.dependencyTools)).toBeVisible()
+    expect(within(dialog).getByText('local.contacts.lookup')).toBeVisible()
+  })
+
+  it('shows no dependency section for a plugin without dependencies', async () => {
+    const dialog = await openDialog()
+    expect(within(dialog).queryByText(en.settings.plugins.dependencies)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(en.settings.plugins.dependencyTools)).not.toBeInTheDocument()
   })
 })

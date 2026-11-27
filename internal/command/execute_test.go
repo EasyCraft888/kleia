@@ -15,6 +15,7 @@ import (
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
 	"github.com/easycraft/kleia/internal/domain/policy"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -354,6 +355,9 @@ func TestTimeout(t *testing.T) {
 	res := execute(t, e.wrap(t, h), inv(), `{"path":"a"}`)
 	if res.Status != command.StatusTimeout {
 		t.Fatalf("statut = %s", res.Status)
+	}
+	if res.Error == nil || res.Error.Code != errcode.ToolTimeout {
+		t.Errorf("error = %v, want %s", res.Error, errcode.ToolTimeout)
 	}
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Errorf("timeout not respected: %s", elapsed)

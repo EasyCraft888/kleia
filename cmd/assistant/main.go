@@ -20,6 +20,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
 	"github.com/easycraft/kleia/internal/adapters/docvision"
+	"github.com/easycraft/kleia/internal/adapters/execrun"
 	"github.com/easycraft/kleia/internal/adapters/imageconv"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/mcpcatalog"
@@ -45,6 +46,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/cli"
+	"github.com/easycraft/kleia/internal/modules/clipboard"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/gmail"
 	"github.com/easycraft/kleia/internal/modules/email/imap"
@@ -59,6 +61,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/notes"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
+	"github.com/easycraft/kleia/internal/modules/python"
 	"github.com/easycraft/kleia/internal/modules/scratchpad"
 	"github.com/easycraft/kleia/internal/modules/skills"
 	"github.com/easycraft/kleia/internal/modules/subagent"
@@ -231,7 +234,12 @@ func run() error {
 	// stops; a change of the settings asks for a pass at once.
 	// The past conversations and the memory are sources too (ADR 0066), and
 	// the mail of the email sources (ADR 0068).
-	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, notesFiles, convs, store, documents, desktop.EmitData,
+	// The programs Kleia runs, found once (E13-1), and the zones no tool
+	// reads nor writes: Kleia's folders and rclone's configuration next to
+	// its program (ADR 0075).
+	programs := execrun.NewLocator(nil)
+	protected := protectedZones(dirs, programs)
+	semantic, err := newKnowledge(ctx, dirs, protected, config.Current, secrets, notesFiles, convs, store, documents, desktop.EmitData,
 		mailFeed)
 	if err != nil {
 		return err
@@ -282,7 +290,11 @@ func run() error {
 	}
 	// Files module (E8): always registered, no settings page yet. The guard
 	// reads the allowed folders of the current settings on each call.
-	filesDeps := filesDeps(config.Current, dirs, documents)
+	// The CLI runner (E13-1, ADR 0053): installed programs, through their
+	// profiles, each a privileged module the user enables. Its locator and
+	// runner also run ripgrep for files.search (E13-9, ADR 0076).
+	cliDeps := newCLIDeps(config.Current, programs, protected)
+	filesDeps := filesDeps(config.Current, documents, cliDeps)
 	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
@@ -311,6 +323,11 @@ func run() error {
 	if err := registerTools(core, tools, scratchpad.Handlers(scratchpad.Deps{Store: scratchpads})); err != nil {
 		return fmt.Errorf("scratchpad: %w", err)
 	}
+	// Clipboard module (E13-18, ADR 0071): the model copies a text to the
+	// clipboard of the computer, write only, after the user's approval.
+	if err := registerTools(core, tools, clipboard.Handlers(clipboard.Deps{Clipboard: desktop.Clipboard()})); err != nil {
+		return fmt.Errorf("clipboard: %w", err)
+	}
 	// Help module (ADR 0006): the user guide embedded in the binary, read by
 	// the assistant to explain Kleia. Trusted content, read on its own.
 	guide, err := help.Load(kleia.UserGuide)
@@ -336,9 +353,6 @@ func run() error {
 	// Built-in modules: their tools are wrapped once, and registered while
 	// the user's settings enable the module; the email accounts are reread
 	// on every call.
-	// The CLI runner (E13-1, ADR 0053): installed programs, through their
-	// profiles, each a privileged module the user enables.
-	cliDeps, programs := newCLIDeps(config.Current, dirs)
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
 	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
@@ -362,8 +376,10 @@ func run() error {
 	mcpServers.Start(ctx, config.Current().MCPServers)
 	defer mcpServers.Stop()
 
-	// Accept starts the one plugin the user just agreed to. Launch does
-	// not start the plugins already marked enabled.
+	// Accept starts the one plugin the user just agreed to, with the tools
+	// of its dependencies resolved from the installed manifests (ADR 0074).
+	// Launch does not start the plugins already marked enabled: with no
+	// supervisor, a dependency does not run next to its dependent.
 	plug, err := installer.New(installer.Deps{
 		Dirs:     dirs,
 		Keys:     secrets,
@@ -458,7 +474,7 @@ func run() error {
 				}
 				return attachments.DeleteConversation(ctx, id) //nolint:wrapcheck // already coded
 			}),
-		Chat: wails.NewChatService(sessions, convs, attachments, dirs.Protected(), config.Current,
+		Chat: wails.NewChatService(sessions, convs, attachments, protected, config.Current,
 			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithFileDrops(desktop.FileDrops(), desktop.EmitData),
 			wails.WithBlobs(blobs), wails.WithTextExtractor(documents),
 			wails.WithOpener(desktop.FileOpener(), copies), wails.WithSaveDialog(desktop.SaveDialog()),
@@ -622,11 +638,16 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	if err != nil {
 		return nil, err
 	}
+	scripts, err := pythonModule(core)
+	if err != nil {
+		return nil, err
+	}
 	return builtin.New(tools, append([]builtin.Module{
 		{Manifest: websearch.Manifest(), Commands: []*command.Command{search, fetch}},
 		{Manifest: memory.Manifest(), Commands: remember},
 		{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
 		{Manifest: email.Module{}.Manifest(), Commands: mailTools},
+		scripts,
 	}, programs...)...), nil
 }
 
@@ -635,16 +656,20 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 // carrying the system's download marker, is external content. files.read
 // reads the PDF, Office and image files through the router of document
 // analysis, like attachments (E42-46); the preview stays text only.
-func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs, documents ports.TextExtractor) files.Deps {
+// files.search runs ripgrep when it is installed, through the programs of
+// the CLI runner (E13-9).
+func filesDeps(settings func() ports.Settings, documents ports.TextExtractor, programs cli.Deps) files.Deps {
 	var downloads []string
 	if home, err := os.UserHomeDir(); err == nil {
 		downloads = append(downloads, filepath.Join(home, "Downloads"))
 	}
 	return files.Deps{
 		Settings:   settings,
-		Protected:  dirs.Protected(),
+		Protected:  programs.Protected,
 		Downloaded: files.DownloadDetector(downloads...),
 		Extractor:  documents,
+		Locator:    programs.Locator,
+		Runner:     programs.Runner,
 	}
 }
 
@@ -703,7 +728,8 @@ func agentCatalogs(current func() ports.Settings, users subagent.UserAgents) (*s
 // (knowledge.Defaults: read-only, its result still taints the conversation),
 // loading a skill (skills.Defaults), delegating to a sub-agent
 // (subagent.Defaults: each of its calls has its own level) and reading mail
-// (email.DefaultRules).
+// (email.DefaultRules); copying to the clipboard asks the user
+// (clipboard.Defaults).
 // The contamination settings say which sources mark a conversation and
 // whether it still offers session approvals (ADR 0048).
 func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationSettings) (*policy.Policy, error) {
@@ -715,12 +741,14 @@ func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationS
 	defaults = append(defaults, todo.Defaults()...)
 	defaults = append(defaults, notes.Defaults()...)
 	defaults = append(defaults, scratchpad.Defaults()...)
+	defaults = append(defaults, clipboard.Defaults()...)
 	defaults = append(defaults, help.Defaults()...)
 	defaults = append(defaults, knowledge.Defaults()...)
 	defaults = append(defaults, skills.Defaults()...)
 	defaults = append(defaults, subagent.Defaults()...)
 	defaults = append(defaults, email.DefaultRules...)
 	defaults = append(defaults, cliDefaults()...)
+	defaults = append(defaults, python.Defaults()...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)

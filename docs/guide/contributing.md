@@ -86,10 +86,19 @@ docs(E1-7): first ADRs
 task check
 ```
 
+`task check` and the other `task` targets fetch the Python runtime of
+`python.run` first (`task python:runtime`, [ADR 0077](../adr/0077-sandboxed-python-on-wasi.md)):
+it downloads the pinned archive once, checks its SHA-256, and does
+nothing once it is there, so later runs work offline. A bare `go test`
+does not fetch it: run `task python:runtime` once before, or the Python
+adapter's tests and scenarios fail with the runtime missing.
+
 CI (`.github/workflows/ci.yml`) runs lint, tests and build on Linux, macOS
 and Windows, then builds this site. The `ci-ok` status aggregates all of it
 and can be made required on `main` with
-`.github/setup-branch-protection.sh <owner/repo>`.
+`.github/setup-branch-protection.sh <owner/repo>`, run once by a repository
+admin when the repository opens to outside contributions. A pull request whose
+`ci-ok` fails then cannot be merged; admins may still push directly to `main`.
 
 ## Writing tests
 
@@ -124,6 +133,7 @@ through its ports and reuse the existing test doubles (`commandtest`,
 `llmtest`, recorded responses).
 
 ```sh
+task python:runtime                                    # once: the Python runtime, before a bare go test
 task test:acceptance                                   # all scenarios
 go test ./internal/acceptance/ -godog.tags=@E2-5       # one ticket
 go test ./internal/acceptance/ -godog.tags=@wip        # pending scenarios

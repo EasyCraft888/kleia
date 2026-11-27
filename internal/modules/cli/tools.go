@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/easycraft/kleia/internal/command"
@@ -121,8 +122,8 @@ func (t *Tool) Effects() command.Effects {
 
 // Prepare implements command.Preparer: the argv is checked before the
 // approval, and the window shows the command line as it will run.
-func (t *Tool) Prepare(_ context.Context, args json.RawMessage) (command.Prepared, error) {
-	call, err := t.check(args)
+func (t *Tool) Prepare(ctx context.Context, args json.RawMessage) (command.Prepared, error) {
+	call, err := t.check(ctx, args)
 	if err != nil {
 		return command.Prepared{}, err
 	}
@@ -136,21 +137,13 @@ func (t *Tool) Prepare(_ context.Context, args json.RawMessage) (command.Prepare
 // Run implements command.Handler. The arguments are checked again: the
 // user may have edited them.
 func (t *Tool) Run(ctx context.Context, args json.RawMessage) (command.Output, error) {
-	call, err := t.check(args)
+	call, err := t.check(ctx, args)
 	if err != nil {
 		return command.Output{}, err
 	}
-	path, err := t.deps.Locator.Locate(t.profile.Binary)
+	res, err := t.run(ctx, call.Argv, call.Dir)
 	if err != nil {
-		return command.Output{}, Missing(t.profile.Binary, err)
-	}
-	res, err := t.deps.Runner.Run(ctx, ports.ProcessRequest{
-		Path: path, Args: call.Argv, Dir: call.Dir,
-		Env:       append(Environment(t.profile.Env, t.deps.Environ), t.profile.FixedEnv...),
-		MaxOutput: t.profile.MaxOutput,
-	})
-	if err != nil {
-		return command.Output{}, runFailure(ctx, t.profile.Binary, err)
+		return command.Output{}, err
 	}
 	if t.profile.Inspect != nil {
 		if err := t.profile.Inspect(res); err != nil {
@@ -160,9 +153,72 @@ func (t *Tool) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	return command.Output{Text: Format(res)}, nil
 }
 
-// check parses the arguments and matches them against the profile and the
-// tool's class.
-func (t *Tool) check(args json.RawMessage) (*Call, error) {
+// run runs the program, found by the locator, with the profile's
+// environment.
+func (t *Tool) run(ctx context.Context, argv []string, dir string) (ports.ProcessResult, error) {
+	path, err := t.deps.Locator.Locate(t.profile.Binary)
+	if err != nil {
+		return ports.ProcessResult{}, Missing(t.profile.Binary, err)
+	}
+	res, err := t.deps.Runner.Run(ctx, ports.ProcessRequest{
+		Path: path, Args: argv, Dir: dir,
+		Env:       append(Environment(t.profile.Env, t.deps.Environ), t.profile.FixedEnv...),
+		MaxOutput: t.profile.MaxOutput,
+	})
+	if err != nil {
+		return ports.ProcessResult{}, runFailure(ctx, t.profile.Binary, err)
+	}
+	return res, nil
+}
+
+// probeTimeout is the longest a probe runs: it lists, it never transfers.
+const probeTimeout = 30 * time.Second
+
+// probe runs the profile's Probe for a call that names a remote, and keeps
+// its standard output in the call, for Refine only.
+func (t *Tool) probe(ctx context.Context, call *Call) error {
+	p := t.profile
+	if len(p.Probe) == 0 || len(call.Remotes) == 0 {
+		return nil
+	}
+	timeout := probeTimeout
+	if p.Timeout > 0 && p.Timeout < timeout {
+		timeout = p.Timeout
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	argv := append(append([]string{}, p.Probe...), p.FixedArgs...)
+	res, err := t.run(probeCtx, argv, call.Dir)
+	if ctx.Err() != nil {
+		// The call itself was cancelled or expired: not the probe's failure.
+		return fmt.Errorf("cli: %w", ctx.Err())
+	}
+	if coded, ok := errcode.As(err); ok && coded.Code == errcode.CLIBinaryMissing {
+		return err
+	}
+	if err == nil && p.Inspect != nil {
+		if inspected := p.Inspect(res); inspected != nil {
+			return inspected
+		}
+	}
+	if err != nil || res.ExitCode != 0 {
+		code := p.ProbeFailed
+		if code == "" {
+			code = errcode.CLIProcessFailed
+		}
+		cause := err
+		if cause == nil {
+			cause = fmt.Errorf("exit code %d", res.ExitCode)
+		}
+		return fmt.Errorf("%s could not list what it needs to check the call: %w", p.Binary, errcode.Wrap(code, cause, "binary", p.Binary))
+	}
+	call.Probe = res.Stdout
+	return nil
+}
+
+// check parses the arguments, matches them against the profile, runs its
+// probe and its Refine, and checks the tool's class.
+func (t *Tool) check(ctx context.Context, args json.RawMessage) (*Call, error) {
 	var in input
 	if err := json.Unmarshal(args, &in); err != nil {
 		return nil, fmt.Errorf("cli: %w", command.ErrInvalidArgs)
@@ -183,8 +239,19 @@ func (t *Tool) check(args json.RawMessage) (*Call, error) {
 		return nil, err
 	}
 	call.Dir = dir
+	if t.deps.Locator != nil {
+		if path, err := t.deps.Locator.Locate(t.profile.Binary); err == nil {
+			call.Binary = path
+		}
+	}
+	if err := checkLinks(call); err != nil {
+		return nil, err
+	}
+	if err := t.probe(ctx, call); err != nil {
+		return nil, err
+	}
 	if t.profile.Refine != nil {
-		if err := t.profile.Refine(call, settings.Modules[t.profile.ID].Config); err != nil {
+		if err := t.profile.Refine(call, settings.Modules[t.profile.ID].Config, guard); err != nil {
 			return nil, err
 		}
 	}
@@ -220,17 +287,13 @@ func WorkDir(guard *fsguard.Guard, dir string) (string, error) {
 }
 
 // CheckPath checks a path argument, relative to dir, for reading or for
-// writing, and returns it absolute.
+// writing as its kind says, and returns it absolute.
 func CheckPath(guard *fsguard.Guard, dir, path string, kind Kind) (string, error) {
 	p := path
 	if !filepath.IsAbs(p) {
 		p = filepath.Join(dir, p)
 	}
-	access := fsguard.Read
-	if kind == PathOut {
-		access = fsguard.Write
-	}
-	resolved, err := guard.Check(p, access)
+	resolved, err := guard.Check(p, kind.access())
 	if err != nil {
 		return "", pathRefused(path, err)
 	}
@@ -243,22 +306,25 @@ func pathRefused(path string, err error) error {
 	case errors.Is(err, fsguard.ErrNoFolder):
 		return refuse("no folder is allowed: the user adds one in the settings", errcode.FilesNoFolder)
 	case errors.Is(err, fsguard.ErrProtected):
-		return refuse(fmt.Sprintf("%s is in a protected zone of the application", path), errcode.FilesProtectedZone, "path", path)
+		return refuse(fmt.Sprintf("%s is in a protected zone", path), errcode.FilesProtectedZone, "path", path)
 	default:
 		return refuse(fmt.Sprintf("%s is outside the allowed folders", path), errcode.FilesOutsideFolders, "path", path)
 	}
 }
 
 // Environment is the environment of a program: the listed variables of
-// Kleia's environment, nothing else.
+// Kleia's environment, nothing else. An XDG_* variable that is not an
+// absolute path is dropped: the XDG spec calls it invalid, and a program
+// would resolve it against its working folder, which the model chooses
+// (rclone would read a configuration the model wrote there).
 func Environment(names []string, environ func() []string) []string {
 	if environ == nil {
 		environ = os.Environ
 	}
 	out := []string{}
 	for _, kv := range environ() {
-		name, _, ok := strings.Cut(kv, "=")
-		if !ok {
+		name, value, ok := strings.Cut(kv, "=")
+		if !ok || strings.HasPrefix(name, "XDG_") && !filepath.IsAbs(value) {
 			continue
 		}
 		for _, allowed := range names {

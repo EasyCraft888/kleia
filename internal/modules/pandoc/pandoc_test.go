@@ -53,3 +53,9 @@ func TestPDFReadersDropRawLaTeX(t *testing.T) {
 		t.Errorf("a docx takes it: %v", err)
 	}
 }
+
+func TestTheProfileIsWellFormed(t *testing.T) {
+	if err := cli.Check(pandoc.Profile()); err != nil {
+		t.Fatal(err)
+	}
+}

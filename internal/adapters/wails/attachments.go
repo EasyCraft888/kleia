@@ -299,7 +299,7 @@ func unreadable(name string, err error) error {
 // FIFO or a device is never opened.
 func (s *ChatService) pick(path string) (pickedFile, error) {
 	name := filepath.Base(path)
-	resolved, err := fsguard.OutsideProtected(path, s.protected)
+	resolved, err := fsguard.OutsideProtected(path, s.protected, fsguard.Read)
 	if errors.Is(err, fsguard.ErrProtected) {
 		return pickedFile{}, fmt.Errorf("chat: %w", errcode.Wrap(errcode.FilesProtectedZone, err, "name", name))
 	}

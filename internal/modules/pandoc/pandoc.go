@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/modules/cli"
 )
 
@@ -39,7 +40,7 @@ func Profile() cli.Profile {
 		FixedArgs: []string{"--sandbox"},
 		Timeout:   2 * time.Minute,
 		Commands: []cli.Command{{
-			Effect: cli.Read, Args: 16, ArgKind: cli.PathIn,
+			Effect: cli.Read, Args: 16, ArgKinds: []cli.Kind{cli.PathIn},
 			Flags: []cli.Flag{
 				{Names: []string{"--from", "-f", "-r", "--read"}, Value: true, Values: inputs},
 				{Names: []string{"--to", "-t", "-w", "--write"}, Value: true, Values: outputs},
@@ -69,7 +70,7 @@ var markdown = map[string]bool{"markdown": true, "gfm": true, "commonmark": true
 // a PDF, a Markdown reader is told to drop raw LaTeX (its format names are
 // a closed list, so the extension is appended safely), and a metadata or
 // variable value may not hold a backslash.
-func refine(call *cli.Call, _ json.RawMessage) error {
+func refine(call *cli.Call, _ json.RawMessage, _ *fsguard.Guard) error {
 	if !pdfOutput(call) {
 		return nil
 	}

@@ -33,16 +33,19 @@ includes:
 tasks:
   dev:
     desc: Runs the app in development mode (hot reload)
+    deps: [python:runtime]
     cmds:
       - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
 
   build:
     desc: Builds the app for the current OS
+    deps: [python:runtime]
     cmds:
       - task: "{{.GOOS}}:build"
 
   package:
     desc: Produces the distribution package for the current OS
+    deps: [python:runtime]
     cmds:
       - task: "{{.GOOS}}:package"
 
@@ -63,7 +66,7 @@ tasks:
 
   test:go:unit:
     desc: Runs the Go unit tests (every package but the acceptance scenarios), with coverage
-    deps: [frontend:dist]
+    deps: [frontend:dist, python:runtime]
     vars:
       UNIT_PKGS:
         sh: go list -f '{{"{{"}}if ne .ImportPath "github.com/easycraft/kleia/internal/acceptance"{{"}}"}}{{"{{"}}.ImportPath{{"}}"}}{{"{{"}}end{{"}}"}}' ./...
@@ -75,7 +78,7 @@ tasks:
 
   test:go:acceptance:
     desc: Runs the Gherkin scenarios (race detector on, parallel shards), with coverage
-    deps: [frontend:dist]
+    deps: [frontend:dist, python:runtime]
     cmds:
       - mkdir -p coverage
       - go test {{if ne OS "windows"}}-race {{end}}-coverpkg=./... -coverprofile=coverage/acceptance.out ./internal/acceptance/
@@ -90,6 +93,7 @@ tasks:
 
   test:acceptance:
     desc: Runs the Gherkin scenarios in features/ (godog)
+    deps: [python:runtime]
     cmds:
       - go test ./internal/acceptance/ -count=1 {{.CLI_ARGS}}
 
@@ -181,6 +185,12 @@ tasks:
     dir: docs
     cmds:
       - pnpm run preview
+
+  python:runtime:
+    desc: Fetches the CPython-WASI archive python.run embeds into internal/adapters/wasmhost/pythonrt/dist, checked against its pinned SHA-256 (ADR 0077); no network once it is there
+    run: once
+    cmds:
+      - go run ./tools/pythonrt
 
   frontend:dist:
     # go:embed requires frontend/dist to exist, even before the frontend build.

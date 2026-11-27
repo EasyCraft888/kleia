@@ -2,7 +2,18 @@ import { Sparkles } from 'lucide-react'
 import { useTranslation } from '@/shared/i18n'
 
 /** Details of a command shown beside it, in this order, when present. */
-const ROWS = ['folder', 'effect', 'method', 'path', 'sandbox', 'network'] as const
+const ROWS = [
+  'folder',
+  'repository',
+  'effect',
+  'method',
+  'path',
+  'url',
+  'remote',
+  'overwrite',
+  'sandbox',
+  'network',
+] as const
 
 const EFFECTS = ['read', 'write', 'destructive'] as const
 type Effect = (typeof EFFECTS)[number]
@@ -45,6 +56,8 @@ export function CommandView({ details, summary = '', explaining = false }: Comma
                   <span className="font-sans text-[13px]">{t(`validation.command.effects.${value}`)}</span>
                 ) : key === 'network' && (value === 'on' || value === 'off') ? (
                   <span className="font-sans text-[13px]">{t(`validation.command.networks.${value}`)}</span>
+                ) : key === 'overwrite' && value === 'yes' ? (
+                  <span className="font-sans text-[13px] text-primary">{t('validation.command.overwrites')}</span>
                 ) : key === 'sandbox' && value === 'none' ? (
                   <span className="font-sans text-[13px] text-primary">{t('validation.command.noSandbox')}</span>
                 ) : (

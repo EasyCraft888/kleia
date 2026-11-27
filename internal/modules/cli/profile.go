@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -67,7 +68,30 @@ const (
 	PathIn
 	// PathOut is a file or a folder the program writes.
 	PathOut
+	// LocationIn is a remote location or a local tree the program reads
+	// (rclone's source). The profile's Remote hook tells them apart: a
+	// remote is passed as it is and recorded in Call.Remotes for Refine; a
+	// local one is checked by fsguard like a tree, refused when it is in a
+	// protected zone or holds one, and passed absolute.
+	LocationIn
+	// LocationOut is a remote location or a local path the program writes
+	// (rclone's destination); a local one is checked for writing, and
+	// walked: it must hold no link nor irregular file (checkLinks).
+	LocationOut
 )
+
+// location tells whether a kind is a location, remote or local.
+func (k Kind) location() bool { return k == LocationIn || k == LocationOut }
+
+// access is the fsguard access a local path of the kind is checked for. A
+// LocationIn is a tree the program walks: it is checked for writing too,
+// which refuses a folder holding a protected zone.
+func (k Kind) access() fsguard.Access {
+	if k == PathIn {
+		return fsguard.Read
+	}
+	return fsguard.Write
+}
 
 // Flag is an option a subcommand accepts.
 type Flag struct {
@@ -99,8 +123,9 @@ type Command struct {
 	Flags []Flag
 	// Args is the most positional arguments; negative: any number.
 	Args int
-	// ArgKind is what the positional arguments hold.
-	ArgKind Kind
+	// ArgKinds are what the positional arguments hold, one per position;
+	// the last one repeats. Empty: Plain.
+	ArgKinds []Kind
 	// DashDash allows "--": what follows is positional, never a flag.
 	// Refused otherwise.
 	DashDash bool
@@ -130,6 +155,20 @@ type Profile struct {
 	MaxOutput int
 	// Commands are the allowed subcommands.
 	Commands []Command
+	// Remote tells whether a location argument names a remote, and which
+	// one ("gdrive:Board" → "gdrive"). Required by a profile whose commands
+	// take a Location kind (Check); nil: every location is local.
+	Remote func(arg string) (remote string, ok bool)
+	// Probe is a fixed argv, never the model's, run after the match and
+	// before Refine when the call names a remote (rclone's "listremotes
+	// --long"), with the profile's FixedArgs after it and its environment,
+	// for 30 s at most (its timeout when shorter). Its standard output goes to Call.Probe, for Refine only:
+	// it never reaches the model nor the approval window. Empty: none.
+	Probe []string
+	// ProbeFailed is the code of a probe that cannot run or exits with a
+	// status other than zero, unless Inspect gives one; empty:
+	// cli.process_failed.
+	ProbeFailed errcode.Code
 	// Forbidden are subcommands refused with their own code
 	// (cli.forbidden_command), even if a Command matched: "auth", "secret".
 	Forbidden [][]string
@@ -138,12 +177,16 @@ type Profile struct {
 	ConfigSchema  json.RawMessage
 	DefaultConfig json.RawMessage
 	// Refine checks what the format cannot say (an allowlist of the
-	// settings, a method), and may raise the call's Effect or add Details
-	// for the approval window. It never runs the program. Nil: nothing.
-	Refine func(call *Call, config json.RawMessage) error
-	// Inspect reads a finished run and may turn it into a failure (gh's
-	// "not signed in"); the output is then not passed on. Nil: every run
-	// is a result.
+	// settings, a method, the repository a folder belongs to), and may raise
+	// the call's Effect, rewrite its Argv or add Details for the approval
+	// window. It receives the guard of the call's allowed folders, to check
+	// a path it finds itself; it may read files. It does not run the
+	// program itself: what it needs of the program is the Probe's output,
+	// run by the runner before it. Nil: nothing.
+	Refine func(call *Call, config json.RawMessage, guard *fsguard.Guard) error
+	// Inspect reads a finished run, the probe's included, and may turn it
+	// into a failure (gh's "not signed in"); the output is then not passed
+	// on. Nil: every run is a result.
 	Inspect func(res ports.ProcessResult) error
 }
 
@@ -162,10 +205,50 @@ type Call struct {
 	Flags map[string][]string
 	// Args are the positional arguments, paths made absolute.
 	Args []string
+	// Remotes are the remotes the location arguments name, each once, in
+	// order.
+	Remotes []string
+	// Locals are the location arguments that are local, checked and made
+	// absolute, in order, with their kind.
+	Locals []Local
+	// Probe is the standard output of the profile's Probe; nil when none
+	// ran. Never shown to the model nor in Details.
+	Probe []byte
 	// Dir is the working directory, checked.
 	Dir string
+	// Binary is the program's path, as the locator found it; "" when it
+	// is not found.
+	Binary string
 	// Details are shown in the approval window next to the command line.
 	Details map[string]string
+	// head is where the model's arguments start in Argv.
+	head int
+}
+
+// Local is a local location argument: its absolute path and its kind.
+type Local struct {
+	Path string
+	Kind Kind
+}
+
+// HasLocalOut tells whether a destination of the call is local.
+func (c *Call) HasLocalOut() bool {
+	for _, l := range c.Locals {
+		if l.Kind == LocationOut {
+			return true
+		}
+	}
+	return false
+}
+
+// Insert puts fixed arguments right after the subcommand and the profile's
+// FixedArgs, before the model's: a Refine's own options, which come first.
+// The position decides nothing for a program that orders its options
+// itself (rclone applies every --include before every --exclude).
+func (c *Call) Insert(args ...string) {
+	at := c.head
+	c.Argv = append(c.Argv[:at:at], append(append([]string{}, args...), c.Argv[at:]...)...)
+	c.head += len(args)
 }
 
 // Has tells whether a flag was given, by its canonical name.
@@ -210,13 +293,14 @@ func (p *Profile) match(argv []string, resolve resolvePath) (*Call, error) {
 	call := &Call{Command: cmd, Effect: cmd.Effect, Flags: map[string][]string{}}
 	call.Argv = append(call.Argv, cmd.Path...)
 	call.Argv = append(call.Argv, p.FixedArgs...)
+	call.head = len(call.Argv)
 	rest := argv[len(cmd.Path):]
 	positional := false
 	for i := 0; i < len(rest); i++ {
 		tok := rest[i]
 		switch {
 		case positional || tok == "-" || !strings.HasPrefix(tok, "-"):
-			if err := call.positional(cmd, tok, resolve); err != nil {
+			if err := call.positional(p, cmd, tok, resolve); err != nil {
 				return nil, err
 			}
 		case tok == "--":
@@ -236,19 +320,77 @@ func (p *Profile) match(argv []string, resolve resolvePath) (*Call, error) {
 	return call, nil
 }
 
-func (c *Call) positional(cmd *Command, tok string, resolve resolvePath) error {
+func (c *Call) positional(p *Profile, cmd *Command, tok string, resolve resolvePath) error {
 	if cmd.Args >= 0 && len(c.Args) >= cmd.Args {
 		return refuse(fmt.Sprintf("too many arguments: at most %d", cmd.Args), errcode.CLITooManyArguments, "max", fmt.Sprint(cmd.Args))
 	}
+	kind := cmd.argKind(len(c.Args))
 	value := tok
-	if cmd.ArgKind != Plain && tok != "-" {
+	switch {
+	case kind.location():
+		if remote, ok := p.remote(tok); ok {
+			if !slices.Contains(c.Remotes, remote) {
+				c.Remotes = append(c.Remotes, remote)
+			}
+			break
+		}
+		// A local location is a path, "-" included: rclone has no stdin
+		// location outside rcat, which is not allowed.
 		var err error
-		if value, err = resolve(tok, cmd.ArgKind); err != nil {
+		if value, err = resolve(tok, kind); err != nil {
+			return err
+		}
+		c.Locals = append(c.Locals, Local{Path: value, Kind: kind})
+	case kind != Plain && tok != "-":
+		var err error
+		if value, err = resolve(tok, kind); err != nil {
 			return err
 		}
 	}
 	c.Args = append(c.Args, value)
 	c.Argv = append(c.Argv, value)
+	return nil
+}
+
+// argKind is the kind of the positional argument at index i.
+func (c *Command) argKind(i int) Kind {
+	switch {
+	case len(c.ArgKinds) == 0:
+		return Plain
+	case i < len(c.ArgKinds):
+		return c.ArgKinds[i]
+	default:
+		return c.ArgKinds[len(c.ArgKinds)-1]
+	}
+}
+
+// remote is the profile's Remote hook; without one, nothing is a remote.
+func (p *Profile) remote(arg string) (string, bool) {
+	if p.Remote == nil {
+		return "", false
+	}
+	return p.Remote(arg)
+}
+
+// Check tells whether a profile is well formed: a command that takes a
+// Location kind needs the Remote hook, and a flag never takes one. Each
+// profile's unit test calls it.
+func Check(p Profile) error {
+	for _, c := range p.Commands {
+		for _, f := range c.Flags {
+			if f.Kind.location() {
+				return fmt.Errorf("cli: the flag %s of %s takes a location: only a positional argument may", f.Names[0], p.ID)
+			}
+		}
+		if p.Remote != nil {
+			continue
+		}
+		for _, k := range c.ArgKinds {
+			if k.location() {
+				return fmt.Errorf("cli: %s %s takes a location, and the profile has no Remote hook", p.ID, strings.Join(c.Path, " "))
+			}
+		}
+	}
 	return nil
 }
 

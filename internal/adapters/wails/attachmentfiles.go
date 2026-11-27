@@ -178,7 +178,7 @@ func (s *ChatService) SaveAttachment(ctx context.Context, conversation, id strin
 		return nil
 	}
 	name := filepath.Base(dest)
-	resolved, err := fsguard.OutsideProtected(dest, s.protected)
+	resolved, err := fsguard.OutsideProtected(dest, s.protected, fsguard.Write)
 	if errors.Is(err, fsguard.ErrProtected) {
 		return fail(fmt.Errorf("chat: %w", errcode.Wrap(errcode.AttachmentSaveProtected, err, "name", name)))
 	}

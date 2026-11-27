@@ -91,7 +91,9 @@ limit is refused without being read. Text Kleia types in for you (the text
 beside a pasted image, **Paste as text**) can be undone with Cmd+Z
 (Ctrl+Z). Two files of one message never share a
 name: a second pasted text is "Pasted text (2).txt". Kleia only reads the
-clipboard when you paste: it never looks at it on its own.
+clipboard when you paste: it never looks at it on its own. The assistant can
+put a text on it once you approve the copy (see
+[Validating actions](validation.md#defaults-of-the-built-in-tools)).
 
 Kleia takes PNG, JPEG, WebP and GIF images (only the first frame of an
 animated GIF is sent). On macOS, a HEIC or HEIF photo (an iPhone photo, for

@@ -115,6 +115,9 @@ func (c *Create) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if err := ctx.Err(); err != nil {
 		return command.Output{}, fmt.Errorf("files.create: %w", err)
 	}
+	if dangling(g, in.Path) {
+		return command.Output{}, fmt.Errorf("files.create: %s: %w", in.Path, errNotRegular)
+	}
 	res, err := create(path, []byte(in.Content), in.Overwrite)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.create: %s: %w", in.Path, err)
@@ -136,7 +139,7 @@ func create(path string, data []byte, overwrite bool) (CreateResult, error) {
 	case err == nil && !overwrite:
 		return CreateResult{}, fmt.Errorf("the file %w; set overwrite to replace it", errExists)
 	case err == nil && !info.Mode().IsRegular():
-		return CreateResult{}, errors.New("not a regular file")
+		return CreateResult{}, errNotRegular
 	case err == nil:
 		perm = info.Mode().Perm()
 	case !errors.Is(err, fs.ErrNotExist):
@@ -149,6 +152,26 @@ func create(path string, data []byte, overwrite bool) (CreateResult, error) {
 		return CreateResult{}, fmt.Errorf("cannot write the file: %w", err)
 	}
 	return CreateResult{Path: path, Size: int64(len(data)), Replaced: replaced}, nil
+}
+
+var errNotRegular = errors.New("not a regular file")
+
+// dangling reports whether the entry a path names is a symbolic link whose
+// target does not exist. The guard resolves it to its target; files.create
+// still never writes through it.
+func dangling(g *fsguard.Guard, path string) bool {
+	clean := filepath.Clean(path)
+	parent, err := check(g, filepath.Dir(clean))
+	if err != nil {
+		return false
+	}
+	named := filepath.Join(parent, filepath.Base(clean))
+	info, err := os.Lstat(named)
+	if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+		return false
+	}
+	_, err = os.Stat(named)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 // writeAtomic writes a file through a temporary file of the same folder,

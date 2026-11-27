@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -176,7 +177,7 @@ func editFlags() []cli.Flag {
 
 // refine applies what the format cannot say: gh api's method, and the
 // repositories of the settings.
-func refine(call *cli.Call, raw json.RawMessage) error {
+func refine(call *cli.Call, raw json.RawMessage, _ *fsguard.Guard) error {
 	if len(call.Command.Path) == 1 && call.Command.Path[0] == "api" {
 		if err := refineAPI(call); err != nil {
 			return err

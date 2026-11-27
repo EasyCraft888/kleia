@@ -15,6 +15,7 @@ import (
 // layout: an allowed folder that contains the application's folders.
 func layout(t *testing.T) (home string, dirs appdirs.Dirs, g *fsguard.Guard) {
 	t.Helper()
+	userHome(t)
 	home = t.TempDir()
 	dirs = appdirs.In(filepath.Join(home, "Library", "Kleia"))
 	for _, d := range []string{dirs.Config, dirs.Data, dirs.Plugins, dirs.Journal, filepath.Join(home, "docs"), filepath.Join(home, "ailleurs")} {
@@ -114,6 +115,7 @@ func TestSymlinksAreResolved(t *testing.T) {
 }
 
 func TestNoAllowedFolder(t *testing.T) {
+	userHome(t)
 	g, err := fsguard.New(nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -125,23 +127,55 @@ func TestNoAllowedFolder(t *testing.T) {
 
 func TestOutsideProtected(t *testing.T) {
 	home, dirs, _ := layout(t)
-	got, err := fsguard.OutsideProtected(filepath.Join(home, "docs", "a.txt"), dirs.Protected())
+	got, err := fsguard.OutsideProtected(filepath.Join(home, "docs", "a.txt"), dirs.Protected(), fsguard.Write)
 	if err != nil || filepath.Base(got) != "a.txt" {
 		t.Errorf("a user file: %q, %v", got, err)
 	}
 	for _, p := range []string{dirs.Database, dirs.ConfigFile()} {
-		if _, err := fsguard.OutsideProtected(p, dirs.Protected()); !errors.Is(err, fsguard.ErrProtected) {
+		if _, err := fsguard.OutsideProtected(p, dirs.Protected(), fsguard.Read); !errors.Is(err, fsguard.ErrProtected) {
 			t.Errorf("%s: %v", p, err)
 		}
 	}
 	// A link to a protected file is the protected file.
 	link := filepath.Join(home, "docs", "db")
 	if err := os.Symlink(dirs.Database, link); err == nil {
-		if _, err := fsguard.OutsideProtected(link, dirs.Protected()); !errors.Is(err, fsguard.ErrProtected) {
+		if _, err := fsguard.OutsideProtected(link, dirs.Protected(), fsguard.Read); !errors.Is(err, fsguard.ErrProtected) {
 			t.Errorf("link: %v", err)
 		}
 	}
-	if _, err := fsguard.OutsideProtected("", nil); err == nil {
+	if _, err := fsguard.OutsideProtected("", nil, fsguard.Read); err == nil {
 		t.Error("an empty path")
+	}
+}
+
+// Protects tells the zones neither read nor written, wherever they are:
+// Kleia's folders given to New and the user's secrets, not the zones only
+// written, nor an ordinary path.
+func TestProtects(t *testing.T) {
+	home, dirs, _ := layout(t)
+	outside := t.TempDir()
+	conf := filepath.Join(outside, "rclone.conf")
+	g, err := fsguard.New([]string{filepath.Join(home, "docs")}, append(dirs.Protected(), conf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]bool{
+		conf:                                 true,
+		dirs.ConfigFile():                    true,
+		filepath.Join(user, ".ssh", "id"):    true,
+		filepath.Join(user, ".gitconfig"):    false,
+		filepath.Join(outside, "other.conf"): false,
+		filepath.Join(home, "docs", "a.txt"): false,
+	} {
+		if got := g.Protects(path); got != want {
+			t.Errorf("Protects(%s) = %v, want %v", path, got, want)
+		}
+	}
+	if g.Protects("") {
+		t.Error("a path that cannot be resolved is reported protected")
 	}
 }

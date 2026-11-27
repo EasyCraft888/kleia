@@ -102,7 +102,9 @@ que Kleia saisit pour vous (le texte à côté d'une image collée, **Coller com
 texte**) peut être annulé avec Cmd+Z (Ctrl+Z). Deux fichiers d'un même message
 ne portent jamais le même nom : un second texte collé s'appelle « Texte collé
 (2).txt ». Kleia ne lit le presse-papiers que lorsque vous collez : elle ne le
-consulte jamais d'elle-même.
+consulte jamais d'elle-même. L'assistante peut y mettre un texte une fois la
+copie approuvée (voir
+[Valider les actions](validation.md#valeurs-par-defaut-des-outils-integres)).
 
 Kleia accepte les images PNG, JPEG, WebP et GIF (seule la première image d'un
 GIF animé est envoyée). Sur macOS, une photo HEIC ou HEIF (une photo d'iPhone,

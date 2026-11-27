@@ -26,9 +26,18 @@ toujours « à confirmer » tant que vous n'avez rien changé.
   conversation : ils s'exécutent automatiquement, même dans une conversation
   avec du contenu externe. Dans une telle conversation, ce que renvoie le
   brouillon compte comme du contenu externe.
+- `clipboard.write` copie un texte dans votre presse-papiers, à la place de
+  ce que vous aviez copié : il demande votre accord par défaut, et la fenêtre
+  montre le texte exact. Une copie refusée laisse votre presse-papiers tel
+  quel. Kleia ne fait qu'écrire le presse-papiers, au plus 64 Kio de texte
+  brut, et ne le lit jamais. Quand Kleia tourne dans un onglet du navigateur
+  (la version serveur), elle n'a pas de presse-papiers, et la copie échoue.
 - `help.list`, `help.read` et `help.search` ne font que lire ce guide, qui
   fait partie de l'application : ils s'exécutent automatiquement et ne
   comptent jamais comme du contenu externe.
+- `python.run` lance un script qui ne voit aucun de vos dossiers et n'a pas
+  de réseau : il s'exécute automatiquement, et ce qu'il affiche n'est pas du
+  contenu externe (voir [Scripts Python](python.md)).
 - `email.list`, `email.search` et `email.read` ne font que lire votre courrier
   et ne marquent jamais un message comme lu : ils s'exécutent
   automatiquement, même dans une conversation contenant du contenu externe.

@@ -1,0 +1,10 @@
+{"type":"begin","data":{"path":{"text":"{root}/notes/meeting.txt"}}}
+{"type":"match","data":{"path":{"text":"{root}/notes/meeting.txt"},"lines":{"text":"Budget review on Monday\n"},"line_number":2,"absolute_offset":7,"submatches":[{"match":{"text":"Budget"},"start":0,"end":6}]}}
+{"type":"end","data":{"path":{"text":"{root}/notes/meeting.txt"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":48708,"human":"0.000049s"},"searches":1,"searches_with_match":1,"bytes_searched":31,"bytes_printed":494,"matched_lines":1,"matches":1}}}
+{"type":"begin","data":{"path":{"text":"{outside}/budget.txt"}}}
+{"type":"match","data":{"path":{"text":"{outside}/budget.txt"},"lines":{"text":"budget\n"},"line_number":1,"absolute_offset":0,"submatches":[{"match":{"text":"budget"},"start":0,"end":6}]}}
+{"type":"end","data":{"path":{"text":"{outside}/budget.txt"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":48625,"human":"0.000049s"},"searches":1,"searches_with_match":1,"bytes_searched":7,"bytes_printed":469,"matched_lines":1,"matches":1}}}
+{"type":"begin","data":{"path":{"text":"{root}/.kleia/config.yaml"}}}
+{"type":"match","data":{"path":{"text":"{root}/.kleia/config.yaml"},"lines":{"text":"# budget limit\n"},"line_number":1,"absolute_offset":0,"submatches":[{"match":{"text":"budget"},"start":2,"end":8}]}}
+{"type":"end","data":{"path":{"text":"{root}/.kleia/config.yaml"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":21250,"human":"0.000021s"},"searches":1,"searches_with_match":1,"bytes_searched":15,"bytes_printed":487,"matched_lines":1,"matches":1}}}
+{"data":{"elapsed_total":{"human":"0.003047s","nanos":3047417,"secs":0},"stats":{"bytes_printed":1450,"bytes_searched":53,"elapsed":{"human":"0.000119s","nanos":118583,"secs":0},"matched_lines":3,"matches":3,"searches":3,"searches_with_match":3}},"type":"summary"}

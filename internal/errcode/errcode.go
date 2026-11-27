@@ -180,6 +180,15 @@ const (
 	// PluginInvalidSignature: the detached signature does not verify the
 	// archive (ADR 0035). The archive is not re-signed.
 	PluginInvalidSignature Code = "plugin.invalid_signature"
+	// PluginDependencyMissing: the plugin depends on {dependency} in the
+	// range {range}, and no plugin {dependency} is installed (ADR 0074).
+	PluginDependencyMissing Code = "plugin.dependency_missing"
+	// PluginDependencyIncompatible: the plugin depends on {dependency} in
+	// the range {range}, and the installed version is {installed}.
+	PluginDependencyIncompatible Code = "plugin.dependency_incompatible"
+	// PluginDependencyCycle: through its dependency {dependency} (range
+	// {range}), the plugin would end up depending on itself.
+	PluginDependencyCycle Code = "plugin.dependency_cycle"
 	// KnowledgeEmbedderUnavailable: the embedder cannot answer.
 	KnowledgeEmbedderUnavailable Code = "knowledge.embedder_unavailable"
 	// KnowledgeEmbedderUnauthorized: the embedding provider refused the key.
@@ -273,7 +282,8 @@ const (
 	FilesNoFolder Code = "files.no_folder"
 	// FilesOutsideFolders: the path is outside the allowed folders.
 	FilesOutsideFolders Code = "files.outside_folders"
-	// FilesProtectedZone: the path is in a protected zone of the application.
+	// FilesProtectedZone: the path is in a protected zone (Kleia's own
+	// folders, the user's secrets or configuration, ADR 0078).
 	FilesProtectedZone Code = "files.protected_zone"
 	// FilesNotFound: the file does not exist (any more).
 	FilesNotFound Code = "files.not_found"
@@ -391,7 +401,8 @@ const (
 	// the user chose to save it.
 	AttachmentSaveFailed Code = "attachment.save_failed"
 	// AttachmentSaveProtected: the user chose to save the attachment {name}
-	// in one of Kleia's own folders.
+	// in a protected zone (Kleia's own folders, a git folder, the user's
+	// configuration or secrets, ADR 0078).
 	AttachmentSaveProtected Code = "attachment.save_protected"
 	// AttachmentImageTooLarge: the image {name} is {width}×{height} pixels,
 	// more than Kleia decodes, or cannot be made small enough for the model.
@@ -583,6 +594,12 @@ const (
 	// CLIWrongEffect: {command} belongs to another effect class: the call
 	// goes to the tool {tool}.
 	CLIWrongEffect Code = "cli.wrong_effect"
+	// CLILocationHasLinks: a local location the program writes below, or
+	// moves from, holds {path}: a symbolic link, a junction or a file that
+	// is neither a folder nor a regular file, through which the program
+	// would write outside what was checked; or it is too large to check
+	// ({path} is then the location) (E13-11).
+	CLILocationHasLinks Code = "cli.location_has_links"
 
 	// GHNotAuthenticated: gh is not signed in to GitHub (E13-2).
 	GHNotAuthenticated Code = "gh.not_authenticated"
@@ -596,9 +613,81 @@ const (
 	// than a path of the GitHub API.
 	GHEndpointRefused Code = "gh.endpoint_refused"
 
+	// GitNotARepository: the working folder {path} is not in a git work
+	// tree (a bare repository included) (E13-10).
+	GitNotARepository Code = "git.not_a_repository"
+	// GitRepoOutsideFolders: a part of the repository ({path}: its work
+	// tree, git folder, shared repository or borrowed objects) is outside
+	// the allowed folders.
+	GitRepoOutsideFolders Code = "git.repo_outside_folders"
+	// GitUnsafeConfig: the repository's own configuration sets {key},
+	// which can run a program, or a configuration file of it ({key} is its
+	// name) cannot be read.
+	GitUnsafeConfig Code = "git.unsafe_config"
+	// GitRemoteNotAllowed: git push names {remote}, which is not a remote
+	// the repository declares.
+	GitRemoteNotAllowed Code = "git.remote_not_allowed"
+	// GitRemoteRequired: git push names no remote; it must name one the
+	// repository declares.
+	GitRemoteRequired Code = "git.remote_required"
+	// GitNestedRepository: the work tree holds another repository ({path}:
+	// .gitmodules, the git folder's modules, or a nested .git; the work
+	// tree's root when it is too large to check), so git does not change
+	// it.
+	GitNestedRepository Code = "git.nested_repository"
+	// GitUnsafeIndex: the repository's index names {path}, a path outside
+	// its work tree or in its git folder that git would read or write, or
+	// the index ({path} is its file) does not read.
+	GitUnsafeIndex Code = "git.unsafe_index"
+
+	// RcloneProbeFailed: rclone could not list its remotes (rclone
+	// listremotes --long failed), so no call on a remote is checked
+	// (E13-11).
+	RcloneProbeFailed Code = "rclone.probe_failed"
+	// RcloneConfigLocked: rclone's configuration is encrypted; Kleia never
+	// gives its password, so it cannot run rclone.
+	RcloneConfigLocked Code = "rclone.config_locked"
+	// RcloneInlineRemote: a location defines its remote in the call
+	// (":backend:", "name,option=value:", "{…}") rather than naming one of
+	// the user's.
+	RcloneInlineRemote Code = "rclone.inline_remote"
+	// RcloneNoRemote: the call names {remote}, and the settings allow no
+	// remote at all; the user adds it to Allowed remotes.
+	RcloneNoRemote Code = "rclone.no_remote"
+	// RcloneRemoteNotAllowed: {remote} is not in the remotes the settings
+	// allow (compared exactly).
+	RcloneRemoteNotAllowed Code = "rclone.remote_not_allowed"
+	// RcloneRemoteUnknown: {remote} is allowed in the settings, but rclone's
+	// configuration has no such remote.
+	RcloneRemoteUnknown Code = "rclone.remote_unknown"
+	// RcloneRemoteTypeNotAllowed: {remote} is of the type {type}, which is
+	// not a cloud storage Kleia accepts (local, wrapper, network file system,
+	// encrypted).
+	RcloneRemoteTypeNotAllowed Code = "rclone.remote_type_not_allowed"
+	// RcloneConfigBesideBinary: {path}, a rclone.conf next to the rclone
+	// program, which rclone reads before any other, is not a protected zone
+	// (rclone was found after Kleia started): Kleia runs rclone again once
+	// restarted.
+	RcloneConfigBesideBinary Code = "rclone.config_beside_binary"
+
 	// BashSandboxUnavailable: the computer has no sandbox for scripts, and
 	// the settings do not allow them without one (E13-3).
 	BashSandboxUnavailable Code = "bash.sandbox_unavailable"
+
+	// ClipboardUnavailable: the system refused to write the clipboard, or
+	// Kleia has no clipboard on this system (E13-18).
+	ClipboardUnavailable Code = "clipboard.unavailable"
+	// DuckDBVersionUnsupported: the installed DuckDB is version {found},
+	// older than the {min} its lock needs (E13-8, ADR 0072).
+	DuckDBVersionUnsupported Code = "duckdb.version_unsupported"
+	// DuckDBExtensionMissing: a declared file needs the DuckDB extension
+	// {extension}, which is not installed; Kleia never installs one.
+	DuckDBExtensionMissing Code = "duckdb.extension_missing"
+	// DuckDBNoFile: the query declares no file to read.
+	DuckDBNoFile Code = "duckdb.no_file"
+	// PythonMemoryLimit: the Python script needed more than the {limit} MiB
+	// of memory it gets (E13-14).
+	PythonMemoryLimit Code = "python.memory_limit"
 
 	// DocumentAnalysisNotConfigured: no module of the routing table reads
 	// documents of the type {type} (pdf, image, office, other) (E38-4).
@@ -665,11 +754,17 @@ func Catalogue() []Code {
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
 		SkillsContextExceeded,
 		CLIBinaryMissing, CLIProcessFailed, CLIUnknownCommand, CLIForbiddenCommand,
-		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
+		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect, CLILocationHasLinks,
 		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused,
-		BashSandboxUnavailable, DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
+		BashSandboxUnavailable, ClipboardUnavailable, DuckDBVersionUnsupported, DuckDBExtensionMissing, DuckDBNoFile,
+		GitNotARepository, GitRepoOutsideFolders, GitUnsafeConfig, GitRemoteNotAllowed,
+		GitRemoteRequired, GitNestedRepository, GitUnsafeIndex,
+		RcloneProbeFailed, RcloneConfigLocked, RcloneInlineRemote, RcloneNoRemote, RcloneRemoteNotAllowed,
+		RcloneRemoteUnknown, RcloneRemoteTypeNotAllowed, RcloneConfigBesideBinary,
+		PythonMemoryLimit, DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
+		PluginDependencyMissing, PluginDependencyIncompatible, PluginDependencyCycle,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

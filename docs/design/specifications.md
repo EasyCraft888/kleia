@@ -21,7 +21,7 @@ A desktop application acting as an executive assistant: note taking, task manage
 
 ### Principle of local tools with a remote model
 
-The remote model executes nothing. It receives the list of tools and answers with a call request (name + arguments). The Go backend executes locally and returns the result. Files leave the machine only if their content is explicitly sent back to the model.
+The remote model executes nothing. It receives the list of tools and answers with a call request (name + arguments). The Go backend executes locally and returns the result. Files leave the machine only if their content is explicitly sent back to the model, or when the user approves a tool call that sends them elsewhere (an upload to a cloud remote through rclone, a write the user confirms).
 
 ## Agent loop
 
@@ -251,7 +251,9 @@ Five states: installed, enabled, started, stopped, failed.
 
 ### Dependencies
 
-- No plugin calls another plugin directly: the agent orchestrates.
+- A plugin declares the plugins it depends on (id and version range) and calls the tools they export to plugins through the host, never directly: each call goes through the security core with the chain agent then plugin ([ADR 0074](../adr/0074-plugin-dependencies-and-exports.md), superseding "no plugin calls another plugin").
+- A plugin exports a tool to other plugins only or to plugins and the model; an unlisted tool is for the model only.
+- Install refuses a dependency that is missing, installed outside its range, or that closes a cycle, with an error code naming it.
 - A manifest can require a minimum version of the application or the presence of a module.
 
 ### Module calls by plugins

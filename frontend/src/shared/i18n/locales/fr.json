@@ -125,7 +125,10 @@
       "ui_unsupported": "Ce plugin contient une interface, qui n'est pas prise en charge.",
       "capability_unavailable": "Ce plugin demande la capacité « {{capability}} », qui n'est pas disponible.",
       "network_unavailable": "Ce plugin demande un accès réseau, qui n'est pas disponible.",
-      "invalid_signature": "La signature de ce plugin est invalide."
+      "invalid_signature": "La signature de ce plugin est invalide.",
+      "dependency_missing": "Ce plugin a besoin du plugin « {{dependency}} » ({{range}}), qui n'est pas installé.",
+      "dependency_incompatible": "Ce plugin a besoin du plugin « {{dependency}} » ({{range}}), mais la version {{installed}} est installée.",
+      "dependency_cycle": "Ce plugin ne peut pas être installé : par « {{dependency}} », il dépendrait de lui-même."
     },
     "memory": {
       "not_found": "Ce souvenir n'existe plus.",
@@ -134,7 +137,7 @@
     "files": {
       "no_folder": "Aucun dossier n’est autorisé. Autorisez des dossiers dans les réglages.",
       "outside_folders": "Ce fichier est en dehors des dossiers que vous avez autorisés.",
-      "protected_zone": "Ce fichier est dans les dossiers de Kleia et ne peut pas être ouvert.",
+      "protected_zone": "Ce fichier ou ce dossier est protégé par Kleia.",
       "not_found": "Ce fichier n’existe plus.",
       "not_text": "Seuls les fichiers texte peuvent être prévisualisés.",
       "document_too_large": "« {{name}} » est trop volumineux pour être lu (limite : {{limit}} Mio par fichier).",
@@ -185,7 +188,7 @@
       "missing_omitted": "Des pièces jointes précédentes de cette conversation ne sont plus enregistrées ({{names}}) : le modèle est prévenu qu’elles ne sont plus disponibles.",
       "open_failed": "« {{name}} » n’a pas pu être ouvert. Vérifiez qu’une application de cet ordinateur ouvre ce type de fichier.",
       "save_failed": "« {{name}} » n’a pas pu être enregistré à cet endroit. Choisissez un autre dossier, ou vérifiez qu’il est accessible en écriture.",
-      "save_protected": "Kleia ne peut pas enregistrer dans ses propres dossiers. Choisissez un autre dossier.",
+      "save_protected": "Kleia ne peut pas enregistrer dans ce dossier protégé. Choisissez un autre dossier.",
       "image_too_large": "« {{name}} » est une image trop grande ({{width}} × {{height}} pixels) : réduisez-la puis joignez-la de nouveau.",
       "image_unreadable": "« {{name}} » ne peut pas être lu comme une image : le fichier est peut-être endommagé.",
       "too_many_images": "Ce message contient {{count}} images, plus que {{model}} n’en accepte en une requête ({{limit}}). Retirez-en pour l’envoyer. Rien n’a été envoyé.",
@@ -313,7 +316,8 @@
       "flag_not_allowed": "L’option {{flag}} n’est pas autorisée pour cette commande.",
       "flag_value": "La valeur de l’option {{flag}} manque ou n’est pas autorisée.",
       "too_many_arguments": "Trop d’arguments : cette commande en prend au plus {{max}}.",
-      "wrong_effect": "{{command}} relève d’un autre outil : {{tool}}."
+      "wrong_effect": "{{command}} relève d’un autre outil : {{tool}}.",
+      "location_has_links": "Kleia ne lance pas le programme là : {{path}} est un lien ou un fichier spécial dans le dossier où il écrirait ou qu’il déplacerait, ou ce dossier est trop grand pour être vérifié. Supprimez le lien, ou choisissez un autre dossier."
     },
     "gh": {
       "not_authenticated": "gh n’est pas connecté à GitHub. Lancez gh auth login dans un terminal, puis réessayez.",
@@ -321,8 +325,38 @@
       "repo_required": "Les réglages limitent les dépôts : l’appel doit en nommer un.",
       "endpoint_refused": "gh api prend un chemin de l’API GitHub, pas une adresse ({{endpoint}})."
     },
+    "git": {
+      "not_a_repository": "{{path}} n’est pas dans un dépôt git avec une copie de travail.",
+      "repo_outside_folders": "Ce dépôt sort de vos dossiers autorisés ({{path}}) : Kleia n’y lance pas git.",
+      "unsafe_config": "La configuration propre à ce dépôt définit {{key}}, que Kleia n’autorise pas, ou ne peut pas être lue : Kleia n’y lance pas git.",
+      "remote_not_allowed": "{{remote}} n’est pas un dépôt distant de ce dépôt : git push ne va que vers un dépôt distant que le dépôt déclare.",
+      "remote_required": "git push doit nommer le dépôt distant vers lequel pousser, l’un de ceux que ce dépôt déclare (origin, par exemple).",
+      "nested_repository": "Ce dépôt en contient un autre ({{path}}) : un sous-module ou un dépôt imbriqué. Kleia ne fait que le lire avec git.",
+      "unsafe_index": "L’index de ce dépôt nomme {{path}}, un chemin hors de son arbre de travail ou dans son dossier git, ou ne se lit pas : Kleia n’y lance pas git."
+    },
+    "rclone": {
+      "probe_failed": "rclone n’a pas pu lister vos remotes, Kleia ne peut donc pas vérifier l’appel. Lancez rclone listremotes dans un terminal pour savoir pourquoi.",
+      "config_locked": "Votre configuration rclone est chiffrée : Kleia ne donne jamais son mot de passe et ne peut donc pas lancer rclone.",
+      "inline_remote": "Un remote écrit dans l’appel lui-même n’est pas autorisé : nommez un des remotes que vous avez configurés.",
+      "no_remote": "Aucun remote rclone n’est autorisé. Ajoutez {{remote}} aux remotes autorisés dans Réglages › Modules › Fichiers dans le cloud (rclone).",
+      "remote_not_allowed": "Le remote {{remote}} n’est pas dans les remotes autorisés des réglages.",
+      "remote_unknown": "rclone n’a pas de remote nommé {{remote}}. Créez-le avec rclone config dans un terminal, ou retirez-le des réglages.",
+      "remote_type_not_allowed": "Le remote {{remote}} est de type {{type}}, qui n’est pas un stockage cloud que Kleia accepte.",
+      "config_beside_binary": "rclone lit une configuration à côté de son programme ({{path}}), que Kleia ne protège pas encore car rclone a été trouvé après le démarrage de Kleia. Redémarrez Kleia, ou supprimez ce fichier."
+    },
     "bash": {
       "sandbox_unavailable": "Cet ordinateur n’a pas de bac à sable pour les scripts. Vous pouvez les autoriser sans dans Réglages › Modules › Bash."
+    },
+    "clipboard": {
+      "unavailable": "Kleia n’a pas pu écrire dans le presse-papiers : le système l’a refusé, ou cet ordinateur n’a pas de presse-papiers."
+    },
+    "duckdb": {
+      "version_unsupported": "DuckDB {{found}} est trop ancien : Kleia a besoin de DuckDB {{min}} ou plus récent pour qu’une requête reste en lecture seule. Mettez DuckDB à jour, puis réessayez.",
+      "extension_missing": "L’extension DuckDB {{extension}} n’est pas installée. Lancez une fois duckdb -c \"INSTALL {{extension}}\" dans un terminal, puis réessayez.",
+      "no_file": "La requête ne nomme aucun fichier à lire."
+    },
+    "python": {
+      "memory_limit": "Le script Python demandait plus que les {{limit}} Mio de mémoire dont il dispose : il a été arrêté."
     },
     "embedding": {
       "not_configured": "Aucun moteur d’embeddings n’est choisi : la recherche sémantique est désactivée. Choisissez-en un dans Réglages › Recherche sémantique."
@@ -679,6 +713,11 @@
       },
       "method": "Méthode",
       "path": "Chemin",
+      "repository": "Dépôt",
+      "url": "Adresse",
+      "remote": "Remote",
+      "overwrite": "Écrasement",
+      "overwrites": "Remplace les fichiers différents de la destination",
       "sandbox": "Bac à sable",
       "network": "Réseau",
       "networks": {
@@ -850,6 +889,9 @@
       "dialogDescription": "Ces outils restent à confirmer tant que vous ne changez pas les permissions.",
       "tools": "Outils",
       "moduleTools": "Outils de module",
+      "dependencies": "Plugins dont il dépend",
+      "dependency": "{{id}} {{range}}",
+      "dependencyTools": "Outils de ces plugins",
       "accept": "Accepter",
       "cancel": "Annuler",
       "badge": {
@@ -1548,8 +1590,26 @@
         }
       }
     },
+    "duckdb": {
+      "name": "Requêtes sur les données (DuckDB)"
+    },
+    "git": {
+      "name": "Git"
+    },
+    "rclone": {
+      "name": "Fichiers dans le cloud (rclone)",
+      "fields": {
+        "remotes": "Remotes autorisés",
+        "help": {
+          "remotes": "Noms des remotes configurés avec rclone config, un par ligne, tels que rclone les liste. Vide : aucun."
+        }
+      }
+    },
     "pandoc": {
       "name": "Conversion de documents (pandoc)"
+    },
+    "python": {
+      "name": "Python"
     }
   },
   "form": {

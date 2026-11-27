@@ -125,7 +125,10 @@
       "ui_unsupported": "This plugin includes an interface, which is not supported.",
       "capability_unavailable": "This plugin requires the capability “{{capability}}”, which is not available.",
       "network_unavailable": "This plugin asks for network access, which is not available.",
-      "invalid_signature": "This plugin's signature is invalid."
+      "invalid_signature": "This plugin's signature is invalid.",
+      "dependency_missing": "This plugin needs the plugin “{{dependency}}” ({{range}}), which is not installed.",
+      "dependency_incompatible": "This plugin needs the plugin “{{dependency}}” ({{range}}), but version {{installed}} is installed.",
+      "dependency_cycle": "This plugin cannot be installed: through “{{dependency}}”, it would depend on itself."
     },
     "memory": {
       "not_found": "This memory no longer exists.",
@@ -134,7 +137,7 @@
     "files": {
       "no_folder": "No folder is allowed. Allow folders in the settings.",
       "outside_folders": "This file is outside the folders you allowed.",
-      "protected_zone": "This file is in Kleia's own folders and cannot be opened.",
+      "protected_zone": "This file or folder is protected by Kleia.",
       "not_found": "This file no longer exists.",
       "not_text": "Only text files can be previewed.",
       "document_too_large": "“{{name}}” is too large to be read (limit: {{limit}} MiB per file).",
@@ -185,7 +188,7 @@
       "missing_omitted": "Some earlier attachments of this conversation are no longer stored ({{names}}): the model is told they are no longer available.",
       "open_failed": "“{{name}}” couldn’t be opened. Check that an application on this computer opens this kind of file.",
       "save_failed": "“{{name}}” couldn’t be saved there. Choose another folder, or check that it is writable.",
-      "save_protected": "Kleia can't save into its own folders. Choose another folder.",
+      "save_protected": "Kleia can't save into this protected folder. Choose another folder.",
       "image_too_large": "“{{name}}” is too large an image ({{width}} × {{height}} pixels): reduce it and attach it again.",
       "image_unreadable": "“{{name}}” can’t be read as an image: the file may be damaged.",
       "too_many_images": "This message holds {{count}} images, more than {{model}} takes in one request ({{limit}}). Remove some to send it. Nothing was sent.",
@@ -313,7 +316,8 @@
       "flag_not_allowed": "The option {{flag}} is not allowed for this command.",
       "flag_value": "The value of the option {{flag}} is missing or not allowed.",
       "too_many_arguments": "Too many arguments: this command takes at most {{max}}.",
-      "wrong_effect": "{{command}} belongs to another tool: {{tool}}."
+      "wrong_effect": "{{command}} belongs to another tool: {{tool}}.",
+      "location_has_links": "Kleia does not run the program there: {{path}} is a link or a special file in the folder it would write to or move from, or that folder is too large to check. Remove the link, or choose another folder."
     },
     "gh": {
       "not_authenticated": "gh is not signed in to GitHub. Run gh auth login in a terminal, then try again.",
@@ -321,8 +325,38 @@
       "repo_required": "The settings restrict the repositories: the call must name one.",
       "endpoint_refused": "gh api takes a path of the GitHub API, not an address ({{endpoint}})."
     },
+    "git": {
+      "not_a_repository": "{{path}} is not in a git repository with a work tree.",
+      "repo_outside_folders": "This repository reaches outside your allowed folders ({{path}}): Kleia does not run git on it.",
+      "unsafe_config": "This repository’s own configuration sets {{key}}, which Kleia does not allow, or cannot be read: Kleia does not run git on it.",
+      "remote_not_allowed": "{{remote}} is not a remote of this repository: git push goes only to a remote the repository declares.",
+      "remote_required": "git push must name the remote to push to, one this repository declares (origin, for instance).",
+      "nested_repository": "This repository holds another repository ({{path}}): a submodule or an embedded repository. Kleia only reads it with git.",
+      "unsafe_index": "This repository’s index names {{path}}, a path outside its work tree or in its git folder, or cannot be read: Kleia does not run git on it."
+    },
+    "rclone": {
+      "probe_failed": "rclone could not list your remotes, so Kleia cannot check the call. Run rclone listremotes in a terminal to see why.",
+      "config_locked": "Your rclone configuration is encrypted: Kleia never gives its password, so it cannot run rclone.",
+      "inline_remote": "A remote written in the call itself is not allowed: name one of the remotes you configured.",
+      "no_remote": "No rclone remote is allowed. Add {{remote}} to Allowed remotes in Settings › Modules › Cloud files (rclone).",
+      "remote_not_allowed": "The remote {{remote}} is not in the remotes allowed in the settings.",
+      "remote_unknown": "rclone has no remote named {{remote}}. Create it with rclone config in a terminal, or remove it from the settings.",
+      "remote_type_not_allowed": "The remote {{remote}} is of the type {{type}}, which is not a cloud storage Kleia accepts.",
+      "config_beside_binary": "rclone reads a configuration next to its program ({{path}}), which Kleia does not protect yet because rclone was found after Kleia started. Restart Kleia, or remove that file."
+    },
     "bash": {
       "sandbox_unavailable": "This computer has no sandbox for scripts. You can allow them without one in Settings › Modules › Bash."
+    },
+    "clipboard": {
+      "unavailable": "Kleia couldn’t write to the clipboard: the system refused it, or there is no clipboard on this computer."
+    },
+    "duckdb": {
+      "version_unsupported": "DuckDB {{found}} is too old: Kleia needs DuckDB {{min}} or later to keep a query read-only. Update DuckDB, then try again.",
+      "extension_missing": "The DuckDB extension {{extension}} is not installed. Run duckdb -c \"INSTALL {{extension}}\" once in a terminal, then try again.",
+      "no_file": "The query names no file to read."
+    },
+    "python": {
+      "memory_limit": "The Python script needed more than the {{limit}} MiB of memory it gets, and was stopped."
     },
     "embedding": {
       "not_configured": "No embedding engine is chosen: semantic search is off. Choose one in Settings › Semantic search."
@@ -679,6 +713,11 @@
       },
       "method": "Method",
       "path": "Path",
+      "repository": "Repository",
+      "url": "Address",
+      "remote": "Remote",
+      "overwrite": "Overwrite",
+      "overwrites": "Replaces the destination files that differ",
       "sandbox": "Sandbox",
       "network": "Network",
       "networks": {
@@ -850,6 +889,9 @@
       "dialogDescription": "These tools stay to confirm until you change Permissions.",
       "tools": "Tools",
       "moduleTools": "Module tools",
+      "dependencies": "Plugins it depends on",
+      "dependency": "{{id}} {{range}}",
+      "dependencyTools": "Tools of those plugins",
       "accept": "Accept",
       "cancel": "Cancel",
       "badge": {
@@ -1548,8 +1590,26 @@
         }
       }
     },
+    "duckdb": {
+      "name": "Data queries (DuckDB)"
+    },
+    "git": {
+      "name": "Git"
+    },
+    "rclone": {
+      "name": "Cloud files (rclone)",
+      "fields": {
+        "remotes": "Allowed remotes",
+        "help": {
+          "remotes": "Names of the remotes you configured with rclone config, one per line, exactly as rclone lists them. Empty: none."
+        }
+      }
+    },
     "pandoc": {
       "name": "Document conversion (pandoc)"
+    },
+    "python": {
+      "name": "Python"
     }
   },
   "form": {

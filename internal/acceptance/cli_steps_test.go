@@ -50,10 +50,20 @@ type cliWorld struct {
 	finished []agent.ToolCallFinished
 	tainted  bool
 	extra    []command.Handler // tools of other modules the scenario needs
-	sandbox  *fakeSandbox
-	journal  *commandtest.Journal
-	timeout  time.Duration // the demo profile's, when a scenario sets it
-	explain  *explainWorld // the summary of the confirmations, when a scenario sets it
+	// extraDefaults are the default levels of the extra tools.
+	extraDefaults []ports.PermissionRule
+	protected     []string // the application's protected zones, resolved
+	duckdb        bool     // the duckdb module is on
+	sandbox       *fakeSandbox
+	journal       *commandtest.Journal
+	timeout       time.Duration // the demo profile's, when a scenario sets it
+	explain       *explainWorld // the summary of the confirmations, when a scenario sets it
+	// path are folders searched after bin: the folder of a real program a
+	// scenario needs (git, for its hooks).
+	path []string
+	// trash are folders of the scenario removed with it, besides the three
+	// above (an allowed folder a scenario replaced).
+	trash []string
 }
 
 // fakeSandbox records the policy of each run and leaves the request as it
@@ -75,7 +85,9 @@ func (s *fakeSandbox) Wrap(req ports.ProcessRequest, p ports.SandboxPolicy) (por
 var cliProfiles = map[string]func() cli.Profile{
 	"demo":   demoProfile,
 	"gh":     gh.Profile,
+	"git":    gitProfile,
 	"pandoc": pandoc.Profile,
+	"rclone": rcloneProfile,
 }
 
 // demoProfile is the profile of runner.feature.
@@ -92,7 +104,7 @@ func demoProfile() cli.Profile {
 				{Names: []string{"--format"}, Value: true, Values: []string{"json", "text"}},
 			}},
 			{Path: []string{"echo"}, Effect: cli.Read, Args: -1},
-			{Path: []string{"show"}, Effect: cli.Read, Args: 1, ArgKind: cli.PathIn},
+			{Path: []string{"show"}, Effect: cli.Read, Args: 1, ArgKinds: []cli.Kind{cli.PathIn}},
 			{Path: []string{"big"}, Effect: cli.Read},
 			{Path: []string{"fail"}, Effect: cli.Read},
 			{Path: []string{"sleep"}, Effect: cli.Read},
@@ -125,7 +137,7 @@ func newCLIWorld() (*cliWorld, error) {
 }
 
 func (w *cliWorld) close() {
-	for _, d := range []string{w.allowed, w.outside, w.bin} {
+	for _, d := range append([]string{w.allowed, w.outside, w.bin}, w.trash...) {
 		_ = os.RemoveAll(d)
 	}
 }
@@ -138,6 +150,7 @@ var placeholder = regexp.MustCompile(`<(allowed|outside)>((?:/[\w.\-]+)*)`)
 // expand replaces each placeholder by its folder, and the path after it by
 // the system's separators: only those, so "acme/site" stays as it is.
 func (w *cliWorld) expand(s string) string {
+	s = strings.ReplaceAll(s, "<git excludes>", rcloneGitExcludes())
 	return placeholder.ReplaceAllStringFunc(s, func(m string) string {
 		parts := placeholder.FindStringSubmatch(m)
 		base := w.allowed
@@ -158,10 +171,11 @@ func (w *cliWorld) settings() ports.Settings {
 
 func (w *cliWorld) deps() cli.Deps {
 	return cli.Deps{
-		Runner:   execrun.New(),
-		Locator:  execrun.NewLocator(func() []string { return []string{w.bin} }),
-		Settings: w.settings,
-		Environ:  func() []string { return w.environ },
+		Runner:    execrun.New(),
+		Locator:   execrun.NewLocator(func() []string { return append([]string{w.bin}, w.path...) }),
+		Settings:  w.settings,
+		Protected: w.protected,
+		Environ:   func() []string { return w.environ },
 	}
 }
 
@@ -179,6 +193,7 @@ func (w *cliWorld) run(tool string, args json.RawMessage) error {
 	}
 	defaults = append(defaults, bash.Defaults()...)
 	defaults = append(defaults, files.Defaults()...)
+	defaults = append(defaults, w.extraDefaults...)
 	handlers = append(handlers, bash.New(bash.Deps{Deps: w.deps(), Sandbox: w.sandbox}))
 	handlers = append(handlers, files.Handlers(files.Deps{Settings: w.settings})...)
 	handlers = append(handlers, w.extra...)
@@ -378,7 +393,10 @@ func initCLI(sc *godog.ScenarioContext) {
 		return fn(w)
 	}
 	cliSteps(sc, with)
+	duckdbSteps(sc, with)
 	explainSteps(sc, with)
+	gitSteps(sc, with)
+	rcloneSteps(sc, with)
 }
 
 // cliSteps are the steps every CLI feature shares.

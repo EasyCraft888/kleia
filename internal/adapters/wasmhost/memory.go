@@ -56,7 +56,9 @@ func (m *cappedMemory) Reallocate(size uint64) []byte {
 		m.buf = m.buf[:n]
 		return m.buf
 	}
-	next := make([]byte, n)
+	// Room for the next grows, up to the ceiling: a guest that grows page
+	// by page (CPython) does not copy its whole memory each time.
+	next := make([]byte, n, max(n, min(2*cap(m.buf), int(min(m.limit, uint64(math.MaxInt))))))
 	copy(next, m.buf)
 	m.buf = next
 	return next

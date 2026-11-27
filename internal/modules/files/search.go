@@ -116,6 +116,13 @@ func (s *Search) Run(ctx context.Context, args json.RawMessage) (command.Output,
 		return command.Output{}, fmt.Errorf("files.search: %w", err)
 	}
 	w := &walker{ctx: ctx, guard: g, q: q, deps: s.deps, seen: map[string]bool{}}
+	handled, err := s.ripgrep(ctx, w, roots)
+	if err != nil {
+		return command.Output{}, fmt.Errorf("files.search: %w", err)
+	}
+	if handled {
+		return w.output()
+	}
 	for _, root := range roots {
 		if err := filepath.WalkDir(root, w.visit); err != nil && !errors.Is(err, errLimit) {
 			return command.Output{}, fmt.Errorf("files.search: %w", err)

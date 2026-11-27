@@ -43,6 +43,10 @@ type filesWorld struct {
 	// documents, once a scenario sets the document analysis, are its
 	// modules and the documents they read (E42-46).
 	documents *fileDocuments
+	// ripgrep, once a scenario says whether ripgrep is installed, is the
+	// folder the module looks for it in (E13-9); "": no program is looked
+	// for, Kleia walks the folders itself.
+	ripgrep string
 }
 
 func newFilesWorld() (*filesWorld, error) {
@@ -116,7 +120,13 @@ func (w *filesWorld) call(name string, args map[string]any) error {
 		return err
 	}
 	tools := registry.New()
-	for _, h := range files.Handlers(w.deps()) {
+	deps := w.deps()
+	if w.ripgrep != "" {
+		if err := withRipgrep(&deps, w.ripgrep); err != nil {
+			return err
+		}
+	}
+	for _, h := range files.Handlers(deps) {
 		cmd, err := core.Wrap(h)
 		if err != nil {
 			return err
@@ -318,6 +328,8 @@ func initFiles(sc *godog.ScenarioContext) {
 	initFilesView(sc, func() *filesWorld { return w })
 	initFileDocuments(sc, func() *filesWorld { return w })
 	initConversationFiles(sc, func() *filesWorld { return w })
+	initProtectedZones(sc, func() *filesWorld { return w })
+	initFilesRipgrep(sc, func() *filesWorld { return w })
 	step(sc, `^the conversation (stays untainted|becomes tainted)$`, func(state string) error {
 		if w.conv.Contaminated != (state == "becomes tainted") {
 			return fmt.Errorf("contaminated: %v", w.conv.Contaminated)

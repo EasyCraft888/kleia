@@ -20,13 +20,13 @@ flowchart LR
 
   subgraph core["Core"]
     domain["internal/domain<br/>agent · conversation · policy · summary<br/>attachment"]
-    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · KnowledgeFeed<br/>Incognito · ProcessRunner · BinaryLocator"]
+    ports["internal/ports<br/>LLM · Approver · ConversationStore<br/>Journal · Secrets · Config · Notifier<br/>Questioner · Usage · WebSearch · Memory<br/>ToolRunHistory · NoteStore · AttachmentStore<br/>Embedder · KnowledgeIndex · KnowledgeFeed<br/>Incognito · ProcessRunner · BinaryLocator<br/>PythonRuntime"]
     security["internal/command · internal/registry<br/>security core"]
   end
 
   subgraph impl["Implementations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · docvision · execrun"]
-    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (gh, pandoc…)<br/>subagent · providers (anthropic, openai)"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost (plugins, Python) · nativehost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · docvision · execrun"]
+    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (gh, pandoc…) · duckdb · bash · python<br/>subagent · providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
 
@@ -44,8 +44,9 @@ These boundaries are enforced by depguard in `.golangci.yml`:
 
 | Packages | Cannot import |
 | --- | --- |
-| `internal/domain` | adapters, modules, plugins, Wails |
-| `internal/ports`, `internal/command`, `internal/registry`, `internal/fsguard`, `internal/appdirs` | adapters, modules, plugins, Wails |
+| `internal/domain` | adapters, modules, plugins, Wails, wazero |
+| `internal/ports`, `internal/command`, `internal/registry`, `internal/fsguard`, `internal/appdirs` | adapters, modules, plugins, Wails, wazero |
+| `internal/modules`, `internal/plugins` | adapters, wazero |
 
 A forbidden import fails `task lint`, and therefore CI.
 
@@ -148,6 +149,14 @@ the Command marks the result `Edited` and the model is told, with the
 arguments the tool ran with ([ADR 0023](../adr/0023-edited-arguments-reported-to-the-model.md)),
 minus the fixed ones its call did not hold, which `Prepare` filled in
 ([ADR 0026](../adr/0026-reply-threading.md)).
+
+A tool also says who may call it (`Spec.Visibility`, read once at `Wrap`):
+the model (the zero value), other plugins only, or both. The registry
+leaves a plugins-only tool out of `Tools` and `Offered`, and `Execute`
+answers `unknown_tool` for it unless the direct caller of the chain is a
+plugin; a plugin sets it on its own tools from its manifest's `exports`,
+never from the guest, and calls only the exports of the plugins it depends
+on ([ADR 0074](../adr/0074-plugin-dependencies-and-exports.md)).
 
 The journal step records metadata only
 ([ADR 0025](../adr/0025-tool-warnings-in-the-journal.md)): `ArgsDigest` is
@@ -277,15 +286,70 @@ size limit, its failures re-coded `files.document_*` —, capped; another
 binary refused, and the preview stays text-only), `files.create`,
 `files.move` and `files.delete`. Every path goes through
 `internal/fsguard`, built on each call from the allowed folders of the
-current settings plus the protected zones of `appdirs.Dirs.Protected()`: a
-change in the settings applies at once. The search never descends into a
-protected zone and never follows a symbolic link to a folder.
+current settings plus the protected zones `cmd/assistant` builds once at
+start (`protectedZones`: `appdirs.Dirs.Protected()`, and the `rclone.conf`
+next to the rclone program when the locator finds it,
+[ADR 0075](../adr/0075-rclone-remote-locations.md)), the same list for
+every guard: a change in the settings applies at once. The search checks every folder and
+file it visits, so it never descends into a protected zone, and never
+follows a symbolic link to a folder.
+
+`fsguard` also owns the user's configuration zones, hard-coded and computed
+by `fsguard.New` from the home folder (and `$XDG_CONFIG_HOME` when set,
+`%APPDATA%` on Windows; `New` fails when the home folder is unknown or
+relative), resolved like any
+path so that a symlinked dotfile protects its target
+([ADR 0078](../adr/0078-user-configuration-zones.md)). The secret zones
+(`~/.ssh`, `~/.git-credentials`, the git `credentials` file of `~/.config`
+and of `$XDG_CONFIG_HOME`, rclone's configuration: `~/.config/rclone`,
+`~/.rclone.conf`, `$XDG_CONFIG_HOME/rclone`, `%APPDATA%\rclone`) are neither
+read nor written. The write-only
+zones (`~/.gitconfig`, the `git` folder of the configuration, the zsh, bash
+and `.profile` startup files, the fish and PowerShell profiles) are read,
+never written. A write is also refused when a `.git` component appears
+in the path as given, in any link passed through or its target, or in the
+final path (case-folded like the rest; on Windows after the trailing dots
+and spaces it ignores, which are also dropped before any zone comparison,
+and a `:` stream component is refused): the name rule checks the path only, never a folder's
+contents, so a folder that contains a repository can be moved. `fsguard`
+resolves a path itself, component by component (`Lstat`, `Readlink`, a
+relative target taken from the link's folder, at most 40 links, beyond
+which the resolution fails), so it sees every link on the way, and a
+dangling link resolves to its target; on Windows a reparse point it cannot
+read falls back to `EvalSymlinks` for that prefix. Every caller
+of `fsguard.New` (files, command-line tools, bash, knowledge indexer)
+inherits these zones.
+
+When ripgrep is installed, `files.search` runs it over each root instead
+of walking the folders itself ([ADR 0076](../adr/0076-known-programs-in-core-tools.md)),
+through `files.Deps.Locator` and `files.Deps.Runner` — the locator and the
+runner of the CLI runner, wired in `cmd/assistant`. Kleia builds the whole
+command line (`--no-config`, fixed flags, the content as `--regexp=…`, the
+root after `--`, a minimal environment); the protected zones under the root
+are excluded from rg's walk by globs, and every path rg reports is checked
+again by the guard, then kept or dropped exactly as the walker would (a
+regular text file within the scan size, seen once, the name matched in Go,
+the downloaded mark). Hidden files are searched and no ignore file is read,
+on both backends. rg does not follow symbolic links, so a link to a file
+is found by the walker only. rg has no global limit, so its output cap is
+sized from the search limit (`limit` × 5 matches × 4 KiB for a content
+search, `limit` × 4 KiB for a name glob, at most 4 MiB) and the runner
+stops rg as soon as it is reached (`ProcessRequest.StopAtCap`): a common
+word ends rg almost at once, with "limit reached". A run stopped or cut
+with fewer results kept than the limit (a very long line, records of
+rejected files) proves nothing: the walker runs the whole search instead.
+rg searches in parallel, so once the limit is reached which results are
+kept is not deterministic. File lists are read NUL-separated
+(`--files -0`). rg missing, unable to start, or failing with no answer:
+the walker runs, silently; past its 30 s timeout the search stops.
 
 The write tools check every path with `fsguard.Write`, which also refuses a
-folder that contains a protected zone; a move checks both ends. A file is
+folder that contains one of Kleia's folders or a zone of the home folder; a
+move checks both ends. A file is
 written to a temporary file of the same folder, synced, then renamed, so it
 is never half-written. A move or a deletion applies to the entry the path
-names (a link itself, not its target) and never to an allowed folder itself.
+names (a link itself, not its target) and never to an allowed folder itself;
+`files.create` never writes through a dangling link.
 `files.delete` removes files and empty folders only, after checking every
 path (all or nothing), and declares the `files` view of the validation
 dialog. The module's default levels (`files.Defaults()`: deletion "to
@@ -356,6 +420,22 @@ moved away by a later call, or outside the allowed folders now is reported
 missing, nothing more. The attachments are those of the user messages,
 newest first and once per id (`{id, name, type, size}`). An unknown
 conversation is `conversation.not_found`.
+
+## Clipboard module
+
+`internal/modules/clipboard` provides `clipboard.write` (`{text}`,
+[ADR 0071](../adr/0071-clipboard-tools.md)) over the `ports.Clipboard` port
+(`WriteText(ctx, text) error`, write only: nothing in Kleia reads the
+clipboard). It is `SideEffect` and `Trusted`, "to confirm" by default
+(`clipboard.Defaults()`), and the approval window shows the text. The text
+is not empty, holds no NUL character and is at most `clipboard.MaxTextBytes`
+(64 KiB, in bytes): `Prepare` refuses any other with `invalid_args` before
+the approval, `Run` checks again a text the user edited. The adapter is
+`Desktop.Clipboard()` of `internal/adapters/wails`, over
+`application.ClipboardManager.SetText` (plain text). A refusal of the system,
+or no clipboard (a nil port: the tool is registered all the same), fails
+with `clipboard.unavailable`. The webview's clipboard-read permission stays
+denied (ADR 0039).
 
 ## Notes module
 
@@ -518,8 +598,8 @@ others are kept. `accepted` are the ids the composer already holds
 kept before, so `attachment.too_many` and `attachment.message_too_large`
 refuse the files past a limit at attach time, in pick order.
 The user chose the paths, so the allowed folders of the files module do not
-apply, but Kleia's protected zones do (`fsguard.OutsideProtected`,
-`files.protected_zone`). The count and the sizes are checked from `Stat`
+apply, but Kleia's protected zones and the user's secret zones do
+(`fsguard.OutsideProtected` with `fsguard.Read`, `files.protected_zone`). The count and the sizes are checked from `Stat`
 before the file is read; it is then opened once, checked on its handle (a
 regular file within the per-file limit) and read through a reader bounded by
 that limit. A folder is `attachment.is_directory`; a file
@@ -540,7 +620,8 @@ each paste (no event tells a settings change). A clipboard holding only
 unnamed images beside plain text and HTML (a spreadsheet or document copy)
 pastes as text. Text the composer types in goes through
 `execCommand('insertText')`, so Undo takes it back. It never reads the
-clipboard outside a paste event, and Kleia has no clipboard access on the Go side. WebKit's pasteboard
+clipboard outside a paste event: the webview never reads the clipboard otherwise, and the Go side
+only writes it, through `clipboard.write` (see [Clipboard module](#clipboard-module)). WebKit's pasteboard
 reader hands the files copied in Finder to the paste event as `File`
 objects, with their names and bytes (to be confirmed by hand in the packaged
 app); the page reads them and sends the bytes, so no path crosses the page
@@ -1293,8 +1374,11 @@ quit (`OnShutdown`), and `AttachmentCopies.Sweep` removes at startup the
 `Desktop.SaveDialog()`) with the safe name proposed, then writes the bytes
 atomically where the user chose, with the mode of the file it replaces or
 0644; a cancelled dialog does nothing. The user chose the place, so the
-allowed folders of the files module do not apply, but Kleia's protected
-zones do (`attachment.save_protected`, `name`); a failed write is
+allowed folders of the files module do not apply, but the protected zones
+do: `fsguard.OutsideProtected` with `fsguard.Write` refuses Kleia's folders,
+a path with a `.git` component and the user's configuration and secret zones
+([ADR 0078](../adr/0078-user-configuration-zones.md);
+`attachment.save_protected`, `name`); a failed write is
 `attachment.save_failed` (`name`).
 
 ### What the model reads natively
@@ -2240,10 +2324,16 @@ that ended, `core.subagent_stop {name}` stops one.
 `internal/modules/cli` runs programs installed on the computer for the
 agent, through profiles ([ADR 0053](../adr/0053-allowlisted-cli-runner.md)).
 A `cli.Profile` names the binary, the variables of Kleia's environment it
-gets (nothing else), a timeout, an output cap, the subcommands allowed with
+gets (nothing else; an `XDG_*` one only when absolute), a timeout, an output cap, the subcommands allowed with
 their flags and their effect class (`read`, `write`, `destructive`), the
 subcommands forbidden, and an optional `Refine` hook for what the format
-cannot say. Each profile is a built-in module, disabled by default and
+cannot say: `Refine(call, config, guard)` receives the `fsguard.Guard` of
+the call's allowed folders, to check a path it finds itself; it may read
+files, may raise the class, rewrite the argv or add `Details` (it gets the
+program's path, `Call.Binary`, and `Guard.Protects` tells it a protected
+path), and does not
+run the program itself ([ADR 0073](../adr/0073-git-profile.md)): what it
+needs of the program is the output of the profile's `Probe` (below). Each profile is a built-in module, disabled by default and
 flagged `Privileged` in its manifest; `Programs` lets the settings page say
 whether its binary is installed (`ProgramCatalog`, through the locator).
 
@@ -2260,7 +2350,33 @@ argument; anything else is refused with a `cli.*` code
 (`cli.unknown_command`, `cli.forbidden_command`, `cli.flag_not_allowed`,
 `cli.flag_value`, `cli.too_many_arguments`, `cli.wrong_effect`) and
 `invalid_args`. The working folder and every path argument go through
-`fsguard` (write for an output) and reach the program absolute. `Prepare`
+`fsguard` (write for an output) and reach the program absolute.
+
+A command's positional arguments have one kind per position,
+`Command.ArgKinds` (the last one repeats; empty: `Plain`): `PathIn`,
+`PathOut`, or a location, `LocationIn` / `LocationOut`
+([ADR 0075](../adr/0075-rclone-remote-locations.md)). A location is a remote
+or a local path, as the profile's `Remote(arg)` hook says: a remote is
+passed as it is and recorded once in `Call.Remotes`; a local one goes
+through `fsguard` (a `LocationIn` as a tree: refused when it holds a
+protected zone; a `LocationOut` for writing) and is passed absolute, and is
+recorded in `Call.Locals`. `fsguard` checks a location's root only: before
+the probe, in `Prepare` and in `Run`, the runner walks each local
+`LocationOut`, and each local `LocationIn` of a destructive command (a move
+deletes it), with `filepath.WalkDir`, following no link, and refuses with
+`cli.location_has_links` {path} an entry that is a symbolic link, a
+junction or anything but a folder or a regular file, an entry it cannot
+read, and a tree of more than 200 000 entries (naming its root). A location
+that does not exist yet holds nothing.
+`cli.Check`, which each profile's unit test calls, fails a Location kind on
+a profile without `Remote`, and on a flag. When the call names a remote, the
+profile's `Probe`, a fixed argv followed by its `FixedArgs`, runs after the
+match and before `Refine`, in `Prepare` and in `Run`, with the profile's
+environment, for 30 s at most (the profile's timeout when shorter); a call
+whose own context ends meanwhile returns the context's error. Its standard output goes to `Call.Probe`, for
+`Refine` only, never to the model nor `Details`. A probe that fails or
+exits non-zero is the profile's `ProbeFailed` code (`cli.process_failed`
+when empty), unless `Inspect`, which reads it first, gives one. `Prepare`
 gives the approval window the `command` view: `Details.command` is the
 command line as it will run (`cli.Display`, quoted for reading only),
 `folder` and `effect`.
@@ -2271,7 +2387,10 @@ a missing one is `cli.binary_missing`) and runs it through
 `ports.ProcessRunner` (`execrun.Runner`): `exec` without a shell, the exact
 environment of the request, its own process group (a job object on
 Windows) killed on cancellation and at the end of the call, each output
-capped. The model reads `exit code: N`, then `stdout:` and `stderr:`, and
+capped. A request with `StopAtCap` (ripgrep in `files.search`) has the
+program killed as soon as its standard output goes past the cap; the
+result is then `Stopped` and `Truncated`, exit code -1, with no error.
+The model reads `exit code: N`, then `stdout:` and `stderr:`, and
 a line when the output was cut; a non-zero exit is a successful call.
 
 A failed handler can wrap an `errcode.Error`: `command.Result.Error` keeps
@@ -2310,6 +2429,143 @@ a backslash and appends `--from=<markdown reader>-raw_tex-raw_attribute`
 names and `--sandbox` does not cover the PDF engine. A tool exists for each
 class a subcommand **or a flag** reaches.
 
+### git profile
+
+`internal/modules/git` (E13-10, [ADR 0073](../adr/0073-git-profile.md)).
+`git.read`: `status`, `log`, `diff`, `show`, `blame`, `branch` without a
+name, `clean -n`. `git.write`: `add`, `commit -m`, `checkout <branch>`,
+`branch <name>`, `branch -d`, `reset`. `git.destructive`: `push`,
+`reset --hard`, `clean -f`, and, raised by `Refine` or a flag, `checkout`
+with a pathspec or `-f`, `branch -D` / `--delete --force`,
+`commit --amend`. Any other subcommand is `cli.unknown_command`, so git's
+global options (`-c`, `-C`, `--git-dir`, `--exec-path`) and aliases never
+reach it; `-i`/`-p`, `commit -F`, `--upload-pack`, `--receive-pack`,
+`--exec` and `--force*` are not declared; a `+refspec` is refused, as is a
+`commit` without `-m` and a `clean` without `-n` or `-f` (`cli.flag_value`).
+
+`Refine` finds the repository from the working folder (`.git` folder or
+file, `gitdir:`, `commondir`, `objects/info/alternates` up to depth 5) and
+checks each part with the guard: the work tree root for reading or writing
+as the call does, the git folder, commondir and alternates for reading
+(git writes its own folder; `fsguard` refuses writes under `.git`).
+Refusals: `git.not_a_repository` (a bare repository included),
+`git.repo_outside_folders`, also for a file git would read otherwise than
+Kleia (a `.git` file or `commondir` of more than one line, with a `\r` or
+trailing spaces; an alternates file with a `\r`; a quoted alternates line
+that is not one C-quoted path ending the line). The git folder, then the
+commondir, then each alternate object folder is walked without following
+links (`filepath.WalkDir`, 200 000 entries at most): anything but a folder
+or a regular file anywhere in it (a symbolic link, a junction or another
+reparse point in `objects`, `refs`, `packed-refs`, `index`, `HEAD`,
+`config`…; a FIFO, a socket, a device), or a folder over the budget, is
+`git.repo_outside_folders`; alternates are read only after the walk of
+the folder that names them. Each file Refine reads (`.git`, `commondir`,
+alternates, config, the index) must be a regular file (`Lstat`, opened
+with `O_NONBLOCK` on Unix and checked on its handle). For every class it
+parses `<gitdir>/index` (`index.go`: versions 2 to 4, v4 prefix
+compression, extended flags, the extensions as git skips them, the
+object format's hash size, at most 64 MiB and 1 000 000 entries) and, for
+a split index, `<gitdir>/sharedindex.<hash>` (a regular file, not split
+again), and refuses with `git.unsafe_index` an index that does not parse
+or an entry that `verify_path` refuses or that could leave the work tree:
+empty, absolute, a `.`, `..` or empty component, a `.git` component case
+folded with the HFS+ (ignored code points) and NTFS (`git~1`, trailing
+dots and spaces, `::$INDEX_ALLOCATION`) variants, a backslash, a drive
+prefix, a NUL, a symbolic link named as `.gitmodules` and its kin. git
+trusts the index's paths: `diff` reads, `checkout` writes, what they
+name. The untracked cache (`UNTR`), whose folder names are not checked, is
+never consulted: `-c core.untrackedCache=false`. The index is loaded in one
+thread (`-c index.threads=1`): a threaded load reads entries from the
+offsets `IEOT` names, which could point into an extension Kleia skips. A write or destructive call is
+`git.nested_repository` when the work tree holds another repository:
+`.gitmodules` at its root, `<commondir>/modules`, or a nested `.git` file
+or folder found by a walk of the work tree (the top-level `.git` skipped,
+links not followed, the same budget; over it, the root is named). A
+positional argument or a
+flag value naming an existing path is checked by the guard too
+(`files.outside_folders`): `git diff` given a path outside the work tree
+acts as `--no-index`. Every value flag reaches git inline in its long form
+(`--unified=3`, `--max-count=5`, `-L1,5`); `--unified` and `--max-count`
+take only a number (`cli.flag_value`). It parses `<commondir>/config` and
+`<gitdir>/config.worktree` and refuses, with `git.unsafe_config` and the
+key, a file that does not parse or any variable outside `allowedKeys`
+(`core.repositoryformatversion`, `core.filemode`, `core.bare`… what
+`git init` and `git clone` write, `extensions.objectformat` (`sha1`,
+`sha256`), `extensions.worktreeconfig` (a boolean),
+`extensions.refstorage` (`files`, `reftable`), `remote.*.url`,
+`remote.*.pushurl`, `remote.*.fetch` (its destination under
+`refs/remotes/<remote>/`), `branch.*.remote|merge|rebase`,
+`submodule.*.url|active`, `user.name`, `user.email`, `init.defaultbranch`,
+`pull.rebase`; the list is in ADR 0073). Pinning with `--git-dir` turns
+git's own `safe.directory` ownership check off: the allowlist is the
+defence. A push names its remote as its first argument (`git.remote_required`
+without one), a remote the repository declares with a non-empty address
+(`git.remote_not_allowed`); `Details.remote` and `Details.url` show it. The argv git receives is:
+
+```text
+-c core.hooksPath=<os.DevNull> -c core.fsmonitor=false
+-c core.untrackedCache=false -c index.threads=1 -c core.pager=cat
+-c color.ui=false -c gpg.ssh.defaultKeyCommand= -c commit.gpgSign=false
+-c tag.gpgSign=false -c gpg.program=false -c gpg.x509.program=false
+-c gpg.ssh.program=false -c submodule.recurse=false -c diff.submodule=short
+-c status.submoduleSummary=false -c push.recurseSubmodules=no
+[-c http.sslVerify=true, on push] --git-dir=… --work-tree=…
+<subcommand> [--no-ext-diff --no-textconv --ignore-submodules=all --submodule=short
+  on diff, show, log | --no-textconv on blame | --ignore-submodules=all on status]
+<model's arguments, value flags inline>
+```
+
+`Details.repository` is the root. `FixedEnv` turns prompts, editors,
+pagers, optional locks and lazy fetches (`GIT_NO_LAZY_FETCH=1`) off and
+allows only `https` and `ssh`; no `GIT_*`
+variable of Kleia's environment passes, `SSH_AUTH_SOCK` does. The user's
+global and system configuration is used as it is.
+
+### rclone profile
+
+`internal/modules/rclone` (E13-11, [ADR 0075](../adr/0075-rclone-remote-locations.md)).
+`rclone.read`: `ls`, `lsf`, `lsjson`, `lsd`, `cat`, `size`, `listremotes`.
+`rclone.write`: `copy` and `copyto` with `--ignore-existing`, `mkdir`.
+`rclone.destructive`: `copy` and `copyto` without `--ignore-existing`
+(raised by `Refine`, `Details.overwrite: yes`), `sync`, `move`, `moveto`,
+`delete`, `deletefile`, `purge`, `rmdir`, `rmdirs`. Transfers take
+`[LocationIn, LocationOut]`, listings and `cat` `[LocationIn]`, `mkdir` and
+the deletions `[LocationOut]`. `config`, `authorize`, `obscure`, `reveal`,
+`serve`, `mount`, `nfsmount`, `rcd`, `rc`, `backend`, `selfupdate`, `link`,
+`bisync`, `dedupe`, `cleanup`, `copyurl`, `rcat` and `gendocs` are
+forbidden; `--config`, `--log-file`, `--dump`, `-L`, `--password-command`,
+backend flags, `--backup-dir`, `--suffix`, `--delete-*` and the `--*-from`
+flags are not declared.
+
+`Remote` (`classify`) leans towards remote: a `:` before any `/` (or `\` on
+Windows) names a remote, except a one-letter Windows drive; the remote of
+`:backend:path` keeps its `:`. The probe is `rclone listremotes --long`
+(`name: type` per line). `Refine` checks each remote: inline (a leading
+`:`, a `,`, `{` or `}`) is `rclone.inline_remote`; with the module's
+`remotes` setting empty, `rclone.no_remote`; a name not listed (exact),
+`rclone.remote_not_allowed`; absent from the probe,
+`rclone.remote_unknown`; a type outside `allowedTypes` (cloud APIs only:
+no `local`, wrapper, network file system or `crypt`),
+`rclone.remote_type_not_allowed`. `Details.remote` names the call's
+remotes. `FixedArgs` is `--ask-password=false`; `Env` lists no `RCLONE_*`
+variable; `Inspect` turns an encrypted configuration into
+`rclone.config_locked`. The timeout is 10 minutes. rclone's configuration
+is a secret zone of `fsguard`, so no local location reaches it; the
+`rclone.conf` next to the program (`ConfigFiles`, `StartZones`) is a
+protected zone from start, and `Refine` refuses every call with
+`rclone.config_beside_binary` while one exists that the guard does not
+protect. A call with a local destination refuses `--include`, `--filter`
+and the `--*-from` filter flags (`cli.flag_not_allowed`: rclone applies
+every include before the excludes, and `--filter "!"` clears them), and,
+for a subcommand that obeys filters (`obeysFilters`), gets `gitExcludes`
+right after the fixed arguments (`Call.Insert`):
+`--exclude=.[gG][iI][tT]/**`, `--exclude=**/.[gG][iI][tT]/**`,
+`--exclude=.[gG][iI][tT]`, and on Windows the 8.3 short names
+(`[gG][iI][tT]~*` and its `/**` and `**/` forms), so no `.git` folder or
+file is written at any depth. The home folder, or a folder that holds one of its
+configuration zones, is refused as a destination by `fsguard`.
+`--transfers` and `--checkers` take 1 to 16; `-v` is given once.
+
 ### Bash tool
 
 `internal/modules/bash` provides `bash.run` (`{script, cwd?}`,
@@ -2320,11 +2576,74 @@ and the network (`on`, `off`). `Run` runs `bash --noprofile --norc -c`
 through `ports.Sandbox` (`internal/adapters/sandbox`: `sandbox-exec` with a
 profile per call on macOS, bubblewrap on Linux, none on Windows) with a
 `ports.SandboxPolicy`: the allowed folders and a private temporary folder
-(`TMPDIR`) writable, the protected zones hidden, the network as the
-module's `network` setting says. Without a sandbox it fails with
+(`TMPDIR`) writable, Kleia's protected zones and the user's secret zones
+(`fsguard.SecretZones()`: `~/.ssh` and the git credentials,
+[ADR 0078](../adr/0078-user-configuration-zones.md)) hidden, the network as
+the module's `network` setting says. bubblewrap hides folders only, so on
+Linux the credential files stay readable to a script; the write-only zones
+are not made read-only in the sandbox. Without a sandbox it fails with
 `bash.sandbox_unavailable` unless the module's `unsandboxed` setting is on.
 Its `Output.Journal` (script, exit code, output size) is kept in
 `JournalEntry.Facts`.
+
+### DuckDB data queries
+
+`internal/modules/duckdb` provides `duckdb.query` (`{sql, files[], cwd?}`,
+[ADR 0072](../adr/0072-locked-duckdb-data-queries.md)): `ReadOnly`,
+`Untrusted` (source `cli`), Auto by default. It is not a profile: the model
+gives SQL and the exact files it reads, each checked by `fsguard`
+(`cli.CheckPath(…, PathIn)`; a folder or a glob is refused, none is
+`duckdb.no_file`), and the module builds
+`duckdb -bail -csv -init <empty file> -cmd <prelude> -c "SELECT * FROM query('<sql>')"`:
+in memory, the prelude turning off the extension autoinstall and autoload,
+setting `allowed_paths` to the declared files (as declared, joined to the
+folder, resolved), loading `excel` for an `.xlsx`, pointing
+`temp_directory` at the call's temp folder, then turning off external
+access and locking the configuration. The located binary's `--version`
+is checked until it passes (`duckdb.version_unsupported` below
+`duckdb.MinVersion`); the prelude's failed `LOAD excel` is
+`duckdb.extension_missing`. The output goes through `cli.Format`, capped at
+64 KiB. What DuckDB refuses is tested against the real binary
+(`duckdb_real_test.go`, required in CI by `KLEIA_REQUIRE_DUCKDB=1`).
+
+## Python tool
+
+`internal/modules/python` provides `python.run` (`{script}`, 32 KiB at
+most, [ADR 0077](../adr/0077-sandboxed-python-on-wasi.md)): `ReadOnly`,
+`Trusted`, "automatic" by default, in a module disabled by default and not
+privileged. Its `Spec().Timeout` is 60 s (`Deps.Timeout` replaces it when
+non-zero, for tests). It calls `ports.PythonRuntime` with a private `/tmp`
+and 64 KiB kept of each output, formats the result like the CLI tools,
+adds one line saying the scratch files were discarded when the script
+wrote any, and keeps the script, the exit code and the output size in
+`Output.Journal`. `ports.ErrPythonMemoryLimit` becomes
+`python.memory_limit {limit: "256"}`; a timeout or a stop stays the
+Command's (`tool.timeout`, `cancelled`). The module never imports wazero
+(depguard).
+
+`wasmhost.NewPython` (`internal/adapters/wasmhost/python.go`) is the
+runtime: a wazero runtime of its own, apart from the plugins' `Sandbox`
+and `Host`, with `WithCloseOnContextDone` and `wasi_snapshot_preview1`
+alone. It checks the archive embedded by
+`internal/adapters/wasmhost/pythonrt` against `manifest.json` (size,
+SHA-256), compiles `python.wasm` in memory once, and instantiates it
+afresh for every `Run`, two at once at most (a third waits): `python -I
+-c <script>` with no environment variable, real clocks and `crypto/rand`,
+the standard library read-only at `/usr/local/lib` straight from the
+archive in memory, and, when asked, a `/tmp` over a fresh folder removed
+after the call. That folder is an `os.Root` (`scratchFS`,
+`internal/adapters/wasmhost/scratch.go`), never wazero's `DirFS`, which
+joins names as strings and lets a `\` or a drive letter out on Windows;
+`scratchFS` also refuses names holding `\` or `:`, symbolic and hard
+links, more than 256 MiB written (gaps past the end included), 256 open
+files and 10 000 entries. Guest memory is capped at 256 MiB by the same
+allocator as the plugins' sandbox. `cmd/assistant` compiles the runtime
+at the first script (`lazyPython`), since the module is off by default.
+
+The archive is gitignored: `task python:runtime` (`tools/pythonrt`)
+fetches it from the manifest's `url` and keeps it only when it matches;
+`task build`, `task dev` and the Go test tasks depend on it, and CI runs it
+in setup. A tree without it compiles, and `python.run` fails.
 
 ## Feature-based frontend
 

@@ -124,8 +124,11 @@ once, even in a conversation already open. A path outside them, or in
 Kleia's own folders (configuration, data, plugins, journal), is refused, also
 through `..`, `~` or a shortcut (symbolic link) pointing elsewhere; the
 assistant is told why. It cannot change, move or delete a folder that
-contains Kleia's own folders, nor an allowed folder itself. With no allowed
-folder, it cannot read or change any file.
+contains Kleia's own folders, nor an allowed folder itself. Your SSH keys,
+git credentials, `.git` folders, git configuration and shell startup files
+are protected too, even inside an allowed folder (see
+[Files](files.md#protected-files-and-folders)). With no allowed folder, it
+cannot read or change any file.
 
 The assistant never replaces an existing file unless it explicitly asks to
 overwrite it, and a move never replaces anything. A file is either fully

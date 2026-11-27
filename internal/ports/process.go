@@ -36,6 +36,12 @@ type ProcessRequest struct {
 	// standard error, each; the rest is read and dropped, and the result
 	// says it was cut. Zero: DefaultMaxOutput.
 	MaxOutput int
+	// StopAtCap kills the program (and every process it started) as soon
+	// as its standard output goes past MaxOutput, instead of reading and
+	// dropping the rest until it exits: for a program whose first output
+	// is enough (a search past its limit). The result then has Stopped
+	// and Truncated set, the output read so far, and no error.
+	StopAtCap bool
 }
 
 // DefaultMaxOutput is the output kept of a run when the request sets none.
@@ -49,6 +55,10 @@ type ProcessResult struct {
 	// Truncated: the program wrote more than MaxOutput on one of its
 	// outputs; the kept bytes are the first ones.
 	Truncated bool
+	// Stopped: StopAtCap killed the program when its output reached the
+	// cap. ExitCode is then -1 and says nothing of the program; the output
+	// is a beginning, its last line possibly cut.
+	Stopped bool
 }
 
 // BinaryLocator finds an installed program by its name ("gh", "pandoc").

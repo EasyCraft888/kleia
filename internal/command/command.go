@@ -55,6 +55,15 @@ func (c *Command) Spec() Spec {
 	return spec
 }
 
+// Visibility returns who may call the tool, as Wrap read it. It reads no
+// description.
+func (c *Command) Visibility() Visibility {
+	if !c.Valid() {
+		return VisibilityAgent
+	}
+	return c.spec.Visibility
+}
+
 // Effects returns the tool's declared effects.
 func (c *Command) Effects() Effects {
 	if !c.Valid() {
@@ -148,7 +157,8 @@ type Result struct {
 	Note   string // reason for a refusal or a failure, returned to the model
 	// Error is the coded error a failed handler returned (wrapped in its
 	// error, errcode.As), for the interface: "cli.binary_missing" with the
-	// program's name. Nil for any other outcome; the model reads Note.
+	// program's name. A timeout carries errcode.ToolTimeout, the Command's
+	// own (E13-14). Nil for any other outcome; the model reads Note.
 	Error *errcode.Error
 }
 

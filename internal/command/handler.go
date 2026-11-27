@@ -43,7 +43,25 @@ type Spec struct {
 	// prepared ones (absent = absent), are refused with StatusInvalidArgs and
 	// nothing runs (ADR 0023). email.send fixes its account.
 	Fixed []string
+	// Visibility tells who may call the tool (ADR 0074). The zero value,
+	// VisibilityAgent, is the model only.
+	Visibility Visibility
 }
+
+// Visibility tells who may call a tool: the model, other plugins, or both
+// (ADR 0074). A plugin declares it for its own tools in its manifest's
+// exports; the guest never chooses it.
+type Visibility int
+
+// Visibilities.
+const (
+	// VisibilityAgent: offered to the model; a plugin may not call it.
+	VisibilityAgent Visibility = iota
+	// VisibilityPlugins: never offered to the model; only a plugin calls it.
+	VisibilityPlugins
+	// VisibilityBoth: offered to the model and callable by a plugin.
+	VisibilityBoth
+)
 
 // ToolSpec returns the tool's description as presented to the model.
 func (s Spec) ToolSpec() ports.ToolSpec {

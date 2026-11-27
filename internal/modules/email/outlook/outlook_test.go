@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"os"
 	"strings"
 	"sync"
@@ -586,19 +587,31 @@ func TestSendAfterTheBodyIsWrittenIsOutcomeUnknown(t *testing.T) {
 }
 
 func TestSendCancelledAfterTheBodyIsWrittenIsOutcomeUnknown(t *testing.T) {
-	got := make(chan struct{})
-	g := newGraph(t, func(_ http.ResponseWriter, r *http.Request) {
+	got, release := make(chan struct{}), make(chan struct{})
+	g := newGraph(t, func(_ http.ResponseWriter, _ *http.Request) {
 		close(got)
-		<-r.Context().Done() // the request was read: no answer before the cancel
+		// The request was read: no answer before Send is over. Not
+		// r.Context(): it ends on the client's TLS close_notify, while
+		// the client is still closing, and the 200 that follows may reach
+		// it.
+		<-release
 	})
-	ctx, cancel := context.WithCancel(context.Background())
+	// The cancel comes once the request is written as Send saw it: the
+	// trace's hooks run Send's own first.
+	wrote := make(chan struct{})
+	var once sync.Once
+	ctx, cancel := context.WithCancel(httptrace.WithClientTrace(context.Background(), &httptrace.ClientTrace{
+		WroteRequest: func(httptrace.WroteRequestInfo) { once.Do(func() { close(wrote) }) },
+	}))
 	go func() {
 		<-got
-		time.Sleep(20 * time.Millisecond)
+		<-wrote
 		cancel()
 	}()
 	s, _ := NewSender(acc, allowed, g.opts()...)
-	if _, err := s.Send(ctx, draft); !errors.Is(err, email.ErrOutcomeUnknown) {
+	_, err := s.Send(ctx, draft)
+	close(release)
+	if !errors.Is(err, email.ErrOutcomeUnknown) {
 		t.Errorf("cancelled after the body: %v", err)
 	}
 	// Cancelled before anything is written: nothing was sent.

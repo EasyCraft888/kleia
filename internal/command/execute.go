@@ -309,7 +309,7 @@ func (e *execution) timeout() (Result, error) {
 	if e.cmd.spec.Timeout > 0 {
 		limit = e.cmd.spec.Timeout
 	}
-	return Result{Status: StatusTimeout, Note: fmt.Sprintf("maximum delay exceeded (%s)", limit)}, nil
+	return Result{Status: StatusTimeout, Note: fmt.Sprintf("maximum delay exceeded (%s)", limit), Error: errcode.New(errcode.ToolTimeout)}, nil
 }
 
 // record writes the journal entry. The call's context may be cancelled: the

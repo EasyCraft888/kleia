@@ -4,6 +4,9 @@ Feature: Local plugin install
   tools and the module tools it wants. One accept or cancel. An update asks
   again only when the capability set or the module-tool set grows. Declining
   leaves the installed version in place. No permission rule is written.
+  A plugin may depend on other plugins (id and version range): the preview
+  refuses a dependency that is missing, installed at a version outside the
+  range, or that closes a cycle, with an error code naming the dependency.
 
   @E11-5
   Scenario: accepting an unsigned archive registers its tool and saves it enabled
@@ -51,3 +54,34 @@ Feature: Local plugin install
     Given an install of "forecast" signed by another author exporting "outlook"
     When the user previews that archive
     Then the preview class is "unknown"
+
+  @E13-25
+  Scenario: installing a plugin whose dependency is missing fails with an error code naming it
+    Given no plugin "contacts" is installed
+    And an unsigned archive of "planner" depending on "contacts" "^1.0.0"
+    When the user tries to install that archive
+    Then the install fails with the code "plugin.dependency_missing"
+    And the failure parameter "dependency" is "contacts"
+    And the failure parameter "range" is "^1.0.0"
+    And the plugins directory has no "planner"
+
+  @E13-25
+  Scenario: installing a plugin whose dependency is installed at a version outside its range fails naming it
+    Given the plugin "contacts" is installed at version "1.4.0"
+    And an unsigned archive of "planner" depending on "contacts" "^2.0.0"
+    When the user tries to install that archive
+    Then the install fails with the code "plugin.dependency_incompatible"
+    And the failure parameter "dependency" is "contacts"
+    And the failure parameter "range" is "^2.0.0"
+    And the failure parameter "installed" is "1.4.0"
+    And the plugins directory has no "planner"
+
+  @E13-25
+  Scenario: installing a plugin that closes a dependency cycle through other plugins fails naming its dependency
+    Given the plugin "calendar" is installed at version "1.0.0" depending on "planner" "^1.0.0"
+    And the plugin "contacts" is installed at version "1.0.0" depending on "calendar" "^1.0.0"
+    And an unsigned archive of "planner" depending on "contacts" "^1.0.0"
+    When the user tries to install that archive
+    Then the install fails with the code "plugin.dependency_cycle"
+    And the failure parameter "dependency" is "contacts"
+    And the plugins directory has no "planner"

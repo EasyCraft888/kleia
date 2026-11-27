@@ -124,6 +124,8 @@ func initScenario(sc *godog.ScenarioContext) {
 	initToolkitStack(sc)
 	initToolkitSettings(sc)
 	initSetup(sc)
+	initClipboard(sc)
+	initPython(sc)
 }
 
 func TestFeatures(t *testing.T) {

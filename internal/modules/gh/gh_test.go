@@ -116,3 +116,9 @@ func TestNotSignedIn(t *testing.T) {
 		t.Fatalf("%q %v", out.Text, err)
 	}
 }
+
+func TestTheProfileIsWellFormed(t *testing.T) {
+	if err := cli.Check(gh.Profile()); err != nil {
+		t.Fatal(err)
+	}
+}

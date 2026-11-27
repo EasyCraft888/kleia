@@ -17,6 +17,15 @@ export interface InstallPreview {
   accepted: boolean
   tools: string[]
   moduleTools: string[]
+  /** Plugins this one depends on, each with the version range it needs. */
+  dependencies: PluginDependency[]
+  /** Tools of those dependencies the plugin may call. */
+  dependencyTools: string[]
+}
+
+export interface PluginDependency {
+  id: string
+  version: string
 }
 
 function pluginClass(value: string): PluginClass {
@@ -33,6 +42,8 @@ function previewOf(got: BoundPreview): InstallPreview {
     accepted: got.accepted,
     tools: got.tools ?? [],
     moduleTools: got.moduleTools ?? [],
+    dependencies: (got.dependencies ?? []).map((dep) => ({ id: dep.id, version: dep.version })),
+    dependencyTools: got.dependencyTools ?? [],
   }
 }
 

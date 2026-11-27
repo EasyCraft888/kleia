@@ -22,7 +22,7 @@ func detector(marker func(string) bool, folders ...string) func(path string) boo
 	}
 	var under *fsguard.Guard
 	if len(dirs) > 0 {
-		under, _ = fsguard.New(dirs, nil) // never fails: missing folders resolve as written
+		under, _ = fsguard.New(dirs, nil) // fails only without an absolute home folder: the marker alone then decides
 	}
 	return func(path string) bool {
 		if under != nil {
