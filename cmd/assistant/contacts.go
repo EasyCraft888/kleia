@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/easycraft/kleia/internal/modules/contacts"
+	"github.com/easycraft/kleia/internal/modules/contacts/contactsapp"
 	"github.com/easycraft/kleia/internal/modules/contacts/google"
 	"github.com/easycraft/kleia/internal/modules/contacts/graph"
 	"github.com/easycraft/kleia/internal/modules/email"
@@ -50,7 +51,22 @@ func contactsDeps(settings func() ports.Settings, secrets oauth.Store, tokens *o
 	d.OpenEditor[contacts.KindGoogle] = func(acc contacts.Account) (contacts.ContactEditor, error) { return openGoogle(acc) }
 	d.Open[contacts.KindMicrosoft] = func(acc contacts.Account) (contacts.ContactBook, error) { return openGraph(acc) }
 	d.OpenEditor[contacts.KindMicrosoft] = func(acc contacts.Account) (contacts.ContactEditor, error) { return openGraph(acc) }
+	withContactsApps(&d, map[string]contactsapp.Bridge{
+		contacts.KindAppleContacts:  contactsapp.OSAScript{},
+		contacts.KindOutlookClassic: contactsapp.PowerShell{},
+	}, contactsapp.Detect)
 	return d
+}
+
+// withContactsApps adds the kinds of the contacts apps installed on the
+// machine, each reached through its bridge (ADR 0081 § Installed apps):
+// Contacts through osascript, classic Outlook through PowerShell, both
+// read-only. A kind is available where detect finds its app; detecting
+// never asks the app anything.
+func withContactsApps(d *contacts.Deps, bridges map[string]contactsapp.Bridge, detect func() map[string]bool) {
+	for kind, bridge := range bridges {
+		contactsapp.Wire(d, kind, bridge, func() bool { return detect()[kind] })
+	}
 }
 
 // googleContactsProvider is Google's authorization server with Kleia's own

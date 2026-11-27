@@ -36,6 +36,9 @@ func TestContactsDepsOpenEveryKind(t *testing.T) {
 		t.Errorf("microsoft editor: %v", err)
 	}
 	for kind, open := range d.Open {
+		if !contacts.OAuthKind(kind) {
+			continue
+		}
 		if _, err := open(contacts.Account{Kind: kind}); !errors.Is(err, contacts.ErrInvalidAccount) {
 			t.Errorf("%s without OAuth: %v", kind, err)
 		}

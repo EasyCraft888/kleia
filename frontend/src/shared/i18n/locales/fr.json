@@ -315,7 +315,10 @@
       "tls": "La connexion sécurisée aux contacts de « {{account}} » a échoué.",
       "contact_not_found": "Ce contact n’existe plus.",
       "contact_changed": "Ce contact a changé depuis sa lecture : il n’a pas été écrasé.",
-      "read_only": "Les contacts de « {{account}} » ne peuvent pas être modifiés."
+      "read_only": "Les contacts de « {{account}} » ne peuvent pas être modifiés.",
+      "automation_denied": "Kleia n’a pas été autorisé à contrôler l’app de contacts de « {{account}} ». Sur un Mac, autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Contacts sous Kleia ; vérifiez aussi Kleia dans Confidentialité et sécurité › Contacts. Avec Outlook classique, choisissez Autoriser dans l’avertissement d’Outlook quand Kleia réessaie.",
+      "app_unavailable": "L’app de contacts de « {{account}} » n’est pas disponible sur cet ordinateur.",
+      "app_account_missing": "L’app de contacts ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages."
     },
     "transcription": {
       "unavailable": "La transcription n’est pas disponible pour le moment.",
@@ -1740,6 +1743,35 @@
         },
         "microsoft": {
           "label": "Contacts Outlook"
+        },
+        "apple_contacts": {
+          "label": "Contacts (Mac)",
+          "connect": "Se connecter à Contacts",
+          "permission": "Contacts va s’ouvrir et macOS va demander si Kleia peut le contrôler. Kleia ne fait que lire vos contacts",
+          "connected": "Connecté à Contacts",
+          "signInAgain": "Se reconnecter à Contacts",
+          "pick": "Carnet d’adresses à utiliser",
+          "fields": {
+            "address": "Contacts",
+            "help": {
+              "address": "Rempli à la connexion à Contacts : tous les contacts de l’app Contacts de ce Mac."
+            }
+          }
+        },
+        "outlook_classic": {
+          "label": "Contacts Outlook (classique, Windows)",
+          "connect": "Se connecter à Outlook",
+          "permission": "Outlook peut avertir qu’un programme tente d’y accéder : choisissez Autoriser pour que Kleia puisse lire vos contacts",
+          "connected": "Connecté au compte Outlook {{address}}",
+          "signInAgain": "Se reconnecter à Outlook",
+          "pick": "Compte Outlook à utiliser",
+          "fields": {
+            "address": "Compte Outlook",
+            "appAccount": "Identifiant du compte Outlook",
+            "help": {
+              "address": "Rempli à la connexion à Outlook : l’adresse du compte Outlook choisi."
+            }
+          }
         }
       },
       "accounts": {

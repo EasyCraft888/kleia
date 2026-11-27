@@ -45,6 +45,15 @@ var (
 	// ErrInvalidContact: a draft or a patch the source cannot take. It has
 	// no code of its own: its text, the module's, says why.
 	ErrInvalidContact = errors.New("contacts: invalid contact")
+
+	// ErrAutomationDenied: the OS, or the app, refuses Kleia the control
+	// of the contacts app (ADR 0029, ADR 0081 § Installed apps).
+	ErrAutomationDenied = errors.New("contacts: the control of the contacts app was refused")
+	// ErrAppUnavailable: the contacts app is not available on this
+	// computer, or does not start.
+	ErrAppUnavailable = errors.New("contacts: the contacts app is not available")
+	// ErrAppAccountMissing: the contacts app no longer holds the account.
+	ErrAppAccountMissing = errors.New("contacts: the contacts app no longer holds the account")
 )
 
 // FromOAuth gives an error of the oauth package the contacts sentinel of
@@ -86,6 +95,9 @@ var codes = []struct {
 	{ErrContactNotFound, errcode.ContactsContactNotFound, false},
 	{ErrContactChanged, errcode.ContactsContactChanged, false},
 	{ErrReadOnly, errcode.ContactsReadOnly, true},
+	{ErrAutomationDenied, errcode.ContactsAutomationDenied, true},
+	{ErrAppUnavailable, errcode.ContactsAppUnavailable, true},
+	{ErrAppAccountMissing, errcode.ContactsAppAccountMissing, true},
 }
 
 // ErrorCode gives an error of the port or of the connect step the code

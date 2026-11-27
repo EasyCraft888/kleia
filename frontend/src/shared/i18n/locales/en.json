@@ -315,7 +315,10 @@
       "tls": "The secure connection to the contacts of “{{account}}” failed.",
       "contact_not_found": "This contact no longer exists.",
       "contact_changed": "This contact changed since it was read: it was not overwritten.",
-      "read_only": "The contacts of “{{account}}” cannot be changed."
+      "read_only": "The contacts of “{{account}}” cannot be changed.",
+      "automation_denied": "Kleia was not allowed to control the contacts app of “{{account}}”. On a Mac, allow it again in System Settings › Privacy & Security › Automation: turn on Contacts under Kleia; check Kleia in Privacy & Security › Contacts too. With classic Outlook, choose Allow in Outlook’s warning when Kleia tries again.",
+      "app_unavailable": "The contacts app of “{{account}}” is not available on this computer.",
+      "app_account_missing": "The contacts app no longer holds the account behind “{{account}}”. Connect it again from its settings."
     },
     "transcription": {
       "unavailable": "The transcription isn’t available right now.",
@@ -1740,6 +1743,35 @@
         },
         "microsoft": {
           "label": "Outlook contacts"
+        },
+        "apple_contacts": {
+          "label": "Contacts (Mac)",
+          "connect": "Connect to Contacts",
+          "permission": "Contacts will open and macOS will ask whether Kleia may control it. Kleia only reads your contacts",
+          "connected": "Connected to Contacts",
+          "signInAgain": "Connect to Contacts again",
+          "pick": "Address book to use",
+          "fields": {
+            "address": "Contacts",
+            "help": {
+              "address": "Filled in when you connect to Contacts: every contact of the Contacts app of this Mac."
+            }
+          }
+        },
+        "outlook_classic": {
+          "label": "Outlook contacts (classic, Windows)",
+          "connect": "Connect to Outlook",
+          "permission": "Outlook may warn that a program is trying to access it: choose Allow so that Kleia can read your contacts",
+          "connected": "Connected to the Outlook account {{address}}",
+          "signInAgain": "Connect to Outlook again",
+          "pick": "Outlook account to use",
+          "fields": {
+            "address": "Outlook account",
+            "appAccount": "Outlook account id",
+            "help": {
+              "address": "Filled in when you connect to Outlook: the address of the Outlook account you pick."
+            }
+          }
         }
       },
       "accounts": {

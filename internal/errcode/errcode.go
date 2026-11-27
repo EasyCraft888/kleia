@@ -648,6 +648,15 @@ const (
 	ContactsContactChanged Code = "contacts.contact_changed"
 	// ContactsReadOnly: the contacts of {account} cannot be written.
 	ContactsReadOnly Code = "contacts.read_only"
+	// ContactsAutomationDenied: the system, or classic Outlook, does not
+	// allow Kleia to control the contacts app of {account} (ADR 0081).
+	ContactsAutomationDenied Code = "contacts.automation_denied"
+	// ContactsAppUnavailable: the contacts app of {account} is not
+	// available on this computer.
+	ContactsAppUnavailable Code = "contacts.app_unavailable"
+	// ContactsAppAccountMissing: the contacts app no longer holds the
+	// account behind {account}.
+	ContactsAppAccountMissing Code = "contacts.app_account_missing"
 	// SettingsSignInRequired: the account {id} must be signed in from its
 	// form before it is saved (ADR 0028).
 	SettingsSignInRequired Code = "settings.sign_in_required"
@@ -780,6 +789,7 @@ func Catalogue() []Code {
 		ContactsAccountMismatch, ContactsScopeMissing, ContactsAccountIDTaken,
 		ContactsSignInDenied, ContactsSignInTimeout, ContactsAuthFailed, ContactsUnreachable, ContactsTLS,
 		ContactsContactNotFound, ContactsContactChanged, ContactsReadOnly,
+		ContactsAutomationDenied, ContactsAppUnavailable, ContactsAppAccountMissing,
 		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,

@@ -344,6 +344,20 @@ sends them again. Both modules' OAuth adapters share one JSON client,
 (`calendar/calhttp`, `contacts/conthttp`); the switches of Settings ›
 Calendar and Settings › Contacts share one implementation in the Wails
 adapter.
+The kinds `apple_contacts` and `outlook_classic` (`contacts/contactsapp`,
+ADR 0081 § Installed apps) read the Contacts app of macOS and classic
+Outlook through the `appscript` runners, with their own closed scripts
+(`contactsapp.Bridge`, one JSON contract for both apps, every property
+of every person read in one Apple event each on Contacts). Both are
+read-only: `contactsapp.Wire` fills `Deps.Open`, `Deps.Connect` and
+`Deps.Available` but no `Deps.OpenEditor`, so a write is
+`contacts.read_only` before any script runs. Contacts' groups are its
+top-level groups; Outlook's are the contact folders under the default one,
+as with Graph. `contactsapp.Detect` gives `Deps.Available` without asking
+the app; a refused permission, the app gone and an account removed from
+Outlook are `contacts.automation_denied`, `contacts.app_unavailable` and
+`contacts.app_account_missing`; `contactsapptest` fakes both apps for the
+tests.
 
 See [Agent loop](../design/specifications.md#agent-loop)
 and [ADR 0005 – Command model](../adr/0005-command-model.md).
