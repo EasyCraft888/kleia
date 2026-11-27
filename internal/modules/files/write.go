@@ -104,7 +104,7 @@ func (c *Create) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if err := json.Unmarshal(args, &in); err != nil {
 		return command.Output{}, fmt.Errorf("files.create: %w", command.ErrInvalidArgs)
 	}
-	g, err := c.deps.guard()
+	g, err := c.deps.guard(ctx)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.create: %w", err)
 	}
@@ -213,11 +213,11 @@ func (m *Move) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	if err := json.Unmarshal(args, &in); err != nil {
 		return command.Output{}, fmt.Errorf("files.move: %w", command.ErrInvalidArgs)
 	}
-	g, err := m.deps.guard()
+	g, err := m.deps.guard(ctx)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.move: %w", err)
 	}
-	from, err := m.deps.entry(g, in.From)
+	from, err := m.deps.entry(ctx, g, in.From)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.move: %w", err)
 	}
@@ -289,7 +289,7 @@ func (d *Delete) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if err := json.Unmarshal(args, &in); err != nil {
 		return command.Output{}, fmt.Errorf("files.delete: %w", command.ErrInvalidArgs)
 	}
-	g, err := d.deps.guard()
+	g, err := d.deps.guard(ctx)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.delete: %w", err)
 	}
@@ -297,7 +297,7 @@ func (d *Delete) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	var targets []string
 	seen := make(map[string]bool, len(in.Paths))
 	for _, p := range in.Paths {
-		path, err := d.deps.entry(g, p)
+		path, err := d.deps.entry(ctx, g, p)
 		if err != nil {
 			return command.Output{}, fmt.Errorf("files.delete: %w", err)
 		}
@@ -346,12 +346,12 @@ func deletable(path string) error {
 // move, a deletion). The whole path passes the guard for writing (a link
 // pointing outside is refused), then the change applies to the entry the path
 // names, never to the target of a link. An allowed folder itself is refused.
-func (d Deps) entry(g *fsguard.Guard, path string) (string, error) {
+func (d Deps) entry(ctx context.Context, g *fsguard.Guard, path string) (string, error) {
 	resolved, err := checkAccess(g, path, fsguard.Write)
 	if err != nil {
 		return "", err
 	}
-	if d.isAllowedFolder(g, resolved) {
+	if d.isAllowedFolder(ctx, g, resolved) {
 		return "", fmt.Errorf("%s: %w: the path is an allowed folder itself", path, ErrRefused)
 	}
 	clean := filepath.Clean(path)
@@ -362,11 +362,12 @@ func (d Deps) entry(g *fsguard.Guard, path string) (string, error) {
 	return filepath.Join(parent, filepath.Base(clean)), nil
 }
 
-func (d Deps) isAllowedFolder(g *fsguard.Guard, resolved string) bool {
-	if d.Settings == nil {
-		return false
+func (d Deps) isAllowedFolder(ctx context.Context, g *fsguard.Guard, resolved string) bool {
+	allowed, err := d.allowed(ctx)
+	if err != nil {
+		return true // the guard built from the same folders already failed
 	}
-	for _, a := range d.Settings().AllowedFolders {
+	for _, a := range allowed {
 		if r, err := g.Check(a, fsguard.Read); err == nil && r == resolved {
 			return true
 		}

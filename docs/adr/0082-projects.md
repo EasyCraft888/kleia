@@ -299,9 +299,20 @@ then user.
 - `files.Deps` gains `Roots func(ctx) ([]string, error)`, the only source
   of the allowed folders for `guard`, `Targets`, `search` and
   `isAllowedFolder` (a root itself is never moved or deleted); nil means
-  `Settings().AllowedFolders`. `fsguard` is unchanged: it gets narrower
-  roots, plus the protected zones as always. Folder constraints (ADR 0079)
-  still apply on top.
+  `Settings().AllowedFolders`. `files.ProjectRoots(settings, projects)` is
+  that function: it reads the call's conversation from
+  `command.InvocationFrom(ctx)`, and a lookup error is
+  `command.project_unavailable`. The user's own preview and the list of a
+  conversation's files run outside any call, so they are not narrowed.
+  The guard itself is unchanged: it gets narrower roots, plus the
+  protected zones as always; `fsguard` gains two helpers, `Folder` (the
+  save check: absolute, cleaned, `ErrRelative`, `ErrProtected`,
+  `ErrOutside`, links resolved) and `Within` (the narrowing). Folder
+  constraints (ADR 0079) still apply on top.
+- `project.Service.SetFolders(ctx, id, folders, FolderBounds{Allowed,
+  Protected})` takes the bounds from its caller: `wails.ProjectService`
+  gets them, with the folder picker, through
+  `wails.WithProjectFolders(s, allowed, protected, pick)`.
 - The bash and CLI runners keep the user's allowed folders: a project
   bounds them through its permission rules (forbid them, or a `folders`
   constraint).

@@ -316,7 +316,7 @@ func run() error {
 	}
 	// Files module (E8): always registered, no settings page yet. The guard
 	// reads the allowed folders of the current settings on each call.
-	filesDeps := filesDeps(config.Current, dirs, documents)
+	filesDeps := filesDeps(config.Current, dirs, documents, projectResolver)
 	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
@@ -545,7 +545,9 @@ func run() error {
 		Preferences:   preferences,
 		Conversations: wails.WithRemover(wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open), removeConversation),
 		// Projects and their conversations, changed by the user only.
-		Projects: wails.NewProjectService(projects, convs, desktop.Emit),
+		// Its working folders stay within the user's allowed folders.
+		Projects: wails.WithProjectFolders(wails.NewProjectService(projects, convs, desktop.Emit),
+			func() []string { return config.Current().AllowedFolders }, dirs.Protected(), desktop.PickFolder),
 		Chat: wails.NewChatService(sessions, convs, attachments, dirs.Protected(), config.Current,
 			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithFileDrops(desktop.FileDrops(), desktop.EmitData),
 			wails.WithBlobs(blobs), wails.WithTextExtractor(documents),
@@ -738,14 +740,17 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 // the preview of the interface. A file under the user's Downloads folder, or
 // carrying the system's download marker, is external content. files.read
 // reads the PDF, Office and image files through the router of document
-// analysis, like attachments (E42-46); the preview stays text only.
-func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs, documents ports.TextExtractor) files.Deps {
+// analysis, like attachments (E42-46); the preview stays text only. In a
+// conversation of a project with working folders, the tools reach only
+// those still allowed (E30-5); the user's own preview is not narrowed.
+func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs, documents ports.TextExtractor, projects ports.ConversationProjects) files.Deps {
 	var downloads []string
 	if home, err := os.UserHomeDir(); err == nil {
 		downloads = append(downloads, filepath.Join(home, "Downloads"))
 	}
 	return files.Deps{
 		Settings:   settings,
+		Roots:      files.ProjectRoots(settings, projects),
 		Protected:  dirs.Protected(),
 		Downloaded: files.DownloadDetector(downloads...),
 		Extractor:  documents,

@@ -400,7 +400,10 @@
       "name_taken": "Un projet s’appelle déjà « {{name}} ».",
       "archived": "Ce projet est archivé : désarchivez-le pour y ajouter des conversations.",
       "incognito": "Une conversation incognito ne peut pas appartenir à un projet.",
-      "not_empty": "Ce projet contient encore des conversations : choisissez de les en sortir ou de les supprimer."
+      "not_empty": "Ce projet contient encore des conversations : choisissez de les en sortir ou de les supprimer.",
+      "folder_not_allowed": "« {{folder}} » n’est dans aucun dossier que vous autorisez dans les réglages.",
+      "folder_protected": "« {{folder}} » est dans une zone protégée de Kleia.",
+      "folder_invalid": "« {{folder}} » n’est pas le chemin absolu d’un dossier."
     }
   },
   "shell": {
@@ -2353,6 +2356,14 @@
       "missing": "Le périmètre de ce projet a été supprimé : votre périmètre par défaut s’applique.",
       "create": "Créer un périmètre pour ce projet",
       "sources": "Les sources d’un périmètre se modifient dans Réglages › Recherche sémantique."
+    },
+    "folders": {
+      "title": "Dossiers de travail",
+      "description": "Dans les conversations de ce projet, les outils de fichiers n’atteignent que ces dossiers, parmi ceux que vous autorisez dans les réglages.",
+      "notAllowed": "Plus autorisé : retirez-le",
+      "empty": "Aucun dossier de travail : les outils de fichiers atteignent tous les dossiers que vous autorisez dans les réglages.",
+      "add": "Ajouter un dossier…",
+      "remove": "Retirer {{path}}"
     }
   }
 }

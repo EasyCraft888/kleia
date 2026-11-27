@@ -97,7 +97,7 @@ func (r *Read) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 // readForModel reads a file for the model: a text file as read does; a
 // PDF, Office or image file converted to text by the extractor (E42-46).
 func (d Deps) readForModel(ctx context.Context, path string) (ReadResult, error) {
-	resolved, err := d.resolve(path)
+	resolved, err := d.resolve(ctx, path)
 	if err != nil {
 		return ReadResult{}, err
 	}
@@ -118,12 +118,12 @@ func (d Deps) readForModel(ctx context.Context, path string) (ReadResult, error)
 // a folder or a special file wraps ErrNotText; a missing file wraps
 // fs.ErrNotExist.
 func (d Deps) Preview(path string) (ReadResult, error) {
-	return d.read(path)
+	return d.read(context.Background(), path)
 }
 
 // resolve resolves the path through the current guard, for reading.
-func (d Deps) resolve(path string) (string, error) {
-	g, err := d.guard()
+func (d Deps) resolve(ctx context.Context, path string) (string, error) {
+	g, err := d.guard(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -131,8 +131,8 @@ func (d Deps) resolve(path string) (string, error) {
 }
 
 // read resolves the path through the current guard and reads the text file.
-func (d Deps) read(path string) (ReadResult, error) {
-	resolved, err := d.resolve(path)
+func (d Deps) read(ctx context.Context, path string) (ReadResult, error) {
+	resolved, err := d.resolve(ctx, path)
 	if err != nil {
 		return ReadResult{}, err
 	}

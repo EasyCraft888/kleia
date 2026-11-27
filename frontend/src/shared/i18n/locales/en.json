@@ -400,7 +400,10 @@
       "name_taken": "A project is already called “{{name}}”.",
       "archived": "This project is archived: unarchive it to add conversations to it.",
       "incognito": "An incognito conversation cannot belong to a project.",
-      "not_empty": "This project still holds conversations: choose whether to move them out or delete them."
+      "not_empty": "This project still holds conversations: choose whether to move them out or delete them.",
+      "folder_not_allowed": "“{{folder}}” is not inside a folder you allow in the settings.",
+      "folder_protected": "“{{folder}}” is in a protected zone of Kleia.",
+      "folder_invalid": "“{{folder}}” is not an absolute folder path."
     }
   },
   "shell": {
@@ -2353,6 +2356,14 @@
       "missing": "The scope of this project was deleted: your default scope applies.",
       "create": "Create a scope for this project",
       "sources": "The sources of a scope are edited in Settings › Semantic search."
+    },
+    "folders": {
+      "title": "Working folders",
+      "description": "In this project’s conversations, the files tools reach only these folders, among the ones you allow in the settings.",
+      "notAllowed": "No longer allowed: remove it",
+      "empty": "No working folder: the files tools reach every folder you allow in the settings.",
+      "add": "Add a folder…",
+      "remove": "Remove {{path}}"
     }
   }
 }
