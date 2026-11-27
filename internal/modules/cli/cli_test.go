@@ -251,7 +251,7 @@ func TestManifestAndDefaults(t *testing.T) {
 }
 
 // A PathOut into a git folder would let a later git run a command: refused
-// (ADR 0070) before the program starts.
+// (ADR 0078) before the program starts.
 func TestPathOutIntoGitFolderRefused(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", os.Getenv("HOME"))

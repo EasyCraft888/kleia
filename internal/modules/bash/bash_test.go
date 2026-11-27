@@ -32,7 +32,7 @@ func (r *recorder) Wrap(req ports.ProcessRequest, p ports.SandboxPolicy) (ports.
 	return req, nil
 }
 
-// A script sees neither Kleia's folders nor the user's secrets (ADR 0070).
+// A script sees neither Kleia's folders nor the user's secrets (ADR 0078).
 func TestSandboxHidesSecretZones(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

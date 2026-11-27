@@ -295,7 +295,7 @@ follows a symbolic link to a folder.
 by `fsguard.New` from the home folder (and `$XDG_CONFIG_HOME` when set;
 `New` fails when the home folder is unknown or relative), resolved like any
 path so that a symlinked dotfile protects its target
-([ADR 0070](../adr/0070-user-configuration-zones.md)). The secret zones
+([ADR 0078](../adr/0078-user-configuration-zones.md)). The secret zones
 (`~/.ssh`, `~/.git-credentials`, the git `credentials` file of `~/.config`
 and of `$XDG_CONFIG_HOME`) are neither read nor written. The write-only
 zones (`~/.gitconfig`, the `git` folder of the configuration, the zsh, bash
@@ -1371,7 +1371,7 @@ atomically where the user chose, with the mode of the file it replaces or
 allowed folders of the files module do not apply, but the protected zones
 do: `fsguard.OutsideProtected` with `fsguard.Write` refuses Kleia's folders,
 a path with a `.git` component and the user's configuration and secret zones
-([ADR 0070](../adr/0070-user-configuration-zones.md);
+([ADR 0078](../adr/0078-user-configuration-zones.md);
 `attachment.save_protected`, `name`); a failed write is
 `attachment.save_failed` (`name`).
 
@@ -2403,7 +2403,7 @@ profile per call on macOS, bubblewrap on Linux, none on Windows) with a
 `ports.SandboxPolicy`: the allowed folders and a private temporary folder
 (`TMPDIR`) writable, Kleia's protected zones and the user's secret zones
 (`fsguard.SecretZones()`: `~/.ssh` and the git credentials,
-[ADR 0070](../adr/0070-user-configuration-zones.md)) hidden, the network as
+[ADR 0078](../adr/0078-user-configuration-zones.md)) hidden, the network as
 the module's `network` setting says. bubblewrap hides folders only, so on
 Linux the credential files stay readable to a script; the write-only zones
 are not made read-only in the sandbox. Without a sandbox it fails with

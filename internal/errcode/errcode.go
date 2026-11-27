@@ -283,7 +283,7 @@ const (
 	// FilesOutsideFolders: the path is outside the allowed folders.
 	FilesOutsideFolders Code = "files.outside_folders"
 	// FilesProtectedZone: the path is in a protected zone (Kleia's own
-	// folders, the user's secrets or configuration, ADR 0070).
+	// folders, the user's secrets or configuration, ADR 0078).
 	FilesProtectedZone Code = "files.protected_zone"
 	// FilesNotFound: the file does not exist (any more).
 	FilesNotFound Code = "files.not_found"
@@ -402,7 +402,7 @@ const (
 	AttachmentSaveFailed Code = "attachment.save_failed"
 	// AttachmentSaveProtected: the user chose to save the attachment {name}
 	// in a protected zone (Kleia's own folders, a git folder, the user's
-	// configuration or secrets, ADR 0070).
+	// configuration or secrets, ADR 0078).
 	AttachmentSaveProtected Code = "attachment.save_protected"
 	// AttachmentImageTooLarge: the image {name} is {width}×{height} pixels,
 	// more than Kleia decodes, or cannot be made small enough for the model.

@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// The user's configuration zones (ADR 0070), relative to the home folder: a
+// The user's configuration zones (ADR 0078), relative to the home folder: a
 // hard-coded table, not configurable. A write there makes a later program
 // run a command without any approval; a read of a secret zone hands a
 // private key or a plaintext token to the model.

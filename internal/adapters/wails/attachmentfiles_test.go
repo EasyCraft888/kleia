@@ -307,7 +307,7 @@ func TestAttachmentLookupIsScoped(t *testing.T) {
 }
 
 // Save as into a git folder would let git run what it holds: refused with
-// attachment.save_protected, nothing written (ADR 0070).
+// attachment.save_protected, nothing written (ADR 0078).
 func TestSaveIntoGitFolderRefused(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", os.Getenv("HOME"))

@@ -3,7 +3,7 @@
 //
 // A path is accepted only if it lies in a folder allowed by the user, and
 // never in a protected zone, even if that zone is inside an allowed folder.
-// The zones are hard-coded in the core, not configurable (ADR 0070):
+// The zones are hard-coded in the core, not configurable (ADR 0078):
 //
 //   - Kleia's own folders (configuration, plugins, database, journal), given
 //     to New: neither read nor written;

@@ -1,4 +1,4 @@
-# 0070 – The user's configuration zones
+# 0078 – The user's configuration zones
 
 - Status: accepted
 - Date: 2026-11-26
