@@ -26,6 +26,32 @@ Feature: The agenda panel
       | Tomorrow, Saturday, November 28 | 3:00 PM – 4:00 PM | Dentist     | 12 rue de Paris | Family · home |
       | Tuesday, December 1           | 12:30 PM – 1:30 PM | Lunch with Bo |                | Family · home |
 
+  Scenario: an all-day event shows on each day it covers within the week
+    Given the calendar sources hold:
+      | account | calendar | title     | start      | end        | location |
+      | home    | Family   | Last week | 2026-11-20 | 2026-11-21 |          |
+      | work    | Team     | Seminar   | 2026-11-26 | 2026-11-29 |          |
+      | home    | Family   | Holidays  | 2026-12-03 | 2026-12-10 |          |
+    When the user opens the calendar panel in "en"
+    Then the agenda shows, in order:
+      | day                             | when    | title    | location | source        |
+      | Today, Friday, November 27      | All day | Seminar  |          | Team · work   |
+      | Tomorrow, Saturday, November 28 | All day | Seminar  |          | Team · work   |
+      | Thursday, December 3            | All day | Holidays |          | Family · home |
+
+  Scenario: a timed event over two days shows the date of its other end
+    Given the calendar sources hold:
+      | account | calendar | title      | start                     | end                       | location |
+      | work    | Team     | Night run  | 2026-11-26T20:00:00+01:00 | 2026-11-27T09:00:00+01:00 |          |
+      | home    | Family   | Party      | 2026-11-27T22:00:00+01:00 | 2026-11-28T02:00:00+01:00 |          |
+      | home    | Family   | Late movie | 2026-11-28T22:00:00+01:00 | 2026-11-29T00:00:00+01:00 |          |
+    When the user opens the calendar panel in "en"
+    Then the agenda shows, in order:
+      | day                             | when                            | title      | location | source        |
+      | Today, Friday, November 27      | Thu, Nov 26, 8:00 PM – 9:00 AM  | Night run  |          | Team · work   |
+      | Today, Friday, November 27      | 10:00 PM – Sat, Nov 28, 2:00 AM | Party      |          | Family · home |
+      | Tomorrow, Saturday, November 28 | 10:00 PM – 12:00 AM             | Late movie |          | Family · home |
+
   Scenario: a failing source shows its own message while the others still show
     Given the calendar sources hold:
       | account | calendar | title   | start                     | end                       | location |
@@ -53,8 +79,10 @@ Feature: The agenda panel
       | account | calendar | title   | start                     | end                       | location |
       | home    | Famille  | Dentist | 2026-11-28T15:00:00+01:00 | 2026-11-28T16:00:00+01:00 |          |
       | work    | Équipe   | Offsite | 2026-11-27                | 2026-11-28                |          |
+      | home    | Famille  | Party   | 2026-11-27T22:00:00+01:00 | 2026-11-28T02:00:00+01:00 |          |
     When the user opens the calendar panel in "fr"
     Then the agenda shows, in order:
       | day                          | when          | title   | location | source          |
       | Aujourd’hui, vendredi 27 novembre | Toute la journée | Offsite |     | Équipe · work   |
+      | Aujourd’hui, vendredi 27 novembre | 22:00 – sam. 28 nov. à 2:00 | Party | | Famille · home |
       | Demain, samedi 28 novembre   | 15:00 – 16:00 | Dentist |          | Famille · home  |

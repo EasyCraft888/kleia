@@ -2092,6 +2092,7 @@
       "accountFailure": "{{account}} : {{error}}",
       "allDay": "Toute la journée",
       "time": "{{start}} – {{end}}",
+      "dateTime": "{{date}} à {{time}}",
       "source": "{{calendar}} · {{account}}",
       "untitled": "(sans titre)",
       "today": "Aujourd’hui, {{date}}",

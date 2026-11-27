@@ -4,7 +4,7 @@ import { useTranslation } from '@/shared/i18n'
 import { Alert, AlertDescription } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
 import type { AccountFailure, CalendarAgendaPage, CalendarEventItem } from '../api/calendar'
-import { daysBetween, formatDay, formatTime, groupByDay } from '../model/agenda'
+import { datedEnds, daysBetween, formatDay, formatShortDay, formatTime, groupByDay } from '../model/agenda'
 import { useAgenda } from '../model/useAgenda'
 
 export interface AgendaPanelProps {
@@ -50,15 +50,21 @@ function Failures({ failures, all }: { failures: AccountFailure[]; all: boolean 
   )
 }
 
-/** An event, in plain text: its time or "All day", title, location, calendar and account. */
-function EventRow({ event, zone }: { event: CalendarEventItem; zone: string }) {
+/**
+ * An event, in plain text: its time or "All day", title, location, calendar
+ * and account. A timed event that started before the day or ends on another
+ * one shows the date beside that time.
+ */
+function EventRow({ event, day, zone }: { event: CalendarEventItem; day: string; zone: string }) {
   const { t, i18n } = useTranslation()
+  const at = (instant: string, dated: boolean) => {
+    const time = formatTime(instant, zone, i18n.language)
+    return dated ? t('calendar.agenda.dateTime', { date: formatShortDay(instant.slice(0, 10), i18n.language), time }) : time
+  }
+  const dated = datedEnds(event, day)
   const when = event.allDay
     ? t('calendar.agenda.allDay')
-    : t('calendar.agenda.time', {
-        start: formatTime(event.start, zone, i18n.language),
-        end: formatTime(event.end, zone, i18n.language),
-      })
+    : t('calendar.agenda.time', { start: at(event.start, dated.start), end: at(event.end, dated.end) })
   const source = event.calendar === '' ? event.account : t('calendar.agenda.source', { calendar: event.calendar, account: event.account })
   return (
     <li className="flex gap-3 px-4 py-2">
@@ -95,7 +101,7 @@ function Days({ page }: { page: CalendarAgendaPage }) {
             </h3>
             <ul className="flex flex-col divide-y">
               {day.events.map((event) => (
-                <EventRow key={event.ref} event={event} zone={page.zone} />
+                <EventRow key={event.ref} event={event} day={day.date} zone={page.zone} />
               ))}
             </ul>
           </section>

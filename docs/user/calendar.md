@@ -40,6 +40,12 @@ later, grouped by day. Each event shows:
 - its title and its location;
 - its calendar and the source it comes from.
 
+An all-day event that lasts several days shows under each of its days in
+the week. A timed event that runs past midnight shows under the day it
+starts, with the date beside its end time (for example "10:00 PM – Sat,
+Nov 28, 2:00 AM"); one that started before today shows under today, with
+the date beside its start time.
+
 The days and times are those of your computer's time zone, as Kleia reads
 it. The list is loaded when you open the panel; **Refresh** loads it again.
 
@@ -52,4 +58,4 @@ text, on one line, and its description and attendees are not shown.
 
 When a source does not answer, a banner names it with the reason, and the
 events of the other sources are listed. Without any source turned on, the
-panel says so and opens **Settings › Calendar**.
+panel says so and offers an **Open Settings › Calendar** button.

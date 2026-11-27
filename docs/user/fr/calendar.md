@@ -44,6 +44,13 @@ affiche :
 - son titre et son lieu ;
 - son agenda et la source dont il vient.
 
+Un événement d’une journée entière qui dure plusieurs jours s’affiche sous
+chacun de ses jours dans la semaine. Un événement horaire qui passe
+minuit s’affiche sous le jour où il commence, avec la date à côté de son
+heure de fin (par exemple « 22:00 – sam. 28 nov. à 2:00 ») ; un événement
+commencé avant aujourd’hui s’affiche sous aujourd’hui, avec la date à côté
+de son heure de début.
+
 Les jours et les heures sont ceux du fuseau horaire de votre ordinateur,
 tel que Kleia le lit. La liste est chargée à l’ouverture du panneau ;
 **Actualiser** la recharge.
@@ -59,4 +66,4 @@ participants ne sont pas affichés.
 
 Quand une source ne répond pas, un bandeau la nomme avec la raison, et les
 événements des autres sources sont listés. Sans aucune source activée, le
-panneau le dit et ouvre **Réglages › Agenda**.
+panneau le dit et propose un bouton **Ouvrir Réglages › Agenda**.

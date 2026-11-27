@@ -165,6 +165,18 @@ describeFeature(feature, ({ Background, BeforeEachScenario, Scenario }) => {
     Then('the agenda shows, in order:', shows)
   })
 
+  Scenario('an all-day event shows on each day it covers within the week', ({ Given, When, Then }) => {
+    Given('the calendar sources hold:', hold)
+    When('the user opens the calendar panel in {string}', openPanel)
+    Then('the agenda shows, in order:', shows)
+  })
+
+  Scenario('a timed event over two days shows the date of its other end', ({ Given, When, Then }) => {
+    Given('the calendar sources hold:', hold)
+    When('the user opens the calendar panel in {string}', openPanel)
+    Then('the agenda shows, in order:', shows)
+  })
+
   Scenario('a failing source shows its own message while the others still show', ({ Given, And, When, Then }) => {
     Given('the calendar sources hold:', hold)
     And('the source {string} fails with the code {string}', (_ctx, account: string, code: string) => {
