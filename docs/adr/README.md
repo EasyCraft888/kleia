@@ -72,5 +72,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0068](0068-email-indexing.md) | Email indexing | Accepted (amends 0064, 0066 in part) |
 | [0069](0069-conversation-settings-and-policy-resolution.md) | Conversation settings and policy resolution | Accepted (amends 0005 in part) |
 | [0070](0070-summary-of-commands-to-confirm.md) | Summary of the commands to confirm | Accepted |
+| [0079](0079-permission-constraints-and-requests.md) | Permission constraints, permission requests and the contaminated-conversation permission | Accepted (amends 0005, 0048, 0069 in part) |
 
 To add a decision, copy an existing record with the next number.
