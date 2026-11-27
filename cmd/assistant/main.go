@@ -238,6 +238,7 @@ func run() error {
 	cal = withCalDAVAndICS(cal, config.Current, secrets, dirs.Protected())
 	// The contacts module's factories, its accounts its own (ADR 0081).
 	people := contactsDeps(config.Current, secrets, tokens, desktop.OpenURL)
+	people = withCardDAVAndVCF(people, config.Current, secrets, dirs.Protected())
 	// One feed of the mail, for the indexer and for the folders the
 	// settings offer.
 	mailFeed := email.NewFeed(mail)
@@ -483,8 +484,11 @@ func run() error {
 		Catalog: modules,
 		testers: map[string]module.AccountTester{
 			email.ID: email.NewAccountTester(mail), calendar.ID: calendar.NewAccountTester(cal),
+			contacts.ID: contacts.NewAccountTester(people),
 		},
-		checkers: map[string]module.AccountChecker{calendar.ID: calendar.NewAccountChecker(cal)},
+		checkers: map[string]module.AccountChecker{
+			calendar.ID: calendar.NewAccountChecker(cal), contacts.ID: contacts.NewAccountChecker(people),
+		},
 		connectors: map[string]module.AccountConnector{
 			email.ID: email.NewAccountConnector(mail), calendar.ID: calendar.NewAccountConnector(cal),
 			contacts.ID: contacts.NewAccountConnector(people),

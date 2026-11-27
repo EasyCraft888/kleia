@@ -54,6 +54,11 @@ var (
 	ErrAppUnavailable = errors.New("contacts: the contacts app is not available")
 	// ErrAppAccountMissing: the contacts app no longer holds the account.
 	ErrAppAccountMissing = errors.New("contacts: the contacts app no longer holds the account")
+	// ErrTLSRequired: a CardDAV URL, or a redirection, that is not HTTPS.
+	ErrTLSRequired = errors.New("contacts: the server must be reached over HTTPS")
+	// ErrPathNotAllowed: a .vcf path outside the allowed folders, or in a
+	// protected zone.
+	ErrPathNotAllowed = errors.New("contacts: the path is not in an allowed folder")
 )
 
 // FromOAuth gives an error of the oauth package the contacts sentinel of
@@ -98,6 +103,8 @@ var codes = []struct {
 	{ErrAutomationDenied, errcode.ContactsAutomationDenied, true},
 	{ErrAppUnavailable, errcode.ContactsAppUnavailable, true},
 	{ErrAppAccountMissing, errcode.ContactsAppAccountMissing, true},
+	{ErrTLSRequired, errcode.ContactsTLSRequired, true},
+	{ErrPathNotAllowed, errcode.ContactsPathNotAllowed, true},
 }
 
 // ErrorCode gives an error of the port or of the connect step the code

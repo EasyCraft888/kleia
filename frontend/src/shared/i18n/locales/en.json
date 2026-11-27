@@ -318,7 +318,9 @@
       "read_only": "The contacts of “{{account}}” cannot be changed.",
       "automation_denied": "Kleia was not allowed to control the contacts app of “{{account}}”. On a Mac, allow it again in System Settings › Privacy & Security › Automation: turn on Contacts under Kleia; check Kleia in Privacy & Security › Contacts too. With classic Outlook, choose Allow in Outlook’s warning when Kleia tries again.",
       "app_unavailable": "The contacts app of “{{account}}” is not available on this computer.",
-      "app_account_missing": "The contacts app no longer holds the account behind “{{account}}”. Connect it again from its settings."
+      "app_account_missing": "The contacts app no longer holds the account behind “{{account}}”. Connect it again from its settings.",
+      "tls_required": "The CardDAV server of “{{account}}” must be reached over HTTPS: give an address that starts with https://.",
+      "path_not_allowed": "The .vcf file or folder of “{{account}}” is not in an allowed folder. Allow its folder in Settings › Allowed folders, or choose another path."
     },
     "transcription": {
       "unavailable": "The transcription isn’t available right now.",
@@ -1772,10 +1774,40 @@
               "address": "Filled in when you connect to Outlook: the address of the Outlook account you pick."
             }
           }
+        },
+        "carddav": {
+          "label": "CardDAV server",
+          "connect": "Connect to the server",
+          "connected": "Address book: {{address}}",
+          "signInAgain": "Connect again",
+          "pick": "Address book",
+          "fields": {
+            "url": "Server address",
+            "username": "Username",
+            "password": "Password",
+            "addressBook": "Address book",
+            "help": {
+              "url": "The https:// address of the CardDAV server (iCloud, Fastmail, Nextcloud…): the server's address is enough, Kleia finds the address books.",
+              "password": "For iCloud, an app-specific password made at account.apple.com, not your Apple Account password.",
+              "addressBook": "Chosen when you connect: the address book Kleia reads, and where a new contact is created."
+            }
+          }
+        },
+        "vcf": {
+          "label": "vCard file (.vcf)",
+          "fields": {
+            "path": "File or folder",
+            "help": {
+              "path": "A .vcf file, or a folder whose .vcf files are read (not its subfolders), in an allowed folder. Read only: Kleia reads it again each time."
+            }
+          }
         }
       },
       "accounts": {
-        "title": "Contact sources"
+        "title": "Contact sources",
+        "checks": {
+          "read": "Contacts"
+        }
       }
     }
   },

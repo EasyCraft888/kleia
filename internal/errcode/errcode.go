@@ -657,6 +657,12 @@ const (
 	// ContactsAppAccountMissing: the contacts app no longer holds the
 	// account behind {account}.
 	ContactsAppAccountMissing Code = "contacts.app_account_missing"
+	// ContactsTLSRequired: the CardDAV server of {account} is not reached
+	// over HTTPS (ADR 0081).
+	ContactsTLSRequired Code = "contacts.tls_required"
+	// ContactsPathNotAllowed: the .vcf file or folder of {account} is
+	// outside the allowed folders, or in a protected zone.
+	ContactsPathNotAllowed Code = "contacts.path_not_allowed"
 	// SettingsSignInRequired: the account {id} must be signed in from its
 	// form before it is saved (ADR 0028).
 	SettingsSignInRequired Code = "settings.sign_in_required"
@@ -790,6 +796,7 @@ func Catalogue() []Code {
 		ContactsSignInDenied, ContactsSignInTimeout, ContactsAuthFailed, ContactsUnreachable, ContactsTLS,
 		ContactsContactNotFound, ContactsContactChanged, ContactsReadOnly,
 		ContactsAutomationDenied, ContactsAppUnavailable, ContactsAppAccountMissing,
+		ContactsTLSRequired, ContactsPathNotAllowed,
 		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,

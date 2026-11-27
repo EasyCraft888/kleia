@@ -318,7 +318,9 @@
       "read_only": "Les contacts de « {{account}} » ne peuvent pas être modifiés.",
       "automation_denied": "Kleia n’a pas été autorisé à contrôler l’app de contacts de « {{account}} ». Sur un Mac, autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Contacts sous Kleia ; vérifiez aussi Kleia dans Confidentialité et sécurité › Contacts. Avec Outlook classique, choisissez Autoriser dans l’avertissement d’Outlook quand Kleia réessaie.",
       "app_unavailable": "L’app de contacts de « {{account}} » n’est pas disponible sur cet ordinateur.",
-      "app_account_missing": "L’app de contacts ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages."
+      "app_account_missing": "L’app de contacts ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages.",
+      "tls_required": "Le serveur CardDAV de « {{account}} » doit être joint en HTTPS : donnez une adresse qui commence par https://.",
+      "path_not_allowed": "Le fichier ou le dossier .vcf de « {{account}} » n’est pas dans un dossier autorisé. Autorisez son dossier dans Réglages › Dossiers autorisés, ou choisissez un autre chemin."
     },
     "transcription": {
       "unavailable": "La transcription n’est pas disponible pour le moment.",
@@ -1772,10 +1774,40 @@
               "address": "Rempli à la connexion à Outlook : l’adresse du compte Outlook choisi."
             }
           }
+        },
+        "carddav": {
+          "label": "Serveur CardDAV",
+          "connect": "Se connecter au serveur",
+          "connected": "Carnet d’adresses : {{address}}",
+          "signInAgain": "Se reconnecter",
+          "pick": "Carnet d’adresses",
+          "fields": {
+            "url": "Adresse du serveur",
+            "username": "Identifiant",
+            "password": "Mot de passe",
+            "addressBook": "Carnet d’adresses",
+            "help": {
+              "url": "L’adresse https:// du serveur CardDAV (iCloud, Fastmail, Nextcloud…) : l’adresse du serveur suffit, Kleia trouve les carnets d’adresses.",
+              "password": "Pour iCloud, un mot de passe pour app créé sur account.apple.com, pas le mot de passe de votre compte Apple.",
+              "addressBook": "Choisi à la connexion : le carnet d’adresses que Kleia lit, et où un nouveau contact est créé."
+            }
+          }
+        },
+        "vcf": {
+          "label": "Fichier vCard (.vcf)",
+          "fields": {
+            "path": "Fichier ou dossier",
+            "help": {
+              "path": "Un fichier .vcf, ou un dossier dont les fichiers .vcf sont lus (pas ses sous-dossiers), dans un dossier autorisé. Lecture seule : Kleia le relit à chaque fois."
+            }
+          }
         }
       },
       "accounts": {
-        "title": "Sources de contacts"
+        "title": "Sources de contacts",
+        "checks": {
+          "read": "Contacts"
+        }
       }
     }
   },

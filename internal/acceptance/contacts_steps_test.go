@@ -35,6 +35,7 @@ type contactsState struct {
 	err     error                       // what turning the contacts on or off was refused with
 	views   []wails.ContactsAccountView // Settings › Contacts as last opened
 	listed  []contacts.Contact          // the contacts Kleia listed
+	dav     contactsDAVState            // CardDAV and .vcf (E28-4)
 }
 
 // contactsSeam wires the contacts module as cmd/assistant's contactsDeps
@@ -102,7 +103,7 @@ func (w *calendarWorld) contactsSeam() contacts.Deps {
 // startContacts wires the contacts module and Settings › Contacts, once
 // the calendar world has started.
 func (w *calendarWorld) startContacts() {
-	w.people.deps = w.contactsSeam()
+	w.people.deps = w.withCardDAV(w.contactsSeam())
 	w.people.service = wails.NewContactsService(w.settings, w.people.deps.Connected)
 }
 
@@ -142,6 +143,7 @@ func (w *calendarWorld) contactsSecrets() []string {
 }
 
 func initContacts(sc *godog.ScenarioContext, world func() *calendarWorld) {
+	initContactsDAV(sc, world)
 	// Scenery.
 	step(sc, `^the user unticks the contacts in Google's consent page$`, func() {
 		w := world()

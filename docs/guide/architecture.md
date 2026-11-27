@@ -359,6 +359,17 @@ Outlook are `contacts.automation_denied`, `contacts.app_unavailable` and
 `contacts.app_account_missing`; `contactsapptest` fakes both apps for the
 tests.
 
+The contacts kinds a user adds by hand are `carddav` (`contacts/carddav`,
+on go-webdav: HTTPS only, RFC 6764 discovery, one address book chosen at
+connect, writes with If-Match on the ETag, `carddavtest` faking a server)
+and `vcf` (`contacts/vcf`: a file or a folder, read-only, checked by
+`fsguard` against the allowed folders at save and on every read, read
+again on every call). Both map vCard 3.0 and 4.0 with one package,
+`contacts/vcard` (CATEGORIES and Apple group cards as groups; a new card
+in 4.0, an updated one keeping its version and the properties the patch
+does not name). The settings check an account at save through
+`contacts.Deps.Check`, as the calendar's do.
+
 See [Agent loop](../design/specifications.md#agent-loop)
 and [ADR 0005 – Command model](../adr/0005-command-model.md).
 

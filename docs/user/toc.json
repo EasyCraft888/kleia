@@ -29,6 +29,7 @@
     "calendar",
     "calendar-app",
     "caldav-ics",
-    "contacts-app"
+    "contacts-app",
+    "carddav-vcf"
   ]
 }

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/modules/contacts"
@@ -63,5 +65,38 @@ func TestContactsDepsOpenEveryKind(t *testing.T) {
 	}
 	if p := googleContactsProvider(); len(p.Scopes) != 2 || p.Scopes[0] != "https://www.googleapis.com/auth/contacts" {
 		t.Errorf("google scopes %v", p.Scopes)
+	}
+}
+
+func TestWithCardDAVAndVCFAddsTheKindsAUserAdds(t *testing.T) {
+	dir := t.TempDir()
+	settings := func() ports.Settings { return ports.Settings{AllowedFolders: []string{dir}} }
+	d := withCardDAVAndVCF(contactsDeps(settings, readOnlyKeychain{}, oauth.NewCache(), func(string) error { return nil }), settings, readOnlyKeychain{}, nil)
+	dav := contacts.Account{ID: "dav", Kind: contacts.KindCardDAV, Config: json.RawMessage(`{"url":"https://dav.test/","username":"a","addressBook":"/a/b/"}`)}
+	if _, err := d.Open[contacts.KindCardDAV](dav); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.OpenEditor[contacts.KindCardDAV](dav); err != nil {
+		t.Fatal(err)
+	}
+	if d.Connect[contacts.KindCardDAV] == nil {
+		t.Error("no connect step for carddav")
+	}
+	local := contacts.Account{ID: "local", Kind: contacts.KindVCF, Config: json.RawMessage(`{"path":` + strconv.Quote(dir) + `}`)}
+	if _, err := d.Open[contacts.KindVCF](local); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Editor(local); !errors.Is(err, contacts.ErrReadOnly) {
+		t.Errorf("a vcf account has an editor: %v", err)
+	}
+	ctx := context.Background()
+	if err := d.Check[contacts.KindVCF](ctx, contacts.ConnectRequest{Config: local.Config}); err != nil {
+		t.Errorf("an allowed folder refused: %v", err)
+	}
+	if err := d.Check[contacts.KindVCF](ctx, contacts.ConnectRequest{Config: json.RawMessage(`{"path":"/elsewhere.vcf"}`)}); !errors.Is(err, contacts.ErrPathNotAllowed) {
+		t.Errorf("a path out of the allowed folders: %v", err)
+	}
+	if err := d.Check[contacts.KindCardDAV](ctx, contacts.ConnectRequest{Config: json.RawMessage(`{"url":"http://dav.test/"}`)}); !errors.Is(err, contacts.ErrTLSRequired) {
+		t.Errorf("an http URL: %v", err)
 	}
 }
