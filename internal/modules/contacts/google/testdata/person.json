@@ -1,0 +1,11 @@
+{
+  "resourceName": "people/c9876543210987654321",
+  "etag": "%EgcBAgMJLjc9GgQBAgUHIgxGa1p0dWdrb1BjMD0=",
+  "metadata": {"sources": [{"type": "CONTACT", "id": "8899aabbccddeeff"}], "objectType": "PERSON"},
+  "names": [{"metadata": {"primary": true}, "displayName": "Bob Martin", "givenName": "Bob", "familyName": "Martin", "unstructuredName": "Bob Martin"}],
+  "organizations": [{"metadata": {"primary": true}, "name": "Martin & Fils", "title": "Gérant"}],
+  "emailAddresses": [{"value": "bob.martin@example.test", "type": "other"}],
+  "phoneNumbers": [{"value": "+44 20 7946 0958", "type": "home"}],
+  "birthdays": [{"date": {"year": 1985, "month": 11, "day": 2}}],
+  "memberships": [{"contactGroupMembership": {"contactGroupId": "myContacts"}}, {"contactGroupMembership": {"contactGroupId": "7a2b9c4d"}}]
+}

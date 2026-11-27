@@ -1,0 +1,31 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('alice%40contoso.test')/contacts",
+  "value": [
+    {
+      "@odata.etag": "W/\"EQAAABYAAAAiIsqMbYjsT5e+T7KzowPTAAABbCJh\"",
+      "id": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0AIiLKjG2I7E-Xvk-ys6MD0wAAAWwhxQAA",
+      "changeKey": "EQAAABYAAAAiIsqMbYjsT5e+T7KzowPTAAABbCJh",
+      "parentFolderId": "AAMkAGVmMDEzMTM4LTZmYWUtNDdkNC1hMDZiLTU1OGY5OTZhYmY4OAAuAAAAAAAiQ8W967B7TKBjgx9rVEURAQAiIsqMbYjsT5e-T7KzowPTAAAAAAEOAAB=",
+      "displayName": "Jürgen Weiß",
+      "givenName": "Jürgen",
+      "surname": "Weiß",
+      "nickName": null,
+      "companyName": "Contoso GmbH",
+      "jobTitle": "Head of Sales",
+      "emailAddresses": [
+        {"name": "Jürgen Weiß", "address": "Juergen.Weiss@contoso.test"},
+        {"name": "jw", "address": "jw@weiss.test"}
+      ],
+      "businessPhones": ["+49 30 1234567"],
+      "homePhones": [],
+      "mobilePhone": "+49 151 2345678",
+      "homeAddress": {},
+      "businessAddress": {"street": "Friedrichstraße 1", "city": "Berlin", "state": "", "countryOrRegion": "Germany", "postalCode": "10117"},
+      "otherAddress": {},
+      "birthday": "1978-02-28T11:59:00Z",
+      "businessHomePage": "https://contoso.test",
+      "personalNotes": "<html><body><div>Prefers <b>calls</b></div><div>Not before 9</div></body></html>"
+    }
+  ],
+  "@odata.nextLink": "NEXT/v1.0/me/contacts?%24select=id&%24top=100&%24skip=1"
+}

@@ -2,6 +2,7 @@ import {
   AudioLines,
   Bell,
   Blocks,
+  BookUser,
   Bot,
   Boxes,
   CalendarDays,
@@ -98,6 +99,7 @@ const MODULE_ICONS: Partial<Record<string, LucideIcon>> = {
   websearch: Globe,
   email: Mail,
   calendar: CalendarDays,
+  contacts: BookUser,
   memory: Brain,
   knowledge: Search,
 }

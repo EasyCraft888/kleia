@@ -301,6 +301,22 @@
       "path_not_allowed": "The .ics file or folder of “{{account}}” is not in an allowed folder. Allow its folder in Settings › Allowed folders, or choose another path.",
       "discovery_failed": "No CalDAV calendar was found at the address of “{{account}}” on that server. Give the full https:// address of your calendars, as your provider shows it."
     },
+    "contacts": {
+      "unknown_account": "“{{account}}” is not a contacts account, nor a connected Gmail or Outlook account.",
+      "invalid_account": "The contacts account “{{account}}” cannot be used: its settings are not valid. Turn it off and on again, or add it again.",
+      "no_client": "This version of Kleia cannot sign in to the contacts of “{{account}}”: it carries no sign-in of its own for this provider.",
+      "account_mismatch": "The contacts sign-in of “{{account}}” came back with another account. Sign in with the address of the email account.",
+      "scope_missing": "The contacts of “{{account}}” were not allowed. Turn them on again and allow the contacts; the mail and the calendar keep working.",
+      "account_id_taken": "Another contacts account is already named “{{account}}”.",
+      "sign_in_denied": "The contacts sign-in of “{{account}}” was refused.",
+      "sign_in_timeout": "The contacts sign-in of “{{account}}” did not complete in time. Try again.",
+      "auth_failed": "The contacts of “{{account}}” refused the credentials. Turn them off and on again to sign in.",
+      "unreachable": "The contacts of “{{account}}” do not answer.",
+      "tls": "The secure connection to the contacts of “{{account}}” failed.",
+      "contact_not_found": "This contact no longer exists.",
+      "contact_changed": "This contact changed since it was read: it was not overwritten.",
+      "read_only": "The contacts of “{{account}}” cannot be changed."
+    },
     "transcription": {
       "unavailable": "The transcription isn’t available right now.",
       "not_configured": "No transcription provider is chosen. Choose one in Settings › Transcription.",
@@ -1715,6 +1731,20 @@
         "title": "Calendar sources",
         "hint": "Add a CalDAV server (iCloud, Fastmail, Nextcloud…), an .ics file or folder, or the calendar app of this computer. The calendar of a Gmail or Outlook account is turned on below."
       }
+    },
+    "contacts": {
+      "name": "Contacts",
+      "kinds": {
+        "google": {
+          "label": "Google Contacts"
+        },
+        "microsoft": {
+          "label": "Outlook contacts"
+        }
+      },
+      "accounts": {
+        "title": "Contact sources"
+      }
     }
   },
   "form": {
@@ -2103,6 +2133,19 @@
       "tomorrow": "Tomorrow, {{date}}",
       "empty": "Nothing in the next 7 days.",
       "truncated": "Only the first events are shown: the week holds more."
+    }
+  },
+  "contacts": {
+    "settings": {
+      "title": "Contacts of the connected accounts",
+      "hint": "Turn on the contacts of a Gmail or Outlook account: Kleia signs in again in the browser and asks for the contacts only. The email account is not changed, and turning the contacts off leaves the mail as it is.",
+      "empty": "No Gmail or Outlook account is connected. Add one in Settings › Emails first.",
+      "account": "Contacts of {{address}}",
+      "kind": {
+        "google": "Google Contacts",
+        "microsoft": "Outlook contacts"
+      },
+      "signingIn": "Waiting for the sign-in in the browser…"
     }
   }
 }

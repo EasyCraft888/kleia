@@ -51,6 +51,11 @@ type calendarFake struct {
 	// used are the refresh tokens of the access tokens each API took, by
 	// provider.
 	used map[string][]string
+	// people are the display names of each user's contacts (E28-2,
+	// contacts_fake_test.go), and contactsUsed the refresh tokens of the
+	// access tokens each contacts API took, by provider.
+	people       map[string][]string
+	contactsUsed map[string][]string
 }
 
 type calendarCode struct {
@@ -96,6 +101,7 @@ func newCalendarFake() *calendarFake {
 	f := &calendarFake{
 		granted: map[string][]string{}, codes: map[string]calendarCode{}, refresh: map[string]calendarGrant{},
 		access: map[string]string{}, events: map[string][]calendarEvent{}, used: map[string][]string{},
+		people: map[string][]string{}, contactsUsed: map[string][]string{},
 	}
 	f.auth = httptest.NewServer(http.HandlerFunc(f.serveAuth))
 	f.api = httptest.NewServer(http.HandlerFunc(f.serveAPI))
@@ -349,6 +355,8 @@ func (f *calendarFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]any{"value": value})
 		}
 	default:
-		apiError(w, http.StatusNotFound, "NOT_FOUND", "fake: no such endpoint")
+		if !f.serveContacts(w, r, grant, refresh) {
+			apiError(w, http.StatusNotFound, "NOT_FOUND", "fake: no such endpoint")
+		}
 	}
 }

@@ -607,6 +607,47 @@ const (
 	// of {account}, or only on another host than the one typed: the full
 	// URL of the calendars must be given.
 	CalendarDiscoveryFailed Code = "calendar.discovery_failed"
+	// ContactsUnknownAccount: {account} is not a contacts account, nor a
+	// connected email account whose contacts can be turned on, or its
+	// stamp no longer matches (ADR 0081).
+	ContactsUnknownAccount Code = "contacts.unknown_account"
+	// ContactsInvalidAccount: the configuration of the contacts account
+	// {account} cannot be used.
+	ContactsInvalidAccount Code = "contacts.invalid_account"
+	// ContactsNoClient: this build of Kleia carries no OAuth client of its
+	// own for the provider of the contacts of {account} (ADR 0042).
+	ContactsNoClient Code = "contacts.no_client"
+	// ContactsAccountMismatch: the sign-in of the contacts of {account}
+	// came back with another address than the email account's.
+	ContactsAccountMismatch Code = "contacts.account_mismatch"
+	// ContactsScopeMissing: the sign-in of the contacts of {account} did
+	// not grant the contacts; the mail and the calendar keep working.
+	ContactsScopeMissing Code = "contacts.scope_missing"
+	// ContactsAccountIDTaken: another contacts account already holds the
+	// id {account}.
+	ContactsAccountIDTaken Code = "contacts.account_id_taken"
+	// ContactsSignInDenied: the user refused the sign-in of the contacts of
+	// {account}.
+	ContactsSignInDenied Code = "contacts.sign_in_denied"
+	// ContactsSignInTimeout: the sign-in of the contacts of {account} did
+	// not complete in time.
+	ContactsSignInTimeout Code = "contacts.sign_in_timeout"
+	// ContactsAuthFailed: the provider refused the credentials of the
+	// contacts of {account}.
+	ContactsAuthFailed Code = "contacts.auth_failed"
+	// ContactsUnreachable: the contacts of {account} do not answer.
+	ContactsUnreachable Code = "contacts.unreachable"
+	// ContactsTLS: the secure connection to the contacts of {account}
+	// failed.
+	ContactsTLS Code = "contacts.tls"
+	// ContactsContactNotFound: the contact no longer exists, or its
+	// reference is unknown.
+	ContactsContactNotFound Code = "contacts.contact_not_found"
+	// ContactsContactChanged: the contact changed since it was read; it was
+	// not overwritten.
+	ContactsContactChanged Code = "contacts.contact_changed"
+	// ContactsReadOnly: the contacts of {account} cannot be written.
+	ContactsReadOnly Code = "contacts.read_only"
 	// SettingsSignInRequired: the account {id} must be signed in from its
 	// form before it is saved (ADR 0028).
 	SettingsSignInRequired Code = "settings.sign_in_required"
@@ -735,6 +776,10 @@ func Catalogue() []Code {
 		CalendarNoAccount,
 		CalendarAutomationDenied, CalendarAppUnavailable, CalendarAppAccountMissing,
 		CalendarTLSRequired, CalendarPathNotAllowed, CalendarDiscoveryFailed,
+		ContactsUnknownAccount, ContactsInvalidAccount, ContactsNoClient,
+		ContactsAccountMismatch, ContactsScopeMissing, ContactsAccountIDTaken,
+		ContactsSignInDenied, ContactsSignInTimeout, ContactsAuthFailed, ContactsUnreachable, ContactsTLS,
+		ContactsContactNotFound, ContactsContactChanged, ContactsReadOnly,
 		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,

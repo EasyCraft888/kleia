@@ -47,6 +47,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/calendar"
 	"github.com/easycraft/kleia/internal/modules/cli"
+	"github.com/easycraft/kleia/internal/modules/contacts"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/gmail"
 	"github.com/easycraft/kleia/internal/modules/email/imap"
@@ -235,6 +236,8 @@ func run() error {
 	// The calendar module's factories, its accounts its own (ADR 0080).
 	cal := calendarDeps(config.Current, secrets, tokens, desktop.OpenURL)
 	cal = withCalDAVAndICS(cal, config.Current, secrets, dirs.Protected())
+	// The contacts module's factories, its accounts its own (ADR 0081).
+	people := contactsDeps(config.Current, secrets, tokens, desktop.OpenURL)
 	// One feed of the mail, for the indexer and for the folders the
 	// settings offer.
 	mailFeed := email.NewFeed(mail)
@@ -484,9 +487,12 @@ func run() error {
 		checkers: map[string]module.AccountChecker{calendar.ID: calendar.NewAccountChecker(cal)},
 		connectors: map[string]module.AccountConnector{
 			email.ID: email.NewAccountConnector(mail), calendar.ID: calendar.NewAccountConnector(cal),
+			contacts.ID: contacts.NewAccountConnector(people),
 		},
-		available: map[string]func(string) bool{email.ID: email.KindAvailable(mail), calendar.ID: calendar.KindAvailable(cal)},
-		programs:  programs,
+		available: map[string]func(string) bool{
+			email.ID: email.KindAvailable(mail), calendar.ID: calendar.KindAvailable(cal), contacts.ID: contacts.KindAvailable(people),
+		},
+		programs: programs,
 	}), models), standardAgents), userAgents, offeredTools, subagent.Forbidden()),
 		subagent.NewDrafter(models, tracker, offeredTools)), desktop.PickFolder), tools.TargetKinds),
 		// The tools a dedicated grant of contaminated conversations may
@@ -519,6 +525,9 @@ func run() error {
 		// Settings › Calendar: the calendar of each connected Gmail or
 		// Outlook account, turned on with a sign-in of its own.
 		Calendar: wails.NewCalendarService(settingsService, cal.Connected, calendar.NewAgenda(cal)),
+		// Settings › Contacts: the contacts of each connected Gmail or
+		// Outlook account, turned on with a sign-in of their own.
+		Contacts: wails.NewContactsService(settingsService, people.Connected),
 		// The preview of a file the user clicks: same folder rules as the
 		// module, outside the agent loop.
 		Files: wails.NewFilesService(filesDeps, convs),
@@ -679,6 +688,8 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 		{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
 		{Manifest: email.Module{}.Manifest(), Commands: mailTools},
 		{Manifest: calendar.Module{}.Manifest(), Commands: calendarTools},
+		// No tool yet: its accounts are turned on in Settings › Contacts.
+		{Manifest: contacts.Module{}.Manifest()},
 	}, programs...)...), nil
 }
 

@@ -320,6 +320,31 @@ approval. Their approval view (`calendar`) shows the event the
 preparation read, and says plainly when a write applies to the whole
 series. A new source needs no tool change: only its factories.
 
+The contacts module (`internal/modules/contacts`,
+[ADR 0081](../adr/0081-contacts.md)) is the calendar's twin: a
+module-level port, `contacts.ContactBook` (groups, a listing with a group,
+a text and a limit, one contact) and `contacts.ContactEditor` (create,
+update with the version read), each from its own factory in
+`contacts.Deps` by account kind. A kind declares itself from a file of its
+own (`contacts.RegisterKind`, `kinds_oauth.go`). The kinds `google`
+(`contacts/google`, People API: "My contacts" and the user's contact
+groups) and `microsoft` (`contacts/graph`, Microsoft Graph: the contacts
+of the default folder and of the folders under it, with immutable ids)
+are the contacts of the connected Gmail and Outlook accounts, turned on in
+Settings › Contacts (`wails.ContactsService`), with their own sign-in
+asking the contacts scopes only and their own refresh token, the
+candidates from `contacts.Deps.Connected`. Search is a listing with a
+text: every adapter lists (at most 5000 contacts) and filters with one
+`contacts.MatchText` (accents and case ignored on the names, the
+organization and the addresses; digits only on the phone numbers). A
+write never overwrites a contact changed since it was read: Google's etag
+and Graph's change key are checked on a read before the write, which
+sends them again. Both modules' OAuth adapters share one JSON client,
+`oauth/restapi`, each classifying its failures into its own sentinels
+(`calendar/calhttp`, `contacts/conthttp`); the switches of Settings ›
+Calendar and Settings › Contacts share one implementation in the Wails
+adapter.
+
 See [Agent loop](../design/specifications.md#agent-loop)
 and [ADR 0005 – Command model](../adr/0005-command-model.md).
 

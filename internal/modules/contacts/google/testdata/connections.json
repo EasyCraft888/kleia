@@ -1,0 +1,67 @@
+{
+  "connections": [
+    {
+      "resourceName": "people/c4561238790123456789",
+      "etag": "%EgcBAgMJLjc9GgQBAgUHIgxtR0F2ZUR6ZW9hcz0=",
+      "metadata": {
+        "sources": [{"type": "CONTACT", "id": "3f4a5b6c7d8e9f01", "etag": "#mGAveDzeoas="}],
+        "objectType": "PERSON"
+      },
+      "names": [
+        {
+          "metadata": {"primary": true, "source": {"type": "CONTACT", "id": "3f4a5b6c7d8e9f01"}},
+          "displayName": "Hélène Dupré",
+          "familyName": "Dupré",
+          "givenName": "Hélène",
+          "displayNameLastFirst": "Dupré, Hélène",
+          "unstructuredName": "Hélène Dupré"
+        }
+      ],
+      "nicknames": [{"metadata": {"primary": true}, "value": "Léna"}],
+      "organizations": [{"metadata": {"primary": true}, "name": "Atelier Dupré", "title": "Architecte"}],
+      "emailAddresses": [
+        {"metadata": {"primary": true}, "value": "Helene.Dupre@atelier.test", "type": "work", "formattedType": "Work"},
+        {"value": "helene@perso.test", "type": "home", "formattedType": "Home"}
+      ],
+      "phoneNumbers": [
+        {"value": "06 12 34 56 78", "canonicalForm": "+33612345678", "type": "mobile", "formattedType": "Mobile"},
+        {"value": "+33 1 40 00 00 00", "canonicalForm": "+33140000000", "type": "workFax", "formattedType": "Work Fax"}
+      ],
+      "addresses": [
+        {
+          "formattedValue": "12 rue des Lilas\n75011 Paris\nFrance",
+          "type": "work",
+          "formattedType": "Work",
+          "streetAddress": "12 rue des Lilas",
+          "city": "Paris",
+          "postalCode": "75011",
+          "country": "France",
+          "countryCode": "FR"
+        }
+      ],
+      "birthdays": [{"metadata": {"primary": true}, "date": {"month": 3, "day": 14}, "text": "March 14"}],
+      "urls": [{"value": "https://atelier.test", "type": "work", "formattedType": "Work"}],
+      "biographies": [{"metadata": {"primary": true}, "value": "Met at the <b>2025</b> fair.", "contentType": "TEXT_PLAIN"}],
+      "memberships": [
+        {"metadata": {"source": {"type": "CONTACT", "id": "3f4a5b6c7d8e9f01"}}, "contactGroupMembership": {"contactGroupId": "myContacts", "contactGroupResourceName": "contactGroups/myContacts"}},
+        {"metadata": {"source": {"type": "CONTACT", "id": "3f4a5b6c7d8e9f01"}}, "contactGroupMembership": {"contactGroupId": "4f1e0b2a8c3d7e61", "contactGroupResourceName": "contactGroups/4f1e0b2a8c3d7e61"}}
+      ]
+    },
+    {
+      "resourceName": "people/c9876543210987654321",
+      "etag": "%EgcBAgMJLjc9GgQBAgUHIgxGa1p0dWdrb1BjMD0=",
+      "metadata": {"sources": [{"type": "CONTACT", "id": "8899aabbccddeeff"}], "objectType": "PERSON"},
+      "names": [
+        {"metadata": {"source": {"type": "PROFILE"}}, "displayName": "Bob Martin (profile)", "givenName": "Bob", "familyName": "Martin"},
+        {"metadata": {"primary": true, "source": {"type": "CONTACT"}}, "displayName": "Bob Martin", "givenName": "Bob", "familyName": "Martin"}
+      ],
+      "emailAddresses": [{"value": "bob.martin@example.test", "type": "other"}],
+      "phoneNumbers": [{"value": "+44 20 7946 0958", "type": "home"}],
+      "birthdays": [{"date": {"year": 1985, "month": 11, "day": 2}}],
+      "memberships": [{"contactGroupMembership": {"contactGroupId": "myContacts"}}, {"contactGroupMembership": {"contactGroupId": "starred"}}]
+    }
+  ],
+  "nextPageToken": "page-2",
+  "totalPeople": 3,
+  "totalItems": 3
+}

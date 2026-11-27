@@ -301,6 +301,22 @@
       "path_not_allowed": "Le fichier ou le dossier .ics de « {{account}} » n’est pas dans un dossier autorisé. Autorisez son dossier dans Réglages › Dossiers autorisés, ou choisissez un autre chemin.",
       "discovery_failed": "Aucun calendrier CalDAV n’a été trouvé à l’adresse de « {{account}} » sur ce serveur. Donnez l’adresse https:// complète de vos calendriers, telle que votre fournisseur l’indique."
     },
+    "contacts": {
+      "unknown_account": "« {{account}} » n’est ni un compte de contacts, ni un compte Gmail ou Outlook connecté.",
+      "invalid_account": "Le compte de contacts « {{account}} » ne peut pas être utilisé : ses réglages ne sont pas valides. Désactivez-le puis réactivez-le, ou ajoutez-le de nouveau.",
+      "no_client": "Cette version de Kleia ne peut pas se connecter aux contacts de « {{account}} » : elle n’embarque pas de connexion propre pour ce fournisseur.",
+      "account_mismatch": "La connexion aux contacts de « {{account}} » est revenue avec un autre compte. Connectez-vous avec l’adresse du compte de messagerie.",
+      "scope_missing": "Les contacts de « {{account}} » n’ont pas été autorisés. Réactivez-les et autorisez les contacts ; la messagerie et l’agenda continuent de fonctionner.",
+      "account_id_taken": "Un autre compte de contacts s’appelle déjà « {{account}} ».",
+      "sign_in_denied": "La connexion aux contacts de « {{account}} » a été refusée.",
+      "sign_in_timeout": "La connexion aux contacts de « {{account}} » n’a pas abouti à temps. Réessayez.",
+      "auth_failed": "Les contacts de « {{account}} » ont refusé les identifiants. Désactivez-les puis réactivez-les pour vous reconnecter.",
+      "unreachable": "Les contacts de « {{account}} » ne répondent pas.",
+      "tls": "La connexion sécurisée aux contacts de « {{account}} » a échoué.",
+      "contact_not_found": "Ce contact n’existe plus.",
+      "contact_changed": "Ce contact a changé depuis sa lecture : il n’a pas été écrasé.",
+      "read_only": "Les contacts de « {{account}} » ne peuvent pas être modifiés."
+    },
     "transcription": {
       "unavailable": "La transcription n’est pas disponible pour le moment.",
       "not_configured": "Aucun fournisseur de transcription n’est choisi. Choisissez-en un dans Réglages › Transcription.",
@@ -1715,6 +1731,20 @@
         "title": "Sources d’agenda",
         "hint": "Ajoutez un serveur CalDAV (iCloud, Fastmail, Nextcloud…), un fichier ou un dossier .ics, ou l’application d’agenda de cet ordinateur. L’agenda d’un compte Gmail ou Outlook s’active plus bas."
       }
+    },
+    "contacts": {
+      "name": "Contacts",
+      "kinds": {
+        "google": {
+          "label": "Google Contacts"
+        },
+        "microsoft": {
+          "label": "Contacts Outlook"
+        }
+      },
+      "accounts": {
+        "title": "Sources de contacts"
+      }
     }
   },
   "form": {
@@ -2103,6 +2133,19 @@
       "tomorrow": "Demain, {{date}}",
       "empty": "Rien dans les 7 prochains jours.",
       "truncated": "Seuls les premiers événements sont affichés : la semaine en compte davantage."
+    }
+  },
+  "contacts": {
+    "settings": {
+      "title": "Contacts des comptes connectés",
+      "hint": "Activez les contacts d’un compte Gmail ou Outlook : Kleia se reconnecte dans le navigateur et ne demande que les contacts. Le compte de messagerie n’est pas modifié, et désactiver les contacts laisse la messagerie telle quelle.",
+      "empty": "Aucun compte Gmail ou Outlook n’est connecté. Ajoutez-en un d’abord dans Réglages › E-mails.",
+      "account": "Contacts de {{address}}",
+      "kind": {
+        "google": "Google Contacts",
+        "microsoft": "Contacts Outlook"
+      },
+      "signingIn": "En attente de la connexion dans le navigateur…"
     }
   }
 }

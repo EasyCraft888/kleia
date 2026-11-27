@@ -1,0 +1,11 @@
+{
+  "resourceName": "people/c2222333344445555666",
+  "etag": "%EgcBAgMJLjc9GgQBAgUHIgxSaWNoUGVyc29uMD0=",
+  "metadata": {"sources": [{"type": "CONTACT", "id": "2233445566778899"}], "objectType": "PERSON"},
+  "names": [{"metadata": {"primary": true, "source": {"type": "CONTACT", "id": "2233445566778899"}}, "displayName": "Dr Anne Marie Petit", "displayNameLastFirst": "Petit, Anne Marie", "givenName": "Anne", "middleName": "Marie", "familyName": "Petit", "honorificPrefix": "Dr", "phoneticGivenName": "an", "unstructuredName": "Dr Anne Marie Petit"}],
+  "nicknames": [{"value": "Nanou", "type": "DEFAULT"}, {"metadata": {"primary": true}, "value": "Annie"}],
+  "organizations": [{"metadata": {"primary": true}, "name": "Clinique du Parc", "title": "Médecin", "department": "Cardiologie"}, {"name": "Université de Lyon", "title": "Chargée de cours"}],
+  "emailAddresses": [{"value": "anne.petit@parc.test", "type": "work", "displayName": "Dr Petit"}, {"value": "anne@perso.test", "type": "school", "formattedType": "School"}],
+  "phoneNumbers": [{"value": "+33 4 72 00 00 00", "canonicalForm": "+33472000000", "type": "work"}],
+  "addresses": [{"streetAddress": "1 place Bellecour", "extendedAddress": "Bâtiment B", "poBox": "BP 12", "city": "Lyon", "postalCode": "69002", "country": "France", "countryCode": "FR", "type": "work"}, {"city": "Annecy", "countryCode": "FR", "type": "home"}]
+}

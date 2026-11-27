@@ -1,0 +1,1 @@
+{"error": {"code": 400, "message": "Invalid personFields mask path: \"emails\". Valid paths are documented at https://developers.google.com/people/api/rest/v1/people/get.", "status": "INVALID_ARGUMENT"}}
