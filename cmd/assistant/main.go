@@ -518,7 +518,7 @@ func run() error {
 		Email: wails.NewEmailService(email.NewInbox(mail)),
 		// Settings › Calendar: the calendar of each connected Gmail or
 		// Outlook account, turned on with a sign-in of its own.
-		Calendar: wails.NewCalendarService(settingsService, cal.Connected),
+		Calendar: wails.NewCalendarService(settingsService, cal.Connected, calendar.NewAgenda(cal)),
 		// The preview of a file the user clicks: same folder rules as the
 		// module, outside the agent loop.
 		Files: wails.NewFilesService(filesDeps, convs),

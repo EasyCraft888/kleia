@@ -391,7 +391,8 @@
       "notes": "Notes",
       "emails": "Emails",
       "files": "Fichiers",
-      "web": "Recherche web"
+      "web": "Recherche web",
+      "calendar": "Agenda"
     }
   },
   "conversations": {
@@ -1706,7 +1707,9 @@
       "accounts": {
         "checks": {
           "read": "Agendas"
-        }
+        },
+        "title": "Sources d’agenda",
+        "hint": "Ajoutez un serveur CalDAV (iCloud, Fastmail, Nextcloud…), un fichier ou un dossier .ics, ou l’application d’agenda de cet ordinateur. L’agenda d’un compte Gmail ou Outlook s’active plus bas."
       }
     }
   },
@@ -2078,6 +2081,23 @@
         "microsoft": "Agenda Outlook"
       },
       "signingIn": "En attente de la connexion dans le navigateur…"
+    },
+    "agenda": {
+      "refresh": "Actualiser",
+      "noSource": "Aucun agenda n’est activé.",
+      "noSourceHint": "Activez l’agenda d’un compte Gmail ou Outlook, ou ajoutez un serveur CalDAV, un fichier .ics ou l’application d’agenda, dans Réglages › Agenda.",
+      "openSettings": "Ouvrir Réglages › Agenda",
+      "allFailed": "Aucun agenda n’a pu être lu.",
+      "someFailed": "Certains agendas n’ont pas pu être lus ; les autres sont affichés.",
+      "accountFailure": "{{account}} : {{error}}",
+      "allDay": "Toute la journée",
+      "time": "{{start}} – {{end}}",
+      "source": "{{calendar}} · {{account}}",
+      "untitled": "(sans titre)",
+      "today": "Aujourd’hui, {{date}}",
+      "tomorrow": "Demain, {{date}}",
+      "empty": "Rien dans les 7 prochains jours.",
+      "truncated": "Seuls les premiers événements sont affichés : la semaine en compte davantage."
     }
   }
 }

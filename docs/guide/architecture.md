@@ -251,10 +251,17 @@ and the account removed from the app have their own codes (`email.automation_den
 
 The security core governs the tool calls the model initiates. A module's
 panel is the user's own act: it reads through the module's use case
-(`email.Inbox` for the Emails panel, bound as `wails.EmailService`), outside
+(`email.Inbox` for the Emails panel, bound as `wails.EmailService`;
+`calendar.Agenda` for the Calendar panel, bound as
+`wails.CalendarService.Events`), outside
 the security core — no policy, no journal, no contamination of a
 conversation. The email HTML it shows is rendered sandboxed
-([ADR 0022](../adr/0022-untrusted-email-html.md)).
+([ADR 0022](../adr/0022-untrusted-email-html.md)). The Calendar panel shows
+the next 7 days of every enabled source, its window, clock and zone the
+backend's (`calendar.Deps.Now`, `Deps.Zone`), never the browser's; an
+event's title, location and calendar name come as plain one-line text
+(`calendar.PlainText`, the ADR 0026 rule), without description or
+attendees, and an account that fails is a code beside the others' events.
 
 The calendar module (`internal/modules/calendar`,
 [ADR 0080](../adr/0080-calendar.md)) has the same shape: a module-level

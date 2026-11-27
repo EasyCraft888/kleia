@@ -13,7 +13,7 @@ nouvel Outlook pour Windows et Outlook pour Mac ne sont jamais proposés.
 
 ## Ajouter le compte dans Kleia
 
-Dans **Réglages › Modules › Agenda**, sous **Comptes**, **Ajouter un
+Dans **Réglages › Modules › Agenda**, sous **Sources d’agenda**, **Ajouter un
 compte** :
 
 1. Choisissez le type et donnez un **Nom** au compte. Il n’y a rien à

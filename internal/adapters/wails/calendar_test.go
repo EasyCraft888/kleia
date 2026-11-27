@@ -32,7 +32,7 @@ func newCalendar(t *testing.T, connect calendar.ConnectFunc) (*wails.CalendarSer
 		manifests: manifests{calendar.Module{}.Manifest()}, connector: calendar.NewAccountConnector(d),
 	})
 	current = store.Current
-	return wails.NewCalendarService(svc, d.Connected), store.Current, secrets
+	return wails.NewCalendarService(svc, d.Connected, nil), store.Current, secrets
 }
 
 // signIn reports the candidate's address and the fields a real sign-in
@@ -104,7 +104,7 @@ func TestTurningOnIsRefusedWithTheCalendarCodes(t *testing.T) {
 	if err := empty.TurnOn(ctx, "perso"); code(err) != errcode.CalendarAccountMismatch {
 		t.Errorf("no identity: %v", err)
 	}
-	if views := wails.NewCalendarService(nil, nil); views == nil {
+	if views := wails.NewCalendarService(nil, nil, nil); views == nil {
 		t.Error("no service")
 	}
 }

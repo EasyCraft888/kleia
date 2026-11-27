@@ -391,7 +391,8 @@
       "notes": "Notes",
       "emails": "Emails",
       "files": "Files",
-      "web": "Web search"
+      "web": "Web search",
+      "calendar": "Calendar"
     }
   },
   "conversations": {
@@ -1706,7 +1707,9 @@
       "accounts": {
         "checks": {
           "read": "Calendars"
-        }
+        },
+        "title": "Calendar sources",
+        "hint": "Add a CalDAV server (iCloud, Fastmail, Nextcloud…), an .ics file or folder, or the calendar app of this computer. The calendar of a Gmail or Outlook account is turned on below."
       }
     }
   },
@@ -2078,6 +2081,23 @@
         "microsoft": "Outlook calendar"
       },
       "signingIn": "Waiting for the sign-in in the browser…"
+    },
+    "agenda": {
+      "refresh": "Refresh",
+      "noSource": "No calendar is turned on.",
+      "noSourceHint": "Turn on the calendar of a Gmail or Outlook account, or add a CalDAV server, an .ics file or the calendar app, in Settings › Calendar.",
+      "openSettings": "Open Settings › Calendar",
+      "allFailed": "No calendar could be read.",
+      "someFailed": "Some calendars could not be read; the others are shown.",
+      "accountFailure": "{{account}}: {{error}}",
+      "allDay": "All day",
+      "time": "{{start}} – {{end}}",
+      "source": "{{calendar}} · {{account}}",
+      "untitled": "(no title)",
+      "today": "Today, {{date}}",
+      "tomorrow": "Tomorrow, {{date}}",
+      "empty": "Nothing in the next 7 days.",
+      "truncated": "Only the first events are shown: the week holds more."
     }
   }
 }

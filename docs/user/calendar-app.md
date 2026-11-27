@@ -14,7 +14,7 @@ offered.
 
 ## Add the account in Kleia
 
-In **Settings › Modules › Calendar**, under **Accounts**, **Add an
+In **Settings › Modules › Calendar**, under **Calendar sources**, **Add an
 account**:
 
 1. Choose the kind and give the account a **Name**. There is nothing to

@@ -1,7 +1,12 @@
-import type { CalendarAccountView } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
+import type {
+  AccountFailure,
+  CalendarAccountView,
+  CalendarAgendaPage,
+  CalendarEventItem,
+} from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import * as CalendarService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/calendarservice'
 
-export type { CalendarAccountView }
+export type { AccountFailure, CalendarAccountView, CalendarAgendaPage, CalendarEventItem }
 
 /** The connected Gmail and Outlook accounts, and whether the calendar of each is on. */
 export async function listCalendarAccounts(): Promise<CalendarAccountView[]> {
@@ -19,4 +24,13 @@ export function turnCalendarOn(mailAccount: string): Promise<void> & { cancel?: 
 /** Turns the calendar of an email account off: the calendar account and its token are deleted. */
 export async function turnCalendarOff(mailAccount: string): Promise<void> {
   await CalendarService.TurnOff(mailAccount)
+}
+
+/**
+ * The agenda: the events of every enabled calendar source from the start of
+ * today to seven days later, the window, clock and zone all the backend's.
+ * Rejects with `calendar.no_account` when no source is turned on.
+ */
+export async function listAgenda(): Promise<CalendarAgendaPage> {
+  return CalendarService.Events('', '')
 }

@@ -145,7 +145,7 @@ func (w *calendarWorld) start() error {
 	w.tokens = oauth.NewCache()
 	w.deps = w.withDAV(w.calendarSeam())
 	w.settings = wails.NewSettingsService(w.store, w.keychain, nil, calendarCatalog{w})
-	w.service = wails.NewCalendarService(w.settings, w.deps.Connected)
+	w.service = wails.NewCalendarService(w.settings, w.deps.Connected, calendar.NewAgenda(w.deps))
 	return nil
 }
 

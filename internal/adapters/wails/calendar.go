@@ -3,8 +3,11 @@ package wails
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
+	"time"
 
+	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/calendar"
 	"github.com/easycraft/kleia/internal/modules/module"
@@ -30,15 +33,20 @@ type CalendarAccountView struct {
 // its own (ADR 0080). It signs in and saves through the settings, as the
 // account forms do (ADR 0028): the email account and its token are never
 // written.
+//
+// It is also the agenda panel (E29-7): the events of every enabled
+// calendar account, read through calendar.Agenda outside the security
+// core, as the Emails panel reads the mail.
 type CalendarService struct {
 	settings  *SettingsService
 	connected func() []calendar.Identity
+	agenda    *calendar.Agenda
 }
 
 // NewCalendarService creates the service on the settings, with the
-// connected email accounts connected lists.
-func NewCalendarService(settings *SettingsService, connected func() []calendar.Identity) *CalendarService {
-	return &CalendarService{settings: settings, connected: connected}
+// connected email accounts connected lists and the agenda the panel reads.
+func NewCalendarService(settings *SettingsService, connected func() []calendar.Identity, agenda *calendar.Agenda) *CalendarService {
+	return &CalendarService{settings: settings, connected: connected, agenda: agenda}
 }
 
 func (s *CalendarService) candidates() []calendar.Identity {
@@ -121,4 +129,112 @@ func (s *CalendarService) TurnOff(ctx context.Context, mailAccount string) error
 		return nil
 	}
 	return s.settings.DeleteAccount(ctx, calendar.ID, mailAccount)
+}
+
+// CalendarEventItem is an occurrence as the agenda panel lists it: no
+// description, no attendees (ADR 0080, § The agenda panel). Its texts are
+// plain, on one line (calendar.PlainText).
+type CalendarEventItem struct {
+	// Ref is the event's reference across accounts.
+	Ref string `json:"ref"`
+	// Start and End are RFC 3339 in the user's zone for a timed event,
+	// YYYY-MM-DD for an all-day one (End exclusive).
+	Start string `json:"start"`
+	End   string `json:"end"`
+	// TimeZone is the event's own IANA zone, when the source tells it.
+	TimeZone string `json:"timeZone"`
+	AllDay   bool   `json:"allDay"`
+	Title    string `json:"title"`
+	Location string `json:"location"`
+	// Calendar is the name of the event's calendar, else its id.
+	Calendar string `json:"calendar"`
+	// Account is the calendar account's id.
+	Account      string `json:"account"`
+	Availability string `json:"availability"`
+}
+
+// CalendarAgendaPage is the agenda: its window, the clock and the user's
+// zone it was read with (the panel never reads the browser's), the
+// occurrences sorted by start, and the accounts that failed.
+type CalendarAgendaPage struct {
+	// From and To are the window, RFC 3339 in the user's zone.
+	From string `json:"from"`
+	To   string `json:"to"`
+	Now  string `json:"now"`
+	// Zone is the user's IANA zone.
+	Zone      string              `json:"zone"`
+	Events    []CalendarEventItem `json:"events"`
+	Errors    []AccountFailure    `json:"errors"`
+	Truncated bool                `json:"truncated"`
+}
+
+// Events reads the occurrences of the window [from, to) across the
+// enabled calendar accounts. from and to are RFC 3339; an empty from is
+// the start of today in the user's zone, an empty to seven days after
+// from. An account that fails is reported in the page, beside the others'
+// events; no account turned on is calendar.no_account.
+func (s *CalendarService) Events(ctx context.Context, from, to string) (CalendarAgendaPage, error) {
+	if s.agenda == nil {
+		return CalendarAgendaPage{}, fail(calendarError(calendar.ErrNoAccount))
+	}
+	start, err := agendaTime(from)
+	if err != nil {
+		return CalendarAgendaPage{}, fail(err)
+	}
+	end, err := agendaTime(to)
+	if err != nil {
+		return CalendarAgendaPage{}, fail(err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, command.DefaultTimeout)
+	defer cancel()
+	page, err := s.agenda.Events(ctx, calendar.AgendaQuery{From: start, To: end})
+	if err != nil {
+		return CalendarAgendaPage{}, fail(calendarError(err))
+	}
+	zone := page.Zone
+	out := CalendarAgendaPage{
+		From: page.From.In(zone).Format(time.RFC3339), To: page.To.In(zone).Format(time.RFC3339),
+		Now: page.Now.In(zone).Format(time.RFC3339), Zone: zone.String(),
+		Events:    make([]CalendarEventItem, 0, len(page.Events)),
+		Errors:    make([]AccountFailure, 0, len(page.Errors)),
+		Truncated: page.Truncated,
+	}
+	for _, e := range page.Events {
+		name := e.CalendarName
+		if name == "" {
+			name = e.Calendar
+		}
+		out.Events = append(out.Events, CalendarEventItem{
+			Ref:   e.Ref(),
+			Start: calendar.FormatTime(e.Start, e.AllDay, zone), End: calendar.FormatTime(e.End, e.AllDay, zone),
+			TimeZone: e.Zone, AllDay: e.AllDay,
+			Title: calendar.PlainText(e.Title), Location: calendar.PlainText(e.Location),
+			Calendar: calendar.PlainText(name), Account: e.Account, Availability: string(e.Availability),
+		})
+	}
+	for _, f := range page.Errors {
+		out.Errors = append(out.Errors, AccountFailure{Account: f.Account, Error: *payload(f.Code())})
+	}
+	return out, nil
+}
+
+// agendaTime is a bound of the window: RFC 3339, or zero when empty.
+func agendaTime(s string) (time.Time, error) {
+	if s == "" {
+		return time.Time{}, nil
+	}
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%w: %q is not an RFC 3339 time", calendar.ErrInvalidQuery, s)
+	}
+	return t, nil
+}
+
+// calendarError gives a calendar error its code; any other error is left
+// to Classify.
+func calendarError(err error) error {
+	if coded := calendar.ErrorCode("", err); coded != nil {
+		return coded //nolint:wrapcheck // already a coded error: its code is what crosses the boundary
+	}
+	return err
 }

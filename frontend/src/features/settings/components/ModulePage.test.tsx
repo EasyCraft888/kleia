@@ -87,3 +87,24 @@ describe('ModulePage of the calendar module with the kinds a user adds (E29-4)',
     expect(within(dialog).getByRole('button', { name: kinds.caldav.connect })).toBeInTheDocument()
   })
 })
+
+describe('ModulePage of the calendar module as one section of sources (E29-7)', () => {
+  const ics = { schema: { type: 'object', required: ['path'], properties: { path: { type: 'string' } } }, available: true }
+
+  it('names its accounts the calendar sources and says what can be added', () => {
+    page({
+      id: 'calendar',
+      accountKinds: { ics },
+      accounts: [{ id: 'holidays', kind: 'ics', config: { path: '/cal/holidays.ics' } }],
+    })
+    const section = screen.getByRole('region', { name: en.modules.calendar.accounts.title })
+    expect(within(section).getByText(en.modules.calendar.accounts.hint)).toBeInTheDocument()
+    expect(within(section).getByText('holidays')).toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: en.settings.accounts.remove })).toBeInTheDocument()
+  })
+
+  it('keeps "Accounts" for a module that names nothing', () => {
+    page({ id: 'email', accountKinds: { imap: ics } })
+    expect(screen.getByRole('region', { name: en.settings.accounts.title })).toBeInTheDocument()
+  })
+})
